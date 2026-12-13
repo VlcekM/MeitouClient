@@ -5,8 +5,8 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The other clans' characters on the host's world map (docs/replication.md "Host and join"): while this game is the host's and the map is drawn, it
-/// asks the server where they stand once every <see cref="AskEvery"/>.
+/// The other clans' characters on the host's and the admins' world map (docs/replication.md "Host and join"): while this game's connection is the
+/// host's or an admin's and the map is drawn, it asks the server where they stand once every <see cref="AskEvery"/>.
 /// </summary>
 sealed class HostPlayerMap(PlayerInterface player)
 {
@@ -26,11 +26,12 @@ sealed class HostPlayerMap(PlayerInterface player)
     ReplicaConnection? Connection => player.HostMenu.Connection;
 
     /// <summary>
-    /// The other clans as the server last answered, asking again when due; empty unless this game's connection is the host's.
+    /// The other clans as the server last answered, asking again when due; empty unless this game's connection is the host's or an
+    /// admin's.
     /// </summary>
     internal IReadOnlyList<HostMapClan> Clans()
     {
-        if (Connection is not { IsHost: true } connection) return [];
+        if (Connection is not { IsAdmin: true } connection) return [];
 
         Ask(connection);
         return connection.HostMap ?? [];

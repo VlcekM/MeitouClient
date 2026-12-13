@@ -125,8 +125,8 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     #region Answers
 
     /// <summary>
-    /// Answers a host query to <paramref name="client"/>: the players and the bans to an admin's connection (the host's is one), the saves and the map
-    /// of the other clans to the host's; nothing to another.
+    /// Answers a host query to <paramref name="client"/>: the players, the bans and the map of the other clans to an admin's connection (the
+    /// host's is one), the saves to the host's; nothing to another.
     /// </summary>
     public bool Answer(World world, HubClient client, IReadOnlyList<HubClient> clients, QueryKind kind, WireWriter writer)
     {
@@ -141,7 +141,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
             case QueryKind.HostSaves when client.IsHost:
                 HostAnswers.WriteSaves(writer, Actions?.Saves() ?? []);
                 return true;
-            case QueryKind.HostMap when client is { IsHost: true, Seat: { } seat }:
+            case QueryKind.HostMap when client is { IsAdmin: true, Seat: { } seat }:
                 HostAnswers.WriteMap(writer, HostMapAnswer.Clans(world, seat));
                 return true;
             default:

@@ -48,7 +48,7 @@ public enum UiMapMarkerKind
     /// </summary>
     Camera,
     /// <summary>
-    /// A character of another clan on a server, on the host's map only (docs/replication.md "Host and join").
+    /// A character of another clan on a server, on the host's and the admins' maps only (docs/replication.md "Host and join").
     /// </summary>
     OtherClan,
 }

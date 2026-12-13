@@ -55,7 +55,7 @@ public sealed record HostBan(string PlayerId, string Name, string Reason, string
 public sealed record HostSave(string Name, long SavedUtcTicks);
 
 /// <summary>
-/// One other clan on the host's world map (<see cref="QueryKind.HostMap"/>).
+/// One other clan on the host's and the admins' world map (<see cref="QueryKind.HostMap"/>).
 /// </summary>
 /// <param name="FactionIndex">The faction, a position in the world's faction list.</param>
 /// <param name="Players">The names of the seats that play it, comma separated.</param>
@@ -188,7 +188,7 @@ public static class HostAnswers
     }
 
     /// <summary>
-    /// Writes the host's map of the other clans.
+    /// Writes the host's and the admins' map of the other clans.
     /// </summary>
     public static void WriteMap(WireWriter writer, IReadOnlyList<HostMapClan> clans)
     {
@@ -206,7 +206,7 @@ public static class HostAnswers
     }
 
     /// <summary>
-    /// Reads the host's map of the other clans.
+    /// Reads the host's and the admins' map of the other clans.
     /// </summary>
     public static List<HostMapClan> ReadMap(WireReader reader)
     {
