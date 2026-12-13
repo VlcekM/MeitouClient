@@ -1310,7 +1310,7 @@ public sealed partial class ProductionSystem
 
             // The Bodyguard job's follow runs row 45, whose fights the contributor plans (FollowDefence); the verb always gives the job. The circle was
             // broken when the job was added.
-            MovementSystem.Follow(world, new FollowOrder([table.IdOf(slot)], target) { Tick = world.Tick }, TaskSource.Job, k, job.Type);
+            MovementSystem.Follow(world, slot, target, TaskSource.Job, k, job.Type);
             return;
         }
 

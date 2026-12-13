@@ -356,15 +356,18 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         table.Next[slot].Task = (byte)CharacterTask.Rest;
         cold.TreatTarget = CharacterId.None;
         cold.TreatSplint = false;
+        if (request.Source != TaskSource.Goal) cold.Ai?.ClearSeatPose();
     }
 
     /// <summary>
     /// A treatment that ends lets go of its patient and kit (the task it goes back to is the new start's, or its provenance's when it ends by
-    /// itself).
+    /// itself). A rest that ends clears any AI chair pose so a later player Rest order does not play the chair clip or keep its hunger rate.
     /// </summary>
     void ITaskHandler.End(World world, int slot, CharacterTask task, TaskEnd reason)
     {
-        if (task == CharacterTask.Treat) LetGo(world.Characters.Cold(slot)!);
+        var cold = world.Characters.Cold(slot)!;
+        if (task == CharacterTask.Treat) LetGo(cold);
+        else if (task == CharacterTask.Rest) cold.Ai?.ClearSeatPose();
     }
 
     /// <summary>

@@ -1030,10 +1030,16 @@ sealed class BuildingSync(GameHost host)
     #region Doors
 
     /// <summary>
-    /// The doors' open amounts from the snapshot to the object renderer (docs/simulation.md "Cages, beds and locks"), made again only when the
-    /// snapshot's door table is a new one: the table last handed over.
+    /// The doors' open amounts from the snapshot to the object renderer (docs/simulation.md "Cages, beds and locks"), interpolated between
+    /// <c>PreviousSnapshot.Doors</c> and <c>CurrentSnapshot.Doors</c> by <c>SimulationAlpha</c> while any door is moving so doors animate at
+    /// render frame rate instead of the 30 Hz simulation tick rate.
     /// </summary>
     IReadOnlyDictionary<(string Building, int Door), DoorView>? _shownDoors;
+    IReadOnlyDictionary<(string Building, int Door), DoorView>? _shownPrevDoors;
+    bool _doorsMoving;
+    readonly Dictionary<(string Placement, int Door), float> _doorOpenA = [];
+    readonly Dictionary<(string Placement, int Door), float> _doorOpenB = [];
+    bool _doorOpenFlip;
 
     /// <summary>
     /// Once a frame, with the buildings.
@@ -1042,11 +1048,48 @@ sealed class BuildingSync(GameHost host)
     {
         if (host.ActiveObjects is not { } objects) return;
         var doors = host.Session.CurrentSnapshot.Doors;
-        if (ReferenceEquals(doors, _shownDoors)) return;
+        var prev = host.Session.PreviousSnapshot.Doors;
+        if (ReferenceEquals(doors, _shownDoors) && ReferenceEquals(prev, _shownPrevDoors) && !_doorsMoving) return;
+
         _shownDoors = doors;
-        var open = new Dictionary<(string Placement, int Door), float>(doors.Count);
-        foreach (var (key, view) in doors)
-            if (view.Open > 0) open[key] = view.Open;
+        _shownPrevDoors = prev;
+        var open = (_doorOpenFlip = !_doorOpenFlip) ? _doorOpenA : _doorOpenB;
+        open.Clear();
+
+        if (ReferenceEquals(doors, prev))
+        {
+            _doorsMoving = false;
+            foreach (var (key, view) in doors)
+                if (view.Open > 0) open[key] = view.Open;
+        }
+        else
+        {
+            float alpha = Math.Clamp(host.Session.SimulationAlpha, 0f, 1f);
+            bool moving = false;
+            foreach (var (key, view) in doors)
+            {
+                float before = prev.TryGetValue(key, out var prevView) ? prevView.Open : 0f;
+                float shown;
+                if (before != view.Open)
+                {
+                    moving = true;
+                    shown = before + (view.Open - before) * alpha;
+                }
+                else
+                {
+                    shown = view.Open;
+                }
+                if (shown > 0f) open[key] = shown;
+            }
+            foreach (var (key, prevView) in prev)
+            {
+                if (prevView.Open <= 0f || doors.ContainsKey(key)) continue;
+                moving = true;
+                float shown = prevView.Open * (1f - alpha);
+                if (shown > 0f) open[key] = shown;
+            }
+            _doorsMoving = moving;
+        }
         objects.Doors.Open = open.Count == 0 ? null : open;
     }
 

@@ -334,28 +334,22 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// <see cref="FollowOrder"/>: each awake, free character (not the target) drops what it does and follows the target
-    /// (<see cref="CharacterCold.FollowOrder"/>); a sleeper gets up first. The order is row 45 Bodyguard or 31 Staying close; a job's follow
-    /// (<paramref name="source"/> <see cref="TaskSource.Job"/>) runs the job's <paramref name="row"/>.
+    /// Starts a follow job's follow for <paramref name="slot"/> on <paramref name="target"/> (<see cref="CharacterCold.FollowOrder"/>): an awake,
+    /// free character (not the target itself) drops what it does and follows the target; a sleeper gets up first. Called directly by the job
+    /// runner (never through <see cref="World.Ordered"/>, which would filter another player's character out as seat 0 in multiplayer).
     /// </summary>
-    internal static void Follow(World world, FollowOrder order, TaskSource source = TaskSource.Order, int job = -1, TaskType? row = null)
+    internal static void Follow(World world, int slot, CharacterId target, TaskSource source, int job, TaskType row)
     {
         var table = world.Characters;
-        if (!table.TryResolveNext(order.Target, out int led)) return;
-
-        foreach (var id in world.Ordered(order, order.Characters))
+        if (!table.TryResolveNext(target, out int led) || slot == led
+            || table.Cold(slot) is not { IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } cold)
         {
-            if (!table.TryResolveNext(id, out int s) || s == led
-                || table.Cold(s) is not { IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } cold)
-            {
-                continue;
-            }
-
-            if (cold.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, id);
-
-            var followRow = row ?? (order.Guard ? TaskType.Bodyguard : TaskType.StayCloseToTarget);
-            TaskStart.Start(world, s, new TaskRequest(CharacterTask.Follow, followRow, source) { Job = job, Target = order.Target });
+            return;
         }
+
+        if (cold.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, table.IdOf(slot));
+
+        TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Follow, row, source) { Job = job, Target = target });
     }
 
     /// <summary>

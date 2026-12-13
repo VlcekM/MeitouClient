@@ -220,9 +220,10 @@ public sealed class NavWorld
 
     /// <summary>
     /// Whether the surfaces of the two polygons behind border edges <paramref name="ea"/> and <paramref name="eb"/> (<see cref="ZoneNavMesh.HeightAt"/>)
-    /// differ by no more than <paramref name="maxStep"/> all along the edges' overlap. A long simplified edge runs straight in height from a
-    /// stair's top to the floor far past its foot, so its own height is well off the floor beside it though both zones have the same stair and
-    /// floor there (Flats Lagoon's deck stair on the border of 35.42 and 36.42, #408; docs/game/pathfinding.md "Zone borders").
+    /// differ by no more than <paramref name="maxStep"/> at every cell of the edges' overlap where the edges themselves do not already meet. A long
+    /// simplified edge runs straight in height from a stair's top to the floor far past its foot, so its own height is well off the floor beside it
+    /// though both zones have the same stair and floor there (Flats Lagoon's deck stair on the border of 35.42 and 36.42, #408;
+    /// docs/game/pathfinding.md "Zone borders").
     /// </summary>
     static bool SurfacesMeet(ZoneNavMesh ma, (int Polygon, int Edge) ea, ZoneNavMesh mb, (int Polygon, int Edge) eb,
         (float From, float To, float YFrom, float YTo) sa, (float From, float To, float YFrom, float YTo) sb, bool alongX, float maxStep)
@@ -238,6 +239,10 @@ public sealed class NavWorld
         for (int k = 0; k <= steps; k++)
         {
             float t = float.Lerp(lo, hi, k / (float)steps);
+            float edgeA = NavGeometry.Lerp(sa.From, sa.To, sa.YFrom, sa.YTo, t);
+            float edgeB = NavGeometry.Lerp(sb.From, sb.To, sb.YFrom, sb.YTo, t);
+            if (MathF.Abs(edgeA - edgeB) <= maxStep) continue;
+
             float x = alongX ? t : corner.X;
             float z = alongX ? corner.Z : t;
             if (MathF.Abs(ma.HeightAt(ea.Polygon, x, z) - mb.HeightAt(eb.Polygon, x, z)) > maxStep) return false;
