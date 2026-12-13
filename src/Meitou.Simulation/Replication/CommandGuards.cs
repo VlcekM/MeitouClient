@@ -80,7 +80,9 @@ internal static class CommandGuards
         FinishCreation c => !seat.Starter.IsNone && seat.Faction.InCreation ? c : null,
         RestartClanCommand c => (c.StartId?.Length ?? 0) <= MaxKey && c.Faction == seat.Faction.Index ? c : null,
         Factions.ClanFoundCommand c => c.Name.Length <= MaxName && OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
-        Factions.ClanLeaveCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
+        Factions.ClanLeaveCommand c => (c.Name?.Length ?? 0) <= MaxName && OwnBounded(world, seat, c.Characters) is { } own
+            ? c with { Characters = own }
+            : null,
         Factions.ClanAcceptCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         Factions.ClanInviteCommand c => (c.InviteePlayer?.Length ?? 0) <= MaxName ? c : null,
         Trading.ExchangeCommand c => c.Site is { Length: <= MaxKey } ? c : null,

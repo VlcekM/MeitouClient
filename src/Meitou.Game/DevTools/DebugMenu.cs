@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.RegularExpressions;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.World;
 using Meitou.Game.DevTools.Agents;
 using Meitou.Game.Rendering.Foliage;
@@ -12,6 +13,7 @@ using Meitou.Game.Ui;
 using Meitou.Localisation;
 using Meitou.Modding;
 using Meitou.Simulation;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Editing;
 using EngineKey = Meitou.Game.Host.Input.Key;
@@ -160,6 +162,11 @@ sealed class DebugMenu(GameHost host)
         /// Sets the targets' hunger to the typed HUD value.
         /// </summary>
         SetHunger,
+
+        /// <summary>
+        /// Removes the picked limb (or every limb) on the targets.
+        /// </summary>
+        RemoveLimb,
     }
 
     /// <summary>
@@ -170,7 +177,7 @@ sealed class DebugMenu(GameHost host)
         "Teleport selected here", "Spawn NPC (hostile)", "Give item (name x5 q80)", "Money (+/- cats)", "Heal", "Heal fully (restore limbs)",
         "Damage (cut)", "Force hits to", "Damage multiplier", "Unlock all research", "Clear bounties", "Gigachad mode (stats 1000)", "Auto heal",
             "Move instantly", "One-punch man mode", "No stumbling", "Guard (kill + heal in radius)", "Explosion level", "Explode at target",
-            "Explode on click", "Recruit", "Faction relations", "Set hunger (1-300)",
+            "Explode on click", "Recruit", "Faction relations", "Set hunger (1-300)", "Remove limb",
     ];
 
     /// <summary>
@@ -210,8 +217,8 @@ sealed class DebugMenu(GameHost host)
             new("Squad / Faction", [(int)DebugRow.Recruit, (int)DebugRow.Money, (int)DebugRow.FactionRelations,
                 (int)DebugRow.UnlockResearch]),
             new("World / Spawn", [.. worldRows]),
-            new("Combat", [(int)DebugRow.Damage, (int)DebugRow.ForceHits, (int)DebugRow.DamageMultiplier, (int)DebugRow.ExplodeLevel,
-                (int)DebugRow.Explode, (int)DebugRow.ExplodeClick]),
+            new("Combat", [(int)DebugRow.Damage, (int)DebugRow.RemoveLimb, (int)DebugRow.ForceHits, (int)DebugRow.DamageMultiplier,
+                (int)DebugRow.ExplodeLevel, (int)DebugRow.Explode, (int)DebugRow.ExplodeClick]),
             new("Cheats", [(int)DebugRow.StatsTo1000, (int)DebugRow.OnePunch, (int)DebugRow.AutoHeal, (int)DebugRow.Heal,
                 (int)DebugRow.HealFully, (int)DebugRow.SetHunger, (int)DebugRow.Guard, (int)DebugRow.InstantMove, (int)DebugRow.NoStumble,
                 (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
@@ -739,16 +746,21 @@ sealed class DebugMenu(GameHost host)
     /// Whether <paramref name="row"/> takes typed text: a mod row with a field, or a cheat row other than the switches and actions without one.
     /// </summary>
     bool DebugHasField(int row) => !DebugIsTool(row) && (row >= DebugLabels.Length ? host.Modding.ModDebugRows[row - DebugLabels.Length].HasField
-        : (DebugRow)row is not (DebugRow.Teleport or DebugRow.Heal or DebugRow.HealFully or DebugRow.ForceHits
+        : (DebugRow)row is not (DebugRow.Teleport or DebugRow.Heal or DebugRow.HealFully or DebugRow.RemoveLimb or DebugRow.ForceHits
             or DebugRow.UnlockResearch or DebugRow.ClearBounties or DebugRow.StatsTo1000 or DebugRow.AutoHeal or DebugRow.InstantMove
             or DebugRow.OnePunch or DebugRow.NoStumble or DebugRow.Guard or DebugRow.ExplodeLevel or DebugRow.Explode or DebugRow.ExplodeClick
             or DebugRow.Recruit or DebugRow.FactionRelations));
 
     /// <summary>
-    /// The rows that open the body part list (or the bounties' factions); none on a server's client, whose characters' bodies and bounties are the
-    /// server's: Damage cuts as a blow does, Clear bounties clears every faction's.
+    /// The rows that open the body part list (or the bounties' factions): Damage and Remove limb read the snapshot's health parts on a server's
+    /// client too, while Force hits and Clear bounties need the local world.
     /// </summary>
-    bool DebugPicksPart(int row) => !OnServer && !DebugIsTool(row) && (DebugRow)row is DebugRow.Damage or DebugRow.ForceHits or DebugRow.ClearBounties;
+    bool DebugPicksPart(int row) => !DebugIsTool(row) && (DebugRow)row switch
+    {
+        DebugRow.Damage or DebugRow.RemoveLimb => true,
+        DebugRow.ForceHits or DebugRow.ClearBounties => !OnServer,
+        _ => false,
+    };
 
     /// <summary>
     /// The row <paramref name="delta"/> rows from the current one, in the order shown (wrapping).
@@ -929,6 +941,12 @@ sealed class DebugMenu(GameHost host)
             break;
             case EngineKey.Enter:
                 _debugStatus = DebugApplyNow((DebugRow)_debugRow, field.Trim(), parts[_debugPart]);
+                if ((DebugRow)_debugRow == DebugRow.RemoveLimb && DebugParts is not null && DebugPartList() is { } refreshed)
+                {
+                    DebugParts = refreshed;
+                    _debugPart = Math.Min(_debugPart, refreshed.Length - 1);
+                }
+
                 break;
         }
     }
@@ -992,7 +1010,8 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
-    /// The Damage and Force hits list: "Random" or "Off", then the first target's body parts; null (the status says why) without a target.
+    /// The Damage, Remove limb and Force hits list: "Random", "All limbs" or "Off", then the first target's body parts (or limbs only for Remove
+    /// limb); null (the status says why) without a target. Works on a server's client through the snapshot's <see cref="CharacterSnapshot.HealthParts"/>.
     /// </summary>
     (string? Id, string Name)[]? DebugPartList()
     {
@@ -1001,11 +1020,50 @@ sealed class DebugMenu(GameHost host)
             _debugStatus = "select or inspect a character first";
             return null;
         }
-        var table = host.LocalSession.World.Characters;
-        var body = table.TryResolveNext(first, out int slot) ? table.Cold(slot)?.Medical?.Parts : null;
-        var parts = (body ?? []).Select(p => ((string?)p.Template.StringId, p.Template.Name.Length > 0 ? p.Template.Name : p.Template.StringId));
+
+        var all = TargetParts(first);
+        if ((DebugRow)_debugRow == DebugRow.RemoveLimb)
+        {
+            var limbs = all.Where(p => p.IsLimb).Select(p => ((string?)p.Id, LimbLabel(p.Name, p.Limb)));
+            return [(null, "All limbs"), .. limbs];
+        }
+
+        var parts = all.Select(p => ((string?)p.Id, p.Name));
         return [(null, (DebugRow)_debugRow == DebugRow.Damage ? "Random (as a blow)" : "Off (as a blow)"), .. parts];
     }
+
+    /// <summary>
+    /// The target character's body parts: from the local world when in hand, else from the latest snapshot's <see cref="CharacterSnapshot.HealthParts"/>.
+    /// </summary>
+    (string Id, string Name, bool IsLimb, LimbState Limb)[] TargetParts(CharacterId target)
+    {
+        if (host.LocalWorld is { } world)
+        {
+            var table = world.Characters;
+            var body = table.TryResolveNext(target, out int slot) ? table.Cold(slot)?.Medical?.Parts : null;
+            if (body is null) return [];
+
+            return [.. body.Select(p => (p.Template.StringId, p.Template.Name.Length > 0 ? p.Template.Name : p.Template.StringId,
+                p.Template.LimbSlot >= 0, p.Limb))];
+        }
+
+        var snap = host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == target);
+        if (snap is null) return [];
+
+        return [.. snap.HealthParts.Select(p => (p.Id, p.Name.Length > 0 ? p.Name : p.Id,
+            p.Type is BodyPartType.Arm or BodyPartType.Leg, p.Limb))];
+    }
+
+    /// <summary>
+    /// A limb's label in the Remove limb sub-list, noting its current state when not original.
+    /// </summary>
+    static string LimbLabel(string name, LimbState limb) => limb switch
+    {
+        LimbState.Stump => $"{name} (stump)",
+        LimbState.Replaced => $"{name} (prosthetic)",
+        LimbState.Crushed => $"{name} (crushed)",
+        _ => name,
+    };
 
     /// <summary>
     /// The Clear bounties list: every faction with a bounty on the selected characters (else on any player character), with its total.
@@ -1268,6 +1326,12 @@ sealed class DebugMenu(GameHost host)
                     return DebugFail("damage: a positive number");
                 session.Enqueue(new DebugDamage(targets, cut, part.Id) { Tick = tick });
                 return $"{cut:0.#} cut damage to {targets.Length}{(part.Id is null ? "" : $" on {part.Name}")}";
+            case DebugRow.RemoveLimb:
+                if (targets.Length == 0) return DebugFail("select or inspect a character first");
+                session.Enqueue(new DebugRemoveLimb(targets, part.Id) { Tick = tick });
+                return part.Id is null
+                    ? $"removed all limbs on {targets.Length}"
+                    : $"removed {(part.Name ?? part.Id).Split(" (")[0]} on {targets.Length}";
             case DebugRow.ForceHits:
                 session.Enqueue(new DebugForceHits(part.Id is { } forced ? (forced, part.Name ?? forced) : null) { Tick = tick });
                 return part.Id is null ? "blows land as usual" : $"every blow lands on {part.Name} (by name on other bodies)";
@@ -1656,11 +1720,17 @@ sealed class DebugMenu(GameHost host)
         bool root = _category < 0 || _category >= categories.Length;
         int selected = host.Player.AgentOrders.ControlOrderers().Count;
         string info = $"{selected} selected   here {here.X:0}, {here.Z:0}   money c.{view.Money.ToString("N0", CultureInfo.InvariantCulture)}";
+        string pickKind = (DebugRow)_debugRow switch
+        {
+            DebugRow.ClearBounties => "a faction",
+            DebugRow.RemoveLimb => "a limb",
+            _ => "a part",
+        };
         string hint = root
             ? $"Up/Down or click pick   Enter open   Esc/{close} close"
             : DebugParts is null
                 ? "Up/Down or click pick   type to edit   Enter apply   Esc back"
-                : $"Up/Down or click pick {((DebugRow)_debugRow == DebugRow.ClearBounties ? "a faction" : "a part")}   "
+                : $"Up/Down or click pick {pickKind}   "
                     + $"{((DebugRow)_debugRow == DebugRow.Damage ? "type the damage   " : "")}Enter apply   Esc back";
         var dim = new Vector4(0.7f, 0.75f, 0.8f, 1);
         float pad = 10 * scale, y0 = top + 16 * scale, charWidth = o.CharWidth * scale, lineHeight = o.LineHeight * scale;
@@ -1934,7 +2004,9 @@ sealed class DebugMenu(GameHost host)
         if (DebugPicksPart(i) && current && DebugParts is null)
         {
             value += (value.Length > 0 ? "   " : "")
-                + ((DebugRow)i == DebugRow.ClearBounties ? "Enter/Right: pick the faction" : "Enter/Right: pick the body part");
+                + ((DebugRow)i == DebugRow.ClearBounties ? "Enter/Right: pick the faction"
+                    : (DebugRow)i == DebugRow.RemoveLimb ? "Enter/Right: pick the limb"
+                    : "Enter/Right: pick the body part");
         }
         return value;
     }

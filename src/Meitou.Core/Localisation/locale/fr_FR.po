@@ -9223,3 +9223,66 @@ msgstr "Supprimer le profil"
 
 msgid "Profile name..."
 msgstr "Nom du profil..."
+
+msgid "---Leave faction---"
+msgstr "---Quitter la faction---"
+
+msgid "---Characters to take---"
+msgstr "---Personnages à emmener---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "Quittez cette faction et choisissez les personnages à emmener dans votre nouveau clan."
+
+msgid "Confirm leave"
+msgstr "Confirmer le départ"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "Quittez cette faction avec les personnages choisis et fondez votre nouveau clan."
+
+msgid "Taking"
+msgstr "Pris"
+
+msgid "Take squad"
+msgstr "Prendre l'escouade"
+
+msgid "In use"
+msgstr "Occupé"
+
+msgid "Selected by another player of your faction."
+msgstr "Sélectionné par un autre joueur de votre faction."
+
+msgid "Your faction must keep at least one character."
+msgstr "Votre faction doit garder au moins un personnage."
+
+msgid "Pick at least one character to take with you."
+msgstr "Choisissez au moins un personnage à emmener."
+
+msgid "You can take at most {1} characters."
+msgstr "Vous pouvez emmener au plus {1} personnages."
+
+msgid "No characters available to take."
+msgstr "Aucun personnage disponible à emmener."
+
+msgid "No character matches the search."
+msgstr "Aucun personnage ne correspond à la recherche."
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "Choisit vos escouades déléguées ou vos personnages sélectionnés."
+
+msgid "Unpick every character."
+msgstr "Désélectionner tous les personnages."
+
+msgid "{1} (delegated)"
+msgstr "{1} (déléguée)"
+
+msgid "You are the only player of your faction."
+msgstr "Vous êtes le seul joueur de votre faction."
+
+msgid "Search squad or character..."
+msgstr "Rechercher une escouade ou un personnage..."
+
+msgid "Highlight idle portraits"
+msgstr "Mettre en évidence les portraits inactifs"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "Met en évidence le portrait d'un membre de l'escouade lorsque le personnage est inactif sans tâche en cours."

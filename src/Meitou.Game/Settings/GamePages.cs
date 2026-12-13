@@ -500,6 +500,10 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Show names",
             "The name over each of your characters (the game's Show names option). Off, only the stealth and light icons stay.",
             Toggle: new("Show names", () => menu.Config.ShowNames, v => menu.Player.ShowNames = menu.Config.ShowNames = v, OnOff: true)));
+        result.Add(new("Highlight idle portraits",
+            "Highlights a squad member's portrait when the character is idle with no active task.",
+            Toggle: new("Highlight idle portraits", () => menu.Config.HighlightIdlePortraits,
+                v => menu.Player.PortraitBar.HighlightIdlePortraits = menu.Config.HighlightIdlePortraits = v, OnOff: true)));
         result.Add(new("Show movement marker", "The green marker where a move order sends your characters (the game: on).",
             Toggle: new("Show movement marker", () => menu.Config.MovementMarker != false,
                 v => menu.Player.MovementMarker = (menu.Config.MovementMarker = v) == true, OnOff: true)));

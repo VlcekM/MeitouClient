@@ -9641,3 +9641,66 @@ msgstr "Excluir perfil"
 
 msgid "Profile name..."
 msgstr "Nome do perfil..."
+
+msgid "---Leave faction---"
+msgstr "---Sair da facção---"
+
+msgid "---Characters to take---"
+msgstr "---Personagens para levar---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "Saia desta facção e escolha quais personagens levar para o seu novo clã."
+
+msgid "Confirm leave"
+msgstr "Confirmar saída"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "Saia desta facção com os personagens escolhidos e funde o seu novo clã."
+
+msgid "Taking"
+msgstr "Levando"
+
+msgid "Take squad"
+msgstr "Levar esquadrão"
+
+msgid "In use"
+msgstr "Em uso"
+
+msgid "Selected by another player of your faction."
+msgstr "Selecionado por outro jogador da sua facção."
+
+msgid "Your faction must keep at least one character."
+msgstr "Sua facção deve manter pelo menos um personagem."
+
+msgid "Pick at least one character to take with you."
+msgstr "Escolha pelo menos um personagem para levar com você."
+
+msgid "You can take at most {1} characters."
+msgstr "Você pode levar no máximo {1} personagens."
+
+msgid "No characters available to take."
+msgstr "Nenhum personagem disponível para levar."
+
+msgid "No character matches the search."
+msgstr "Nenhum personagem corresponde à busca."
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "Escolhe seus esquadrões delegados ou seus personagens selecionados."
+
+msgid "Unpick every character."
+msgstr "Desmarcar todos os personagens."
+
+msgid "{1} (delegated)"
+msgstr "{1} (delegado)"
+
+msgid "You are the only player of your faction."
+msgstr "Você é o único jogador da sua facção."
+
+msgid "Search squad or character..."
+msgstr "Buscar esquadrão ou personagem..."
+
+msgid "Highlight idle portraits"
+msgstr "Destacar retratos ociosos"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "Destaca o retrato de um membro do esquadrão quando o personagem está ocioso sem nenhuma tarefa ativa."

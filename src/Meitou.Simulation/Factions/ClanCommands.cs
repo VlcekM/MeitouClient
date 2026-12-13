@@ -31,7 +31,14 @@ public sealed record ClanAcceptCommand(int From, IReadOnlyList<CharacterId> Char
 public sealed record ClanDeclineCommand(int From = -1) : ClanCommand;
 
 /// <summary>
-/// The seat leaves the faction it shares with other seats to play a clan of its own, founded as <see cref="ClanFoundCommand"/> does from its own
-/// living <paramref name="Characters"/> (none: its selection) and named after its player. A seat alone in its faction has nothing to leave.
+/// The seat leaves the faction it shares with other seats to play a clan of its own, named <see cref="Name"/> (empty: after its player), taking
+/// its own living <paramref name="Characters"/> (none: characters in squads delegated to it, else its selection). A seat alone in its faction has
+/// nothing to leave.
 /// </summary>
-public sealed record ClanLeaveCommand(IReadOnlyList<CharacterId> Characters) : ClanCommand;
+public sealed record ClanLeaveCommand(IReadOnlyList<CharacterId> Characters) : ClanCommand
+{
+    /// <summary>
+    /// Optional name for the new clan; empty names it after the leaving player.
+    /// </summary>
+    public string Name { get; init; } = "";
+}

@@ -10,14 +10,14 @@ namespace Meitou.Game.Ui;
 /// <summary>
 /// The content of the overview's Clan tab (docs/simulation.md "Players", <b>Engine</b>, Meitou only), in both UI modes (the faithful tab,
 /// <see cref="ClanTab"/>, and the Meitou UI draw its <see cref="Lines"/> and <see cref="DiplomacyLines"/> and hand their presses to
-/// <see cref="Press"/>), shown while the session has more than one seat: the faction the viewer plays and its players, a name box and button to
-/// found a clan of the selected characters, the invitations the viewer holds (Accept, Decline, bringing the selected characters when ticked), the
-/// other players to invite (found through a search box by player or faction name; also invited from another player's character's menu,
-/// <see cref="InviteVerbs"/>) and Leave for a faction shared with others, war and peace with the other clans (<see cref="DiplomacySection"/>);
-/// and in any mode the property offers made to or by the viewer's faction (Accept, Decline, Withdraw; docs/simulation.md "Property transfer").
-/// It reads the snapshot (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>,
-/// <see cref="SeatView.PropertyOffers"/>), so it works on a replica as in a world, and its buttons send <see cref="ClanCommand"/>s and
-/// <see cref="PropertyCommand"/>s; the server's world decides and posts what it refuses.
+/// <see cref="Press"/>), shown while the session has more than one seat: the faction the viewer plays and its players, the Leave faction flow
+/// (<see cref="ClanLeavePanel"/>) for a faction shared with others, the invitations the viewer holds (Accept, Decline, bringing the selected
+/// characters when ticked), the other players to invite (found through a search box by player or faction name; also invited from another player's
+/// character's menu, <see cref="InviteVerbs"/>), war and peace with the other clans (<see cref="DiplomacySection"/>); and in any mode the property
+/// offers made to or by the viewer's faction (Accept, Decline, Withdraw; docs/simulation.md "Property transfer"). It reads the snapshot
+/// (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>, <see cref="SeatView.PropertyOffers"/>), so it
+/// works on a replica as in a world, and its buttons send <see cref="ClanCommand"/>s and <see cref="PropertyCommand"/>s; the server's world decides
+/// and posts what it refuses.
 /// </summary>
 sealed class ClanSection(PlayerInterface player)
 {
@@ -47,6 +47,11 @@ sealed class ClanSection(PlayerInterface player)
     /// Trade controls shared by the two overview layouts.
     /// </summary>
     readonly ExchangePanel _exchange = new(player);
+
+    /// <summary>
+    /// Leave faction picker shared by the two overview layouts.
+    /// </summary>
+    readonly ClanLeavePanel _leave = new(player);
 
     /// <summary>
     /// The most other players listed to invite (of those the search matches) and the most invitations listed.
@@ -109,6 +114,11 @@ sealed class ClanSection(PlayerInterface player)
     internal static bool Shown(WorldSnapshot snapshot) => snapshot.Players.Count >= 2;
 
     /// <summary>
+    /// Whether the Leave faction picker is currently shown in place of the regular Clan tab.
+    /// </summary>
+    internal bool IsLeaving => _leave.IsActive(player.Session.CurrentSnapshot);
+
+    /// <summary>
     /// The clan's lines; <paramref name="boxes"/> are the ones the edit boxes stand on. A line with an action is a button pressed through
     /// <see cref="Press"/>.
     /// </summary>
@@ -119,6 +129,13 @@ sealed class ClanSection(PlayerInterface player)
         {
             boxes = BoxLines.None;
             return _exchange.Rows(exchange);
+        }
+
+        if (_leave.IsActive(snapshot))
+        {
+            var leaveLines = _leave.LeftLines(snapshot, ActionPrefix, out int leaveName);
+            boxes = new(leaveName, -1);
+            return leaveLines;
         }
 
         var lines = new List<PlayerInterface.HudLine> { new(Loc.Tr("---Clan---"), "", PlayerInterface.GreyColour) };
@@ -133,37 +150,39 @@ sealed class ClanSection(PlayerInterface player)
             return lines;
         }
 
-        lines.Add(new(Loc.Tr("Clan name"), "", PlayerInterface.GreyColour));
-        int nameLine = lines.Count;
-        lines.Add(new(BoxLabel, Loc.Tr("Found clan"), Action: ActionPrefix + "found", ButtonWidth: ButtonShare,
-            Tooltip: Loc.Tr("Found a clan of the selected characters and play it.")));
         AddLeave(lines, snapshot);
         AddInvitations(lines, snapshot);
-        boxes = new(nameLine, AddInvitable(lines, snapshot));
+        boxes = new(-1, AddInvitable(lines, snapshot));
 
         return lines;
     }
 
     /// <summary>
-    /// The war and peace lines (<see cref="DiplomacySection"/>) in the free clans mode, none otherwise; <paramref name="searchLine"/> is the one
-    /// their search box stands on, -1 for none. A line with an action is a button pressed through <see cref="Press"/>.
+    /// The war and peace lines (<see cref="DiplomacySection"/>) in the free clans mode (or the Leave faction character picker while leaving), none
+    /// otherwise; <paramref name="searchLine"/> is the one their search box stands on, -1 for none. A line with an action is a button pressed
+    /// through <see cref="Press"/>.
     /// </summary>
     internal List<PlayerInterface.HudLine> DiplomacyLines(WorldSnapshot snapshot, out int searchLine)
     {
         searchLine = -1;
         if (snapshot.Viewer.Exchange is { } exchange) return _exchange.Terms(exchange);
+        if (_leave.IsActive(snapshot)) return _leave.RightLines(snapshot, ActionPrefix, out searchLine);
         if (snapshot.Viewer.Mode != PlayerMode.FreeClans) return [];
 
         return _diplomacy.Lines(snapshot, ActionPrefix, BoxLabel, out searchLine);
     }
 
     /// <summary>
-    /// What the war and peace search box holds.
+    /// What the right-column search box holds: the Leave faction picker's search while leaving, else war and peace's.
     /// </summary>
     internal string DiplomacySearch
     {
-        get => _diplomacy.Search;
-        set => _diplomacy.Search = value;
+        get => IsLeaving ? _leave.Search : _diplomacy.Search;
+        set
+        {
+            if (IsLeaving) _leave.Search = value;
+            else _diplomacy.Search = value;
+        }
     }
 
     /// <summary>
@@ -231,11 +250,10 @@ sealed class ClanSection(PlayerInterface player)
     /// </summary>
     static void AddLeave(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot)
     {
-        var viewer = snapshot.Viewer;
-        if (viewer.SeatId == 0 || snapshot.Players.Count(p => p.Faction == viewer.Faction) < 2) return;
+        if (!ClanLeavePanel.CanLeave(snapshot)) return;
 
         lines.Add(new("", Loc.Tr("Leave faction"), Action: ActionPrefix + "leave",
-            Tooltip: Loc.Tr("Leave this faction and found a clan of the selected characters.")));
+            Tooltip: Loc.Tr("Leave this faction and choose which characters to take into your new clan.")));
     }
 
     /// <summary>
@@ -443,11 +461,13 @@ sealed class ClanSection(PlayerInterface player)
 
         switch (parts[0])
         {
-            case "found":
-                player.Say(new ClanFoundCommand(clanName, Selected()) { Tick = tick });
-                return true;
+            case "leave" when parts.Length > 1:
+                bool done = _leave.Press(parts, clanName, tick);
+                if (done) player.FaithfulScreens.SetText("overview", DiplomacySearchBox, _diplomacy.Search);
+                return done;
             case "leave":
-                ConfirmLeave();
+                _leave.Open(player.Session.CurrentSnapshot);
+                player.FaithfulScreens.SetText("overview", DiplomacySearchBox, "");
                 break;
             case "promote" when number >= 0:
                 player.Say(new FactionRoleCommand(number, true) { Tick = tick });
@@ -495,39 +515,6 @@ sealed class ClanSection(PlayerInterface player)
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Asks whether the viewer means to leave its faction, naming the characters it would take; Leave sends <see cref="ClanLeaveCommand"/>.
-    /// </summary>
-    void ConfirmLeave()
-    {
-        var taken = LeaveTakes(player.Session.CurrentSnapshot);
-        string names = taken.Count > 0
-            ? string.Join(", ", taken.Select(c => c.Name))
-            : Loc.Tr("nobody. Select the characters to take with you first.");
-        string text = Loc.Tr("Are you sure you want to exit the faction?\nYou will take: {1}", names);
-        var ids = taken.Select(c => c.Id).ToList();
-
-        player.Confirm(Loc.Tr("Leave faction"), text, () => player.Say(new ClanLeaveCommand(ids) { Tick = player.Session.CommandTick }),
-            yes: Loc.Tr("Leave"), cancel: Loc.Tr("Cancel"));
-    }
-
-    /// <summary>
-    /// The characters leaving would take, as the server picks them (<c>ClanMembership.Movers</c>): the viewer's selected living characters of its
-    /// faction that no other present player of it selects, at most a squad's size, one staying behind when it would take them all.
-    /// </summary>
-    List<CharacterSnapshot> LeaveTakes(WorldSnapshot snapshot)
-    {
-        var viewer = snapshot.Viewer;
-        var held = snapshot.SeatSelections.Where(s => s.Seat != viewer.SeatId).SelectMany(s => s.Selected).ToHashSet();
-        int squadSize = player.SquadWindows.SquadLimits?.Invoke()?.MaxSquadSize ?? int.MaxValue;
-        var taken = snapshot.Characters
-            .Where(c => c.IsPlayer && c.Selected && c.Faction == viewer.Faction && c.Body is not { Dead: true } && !held.Contains(c.Id))
-            .Take(squadSize)
-            .ToList();
-
-        return taken.Count >= snapshot.FactionHeads ? [.. taken.Take(Math.Max(0, snapshot.FactionHeads - 1))] : taken;
     }
 
     /// <summary>

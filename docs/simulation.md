@@ -1182,7 +1182,7 @@ Clans are founded by `FoundClanCommand(id, name, characters)` in `FreeClans` onc
 once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan
 (nothing is founded when none can leave).
 Seats moving between factions (**Engine**, `ClanMembership`, from any seat in `FreeClans`; `SharedCoop` refuses them with a message to the seat's faction): `ClanFoundCommand(name, characters)` founds a
-clan of the seat's own living player characters (none named: its selection; at most a squad's size; one stays behind when other seats play the faction) and the seat plays it (`PlayerRoster.MoveSeat`:
+clan of the seat's own living player characters (none named: squads explicitly delegated to the seat, falling back to its selection; at most a squad's size; one stays behind when other seats play the faction) and the seat plays it (`PlayerRoster.MoveSeat`:
 its selection becomes those characters, its active squad their new squad, its mouse item goes back and its windows close, its player's binding moves, the invitations it gave lapse); the clan keeps
 the old faction's completed research and known factions at the split (`Clans.Settle`). Later encounters belong to each faction separately.
 Its id is `clan_<player id>_<n>`; a typed name another faction has is refused, no name takes `<player>'s Faction` in the host's language (`ClanMembership.DefaultName`;
@@ -1193,7 +1193,7 @@ to the inviting faction (refused without an invitation, or once the inviter has 
 (`SquadManagement.HeadCap`), the squad limit and a squad's size take; a seat that came without characters can leave only with ones it is given or the faction shares. `ClanDeclineCommand` closes one.
 Founding, leaving and accepting never take a character another played seat of the faction has selected (a remote seat not away; seat 0 unless the world is a
 server's): it stays with that player, and the seat's faction is told so (in coop every seat selects from the one squad).
-`ClanLeaveCommand(characters)` is founding for a seat that shares its faction (alone in it there is nothing to leave: found instead). The host's seat (0) keeps faction 0: it may invite, never
+`ClanLeaveCommand(characters)` (with optional `Name`) is founding for a seat that shares its faction (alone in it there is nothing to leave). The host's seat (0) keeps faction 0: it may invite, never
 found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`) and, in `Viewer`, the mode and the seat's invitations, so a replica's Clan tab (`ClanSection`, shown while the
 session has more than one seat) works from it. **Verified** live (docs/replication.md "Replica session"); the clan commands are not covered by a test. The Clan tab
 (**Engine**) follows the overview's seven: the faithful window's layout gains it in code (`ClanTab`), the Meitou UI draws it in `OverviewClanTab`;
@@ -1328,8 +1328,10 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
 - **Saved and hashed.** Owners and leaders are in the clans' sidecar's `roles` and a squad's list on its PLATOON record ([save](formats/save.md#clans)); the
   state hash adds a faction's roles only when they say more than a single player's game (the host's seat owning the first faction, no leader, no list).
 - **UI, both styles.** The Clan tab lists the faction's players with their role, the owner seeing Promote and Demote
-  (`ClanSection`); a member's War and peace rows show "Leaders only" instead of Declare war. Leave faction asks "Are you sure you want to exit the faction?"
-  and names the characters it would take (the selected ones no other present player of the faction selects, at most a squad's size, one staying behind).
+  (`ClanSection`); a member's War and peace rows show "Leaders only" instead of Declare war. In a shared faction, Leave faction opens the two-column
+  leave picker (`ClanLeavePanel`) with an optional new clan name on the left and controllable squads and characters on the right (pre-picking squads
+  delegated to the viewer, falling back to selected characters; characters selected by another present player are shown as in use; at most a squad's
+  size, one staying behind); Found clan is merged into Leave faction and hidden when solo.
   For the owner, each squad of the Meitou Squads tab has a strip of ticks, one per other player (`OverviewSquadsTab`), and each faithful squad box a CONTROL
   button opening that list (`SquadControlList`); a squad the viewer may not control has its Select button off.
 

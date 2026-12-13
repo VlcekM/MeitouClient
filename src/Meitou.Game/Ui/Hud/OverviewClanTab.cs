@@ -53,7 +53,8 @@ sealed class OverviewClanTab
         var clanColumn = new Column(clanLines, boxes.Name, boxes.Search, clanSearch, 0x7330u);
 
         var warLines = clans.DiplomacyLines(snapshot, out int warSearchLine);
-        var warSearch = new SearchField(clans.DiplomacySearch, t => clans.DiplomacySearch = t, Loc.Tr("Search faction or player..."),
+        string rightHint = clans.IsLeaving ? Loc.Tr("Search squad or character...") : Loc.Tr("Search faction or player...");
+        var warSearch = new SearchField(clans.DiplomacySearch, t => clans.DiplomacySearch = t, rightHint,
             KitMotion.Id(0x7362u), KitMotion.Id(0x7363u));
         var warColumn = new Column(warLines, -1, warSearchLine, warSearch, 0x7370u);
 

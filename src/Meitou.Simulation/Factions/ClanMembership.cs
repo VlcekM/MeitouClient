@@ -68,7 +68,9 @@ static class ClanMembership
         var movers = Movers(world, data, seat, command, named);
         if (movers.Count == 0)
         {
-            world.Post(command, Loc.Tr("Select characters of your faction to found a clan with."));
+            world.Post(command, command is ClanLeaveCommand
+                ? Loc.Tr("Pick at least one character to take with you.")
+                : Loc.Tr("Select characters of your faction to found a clan with."));
             return;
         }
 
@@ -91,17 +93,18 @@ static class ClanMembership
     }
 
     /// <summary>
-    /// A seat of a faction shared with other seats founds a clan of its own named after its player (<see cref="DefaultName"/>); alone in its faction it has nothing to leave.
+    /// A seat of a faction shared with other seats founds a clan of its own (named <see cref="ClanLeaveCommand.Name"/>, or after its player when
+    /// empty); alone in its faction it has nothing to leave.
     /// </summary>
     static void Leave(World world, PopulationData data, PlayerSeat seat, ClanLeaveCommand leave)
     {
         if (world.Players.SeatsOf(seat.Faction) < 2)
         {
-            world.Post(leave, Loc.Tr("You are the only player of your faction. Found a clan with some of its characters instead."));
+            world.Post(leave, Loc.Tr("You are the only player of your faction."));
             return;
         }
 
-        Found(world, data, seat, leave, "", leave.Characters);
+        Found(world, data, seat, leave, leave.Name ?? "", leave.Characters);
     }
 
     /// <summary>
@@ -255,20 +258,61 @@ static class ClanMembership
     #region Shared steps
 
     /// <summary>
-    /// The living player characters of the seat's faction that <paramref name="named"/> names (none named: the seat's selection, for the commands
-    /// that say so), without the ones another player of the faction has selected, at most a squad's size; one stays when other seats play the faction.
+    /// The living player characters of the seat's faction that <paramref name="named"/> names (none named: squads delegated to the seat, falling
+    /// back to its selection, for founding/leaving), without the ones another player of the faction has selected, at most a squad's size; one stays
+    /// when other seats play the faction.
     /// </summary>
     static List<CharacterId> Movers(World world, PopulationData data, PlayerSeat seat, ClanCommand command, IReadOnlyList<CharacterId> named)
     {
         if (named.Count == 0 && command is ClanAcceptCommand) return [];
 
         var table = world.Characters;
-        var own = world.Players.Ordered(table, command, named).Where(id => Clans.Movable(table, seat, id)).Distinct().ToList();
+        var own = named.Count == 0 && command is ClanLeaveCommand or ClanFoundCommand
+            ? DefaultMovers(world, seat, command)
+            : world.Players.Ordered(table, command, named).Where(id => Clans.Movable(table, seat, id)).Distinct().ToList();
         var movers = WithoutHeld(world, seat, command, own).Take(data.Bodies.MaxSquadSize).ToList();
         if (world.Players.SeatsOf(seat.Faction) < 2) return movers;
 
         int heads = SquadManagement.FactionHeads(world, seat.Faction);
         return movers.Count >= heads ? movers.Take(Math.Max(0, heads - 1)).ToList() : movers;
+    }
+
+    /// <summary>
+    /// Default characters taken when founding or leaving without naming characters: living members of squads explicitly delegated to
+    /// <paramref name="seat"/> (exclusive squads first), falling back to <paramref name="seat"/>'s selection when none are delegated.
+    /// </summary>
+    static List<CharacterId> DefaultMovers(World world, PlayerSeat seat, ClanCommand command)
+    {
+        var delegated = DelegatedMembers(world, seat);
+        if (delegated.Count > 0) return delegated;
+
+        var table = world.Characters;
+        return world.Players.Ordered(table, command, []).Where(id => Clans.Movable(table, seat, id)).Distinct().ToList();
+    }
+
+    /// <summary>
+    /// Living characters of <paramref name="seat"/>'s faction in squads explicitly delegated to <paramref name="seat"/>
+    /// (<see cref="FactionRoles.ControllersOf"/> contains <see cref="PlayerSeat.MemberKey"/>), exclusive squads first.
+    /// </summary>
+    static List<CharacterId> DelegatedMembers(World world, PlayerSeat seat)
+    {
+        var roles = seat.Faction.Roles;
+        var table = world.Characters;
+        var exclusive = new List<CharacterId>();
+        var shared = new List<CharacterId>();
+        foreach (var squad in SquadManagement.PlayerSquads(world, seat.Faction))
+        {
+            if (roles.ControllersOf(squad.Id) is not { } controllers || !controllers.Contains(seat.MemberKey)) continue;
+
+            var bucket = controllers.Count == 1 ? exclusive : shared;
+            foreach (var id in squad.Members)
+            {
+                if (Clans.Movable(table, seat, id)) bucket.Add(id);
+            }
+        }
+
+        exclusive.AddRange(shared);
+        return [.. exclusive.Distinct()];
     }
 
     /// <summary>

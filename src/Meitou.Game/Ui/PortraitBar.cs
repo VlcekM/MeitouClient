@@ -6,6 +6,7 @@ using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Simulation;
+using Meitou.Simulation.Movement;
 
 namespace Meitou.Game.Ui;
 
@@ -47,6 +48,21 @@ sealed class PortraitBar(PlayerInterface player)
     /// How much of its atlas cell a portrait fills (<see cref="CharacterRenderer.PortraitSizeFor"/>); the host sets it with the renderer's look.
     /// </summary>
     public int PortraitSize { get; set; } = CharacterRenderer.FaithfulPortraitSize;
+
+    /// <summary>
+    /// Highlights a squad member's portrait while the character is idle (<see cref="Host.UserConfig.HighlightIdlePortraits"/>).
+    /// </summary>
+    public bool HighlightIdlePortraits { get; set; } = true;
+
+    /// <summary>
+    /// Subtle warm amber wash drawn behind an idle member's portrait in the classic squad bar.
+    /// </summary>
+    static readonly Vector4 IdleWashColour = new(0.95f, 0.72f, 0.22f, 0.22f);
+
+    /// <summary>
+    /// Warm amber inner border drawn around an idle member's portrait in the classic squad bar.
+    /// </summary>
+    static readonly Vector4 IdleBorderColour = new(0.96f, 0.76f, 0.28f, 0.90f);
 
     /// <summary>
     /// How many of the player's characters are posed every frame however far from the eye (<see cref="FullRateCharacters"/>).
@@ -342,9 +358,15 @@ sealed class PortraitBar(PlayerInterface player)
 
             // The layout's depths, back to front: background, back overlay, portrait, front overlay, frame.
             var state = PortraitStateOf(m, camera.Eye, camera.Target);
+            bool idle = HighlightIdlePortraits && (state & PortraitState.Hurt) == 0 && IsIdle(m);
             string background = (state & PortraitState.Hurt) != 0 ? "Hurt" : "Normal";
             float flash = PortraitFlash(m.Id, state);
             controls.Add(PortraitImage($"portrait-back-{i}", At(0, 0, 135, 135), "Background", background, flash) with { Clip = page });
+            if (idle)
+            {
+                controls.Add(new($"portrait-idle-wash-{i}", "Widget", At(6, 6, 124, 123), "", "", "", true,
+                    new Dictionary<string, string>(), IdleWashColour, Pickable: false, Clip: page));
+            }
             if (BackOverlayName(state) is { Length: > 0 } back)
                 controls.Add(PortraitImage($"portrait-back-overlay-{i}", At(6, 5, 124, 124), "BackOverlay", back) with { Clip = page });
 
@@ -361,23 +383,41 @@ sealed class PortraitBar(PlayerInterface player)
             }
             if (FrontOverlayName(state) is { Length: > 0 } front)
                 controls.Add(PortraitImage($"portrait-front-overlay-{i}", At(6, 6, 124, 123), "FrontOverlay", front) with { Clip = page });
+            if (idle) AddIdleBorder(controls, i, At(6, 6, 124, 123), MathF.Max(1.5f, 3f * k), page);
 
             var frameProperties = new Dictionary<string, string> { ["Checked"] = m.Selected ? "true" : "false" };
             controls.Add(new($"member-{i}", "Button", At(0, 0, 136, 136), "", "meitou:member", "Kenshi_PortraitFrameSkin", true,
                 frameProperties, Vector4.Zero, Argument: i.ToString(CultureInfo.InvariantCulture), Clip: page));
-            AddPortraitName(controls, i, m, At(10, 4, 116, 116), page);
+            AddPortraitName(controls, i, m, At(10, 4, 116, 116), page, idle);
         }
+    }
+
+    /// <summary>
+    /// Draws a warm amber inner border along all four edges of an idle member's portrait cell.
+    /// </summary>
+    static void AddIdleBorder(List<UiControl> controls, int index, UiRect rect, float thickness, UiRect page)
+    {
+        float t = MathF.Min(thickness, MathF.Min(rect.Width, rect.Height) * 0.5f);
+        var empty = new Dictionary<string, string>();
+        controls.Add(new($"portrait-idle-top-{index}", "Widget", new(rect.X, rect.Y, rect.Width, t), "", "", "", true, empty, IdleBorderColour,
+            Pickable: false, Clip: page));
+        controls.Add(new($"portrait-idle-bottom-{index}", "Widget", new(rect.X, rect.Y + rect.Height - t, rect.Width, t), "", "", "", true, empty,
+            IdleBorderColour, Pickable: false, Clip: page));
+        controls.Add(new($"portrait-idle-left-{index}", "Widget", new(rect.X, rect.Y + t, t, MathF.Max(0, rect.Height - 2 * t)), "", "", "", true,
+            empty, IdleBorderColour, Pickable: false, Clip: page));
+        controls.Add(new($"portrait-idle-right-{index}", "Widget", new(rect.X + rect.Width - t, rect.Y + t, t, MathF.Max(0, rect.Height - 2 * t)),
+            "", "", "", true, empty, IdleBorderColour, Pickable: false, Clip: page));
     }
 
     /// <summary>
     /// Draws the name inside the frame and above its artwork, keeping the full cell as the selection target.
     /// </summary>
-    void AddPortraitName(List<UiControl> controls, int index, CharacterSnapshot member, UiRect bounds, UiRect page)
+    void AddPortraitName(List<UiControl> controls, int index, CharacterSnapshot member, UiRect bounds, UiRect page, bool idle)
     {
         var properties = new Dictionary<string, string>
         {
             ["TextAlign"] = "HCenter Bottom",
-            ["TextColour"] = "1 1 1",
+            ["TextColour"] = idle ? "1 0.88 0.55" : "1 1 1",
             ["TextShadow"] = "true",
             ["Ellipsize"] = "true",
         };
@@ -463,6 +503,19 @@ sealed class PortraitBar(PlayerInterface player)
         if (m.Shackled) s |= PortraitState.Slave;
         if (m.Prison is not null) s |= PortraitState.Prison;
         return s;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="m"/> is standing idle (alive, conscious, free, not in combat, not manning a turret, with no active task or AI/mod
+    /// activity): used by both the classic squad bar and the Meitou HUD squad dock when <see cref="HighlightIdlePortraits"/> is on.
+    /// </summary>
+    internal static bool IsIdle(CharacterSnapshot m)
+    {
+        if (m.Body is { Dead: true } or { Unconscious: true }) return false;
+        if (!m.CarriedBy.IsNone || m.InBed || m.Prison is not null) return false;
+        if (m.CombatMode || m.InCombat || m.Attacking || m.Turret is not null) return false;
+
+        return m.Task == CharacterTask.Idle && string.IsNullOrEmpty(m.Activity);
     }
 
     /// <summary>
