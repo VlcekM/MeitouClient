@@ -1370,6 +1370,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   [Learn in place](game/loot-recovery.md#learn-in-place)).
 - `vendorRespawn` (`--vendor-respawn`) gives a town shop a new vendor a game day after its own went ([vendor respawn](simulation.md#vendor-respawn-meitou-only));
   server only: clients see the new character.
+- `dailyRestock` (`--daily-restock`) restocks a trader 24 game hours after the first trade with it since its last restock
+  ([daily restock](simulation.md#daily-restock-meitou-only)); server only: clients get the time left in the trade view (protocol 30).
 - `bossRespawn` (`--boss-respawn <hours>`, 0-2400, default 0 = never) makes a unique character again once it has been dead or imprisoned that
   many game hours ([boss respawn](simulation.md#boss-respawn-meitou-only)); server only, not in `WorldRules`: clients see the new character.
 - `noTakeovers` (`--no-takeovers`) keeps every town the version it is, whatever the world states say

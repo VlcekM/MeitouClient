@@ -8736,3 +8736,6 @@ msgstr "Puoi vendere"
 
 msgid "Place goods in the counter or select a character carrying items."
 msgstr "Metti merci nel bancone o seleziona un personaggio che trasporta oggetti."
+
+msgid "Restock in:"
+msgstr "Rifornimento tra:"

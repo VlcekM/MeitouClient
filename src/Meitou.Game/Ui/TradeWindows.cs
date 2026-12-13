@@ -41,6 +41,11 @@ sealed class TradeWindows(PlayerInterface player)
     bool _tradeLinked;
 
     /// <summary>
+    /// The names of the restock line's box and panel (<see cref="AddRestockBox"/>).
+    /// </summary>
+    const string RestockBox = "restock-box", RestockPanel = "restock-panel";
+
+    /// <summary>
     /// Opens the trader beside the inventory when a trade opens, and ends the trade when the player closes its window or the customer's.
     /// </summary>
     internal void SyncTradeScreens()
@@ -232,6 +237,7 @@ sealed class TradeWindows(PlayerInterface player)
         }
 
         PlaceMoneyBox(controls, layout, contentWidget, c with { Width = w0, Height = h0 });
+        AddRestockBox(controls, layout, contentWidget, trade);
 
         if (layout.Find("ArrangeButton") is { } arrange)
         {
@@ -283,19 +289,47 @@ sealed class TradeWindows(PlayerInterface player)
     }
 
     /// <summary>
+    /// With the server's daily restock (<see cref="TradeView.RestockHours"/>), a copy of the placed money box and its panel to its right, a tenth of
+    /// its width apart, for the restock line (<see cref="AddTraderContent"/>): the money box holds one line.
+    /// </summary>
+    void AddRestockBox(List<UiControl> controls, MyGuiLayout layout, MyGuiWidget contentWidget, TradeView trade)
+    {
+        if (trade.RestockHours is null || layout.Find("datapanel") is not { } panel) return;
+        if (contentWidget.Children.FirstOrDefault(w => w.Children.Contains(panel)) is not { } box) return;
+
+        int boxIndex = controls.FindIndex(x => x.Skin == box.Skin && x.Name == box.Name);
+        int panelIndex = controls.FindIndex(x => x.Name == "datapanel");
+        if (boxIndex < 0 || panelIndex < 0) return;
+
+        var money = controls[boxIndex];
+        float shift = money.Bounds.Width * 1.1f;
+        var boxBounds = money.Bounds with { X = money.Bounds.X + shift };
+        var moneyPanel = controls[panelIndex];
+        var panelBounds = moneyPanel.Bounds with { X = moneyPanel.Bounds.X + shift };
+        var panelClip = money.Clip is { } outer ? boxBounds.Intersect(outer) : boxBounds;
+
+        // After the money panel, so the stock grid still draws over both boxes as over the layout's one.
+        controls.Insert(panelIndex + 1, money with { Name = RestockBox, Bounds = boxBounds });
+        controls.Insert(panelIndex + 2, moneyPanel with { Name = RestockPanel, Bounds = panelBounds, Clip = panelClip });
+    }
+
+    /// <summary>
     /// The Client part of a scroll view's template (the area its canvas shows).
     /// </summary>
     internal static bool IsTemplateClient(UiControl c, string owner) =>
         c.Properties.GetValueOrDefault("TemplateOwner") == owner && c.Properties.GetValueOrDefault("TemplatePart") == "Client";
 
     /// <summary>
-    /// The money line and the stock in the trader window's grid.
+    /// The money line, the restock line (the server's daily restock, <see cref="AddRestockBox"/>) and the stock in the trader window's grid.
     /// </summary>
     internal void AddTraderContent(List<UiControl> controls)
     {
         if (player.Session.CurrentSnapshot.Trade is not { } trade || GridIn(controls) is not { } gridName) return;
 
         player.AddLines(controls, "datapanel", [new("Money:", "c." + Money(trade.ShopMoney))], 20 * player.UiScale);
+        if (trade.RestockHours is { } hours)
+            player.AddLines(controls, RestockPanel, [new("Restock in:", FactionWindow.TotalTime(hours))], 20 * player.UiScale);
+
         var slot = controls.First(c => c.Name == gridName);
         int columns = Math.Max(1, trade.StockWidth), rows = Math.Max(1, trade.StockHeight);
         var area = slot.Bounds;

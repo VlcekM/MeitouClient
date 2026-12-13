@@ -56,6 +56,12 @@ sealed class GameOptions
     public bool VendorRespawn { get; set; }
 
     /// <summary>
+    /// Traders restock a game day after the first trade with them since their last fill, and the trader window shows when (<c>--daily-restock</c>,
+    /// with <c>--server</c>; <see cref="Simulation.ServerScaling.DailyRestock"/>).
+    /// </summary>
+    public bool DailyRestock { get; set; }
+
+    /// <summary>
     /// A unique character dead or imprisoned for this many game hours is made again (<c>--boss-respawn</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.BossRespawnHours"/>); 0: never.
     /// </summary>
@@ -446,6 +452,7 @@ sealed class GameOptions
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
+          --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
@@ -704,6 +711,9 @@ sealed class GameOptions
             case "--vendor-respawn":
                 g.VendorRespawn = true;
                 break;
+            case "--daily-restock":
+                g.DailyRestock = true;
+                break;
             case "--boss-respawn":
                 g.BossRespawn = ParseBossRespawn(Next());
                 break;
@@ -833,6 +843,7 @@ sealed class GameOptions
             ForceCameraLeash = ForceCameraLeash,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
+            DailyRestock = DailyRestock,
             BossRespawnHours = BossRespawn,
             NoTakeovers = NoTakeovers,
             PvpZone = PvpZone,

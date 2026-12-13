@@ -250,6 +250,11 @@ public sealed record TradeView(CharacterId Customer, CharacterId Trader, string 
     /// (<see cref="TradeSystem"/>'s hold on the customer, #1760).
     /// </summary>
     public bool HoldsCustomer { get; init; }
+    /// <summary>
+    /// The game hours until the shop restocks (the server's daily restock, <see cref="World.DailyRestock"/>); null: the rule is off and the window
+    /// shows no restock line.
+    /// </summary>
+    public double? RestockHours { get; init; }
 }
 
 /// <summary>
@@ -575,11 +580,14 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// Opens the trade: the customer stops where it stands (not at the trader's spot behind a counter); the trader is not held, as the original
-    /// holds none for a trade (the Trade effect <c>FUN_1409524f0</c> only queues the windows, docs/game/economy.md "Trading range").
+    /// holds none for a trade (the Trade effect <c>FUN_1409524f0</c> only queues the windows, docs/game/economy.md "Trading range"). A shop waiting
+    /// for its first trade starts its daily restock countdown (<see cref="DailyRestock.Start"/>).
     /// </summary>
     void Open(World world, TradeWindow w, int c)
     {
         TaskStart.Stand(world.Characters, c);
+        if (Resolve(world, w, out _, out _, out var shop)) DailyRestock.Start(world, shop!);
+
         BuildView(world, w);
         w.Open = true;
         w.HoldsCustomer = true;
@@ -814,7 +822,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (squad.Shop is { } shop)
         {
-            if (world.Tick < shop.NextRestockTick || TemplateOf(squad.TemplateId) is not { } again) return;
+            if (!DailyRestock.Due(world, shop) || TemplateOf(squad.TemplateId) is not { } again) return;
 
             Refill(world, squad, shop, again);
         }
@@ -933,6 +941,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         shop.Fills = old.Fills;
         shop.NextRestockTick = old.NextRestockTick;
+        shop.RestockWaits = old.RestockWaits;
         return shop;
     }
 
@@ -1215,15 +1224,16 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// Fills the shop again (the specials on its first fill), sets the squad's purse unless the fill made no unit, fills a building shop's
-    /// containers (<see cref="RefillBuilding"/>), and sets the next restock tick. A building shop none of whose containers is registered waits: the
-    /// original's filler returns while the building or its interior is missing and is called again (docs/game/economy.md "Building shops").
+    /// containers (<see cref="RefillBuilding"/>), and sets the next restock (<see cref="DailyRestock.Schedule"/>). A building shop none of whose
+    /// containers is registered waits: the original's filler returns while the building or its interior is missing and is called again
+    /// (docs/game/economy.md "Building shops").
     /// </summary>
     void Refill(World world, Squad squad, Shop shop, SquadTemplate template)
     {
         bool done = shop.Building is not null ? RefillBuilding(world, squad, shop, template) : RefillSquad(world, squad, shop, template);
         if (!done) return;
 
-        shop.NextRestockTick = world.Tick + (long)(template.VendorsRefreshTime / BodySystem.HoursPerTick);
+        DailyRestock.Schedule(world, shop, template, PlayersSquad(world, squad), Shows(world, shop));
     }
 
     /// <summary>
@@ -1426,7 +1436,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (squad.Shop is not { } shop) return;
 
         SettleView(world, shop);
-        if (world.Tick < shop.NextRestockTick || squad.ShopTemplate is not { } id || TemplateOf(id) is not { } template || !Living(world, squad))
+        if (!DailyRestock.Due(world, shop) || squad.ShopTemplate is not { } id || TemplateOf(id) is not { } template || !Living(world, squad))
             return;
 
         Refill(world, squad, shop, template);
@@ -2466,6 +2476,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             Held = held,
             GoodsOf = goodsOf,
             HoldsCustomer = w.HoldsCustomer,
+            RestockHours = DailyRestock.HoursLeft(world, shop),
         };
     }
 

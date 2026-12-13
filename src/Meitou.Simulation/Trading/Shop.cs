@@ -73,6 +73,11 @@ public sealed class Shop
     /// </summary>
     public long NextRestockTick { get; set; }
     /// <summary>
+    /// The shop was filled and its restock countdown waits for the first trade a player opens with it (the server's daily restock,
+    /// <see cref="World.DailyRestock"/>); <see cref="NextRestockTick"/> keeps the game's own time meanwhile. Saved as <c>meitou restock waits</c>.
+    /// </summary>
+    public bool RestockWaits { get; set; }
+    /// <summary>
     /// How many times the stock was filled: the key of the next fill's rolls.
     /// </summary>
     public int Fills { get; set; }
@@ -147,14 +152,15 @@ public sealed class Shop
     public bool Holds(string fixture) => Containers.Contains(fixture);
 
     /// <summary>
-    /// Adds the next restock tick, the fill count, a squad shop's stock and a vendor wait to the world hash (a building shop's goods are hashed with
-    /// its containers; its trader window is not state).
+    /// Adds the next restock tick, the fill count, a squad shop's stock, a restock wait and a vendor wait to the world hash (a building shop's goods
+    /// are hashed with its containers; its trader window is not state).
     /// </summary>
     internal void Hash(ref StateHasher h)
     {
         h.Add(NextRestockTick);
         h.Add(Fills);
         if (Building is null) Stock.Hash(ref h);
+        if (RestockWaits) h.Add(true);
         if (!VendorAway) return;
 
         h.Add(VendorGoneHours);

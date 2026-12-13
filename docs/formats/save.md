@@ -769,6 +769,8 @@ PLATOON keys (**Verified**):
 - PLATOON `meitou vendor gone` (float, absolute game hours), `meitou vendor` (string, the lasting id of the vendor that went, 16 hex digits; [character
   ids](#character-ids)) and `meitou vendor record` (string, its CHARACTER): a shop waiting for a new vendor under the server's
   [vendor respawn](../simulation.md#vendor-respawn-meitou-only), written only while it waits.
+- PLATOON `meitou restock waits` (bool): a shop whose restock countdown waits for its first trade under the server's
+  [daily restock](../simulation.md#daily-restock-meitou-only), written only while it waits.
 
 ### Wild and nest platoons (Meitou mapping)
 

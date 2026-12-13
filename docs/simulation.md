@@ -3057,6 +3057,21 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   load declares the squad dead.
 - Saved: the wait on the platoon, the mark on the character ([save keys](formats/save.md#npc-platoons-meitou-mapping)).
 
+### Daily restock (Meitou only)
+
+A dedicated server's rule, off by default (`--daily-restock`, `dailyRestock` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.DailyRestock`). The original restocks a shop `vendors refresh time` game hours after each fill
+([economy](game/economy.md)). With the rule (`Trading/DailyRestock`):
+
+- A fill of a shop not of a human faction leaves its countdown waiting (`Shop.RestockWaits`); the template's time is still kept, so a save read
+  without the rule restocks as the game does.
+- The first trade a player opens with it since that fill starts the countdown: the restock comes 24 game hours later, whatever the template's time (most are 24; some 12 to 99, a few 99999). A restock while a player's
+  trade shows the shop starts the next countdown at once. A shop nobody trades with keeps its stock.
+- The trader window shows the time left beside the money box (`TradeView.RestockHours`, protocol 30), as the faction window prints a time
+  (`TotalTime`); a building shop's restock still waits while a player is inside, the line then at 0.
+- Shops of a human faction (a code mod's) restock as without the rule. Saved: the wait on the platoon
+  ([save keys](formats/save.md#npc-platoons-meitou-mapping)); a loaded restock is at most 24 hours or the template's time away, whichever is longer.
+
 ### Boss respawn (Meitou only)
 
 A dedicated server's rule, off by default (`--boss-respawn <hours>`, `bossRespawn` in [`meitou.server.json`](dedicated-server.md#server-config);

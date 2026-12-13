@@ -447,8 +447,9 @@ public static class HubProtocol
     /// Version 27: whether nobody is left in the viewer's faction (<see cref="Player.SeatView.NobodyLeft"/>).
     /// Version 28: multiplayer faction barter and player shop counters (<see cref="Trading.ExchangeCommand"/>, <see cref="Player.SeatView.Exchange"/>).
     /// Version 29: structured trade view rows and terms (<see cref="Trading.ExchangeRowKind"/>, <see cref="Trading.ExchangeTerm"/>).
+    /// Version 30: the trader window's time to the shop's daily restock (<see cref="Trading.TradeView.RestockHours"/>).
     /// </summary>
-    public const int Version = 29;
+    public const int Version = 30;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

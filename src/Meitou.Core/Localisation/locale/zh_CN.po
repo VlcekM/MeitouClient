@@ -9548,3 +9548,6 @@ msgstr "可出售"
 
 msgid "Place goods in the counter or select a character carrying items."
 msgstr "将商品放入柜台，或选择携带物品的角色。"
+
+msgid "Restock in:"
+msgstr "补货倒计时："

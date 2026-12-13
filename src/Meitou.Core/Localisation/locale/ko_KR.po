@@ -8733,3 +8733,6 @@ msgstr "판매 가능"
 
 msgid "Place goods in the counter or select a character carrying items."
 msgstr "카운터에 물건을 두거나 아이템을 가진 캐릭터를 선택하세요."
+
+msgid "Restock in:"
+msgstr "재입고까지:"

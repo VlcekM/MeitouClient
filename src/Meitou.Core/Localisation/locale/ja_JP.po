@@ -8733,3 +8733,6 @@ msgstr "売却可能"
 
 msgid "Place goods in the counter or select a character carrying items."
 msgstr "カウンターに商品を置くか、アイテムを持つキャラクターを選択してください。"
+
+msgid "Restock in:"
+msgstr "入荷まで:"
