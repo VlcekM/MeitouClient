@@ -7389,6 +7389,21 @@ msgstr "---招待---"
 msgid "---Invite a player---"
 msgstr "---プレイヤーを招待---"
 
+msgid "No player matches the search."
+msgstr "検索に一致するプレイヤーはいません。"
+
+msgid "{1} more: search to find them."
+msgstr "ほかに{1}人: 検索して見つけてください。"
+
+msgid "Invite to Faction"
+msgstr "勢力に招待"
+
+msgid "Invite {1} to Faction"
+msgstr "{1}を勢力に招待"
+
+msgid "Search player or faction..."
+msgstr "プレイヤーや勢力を検索..."
+
 msgid "Found a clan of the selected characters and play it."
 msgstr "選択したキャラクターでクランを設立し、そのクランでプレイします。"
 

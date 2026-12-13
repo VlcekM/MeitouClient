@@ -8210,6 +8210,21 @@ msgstr "---邀请---"
 msgid "---Invite a player---"
 msgstr "---邀请玩家---"
 
+msgid "No player matches the search."
+msgstr "没有符合搜索的玩家。"
+
+msgid "{1} more: search to find them."
+msgstr "还有 {1} 名: 搜索以找到他们。"
+
+msgid "Invite to Faction"
+msgstr "邀请加入派系"
+
+msgid "Invite {1} to Faction"
+msgstr "邀请 {1} 加入派系"
+
+msgid "Search player or faction..."
+msgstr "搜索玩家或派系..."
+
 msgid "Found a clan of the selected characters and play it."
 msgstr "用选中的角色创建氏族，并以其身份游玩。"
 

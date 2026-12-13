@@ -11,7 +11,8 @@ namespace Meitou.Game.Ui;
 /// The clan section of the Faction tab's information panel (docs/simulation.md "Players", <b>Engine</b>, Meitou only), in both UI modes (the Meitou
 /// UI draws its <see cref="Lines"/> itself and hands its presses to <see cref="Press"/>), shown while the session has
 /// more than one seat: the faction the viewer plays and its players, a name box and button to found a clan of the selected characters, the
-/// invitations the viewer holds (Accept, Decline, bringing the selected characters when ticked), the other players to invite and Leave for a faction
+/// invitations the viewer holds (Accept, Decline, bringing the selected characters when ticked), the other players to invite (found through a
+/// search box by player or faction name; also invited from another player's character's menu, <see cref="InviteVerbs"/>) and Leave for a faction
 /// shared with others, war and peace with the other clans (<see cref="DiplomacySection"/>); and in any mode the property offers made to or by the viewer's faction (Accept, Decline, Withdraw; docs/simulation.md
 /// "Property transfer"). It reads the snapshot (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>,
 /// <see cref="SeatView.PropertyOffers"/>), so it works on a replica as in a world, and its buttons send <see cref="ClanCommand"/>s and
@@ -27,12 +28,17 @@ sealed class ClanSection(PlayerInterface player)
     internal const string NameBox = "ClanNameText";
 
     /// <summary>
+    /// The invite search box's widget name in the overview layout.
+    /// </summary>
+    internal const string SearchBox = "ClanSearchText";
+
+    /// <summary>
     /// The prefix of the buttons' actions; the verb and the seat follow ("clan:invite:3").
     /// </summary>
     const string ActionPrefix = "clan:";
 
     /// <summary>
-    /// The most other players listed to invite and the most invitations listed.
+    /// The most other players listed to invite (of those the search matches) and the most invitations listed.
     /// </summary>
     const int MaxInviteRows = 5, MaxInvitations = 2;
 
@@ -57,9 +63,14 @@ sealed class ClanSection(PlayerInterface player)
     bool _bring = true;
 
     /// <summary>
-    /// Where the name box was put into the overview layout (fractions of the information panel); put there again when the panel moves it.
+    /// Where the edit boxes were put into the overview layout (fractions of the information panel); put there again when the panel moves them.
     /// </summary>
     string? _boxPlace;
+
+    /// <summary>
+    /// What the search box holds: the players to invite are those whose name or faction's name contains it.
+    /// </summary>
+    internal string Search { get; set; } = "";
 
     /// <summary>
     /// The war and peace rows.
@@ -71,6 +82,17 @@ sealed class ClanSection(PlayerInterface player)
     #region Content
 
     /// <summary>
+    /// The lines the edit boxes stand on in <see cref="Lines"/>: the clan name box's and the invite search box's, -1 for none.
+    /// </summary>
+    internal readonly record struct BoxLines(int Name, int Search)
+    {
+        /// <summary>
+        /// No edit box.
+        /// </summary>
+        public static BoxLines None => new(-1, -1);
+    }
+
+    /// <summary>
     /// Adds the section over the information panel <paramref name="info"/> when the session has several players; the height it takes (the
     /// panel's other lines start below it), 0 when it is not shown.
     /// </summary>
@@ -79,14 +101,14 @@ sealed class ClanSection(PlayerInterface player)
         var snapshot = player.Session.CurrentSnapshot;
         if (!Shown(snapshot))
         {
-            PutNameBox(info.Bounds, null);
+            PutBoxes(info.Bounds, 0, 0, BoxLines.None);
             return 0;
         }
 
-        var lines = Lines(snapshot, out int boxLine);
+        var lines = Lines(snapshot, out var boxes);
         float row = 26 * scale, top = 0.03f * info.Bounds.Height;
         player.AddLines(controls, "FactionInfoPanel", lines, row, player.StandardPixels, top: top);
-        PutNameBox(info.Bounds, boxLine < 0 ? null : (top + boxLine * row, row));
+        PutBoxes(info.Bounds, top, row, boxes);
 
         return lines.Count * row + row / 2;
     }
@@ -97,10 +119,10 @@ sealed class ClanSection(PlayerInterface player)
     internal static bool Shown(WorldSnapshot snapshot) => snapshot.Players.Count >= 2;
 
     /// <summary>
-    /// The section's lines; <paramref name="boxLine"/> is the one the name box stands on, -1 for none. A line with an action is a button pressed
-    /// through <see cref="Press"/>.
+    /// The section's lines; <paramref name="boxes"/> are the ones the edit boxes stand on. A line with an action is a button pressed through
+    /// <see cref="Press"/>.
     /// </summary>
-    internal List<PlayerInterface.HudLine> Lines(WorldSnapshot snapshot, out int boxLine)
+    internal List<PlayerInterface.HudLine> Lines(WorldSnapshot snapshot, out BoxLines boxes)
     {
         var viewer = snapshot.Viewer;
         var lines = new List<PlayerInterface.HudLine> { new(Loc.Tr("---Clan---"), "", PlayerInterface.GreyColour) };
@@ -108,7 +130,7 @@ sealed class ClanSection(PlayerInterface player)
         lines.Add(new(Loc.Tr("Players"), string.Join(", ", snapshot.Players.Where(p => p.Faction == viewer.Faction).Select(PlayerLabel))));
         AddPropertyOffers(lines, snapshot);
 
-        boxLine = -1;
+        boxes = BoxLines.None;
         if (viewer.Mode != PlayerMode.FreeClans)
         {
             lines.Add(new(Loc.Tr("Clans need the free clans mode."), "", PlayerInterface.GreyColour));
@@ -116,12 +138,12 @@ sealed class ClanSection(PlayerInterface player)
         }
 
         lines.Add(new(Loc.Tr("Clan name"), "", PlayerInterface.GreyColour));
-        boxLine = lines.Count;
+        int nameLine = lines.Count;
         lines.Add(new(BoxLabel, Loc.Tr("Found clan"), Action: ActionPrefix + "found", ButtonWidth: ButtonShare,
             Tooltip: Loc.Tr("Found a clan of the selected characters and play it.")));
         AddLeave(lines, snapshot);
         AddInvitations(lines, snapshot);
-        AddInvitable(lines, snapshot);
+        boxes = new(nameLine, AddInvitable(lines, snapshot));
         _diplomacy.Add(lines, snapshot, ActionPrefix, BoxLabel);
 
         return lines;
@@ -190,22 +212,93 @@ sealed class ClanSection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The other players not in the viewer's faction, each with an Invite button (Invited once the viewer asked).
+    /// The other players the viewer can invite: the search box's line, then those it matches, each with an Invite button (Invited once the viewer
+    /// asked), at most <see cref="MaxInviteRows"/> and a line saying how many more match. The search box's line, -1 when nobody can be invited.
     /// </summary>
-    void AddInvitable(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot)
+    int AddInvitable(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot)
     {
-        var viewer = snapshot.Viewer;
-        var others = snapshot.Players.Where(p => p.Faction != viewer.Faction && p.Seat != 0).Take(MaxInviteRows).ToList();
-        if (others.Count == 0) return;
+        var others = snapshot.Players.Where(p => Invitable(snapshot.Viewer, p)).ToList();
+        if (others.Count == 0) return -1;
 
         lines.Add(new(Loc.Tr("---Invite a player---"), "", PlayerInterface.GreyColour));
-        foreach (var other in others)
-        {
-            bool asked = viewer.Invites.Any(i => i.From == viewer.SeatId && i.To == other.Seat && i.Expires > snapshot.Tick);
-            string label = PlayerLabel(other) + " | " + FactionLabel(other.Faction);
-            lines.Add(new(label, asked ? Loc.Tr("Invited") : Loc.Tr("Invite"),
-                Action: ActionPrefix + (asked ? "asked" : "invite:" + other.Seat.ToString(CultureInfo.InvariantCulture)), ButtonWidth: 0.3f));
-        }
+        int searchLine = lines.Count;
+        lines.Add(new(BoxLabel, ""));
+
+        var matches = others.Where(Matches).ToList();
+        foreach (var other in matches.Take(MaxInviteRows)) AddInviteRow(lines, snapshot, other);
+
+        if (matches.Count == 0) lines.Add(new(Loc.Tr("No player matches the search."), "", PlayerInterface.GreyColour));
+        else if (matches.Count > MaxInviteRows)
+            lines.Add(new(Loc.Tr("{1} more: search to find them.", matches.Count - MaxInviteRows), "", PlayerInterface.GreyColour));
+
+        return searchLine;
+    }
+
+    /// <summary>
+    /// The row of player <paramref name="other"/>: its name and faction, Invite (Invited once the viewer asked).
+    /// </summary>
+    void AddInviteRow(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, SeatListing other)
+    {
+        bool asked = Asked(snapshot, other.Seat);
+        string label = PlayerLabel(other) + " | " + FactionLabel(other.Faction);
+        string action = asked ? "asked" : "invite:" + other.Seat.ToString(CultureInfo.InvariantCulture);
+        lines.Add(new(label, asked ? Loc.Tr("Invited") : Loc.Tr("Invite"), Action: ActionPrefix + action, ButtonWidth: 0.3f));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="seat"/>'s player name or its faction's name contains the search text (any, when it is empty).
+    /// </summary>
+    bool Matches(SeatListing seat)
+    {
+        string query = Search.Trim();
+        if (query.Length == 0) return true;
+
+        return PlayerLabel(seat).Contains(query, StringComparison.OrdinalIgnoreCase)
+            || FactionLabel(seat.Faction).Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    #endregion
+
+    #region Invitations from a character's menu
+
+    /// <summary>
+    /// The context menu rows that invite the player of <paramref name="target"/>, a character of another human faction, to the viewer's faction in
+    /// the free clans mode (docs/simulation.md "Players", Meitou only): Invite to Faction, or with several players in that faction one row naming
+    /// each; unavailable once the viewer asked. None for any other character.
+    /// </summary>
+    internal List<(string Caption, Action Give)> InviteVerbs(CharacterSnapshot target)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        var viewer = snapshot.Viewer;
+        if (viewer.Mode != PlayerMode.FreeClans || !target.IsPlayer || target.Body is { Dead: true }) return [];
+
+        var seats = snapshot.Players.Where(p => p.Faction == target.Faction && Invitable(viewer, p)).ToList();
+        return [.. seats.Select(seat => InviteVerb(snapshot, seat, seats.Count == 1))];
+    }
+
+    /// <summary>
+    /// The row inviting <paramref name="seat"/>: Invite to Faction when it is the only player of its faction (<paramref name="alone"/>; English,
+    /// as the other rows, so the mods' row overrides see it so and the menu translates it), else naming it.
+    /// </summary>
+    (string Caption, Action Give) InviteVerb(WorldSnapshot snapshot, SeatListing seat, bool alone)
+    {
+        string caption = alone ? "Invite to Faction" : Loc.Tr("Invite {1} to Faction", PlayerLabel(seat));
+        string action = ActionPrefix + "invite:" + seat.Seat.ToString(CultureInfo.InvariantCulture);
+        return player.ContextMenuWindow.Available(caption, () => Press(action, ""), !Asked(snapshot, seat.Seat));
+    }
+
+    /// <summary>
+    /// Whether the viewer can invite <paramref name="seat"/>: it plays another faction and is not the host's seat (which keeps its faction).
+    /// </summary>
+    static bool Invitable(SeatView viewer, SeatListing seat) => seat.Faction != viewer.Faction && seat.Seat != 0;
+
+    /// <summary>
+    /// Whether the viewer has an open invitation out to seat <paramref name="seat"/>.
+    /// </summary>
+    static bool Asked(WorldSnapshot snapshot, int seat)
+    {
+        var viewer = snapshot.Viewer;
+        return viewer.Invites.Any(i => i.From == viewer.SeatId && i.To == seat && i.Expires > snapshot.Tick);
     }
 
     #endregion
@@ -230,44 +323,66 @@ sealed class ClanSection(PlayerInterface player)
 
     #endregion
 
-    #region Name box
+    #region Edit boxes
 
     /// <summary>
-    /// Puts the name box into the overview layout on the information panel <paramref name="panel"/> at the line given by <paramref name="line"/>
-    /// (its top below the panel's and its height, pixels), or takes it out for none; the layout changes only when its place does.
+    /// The width of the name box, a share of the panel: the row less the button and a gap.
     /// </summary>
-    void PutNameBox(UiRect panel, (float Top, float Height)? line)
+    const float NameBoxWidth = 0.93f * (1 - ButtonShare) - 0.02f;
+
+    /// <summary>
+    /// The width of the search box, a share of the panel: the whole row.
+    /// </summary>
+    const float SearchBoxWidth = 0.93f;
+
+    /// <summary>
+    /// Puts the edit boxes into the overview layout on the information panel <paramref name="panel"/> at the lines <paramref name="boxes"/> names
+    /// (the first line <paramref name="top"/> pixels below the panel's top, each <paramref name="row"/> high), taking out one with no line; the
+    /// layout changes only when their places do. The boxes' texts are the screen's, so a move keeps them.
+    /// </summary>
+    void PutBoxes(UiRect panel, float top, float row, BoxLines boxes)
     {
-        string? place = line is { } at && panel.Height > 0 && panel.Width > 0 ? Place(panel, at) : null;
+        var placed = new List<(string Name, float Top, float Width)>();
+        if (boxes.Name >= 0) placed.Add((NameBox, top + boxes.Name * row, NameBoxWidth));
+        if (boxes.Search >= 0) placed.Add((SearchBox, top + boxes.Search * row, SearchBoxWidth));
+
+        string? place = placed.Count > 0 && panel.Height > 0 && panel.Width > 0 ? Place(panel, row, placed) : null;
         if (place == _boxPlace) return;
 
         _boxPlace = place;
         var layout = player.FaithfulScreens.Layout("overview");
-        var box = place is null ? null : MyGuiTemplates.Expand(new MyGuiLayout(layout.Version, [Box(panel, line!.Value)]), player.UiResources).Roots[0];
+        var widgets = place is null ? [] : MyGuiTemplates.Expand(new MyGuiLayout(layout.Version, [.. placed.Select(b => Box(panel, row, b))]),
+            player.UiResources).Roots;
 
         MyGuiWidget Put(MyGuiWidget w) => w.Name == "FactionInfoPanel"
-            ? w with { Children = [.. w.Children.Where(c => c.Name != NameBox), .. box is null ? [] : new[] { box }] }
+            ? w with { Children = [.. w.Children.Where(c => c.Name is not (NameBox or SearchBox)), .. widgets] }
             : w with { Children = [.. w.Children.Select(Put)] };
 
         player.FaithfulScreens.Replace("overview", layout with { Roots = [.. layout.Roots.Select(Put)] });
     }
 
     /// <summary>
-    /// The box's place as the text that says whether it moved.
+    /// The boxes' places as the text that says whether one moved.
     /// </summary>
-    static string Place(UiRect panel, (float Top, float Height) line) =>
-        string.Create(CultureInfo.InvariantCulture, $"{line.Top / panel.Height:0.0000} {line.Height / panel.Height:0.0000}");
+    static string Place(UiRect panel, float row, List<(string Name, float Top, float Width)> placed) =>
+        string.Join(";", placed.Select(b => BoxPlace(panel, row, b.Name, b.Top)));
 
     /// <summary>
-    /// The edit box widget over the line's label column: from 3 % of the panel's width, as wide as the row less the button and a gap.
+    /// One box's place: its name, its top and height as fractions of the panel's height.
     /// </summary>
-    static MyGuiWidget Box(UiRect panel, (float Top, float Height) line)
-    {
-        float width = 0.93f * (1 - ButtonShare) - 0.02f;
-        var position = new UiRect(0.03f, line.Top / panel.Height, width, line.Height / panel.Height);
+    static string BoxPlace(UiRect panel, float row, string name, float top) =>
+        string.Create(CultureInfo.InvariantCulture, $"{name} {top / panel.Height:0.0000} {row / panel.Height:0.0000}");
 
-        return new MyGuiWidget("EditBox", NameBox, "Kenshi_EditBox", "", "Left Top", position, true,
-            new Dictionary<string, string> { ["TextAlign"] = "Center" }, new Dictionary<string, string>(), []);
+    /// <summary>
+    /// The edit box widget <paramref name="box"/> over its line: from 3 % of the panel's width, its width a share of the panel's.
+    /// </summary>
+    static MyGuiWidget Box(UiRect panel, float row, (string Name, float Top, float Width) box)
+    {
+        var position = new UiRect(0.03f, box.Top / panel.Height, box.Width, row / panel.Height);
+        string align = box.Name == SearchBox ? "Left VCenter" : "Center";
+
+        return new MyGuiWidget("EditBox", box.Name, "Kenshi_EditBox", "", "Left Top", position, true,
+            new Dictionary<string, string> { ["TextAlign"] = align }, new Dictionary<string, string>(), []);
     }
 
     #endregion
@@ -275,10 +390,12 @@ sealed class ClanSection(PlayerInterface player)
     #region Presses
 
     /// <summary>
-    /// A press of one of the section's buttons in the overview layout: sends the command it stands for; founding empties the name box.
+    /// A press of one of the section's buttons in the overview layout: sends the command it stands for; founding empties the name box. Typing in
+    /// the search box changes <see cref="Search"/>.
     /// </summary>
     internal void Action(MyGuiEvent e)
     {
+        if (e.Widget == SearchBox && e.Action == "text") Search = e.Text;
         if (!e.Action.StartsWith(ActionPrefix, StringComparison.Ordinal)) return;
 
         if (Press(e.Action, player.FaithfulScreens.GetText("overview", NameBox))) player.FaithfulScreens.SetText("overview", NameBox, "");

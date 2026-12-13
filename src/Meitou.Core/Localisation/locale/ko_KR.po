@@ -7389,6 +7389,21 @@ msgstr "---초대---"
 msgid "---Invite a player---"
 msgstr "---플레이어 초대---"
 
+msgid "No player matches the search."
+msgstr "검색과 일치하는 플레이어가 없습니다."
+
+msgid "{1} more: search to find them."
+msgstr "{1}명 더: 검색해서 찾으세요."
+
+msgid "Invite to Faction"
+msgstr "세력에 초대"
+
+msgid "Invite {1} to Faction"
+msgstr "{1}님을 세력에 초대"
+
+msgid "Search player or faction..."
+msgstr "플레이어 또는 세력 검색..."
+
 msgid "Found a clan of the selected characters and play it."
 msgstr "선택한 캐릭터로 클랜을 세우고 그 클랜으로 플레이합니다."
 

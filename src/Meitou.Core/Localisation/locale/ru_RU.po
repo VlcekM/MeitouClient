@@ -7395,6 +7395,21 @@ msgstr "---Приглашения---"
 msgid "---Invite a player---"
 msgstr "---Пригласить игрока---"
 
+msgid "No player matches the search."
+msgstr "Ни один игрок не подходит под поиск."
+
+msgid "{1} more: search to find them."
+msgstr "Ещё {1}: найдите их поиском."
+
+msgid "Invite to Faction"
+msgstr "Пригласить во фракцию"
+
+msgid "Invite {1} to Faction"
+msgstr "Пригласить {1} во фракцию"
+
+msgid "Search player or faction..."
+msgstr "Поиск игрока или фракции..."
+
 msgid "Found a clan of the selected characters and play it."
 msgstr "Основать клан из выбранных персонажей и играть за него."
 

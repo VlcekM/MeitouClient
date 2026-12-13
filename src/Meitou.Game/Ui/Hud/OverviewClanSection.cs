@@ -1,12 +1,13 @@
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Kit;
+using Meitou.Localisation;
 
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// The Meitou UI's clan section of the Faction tab (<see cref="OverviewFactionTab"/>): the lines of <see cref="ClanSection"/>, the faithful window's
-/// section, drawn with the kit under their heading in a scrolling well, their buttons as forged buttons pressed through <see cref="ClanSection.Press"/>
-/// and the name box as an editable field. Shown while the session has more than one player.
+/// section, drawn with the kit under their heading in a scrolling well, their buttons as forged buttons pressed through <see cref="ClanSection.Press"/>,
+/// the name box as an editable field and the invite search box as a live search box. Shown while the session has more than one player.
 /// </summary>
 sealed class OverviewClanSection
 {
@@ -25,7 +26,7 @@ sealed class OverviewClanSection
         if (!ClanSection.Shown(snapshot)) return top;
 
         var clans = player.FactionWindow.Clans;
-        var lines = clans.Lines(snapshot, out int boxLine);
+        var lines = clans.Lines(snapshot, out var boxes);
         float headH = 18f * s, headY = top + 12f * s;
         MeitouPanelHelpers.DrawSectionHeader(canvas, Heading(lines[0]), new UiRect(r.X, headY, r.Width, headH), s);
 
@@ -33,7 +34,7 @@ sealed class OverviewClanSection
         float rowH = 28f * s, pad = 8f * s;
         float wellH = MathF.Min((lines.Count - 1) * rowH + pad * 2f, (r.Y + r.Height - wellTop) * 0.55f);
         var wellR = new UiRect(r.X, wellTop, r.Width, wellH);
-        DrawRows(canvas, clans, lines, boxLine, wellR, rowH, s);
+        DrawRows(canvas, clans, lines, boxes, wellR, rowH, s);
 
         return wellR.Y + wellR.Height;
     }
@@ -51,7 +52,8 @@ sealed class OverviewClanSection
     /// <summary>
     /// Draws the lines after the section's heading in a warm well <paramref name="wellR"/>, scrolled when they do not fit.
     /// </summary>
-    void DrawRows(KitCanvas canvas, ClanSection clans, List<PlayerInterface.HudLine> lines, int boxLine, UiRect wellR, float rowH, float s)
+    void DrawRows(KitCanvas canvas, ClanSection clans, List<PlayerInterface.HudLine> lines, ClanSection.BoxLines boxes, UiRect wellR, float rowH,
+        float s)
     {
         MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
 
@@ -65,7 +67,10 @@ sealed class OverviewClanSection
         for (int i = 1; i < lines.Count; i++)
         {
             var rowR = new UiRect(innerR.X, innerR.Y - scroll + (i - 1) * rowH, innerR.Width, rowH);
-            if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height) DrawRow(canvas, clans, lines[i], i, i == boxLine, rowR, s);
+            if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
+
+            if (i == boxes.Search) DrawSearchBox(canvas, clans, rowR, s);
+            else DrawRow(canvas, clans, lines[i], i, i == boxes.Name, rowR, s);
         }
 
         canvas.Renderer.PopClip();
@@ -110,6 +115,16 @@ sealed class OverviewClanSection
         var labelCol = MeitouPanelHelpers.DarkInkFor(canvas.Tokens, line.LabelColour);
         var valueCol = MeitouPanelHelpers.DarkInkFor(canvas.Tokens, line.ValueColour ?? line.LabelColour);
         MeitouPanelHelpers.DrawLabelValue(canvas, line.Label, line.Value, labelCol, valueCol, r.X, r.Width, ty, px, s);
+    }
+
+    /// <summary>
+    /// Draws the invite search box across row <paramref name="rowR"/>, its text the section's <see cref="ClanSection.Search"/>, filtered as typed.
+    /// </summary>
+    static void DrawSearchBox(KitCanvas canvas, ClanSection clans, UiRect rowR, float s)
+    {
+        var boxR = new UiRect(rowR.X, rowR.Y + 2f * s, rowR.Width, rowR.Height - 4f * s);
+        clans.Search = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(0x7360u), KitMotion.Id(0x7361u), boxR, clans.Search,
+            Loc.Tr("Search player or faction..."), s);
     }
 
     /// <summary>

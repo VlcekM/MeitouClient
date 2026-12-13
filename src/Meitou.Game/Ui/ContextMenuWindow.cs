@@ -315,8 +315,9 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
     /// <summary>
     /// The verbs the selection has for a character (<c>FUN_1407a6bc0</c>, docs/game/ui-input.md "Context menu verbs"), in the original's labels.
-    /// Prisoners, carried bodies, the player's own, hostile and other characters each get their branch's verbs; then the medic verbs and the shackle
-    /// verbs; then the rows the mods' interface extensions add (<see cref="PlayerInterface.ModMenuVerbs"/>, which read Shift themselves).
+    /// Prisoners, carried bodies, the player's own, hostile and other characters each get their branch's verbs (another player's also the clan invite,
+    /// <see cref="ClanSection.InviteVerbs"/>); then the medic verbs and the shackle verbs; then the rows the mods' interface extensions add
+    /// (<see cref="PlayerInterface.ModMenuVerbs"/>, which read Shift themselves).
     /// </summary>
     internal List<(string Caption, Action Give)> Verbs(CharacterSnapshot target)
     {
@@ -346,7 +347,12 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         if (target.Prison is { } prison) PrisonerVerbs(verbs, target, prison, selection, down);
         else if (player.IsViewers(target)) OwnCharacterVerbs(verbs, target, selection, down);
-        else OtherCharacterVerbs(verbs, target, selection, down);
+        else
+        {
+            OtherCharacterVerbs(verbs, target, selection, down);
+            // Meitou only: another player's character offers to invite its player to the viewer's faction.
+            verbs.AddRange(player.FactionWindow.Clans.InviteVerbs(target));
+        }
 
         if (carriers.Length > 0) verbs.Add(PutDownVerb(carriers));
 
