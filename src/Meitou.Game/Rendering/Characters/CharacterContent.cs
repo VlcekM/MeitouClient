@@ -1303,7 +1303,7 @@ internal sealed class CharacterContent : IDisposable
         if (c.Animal is not null) return null;
         var claimed = new Dictionary<string, int>(StringComparer.Ordinal);
 
-        // The same bones to the part's index in the health parts' order (MedicalState.Create: BodyPartTemplate.MedicalOrder, stable).
+        // The same bones to the part's index in the health parts' order (MedicalState: BodyPartTemplate.PartOrder, stable).
         var claimedPart = new Dictionary<string, int>(StringComparer.Ordinal);
         var anatomy = c.Race.GetReferences("combat anatomy")
             .Select(r => _db.Find(r.TargetStringId))
@@ -1312,7 +1312,7 @@ internal sealed class CharacterContent : IDisposable
             .ToList();
         var rank = anatomy
             .Select((p, i) => (p, i))
-            .OrderBy(x => Data.Gameplay.Bodies.BodyPartTemplate.From(x.p).MedicalOrder)
+            .OrderBy(x => Data.Gameplay.Bodies.BodyPartTemplate.From(x.p), Data.Gameplay.Bodies.BodyPartTemplate.PartOrder)
             .Select((x, k) => (x.i, k))
             .ToDictionary(x => x.i, x => x.k);
         for (int partIndex = 0; partIndex < anatomy.Count; partIndex++)

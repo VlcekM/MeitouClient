@@ -776,9 +776,12 @@ byte key = table[`body part type`] (`0x1416fc42c`: torso 10, leg 30, arm 20, hea
 (`FUN_14065d8e0`) into the part array. That array is the medical panel's row order, `parts[0]` the editor's "Hit Points", and the order saves write: head, torso,
 left then right arm (forelegs too), left then right leg. Parts with one key (chest, stomach) keep the map's order, which is keyed by pointer, so it differs per character: **Verified** by the `sid1` of every
 character in an original-written save (many towns): chest 1221, stomach 1067, both orders within one squad file. Meitou: `MedicalState.Create` and
-`ReadSave` sort the parts by `BodyPartTemplate.MedicalOrder`, ties in `combat anatomy` (or saved) order, so the stomach comes first; splinting's "first
-part", the hit table and saves use that list. The medical panel (`WorldPublish.HealthPartsOf`) shows ties with no `affects move speed` first: chest
-above stomach (#2080).
+`ReadSave` put the parts in `BodyPartTemplate.PartOrder` (the `MedicalState` constructor sorts them): this key, then, among the torso's parts, those
+with no `affects move speed` first, so the chest always comes before the stomach (engine choice: one of the original's two orders, kept for every
+character); other ties keep `combat anatomy` (or saved) order, so each limb slot's first part stays the one the race lists first. Everything that
+walks the parts uses that list (bandaging, splinting's "first part", the hit table, the medical tick, being eaten from the last part, the blood on the
+body, saves), and the medical panel (`WorldPublish.HealthPartsOf`) shows it as it is, so its rows read in the order bandaging treats them (#2080,
+#2401).
 
 #### Bodies of other shapes (Meitou)
 

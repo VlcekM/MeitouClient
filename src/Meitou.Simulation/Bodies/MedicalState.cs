@@ -32,12 +32,13 @@ public sealed partial class MedicalState
     ulong _rollCounter;
 
     /// <summary>
-    /// A medical state of <paramref name="parts"/>, all whole; the rest starts at its defaults.
+    /// A medical state of <paramref name="parts"/>, all whole, put in the part order (<see cref="BodyPartTemplate.PartOrder"/>; parts it does not
+    /// tell apart keep the order given); the rest starts at its defaults.
     /// </summary>
-    public MedicalState(IEnumerable<HealthPart> parts) => this._parts = [.. parts];
+    public MedicalState(IEnumerable<HealthPart> parts) => this._parts = [.. parts.OrderBy(p => p.Template, BodyPartTemplate.PartOrder)];
 
     /// <summary>
-    /// The body parts in their template order.
+    /// The body parts in the part order (<see cref="BodyPartTemplate.PartOrder"/>).
     /// </summary>
     public IReadOnlyList<HealthPart> Parts => _parts;
     /// <summary>
@@ -327,9 +328,8 @@ public sealed partial class MedicalState
     /// </summary>
     public static MedicalState Create(RaceData race, float strength, bool hasStats = true, float hpMultiplier = 1, float bodyScale = 1)
     {
-        // In the original's part order (BodyPartTemplate.MedicalOrder; parts of one place keep the race's order, which gives vanilla's stomach before
-        // chest).
-        var parts = race.Anatomy.OrderBy(a => a.Part.MedicalOrder).Select(a =>
+        // The constructor puts them in the part order; parts it does not tell apart keep the race's order.
+        var parts = race.Anatomy.Select(a =>
         {
             var p = new HealthPart(a.Part, a.HitWeight, a.BaseHp)
             {

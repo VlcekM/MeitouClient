@@ -224,10 +224,10 @@ public sealed partial class MedicalState
 
     /// <summary>
     /// Reads what <see cref="WriteSave"/> wrote. <paramref name="resolve"/> finds a LOCATIONAL_DAMAGE template by string id; the base HP of each part
-    /// comes from the race's anatomy (100 when the race does not list the part). The parts come back in the original's part order
-    /// (<see cref="BodyPartTemplate.MedicalOrder"/>; a vanilla save already has it, an older Meitou save may not), ties in the saved order. An extra
-    /// limb's state comes from <paramref name="ints"/> (<see cref="ExtraLimbState"/>); the slots' limbs are applied after
-    /// (<see cref="ApplySavedLimbs"/>).
+    /// comes from the race's anatomy (100 when the race does not list the part). The parts come back in the part order
+    /// (<see cref="BodyPartTemplate.PartOrder"/>, which may differ from the saved one: an original save has the stomach before the chest for about
+    /// half its characters), ties in the saved order. An extra limb's state comes from <paramref name="ints"/> (<see cref="ExtraLimbState"/>); the
+    /// slots' limbs are applied after (<see cref="ApplySavedLimbs"/>).
     /// </summary>
     public static MedicalState ReadSave(RaceData race, IReadOnlyDictionary<string, float> floats, IReadOnlyDictionary<string, bool> bools,
         IReadOnlyDictionary<string, string> strings, Func<string, BodyPartTemplate?> resolve, IReadOnlyDictionary<string, int>? ints = null)
@@ -255,7 +255,7 @@ public sealed partial class MedicalState
                 Limb = ExtraLimbState(ints, k),
             });
         }
-        var state = new MedicalState(parts.OrderBy(p => p.Template.MedicalOrder))
+        var state = new MedicalState(parts)
         {
             Blood = floats.GetValueOrDefault("blood"),
             Hunger = floats.GetValueOrDefault("hung", MaxHunger),

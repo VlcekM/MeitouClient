@@ -144,7 +144,7 @@ public static class ArmourTooltip
     public static IReadOnlyList<Line> Tail(ArmourData a, Func<string, string?> partName, float quality) => Tail(a, partName, _ => null, quality);
 
     /// <summary>
-    /// The [Coverage] block: each part's name and percentage in the health panel's order (<see cref="BodyPartTemplate.PanelOrder"/>, #2165). A part
+    /// The [Coverage] block: each part's name and percentage in the health panel's order (<see cref="BodyPartTemplate.PartOrder"/>, #2165). A part
     /// with no template (its record is missing) follows them in record order. Empty when the piece covers no part.
     /// </summary>
     static List<Line> CoverageLines(ArmourData a, Func<string, string?> partName, Func<string, BodyPartTemplate?> partOf)
@@ -154,7 +154,7 @@ public static class ArmourTooltip
 
         lines.Add(new("[Coverage]", ""));
         var parts = a.Coverage.Select(c => (Name: partName(c.PartStringId) ?? c.PartStringId, Part: partOf(c.PartStringId), c.Percent)).ToList();
-        var known = parts.Where(p => p.Part is not null).OrderBy(p => p.Part!, BodyPartTemplate.PanelOrder);
+        var known = parts.Where(p => p.Part is not null).OrderBy(p => p.Part!, BodyPartTemplate.PartOrder);
         foreach (var (name, _, percent) in known.Concat(parts.Where(p => p.Part is null)))
             lines.Add(new("-" + name, percent + "%", LineKind.Stat));
         return lines;

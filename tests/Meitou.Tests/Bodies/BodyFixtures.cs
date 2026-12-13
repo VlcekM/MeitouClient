@@ -93,8 +93,8 @@ static class BodyFixtures
     };
 
     /// <summary>
-    /// Part indices of <see cref="Human"/> (the original's part order, <see cref="BodyPartTemplate.MedicalOrder"/>: head, stomach, chest,
-    /// left arm, right arm, left leg, right leg).
+    /// Part indices of <see cref="Human"/> (the part order, <see cref="BodyPartTemplate.PartOrder"/>: head, chest, stomach, left arm, right arm,
+    /// left leg, right leg).
     /// </summary>
     public const int HeadIx = 0, LArm = 3, RArm = 4, RLeg = 6;
 
