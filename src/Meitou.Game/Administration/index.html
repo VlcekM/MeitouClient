@@ -5,7 +5,7 @@
 <title>Meitou · Server</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f4f5f2;color:#1c302c;font:15px/1.5 system-ui,sans-serif}
+body{margin:0;background:#100d0b;color:#d9ceb8;font:15px/1.5 system-ui,sans-serif}
 main{max-width:1060px;margin:auto;padding:4vw 18px}
 header,form,article,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 header,article{justify-content:space-between}
@@ -13,29 +13,63 @@ header{margin-bottom:20px}
 h1,h2,p{margin:0}
 h1{font-size:25px;letter-spacing:-.8px}
 h2{font-size:17px;margin-bottom:12px}
-small,header span{color:#56716b}
-section{padding:20px;background:white;border:1px solid #dfe4df;border-radius:12px;margin-bottom:16px}
+small,header span{color:#afa68b}
+section{padding:20px;background:#191412;border:1px solid #493e32;border-radius:6px;margin-bottom:16px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:0 16px}
-article,p{padding:10px 0;border-top:1px solid #edf0ed;overflow-wrap:anywhere}
+article,p{padding:10px 0;border-top:1px solid #332b24;overflow-wrap:anywhere}
 article div{flex:1;min-width:120px}
-input,button{font:inherit;padding:9px 13px;border:1px solid #ced8d4;border-radius:7px;background:white;color:inherit}
+input,button{font:inherit;padding:9px 13px;border:1px solid #514539;border-radius:7px;background:#191412;color:inherit}
 input{flex:1;min-width:100px}
 button{cursor:pointer;font-weight:550;font-size:14px}
-button:hover{background:#edf4ef}
-button[type=submit]{background:#176859;color:white;border-color:transparent}
+button:hover{background:#494542}
+button[type=submit]{background:#59231a;color:white;border-color:transparent}
 button:disabled{opacity:.55}
-.danger{color:#a03928}
-.feed{height:310px;overflow:auto;margin-top:16px}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;background:#f4f6f4;border-radius:7px;padding:12px}
+.danger{color:#ed8873}
+.feed{height:clamp(280px,38vw,410px);overflow:auto;margin-top:16px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;background:#0b0908;border-radius:7px;padding:12px}
 nav{margin-bottom:12px}
 
-dialog{border:1px solid #ced8d4;border-radius:12px;width:min(420px,95vw);padding:24px;color:inherit}
-dialog::backdrop{background:#18352d55}
+dialog{border:1px solid #514539;border-radius:6px;width:min(420px,95vw);padding:24px;color:inherit}
+dialog::backdrop{background:#080605bb}
 dialog input{width:100%;flex:auto}
+html{color-scheme:dark}
+body{background:radial-gradient(ellipse at top,#251c17,transparent 70%),#100d0b}
+input,pre{background:#0b0908}
+input:focus,button:focus-visible{outline:2px solid #baa87f}
+button[type=submit]{border-color:#9b4936}
+button[type=submit]:hover{background:#873a29}
+header span{color:#a8b774}
+h2{color:#cfc4ae}
+section{box-shadow:0 6px 16px #08060555}
+dialog{background:#191412}
+.mapHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.mapHead h2,.mapHead nav{margin:0}
+.mapHead button{padding:4px 11px}
+#viewport{overflow:auto;aspect-ratio:1;background:#0b0908;border:1px solid #514539}
+#atlas{position:relative;aspect-ratio:1}
+#atlas img{width:100%;display:block;filter:brightness(.76) saturate(.8)}
+.pin{position:absolute;transform:translate(-50%,-50%);width:13px;height:13px;border:2px solid #191412;
+    border-radius:50%;background:#a8b774;box-shadow:0 0 0 1px #f3f1ee;z-index:1}
+.camera{background:#baa87f}
+.pin span{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#100d0bee;padding:1px 5px;
+    color:#f3f1ee;font-size:12px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;border-radius:3px}
+.pin:hover,.pin:focus{z-index:2}
+.pin:hover span,.pin:focus span{background:#59231a}
+#legend{display:block;margin-top:8px}
 </style>
 <main>
 <header><h1>Meitou <small> / Server</small></h1><span id="online">Connecting...</span></header>
 <div class="grid">
+<section>
+    <div class="mapHead">
+        <h2>World map</h2>
+        <nav class="zoom"><button id="out" aria-label="Zoom out">-</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></nav>
+    </div>
+    <div id="viewport">
+        <div id="atlas"><img src="/api/map.png" alt="World map"><div id="markers"></div></div>
+    </div>
+    <small id="legend">Green = selected character / Brass = camera</small>
+</section>
 <section>
     <h2>Chat</h2>
     <form id="announce">
@@ -44,10 +78,8 @@ dialog input{width:100%;flex:auto}
     </form>
     <div class="feed" id="chat"></div>
 </section>
-<div>
     <section><h2>Players</h2><div id="players"></div></section>
     <section><h2>Bans</h2><div id="bans"></div></section>
-</div>
 </div>
 <section>
     <h2>Console</h2>
@@ -110,7 +142,7 @@ function bind(selector, prefix) {
 
 bind("#announce", "say ");
 bind("#console", "");
-for (const button of document.querySelectorAll("nav button")) {
+for (const button of document.querySelectorAll("nav:not(.zoom) button")) {
     button.onclick = () => run(button.textContent);
 }
 
@@ -186,6 +218,67 @@ function render(selector, items, makeRow, empty) {
     previous.set(selector, data);
 }
 
+const viewport = find("#viewport");
+const atlas = find("#atlas");
+let zoom = 1;
+function scale(factor, x, y) {
+    const centreX = x ?? (viewport.scrollLeft + viewport.clientWidth / 2) / atlas.offsetWidth;
+    const centreY = y ?? (viewport.scrollTop + viewport.clientHeight / 2) / atlas.offsetHeight;
+    zoom = Math.min(8, Math.max(1, factor));
+    atlas.style.width = zoom * 100 + "%";
+    viewport.scrollLeft = centreX * atlas.offsetWidth - viewport.clientWidth / 2;
+    viewport.scrollTop = centreY * atlas.offsetHeight - viewport.clientHeight / 2;
+}
+
+find("#in").onclick = () => scale(zoom * 2);
+find("#out").onclick = () => scale(zoom / 2);
+find("#fit").onclick = () => scale(1);
+function mapError() {
+    find("#legend").textContent = "Map texture unavailable";
+}
+const texture = find("#atlas img");
+texture.onerror = mapError;
+if (texture.complete && !texture.naturalWidth) mapError();
+
+function marker(player) {
+    const pin = document.createElement("div");
+    pin.className = player.camera ? "pin camera" : "pin";
+    pin.style.left = 100 * player.x + "%";
+    pin.style.top = 100 * player.y + "%";
+    pin.tabIndex = 0;
+    pin.title = player.name + (player.camera ? " (camera)" : " (character)");
+    pin.append(element("span", player.name));
+    return pin;
+}
+
+function plot(locations) {
+    const pins = locations.map(marker);
+    find("#markers").replaceChildren(...pins);
+
+    // Keep nearby players' nameplates apart even when their positions coincide.
+    const occupied = [];
+    const size = atlas.clientWidth;
+    for (const pin of pins) {
+        const label = pin.firstElementChild;
+        const width = label.offsetWidth;
+        const height = label.offsetHeight;
+        const x = Math.max(0, Math.min(size - width, pin.offsetLeft - width / 2));
+        let y = pin.offsetTop - height - 11;
+        const step = height + 2;
+        const overlaps = box => x < box.right && x + width > box.x && Math.abs(y - box.y) < step;
+        while (y >= 0 && occupied.some(overlaps)) y -= step;
+        if (y < 0) {
+            y = pin.offsetTop + 11;
+            while (occupied.some(overlaps)) y += step;
+        }
+        occupied.push({x, right: x + width, y});
+        label.style.transform = "none";
+        label.style.left = (x - pin.offsetLeft + pin.clientWidth / 2) + "px";
+        label.style.bottom = "auto";
+        label.style.top = (y - pin.offsetTop + pin.clientHeight / 2) + "px";
+    }
+}
+
 async function refresh() {
     try {
         const responses = await Promise.all([rcon("players --json"), rcon("bans --json"), request("/api/chat")]);
@@ -196,6 +289,11 @@ async function refresh() {
         render("#chat", chat, message, "No messages yet");
     } catch {
         find("#online").textContent = "Disconnected · retrying";
+    }
+    try {
+        plot(JSON.parse(await request("/api/locations")));
+    } catch {
+        plot([]);
     }
     setTimeout(refresh, 1500);
 }

@@ -117,7 +117,7 @@ sealed class WorldMap(PlayerInterface player)
     /// The map image spans the world's 294912 units with world (0, 0) at its centre, +X right and +Z down (Verified: GUI_Map.dds against the placed
     /// towns). A world position's point on the map, 0..1 each way.
     /// </summary>
-    static Vector2 MapPoint(Vector3 world) => new((world.X + MapExtent) / (2 * MapExtent), (world.Z + MapExtent) / (2 * MapExtent));
+    internal static Vector2 MapPoint(Vector3 world) => new((world.X + MapExtent) / (2 * MapExtent), (world.Z + MapExtent) / (2 * MapExtent));
 
     /// <summary>
     /// A map point (0..1 each way) as a world position on the ground plane (y 0).

@@ -116,7 +116,7 @@ sealed class HeadlessGameLoop(GameHost host)
         {
             _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty);
             _rcon = Multiplayer.RconServer.Start(host.GameOptions);
-            _site = Administration.AdminSite.Start(host.GameOptions, _hub.Hub);
+            _site = Administration.AdminSite.Start(host, _hub.Hub);
             if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions);
         }
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;

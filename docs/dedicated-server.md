@@ -67,7 +67,10 @@ Open `http://127.0.0.1:8080/` and sign in as `admin` with that password. HTTP Ba
 Keep the default loopback binding and use an SSH tunnel for remote access. In Docker use `--admin-bind 0.0.0.0`
 with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependent builds require the ASP.NET Core 11 runtime.
 
-The HTML dashboard shows the last 100 accepted lines across Global, Faction and Local chat in memory.
+The Meitou Rust dashboard reads the installed `GUI_Map.dds`. A green marker follows each connected player's first living selected
+character in their faction. Brass shows their camera centre when no such character is selected. Players without either position have no marker.
+
+Chat shows the last 100 accepted lines across Global, Faction and Local chat in memory.
 Send announces to everyone as the server. Moderate by player identity or use any [RCON command](#rcon) in Console.
 The page posts each line as a JSON string to `/api/rcon` with `X-Meitou: admin` and reads `/api/chat`.
 Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the file control channel. Host-game sessions and client playtests retain it.

@@ -177,6 +177,7 @@ public sealed class ReplicationHub : IDisposable
         _joiner.Step(world, _clients, _sender.Epoch, Math.Max(1, server.SendTicks));
         _inbound.Refresh(world, _clients);
         _inbound.Cull(world, _clients);
+        foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(world, _clients, line);
         Stats.Pump.Add(HubStats.MsSince(start));
 
         _sender.Publish(world, _clients, Math.Max(1, server.SendTicks));
@@ -235,6 +236,22 @@ public sealed class ReplicationHub : IDisposable
     /// The players' list the host and the admins are shown (empty before the first frame).
     /// </summary>
     public IReadOnlyList<HostPlayer> Players => _world is { } world ? _moderation.Players(world, _clients) : [];
+
+    /// <summary>
+    /// Active players at their local chat speaker, falling back to the view centre when no living character is selected.
+    /// </summary>
+    internal IEnumerable<(string Name, System.Numerics.Vector3 Position, bool Camera)> PlayerLocations()
+    {
+        if (_world is not { } world) yield break;
+
+        foreach (var client in HubChat.Seated(_clients))
+        {
+            var seat = client.Seat!;
+            var speaker = HubChat.Speaker(world, seat);
+            var position = speaker?.Position ?? seat.ViewPosition;
+            if (position is { } point) yield return (seat.Name, point, speaker is null);
+        }
+    }
 
     /// <summary>
     /// The bans in force, the newest first.

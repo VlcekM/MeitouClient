@@ -17,15 +17,16 @@ namespace Meitou.Game.Administration;
 /// <summary>
 /// Dedicated server dashboard. Only the frame thread reads the hub or runs operator commands.
 /// </summary>
-sealed class AdminSite(WebApplication app, ReplicationHub hub) : IDisposable
+sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map) : IDisposable
 {
     #region Hosting
 
     /// <summary>
     /// Starts only on explicit configuration, independently of Source RCON.
     /// </summary>
-    internal static AdminSite? Start(GameOptions options, ReplicationHub hub)
+    internal static AdminSite? Start(GameHost host, ReplicationHub hub)
     {
+        var options = host.GameOptions;
         if (!options.Server || options.StopWithHost || options.AdminPort is not { } port) return null;
 
         string? password = Environment.GetEnvironmentVariable(ServerHubHost.AdminPasswordVariable);
@@ -46,11 +47,14 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub) : IDisposable
         builder.WebHost.ConfigureKestrel(server => server.Limits.MaxRequestBodySize = 8192);
 
         var web = builder.Build();
-        var site = new AdminSite(web, hub);
+        var map = new AdminMap(host.Assets.Find("GUI_Map.dds"));
+        var site = new AdminSite(web, hub, map);
         var login = new OperatorLogin(password);
         web.Use((context, next) => Authenticate(context, next, login));
         web.MapGet("/", Page);
         web.MapGet("/api/chat", site.Chat);
+        web.MapGet("/api/map.png", map.Image);
+        web.MapGet("/api/locations", map.Locations);
         web.MapPost("/api/rcon", site.Command);
         web.Start();
 
@@ -165,6 +169,8 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub) : IDisposable
     /// </summary>
     internal void Poll(RconCommands commands)
     {
+        map.Update(hub);
+
         for (int i = 0; i < 4 && _pending.Reader.TryRead(out var item); i++)
         {
             var reply = item.Reply;
