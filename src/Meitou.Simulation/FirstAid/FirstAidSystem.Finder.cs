@@ -461,8 +461,8 @@ public sealed partial class FirstAidSystem
         if (best < 0 && cold.StatusTown.IsNone) CarriedPatients(look, healCarried, ref best, ref bestScore);
 
         // Pass 5 (FUN_14099f690, Verified): in its squad's home building (its location, on top included), the prisoners in that building's cages,
-        // flat weight; no other test on them.
-        CagedPrisoners(look, ref best, ref bestScore);
+        // flat weight; still skips unreachable/dead prisoners and ones another medic is already treating.
+        CagedPrisoners(look, taken, ref best, ref bestScore);
 
         return best >= 0 ? (best, bestScore) : (-1, 0);
     }
@@ -809,7 +809,7 @@ public sealed partial class FirstAidSystem
     /// <summary>
     /// Pass 5, the prisoners in the cages of the squad's home building while the medic is in it, at a flat weight.
     /// </summary>
-    void CagedPrisoners(in MedicLook look, ref int best, ref float bestScore)
+    void CagedPrisoners(in MedicLook look, SquadGoals taken, ref int best, ref float bestScore)
     {
         var world = look.World;
         var table = world.Characters;
@@ -823,8 +823,10 @@ public sealed partial class FirstAidSystem
             foreach (var f in world.Fixtures.OfBuilding(homeKey))
             {
                 if (f.Kind != FixtureKind.Cage || FixtureRegistry.IsFree(table, f) || !table.TryResolveNext(f.Occupant, out int s)
-                        || table.Cold(s) is null)
+                        || table.Cold(s) is not { } other || Skip(look, s, other))
                     continue;
+
+                if (taken.WorkingAny(table.IdOf(i), GoalTarget.Of(table.IdOf(s))) > 0) continue;
 
                 float need = Need(world, i, s, organic, robotic) * CagedWeight;
                 if (need > bestScore)
