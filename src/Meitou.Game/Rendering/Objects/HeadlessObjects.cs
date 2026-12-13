@@ -52,13 +52,18 @@ sealed class HeadlessObjects : IObjectSpace
     readonly InteriorIndex _rooms;
 
     /// <summary>
+    /// Incremented whenever a zone's <see cref="ObjectStreamer.Zone.Interiors"/> changes.
+    /// </summary>
+    int _interiorVersion;
+
+    /// <summary>
     /// Keeps the buildings of <paramref name="objects"/>; nothing is laid out before the first <see cref="Update"/>.
     /// </summary>
     public HeadlessObjects(WorldObjects objects)
     {
         _objects = objects;
         _populated = objects.PopulatedZones.Where(z => z.IsInsideGrid).ToHashSet();
-        _rooms = new InteriorIndex(_zones);
+        _rooms = new InteriorIndex(_zones, () => _interiorVersion);
     }
 
     /// <summary>
@@ -98,10 +103,12 @@ sealed class HeadlessObjects : IObjectSpace
     void Take(ZoneObjects laid)
     {
         var (x0, z0) = WorldLayout.ZoneOrigin(laid.Zone);
+        bool had = _zones.TryGetValue(laid.Zone, out var old) && old.Interiors.Length > 0;
         _zones[laid.Zone] = new ObjectStreamer.Zone
         {
             Coordinate = laid.Zone, X0 = x0, Z0 = z0, Interiors = [.. laid.Interiors], GateHulls = [.. laid.GateHulls], Ruins = [.. laid.Ruins],
         };
+        if (laid.Interiors.Count > 0 || had) _interiorVersion++;
     }
 
     /// <summary>
@@ -143,7 +150,7 @@ sealed class HeadlessObjects : IObjectSpace
         foreach (var coordinate in _zones.Keys.ToArray())
             if (points.All(p => DistanceTo(coordinate, p) > Reach + WorldLayout.ZoneSize))
             {
-                _zones.Remove(coordinate);
+                if (_zones.Remove(coordinate, out var gone) && gone.Interiors.Length > 0) _interiorVersion++;
                 _changed.Remove(coordinate);
             }
     }
