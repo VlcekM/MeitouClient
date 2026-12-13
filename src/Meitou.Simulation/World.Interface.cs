@@ -108,13 +108,13 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// Applies the due character edits and restarts of held seats (<see cref="OfflineProtection.Held"/>) before a tick, as the paused step applies
-    /// them: the tick suspends the held clan, whose characters then resolve to no one, so its first character's creation and a restart before it
-    /// could not find them.
+    /// Applies the due character edits, creation confirmations and restarts of held seats (<see cref="OfflineProtection.Held(World, Player.PlayerSeat)"/>)
+    /// before a tick, as the paused step applies them: the tick suspends the held faction, whose characters then resolve to no one, so creation and
+    /// restarts before it could not find them.
     /// </summary>
     void ApplyHeldCommands()
     {
-        if (!Players.Seats.Any(OfflineProtection.Held)) return;
+        if (!Players.Seats.Any(s => OfflineProtection.Held(this, s))) return;
 
         var due = Commands.TakeDue(Tick, IsHeldCommand);
         if (due.Count == 0) return;
@@ -133,10 +133,10 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/> is a character edit or a restart of a held seat (<see cref="ApplyHeldCommands"/>).
+    /// Whether <paramref name="c"/> is a character edit, creation confirmation or restart of a held seat (<see cref="ApplyHeldCommands"/>).
     /// </summary>
     bool IsHeldCommand(SimCommand c) =>
-        c is Editing.EditCharacter or RestartClanCommand && Players.SeatOf(c) is { } seat && OfflineProtection.Held(seat);
+        c is Editing.EditCharacter or Editing.FinishCreation or RestartClanCommand && Players.SeatOf(c) is { } seat && OfflineProtection.Held(this, seat);
 
     /// <summary>
     /// The game's own interface commands the paused step applies (<see cref="ApplyPausedInterfaceCommands"/>).

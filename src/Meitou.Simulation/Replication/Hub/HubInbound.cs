@@ -79,6 +79,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
 
         seat.ViewPosition = null;
         seat.Away = true;
+        Population.SessionCommands.EnsureCoopCreator(world);
         if (client.Announced) SeatAnnouncer.Left(world, seat);
 
         AwayRest.Left(world, seat);

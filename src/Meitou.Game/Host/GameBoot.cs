@@ -587,8 +587,10 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             Console.WriteLine($"player    {host.PlayerSquad.Members.Count} characters, leader at {lead.X:0}, {lead.Z:0}");
 
             // --new-game is a shortcut past the menus: the start's characters stay as rolled (the menu's New game opens the character editor); a
-            // still keeps the creation open for the showcase's editor pictures.
-            if (interactive)
+            // still keeps the creation open for the showcase's editor pictures, and a listening cooperative server keeps it open for the first player to join.
+            bool coopServer = host.GameOptions.Server && host.GameOptions.Listen is not null
+                && host.GameOptions.PlayerMode != Simulation.Player.PlayerMode.FreeClans;
+            if (interactive && !coopServer)
                 host.Session.Enqueue(new FinishCreation { Tick = host.Session.CommandTick });
         }
 

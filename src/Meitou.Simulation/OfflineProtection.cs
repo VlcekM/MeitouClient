@@ -40,6 +40,13 @@ sealed class OfflineProtection
     public bool Frozen(int owner) => _freeze && _offline.Contains(owner);
 
     /// <summary>
+    /// Whether <paramref name="seat"/> is a remote one that has not confirmed its starter yet (<see cref="Player.PlayerSeat.Starter"/>), or plays
+    /// the shared player faction while a new cooperative server still waits for creation: its faction takes no part in the world until creation ends.
+    /// </summary>
+    public static bool Held(World world, Player.PlayerSeat seat) =>
+        Held(seat) || (world.Settings.Server is not null && seat.Faction.InCreation);
+
+    /// <summary>
     /// Whether <paramref name="seat"/> is a remote one that has not confirmed its starter yet (<see cref="Player.PlayerSeat.Starter"/>): its clan,
     /// new or restarted, takes no part in the world until it has, whatever the server's rules.
     /// </summary>
@@ -70,11 +77,13 @@ sealed class OfflineProtection
     }
 
     /// <summary>
-    /// The clans of the seats <see cref="Held"/> now.
+    /// The clans of the seats <see cref="Held"/> now, plus the shared player faction while a new cooperative server waits for creation.
     /// </summary>
     void FindHeld(World world)
     {
         _held.Clear();
+        if (world.Settings.Server is not null && world.Players.Factions[0].InCreation)
+            _held.Add(world.Players.Factions[0].Index);
         foreach (var seat in world.Players.Seats)
             if (Held(seat)) _held.Add(seat.Faction.Index);
     }

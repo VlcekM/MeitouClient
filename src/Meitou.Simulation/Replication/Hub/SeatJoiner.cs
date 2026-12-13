@@ -131,6 +131,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         client.Announced = true;
 
         seat.Away = false;
+        Population.SessionCommands.EnsureCoopCreator(world);
         client.Seat = seat;
         client.FactionIndex = seat.Faction.Index;
         client.NeedsResync = true;
