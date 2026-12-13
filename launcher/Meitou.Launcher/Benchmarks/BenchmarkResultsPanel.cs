@@ -272,7 +272,10 @@ sealed class BenchmarkResultsPanel(BenchmarkService service, LauncherConfig conf
     /// </summary>
     ToggleButton TierTab(string label, string? tier, string? mark, string? tip)
     {
-        Control content = mark is null
+        bool selected = tier == _selectedTier;
+        var markBlock = mark is null ? null : new TextBlock { Text = mark, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        if (markBlock is not null && !selected) markBlock.Foreground = BrassLight;
+        Control content = markBlock is null
             ? new TextBlock { Text = label }
             : new StackPanel
             {
@@ -280,10 +283,10 @@ sealed class BenchmarkResultsPanel(BenchmarkService service, LauncherConfig conf
                 Children =
                 {
                     new TextBlock { Text = label },
-                    new TextBlock { Text = mark, FontSize = 11, Foreground = BrassLight, VerticalAlignment = VerticalAlignment.Center },
+                    markBlock,
                 },
             };
-        var tab = new ToggleButton { Classes = { "tab" }, Content = content, IsChecked = tier == _selectedTier };
+        var tab = new ToggleButton { Classes = { "tab" }, Content = content, IsChecked = selected };
         if (tip is not null) ToolTip.SetTip(tab, tip);
         tab.Click += (_, _) =>
         {
