@@ -364,8 +364,13 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 Scripting.ScriptCommandRules.Apply(world, data, script);
                 break;
             case Editing.FinishCreation:
-                if (faction.InCreation) Editing.CharacterEditing.EndCreation(world, _assembly);
-                faction.InCreation = false;
+                if (seat.Id == 0 || (!seat.Starter.IsNone && faction.InCreation))
+                {
+                    if (faction.InCreation) Editing.CharacterEditing.EndCreation(world, _assembly);
+                    faction.InCreation = false;
+                    foreach (var s in world.Players.Seats)
+                        if (s.Faction == faction) s.Starter = CharacterId.None;
+                }
                 break;
             case Editing.InPlayEditorOpened opened:
                 Editing.CharacterEditing.GrowHair(world, _assembly, opened);

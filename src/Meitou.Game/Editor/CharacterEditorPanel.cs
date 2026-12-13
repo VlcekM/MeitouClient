@@ -149,13 +149,28 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         var starter = player.Viewer.Starter;
         if (!_presentedStarter.IsNone && starter != _presentedStarter)
         {
-            if (Editor is { Kind: EditKind.Creation } session && session.Current == _presentedStarter) CloseEditor();
+            if (Editor is { Kind: EditKind.Creation } session && session.Characters.Contains(_presentedStarter)) CloseEditor();
             _presentedStarter = CharacterId.None;
         }
 
         if (starter.IsNone || starter == _presentedStarter || EditorOpen || player.TitleOpen || player.ModalOpen) return;
 
-        if (OpenEditor(EditKind.Creation, [starter])) _presentedStarter = starter;
+        var characters = player.Viewer.InCreation ? CreationSquad() : [starter];
+        if (characters.Count == 0) return;
+
+        if (OpenEditor(EditKind.Creation, characters)) _presentedStarter = starter;
+    }
+
+    /// <summary>
+    /// Every member of the starting squads once all of them have arrived in the current snapshot; empty while waiting.
+    /// </summary>
+    IReadOnlyList<CharacterId> CreationSquad()
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        var members = snapshot.PlayerSquads.SelectMany(s => s.Members).ToList();
+        if (members.Count == 0) return [];
+
+        return members.All(id => snapshot.Characters.Any(c => c.Id == id)) ? members : [];
     }
 
     /// <summary>
@@ -656,27 +671,28 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// A remote starter always sends one edit, even when keeping the default look. Only the local squad needs a separate finish command.
+    /// A single-character clan starter always sends one edit, even when keeping the default look. Local and cooperative squad starts send only
+    /// changed edits followed by <see cref="FinishCreation"/>.
     /// </summary>
     void SendEdits(EditorSession s, long tick)
     {
-        bool starter = s.Kind == EditKind.Creation && player.Viewer.SeatId != 0;
+        bool singleStarter = s.Kind == EditKind.Creation && player.Viewer.SeatId != 0 && !player.Viewer.InCreation;
         foreach (var (id, draft) in s.Drafts)
         {
             bool changed = draft.Version > 0 || draft.Name != s.StartNames[id];
-            if (!changed && !starter && s.Kind != EditKind.Surgery) continue;
+            if (!changed && !singleStarter && s.Kind != EditKind.Surgery) continue;
 
-            var look = changed || !starter ? CharacterDraft.Copy(draft.Record) : null;
+            var look = changed || !singleStarter ? CharacterDraft.Copy(draft.Record) : null;
             player.Say(EditOf(s, id, look, draft.Name, tick));
         }
 
         // An animal's page changes its name only (FUN_1405e9410 renames whichever character is shown).
         foreach (var (id, name) in s.AnimalNames)
         {
-            if (starter || name != s.StartNames.GetValueOrDefault(id)) player.Say(EditOf(s, id, null, name, tick));
+            if (singleStarter || name != s.StartNames.GetValueOrDefault(id)) player.Say(EditOf(s, id, null, name, tick));
         }
 
-        if (s.Kind == EditKind.Creation && !starter) player.Say(new FinishCreation { Tick = tick });
+        if (s.Kind == EditKind.Creation && !singleStarter) player.Say(new FinishCreation { Tick = tick });
     }
 
     /// <summary>

@@ -22,7 +22,8 @@ public sealed class PlayerSeat
     public int Id { get; }
 
     /// <summary>
-    /// The single character this seat may create on joining a new clan. Consumed on confirmation and never restored from a save.
+    /// The single character this seat may create on joining a new clan, or the creation marker holding a new cooperative start's editor.
+    /// Consumed on confirmation and never restored from a save.
     /// </summary>
     internal CharacterId Starter { get; set; } = CharacterId.None;
 

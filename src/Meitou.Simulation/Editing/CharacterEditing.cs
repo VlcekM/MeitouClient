@@ -32,7 +32,7 @@ public enum EditKind : byte
 /// <summary>
 /// The character editor's result for one character: its new look (a CHARACTER_APPEARANCE, normally a <see cref="CharacterDraft"/> of its current one)
 /// and name. Validated when applied (<see cref="CharacterEditing.Apply"/>): a player character (any with <see cref="AnyCharacter"/>); at creation
-/// only for the local start or the seat's first clan character, in surgery only beside the <see cref="Surgeon"/> and with the
+/// only for the local start, a cooperative server's creating seat, or the seat's first clan character, in surgery only beside the <see cref="Surgeon"/> and with the
 /// race and gender unchanged. A null look renames only: an animal's page in the editor offers its name and nothing else (docs/characters.md
 /// "Character editor"). Allowed in every kind: a bought animal is named through the in-play (Recruit) editor; only a creation rename needs the
 /// creation to be open.
@@ -139,19 +139,25 @@ public static class CharacterEditing
     }
 
     /// <summary>
-    /// Local creation covers the whole start. A remote seat may remake only its original starter while it still owns them.
+    /// Local creation covers the whole start. A remote seat in cooperative creation covers the whole start while it holds <see cref="PlayerSeat.Starter"/>;
+    /// a remote clan seat may remake only its single starter while it still owns them.
     /// </summary>
-    static bool CanCreate(PlayerSeat seat, CharacterCold cold, CharacterId id) =>
-        seat.Id == 0 ? seat.Faction.InCreation : seat.Starter == id && cold.Faction == seat.Faction.Index && cold.Medical?.Dead != true;
+    static bool CanCreate(PlayerSeat seat, CharacterCold cold, CharacterId id)
+    {
+        if (seat.Id == 0) return seat.Faction.InCreation;
+        if (cold.Faction != seat.Faction.Index || cold.Medical?.Dead == true) return false;
+        return seat.Faction.InCreation ? !seat.Starter.IsNone : seat.Starter == id;
+    }
 
     /// <summary>
-    /// One accepted creation edit also confirms the remote starter. The local editor confirms its whole squad together.
+    /// One accepted creation edit also confirms a single-character clan starter. Local and cooperative starts confirm their whole squad together
+    /// via <see cref="FinishCreation"/>.
     /// </summary>
     static void FinishEdit(World world, PopulationData data, PlayerSeat seat, CharacterCold cold, int slot, EditCharacter edit)
     {
         string before = cold.Name;
         Rename(cold, edit.Name);
-        if (edit.Kind != EditKind.Creation || seat.Id == 0) return;
+        if (edit.Kind != EditKind.Creation || seat.Id == 0 || seat.Faction.InCreation) return;
 
         seat.Starter = CharacterId.None;
         Clans.FollowRename(world, cold, before);
