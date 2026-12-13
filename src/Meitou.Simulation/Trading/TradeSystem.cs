@@ -254,7 +254,7 @@ public sealed record TradeView(CharacterId Customer, CharacterId Trader, string 
     /// The game hours until the shop restocks (the server's daily restock, <see cref="World.DailyRestock"/>); null: the rule is off and the window
     /// shows no restock line.
     /// </summary>
-    public double? RestockHours { get; init; }
+    public float? RestockHours { get; init; }
 }
 
 /// <summary>
@@ -2476,7 +2476,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             Held = held,
             GoodsOf = goodsOf,
             HoldsCustomer = w.HoldsCustomer,
-            RestockHours = DailyRestock.HoursLeft(world, shop),
+            RestockHours = DailyRestock.HoursLeft(world, shop, !PlayersSquad(world, squad) && TemplateOf(squad.TemplateId) is not null),
         };
     }
 

@@ -237,7 +237,6 @@ sealed class TradeWindows(PlayerInterface player)
         }
 
         PlaceMoneyBox(controls, layout, contentWidget, c with { Width = w0, Height = h0 });
-        AddRestockBox(controls, layout, contentWidget, trade);
 
         if (layout.Find("ArrangeButton") is { } arrange)
         {
@@ -289,12 +288,13 @@ sealed class TradeWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// With the server's daily restock (<see cref="TradeView.RestockHours"/>), a copy of the placed money box and its panel to its right, a tenth of
-    /// its width apart, for the restock line (<see cref="AddTraderContent"/>): the money box holds one line.
+    /// A copy of the placed money box and its panel to its right, a tenth of its width apart, for the restock line (<see cref="AddTraderContent"/>):
+    /// the money box holds one line.
     /// </summary>
-    void AddRestockBox(List<UiControl> controls, MyGuiLayout layout, MyGuiWidget contentWidget, TradeView trade)
+    void AddRestockBox(List<UiControl> controls)
     {
-        if (trade.RestockHours is null || layout.Find("datapanel") is not { } panel) return;
+        var layout = player.FaithfulScreens.Layout("trader");
+        if (layout.Find("Content") is not { } contentWidget || layout.Find("datapanel") is not { } panel) return;
         if (contentWidget.Children.FirstOrDefault(w => w.Children.Contains(panel)) is not { } box) return;
 
         int boxIndex = controls.FindIndex(x => x.Skin == box.Skin && x.Name == box.Name);
@@ -310,7 +310,7 @@ sealed class TradeWindows(PlayerInterface player)
 
         // After the money panel, so the stock grid still draws over both boxes as over the layout's one.
         controls.Insert(panelIndex + 1, money with { Name = RestockBox, Bounds = boxBounds });
-        controls.Insert(panelIndex + 2, moneyPanel with { Name = RestockPanel, Bounds = panelBounds, Clip = panelClip });
+        controls.Insert(panelIndex + 2, moneyPanel with { Name = RestockPanel, Caption = "", Bounds = panelBounds, Clip = panelClip });
     }
 
     /// <summary>
@@ -328,7 +328,10 @@ sealed class TradeWindows(PlayerInterface player)
 
         player.AddLines(controls, "datapanel", [new("Money:", "c." + Money(trade.ShopMoney))], 20 * player.UiScale);
         if (trade.RestockHours is { } hours)
+        {
+            AddRestockBox(controls);
             player.AddLines(controls, RestockPanel, [new("Restock in:", FactionWindow.TotalTime(hours))], 20 * player.UiScale);
+        }
 
         var slot = controls.First(c => c.Name == gridName);
         int columns = Math.Max(1, trade.StockWidth), rows = Math.Max(1, trade.StockHeight);

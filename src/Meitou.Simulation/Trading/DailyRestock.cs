@@ -39,11 +39,18 @@ internal static class DailyRestock
     }
 
     /// <summary>
-    /// The game hours until the shop restocks, as the trader window shows them, never below 0 (a building shop's restock waits while its interior
-    /// is shown); null with the daily restock off.
+    /// The game hours until the shop restocks, as the trader window shows them: in whole game minutes (all the window prints, so the view changes
+    /// once a minute), never below 0 (a building shop's restock waits while its interior is shown); null with the daily restock off, or for a shop
+    /// that never restocks or restocks as without it (<paramref name="restocks"/> false).
     /// </summary>
-    public static double? HoursLeft(World world, Shop shop) =>
-        world.DailyRestock ? Math.Max(0, (shop.NextRestockTick - world.Tick) * BodySystem.HoursPerTick) : null;
+    public static float? HoursLeft(World world, Shop shop, bool restocks)
+    {
+        if (!world.DailyRestock || !restocks) return null;
+
+        // Half a minute into the minute, so that the window's floor gives the minute back through the float.
+        double minutes = Math.Max(0, Math.Floor((shop.NextRestockTick - world.Tick) * BodySystem.HoursPerTick * 60));
+        return (float)((minutes + 0.5) / 60);
+    }
 
     /// <summary>
     /// The longest time to a restock a save may hold for a shop of <paramref name="template"/>: its refresh time, or a game day when the daily
