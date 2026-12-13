@@ -8733,3 +8733,9 @@ msgstr "Si riempie tra:"
 
 msgid "Items left inside are removed."
 msgstr "Gli oggetti lasciati all'interno vengono rimossi."
+
+msgid "Set username"
+msgstr "Imposta nome utente"
+
+msgid "Choose a username for multiplayer."
+msgstr "Scegli un nome utente per il multigiocatore."

@@ -130,6 +130,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         SetText(NameBox, Settings.PlayerId);
         SetText(AddressBox, Settings.Address);
         player.UpdateMenuPause();
+        PromptUsernameIfDefault();
     }
 
     /// <summary>
@@ -151,6 +152,38 @@ sealed class MultiplayerDialog(PlayerInterface player)
         Settings.DisclaimerAccepted = true;
         SaveSettings?.Invoke();
         Open();
+    }
+
+    /// <summary>
+    /// Prompts once to choose a username when opening the window while the name is still the automatic <c>player-</c> default.
+    /// </summary>
+    void PromptUsernameIfDefault()
+    {
+        if (Starting || Settings.NamePrompted || !Settings.UsesDefaultName) return;
+
+        Settings.NamePrompted = true;
+        SaveSettings?.Invoke();
+        player.PromptText(TitleMenu.UpperTr("Set username"), Loc.Tr("Choose a username for multiplayer."), Loc.Tr("Your name"), "",
+            HubProtocol.MaxPlayerIdBytes, ApplyUsername, TitleMenu.UpperTr("Save"), TitleMenu.UpperTr("CANCEL"));
+    }
+
+    /// <summary>
+    /// Applies the username typed into <see cref="PromptUsernameIfDefault"/>; empty keeps the default, an invalid name shows the name error.
+    /// </summary>
+    void ApplyUsername(string typed)
+    {
+        string name = typed.Trim();
+        if (name.Length == 0) return;
+
+        if (!HubProtocol.IsPlayerId(name))
+        {
+            SetStatus(Loc.Tr("The name has 1 to 64 characters and no control characters."), true);
+            return;
+        }
+
+        Settings.PlayerName = name;
+        SetText(NameBox, Settings.PlayerId);
+        SaveSettings?.Invoke();
     }
 
     /// <summary>

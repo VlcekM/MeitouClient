@@ -71,6 +71,11 @@ public sealed class MultiplayerSettings
     public string PlayerId => PlayerName.Length > 0 ? PlayerName : DefaultPlayerName;
 
     /// <summary>
+    /// Whether <see cref="PlayerId"/> is still the automatic <c>player-</c> user name (<see cref="DefaultPlayerName"/>).
+    /// </summary>
+    internal bool UsesDefaultName => string.Equals(PlayerId, DefaultPlayerName, StringComparison.Ordinal);
+
+    /// <summary>
     /// The name when the player has chosen none: <c>player-</c> and the user's name, or <c>player</c> when that is no player id.
     /// </summary>
     public static string DefaultPlayerName
@@ -116,6 +121,11 @@ public sealed class MultiplayerSettings
     /// Whether the player has accepted the warning that multiplayer is still in development (shown before the window opens until then).
     /// </summary>
     public bool DisclaimerAccepted { get; set; }
+
+    /// <summary>
+    /// Whether the player has been prompted once to replace the automatic <c>player-</c> name after opening the Multiplayer window.
+    /// </summary>
+    public bool NamePrompted { get; set; }
 
     /// <summary>
     /// The servers joined, the newest first (at most <see cref="MaxRecent"/>).

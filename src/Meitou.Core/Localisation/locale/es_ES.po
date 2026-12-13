@@ -8733,3 +8733,9 @@ msgstr "Se repone en:"
 
 msgid "Items left inside are removed."
 msgstr "Los objetos que queden dentro se eliminan."
+
+msgid "Set username"
+msgstr "Elegir nombre de usuario"
+
+msgid "Choose a username for multiplayer."
+msgstr "Elige un nombre de usuario para el multijugador."

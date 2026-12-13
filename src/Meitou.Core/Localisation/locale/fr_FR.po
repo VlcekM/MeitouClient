@@ -8733,3 +8733,9 @@ msgstr "Réapprovisionnement dans :"
 
 msgid "Items left inside are removed."
 msgstr "Les objets laissés à l'intérieur sont retirés."
+
+msgid "Set username"
+msgstr "Définir le nom d'utilisateur"
+
+msgid "Choose a username for multiplayer."
+msgstr "Choisissez un nom d'utilisateur pour le multijoueur."

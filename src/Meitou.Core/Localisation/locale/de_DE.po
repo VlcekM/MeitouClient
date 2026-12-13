@@ -8733,3 +8733,9 @@ msgstr "Wird aufgefüllt in:"
 
 msgid "Items left inside are removed."
 msgstr "Zurückgelassene Gegenstände werden entfernt."
+
+msgid "Set username"
+msgstr "Benutzername festlegen"
+
+msgid "Choose a username for multiplayer."
+msgstr "Wähle einen Benutzernamen für den Mehrspielermodus."

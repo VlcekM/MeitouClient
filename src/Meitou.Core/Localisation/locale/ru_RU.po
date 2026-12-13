@@ -8736,3 +8736,9 @@ msgstr "Пополнится через:"
 
 msgid "Items left inside are removed."
 msgstr "Оставленные внутри предметы будут удалены."
+
+msgid "Set username"
+msgstr "Задать имя пользователя"
+
+msgid "Choose a username for multiplayer."
+msgstr "Выберите имя пользователя для сетевой игры."

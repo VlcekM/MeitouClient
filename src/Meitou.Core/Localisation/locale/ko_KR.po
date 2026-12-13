@@ -8730,3 +8730,9 @@ msgstr "다시 채워지기까지:"
 
 msgid "Items left inside are removed."
 msgstr "안에 남겨둔 아이템은 제거됩니다."
+
+msgid "Set username"
+msgstr "사용자 이름 설정"
+
+msgid "Choose a username for multiplayer."
+msgstr "멀티플레이에서 사용할 사용자 이름을 입력하세요."

@@ -163,9 +163,9 @@ sealed class FrontendScreens(PlayerInterface player)
         public bool SplitAmount { get; init; }
 
         /// <summary>
-        /// The rename dialog's text box in place of the text (<see cref="Building.RenameBuildingDialog"/>).
+        /// A text-entry prompt in place of the text (<see cref="MessageTextInput"/>).
         /// </summary>
-        public bool NameEntry { get; init; }
+        public MessageTextInput? TextInput { get; init; }
     }
 
     /// <summary>
@@ -664,7 +664,7 @@ sealed class FrontendScreens(PlayerInterface player)
     void MessageAction(MyGuiEvent e)
     {
         if (PendingConfirmation is { SplitAmount: true } && player.StackSplitDialog.AmountAction(e)) return;
-        if (PendingConfirmation is { NameEntry: true } && player.RenameBuildingDialog.NameAction(e)) return;
+        if (PendingConfirmation is { TextInput: { } input } && input.Action(e)) return;
 
         var confirm = PendingConfirmation;
         PendingConfirmation = null;
@@ -1255,7 +1255,7 @@ sealed class FrontendScreens(PlayerInterface player)
         _messageFit.Measure(controls, PendingConfirmation);
 
         if (PendingConfirmation is { SplitAmount: true }) player.StackSplitDialog.AddAmountRow(controls);
-        if (PendingConfirmation is { NameEntry: true }) player.RenameBuildingDialog.AddNameRow(controls);
+        if (PendingConfirmation is { TextInput: { } input }) input.AddRow(player, controls);
 
         string[] buttons = [.. new[] { "ButtonA", "ButtonB", "ButtonC" }.Where(n => controls.Any(c => c.Name == n))];
 

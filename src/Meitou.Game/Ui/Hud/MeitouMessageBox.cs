@@ -9,7 +9,7 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Native Meitou UI Message / Confirmation dialog (<c>"message"</c>): unified rust plate with folded parchment title header, weathered dark iron
-/// content well (supporting plain text, <see cref="StackSplitDialog"/> slider, and <see cref="Building.RenameBuildingDialog"/> text input), and
+/// content well (supporting plain text, <see cref="StackSplitDialog"/> slider, and <see cref="MessageTextInput"/> text input), and
 /// parchment primary + forged secondary action buttons. Always renders on top of all other windows and frontend dialogs.
 /// </summary>
 internal sealed class MeitouMessageBox
@@ -87,10 +87,10 @@ internal sealed class MeitouMessageBox
 
         float bodyPx = (confirm.Large ? LargeBodyPx : 13f) * s;
         float lineStep = canvas.Renderer.LineHeight(bodyPx) + 2f * s;
-        var wrapped = !confirm.SplitAmount && !confirm.NameEntry
+        var wrapped = !confirm.SplitAmount && confirm.TextInput is null
             ? canvas.Renderer.WrapText(confirm.Text, MathF.Max(80f, innerW - 24f * s), bodyPx)
             : [];
-        float bodyH = confirm.SplitAmount || confirm.NameEntry
+        float bodyH = confirm.SplitAmount || confirm.TextInput is not null
             ? 96f * s
             : Math.Clamp(wrapped.Count * lineStep + 28f * s, 72f * s, MathF.Min(320f * s, viewportH * 0.50f));
 
@@ -115,8 +115,8 @@ internal sealed class MeitouMessageBox
 
         if (confirm.SplitAmount)
             DrawSplitAmountBody(canvas, player, wellR, s);
-        else if (confirm.NameEntry)
-            DrawRenameBody(canvas, player, wellR, firstFrame, s);
+        else if (confirm.TextInput is { } input)
+            DrawTextInputBody(canvas, input, wellR, firstFrame, s);
         else
             DrawMessageTextBody(canvas, wrapped, bodyPx, lineStep, wellR, s);
 
@@ -184,21 +184,21 @@ internal sealed class MeitouMessageBox
     static string FormatAmount(float value) => ((int)value).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Draws the building rename prompt hint and live text input box.
+    /// Draws a text-input prompt hint and live text input box (<see cref="MessageTextInput"/>).
     /// </summary>
-    static void DrawRenameBody(KitCanvas canvas, PlayerInterface player, UiRect wellR, bool firstFrame, float s)
+    static void DrawTextInputBody(KitCanvas canvas, MessageTextInput input, UiRect wellR, bool firstFrame, float s)
     {
         var hintR = new UiRect(wellR.X + 10f * s, wellR.Y + 10f * s, wellR.Width - 20f * s, 26f * s);
-        canvas.DrawCenteredText(Loc.Tr("Leave it empty for the building's own name."), hintR, 12f * s, canvas.Tokens.GreyedBright);
+        canvas.DrawCenteredText(input.Hint, hintR, 12f * s, canvas.Tokens.GreyedBright);
 
         var boxR = new UiRect(wellR.X + 16f * s, wellR.Y + 46f * s, wellR.Width - 32f * s, 32f * s);
         ulong editId = KitMotion.Id(0x7D20u);
         if (firstFrame)
-            canvas.Input.BeginEdit(editId, player.RenameBuildingDialog.NameText, boxR);
+            canvas.Input.BeginEdit(editId, input.Text, boxR);
 
         string updated = MeitouPanelHelpers.DrawSearchBox(canvas, editId, KitMotion.Id(0x7D21u),
-            boxR, player.RenameBuildingDialog.NameText, Loc.Tr("Rename"), s, showSearchIcon: false);
-        player.RenameBuildingDialog.NameText = updated;
+            boxR, input.Text, input.Placeholder, s, showSearchIcon: false);
+        input.Text = updated;
     }
 
     #endregion

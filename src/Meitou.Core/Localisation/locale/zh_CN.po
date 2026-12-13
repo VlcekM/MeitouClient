@@ -9545,3 +9545,9 @@ msgstr "补充倒计时："
 
 msgid "Items left inside are removed."
 msgstr "留在里面的物品会被清除。"
+
+msgid "Set username"
+msgstr "设置用户名"
+
+msgid "Choose a username for multiplayer."
+msgstr "请为多人游戏选择一个用户名。"

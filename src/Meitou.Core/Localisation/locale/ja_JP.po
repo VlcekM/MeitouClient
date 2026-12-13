@@ -8730,3 +8730,9 @@ msgstr "補充まで:"
 
 msgid "Items left inside are removed."
 msgstr "中に残したアイテムは消去されます。"
+
+msgid "Set username"
+msgstr "ユーザー名を設定"
+
+msgid "Choose a username for multiplayer."
+msgstr "マルチプレイ用のユーザー名を入力してください。"
