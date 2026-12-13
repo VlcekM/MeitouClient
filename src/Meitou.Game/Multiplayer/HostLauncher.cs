@@ -31,6 +31,11 @@ public sealed record HostGameRequest(string? SaveFolder, string? StartName, int 
     public bool ForceCameraLeash { get; init; }
 
     /// <summary>
+    /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
+    /// </summary>
+    public bool LearnInPlace { get; init; }
+
+    /// <summary>
     /// The private server greeting sent on each successful join.
     /// </summary>
     public string? Motd { get; init; }
@@ -214,6 +219,7 @@ sealed class HostLauncher
         if (request.FreezeOffline) args.Add("--freeze-offline");
         if (request.NoOfflineRaids) args.Add("--no-offline-raids");
         if (request.ForceCameraLeash) args.Add("--force-camera-leash");
+        if (request.LearnInPlace) args.Add("--learn-in-place");
         if (!string.IsNullOrWhiteSpace(request.Motd)) args.AddRange(["--motd", request.Motd]);
 
         if (request.SaveFolder is { } folder) args.AddRange(["--load", folder]);

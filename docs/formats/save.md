@@ -263,6 +263,7 @@ a loaded record; `bluff`, `climbing`, `doctor` and `tracking` are not written fo
   meitou-factions/           Meitou only: clans, squads, mode  (see Clans)
   meitou-terrain.dat         Meitou only: terrain patches      (see Terrain patches)
   meitou-maps.dat            Meitou only: map patches          (see Map patches)
+  meitou-loot-recovery.json  Meitou only: lost blueprint recovery ([loot-recovery](../game/loot-recovery.md#recovery))
   meitou-screenshot.png      Meitou only: save preview (<=640x360 PNG, ignored by original)
 ```
 

@@ -24,6 +24,11 @@ public sealed record ServerScaling
     public bool ForceCameraLeash { get; init; }
 
     /// <summary>
+    /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
+    /// </summary>
+    public bool LearnInPlace { get; init; }
+
+    /// <summary>
     /// The settings a <c>--server</c> run takes.
     /// </summary>
     public static ServerScaling Default { get; } = new();

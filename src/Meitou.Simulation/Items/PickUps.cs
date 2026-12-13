@@ -140,6 +140,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     internal void PickUpInput(World world, Items.PickUpItemOrder order)
     {
         if (world.Players.SeatOf(order) is not { } seat || world.GroundItems.Find(order.Item) is not { } item) return;
+        if (Trading.BlueprintReading.Refuses(world, item.Item, seat.Faction)) return;
         var table = world.Characters;
         bool walkOnly = !order.Alt && item.OwnedBy >= 0 && item.OwnedBy != seat.Faction.Index;
         if (walkOnly) world.Post(order, "Hold down the ALT key to steal items");
@@ -244,6 +245,9 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
                 TakeInMouth(world, s, c, item, fetch);
                 continue;
             }
+
+            // Under Learn in place a blueprint, or a bag holding one, stays where it lies (Trading.BlueprintReading).
+            if (Trading.BlueprintReading.Pinned(world, item.Item)) continue;
 
             // Another faction's item is stolen from its owner (the "Steal" pick-up); what stays on the ground keeps its old mark.
             int before = item.Item.Quantity;

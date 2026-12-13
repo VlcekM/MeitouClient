@@ -226,6 +226,7 @@ public static class CorpseDisposal
         if (table.TryResolveNext(body, out int b)) world.EmitSound(SoundKind.FedToMachine, b, table.Next[b].Position, armour: world.BodyArmourMaterial(b));
 
         world.Uniques.Left(body);
+        world.LootRecovery.NoteGone(world, body);
         table.Remove(body);
         return true;
     }

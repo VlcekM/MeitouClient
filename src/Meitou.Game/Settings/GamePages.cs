@@ -776,11 +776,56 @@ sealed class GamePages(SettingsMenu menu)
             + "uses more memory).",
             Toggle: new("Fast zone hopping", () => (menu.Config.Gameplay ??= new()).FastZoneHopping,
                 v => SetGameplay((menu.Config.Gameplay ?? new()) with { FastZoneHopping = v }), OnOff: true)));
+        AddRecoveryRows(result);
         result.Add(new("Tutorials", "Shows the tutorial hints as you play (the game: on).",
             Toggle: new("Tutorials", () => menu.Config.Tutorials != false, v => { menu.Config.Tutorials = v; menu.TutorialsChanged?.Invoke(v); },
                 OnOff: true)));
         result.Add(new("Reset Tutorials", "Every tutorial can show again, the ones already seen included.", Run: () => menu.ResetTutorials?.Invoke(),
             RunLabel: "Reset"));
+    }
+
+    /// <summary>
+    /// The lost blueprint recovery of the world this machine runs (null: none, or a replica's, whose server decides).
+    /// </summary>
+    Simulation.Trading.LootRecovery? Recovery => menu.Player.Session is WorldSession session ? session.World.LootRecovery : null;
+
+    /// <summary>
+    /// The lost blueprint recovery rows (docs/game/loot-recovery.md): a per-save option, so shown only while a world of this machine runs, and kept
+    /// in its save.
+    /// </summary>
+    void AddRecoveryRows(List<SettingsMenu.Entry> result)
+    {
+        if (Recovery is null) return;
+
+        result.Add(new("Lost blueprint recovery",
+            "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, "
+            + "some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off).",
+            Toggle: new("Lost blueprint recovery", () => Recovery?.Enabled == true, SetRecovery, OnOff: true)));
+        result.Add(new("Blueprint recovery delay", "Game days between the last copy's destruction and its replacement (Meitou: 7).",
+            Slider: RecoveryDelaySlider));
+    }
+
+    /// <summary>
+    /// The recovery delay slider, whole game days, marked at Meitou's 7.
+    /// </summary>
+    Slider RecoveryDelaySlider => new("Blueprint recovery delay", Simulation.Trading.LootRecovery.MinDelayDays,
+        Simulation.Trading.LootRecovery.MaxDelayDays, () => Recovery?.DelayDays ?? Simulation.Trading.LootRecovery.DefaultDelayDays,
+        SetRecoveryDelay, "0", Meitou: Simulation.Trading.LootRecovery.DefaultDelayDays);
+
+    /// <summary>
+    /// Turns the running world's recovery on or off.
+    /// </summary>
+    void SetRecovery(bool on)
+    {
+        if (Recovery is { } recovery) recovery.Enabled = on;
+    }
+
+    /// <summary>
+    /// Sets the running world's recovery delay, in whole game days.
+    /// </summary>
+    void SetRecoveryDelay(float days)
+    {
+        if (Recovery is { } recovery) recovery.DelayDays = MathF.Round(days);
     }
 
     /// <summary>

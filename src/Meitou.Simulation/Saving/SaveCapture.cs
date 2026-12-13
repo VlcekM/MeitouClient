@@ -188,6 +188,7 @@ public static partial class SaveCapture
             game.LastingIds = world.LastingIds.Write(game, pass.ColdHandles);
             game.TerrainPatches = world.Terrain.Write();
             game.MapPatches = world.Maps.Write();
+            game.LootRecovery = SaveLootRecovery.Write(world.LootRecovery.Write());
 
             // Last: what the rest of the capture reads of the world is frozen here, so a worker may finish it while the world ticks on.
             return new PendingCapture(game, world, data, pass);

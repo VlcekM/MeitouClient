@@ -8393,3 +8393,18 @@ msgstr "再スタート"
 
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "新しいクランで再スタートしますか？ あなたのキャラクターは全員死亡し、その場に死体が残ります。メイン勢力と他のプレイヤーと共有するクランには影響しません。"
+
+msgid "Lost blueprint recovery"
+msgstr "失われた設計図の復元"
+
+msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
+msgstr "このセーブのみ。失われた図書館のような一度きりの戦利品の場所にあった普通の設計図は、どこかにある最後の写しが破壊されてから数日後に、置かれていた容器に一度だけ戻ります。取る、隠す、売るでは戻りません（ゲーム：オフ）。"
+
+msgid "Blueprint recovery delay"
+msgstr "設計図の復元までの日数"
+
+msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
+msgstr "最後の写しが破壊されてから代わりが現れるまでのゲーム内日数（Meitou：7）。"
+
+msgid "Blueprints stay where they lie. Right-click one to learn it."
+msgstr "設計図はその場に残ります。右クリックで習得します。"

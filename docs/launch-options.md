@@ -32,6 +32,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--freeze-offline` | | off | Suspend offline factions' characters and bases, including in loaded zones. See [server rules](replication.md#server-rules). |
 | `--no-offline-raids` | | off | Block hostile campaigns against offline factions and recall active raids. |
 | `--force-camera-leash` | | off | Keep clients' cameras near their own faction regardless of local settings. |
+| `--learn-in-place` | | off | Blueprints are read where they lie, for the reader's faction, and never move ([Learn in place](game/loot-recovery.md#learn-in-place)). |
 | `--motd <text>` | text | empty | Send the joining player a private greeting in chat on every connection. |
 | `--send-ticks <n>` | integer | `2` | With `--listen`: ticks between the sends to the clients (2: 15 Hz at the 30 Hz tick; `ServerScaling.SendTicks`). |
 | `--player-mode <mode>` | `coop`, `clans` | as the world is | With `--listen`: puts the seats' mode before the first client joins (`coop`: every seat plays the player faction; `clans`: each gets a clan of its own). |

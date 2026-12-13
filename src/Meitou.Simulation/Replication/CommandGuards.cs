@@ -72,6 +72,7 @@ internal static class CommandGuards
         PutInMachine c => Own(world, seat, c.Character) ? c : null,
         TakeFromMachine c => Own(world, seat, c.Character) ? c : null,
         LiftItem c => Own(world, seat, c.Actor) ? c : null,
+        Trading.ReadBlueprint c => Own(world, seat, c.Reader) ? c : null,
         MoveJob c => Own(world, seat, c.Character) ? c : null,
         RemoveJob c => Own(world, seat, c.Character) ? c : null,
         EditCharacter c => Own(world, seat, c.Character) ? c with { AnyCharacter = false } : null,

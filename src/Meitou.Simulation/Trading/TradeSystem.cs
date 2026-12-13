@@ -427,6 +427,12 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             case SellItem sell when w.Open:
                 if (CustomerTrades(world, w, sell.From)) Sell(world, w, sell);
                 break;
+            case ReadBlueprint { From.Holder: ItemHolder.Stock } read when w.Open:
+                ReadFromStock(world, w, read);
+                break;
+            case ReadBlueprint read:
+                BlueprintReading.Read(world, w.Seat, read);
+                break;
             case ArrangeStock when w.Open:
                 if (Resolve(world, w, out _, out _, out var arranged))
                 {
@@ -441,7 +447,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// Every tick the homes a player character shows (<see cref="MarkShownHomes"/>); every <see cref="TradeSettings.CheckEveryTicks"/> the wages and
-    /// the shops; then each open trade follows its seat's selection and lasts while its parties are there (<see cref="Parties"/>).
+    /// the shops; then each open trade follows its seat's selection and lasts while its parties are there (<see cref="Parties"/>); last, with the
+    /// tick's moves settled, the lost blueprint recovery (<see cref="LootRecovery"/>).
     /// </summary>
     public void SlowWorld(World world)
     {
@@ -462,6 +469,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         WriteOpenViews(world);
         RefreshView(world);
+        world.LootRecovery.Step(world, _data);
     }
 
     /// <summary>
@@ -1065,8 +1073,10 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     {
         if (!HoldsStock(template, FactionRecord(faction))) return;
 
+        var links = ShopFiller.VendorLinks(template, FactionRecord(faction));
         StockHome(world, home, template, new Trader(site, faction, template.BuyMult, template.BuysStolen, template.BuysIllegal),
-            Rng.StableHash(home.Key), keepFilled: true);
+            Rng.StableHash(home.Key), keepFilled: true,
+            placed: (usable, fill) => world.LootRecovery.RecordFill(_data.Db, home.Key, links, usable, fill));
     }
 
     /// <summary>
@@ -1083,8 +1093,10 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// fill, with the specials. <paramref name="keepFilled"/>: a home holding anything but unique items is left as it is (engine choice for
     /// <see cref="StockEmptyHome"/>, which runs when a town is built); else the containers used are cleared but their unique items
     /// (<see cref="PlaceFill"/>). False, nothing done, while a stock container of the home is not registered yet (the fill is tried again).
+    /// <paramref name="placed"/> is told the containers used and the fill once it is placed.
     /// </summary>
-    bool StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool keepFilled)
+    bool StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool keepFilled,
+        Action<List<StockBox>, ShopFill>? placed = null)
     {
         if (home.Turret is not null) return true;
 
@@ -1100,6 +1112,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var fill = ShopFiller.Roll(merged, template, Market(world), _data, world.VendorTables, world.Seed, key, specials: true);
         ReportFill(world, fill, -1);
         PlaceFill(world, usable, fill, terms, key, merged.Fills);
+        placed?.Invoke(usable, fill);
         LockFilled(usable);
         return true;
     }
@@ -1223,6 +1236,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
         ReportFill(world, fill, squad.Id);
+        world.LootRecovery.NoteCleared(shop.Stock);
         var purse = ShopFiller.StockSquad(shop, fill, Market(world));
 
         // A faction shop's purse holds only what trades and its mod put in (Meitou: no fill makes money for the player's faction), and the money
@@ -1253,7 +1267,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         var usable = OpenBoxes(world, boxes, template, shop.Terms.Faction);
         bool clearAll = world.ShopRestockClearFix && shop.Fills > 0;
-        if (clearAll) ClearBoxes(boxes);
+        if (clearAll) ClearBoxes(world, boxes);
         if (usable.Count == 0)
         {
             if (clearAll) ReopenView(world, shop);
@@ -1273,9 +1287,13 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// Removes every non-unique item from each container in <paramref name="boxes"/> (<c>FUN_14074a5b0</c>).
     /// </summary>
-    static void ClearBoxes(List<StockBox> boxes)
+    static void ClearBoxes(World world, List<StockBox> boxes)
     {
-        foreach (var box in boxes) box.Grid.Items.RemoveAll(i => !i.Unique);
+        foreach (var box in boxes)
+        {
+            world.LootRecovery.NoteCleared(box.Grid);
+            box.Grid.Items.RemoveAll(i => !i.Unique);
+        }
     }
 
     /// <summary>
@@ -1287,7 +1305,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     long? PlaceFill(World world, List<StockBox> usable, ShopFill fill, Trader terms, ulong key, int fills)
     {
-        ClearBoxes(usable);
+        ClearBoxes(world, usable);
 
         var rng = new RandomStream(world.Seed, Rng.Mix(key ^ SpreadSalt ^ ((ulong)fills << 40)), RngPurpose.Trade);
         foreach (var special in fill.Specials) HomeStock.PlaceShuffled(usable, special, ref rng);
@@ -1851,7 +1869,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         var cold = world.Characters.Cold(c)!;
         var squad = world.Squads.Find(world.Characters.Cold(t)!.SquadId)!;
-        if (Find(shop!.Window, buy.Item) is not { } item) return;
+        if (Find(shop!.Window, buy.Item) is not { } item || BlueprintReading.Refuses(world, item, w.Seat.Faction)) return;
 
         if (item.Contents is { Items.Count: > 0 })
         {
@@ -1892,6 +1910,31 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         PurseOf(world, w, cold).Money -= price;
         squad.Money += price;
         ReportDeal(world, c, t, false, item.Record, placed, price, back);
+    }
+
+    /// <summary>
+    /// Learn in place from the open trade's stock (<see cref="BlueprintReading"/>): the customer's faction reads the blueprint where it lies and pays
+    /// its listed price for one unit to the shop, only when it learned something; one that cannot pay reads nothing.
+    /// </summary>
+    void ReadFromStock(World world, TradeWindow w, ReadBlueprint read)
+    {
+        if (!world.LearnInPlace || !Resolve(world, w, out int c, out int t, out var shop)) return;
+        if (Find(shop!.Window, read.Item) is not { } item) return;
+
+        var cold = world.Characters.Cold(c)!;
+        var squad = world.Squads.Find(world.Characters.Cold(t)!.SquadId)!;
+        var purse = PurseOf(world, w, cold);
+        long price = Price(world, w, Market(world), item, 1, false, shop.Terms, squad.Faction);
+        if (purse.Money < price)
+        {
+            world.Post(w.Seat.Faction, "You can't afford that.");
+            return;
+        }
+
+        if (!BlueprintReading.Learn(world, purse, item)) return;
+
+        purse.Money -= price;
+        squad.Money += price;
     }
 
     /// <summary>
@@ -1965,6 +2008,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var squad = world.Squads.Find(tc.SquadId)!;
         if (Find(cold.Inventory!, sell.Item) is not { } item || !InventoryCommands.IsMovableSection(item.Section))
             return;
+        if (BlueprintReading.Refuses(world, item, w.Seat.Faction)) return;
 
         if (item.LockedOn)
         {
@@ -2031,6 +2075,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         squad.Money -= price;
         PurseOf(world, w, cold).Money += price;
         ReportDeal(world, c, t, true, item.Record, placed, price, back);
+        world.LootRecovery.NoteSold(item);
     }
 
     /// <summary>

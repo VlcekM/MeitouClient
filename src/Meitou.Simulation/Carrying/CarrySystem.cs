@@ -1455,7 +1455,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         int death = DeathUnits(victim.Inventory!);
         int cashed = world.Players.Played(cold.Faction) is { } faction ? CashMoney(world, faction, victim.Inventory!) : 0;
         var (taken, left) = TakeAll(bag, victim.Inventory!,
-            Crime.CrimeSystem.MarksTheft(world, cold, victim) ? StolenMark.Of(victim, world.Characters.IdOf(t)) : null);
+            Crime.CrimeSystem.MarksTheft(world, cold, victim) ? StolenMark.Of(victim, world.Characters.IdOf(t)) : null,
+            item => Trading.BlueprintReading.Pinned(world, item));
         taken += cashed;
         Butcher(world, i, t, death);
         bool seen = Looted(world, table, i, t, taken, left, crime: true);
@@ -1610,6 +1611,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                     + "You can try to pick the lock, find a saw, or use brute strength.");
             return;
         }
+        if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
 
         bool bagFirst = take.BagFirst || cold.IsPlayer && world.TakeIntoBackpack;
         var arriving = Crime.CrimeSystem.MarksTheft(world, looter, victim) && item.Mark == StolenMark.None
@@ -1830,6 +1832,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (item.Record != token.Record || item.Section != token.Section || item.X != token.X || item.Y != token.Y
             || item.Quantity != token.Quantity || item.LockedOn || !InventoryCommands.IsMovableSection(item.Section))
             return;
+        if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
         var owner = looter.Inventory.Items.Contains(item) ? looter.Inventory : looter.Inventory.Backpack?.Contents;
         if (owner is null
             || InventoryCommands.MoveInto(owner, item, InventoryCommands.ClickCount(item, put.Count), body.Inventory!, put.BagFirst,
@@ -1868,7 +1871,14 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// items moved and the ones left. With <paramref name="stolenFrom"/> at 0 or above (a theft) what moves is marked stolen from that faction; what
     /// stays keeps its mark.
     /// </summary>
-    public static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen = null)
+    public static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen = null) =>
+        TakeAll(into, from, stolen, _ => false);
+
+    /// <summary>
+    /// <see cref="TakeAll(Inventory, Inventory, StolenMark?)"/> leaving out what <paramref name="stays"/> keeps in place (a blueprint read in place,
+    /// <see cref="Trading.BlueprintReading.Pinned"/>), which counts as left.
+    /// </summary>
+    public static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen, Func<ItemInstance, bool> stays)
     {
         var items = new List<ItemInstance>();
         foreach (var item in from.Items)
@@ -1879,6 +1889,12 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         int taken = 0, left = 0;
         foreach (var item in items)
         {
+            if (stays(item))
+            {
+                left++;
+                continue;
+            }
+
             var mark = item.Mark;
             bool death = item.Death;
             if (stolen is { } s && mark == StolenMark.None) item.Mark = s;

@@ -72,7 +72,8 @@ sealed class HeldItems(PopulationData? data)
     /// may work the loot (<see cref="Carrying.CarrySystem.MayWorkLoot"/>: the original's window pair keeps the loot open when the selection changes,
     /// and the newly shown character's items go into it, <b>Observed</b>).
     /// </summary>
-    static Inventory? CharacterWindow(World world, PlayerSeat seat, CharacterId who, CharacterId actor, out CharacterCold? cold, bool putting = false)
+    internal static Inventory? CharacterWindow(World world, PlayerSeat seat, CharacterId who, CharacterId actor, out CharacterCold? cold,
+        bool putting = false)
     {
         cold = null;
         var table = world.Characters;
@@ -215,6 +216,7 @@ sealed class HeldItems(PopulationData? data)
             world.Post(seat.Faction, LockedText);
             return;
         }
+        if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
         if (InventoryCommands.LimbSlotOf(item.Section) is >= 0 and var limb)
         {
             // A fitted prosthetic comes off: the limb is a stump while it is held.
@@ -238,6 +240,7 @@ sealed class HeldItems(PopulationData? data)
             return;
         var item = stock.All().ElementAtOrDefault(t.Index);
         if (!Matches(item, t) || HolderOf(stock, item!) is not { } holder) return;
+        if (Trading.BlueprintReading.Refuses(world, item!, seat.Faction)) return;
         Hold(seat, lift, Split(holder, item!, lift.Count), stock, item!.Section, item.X, item.Y);
     }
 
@@ -260,6 +263,7 @@ sealed class HeldItems(PopulationData? data)
             var grid = container.Contents!;
             var item = grid.Items.ElementAtOrDefault(t.Index);
             if (!Matches(item, t, section: false) || ContainerSections.Find(world, site, item!.Section) is not null) return;
+            if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
             string section = GroundBags.IsKey(site) ? "backpack_content" : "main";
             Hold(seat, lift, Split(grid, item!, lift.Count), grid, section, item!.X, item.Y);
             world.Machines.Touch();
@@ -278,6 +282,7 @@ sealed class HeldItems(PopulationData? data)
         var t = lift.Item;
         var item = spot.Grid.Items.ElementAtOrDefault(t.Index);
         if (!Matches(item, t) || !ContainerSections.Reached(world, spot, lift.Actor)) return;
+        if (Trading.BlueprintReading.Refuses(world, item!, seat.Faction)) return;
         if (ContainerSections.TakeRefusal(world, spot, item!, lift.Actor) is { } refusal)
         {
             if (refusal.Length > 0) world.Post(seat.Faction, refusal);
@@ -309,7 +314,7 @@ sealed class HeldItems(PopulationData? data)
         if (t.Section == "main")
         {
             if (m.Storage is not { } storage || m.Closed || storage.Items.ElementAtOrDefault(t.Index) is not { } item
-                    || !Matches(item, t, section: false))
+                    || !Matches(item, t, section: false) || Trading.BlueprintReading.Refuses(world, item, seat.Faction))
                 return;
             Hold(seat, lift, Split(storage, item, lift.Count), storage, "main", item.X, item.Y);
         }

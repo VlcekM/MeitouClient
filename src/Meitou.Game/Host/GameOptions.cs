@@ -29,6 +29,11 @@ sealed class GameOptions
     public bool ForceCameraLeash { get; set; }
 
     /// <summary>
+    /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
+    /// </summary>
+    public bool LearnInPlace { get; set; }
+
+    /// <summary>
     /// The private server greeting sent on each successful join.
     /// </summary>
     public string? Motd { get; set; }
@@ -397,6 +402,7 @@ sealed class GameOptions
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
           --force-camera-leash       Keep each client camera near its own squads.
+          --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --motd <text>              The private server greeting sent on each successful join.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
@@ -637,6 +643,9 @@ sealed class GameOptions
             case "--force-camera-leash":
                 g.ForceCameraLeash = true;
                 break;
+            case "--learn-in-place":
+                g.LearnInPlace = true;
+                break;
             case "--motd":
                 g.Motd = Next();
                 break;
@@ -728,6 +737,7 @@ sealed class GameOptions
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
             ForceCameraLeash = ForceCameraLeash,
+            LearnInPlace = LearnInPlace,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
             SendTicks = SendTicks ?? defaults.SendTicks,

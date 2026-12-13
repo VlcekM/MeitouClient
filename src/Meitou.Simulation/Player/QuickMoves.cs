@@ -10,8 +10,9 @@ namespace Meitou.Simulation.Player;
 /// A right click on an item of a player character's own window (<c>FUN_140714a20</c>, <b>Observed</b>), one unit (all with
 /// <see cref="QuickMoveItem.All"/>, repeated until a move fails): money becomes cats; a worn item goes to the main grid (else the open bag); a
 /// grid item to the slot that takes it, else a prosthetic onto its stump, else from the main grid into the open bag, and a bag item to the main
-/// grid. A blueprint of the player's faction is read (<see cref="Production.ProductionSystem.Learn"/>) and used up when it taught something; map
-/// items are <see cref="ReadMapItem"/>.
+/// grid. A blueprint is read for the clicking character's faction
+/// (<see cref="Production.ProductionSystem.Learn(World, PlayerFaction, ItemInstance)"/>) and used up when it taught something, unless it is read
+/// in place (<see cref="World.LearnInPlace"/>); map items are <see cref="ReadMapItem"/>.
 /// </summary>
 sealed class QuickMoves(PopulationData? data)
 {
@@ -50,9 +51,15 @@ sealed class QuickMoves(PopulationData? data)
         if (item.Type == FcsRecordType.Blueprint && faction is not null)
         {
             // One read whatever Shift says: a second unit would only say "Research already known".
-            if (world.SystemOf<Production.ProductionSystem>()?.Learn(world, item) != true) return;
+            if (world.SystemOf<Production.ProductionSystem>()?.Learn(world, faction, item) != true) return;
 
-            root.RemoveOne(item);
+            // Under Learn in place the blueprint stays for the next reader (Trading.BlueprintReading).
+            if (!world.LearnInPlace)
+            {
+                root.RemoveOne(item);
+                world.LootRecovery.NoteUsedUp(item);
+            }
+
             ItemUseObservers.Report(world, ItemUseKind.Blueprint, item.Record, table.IdOf(s), null, 1, true);
             return;
         }
@@ -175,6 +182,7 @@ sealed class QuickMoves(PopulationData? data)
         if (!InventoryCommands.IsMovableSection(item.Section) || item.Contents is not null && item.Section == "backpack_attach")
             return;
         if (!ItemMoveReach.CharactersNear(data, world, source, t)) return;
+        if (Trading.BlueprintReading.Refuses(world, item, quick)) return;
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
         if (InventoryCommands.MoveInto(holder, item, InventoryCommands.ClickCount(item, quick.All ? 0 : 1), into, quick.IntoBag, out bool wear,
                 taker) == 0)

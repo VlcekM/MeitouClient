@@ -1349,6 +1349,8 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
   door damage, machine work, farm growth and power consumption pause even with another player nearby.
 - `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
 - `forceCameraLeash` makes clients use the camera leash with their own faction's characters as anchors, overriding the local switch.
+- `learnInPlace` reads blueprints where they lie and keeps them from moving (`ReadBlueprint`, key 209; protocol 18;
+  [Learn in place](game/loot-recovery.md#learn-in-place)).
 - `motd` sends the new seat a greeting from Server after its welcome, including on reconnect. Blank lines are skipped and long lines split at the chat limit.
 
 ## Chat

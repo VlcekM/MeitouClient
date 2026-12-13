@@ -50,7 +50,7 @@ public sealed record CommandEntry(int Key, Type Type, CommandAccess Access);
 
 /// <summary>
 /// The built-in commands' keys and access, written out so that a key never moves when a type is added or renamed. A new command type takes the next
-/// unused key (209 and up; the seat commands' one-byte keys 9 to 127 are all taken) and <see cref="CommandWire.Undeclared"/> names a type that has none.
+/// unused key (210 and up; the seat commands' one-byte keys 9 to 127 are all taken) and <see cref="CommandWire.Undeclared"/> names a type that has none.
 /// </summary>
 public static class CommandTable
 {
@@ -145,6 +145,7 @@ public static class CommandTable
         new(75, typeof(Carrying.TakeLootItem), CommandAccess.Seat),
         new(76, typeof(Carrying.PutLootItem), CommandAccess.Seat),
         new(77, typeof(Trading.BuyItem), CommandAccess.Seat),
+        new(209, typeof(Trading.ReadBlueprint), CommandAccess.Seat),
         new(78, typeof(Trading.SellItem), CommandAccess.Seat),
         new(79, typeof(Trading.ArrangeStock), CommandAccess.Seat),
         new(80, typeof(Trading.CloseTrade), CommandAccess.Seat),

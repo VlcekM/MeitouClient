@@ -52,6 +52,11 @@ public sealed partial class SaveFolder
     public const string WeaponBloodName = "meitou-weapon-blood.json";
 
     /// <summary>
+    /// Meitou's lost blueprint recovery file at the save's root (docs/game/loot-recovery.md, <see cref="SaveLootRecovery"/>); the original ignores it.
+    /// </summary>
+    public const string LootRecoveryName = "meitou-loot-recovery.json";
+
+    /// <summary>
     /// The lasting ids code mods gave characters (docs/formats/save.md "Character ids", <see cref="SaveLastingIds"/>); not a sidecar, its extension
     /// keeps it out of <see cref="ModDataFiles"/>. The original ignores it.
     /// </summary>

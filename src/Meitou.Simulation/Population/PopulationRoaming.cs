@@ -256,6 +256,7 @@ public sealed partial class PopulationSystem
     void Despawn(World world, Platoon p, bool killed = false, bool release = true, PlatoonGone why = PlatoonGone.Despawned, int by = -1)
     {
         if (release) ReleaseUniques(world, p, killed);
+        NoteCarriedGone(world, p);
         if (world.Squads.Find(p.SquadId) is { } squad)
         {
             foreach (var m in squad.Members) RemoveMember(world, m);
@@ -270,6 +271,35 @@ public sealed partial class PopulationSystem
         }
 
         world.Platoons.Remove(p.Id, why, by);
+    }
+
+    /// <summary>
+    /// A despawned platoon's members go with what they carry: in the world, stored with the platoon, or in the save's record of a platoon not made
+    /// since the load (the blueprint recovery hears of every item).
+    /// </summary>
+    static void NoteCarriedGone(World world, Platoon p)
+    {
+        var recovery = world.LootRecovery;
+        if (world.Squads.Find(p.SquadId) is { } squad)
+        {
+            foreach (var m in squad.Members) recovery.NoteGone(world, m);
+        }
+
+        if (p.Stored is { } stored)
+        {
+            foreach (var m in stored.Members) recovery.NoteGone(m.Cold.Inventory);
+            foreach (var m in stored.Dead) recovery.NoteGone(m.Cold.Inventory);
+        }
+
+        if (p.Saved is not { } saved) return;
+
+        foreach (var m in saved.Members)
+        {
+            if (m.Gone || !m.Live.IsNone) continue;
+
+            if (m.Inventory is { } carried) recovery.NoteGone(carried);
+            else recovery.NoteGone(Saving.SavedCharacters.SavedItemsOf(m.Source));
+        }
     }
 
     /// <summary>

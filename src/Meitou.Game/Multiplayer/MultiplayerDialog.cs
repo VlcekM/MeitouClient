@@ -499,6 +499,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
             FreezeOffline = Settings.FreezeOffline,
             NoOfflineRaids = Settings.NoOfflineRaids,
             ForceCameraLeash = Settings.ForceCameraLeash,
+            LearnInPlace = Settings.LearnInPlace,
             Motd = Settings.Motd,
         };
         _launcher.Start(request);

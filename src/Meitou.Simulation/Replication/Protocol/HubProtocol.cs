@@ -417,9 +417,10 @@ public static class HubProtocol
     /// identities. Version 13: the chat (<see cref="ClientMessage.Chat"/>, <see cref="ServerMessage.Chat"/>, <see cref="ServerMessage.ChatRefused"/>) and the
     /// seats' property offers. Version 14: war and peace between human factions (<see cref="Factions.DiplomacyCommand"/>, the seats' peace offers).
     /// Version 15 adds the forced camera leash to the replicated world rules. Version 16 adds the first-join character to the seat view.
-    /// Version 17 includes the speaker in Local chat deliveries.
+    /// Version 17 includes the speaker in Local chat deliveries. Version 18: the Learn in place rule
+    /// (<see cref="Meitou.Simulation.Session.WorldRules.LearnInPlace"/>) and its read command (<see cref="Meitou.Simulation.Trading.ReadBlueprint"/>).
     /// </summary>
-    public const int Version = 17;
+    public const int Version = 18;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
