@@ -499,10 +499,6 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         // NPC relations change through blows (Deeds). Between clans, an unprovoked fight declares war when it starts. Other attacks can be an
         // assault. Whether the victim is in melee combat mode is read before the order engages anyone.
         bool victimFighting = VictimFighting(table, order.Target);
-
-        // Meitou: only a faction's leaders start a war (docs/simulation.md "Ownership and leadership").
-        if (order.Unprovoked && !Diplomacy.MayProvoke(world, order, order.Target)) return;
-
         foreach (var id in order.Attackers)
         {
             // The player's pick (row 5) is an order: it goes into the attacker's queue. Another fight (a reaction's, a goal's) starts at once.
@@ -513,6 +509,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
                     var entry = new OrderEntry(order.Unprovoked ? TaskType.UnprovokedFocusedMeleeAttack : TaskType.FocusedMeleeAttack, this)
                     {
                         Target = order.Target,
+                        Seat = order.Seat,
                         Detail = new PickedAttack(order, victimFighting, world.Tick),
                     };
                     PlayerOrders.Give(world, a, entry, order.Queued);

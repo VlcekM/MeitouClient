@@ -47,9 +47,10 @@ internal sealed class OverviewSquadsTab
     readonly HashSet<int> _collapsedSquads = [];
 
     /// <summary>
-    /// The height of a card's control strip (the owner's ticks of who may control the squad), unscaled.
+    /// The height of a row of a card's control strip (the owner's ticks of who may control the squad), its caption's width and the width of each
+    /// player's tick and name, unscaled.
     /// </summary>
-    const float ControlStripH = 26f;
+    const float ControlStripH = 26f, ControlCaptionW = 70f, ControlSlotW = 140f;
 
     #endregion
 
@@ -243,7 +244,7 @@ internal sealed class OverviewSquadsTab
         // Build filtered squad entries and measure dynamic card heights.
         var visible = new List<(SquadView Squad, int Index, List<CharacterId> Members, bool Collapsed, float Height)>(squads.Count);
         float totalH = 0f;
-        bool controlStrip = ClanSection.ControlMembers(player.Session.CurrentSnapshot).Count > 0;
+        int controlled = ClanSection.ControlMembers(player.Session.CurrentSnapshot).Count;
         bool searching = query.Length > 0;
         for (int i = 0; i < squads.Count; i++)
         {
@@ -261,7 +262,7 @@ internal sealed class OverviewSquadsTab
             if (searching && !squadNameMatch && shownMembers.Count == 0) continue;
 
             bool collapsed = !searching && _collapsedSquads.Contains(sq.Id);
-            float strip = controlStrip ? ControlStripH * s : 0f;
+            float strip = ControlStripHeight(controlled, innerR.Width - 8f * s, s);
             float h;
             if (collapsed)
             {
@@ -335,8 +336,9 @@ internal sealed class OverviewSquadsTab
         var others = ClanSection.ControlMembers(player.Session.CurrentSnapshot);
         if (others.Count > 0)
         {
-            DrawControlStrip(canvas, player, squad, others, new UiRect(headerR.X, gridY - 3f * s, headerR.Width, ControlStripH * s), s);
-            gridY += ControlStripH * s;
+            float stripH = ControlStripHeight(others.Count, headerR.Width, s);
+            DrawControlStrip(canvas, player, squad, others, new UiRect(headerR.X, gridY - 3f * s, headerR.Width, stripH), s);
+            gridY += stripH;
         }
 
         var grid = new UiRect(cardR.X + 10f * s, gridY, cardR.Width - 20f * s, cardR.Y + cardR.Height - gridY);
@@ -411,31 +413,47 @@ internal sealed class OverviewSquadsTab
     }
 
     /// <summary>
-    /// Draws the owner's control strip in <paramref name="r"/>: a tick for each other player of the faction, lit while they may control the squad;
-    /// a click lets them or stops them (<see cref="SquadControlCommand"/>).
+    /// How many players a row of a control strip <paramref name="width"/> wide holds.
+    /// </summary>
+    static int ControlSlotsPerRow(float width, float s) => Math.Max(1, (int)((width - ControlCaptionW * s) / (ControlSlotW * s)));
+
+    /// <summary>
+    /// The height of a control strip <paramref name="width"/> wide for <paramref name="players"/> players: as many rows as they fill; 0 for none.
+    /// </summary>
+    static float ControlStripHeight(int players, float width, float s)
+    {
+        if (players == 0) return 0f;
+
+        int perRow = ControlSlotsPerRow(width, s);
+        return (players + perRow - 1) / perRow * ControlStripH * s;
+    }
+
+    /// <summary>
+    /// Draws the owner's control strip in <paramref name="r"/>: its caption, then a tick and name for each other player of the faction in rows, lit
+    /// while they may control the squad; a click lets them or stops them (<see cref="SquadControlCommand"/>).
     /// </summary>
     static void DrawControlStrip(KitCanvas canvas, PlayerInterface player, SquadView squad, List<SeatListing> others, UiRect r, float s)
     {
         float px = 11.5f * s;
-        float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-        string caption = Loc.Tr("Control:");
-        canvas.Renderer.DrawText(caption, r.X + 6f * s, ty, px, canvas.Tokens.Secondary);
+        float rowH = ControlStripH * s;
+        float textDy = (rowH - canvas.Renderer.LineHeight(px)) * 0.5f;
+        canvas.Renderer.DrawText(Loc.Tr("Control:"), r.X + 6f * s, r.Y + textDy, px, canvas.Tokens.Secondary);
 
-        float x = r.X + 12f * s + canvas.Renderer.MeasureText(caption, px);
+        int perRow = ControlSlotsPerRow(r.Width, s);
         float tickSz = 16f * s;
-        foreach (var member in others)
+        for (int k = 0; k < others.Count; k++)
         {
-            if (x + tickSz > r.X + r.Width) break;
-
+            var member = others[k];
+            float x = r.X + ControlCaptionW * s + k % perRow * ControlSlotW * s;
+            float y = r.Y + k / perRow * rowH;
             bool allowed = squad.ControlledBy(member.Seat, false);
-            var tickR = new UiRect(x, r.Y + (r.Height - tickSz) * 0.5f, tickSz, tickSz);
+            var tickR = new UiRect(x, y + (rowH - tickSz) * 0.5f, tickSz, tickSz);
             string tip = Loc.Tr("Let {1} control this squad.", member.Name);
             if (canvas.TickBox(KitMotion.Id(0x7590u, squad.Id * 256 + member.Seat), tickR, allowed, tip))
                 player.Say(new SquadControlCommand(squad.Id, member.Seat, !allowed) { Tick = player.Session.CommandTick });
 
-            string name = canvas.Renderer.FitText(member.Name, 110f * s, px);
-            canvas.Renderer.DrawText(name, tickR.X + tickSz + 4f * s, ty, px, allowed ? canvas.Tokens.Main : canvas.Tokens.GreyedBright);
-            x = tickR.X + tickSz + 14f * s + canvas.Renderer.MeasureText(name, px);
+            string name = canvas.Renderer.FitText(member.Name, ControlSlotW * s - tickSz - 14f * s, px);
+            canvas.Renderer.DrawText(name, tickR.X + tickSz + 4f * s, y + textDy, px, allowed ? canvas.Tokens.Main : canvas.Tokens.GreyedBright);
         }
     }
 

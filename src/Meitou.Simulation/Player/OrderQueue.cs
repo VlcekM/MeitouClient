@@ -505,11 +505,13 @@ public static class PlayerOrders
     /// repertoire (<see cref="TaskStart.Eligible"/>), its owner's check, a row needing no melee threat (<see cref="NeedsNoThreat"/>) has none
     /// (<see cref="Threatened"/>), and no failing list B entry leaves its plan without a step (<see cref="ListTests.OrderBlocked"/>). An order the
     /// owner finds gone whose target resolves to nothing waits blocked instead where its plan fails on that (<see cref="ListTests.BlockedOnGone"/>).
-    /// An order that would harm a human faction mutual war keeps the character's from waits blocked (<see cref="Factions.ClanShield.Refusal"/>).
+    /// An order that would harm a human faction mutual war keeps the character's from waits blocked (<see cref="Factions.ClanShield.Refusal"/>), and
+    /// so does an Attack Unprovoked that would declare war, given by a player who may not (<see cref="Factions.Leadership.Refusal"/>).
     /// </summary>
     public static OrderCheck CanRun(World world, int slot, OrderEntry order)
     {
         if (Factions.ClanShield.Refusal(world, slot, order) is { } shielded) return shielded;
+        if (Factions.Leadership.Refusal(world, order) is { } unled) return unled;
 
         var cold = world.Characters.Cold(slot)!;
         if (order.Forced) return order.Owner.CanRun(world, slot, order);

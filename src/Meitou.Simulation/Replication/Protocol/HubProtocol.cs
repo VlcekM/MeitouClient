@@ -431,8 +431,9 @@ public static class HubProtocol
     /// rule, war offers, its host and seat commands).
     /// Version 19: the Learn in place rule
     /// (<see cref="Meitou.Simulation.Session.WorldRules.LearnInPlace"/>) and its read command (<see cref="Meitou.Simulation.Trading.ReadBlueprint"/>).
+    /// Version 20: faction ownership and leadership (<see cref="Factions.LeadershipCommand"/>, the seats' roles and the squads' control lists).
     /// </summary>
-    public const int Version = 19;
+    public const int Version = 20;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

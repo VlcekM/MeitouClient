@@ -461,8 +461,8 @@ faction's place; applied by `Diplomacy` in the population's inputs, docs/simulat
 `ReleaseCarriedCommand` 210 (`Seat`, a character id; `ClanShield`, docs/simulation.md "Mutual war") acts only on a character of the giving seat's faction.
 
 **Leadership commands** (`FactionRoleCommand` 212, `SquadControlCommand` 213, both `Seat`, each naming another seat of the faction; applied by `Leadership` in the
-population's inputs, docs/simulation.md "Ownership and leadership"): unguarded; the handler takes them only from the faction's owner (or seat 0). The snapshot shows
-each seat's role (`SeatListing.Role`) and each squad's list as seat numbers (`SquadView.Controllers`, null: open to every player).
+population's inputs, docs/simulation.md "Ownership and leadership"; protocol 20): unguarded; the handler takes them only from the faction's owner (or seat 0). The
+snapshot shows each seat's role (`SeatListing.Role`) and each squad's list as seat numbers (`SquadView.Controllers`, null: open to every player).
 
 Remaining trust, as the handlers stand (the gate does not cover it): `EditCharacter.Paid` is taken as sent (a surgeon's dialogue takes the money before the editor opens, and the server has no record of it);
 `Kind = Recruit` remakes a character of the seat's with no cost; a site that `ProductionSystem.Site` finds somewhere other than `world.Buildings` (a seat, a natural resource, a town's dummy or work site) is

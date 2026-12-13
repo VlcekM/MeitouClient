@@ -1262,9 +1262,10 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
   id; the faction is told when the owner changes. The members are the faction's seats (seat 0 only when the world is not a dedicated server's) and the player
   ids bound to it. So the host owns the first faction; on a dedicated server the first player to join it does. Leaving drops a player's owner and leader roles.
 - **Leaders.** The owner promotes a member to leader or demotes a leader (`FactionRoleCommand(seat, leader)`). The owner and leaders declare war
-  (`DeclareWarCommand`, also Declare war back with mutual war); a member's is refused with "Only your faction's leaders can declare war.", and so is a
-  member's Attack Unprovoked that would declare war (clans mode without mutual war, on another human faction's character not at war: `Diplomacy.MayProvoke`,
-  checked when the order comes in). Peace, withdrawing and declining stay open to every member.
+  (`DeclareWarCommand`, also Declare war back with mutual war); a member's is refused with "Only your faction's leaders can declare war.". A member's
+  Attack Unprovoked that would declare war (clans mode without mutual war, on another human faction's character not at war: `Diplomacy.WouldProvoke`)
+  waits blocked with that message (`Leadership.Refusal` in `OrderQueue.CanRun`, the order carrying its seat), also when it was queued during a war that
+  has since ended. Peace, withdrawing and declining stay open to every member.
 - **Squad control.** The owner lets each other member control each squad or not (`SquadControlCommand(squad, seat, allowed)`). A squad with no list is open
   to every member; the first untick makes its list every member but that one, and a list holding every member again is dropped. The owner always controls
   every squad, and seat 0 every squad as the world's own. `PlayerSeat.MayOrder` (orders, talk, trade, inventory, jobs, the command gate) and selection

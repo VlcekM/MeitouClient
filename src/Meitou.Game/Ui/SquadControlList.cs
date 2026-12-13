@@ -37,6 +37,11 @@ sealed class SquadControlList(PlayerInterface player)
     static readonly Vector4 ListShare = new(0.55f, 0.08f, 0.43f, 0.7f);
 
     /// <summary>
+    /// The most players the list shows in one column; more fill two.
+    /// </summary>
+    const int OneColumn = 5;
+
+    /// <summary>
     /// The squad whose list is open, null for none.
     /// </summary>
     int? _open;
@@ -123,12 +128,14 @@ sealed class SquadControlList(PlayerInterface player)
         _list.Add(new($"squad-{id}-control-list", "Widget", area, "", "", SquadShapeControls.ListSkin, true, new Dictionary<string, string>(),
             Vector4.Zero, Clip: clip));
 
-        float row = (area.Height - 4) / Math.Max(others.Count, 4);
+        int columns = others.Count > OneColumn ? 2 : 1;
+        int rows = (others.Count + columns - 1) / columns;
+        float row = (area.Height - 4) / Math.Max(rows, 4), column = (area.Width - 4) / columns;
         for (int k = 0; k < others.Count; k++)
         {
             var member = others[k];
             bool allowed = squad.ControlledBy(member.Seat, false);
-            var rect = new UiRect(area.X + 2, area.Y + 2 + k * row, area.Width - 4, row);
+            var rect = new UiRect(area.X + 2 + k / rows * column, area.Y + 2 + k % rows * row, column, row);
             string caption = allowed ? Loc.Tr("{1}: may control", member.Name) : Loc.Tr("{1}: may not control", member.Name);
             string seat = member.Seat.ToString(CultureInfo.InvariantCulture);
             var colour = allowed ? SquadShapeControls.ChosenColour : SquadShapeControls.TextColour;
