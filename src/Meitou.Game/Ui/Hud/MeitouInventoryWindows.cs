@@ -232,47 +232,7 @@ internal sealed class MeitouInventoryWindows
 
         if (TryParseTileSize(c.Properties, out float cw, out float ch) && cw >= 6f && ch >= 6f)
         {
-            int cols = Math.Min(64, Math.Max(1, (int)MathF.Round(r.Width / cw)));
-            int rows = Math.Min(128, Math.Max(1, (int)MathF.Round(r.Height / ch)));
-            float cellW = r.Width / cols;
-            float cellH = r.Height / rows;
-
-            if (useSprite)
-            {
-                var tint = disabled && !hasDisabledSprite
-                    ? new Vector4(0.86f, 0.52f, 0.48f, 0.96f)
-                    : new Vector4(0.96f, 0.94f, 0.90f, 0.98f);
-                for (int row = 0; row < rows; row++)
-                {
-                    float y = MathF.Round(r.Y + row * cellH);
-                    float yNext = MathF.Round(r.Y + (row + 1) * cellH);
-                    for (int col = 0; col < cols; col++)
-                    {
-                        float x = MathF.Round(r.X + col * cellW);
-                        float xNext = MathF.Round(r.X + (col + 1) * cellW);
-                        var cellR = new UiRect(x, y, MathF.Max(1f, xNext - x), MathF.Max(1f, yNext - y));
-                        canvas.Renderer.Sprite(slotSprite, cellR, tint);
-                    }
-                }
-            }
-            else
-            {
-                var gridCol = disabled ? canvas.Tokens.BadBright with { W = 0.28f } : canvas.Tokens.Main with { W = darkSlots ? 0.16f : 0.28f };
-                float lineW = MathF.Max(1f, MathF.Round(0.9f * s));
-                for (int col = 1; col < cols; col++)
-                {
-                    float x = MathF.Round(r.X + col * cellW);
-                    if (x > r.X && x < r.X + r.Width)
-                        canvas.Renderer.Rect(new UiRect(x, r.Y + 1f, lineW, r.Height - 2f), gridCol);
-                }
-
-                for (int row = 1; row < rows; row++)
-                {
-                    float y = MathF.Round(r.Y + row * cellH);
-                    if (y > r.Y && y < r.Y + r.Height)
-                        canvas.Renderer.Rect(new UiRect(r.X + 1f, y, r.Width - 2f, lineW), gridCol);
-                }
-            }
+            DrawTiledSlotGrid(canvas, r, c.Clip, cw, ch, slotSprite, useSprite, disabled, hasDisabledSprite, darkSlots, s);
         }
         else if (useSprite)
         {
@@ -293,6 +253,67 @@ internal sealed class MeitouInventoryWindows
             var xCol = canvas.Tokens.BadBright with { W = 0.36f };
             canvas.Renderer.Line(new Vector2(r.X + 4f, r.Y + 4f), new Vector2(r.X + r.Width - 4f, r.Y + r.Height - 4f), 1.1f * s, xCol);
             canvas.Renderer.Line(new Vector2(r.X + r.Width - 4f, r.Y + 4f), new Vector2(r.X + 4f, r.Y + r.Height - 4f), 1.1f * s, xCol);
+        }
+    }
+
+    /// <summary>
+    /// Draws the visible portion of a tiled inventory slot grid without clamping row or column counts (tall scrolled shop grids keep true cell
+    /// proportions instead of stretching), culling tiles and lines outside <paramref name="clip"/>.
+    /// </summary>
+    static void DrawTiledSlotGrid(KitCanvas canvas, UiRect r, UiRect? clip, float cw, float ch, Rendering.Ui.MeitouAtlas.AtlasRegion slotSprite,
+        bool useSprite, bool disabled, bool hasDisabledSprite, bool darkSlots, float s)
+    {
+        int cols = Math.Max(1, (int)MathF.Round(r.Width / cw));
+        int rows = Math.Max(1, (int)MathF.Round(r.Height / ch));
+        float cellW = r.Width / cols;
+        float cellH = r.Height / rows;
+
+        int colStart = 0, colEnd = cols, rowStart = 0, rowEnd = rows;
+        if (clip is { } view)
+        {
+            colStart = Math.Clamp((int)MathF.Floor((view.X - r.X) / cellW), 0, cols);
+            colEnd = Math.Clamp((int)MathF.Ceiling((view.X + view.Width - r.X) / cellW), 0, cols);
+            rowStart = Math.Clamp((int)MathF.Floor((view.Y - r.Y) / cellH), 0, rows);
+            rowEnd = Math.Clamp((int)MathF.Ceiling((view.Y + view.Height - r.Y) / cellH), 0, rows);
+        }
+
+        if (useSprite)
+        {
+            var tint = disabled && !hasDisabledSprite
+                ? new Vector4(0.86f, 0.52f, 0.48f, 0.96f)
+                : new Vector4(0.96f, 0.94f, 0.90f, 0.98f);
+            for (int row = rowStart; row < rowEnd; row++)
+            {
+                float y = MathF.Round(r.Y + row * cellH);
+                float yNext = MathF.Round(r.Y + (row + 1) * cellH);
+                for (int col = colStart; col < colEnd; col++)
+                {
+                    float x = MathF.Round(r.X + col * cellW);
+                    float xNext = MathF.Round(r.X + (col + 1) * cellW);
+                    var cellR = new UiRect(x, y, MathF.Max(1f, xNext - x), MathF.Max(1f, yNext - y));
+                    canvas.Renderer.Sprite(slotSprite, cellR, tint);
+                }
+            }
+
+            return;
+        }
+
+        var gridCol = disabled ? canvas.Tokens.BadBright with { W = 0.28f } : canvas.Tokens.Main with { W = darkSlots ? 0.16f : 0.28f };
+        float lineW = MathF.Max(1f, MathF.Round(0.9f * s));
+        var visible = clip is { } c ? r.Intersect(c) : r;
+
+        for (int col = Math.Max(1, colStart); col < colEnd; col++)
+        {
+            float x = MathF.Round(r.X + col * cellW);
+            if (x > r.X && x < r.X + r.Width)
+                canvas.Renderer.Rect(new UiRect(x, visible.Y + 1f, lineW, MathF.Max(0f, visible.Height - 2f)), gridCol);
+        }
+
+        for (int row = Math.Max(1, rowStart); row < rowEnd; row++)
+        {
+            float y = MathF.Round(r.Y + row * cellH);
+            if (y > r.Y && y < r.Y + r.Height)
+                canvas.Renderer.Rect(new UiRect(visible.X + 1f, y, MathF.Max(0f, visible.Width - 2f), lineW), gridCol);
         }
     }
 

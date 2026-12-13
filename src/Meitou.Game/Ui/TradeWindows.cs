@@ -46,6 +46,12 @@ sealed class TradeWindows(PlayerInterface player)
     const string RestockBox = "restock-box", RestockPanel = "restock-panel";
 
     /// <summary>
+    /// Resolved Meitou trader geometry: root size, scroll view bounds inside content, money box bounds inside content and arrange button bounds
+    /// inside content.
+    /// </summary>
+    readonly record struct MeitouTraderMetrics(float RootWidth, float RootHeight, UiRect View, UiRect MoneyBox, UiRect ArrangeButton);
+
+    /// <summary>
     /// Opens the trader beside the inventory when a trade opens, and ends the trade when the player closes its window or the customer's.
     /// </summary>
     internal void SyncTradeScreens()
@@ -185,36 +191,166 @@ sealed class TradeWindows(PlayerInterface player)
     }
 
     /// <summary>
+    /// Whether the trader window uses Meitou's layout: height matched to the character inventory, ARRANGE in the top right and the stock view
+    /// filling the bottom. Faithful mode keeps the original layout (<c>FUN_140150570</c>).
+    /// </summary>
+    bool UseMeitouLayout => player.UiMode == UiMode.Meitou;
+
+    /// <summary>
+    /// The player character inventory window's height at the current viewport and interface scale (matching <see cref="InventoryGeometry"/>), or null
+    /// when the layout has no window root.
+    /// </summary>
+    float? PlayerInventoryHeight()
+    {
+        var layout = CharacterInventoryLayout ?? player.FaithfulScreens.Layout("inventory");
+        if (layout.Roots.FirstOrDefault(w => w.Type == "Window") is not { } root) return null;
+
+        var initial = root.Position.RelativeTo(new(0, 0, player.Width, player.Height), root.RealPosition);
+        return initial.Height * player.InterfaceScale;
+    }
+
+    /// <summary>
+    /// Resolves the Meitou trader window geometry: height matched to the character inventory, ARRANGE aligned in the top right beside the money box
+    /// and the stock scroll view extended to the bottom with symmetric window margins.
+    /// </summary>
+    bool TryGetMeitouMetrics(MyGuiLayout layout, int columns, out MeitouTraderMetrics metrics)
+    {
+        metrics = default;
+        if (layout.Roots.FirstOrDefault(w => w.Type == "Window") is null
+            || layout.Find("Content") is not { } contentWidget
+            || layout.Find("backpack_content") is null
+            || layout.Find("scrollview_backpack_content") is null
+            || layout.Find("ArrangeButton") is null
+            || layout.Find("datapanel") is not { } panel
+            || contentWidget.Children.FirstOrDefault(w => w.Children.Contains(panel)) is not { } moneyWidget)
+        {
+            return false;
+        }
+
+        int refWidth = Math.Max(1, (int)MathF.Round(1920f * player.Height / 1080f));
+        var geometry = new InventoryGeometry(layout, refWidth, player.Height, player.InterfaceScale, player.UiScale);
+        var baseContent = geometry["Content"].Bounds;
+        var baseGrid = geometry["backpack_content"].Bounds;
+        var baseView = geometry["scrollview_backpack_content"].Bounds;
+        var baseArrange = geometry["ArrangeButton"].Bounds;
+        var moneyRect = moneyWidget.Position.RelativeTo(new(0, 0, baseContent.Width, baseContent.Height), moneyWidget.RealPosition);
+
+        float gap = 12f * player.UiScale;
+        float dx = columns * player.InventoryCell - baseGrid.Width;
+        float headerMin = baseView.X + moneyRect.Width + gap + baseArrange.Width;
+        dx = MathF.Max(dx, headerMin - (baseView.X + baseView.Width));
+
+        float rootWidth = geometry.Root.Bounds.Width + dx;
+        float rootHeight = PlayerInventoryHeight() ?? (geometry.Root.Bounds.Height + columns * player.InventoryCellHeight - baseGrid.Height);
+        geometry.Root.Resize(rootWidth, rootHeight);
+
+        var contentNode = geometry["Content"];
+        var clientNode = FindParent(geometry.Root, contentNode);
+        var content = clientNode is not null
+            ? contentWidget.Position.RelativeTo(new(0, 0, clientNode.Bounds.Width, clientNode.Bounds.Height), contentWidget.RealPosition)
+            : contentNode.Bounds;
+        var contentAbs = AbsolutePosition(geometry.Root, contentNode);
+
+        float viewLeft = baseView.X;
+        float leftToWindow = contentAbs.X + viewLeft;
+        float rightMargin = MathF.Max(0f, leftToWindow - (rootWidth - (contentAbs.X + content.Width)));
+        float viewWidth = MathF.Max(player.InventoryCell, content.Width - viewLeft - rightMargin);
+
+        var moneyBox = new UiRect(viewLeft, moneyRect.Y, moneyRect.Width, moneyRect.Height);
+        var arrangeButton = new UiRect(viewLeft + viewWidth - baseArrange.Width, moneyBox.Y + (moneyBox.Height - baseArrange.Height) / 2f,
+            baseArrange.Width, baseArrange.Height);
+
+        float headerGap = 4f * player.UiScale;
+        float viewTop = MathF.Max(baseView.Y, moneyBox.Y + moneyBox.Height + headerGap);
+        float bottomMargin = MathF.Max(0f, leftToWindow - (rootHeight - (contentAbs.Y + content.Height)));
+        float viewHeight = MathF.Max(player.InventoryCellHeight, content.Height - viewTop - bottomMargin);
+
+        metrics = new(rootWidth, rootHeight, new(viewLeft, viewTop, viewWidth, viewHeight), moneyBox, arrangeButton);
+        return true;
+    }
+
+    /// <summary>
+    /// The immediate parent of <paramref name="target"/> under <paramref name="node"/>, or null.
+    /// </summary>
+    static InventoryGeometry.Node? FindParent(InventoryGeometry.Node node, InventoryGeometry.Node target)
+    {
+        foreach (var child in node.Children)
+        {
+            if (ReferenceEquals(child, target)) return node;
+
+            if (FindParent(child, target) is { } found) return found;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The top-left offset of <paramref name="target"/> relative to <paramref name="root"/>.
+    /// </summary>
+    static Vector2 AbsolutePosition(InventoryGeometry.Node root, InventoryGeometry.Node target) =>
+        TryFindOffset(root, target, Vector2.Zero, out var offset) ? offset : Vector2.Zero;
+
+    /// <summary>
+    /// Depth-first search for <paramref name="target"/> accumulating local node origins.
+    /// </summary>
+    static bool TryFindOffset(InventoryGeometry.Node node, InventoryGeometry.Node target, Vector2 origin, out Vector2 offset)
+    {
+        if (ReferenceEquals(node, target))
+        {
+            offset = origin;
+            return true;
+        }
+
+        foreach (var child in node.Children)
+        {
+            if (TryFindOffset(child, target, origin + new Vector2(child.Bounds.X, child.Bounds.Y), out offset)) return true;
+        }
+
+        offset = Vector2.Zero;
+        return false;
+    }
+
+    /// <summary>
     /// The trader window's geometry while a trade is shown.
     /// </summary>
     internal void BindTraderGeometry(UiBindings b)
     {
         var layout = player.FaithfulScreens.Layout("trader");
+        if (player.Session.CurrentSnapshot.Trade is not { } trade || layout.Find("Root") is not { } root) return;
 
-        if (player.Session.CurrentSnapshot.Trade is { } trade && layout.Find("Root") is { } root)
+        int columns = Math.Max(1, trade.StockWidth), rows = Math.Max(1, trade.StockHeight);
+
+        if (UseMeitouLayout && layout.Find("scrollview_backpack_content") is { } meitouView && TryGetMeitouMetrics(layout, columns, out var metrics))
         {
-            var r = root.Position.RelativeTo(new(0, 0, player.Width, player.Height), root.RealPosition);
-            int columns = Math.Max(1, trade.StockWidth), rows = Math.Max(1, trade.StockHeight);
-            var (dx, dy) = TraderGrowth(columns);
-            b.Positions["Root"] = new(0, 0, r.Width + dx, r.Height + dy);
+            b.FitWindowToViewport = false;
+            b.Positions["Root"] = new(0, 0, metrics.RootWidth, metrics.RootHeight);
+            b.LocalPositions[meitouView.Name] = metrics.View;
+            b.LocalPositions["ArrangeButton"] = metrics.ArrangeButton;
+            b.Canvas[meitouView.Name] = (columns * player.InventoryCell, rows * player.InventoryCellHeight);
+            return;
+        }
 
-            // The scroll view grows with the window (its frame in fractions of the content area) and scrolls the stock grid as its canvas: the host's
-            // generic ScrollView draws the template's bars.
-            if (layout.Find("Content") is { } content && layout.Find("scrollview_backpack_content") is { } view)
-            {
-                float contentW = content.Position.Width * (r.Width + dx), contentH = content.Position.Height * (r.Height + dy);
-                float w0 = content.Position.Width * r.Width, h0 = content.Position.Height * r.Height;
-                b.RelativePositions[view] = new(view.Position.X * w0 / contentW, view.Position.Y * h0 / contentH,
-                    (view.Position.Width * w0 + dx) / contentW, (view.Position.Height * h0 + dy) / contentH);
-                b.Canvas[view.Name] = (columns * player.InventoryCell, rows * player.InventoryCellHeight);
-            }
+        var r = root.Position.RelativeTo(new(0, 0, player.Width, player.Height), root.RealPosition);
+        var (dx, dy) = TraderGrowth(columns);
+        b.Positions["Root"] = new(0, 0, r.Width + dx, r.Height + dy);
+
+        // The scroll view grows with the window (its frame in fractions of the content area) and scrolls the stock grid as its canvas: the host's
+        // generic ScrollView draws the template's bars.
+        if (layout.Find("Content") is { } content && layout.Find("scrollview_backpack_content") is { } view)
+        {
+            float contentW = content.Position.Width * (r.Width + dx), contentH = content.Position.Height * (r.Height + dy);
+            float w0 = content.Position.Width * r.Width, h0 = content.Position.Height * r.Height;
+            b.RelativePositions[view] = new(view.Position.X * w0 / contentW, view.Position.Y * h0 / contentH,
+                (view.Position.Width * w0 + dx) / contentW, (view.Position.Height * h0 + dy) / contentH);
+            b.Canvas[view.Name] = (columns * player.InventoryCell, rows * player.InventoryCellHeight);
         }
     }
 
     /// <summary>
-    /// Places the trader window's parts after the growth: the money box keeps its size at the top left, ARRANGE stays centred at the bottom. The
-    /// scroll view grows with the window (<see cref="BindTraderGeometry"/>) and the stock grid is its canvas: it sits where the generic ScrollView
-    /// (<c>Kenshi_ScrollView</c> template: client, bar, offset) put the canvas, clipped to the client.
+    /// Places the trader window's parts after the growth: in Faithful mode the money box keeps its size at the top left and ARRANGE stays centred at
+    /// the bottom; in Meitou mode ARRANGE is bound at the top right beside the money box and the scroll view fills the window down to the bottom
+    /// margin. The stock grid sits where the generic ScrollView (<c>Kenshi_ScrollView</c> template: client, bar, offset) put its canvas, clipped to
+    /// the client.
     /// </summary>
     internal void ArrangeTraderWindow(List<UiControl> controls)
     {
@@ -225,23 +361,27 @@ sealed class TradeWindows(PlayerInterface player)
         if (contentIndex < 0 || viewIndex < 0 || layout.Find("Content") is not { } contentWidget) return;
 
         int columns = Math.Max(1, trade.StockWidth), rows = Math.Max(1, trade.StockHeight);
-        var (dx, dy) = TraderGrowth(columns);
         float cell = player.InventoryCell;
         var c = controls[contentIndex].Bounds;
-        float w0 = c.Width - contentWidget.Position.Width * dx, h0 = c.Height - contentWidget.Position.Height * dy;
 
-        void Move(string name, UiRect bounds)
+        if (UseMeitouLayout && TryGetMeitouMetrics(layout, columns, out var metrics))
         {
-            int i = controls.FindIndex(x => x.Name == name);
-            if (i >= 0) controls[i] = controls[i] with { Bounds = bounds };
+            PlaceMoneyBoxBounds(controls, layout, contentWidget,
+                new(c.X + metrics.MoneyBox.X, c.Y + metrics.MoneyBox.Y, metrics.MoneyBox.Width, metrics.MoneyBox.Height));
         }
-
-        PlaceMoneyBox(controls, layout, contentWidget, c with { Width = w0, Height = h0 });
-
-        if (layout.Find("ArrangeButton") is { } arrange)
+        else
         {
-            float bw = arrange.Position.Width * w0, bh = arrange.Position.Height * h0;
-            Move("ArrangeButton", new(c.X + (c.Width - bw) / 2, c.Y + c.Height - (1 - arrange.Position.Y) * h0, bw, bh));
+            var (dx, dy) = TraderGrowth(columns);
+            float w0 = c.Width - contentWidget.Position.Width * dx, h0 = c.Height - contentWidget.Position.Height * dy;
+            PlaceMoneyBox(controls, layout, contentWidget, c with { Width = w0, Height = h0 });
+
+            if (layout.Find("ArrangeButton") is { } arrange)
+            {
+                float bw = arrange.Position.Width * w0, bh = arrange.Position.Height * h0;
+                var arrangeBounds = new UiRect(c.X + (c.Width - bw) / 2, c.Y + c.Height - (1 - arrange.Position.Y) * h0, bw, bh);
+                int i = controls.FindIndex(x => x.Name == "ArrangeButton");
+                if (i >= 0) controls[i] = controls[i] with { Bounds = arrangeBounds };
+            }
         }
 
         // The scroll view (the generic ScrollView, bars and offset included) has the canvas where it put it; the grid is that canvas, so it draws
@@ -275,6 +415,17 @@ sealed class TradeWindows(PlayerInterface player)
         var p = box.Position;
         var boxBounds = new UiRect(content.X + p.X * content.Width, content.Y + p.Y * content.Height, p.Width * content.Width,
             p.Height * content.Height);
+        PlaceMoneyBoxBounds(controls, layout, contentWidget, boxBounds);
+    }
+
+    /// <summary>
+    /// Sets the trader window's money box to <paramref name="boxBounds"/> and fits its <c>datapanel</c> inside, clipped to the box.
+    /// </summary>
+    static void PlaceMoneyBoxBounds(List<UiControl> controls, MyGuiLayout layout, MyGuiWidget contentWidget, UiRect boxBounds)
+    {
+        if (layout.Find("datapanel") is not { } panel) return;
+        if (contentWidget.Children.FirstOrDefault(w => w.Children.Contains(panel)) is not { } box) return;
+
         int boxIndex = controls.FindIndex(x => x.Skin == box.Skin && x.Name == box.Name);
         if (boxIndex >= 0) controls[boxIndex] = controls[boxIndex] with { Bounds = boxBounds };
 
@@ -288,8 +439,8 @@ sealed class TradeWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// A copy of the placed money box and its panel to its right, a tenth of its width apart, for the restock line (<see cref="AddTraderContent"/>):
-    /// the money box holds one line.
+    /// A copy of the placed money box and its panel to its right for the restock line (<see cref="AddTraderContent"/>): in Faithful mode a tenth of
+    /// its width apart; in Meitou mode fitted cleanly between the money box and the top-right ARRANGE button.
     /// </summary>
     void AddRestockBox(List<UiControl> controls)
     {
@@ -302,10 +453,27 @@ sealed class TradeWindows(PlayerInterface player)
         if (boxIndex < 0 || panelIndex < 0) return;
 
         var money = controls[boxIndex];
-        float shift = money.Bounds.Width * 1.1f;
-        var boxBounds = money.Bounds with { X = money.Bounds.X + shift };
         var moneyPanel = controls[panelIndex];
-        var panelBounds = moneyPanel.Bounds with { X = moneyPanel.Bounds.X + shift };
+        UiRect boxBounds;
+        UiRect panelBounds;
+
+        if (UseMeitouLayout && controls.FirstOrDefault(x => x.Name == "ArrangeButton") is { } arrange)
+        {
+            float gap = 8f * player.UiScale;
+            float left = money.Bounds.X + money.Bounds.Width + gap;
+            float maxWidth = arrange.Bounds.X - gap - left;
+            if (maxWidth <= 20f * player.UiScale) return;
+
+            boxBounds = new(left, money.Bounds.Y, MathF.Min(money.Bounds.Width, maxWidth), money.Bounds.Height);
+            panelBounds = panel.Position.RelativeTo(boxBounds, true);
+        }
+        else
+        {
+            float shift = money.Bounds.Width * 1.1f;
+            boxBounds = money.Bounds with { X = money.Bounds.X + shift };
+            panelBounds = moneyPanel.Bounds with { X = moneyPanel.Bounds.X + shift };
+        }
+
         var panelClip = money.Clip is { } outer ? boxBounds.Intersect(outer) : boxBounds;
 
         // After the money panel, so the stock grid still draws over both boxes as over the layout's one.
