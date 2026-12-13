@@ -591,7 +591,13 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Copy HUD layout code", "Copies a compact MH1 share code of your current HUD dock layout to the clipboard.",
             Run: () =>
             {
-                var layout = menu.Config.HudLayout ?? new();
+                var layout = menu.Config.HudLayout ?? composer?.Layout;
+                if (layout is null)
+                {
+                    layout = new();
+                    layout.ApplyBuiltInPreset("Default");
+                }
+
                 menu.Player.ClipboardWrite?.Invoke(layout.ToShareCode());
             },
             Depth: 1));
@@ -600,7 +606,11 @@ sealed class GamePages(SettingsMenu menu)
             Run: () =>
             {
                 string? code = menu.Player.ClipboardRead?.Invoke();
-                if (Ui.Hud.HudLayoutConfig.FromShareCode(code) is { } parsed) menu.Config.HudLayout = parsed;
+                if (Ui.Hud.HudLayoutConfig.FromShareCode(code) is { } parsed)
+                {
+                    menu.Config.HudLayout = parsed;
+                    menu.Config.Save();
+                }
             },
             Depth: 1));
 

@@ -1749,7 +1749,7 @@ sealed class UserConfig
         if (HudSquadVAlign is not ("top" or "center" or "bottom")) HudSquadVAlign = "center";
         if (HudSquadPortraitEdge is not ("fade" or "clip" or "overflow")) HudSquadPortraitEdge = "fade";
         if (string.IsNullOrWhiteSpace(UiTheme)) UiTheme = "meitou";
-        if (HudLayout is not null) foreach (var dock in HudLayout.Docks.Values) dock.Normalize();
+        HudLayout?.Normalize();
         MetalRenderDivisor = MetalRenderDivisor is { } divisor ? Math.Clamp(divisor, 1, MetalRenderDivisorMax) : null;
         ModSettings ??= [];
         ModSettingPresets ??= [];

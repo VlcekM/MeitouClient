@@ -340,6 +340,8 @@ internal sealed class HudComposer : IDisposable
         if (EditOverlay.Active) return;
 
         var cfg = Config;
+        bool hadLayout = cfg?.HudLayout is not null;
+        if (cfg is not null && cfg.HudLayout is null) cfg.HudLayout = _defaultLayout.Clone();
         string? prevBarStyle = cfg?.HudBarStyle;
         string? prevBarColours = cfg?.HudBarColours;
         bool prevKatana = cfg?.HudKatanaDecor ?? true;
@@ -357,7 +359,12 @@ internal sealed class HudComposer : IDisposable
         EditOverlay.Open(Layout,
             onSave: () =>
             {
-                Config?.Save();
+                if (cfg is not null)
+                {
+                    cfg.HudLayout ??= _defaultLayout.Clone();
+                    cfg.Save();
+                }
+
                 _renderer.InvalidateAllDocks();
                 onClose?.Invoke();
             },
@@ -365,6 +372,7 @@ internal sealed class HudComposer : IDisposable
             {
                 if (cfg is not null)
                 {
+                    if (!hadLayout) cfg.HudLayout = null;
                     if (prevBarStyle is not null) cfg.HudBarStyle = prevBarStyle;
                     if (prevBarColours is not null) cfg.HudBarColours = prevBarColours;
                     cfg.HudKatanaDecor = prevKatana;
@@ -539,7 +547,11 @@ internal sealed class HudComposer : IDisposable
         _command.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale,
             runSpeedLabels, modPills, cacheAllowed: cacheAllowed, themeHash: themeHash);
 
-        _outpost.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.OutpostId), width, height, baseScale);
+        var outpostPlacement = layout.GetOrCreate(HudLayoutConfig.OutpostId);
+        bool outpostWasCollapsed = outpostPlacement.Collapsed;
+        _outpost.Draw(_canvas, player, outpostPlacement, width, height, baseScale);
+        if (outpostPlacement.Collapsed != outpostWasCollapsed && Config is { } outpostCfg && outpostCfg.HudLayout is null)
+            outpostCfg.HudLayout = _defaultLayout.Clone();
         bool pausedDrawn = _pauseMenu.DrawPausedBanner(_canvas, player, layout.GetOrCreate(HudLayoutConfig.PausedBannerId),
             width, height, baseScale, editPreview: EditOverlay.Active);
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale,

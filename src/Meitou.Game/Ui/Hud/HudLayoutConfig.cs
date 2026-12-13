@@ -255,6 +255,40 @@ public sealed class HudLayoutConfig
     }
 
     /// <summary>
+    /// Ensures the preset name is non-empty, the dock map is non-null and case-insensitive, and every placement is clamped to valid ranges.
+    /// </summary>
+    public void Normalize()
+    {
+        if (string.IsNullOrWhiteSpace(Preset)) Preset = "Default";
+
+        if (Docks is null)
+        {
+            Docks = new(StringComparer.OrdinalIgnoreCase);
+            return;
+        }
+
+        if (!ReferenceEquals(Docks.Comparer, StringComparer.OrdinalIgnoreCase))
+        {
+            var normalized = new Dictionary<string, HudDockPlacement>(Docks.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var (id, placement) in Docks)
+            {
+                if (string.IsNullOrWhiteSpace(id) || placement is null) continue;
+                placement.Normalize();
+                normalized[id] = placement;
+            }
+
+            Docks = normalized;
+            return;
+        }
+
+        foreach (var (id, placement) in Docks.ToList())
+        {
+            if (string.IsNullOrWhiteSpace(id) || placement is null) Docks.Remove(id);
+            else placement.Normalize();
+        }
+    }
+
+    /// <summary>
     /// Creates a deep copy of this layout configuration.
     /// </summary>
     public HudLayoutConfig Clone()
@@ -372,7 +406,7 @@ public sealed class HudLayoutConfig
 
             var parsed = JsonSerializer.Deserialize<HudLayoutConfig>(dst.ToArray(), CompactJson);
             if (parsed is null) return null;
-            foreach (var d in parsed.Docks.Values) d.Normalize();
+            parsed.Normalize();
             return parsed;
         }
         catch (Exception)
@@ -408,7 +442,7 @@ public sealed class HudLayoutConfig
             {
                 var parsed = JsonSerializer.Deserialize<HudLayoutConfig>(File.ReadAllText(path), FileJson);
                 if (parsed is null) continue;
-                foreach (var d in parsed.Docks.Values) d.Normalize();
+                parsed.Normalize();
                 string name = string.IsNullOrWhiteSpace(parsed.Preset) ? Path.GetFileNameWithoutExtension(path) : parsed.Preset;
                 list.Add((name, parsed));
             }
