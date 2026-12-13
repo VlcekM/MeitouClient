@@ -84,6 +84,12 @@ public sealed record BodyOptions
     public float OthersXp { get; set; } = 1;
 
     /// <summary>
+    /// Meitou (Advanced settings "Healing rate"; 1, as in the game): what every character's race heal rate is multiplied by, so treated wounds heal,
+    /// stun wears off and blood comes back this much faster (<c>MedicalState.HealRate</c>). Settable, as <see cref="Dismemberment"/>.
+    /// </summary>
+    public float HealingRate { get; set; } = 1;
+
+    /// <summary>
     /// Meitou (Advanced settings "Max faction size"; null: the loaded CONSTANTS <c>max faction size</c>, 30 in the base game): the player
     /// faction's recruitment cap. Settable, as <see cref="Dismemberment"/>.
     /// </summary>

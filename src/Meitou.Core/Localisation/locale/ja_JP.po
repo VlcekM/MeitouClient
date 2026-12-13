@@ -8570,3 +8570,9 @@ msgstr "{1}: 操作不可"
 
 msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
 msgstr "本当に勢力を脱退しますか?\n連れて行くキャラクター: {1}"
+
+msgid "Healing rate"
+msgstr "回復速度"
+
+msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
+msgstr "すべてのキャラクターの回復の速さ：手当てした傷の治癒、気絶からの回復、失った血の回復がこの倍率で速くなります（ゲーム：1x）。出血、手当てしていない傷、修理ベッドは変わりません。"

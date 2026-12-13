@@ -173,6 +173,9 @@ Rig is held under 50 - (h - s); s falls 0.05 dt `stun recovery rate` `heal rate 
 In practice (**Observed**, original 1.0.65 via the harness, #904: a Re_Dev `vagrant bandits` squad beaten down by a `Slaver caravan`, untreated,
 camera on the caravan): the worst part's stun fell about 1.5 a game hour (90 to 77 in 8.6 h), so captives woke one by one over hours; Meitou's
 probe of the same fight gives 1.4 a game hour.
+Meitou ("Healing rate", Advanced settings, 1x; not the original's, `meitou.user.json` `healingRate`, 0.25-10): the race's `heal rate` is
+multiplied by it wherever the medical step reads it (`MedicalState.HealRate`): the organic and robotic rates above, so self healing, healing and
+stun recovery, and blood recovery, on screen and in the off-screen catch-up. Degeneration, bleeding and repair beds keep their rates.
 
 ### Beds (`FUN_140652000`, **Verified** decompile)
 

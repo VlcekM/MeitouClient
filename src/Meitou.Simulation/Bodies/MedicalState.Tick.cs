@@ -302,19 +302,25 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
+    /// The race's heal rate times the Healing rate setting (<see cref="BodyOptions.HealingRate"/>): the base of part healing, stun recovery and
+    /// blood recovery.
+    /// </summary>
+    static float HealRate(in MedicalContext ctx) => ctx.Race.HealRate * ctx.Options.HealingRate;
+
+    /// <summary>
     /// The part rates of one <see cref="Tick"/>.
     /// </summary>
     PartRates PartTickRates(in MedicalContext ctx, float medicalTime)
     {
         var c = ctx.Constants;
-        var race = ctx.Race;
+        float heal = HealRate(ctx);
         float chance = ctx.Options.ChanceOfDeath;
 
         // Part healing rates. In a bed (kinds 6 and 0x19) degeneration is 0 and the bed scales the organic or the robotic rate; state 2 doubles the
         // organic rate (HealMult).
         float degMult = ctx.Bed != BedKind.None ? 0 : DegenerationMult(c, ctx.Toughness);
-        float organic = race.HealRate * (ctx.Bed == BedKind.Bed ? ctx.BedFactor : 1) * ctx.HealMult;
-        float robotic = race.HealRate * (ctx.Bed == BedKind.RepairBed ? ctx.BedFactor : 1);
+        float organic = heal * (ctx.Bed == BedKind.Bed ? ctx.BedFactor : 1) * ctx.HealMult;
+        float robotic = heal * (ctx.Bed == BedKind.RepairBed ? ctx.BedFactor : 1);
         bool conscious = !Unconscious;
         float dtb = medicalTime * ctx.BodyTimeScale;
         return new PartRates(dtb, degMult, organic, robotic, conscious, chance);
@@ -458,7 +464,7 @@ public sealed partial class MedicalState
             float m = MathF.Max(p.MaxHp, 0.01f);
             p.Bandage = MathF.Max(p.Bandage, MathF.Max(m - p.Flesh, 0));
             bool robotic = p.IsRobotic(ctx.Race);
-            float r = p.Limb == LimbState.Stump ? ctx.Race.HealRate * 2 : m / 100 * ctx.Race.HealRate;
+            float r = p.Limb == LimbState.Stump ? HealRate(ctx) * 2 : m / 100 * HealRate(ctx);
             float heal = MathF.Min(p.Bandage, seconds * 0.05f * c.HealRateMult * r * (robotic ? 250 : 1));
             p.Bandage -= heal;
             p.Flesh = MathF.Min(p.Flesh + heal, m);
@@ -471,7 +477,7 @@ public sealed partial class MedicalState
         float cap = Capacity(ctx);
         if (Blood < cap)
         {
-            Blood = MathF.Min(cap, Blood + c.BloodRecoveryRate * seconds * ctx.Race.HealRate * c.RestingHealRateMult);
+            Blood = MathF.Min(cap, Blood + c.BloodRecoveryRate * seconds * HealRate(ctx) * c.RestingHealRateMult);
             if (Blood > 25) BloodKo = false;
         }
         if (Unconscious && !VitalPartsKeepDown(KoPoint(c, ctx.Toughness)) && Blood >= WakeBloodFloor && Hunger >= StarvedBelow)
@@ -515,7 +521,7 @@ public sealed partial class MedicalState
         float cap = Capacity(ctx);
         Blood = MathF.Min(Blood, cap);
         if (Blood >= cap) return;
-        if (Bleeding <= 0) Blood = MathF.Min(cap, Blood + c.BloodRecoveryRate * dt * race.HealRate * (ctx.Resting ? c.RestingHealRateMult : 1));
+        if (Bleeding <= 0) Blood = MathF.Min(cap, Blood + c.BloodRecoveryRate * dt * HealRate(ctx) * (ctx.Resting ? c.RestingHealRateMult : 1));
 
         // The blood-loss trauma flag clears only here, on a tick that found blood below capacity, even while bleeding (medicalUpdate FUN_140652000).
         if (Blood > 25) BloodKo = false;

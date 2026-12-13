@@ -728,6 +728,15 @@ sealed class UserConfig
     /// </summary>
     public const float MinXpRate = 0, MaxXpRate = 1000;
     /// <summary>
+    /// What every character's healing, stun recovery and blood recovery is multiplied by (Advanced settings "Healing rate"; 1, as in the game;
+    /// docs/game/character-stats.md "Part tick").
+    /// </summary>
+    public float HealingRate { get; set; } = 1;
+    /// <summary>
+    /// The Healing rate slider's range (<see cref="HealingRate"/>): a quarter to ten times the game's.
+    /// </summary>
+    public const float MinHealingRate = 0.25f, MaxHealingRate = 10;
+    /// <summary>
     /// How many characters and animals the player faction may recruit (Advanced settings "Max faction size", <see cref="MinSquadLimit"/> …
     /// <see cref="MaxSquadLimit"/>; null: the loaded CONSTANTS <c>max faction size</c>, 30 in the base game).
     /// </summary>
@@ -1721,6 +1730,7 @@ sealed class UserConfig
         AdoptedMods ??= [];
         SquadXp = float.IsFinite(SquadXp) ? Math.Clamp(SquadXp, MinXpRate, MaxXpRate) : 1;
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;
+        HealingRate = float.IsFinite(HealingRate) ? Math.Clamp(HealingRate, MinHealingRate, MaxHealingRate) : 1;
         SquadSkillXp = SkillXp.Kept(SquadSkillXp);
         MaxFactionSize = MaxFactionSize is { } faction ? Math.Clamp(faction, MinSquadLimit, MaxSquadLimit) : null;
         MaxSquadSize = MaxSquadSize is { } squad ? Math.Clamp(squad, MinSquadLimit, MaxSquadLimit) : null;

@@ -1087,10 +1087,7 @@ sealed class GameSaves(GameHost host)
         {
             (data.BodyOptions.Dismemberment, data.BodyOptions.Decapitation, data.BodyOptions.AdvancedRagdolls) =
                 (gameplay.Dismemberment, host.Config.Decapitation, host.Config.AdvancedRagdolls);
-            (data.BodyOptions.SquadXp, data.BodyOptions.OthersXp) = (host.Config.SquadXp, host.Config.OthersXp);
-            data.BodyOptions.SquadSkillXp = SkillXp.Rates(host.Config.SquadSkillXp);
-            (data.BodyOptions.MaxFactionSize, data.BodyOptions.MaxSquadSize, data.BodyOptions.MaxSquads) =
-                (host.Config.MaxFactionSize, host.Config.MaxSquadSize, host.Config.MaxSquads);
+            BodyRates.Apply(host.Config, data.BodyOptions);
         }
 
         if (host.LocalWorld is not { } world) return;   // a replica's server has the world's settings

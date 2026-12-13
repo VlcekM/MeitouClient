@@ -96,6 +96,11 @@ sealed class GamePages(SettingsMenu menu)
     Slider? _squadXpSlider, _othersXpSlider;
 
     /// <summary>
+    /// The healing rate slider, made on first use.
+    /// </summary>
+    Slider? _healingRateSlider;
+
+    /// <summary>
     /// The skills' own Squad XP sliders, in <see cref="SkillXp.Skills"/>' order, made on first use.
     /// </summary>
     Slider[]? _skillXpSliders;
@@ -316,6 +321,22 @@ sealed class GamePages(SettingsMenu menu)
     /// The others' XP slider, marked at the game's rate.
     /// </summary>
     Slider OthersXpSlider => _othersXpSlider ??= XpRate("Others' XP", () => menu.Config.OthersXp, v => menu.Config.OthersXp = v);
+
+    /// <summary>
+    /// The healing rate slider, marked at the game's rate; a change reaches the running world at once.
+    /// </summary>
+    Slider HealingRateSlider => _healingRateSlider ??=
+        new("Healing rate", UserConfig.MinHealingRate, UserConfig.MaxHealingRate, () => menu.Config.HealingRate, SetHealingRate,
+            "0.##", Text: v => $"{v:0.##}x", Faithful: 1, Step: 0.25f);
+
+    /// <summary>
+    /// Sets the healing rate in hundredths within its range and applies it to the running world.
+    /// </summary>
+    void SetHealingRate(float value)
+    {
+        menu.Config.HealingRate = Math.Clamp(MathF.Round(value * 100) / 100, UserConfig.MinHealingRate, UserConfig.MaxHealingRate);
+        menu.GameplayChanged?.Invoke();
+    }
 
     /// <summary>
     /// The skills' own Squad XP sliders, folded under Squad XP (<see cref="FeatureGrouping.FeatureGroups"/>).
@@ -1260,6 +1281,10 @@ sealed class GamePages(SettingsMenu menu)
 
         result.Add(new(OthersXpSlider.Label,
             "The same for everyone outside your faction: other factions, enemies and wild animals (the game: 1x).", Slider: OthersXpSlider));
+        result.Add(new(HealingRateSlider.Label,
+            "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). "
+            + "Bleeding, untreated wounds and repair beds are unchanged.",
+            Slider: HealingRateSlider));
         result.Add(new(MaxFactionSizeSlider.Label,
             "The faction's recruitment limit: how many characters and animals your faction may hold (the game: 30). Existing members stay if you lower "
             + "it. Click the number to type an exact value.",

@@ -8576,3 +8576,9 @@ msgstr "{1}: не может управлять"
 
 msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
 msgstr "Вы уверены, что хотите выйти из фракции?\nВы возьмёте с собой: {1}"
+
+msgid "Healing rate"
+msgstr "Скорость лечения"
+
+msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
+msgstr "Как быстро восстанавливается каждый персонаж: обработанные раны заживают, оглушение проходит, а потерянная кровь возвращается во столько раз быстрее (в игре: 1x). Кровотечение, необработанные раны и ремонтные кровати не меняются."

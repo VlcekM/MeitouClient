@@ -8573,3 +8573,9 @@ msgstr "{1}: non può controllare"
 
 msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
 msgstr "Vuoi davvero lasciare la fazione?\nPorterai con te: {1}"
+
+msgid "Healing rate"
+msgstr "Velocità di guarigione"
+
+msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
+msgstr "Quanto in fretta si riprende ogni personaggio: le ferite medicate guariscono, lo stordimento passa e il sangue perso torna tante volte più in fretta (il gioco: 1x). Emorragie, ferite non medicate e letti di riparazione restano invariati."
