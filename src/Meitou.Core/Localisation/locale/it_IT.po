@@ -8775,3 +8775,6 @@ msgstr "Trascina per regolare saturazione e luminosità"
 
 msgid "Drag to adjust hue"
 msgstr "Trascina per regolare la tonalità"
+
+msgid "Server"
+msgstr "Server"

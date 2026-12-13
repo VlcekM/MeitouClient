@@ -8775,3 +8775,6 @@ msgstr "Faire glisser pour régler la saturation et la luminosité"
 
 msgid "Drag to adjust hue"
 msgstr "Faire glisser pour régler la teinte"
+
+msgid "Server"
+msgstr "Serveur"

@@ -22,6 +22,12 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     readonly WireWriter _writer = new(512);
 
     /// <summary>
+    /// The sender's name on the server's own lines (<see cref="Announce"/>), for a client that does not know them by their empty tag; one that does
+    /// shows its own word for the server.
+    /// </summary>
+    const string ServerName = "Server";
+
+    /// <summary>
     /// A message from <paramref name="client"/> on <paramref name="channel"/>: refused (and the client told why) or delivered to its audience.
     /// </summary>
     public void Receive(World world, HubClient client, IReadOnlyList<HubClient> clients, ChatChannel channel, string text)
@@ -40,6 +46,24 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         var message = new ChatLine(channel, seat.Name, TagOf(identity), line) { Speaker = speaker?.Id ?? CharacterId.None, IsAdmin = client.IsAdmin };
         Send(message, audience);
         Console.WriteLine($"chat      {channel} {client.LogName} to {audience.Count}: {line}");
+    }
+
+    /// <summary>
+    /// What the server's operator announces (the control channel's <c>server-say</c>, <see cref="ReplicationHub.Announce"/>): <paramref name="text"/> on
+    /// one line goes to every seated client as a Global line of the server's own (no tag, which no player's line has, and the admin mark) and into
+    /// every human faction's messages. False, nothing sent, for no text or more than a chat message holds.
+    /// </summary>
+    public bool Announce(World world, IReadOnlyList<HubClient> clients, string text)
+    {
+        string line = HubModeration.OneLine(text, HubProtocol.MaxChatChars);
+        if (line.Length == 0 || text.Length > HubProtocol.MaxChatChars) return false;
+
+        List<HubClient> audience = [.. Seated(clients)];
+        Send(new ChatLine(ChatChannel.Global, ServerName, "", line) { IsAdmin = true }, audience);
+        world.PostAll(line);
+        Console.WriteLine($"chat      the server to {audience.Count}: {line}");
+
+        return true;
     }
 
     /// <summary>
@@ -91,7 +115,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// </summary>
     List<HubClient> Audience(World world, PlayerSeat seat, IReadOnlyList<HubClient> clients, ChatChannel channel, CharacterSnapshot? speaker)
     {
-        var seated = clients.Where(c => c.Phase == ClientPhase.Active && c.Seat is not null);
+        var seated = Seated(clients);
         return channel switch
         {
             ChatChannel.Faction => [.. seated.Where(c => c.Seat!.Faction.Index == seat.Faction.Index)],
@@ -99,6 +123,11 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
             _ => [.. seated],
         };
     }
+
+    /// <summary>
+    /// The clients that are seated in the world.
+    /// </summary>
+    static IEnumerable<HubClient> Seated(IReadOnlyList<HubClient> clients) => clients.Where(c => c.Phase == ClientPhase.Active && c.Seat is not null);
 
     /// <summary>
     /// The clients of <paramref name="seated"/> whose seat's faction has a living character within the Local radius of <paramref name="speaker"/>.

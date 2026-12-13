@@ -25,6 +25,9 @@ and the world viewer.
   at once on SIGTERM (exit 143) without saving: play since the last save is lost. The host menu's Save saves at any time. A host script saves before a
   stop through the [control channel](agent-playtest.md#4-the-control-channel) (`-e MEITOU_CONTROL_DIR=/data/control`, the command file readable by uid
   1000): `quicksave <name>` replies once queued; the log's `save      /data/save/<name>: ... written` line says it is on disk, and the next start continues it.
+- **Announcements**: `server-say <text>` on the control channel shows the text to every player, as the server's line in the chat and as a message on
+  screen ([chat](replication.md#chat)). A host script that updates the server warns with it first ("Server restart in 5 minutes", ... "30 seconds"),
+  then saves and stops.
 - **Status**: `server-status` on the control channel replies one JSON for a status page: `version`, `players` (the connected players'
   names), `maxPlayers` (0: no limit), the game's `day`, `clock` (`HH:MM`) and `daytime`, and `paused` (`pauseWhenEmpty` stops the clock while nobody plays).
 

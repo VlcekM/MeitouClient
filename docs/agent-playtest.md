@@ -201,6 +201,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `server-kick` | `server-kick <identity>` |
 | `server-mute` | `server-mute <identity>` |
 | `server-players` | `server-players` |
+| `server-say` | `server-say <text...>` (announces the text to every player as the server: a chat line and a message on screen) |
 | `server-status` | `server-status` |
 | `server-unban` | `server-unban <identity>` |
 | `server-unmute` | `server-unmute <identity>` |

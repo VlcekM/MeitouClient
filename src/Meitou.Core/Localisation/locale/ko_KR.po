@@ -8772,3 +8772,6 @@ msgstr "드래그하여 채도와 명도 조정"
 
 msgid "Drag to adjust hue"
 msgstr "드래그하여 색조 조정"
+
+msgid "Server"
+msgstr "서버"

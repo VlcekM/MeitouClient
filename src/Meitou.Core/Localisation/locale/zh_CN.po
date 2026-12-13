@@ -9587,3 +9587,6 @@ msgstr "拖动以调整饱和度和亮度"
 
 msgid "Drag to adjust hue"
 msgstr "拖动以调整色相"
+
+msgid "Server"
+msgstr "服务器"

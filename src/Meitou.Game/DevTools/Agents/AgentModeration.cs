@@ -7,8 +7,8 @@ namespace Meitou.Game.DevTools.Agents;
 
 /// <summary>
 /// The server operator's moderation (docs/replication.md "Moderation"): on a <c>--server --listen</c> run, the control channel reports the server's
-/// status, lists the players and the bans and kicks, bans, mutes and lifts them as the server itself, through the hub's own checks (the host and
-/// malformed identities are refused).
+/// status, lists the players and the bans, kicks, bans, mutes and lifts them as the server itself, through the hub's own checks (the host and
+/// malformed identities are refused), and announces a text to every player.
 /// </summary>
 sealed class AgentModeration(GameHost host)
 {
@@ -31,6 +31,8 @@ sealed class AgentModeration(GameHost host)
         add("server-unban", "server-unban <identity>", "lifts the identity's ban", Request(HostRequestKind.Unban));
         add("server-mute", "server-mute <identity>", "mutes the identity in the chat", Request(HostRequestKind.Mute));
         add("server-unmute", "server-unmute <identity>", "lifts the identity's mute", Request(HostRequestKind.Unmute));
+        add("server-say", "server-say <text...>", "announces the text to every player as the server: a line in the chat no player can ignore and "
+            + "a message on screen (a restart warning before an update)", ControlSay);
     }
 
     /// <summary>
@@ -87,6 +89,18 @@ sealed class AgentModeration(GameHost host)
 
         string text = args[0] + "\n" + args[1] + "\n" + string.Join(' ', args.Skip(2));
         Carry(con, HostRequestKind.Ban, text);
+    }
+
+    /// <summary>
+    /// The <c>server-say</c> command (usage and help at its registration in <see cref="Register"/>).
+    /// </summary>
+    void ControlSay(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (Hub(con) is not { } hub) return;
+
+        var result = hub.Announce(string.Join(' ', args));
+        if (result == HostResult.Ok) con.Print("announced");
+        else con.Error($"server-say: {result}");
     }
 
     /// <summary>

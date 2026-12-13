@@ -8775,3 +8775,6 @@ msgstr "Arrastra para ajustar saturación y brillo"
 
 msgid "Drag to adjust hue"
 msgstr "Arrastra para ajustar el tono"
+
+msgid "Server"
+msgstr "Servidor"

@@ -213,6 +213,17 @@ public sealed class ReplicationHub : IDisposable
     }
 
     /// <summary>
+    /// Announces <paramref name="text"/> to every player as the server's operator (the control channel's <c>server-say</c>, docs/replication.md "Chat"),
+    /// on the tick thread. Busy before the first frame; bad text for none or more than a chat message holds.
+    /// </summary>
+    public HostResult Announce(string text)
+    {
+        if (_world is not { } world) return HostResult.Busy;
+
+        return _chat.Announce(world, _clients, text) ? HostResult.Ok : HostResult.BadText;
+    }
+
+    /// <summary>
     /// The players' list the host and the admins are shown (empty before the first frame).
     /// </summary>
     public IReadOnlyList<HostPlayer> Players => _world is { } world ? _moderation.Players(world, _clients) : [];

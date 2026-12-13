@@ -8778,3 +8778,6 @@ msgstr "Потяните, чтобы изменить насыщенность �
 
 msgid "Drag to adjust hue"
 msgstr "Потяните, чтобы изменить оттенок"
+
+msgid "Server"
+msgstr "Сервер"

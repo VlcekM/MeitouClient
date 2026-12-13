@@ -8772,3 +8772,6 @@ msgstr "ドラッグして彩度と明度を調整"
 
 msgid "Drag to adjust hue"
 msgstr "ドラッグして色相を調整"
+
+msgid "Server"
+msgstr "サーバー"

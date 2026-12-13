@@ -8775,3 +8775,6 @@ msgstr "Ziehen, um Sättigung und Helligkeit anzupassen"
 
 msgid "Drag to adjust hue"
 msgstr "Ziehen, um den Farbton anzupassen"
+
+msgid "Server"
+msgstr "Server"

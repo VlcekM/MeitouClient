@@ -9193,3 +9193,6 @@ msgstr "Arraste para ajustar saturação e brilho"
 
 msgid "Drag to adjust hue"
 msgstr "Arraste para ajustar o matiz"
+
+msgid "Server"
+msgstr "Servidor"

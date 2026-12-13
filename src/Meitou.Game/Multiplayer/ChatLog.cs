@@ -148,9 +148,12 @@ sealed class ChatLog
             return;
         }
 
-        if (_ignored.ContainsKey(line.SenderTag)) return;
+        // The server's own line (its operator's announcement) has no tag, which no player's has: it is named here and cannot be ignored.
+        bool server = line.SenderTag.Length == 0;
+        if (!server && _ignored.ContainsKey(line.SenderTag)) return;
 
-        var entry = new ChatEntry(line.Channel, line.Sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin };
+        string sender = server ? Loc.Tr("Server") : line.Sender;
+        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin };
         Add(entry);
         if (line.Channel != ChatChannel.Local || line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
 
@@ -235,7 +238,7 @@ sealed class ChatLog
     /// </summary>
     public void Ignore(string name)
     {
-        var tags = _lines.Where(e => !e.IsNotice && Named(e.Sender, name)).Select(e => e.SenderTag).ToHashSet();
+        var tags = _lines.Where(e => !e.IsNotice && e.SenderTag.Length > 0 && Named(e.Sender, name)).Select(e => e.SenderTag).ToHashSet();
         if (tags.Count == 0)
         {
             Notice(Loc.Tr("No one named {1} has written in the chat.", name));
