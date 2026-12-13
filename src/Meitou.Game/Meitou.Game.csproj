@@ -117,4 +117,7 @@
     </ItemGroup>
   </Target>
 
+  <!-- Patches the Windows apphost's RT_VERSION resource so NVIDIA ShadowPlay saves clips under "MeitouClient". -->
+  <Import Project="ShadowPlayVersionInfo.targets" />
+
 </Project>

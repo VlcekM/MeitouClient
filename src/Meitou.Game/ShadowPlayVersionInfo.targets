@@ -1,0 +1,385 @@
+<Project>
+
+  <!-- NVIDIA ShadowPlay's GetAppFileDesc (_nvspcaps64.dll) queries \VarFileInfo\Translation and reads wCodePage at byte offset +4 instead
+       of +2. On .NET's single-entry Translation (4 bytes, 000004b0), offset +4 reads into the next block, VerQueryValueW fails and
+       ShadowPlay falls back to the exe's parent folder name ("net11.0" under dotnet run, or the version folder under the launcher).
+       Appending a second (0x0000, 0x0000) Translation entry and duplicating the StringTable under "<lang>0000" makes both ShadowPlay's
+       offset +4 query and standard offset +2 queries resolve FileDescription ("MeitouClient"). -->
+  <UsingTask TaskName="PatchShadowPlayVersionInfo"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs">
+        <![CDATA[
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using Microsoft.Build.Framework;
+
+/// <summary>
+/// Patches the Windows apphost's RT_VERSION resource so NVIDIA ShadowPlay resolves FileDescription instead of falling back to the
+/// executable's parent directory name.
+/// </summary>
+public sealed class PatchShadowPlayVersionInfo : Microsoft.Build.Utilities.Task
+{
+    /// <summary>
+    /// Win32 LoadLibraryEx flag to map the executable read-only for resource reading.
+    /// </summary>
+    const uint LoadLibraryAsDatafile = 0x00000002;
+
+    /// <summary>
+    /// Win32 RT_VERSION resource type identifier (16).
+    /// </summary>
+    static readonly IntPtr RtVersion = (IntPtr)16;
+
+    /// <summary>
+    /// Standard version resource identifier (1).
+    /// </summary>
+    static readonly IntPtr VersionResourceId = (IntPtr)1;
+
+    /// <summary>
+    /// Path to the Windows apphost executable to patch in place.
+    /// </summary>
+    [Required]
+    public string ExecutablePath { get; set; } = "";
+
+    /// <summary>
+    /// Loads the executable's RT_VERSION resource, appends the second Translation entry and matching StringTable when absent, and writes
+    /// the updated resource back.
+    /// </summary>
+    public override bool Execute()
+    {
+        if (string.IsNullOrEmpty(ExecutablePath) || !File.Exists(ExecutablePath)) return true;
+
+        if (!TryReadVersionResource(ExecutablePath, out byte[] raw, out ushort resourceLang))
+            return true;
+
+        var root = ParseNode(raw, 0, raw.Length);
+        if (!TryPatchTree(root)) return true;
+
+        byte[] patched = SerializeNode(root);
+        return WriteVersionResource(ExecutablePath, resourceLang, patched);
+    }
+
+    /// <summary>
+    /// Reads the RT_VERSION resource bytes and its PE resource language ID from <paramref name="path"/>.
+    /// </summary>
+    bool TryReadVersionResource(string path, out byte[] bytes, out ushort language)
+    {
+        bytes = Array.Empty<byte>();
+        language = 0;
+
+        IntPtr module = LoadLibraryExW(path, IntPtr.Zero, LoadLibraryAsDatafile);
+        if (module == IntPtr.Zero)
+        {
+            Log.LogError("LoadLibraryExW failed for '{0}' (Win32 error {1}).", path, Marshal.GetLastWin32Error());
+            return false;
+        }
+
+        try
+        {
+            ushort foundLang = 0;
+            bool hasLang = false;
+            EnumResLangProc callback = (_, _, _, lang, _) =>
+            {
+                foundLang = lang;
+                hasLang = true;
+                return false;
+            };
+            EnumResourceLanguagesW(module, RtVersion, VersionResourceId, callback, IntPtr.Zero);
+            if (!hasLang) return false;
+
+            IntPtr res = FindResourceExW(module, RtVersion, VersionResourceId, foundLang);
+            if (res == IntPtr.Zero) return false;
+
+            uint size = SizeofResource(module, res);
+            IntPtr loaded = LoadResource(module, res);
+            IntPtr locked = loaded != IntPtr.Zero ? LockResource(loaded) : IntPtr.Zero;
+            if (size == 0 || locked == IntPtr.Zero) return false;
+
+            bytes = new byte[size];
+            Marshal.Copy(locked, bytes, 0, (int)size);
+            language = foundLang;
+            return true;
+        }
+        finally
+        {
+            FreeLibrary(module);
+        }
+    }
+
+    /// <summary>
+    /// Appends a (0x0000, 0x0000) entry to VarFileInfo\Translation and clones the first StringTable under "&lt;lang0&gt;0000". Returns
+    /// false when the resource is already patched or lacks the expected nodes.
+    /// </summary>
+    static bool TryPatchTree(VersionNode root)
+    {
+        var varFileInfo = FindChild(root, "VarFileInfo");
+        var translation = varFileInfo != null ? FindChild(varFileInfo, "Translation") : null;
+        var stringFileInfo = FindChild(root, "StringFileInfo");
+        if (translation == null || translation.Value.Length < 4 || translation.Value.Length >= 8) return false;
+        if (stringFileInfo == null || stringFileInfo.Children.Count == 0) return false;
+
+        ushort lang0 = BitConverter.ToUInt16(translation.Value, 0);
+        byte[] extended = new byte[translation.Value.Length + 4];
+        Buffer.BlockCopy(translation.Value, 0, extended, 0, translation.Value.Length);
+        translation.Value = extended;
+
+        string shadowKey = string.Format("{0:x4}0000", lang0);
+        if (FindChild(stringFileInfo, shadowKey) == null)
+        {
+            var source = stringFileInfo.Children[0];
+            stringFileInfo.Children.Add(new VersionNode(shadowKey, source.Type, source.Value, source.Children));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="data"/> back to the executable's RT_VERSION resource, retrying briefly on transient file locks.
+    /// </summary>
+    bool WriteVersionResource(string path, ushort language, byte[] data)
+    {
+        const int maxAttempts = 5;
+        int lastError = 0;
+
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            if (attempt > 0) Thread.Sleep(100);
+
+            IntPtr update = BeginUpdateResourceW(path, false);
+            if (update == IntPtr.Zero)
+            {
+                lastError = Marshal.GetLastWin32Error();
+                if (IsRetryable(lastError)) continue;
+                break;
+            }
+
+            bool committed = false;
+            var pinned = GCHandle.Alloc(data, GCHandleType.Pinned);
+            try
+            {
+                if (!UpdateResourceW(update, RtVersion, VersionResourceId, language, pinned.AddrOfPinnedObject(), (uint)data.Length))
+                {
+                    lastError = Marshal.GetLastWin32Error();
+                    EndUpdateResourceW(update, true);
+                    if (IsRetryable(lastError)) continue;
+                    break;
+                }
+
+                if (EndUpdateResourceW(update, false))
+                {
+                    committed = true;
+                    return true;
+                }
+
+                lastError = Marshal.GetLastWin32Error();
+                if (!IsRetryable(lastError)) break;
+            }
+            finally
+            {
+                pinned.Free();
+                if (!committed) GC.KeepAlive(data);
+            }
+        }
+
+        Log.LogError("Updating RT_VERSION on '{0}' failed (Win32 error {1}).", path, lastError);
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="win32Error"/> is a transient sharing or access lock worth retrying.
+    /// </summary>
+    static bool IsRetryable(int win32Error) => win32Error == 5 || win32Error == 32 || win32Error == 33 || win32Error == 110;
+
+    /// <summary>
+    /// Finds a direct child node by key name (ordinal ignore-case), or null.
+    /// </summary>
+    static VersionNode? FindChild(VersionNode parent, string key)
+    {
+        foreach (var child in parent.Children)
+        {
+            if (string.Equals(child.Key, key, StringComparison.OrdinalIgnoreCase)) return child;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Parses one VS_VERSIONINFO tree node starting at <paramref name="offset"/> within <paramref name="limit"/>.
+    /// </summary>
+    static VersionNode ParseNode(byte[] buffer, int offset, int limit)
+    {
+        int length = BitConverter.ToUInt16(buffer, offset);
+        int valueLength = BitConverter.ToUInt16(buffer, offset + 2);
+        ushort type = BitConverter.ToUInt16(buffer, offset + 4);
+
+        int keyEnd = offset + 6;
+        while (keyEnd + 1 < limit && (buffer[keyEnd] != 0 || buffer[keyEnd + 1] != 0))
+            keyEnd += 2;
+        string key = Encoding.Unicode.GetString(buffer, offset + 6, keyEnd - (offset + 6));
+
+        int valueOffset = Align4(keyEnd + 2);
+        int valueBytes = type == 1 ? valueLength * 2 : valueLength;
+        byte[] value = new byte[valueBytes];
+        if (valueBytes > 0) Buffer.BlockCopy(buffer, valueOffset, value, 0, valueBytes);
+
+        int nodeEnd = Math.Min(offset + length, limit);
+        var children = new List<VersionNode>();
+        int cursor = Align4(valueOffset + valueBytes);
+        while (cursor + 6 <= nodeEnd)
+        {
+            int childLength = BitConverter.ToUInt16(buffer, cursor);
+            if (childLength == 0) break;
+
+            children.Add(ParseNode(buffer, cursor, nodeEnd));
+            cursor = Align4(cursor + childLength);
+        }
+
+        return new VersionNode(key, type, value, children);
+    }
+
+    /// <summary>
+    /// Serializes a VS_VERSIONINFO tree node back to the Win32 binary resource layout.
+    /// </summary>
+    static byte[] SerializeNode(VersionNode node)
+    {
+        using (var stream = new MemoryStream())
+        {
+            stream.Write(new byte[6], 0, 6);
+            byte[] keyBytes = Encoding.Unicode.GetBytes(node.Key);
+            stream.Write(keyBytes, 0, keyBytes.Length);
+            stream.WriteByte(0);
+            stream.WriteByte(0);
+
+            if (node.Value.Length > 0 || node.Children.Count > 0) PadTo4(stream);
+            if (node.Value.Length > 0) stream.Write(node.Value, 0, node.Value.Length);
+
+            foreach (var child in node.Children)
+            {
+                PadTo4(stream);
+                byte[] childBytes = SerializeNode(child);
+                stream.Write(childBytes, 0, childBytes.Length);
+            }
+
+            byte[] result = stream.ToArray();
+            ushort valueLength = (ushort)(node.Type == 1 ? node.Value.Length / 2 : node.Value.Length);
+            WriteUInt16(result, 0, (ushort)result.Length);
+            WriteUInt16(result, 2, valueLength);
+            WriteUInt16(result, 4, node.Type);
+            return result;
+        }
+    }
+
+    /// <summary>
+    /// Rounds <paramref name="value"/> up to the next 4-byte boundary.
+    /// </summary>
+    static int Align4(int value) => (value + 3) & ~3;
+
+    /// <summary>
+    /// Pads <paramref name="stream"/> with zero bytes up to the next 4-byte boundary.
+    /// </summary>
+    static void PadTo4(MemoryStream stream)
+    {
+        while ((stream.Length & 3) != 0) stream.WriteByte(0);
+    }
+
+    /// <summary>
+    /// Writes a little-endian 16-bit unsigned integer into <paramref name="buffer"/> at <paramref name="offset"/>.
+    /// </summary>
+    static void WriteUInt16(byte[] buffer, int offset, ushort value)
+    {
+        buffer[offset] = (byte)(value & 0xFF);
+        buffer[offset + 1] = (byte)(value >> 8);
+    }
+
+    /// <summary>
+    /// One node in a Win32 VS_VERSIONINFO binary tree.
+    /// </summary>
+    sealed class VersionNode
+    {
+        /// <summary>
+        /// Node key name (e.g. VS_VERSION_INFO, VarFileInfo, Translation, StringFileInfo, 000004b0).
+        /// </summary>
+        public string Key { get; }
+
+        /// <summary>
+        /// Win32 wType: 0 for binary data, 1 for UTF-16LE text data.
+        /// </summary>
+        public ushort Type { get; }
+
+        /// <summary>
+        /// Raw node value bytes.
+        /// </summary>
+        public byte[] Value { get; set; }
+
+        /// <summary>
+        /// Direct child nodes in order.
+        /// </summary>
+        public List<VersionNode> Children { get; }
+
+        /// <summary>
+        /// Creates a version node with the given key, type, value and children.
+        /// </summary>
+        public VersionNode(string key, ushort type, byte[] value, List<VersionNode> children)
+        {
+            Key = key;
+            Type = type;
+            Value = value;
+            Children = children;
+        }
+    }
+
+    delegate bool EnumResLangProc(IntPtr module, IntPtr type, IntPtr name, ushort language, IntPtr param);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr LoadLibraryExW(string fileName, IntPtr file, uint flags);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool FreeLibrary(IntPtr module);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool EnumResourceLanguagesW(IntPtr module, IntPtr type, IntPtr name, EnumResLangProc callback, IntPtr param);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr FindResourceExW(IntPtr module, IntPtr type, IntPtr name, ushort language);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern uint SizeofResource(IntPtr module, IntPtr resInfo);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr LoadResource(IntPtr module, IntPtr resInfo);
+
+    [DllImport("kernel32.dll")]
+    static extern IntPtr LockResource(IntPtr resData);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr BeginUpdateResourceW(string fileName, bool deleteExistingResources);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool UpdateResourceW(IntPtr update, IntPtr type, IntPtr name, ushort language, IntPtr data, uint count);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool EndUpdateResourceW(IntPtr update, bool discard);
+}
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="PatchAppHostVersionInfoForShadowPlay"
+          AfterTargets="_CreateAppHost"
+          Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(_NativeExecutableExtension)' == '.exe' and '$(AppHostIntermediatePath)' != '' and Exists('$(AppHostIntermediatePath)')">
+    <PatchShadowPlayVersionInfo ExecutablePath="$(AppHostIntermediatePath)" />
+  </Target>
+
+  <Target Name="PatchPublishAppHostVersionInfoForShadowPlay"
+          AfterTargets="_CreateAppHostForPublish"
+          Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(_NativeExecutableExtension)' == '.exe' and '$(AppHostForPublishIntermediatePath)' != '' and Exists('$(AppHostForPublishIntermediatePath)')">
+    <PatchShadowPlayVersionInfo ExecutablePath="$(AppHostForPublishIntermediatePath)" />
+  </Target>
+
+</Project>
