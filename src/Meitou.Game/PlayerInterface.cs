@@ -1046,13 +1046,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
-    /// One text column of a line (nothing for an empty text); a line with a tooltip is a mouse target (the HUD's own tooltip, anchored on its
-    /// panel).
+    /// One text column of a line (nothing for empty or whitespace-only text, so a placeholder label like <see cref="Ui.ClanSection.BoxLabel"/>
+    /// never puts a pickable tooltip box over an underlying edit box); a line with a tooltip is a mouse target (the HUD's own tooltip, anchored on
+    /// its panel).
     /// </summary>
     void AddLineText(List<UiControl> controls, string name, UiRect box, string text, string? colour, string align, Dictionary<string, string> face,
         Dictionary<string, string>? tipProperties, UiRect? clip)
     {
-        if (text.Length == 0) return;
+        if (string.IsNullOrWhiteSpace(text)) return;
 
         var ink = colour ?? MyGuiColours.TemplateInk(UiResources, "Kenshi_TextboxStandardText");
         var textProperties = LineProperties(face, align, ink, tipProperties);
