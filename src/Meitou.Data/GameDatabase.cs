@@ -18,7 +18,7 @@ public sealed class GameDatabase
     readonly Dictionary<string, GameRecord> _records = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Ids of records a translation file created because no data file defined them (its entries for mods that are not loaded);
+    /// Ids of records a translation file's changes created because no data file defined them (its entries for mods that are not loaded);
     /// <see cref="DropTranslationOnlyRecords"/> removes them after loading.
     /// </summary>
     readonly HashSet<string> _translationOnly = new(StringComparer.Ordinal);
@@ -222,6 +222,7 @@ public sealed class GameDatabase
     /// <summary>
     /// <see cref="Apply(FcsRecord, string, bool)"/> for a record of a translation file. A rename keeps the English name in
     /// <see cref="GameRecord.BaseName"/>; the <c>_original_*</c> strings (the English text the translator saw) are not kept, nothing reads them.
+    /// A change (MODIFIED) to a record no data file defined is a placeholder; a record the translation defines itself stays.
     /// </summary>
     void ApplyTranslated(FcsRecord source, string fileName)
     {
@@ -229,7 +230,7 @@ public sealed class GameDatabase
             source.Strings.Remove(key);
         bool known = _records.ContainsKey(source.StringId);
         Apply(source, fileName, translation: true);
-        if (!known && _records.ContainsKey(source.StringId)) _translationOnly.Add(source.StringId);
+        if (!known && source.IsModified && _records.ContainsKey(source.StringId)) _translationOnly.Add(source.StringId);
     }
 
     /// <summary>
@@ -276,9 +277,9 @@ public sealed class GameDatabase
     }
 
     /// <summary>
-    /// Drops the placeholders a translation file created when no data file touched them. A translation file lists records of mods that may not be
-    /// loaded; the game creates them from the translation's changes, Meitou drops them so a record with only a name and a description never reaches a
-    /// list (Meitou choice, docs/formats/localisation.md).
+    /// Drops the placeholders a translation file's changes created when no data file touched them. A translation file lists records of mods that may
+    /// not be loaded; the game creates them from the translation's changes, Meitou drops them so a record with only a name and a description never
+    /// reaches a list (Meitou choice, docs/formats/localisation.md). Records the translation defines itself (ru_RU's word swaps) are kept.
     /// </summary>
     void DropTranslationOnlyRecords()
     {
