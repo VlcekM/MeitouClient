@@ -44,6 +44,16 @@ internal sealed class SquadDock
     public const float MaxLogicalHeight = 420f;
 
     /// <summary>
+    /// The portrait grid's logical width at most when the dock is not resized.
+    /// </summary>
+    const float AutoGridWidth = 880f;
+
+    /// <summary>
+    /// Logical gap kept between the dock in its default area and the docks beside it (<see cref="DefaultArea"/>).
+    /// </summary>
+    const float NeighbourGap = 8f;
+
+    /// <summary>
     /// Live screen-space bounding rectangle of the squad dock.
     /// </summary>
     public UiRect LastBounds { get; private set; }
@@ -68,13 +78,14 @@ internal sealed class SquadDock
     #region Entry Point
 
     /// <summary>
-    /// Draws the squad dock at <paramref name="placement"/>.
+    /// Draws the squad dock at <paramref name="placement"/>; in its default area it fits between and is centred on the free span left by
+    /// <paramref name="neighbours"/> (<see cref="DefaultArea"/>).
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
         float baseScale, bool solidDock, string tabMode, string alignMode, string vAlignMode, string portraitEdgeMode,
         SampledTexture? portraitAtlas, int atlasW, int atlasH,
         Action<CharacterSnapshot, UiRect>? drawPortraitOverlay = null, Action<SquadView, UiRect>? drawTabBadge = null,
-        bool cacheAllowed = false, ulong themeHash = 0)
+        bool cacheAllowed = false, ulong themeHash = 0, ReadOnlySpan<UiRect> neighbours = default)
     {
         if (!placement.Visible)
         {
@@ -123,9 +134,13 @@ internal sealed class SquadDock
         }
 
         bool hasCustomW = placement.Width is { };
+        var area = DefaultArea(placement, neighbours, viewportW, viewportH, baseScale);
+        float autoWidth = area is var (areaLeft, areaRight)
+            ? Math.Clamp((areaRight - areaLeft) / s - stepperW - stepperGap - padX * 2f, tileW, AutoGridWidth)
+            : AutoGridWidth;
         float availWidth = hasCustomW
             ? MathF.Max(tileW, Math.Clamp(placement.Width!.Value, MinLogicalWidth, MaxLogicalWidth) - stepperW - stepperGap - padX * 2f)
-            : 880f;
+            : autoWidth;
         int maxCols = Math.Max(1, (int)((availWidth + tileGap) / (tileW + tileGap)));
         int cols = hasCustomW
             ? Math.Clamp(members.Count, 1, maxCols)
@@ -154,6 +169,7 @@ internal sealed class SquadDock
         float logicalH = plateH + tabsH + tabsGap;
 
         var bounds = placement.ResolveRect(viewportW, viewportH, logicalW, logicalH, baseScale);
+        if (area is var (left, right)) bounds = bounds with { X = MathF.Round((left + right - bounds.Width) * 0.5f) };
         LastBounds = bounds;
         canvas.Input.RegisterHitArea(bounds);
 
@@ -306,6 +322,34 @@ internal sealed class SquadDock
     /// none for <see cref="MemberAt"/>.
     /// </summary>
     public void ForgetTiles() => _tiles.Clear();
+
+    /// <summary>
+    /// The free span (screen X, left and right) of a dock left in its default area (bottom-centre, not moved sideways, not resized) between the
+    /// <paramref name="neighbours"/> that reach its bottom edge, a <see cref="NeighbourGap"/> from each; null for a dock placed elsewhere. The
+    /// inspector and command docks differ in width, so centring on the screen instead put the portraits under the wider one (#2413).
+    /// </summary>
+    static (float Left, float Right)? DefaultArea(HudDockPlacement placement, ReadOnlySpan<UiRect> neighbours, float viewportW, float viewportH,
+        float baseScale)
+    {
+        bool moved = placement.Anchor != HudAnchor.BottomCenter || placement.OffsetX != 0f || placement.Width is not null;
+        if (moved) return null;
+
+        float bottom = viewportH + placement.OffsetY * baseScale - 1f;
+        float gap = NeighbourGap * baseScale;
+        float left = 0f;
+        float right = viewportW;
+        foreach (var r in neighbours)
+        {
+            if (r.Width <= 0f || bottom < r.Y || bottom > r.Y + r.Height) continue;
+
+            if (r.X + r.Width * 0.5f < viewportW * 0.5f)
+                left = MathF.Max(left, r.X + r.Width + gap);
+            else
+                right = MathF.Min(right, r.X - gap);
+        }
+
+        return right > left ? (left, right) : null;
+    }
 
     #endregion
 

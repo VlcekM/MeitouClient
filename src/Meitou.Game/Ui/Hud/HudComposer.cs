@@ -525,9 +525,16 @@ internal sealed class HudComposer : IDisposable
         _inspector.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), width, height, baseScale,
             cleanBars, katana, statHairlines, modInspector, cacheAllowed, themeHash, colourBars);
 
+        Span<UiRect> squadNeighbours =
+        [
+            PlacedBox(layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), width, height, baseScale, InspectorDock.LogicalWidth,
+                InspectorDock.LogicalHeight),
+            PlacedBox(layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale, CommandDock.LogicalWidth,
+                CommandDock.LogicalHeight),
+        ];
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
             solidSquad, squadTabs, squadAlign, squadVAlign, squadPortraitEdge, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
-            modPortrait, modTabBadge, cacheAllowed, themeHash);
+            modPortrait, modTabBadge, cacheAllowed, themeHash, squadNeighbours);
 
         _command.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale,
             runSpeedLabels, modPills, cacheAllowed: cacheAllowed, themeHash: themeHash);
@@ -960,6 +967,13 @@ internal sealed class HudComposer : IDisposable
     #endregion
 
     #region Helpers
+
+    /// <summary>
+    /// The screen box a fixed-size dock takes at <paramref name="placement"/>, empty while it is hidden. The inspector's counts whether or not it
+    /// has a subject, so the squad dock beside it does not shift when it shows (<see cref="SquadDock.Draw"/>).
+    /// </summary>
+    static UiRect PlacedBox(HudDockPlacement placement, int width, int height, float baseScale, float logicalW, float logicalH) =>
+        placement.Visible ? placement.ResolveRect(width, height, logicalW, logicalH, baseScale) : default;
 
     /// <summary>
     /// Cubic ease-out curve for smooth HUD slide transitions.
