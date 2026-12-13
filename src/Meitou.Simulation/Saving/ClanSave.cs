@@ -53,15 +53,16 @@ static class ClanSave
     }
 
     /// <summary>
-    /// Reads the world's part of the clans' sidecar. First in a capture's last part, on the tick thread.
+    /// Reads the world's part of the clans' sidecar; <paramref name="loaded"/> is the sidecar of the save the capture starts from (null: none). First
+    /// in a capture's last part, on the tick thread.
     /// </summary>
-    internal static Frozen Freeze(World world, PopulationData data)
+    internal static Frozen Freeze(World world, PopulationData data, SaveClans? loaded)
     {
         bool any = data.Relations.ClanCount > 0 || world.Players.Mode != PlayerMode.SharedCoop || world.Players.Bindings.Count > 0;
         return new Frozen
         {
             ClanIds = ClanIds(data),
-            Model = any ? Model(world, data) : null,
+            Model = any ? Model(world, data, loaded) : null,
             RosterIds = [.. world.Players.Factions.Select(f => f.Index >= 0 ? data.FactionRecord(f.Index).Id : "")],
         };
     }
@@ -81,13 +82,13 @@ static class ClanSave
     /// <summary>
     /// The clans in the order they were founded, the treaties by id pair and the player faction's met clans.
     /// </summary>
-    static SaveClans Model(World world, PopulationData data)
+    static SaveClans Model(World world, PopulationData data, SaveClans? loaded)
     {
         var relations = data.Relations;
         var clans = new SaveClans { Mode = (int)world.Players.Mode };
         for (int clan = relations.Count; clan < relations.Total; clan++)
         {
-            if (world.Players.Of(clan) is { } faction) clans.Clans.Add(ClanOf(faction, data, world));
+            if (world.Players.Of(clan) is { } faction) clans.Clans.Add(ClanOf(faction, data, world, loaded));
         }
 
         foreach (var (playerId, faction) in world.Players.Bindings)
@@ -155,7 +156,7 @@ static class ClanSave
     /// One clan: what the capture keeps of the player faction (its money, rename, squad AI options, "Bandits loot the player" option, the factions
     /// met and the town knowledge; its home is found again at every load) and its row for each game data faction, its research, formation and camps.
     /// </summary>
-    static SaveClan ClanOf(PlayerFaction faction, PopulationData data, World world)
+    static SaveClan ClanOf(PlayerFaction faction, PopulationData data, World world, SaveClans? loaded)
     {
         var relations = data.Relations;
         var record = relations.Record(faction.Index);
@@ -172,7 +173,7 @@ static class ClanSave
         clan.Formation = faction.Formation;
         clan.Research = ResearchOf(faction, data);
         clan.Camps.AddRange(faction.Camps.Select(c => new SaveClanCamp(c.Site, c.TownId, (int)c.Known)));
-        ClanBuildingSave.Capture(world, data, faction, clan);
+        ClanBuildingSave.Capture(world, data, faction, clan, loaded?.Clans.FirstOrDefault(c => c.Id == record.Id));
         clan.Known.AddRange(faction.KnownFactions.Order().Where(f => relations.FactionOf(f) is not null).Select(f => relations.Record(f).Id));
         for (int site = 0; site < faction.Towns.Length && site < data.Sites.Count; site++)
         {

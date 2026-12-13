@@ -176,8 +176,9 @@ public sealed class SaveClanSite
 }
 
 /// <summary>
-/// An item a clan's building holds: the keys of the INVENTORY_ITEM_STATE the original's writer makes of the player's (<see cref="SaveInventory"/>),
-/// so its quantity, quality, condition, lock, maker, stolen mark and the keys the engine does not model are kept, and a container item's contents.
+/// An item a clan's building holds: the int, float, bool and string keys of the INVENTORY_ITEM_STATE the original's writer makes of the player's
+/// (<see cref="SaveInventory"/>), so its quantity, quality, condition, lock, maker, stolen mark and the keys the engine does not model are kept, and a
+/// container item's contents.
 /// </summary>
 public sealed class SaveClanItem
 {

@@ -84,7 +84,7 @@ public sealed class PendingCapture
         _db = data.Db;
         _clanIds = ClanSave.ClanIds(data);
         _variables = world.Variables.Snapshot();
-        _clans = ClanSave.Freeze(world, data);
+        _clans = ClanSave.Freeze(world, data, game.Clans);
         _extras = new ClanCaptureExtras();
         _extras.NoteSlaves(pass.ClanSlaves, pass.ColdHandles, pass.Handles, data);
         _settled = pass.SlaveLists.Count == 0 ? null : SettledSlaves(pass);

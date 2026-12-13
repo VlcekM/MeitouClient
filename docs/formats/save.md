@@ -376,8 +376,9 @@ the saved population gets the slave and memory rows (`ClanSave.ReadExtras`). The
 read (`ClanBuildingSave`), their level buildings laid over the building states the fixtures take when their towns register (`Overlay`), through the
 same readers as the player's; a site's machine takes its keys and items as the player's (`MachineSave.Restore`, `PutItems`). A capture patches a site's
 state over the one it was loaded with, as the player's zone record is: a key no writer sets now keeps its loaded value (a turret nobody manned, containers
-whose fixtures have not registered yet). What a level building a clan owns holds (furniture, containers, town machines, loose items) is in the zone files
-as any town building's. A clan whose id a game data faction
+whose fixtures have not registered yet). A level building a clan owns is a fixtures' property only once its town registers: one whose town has not since
+the load keeps its loaded `properties` row. What it holds (furniture, containers, town machines, loose items) is written into the zone files by the
+writers of any town building's (`SaveCapture.WriteLocks`, `TownMachineSave`, `FurnitureInventorySave`, `GroundItemSave`). A clan whose id a game data faction
 now has is left out with a load note, and its squads with it; a faction or town the data lacks skips that row. A missing or unreadable file
 loads as no clans (a note for the latter); nothing is restored when the load does not take the save's relations (an import).
 Seats are not saved, only the `bindings` (a seat that founds or joins another faction moves its player's binding): a restored clan is in the roster with no seat until a join with its bound player id seats it as it stands.
@@ -392,7 +393,9 @@ entry lists no inventory (`MachineSave.Write`).
 (bindings, research, formation, camps, outposts, a research bench and a claimed rock, the home found again, a level building bought by a clan, slaves,
 squad memory, no sidecar without clans or bindings, nothing named in the original's files). **Observed**: a headless round trip of a synthetic town in
 which two clans and the player each own a storage holding items, saved through the two-step capture, loaded and saved again before a tick, then given
-clan to player, player to clan and clan to clan and saved and loaded twice more, gives every storage its items and put priority, none doubled. A headless
+clan to player, player to clan and clan to clan and saved and loaded twice more, gives every storage its items and put priority, none doubled; a town
+house a clan took over, saved, loaded and saved again before its town registered, is the clan's at the next load (before the kept row: the level
+owner's). A headless
 load of a started game with a clan founded from half the player squad and 3000 ticks run, saved and loaded twice, gives the clan with its characters
 and one squad again, and the player's own characters in their own squads (16 of 27 characters; before the sidecar the clan's came back as the
 player's, 27 in 3 squads).

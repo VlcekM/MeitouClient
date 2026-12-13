@@ -47,9 +47,10 @@ static class ClanBuildingSave
     #region Capture
 
     /// <summary>
-    /// Fills <paramref name="clan"/> with the outposts, buildings, level buildings and rocks of <paramref name="faction"/>.
+    /// Fills <paramref name="clan"/> with the outposts, buildings, level buildings and rocks of <paramref name="faction"/>; <paramref name="loaded"/>
+    /// is the clan as the save the capture starts from has it (null: none).
     /// </summary>
-    internal static void Capture(World world, PopulationData data, PlayerFaction faction, SaveClan clan)
+    internal static void Capture(World world, PopulationData data, PlayerFaction faction, SaveClan clan, SaveClan? loaded)
     {
         CaptureOutposts(world, faction.Index, clan);
         CaptureSites(world, data, faction.Index, clan);
@@ -57,7 +58,20 @@ static class ClanBuildingSave
         foreach (var (building, state) in world.Fixtures.ClanProperties(faction.Index))
             clan.Properties.Add(new SaveClanProperty { Building = building, State = state });
 
+        clan.Properties.AddRange(UnvisitedProperties(world, data, clan, loaded));
         clan.Rocks = CaptureRocks(world, faction.Index);
+    }
+
+    /// <summary>
+    /// The level buildings the loaded save gave the clan whose towns have not registered since (the fixtures hold a property only once its town
+    /// does), kept as loaded; one whose town registered is the fixtures' to write, or gone from the clan.
+    /// </summary>
+    static IEnumerable<SaveClanProperty> UnvisitedProperties(World world, PopulationData data, SaveClan clan, SaveClan? loaded)
+    {
+        if (loaded is null) return [];
+
+        var written = clan.Properties.Select(p => p.Building).ToHashSet(StringComparer.Ordinal);
+        return loaded.Properties.Where(p => !written.Contains(p.Building) && world.Fixtures.Unregistered(data, p.Building)).ToList();
     }
 
     /// <summary>
