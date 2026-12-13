@@ -1024,7 +1024,7 @@ Implemented (`PopulationRoaming.cs`):
     it only weighs, as a top-up; engine choice, the original has no load fill: #731, a save loaded beside a nest made squads 150 from the player); one nest a tick in turn (tick mod nest count; the tick stands in for the original's frame),
     so each every N ticks, N = all nests: a loaded one with room makes one squad (rolls keyed after the load's), unless a player character is within 1250, then it only weighs.
     An entry must fit the free budget, except while the pool is empty with more than 4 free (the Fog Deathyard's `Fog hive nest`, expected
-    size 1 + (12 + 24) / 2 = 19, against a budget of floor(0.7 × 25) = 17). A roll that finds no entry (all weights 0 or none fits the free budget) with no squad of the nest left alive sets `ded` for good, `tod`,
+    size 1 + (12 + 24) / 2 = 19, against a budget of floor(0.7 × 25) = 17). A roll that finds no entry (all weights 0 or none fits the free budget) with no squad of the nest left alive sets `ded` for good (but under a server's [nest respawn](#nest-respawn-meitou-only)), `tod`,
     and posts "<nest> has been wiped out" (engine choice: "intact" = someone alive; a squad handle that no longer resolves keeps the nest, `FUN_1408f8740`, so squads leaving the world are forgotten by `ForgetSquad`); so does a pool spent below one member with no one alive. A squad that lost someone takes its living out of `pop2`
     when the nest unloads. Dead squads lying there still count against the template weights. **Observed** (headless): a swamp raptor nest
     (N 20, pool 14) refills an 8-duck squad after its two squads die; drained to 1 with all dead it is wiped out and saved with `ded`, `tod`,
@@ -3103,6 +3103,21 @@ after the unique states are refreshed):
   (`KeptWiped`: the unload's drop, `declareDead`, a save's platoon of only dead), so the unique has a squad to come back to.
 - Saved: the clock and the player mark in CAMERA, the old body's mark on the character ([save keys](formats/save.md)). A save without a clock
   starts an away unique's at the first look after the load.
+
+### Nest respawn (Meitou only)
+
+A dedicated server's rule, off by default (`--nest-respawn <hours>`, `nestRespawn` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.NestRespawnHours`, 0 to 2400 game hours, 0 = off). The original keeps a wiped-out nest `ded` for good ([pools](#population)).
+Engine rules (`Population/NestRespawn`, each roam check, serial, loaded or not):
+
+- Its clock (`SitePools.WipedSince`, game hours) starts at the check that first finds the nest `ded` and ends when it stands again; `tod`
+  restarts with each load, so it does not time the wait.
+- Due: `ded` is cleared and the roaming pool set to a new nest's (0.7 × its desired max), whatever it grew to meanwhile. The nest's own rules
+  then make its squads: its next load fills it, a loaded one makes a squad a turn, none with a player character within 1250.
+- It waits while an outpost of a player's faction reaches the nest (centres within the outpost's radius plus the nest's `size radius`), and
+  never comes for a nest with no `roaming squads` or whose new pool is below one member. A nest found wiped out again starts a new clock.
+- Saved: the clock in the nest's state ([save keys](formats/save.md)). A save without it starts a `ded` nest's clock at the first check after
+  the load.
 
 ### No takeovers (Meitou only)
 

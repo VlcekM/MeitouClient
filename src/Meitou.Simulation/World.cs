@@ -702,6 +702,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float BossRespawnHours => Settings.Server?.BossRespawnHours ?? 0;
     /// <summary>
+    /// The server's nest respawn (<c>--nest-respawn</c>, Meitou, off by default; docs/simulation.md "Nest respawn"): a nest wiped out for this
+    /// many game hours stands again (<see cref="Population.NestRespawn"/>); 0: never, as in the game.
+    /// </summary>
+    public float NestRespawnHours => Settings.Server?.NestRespawnHours ?? 0;
+    /// <summary>
     /// The server's lost blueprint recovery delay in game days (<c>--blueprint-recovery</c>, Meitou, off by default; docs/game/loot-recovery.md):
     /// <see cref="LootRecovery"/> replaces a lost one-time-loot blueprint this long after its last copy went; 0: never, as in the game.
     /// </summary>

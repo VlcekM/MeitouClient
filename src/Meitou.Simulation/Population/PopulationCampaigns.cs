@@ -970,7 +970,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// Adds a line to the town log, keeping the last 256.
     /// </summary>
-    void Log(string line)
+    internal void Log(string line)
     {
         if (_townLog.Count >= 256) _townLog.RemoveAt(0);
         _townLog.Add(line);

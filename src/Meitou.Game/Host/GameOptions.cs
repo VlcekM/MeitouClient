@@ -68,6 +68,12 @@ sealed class GameOptions
     public float BossRespawn { get; set; }
 
     /// <summary>
+    /// A nest wiped out for this many game hours stands again (<c>--nest-respawn</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.NestRespawnHours"/>); 0: never.
+    /// </summary>
+    public float NestRespawn { get; set; }
+
+    /// <summary>
     /// A lost one-time-loot blueprint comes back once this many game days after its last copy went (<c>--blueprint-recovery</c>, with
     /// <c>--server</c>; <see cref="Simulation.ServerScaling.BlueprintRecoveryDays"/>); 0: never.
     /// </summary>
@@ -460,6 +466,7 @@ sealed class GameOptions
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
           --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
+          --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
@@ -724,6 +731,9 @@ sealed class GameOptions
             case "--boss-respawn":
                 g.BossRespawn = ParseBossRespawn(Next());
                 break;
+            case "--nest-respawn":
+                g.NestRespawn = ParseRespawnHours(Next(), a);
+                break;
             case "--blueprint-recovery":
                 g.BlueprintRecovery = ParseBlueprintRecovery(Next());
                 break;
@@ -829,6 +839,18 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The game hours of the respawn <paramref name="option"/>'s <paramref name="value"/>, from 0 (never) to
+    /// <see cref="Simulation.ServerScaling.MaxRespawnHours"/>.
+    /// </summary>
+    static float ParseRespawnHours(string value, string option)
+    {
+        float hours = float.Parse(value, CultureInfo.InvariantCulture);
+        if (hours is >= 0 and <= Simulation.ServerScaling.MaxRespawnHours) return hours;
+
+        throw new ArgumentException(option + " must be from 0 to 2400");
+    }
+
+    /// <summary>
     /// The game days of <c>--blueprint-recovery</c> <paramref name="value"/>: 0 (never) or from
     /// <see cref="Simulation.Trading.LootRecovery.MinDelayDays"/> to <see cref="Simulation.Trading.LootRecovery.MaxDelayDays"/>.
     /// </summary>
@@ -867,6 +889,7 @@ sealed class GameOptions
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,
             BossRespawnHours = BossRespawn,
+            NestRespawnHours = NestRespawn,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             PvpZone = PvpZone,

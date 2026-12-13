@@ -71,6 +71,16 @@ public sealed class SitePools
     /// <c>tod</c>: the game hour it was wiped out.
     /// </summary>
     public float DiedAt { get; set; }
+    /// <summary>
+    /// The game hour (<see cref="World.GameHours"/>) the server's nest respawn first found the nest wiped out (<see cref="NestRespawn"/>; Meitou,
+    /// saved as <see cref="WipedSinceKey"/> while set); below 0: not timed.
+    /// </summary>
+    public double WipedSince { get; set; } = -1;
+
+    /// <summary>
+    /// The save key of <see cref="WipedSince"/> in a nest's state (float, Meitou's own; docs/formats/save.md).
+    /// </summary>
+    public const string WipedSinceKey = "meitou wiped since";
 
     /// <summary>
     /// Both pools as the original grows them (<c>FUN_1408f6760</c>): residents, then roaming once the residents are within 1 of full. A roaming pool
@@ -93,6 +103,7 @@ public sealed class SitePools
             Started = state.Bools.GetValueOrDefault("started"),
             Ded = state.Bools.GetValueOrDefault("ded"),
             DiedAt = state.Floats.GetValueOrDefault("tod"),
+            WipedSince = state.Floats.TryGetValue(WipedSinceKey, out float since) ? since : -1,
         };
         p.Residents.Current = state.Floats.GetValueOrDefault("pop");
         p.Residents.Desired = (int)state.Floats.GetValueOrDefault("popd");
@@ -113,6 +124,10 @@ public sealed class SitePools
         state.Floats["popd2"] = Roaming.Desired;
         state.Floats["tod"] = DiedAt;
         state.Bools["ded"] = Ded;
+
+        // Written only while the nest respawn times it.
+        if (WipedSince >= 0) state.Floats[WipedSinceKey] = (float)WipedSince;
+        else state.Floats.Remove(WipedSinceKey);
     }
 }
 

@@ -107,6 +107,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly BossRespawn _bosses;
     /// <summary>
+    /// The server's nest respawn (<see cref="World.NestRespawnHours"/>): nests wiped out for that long stand again.
+    /// </summary>
+    readonly NestRespawn _nestRespawn;
+    /// <summary>
     /// The zones of the other seats' camera blocks (a scratch set, a server's world only).
     /// </summary>
     readonly HashSet<ZoneCoordinate> _seatBlockZones = [];
@@ -222,6 +226,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _live = new WorldStates(data.Db, data.Relations);
         _vendors = new ShopVendorRespawn(this, data);
         _bosses = new BossRespawn(this, data);
+        _nestRespawn = new NestRespawn(this, data, this._settings);
         if (!this._settings.Background) return;
         _work = [];
         _worker = new Thread(() => { foreach (var job in _work.GetConsumingEnumerable()) job(); }) { IsBackground = true,

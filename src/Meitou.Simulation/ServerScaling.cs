@@ -58,6 +58,17 @@ public sealed record ServerScaling
     public const float MaxBossRespawnHours = 2400;
 
     /// <summary>
+    /// A nest wiped out for this many game hours stands again as a new nest (<c>--nest-respawn</c>; docs/simulation.md "Nest respawn"); 0, the
+    /// default: never, as in the game. From 0 to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float NestRespawnHours { get; init; }
+
+    /// <summary>
+    /// The most the nest, loot and unique respawn hours may be (engine choice: 100 game days, as <see cref="MaxBossRespawnHours"/>).
+    /// </summary>
+    public const float MaxRespawnHours = 2400;
+
+    /// <summary>
     /// Lost blueprint recovery's delay in game days (<c>--blueprint-recovery</c>; docs/game/loot-recovery.md): an ordinary blueprint a one-time loot
     /// site placed comes back once in its container this long after its last copy anywhere was destroyed; 0, the default: never, as in the game.
     /// 0 or from <see cref="Trading.LootRecovery.MinDelayDays"/> to <see cref="Trading.LootRecovery.MaxDelayDays"/>.
