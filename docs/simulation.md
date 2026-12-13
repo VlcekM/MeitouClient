@@ -3148,6 +3148,12 @@ loose-item slots and trader shops respawn by themselves and are not touched.
   does, and its own blueprints are not tracked.
 - Saved: the camp clock in the nest's or town's state, the home clock in the building's state ([save keys](formats/save.md)).
 
+**Verified** (2026-12-13, `--server --no-gpu --new-game` runs with the option at 0.05 h, a seated character driven through the control channel).
+A home, the three respawn options on: the container of the Hub house `20.32:24-Newwworld-INGAME`, picked and opened, kept its stock for the two
+game hours its window stayed open, and within two more after it closed held a new roll, its five notes still there once each. A camp, loot
+respawn alone: the three items laid at the Dust Bandit Camp by Tower Of Ninjas stayed three over three game hours; one picked up (an Empty Grog
+Can) had another item (Hashish) at its place within two game hours, and the three stayed over the next three.
+
 ### Unique respawn (Meitou only)
 
 A dedicated server's rule, off by default (`--unique-respawn <hours>`, `uniqueRespawn` in [`meitou.server.json`](dedicated-server.md#server-config);
@@ -3167,6 +3173,11 @@ and stocks a template's special items on a first fill only. Engine rules (`Tradi
   shuffled one first. The containers holding something are locked. A unit no container takes is not made and is found missing again.
 - A unit a player took and still holds is missing all the same, so uniques multiply under this rule, by one set each period at most.
 - Saved: the clock in the town's state ([save keys](formats/save.md)).
+
+**Verified** (2026-12-13, a `--server --no-gpu --new-game` run with unique and nest respawn at 0.05 h, the character outside the building): the
+containers of Tower Of Ninjas' one building, three unique items among them (two Ancient Science Books, a Holed Sabre), stayed as they were over
+five game hours; after one book was taken, one unique book was in another of its containers within four game hours, nothing else had changed,
+and nothing did over the next four.
 
 ### No takeovers (Meitou only)
 
