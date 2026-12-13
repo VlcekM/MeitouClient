@@ -6,8 +6,9 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.DevTools.Agents;
 
 /// <summary>
-/// The server operator's moderation (docs/replication.md "Moderation"): on a <c>--server --listen</c> run, the control channel lists the players and the
-/// bans and kicks, bans, mutes and lifts them as the server itself, through the hub's own checks (the host and malformed identities are refused).
+/// The server operator's moderation (docs/replication.md "Moderation"): on a <c>--server --listen</c> run, the control channel reports the server's
+/// status, lists the players and the bans and kicks, bans, mutes and lifts them as the server itself, through the hub's own checks (the host and
+/// malformed identities are refused).
 /// </summary>
 sealed class AgentModeration(GameHost host)
 {
@@ -18,6 +19,8 @@ sealed class AgentModeration(GameHost host)
     /// </summary>
     internal void Register(Action<string, string, string, Action<IReadOnlyList<string>, DevConsole>> add)
     {
+        add("server-status", "server-status", "JSON of what a status page shows: the build's version, the connected players' names, the most players, "
+            + "the game's day, clock and daytime, and whether the world is paused", ControlStatus);
         add("server-players", "server-players", "JSON of the server's players as its host and admins see them: seat, identity, name, faction, ping, "
             + "host, connected, muted", ControlPlayers);
         add("server-bans", "server-bans [search]", "JSON of the server's bans in force, the newest first; a search keeps those whose name, identity, "
@@ -43,6 +46,16 @@ sealed class AgentModeration(GameHost host)
             foreach (var p in hub.Players) WritePlayer(w, p);
             w.WriteEndArray();
         });
+    }
+
+    /// <summary>
+    /// The <c>server-status</c> command (usage and help at its registration in <see cref="Register"/>).
+    /// </summary>
+    void ControlStatus(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (Hub(con) is not { } hub) return;
+
+        PrintJson(con, w => WriteStatus(w, hub));
     }
 
     /// <summary>
@@ -121,6 +134,26 @@ sealed class AgentModeration(GameHost host)
         using (var w = new Utf8JsonWriter(stream)) write(w);
 
         host.AgentChannel.PrintData(con, Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    /// <summary>
+    /// The status object: a player who left keeps a seat but is not counted; <c>maxPlayers</c> 0 is no limit.
+    /// </summary>
+    void WriteStatus(Utf8JsonWriter w, ReplicationHub hub)
+    {
+        var clock = host.Session.Clock;
+
+        w.WriteStartObject();
+        w.WriteString("version", Host.Steamworks.SteamLobbyData.Version());
+        w.WriteStartArray("players");
+        foreach (var p in hub.Players.Where(p => p.Connected)) w.WriteStringValue(p.Name);
+        w.WriteEndArray();
+        w.WriteNumber("maxPlayers", host.GameOptions.MaxPlayers);
+        w.WriteNumber("day", clock.Day);
+        w.WriteString("clock", clock.TimeText);
+        w.WriteBoolean("daytime", clock.IsDaytime);
+        w.WriteBoolean("paused", host.Session.Simulation.IsPaused);
+        w.WriteEndObject();
     }
 
     /// <summary>

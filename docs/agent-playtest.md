@@ -199,6 +199,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `server-kick` | `server-kick <identity>` |
 | `server-mute` | `server-mute <identity>` |
 | `server-players` | `server-players` |
+| `server-status` | `server-status` |
 | `server-unban` | `server-unban <identity>` |
 | `server-unmute` | `server-unmute <identity>` |
 | `join` | `join [<address> [--name <player name>] \| --cancel]` (joins a server in this game as the Multiplayer window's Join does, from the title only: an address, an invite link, a `+connect` text or a Steam lobby; `state` shows the world once seated; `--cancel` gives the attempt up, or stops a reconnect after a lost link; without an address: connecting, reconnecting, the server played on (and whether as its host), the last failure) |

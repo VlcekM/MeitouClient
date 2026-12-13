@@ -25,6 +25,8 @@ and the world viewer.
   at once on SIGTERM (exit 143) without saving: play since the last save is lost. The host menu's Save saves at any time. A host script saves before a
   stop through the [control channel](agent-playtest.md#4-the-control-channel) (`-e MEITOU_CONTROL_DIR=/data/control`, the command file readable by uid
   1000): `quicksave <name>` replies once queued; the log's `save      /data/save/<name>: ... written` line says it is on disk, and the next start continues it.
+- **Status**: `server-status` on the control channel replies one JSON for a status page: `version`, `players` (the connected players'
+  names), `maxPlayers` (0: no limit), the game's `day`, `clock` (`HH:MM`) and `daytime`, and `paused` (`pauseWhenEmpty` stops the clock while nobody plays).
 
 **Verified** (2026-12-12, the image built from a linux-x64 publish of master on Docker Desktop, the install mounted read-only, `--player-mode clans`): the
 server started a new game and listened; 3 bots (`--connect --bots 3` in a second container through the published UDP port) were seated, 14-16 KB/s each,
