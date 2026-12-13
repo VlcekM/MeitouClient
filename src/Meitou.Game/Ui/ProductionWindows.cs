@@ -411,13 +411,7 @@ sealed class ProductionWindows(PlayerInterface player)
     /// Whether selecting site <paramref name="site"/> opens its window: a rock's natural site, or a building site of the viewer's faction. Another
     /// clan's opens only through its Inventory order, which mutual war may refuse (the original's owner test, <c>FUN_1405504a0</c>; #2438).
     /// </summary>
-    bool OpensOnSelection(string site)
-    {
-        if (ProductionSystem.IsNatural(site)) return true;
-
-        var building = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == site);
-        return building is not null && building.Owner == player.Viewer.Faction;
-    }
+    bool OpensOnSelection(string site) => ProductionSystem.IsNatural(site) || IsPlayerSite(site);
 
     /// <summary>
     /// The machine of a focused site: a natural site's (a rock's, once mined, is no registry building), a town building's or a complete building's;
@@ -767,12 +761,19 @@ sealed class ProductionWindows(PlayerInterface player)
     /// Whether a machine's panel and window buttons act on its site: the player's own site (not a rock's natural site nor a town machine's), or
     /// one of a town building the player owns (<paramref name="detail"/> the inspected building; the original's slot 79: the owner is the player's faction).
     /// </summary>
-    internal static bool ButtonsAct(string site, Simulation.Locks.BuildingDetail? detail) => IsPlayerSite(site) || detail is { Owned: true };
+    internal bool ButtonsAct(string site, Simulation.Locks.BuildingDetail? detail) => IsPlayerSite(site) || detail is { Owned: true };
 
     /// <summary>
-    /// Whether a machine site is one of the player's own building sites: not a rock's natural site nor a town machine's (<c>townwork:</c>).
+    /// Whether a machine site is a building site of the viewer's faction: not a rock's natural site, a town machine's (<c>townwork:</c>) nor, in
+    /// multiplayer, another clan's.
     /// </summary>
-    internal static bool IsPlayerSite(string site) => !ProductionSystem.IsNatural(site) && !ProductionSystem.IsTownWork(site);
+    internal bool IsPlayerSite(string site)
+    {
+        if (ProductionSystem.IsNatural(site) || ProductionSystem.IsTownWork(site)) return false;
+
+        var building = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == site);
+        return building is not null && building.Owner == player.Viewer.Faction;
+    }
 
     /// <summary>
     /// A bench's or storage's grid and its items, placed in the window's <c>backpack_content</c>; the items once the snapshot carries them (the

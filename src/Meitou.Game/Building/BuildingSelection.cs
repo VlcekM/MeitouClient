@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Meitou.Game.Ui;
@@ -445,11 +445,11 @@ sealed class BuildingSelection(PlayerInterface player)
         var state = new List<PlayerInterface.HudLine>();
         var stats = new List<PlayerInterface.HudLine>();
         var extended = new List<PlayerInterface.HudLine>();
-        bool own = focus.SiteId is not null;
+        bool isSite = focus.SiteId is not null;
         bool rock = focus.SiteId is { } siteId && Simulation.Production.ProductionSystem.IsNatural(siteId);
 
-        // A town machine's site (townwork:, its Loot window's) is its town's, not the player's.
-        bool playerSite = own && ProductionWindows.IsPlayerSite(focus.SiteId!);
+        // A town machine's site (townwork:, its Loot window's) is its town's, and another clan's site its clan's, not the player's.
+        bool playerSite = isSite && player.Production.IsPlayerSite(focus.SiteId!);
 
         var site = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == focus.Instance);
         // A town building the player owns (bought, or the player's in the save) gets the buttons of a building of the player's
@@ -459,7 +459,7 @@ sealed class BuildingSelection(PlayerInterface player)
         var inspected = AddStateLines(focus, site, detail, playerSite, state, stats);
 
         // Slot 114 asks slot 97 (broken, +0x3b6) before completion: a machine being dismantled reads Broken, not Under construction.
-        var unfinished = site is { Complete: false } && own ? player.Production.Machine(focus.SiteId) : null;
+        var unfinished = site is { Complete: false } && isSite ? player.Production.Machine(focus.SiteId) : null;
         var (status, bad) = SiteStatus(site, unfinished);
         var (work, workBad) = (status, bad);
         AddWorkLines(focus, detail, mine, stats, extended, ref work, ref workBad);
@@ -512,8 +512,8 @@ sealed class BuildingSelection(PlayerInterface player)
         if (playerSite && site is { LevelPlacement: null }) AddUpgradeLines(site, state);
 
         // The construction buttons (Building slot 117, FUN_1402fea10): Dismantle in BadBright, and while unfinished PAUSE CONSTRUCTION,
-        // captioned [PAUSED] in #777777 while paused. Another player's faction's site has none.
-        if (playerSite && site is { LevelPlacement: null } && site.Owner == player.Viewer.Faction)
+        // captioned [PAUSED] in #777777 while paused. Another clan's site has none (not a player site).
+        if (playerSite && site is { LevelPlacement: null })
             AddConstructionButtons(site, state);
         return inspected;
     }
@@ -580,7 +580,7 @@ sealed class BuildingSelection(PlayerInterface player)
         if (!bedLines && panelMachine is { } machine)
         {
             // The buttons act on the selection's site (SiteAction): a town machine selected without one shows its lines alone.
-            bool buttons = focus.SiteId is { } site && ProductionWindows.ButtonsAct(site, detail);
+            bool buttons = focus.SiteId is { } site && player.Production.ButtonsAct(site, detail);
             player.Production.AddMachineLines(machine, stats, extended, ref status, ref bad, rich, InspectedTurret(focus), buttons);
         }
         else if (rich is { Efficiency: { } e } unmined)

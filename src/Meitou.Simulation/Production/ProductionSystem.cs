@@ -538,7 +538,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     }
 
                     break;
-                case SetMachinePower set when world.Machines.Find(set.Site) is { } powered:
+                // The panel's power and battery buttons are the owner's alone (in multiplayer not another clan's, #2438).
+                case SetMachinePower set when world.Machines.Find(set.Site) is { } powered
+                    && Site(world, set.Site)?.Owner == world.Players.FactionIndexOf(set):
                     if (set.PowerOn is { } on) powered.PowerOn = on;
                     if (set.GetsBattery is { } battery && powered.Data.IsConsumer) powered.GetsBattery = battery;
                     world.Machines.Touch();
