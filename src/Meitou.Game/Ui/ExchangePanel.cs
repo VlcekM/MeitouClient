@@ -22,6 +22,16 @@ sealed class ExchangePanel(PlayerInterface player)
     int _count = 1;
 
     /// <summary>
+    /// Quality tier staged for the next Buy order click (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
+    /// </summary>
+    sbyte _qualityGrade = ShopQuality.Any;
+
+    /// <summary>
+    /// When true and <see cref="_qualityGrade"/> is <c>0..4</c>, buy orders require an exact quality match.
+    /// </summary>
+    bool _exactQuality;
+
+    /// <summary>
     /// Asset page.
     /// </summary>
     int _page;
@@ -40,6 +50,8 @@ sealed class ExchangePanel(PlayerInterface player)
         _page = 0;
         _terms = 0;
         _count = 1;
+        _qualityGrade = ShopQuality.Any;
+        _exactQuality = false;
         player.Say(new ExchangeCommand(other, site, 0, 0, 0, 0) { Tick = player.Session.CommandTick });
         player.FaithfulScreens.Open("overview");
         player.FaithfulScreens.SetTab("overview", "TabsMain", ClanTab.Index);
@@ -122,6 +134,14 @@ sealed class ExchangePanel(PlayerInterface player)
             lines.Add(new("---" + Loc.Tr("Quantity") + ": " + _count.ToString(CultureInfo.InvariantCulture) + "---", "",
                 PlayerInterface.GreyColour));
             AddSteps(lines, "count");
+
+            string qualLabel = ShopQuality.CombinedSelectorLabel(_qualityGrade, _exactQuality);
+            lines.Add(new("---" + Loc.Tr("Buy order quality") + ": " + qualLabel + "---", "", PlayerInterface.GreyColour));
+            lines.Add(Button(qualLabel, Loc.Tr("Any"), "qual:0"));
+            lines.Add(Button("", "‹", "qual:-1"));
+            lines.Add(Button("", "›", "qual:1"));
+            if (_qualityGrade >= 0 && _qualityGrade < ShopQuality.MaxGrade)
+                lines.Add(Button("", _exactQuality ? Loc.Tr("Exact only") : Loc.Tr("or higher"), "qual:2"));
         }
 
         var items = BuildShopActionLines(view);
@@ -361,10 +381,20 @@ sealed class ExchangePanel(PlayerInterface player)
             case "count":
                 _count = n == 0 ? 0 : Math.Min(1_000_000_000, _count + n);
                 break;
+            case "qual":
+                if (n == 0) _qualityGrade = ShopQuality.Any;
+                else if (n == 2) _exactQuality = !_exactQuality;
+                else _qualityGrade = (sbyte)Math.Clamp(_qualityGrade + n, ShopQuality.Any, ShopQuality.MaxGrade);
+                break;
             default:
                 if (!int.TryParse(parts[1], out int revision)) return;
 
-                player.Say(new ExchangeCommand(-1, "", revision, n, _price, _count) { Tick = player.Session.CommandTick });
+                player.Say(new ExchangeCommand(-1, "", revision, n, _price, _count)
+                {
+                    Tick = player.Session.CommandTick,
+                    QualityGrade = _qualityGrade,
+                    ExactQuality = _exactQuality,
+                });
                 break;
         }
     }

@@ -9175,3 +9175,39 @@ msgstr "El servidor ha desatascado a {1}."
 
 msgid "Pick Up (Admin only)"
 msgstr "Recoger (solo Admin)"
+
+msgid "Rusted"
+msgstr "Oxidada"
+
+msgid "Refitted"
+msgstr "Reacondicionada"
+
+msgid "Catun"
+msgstr "Catun"
+
+msgid "Mk"
+msgstr "Mk"
+
+msgid "Edge"
+msgstr "Filo"
+
+msgid "Any"
+msgstr "Cualquiera"
+
+msgid "Buy order quality"
+msgstr "Calidad de compra"
+
+msgid "Exact only"
+msgstr "Solo exacta"
+
+msgid "or higher"
+msgstr "o superior"
+
+msgid "Switch between accepting this quality or higher, or only this exact quality."
+msgstr "Cambia entre aceptar esta calidad o superior, o únicamente esta calidad exacta."
+
+msgid "Minimum or exact quality required for gear buy orders (ignored for non-gear items)."
+msgstr "Calidad mínima o exacta requerida para pedidos de equipo (se ignora en otros objetos)."
+
+msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
+msgstr "Publicar un pedido de compra de {1} x {2} ({3}) a c.{4} cada uno."

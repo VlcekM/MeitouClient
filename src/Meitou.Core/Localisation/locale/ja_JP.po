@@ -9172,3 +9172,39 @@ msgstr "サーバーにより {1} のスタックが解除されました。"
 
 msgid "Pick Up (Admin only)"
 msgstr "持ち上げる（管理者のみ）"
+
+msgid "Rusted"
+msgstr "錆び"
+
+msgid "Refitted"
+msgstr "改装"
+
+msgid "Catun"
+msgstr "カトゥン"
+
+msgid "Mk"
+msgstr "Mk"
+
+msgid "Edge"
+msgstr "エッジ"
+
+msgid "Any"
+msgstr "指定なし"
+
+msgid "Buy order quality"
+msgstr "買付の品質"
+
+msgid "Exact only"
+msgstr "一致のみ"
+
+msgid "or higher"
+msgstr "以上"
+
+msgid "Switch between accepting this quality or higher, or only this exact quality."
+msgstr "この品質以上を受け入れるか、この品質のみに限定するかを切り替えます。"
+
+msgid "Minimum or exact quality required for gear buy orders (ignored for non-gear items)."
+msgstr "装備品の買付注文に必要な最低品質または指定品質（装備品以外では無視されます）。"
+
+msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
+msgstr "{1} x {2}（{3}）を単価 c.{4} で買付注文します。"

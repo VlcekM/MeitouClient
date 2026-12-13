@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Economy;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
@@ -11,12 +12,34 @@ namespace Meitou.Simulation.Trading;
 /// <summary>
 /// Opens a negotiation or counter, or activates a row of a private panel.
 /// </summary>
-public sealed record ExchangeCommand(int Other, string Site, int Revision, int Row, int Price, int Count) : SimCommand;
+public sealed record ExchangeCommand(int Other, string Site, int Revision, int Row, int Price, int Count) : SimCommand
+{
+    /// <summary>
+    /// Required item quality grade for shop buy orders (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
+    /// </summary>
+    public sbyte QualityGrade { get; init; } = ShopQuality.Any;
+
+    /// <summary>
+    /// When true and <see cref="QualityGrade"/> is <c>0..4</c>, only items of that exact grade match; otherwise that grade or higher matches.
+    /// </summary>
+    public bool ExactQuality { get; init; }
+}
 
 /// <summary>
 /// Sets a sale price or buy order on a player shop counter for any valid item record in the game catalog.
 /// </summary>
-public sealed record ShopOrderCommand(string Site, string ItemRecord, int Price, int Count, bool BuyOrder) : SimCommand;
+public sealed record ShopOrderCommand(string Site, string ItemRecord, int Price, int Count, bool BuyOrder) : SimCommand
+{
+    /// <summary>
+    /// Required item quality grade for buy orders (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
+    /// </summary>
+    public sbyte QualityGrade { get; init; } = ShopQuality.Any;
+
+    /// <summary>
+    /// When true and <see cref="QualityGrade"/> is <c>0..4</c>, only items of that exact grade match; otherwise that grade or higher matches.
+    /// </summary>
+    public bool ExactQuality { get; init; }
+}
 
 /// <summary>
 /// What a row or term in <see cref="ExchangeView"/> represents so the UI can group and lay out controls cleanly.
@@ -118,6 +141,11 @@ public sealed record ExchangeRow(ExchangeRowKind Kind, string Label, string Butt
     /// Stocked unit count in the shop counter for this item (0 when none in counter or not applicable).
     /// </summary>
     public int Stock { get; init; }
+
+    /// <summary>
+    /// Item or buy-order quality tier (<c>0..5</c>), or <see cref="ShopQuality.Any"/> when not applicable.
+    /// </summary>
+    public sbyte QualityGrade { get; init; } = ShopQuality.Any;
 }
 
 /// <summary>
@@ -129,6 +157,11 @@ public sealed record ExchangeTerm(ExchangeRowKind Kind, string Label, string Det
     /// Item record id for item terms so the UI can draw its icon; empty for non-item terms.
     /// </summary>
     public string Record { get; init; } = "";
+
+    /// <summary>
+    /// Required quality tier (<c>0..5</c>) for shop buy orders, or <see cref="ShopQuality.Any"/> when any quality is accepted.
+    /// </summary>
+    public sbyte QualityGrade { get; init; } = ShopQuality.Any;
 }
 
 /// <summary>
@@ -198,8 +231,10 @@ internal sealed class Exchange
         if (!_shops.TryGetValue(site, out var counter) || counter.Owner != owner) _shops[site] = counter = new(owner);
 
         string shownName = record.Name.Length > 0 ? record.Name : command.ItemRecord;
-        if (command.BuyOrder) counter.SetOrder(command.ItemRecord, command.Price, command.Count, shownName);
-        else counter.SetPrice(command.ItemRecord, command.Price);
+        if (command.BuyOrder)
+            counter.SetOrder(command.ItemRecord, record.Type, command.Price, command.Count, shownName, command.QualityGrade, command.ExactQuality);
+        else
+            counter.SetPrice(command.ItemRecord, command.Price);
 
         ShopVersion++;
         if (_open.TryGetValue(seat, out var panel) && panel.View.Shop && panel.View.Site == command.Site) Shop(world, seat, command.Site);
@@ -362,9 +397,9 @@ internal sealed class Exchange
         var rows = new List<ExchangeRow>();
         var actions = new List<Action<ExchangeCommand>>();
         void Add(ExchangeRowKind kind, string label, string button, Action<ExchangeCommand> action, string detail = "", string record = "",
-            int stock = 0)
+            int stock = 0, sbyte qualityGrade = ShopQuality.Any)
         {
-            rows.Add(new(kind, label, button, detail) { Record = record, Stock = stock });
+            rows.Add(new(kind, label, button, detail) { Record = record, Stock = stock, QualityGrade = qualityGrade });
             actions.Add(c =>
             {
                 action(c);
@@ -598,14 +633,24 @@ sealed class Counter(PlayerFaction owner)
     internal bool Enabled { get; private set; }
 
     /// <summary>
+    /// Key distinguishing buy orders by item record and quality requirement on one counter.
+    /// </summary>
+    internal readonly record struct BuyOrderKey(string Record, sbyte QualityGrade, bool ExactQuality);
+
+    /// <summary>
+    /// Active buy order terms stored on a shop counter.
+    /// </summary>
+    internal readonly record struct BuyOrder(int Price, int Count, string Name, FcsRecordType Type);
+
+    /// <summary>
     /// Sale prices.
     /// </summary>
     readonly Dictionary<string, int> _prices = [];
 
     /// <summary>
-    /// Outstanding buy orders.
+    /// Outstanding buy orders, keyed by item record and quality requirement.
     /// </summary>
-    readonly Dictionary<string, (int Price, int Count, string Name)> _orders = [];
+    readonly Dictionary<BuyOrderKey, BuyOrder> _orders = [];
 
     /// <summary>
     /// Sale prices by item record id, for market summaries.
@@ -613,9 +658,9 @@ sealed class Counter(PlayerFaction owner)
     internal IReadOnlyDictionary<string, int> Prices => _prices;
 
     /// <summary>
-    /// Outstanding buy orders by item record id, for market summaries.
+    /// Outstanding buy orders by item record and quality requirement, for market summaries.
     /// </summary>
-    internal IReadOnlyDictionary<string, (int Price, int Count, string Name)> Orders => _orders;
+    internal IReadOnlyDictionary<BuyOrderKey, BuyOrder> Orders => _orders;
 
     /// <summary>
     /// Sets or clears the unit sale price for <paramref name="record"/>.
@@ -627,12 +672,58 @@ sealed class Counter(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Sets or clears a buy order for <paramref name="record"/>.
+    /// Sets or clears a buy order for <paramref name="record"/> with an optional quality tier requirement.
     /// </summary>
-    internal void SetOrder(string record, int price, int count, string name)
+    internal void SetOrder(string record, FcsRecordType type, int price, int count, string name, sbyte qualityGrade = ShopQuality.Any,
+        bool exactQuality = false)
     {
-        if (price <= 0 || count <= 0) _orders.Remove(record);
-        else _orders[record] = (price, count, name);
+        sbyte grade = ShopQuality.NormalizeGrade(type, qualityGrade);
+        bool exact = ShopQuality.NormalizeExact(grade, exactQuality);
+        var key = new BuyOrderKey(record, grade, exact);
+        if (price <= 0 || count <= 0) _orders.Remove(key);
+        else _orders[key] = new(price, count, name, type);
+    }
+
+    /// <summary>
+    /// Formats a buy order's price, quantity, and optional quality filter label.
+    /// </summary>
+    static string FormatOrderDetail(int price, int count, FcsRecordType type, sbyte grade, bool exact)
+    {
+        string text = "c." + price + " x " + count;
+        string quality = ShopQuality.FilterLabel(type, grade, exact);
+        return quality.Length > 0 ? text + " · " + quality : text;
+    }
+
+    /// <summary>
+    /// Formats an item name with its quality grade tag when graded (e.g. <c>Samurai Armour [Specialist]</c>).
+    /// </summary>
+    static string ItemLabelWithGrade(ItemInstance item)
+    {
+        string grade = ShopQuality.ItemGradeLabel(item);
+        return grade.Length > 0 ? item.ShownName() + " [" + grade + "]" : item.ShownName();
+    }
+
+    /// <summary>
+    /// Finds the highest-paying active buy order on this counter that <paramref name="item"/> satisfies.
+    /// </summary>
+    bool TryMatchOrder(ItemInstance item, out BuyOrderKey bestKey, out BuyOrder bestBid)
+    {
+        bestKey = default;
+        bestBid = default;
+        bool found = false;
+
+        foreach (var (key, bid) in _orders)
+        {
+            if (key.Record != item.Record || bid.Price <= 0 || bid.Count <= 0) continue;
+            if (!ShopQuality.Matches(item, key.QualityGrade, key.ExactQuality)) continue;
+            if (found && bid.Price <= bestBid.Price) continue;
+
+            found = true;
+            bestKey = key;
+            bestBid = bid;
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -656,9 +747,11 @@ sealed class Counter(PlayerFaction owner)
     /// </summary>
     internal IReadOnlyList<ExchangeTerm> Summary() => !Enabled ? [] : _orders
         .Where(pair => pair.Value.Count > 0 && pair.Value.Price > 0)
-        .Select(pair => new ExchangeTerm(ExchangeRowKind.ShopBuyOrder, pair.Value.Name, "c." + pair.Value.Price + " x " + pair.Value.Count)
+        .Select(pair => new ExchangeTerm(ExchangeRowKind.ShopBuyOrder, pair.Value.Name,
+            FormatOrderDetail(pair.Value.Price, pair.Value.Count, pair.Value.Type, pair.Key.QualityGrade, pair.Key.ExactQuality))
         {
-            Record = pair.Key,
+            Record = pair.Key.Record,
+            QualityGrade = pair.Key.QualityGrade,
         })
         .ToArray();
 
@@ -666,7 +759,7 @@ sealed class Counter(PlayerFaction owner)
     /// Lists orders for the owner and matching trades for customers.
     /// </summary>
     internal void Options(World world, PlayerSeat seat, BuildSite site, Inventory stock,
-        Action<ExchangeRowKind, string, string, Action<ExchangeCommand>, string, string, int> add)
+        Action<ExchangeRowKind, string, string, Action<ExchangeCommand>, string, string, int, sbyte> add)
     {
         var bags = seat.Selection.Where(id => Clans.Movable(world.Characters, seat, id))
             .Select(id => world.Characters.Cold(id.Slot)!.Inventory)
@@ -675,20 +768,22 @@ sealed class Counter(PlayerFaction owner)
 
         if (seat.Faction == owner)
         {
-            add(ExchangeRowKind.ShopToggle, Loc.Tr("Trade"), Enabled ? Loc.Tr("On") : Loc.Tr("Off"), _ => Enabled = !Enabled, "", "", 0);
+            add(ExchangeRowKind.ShopToggle, Loc.Tr("Trade"), Enabled ? Loc.Tr("On") : Loc.Tr("Off"), _ => Enabled = !Enabled, "", "", 0,
+                ShopQuality.Any);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var item in Goods(stock).Concat(bags.SelectMany(Goods)).DistinctBy(i => i.Record))
             {
                 string key = item.Record;
+                var itemType = item.Type;
+                string itemName = item.ShownName();
                 seen.Add(key);
                 int price = _prices.GetValueOrDefault(key);
-                var bid = _orders.GetValueOrDefault(key);
                 int inStock = stockCounts.GetValueOrDefault(key);
                 string sellDetail = price > 0 ? "c." + price : "";
-                string buyDetail = bid.Price > 0 && bid.Count > 0 ? "c." + bid.Price + " x " + bid.Count : "";
-                add(ExchangeRowKind.ShopSellPrice, item.ShownName(), Loc.Tr("Sell"), c => SetPrice(key, c.Price), sellDetail, key, inStock);
-                add(ExchangeRowKind.ShopBuyOrder, item.ShownName(), Loc.Tr("Buy order"), c => SetOrder(key, c.Price, c.Count, item.ShownName()),
-                    buyDetail, key, inStock);
+                add(ExchangeRowKind.ShopSellPrice, itemName, Loc.Tr("Sell"), c => SetPrice(key, c.Price), sellDetail, key, inStock,
+                    ShopQuality.Any);
+                add(ExchangeRowKind.ShopBuyOrder, itemName, Loc.Tr("Buy order"),
+                    c => SetOrder(key, itemType, c.Price, c.Count, itemName, c.QualityGrade, c.ExactQuality), "", key, inStock, ShopQuality.Any);
             }
 
             foreach (var (key, price) in _prices)
@@ -696,14 +791,17 @@ sealed class Counter(PlayerFaction owner)
                 if (price <= 0 || seen.Contains(key)) continue;
 
                 string name = world.SystemOf<PopulationSystem>()?.Data.Db.Find(key)?.Name ?? key;
-                add(ExchangeRowKind.ShopSellPrice, name, Loc.Tr("Sell"), c => SetPrice(key, c.Price), "c." + price, key, 0);
+                add(ExchangeRowKind.ShopSellPrice, name, Loc.Tr("Sell"), c => SetPrice(key, c.Price), "c." + price, key, 0, ShopQuality.Any);
             }
 
-            foreach (var key in _orders.Keys.Where(k => _orders[k].Count > 0 && _orders[k].Price > 0))
+            foreach (var (orderKey, bid) in _orders)
             {
-                var bid = _orders[key];
-                add(ExchangeRowKind.ShopRemoveOrder, bid.Name, Loc.Tr("Remove"), _ => _orders.Remove(key), "c." + bid.Price + " x " + bid.Count,
-                    key, stockCounts.GetValueOrDefault(key));
+                if (bid.Count <= 0 || bid.Price <= 0) continue;
+
+                var captured = orderKey;
+                string detail = FormatOrderDetail(bid.Price, bid.Count, bid.Type, captured.QualityGrade, captured.ExactQuality);
+                add(ExchangeRowKind.ShopRemoveOrder, bid.Name, Loc.Tr("Remove"), _ => _orders.Remove(captured), detail, captured.Record,
+                    stockCounts.GetValueOrDefault(captured.Record), captured.QualityGrade);
             }
 
             return;
@@ -714,17 +812,22 @@ sealed class Counter(PlayerFaction owner)
         foreach (var item in Goods(stock))
         {
             int price = _prices.GetValueOrDefault(item.Record);
-            if (price > 0)
-                add(ExchangeRowKind.ShopBuy, item.ShownName(), Loc.Tr("Buy"), _ => Fill(world, seat, site, stock, item, price, true),
-                    "c." + price, item.Record, stockCounts.GetValueOrDefault(item.Record));
+            if (price <= 0) continue;
+
+            sbyte grade = (sbyte)ShopQuality.GradeOf(item.Type, item.GearLevel);
+            add(ExchangeRowKind.ShopBuy, ItemLabelWithGrade(item), Loc.Tr("Buy"), _ => Fill(world, seat, site, stock, item, default, price, true),
+                "c." + price, item.Record, stockCounts.GetValueOrDefault(item.Record), grade);
         }
 
         foreach (var item in bags.SelectMany(Goods))
         {
-            var bid = _orders.GetValueOrDefault(item.Record);
-            if (bid.Price > 0 && bid.Count > 0)
-                add(ExchangeRowKind.ShopSell, item.ShownName(), Loc.Tr("Sell"), _ => Fill(world, seat, site, stock, item, bid.Price, false),
-                    "c." + bid.Price + " x " + bid.Count, item.Record, bid.Count);
+            if (!TryMatchOrder(item, out var orderKey, out var bid)) continue;
+
+            var capturedKey = orderKey;
+            sbyte grade = (sbyte)ShopQuality.GradeOf(item.Type, item.GearLevel);
+            string detail = FormatOrderDetail(bid.Price, bid.Count, bid.Type, capturedKey.QualityGrade, capturedKey.ExactQuality);
+            add(ExchangeRowKind.ShopSell, ItemLabelWithGrade(item), Loc.Tr("Sell"),
+                _ => Fill(world, seat, site, stock, item, capturedKey, bid.Price, false), detail, item.Record, bid.Count, grade);
         }
     }
 
@@ -740,12 +843,22 @@ sealed class Counter(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Trades one unit at the quoted price only while still in reach and funded.
+    /// Trades one unit at the quoted price only while still in reach, funded, and (for buy orders) matching the quality requirement.
     /// </summary>
-    void Fill(World world, PlayerSeat seat, BuildSite site, Inventory stock, ItemInstance item, int price, bool buy)
+    void Fill(World world, PlayerSeat seat, BuildSite site, Inventory stock, ItemInstance item, BuyOrderKey orderKey, int price, bool buy)
     {
-        var bid = _orders.GetValueOrDefault(item.Record);
-        if (!Enabled || (buy ? _prices.GetValueOrDefault(item.Record) != price : bid.Price != price || bid.Count <= 0)) return;
+        if (!Enabled) return;
+
+        BuyOrder bid = default;
+        if (buy)
+        {
+            if (_prices.GetValueOrDefault(item.Record) != price) return;
+        }
+        else
+        {
+            if (!_orders.TryGetValue(orderKey, out bid) || bid.Price != price || bid.Count <= 0) return;
+            if (!ShopQuality.Matches(item, orderKey.QualityGrade, orderKey.ExactQuality)) return;
+        }
 
         var payer = buy ? seat.Faction : owner;
         var seller = buy ? owner : seat.Faction;
@@ -764,7 +877,7 @@ sealed class Counter(PlayerFaction owner)
             source.RemoveOne(item);
             payer.Money -= price;
             seller.Money += price;
-            if (!buy) _orders[item.Record] = (price, bid.Count - 1, bid.Name);
+            if (!buy) _orders[orderKey] = bid with { Count = bid.Count - 1 };
             return;
         }
     }

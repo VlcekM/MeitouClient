@@ -9987,3 +9987,39 @@ msgstr "服务器已使{1}脱离卡死。"
 
 msgid "Pick Up (Admin only)"
 msgstr "抱起（仅管理员）"
+
+msgid "Rusted"
+msgstr "生锈"
+
+msgid "Refitted"
+msgstr "改制"
+
+msgid "Catun"
+msgstr "卡顿"
+
+msgid "Mk"
+msgstr "Mk"
+
+msgid "Edge"
+msgstr "刃"
+
+msgid "Any"
+msgstr "任意"
+
+msgid "Buy order quality"
+msgstr "求购品质"
+
+msgid "Exact only"
+msgstr "仅限此品质"
+
+msgid "or higher"
+msgstr "及以上"
+
+msgid "Switch between accepting this quality or higher, or only this exact quality."
+msgstr "切换接受该品质及以上，或仅限该品质。"
+
+msgid "Minimum or exact quality required for gear buy orders (ignored for non-gear items)."
+msgstr "装备求购单所需的最低或指定品质（非装备物品会忽略此项）。"
+
+msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
+msgstr "以单价 c.{4} 发布 {1} x {2}（{3}）的求购单。"

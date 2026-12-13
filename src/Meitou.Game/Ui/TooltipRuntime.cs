@@ -1986,7 +1986,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// A weapon's grade colour by its level (<c>FUN_1401625c0</c>, <b>Observed</b>): below 16, 36, 51, 66, up to 80, above 80.
     /// </summary>
-    internal static int WeaponGrade(int level) => level < 16 ? 0 : level < 36 ? 1 : level < 51 ? 2 : level < 66 ? 3 : level <= 80 ? 4 : 5;
+    internal static int WeaponGrade(int level) => Simulation.Trading.ShopQuality.WeaponGrade(level);
 
     /// <summary>
     /// Returns the quality grade tier (<c>0..5</c>) of the item cell registered under <paramref name="itemKey"/> (weapons, crossbows, armour,

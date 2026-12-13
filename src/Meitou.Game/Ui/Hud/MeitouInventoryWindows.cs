@@ -343,7 +343,7 @@ internal sealed class MeitouInventoryWindows
     /// Maps a Kenshi item quality tier (<c>0..5</c>) to its <c>kenshi_colours.xml</c> grade hue (with a distinct rich amber-gold for Masterwork /
     /// Meitou).
     /// </summary>
-    static Vector4 ItemQualityColour(int grade) => grade switch
+    internal static Vector4 ItemQualityColour(int grade) => grade switch
     {
         0 => UiTokens.Hex(0x8c8c8c),
         1 => UiTokens.Hex(0xd9ccbf),

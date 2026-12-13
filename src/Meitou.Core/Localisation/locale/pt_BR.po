@@ -9593,3 +9593,39 @@ msgstr "{1} foi desatolado pelo servidor."
 
 msgid "Pick Up (Admin only)"
 msgstr "Pegar (somente Admin)"
+
+msgid "Rusted"
+msgstr "Enferrujada"
+
+msgid "Refitted"
+msgstr "Reformada"
+
+msgid "Catun"
+msgstr "Catun"
+
+msgid "Mk"
+msgstr "Mk"
+
+msgid "Edge"
+msgstr "Lâmina"
+
+msgid "Any"
+msgstr "Qualquer"
+
+msgid "Buy order quality"
+msgstr "Qualidade da compra"
+
+msgid "Exact only"
+msgstr "Só exata"
+
+msgid "or higher"
+msgstr "ou superior"
+
+msgid "Switch between accepting this quality or higher, or only this exact quality."
+msgstr "Alterna entre aceitar esta qualidade ou superior, ou apenas esta qualidade exata."
+
+msgid "Minimum or exact quality required for gear buy orders (ignored for non-gear items)."
+msgstr "Qualidade mínima ou exata exigida para pedidos de compra de equipamento (ignorada para outros itens)."
+
+msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
+msgstr "Publicar pedido de compra de {1} x {2} ({3}) a c.{4} cada."

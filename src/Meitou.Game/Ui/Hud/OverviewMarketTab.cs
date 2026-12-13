@@ -180,7 +180,9 @@ internal sealed class OverviewMarketTab
 
         float nameX = cols.ItemX + iconSz + 8f * s;
         float nameW = MathF.Max(20f, cols.TypeX - nameX - 8f * s);
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(order.ItemName, nameW, px), nameX, ty, px, canvas.Tokens.Main);
+        string itemText = order.QualityTag.Length > 0 ? order.ItemName + " [" + order.QualityTag + "]" : order.ItemName;
+        var itemCol = order.QualityGrade >= 0 ? MeitouInventoryWindows.ItemQualityColour(order.QualityGrade) : canvas.Tokens.Main;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(itemText, nameW, px), nameX, ty, px, itemCol);
 
         // Type (Buy order vs For sale)
         string typeText = order.IsBuyOrder ? Loc.Tr("Buy order") : Loc.Tr("For sale");
@@ -270,7 +272,9 @@ internal sealed class OverviewMarketTab
             {
                 if (_filterMode == 1 && !order.IsBuyOrder) continue;
                 if (_filterMode == 2 && order.IsBuyOrder) continue;
-                if (!outpostMatches && !order.ItemName.Contains(needle, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!outpostMatches && !order.ItemName.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                    && !order.QualityTag.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                    continue;
 
                 result.Add(new(outpost, order));
                 matchedOutposts.Add((outpost.OwnerFaction, outpost.OutpostNumber, outpost.OutpostName));

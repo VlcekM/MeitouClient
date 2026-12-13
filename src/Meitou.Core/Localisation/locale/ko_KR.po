@@ -9172,3 +9172,39 @@ msgstr "서버가 {1}의 끼임을 해제했습니다."
 
 msgid "Pick Up (Admin only)"
 msgstr "들어 올리기 (관리자 전용)"
+
+msgid "Rusted"
+msgstr "녹슨"
+
+msgid "Refitted"
+msgstr "개조"
+
+msgid "Catun"
+msgstr "카툰"
+
+msgid "Mk"
+msgstr "Mk"
+
+msgid "Edge"
+msgstr "엣지"
+
+msgid "Any"
+msgstr "무관"
+
+msgid "Buy order quality"
+msgstr "구매 주문 품질"
+
+msgid "Exact only"
+msgstr "일치만"
+
+msgid "or higher"
+msgstr "이상"
+
+msgid "Switch between accepting this quality or higher, or only this exact quality."
+msgstr "이 품질 이상을 허용할지, 이 품질만 정확히 일치시킬지 전환합니다."
+
+msgid "Minimum or exact quality required for gear buy orders (ignored for non-gear items)."
+msgstr "장비 구매 주문에 필요한 최소 또는 정확한 품질입니다 (일반 아이템에는 무시됩니다)."
+
+msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
+msgstr "{1} x {2} ({3})을(를) 개당 c.{4}에 구매 주문합니다."

@@ -15,7 +15,23 @@ namespace Meitou.Simulation.Trading;
 /// <param name="Price">Unit price in cats.</param>
 /// <param name="Count">Remaining buy order quantity or stocked quantity for sale.</param>
 /// <param name="IsBuyOrder">True for a buy order (outpost wants to buy); false for stocked goods for sale.</param>
-public sealed record MarketOrderEntry(string ItemRecord, string ItemName, int Price, int Count, bool IsBuyOrder);
+public sealed record MarketOrderEntry(string ItemRecord, string ItemName, int Price, int Count, bool IsBuyOrder)
+{
+    /// <summary>
+    /// Required quality tier (<c>0..5</c>) for buy orders, or <see cref="ShopQuality.Any"/> when any quality is accepted.
+    /// </summary>
+    public sbyte QualityGrade { get; init; } = ShopQuality.Any;
+
+    /// <summary>
+    /// Whether the buy order requires an exact quality tier match rather than minimum quality.
+    /// </summary>
+    public bool ExactQuality { get; init; }
+
+    /// <summary>
+    /// Preformatted localized quality requirement badge (e.g. <c>Specialist+</c>, <c>Meitou</c>), or empty when any quality is accepted.
+    /// </summary>
+    public string QualityTag { get; init; } = "";
+}
 
 /// <summary>
 /// Visible multiplayer shop listings grouped by player outpost or settlement (<see cref="WorldSnapshot.MarketListings"/>).
@@ -132,9 +148,17 @@ internal static class MarketListings
     {
         var list = new List<MarketOrderEntry>();
 
-        foreach (var (record, bid) in counter.Orders)
+        foreach (var (key, bid) in counter.Orders)
         {
-            if (bid.Price > 0 && bid.Count > 0) list.Add(new(record, bid.Name, bid.Price, bid.Count, IsBuyOrder: true));
+            if (bid.Price <= 0 || bid.Count <= 0) continue;
+
+            string tag = ShopQuality.FilterLabel(bid.Type, key.QualityGrade, key.ExactQuality);
+            list.Add(new(key.Record, bid.Name, bid.Price, bid.Count, IsBuyOrder: true)
+            {
+                QualityGrade = key.QualityGrade,
+                ExactQuality = key.ExactQuality,
+                QualityTag = tag,
+            });
         }
 
         var stockCounts = Counter.CountByRecord(stock);
@@ -168,18 +192,18 @@ internal static class MarketListings
         public string OwnerName => ownerName;
 
         /// <summary>
-        /// Merged orders keyed by (record, price, isBuyOrder) so multiple counters stack cleanly.
+        /// Merged orders keyed by (record, price, isBuyOrder, qualityGrade, exactQuality) so multiple counters stack cleanly.
         /// </summary>
-        readonly Dictionary<(string Record, int Price, bool IsBuy), MarketOrderEntry> _orders = [];
+        readonly Dictionary<(string Record, int Price, bool IsBuy, sbyte Grade, bool Exact), MarketOrderEntry> _orders = [];
 
         /// <summary>
-        /// Adds <paramref name="entries"/>, summing quantities for identical item/price/kind orders.
+        /// Adds <paramref name="entries"/>, summing quantities for identical item/price/kind/quality orders.
         /// </summary>
         public void AddRange(List<MarketOrderEntry> entries)
         {
             foreach (var e in entries)
             {
-                var k = (e.ItemRecord, e.Price, e.IsBuyOrder);
+                var k = (e.ItemRecord, e.Price, e.IsBuyOrder, e.QualityGrade, e.ExactQuality);
                 _orders[k] = _orders.TryGetValue(k, out var existing)
                     ? existing with { Count = existing.Count + e.Count }
                     : e;

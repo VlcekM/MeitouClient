@@ -162,6 +162,8 @@ sealed class MarketTab(PlayerInterface player)
                 string detail = buyOrders
                     ? "c." + order.Price.ToString(CultureInfo.InvariantCulture) + " x " + order.Count.ToString(CultureInfo.InvariantCulture)
                     : "c." + order.Price.ToString(CultureInfo.InvariantCulture) + " (x" + order.Count.ToString(CultureInfo.InvariantCulture) + ")";
+                if (order.QualityTag.Length > 0) detail += " · " + order.QualityTag;
+
                 lines.Add(new("  " + order.ItemName, detail));
             }
         }

@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Economy;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
 using Meitou.Simulation;
+using Meitou.Simulation.Combat;
 using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Ui.Hud;
@@ -55,6 +57,16 @@ sealed class OverviewExchangePanel
     int _count = 1;
 
     /// <summary>
+    /// Selected quality grade filter for shop buy orders (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
+    /// </summary>
+    sbyte _qualityGrade = ShopQuality.Any;
+
+    /// <summary>
+    /// When true and <see cref="_qualityGrade"/> is <c>0..4</c>, buy orders require an exact grade match rather than grade or higher.
+    /// </summary>
+    bool _exactQuality;
+
+    /// <summary>
     /// True when the shop owner's left column is browsing all game items to add a buy order; false for items in the counter and bags.
     /// </summary>
     bool _browseCatalog;
@@ -82,7 +94,7 @@ sealed class OverviewExchangePanel
     /// <summary>
     /// One tradeable item in the all-items buy order catalog.
     /// </summary>
-    readonly record struct CatalogItem(string Record, string Name, string Category);
+    readonly record struct CatalogItem(string Record, string Name, string Category, FcsRecordType Type);
 
     #endregion
 
@@ -117,23 +129,35 @@ sealed class OverviewExchangePanel
     /// <summary>
     /// Sends a single revision-bound exchange command if none has been sent this frame.
     /// </summary>
-    void Send(PlayerInterface player, ExchangeView view, int row, int price = 0, int count = 0)
+    void Send(PlayerInterface player, ExchangeView view, int row, int price = 0, int count = 0, sbyte qualityGrade = ShopQuality.Any,
+        bool exactQuality = false)
     {
         if (_sent) return;
 
         _sent = true;
-        player.Say(new ExchangeCommand(-1, "", view.Revision, row, price, count) { Tick = player.Session.CommandTick });
+        player.Say(new ExchangeCommand(-1, "", view.Revision, row, price, count)
+        {
+            Tick = player.Session.CommandTick,
+            QualityGrade = qualityGrade,
+            ExactQuality = exactQuality,
+        });
     }
 
     /// <summary>
     /// Sends a direct catalog shop order command for any item record if no command was sent this frame.
     /// </summary>
-    void SendCatalogOrder(PlayerInterface player, ExchangeView view, string itemRecord, int price, int count, bool buyOrder)
+    void SendCatalogOrder(PlayerInterface player, ExchangeView view, string itemRecord, int price, int count, bool buyOrder,
+        sbyte qualityGrade = ShopQuality.Any, bool exactQuality = false)
     {
         if (_sent || string.IsNullOrEmpty(view.Site)) return;
 
         _sent = true;
-        player.Say(new ShopOrderCommand(view.Site, itemRecord, price, count, buyOrder) { Tick = player.Session.CommandTick });
+        player.Say(new ShopOrderCommand(view.Site, itemRecord, price, count, buyOrder)
+        {
+            Tick = player.Session.CommandTick,
+            QualityGrade = qualityGrade,
+            ExactQuality = exactQuality,
+        });
     }
 
     #endregion
@@ -567,8 +591,8 @@ sealed class OverviewExchangePanel
         float w = wellR.Width - pad * 2f;
         float y = wellR.Y + pad;
 
-        // Price and Quantity controls with quick-step buttons
-        float inputsH = DrawShopInputs(canvas, new UiRect(x, y, w, 54f * s), s);
+        // Price, Quantity, and Quality controls with quick-step buttons
+        float inputsH = DrawShopInputs(canvas, new UiRect(x, y, w, 105f * s), s);
         y += inputsH + 8f * s;
 
         // Mode tabs: In counter & bags vs All items (Buy order)
@@ -593,7 +617,7 @@ sealed class OverviewExchangePanel
     }
 
     /// <summary>
-    /// Draws the Price (c.) and Quantity input wells plus quick-increment buttons, returning the total height consumed.
+    /// Draws the Price (c.), Quantity, and Buy-order Quality controls, returning the total height consumed.
     /// </summary>
     float DrawShopInputs(KitCanvas canvas, UiRect r, float s)
     {
@@ -609,7 +633,86 @@ sealed class OverviewExchangePanel
 
         DrawPriceSteps(canvas, new UiRect(r.X, stepY, halfW, btnH), s);
         DrawQtySteps(canvas, new UiRect(r.X + halfW + gap, stepY, r.Width - halfW - gap, btnH), s);
-        return topH + 5f * s + btnH;
+
+        float qualY = stepY + btnH + 7f * s;
+        float qualH = DrawQualityPicker(canvas, new UiRect(r.X, qualY, r.Width, 45f * s), s);
+        return (qualY - r.Y) + qualH;
+    }
+
+    /// <summary>
+    /// Draws the compact Buy-order Quality selector row: current summary, optional Exact / or higher toggle, and 7 tier buttons (Any..Masterwork).
+    /// </summary>
+    float DrawQualityPicker(KitCanvas canvas, UiRect r, float s)
+    {
+        float headH = 20f * s;
+        float btnH = 22f * s;
+        float px = 11f * s;
+        float ty = r.Y + (headH - canvas.Renderer.LineHeight(px)) * 0.5f;
+
+        string label = Loc.Tr("Buy order quality") + ":";
+        float labelW = canvas.Renderer.DrawText(label, r.X, ty, px, canvas.Tokens.GreyedBright);
+
+        string summary = ShopQuality.CombinedSelectorLabel(_qualityGrade, _exactQuality);
+        var summaryCol = _qualityGrade >= 0 ? MeitouInventoryWindows.ItemQualityColour(_qualityGrade) : canvas.Tokens.Main;
+        float sumX = r.X + labelW + 6f * s;
+
+        bool canToggleExact = _qualityGrade >= 0 && _qualityGrade < ShopQuality.MaxGrade;
+        float toggleW = canToggleExact ? 78f * s : 0f;
+        float sumMaxW = MathF.Max(20f, r.X + r.Width - toggleW - (canToggleExact ? 6f * s : 0f) - sumX);
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(summary, sumMaxW, px), sumX, ty, px, summaryCol);
+
+        if (canToggleExact)
+        {
+            var toggleR = new UiRect(r.X + r.Width - toggleW, r.Y, toggleW, headH);
+            string modeLabel = _exactQuality ? Loc.Tr("Exact only") : Loc.Tr("or higher");
+            string modeTip = Loc.Tr("Switch between accepting this quality or higher, or only this exact quality.");
+            if (canvas.ForgedButton(KitMotion.Id(BaseId + 14u), toggleR, modeLabel, selected: _exactQuality, fontSize: 10f, uppercase: false,
+                tooltip: modeTip))
+                _exactQuality = !_exactQuality;
+        }
+
+        float rowY = r.Y + headH + 3f * s;
+        const int tierCount = 7;
+        float gap = 3f * s;
+        float btnW = (r.Width - gap * (tierCount - 1)) / tierCount;
+        float btnPx = 10f * s;
+        var tokens = canvas.Tokens;
+
+        for (int i = 0; i < tierCount; i++)
+        {
+            sbyte grade = (sbyte)(i - 1);
+            var btnR = new UiRect(r.X + i * (btnW + gap), rowY, btnW, btnH);
+            string text = grade < 0 ? Loc.Tr("Any") : Loc.Tr(ArmourTooltip.GradeNames[grade]);
+            string tip = grade < 0
+                ? Loc.Tr("Minimum or exact quality required for gear buy orders (ignored for non-gear items).")
+                : ShopQuality.CombinedSelectorLabel(grade, _exactQuality);
+
+            var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(BaseId + 0x40u, i), btnR, tip);
+            if (clicked) _qualityGrade = grade;
+
+            bool active = _qualityGrade == grade;
+            var accent = grade >= 0 ? MeitouInventoryWindows.ItemQualityColour(grade) : tokens.PaperLight;
+            var fill = active
+                ? Vector4.Lerp(tokens.Plate, accent, 0.24f) with { W = 0.94f }
+                : hovered
+                    ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.22f) with { W = 0.85f }
+                    : tokens.WellFill with { W = 0.72f };
+            var rim = active
+                ? accent with { W = 0.90f }
+                : hovered
+                    ? tokens.BrassLight with { W = 0.65f }
+                    : tokens.PlateRim with { W = 0.50f };
+            var ink = active
+                ? accent
+                : hovered
+                    ? tokens.PaperLight
+                    : grade >= 0 ? Vector4.Lerp(tokens.GreyedBright, accent, 0.55f) : tokens.GreyedBright;
+
+            canvas.Renderer.Rect(btnR, fill, 3f * s, rim);
+            canvas.DrawCenteredText(canvas.Renderer.FitText(text, MathF.Max(8f, btnR.Width - 4f * s), btnPx), btnR, btnPx, ink);
+        }
+
+        return headH + 3f * s + btnH;
     }
 
     /// <summary>
@@ -696,12 +799,15 @@ sealed class OverviewExchangePanel
                 Send(player, view, pair.SellRow, price: _price);
 
             var buyR = new UiRect(rowR.X + rowR.Width - buyBtnW, rowR.Y + 3f * s, buyBtnW, rowR.Height - 6f * s);
-            string buyTip = validOrder
-                ? Loc.Tr("Post a buy order for {1} x {2} at c.{3} each.", pair.Name, _count, _price)
-                : needPriceTip;
+            string qualTag = _qualityGrade >= 0 ? ShopQuality.CombinedSelectorLabel(_qualityGrade, _exactQuality) : "";
+            string buyTip = !validOrder
+                ? needPriceTip
+                : qualTag.Length > 0
+                    ? Loc.Tr("Post a buy order for {1} x {2} ({3}) at c.{4} each.", pair.Name, _count, qualTag, _price)
+                    : Loc.Tr("Post a buy order for {1} x {2} at c.{3} each.", pair.Name, _count, _price);
             if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x140u, i), buyR, Loc.Tr("Buy order"), disabled: !validOrder, fontSize: 10.5f,
                 uppercase: false, tooltip: buyTip))
-                Send(player, view, pair.BuyRow, price: _price, count: _count);
+                Send(player, view, pair.BuyRow, price: _price, count: _count, qualityGrade: _qualityGrade, exactQuality: _exactQuality);
         }
 
         canvas.Renderer.PopClip();
@@ -772,12 +878,15 @@ sealed class OverviewExchangePanel
             MeitouPanelHelpers.DrawLabelValue(canvas, item.Name, item.Category, canvas.Tokens.Main, canvas.Tokens.GreyedBright, x, textW, ty, px, s);
 
             var btnR = new UiRect(rowR.X + rowR.Width - btnW, rowR.Y + 3f * s, btnW, rowR.Height - 6f * s);
-            string tip = validOrder
-                ? Loc.Tr("Post a buy order for {1} x {2} at c.{3} each.", item.Name, _count, _price)
-                : needPriceTip;
+            string qualTag = ShopQuality.FilterLabel(item.Type, _qualityGrade, _exactQuality);
+            string tip = !validOrder
+                ? needPriceTip
+                : qualTag.Length > 0
+                    ? Loc.Tr("Post a buy order for {1} x {2} ({3}) at c.{4} each.", item.Name, _count, qualTag, _price)
+                    : Loc.Tr("Post a buy order for {1} x {2} at c.{3} each.", item.Name, _count, _price);
             if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x240u, i), btnR, Loc.Tr("Buy order"), disabled: !validOrder, fontSize: 10.5f,
                 uppercase: false, tooltip: tip))
-                SendCatalogOrder(player, view, item.Record, _price, _count, buyOrder: true);
+                SendCatalogOrder(player, view, item.Record, _price, _count, buyOrder: true, qualityGrade: _qualityGrade, exactQuality: _exactQuality);
         }
 
         if (hasMore)
@@ -802,7 +911,7 @@ sealed class OverviewExchangePanel
             _catalogDb = db;
             _catalogItems = [.. db.Records.Values
                 .Where(r => VendorList.IsItemType(r.Type) && !string.IsNullOrWhiteSpace(r.Name) && r.GetInt("item function") != 11)
-                .Select(r => new CatalogItem(r.StringId, r.Name, CategoryOf(r.Type)))
+                .Select(r => new CatalogItem(r.StringId, r.Name, CategoryOf(r.Type), r.Type))
                 .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)];
         }
 
@@ -858,7 +967,7 @@ sealed class OverviewExchangePanel
         var wellR = new UiRect(r.X, r.Y + headH + 5f * s, r.Width, r.Height - headH - 5f * s);
         MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
 
-        var entries = new List<(bool Header, string Label, string Detail, int RowIndex, string Button, string Record)>();
+        var entries = new List<(bool Header, string Label, string Detail, int RowIndex, string Button, string Record, sbyte Grade)>();
         bool addedSale = false;
         for (int i = 0; i < view.Rows.Count; i++)
         {
@@ -867,14 +976,14 @@ sealed class OverviewExchangePanel
 
             if (!addedSale)
             {
-                entries.Add((true, Loc.Tr("For sale"), "", -1, "", ""));
+                entries.Add((true, Loc.Tr("For sale"), "", -1, "", "", ShopQuality.Any));
                 addedSale = true;
             }
 
             string detail = row.Stock > 0
                 ? row.Detail + " (" + Loc.Tr("x{1}", row.Stock) + ")"
                 : row.Detail + " (" + Loc.Tr("out of stock") + ")";
-            entries.Add((false, row.Label, detail, i, Loc.Tr("Clear"), row.Record));
+            entries.Add((false, row.Label, detail, i, Loc.Tr("Clear"), row.Record, ShopQuality.Any));
         }
 
         bool addedOrders = false;
@@ -885,11 +994,11 @@ sealed class OverviewExchangePanel
 
             if (!addedOrders)
             {
-                entries.Add((true, Loc.Tr("Buy orders"), "", -1, "", ""));
+                entries.Add((true, Loc.Tr("Buy orders"), "", -1, "", "", ShopQuality.Any));
                 addedOrders = true;
             }
 
-            entries.Add((false, row.Label, row.Detail, i, row.Button, row.Record));
+            entries.Add((false, row.Label, row.Detail, i, row.Button, row.Record, row.QualityGrade));
         }
 
         float pad = 10f * s;
@@ -919,7 +1028,7 @@ sealed class OverviewExchangePanel
             }
 
             if (DrawActionRow(canvas, player, KitMotion.Id(BaseId + 0x180u, i), rowR, entry.Label, entry.Detail, entry.Button, entry.Record,
-                74f * s, s))
+                74f * s, s, entry.Grade))
                 Send(player, view, entry.RowIndex, price: 0, count: 0);
         }
 
@@ -970,7 +1079,8 @@ sealed class OverviewExchangePanel
             if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
 
             var row = view.Rows[rows[i]];
-            if (DrawActionRow(canvas, player, KitMotion.Id(BaseId + 0x1C0u, i), rowR, row.Label, row.Detail, row.Button, row.Record, 74f * s, s))
+            if (DrawActionRow(canvas, player, KitMotion.Id(BaseId + 0x1C0u, i), rowR, row.Label, row.Detail, row.Button, row.Record, 74f * s, s,
+                row.QualityGrade))
                 Send(player, view, rows[i]);
         }
 
@@ -991,7 +1101,7 @@ sealed class OverviewExchangePanel
 
         float pad = 10f * s;
         var innerR = new UiRect(wellR.X + pad, wellR.Y + pad, wellR.Width - pad * 2f - 10f * s, MathF.Max(10f, wellR.Height - pad * 2f));
-        var entries = new List<(bool Header, string Label, string Detail, int RowIndex, string Button, string Record)>();
+        var entries = new List<(bool Header, string Label, string Detail, int RowIndex, string Button, string Record, sbyte Grade)>();
         bool addedSellable = false;
         for (int i = 0; i < view.Rows.Count; i++)
         {
@@ -1000,17 +1110,17 @@ sealed class OverviewExchangePanel
 
             if (!addedSellable)
             {
-                entries.Add((true, Loc.Tr("You can sell"), "", -1, "", ""));
+                entries.Add((true, Loc.Tr("You can sell"), "", -1, "", "", ShopQuality.Any));
                 addedSellable = true;
             }
 
-            entries.Add((false, row.Label, row.Detail, i, row.Button, row.Record));
+            entries.Add((false, row.Label, row.Detail, i, row.Button, row.Record, row.QualityGrade));
         }
 
         if (view.Terms.Count > 0)
         {
-            if (addedSellable) entries.Add((true, Loc.Tr("Buy orders"), "", -1, "", ""));
-            foreach (var term in view.Terms) entries.Add((false, term.Label, term.Detail, -1, "", term.Record));
+            if (addedSellable) entries.Add((true, Loc.Tr("Buy orders"), "", -1, "", "", ShopQuality.Any));
+            foreach (var term in view.Terms) entries.Add((false, term.Label, term.Detail, -1, "", term.Record, term.QualityGrade));
         }
 
         if (entries.Count == 0)
@@ -1040,7 +1150,7 @@ sealed class OverviewExchangePanel
             if (entry.RowIndex >= 0)
             {
                 if (DrawActionRow(canvas, player, KitMotion.Id(BaseId + 0x200u, i), rowR, entry.Label, entry.Detail, entry.Button, entry.Record,
-                    74f * s, s))
+                    74f * s, s, entry.Grade))
                     Send(player, view, entry.RowIndex);
             }
             else
@@ -1049,7 +1159,8 @@ sealed class OverviewExchangePanel
                 DrawOptionalIcon(canvas, player, entry.Record, rowR, ref x, s);
                 float px = 12f * s;
                 float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-                MeitouPanelHelpers.DrawLabelValue(canvas, entry.Label, entry.Detail, canvas.Tokens.Main, canvas.Tokens.BrassLight, x,
+                var detailCol = entry.Grade >= 0 ? MeitouInventoryWindows.ItemQualityColour(entry.Grade) : canvas.Tokens.BrassLight;
+                MeitouPanelHelpers.DrawLabelValue(canvas, entry.Label, entry.Detail, canvas.Tokens.Main, detailCol, x,
                     MathF.Max(20f, rowR.X + rowR.Width - x), ty, px, s);
             }
         }
@@ -1085,7 +1196,7 @@ sealed class OverviewExchangePanel
     /// Draws a row with an optional item icon, left label, optional right-aligned detail, and a forged button on the far right; returns true when clicked.
     /// </summary>
     static bool DrawActionRow(KitCanvas canvas, PlayerInterface player, ulong id, UiRect rowR, string label, string detail, string button,
-        string record, float btnW, float s)
+        string record, float btnW, float s, sbyte qualityGrade = ShopQuality.Any)
     {
         float x = rowR.X;
         DrawOptionalIcon(canvas, player, record, rowR, ref x, s);
@@ -1093,7 +1204,8 @@ sealed class OverviewExchangePanel
         float textW = MathF.Max(20f, rowR.X + rowR.Width - btnW - 8f * s - x);
         float px = 12f * s;
         float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-        MeitouPanelHelpers.DrawLabelValue(canvas, label, detail, canvas.Tokens.Main, canvas.Tokens.BrassLight, x, textW, ty, px, s);
+        var detailCol = qualityGrade >= 0 ? MeitouInventoryWindows.ItemQualityColour(qualityGrade) : canvas.Tokens.BrassLight;
+        MeitouPanelHelpers.DrawLabelValue(canvas, label, detail, canvas.Tokens.Main, detailCol, x, textW, ty, px, s);
 
         var btnR = new UiRect(rowR.X + rowR.Width - btnW, rowR.Y + 3f * s, btnW, rowR.Height - 6f * s);
         return canvas.ForgedButton(id, btnR, button, fontSize: 11f, uppercase: false);
