@@ -8824,6 +8824,256 @@ msgstr "Tissu"
 msgid "Character {1} of {2}"
 msgstr "Personnage {1} sur {2}"
 
+
+msgid "{1} ({2}) has active buy orders."
+msgstr "{1} ({2}) a des ordres d'achat actifs."
+
+msgid "{1} ({2}) has items for sale and active buy orders."
+msgstr "{1} ({2}) a des objets en vente et des ordres d'achat actifs."
+
+msgid "{1} ({2}) has items for sale."
+msgstr "{1} ({2}) a des objets en vente."
+
+msgid "{1} and {2} are now allied."
+msgstr "{1} et {2} sont maintenant alliés."
+
+msgid "{1} declined an alliance with {2}."
+msgstr "{1} a refusé une alliance avec {2}."
+
+msgid "{1} ended the alliance with {2}."
+msgstr "{1} a mis fin à l'alliance avec {2}."
+
+msgid "{1} more items: type to filter."
+msgstr "{1} objets supplémentaires : tapez pour filtrer."
+
+msgid "{1} offers an alliance. Accept or decline on the Clan tab."
+msgstr "{1} propose une alliance. Acceptez ou refusez dans l'onglet Clan."
+
+msgid "{1} orders across {2} outposts"
+msgstr "{1} ordres dans {2} avant-postes"
+
+msgid "{1} withdrew its alliance offer to {2}."
+msgstr "{1} a retiré son offre d'alliance à {2}."
+
+msgid "+ Pin"
+msgstr "+ Repère"
+
+msgid "+{1} more orders"
+msgstr "+{1} autres ordres"
+
+msgid "Accept alliance"
+msgstr "Accepter l'alliance"
+
+msgid "Accept this faction's alliance offer. Allies share allied outpost visibility and allied map pins."
+msgstr "Accepter l'offre d'alliance de cette faction. Les alliés partagent la visibilité des avant-postes alliés et les repères alliés."
+
+msgid "Add and configure items"
+msgstr "Ajouter et configurer les objets"
+
+msgid "All items (Buy order)"
+msgstr "Tous les objets (Achat)"
+
+msgid "Allies"
+msgstr "Alliés"
+
+msgid "Allies only"
+msgstr "Alliés uniquement"
+
+msgid "Armour"
+msgstr "Armure"
+
+msgid "Bag"
+msgstr "Sac"
+
+msgid "Break alliance"
+msgstr "Rompre l'alliance"
+
+msgid "By:"
+msgstr "Par :"
+
+msgid "Click anywhere on the map to place a pin (Right-click to cancel)"
+msgstr "Cliquez sur la carte pour placer un repère (clic droit pour annuler)"
+
+msgid "Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab."
+msgstr "Détermine si tout le monde ou uniquement les factions alliées peuvent voir la position et les ordres de cet avant-poste dans l'onglet Marché."
+
+msgid "Coords:"
+msgstr "Coords :"
+
+msgid "Edit"
+msgstr "Modifier"
+
+msgid "Edit map pin"
+msgstr "Modifier le repère"
+
+msgid "End your alliance with this faction and return to neutral."
+msgstr "Mettre fin à votre alliance avec cette faction et redevenir neutre."
+
+msgid "Everyone"
+msgstr "Tout le monde"
+
+msgid "In bag"
+msgstr "Dans le sac"
+
+msgid "In counter & bags"
+msgstr "Comptoir & sacs"
+
+msgid "Limb"
+msgstr "Membre"
+
+msgid "Location: X {1}, Z {2}. Toggle map pin for {3}."
+msgstr "Position : X {1}, Z {2}. Basculer le repère pour {3}."
+
+msgid "Make peace with {1} before offering an alliance."
+msgstr "Faites la paix avec {1} avant de proposer une alliance."
+
+msgid "Map pin"
+msgstr "Repère"
+
+msgid "Map pins"
+msgstr "Repères"
+
+msgid "Market"
+msgstr "Marché"
+
+msgid "MARKET"
+msgstr "MARCHÉ"
+
+msgid "Market visibility"
+msgstr "Visibilité du marché"
+
+msgid "My faction"
+msgstr "Ma faction"
+
+msgid "New map pin"
+msgstr "Nouveau repère"
+
+msgid "No items match your search."
+msgstr "Aucun objet ne correspond à votre recherche."
+
+msgid "No map pins yet. Click '+ Pin' or Shift-click the map to add one."
+msgstr "Aucun repère pour le moment. Cliquez sur '+ Repère' ou Maj+clic sur la carte pour en ajouter un."
+
+msgid "No visible shop orders or listings right now. Open a Shop Counter at an outpost to list items or post buy orders."
+msgstr "Aucun ordre ou article en vente visible pour l'instant. Ouvrez un comptoir de vente dans un avant-poste pour lister des objets ou créer des ordres d'achat."
+
+msgid "Offer alliance"
+msgstr "Proposer une alliance"
+
+msgid "Offer an alliance to this faction. Both sides must accept."
+msgstr "Proposer une alliance à cette faction. Les deux camps doivent accepter."
+
+msgid "Offered an alliance to {1}."
+msgstr "Alliance proposée à {1}."
+
+msgid "Only me"
+msgstr "Moi seul"
+
+msgid "Only your faction's leaders can end an alliance."
+msgstr "Seuls les chefs de votre faction peuvent rompre une alliance."
+
+msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
+msgstr "Ouvrez la boutique pour que les visiteurs puissent acheter vos articles en stock et honorer vos ordres d'achat."
+
+msgid "out of stock"
+msgstr "en rupture"
+
+msgid "Owner:"
+msgstr "Propriétaire :"
+
+msgid "Pin"
+msgstr "Épingler"
+
+msgid "Pin and center the Map on {1}."
+msgstr "Épingler et centrer la carte sur {1}."
+
+msgid "Pin name..."
+msgstr "Nom du repère..."
+
+msgid "Pin on map"
+msgstr "Épingler sur carte"
+
+msgid "Pinned"
+msgstr "Épinglé"
+
+msgid "Pinned markets"
+msgstr "Marchés épinglés"
+
+msgid "Pins"
+msgstr "Repères"
+
+msgid "Pins ({1})"
+msgstr "Repères ({1})"
+
+msgid "Place a custom map pin (or Shift-click anywhere on the map)."
+msgstr "Placer un repère personnalisé (ou Maj+clic n'importe où sur la carte)."
+
+msgid "Place pin"
+msgstr "Placer"
+
+msgid "Post a buy order for {1} x {2} at c.{3} each."
+msgstr "Publier un ordre d'achat pour {1} x {2} à c.{3} l'unité."
+
+msgid "Price / Qty"
+msgstr "Prix / Qté"
+
+msgid "Search any item to place a buy order..."
+msgstr "Rechercher un objet pour un ordre d'achat..."
+
+msgid "Search item, outpost, or owner..."
+msgstr "Rechercher objet, avant-poste ou propriétaire..."
+
+msgid "Sell {1} at c.{2} each from this counter's storage."
+msgstr "Vendre {1} à c.{2} l'unité depuis le stock de ce comptoir."
+
+msgid "Sells"
+msgstr "Vend"
+
+msgid "Set a unit price above 0 first."
+msgstr "Définissez d'abord un prix unitaire supérieur à 0."
+
+msgid "Set sell"
+msgstr "Vendre"
+
+msgid "Shared:"
+msgstr "Partagé :"
+
+msgid "Shift-click to pin | Right-click to move"
+msgstr "Maj+clic : repère | Clic droit : déplacer"
+
+msgid "To request any item: switch to 'All items (Buy order)' above and search."
+msgstr "Pour demander un objet : passez à 'Tous les objets (Achat)' ci-dessus et recherchez."
+
+msgid "To sell goods: drop items into this counter's Storage window, then set a price here."
+msgstr "Pour vendre : placez les objets dans le stockage de ce comptoir, puis fixez un prix ici."
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Unit price"
+msgstr "Prix unit."
+
+msgid "Unpin"
+msgstr "Retirer"
+
+msgid "Wants"
+msgstr "Achète"
+
+msgid "Withdraw alliance"
+msgstr "Retirer l'alliance"
+
+msgid "x{1} stocked"
+msgstr "x{1} en stock"
+
+msgid "You are already allied with {1}."
+msgstr "Vous êtes déjà allié avec {1}."
+
+msgid "You are not allied with {1}."
+msgstr "Vous n'êtes pas allié avec {1}."
+
+msgid "You have reached the maximum number of map pins ({1})."
+msgstr "Vous avez atteint le nombre maximum de repères sur la carte ({1})."
+
 msgid "Tier {1}: any one of"
 msgstr "Rang {1} : l'un de ces critères"
 

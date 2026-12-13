@@ -8821,6 +8821,256 @@ msgstr "布"
 msgid "Character {1} of {2}"
 msgstr "キャラクター {1} / {2}"
 
+
+msgid "{1} ({2}) has active buy orders."
+msgstr "{1}（{2}）に有効な買い注文があります。"
+
+msgid "{1} ({2}) has items for sale and active buy orders."
+msgstr "{1}（{2}）で販売中の品と有効な買い注文があります。"
+
+msgid "{1} ({2}) has items for sale."
+msgstr "{1}（{2}）で販売中の品があります。"
+
+msgid "{1} and {2} are now allied."
+msgstr "{1} と {2} は同盟を結びました。"
+
+msgid "{1} declined an alliance with {2}."
+msgstr "{1} は {2} との同盟を断りました。"
+
+msgid "{1} ended the alliance with {2}."
+msgstr "{1} は {2} との同盟を解消しました。"
+
+msgid "{1} more items: type to filter."
+msgstr "他 {1} 件: 入力して絞り込み。"
+
+msgid "{1} offers an alliance. Accept or decline on the Clan tab."
+msgstr "{1} が同盟を提案しています。クランタブで承認または拒否してください。"
+
+msgid "{1} orders across {2} outposts"
+msgstr "{2} 拠点に {1} 件の注文"
+
+msgid "{1} withdrew its alliance offer to {2}."
+msgstr "{1} は {2} への同盟提案を取り下げました。"
+
+msgid "+ Pin"
+msgstr "+ ピン"
+
+msgid "+{1} more orders"
+msgstr "他 +{1} 件の注文"
+
+msgid "Accept alliance"
+msgstr "同盟を承認"
+
+msgid "Accept this faction's alliance offer. Allies share allied outpost visibility and allied map pins."
+msgstr "この派閥からの同盟提案を承認します。同盟派閥は拠点の公開設定や同盟用マップピンを共有できます。"
+
+msgid "Add and configure items"
+msgstr "アイテムの追加と設定"
+
+msgid "All items (Buy order)"
+msgstr "全アイテム (買い注文)"
+
+msgid "Allies"
+msgstr "同盟"
+
+msgid "Allies only"
+msgstr "同盟のみ"
+
+msgid "Armour"
+msgstr "防具"
+
+msgid "Bag"
+msgstr "バッグ"
+
+msgid "Break alliance"
+msgstr "同盟を解消"
+
+msgid "By:"
+msgstr "作成者:"
+
+msgid "Click anywhere on the map to place a pin (Right-click to cancel)"
+msgstr "マップ上をクリックしてピンを配置（右クリックでキャンセル）"
+
+msgid "Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab."
+msgstr "この拠点の位置と店の注文を市場タブで全員に公開するか、同盟派閥のみに公開するかを設定します。"
+
+msgid "Coords:"
+msgstr "座標:"
+
+msgid "Edit"
+msgstr "編集"
+
+msgid "Edit map pin"
+msgstr "マップピンを編集"
+
+msgid "End your alliance with this faction and return to neutral."
+msgstr "この派閥との同盟を解消し、中立に戻ります。"
+
+msgid "Everyone"
+msgstr "全員"
+
+msgid "In bag"
+msgstr "所持中"
+
+msgid "In counter & bags"
+msgstr "カウンターと所持品"
+
+msgid "Limb"
+msgstr "義肢"
+
+msgid "Location: X {1}, Z {2}. Toggle map pin for {3}."
+msgstr "位置: X {1}, Z {2}。{3} のマップピンを切り替え。"
+
+msgid "Make peace with {1} before offering an alliance."
+msgstr "同盟を提案する前に {1} と和平を結んでください。"
+
+msgid "Map pin"
+msgstr "マップピン"
+
+msgid "Map pins"
+msgstr "マップピン"
+
+msgid "Market"
+msgstr "市場"
+
+msgid "MARKET"
+msgstr "市場"
+
+msgid "Market visibility"
+msgstr "市場での公開範囲"
+
+msgid "My faction"
+msgstr "自派閥"
+
+msgid "New map pin"
+msgstr "新しいマップピン"
+
+msgid "No items match your search."
+msgstr "検索に一致するアイテムはありません。"
+
+msgid "No map pins yet. Click '+ Pin' or Shift-click the map to add one."
+msgstr "まだマップピンがありません。「+ ピン」を押すかマップをShift+クリックして追加します。"
+
+msgid "No visible shop orders or listings right now. Open a Shop Counter at an outpost to list items or post buy orders."
+msgstr "現在表示できる注文や販売品はありません。拠点でショップカウンターを開いて品物を出品するか買い注文を出してください。"
+
+msgid "Offer alliance"
+msgstr "同盟を提案"
+
+msgid "Offer an alliance to this faction. Both sides must accept."
+msgstr "この派閥に同盟を提案します。双方の同意が必要です。"
+
+msgid "Offered an alliance to {1}."
+msgstr "{1} に同盟を提案しました。"
+
+msgid "Only me"
+msgstr "自分のみ"
+
+msgid "Only your faction's leaders can end an alliance."
+msgstr "同盟を解消できるのは派閥のリーダーのみです。"
+
+msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
+msgstr "店を開くと、訪れたプレイヤーが在庫を購入したり買い注文に売却したりできます。"
+
+msgid "out of stock"
+msgstr "在庫切れ"
+
+msgid "Owner:"
+msgstr "所有者:"
+
+msgid "Pin"
+msgstr "ピン留め"
+
+msgid "Pin and center the Map on {1}."
+msgstr "{1} をピン留めしてマップに表示。"
+
+msgid "Pin name..."
+msgstr "ピン名..."
+
+msgid "Pin on map"
+msgstr "マップにピン留め"
+
+msgid "Pinned"
+msgstr "ピン留め済"
+
+msgid "Pinned markets"
+msgstr "ピン留めした市場"
+
+msgid "Pins"
+msgstr "ピン"
+
+msgid "Pins ({1})"
+msgstr "ピン ({1})"
+
+msgid "Place a custom map pin (or Shift-click anywhere on the map)."
+msgstr "カスタムマップピンを配置（またはマップ上でShift+クリック）。"
+
+msgid "Place pin"
+msgstr "ピンを配置"
+
+msgid "Post a buy order for {1} x {2} at c.{3} each."
+msgstr "{1} を単価 c.{3} で {2} 個買い注文します。"
+
+msgid "Price / Qty"
+msgstr "価格 / 数量"
+
+msgid "Search any item to place a buy order..."
+msgstr "買い注文するアイテムを検索..."
+
+msgid "Search item, outpost, or owner..."
+msgstr "アイテム・拠点・所有者を検索..."
+
+msgid "Sell {1} at c.{2} each from this counter's storage."
+msgstr "このカウンターの在庫から {1} を単価 c.{2} で販売します。"
+
+msgid "Sells"
+msgstr "販売"
+
+msgid "Set a unit price above 0 first."
+msgstr "まず単価を 0 より大きく設定してください。"
+
+msgid "Set sell"
+msgstr "販売設定"
+
+msgid "Shared:"
+msgstr "共有:"
+
+msgid "Shift-click to pin | Right-click to move"
+msgstr "Shift+クリック: ピン | 右クリック: 移動"
+
+msgid "To request any item: switch to 'All items (Buy order)' above and search."
+msgstr "任意の品を募集するには、上の「全アイテム (買い注文)」に切り替えて検索してください。"
+
+msgid "To sell goods: drop items into this counter's Storage window, then set a price here."
+msgstr "販売するには、このカウンターのストレージに品物を入れてからここで価格を設定してください。"
+
+msgid "Type"
+msgstr "種類"
+
+msgid "Unit price"
+msgstr "単価"
+
+msgid "Unpin"
+msgstr "解除"
+
+msgid "Wants"
+msgstr "買取"
+
+msgid "Withdraw alliance"
+msgstr "同盟提案を取下"
+
+msgid "x{1} stocked"
+msgstr "在庫 x{1}"
+
+msgid "You are already allied with {1}."
+msgstr "すでに {1} と同盟を結んでいます。"
+
+msgid "You are not allied with {1}."
+msgstr "{1} とは同盟関係にありません。"
+
+msgid "You have reached the maximum number of map pins ({1})."
+msgstr "マップピンの上限数 ({1}) に達しています。"
+
 msgid "Tier {1}: any one of"
 msgstr "ティア {1}: いずれか一つ"
 

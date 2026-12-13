@@ -38,6 +38,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.Build.BuildHost = host.BuildingSync.MakeBuildServices();
         ui.SquadWindows.SquadLimits = () => host.PopData?.Bodies;
         ui.ModExtensions = () => host.Modding.WorldExtensions;
+        ui.GameDb = () => host.Scene.Database;
         ui.Furniture.Rocks = () => host.PopData?.ResourceNodes;
 
         ConnectFactions(ui);

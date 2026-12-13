@@ -80,6 +80,11 @@ public sealed class SaveClans
     /// </summary>
     public List<SaveFactionRoles> Roles { get; } = [];
 
+    /// <summary>
+    /// Custom player-placed map pins saved with their sharing scope and owning faction/player.
+    /// </summary>
+    public List<SaveMapPin> Pins { get; } = [];
+
     #endregion
 
     #region Files

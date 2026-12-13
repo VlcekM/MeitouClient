@@ -429,6 +429,10 @@ public static class BuildingSave
             // FUN_1403715c0 (Verified): `public` is assigned by every application (a missing key is false) and for a foreign owner replaced by the
             // template's `is public`; `override` is read only for the player's own state and only when present.
             town.Public = player ? state.Bools.GetValueOrDefault("public") : templatePublic;
+            if (player)
+                town.TradeVisibility = state.Bools.GetValueOrDefault("meitou trade allies only")
+                    ? OutpostTradeVisibility.AlliesOnly
+                    : OutpostTradeVisibility.Everyone;
             if (player && state.Floats.TryGetValue("override", out float radius)) town.Override = radius;
             else if (player && state.Ints.TryGetValue("override", out int oldRadius)) town.Override = oldRadius;   // earlier Meitou builds wrote an integer
 
@@ -907,6 +911,8 @@ public static class BuildingSave
         state.Name = TownStatePrefix + town.Name;
         state.Strings["name"] = town.Name;
         state.Bools["public"] = town.Public;   // Town +0x380, the panel's Open to public
+        if (town.TradeVisibility == OutpostTradeVisibility.AlliesOnly) state.Bools["meitou trade allies only"] = true;
+        else state.Bools.Remove("meitou trade allies only");
         hand.Write(state, "hand");
         state.Strings["faction"] = playerFactionId;
         state.Strings["instance"] = instanceId;

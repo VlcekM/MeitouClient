@@ -8824,6 +8824,256 @@ msgstr "Stoffa"
 msgid "Character {1} of {2}"
 msgstr "Personaggio {1} di {2}"
 
+
+msgid "{1} ({2}) has active buy orders."
+msgstr "{1} ({2}) ha ordini di acquisto attivi."
+
+msgid "{1} ({2}) has items for sale and active buy orders."
+msgstr "{1} ({2}) ha oggetti in vendita e ordini di acquisto attivi."
+
+msgid "{1} ({2}) has items for sale."
+msgstr "{1} ({2}) ha oggetti in vendita."
+
+msgid "{1} and {2} are now allied."
+msgstr "{1} e {2} sono ora alleati."
+
+msgid "{1} declined an alliance with {2}."
+msgstr "{1} ha rifiutato un'alleanza con {2}."
+
+msgid "{1} ended the alliance with {2}."
+msgstr "{1} ha terminato l'alleanza con {2}."
+
+msgid "{1} more items: type to filter."
+msgstr "Altri {1} oggetti: digita per filtrare."
+
+msgid "{1} offers an alliance. Accept or decline on the Clan tab."
+msgstr "{1} offre un'alleanza. Accetta o rifiuta nella scheda Clan."
+
+msgid "{1} orders across {2} outposts"
+msgstr "{1} ordini in {2} avamposti"
+
+msgid "{1} withdrew its alliance offer to {2}."
+msgstr "{1} ha ritirato la propria offerta di alleanza a {2}."
+
+msgid "+ Pin"
+msgstr "+ Segnaposto"
+
+msgid "+{1} more orders"
+msgstr "+{1} altri ordini"
+
+msgid "Accept alliance"
+msgstr "Accetta alleanza"
+
+msgid "Accept this faction's alliance offer. Allies share allied outpost visibility and allied map pins."
+msgstr "Accetta l'offerta di alleanza di questa fazione. Gli alleati condividono la visibilità degli avamposti alleati e i segnaposto alleati."
+
+msgid "Add and configure items"
+msgstr "Aggiungi e configura oggetti"
+
+msgid "All items (Buy order)"
+msgstr "Tutti gli oggetti (Acquisto)"
+
+msgid "Allies"
+msgstr "Alleati"
+
+msgid "Allies only"
+msgstr "Solo alleati"
+
+msgid "Armour"
+msgstr "Armatura"
+
+msgid "Bag"
+msgstr "Borsa"
+
+msgid "Break alliance"
+msgstr "Sciogli alleanza"
+
+msgid "By:"
+msgstr "Di:"
+
+msgid "Click anywhere on the map to place a pin (Right-click to cancel)"
+msgstr "Clicca sulla mappa per posizionare un segnaposto (clic destro per annullare)"
+
+msgid "Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab."
+msgstr "Determina se tutti o solo le fazioni alleate possono vedere la posizione e gli ordini di questo avamposto nella scheda Mercato."
+
+msgid "Coords:"
+msgstr "Coord:"
+
+msgid "Edit"
+msgstr "Modifica"
+
+msgid "Edit map pin"
+msgstr "Modifica segnaposto"
+
+msgid "End your alliance with this faction and return to neutral."
+msgstr "Termina l'alleanza con questa fazione e torna neutrale."
+
+msgid "Everyone"
+msgstr "Tutti"
+
+msgid "In bag"
+msgstr "In borsa"
+
+msgid "In counter & bags"
+msgstr "Bancone e borse"
+
+msgid "Limb"
+msgstr "Arto"
+
+msgid "Location: X {1}, Z {2}. Toggle map pin for {3}."
+msgstr "Posizione: X {1}, Z {2}. Attiva/disattiva segnaposto per {3}."
+
+msgid "Make peace with {1} before offering an alliance."
+msgstr "Fai pace con {1} prima di offrire un'alleanza."
+
+msgid "Map pin"
+msgstr "Segnaposto"
+
+msgid "Map pins"
+msgstr "Segnaposto"
+
+msgid "Market"
+msgstr "Mercato"
+
+msgid "MARKET"
+msgstr "MERCATO"
+
+msgid "Market visibility"
+msgstr "Visibilità mercato"
+
+msgid "My faction"
+msgstr "Mia fazione"
+
+msgid "New map pin"
+msgstr "Nuovo segnaposto"
+
+msgid "No items match your search."
+msgstr "Nessun oggetto corrisponde alla ricerca."
+
+msgid "No map pins yet. Click '+ Pin' or Shift-click the map to add one."
+msgstr "Nessun segnaposto. Clicca '+ Segnaposto' o Maiusc+clic sulla mappa per aggiungerne uno."
+
+msgid "No visible shop orders or listings right now. Open a Shop Counter at an outpost to list items or post buy orders."
+msgstr "Nessun ordine o articolo visibile al momento. Apri un bancone negozio in un avamposto per mettere in vendita oggetti o pubblicare ordini di acquisto."
+
+msgid "Offer alliance"
+msgstr "Offri alleanza"
+
+msgid "Offer an alliance to this faction. Both sides must accept."
+msgstr "Offri un'alleanza a questa fazione. Entrambe le parti devono accettare."
+
+msgid "Offered an alliance to {1}."
+msgstr "Alleanza offerta a {1}."
+
+msgid "Only me"
+msgstr "Solo io"
+
+msgid "Only your faction's leaders can end an alliance."
+msgstr "Solo i leader della tua fazione possono sciogliere un'alleanza."
+
+msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
+msgstr "Apri il negozio affinché i visitatori possano acquistare la merce in magazzino e soddisfare i tuoi ordini di acquisto."
+
+msgid "out of stock"
+msgstr "esaurito"
+
+msgid "Owner:"
+msgstr "Proprietario:"
+
+msgid "Pin"
+msgstr "Fissa"
+
+msgid "Pin and center the Map on {1}."
+msgstr "Fissa e centra la mappa su {1}."
+
+msgid "Pin name..."
+msgstr "Nome segnaposto..."
+
+msgid "Pin on map"
+msgstr "Fissa su mappa"
+
+msgid "Pinned"
+msgstr "Fissato"
+
+msgid "Pinned markets"
+msgstr "Mercati fissati"
+
+msgid "Pins"
+msgstr "Segnaposto"
+
+msgid "Pins ({1})"
+msgstr "Segnaposto ({1})"
+
+msgid "Place a custom map pin (or Shift-click anywhere on the map)."
+msgstr "Posiziona un segnaposto personalizzato (o Maiusc+clic in qualsiasi punto della mappa)."
+
+msgid "Place pin"
+msgstr "Posiziona"
+
+msgid "Post a buy order for {1} x {2} at c.{3} each."
+msgstr "Pubblica un ordine di acquisto per {1} x {2} a c.{3} ciascuno."
+
+msgid "Price / Qty"
+msgstr "Prezzo / Qtà"
+
+msgid "Search any item to place a buy order..."
+msgstr "Cerca qualsiasi oggetto per un ordine di acquisto..."
+
+msgid "Search item, outpost, or owner..."
+msgstr "Cerca oggetto, avamposto o proprietario..."
+
+msgid "Sell {1} at c.{2} each from this counter's storage."
+msgstr "Vendi {1} a c.{2} ciascuno dal deposito di questo bancone."
+
+msgid "Sells"
+msgstr "Vende"
+
+msgid "Set a unit price above 0 first."
+msgstr "Imposta prima un prezzo unitario superiore a 0."
+
+msgid "Set sell"
+msgstr "Vendi"
+
+msgid "Shared:"
+msgstr "Condiviso:"
+
+msgid "Shift-click to pin | Right-click to move"
+msgstr "Maiusc+clic: segnaposto | Clic destro: muovi"
+
+msgid "To request any item: switch to 'All items (Buy order)' above and search."
+msgstr "Per richiedere qualsiasi oggetto: passa a 'Tutti gli oggetti (Acquisto)' qui sopra e cerca."
+
+msgid "To sell goods: drop items into this counter's Storage window, then set a price here."
+msgstr "Per vendere merce: metti gli oggetti nel Deposito di questo bancone, poi imposta un prezzo qui."
+
+msgid "Type"
+msgstr "Tipo"
+
+msgid "Unit price"
+msgstr "Prezzo unit."
+
+msgid "Unpin"
+msgstr "Rimuovi"
+
+msgid "Wants"
+msgstr "Cerca"
+
+msgid "Withdraw alliance"
+msgstr "Ritira alleanza"
+
+msgid "x{1} stocked"
+msgstr "x{1} in magazzino"
+
+msgid "You are already allied with {1}."
+msgstr "Sei già alleato con {1}."
+
+msgid "You are not allied with {1}."
+msgstr "Non sei alleato con {1}."
+
+msgid "You have reached the maximum number of map pins ({1})."
+msgstr "Hai raggiunto il numero massimo di segnaposto sulla mappa ({1})."
+
 msgid "Tier {1}: any one of"
 msgstr "Livello {1}: uno qualsiasi tra"
 

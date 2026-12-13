@@ -13,6 +13,11 @@ public readonly record struct PeaceOffer(int From, int To, long Expires)
     /// Whether it offers war (<see cref="Player.PlayerRoster.MutualWar"/>), not peace.
     /// </summary>
     public bool War { get; init; }
+
+    /// <summary>
+    /// Whether it offers an alliance between two neutral human factions.
+    /// </summary>
+    public bool Alliance { get; init; }
 }
 
 /// <summary>

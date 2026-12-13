@@ -20,9 +20,11 @@ static class Diplomacy
     internal static void Apply(World world, PopulationData data, DiplomacyCommand command)
     {
         if (world.Players.SeatOf(command) is not { Faction: { Exists: true } own } seat) return;
-        if (command is DeclareWarCommand && !Leadership.MayDeclareWar(seat))
+        if (command is DeclareWarCommand or BreakAllianceCommand && !Leadership.MayDeclareWar(seat))
         {
-            world.Post(command, Leadership.WarRefusal());
+            world.Post(command, command is BreakAllianceCommand
+                ? Loc.Tr("Only your faction's leaders can end an alliance.")
+                : Leadership.WarRefusal());
             return;
         }
 
@@ -45,6 +47,12 @@ static class Diplomacy
                 break;
             case DeclinePeaceCommand:
                 Decline(world, data, own, other);
+                break;
+            case OfferAllianceCommand:
+                OfferAlliance(world, data, own, other);
+                break;
+            case BreakAllianceCommand:
+                BreakAlliance(world, data, own, other);
                 break;
         }
     }
@@ -112,13 +120,16 @@ static class Diplomacy
         world.Players.Of(index) is { Exists: true, Dissolved: false } other && other != own ? other : null;
 
     /// <summary>
-    /// Whether <paramref name="offer"/> no longer stands: a war offer between factions at war or without mutual war, a peace offer between factions
-    /// not at war.
+    /// Whether <paramref name="offer"/> no longer stands: a war offer between factions at war or without mutual war, an alliance offer between
+    /// factions that are no longer neutral, or a peace offer between factions not at war.
     /// </summary>
     static bool Void(World world, PopulationData data, PeaceOffer offer)
     {
-        bool atWar = data.Relations.Treaty(offer.From, offer.To) == FactionTreaty.War;
-        return offer.War ? atWar || !world.Players.MutualWar : !atWar;
+        var treaty = data.Relations.Treaty(offer.From, offer.To);
+        if (offer.Alliance) return treaty != FactionTreaty.Neutral;
+        if (offer.War) return treaty == FactionTreaty.War || !world.Players.MutualWar;
+
+        return treaty != FactionTreaty.War;
     }
 
     #endregion
@@ -202,24 +213,84 @@ static class Diplomacy
         if (world.Players.Peace.Find(own.Index, other.Index) is not { } offer) return;
 
         world.Players.Peace.Remove(own.Index, other.Index);
-        string text = offer.War
-            ? Loc.Tr("{1} withdrew its war declaration on {2}.", Label(data, own), Label(data, other))
-            : Loc.Tr("{1} withdrew its peace offer to {2}.", Label(data, own), Label(data, other));
+        string text = offer.Alliance
+            ? Loc.Tr("{1} withdrew its alliance offer to {2}.", Label(data, own), Label(data, other))
+            : offer.War
+                ? Loc.Tr("{1} withdrew its war declaration on {2}.", Label(data, own), Label(data, other))
+                : Loc.Tr("{1} withdrew its peace offer to {2}.", Label(data, own), Label(data, other));
         Tell(world, own, other, text);
     }
 
     /// <summary>
-    /// <paramref name="own"/> turns down the peace or war <paramref name="other"/> offered it.
+    /// <paramref name="own"/> turns down the peace, alliance, or war <paramref name="other"/> offered it.
     /// </summary>
     static void Decline(World world, PopulationData data, PlayerFaction own, PlayerFaction other)
     {
         if (world.Players.Peace.Find(other.Index, own.Index) is not { } offer) return;
 
         world.Players.Peace.Remove(other.Index, own.Index);
-        string text = offer.War
-            ? Loc.Tr("{1} declined war with {2}.", Label(data, own), Label(data, other))
-            : Loc.Tr("{1} declined peace with {2}.", Label(data, own), Label(data, other));
+        string text = offer.Alliance
+            ? Loc.Tr("{1} declined an alliance with {2}.", Label(data, own), Label(data, other))
+            : offer.War
+                ? Loc.Tr("{1} declined war with {2}.", Label(data, own), Label(data, other))
+                : Loc.Tr("{1} declined peace with {2}.", Label(data, own), Label(data, other));
         Tell(world, own, other, text);
+    }
+
+    /// <summary>
+    /// <paramref name="own"/>, neutral with <paramref name="other"/>, offers it an alliance, or forms one when <paramref name="other"/> offered it
+    /// already.
+    /// </summary>
+    static void OfferAlliance(World world, PopulationData data, PlayerFaction own, PlayerFaction other)
+    {
+        var treaty = data.Relations.Treaty(own.Index, other.Index);
+        if (treaty == FactionTreaty.Allied)
+        {
+            world.Post(own, Loc.Tr("You are already allied with {1}.", Label(data, other)));
+            return;
+        }
+
+        if (treaty == FactionTreaty.War)
+        {
+            world.Post(own, Loc.Tr("Make peace with {1} before offering an alliance.", Label(data, other)));
+            return;
+        }
+
+        if (world.Players.Peace.Find(other.Index, own.Index) is { Alliance: true })
+        {
+            FormAlliance(world, data, own, other);
+            return;
+        }
+
+        world.Players.Peace.Add(new PeaceOffer(own.Index, other.Index, Expiry(world)) { Alliance = true });
+        world.Post(own, Loc.Tr("Offered an alliance to {1}.", Label(data, other)));
+        world.Post(other, Loc.Tr("{1} offers an alliance. Accept or decline on the Clan tab.", Label(data, own)));
+    }
+
+    /// <summary>
+    /// The two factions become allied and any pending offers between them close.
+    /// </summary>
+    static void FormAlliance(World world, PopulationData data, PlayerFaction own, PlayerFaction other)
+    {
+        data.Relations.SetTreaty(own.Index, other.Index, FactionTreaty.Allied);
+        world.Players.Peace.RemoveBetween(own.Index, other.Index);
+        Tell(world, own, other, Loc.Tr("{1} and {2} are now allied.", Label(data, own), Label(data, other)));
+    }
+
+    /// <summary>
+    /// <paramref name="own"/> ends its alliance with <paramref name="other"/>, returning their treaty to neutral.
+    /// </summary>
+    static void BreakAlliance(World world, PopulationData data, PlayerFaction own, PlayerFaction other)
+    {
+        if (data.Relations.Treaty(own.Index, other.Index) != FactionTreaty.Allied)
+        {
+            world.Post(own, Loc.Tr("You are not allied with {1}.", Label(data, other)));
+            return;
+        }
+
+        data.Relations.SetTreaty(own.Index, other.Index, FactionTreaty.Neutral);
+        world.Players.Peace.RemoveBetween(own.Index, other.Index);
+        Tell(world, own, other, Loc.Tr("{1} ended the alliance with {2}.", Label(data, own), Label(data, other)));
     }
 
     /// <summary>

@@ -272,6 +272,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal DebugSpawnWindow SpawnWindow => field ??= new(this);
     /// <summary>
+    /// The game database loaded by the client scene (available on both host and replica clients), for browsing tradeable items and records.
+    /// </summary>
+    internal Func<Data.GameDatabase?>? GameDb { get; set; }
+
+    /// <summary>
     /// Meitou's feedback button, always at the top right in both UI modes, and the form it opens.
     /// </summary>
     internal FeedbackPanel FeedbackPanel => field ??= new(this);

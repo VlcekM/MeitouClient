@@ -168,6 +168,11 @@ sealed class FactionWindow(PlayerInterface player)
     internal ClanTab ClanTab { get; } = new(player);
 
     /// <summary>
+    /// The faithful overview's multiplayer Market tab.
+    /// </summary>
+    internal MarketTab MarketTab { get; } = new(player);
+
+    /// <summary>
     /// The relations list: a line per faction, by name (or as the mods arrange it), on the scroll view's client.
     /// </summary>
     void AddRelationsLines(List<UiControl> controls, UiControl panel, MyGuiLayout layout, float scale)
@@ -293,7 +298,7 @@ sealed class FactionWindow(PlayerInterface player)
     internal void FactionAction(MyGuiEvent e)
     {
         if (e.Widget == FactionNameBox && e.Action == "text") _factionDraft = e.Text;
-        else Clans.Action(e);
+        else if (!MarketTab.Action(e)) Clans.Action(e);
     }
 
     /// <summary>

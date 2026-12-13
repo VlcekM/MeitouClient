@@ -74,6 +74,12 @@ public readonly record struct SaveBinding(string PlayerId, string Faction);
 public sealed record SaveFactionRoles(string Faction, string? Owner, IReadOnlyList<string> Leaders);
 
 /// <summary>
+/// A saved custom map pin: its label, world XZ coordinates, sharing scope (0 = Private, 1 = Faction, 2 = Allies), owning faction id, owner member
+/// key, displayed owner name, and colour index.
+/// </summary>
+public sealed record SaveMapPin(string Name, float X, float Z, int Scope, string Faction, string OwnerKey, string OwnerName, int ColourIndex);
+
+/// <summary>
 /// A clan-owned slave: the slave's handle, the clan that owns it and the handle of the owner character (null: none). The original's files cannot name
 /// the clan or its character, so a slave's owner is kept here.
 /// </summary>
@@ -309,6 +315,29 @@ static class ClanStateJson
 
         if (clans.Memory.Count > 0) WriteMemory(w, clans.Memory);
         if (clans.Roles.Count > 0) WriteRoles(w, clans.Roles);
+        if (clans.Pins.Count > 0) WritePins(w, clans.Pins);
+    }
+
+    /// <summary>
+    /// Writes custom player map pins as a JSON array.
+    /// </summary>
+    static void WritePins(Utf8JsonWriter w, List<SaveMapPin> pins)
+    {
+        w.WriteStartArray("pins");
+        foreach (var p in pins)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", p.Name);
+            w.WriteNumber("x", p.X);
+            w.WriteNumber("z", p.Z);
+            w.WriteNumber("scope", p.Scope);
+            w.WriteString("faction", p.Faction);
+            w.WriteString("ownerKey", p.OwnerKey);
+            w.WriteString("ownerName", p.OwnerName);
+            w.WriteNumber("colour", p.ColourIndex);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 
     /// <summary>
@@ -533,6 +562,16 @@ static class ClanStateJson
 
             string? owner = SaveClans.Text(item, "owner") is { Length: > 0 } named ? named : null;
             clans.Roles.Add(new SaveFactionRoles(faction, owner, [.. SaveClans.Strings(item, "leaders")]));
+        }
+
+        foreach (var item in SaveClans.Items(root, "pins"))
+        {
+            if (SaveClans.Text(item, "name") is not { Length: > 0 } name
+                || SaveClans.Text(item, "faction") is not { Length: > 0 } faction
+                || SaveClans.Text(item, "ownerKey") is not { Length: > 0 } ownerKey) continue;
+
+            clans.Pins.Add(new SaveMapPin(name, SaveClans.Float(item, "x"), SaveClans.Float(item, "z"), SaveClans.Int(item, "scope") ?? 0,
+                faction, ownerKey, SaveClans.Text(item, "ownerName") ?? "", SaveClans.Int(item, "colour") ?? 0));
         }
     }
 

@@ -8824,11 +8824,255 @@ msgstr "Stoff"
 msgid "Character {1} of {2}"
 msgstr "Charakter {1} von {2}"
 
-msgid "Chat pings"
-msgstr "Chat-Pings"
 
-msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
-msgstr "Eine Chatnachricht im Mehrspieler mit @ und deinem Namen spielt einen Ton ab und lässt den Chat aufblinken. Aus: nur noch bei Admins."
+msgid "{1} ({2}) has active buy orders."
+msgstr "{1} ({2}) hat aktive Kaufaufträge."
+
+msgid "{1} ({2}) has items for sale and active buy orders."
+msgstr "{1} ({2}) bietet Waren zum Verkauf an und hat aktive Kaufaufträge."
+
+msgid "{1} ({2}) has items for sale."
+msgstr "{1} ({2}) bietet Waren zum Verkauf an."
+
+msgid "{1} and {2} are now allied."
+msgstr "{1} und {2} sind jetzt verbündet."
+
+msgid "{1} declined an alliance with {2}."
+msgstr "{1} hat ein Bündnis mit {2} abgelehnt."
+
+msgid "{1} ended the alliance with {2}."
+msgstr "{1} hat das Bündnis mit {2} beendet."
+
+msgid "{1} more items: type to filter."
+msgstr "{1} weitere Gegenstände: zum Filtern tippen."
+
+msgid "{1} offers an alliance. Accept or decline on the Clan tab."
+msgstr "{1} bietet ein Bündnis an. Auf dem Clan-Reiter annehmen oder ablehnen."
+
+msgid "{1} orders across {2} outposts"
+msgstr "{1} Aufträge in {2} Außenposten"
+
+msgid "{1} withdrew its alliance offer to {2}."
+msgstr "{1} hat das Bündnisangebot an {2} zurückgezogen."
+
+msgid "+ Pin"
+msgstr "+ Pin"
+
+msgid "+{1} more orders"
+msgstr "+{1} weitere Aufträge"
+
+msgid "Accept alliance"
+msgstr "Bündnis annehmen"
+
+msgid "Accept this faction's alliance offer. Allies share allied outpost visibility and allied map pins."
+msgstr "Das Bündnisangebot dieser Fraktion annehmen. Verbündete teilen die Sichtbarkeit verbündeter Außenposten und Kartenpins."
+
+msgid "Add and configure items"
+msgstr "Gegenstände hinzufügen & konfigurieren"
+
+msgid "All items (Buy order)"
+msgstr "Alle Gegenstände (Kaufauftrag)"
+
+msgid "Allies"
+msgstr "Verbündete"
+
+msgid "Allies only"
+msgstr "Nur Verbündete"
+
+msgid "Armour"
+msgstr "Rüstung"
+
+msgid "Bag"
+msgstr "Tasche"
+
+msgid "Break alliance"
+msgstr "Bündnis lösen"
+
+msgid "By:"
+msgstr "Von:"
+
+msgid "Click anywhere on the map to place a pin (Right-click to cancel)"
+msgstr "Auf die Karte klicken, um einen Pin zu setzen (Rechtsklick zum Abbrechen)"
+
+msgid "Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab."
+msgstr "Legt fest, ob alle oder nur verbündete Fraktionen den Standort und die Ladenaufträge dieses Außenpostens im Markt-Reiter sehen können."
+
+msgid "Coords:"
+msgstr "Koordinaten:"
+
+msgid "Edit"
+msgstr "Bearbeiten"
+
+msgid "Edit map pin"
+msgstr "Kartenpin bearbeiten"
+
+msgid "End your alliance with this faction and return to neutral."
+msgstr "Das Bündnis mit dieser Fraktion beenden und wieder neutral werden."
+
+msgid "Everyone"
+msgstr "Alle"
+
+msgid "In bag"
+msgstr "Im Inventar"
+
+msgid "In counter & bags"
+msgstr "In Theke & Inventar"
+
+msgid "Limb"
+msgstr "Gliedmaße"
+
+msgid "Location: X {1}, Z {2}. Toggle map pin for {3}."
+msgstr "Ort: X {1}, Z {2}. Kartenpin für {3} umschalten."
+
+msgid "Make peace with {1} before offering an alliance."
+msgstr "Schließe zuerst Frieden mit {1}, bevor du ein Bündnis anbietest."
+
+msgid "Map pin"
+msgstr "Kartenpin"
+
+msgid "Map pins"
+msgstr "Kartenpins"
+
+msgid "Market"
+msgstr "Markt"
+
+msgid "MARKET"
+msgstr "MARKT"
+
+msgid "Market visibility"
+msgstr "Marktsichtbarkeit"
+
+msgid "My faction"
+msgstr "Meine Fraktion"
+
+msgid "New map pin"
+msgstr "Neuer Kartenpin"
+
+msgid "No items match your search."
+msgstr "Keine Gegenstände entsprechen deiner Suche."
+
+msgid "No map pins yet. Click '+ Pin' or Shift-click the map to add one."
+msgstr "Noch keine Kartenpins. Klicke auf '+ Pin' oder Umschalt+Klick auf die Karte."
+
+msgid "No visible shop orders or listings right now. Open a Shop Counter at an outpost to list items or post buy orders."
+msgstr "Derzeit keine sichtbaren Ladenaufträge oder Angebote. Öffne eine Ladentheke in einem Außenposten, um Waren anzubieten oder Kaufaufträge aufzugeben."
+
+msgid "Offer alliance"
+msgstr "Bündnis anbieten"
+
+msgid "Offer an alliance to this faction. Both sides must accept."
+msgstr "Dieser Fraktion ein Bündnis anbieten. Beide Seiten müssen zustimmen."
+
+msgid "Offered an alliance to {1}."
+msgstr "Bündnis an {1} angeboten."
+
+msgid "Only me"
+msgstr "Nur ich"
+
+msgid "Only your faction's leaders can end an alliance."
+msgstr "Nur die Anführer deiner Fraktion können ein Bündnis beenden."
+
+msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
+msgstr "Öffne den Laden, damit Besucher vorrätige Waren kaufen und deine Kaufaufträge erfüllen können."
+
+msgid "out of stock"
+msgstr "nicht vorrätig"
+
+msgid "Owner:"
+msgstr "Besitzer:"
+
+msgid "Pin"
+msgstr "Anheften"
+
+msgid "Pin and center the Map on {1}."
+msgstr "Anheften und Karte auf {1} zentrieren."
+
+msgid "Pin name..."
+msgstr "Pin-Name..."
+
+msgid "Pin on map"
+msgstr "Auf Karte anheften"
+
+msgid "Pinned"
+msgstr "Angeheftet"
+
+msgid "Pinned markets"
+msgstr "Angeheftete Märkte"
+
+msgid "Pins"
+msgstr "Pins"
+
+msgid "Pins ({1})"
+msgstr "Pins ({1})"
+
+msgid "Place a custom map pin (or Shift-click anywhere on the map)."
+msgstr "Einen eigenen Kartenpin setzen (oder mit Umschalt auf die Karte klicken)."
+
+msgid "Place pin"
+msgstr "Pin setzen"
+
+msgid "Post a buy order for {1} x {2} at c.{3} each."
+msgstr "Kaufauftrag für {1} x {2} zu je c.{3} aufgeben."
+
+msgid "Price / Qty"
+msgstr "Preis / Menge"
+
+msgid "Search any item to place a buy order..."
+msgstr "Beliebigen Gegenstand für Kaufauftrag suchen..."
+
+msgid "Search item, outpost, or owner..."
+msgstr "Gegenstand, Außenposten oder Besitzer suchen..."
+
+msgid "Sell {1} at c.{2} each from this counter's storage."
+msgstr "{1} für je c.{2} aus dem Lager dieser Theke verkaufen."
+
+msgid "Sells"
+msgstr "Verkauft"
+
+msgid "Set a unit price above 0 first."
+msgstr "Lege zuerst einen Stückpreis über 0 fest."
+
+msgid "Set sell"
+msgstr "Verkauf"
+
+msgid "Shared:"
+msgstr "Geteilt:"
+
+msgid "Shift-click to pin | Right-click to move"
+msgstr "Umschalt+Klick: Pin | Rechtsklick: Bewegen"
+
+msgid "To request any item: switch to 'All items (Buy order)' above and search."
+msgstr "Um beliebige Gegenstände anzufragen: oben zu 'Alle Gegenstände (Kaufauftrag)' wechseln."
+
+msgid "To sell goods: drop items into this counter's Storage window, then set a price here."
+msgstr "Zum Verkaufen: Gegenstände in das Lagerfenster dieser Theke legen, dann hier den Preis festlegen."
+
+msgid "Type"
+msgstr "Typ"
+
+msgid "Unit price"
+msgstr "Stückpreis"
+
+msgid "Unpin"
+msgstr "Lösen"
+
+msgid "Wants"
+msgstr "Sucht"
+
+msgid "Withdraw alliance"
+msgstr "Bündnis zurückziehen"
+
+msgid "x{1} stocked"
+msgstr "x{1} auf Lager"
+
+msgid "You are already allied with {1}."
+msgstr "Du bist bereits mit {1} verbündet."
+
+msgid "You are not allied with {1}."
+msgstr "Du bist nicht mit {1} verbündet."
+
+msgid "You have reached the maximum number of map pins ({1})."
+msgstr "Du hast die maximale Anzahl an Kartenpins ({1}) erreicht."
 
 msgid "Tier {1}: any one of"
 msgstr "Stufe {1}: eines davon"
@@ -8859,3 +9103,9 @@ msgstr "Manche Überfälle kommen nur zu Außenposten mit ausreichend hoher Stuf
 
 msgid "This town's tier is worked out again when you leave build mode."
 msgstr "Die Stufe dieser Stadt wird neu berechnet, wenn du den Baumodus verlässt."
+
+msgid "Chat pings"
+msgstr "Chat-Pings"
+
+msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgstr "Eine Chatnachricht im Mehrspieler mit @ und deinem Namen spielt einen Ton ab und lässt den Chat aufblinken. Aus: nur noch bei Admins."

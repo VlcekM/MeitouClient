@@ -275,6 +275,7 @@ sealed class ScreenRouter(PlayerInterface player)
             b.Properties[tab.Name] = new Dictionary<string, string> { ["Visible"] = "true" };
         player.FactionWindow.BindFactionTab(b);
         player.FactionWindow.ClanTab.Bind(b);
+        player.FactionWindow.MarketTab.Bind(b);
         if (shown >= 0 && shown < tabs.Length && tabs[shown].Name == "MessagesTab") player.DialogueLog.Bind(b);
         player.SquadWindows.BindSquadsTab(b);
         player.Production.BindResearchTab(b);
@@ -344,6 +345,7 @@ sealed class ScreenRouter(PlayerInterface player)
             player.SquadWindows.AddSquadsContent(controls);
             player.FactionWindow.AddFactionContent(controls);
             player.FactionWindow.ClanTab.AddContent(controls);
+            player.FactionWindow.MarketTab.AddContent(controls);
         }
 
         if (id == "trader")

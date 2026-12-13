@@ -250,6 +250,28 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
+    /// Draws an item icon for <paramref name="itemRecord"/> inside a recessed slot <paramref name="box"/> using the shared icon pipeline (Vulkan
+    /// and Metal); returns <see langword="true"/> when the texture was ready and drawn.
+    /// </summary>
+    public static bool TryDrawItemIcon(KitCanvas canvas, PlayerInterface player, string itemRecord, UiRect box, float radius = 2f)
+    {
+        if (string.IsNullOrEmpty(itemRecord) || player.UiTextures is not { } textures) return false;
+
+        canvas.Well(box, radius);
+        if (player.ItemCells.ItemIcons?.Choose(itemRecord, "") is not { } choice) return false;
+
+        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
+        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(itemRecord, "", choice.Colour) : null;
+        if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
+
+        float inset = MathF.Min(2f, box.Width * 0.1f);
+        var inner = new UiRect(box.X + inset, box.Y + inset, MathF.Max(1f, box.Width - inset * 2f), MathF.Max(1f, box.Height - inset * 2f));
+        var fit = FitAspect(inner, tex.Width, tex.Height);
+        canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: tex.FlipV);
+        return true;
+    }
+
+    /// <summary>
     /// Fits a texture of size <paramref name="texW"/> x <paramref name="texH"/> proportionally centered inside <paramref name="box"/>.
     /// </summary>
     public static UiRect FitAspect(UiRect box, int texW, int texH)

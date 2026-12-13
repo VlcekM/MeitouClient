@@ -3,17 +3,24 @@ using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
+using Meitou.Simulation;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Overview Tab 0 (MAP): interactive world map rendered natively on <see cref="KitCanvas"/> using <c>GUI_Map.dds</c> and <c>Kenshi_MapMarkers</c>
-/// from <see cref="WorldMap.BuildNativeMarkers"/>, with drag-pan, wheel/button zoom, right-click move orders, rotated camera arrow, town tooltips,
-/// and a bottom parchment control &amp; legend bar.
+/// from <see cref="WorldMap.BuildNativeMarkers"/>, with drag-pan, wheel/button zoom, right-click move orders, live cursor world coordinates,
+/// custom shared map pins (private / faction / allies), pinned market outposts, and a bottom control &amp; legend bar.
 /// </summary>
 internal sealed class OverviewMapTab
 {
-    #region Fields
+    #region Constants & Fields
+
+    /// <summary>
+    /// Base widget id for custom map pin controls.
+    /// </summary>
+    const uint PinBaseId = 0x7240u;
 
     /// <summary>
     /// Last pointer position during a map pan drag; null when not dragging.
@@ -21,7 +28,7 @@ internal sealed class OverviewMapTab
     Vector2? _panLast;
 
     /// <summary>
-    /// Pointer position where the current left click began (for distinguishing clicks from drags in <see cref="WorldMap.TryPickAt"/>).
+    /// Pointer position where the current left click began (for distinguishing clicks from drags).
     /// </summary>
     Vector2? _leftStart;
 
@@ -30,12 +37,63 @@ internal sealed class OverviewMapTab
     /// </summary>
     bool _rightPressed;
 
+    /// <summary>
+    /// True while armed to place a new custom pin on the next left click over the map.
+    /// </summary>
+    bool _placingPin;
+
+    /// <summary>
+    /// True when the right-side Pins list drawer is expanded inside the map viewport.
+    /// </summary>
+    bool _pinsDrawerOpen;
+
+    /// <summary>
+    /// Active pin draft being created (<c>EditId == -1</c>) or edited (<c>EditId &gt; 0</c>); null when closed.
+    /// </summary>
+    PinDraft? _draft;
+
+    /// <summary>
+    /// Mutable editor state for creating or updating a custom map pin.
+    /// </summary>
+    sealed class PinDraft
+    {
+        /// <summary>
+        /// Existing pin id being edited, or -1 for a new pin.
+        /// </summary>
+        public int EditId { get; init; } = -1;
+
+        /// <summary>
+        /// World X coordinate of the pin.
+        /// </summary>
+        public float X { get; init; }
+
+        /// <summary>
+        /// World Z coordinate of the pin.
+        /// </summary>
+        public float Z { get; init; }
+
+        /// <summary>
+        /// Editable pin name.
+        /// </summary>
+        public string Name { get; set; } = "";
+
+        /// <summary>
+        /// Selected sharing scope.
+        /// </summary>
+        public MapPinScope Scope { get; set; } = MapPinScope.Private;
+
+        /// <summary>
+        /// Selected palette colour index.
+        /// </summary>
+        public int ColourIndex { get; set; }
+    }
+
     #endregion
 
     #region Drawing
 
     /// <summary>
-    /// Draws the interactive World Map and bottom controls bar inside <paramref name="r"/>.
+    /// Draws the interactive World Map, custom pin editor/drawer overlays, cursor coordinates, and bottom controls bar inside <paramref name="r"/>.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
@@ -50,17 +108,25 @@ internal sealed class OverviewMapTab
             MathF.Max(10f, mapFrameR.Width - inset * 2f), MathF.Max(10f, mapFrameR.Height - inset * 2f));
 
         var map = player.WorldMap;
+        var snapshot = player.Session.CurrentSnapshot;
         var markers = map.BuildNativeMarkers(viewport, out var imageBounds);
 
-        HandleMapInput(canvas, map, viewport, s);
+        UiRect? drawerR = _pinsDrawerOpen ? ResolveDrawerRect(viewport, s) : null;
+        UiRect? editorR = _draft is not null ? ResolveEditorRect(viewport, s) : null;
+
+        HandleMapInput(canvas, map, viewport, drawerR, editorR, s);
 
         canvas.Renderer.PushClip(viewport);
         DrawMapSurface(canvas, player, imageBounds);
         canvas.Renderer.Rect(imageBounds, Vector4.Zero, 0f, canvas.Tokens.PlateRim with { W = 0.35f }, 1f);
-        DrawMarkers(canvas, player, markers, viewport, s);
+        DrawMarkers(canvas, player, markers, viewport, drawerR, editorR, s);
+        DrawCursorCoordsBadge(canvas, map, viewport, drawerR, editorR, s);
+        if (_placingPin) DrawPlacingBanner(canvas, viewport, s);
+        if (drawerR is { } dr) DrawPinsDrawer(canvas, player, map, snapshot, dr, s);
+        if (editorR is { } er && _draft is not null) DrawPinEditorCard(canvas, player, snapshot, er, s);
         canvas.Renderer.PopClip();
 
-        DrawBottomBar(canvas, map, barR, s);
+        DrawBottomBar(canvas, map, snapshot, barR, s);
     }
 
     /// <summary>
@@ -78,13 +144,16 @@ internal sealed class OverviewMapTab
     }
 
     /// <summary>
-    /// Draws all markers and shadowed place labels generated by <see cref="WorldMap.BuildNativeMarkers"/>, setting hover tooltips for explored places.
+    /// Draws all markers and shadowed place labels generated by <see cref="WorldMap.BuildNativeMarkers"/>, setting hover tooltips when not over
+    /// a map overlay card.
     /// </summary>
-    static void DrawMarkers(KitCanvas canvas, PlayerInterface player, List<UiControl> markers, UiRect viewport, float s)
+    static void DrawMarkers(KitCanvas canvas, PlayerInterface player, List<UiControl> markers, UiRect viewport, UiRect? drawerR, UiRect? editorR,
+        float s)
     {
         var textures = player.UiTextures;
         var ptr = canvas.Input.Pointer;
-        bool inViewport = !canvas.Input.BlockedByWindow && viewport.Contains(ptr.X, ptr.Y);
+        bool overOverlay = (drawerR is { } d && d.Contains(ptr.X, ptr.Y)) || (editorR is { } e && e.Contains(ptr.X, ptr.Y));
+        bool inViewport = !canvas.Input.BlockedByWindow && !overOverlay && viewport.Contains(ptr.X, ptr.Y);
 
         for (int i = 1; i < markers.Count; i++)
         {
@@ -141,17 +210,63 @@ internal sealed class OverviewMapTab
     }
 
     /// <summary>
-    /// Handles pan dragging (left or middle button), wheel zooming, debug map picking, and right-click release move orders inside
-    /// <paramref name="viewport"/>.
+    /// Draws a compact dark coordinate readout at the bottom-left of the map viewport whenever the mouse cursor is over the map.
     /// </summary>
-    void HandleMapInput(KitCanvas canvas, WorldMap map, UiRect viewport, float s)
+    static void DrawCursorCoordsBadge(KitCanvas canvas, WorldMap map, UiRect viewport, UiRect? drawerR, UiRect? editorR, float s)
+    {
+        var ptr = canvas.Input.Pointer;
+        if (canvas.Input.BlockedByWindow || !viewport.Contains(ptr.X, ptr.Y)) return;
+        if ((drawerR is { } d && d.Contains(ptr.X, ptr.Y)) || (editorR is { } e && e.Contains(ptr.X, ptr.Y))) return;
+        if (map.WorldAt(ptr) is not { } world) return;
+
+        string text = WorldMap.FormatCoords(world.X, world.Z);
+        float px = 12f * s;
+        float padX = 10f * s;
+        float padY = 5f * s;
+        float w = canvas.Renderer.MeasureText(text, px) + padX * 2f;
+        float h = canvas.Renderer.LineHeight(px) + padY * 2f;
+        var pill = new UiRect(viewport.X + 10f * s, viewport.Y + viewport.Height - h - 10f * s, w, h);
+
+        canvas.Renderer.Rect(pill, new Vector4(0.08f, 0.06f, 0.05f, 0.86f), 4f, canvas.Tokens.PlateRim with { W = 0.65f }, 1f);
+        canvas.Renderer.DrawText(text, pill.X + padX, pill.Y + padY, px, canvas.Tokens.BrassLight);
+    }
+
+    /// <summary>
+    /// Draws a top-center prompt banner while pin placement mode is active.
+    /// </summary>
+    static void DrawPlacingBanner(KitCanvas canvas, UiRect viewport, float s)
+    {
+        string text = Loc.Tr("Click anywhere on the map to place a pin (Right-click to cancel)");
+        float px = 12f * s;
+        float padX = 14f * s;
+        float padY = 6f * s;
+        float w = canvas.Renderer.MeasureText(text, px) + padX * 2f;
+        float h = canvas.Renderer.LineHeight(px) + padY * 2f;
+        var pill = new UiRect(viewport.X + (viewport.Width - w) * 0.5f, viewport.Y + 10f * s, w, h);
+
+        canvas.Renderer.Rect(pill, new Vector4(0.11f, 0.08f, 0.06f, 0.92f), 4f, canvas.Tokens.BrassLight with { W = 0.75f }, 1f);
+        canvas.Renderer.DrawText(text, pill.X + padX, pill.Y + padY, px, canvas.Tokens.Main);
+    }
+
+    #endregion
+
+    #region Input
+
+    /// <summary>
+    /// Handles pan dragging (left or middle button), wheel zooming, pin placement/editing clicks, debug map picking, and right-click move orders.
+    /// </summary>
+    void HandleMapInput(KitCanvas canvas, WorldMap map, UiRect viewport, UiRect? drawerR, UiRect? editorR, float s)
     {
         var input = canvas.Input;
         var ptr = input.Pointer;
-        bool inside = !input.BlockedByWindow && viewport.Contains(ptr.X, ptr.Y);
+        bool overOverlay = (drawerR is { } d && d.Contains(ptr.X, ptr.Y)) || (editorR is { } e && e.Contains(ptr.X, ptr.Y));
+        bool inside = !input.BlockedByWindow && !overOverlay && viewport.Contains(ptr.X, ptr.Y);
 
-        float wheel = input.ConsumeWheel(viewport);
-        if (MathF.Abs(wheel) > 0.001f) map.MapWheel(ptr, wheel);
+        if (!overOverlay)
+        {
+            float wheel = input.ConsumeWheel(viewport);
+            if (MathF.Abs(wheel) > 0.001f) map.MapWheel(ptr, wheel);
+        }
 
         if (inside && (input.LeftJustPressed || input.MiddleJustPressed))
         {
@@ -164,13 +279,13 @@ internal sealed class OverviewMapTab
             if (input.LeftDown || input.MiddleDown)
             {
                 var delta = ptr - prev;
-                if (delta.LengthSquared() > 0f) map.PanBy(delta);
+                if (delta.LengthSquared() > 0f && !_placingPin) map.PanBy(delta);
                 _panLast = ptr;
             }
             else
             {
-                if (_leftStart is { } start && Vector2.Distance(start, ptr) <= 4f * MathF.Max(1f, s))
-                    map.TryPickAt(ptr);
+                if (_leftStart is { } start && Vector2.Distance(start, ptr) <= 4f * MathF.Max(1f, s) && inside)
+                    HandleMapClick(input, map, ptr);
                 _panLast = null;
                 _leftStart = null;
             }
@@ -180,7 +295,8 @@ internal sealed class OverviewMapTab
         if (_rightPressed && input.RightJustReleased)
         {
             _rightPressed = false;
-            if (inside) map.IssueMoveOrderAt(ptr);
+            if (_placingPin) _placingPin = false;
+            else if (inside) map.IssueMoveOrderAt(ptr);
         }
         else if (!input.RightDown)
         {
@@ -189,17 +305,371 @@ internal sealed class OverviewMapTab
     }
 
     /// <summary>
-    /// Draws the bottom parchment legend strip flanked by the forged Center, Zoom Out, and Zoom In buttons.
+    /// Handles a short left click on the map: places a new pin (when armed or Shift-clicked), opens an existing custom pin, or runs debug pick.
     /// </summary>
-    static void DrawBottomBar(KitCanvas canvas, WorldMap map, UiRect barR, float s)
+    void HandleMapClick(KitInput input, WorldMap map, Vector2 ptr)
+    {
+        if (_placingPin || input.ShiftHeld)
+        {
+            if (map.WorldAt(ptr) is { } world)
+            {
+                _placingPin = false;
+                _draft = new PinDraft { EditId = -1, X = world.X, Z = world.Z, Name = "", Scope = MapPinScope.Private, ColourIndex = 0 };
+            }
+
+            return;
+        }
+
+        if (map.HitTestUserPin(ptr) is { } hitPin)
+        {
+            OpenEditDraft(hitPin);
+            return;
+        }
+
+        map.TryPickAt(ptr);
+    }
+
+    /// <summary>
+    /// Opens the pin editor card pre-populated with <paramref name="pin"/>.
+    /// </summary>
+    void OpenEditDraft(MapPin pin)
+    {
+        _placingPin = false;
+        _draft = new PinDraft
+        {
+            EditId = pin.Id,
+            X = pin.X,
+            Z = pin.Z,
+            Name = pin.Name,
+            Scope = pin.Scope,
+            ColourIndex = pin.ColourIndex,
+        };
+    }
+
+    #endregion
+
+    #region Pin editor & drawer
+
+    /// <summary>
+    /// Computes the centered modal card bounds inside <paramref name="viewport"/> for the pin editor.
+    /// </summary>
+    static UiRect ResolveEditorRect(UiRect viewport, float s)
+    {
+        float w = MathF.Min(340f * s, viewport.Width - 20f * s);
+        float h = 224f * s;
+        return new(viewport.X + (viewport.Width - w) * 0.5f, viewport.Y + (viewport.Height - h) * 0.5f, w, h);
+    }
+
+    /// <summary>
+    /// Computes the right-edge drawer bounds inside <paramref name="viewport"/> for the saved pins list.
+    /// </summary>
+    static UiRect ResolveDrawerRect(UiRect viewport, float s)
+    {
+        float w = MathF.Min(290f * s, viewport.Width * 0.42f);
+        float pad = 10f * s;
+        return new(viewport.X + viewport.Width - w - pad, viewport.Y + pad, w, MathF.Max(80f, viewport.Height - pad * 2f));
+    }
+
+    /// <summary>
+    /// Draws the inline Map Pin Editor card for creating or updating a custom map pin.
+    /// </summary>
+    void DrawPinEditorCard(KitCanvas canvas, PlayerInterface player, WorldSnapshot snapshot, UiRect r, float s)
+    {
+        var draft = _draft!;
+        canvas.Plate(r, 5f);
+
+        float pad = 12f * s;
+        float x = r.X + pad;
+        float w = r.Width - pad * 2f;
+        float y = r.Y + pad;
+
+        bool editing = draft.EditId > 0;
+        string heading = editing ? Loc.Tr("Edit map pin") : Loc.Tr("New map pin");
+        MeitouPanelHelpers.DrawSectionHeader(canvas, heading, new UiRect(x, y, w, 18f * s), s);
+        y += 22f * s;
+
+        string coords = WorldMap.FormatCoords(draft.X, draft.Z);
+        canvas.Renderer.DrawText(coords, x, y, 11.5f * s, canvas.Tokens.BrassLight);
+        y += 20f * s;
+
+        // Name field
+        float fieldH = 26f * s;
+        canvas.Well(new UiRect(x, y, w, fieldH), 3f);
+        var editR = new UiRect(x + 6f * s, y, w - 12f * s, fieldH);
+        string shownName = draft.Name.Length > 0 ? draft.Name : "";
+        if (canvas.EditableLabel(KitMotion.Id(PinBaseId + 1u), editR, shownName, canEdit: true, fontSize: 12.5f) is { } typed)
+            draft.Name = typed;
+        if (draft.Name.Length == 0 && canvas.Input.EditingId != KitMotion.Id(PinBaseId + 1u))
+        {
+            float hy = y + (fieldH - canvas.Renderer.LineHeight(11.5f * s)) * 0.5f;
+            canvas.Renderer.DrawText(Loc.Tr("Pin name..."), x + 8f * s, hy, 11.5f * s, canvas.Tokens.GreyedBright);
+        }
+
+        y += fieldH + 10f * s;
+
+        // Sharing scope selector: Only me | My faction | Allies
+        DrawScopeSelector(canvas, draft, snapshot.Players.Count >= 2, new UiRect(x, y, w, 26f * s), s);
+        y += 34f * s;
+
+        // Colour swatches
+        DrawColourSelector(canvas, draft, new UiRect(x, y, w, 22f * s), s);
+        y += 32f * s;
+
+        // Action buttons: Place/Save, optional Delete, Cancel
+        DrawEditorButtons(canvas, player, draft, editing, new UiRect(x, y, w, 28f * s), s);
+    }
+
+    /// <summary>
+    /// Draws the sharing scope selector buttons (<c>Only me</c>, <c>My faction</c>, <c>Allies</c>).
+    /// </summary>
+    static void DrawScopeSelector(KitCanvas canvas, PinDraft draft, bool multiplayer, UiRect r, float s)
+    {
+        float gap = 5f * s;
+        ReadOnlySpan<(MapPinScope Scope, string Label)> scopes = multiplayer
+            ? [(MapPinScope.Private, Loc.Tr("Only me")), (MapPinScope.Faction, Loc.Tr("My faction")), (MapPinScope.Allies, Loc.Tr("Allies"))]
+            : [(MapPinScope.Private, Loc.Tr("Only me")), (MapPinScope.Faction, Loc.Tr("My faction"))];
+        float btnW = (r.Width - gap * (scopes.Length - 1)) / scopes.Length;
+
+        for (int i = 0; i < scopes.Length; i++)
+        {
+            var btnR = new UiRect(r.X + i * (btnW + gap), r.Y, btnW, r.Height);
+            if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 10u, i), btnR, scopes[i].Label, selected: draft.Scope == scopes[i].Scope,
+                fontSize: 10.5f, uppercase: false))
+                draft.Scope = scopes[i].Scope;
+        }
+    }
+
+    /// <summary>
+    /// Draws the 5 selectable colour swatches for a custom map pin.
+    /// </summary>
+    static void DrawColourSelector(KitCanvas canvas, PinDraft draft, UiRect r, float s)
+    {
+        float px = 11.5f * s;
+        float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        float labelW = canvas.Renderer.DrawText(Loc.Tr("Colour"), r.X, ty, px, canvas.Tokens.GreyedBright);
+
+        float sz = 20f * s;
+        float gap = 8f * s;
+        float x = r.X + labelW + 12f * s;
+        float sy = r.Y + (r.Height - sz) * 0.5f;
+        for (int i = 0; i < WorldMap.PinColours.Length; i++)
+        {
+            var swR = new UiRect(x + i * (sz + gap), sy, sz, sz);
+            bool selected = draft.ColourIndex == i;
+            var rim = selected ? Vector4.One : canvas.Tokens.PlateRim with { W = 0.65f };
+            canvas.Renderer.Rect(swR, WorldMap.PinColours[i], 4f, rim, selected ? 2f : 1f);
+            var (_, clicked, _, _, _) = canvas.Input.Interact(KitMotion.Id(PinBaseId + 20u, i), swR);
+            if (clicked) draft.ColourIndex = i;
+        }
+    }
+
+    /// <summary>
+    /// Draws the Place/Save, optional Delete, and Cancel buttons at the bottom of the pin editor card.
+    /// </summary>
+    void DrawEditorButtons(KitCanvas canvas, PlayerInterface player, PinDraft draft, bool editing, UiRect r, float s)
     {
         float gap = 6f * s;
-        float centerW = 86f * s;
+        if (editing)
+        {
+            float btnW = (r.Width - gap * 2f) / 3f;
+            if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 30u), new UiRect(r.X, r.Y, btnW, r.Height), Loc.Tr("Save"), fontSize: 11f,
+                uppercase: false))
+            {
+                player.Say(new UpdateMapPinCommand(draft.EditId, draft.Name, draft.Scope, draft.ColourIndex) { Tick = player.Session.CommandTick });
+                _draft = null;
+                return;
+            }
+
+            if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 31u), new UiRect(r.X + btnW + gap, r.Y, btnW, r.Height), Loc.Tr("Delete"), danger: true,
+                fontSize: 11f, uppercase: false))
+            {
+                player.Say(new RemoveMapPinCommand(draft.EditId) { Tick = player.Session.CommandTick });
+                _draft = null;
+                return;
+            }
+
+            if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 32u), new UiRect(r.X + (btnW + gap) * 2f, r.Y, r.Width - (btnW + gap) * 2f, r.Height),
+                Loc.Tr("Cancel"), fontSize: 11f, uppercase: false))
+                _draft = null;
+            return;
+        }
+
+        float halfW = MathF.Round((r.Width - gap) * 0.5f);
+        if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 30u), new UiRect(r.X, r.Y, halfW, r.Height), Loc.Tr("Place pin"), fontSize: 11.5f,
+            uppercase: false))
+        {
+            player.Say(new AddMapPinCommand(draft.Name, draft.X, draft.Z, draft.Scope, draft.ColourIndex) { Tick = player.Session.CommandTick });
+            _draft = null;
+            return;
+        }
+
+        if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 32u), new UiRect(r.X + halfW + gap, r.Y, r.Width - halfW - gap, r.Height),
+            Loc.Tr("Cancel"), fontSize: 11.5f, uppercase: false))
+            _draft = null;
+    }
+
+    /// <summary>
+    /// Draws the collapsible Pins drawer listing all visible custom pins and pinned market outposts.
+    /// </summary>
+    void DrawPinsDrawer(KitCanvas canvas, PlayerInterface player, WorldMap map, WorldSnapshot snapshot, UiRect r, float s)
+    {
+        canvas.Plate(r, 5f);
+
+        float pad = 10f * s;
+        float x = r.X + pad;
+        float w = r.Width - pad * 2f;
+        float y = r.Y + pad;
+
+        float closeSz = 20f * s;
+        var closeR = new UiRect(x + w - closeSz, y, closeSz, closeSz);
+        if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 40u), closeR, "x", fontSize: 11f, uppercase: false))
+        {
+            _pinsDrawerOpen = false;
+            return;
+        }
+
+        MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Map pins"), new UiRect(x, y, w - closeSz - 6f * s, closeSz), s);
+        y += closeSz + 8f * s;
+
+        var listArea = new UiRect(r.X, y, r.Width, MathF.Max(20f, r.Y + r.Height - y - pad));
+        var innerR = new UiRect(x, y, w - 10f * s, MathF.Max(10f, listArea.Height));
+        var customPins = snapshot.MapPins;
+        var marketPins = map.PinnedMarketOutposts(snapshot);
+
+        if (customPins.Count == 0 && marketPins.Count == 0)
+        {
+            float px = 11.5f * s;
+            string hint = Loc.Tr("No map pins yet. Click '+ Pin' or Shift-click the map to add one.");
+            canvas.Renderer.DrawText(canvas.Renderer.FitText(hint, innerR.Width, px), innerR.X, innerR.Y + 4f * s, px, canvas.Tokens.GreyedBright);
+            return;
+        }
+
+        float rowH = 38f * s;
+        int totalRows = customPins.Count + (marketPins.Count > 0 ? marketPins.Count + 1 : 0);
+        float contentH = totalRows * rowH;
+        ulong scrollId = KitMotion.Id(PinBaseId + 41u);
+        float scroll = canvas.Input.Scroll(scrollId, listArea, contentH, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 12f * s);
+
+        canvas.Renderer.PushClip(innerR);
+        int rowIdx = 0;
+        for (int i = 0; i < customPins.Count; i++)
+        {
+            var rowR = new UiRect(innerR.X, innerR.Y - scroll + rowIdx++ * rowH, innerR.Width, rowH);
+            if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
+                DrawCustomPinDrawerRow(canvas, player, map, customPins[i], i, rowR, s);
+        }
+
+        if (marketPins.Count > 0)
+        {
+            var hdrR = new UiRect(innerR.X, innerR.Y - scroll + rowIdx++ * rowH, innerR.Width, rowH);
+            if (hdrR.Y + hdrR.Height >= innerR.Y && hdrR.Y <= innerR.Y + innerR.Height)
+                MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Pinned markets"), hdrR, s);
+
+            for (int i = 0; i < marketPins.Count; i++)
+            {
+                var rowR = new UiRect(innerR.X, innerR.Y - scroll + rowIdx++ * rowH, innerR.Width, rowH);
+                if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
+                    DrawMarketPinDrawerRow(canvas, map, marketPins[i], i, rowR, s);
+            }
+        }
+
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(scrollId, listArea, contentH, innerR.Height, insetRight: 3f, padY: 4f);
+    }
+
+    /// <summary>
+    /// Draws one custom user pin row inside the Pins drawer (click name to center, Edit button, Delete button).
+    /// </summary>
+    void DrawCustomPinDrawerRow(KitCanvas canvas, PlayerInterface player, WorldMap map, MapPin pin, int index, UiRect rowR, float s)
+    {
+        float dot = 9f * s;
+        float delW = 24f * s;
+        float editW = 44f * s;
+        float gap = 4f * s;
+        var delR = new UiRect(rowR.X + rowR.Width - delW, rowR.Y + 7f * s, delW, rowR.Height - 14f * s);
+        var editR = new UiRect(delR.X - gap - editW, rowR.Y + 7f * s, editW, rowR.Height - 14f * s);
+
+        var focusArea = new UiRect(rowR.X, rowR.Y, MathF.Max(20f, editR.X - gap - rowR.X), rowR.Height);
+        var (hovered, clicked, _, _, _) = canvas.Input.Interact(KitMotion.Id(PinBaseId + 0x100u, index), focusArea);
+        if (hovered) canvas.Renderer.Rect(focusArea, new Vector4(1f, 1f, 1f, 0.06f), 3f);
+        if (clicked) map.CenterOnWorld(new(pin.X, 0f, pin.Z));
+
+        canvas.Renderer.Rect(new UiRect(rowR.X + 2f * s, rowR.Y + 9f * s, dot, dot), WorldMap.PinColourOf(pin.ColourIndex), dot * 0.5f);
+        float textX = rowR.X + dot + 8f * s;
+        float textW = MathF.Max(10f, focusArea.X + focusArea.Width - textX);
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(pin.Name, textW, 12f * s), textX, rowR.Y + 3f * s, 12f * s, canvas.Tokens.Main);
+
+        string sub = WorldMap.ScopeLabel(pin.Scope) + " · " + WorldMap.FormatCoords(pin.X, pin.Z);
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(sub, textW, 10f * s), textX, rowR.Y + 20f * s, 10f * s, canvas.Tokens.GreyedBright);
+
+        if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 0x200u, index), editR, Loc.Tr("Edit"), fontSize: 10f, uppercase: false))
+            OpenEditDraft(pin);
+
+        if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 0x300u, index), delR, "x", danger: true, fontSize: 10.5f, uppercase: false))
+            player.Say(new RemoveMapPinCommand(pin.Id) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Draws one pinned market outpost row inside the Pins drawer (click to center, Unpin button).
+    /// </summary>
+    static void DrawMarketPinDrawerRow(KitCanvas canvas, WorldMap map, Simulation.Trading.MarketOutpostListing listing, int index, UiRect rowR,
+        float s)
+    {
+        float dot = 9f * s;
+        float unpinW = 54f * s;
+        float gap = 4f * s;
+        var unpinR = new UiRect(rowR.X + rowR.Width - unpinW, rowR.Y + 7f * s, unpinW, rowR.Height - 14f * s);
+        var focusArea = new UiRect(rowR.X, rowR.Y, MathF.Max(20f, unpinR.X - gap - rowR.X), rowR.Height);
+
+        var (hovered, clicked, _, _, _) = canvas.Input.Interact(KitMotion.Id(PinBaseId + 0x400u, index), focusArea);
+        if (hovered) canvas.Renderer.Rect(focusArea, new Vector4(1f, 1f, 1f, 0.06f), 3f);
+        if (clicked) map.CenterOnWorld(listing.Position);
+
+        canvas.Renderer.Rect(new UiRect(rowR.X + 2f * s, rowR.Y + 9f * s, dot, dot), WorldMap.MarketPinColour, dot * 0.5f);
+        float textX = rowR.X + dot + 8f * s;
+        float textW = MathF.Max(10f, focusArea.X + focusArea.Width - textX);
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(listing.OutpostName, textW, 12f * s), textX, rowR.Y + 3f * s, 12f * s,
+            canvas.Tokens.BrassLight);
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(listing.OwnerName, textW, 10f * s), textX, rowR.Y + 20f * s, 10f * s,
+            canvas.Tokens.GreyedBright);
+
+        if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 0x500u, index), unpinR, Loc.Tr("Unpin"), fontSize: 10f, uppercase: false))
+            map.ToggleMarketOutpostPin(listing);
+    }
+
+    #endregion
+
+    #region Bottom bar & helpers
+
+    /// <summary>
+    /// Draws the bottom parchment legend strip flanked by Center, + Pin, Pins drawer toggle, Zoom Out, and Zoom In buttons.
+    /// </summary>
+    void DrawBottomBar(KitCanvas canvas, WorldMap map, WorldSnapshot snapshot, UiRect barR, float s)
+    {
+        float gap = 6f * s;
+        float centerW = 82f * s;
+        float addPinW = 72f * s;
+        float pinsW = 76f * s;
         float zoomW = 34f * s;
 
         var centerR = new UiRect(barR.X, barR.Y, centerW, barR.Height);
         if (canvas.ForgedButton(KitMotion.Id(0x7200u, 0), centerR, Loc.Tr("Center"), fontSize: 11.5f))
             map.MapAction("MapCenterButton");
+
+        var addPinR = new UiRect(centerR.X + centerR.Width + gap, barR.Y, addPinW, barR.Height);
+        string pinTip = Loc.Tr("Place a custom map pin (or Shift-click anywhere on the map).");
+        if (canvas.ForgedButton(KitMotion.Id(0x7200u, 3), addPinR, Loc.Tr("+ Pin"), selected: _placingPin, fontSize: 11f, uppercase: false,
+            tooltip: pinTip))
+        {
+            _placingPin = !_placingPin;
+            if (_placingPin) _draft = null;
+        }
+
+        int pinCount = snapshot.MapPins.Count + map.PinnedMarketOutposts(snapshot).Count;
+        string pinsCaption = pinCount > 0 ? Loc.Tr("Pins ({1})", pinCount) : Loc.Tr("Pins");
+        var pinsR = new UiRect(addPinR.X + addPinR.Width + gap, barR.Y, pinsW, barR.Height);
+        if (canvas.ForgedButton(KitMotion.Id(0x7200u, 4), pinsR, pinsCaption, selected: _pinsDrawerOpen, fontSize: 11f, uppercase: false))
+            _pinsDrawerOpen = !_pinsDrawerOpen;
 
         var zoomInR = new UiRect(barR.X + barR.Width - zoomW, barR.Y, zoomW, barR.Height);
         var zoomOutR = new UiRect(zoomInR.X - gap - zoomW, barR.Y, zoomW, barR.Height);
@@ -208,7 +678,7 @@ internal sealed class OverviewMapTab
         if (canvas.ForgedButton(KitMotion.Id(0x7200u, 2), zoomInR, "+", fontSize: 14f, uppercase: false))
             map.MapAction("MapZoomInButton");
 
-        float legendX = centerR.X + centerR.Width + gap;
+        float legendX = pinsR.X + pinsR.Width + gap;
         float legendW = zoomOutR.X - gap - legendX;
         if (legendW < 100f * s) return;
 
@@ -223,7 +693,7 @@ internal sealed class OverviewMapTab
         DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.NeutralColour, Loc.Tr("Neutral"), s);
         DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.EnemyColour, Loc.Tr("Enemy"), s);
 
-        string hint = Loc.Tr("Drag to pan | Scroll to zoom | Right-click to move");
+        string hint = Loc.Tr("Shift-click to pin | Right-click to move");
         float hintW = canvas.Renderer.MeasureText(hint, 11f * s);
         float rightEdge = legendR.X + legendR.Width - 12f * s;
         if (rightEdge - hintW > x + 12f * s)

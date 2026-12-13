@@ -27,9 +27,20 @@ public sealed record OfferPeaceCommand(int Faction) : DiplomacyCommand(Faction);
 public sealed record WithdrawPeaceCommand(int Faction) : DiplomacyCommand(Faction);
 
 /// <summary>
-/// The seat's faction turns down the peace, or with mutual war the war, <see cref="DiplomacyCommand.Faction"/> offered it.
+/// The seat's faction turns down the peace, alliance, or mutual-war offer <see cref="DiplomacyCommand.Faction"/> made it.
 /// </summary>
 public sealed record DeclinePeaceCommand(int Faction) : DiplomacyCommand(Faction);
+
+/// <summary>
+/// The seat's faction, neutral with <see cref="DiplomacyCommand.Faction"/>, offers it an alliance; when that faction has offered an alliance
+/// already, this accepts it and sets their treaty to allied. An offer lapses after <see cref="PeaceOffers.LifeSeconds"/>.
+/// </summary>
+public sealed record OfferAllianceCommand(int Faction) : DiplomacyCommand(Faction);
+
+/// <summary>
+/// The seat's faction ends its alliance with <see cref="DiplomacyCommand.Faction"/>, returning their treaty to neutral.
+/// </summary>
+public sealed record BreakAllianceCommand(int Faction) : DiplomacyCommand(Faction);
 
 /// <summary>
 /// The seat's faction has its character <paramref name="Character"/> dropped by its carrier, a character of a human faction mutual war keeps from

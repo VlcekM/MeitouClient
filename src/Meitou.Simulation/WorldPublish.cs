@@ -503,6 +503,7 @@ public sealed partial class World
             Prospected = Prospected is { } report && report.Faction == faction.Index ? report : null,
             TutorialFacts = PublishTutorialFacts(faction, population),
             SeatSelections = SeatSelectionsOf(faction),
+            MarketListings = Trading.MarketListings.ForFaction(this, population, faction),
         };
     }
 
@@ -574,6 +575,7 @@ public sealed partial class World
             Viewer = SeatViews.Of(viewer, SystemOf<PopulationSystem>()?.Data),
             ArrivalResult = ArrivalResultOf(),
             PointedVerbs = vf.Talk.Verbs,
+            MapPins = Players.Pins.VisibleTo(seat, SystemOf<PopulationSystem>()?.Data.Relations),
         };
     }
 

@@ -360,6 +360,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
             else if (c is Trading.ExchangeCommand trade) world.Players.Exchange.Apply(world, _data, trade);
+            else if (c is Trading.ShopOrderCommand shopOrder) world.Players.Exchange.ApplyOrder(world, _data, shopOrder);
+            else if (c is Player.AddMapPinCommand or Player.RemoveMapPinCommand or Player.UpdateMapPinCommand) world.Players.Pins.Apply(world, c);
             else if (c is Construction.PropertyCommand property) Construction.PropertyTransfers.Apply(world, _data, property);
             else if (c is DiplomacyCommand diplomacy) Diplomacy.Apply(world, _data, diplomacy);
             else if (c is LeadershipCommand leadership) Leadership.Apply(world, leadership);
@@ -536,6 +538,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     readonly List<(Vector2 At, ZoneCoordinate Zone)> _viewers = [];
 
     /// <summary>
+    /// Tracks player faction approach to foreign settlements with open shop counters so arrival notices fire once per visit.
+    /// </summary>
+    readonly Trading.MarketProximity _marketProximity = new();
+
+    /// <summary>
     /// Runs <see cref="Discover"/> once a real-time second has added up.
     /// </summary>
     void TickDiscover(World world)
@@ -546,6 +553,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (_discoverClock < DiscoverEverySeconds) return;
         _discoverClock = 0;
         Discover(world);
+        _marketProximity.Step(world, _data);
     }
 
     /// <summary>

@@ -702,6 +702,14 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 }
 
                 break;
+            case SetTownTradeVisibility vis:
+                if (reg.FindTown(vis.Town) is { } tradeOutpost && tradeOutpost.Owner == faction && tradeOutpost.TradeVisibility != vis.Visibility)
+                {
+                    tradeOutpost.TradeVisibility = vis.Visibility;
+                    reg.Touch();
+                }
+
+                break;
         }
     }
 

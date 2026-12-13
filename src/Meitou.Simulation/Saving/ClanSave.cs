@@ -60,7 +60,7 @@ static class ClanSave
     {
         var players = world.Players;
         bool any = data.Relations.ClanCount > 0 || players.Mode != PlayerMode.SharedCoop || players.MutualWar || players.Bindings.Count > 0
-            || RolesOf(world, data).Any();
+            || RolesOf(world, data).Any() || players.Pins.All.Count > 0;
         return new Frozen
         {
             ClanIds = ClanIds(data),
@@ -104,6 +104,15 @@ static class ClanSave
 
         var metByPlayer = world.Players.Factions[0].KnownFactions.Where(relations.IsClan).Order();
         clans.PlayerKnown.AddRange(metByPlayer.Select(f => relations.Record(f).Id));
+
+        foreach (var pin in players.Pins.All)
+        {
+            if (!relations.Knows(pin.Faction)) continue;
+
+            clans.Pins.Add(new SaveMapPin(pin.Name, pin.X, pin.Z, (int)pin.Scope, relations.Record(pin.Faction).Id, pin.OwnerKey, pin.OwnerName,
+                pin.ColourIndex));
+        }
+
         return clans;
     }
 
@@ -401,6 +410,15 @@ static class ClanSave
         foreach (var roles in saved.Roles)
         {
             if (world.Players.Of(data.FactionIndex(roles.Faction)) is { } faction) faction.Roles.Restore(roles.Owner, roles.Leaders);
+        }
+
+        foreach (var pin in saved.Pins)
+        {
+            int factionIdx = data.FactionIndex(pin.Faction);
+            if (world.Players.Of(factionIdx) is null) continue;
+
+            var scope = Enum.IsDefined((MapPinScope)pin.Scope) ? (MapPinScope)pin.Scope : MapPinScope.Private;
+            world.Players.Pins.Restore(pin.Name, pin.X, pin.Z, scope, factionIdx, pin.OwnerKey, pin.OwnerName, pin.ColourIndex);
         }
     }
 

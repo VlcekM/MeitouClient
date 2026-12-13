@@ -9636,6 +9636,256 @@ msgstr "布甲"
 msgid "Character {1} of {2}"
 msgstr "角色 {1} / {2}"
 
+
+msgid "{1} ({2}) has active buy orders."
+msgstr "{1}（{2}）有正在进行的收购订单。"
+
+msgid "{1} ({2}) has items for sale and active buy orders."
+msgstr "{1}（{2}）有商品出售且有正在进行的收购订单。"
+
+msgid "{1} ({2}) has items for sale."
+msgstr "{1}（{2}）有商品正在出售。"
+
+msgid "{1} and {2} are now allied."
+msgstr "{1} 与 {2} 现已结盟。"
+
+msgid "{1} declined an alliance with {2}."
+msgstr "{1} 拒绝了与 {2} 结盟。"
+
+msgid "{1} ended the alliance with {2}."
+msgstr "{1} 结束了与 {2} 的同盟关系。"
+
+msgid "{1} more items: type to filter."
+msgstr "还有 {1} 件物品：输入关键词筛选。"
+
+msgid "{1} offers an alliance. Accept or decline on the Clan tab."
+msgstr "{1} 提出结盟。请在氏族标签页接受或拒绝。"
+
+msgid "{1} orders across {2} outposts"
+msgstr "{2} 个据点共 {1} 条订单"
+
+msgid "{1} withdrew its alliance offer to {2}."
+msgstr "{1} 撤回了对 {2} 的结盟提议。"
+
+msgid "+ Pin"
+msgstr "+ 标记"
+
+msgid "+{1} more orders"
+msgstr "另有 +{1} 条订单"
+
+msgid "Accept alliance"
+msgstr "接受结盟"
+
+msgid "Accept this faction's alliance offer. Allies share allied outpost visibility and allied map pins."
+msgstr "接受该派系的结盟提议。盟友可共享盟友据点可见性与盟友地图标记。"
+
+msgid "Add and configure items"
+msgstr "添加与配置物品"
+
+msgid "All items (Buy order)"
+msgstr "全部物品（收购）"
+
+msgid "Allies"
+msgstr "盟友"
+
+msgid "Allies only"
+msgstr "仅盟友"
+
+msgid "Armour"
+msgstr "护甲"
+
+msgid "Bag"
+msgstr "背包"
+
+msgid "Break alliance"
+msgstr "解除同盟"
+
+msgid "By:"
+msgstr "创建者："
+
+msgid "Click anywhere on the map to place a pin (Right-click to cancel)"
+msgstr "点击地图任意位置放置标记（右键取消）"
+
+msgid "Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab."
+msgstr "控制所有人还是仅盟友派系可在市场标签页查看此据点的位置与商店订单。"
+
+msgid "Coords:"
+msgstr "坐标："
+
+msgid "Edit"
+msgstr "编辑"
+
+msgid "Edit map pin"
+msgstr "编辑地图标记"
+
+msgid "End your alliance with this faction and return to neutral."
+msgstr "结束与此派系的同盟并恢复中立。"
+
+msgid "Everyone"
+msgstr "所有人"
+
+msgid "In bag"
+msgstr "在背包中"
+
+msgid "In counter & bags"
+msgstr "柜台与背包"
+
+msgid "Limb"
+msgstr "义肢"
+
+msgid "Location: X {1}, Z {2}. Toggle map pin for {3}."
+msgstr "位置：X {1}, Z {2}。切换 {3} 的地图标记。"
+
+msgid "Make peace with {1} before offering an alliance."
+msgstr "请先与 {1} 议和，再提出结盟。"
+
+msgid "Map pin"
+msgstr "地图标记"
+
+msgid "Map pins"
+msgstr "地图标记"
+
+msgid "Market"
+msgstr "市场"
+
+msgid "MARKET"
+msgstr "市场"
+
+msgid "Market visibility"
+msgstr "市场可见性"
+
+msgid "My faction"
+msgstr "本派系"
+
+msgid "New map pin"
+msgstr "新建地图标记"
+
+msgid "No items match your search."
+msgstr "没有符合搜索条件的物品。"
+
+msgid "No map pins yet. Click '+ Pin' or Shift-click the map to add one."
+msgstr "暂无地图标记。点击“+ 标记”或按住 Shift 点击地图即可添加。"
+
+msgid "No visible shop orders or listings right now. Open a Shop Counter at an outpost to list items or post buy orders."
+msgstr "当前没有可见的商店订单或商品。请在据点打开商店柜台上架商品或发布收购订单。"
+
+msgid "Offer alliance"
+msgstr "提议结盟"
+
+msgid "Offer an alliance to this faction. Both sides must accept."
+msgstr "向该派系提议结盟。需要双方共同同意。"
+
+msgid "Offered an alliance to {1}."
+msgstr "已向 {1} 提议结盟。"
+
+msgid "Only me"
+msgstr "仅自己"
+
+msgid "Only your faction's leaders can end an alliance."
+msgstr "只有派系领袖才能解除同盟。"
+
+msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
+msgstr "开启商店，让来访玩家能够购买库存商品并向你的收购订单出售物品。"
+
+msgid "out of stock"
+msgstr "缺货"
+
+msgid "Owner:"
+msgstr "所有者："
+
+msgid "Pin"
+msgstr "标记"
+
+msgid "Pin and center the Map on {1}."
+msgstr "在地图上标记并定位到 {1}。"
+
+msgid "Pin name..."
+msgstr "标记名称..."
+
+msgid "Pin on map"
+msgstr "在地图标记"
+
+msgid "Pinned"
+msgstr "已标记"
+
+msgid "Pinned markets"
+msgstr "已标记的市场"
+
+msgid "Pins"
+msgstr "标记"
+
+msgid "Pins ({1})"
+msgstr "标记 ({1})"
+
+msgid "Place a custom map pin (or Shift-click anywhere on the map)."
+msgstr "放置自定义地图标记（或按住 Shift 点击地图任意位置）。"
+
+msgid "Place pin"
+msgstr "放置标记"
+
+msgid "Post a buy order for {1} x {2} at c.{3} each."
+msgstr "以单价 c.{3} 发布 {1} x {2} 的收购订单。"
+
+msgid "Price / Qty"
+msgstr "价格 / 数量"
+
+msgid "Search any item to place a buy order..."
+msgstr "搜索任意物品以发布收购订单..."
+
+msgid "Search item, outpost, or owner..."
+msgstr "搜索物品、据点或所有者..."
+
+msgid "Sell {1} at c.{2} each from this counter's storage."
+msgstr "从此柜台仓库以单价 c.{2} 出售 {1}。"
+
+msgid "Sells"
+msgstr "出售"
+
+msgid "Set a unit price above 0 first."
+msgstr "请先设置大于 0 的单价。"
+
+msgid "Set sell"
+msgstr "设为出售"
+
+msgid "Shared:"
+msgstr "共享范围："
+
+msgid "Shift-click to pin | Right-click to move"
+msgstr "Shift+左键：标记 | 右键：移动"
+
+msgid "To request any item: switch to 'All items (Buy order)' above and search."
+msgstr "要收购任意物品：切换到上方的“全部物品（收购）”并搜索。"
+
+msgid "To sell goods: drop items into this counter's Storage window, then set a price here."
+msgstr "要出售商品：将物品放入此柜台的存储窗口，然后在此设置价格。"
+
+msgid "Type"
+msgstr "类型"
+
+msgid "Unit price"
+msgstr "单价"
+
+msgid "Unpin"
+msgstr "取消标记"
+
+msgid "Wants"
+msgstr "收购"
+
+msgid "Withdraw alliance"
+msgstr "撤回结盟"
+
+msgid "x{1} stocked"
+msgstr "库存 x{1}"
+
+msgid "You are already allied with {1}."
+msgstr "你已经与 {1} 结盟。"
+
+msgid "You are not allied with {1}."
+msgstr "你尚未与 {1} 结盟。"
+
+msgid "You have reached the maximum number of map pins ({1})."
+msgstr "你已达到地图标记数量上限（{1}）。"
+
 msgid "Tier {1}: any one of"
 msgstr "{1} 级：满足任一项"
 

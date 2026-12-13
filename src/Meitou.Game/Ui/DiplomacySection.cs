@@ -75,7 +75,7 @@ sealed class DiplomacySection(PlayerInterface player)
         int own = snapshot.Viewer.Faction;
         var matches = others
             .Where(f => Matches(snapshot, f))
-            .OrderBy(f => TreatyOf(snapshot, own, f) == FactionTreaty.War ? 0 : 1)
+            .OrderBy(f => TreatyOrder(TreatyOf(snapshot, own, f)))
             .ThenBy(f => player.ShownFactionName(f) ?? "", StringComparer.OrdinalIgnoreCase)
             .ToList();
         foreach (int other in matches.Take(MaxFactions)) AddFaction(lines, snapshot, other, prefix, boxLabel);
@@ -102,14 +102,41 @@ sealed class DiplomacySection(PlayerInterface player)
         string label = (player.ShownFactionName(other) ?? "") + " | " + (treaty == FactionTreaty.War ? Loc.Tr("At war") : TreatyName(treaty));
         string number = other.ToString(CultureInfo.InvariantCulture);
         if (treaty == FactionTreaty.War) AddAtWar(lines, snapshot, other, label, prefix + "{0}:" + number, boxLabel);
-        else AddNotAtWar(lines, snapshot, other, label, prefix + "{0}:" + number, boxLabel);
+        else if (treaty == FactionTreaty.Allied) AddAllied(lines, snapshot, other, label, prefix + "{0}:" + number, boxLabel);
+        else AddNeutral(lines, snapshot, other, label, prefix + "{0}:" + number, boxLabel);
     }
 
     /// <summary>
-    /// The button of a faction the viewer's is not at war with: Declare war, or with mutual war Declare war back and Decline under the other's offer,
-    /// or Withdraw war for the viewer's own. <paramref name="action"/> is the action with <c>{0}</c> for the verb.
+    /// Sort rank for treaties: at war first, then allied, then neutral.
     /// </summary>
-    void AddNotAtWar(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int other, string label, string action, string boxLabel)
+    static int TreatyOrder(FactionTreaty treaty) => treaty switch
+    {
+        FactionTreaty.War => 0,
+        FactionTreaty.Allied => 1,
+        _ => 2,
+    };
+
+    /// <summary>
+    /// The buttons of an allied player faction: Break alliance (and Declare war for leaders).
+    /// </summary>
+    void AddAllied(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int other, string label, string action, string boxLabel)
+    {
+        if (!ClanSection.LeadsFaction(snapshot))
+        {
+            lines.Add(new(label, Loc.Tr("Leaders only"), ValueColour: PlayerInterface.GreyColour,
+                Tooltip: Loc.Tr("Only your faction's leaders can end an alliance.")));
+            return;
+        }
+
+        lines.Add(new(label, Loc.Tr("Break alliance"), Action: Verb(action, "alliance-break"), ButtonWidth: 0.3f,
+            Tooltip: Loc.Tr("End your alliance with this faction and return to neutral.")));
+        AddWarRow(lines, snapshot, other, boxLabel, action, boxLabel, offeredWar: false);
+    }
+
+    /// <summary>
+    /// The buttons of a neutral player faction: alliance offer/accept/withdraw/decline alongside war declaration controls.
+    /// </summary>
+    void AddNeutral(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int other, string label, string action, string boxLabel)
     {
         int own = snapshot.Viewer.Faction;
         if (Offered(snapshot, own, other, war: true))
@@ -118,24 +145,55 @@ sealed class DiplomacySection(PlayerInterface player)
             return;
         }
 
-        bool offered = Offered(snapshot, other, own, war: true);
+        bool offeredWar = Offered(snapshot, other, own, war: true);
+        if (offeredWar)
+        {
+            AddWarRow(lines, snapshot, other, label, action, boxLabel, offeredWar: true);
+            return;
+        }
+
+        if (OfferedAlliance(snapshot, other, own))
+        {
+            lines.Add(new(label, Loc.Tr("Accept alliance"), Action: Verb(action, "alliance"), ButtonWidth: 0.3f,
+                Tooltip: Loc.Tr("Accept this faction's alliance offer. Allies share allied outpost visibility and allied map pins.")));
+            lines.Add(new(boxLabel, Loc.Tr("Decline"), Action: Verb(action, "peace-decline"), ButtonWidth: 0.3f));
+        }
+        else if (OfferedAlliance(snapshot, own, other))
+        {
+            lines.Add(new(label, Loc.Tr("Withdraw alliance"), Action: Verb(action, "peace-withdraw"), ButtonWidth: 0.3f));
+        }
+        else
+        {
+            lines.Add(new(label, Loc.Tr("Offer alliance"), Action: Verb(action, "alliance"), ButtonWidth: 0.3f,
+                Tooltip: Loc.Tr("Offer an alliance to this faction. Both sides must accept.")));
+        }
+
+        if (ClanSection.LeadsFaction(snapshot)) AddWarRow(lines, snapshot, other, boxLabel, action, boxLabel, offeredWar: false);
+    }
+
+    /// <summary>
+    /// Adds a Declare war (or Declare war back + Decline) row for <paramref name="other"/>.
+    /// </summary>
+    void AddWarRow(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int other, string rowLabel, string action, string boxLabel,
+        bool offeredWar)
+    {
         if (!ClanSection.LeadsFaction(snapshot))
         {
-            lines.Add(new(label, Loc.Tr("Leaders only"), ValueColour: PlayerInterface.GreyColour, Tooltip: Leadership.WarRefusal()));
-            if (offered) lines.Add(new(boxLabel, Loc.Tr("Decline"), Action: Verb(action, "peace-decline"), ButtonWidth: 0.3f));
+            lines.Add(new(rowLabel, Loc.Tr("Leaders only"), ValueColour: PlayerInterface.GreyColour, Tooltip: Leadership.WarRefusal()));
+            if (offeredWar) lines.Add(new(boxLabel, Loc.Tr("Decline"), Action: Verb(action, "peace-decline"), ButtonWidth: 0.3f));
             return;
         }
 
         string caption = _armedWar == other
             ? Loc.Tr("Confirm war")
-            : offered
+            : offeredWar
                 ? Loc.Tr("Declare war back")
                 : Loc.Tr("Declare war");
         string tooltip = snapshot.Rules.MutualWar
             ? Loc.Tr("Declare war on this faction. The war starts when they declare it too.")
             : Loc.Tr("Declare war on this faction. Peace needs both sides to agree.");
-        lines.Add(new(label, caption, Action: Verb(action, "war"), ButtonWidth: 0.3f, Tooltip: tooltip));
-        if (offered) lines.Add(new(boxLabel, Loc.Tr("Decline"), Action: Verb(action, "peace-decline"), ButtonWidth: 0.3f));
+        lines.Add(new(rowLabel, caption, Action: Verb(action, "war"), ButtonWidth: 0.3f, Tooltip: tooltip));
+        if (offeredWar) lines.Add(new(boxLabel, Loc.Tr("Decline"), Action: Verb(action, "peace-decline"), ButtonWidth: 0.3f));
     }
 
     /// <summary>
@@ -165,7 +223,13 @@ sealed class DiplomacySection(PlayerInterface player)
     /// Whether faction <paramref name="from"/> has an open offer of war (<paramref name="war"/>) or peace to <paramref name="to"/>.
     /// </summary>
     static bool Offered(WorldSnapshot snapshot, int from, int to, bool war) =>
-        snapshot.Viewer.PeaceOffers.Any(o => o.From == from && o.To == to && o.War == war && o.Expires > snapshot.Tick);
+        snapshot.Viewer.PeaceOffers.Any(o => o.From == from && o.To == to && !o.Alliance && o.War == war && o.Expires > snapshot.Tick);
+
+    /// <summary>
+    /// Whether faction <paramref name="from"/> has an open alliance offer to <paramref name="to"/>.
+    /// </summary>
+    static bool OfferedAlliance(WorldSnapshot snapshot, int from, int to) =>
+        snapshot.Viewer.PeaceOffers.Any(o => o.From == from && o.To == to && o.Alliance && o.Expires > snapshot.Tick);
 
     /// <summary>
     /// The treaty between factions <paramref name="a"/> and <paramref name="b"/> the snapshot shows (neutral unless listed).
@@ -250,6 +314,12 @@ sealed class DiplomacySection(PlayerInterface player)
                 return true;
             case "peace-decline":
                 player.Say(new DeclinePeaceCommand(faction) { Tick = tick });
+                return true;
+            case "alliance":
+                player.Say(new OfferAllianceCommand(faction) { Tick = tick });
+                return true;
+            case "alliance-break":
+                player.Say(new BreakAllianceCommand(faction) { Tick = tick });
                 return true;
             case "drop":
                 Drop(faction, tick);

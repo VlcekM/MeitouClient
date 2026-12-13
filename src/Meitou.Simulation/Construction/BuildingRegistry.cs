@@ -362,6 +362,12 @@ public sealed class PlayerTown
     /// leaving at once. False when made (<c>FUN_140934e10</c>).
     /// </summary>
     public bool Public { get; set; }
+
+    /// <summary>
+    /// Controls whether everyone or only allied factions can see this outpost's location and shop orders in the multiplayer Market tab; defaults
+    /// to <see cref="OutpostTradeVisibility.Everyone"/>.
+    /// </summary>
+    public OutpostTradeVisibility TradeVisibility { get; set; } = OutpostTradeVisibility.Everyone;
     /// <summary>
     /// The save's instance id of its town-list entry (null until a save has named it); bookkeeping for <c>Saving.BuildingSave</c>, not hashed.
     /// </summary>
@@ -407,12 +413,29 @@ public sealed class PlayerTown
         if (Override != 0) h.Add(Override);
         if (PlacedRadius != 0) h.Add(PlacedRadius);
         if (Public) h.Add(1);
+        if (TradeVisibility != OutpostTradeVisibility.Everyone) h.Add((int)TradeVisibility);
         foreach (var (mod, tag) in ModTags)
         {
             h.Add(Rng.StableHash(mod));
             h.Add(Rng.StableHash(tag));
         }
     }
+}
+
+/// <summary>
+/// Who can see a player outpost's location and shop counter orders in multiplayer trading.
+/// </summary>
+public enum OutpostTradeVisibility : byte
+{
+    /// <summary>
+    /// Visible to every player in the multiplayer Market tab and settlement approach notices (default).
+    /// </summary>
+    Everyone = 0,
+
+    /// <summary>
+    /// Visible only to the owning faction and allied player factions.
+    /// </summary>
+    AlliesOnly = 1,
 }
 
 /// <summary>

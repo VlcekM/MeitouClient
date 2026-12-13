@@ -779,4 +779,9 @@ public sealed record OutpostSnapshot(int Number, string Name, System.Numerics.Ve
     /// <see cref="Level"/>, which follows them at the close of build mode.
     /// </summary>
     public Population.TownLevelCounts LevelCounts { get; init; }
+
+    /// <summary>
+    /// Controls whether everyone or only allied factions can see this outpost's location and shop orders in multiplayer trading.
+    /// </summary>
+    public Construction.OutpostTradeVisibility TradeVisibility { get; init; }
 }

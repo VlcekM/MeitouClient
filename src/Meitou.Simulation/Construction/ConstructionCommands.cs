@@ -141,6 +141,12 @@ public sealed record RenameTown(int Town, string Name) : SimCommand
 public sealed record SetTownPublic(int Town, bool Public) : SimCommand;
 
 /// <summary>
+/// Sets whether everyone or only allied factions can see the player's outpost <see cref="Town"/> and its shop counter orders in multiplayer
+/// trading (<see cref="PlayerTown.TradeVisibility"/>).
+/// </summary>
+public sealed record SetTownTradeVisibility(int Town, OutpostTradeVisibility Visibility) : SimCommand;
+
+/// <summary>
 /// Moves an already-placed player building or furniture piece in build mode (Meitou UI): updates its world transform, floor, parent and outside
 /// flag in place while keeping its construction progress, machine inventory, locks and occupants intact.
 /// </summary>

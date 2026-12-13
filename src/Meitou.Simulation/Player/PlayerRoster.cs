@@ -492,6 +492,11 @@ public sealed class PlayerRoster
     internal Trading.Exchange Exchange { get; } = new();
 
     /// <summary>
+    /// Custom player-placed map pins, filtered per seat by visibility scope.
+    /// </summary>
+    internal MapPinStore Pins { get; } = new();
+
+    /// <summary>
     /// The peace offers between human factions at war and, with <see cref="MutualWar"/>, the war offers between the others (docs/simulation.md
     /// "War and peace"): runtime only, not saved.
     /// </summary>

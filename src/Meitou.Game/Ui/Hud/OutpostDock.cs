@@ -73,12 +73,14 @@ internal sealed class OutpostDock
         float s = baseScale * placement.Scale;
         canvas.Scale = s;
 
+        var snapshot = player.Session.CurrentSnapshot;
         bool own = town.Number > 0 && town.Owner == player.Viewer.Faction;
-        var modLines = player.HasModTownLines ? player.ModTownLines(town, own, player.Session.CurrentSnapshot) : [];
+        bool showTradeVis = town.Number > 0 && snapshot.Players.Count >= 2 && !snapshot.Viewer.NoPlayerShops;
+        var modLines = player.HasModTownLines ? player.ModTownLines(town, own, snapshot) : [];
 
         // The card slides between its collapsed and expanded sizes; the body fades with it.
         float open = canvas.Motion.Approach(KitMotion.Id(0x406u), placement.Collapsed ? 0f : 1f, KitMotion.DrawerTau);
-        float bodyH = 140f + modLines.Count * 18f;
+        float bodyH = 140f + (showTradeVis ? 30f : 0f) + modLines.Count * 18f;
         float logicalW = Lerp(CollapsedWidth, ExpandedWidth, open);
         float logicalH = Lerp(36f, 44f + bodyH, open);
 
@@ -102,7 +104,7 @@ internal sealed class OutpostDock
         }
 
         y += headerH + 8f * s;
-        DrawSlidingBody(canvas, player, town, own, modLines, bounds, open, x, y, w, s);
+        DrawSlidingBody(canvas, player, town, own, showTradeVis, modLines, bounds, open, x, y, w, s);
         canvas.Scale = prevScale;
     }
 
@@ -249,15 +251,15 @@ internal sealed class OutpostDock
     /// <summary>
     /// Draws the body clipped to the card and faded by <paramref name="open"/>; while the card is still sliding its controls take no input.
     /// </summary>
-    void DrawSlidingBody(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, IReadOnlyList<UiTownLine> modLines,
-        UiRect bounds, float open, float x, float y, float w, float s)
+    void DrawSlidingBody(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, bool showTradeVis,
+        IReadOnlyList<UiTownLine> modLines, UiRect bounds, float open, float x, float y, float w, float s)
     {
         bool prevBlocked = canvas.Input.BlockedByWindow;
         if (open < 0.98f) canvas.Input.BlockedByWindow = true;
         canvas.Renderer.PushClip(bounds);
         canvas.Renderer.PushOpacity(open);
 
-        DrawBody(canvas, player, town, own, x, ref y, w, s);
+        DrawBody(canvas, player, town, own, showTradeVis, x, ref y, w, s);
         DrawModLines(canvas, modLines, x, y, w, s);
 
         canvas.Renderer.PopOpacity();
@@ -266,9 +268,10 @@ internal sealed class OutpostDock
     }
 
     /// <summary>
-    /// Draws the Open to public tick and the Research, Power and Battery charge meters.
+    /// Draws the Open to public tick, the market visibility row and the Research, Power and Battery charge meters.
     /// </summary>
-    void DrawBody(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, float x, ref float y, float w, float s)
+    void DrawBody(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, bool showTradeVis, float x, ref float y, float w,
+        float s)
     {
         // Open to public tickbox row
         float checkRowH = 22f * s;
@@ -281,6 +284,8 @@ internal sealed class OutpostDock
         else if (!own)
             canvas.TickBox(KitMotion.Id(0x404u), tickR, town.Public);
         y += checkRowH + 7f * s;
+
+        if (showTradeVis) DrawTradeVisibilityRow(canvas, player, town, own, x, ref y, w, s);
 
         long world = player.Session.Epoch;
         using (canvas.Motion.SnapBars(_shownTown.Show((town.Number, town.Position, world))))
@@ -331,6 +336,31 @@ internal sealed class OutpostDock
 
             y += 18f * s;
         }
+    }
+
+    /// <summary>
+    /// Draws the multiplayer market visibility toggle row (<c>Everyone</c> / <c>Allies only</c>) for a player outpost.
+    /// </summary>
+    static void DrawTradeVisibilityRow(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, float x, ref float y, float w,
+        float s)
+    {
+        float rowH = 23f * s;
+        float btnW = 92f * s;
+        string tip = Loc.Tr("Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab.");
+        canvas.Renderer.DrawText(Loc.Tr("Market visibility"), x, y + (rowH - canvas.Renderer.LineHeight(12f * s)) * 0.5f,
+            12f * s, own ? canvas.Tokens.Main : canvas.Tokens.GreyedBright);
+
+        bool alliesOnly = town.TradeVisibility == OutpostTradeVisibility.AlliesOnly;
+        string caption = alliesOnly ? Loc.Tr("Allies only") : Loc.Tr("Everyone");
+        var btnR = new UiRect(x + w - btnW, y, btnW, rowH);
+        if (canvas.ForgedButton(KitMotion.Id(0x405u), btnR, caption, selected: alliesOnly, disabled: !own, fontSize: 10.5f, uppercase: false,
+            tooltip: tip))
+        {
+            var next = alliesOnly ? OutpostTradeVisibility.Everyone : OutpostTradeVisibility.AlliesOnly;
+            player.Say(new SetTownTradeVisibility(town.Number, next) { Tick = player.Session.CommandTick });
+        }
+
+        y += rowH + 7f * s;
     }
 
     /// <summary>

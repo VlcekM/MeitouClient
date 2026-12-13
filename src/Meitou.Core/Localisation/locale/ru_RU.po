@@ -8827,6 +8827,256 @@ msgstr "Ткань"
 msgid "Character {1} of {2}"
 msgstr "Персонаж {1} из {2}"
 
+
+msgid "{1} ({2}) has active buy orders."
+msgstr "У поселения {1} ({2}) есть активные заказы на покупку."
+
+msgid "{1} ({2}) has items for sale and active buy orders."
+msgstr "В поселении {1} ({2}) есть товары на продажу и заказы на покупку."
+
+msgid "{1} ({2}) has items for sale."
+msgstr "В поселении {1} ({2}) есть товары на продажу."
+
+msgid "{1} and {2} are now allied."
+msgstr "{1} и {2} теперь союзники."
+
+msgid "{1} declined an alliance with {2}."
+msgstr "{1} отклоняет предложение союза от {2}."
+
+msgid "{1} ended the alliance with {2}."
+msgstr "{1} расторгает союз с {2}."
+
+msgid "{1} more items: type to filter."
+msgstr "Ещё {1} предметов: введите текст для фильтра."
+
+msgid "{1} offers an alliance. Accept or decline on the Clan tab."
+msgstr "{1} предлагает союз. Примите или отклоните во вкладке Клан."
+
+msgid "{1} orders across {2} outposts"
+msgstr "{1} предложений в {2} аванпостах"
+
+msgid "{1} withdrew its alliance offer to {2}."
+msgstr "{1} отзывает предложение союза для {2}."
+
+msgid "+ Pin"
+msgstr "+ Метка"
+
+msgid "+{1} more orders"
+msgstr "Ещё +{1} заказов"
+
+msgid "Accept alliance"
+msgstr "Принять союз"
+
+msgid "Accept this faction's alliance offer. Allies share allied outpost visibility and allied map pins."
+msgstr "Принять предложение союза от этой фракции. Союзники видят союзные аванпосты и союзные метки на карте."
+
+msgid "Add and configure items"
+msgstr "Добавить и настроить товары"
+
+msgid "All items (Buy order)"
+msgstr "Все предметы (Покупка)"
+
+msgid "Allies"
+msgstr "Союзники"
+
+msgid "Allies only"
+msgstr "Только союзники"
+
+msgid "Armour"
+msgstr "Броня"
+
+msgid "Bag"
+msgstr "Сумка"
+
+msgid "Break alliance"
+msgstr "Разорвать союз"
+
+msgid "By:"
+msgstr "Автор:"
+
+msgid "Click anywhere on the map to place a pin (Right-click to cancel)"
+msgstr "Нажмите на карту, чтобы поставить метку (ПКМ для отмены)"
+
+msgid "Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab."
+msgstr "Определяет, могут ли все или только союзные фракции видеть расположение и заказы этого аванпоста во вкладке Рынок."
+
+msgid "Coords:"
+msgstr "Коорд.:"
+
+msgid "Edit"
+msgstr "Изменить"
+
+msgid "Edit map pin"
+msgstr "Изменить метку"
+
+msgid "End your alliance with this faction and return to neutral."
+msgstr "Разорвать союз с этой фракцией и вернуться к нейтралитету."
+
+msgid "Everyone"
+msgstr "Все"
+
+msgid "In bag"
+msgstr "В сумке"
+
+msgid "In counter & bags"
+msgstr "Прилавок и сумки"
+
+msgid "Limb"
+msgstr "Конечность"
+
+msgid "Location: X {1}, Z {2}. Toggle map pin for {3}."
+msgstr "Координаты: X {1}, Z {2}. Переключить метку на карте для {3}."
+
+msgid "Make peace with {1} before offering an alliance."
+msgstr "Заключите мир с {1}, прежде чем предлагать союз."
+
+msgid "Map pin"
+msgstr "Метка"
+
+msgid "Map pins"
+msgstr "Метки на карте"
+
+msgid "Market"
+msgstr "Рынок"
+
+msgid "MARKET"
+msgstr "РЫНОК"
+
+msgid "Market visibility"
+msgstr "Видимость на рынке"
+
+msgid "My faction"
+msgstr "Моя фракция"
+
+msgid "New map pin"
+msgstr "Новая метка"
+
+msgid "No items match your search."
+msgstr "По вашему запросу ничего не найдено."
+
+msgid "No map pins yet. Click '+ Pin' or Shift-click the map to add one."
+msgstr "Меток пока нет. Нажмите '+ Метка' или Shift+ЛКМ по карте, чтобы добавить."
+
+msgid "No visible shop orders or listings right now. Open a Shop Counter at an outpost to list items or post buy orders."
+msgstr "Сейчас нет видимых торговых предложений. Откройте торговый прилавок на аванпосте, чтобы выставить товары или создать заказы на покупку."
+
+msgid "Offer alliance"
+msgstr "Предложить союз"
+
+msgid "Offer an alliance to this faction. Both sides must accept."
+msgstr "Предложить союз этой фракции. Обе стороны должны согласиться."
+
+msgid "Offered an alliance to {1}."
+msgstr "Предложен союз фракции {1}."
+
+msgid "Only me"
+msgstr "Только я"
+
+msgid "Only your faction's leaders can end an alliance."
+msgstr "Только лидеры вашей фракции могут разорвать союз."
+
+msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
+msgstr "Откройте магазин, чтобы посетители могли покупать товары со склада и выполнять ваши заказы на покупку."
+
+msgid "out of stock"
+msgstr "нет в наличии"
+
+msgid "Owner:"
+msgstr "Владелец:"
+
+msgid "Pin"
+msgstr "Закрепить"
+
+msgid "Pin and center the Map on {1}."
+msgstr "Закрепить и показать {1} на карте."
+
+msgid "Pin name..."
+msgstr "Название метки..."
+
+msgid "Pin on map"
+msgstr "На карту"
+
+msgid "Pinned"
+msgstr "На карте"
+
+msgid "Pinned markets"
+msgstr "Закреплённые рынки"
+
+msgid "Pins"
+msgstr "Метки"
+
+msgid "Pins ({1})"
+msgstr "Метки ({1})"
+
+msgid "Place a custom map pin (or Shift-click anywhere on the map)."
+msgstr "Поставить пользовательскую метку (или Shift+ЛКМ по любому месту на карте)."
+
+msgid "Place pin"
+msgstr "Поставить"
+
+msgid "Post a buy order for {1} x {2} at c.{3} each."
+msgstr "Разместить заказ на покупку {1} x {2} по c.{3} за шт."
+
+msgid "Price / Qty"
+msgstr "Цена / Кол-во"
+
+msgid "Search any item to place a buy order..."
+msgstr "Поиск любого предмета для заказа на покупку..."
+
+msgid "Search item, outpost, or owner..."
+msgstr "Поиск предмета, аванпоста или владельца..."
+
+msgid "Sell {1} at c.{2} each from this counter's storage."
+msgstr "Продавать {1} по c.{2} за шт. со склада этого прилавка."
+
+msgid "Sells"
+msgstr "Продаёт"
+
+msgid "Set a unit price above 0 first."
+msgstr "Сначала укажите цену за единицу выше 0."
+
+msgid "Set sell"
+msgstr "Продажа"
+
+msgid "Shared:"
+msgstr "Доступ:"
+
+msgid "Shift-click to pin | Right-click to move"
+msgstr "Shift+ЛКМ: метка | ПКМ: движение"
+
+msgid "To request any item: switch to 'All items (Buy order)' above and search."
+msgstr "Чтобы заказать любой предмет: переключитесь выше на «Все предметы (Покупка)»."
+
+msgid "To sell goods: drop items into this counter's Storage window, then set a price here."
+msgstr "Чтобы продавать товары: положите их в хранилище прилавка, затем укажите цену здесь."
+
+msgid "Type"
+msgstr "Тип"
+
+msgid "Unit price"
+msgstr "Цена за шт."
+
+msgid "Unpin"
+msgstr "Снять"
+
+msgid "Wants"
+msgstr "Купит"
+
+msgid "Withdraw alliance"
+msgstr "Отозвать союз"
+
+msgid "x{1} stocked"
+msgstr "в наличии x{1}"
+
+msgid "You are already allied with {1}."
+msgstr "Вы уже в союзе с {1}."
+
+msgid "You are not allied with {1}."
+msgstr "Вы не в союзе с {1}."
+
+msgid "You have reached the maximum number of map pins ({1})."
+msgstr "Вы достигли максимального числа меток на карте ({1})."
+
 msgid "Tier {1}: any one of"
 msgstr "Уровень {1}: любое из"
 

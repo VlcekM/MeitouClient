@@ -449,6 +449,8 @@ sealed class WorldMap(PlayerInterface player)
         var frame = new MapFrame { Controls = controls, At = 0, Bounds = bounds, Ui = UiScale, Level = level, Players = players };
         AddPlaces(ref frame, snapshot);
         AddModMarkers(ref frame, snapshot);
+        AddMarketPins(ref frame, snapshot);
+        AddUserPins(ref frame, snapshot);
 
         if (level > 0)
         {
@@ -486,6 +488,24 @@ sealed class WorldMap(PlayerInterface player)
         _movementMarker = at;
         _movementMarkerUntil = Stopwatch.GetTimestamp() + (long)(MovementMarkerSeconds * Stopwatch.Frequency);
     }
+
+    /// <summary>
+    /// Converts a screen position inside the map viewport to world XZ coordinates; returns null when outside the map viewport.
+    /// </summary>
+    internal Vector3? WorldAt(Vector2 screenPoint)
+    {
+        if (!_mapViewport.Contains(screenPoint.X, screenPoint.Y)) return null;
+
+        var norm = _mapView.At(_mapViewport, screenPoint);
+        if (norm.X < 0f || norm.X > 1f || norm.Y < 0f || norm.Y > 1f) return null;
+
+        return MapWorld(norm);
+    }
+
+    /// <summary>
+    /// Centers the map view on world coordinates <paramref name="world"/>.
+    /// </summary>
+    internal void CenterOnWorld(Vector3 world) => _mapView.CentreOn(MapPoint(world));
 
     /// <summary>
     /// Triggers the debug map pick callback at screen point <paramref name="p"/> when armed.
@@ -582,6 +602,8 @@ sealed class WorldMap(PlayerInterface player)
         var frame = new MapFrame { Controls = controls, At = imageIndex, Bounds = bounds, Ui = ui, Level = level, Players = players };
         AddPlaces(ref frame, snapshot);
         AddModMarkers(ref frame, snapshot);
+        AddMarketPins(ref frame, snapshot);
+        AddUserPins(ref frame, snapshot);
 
         // The tracked squads, the other clans' characters on the host's or an admin's map and, over them, the player's characters; all hidden at the least
         // zoom level.
@@ -945,6 +967,209 @@ sealed class WorldMap(PlayerInterface player)
         colour = tint;
         return true;
     }
+
+    #endregion
+
+    #region Market and user pins
+
+    /// <summary>
+    /// Palette of 5 distinct tints for custom user map pins (<see cref="MapPin.ColourIndex"/>).
+    /// </summary>
+    internal static readonly Vector4[] PinColours =
+    [
+        new(0.96f, 0.78f, 0.28f, 1f), // Gold
+        new(0.32f, 0.85f, 0.94f, 1f), // Cyan
+        new(0.38f, 0.86f, 0.44f, 1f), // Green
+        new(0.92f, 0.36f, 0.32f, 1f), // Red
+        new(0.76f, 0.52f, 0.96f, 1f), // Violet
+    ];
+
+    /// <summary>
+    /// Marker tint for pinned market outposts toggled from the Market tab.
+    /// </summary>
+    internal static readonly Vector4 MarketPinColour = new(0.98f, 0.82f, 0.34f, 1f);
+
+    /// <summary>
+    /// Key identifying a pinned outpost from the multiplayer Market tab.
+    /// </summary>
+    readonly record struct MarketPinKey(int OwnerFaction, int OutpostNumber, string OutpostName);
+
+    /// <summary>
+    /// Set of market outposts currently pinned to the map by the local player.
+    /// </summary>
+    readonly HashSet<MarketPinKey> _pinnedMarketOutposts = [];
+
+    /// <summary>
+    /// Screen hit rectangles for visible custom user pins from the most recent map frame.
+    /// </summary>
+    readonly List<(UiRect Bounds, MapPin Pin)> _userPinHits = [];
+
+    /// <summary>
+    /// Returns the colour for custom pin palette index <paramref name="index"/>.
+    /// </summary>
+    internal static Vector4 PinColourOf(int index) => PinColours[Math.Clamp(index, 0, PinColours.Length - 1)];
+
+    /// <summary>
+    /// Whether <paramref name="listing"/> is currently pinned on the map.
+    /// </summary>
+    internal bool IsMarketOutpostPinned(MarketOutpostListing listing) =>
+        _pinnedMarketOutposts.Contains(new(listing.OwnerFaction, listing.OutpostNumber, listing.OutpostName));
+
+    /// <summary>
+    /// Toggles the map pin for market outpost <paramref name="listing"/>.
+    /// </summary>
+    internal void ToggleMarketOutpostPin(MarketOutpostListing listing)
+    {
+        var key = new MarketPinKey(listing.OwnerFaction, listing.OutpostNumber, listing.OutpostName);
+        if (!_pinnedMarketOutposts.Add(key)) _pinnedMarketOutposts.Remove(key);
+    }
+
+    /// <summary>
+    /// Pins <paramref name="listing"/> if not already pinned, switches the Overview to the Map tab, and centers the map on the outpost.
+    /// </summary>
+    internal void FocusMarketOutpost(MarketOutpostListing listing)
+    {
+        _pinnedMarketOutposts.Add(new(listing.OwnerFaction, listing.OutpostNumber, listing.OutpostName));
+        CenterOnWorld(listing.Position);
+        player.FaithfulScreens.Open("overview");
+        player.FaithfulScreens.SetTab("overview", "TabsMain", 0);
+    }
+
+    /// <summary>
+    /// Returns the currently visible market listings that the player has pinned on the map.
+    /// </summary>
+    internal List<MarketOutpostListing> PinnedMarketOutposts(WorldSnapshot snapshot)
+    {
+        if (_pinnedMarketOutposts.Count == 0 || snapshot.MarketListings.Count == 0) return [];
+
+        var list = new List<MarketOutpostListing>();
+        for (int i = 0; i < snapshot.MarketListings.Count; i++)
+        {
+            var listing = snapshot.MarketListings[i];
+            if (IsMarketOutpostPinned(listing)) list.Add(listing);
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Returns the custom user pin whose map icon contains <paramref name="screenPoint"/>, or null if none.
+    /// </summary>
+    internal MapPin? HitTestUserPin(Vector2 screenPoint)
+    {
+        for (int i = _userPinHits.Count - 1; i >= 0; i--)
+        {
+            if (_userPinHits[i].Bounds.Contains(screenPoint.X, screenPoint.Y)) return _userPinHits[i].Pin;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Adds map markers for every visible market outpost the player toggled from the Market tab.
+    /// </summary>
+    void AddMarketPins(ref MapFrame frame, WorldSnapshot snapshot)
+    {
+        if (_pinnedMarketOutposts.Count == 0 || snapshot.MarketListings.Count == 0) return;
+
+        float factor = frame.Level == 0 ? 0.72f : 0.92f;
+        var size = GroupSize("Outpost") * frame.Ui * factor;
+        for (int i = 0; i < snapshot.MarketListings.Count; i++)
+        {
+            var listing = snapshot.MarketListings[i];
+            if (!IsMarketOutpostPinned(listing)) continue;
+
+            var centre = MapScreen(ref frame, listing.Position);
+            var box = new UiRect(centre.X - size.X / 2, centre.Y - size.Y / 2, size.X, size.Y);
+            string id = "map-market-" + i.ToString(CultureInfo.InvariantCulture);
+            AddMarker(ref frame, id, "Outpost", box, MarketPinColour, tooltip: MarketPinTooltip(listing));
+            AddLabel(ref frame, id + "-label", listing.OutpostName, new(centre.X, box.Y + box.Height + MathF.Round(3.2f * frame.Ui)),
+                MarketPinColour);
+        }
+    }
+
+    /// <summary>
+    /// Builds a readable multi-line tooltip for a pinned market outpost listing its top orders and coordinates.
+    /// </summary>
+    static string MarketPinTooltip(MarketOutpostListing listing)
+    {
+        var lines = new List<string>
+        {
+            listing.OutpostName,
+            Loc.Tr("Owner:") + "\t" + listing.OwnerName,
+            Loc.Tr("Coords:") + "\t" + FormatCoords(listing.Position.X, listing.Position.Z),
+        };
+
+        int maxShown = Math.Min(listing.Orders.Count, 5);
+        for (int i = 0; i < maxShown; i++)
+        {
+            var o = listing.Orders[i];
+            string kind = o.IsBuyOrder ? Loc.Tr("Wants") : Loc.Tr("Sells");
+            string qty = o.IsBuyOrder
+                ? "c." + o.Price.ToString(CultureInfo.InvariantCulture) + " x " + o.Count.ToString(CultureInfo.InvariantCulture)
+                : "c." + o.Price.ToString(CultureInfo.InvariantCulture) + " (x" + o.Count.ToString(CultureInfo.InvariantCulture) + ")";
+            lines.Add(kind + " " + o.ItemName + "\t" + qty);
+        }
+
+        if (listing.Orders.Count > maxShown)
+            lines.Add(Loc.Tr("+{1} more orders", listing.Orders.Count - maxShown));
+
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// Adds map markers and labels for all visible custom user pins (<see cref="WorldSnapshot.MapPins"/>).
+    /// </summary>
+    void AddUserPins(ref MapFrame frame, WorldSnapshot snapshot)
+    {
+        _userPinHits.Clear();
+        var pins = snapshot.MapPins;
+        if (pins.Count == 0) return;
+
+        float factor = frame.Level == 0 ? 0.72f : 0.92f;
+        var size = GroupSize("SmallPlace") * frame.Ui * factor;
+        for (int i = 0; i < pins.Count; i++)
+        {
+            var pin = pins[i];
+            var colour = PinColourOf(pin.ColourIndex);
+            var centre = MapScreen(ref frame, new(pin.X, 0f, pin.Z));
+            var box = new UiRect(centre.X - size.X / 2, centre.Y - size.Y / 2, size.X, size.Y);
+            string id = "map-pin-" + pin.Id.ToString(CultureInfo.InvariantCulture);
+            AddMarker(ref frame, id, "SmallPlace", box, colour, tooltip: UserPinTooltip(pin));
+            AddLabel(ref frame, id + "-label", pin.Name, new(centre.X, box.Y + box.Height + MathF.Round(3.2f * frame.Ui)), colour);
+            _userPinHits.Add((box, pin));
+        }
+    }
+
+    /// <summary>
+    /// Builds a tooltip for a custom user map pin showing its name, coordinates, sharing scope, and author.
+    /// </summary>
+    static string UserPinTooltip(MapPin pin)
+    {
+        string scope = ScopeLabel(pin.Scope);
+        string author = string.IsNullOrEmpty(pin.OwnerName) ? "-" : pin.OwnerName;
+        return pin.Name
+            + "\n" + Loc.Tr("Coords:") + "\t" + FormatCoords(pin.X, pin.Z)
+            + "\n" + Loc.Tr("Shared:") + "\t" + scope
+            + "\n" + Loc.Tr("By:") + "\t" + author;
+    }
+
+    /// <summary>
+    /// Localized display label for a <see cref="MapPinScope"/>.
+    /// </summary>
+    internal static string ScopeLabel(MapPinScope scope) => scope switch
+    {
+        MapPinScope.Private => Loc.Tr("Only me"),
+        MapPinScope.Faction => Loc.Tr("My faction"),
+        MapPinScope.Allies => Loc.Tr("Allies"),
+        _ => Loc.Tr("Only me"),
+    };
+
+    /// <summary>
+    /// Formats integer world X and Z coordinates for tooltips and map readouts.
+    /// </summary>
+    internal static string FormatCoords(float x, float z) =>
+        string.Create(CultureInfo.InvariantCulture, $"X: {(int)MathF.Round(x)}, Z: {(int)MathF.Round(z)}");
 
     #endregion
 

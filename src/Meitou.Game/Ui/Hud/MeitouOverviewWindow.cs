@@ -61,6 +61,7 @@ internal sealed class MeitouOverviewWindow
         (5, "Dialogue"),
         (SquadAiTab.AiTab, "AI"),
         (ClanTab.Index, "Clan"),
+        (MarketTab.Index, "Market"),
     ];
 
     /// <summary>
@@ -74,6 +75,7 @@ internal sealed class MeitouOverviewWindow
     readonly OverviewDialogueTab _dialogueTab = new();
     readonly OverviewAiTab _aiTab = new();
     readonly OverviewClanTab _clanTab = new();
+    readonly OverviewMarketTab _marketTab = new();
 
     /// <summary>
     /// User drag offset in logical units from the default centered position.
@@ -133,7 +135,8 @@ internal sealed class MeitouOverviewWindow
         if (!isOpen) canvas.Input.BlockedByWindow = true;
 
         ClanTab.KeepSelection(player);
-        int activeTab = Math.Clamp(player.FaithfulScreens.GetTab("overview", "TabsMain"), 0, ClanTab.Index);
+        MarketTab.KeepSelection(player);
+        int activeTab = Math.Clamp(player.FaithfulScreens.GetTab("overview", "TabsMain"), 0, MarketTab.Index);
         float slideY = (1f - ease) * OpenSlidePx * s;
         var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY);
         if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
@@ -310,12 +313,14 @@ internal sealed class MeitouOverviewWindow
     }
 
     /// <summary>
-    /// The tabs the strip shows: all of <see cref="Tabs"/>, less the Clan tab while it is not available.
+    /// The tabs the strip shows: all of <see cref="Tabs"/>, omitting Clan and Market while they are unavailable.
     /// </summary>
     static List<(int Index, string Label)> ShownTabs(PlayerInterface player)
     {
-        bool clan = ClanTab.Available(player.Session.CurrentSnapshot);
-        return [.. Tabs.Where(t => clan || t.Index != ClanTab.Index)];
+        var snapshot = player.Session.CurrentSnapshot;
+        bool clan = ClanTab.Available(snapshot);
+        bool market = MarketTab.Available(snapshot);
+        return [.. Tabs.Where(t => (clan || t.Index != ClanTab.Index) && (market || t.Index != MarketTab.Index))];
     }
 
     /// <summary>
@@ -349,6 +354,9 @@ internal sealed class MeitouOverviewWindow
                 break;
             case ClanTab.Index:
                 _clanTab.Draw(canvas, player, contentR, s);
+                break;
+            case MarketTab.Index:
+                _marketTab.Draw(canvas, player, contentR, s);
                 break;
         }
     }
