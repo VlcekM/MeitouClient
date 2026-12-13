@@ -130,21 +130,26 @@ internal static class NavDelaunayMesh
         polys[qe + 4] = nVA;
         polys[qe + 5] = p;
 
-        ReplaceNeighbour(polys, nUB, q, p);
-        ReplaceNeighbour(polys, nVA, p, q);
+        ReplaceNeighbour(polys, nUB, q, p, b, u);
+        ReplaceNeighbour(polys, nVA, p, q, a, v);
         return true;
     }
 
     /// <summary>
-    /// Replaces neighbour reference <paramref name="from"/> with <paramref name="to"/> on triangle <paramref name="tri"/> (if valid).
+    /// Replaces neighbour reference <paramref name="from"/> with <paramref name="to"/> on the edge (<paramref name="ea"/> → <paramref name="eb"/>)
+    /// of triangle <paramref name="tri"/> (if valid).
     /// </summary>
-    static void ReplaceNeighbour(int[] polys, int tri, int from, int to)
+    static void ReplaceNeighbour(int[] polys, int tri, int from, int to, int ea, int eb)
     {
         if (tri >= 0x8000) return;
 
-        int o = tri * 6 + 3;
+        int o = tri * 6;
         for (int k = 0; k < 3; k++)
-            if (polys[o + k] == from) { polys[o + k] = to; return; }
+            if (polys[o + k] == ea && polys[o + (k + 1) % 3] == eb && polys[o + 3 + k] == from)
+            {
+                polys[o + 3 + k] = to;
+                return;
+            }
     }
 
     /// <summary>
