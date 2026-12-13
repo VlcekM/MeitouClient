@@ -7617,6 +7617,9 @@ msgstr "Caricare questo salvataggio per tutti i giocatori? I progressi non salva
 msgid "Debug: admin login"
 msgstr "Debug: accesso amministratore"
 
+msgid "Admin"
+msgstr "Admin"
+
 msgid "Admin password"
 msgstr "Password amministratore"
 
@@ -8462,3 +8465,9 @@ msgstr "Fatti lasciare"
 
 msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
 msgstr "Fai posare questo personaggio a chi lo trasporta. Le fazioni non in guerra non possono trattenere i personaggi dell'altra."
+
+msgid "Search chat..."
+msgstr "Cerca nella chat..."
+
+msgid "No chat messages yet"
+msgstr "Ancora nessun messaggio in chat"

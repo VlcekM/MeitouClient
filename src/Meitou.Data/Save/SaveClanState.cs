@@ -167,6 +167,44 @@ public sealed class SaveClanSite
     /// The keys of its GAMESTATE_BUILDING.
     /// </summary>
     public SaveKeys State { get; init; } = new();
+
+    /// <summary>
+    /// What its machine holds (inputs, output, finished crafts, storage), in the sections the original's writer gives the player's
+    /// (docs/formats/save.md "Machine inventory sections"); empty: nothing, or no machine.
+    /// </summary>
+    public List<SaveClanItem> Items { get; } = [];
+}
+
+/// <summary>
+/// An item a clan's building holds: the int, float, bool and string keys of the INVENTORY_ITEM_STATE the original's writer makes of the player's
+/// (<see cref="SaveInventory"/>), so its quantity, quality, condition, lock, maker, stolen mark and the keys the engine does not model are kept, and a
+/// container item's contents.
+/// </summary>
+public sealed class SaveClanItem
+{
+    /// <summary>
+    /// Its INVENTORY_ITEM_STATE keys; a record, so a capture can still put the robbed character's handle on it once every character has one.
+    /// </summary>
+    public required FcsRecord Record { get; init; }
+
+    /// <summary>
+    /// What a container item holds (null: it is none).
+    /// </summary>
+    public List<SaveClanItem>? Contents { get; init; }
+
+    /// <summary>
+    /// The item as the original's writer keeps it, a container's contents too.
+    /// </summary>
+    public static SaveClanItem Of(SaveItem item) => new()
+    {
+        Record = SaveInventory.ItemRecord(item),
+        Contents = item.Contents is { } contents ? [.. contents.Select(Of)] : null,
+    };
+
+    /// <summary>
+    /// The saved item, read as the original's reader reads one.
+    /// </summary>
+    public SaveItem ToItem() => SaveInventory.ItemOf(Record, Contents is { } contents ? [.. contents.Select(c => c.ToItem())] : null);
 }
 
 /// <summary>
@@ -383,6 +421,23 @@ static class ClanStateJson
             w.WriteNumberValue(site.Rotation.W);
             w.WriteEndArray();
             WriteKeys(w, "state", site.State);
+            if (site.Items.Count > 0) WriteItems(w, "items", site.Items);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// Items as an array of objects: each one's record keys and a container's contents.
+    /// </summary>
+    static void WriteItems(Utf8JsonWriter w, string name, List<SaveClanItem> items)
+    {
+        w.WriteStartArray(name);
+        foreach (var item in items)
+        {
+            w.WriteStartObject();
+            WriteKeys(w, "keys", SaveKeys.Of(item.Record));
+            if (item.Contents is { } contents) WriteItems(w, "contents", contents);
             w.WriteEndObject();
         }
         w.WriteEndArray();
@@ -518,7 +573,22 @@ static class ClanStateJson
 
         var site = new SaveClanSite { Id = id, Target = target, Position = ReadVector(item, "position"), Rotation = ReadRotation(item) };
         ReadKeys(item, "state", site.State);
+        site.Items.AddRange(ReadItems(item, "items"));
         clan.Sites.Add(site);
+    }
+
+    /// <summary>
+    /// The items of the array property <paramref name="name"/>; one that is not an object is dropped.
+    /// </summary>
+    static IEnumerable<SaveClanItem> ReadItems(JsonElement parent, string name)
+    {
+        foreach (var element in SaveClans.Items(parent, name).Where(e => e.ValueKind == JsonValueKind.Object))
+        {
+            var keys = new SaveKeys();
+            ReadKeys(element, "keys", keys);
+            var contents = element.TryGetProperty("contents", out _) ? ReadItems(element, "contents").ToList() : null;
+            yield return new SaveClanItem { Record = keys.ToRecord(FcsRecordType.InventoryItemState, ""), Contents = contents };
+        }
     }
 
     /// <summary>

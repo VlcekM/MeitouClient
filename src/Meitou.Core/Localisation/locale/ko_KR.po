@@ -7614,6 +7614,9 @@ msgstr "이 저장 파일을 모든 플레이어에게 불러올까요? 저장�
 msgid "Debug: admin login"
 msgstr "디버그: 관리자 로그인"
 
+msgid "Admin"
+msgstr "관리자"
+
 msgid "Admin password"
 msgstr "관리자 비밀번호"
 
@@ -8459,3 +8462,9 @@ msgstr "내려놓게 하기"
 
 msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
 msgstr "운반자가 이 캐릭터를 내려놓게 합니다. 전쟁 중이 아닌 세력은 서로의 캐릭터를 붙잡아 둘 수 없습니다."
+
+msgid "Search chat..."
+msgstr "채팅 검색..."
+
+msgid "No chat messages yet"
+msgstr "아직 채팅 메시지가 없습니다"

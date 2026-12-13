@@ -2,6 +2,7 @@ using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Save;
 using Meitou.Data.World;
+using Meitou.Simulation.Combat;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -13,7 +14,9 @@ namespace Meitou.Simulation.Saving;
 /// The clans' buildings in the clans' sidecar (docs/formats/save.md "Clans"): the original's files never hold a clan's outposts, the buildings it
 /// built, the level buildings it owns or the rocks it works, so each is kept as the keys the original's writer gives the player's
 /// (<see cref="BuildingSave"/>, <see cref="RockMachineSave"/>) and read back through the same readers. A clan's outpost is named by an instance id
-/// of its own, which its buildings and rocks name instead of a town number. What a building holds (machines, items, interiors) is not kept.
+/// of its own, which its buildings and rocks name instead of a town number. A building's state is patched over the one it was loaded with, as the
+/// player's zone record is, and holds its machine's keys (<see cref="MachineSave"/>), its containers' contents and its turrets' shots; its machine's
+/// items are the site's <see cref="SaveClanSite.Items"/>. What a level building a clan owns holds stays in the zone files, as any town building's.
 /// </summary>
 static class ClanBuildingSave
 {
@@ -44,9 +47,10 @@ static class ClanBuildingSave
     #region Capture
 
     /// <summary>
-    /// Fills <paramref name="clan"/> with the outposts, buildings, level buildings and rocks of <paramref name="faction"/>.
+    /// Fills <paramref name="clan"/> with the outposts, buildings, level buildings and rocks of <paramref name="faction"/>; <paramref name="loaded"/>
+    /// is the clan as the save the capture starts from has it (null: none).
     /// </summary>
-    internal static void Capture(World world, PopulationData data, PlayerFaction faction, SaveClan clan)
+    internal static void Capture(World world, PopulationData data, PlayerFaction faction, SaveClan clan, SaveClan? loaded)
     {
         CaptureOutposts(world, faction.Index, clan);
         CaptureSites(world, data, faction.Index, clan);
@@ -54,7 +58,20 @@ static class ClanBuildingSave
         foreach (var (building, state) in world.Fixtures.ClanProperties(faction.Index))
             clan.Properties.Add(new SaveClanProperty { Building = building, State = state });
 
+        clan.Properties.AddRange(UnvisitedProperties(world, data, clan, loaded));
         clan.Rocks = CaptureRocks(world, faction.Index);
+    }
+
+    /// <summary>
+    /// The level buildings the loaded save gave the clan whose towns have not registered since (the fixtures hold a property only once its town
+    /// does), kept as loaded; one whose town registered is the fixtures' to write, or gone from the clan.
+    /// </summary>
+    static IEnumerable<SaveClanProperty> UnvisitedProperties(World world, PopulationData data, SaveClan clan, SaveClan? loaded)
+    {
+        if (loaded is null) return [];
+
+        var written = clan.Properties.Select(p => p.Building).ToHashSet(StringComparer.Ordinal);
+        return loaded.Properties.Where(p => !written.Contains(p.Building) && world.Fixtures.Unregistered(data, p.Building)).ToList();
     }
 
     /// <summary>
@@ -85,23 +102,73 @@ static class ClanBuildingSave
     static void CaptureSites(World world, PopulationData data, int clan, SaveClan saved)
     {
         var sites = world.Buildings.All.Where(s => s.LevelPlacement is null && s.Owner == clan).OrderBy(s => s.Id, StringComparer.Ordinal);
+        var states = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
+        var written = new List<(BuildSite Site, FcsRecord State, List<SaveClanItem> Items)>();
         foreach (var site in sites)
         {
-            var state = new FcsRecord();
-            BuildingSave.WriteSiteKeys(state, site, saved.Id, Hand.Null, Hand.Null);
-            BuildingSave.WriteDoors(state, site, world.Fixtures, data.Db);
-            if (site.Parent is { } parent) state.Strings[BuildingSave.MeitouParent] = parent;
-            if (world.Buildings.FindTown(site.Town)?.SaveInstance is { } town) state.Strings[TownKey] = town;
-
-            saved.Sites.Add(new SaveClanSite
-            {
-                Id = site.Id,
-                Target = site.Record,
-                Position = site.Position,
-                Rotation = site.Rotation,
-                State = SaveKeys.Of(state),
-            });
+            var state = LoadedState(world, site);
+            WriteSiteState(world, data, site, saved.Id, state);
+            states[BuildingKey.Of(site.Zone, site.Id)] = state;
+            written.Add((site, state, MachineItems(world, site, state)));
         }
+
+        // The shots of the turrets manned since the load; the others keep the loaded state's.
+        world.SystemOf<CombatSystem>()?.WriteTurretShots(world, states);
+        foreach (var (site, state, items) in written) saved.Sites.Add(SiteOf(site, state, items));
+    }
+
+    /// <summary>
+    /// A copy of the state the site was loaded with (<see cref="Overlay"/>, a player's zone record for a building the player gave the clan), or a
+    /// new one: a key no writer sets now keeps its loaded value, as in the player's patched zone record (the contents of containers whose fixtures
+    /// are not registered yet, the shots of a turret nobody manned).
+    /// </summary>
+    static FcsRecord LoadedState(World world, BuildSite site) =>
+        world.Fixtures.Saved?.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id)) is { } loaded
+            ? SaveKeys.Of(loaded).ToRecord(FcsRecordType.GamestateBuilding, site.Id)
+            : new FcsRecord();
+
+    /// <summary>
+    /// Writes a site's keys, doors, containers, parent and outpost into its state.
+    /// </summary>
+    static void WriteSiteState(World world, PopulationData data, BuildSite site, string clanId, FcsRecord state)
+    {
+        BuildingSave.WriteSiteKeys(state, site, clanId, Hand.Null, Hand.Null);
+        BuildingSave.WriteDoors(state, site, world.Fixtures, data.Db);
+
+        if (site.Parent is { } parent) state.Strings[BuildingSave.MeitouParent] = parent;
+        else state.Strings.Remove(BuildingSave.MeitouParent);
+
+        if (world.Buildings.FindTown(site.Town)?.SaveInstance is { } town) state.Strings[TownKey] = town;
+        else state.Strings.Remove(TownKey);
+    }
+
+    /// <summary>
+    /// Writes the site's machine keys into its state and returns what the machine holds (none without a machine). Always every item: the sidecar is
+    /// made anew at each capture, so no entry is left as loaded, as an unchanged zone inventory is (<see cref="MachineSave.ChangedItems"/>).
+    /// </summary>
+    static List<SaveClanItem> MachineItems(World world, BuildSite site, FcsRecord state)
+    {
+        if (world.Machines.Find(site.Id) is not { } m) return [];
+
+        MachineSave.WriteKeys(state, m, world.GameHours);
+        return [.. MachineSave.Items(m).Select(SaveClanItem.Of)];
+    }
+
+    /// <summary>
+    /// The sidecar's entry of a site.
+    /// </summary>
+    static SaveClanSite SiteOf(BuildSite site, FcsRecord state, List<SaveClanItem> items)
+    {
+        var saved = new SaveClanSite
+        {
+            Id = site.Id,
+            Target = site.Record,
+            Position = site.Position,
+            Rotation = site.Rotation,
+            State = SaveKeys.Of(state),
+        };
+        saved.Items.AddRange(items);
+        return saved;
     }
 
     /// <summary>
@@ -175,6 +242,8 @@ static class ClanBuildingSave
         }
 
         BuildingSave.AttachWalls(world, data.Db);
+        world.Machines.RecountPriorities();
+        world.Machines.Touch();
     }
 
     /// <summary>
@@ -199,10 +268,11 @@ static class ClanBuildingSave
     }
 
     /// <summary>
-    /// The clan's buildings, in its outposts.
+    /// The clan's buildings, in its outposts, with their machines.
     /// </summary>
     static void RestoreSites(World world, PopulationData data, SaveClan clan, int index, Dictionary<string, int> townOf)
     {
+        var production = world.SystemOf<ProductionSystem>();
         foreach (var saved in clan.Sites)
         {
             if (world.Buildings.Find(saved.Id) is not null || data.Db.Find(saved.Target) is not { Type: FcsRecordType.Building } record) continue;
@@ -211,8 +281,22 @@ static class ClanBuildingSave
             string? parent = state.Strings.GetValueOrDefault(BuildingSave.MeitouParent) is { Length: > 0 } own ? own : null;
             int town = state.Strings.TryGetValue(TownKey, out var instance) ? townOf.GetValueOrDefault(instance) : 0;
             var links = new BuildingSave.SiteLinks(parent, null, town, null, false);
-            world.Buildings.Add(BuildingSave.SiteFrom(saved.Id, record, saved.Position, saved.Rotation, state, index, links));
+            var site = BuildingSave.SiteFrom(saved.Id, record, saved.Position, saved.Rotation, state, index, links);
+            world.Buildings.Add(site);
+            if (production is not null) RestoreMachine(world, production, data, site, state, saved.Items);
         }
+    }
+
+    /// <summary>
+    /// A site's machine, as the player's (<see cref="MachineSave.Read"/>): its keys from the state and its items, noted as loaded.
+    /// </summary>
+    static void RestoreMachine(World world, ProductionSystem production, PopulationData data, BuildSite site, FcsRecord state,
+        List<SaveClanItem> items)
+    {
+        if (MachineSave.Restore(world, production, site, state) is not { } m || items.Count == 0) return;
+
+        MachineSave.PutItems(m, [.. items.Select(i => i.ToItem())], data.Items);
+        MachineSave.Loaded(m);
     }
 
     /// <summary>

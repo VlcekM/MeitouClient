@@ -871,8 +871,8 @@ most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or nu
 (version 3's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
 a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers; version 14: the war and peace commands and the seats' peace offers).
 Version 15 adds the forced camera leash to `WorldRules`. Version 16 adds `SeatView.Starter` for [first-join creation](simulation.md#players).
-Version 17 adds the speaker to Local chat deliveries. Version 18 adds mutual war (`WorldRules.MutualWar`, `PeaceOffer.War`, `MutualWarCommand`,
-`ReleaseCarriedCommand`, `HostRequestKind.SetMutualWar`).
+Version 17 adds the speaker to Local chat deliveries and the admin byte to every one. Version 18 adds mutual war (`WorldRules.MutualWar`, `PeaceOffer.War`,
+`MutualWarCommand`, `ReleaseCarriedCommand`, `HostRequestKind.SetMutualWar`).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1361,12 +1361,12 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
 `ReplicaLink.SendChat`, `src/Meitou.Game/Multiplayer/ChatBox.cs`, `ChatLog.cs`, `FaithfulChatPanel.cs`, `MeitouChatPanel.cs`.
 
 - **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction) and the text. The hub sends `ServerMessage.Chat` (7: channel,
-  sender's name, sender's tag, text, then the speaker's `CharacterId` for Local only) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
+  sender's name, sender's tag, text, an admin byte, then the speaker's `CharacterId` for Local only) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
   the sender alone. Read and answered in the hub's message pump, apart from the frames and the world events and not a command (no `CommandTable` key), so it
   works while the world is paused.
 - **Sender.** Taken from the connection, never the message: the seat's name (`PlayerSeat.Name`) and the identity (mute, rate). The identity never goes on the
   wire: the line's tag is the first 8 bytes of an HMAC-SHA256 of it under a key the hub draws at start, in hex, so a player keeps one tag for the server's run
-  through renames and reconnects.
+  through renames and reconnects. The admin byte is 1 when the sender's connection is an admin's at send time (`HubClient.IsAdmin`; the host's always is).
 - **Checks**, in order: an unknown channel, more than `HubProtocol.MaxChatChars` (300) UTF-16 characters, or nothing left once control characters are made
   spaces and the ends trimmed (`HubModeration.OneLine`) is `BadText`; a muted identity (`HubModeration.IsMuted`) `Muted`; Local without a speaker `NoSpeaker`;
   the rate `TooFast`: per identity `HubSettings.ChatBurst` (5) messages at once, one back each `ChatRefill` (2 s), kept by identity so a reconnect does not
@@ -1378,7 +1378,8 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
   gets no payload. In `SharedCoop` every seat plays the player faction and the speaker is one of its characters, so Local reaches every seated player and
   differs from Global only in needing a speaker; it separates players in `FreeClans`.
 - **Local bubbles** (**Observed** in `HubChat`, `ChatLog` and `SpeechBubbles`): the server uses the same speaker for range and display. Each recipient
-  sees the latest Local line above that visible character, with the normal chat fade. Ignoring the sender or loading a world clears the bubble.
+  sees the latest Local line above that visible character, with the normal chat fade; its text is drawn literally (`#` doubled, never a colour tag), and an
+  admin's starts with the chat's blue `[Admin]` tag. Ignoring the sender or loading a world clears the bubble.
   Global and Faction messages stay in the chat panel.
 - **Kept**: nothing on the server; a player sees what was said while seated. The server's log prints each delivered message with its channel, sender and
   audience size.
@@ -1386,7 +1387,7 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
   in the Meitou UI only while the HUD's docks are (`HudComposer.DocksHidden`: not in build mode, a conversation or the character editor). `OpenChat` (Meitou's
   own input action, default Enter, rebindable) starts typing while shown and seated, with no modal window open and no text box focused, after the windows'
   own keys (`PlayerInterface.UiKey`: a window's focused or default button still takes Enter); the open key's own character is dropped. While typing every key is the chat's and `UiEditing` is true, so the game's shortcuts, camera keys and mods' chords wait: Enter
-  sends (empty: just closes), Esc cancels, Tab / Shift+Tab cycles Global, Local, Faction (kept between messages), the wheel scrolls three lines per step and Page Up / Page Down scroll a page with one line of overlap. New messages keep the current page in place. Left,
+  sends (empty: just closes), Esc cancels, Tab / Shift+Tab cycles Global, Local, Faction (kept between messages), the wheel scrolls three lines per step and Page Up / Page Down seven (the Faithful panel's page, with one line of overlap). New messages keep the current page in place. Left,
   Right, Home, End, Backspace and Delete edit (a surrogate pair is one character), Ctrl+V pastes on one line. Typing ends when a modal window opens or the link
   goes. Any Unicode text, at most 300 characters.
 - **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
@@ -1394,10 +1395,16 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
 - **Ignores** (this player's own, never sent): `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
   lines; `/unignore <name>`; `/ignored` lists them. Any other text starting with `/` is sent as a message. A server restart gives new tags.
 - **Drawing**: at the left of the screen, the newest 8 lines, each full for 12 s, then fading over 3 s; while typing the panel is solid and shows the
-  scrollback over the typing line (the channel, the draft and its caret, or a hint). Faithful: `MultiplayerLayouts.Chat` (`Kenshi_FloatingPanelSkin`,
+  scrollback over the typing line (the channel, the draft and its caret, or a hint). An admin's line shows a blue `[Admin]` tag (`ChatInk.AdminTag`)
+  between the channel's tag and the name. Faithful: `MultiplayerLayouts.Chat` (`Kenshi_FloatingPanelSkin`,
   `Kenshi_TextboxStandardText`) added to the frame's controls, never taking the mouse, `#` doubled (`MyGuiColours.Literal`). Meitou: `MeitouChatPanel` in
   the HUD's dock pass (hidden with the docks, so also in build mode), the text drawn as it is, in the `chat` dock's box that HUD Edit Mode places, scales,
-  resizes and hides (a hidden chat still shows while typing); the same code on Metal.
+  resizes and hides (a hidden chat still shows while typing); the same code on Metal. While typing, the Meitou panel holds the whole scrollback
+  (as far back as puts the oldest line at its top), glides to each scroll (Kit's scroll easing, `ChatScrollback`) and shows Kit's scrollbar in its right padding when the
+  lines overflow; the bar takes no mouse. The Faithful panel pages the 8 lines without a bar.
+- **History** (Meitou UI, `MeitouChatHistory`): while the game plays on a server the Overview's DIALOGUE tab has a Dialogue / Chat switch; Chat lists
+  every line kept, laid out as in the panel (`ChatRows`), under a search box that keeps the lines whose sender or text holds the query (any case),
+  with the match count. It follows the newest line while scrolled to the end. The Faithful UI's DIALOGUE tab has no chat view.
 
 Only built (Release, and the `MeitouMetal` build): nothing above has run against a live server, in either UI style or on Metal; the control channel has no chat
 command.

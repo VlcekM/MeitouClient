@@ -263,6 +263,20 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
+    /// How many of a list a search matched, at the left of <paramref name="r"/> and vertically centred: brass, or red for none.
+    /// </summary>
+    public static void DrawMatchCount(KitCanvas canvas, UiRect r, int count, float s)
+    {
+        string text = count == 0
+            ? Loc.Tr("No matches")
+            : count == 1 ? Loc.Tr("1 match") : Loc.Tr("{1,num} matches", count);
+        float px = 11.5f * s;
+        float y = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        var ink = count > 0 ? canvas.Tokens.BrassLight : canvas.Tokens.BadBright;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(text, r.Width, px), r.X, y, px, ink);
+    }
+
+    /// <summary>
     /// Draws a live search input well with magnifying glass glyph, full caret/selection editing, and a clear <c>x</c> button; returns the live
     /// query text.
     /// </summary>

@@ -7617,6 +7617,9 @@ msgstr "Charger cette sauvegarde pour tous les joueurs ? La progression non sauv
 msgid "Debug: admin login"
 msgstr "Débogage : connexion administrateur"
 
+msgid "Admin"
+msgstr "Admin"
+
 msgid "Admin password"
 msgstr "Mot de passe administrateur"
 
@@ -8462,3 +8465,9 @@ msgstr "Se faire poser"
 
 msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
 msgstr "Faire poser ce personnage par son porteur. Les factions qui ne sont pas en guerre ne peuvent pas retenir les personnages de l'autre."
+
+msgid "Search chat..."
+msgstr "Rechercher dans la discussion..."
+
+msgid "No chat messages yet"
+msgstr "Aucun message de discussion pour l'instant"

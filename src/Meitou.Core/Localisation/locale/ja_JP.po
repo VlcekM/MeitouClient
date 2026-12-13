@@ -7614,6 +7614,9 @@ msgstr "このセーブをすべてのプレイヤーに読み込みますか？
 msgid "Debug: admin login"
 msgstr "デバッグ: 管理者ログイン"
 
+msgid "Admin"
+msgstr "管理者"
+
 msgid "Admin password"
 msgstr "管理者パスワード"
 
@@ -8459,3 +8462,9 @@ msgstr "降ろしてもらう"
 
 msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
 msgstr "運んでいる者にこのキャラクターを降ろさせます。戦争中でない勢力は互いのキャラクターを捕らえておけません。"
+
+msgid "Search chat..."
+msgstr "チャットを検索..."
+
+msgid "No chat messages yet"
+msgstr "チャットメッセージはまだありません"

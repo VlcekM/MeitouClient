@@ -18,6 +18,11 @@ sealed class SpeechBubbles(PlayerInterface player)
     internal bool Hidden;
 
     /// <summary>
+    /// The bubble text's colour.
+    /// </summary>
+    const string TextColour = "0.902 0.902 0.902";
+
+    /// <summary>
     /// Most passes of the bubbles' push-apart.
     /// </summary>
     const int BubblePasses = 10;
@@ -62,13 +67,13 @@ sealed class SpeechBubbles(PlayerInterface player)
         if (shown.Count == 0) return;
 
         var panels = SeparateBubbles([.. shown.Select(b => b.Panel)]);
-        for (int n = 0; n < shown.Count; n++) AddBubble(controls, n, shown[n].Bubble, shown[n].Text, shown[n].Alpha, panels[n]);
+        for (int n = 0; n < shown.Count; n++) AddBubble(controls, n, shown[n], panels[n]);
     }
 
     /// <summary>
-    /// A visible dialogue or Local chat line before overlapping panels are separated.
+    /// A visible dialogue or Local chat line (<paramref name="Entry"/>, null for dialogue) before overlapping panels are separated.
     /// </summary>
-    readonly record struct PlacedSpeech(SpeechBubble Bubble, FittedSpeech Text, float Alpha, UiRect Panel);
+    readonly record struct PlacedSpeech(SpeechBubble Bubble, FittedSpeech Text, float Alpha, UiRect Panel, ChatEntry? Entry);
 
     /// <summary>
     /// Project a line at the speaker's head. Local chat also respects character visibility, name tags and the chat clock.
@@ -90,14 +95,14 @@ sealed class SpeechBubbles(PlayerInterface player)
         if (entry is not null) alpha *= ChatLog.AlphaOf(entry);
         if (alpha <= 0 || player.Project(head) is not { } at) return null;
 
-        var text = SpeechText(bubble);
+        var text = SpeechText(bubble, entry is null ? bubble.Text : MyGuiColours.Literal(bubble.Text));
         float w = (text.Width + 4) / 0.855556f, h = MathF.Max(text.Height / 0.75f, player.Height * 0.0222222f);
         float gap = entry is null ? 0 : player.StealthView.TagClearance(who);
         if (anchor != who) gap += player.StealthView.TagClearance(anchor);
 
         var panel = new UiRect(at.X - w / 2, at.Y - 4 * player.UiScale - h - gap, w, h);
 
-        return new PlacedSpeech(bubble, text, alpha, bubble.Interrupting ? OnScreen(panel) : panel);
+        return new PlacedSpeech(bubble, text, alpha, bubble.Interrupting ? OnScreen(panel) : panel, entry);
     }
 
     /// <summary>
@@ -111,24 +116,41 @@ sealed class SpeechBubbles(PlayerInterface player)
         };
 
     /// <summary>
-    /// Adds bubble <paramref name="n"/>: its <c>Kenshi_SpeechPanelSkin</c> panel and its centred, shadowed text at <paramref name="alpha"/>.
+    /// Adds bubble <paramref name="n"/>, <paramref name="placed"/> at <paramref name="panel"/>: its <c>Kenshi_SpeechPanelSkin</c> panel and its
+    /// centred, shadowed text at the placed alpha.
     /// </summary>
-    void AddBubble(List<UiControl> controls, int n, SpeechBubble bubble, FittedSpeech text, float alpha, UiRect panel)
+    static void AddBubble(List<UiControl> controls, int n, PlacedSpeech placed, UiRect panel)
     {
         float w = panel.Width, h = panel.Height;
-        string a = alpha.ToString("R", CultureInfo.InvariantCulture);
+        string a = placed.Alpha.ToString("R", CultureInfo.InvariantCulture);
         controls.Add(new($"speech-{n}", "Widget", panel, "", "", "Kenshi_SpeechPanelSkin", true,
             new Dictionary<string, string> { ["Alpha"] = a }, Vector4.Zero, Pickable: false));
-        controls.Add(new($"speech-text-{n}", "TextBox", new(panel.X + w * 0.0688889f, panel.Y + h * 0.125f, w * 0.855556f, h * 0.75f), text.Lines,
+        controls.Add(new($"speech-text-{n}", "TextBox", new(panel.X + w * 0.0688889f, panel.Y + h * 0.125f, w * 0.855556f, h * 0.75f), Caption(placed),
             "", "", true,
             new Dictionary<string, string>
             {
-                ["FontName"] = SpeechFont(bubble),
+                ["FontName"] = SpeechFont(placed.Bubble),
                 ["TextAlign"] = "Center",
                 ["TextShadow"] = "true",
-                ["TextColour"] = "0.902 0.902 0.902",
+                ["TextColour"] = TextColour,
                 ["Alpha"] = a,
             }, Vector4.Zero, Pickable: false, TextScale: 1));
+    }
+
+    /// <summary>
+    /// The text box's caption: the fitted lines. A Local chat line is a player's text, drawn literally (each <c>#</c> doubled, so it never starts a
+    /// colour tag); an admin's starts with its [Admin] tag in the chat's admin blue.
+    /// </summary>
+    static string Caption(PlacedSpeech placed)
+    {
+        string lines = placed.Text.Lines;
+        if (placed.Entry is not { } entry) return lines;
+
+        string admin = ChatInk.AdminPrefix(entry);
+        if (admin.Length == 0 || !lines.StartsWith(admin, StringComparison.Ordinal)) return MyGuiColours.Literal(lines);
+
+        string tag = PlayerInterface.Tag(ChatInk.AdminTag) + MyGuiColours.Literal(admin);
+        return tag + PlayerInterface.Tag(TextColour) + MyGuiColours.Literal(lines[admin.Length..]);
     }
 
     /// <summary>
@@ -188,10 +210,11 @@ sealed class SpeechBubbles(PlayerInterface player)
     static string SpeechFont(SpeechBubble bubble) => bubble.Large ? "Kenshi_StandardFont_Large" : "Kenshi_StandardFont_Medium";
 
     /// <summary>
-    /// <paramref name="bubble"/>'s text wrapped to the layout's widest box and measured in the font it is drawn with, so its advances are the drawn
-    /// ones (CJK included, which breaks between characters as it has no spaces).
+    /// <paramref name="source"/> (<paramref name="bubble"/>'s text as a caption reads it: a chat line's with each <c>#</c> doubled) wrapped to the
+    /// layout's widest box and measured in the font it is drawn with, so its advances are the drawn ones (CJK included, which breaks between characters
+    /// as it has no spaces). The lines come back without tags, each <c>##</c> one <c>#</c>.
     /// </summary>
-    FittedSpeech SpeechText(SpeechBubble bubble)
+    FittedSpeech SpeechText(SpeechBubble bubble, string source)
     {
         float minimumPixels = player.TitleOpen ? 0 : player.StandardPixels;
         if (_fittedFor != (player.Width, player.Height, player.UiMode, minimumPixels) || _fittedSpeech.Count > 64)
@@ -200,12 +223,12 @@ sealed class SpeechBubbles(PlayerInterface player)
             _fittedFor = (player.Width, player.Height, player.UiMode, minimumPixels);
         }
 
-        if (_fittedSpeech.TryGetValue((bubble.Text, bubble.Large), out var fitted)) return fitted;
+        if (_fittedSpeech.TryGetValue((source, bubble.Large), out var fitted)) return fitted;
 
         float maxWidth = player.Width * 0.234375f * 0.855556f - 4;
-        var (lines, size) = player.WrapUiCaption(SpeechFont(bubble), bubble.Text, 1, maxWidth, minimumPixels)!.Value;
+        var (lines, size) = player.WrapUiCaption(SpeechFont(bubble), source, 1, maxWidth, minimumPixels)!.Value;
         fitted = new(string.Join('\n', lines), size.Width, size.Height);
-        _fittedSpeech[(bubble.Text, bubble.Large)] = fitted;
+        _fittedSpeech[(source, bubble.Large)] = fitted;
         return fitted;
     }
 }

@@ -7617,6 +7617,9 @@ msgstr "Diesen Spielstand für alle Spieler laden? Nicht gespeicherter Fortschri
 msgid "Debug: admin login"
 msgstr "Debug: Admin-Anmeldung"
 
+msgid "Admin"
+msgstr "Admin"
+
 msgid "Admin password"
 msgstr "Admin-Passwort"
 
@@ -8462,3 +8465,9 @@ msgstr "Absetzen lassen"
 
 msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
 msgstr "Lass den Träger diesen Charakter absetzen. Fraktionen ohne Krieg dürfen die Charaktere der anderen nicht festhalten."
+
+msgid "Search chat..."
+msgstr "Chat durchsuchen..."
+
+msgid "No chat messages yet"
+msgstr "Noch keine Chatnachrichten"

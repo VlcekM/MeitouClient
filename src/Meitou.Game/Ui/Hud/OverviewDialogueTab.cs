@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Multiplayer;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
 
@@ -7,16 +8,58 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Overview Tab 5 (DIALOGUE): full-size worn parchment ledger/journal displaying conversation lines and system notices in high-contrast dark,
-/// umber, and ochre inks with automatic scroll-to-latest behavior.
+/// umber, and ochre inks with automatic scroll-to-latest behavior. While the game plays on a server a switch on top shows the chat's history
+/// (<see cref="MeitouChatHistory"/>) instead.
 /// </summary>
 internal sealed class OverviewDialogueTab
 {
     #region Drawing
 
     /// <summary>
-    /// Draws the Dialogue log tab on a full worn-parchment journal sheet inside <paramref name="r"/>.
+    /// The Dialogue / Chat switch's widget ID.
+    /// </summary>
+    static readonly ulong IdView = KitMotion.Id(0x7601u);
+
+    /// <summary>
+    /// The switch's logical size and the gap under it.
+    /// </summary>
+    const float ViewWidth = 240f, ViewHeight = 28f, ViewGap = 8f;
+
+    /// <summary>
+    /// The chat's history, the switch's second view.
+    /// </summary>
+    readonly MeitouChatHistory _chatHistory = new();
+
+    /// <summary>
+    /// Whether the switch shows the chat's history (kept while the game leaves its server, for the next).
+    /// </summary>
+    bool _showChat;
+
+    /// <summary>
+    /// Draws the tab inside <paramref name="r"/>: on a server the Dialogue / Chat switch and the view it picks, else the Dialogue log.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    {
+        if (!player.Chat.OnServer)
+        {
+            DrawDialogue(canvas, player, r, s);
+            return;
+        }
+
+        var switchR = new UiRect(r.X, r.Y, MathF.Min(ViewWidth * s, r.Width), ViewHeight * s);
+        ReadOnlySpan<string> views = [Loc.Tr("Dialogue"), Loc.Tr("Chat")];
+        _showChat = canvas.SegmentedSwitch(IdView, switchR, views, _showChat ? 1 : 0) == 1;
+
+        float viewY = switchR.Y + switchR.Height + ViewGap * s;
+        var viewR = new UiRect(r.X, viewY, r.Width, MathF.Max(0f, r.Y + r.Height - viewY));
+        if (_showChat) _chatHistory.Draw(canvas, player.Chat.Log, viewR, s);
+        else DrawDialogue(canvas, player, viewR, s);
+    }
+
+    /// <summary>
+    /// Draws the Dialogue log on a full worn-parchment journal sheet inside <paramref name="r"/>.
+    /// </summary>
+    static void DrawDialogue(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         MeitouPanelHelpers.DrawWarmWell(canvas, r, 4f);
 

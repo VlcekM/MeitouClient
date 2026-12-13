@@ -8041,6 +8041,9 @@ msgstr "Carregar este jogo salvo para todos os jogadores? O progresso não salvo
 msgid "Debug: admin login"
 msgstr "Depuração: login de administrador"
 
+msgid "Admin"
+msgstr "Admin"
+
 msgid "Admin password"
 msgstr "Senha de administrador"
 
@@ -8883,3 +8886,9 @@ msgstr "Ser solto"
 
 msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
 msgstr "Faz quem carrega pôr este personagem no chão. Facções que não estão em guerra não podem reter os personagens uma da outra."
+
+msgid "Search chat..."
+msgstr "Pesquisar no chat..."
+
+msgid "No chat messages yet"
+msgstr "Ainda não há mensagens no chat"

@@ -7617,6 +7617,9 @@ msgstr "¿Cargar esta partida para todos los jugadores? Se perderá el progreso 
 msgid "Debug: admin login"
 msgstr "Depuración: inicio de sesión de administrador"
 
+msgid "Admin"
+msgstr "Admin"
+
 msgid "Admin password"
 msgstr "Contraseña de administrador"
 
@@ -8462,3 +8465,9 @@ msgstr "Hacer que lo suelten"
 
 msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
 msgstr "Haz que el portador deje a este personaje. Las facciones que no están en guerra no pueden retener a los personajes de la otra."
+
+msgid "Search chat..."
+msgstr "Buscar en el chat..."
+
+msgid "No chat messages yet"
+msgstr "Aún no hay mensajes de chat"

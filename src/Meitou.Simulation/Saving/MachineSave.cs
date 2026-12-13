@@ -16,7 +16,7 @@ namespace Meitou.Simulation.Saving;
 /// (docs/formats/save.md "Machine inventory sections"). The items' sections are the original's: <c>in1</c>, <c>in2</c>, ... for the inputs,
 /// <c>out</c> for the output and <c>backpack_content</c> for a storage grid (a furnace's grid <c>in1</c>); an inventory older Meitou wrote numbers its
 /// inputs from <c>in0</c> and names its grid <c>main</c>, and is read as such. A loaded farm's plants all take the farm's growth (the harvested ones
-/// -10): the stagger between plants is not saved.
+/// -10): the stagger between plants is not saved. A clan's building keeps the same keys and items in the clans' sidecar (<see cref="ClanBuildingSave"/>).
 /// </summary>
 public static class MachineSave
 {
@@ -79,9 +79,16 @@ public static class MachineSave
             if (state is null || instance is null) continue;
 
             WriteKeys(state, m, world.GameHours);
-            if (ChangedItems(m) is { } items) WriteInventory(file, site, instance, items);
+            if (ItemsToWrite(m, file, instance) is { } items) WriteInventory(file, site, instance, items);
         }
     }
+
+    /// <summary>
+    /// The items to write into a machine's zone entry (null: leave it): changed since the load (<see cref="ChangedItems"/>), or loaded from
+    /// elsewhere while the entry lists no inventory (the clans' sidecar, for a building a clan gave the player, docs/simulation.md "Property transfer").
+    /// </summary>
+    static List<SaveItem>? ItemsToWrite(Machine m, SaveFile file, FcsInstance instance) =>
+        ChangedItems(m) ?? (m.LoadedItems is { Count: > 0 } && ListedInventory(file, instance) is null ? Items(m) : null);
 
     /// <summary>
     /// The machine's items as saved (<see cref="Items"/>), or null when they are as its saved inventory loaded them (<see cref="Loaded"/>): that
@@ -157,7 +164,7 @@ public static class MachineSave
     /// <summary>
     /// Writes a machine's production, power, battery, input and farm keys into its building state.
     /// </summary>
-    static void WriteKeys(FcsRecord state, Machine m, double gameHours)
+    internal static void WriteKeys(FcsRecord state, Machine m, double gameHours)
     {
         // The yield first, as the keys were always written (WriteProduction writes it again in place).
         state.Floats["resource mult"] = m.Yield;
@@ -325,20 +332,28 @@ public static class MachineSave
         var states = HeldSave.BuildingStates(save);
         foreach (var site in world.Buildings.All)
         {
-            if (site.Owner != world.Player.Faction || production.Data(site.Record) is null) continue;
-            if (production.Ensure(world, site) is not { } m) continue;
+            if (site.Owner != world.Player.Faction) continue;
 
-            if (states.TryGetValue(BuildingKey.Of(site.Zone, site.Id), out var state))
-            {
-                ReadKeys(state, m, site.Complete);
-                if (m.Craft is not null) ReadCraft(state, m, production);
-            }
-
-            ReadInventory(save, site, m, factory);
+            var state = states.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id));
+            if (Restore(world, production, site, state) is { } m) ReadInventory(save, site, m, factory);
         }
 
         world.Machines.RecountPriorities();
         world.Machines.Touch();
+    }
+
+    /// <summary>
+    /// Makes the machine of a site (null: its record is none) with the keys of its saved building state (none: a machine as new). The caller puts
+    /// its items in and recounts the storage priorities.
+    /// </summary>
+    internal static Machine? Restore(World world, ProductionSystem production, BuildSite site, FcsRecord? state)
+    {
+        if (production.Data(site.Record) is null || production.Ensure(world, site) is not { } m) return null;
+        if (state is null) return m;
+
+        ReadKeys(state, m, site.Complete);
+        if (m.Craft is not null) ReadCraft(state, m, production);
+        return m;
     }
 
     /// <summary>

@@ -8435,6 +8435,9 @@ msgstr "为所有玩家读取此存档？未保存的进度将会丢失。"
 msgid "Debug: admin login"
 msgstr "调试：管理员登录"
 
+msgid "Admin"
+msgstr "管理员"
+
 msgid "Admin password"
 msgstr "管理员密码"
 
@@ -9277,3 +9280,9 @@ msgstr "让对方放下"
 
 msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
 msgstr "让搬运者放下这个角色。未交战的势力不能扣留彼此的角色。"
+
+msgid "Search chat..."
+msgstr "搜索聊天..."
+
+msgid "No chat messages yet"
+msgstr "暂无聊天消息"

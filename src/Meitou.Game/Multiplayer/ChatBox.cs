@@ -33,9 +33,15 @@ sealed class ChatBox(PlayerInterface player)
     bool _swallowChar;
 
     /// <summary>
-    /// How many lines back from the newest the scrollback shows.
+    /// How many lines back from the newest the scrollback shows: the line drawn at its bottom.
     /// </summary>
     int _scroll;
+
+    /// <summary>
+    /// The most lines the scrollback goes back, as the panel drawing it last reported (<see cref="LimitScroll"/>); null for the newest
+    /// <see cref="ChatLog.ShownLines"/> at the top, the page the Faithful panel shows.
+    /// </summary>
+    int? _scrollLimit;
 
     /// <summary>
     /// The high half of a surrogate pair typed, waiting for its low half; null when none.
@@ -85,6 +91,11 @@ sealed class ChatBox(PlayerInterface player)
     public static string Hint => Loc.Tr("Enter sends, Tab changes the channel, Esc cancels.");
 
     /// <summary>
+    /// How many lines back from the newest the scrollback shows while typing: the line drawn at its bottom.
+    /// </summary>
+    public int Scroll => _scroll;
+
+    /// <summary>
     /// The lines to draw now, the oldest first: the scrollback while typing, else the newest that have not faded.
     /// </summary>
     public IReadOnlyList<ChatEntry> ShownEntries => Typing ? Log.Page(_scroll) : Log.Recent();
@@ -111,7 +122,9 @@ sealed class ChatBox(PlayerInterface player)
     {
         int before = Log.Received;
         Log.Poll(Connection);
-        if (_scroll > 0) ScrollBy(Log.Received - before);
+        int arrived = Log.Received - before;
+        if (_scrollLimit is { } limit) _scrollLimit = limit + arrived;
+        if (_scroll > 0) ScrollBy(arrived);
         if (Typing && !CanType) Close();
     }
 
@@ -162,7 +175,7 @@ sealed class ChatBox(PlayerInterface player)
     {
         if (!CanType || player.UiEditing || !player.GameHotkeys.Bound(InputAction.OpenChat, key)) return false;
 
-        (Typing, _scroll, _swallowChar, _high) = (true, 0, key != EngineKey.Enter, null);
+        (Typing, _scroll, _scrollLimit, _swallowChar, _high) = (true, 0, null, key != EngineKey.Enter, null);
         return true;
     }
 
@@ -171,7 +184,7 @@ sealed class ChatBox(PlayerInterface player)
     /// </summary>
     void Close()
     {
-        (Typing, _scroll, _caret) = (false, 0, 0);
+        (Typing, _scroll, _scrollLimit, _caret) = (false, 0, null, 0);
         _draft.Clear();
     }
 
@@ -227,9 +240,23 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Scrolls the scrollback by <paramref name="lines"/> (back for more than 0), within the lines kept.
+    /// The panel drawing the scrollback reports that it goes back at most <paramref name="lines"/> lines (its oldest line then shows at its top);
+    /// the scrollback stays within them.
     /// </summary>
-    void ScrollBy(int lines) => _scroll = Math.Clamp(_scroll + lines, 0, Math.Max(0, Log.Lines.Count - ChatLog.ShownLines));
+    internal void LimitScroll(int lines)
+    {
+        _scrollLimit = lines;
+        ScrollBy(0);
+    }
+
+    /// <summary>
+    /// Scrolls the scrollback by <paramref name="lines"/> (back for more than 0), within the lines kept and the drawing panel's limit.
+    /// </summary>
+    void ScrollBy(int lines)
+    {
+        int limit = _scrollLimit ?? Log.Lines.Count - ChatLog.ShownLines;
+        _scroll = Math.Clamp(_scroll + lines, 0, Math.Clamp(limit, 0, Log.Lines.Count));
+    }
 
     /// <summary>
     /// Sends the draft on the channel and ends typing; an empty draft just ends it, and an ignore command is the player's own.

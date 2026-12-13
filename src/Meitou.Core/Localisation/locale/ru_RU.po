@@ -7620,6 +7620,9 @@ msgstr "Загрузить это сохранение для всех игро�
 msgid "Debug: admin login"
 msgstr "Отладка: вход администратора"
 
+msgid "Admin"
+msgstr "Админ"
+
 msgid "Admin password"
 msgstr "Пароль администратора"
 
@@ -8465,3 +8468,9 @@ msgstr "Пусть опустят"
 
 msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
 msgstr "Заставить носильщика опустить этого персонажа. Фракции, которые не воюют, не могут удерживать персонажей друг друга."
+
+msgid "Search chat..."
+msgstr "Поиск по чату..."
+
+msgid "No chat messages yet"
+msgstr "Сообщений в чате пока нет"
