@@ -8,17 +8,11 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Overview Tab 1 (FACTION): wider two-column Faction view with scrollable diverging relation bars on the left, and an editable parchment
-/// Faction Nameplate, the clan section of a session of several players (<see cref="ClanSection"/>) and a worn-parchment Information ledger (Active
-/// Contracts and Upcoming Events) on the right.
+/// Faction Nameplate and a worn-parchment Information ledger (Active Contracts and Upcoming Events) on the right.
 /// </summary>
 internal sealed class OverviewFactionTab
 {
     #region Drawing
-
-    /// <summary>
-    /// The clan section of the right pane.
-    /// </summary>
-    readonly OverviewClanSection _clan = new();
 
     /// <summary>
     /// Draws the Faction tab inside <paramref name="r"/>.
@@ -136,14 +130,13 @@ internal sealed class OverviewFactionTab
     }
 
     /// <summary>
-    /// Draws the right pane: editable Faction Name card on top, the clan section while it shows, and the worn-parchment Information ledger (Active
-    /// Contracts &amp; Upcoming Events) below.
+    /// Draws the right pane: editable Faction Name card on top and the worn-parchment Information ledger (Active Contracts &amp; Upcoming Events)
+    /// below.
     /// </summary>
-    void DrawInfoPane(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    static void DrawInfoPane(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         float nameBottom = DrawNameCard(canvas, player, r, s);
-        float clanBottom = _clan.Draw(canvas, player, r, nameBottom, s);
-        DrawInformation(canvas, player, r, clanBottom, s);
+        DrawInformation(canvas, player, r, nameBottom, s);
     }
 
     /// <summary>

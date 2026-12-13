@@ -33,7 +33,7 @@ public sealed record SeatView
     public string? FactionName { get; init; }
 
     /// <summary>
-    /// How the session's seats share the world (<see cref="PlayerRoster.Mode"/>): the clan section of the faction window works in
+    /// How the session's seats share the world (<see cref="PlayerRoster.Mode"/>): the overview's Clan tab works in
     /// <see cref="PlayerMode.FreeClans"/>.
     /// </summary>
     public PlayerMode Mode { get; init; }

@@ -1669,7 +1669,7 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Factions.HumanFactionView> HumanFactions { get; init; } = [];
     /// <summary>
-    /// The session's seats and the faction each plays (the host's, a clan's players): what the faction window's clan section lists; the same list
+    /// The session's seats and the faction each plays (the host's, a clan's players): what the overview's Clan tab lists; the same list
     /// while unchanged.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]

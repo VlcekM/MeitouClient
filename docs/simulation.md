@@ -1157,9 +1157,10 @@ to the inviting faction (refused without an invitation, or once the inviter has 
 Founding, leaving and accepting never take a character another played seat of the faction has selected (a remote seat not away; seat 0 unless the world is a
 server's): it stays with that player, and the seat's faction is told so (in coop every seat selects from the one squad).
 `ClanLeaveCommand(characters)` is founding for a seat that shares its faction (alone in it there is nothing to leave: found instead). The host's seat (0) keeps faction 0: it may invite, never
-found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`) and, in `Viewer`, the mode and the seat's invitations, so a replica's faction window (`ClanSection`, shown while the
-session has more than one seat) works from it. **Verified** live (docs/replication.md "Replica session"); the clan commands are not covered by a test. The Meitou UI's
-Faction tab draws the same lines in `OverviewClanSection`. Its players to invite are those whose player or faction name contains the
+found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`) and, in `Viewer`, the mode and the seat's invitations, so a replica's Clan tab (`ClanSection`, shown while the
+session has more than one seat) works from it. **Verified** live (docs/replication.md "Replica session"); the clan commands are not covered by a test. The Clan tab
+(**Engine**) follows the overview's seven: the faithful window's layout gains it in code (`ClanTab`), the Meitou UI draws it in `OverviewClanTab`;
+with one seat it is hidden. Its left column holds the clan's lines, its right one War and peace. The players to invite are those whose player or faction name contains the
 search box's text, five at most with a count of the rest (**Engine**); a right click on another player's character offers Invite to Faction
 (one row per player when its faction has several; `ClanSection.InviteVerbs`, **Engine**). **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
 character of another clan shows its name and faction within 1,000 horizontal units of a living member of the viewer's faction.
@@ -1230,8 +1231,9 @@ offers it (`OfferPeaceCommand`), and a seat of the other faction accepts by offe
 withdraw (`WithdrawPeaceCommand`). One offer per direction, lapsing after 300 game seconds, closed when the two are no longer at war; runtime only, not
 saved or hashed. Peace makes them neutral (`FactionRelations.SetTreaty`) and takes out of its fight every character of either whose target is of the
 other (`CombatSystem.EndFightsBetween`); what the characters remember of the fight stays. Every outcome is posted to both factions. The treaty itself is
-saved with the clans ([save](formats/save.md#clans)). UI, both styles: the clan section's "War and peace" rows (`DiplomacySection`): each other human
-faction with its treaty and Declare war (pressed twice), Offer peace, Withdraw offer, or Accept peace and Decline.
+saved with the clans ([save](formats/save.md#clans)). UI, both styles: the Clan tab's "War and peace" column (`DiplomacySection`): a search box (faction or player name), then each other
+human faction it matches, those at war with the viewer's first, then by name, eight at most with a count of the rest (**Engine**), with its treaty
+and Declare war (pressed twice), Offer peace, Withdraw offer, or Accept peace and Decline.
 
 #### Mutual war
 
@@ -1270,7 +1272,7 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
   A player who leaves keeps their place on the lists, so they control what they did when they come back. Lists of removed squads are dropped.
 - **Saved and hashed.** Owners and leaders are in the clans' sidecar's `roles` and a squad's list on its PLATOON record ([save](formats/save.md#clans)); the
   state hash adds a faction's roles only when they say more than a single player's game (the host's seat owning the first faction, no leader, no list).
-- **UI, both styles.** The faction window's clan section lists the faction's players with their role, the owner seeing Promote and Demote
+- **UI, both styles.** The Clan tab lists the faction's players with their role, the owner seeing Promote and Demote
   (`ClanSection`); a member's War and peace rows show "Leaders only" instead of Declare war. Leave faction asks "Are you sure you want to exit the faction?"
   and names the characters it would take (the selected ones no other present player of the faction selects, at most a squad's size, one staying behind).
   For the owner, each squad of the Meitou Squads tab has a strip of ticks, one per other player (`OverviewSquadsTab`), and each faithful squad box a CONTROL
@@ -1306,7 +1308,7 @@ owner, and jobs, hauling, production, research benches and the outpost panel the
 
 UI, both styles: on a building of such a property the selected building panel has "Give outpost:" or "Give house:" while another human faction plays
 (`PropertyGifts`, from the snapshot's `InspectedProperty`); Give asks with the preview and the recipient (Other faction picks the next) and sends the
-offer, and while it is open the line reads Withdraw. The faction window's clan section (`ClanSection`, with two seats or more, in any mode) lists the
+offer, and while it is open the line reads Withdraw. The overview's Clan tab (`ClanSection`, with two seats or more, in any mode) lists the
 offers: Accept and Decline with the preview as tooltip for one made to the viewer's faction, Withdraw for one it made. Control channel:
 docs/agent-playtest.md "Seats". Saved by the writers that split by owner ([save](formats/save.md#clans)); a clan's building contents are not kept, so
 a gift to a clan loses its machines' stock, storages' items and interiors at the next load.

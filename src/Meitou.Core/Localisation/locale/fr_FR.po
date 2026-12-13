@@ -7353,6 +7353,18 @@ msgstr "Joueur {1}"
 msgid "---Clan---"
 msgstr "---Clan---"
 
+msgid "Clan"
+msgstr "Clan"
+
+msgid "CLAN"
+msgstr "CLAN"
+
+msgid "No faction matches the search."
+msgstr "Aucune faction ne correspond à la recherche."
+
+msgid "Search faction or player..."
+msgstr "Rechercher une faction ou un joueur..."
+
 msgid "Your faction"
 msgstr "Votre faction"
 
@@ -8250,8 +8262,8 @@ msgstr "Il n'y a aucune autre faction de joueur à qui le donner."
 msgid "Offered {1} to {2}."
 msgstr "{1} a été offert à {2}."
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1} vous offre {2}. Acceptez ou refusez dans la fenêtre de faction."
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1} vous offre {2}. Acceptez ou refusez dans l'onglet Clan."
 
 msgid "There is no such offer to withdraw."
 msgstr "Il n'y a aucune offre de ce type à retirer."
@@ -8370,8 +8382,8 @@ msgstr "{1} a déclaré la guerre à {2}."
 msgid "{1} declined peace with {2}."
 msgstr "{1} a refusé la paix avec {2}."
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1} propose la paix. Acceptez ou refusez dans la fenêtre de faction."
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1} propose la paix. Acceptez ou refusez dans l'onglet Clan."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} a retiré son offre de paix à {2}."
@@ -8424,8 +8436,8 @@ msgstr "{1} et {2} sont maintenant en guerre."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "Guerre déclarée à {1}. Elle commence quand ils la déclarent aussi."
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1} vous déclare la guerre. Déclarez-la à votre tour dans la fenêtre de faction pour la commencer, ou refusez."
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1} vous déclare la guerre. Déclarez-la à votre tour dans l'onglet Clan pour la commencer, ou refusez."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} a retiré sa déclaration de guerre à {2}."

@@ -7350,6 +7350,18 @@ msgstr "플레이어 {1}"
 msgid "---Clan---"
 msgstr "---클랜---"
 
+msgid "Clan"
+msgstr "클랜"
+
+msgid "CLAN"
+msgstr "클랜"
+
+msgid "No faction matches the search."
+msgstr "검색과 일치하는 세력이 없습니다."
+
+msgid "Search faction or player..."
+msgstr "세력 또는 플레이어 검색..."
+
 msgid "Your faction"
 msgstr "당신의 세력"
 
@@ -8247,8 +8259,8 @@ msgstr "넘겨줄 다른 플레이어 세력이 없습니다."
 msgid "Offered {1} to {2}."
 msgstr "{1}을(를) {2}에게 넘겨주겠다고 제안했습니다."
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1}이(가) {2}을(를) 넘겨주겠다고 제안합니다. 세력 창에서 수락하거나 거절하세요."
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1}이(가) {2}을(를) 넘겨주겠다고 제안합니다. 클랜 탭에서 수락하거나 거절하세요."
 
 msgid "There is no such offer to withdraw."
 msgstr "철회할 수 있는 제안이 없습니다."
@@ -8367,8 +8379,8 @@ msgstr "{1}이(가) {2}에 전쟁을 선포했습니다."
 msgid "{1} declined peace with {2}."
 msgstr "{1}이(가) {2}와(과)의 평화를 거절했습니다."
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1}이(가) 평화를 제안합니다. 세력 창에서 수락하거나 거절하세요."
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1}이(가) 평화를 제안합니다. 클랜 탭에서 수락하거나 거절하세요."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1}이(가) {2}에 대한 평화 제안을 철회했습니다."
@@ -8421,8 +8433,8 @@ msgstr "{1}와(과) {2}이(가) 이제 전쟁 중입니다."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "{1}에 전쟁을 선포했습니다. 상대도 전쟁을 선포하면 시작됩니다."
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1}이(가) 당신에게 전쟁을 선포합니다. 전쟁을 시작하려면 세력 창에서 맞선포하고, 원하지 않으면 거절하세요."
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1}이(가) 당신에게 전쟁을 선포합니다. 전쟁을 시작하려면 클랜 탭에서 맞선포하고, 원하지 않으면 거절하세요."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1}이(가) {2}에 대한 전쟁 선포를 철회했습니다."

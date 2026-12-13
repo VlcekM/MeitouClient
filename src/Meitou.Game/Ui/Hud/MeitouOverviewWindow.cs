@@ -9,8 +9,9 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Native Meitou UI floating Overview window (<c>1160 × 704</c> logical units, wider than the original 866px layout for readable Map, Faction,
-/// node-based Research Tech Tree, Crafting, Squads, Dialogue, and AI views). Features a draggable worn-parchment header, 7 forged tab buttons
-/// synced to <c>FaithfulScreens</c>'s <c>TabsMain</c>, and smooth fade-and-glide open/close transitions on both Vulkan and Metal.
+/// node-based Research Tech Tree, Crafting, Squads, Dialogue, and AI views, and Clan in a session of several players). Features a draggable
+/// worn-parchment header, forged tab buttons synced to <c>FaithfulScreens</c>'s <c>TabsMain</c>, and smooth fade-and-glide open/close
+/// transitions on both Vulkan and Metal.
 /// </summary>
 internal sealed class MeitouOverviewWindow
 {
@@ -47,7 +48,8 @@ internal sealed class MeitouOverviewWindow
     const float OpenDuration = 0.16f, CloseDuration = 0.10f, OpenSlidePx = 14f;
 
     /// <summary>
-    /// Tab indices and localization keys matching <c>Kenshi_OverviewWindow.layout</c>'s <c>TabsMain</c>.
+    /// Tab indices and localization keys matching <c>Kenshi_OverviewWindow.layout</c>'s <c>TabsMain</c>, and the Clan tab the faithful window adds
+    /// (<see cref="ClanTab"/>), shown only while it is available.
     /// </summary>
     static readonly (int Index, string Label)[] Tabs =
     [
@@ -58,6 +60,7 @@ internal sealed class MeitouOverviewWindow
         (SquadPanel.SquadsTab, "Squads"),
         (5, "Dialogue"),
         (SquadAiTab.AiTab, "AI"),
+        (ClanTab.Index, "Clan"),
     ];
 
     /// <summary>
@@ -70,6 +73,7 @@ internal sealed class MeitouOverviewWindow
     readonly OverviewSquadsTab _squadsTab = new();
     readonly OverviewDialogueTab _dialogueTab = new();
     readonly OverviewAiTab _aiTab = new();
+    readonly OverviewClanTab _clanTab = new();
 
     /// <summary>
     /// User drag offset in logical units from the default centered position.
@@ -128,7 +132,8 @@ internal sealed class MeitouOverviewWindow
         canvas.Scale = s;
         if (!isOpen) canvas.Input.BlockedByWindow = true;
 
-        int activeTab = Math.Clamp(player.FaithfulScreens.GetTab("overview", "TabsMain"), 0, 6);
+        ClanTab.KeepSelection(player);
+        int activeTab = Math.Clamp(player.FaithfulScreens.GetTab("overview", "TabsMain"), 0, ClanTab.Index);
         float slideY = (1f - ease) * OpenSlidePx * s;
         var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY);
         if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
@@ -272,17 +277,18 @@ internal sealed class MeitouOverviewWindow
     }
 
     /// <summary>
-    /// Draws the 7 forged navigation tabs across <paramref name="barR"/> and returns the active tab index.
+    /// Draws the forged navigation tabs shown (<see cref="ShownTabs"/>) across <paramref name="barR"/> and returns the active tab index.
     /// </summary>
     static int DrawTabStrip(KitCanvas canvas, PlayerInterface player, int activeTab, UiRect barR, float s)
     {
+        var tabs = ShownTabs(player);
         float gap = 5f * s;
-        float btnW = (barR.Width - gap * (Tabs.Length - 1)) / Tabs.Length;
+        float btnW = (barR.Width - gap * (tabs.Count - 1)) / tabs.Count;
         int next = activeTab;
 
-        for (int i = 0; i < Tabs.Length; i++)
+        for (int i = 0; i < tabs.Count; i++)
         {
-            var (index, label) = Tabs[i];
+            var (index, label) = tabs[i];
             var tabR = new UiRect(barR.X + i * (btnW + gap), barR.Y, btnW, barR.Height);
             bool selected = index == activeTab;
 
@@ -301,6 +307,15 @@ internal sealed class MeitouOverviewWindow
         }
 
         return next;
+    }
+
+    /// <summary>
+    /// The tabs the strip shows: all of <see cref="Tabs"/>, less the Clan tab while it is not available.
+    /// </summary>
+    static List<(int Index, string Label)> ShownTabs(PlayerInterface player)
+    {
+        bool clan = ClanTab.Available(player.Session.CurrentSnapshot);
+        return [.. Tabs.Where(t => clan || t.Index != ClanTab.Index)];
     }
 
     /// <summary>
@@ -331,6 +346,9 @@ internal sealed class MeitouOverviewWindow
                 break;
             case SquadAiTab.AiTab:
                 _aiTab.Draw(canvas, player, contentR, s);
+                break;
+            case ClanTab.Index:
+                _clanTab.Draw(canvas, player, contentR, s);
                 break;
         }
     }

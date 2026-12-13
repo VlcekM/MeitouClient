@@ -8171,6 +8171,18 @@ msgstr "玩家{1}"
 msgid "---Clan---"
 msgstr "---氏族---"
 
+msgid "Clan"
+msgstr "氏族"
+
+msgid "CLAN"
+msgstr "氏族"
+
+msgid "No faction matches the search."
+msgstr "没有符合搜索的势力。"
+
+msgid "Search faction or player..."
+msgstr "搜索势力或玩家..."
+
 msgid "Your faction"
 msgstr "你的帮派"
 
@@ -9068,8 +9080,8 @@ msgstr "没有其他玩家帮派可以接收它。"
 msgid "Offered {1} to {2}."
 msgstr "已将{1}提供给{2}。"
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1}向你提供{2}。请在帮派窗口中接受或拒绝。"
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1}向你提供{2}。请在氏族标签页中接受或拒绝。"
 
 msgid "There is no such offer to withdraw."
 msgstr "没有可撤回的此项提议。"
@@ -9188,8 +9200,8 @@ msgstr "{1} 向 {2} 宣战。"
 msgid "{1} declined peace with {2}."
 msgstr "{1} 拒绝了与 {2} 的和平。"
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1} 提议和平。请在势力窗口中接受或拒绝。"
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1} 提议和平。请在氏族标签页中接受或拒绝。"
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} 撤回了对 {2} 的和平提议。"
@@ -9242,8 +9254,8 @@ msgstr "{1} 与 {2} 现已处于战争状态。"
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "已向 {1} 宣战。对方也宣战后战争才会开始。"
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1} 向你宣战。在势力窗口中回应宣战以开始战争，或拒绝。"
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1} 向你宣战。在氏族标签页中回应宣战以开始战争，或拒绝。"
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} 撤回了对 {2} 的宣战。"

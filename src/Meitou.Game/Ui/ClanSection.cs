@@ -8,13 +8,14 @@ using Meitou.Simulation.Player;
 namespace Meitou.Game.Ui;
 
 /// <summary>
-/// The clan section of the Faction tab's information panel (docs/simulation.md "Players", <b>Engine</b>, Meitou only), in both UI modes (the Meitou
-/// UI draws its <see cref="Lines"/> itself and hands its presses to <see cref="Press"/>), shown while the session has
-/// more than one seat: the faction the viewer plays and its players, a name box and button to found a clan of the selected characters, the
-/// invitations the viewer holds (Accept, Decline, bringing the selected characters when ticked), the other players to invite (found through a
-/// search box by player or faction name; also invited from another player's character's menu, <see cref="InviteVerbs"/>) and Leave for a faction
-/// shared with others, war and peace with the other clans (<see cref="DiplomacySection"/>); and in any mode the property offers made to or by the viewer's faction (Accept, Decline, Withdraw; docs/simulation.md
-/// "Property transfer"). It reads the snapshot (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>,
+/// The content of the overview's Clan tab (docs/simulation.md "Players", <b>Engine</b>, Meitou only), in both UI modes (the faithful tab,
+/// <see cref="ClanTab"/>, and the Meitou UI draw its <see cref="Lines"/> and <see cref="DiplomacyLines"/> and hand their presses to
+/// <see cref="Press"/>), shown while the session has more than one seat: the faction the viewer plays and its players, a name box and button to
+/// found a clan of the selected characters, the invitations the viewer holds (Accept, Decline, bringing the selected characters when ticked), the
+/// other players to invite (found through a search box by player or faction name; also invited from another player's character's menu,
+/// <see cref="InviteVerbs"/>) and Leave for a faction shared with others, war and peace with the other clans (<see cref="DiplomacySection"/>);
+/// and in any mode the property offers made to or by the viewer's faction (Accept, Decline, Withdraw; docs/simulation.md "Property transfer").
+/// It reads the snapshot (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>,
 /// <see cref="SeatView.PropertyOffers"/>), so it works on a replica as in a world, and its buttons send <see cref="ClanCommand"/>s and
 /// <see cref="PropertyCommand"/>s; the server's world decides and posts what it refuses.
 /// </summary>
@@ -31,6 +32,11 @@ sealed class ClanSection(PlayerInterface player)
     /// The invite search box's widget name in the overview layout.
     /// </summary>
     internal const string SearchBox = "ClanSearchText";
+
+    /// <summary>
+    /// The war and peace search box's widget name in the overview layout.
+    /// </summary>
+    internal const string DiplomacySearchBox = "ClanWarSearchText";
 
     /// <summary>
     /// The prefix of the buttons' actions; the verb and the seat follow ("clan:invite:3").
@@ -50,22 +56,17 @@ sealed class ClanSection(PlayerInterface player)
     /// <summary>
     /// The width of a row's button, a share of the row.
     /// </summary>
-    const float ButtonShare = 0.4f;
+    internal const float ButtonShare = 0.4f;
 
     /// <summary>
     /// The text of the line the name box stands on: one character, so the line keeps its label column and its button its share of the row.
     /// </summary>
-    const string BoxLabel = " ";
+    internal const string BoxLabel = " ";
 
     /// <summary>
     /// Whether an accepted invitation brings the selected characters (the tick under the invitations).
     /// </summary>
     bool _bring = true;
-
-    /// <summary>
-    /// Where the edit boxes were put into the overview layout (fractions of the information panel); put there again when the panel moves them.
-    /// </summary>
-    string? _boxPlace;
 
     /// <summary>
     /// What the search box holds: the players to invite are those whose name or faction's name contains it.
@@ -93,33 +94,12 @@ sealed class ClanSection(PlayerInterface player)
     }
 
     /// <summary>
-    /// Adds the section over the information panel <paramref name="info"/> when the session has several players; the height it takes (the
-    /// panel's other lines start below it), 0 when it is not shown.
-    /// </summary>
-    internal float AddContent(List<UiControl> controls, UiControl info, float scale)
-    {
-        var snapshot = player.Session.CurrentSnapshot;
-        if (!Shown(snapshot))
-        {
-            PutBoxes(info.Bounds, 0, 0, BoxLines.None);
-            return 0;
-        }
-
-        var lines = Lines(snapshot, out var boxes);
-        float row = 26 * scale, top = 0.03f * info.Bounds.Height;
-        player.AddLines(controls, "FactionInfoPanel", lines, row, player.StandardPixels, top: top);
-        PutBoxes(info.Bounds, top, row, boxes);
-
-        return lines.Count * row + row / 2;
-    }
-
-    /// <summary>
     /// Whether the section shows: the session has more than one player.
     /// </summary>
     internal static bool Shown(WorldSnapshot snapshot) => snapshot.Players.Count >= 2;
 
     /// <summary>
-    /// The section's lines; <paramref name="boxes"/> are the ones the edit boxes stand on. A line with an action is a button pressed through
+    /// The clan's lines; <paramref name="boxes"/> are the ones the edit boxes stand on. A line with an action is a button pressed through
     /// <see cref="Press"/>.
     /// </summary>
     internal List<PlayerInterface.HudLine> Lines(WorldSnapshot snapshot, out BoxLines boxes)
@@ -144,9 +124,29 @@ sealed class ClanSection(PlayerInterface player)
         AddLeave(lines, snapshot);
         AddInvitations(lines, snapshot);
         boxes = new(nameLine, AddInvitable(lines, snapshot));
-        _diplomacy.Add(lines, snapshot, ActionPrefix, BoxLabel);
 
         return lines;
+    }
+
+    /// <summary>
+    /// The war and peace lines (<see cref="DiplomacySection"/>) in the free clans mode, none otherwise; <paramref name="searchLine"/> is the one
+    /// their search box stands on, -1 for none. A line with an action is a button pressed through <see cref="Press"/>.
+    /// </summary>
+    internal List<PlayerInterface.HudLine> DiplomacyLines(WorldSnapshot snapshot, out int searchLine)
+    {
+        searchLine = -1;
+        if (snapshot.Viewer.Mode != PlayerMode.FreeClans) return [];
+
+        return _diplomacy.Lines(snapshot, ActionPrefix, BoxLabel, out searchLine);
+    }
+
+    /// <summary>
+    /// What the war and peace search box holds.
+    /// </summary>
+    internal string DiplomacySearch
+    {
+        get => _diplomacy.Search;
+        set => _diplomacy.Search = value;
     }
 
     /// <summary>
@@ -383,79 +383,16 @@ sealed class ClanSection(PlayerInterface player)
 
     #endregion
 
-    #region Edit boxes
-
-    /// <summary>
-    /// The width of the name box, a share of the panel: the row less the button and a gap.
-    /// </summary>
-    const float NameBoxWidth = 0.93f * (1 - ButtonShare) - 0.02f;
-
-    /// <summary>
-    /// The width of the search box, a share of the panel: the whole row.
-    /// </summary>
-    const float SearchBoxWidth = 0.93f;
-
-    /// <summary>
-    /// Puts the edit boxes into the overview layout on the information panel <paramref name="panel"/> at the lines <paramref name="boxes"/> names
-    /// (the first line <paramref name="top"/> pixels below the panel's top, each <paramref name="row"/> high), taking out one with no line; the
-    /// layout changes only when their places do. The boxes' texts are the screen's, so a move keeps them.
-    /// </summary>
-    void PutBoxes(UiRect panel, float top, float row, BoxLines boxes)
-    {
-        var placed = new List<(string Name, float Top, float Width)>();
-        if (boxes.Name >= 0) placed.Add((NameBox, top + boxes.Name * row, NameBoxWidth));
-        if (boxes.Search >= 0) placed.Add((SearchBox, top + boxes.Search * row, SearchBoxWidth));
-
-        string? place = placed.Count > 0 && panel.Height > 0 && panel.Width > 0 ? Place(panel, row, placed) : null;
-        if (place == _boxPlace) return;
-
-        _boxPlace = place;
-        var layout = player.FaithfulScreens.Layout("overview");
-        var widgets = place is null ? [] : MyGuiTemplates.Expand(new MyGuiLayout(layout.Version, [.. placed.Select(b => Box(panel, row, b))]),
-            player.UiResources).Roots;
-
-        MyGuiWidget Put(MyGuiWidget w) => w.Name == "FactionInfoPanel"
-            ? w with { Children = [.. w.Children.Where(c => c.Name is not (NameBox or SearchBox)), .. widgets] }
-            : w with { Children = [.. w.Children.Select(Put)] };
-
-        player.FaithfulScreens.Replace("overview", layout with { Roots = [.. layout.Roots.Select(Put)] });
-    }
-
-    /// <summary>
-    /// The boxes' places as the text that says whether one moved.
-    /// </summary>
-    static string Place(UiRect panel, float row, List<(string Name, float Top, float Width)> placed) =>
-        string.Join(";", placed.Select(b => BoxPlace(panel, row, b.Name, b.Top)));
-
-    /// <summary>
-    /// One box's place: its name, its top and height as fractions of the panel's height.
-    /// </summary>
-    static string BoxPlace(UiRect panel, float row, string name, float top) =>
-        string.Create(CultureInfo.InvariantCulture, $"{name} {top / panel.Height:0.0000} {row / panel.Height:0.0000}");
-
-    /// <summary>
-    /// The edit box widget <paramref name="box"/> over its line: from 3 % of the panel's width, its width a share of the panel's.
-    /// </summary>
-    static MyGuiWidget Box(UiRect panel, float row, (string Name, float Top, float Width) box)
-    {
-        var position = new UiRect(0.03f, box.Top / panel.Height, box.Width, row / panel.Height);
-        string align = box.Name == SearchBox ? "Left VCenter" : "Center";
-
-        return new MyGuiWidget("EditBox", box.Name, "Kenshi_EditBox", "", "Left Top", position, true,
-            new Dictionary<string, string> { ["TextAlign"] = align }, new Dictionary<string, string>(), []);
-    }
-
-    #endregion
-
     #region Presses
 
     /// <summary>
     /// A press of one of the section's buttons in the overview layout: sends the command it stands for; founding empties the name box. Typing in
-    /// the search box changes <see cref="Search"/>.
+    /// the search boxes changes <see cref="Search"/> and <see cref="DiplomacySearch"/>.
     /// </summary>
     internal void Action(MyGuiEvent e)
     {
         if (e.Widget == SearchBox && e.Action == "text") Search = e.Text;
+        if (e.Widget == DiplomacySearchBox && e.Action == "text") DiplomacySearch = e.Text;
         if (!e.Action.StartsWith(ActionPrefix, StringComparison.Ordinal)) return;
 
         if (Press(e.Action, player.FaithfulScreens.GetText("overview", NameBox))) player.FaithfulScreens.SetText("overview", NameBox, "");

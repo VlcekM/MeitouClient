@@ -287,7 +287,7 @@ request are seat 0's only.
 | `Rules` | Public | `WorldRules`: the seed, the 28 `WorldSwitch` flags (the Fixes and gameplay pages), `Luckyren`, `StorageLevelsApply`, `GroundItems.Limit` and a copy of the population's `BodyOptions` (size limits, damage multiplier, experience rates) | the same object while unchanged |
 | `RulesRevision` | Public | counts the changes of `Rules` |  |
 | `HumanFactions` | Public | every human faction (`PlayerRoster.Factions`): index, string id, the name its players gave it, whether it is a clan | compared with the last list without building one; the same list while unchanged |
-| `Players` | Public | the session's seats: seat number, faction index, the player's name, whether nobody holds it (`SeatListing`; no identity: "Moderation"); the faction window's clan section lists them | compared with the last list without building one; the same list while unchanged |
+| `Players` | Public | the session's seats: seat number, faction index, the player's name, whether nobody holds it (`SeatListing`; no identity: "Moderation"); the overview's Clan tab lists them | compared with the last list without building one; the same list while unchanged |
 | `Treaties` | Public | `FactionRelations.Treaties` |  |
 | `FactionDirectory` | Public | every faction of the world's faction list by its place: record id, name, whether it is a pseudo faction (`FactionEntry`); what a replica, which has no `PopData`, names factions by | cached by the relations instance and `FactionRelations.Total`; the same list while unchanged |
 | `Sites` | Public | the placed towns by site index: id, name, position, secret (`SiteView`); with `Towns` (the viewer's knowledge by the same index) what a replica's `towns` and map name towns by | made with `LevelViews`, again with the level data |
@@ -603,8 +603,8 @@ world answers "this session has no world: it is a replica's".
 **Verified** (2026-12, server `--server --listen` on the fixture mid-game save, replicas `--connect` for players `alice` and `bob`, driven through their channels so the commands go over the wire and the gate; read back on the
 server's `seats`): in `SharedCoop` `clan-found` is refused (no seat moved); after `seat-mode clans` alice founds a clan with two characters (her seat is on the new faction, her selection and active squad
 are its), invites bob by player id, bob accepts bringing one character and plays alice's clan, then leaves with that character for a clan of his own; the bindings follow each move. A save, a restart of the
-server on that save and a rejoin of both ids seats each on the faction it was bound to. A headless replica's faction tab shows the clan section (its faction and players, the name box, the invitations with Accept,
-Decline and the tick, the players to invite) and pressing Accept moves the seat.
+server on that save and a rejoin of both ids seats each on the faction it was bound to. A headless replica's Clan tab shows its faction and players, the name box, the invitations with Accept,
+Decline and the tick, the players to invite, and pressing Accept moves the seat.
 The faction window lists a clan another seat founded once it is in the viewer's `KnownFactions`, as a single player's lists the factions it has met.
 
 ### Derived effects (replica)

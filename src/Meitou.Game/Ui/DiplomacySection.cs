@@ -6,7 +6,7 @@ using Meitou.Simulation.Factions;
 namespace Meitou.Game.Ui;
 
 /// <summary>
-/// The war and peace rows of the clan section (<see cref="ClanSection"/>; docs/simulation.md "War and peace", <b>Engine</b>): each other human
+/// The war and peace rows of the Clan tab (<see cref="ClanSection"/>; docs/simulation.md "War and peace", <b>Engine</b>): each other human
 /// faction with its treaty and the one button it allows: Declare war (pressed twice, as it cannot be undone alone; "Leaders only" for a member),
 /// Offer peace, Withdraw offer, or Accept peace and Decline for an offer made to the viewer's faction; with mutual war the same for war (Declare war
 /// back and Decline, Withdraw war), and Get dropped for each of the viewer's characters a faction not at war with it carries. It reads the snapshot
@@ -18,9 +18,9 @@ sealed class DiplomacySection(PlayerInterface player)
     #region Rows
 
     /// <summary>
-    /// The most other factions listed.
+    /// The most other factions listed (of those the search matches).
     /// </summary>
-    const int MaxFactions = 6;
+    const int MaxFactions = 8;
 
     /// <summary>
     /// The faction a first Declare war press named (its button then asks to confirm); -1 for none.
@@ -28,17 +28,61 @@ sealed class DiplomacySection(PlayerInterface player)
     int _armedWar = -1;
 
     /// <summary>
-    /// Adds the rows under their heading, with each action prefixed by <paramref name="prefix"/>; nothing while there is no other human faction.
+    /// What the search box holds: the factions listed are those whose name, or one of whose players' names, contains it.
     /// </summary>
-    internal void Add(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, string prefix, string boxLabel)
+    internal string Search { get; set; } = "";
+
+    /// <summary>
+    /// The rows under their heading, each action prefixed by <paramref name="prefix"/>: the search box's line, then the factions it matches, those at
+    /// war with the viewer's first, then by name, at most <see cref="MaxFactions"/> and a line saying how many more match; none while there is no
+    /// other human faction. <paramref name="searchLine"/> is the search box's line, -1 with no rows.
+    /// </summary>
+    internal List<PlayerInterface.HudLine> Lines(WorldSnapshot snapshot, string prefix, string boxLabel, out int searchLine)
     {
+        var lines = new List<PlayerInterface.HudLine>();
+        searchLine = -1;
         int own = snapshot.Viewer.Faction;
-        var others = snapshot.HumanFactions.Where(f => f.Index != own).Take(MaxFactions).ToList();
-        if (others.Count == 0) return;
+        var others = snapshot.HumanFactions.Where(f => f.Index != own).Select(f => f.Index).ToList();
+        if (others.Count == 0) return lines;
 
         lines.Add(new(Loc.Tr("---War and peace---"), "", PlayerInterface.GreyColour));
-        foreach (var other in others) AddFaction(lines, snapshot, other.Index, prefix, boxLabel);
+        searchLine = lines.Count;
+        lines.Add(new(boxLabel, ""));
+        AddMatches(lines, snapshot, others, prefix, boxLabel);
         AddCarried(lines, snapshot, prefix);
+
+        return lines;
+    }
+
+    /// <summary>
+    /// The rows of the factions of <paramref name="others"/> the search matches, at war first, then by name; a line when none matches or more than
+    /// <see cref="MaxFactions"/> do.
+    /// </summary>
+    void AddMatches(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, List<int> others, string prefix, string boxLabel)
+    {
+        int own = snapshot.Viewer.Faction;
+        var matches = others
+            .Where(f => Matches(snapshot, f))
+            .OrderBy(f => TreatyOf(snapshot, own, f) == FactionTreaty.War ? 0 : 1)
+            .ThenBy(f => player.ShownFactionName(f) ?? "", StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (int other in matches.Take(MaxFactions)) AddFaction(lines, snapshot, other, prefix, boxLabel);
+
+        if (matches.Count == 0) lines.Add(new(Loc.Tr("No faction matches the search."), "", PlayerInterface.GreyColour));
+        else if (matches.Count > MaxFactions)
+            lines.Add(new(Loc.Tr("{1} more: search to find them.", matches.Count - MaxFactions), "", PlayerInterface.GreyColour));
+    }
+
+    /// <summary>
+    /// Whether faction <paramref name="faction"/>'s name, or the name of one of its players, contains the search text (any, when it is empty).
+    /// </summary>
+    bool Matches(WorldSnapshot snapshot, int faction)
+    {
+        string query = Search.Trim();
+        if (query.Length == 0) return true;
+        if ((player.ShownFactionName(faction) ?? "").Contains(query, StringComparison.OrdinalIgnoreCase)) return true;
+
+        return snapshot.Players.Any(p => p.Faction == faction && p.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

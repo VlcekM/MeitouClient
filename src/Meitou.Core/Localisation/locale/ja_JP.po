@@ -7350,6 +7350,18 @@ msgstr "プレイヤー{1}"
 msgid "---Clan---"
 msgstr "---クラン---"
 
+msgid "Clan"
+msgstr "クラン"
+
+msgid "CLAN"
+msgstr "クラン"
+
+msgid "No faction matches the search."
+msgstr "検索に一致する勢力はありません。"
+
+msgid "Search faction or player..."
+msgstr "勢力やプレイヤーを検索..."
+
 msgid "Your faction"
 msgstr "あなたの勢力"
 
@@ -8247,8 +8259,8 @@ msgstr "譲り渡せる他のプレイヤー勢力がありません。"
 msgid "Offered {1} to {2}."
 msgstr "{1}を{2}に譲ると申し出ました。"
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1}が{2}を譲ると申し出ています。勢力ウィンドウで承諾または辞退してください。"
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1}が{2}を譲ると申し出ています。クランタブで承諾または辞退してください。"
 
 msgid "There is no such offer to withdraw."
 msgstr "取り下げられる申し出がありません。"
@@ -8367,8 +8379,8 @@ msgstr "{1} が {2} に宣戦布告しました。"
 msgid "{1} declined peace with {2}."
 msgstr "{1} は {2} との和平を拒否しました。"
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1} が和平を申し出ています。勢力ウィンドウで受諾か拒否を選んでください。"
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1} が和平を申し出ています。クランタブで受諾か拒否を選んでください。"
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} は {2} への和平の申し出を取り下げました。"
@@ -8421,8 +8433,8 @@ msgstr "{1} と {2} は戦争状態になりました。"
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "{1} に宣戦布告しました。相手も宣戦布告すると戦争が始まります。"
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1} があなたに宣戦布告しています。戦争を始めるには勢力ウィンドウで宣戦布告を返すか、拒否してください。"
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1} があなたに宣戦布告しています。戦争を始めるにはクランタブで宣戦布告を返すか、拒否してください。"
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} は {2} への宣戦布告を取り下げました。"

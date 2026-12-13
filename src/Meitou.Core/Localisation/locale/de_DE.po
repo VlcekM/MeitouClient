@@ -7353,6 +7353,18 @@ msgstr "Spieler {1}"
 msgid "---Clan---"
 msgstr "---Clan---"
 
+msgid "Clan"
+msgstr "Clan"
+
+msgid "CLAN"
+msgstr "CLAN"
+
+msgid "No faction matches the search."
+msgstr "Keine Fraktion passt zur Suche."
+
+msgid "Search faction or player..."
+msgstr "Fraktion oder Spieler suchen..."
+
 msgid "Your faction"
 msgstr "Deine Fraktion"
 
@@ -8250,8 +8262,8 @@ msgstr "Es gibt keine andere Spielerfraktion, der du es geben kannst."
 msgid "Offered {1} to {2}."
 msgstr "{1} an {2} angeboten."
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1} bietet dir {2} an. Nimm es im Fraktionsfenster an oder lehne es ab."
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1} bietet dir {2} an. Nimm es im Clan-Reiter an oder lehne es ab."
 
 msgid "There is no such offer to withdraw."
 msgstr "Es gibt kein solches Angebot zum Zurückziehen."
@@ -8370,8 +8382,8 @@ msgstr "{1} hat {2} den Krieg erklärt."
 msgid "{1} declined peace with {2}."
 msgstr "{1} hat den Frieden mit {2} abgelehnt."
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1} bietet Frieden an. Nimm im Fraktionsfenster an oder lehne ab."
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1} bietet Frieden an. Nimm im Clan-Reiter an oder lehne ab."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} hat das Friedensangebot an {2} zurückgezogen."
@@ -8424,8 +8436,8 @@ msgstr "{1} und {2} befinden sich jetzt im Krieg."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "Du hast {1} den Krieg erklärt. Er beginnt, sobald sie ebenfalls den Krieg erklären."
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1} erklärt dir den Krieg. Erkläre im Fraktionsfenster ebenfalls den Krieg, um ihn zu beginnen, oder lehne ab."
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1} erklärt dir den Krieg. Erkläre im Clan-Reiter ebenfalls den Krieg, um ihn zu beginnen, oder lehne ab."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} hat die Kriegserklärung an {2} zurückgezogen."

@@ -7777,6 +7777,18 @@ msgstr "Jogador {1}"
 msgid "---Clan---"
 msgstr "---Clã---"
 
+msgid "Clan"
+msgstr "Clã"
+
+msgid "CLAN"
+msgstr "CLÃ"
+
+msgid "No faction matches the search."
+msgstr "Nenhuma facção corresponde à pesquisa."
+
+msgid "Search faction or player..."
+msgstr "Pesquisar facção ou jogador..."
+
 msgid "Your faction"
 msgstr "Sua facção"
 
@@ -8674,8 +8686,8 @@ msgstr "Não há outra facção de jogador para quem dar isso."
 msgid "Offered {1} to {2}."
 msgstr "Você ofereceu {1} a {2}."
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1} oferece {2} a você. Aceite ou recuse na janela da facção."
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1} oferece {2} a você. Aceite ou recuse na aba Clã."
 
 msgid "There is no such offer to withdraw."
 msgstr "Não há nenhuma oferta assim para retirar."
@@ -8794,8 +8806,8 @@ msgstr "{1} declarou guerra a {2}."
 msgid "{1} declined peace with {2}."
 msgstr "{1} recusou a paz com {2}."
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1} oferece a paz. Aceite ou recuse na janela da facção."
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1} oferece a paz. Aceite ou recuse na aba Clã."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} retirou a oferta de paz a {2}."
@@ -8848,8 +8860,8 @@ msgstr "{1} e {2} agora estão em guerra."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "Guerra declarada a {1}. Ela começa quando eles também declararem guerra."
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1} declara guerra a você. Declare guerra de volta na janela da facção para começá-la, ou recuse."
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1} declara guerra a você. Declare guerra de volta na aba Clã para começá-la, ou recuse."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} retirou a declaração de guerra a {2}."

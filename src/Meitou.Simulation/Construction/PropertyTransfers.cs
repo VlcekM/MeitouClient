@@ -107,7 +107,7 @@ static class PropertyTransfers
         offers.Add(new PropertyOffer(offers.NextId(), command.Property, scope.Name, from.Index, IdOf(data, from), to.Index, IdOf(data, to), seat.Id,
             expires, scope.Preview(world), scope.Fingerprint));
         world.Post(from, Loc.Tr("Offered {1} to {2}.", scope.Name, ClanMembership.FactionLabel(data, to)));
-        world.Post(to, Loc.Tr("{1} offers you {2}. Accept or decline in the faction window.", ClanMembership.FactionLabel(data, from), scope.Name));
+        world.Post(to, Loc.Tr("{1} offers you {2}. Accept or decline on the Clan tab.", ClanMembership.FactionLabel(data, from), scope.Name));
     }
 
     /// <summary>

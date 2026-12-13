@@ -7353,6 +7353,18 @@ msgstr "Giocatore {1}"
 msgid "---Clan---"
 msgstr "---Clan---"
 
+msgid "Clan"
+msgstr "Clan"
+
+msgid "CLAN"
+msgstr "CLAN"
+
+msgid "No faction matches the search."
+msgstr "Nessuna fazione corrisponde alla ricerca."
+
+msgid "Search faction or player..."
+msgstr "Cerca fazione o giocatore..."
+
 msgid "Your faction"
 msgstr "La tua fazione"
 
@@ -8250,8 +8262,8 @@ msgstr "Non c'è nessun'altra fazione di giocatori a cui darlo."
 msgid "Offered {1} to {2}."
 msgstr "Hai offerto {1} a {2}."
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1} ti offre {2}. Accetta o rifiuta nella finestra della fazione."
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1} ti offre {2}. Accetta o rifiuta nella scheda Clan."
 
 msgid "There is no such offer to withdraw."
 msgstr "Non c'è nessuna offerta del genere da ritirare."
@@ -8370,8 +8382,8 @@ msgstr "{1} ha dichiarato guerra a {2}."
 msgid "{1} declined peace with {2}."
 msgstr "{1} ha rifiutato la pace con {2}."
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1} offre la pace. Accetta o rifiuta nella finestra della fazione."
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1} offre la pace. Accetta o rifiuta nella scheda Clan."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} ha ritirato l'offerta di pace a {2}."
@@ -8424,8 +8436,8 @@ msgstr "{1} e {2} sono ora in guerra."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "Guerra dichiarata a {1}. Inizia quando la dichiarano anche loro."
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1} ti dichiara guerra. Dichiarala anche tu nella finestra della fazione per iniziarla, oppure rifiuta."
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1} ti dichiara guerra. Dichiarala anche tu nella scheda Clan per iniziarla, oppure rifiuta."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} ha ritirato la dichiarazione di guerra a {2}."

@@ -7356,6 +7356,18 @@ msgstr "Игрок {1}"
 msgid "---Clan---"
 msgstr "---Клан---"
 
+msgid "Clan"
+msgstr "Клан"
+
+msgid "CLAN"
+msgstr "КЛАН"
+
+msgid "No faction matches the search."
+msgstr "Ни одна фракция не подходит под поиск."
+
+msgid "Search faction or player..."
+msgstr "Поиск фракции или игрока..."
+
 msgid "Your faction"
 msgstr "Ваша фракция"
 
@@ -8253,8 +8265,8 @@ msgstr "Нет другой фракции игроков, которой это
 msgid "Offered {1} to {2}."
 msgstr "{1}: предложено фракции {2}."
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1} предлагает вам {2}. Примите или отклоните предложение в окне фракции."
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1} предлагает вам {2}. Примите или отклоните предложение на вкладке «Клан»."
 
 msgid "There is no such offer to withdraw."
 msgstr "Нет такого предложения, которое можно отозвать."
@@ -8373,8 +8385,8 @@ msgstr "{1} объявляет войну: {2}."
 msgid "{1} declined peace with {2}."
 msgstr "{1} отклоняет мир с {2}."
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1} предлагает мир. Примите или отклоните в окне фракции."
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1} предлагает мир. Примите или отклоните на вкладке «Клан»."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} отзывает предложение мира для {2}."
@@ -8427,8 +8439,8 @@ msgstr "{1} и {2} теперь воюют."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "Война объявлена: {1}. Она начнётся, когда они тоже объявят войну."
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1} объявляет вам войну. Объявите войну в ответ в окне фракции, чтобы начать её, или отклоните."
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1} объявляет вам войну. Объявите войну в ответ на вкладке «Клан», чтобы начать её, или отклоните."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} отзывает объявление войны для {2}."
