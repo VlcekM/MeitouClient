@@ -1136,7 +1136,8 @@ naming a clan a seat plays is refused (**Observed** in a live save and load thro
 ([save](formats/save.md#clans)). **Verified** by `SeatJoinTests` and `ClanSaveExtrasTests` (a bound id seats its clan again after a load, unfounded
 and unstarted); **Observed** through the control channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").
 **Restart** (**Observed** in `FrontendScreens` and `SessionCommands.Restart`): in FreeClans a connected player can restart from Esc even with no
-survivors, from the start the game was begun with (`PlayerRoster.StartId`, set by `StartPlayer` and [saved](formats/save.md#clans); the Wanderer start
+survivors, or from the HUD's top button shown while every one of its characters is dead or out cold (`HudBanners`), from the start the game
+was begun with (`PlayerRoster.StartId`, set by `StartPlayer` and [saved](formats/save.md#clans); the Wanderer start
 when unknown); the client picks none. Confirmation sends `RestartClanCommand` (seat key 208) with the old faction; its `StartId` is not read. The
 server checks the faction, moves the seat and its binding to a fresh clan, and offers first-join creation. The old clan's members die in place with their gear unless it is the main
 faction or another seat or saved binding still plays it. The world continues.

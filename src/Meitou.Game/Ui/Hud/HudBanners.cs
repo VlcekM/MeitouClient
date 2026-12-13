@@ -6,8 +6,8 @@ using Meitou.Localisation;
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// Top-center native Meitou banners: <c>Paused</c> plate (with glowing pip), <c>Loading...</c> zone hold plate,
-/// Meitou-styled <see cref="BiomeBanner"/> fade plate, and <see cref="MessageRoller"/> event feed plate.
+/// Top-center native Meitou banners: <c>Paused</c> plate (with glowing pip), <c>Loading...</c> zone hold plate, the Restart button while the
+/// player's characters are all down, Meitou-styled <see cref="BiomeBanner"/> fade plate, and <see cref="MessageRoller"/> event feed plate.
 /// </summary>
 internal sealed class HudBanners
 {
@@ -54,6 +54,9 @@ internal sealed class HudBanners
             canvas.DrawCenteredText(label, r, fontPx, canvas.Tokens.BrassLight, 1.0f * s, uppercase: true);
             cursorY += h + 8f * s;
         }
+
+        // 2. Restart, while everyone of the player's clan is down
+        if (RestartOffered(player)) cursorY = DrawRestart(canvas, player, centerX, cursorY, s);
 
         // 3. BiomeBanner fade plate
         if (player.BiomeBanner.BiomeShown && player.BiomeBanner.BiomeAlpha > 0.01f && !string.IsNullOrEmpty(player.BiomeBanner.BiomeName))
@@ -102,5 +105,43 @@ internal sealed class HudBanners
         }
 
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// Whether the HUD offers the pause menu's Restart: the player may start a new clan and has characters, every one of them down.
+    /// </summary>
+    static bool RestartOffered(PlayerInterface player)
+    {
+        if (!player.Frontend.CanRestart || player.Session.ZonesLoading) return false;
+
+        bool any = false;
+        foreach (var c in player.Session.CurrentSnapshot.Characters)
+        {
+            if (!player.IsViewers(c)) continue;
+            if (!Down(c)) return false;
+
+            any = true;
+        }
+
+        return any;
+    }
+
+    /// <summary>
+    /// Out of the player's hands: dead or knocked out (playing dead is not: the player can stand it up).
+    /// </summary>
+    static bool Down(Simulation.CharacterSnapshot c) => c.Body is { Dead: true } or { Unconscious: true, PlayingDead: false };
+
+    /// <summary>
+    /// Draws the Restart button centred at <paramref name="centerX"/>, which asks as the pause menu's does; returns the stack's next top.
+    /// </summary>
+    static float DrawRestart(KitCanvas canvas, PlayerInterface player, float centerX, float cursorY, float s)
+    {
+        float w = 140f * s;
+        float h = 30f * s;
+        var r = new UiRect(centerX - w * 0.5f, cursorY, w, h);
+        if (canvas.ForgedButton(KitMotion.Id(0xC4C0u), r, Loc.Tr("Restart"), danger: true, fontSize: 12f))
+            player.Frontend.HandleFrontendAction(new("menu", "RestartButton", "restart"));
+
+        return cursorY + h + 8f * s;
     }
 }
