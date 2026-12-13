@@ -8829,3 +8829,33 @@ msgstr "Avisos del chat"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Un mensaje del chat multijugador con @ y tu nombre reproduce un sonido y hace parpadear el chat. Desactivado, solo lo hacen los de un administrador."
+
+msgid "Tier {1}: any one of"
+msgstr "Nivel {1}: cualquiera de"
+
+msgid "Tier {1}: a gate and any one of"
+msgstr "Nivel {1}: una puerta y cualquiera de"
+
+msgid "Tier {1}: a gate and all of"
+msgstr "Nivel {1}: una puerta y todo lo siguiente"
+
+msgid "Gates"
+msgstr "Puertas"
+
+msgid "Buildings with rooms"
+msgstr "Edificios con interior"
+
+msgid "Turrets"
+msgstr "Torretas"
+
+msgid "Research bench level"
+msgstr "Nivel del banco de investigación"
+
+msgid "Reached"
+msgstr "Alcanzado"
+
+msgid "Some raids only come for outposts of a high enough tier."
+msgstr "Algunas incursiones solo van a por puestos avanzados de nivel suficiente."
+
+msgid "This town's tier is worked out again when you leave build mode."
+msgstr "El nivel de esta ciudad se recalcula al salir del modo de construcción."

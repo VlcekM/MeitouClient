@@ -8829,3 +8829,33 @@ msgstr "Chat-Pings"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Eine Chatnachricht im Mehrspieler mit @ und deinem Namen spielt einen Ton ab und lässt den Chat aufblinken. Aus: nur noch bei Admins."
+
+msgid "Tier {1}: any one of"
+msgstr "Stufe {1}: eines davon"
+
+msgid "Tier {1}: a gate and any one of"
+msgstr "Stufe {1}: ein Tor und eines davon"
+
+msgid "Tier {1}: a gate and all of"
+msgstr "Stufe {1}: ein Tor und alles davon"
+
+msgid "Gates"
+msgstr "Tore"
+
+msgid "Buildings with rooms"
+msgstr "Gebäude mit Räumen"
+
+msgid "Turrets"
+msgstr "Geschütztürme"
+
+msgid "Research bench level"
+msgstr "Stufe der Forschungsbank"
+
+msgid "Reached"
+msgstr "Erreicht"
+
+msgid "Some raids only come for outposts of a high enough tier."
+msgstr "Manche Überfälle kommen nur zu Außenposten mit ausreichend hoher Stufe."
+
+msgid "This town's tier is worked out again when you leave build mode."
+msgstr "Die Stufe dieser Stadt wird neu berechnet, wenn du den Baumodus verlässt."
