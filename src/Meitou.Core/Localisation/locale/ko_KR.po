@@ -8636,3 +8636,15 @@ msgstr "버려짐:"
 
 msgid "Claim"
 msgstr "차지하기"
+
+msgid "Trade"
+msgstr "거래"
+
+msgid "Buy"
+msgstr "구매"
+
+msgid "Sell"
+msgstr "판매"
+
+msgid "Buy order"
+msgstr "구매 주문"

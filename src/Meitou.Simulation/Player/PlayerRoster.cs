@@ -486,6 +486,11 @@ public sealed class PlayerRoster
     public Construction.PropertyOffers Offers { get; } = new();
 
     /// <summary>
+    /// Session trades and counter orders.
+    /// </summary>
+    internal Trading.Exchange Exchange { get; } = new();
+
+    /// <summary>
     /// The peace offers between human factions at war and, with <see cref="MutualWar"/>, the war offers between the others (docs/simulation.md
     /// "War and peace"): runtime only, not saved.
     /// </summary>

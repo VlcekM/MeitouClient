@@ -9454,3 +9454,15 @@ msgstr "遗弃："
 
 msgid "Claim"
 msgstr "认领"
+
+msgid "Trade"
+msgstr "交易"
+
+msgid "Buy"
+msgstr "购买"
+
+msgid "Sell"
+msgstr "出售"
+
+msgid "Buy order"
+msgstr "求购单"

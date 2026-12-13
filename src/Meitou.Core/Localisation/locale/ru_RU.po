@@ -8642,3 +8642,15 @@ msgstr "Брошено:"
 
 msgid "Claim"
 msgstr "Занять"
+
+msgid "Trade"
+msgstr "Торговля"
+
+msgid "Buy"
+msgstr "Купить"
+
+msgid "Sell"
+msgstr "Продать"
+
+msgid "Buy order"
+msgstr "Заявка на покупку"

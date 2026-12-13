@@ -446,7 +446,7 @@ public static class HubProtocol
     /// <see cref="Construction.PropertyClaimCommand"/>).
     /// Version 27: whether nobody is left in the viewer's faction (<see cref="Player.SeatView.NobodyLeft"/>).
     /// </summary>
-    public const int Version = 27;
+    public const int Version = 28;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

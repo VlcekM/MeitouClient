@@ -9060,3 +9060,15 @@ msgstr "Abandonado:"
 
 msgid "Claim"
 msgstr "Reivindicar"
+
+msgid "Trade"
+msgstr "Comércio"
+
+msgid "Buy"
+msgstr "Comprar"
+
+msgid "Sell"
+msgstr "Vender"
+
+msgid "Buy order"
+msgstr "Ordem de compra"

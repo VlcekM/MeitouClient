@@ -115,6 +115,17 @@ sealed class OverviewClanTab
     /// </summary>
     void DrawRow(KitCanvas canvas, ClanSection clans, PlayerInterface.HudLine line, ulong buttonId, bool nameBox, UiRect rowR, float s)
     {
+        if (line.Action is "trade-price" or "trade-count")
+        {
+            var field = new UiRect(rowR.X + rowR.Width * 0.5f, rowR.Y + 2f * s, rowR.Width * 0.5f, rowR.Height - 4f * s);
+            canvas.Well(field, 3f);
+            var input = new UiRect(field.X + 6f * s, field.Y, field.Width - 12f * s, field.Height);
+            if (canvas.EditableLabel(buttonId, input, line.Value, canEdit: true, fontSize: 13f) is { } typed)
+                clans.TradeAmount(line.Action, typed);
+
+            line = line with { Action = null, Value = "" };
+        }
+
         if (IsHeading(line))
         {
             MeitouPanelHelpers.DrawSectionHeader(canvas, Heading(line), rowR, s);

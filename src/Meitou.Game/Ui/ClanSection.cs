@@ -44,6 +44,11 @@ sealed class ClanSection(PlayerInterface player)
     const string ActionPrefix = "clan:";
 
     /// <summary>
+    /// Trade controls shared by the two overview layouts.
+    /// </summary>
+    readonly ExchangePanel _exchange = new(player);
+
+    /// <summary>
     /// The most other players listed to invite (of those the search matches) and the most invitations listed.
     /// </summary>
     const int MaxInviteRows = 5, MaxInvitations = 2;
@@ -94,6 +99,16 @@ sealed class ClanSection(PlayerInterface player)
     }
 
     /// <summary>
+    /// Show a selected shop counter.
+    /// </summary>
+    internal void Shop(string site) => _exchange.Open(-1, site);
+
+    /// <summary>
+    /// Applies a number entered in the Meitou panel.
+    /// </summary>
+    internal void TradeAmount(string key, string text) => _exchange.Amount(key, text);
+
+    /// <summary>
     /// Whether the section shows: the session has more than one player.
     /// </summary>
     internal static bool Shown(WorldSnapshot snapshot) => snapshot.Players.Count >= 2;
@@ -105,6 +120,12 @@ sealed class ClanSection(PlayerInterface player)
     internal List<PlayerInterface.HudLine> Lines(WorldSnapshot snapshot, out BoxLines boxes)
     {
         var viewer = snapshot.Viewer;
+        if (viewer.Exchange is { } exchange)
+        {
+            boxes = BoxLines.None;
+            return _exchange.Rows(exchange);
+        }
+
         var lines = new List<PlayerInterface.HudLine> { new(Loc.Tr("---Clan---"), "", PlayerInterface.GreyColour) };
         lines.Add(new(Loc.Tr("Your faction"), FactionLabel(viewer.Faction)));
         AddMembers(lines, snapshot);
@@ -135,6 +156,7 @@ sealed class ClanSection(PlayerInterface player)
     internal List<PlayerInterface.HudLine> DiplomacyLines(WorldSnapshot snapshot, out int searchLine)
     {
         searchLine = -1;
+        if (snapshot.Viewer.Exchange is { } exchange) return _exchange.Terms(exchange);
         if (snapshot.Viewer.Mode != PlayerMode.FreeClans) return [];
 
         return _diplomacy.Lines(snapshot, ActionPrefix, BoxLabel, out searchLine);
@@ -336,7 +358,11 @@ sealed class ClanSection(PlayerInterface player)
         if (viewer.Mode != PlayerMode.FreeClans || !target.IsPlayer || target.Body is { Dead: true }) return [];
 
         var seats = snapshot.Players.Where(p => p.Faction == target.Faction && Invitable(viewer, p)).ToList();
-        return [.. seats.Select(seat => InviteVerb(snapshot, seat, seats.Count == 1))];
+        var verbs = seats.Select(seat => InviteVerb(snapshot, seat, seats.Count == 1)).ToList();
+        if (target.Faction != viewer.Faction && RoleOf(snapshot, viewer.SeatId) != FactionRole.Member)
+            verbs.Insert(0, (Loc.Tr("Trade"), () => _exchange.Open(target.Faction, "")));
+
+        return verbs;
     }
 
     /// <summary>
@@ -414,6 +440,12 @@ sealed class ClanSection(PlayerInterface player)
         // The seat, or the property offer, the action names (-1: none).
         int number = parts.Length > 1 && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : -1;
         long tick = player.Session.CommandTick;
+        if (parts[0] == "exchange")
+        {
+            _exchange.Press(parts);
+            return false;
+        }
+
         switch (parts[0])
         {
             case "found":

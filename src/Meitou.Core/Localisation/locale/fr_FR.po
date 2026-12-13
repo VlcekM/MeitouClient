@@ -8639,3 +8639,15 @@ msgstr "Abandonné :"
 
 msgid "Claim"
 msgstr "Revendiquer"
+
+msgid "Trade"
+msgstr "Commerce"
+
+msgid "Buy"
+msgstr "Acheter"
+
+msgid "Sell"
+msgstr "Vendre"
+
+msgid "Buy order"
+msgstr "Ordre d’achat"

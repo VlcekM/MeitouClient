@@ -66,6 +66,7 @@ sealed class ServerHubHost : IDisposable
         var settings = new HubSettings
         {
             Mode = options.PlayerMode,
+            NoPlayerShops = options.NoPlayerShops,
             MutualWar = options.MutualWar,
             Motd = options.Motd,
             ModParity = parity,

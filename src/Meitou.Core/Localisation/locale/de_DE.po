@@ -8639,3 +8639,15 @@ msgstr "Verlassen:"
 
 msgid "Claim"
 msgstr "Beanspruchen"
+
+msgid "Trade"
+msgstr "Handel"
+
+msgid "Buy"
+msgstr "Kaufen"
+
+msgid "Sell"
+msgstr "Verkaufen"
+
+msgid "Buy order"
+msgstr "Kaufauftrag"

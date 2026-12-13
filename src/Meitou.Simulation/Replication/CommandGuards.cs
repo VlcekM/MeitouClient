@@ -81,6 +81,7 @@ internal static class CommandGuards
         Factions.ClanLeaveCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         Factions.ClanAcceptCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         Factions.ClanInviteCommand c => (c.InviteePlayer?.Length ?? 0) <= MaxName ? c : null,
+        Trading.ExchangeCommand c => c.Site is { Length: <= MaxKey } ? c : null,
         PropertyOfferCommand c => c.Property.Building.Length <= MaxKey ? c : null,
         PropertyAcceptCommand c => c.Property.Building.Length <= MaxKey ? c : null,
         PropertyClaimCommand c => c.Property.Building.Length <= MaxKey ? c : null,

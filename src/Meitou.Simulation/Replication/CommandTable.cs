@@ -229,6 +229,7 @@ public static class CommandTable
 
         // Who runs a human faction (its owner's)
         new(212, typeof(Factions.FactionRoleCommand), CommandAccess.Seat),
+        new(215, typeof(Trading.ExchangeCommand), CommandAccess.Seat),
         new(213, typeof(Factions.SquadControlCommand), CommandAccess.Seat),
 
         // World-wide state a server derives from its seats

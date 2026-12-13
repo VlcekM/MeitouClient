@@ -8636,3 +8636,15 @@ msgstr "放棄:"
 
 msgid "Claim"
 msgstr "所有する"
+
+msgid "Trade"
+msgstr "取引"
+
+msgid "Buy"
+msgstr "購入"
+
+msgid "Sell"
+msgstr "売却"
+
+msgid "Buy order"
+msgstr "買い注文"
