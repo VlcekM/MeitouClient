@@ -1268,7 +1268,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (t.Lock is { } itemLock) AddLockRows(lines, record, itemLock);
         else if (armour is not null) AddArmourTail(lines, t, record, armour);
         AddChargeRows(lines, t, type, function);
-        AddMapNoteRows(lines, t);
+        if (t.MapNote is not null || type == Data.Fcs.FcsRecordType.MapItem) AddMapNoteRows(lines, t);
         AddModRows(lines, t);
 
         // The record's description closes every other item's tooltip, with no blank row before it (the second tooltip function, FUN_14079f4d0 and its
@@ -1590,9 +1590,9 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// A map item's note, one row per line, the right-click and location hints in cyan.
     /// </summary>
-    static void AddMapNoteRows(List<TooltipLine> lines, ItemTip t)
+    void AddMapNoteRows(List<TooltipLine> lines, ItemTip t)
     {
-        if (t.MapNote is { Length: > 0 } note)
+        if ((t.MapNote ?? player.WorldMap.MapItemCaption(t.Record)) is { Length: > 0 } note)
         {
             foreach (string row in note.Split('\n'))
             {
