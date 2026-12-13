@@ -3473,16 +3473,20 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             var cursorMode = host.Config.HardwareMouse && !freeLook ? Silk.NET.Input.CursorMode.Normal : Silk.NET.Input.CursorMode.Hidden;
             if (cursorMode != _windowCursor) pointerMouse.Cursor.CursorMode = _windowCursor = cursorMode;
             string pointerName = pointerWorld && _photo is not { Active: true } ? _hud.PointerPanel.PointerName : "arrow";
+            bool crosshair = pointerWorld && _photo is not { Active: true } && _hud.WorldMap.PlacingPinCursor;
             bool enhanced = host.Config.HardwareMouse && host.Config.EnhancedHardwareMouse && !freeLook;
-            bool hand = enhanced
+            bool hand = enhanced && !crosshair
                 && (pointerWorld ? _hud.PointerPanel.PointsAtClickable(pointerName) : _settings?.OverClickable(pointerAt) == true);
-            _systemPointer.Standard(pointerMouse.Cursor, hand ? Silk.NET.Input.StandardCursor.Hand : Silk.NET.Input.StandardCursor.Default);
-            if (!host.Config.HardwareMouse && !freeLook)
+            var standard = crosshair ? Silk.NET.Input.StandardCursor.Crosshair
+                : hand ? Silk.NET.Input.StandardCursor.Hand
+                : Silk.NET.Input.StandardCursor.Default;
+            _systemPointer.Standard(pointerMouse.Cursor, standard);
+            if (!host.Config.HardwareMouse && !freeLook && !crosshair)
             {
                 _hud.PointerPanel.DrawPointer(pointerName, pointerAt, size.X, size.Y, overlayPass);
                 wrote = true;
             }
-            else if (enhanced && pointerName != "arrow")
+            else if (enhanced && !crosshair && pointerName != "arrow")
             {
                 _hud.PointerPanel.DrawPointerBeside(pointerName, pointerAt, size.X, size.Y, overlayPass);
                 wrote = true;

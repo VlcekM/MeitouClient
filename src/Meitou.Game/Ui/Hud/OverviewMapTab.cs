@@ -109,12 +109,18 @@ internal sealed class OverviewMapTab
 
         var map = player.WorldMap;
         var snapshot = player.Session.CurrentSnapshot;
+        bool multiplayer = map.IsMultiplayer(snapshot);
         var markers = map.BuildNativeMarkers(viewport, out var imageBounds);
 
         UiRect? drawerR = _pinsDrawerOpen ? ResolveDrawerRect(viewport, s) : null;
-        UiRect? editorR = _draft is not null ? ResolveEditorRect(viewport, s) : null;
+        UiRect? editorR = _draft is not null ? ResolveEditorRect(viewport, multiplayer, s) : null;
 
         HandleMapInput(canvas, map, viewport, drawerR, editorR, s);
+
+        var ptr = canvas.Input.Pointer;
+        bool overOverlay = (drawerR is { } d && d.Contains(ptr.X, ptr.Y)) || (editorR is { } e && e.Contains(ptr.X, ptr.Y));
+        bool showPlacingCursor = _placingPin && !canvas.Input.BlockedByWindow && !overOverlay && viewport.Contains(ptr.X, ptr.Y);
+        map.PlacingPinCursor = showPlacingCursor;
 
         canvas.Renderer.PushClip(viewport);
         DrawMapSurface(canvas, player, imageBounds);
@@ -122,8 +128,9 @@ internal sealed class OverviewMapTab
         DrawMarkers(canvas, player, markers, viewport, drawerR, editorR, s);
         DrawCursorCoordsBadge(canvas, map, viewport, drawerR, editorR, s);
         if (_placingPin) DrawPlacingBanner(canvas, viewport, s);
-        if (drawerR is { } dr) DrawPinsDrawer(canvas, player, map, snapshot, dr, s);
-        if (editorR is { } er && _draft is not null) DrawPinEditorCard(canvas, player, snapshot, er, s);
+        if (showPlacingCursor) DrawPlacingCursor(canvas, ptr, viewport, s);
+        if (drawerR is { } dr) DrawPinsDrawer(canvas, player, map, snapshot, multiplayer, dr, s);
+        if (editorR is { } er && _draft is not null) DrawPinEditorCard(canvas, player, multiplayer, er, s);
         canvas.Renderer.PopClip();
 
         DrawBottomBar(canvas, map, snapshot, barR, s);
@@ -248,6 +255,57 @@ internal sealed class OverviewMapTab
         canvas.Renderer.DrawText(text, pill.X + padX, pill.Y + padY, px, canvas.Tokens.Main);
     }
 
+    /// <summary>
+    /// Draws a pin-placement crosshair reticle, gold pin preview dot, and compact <c>+ Pin</c> tag at <paramref name="ptr"/> over the map.
+    /// </summary>
+    static void DrawPlacingCursor(KitCanvas canvas, Vector2 ptr, UiRect viewport, float s)
+    {
+        var r = canvas.Renderer;
+        var gold = WorldMap.PinColours[0];
+        var shadow = new Vector4(0f, 0f, 0f, 0.85f);
+
+        float ring = 18f * s;
+        float arm = 7f * s;
+        float gap = 5f * s;
+        float thick = MathF.Max(1.5f, 1.8f * s);
+        float back = thick + 2f;
+
+        // Dark backing for high contrast over any map terrain
+        r.Rect(new UiRect(ptr.X - ring * 0.5f - 1f, ptr.Y - ring * 0.5f - 1f, ring + 2f, ring + 2f), Vector4.Zero, (ring + 2f) * 0.5f,
+            shadow, 2f);
+        r.Rect(new UiRect(ptr.X - gap - arm - 1f, ptr.Y - back * 0.5f, arm + 2f, back), shadow);
+        r.Rect(new UiRect(ptr.X + gap - 1f, ptr.Y - back * 0.5f, arm + 2f, back), shadow);
+        r.Rect(new UiRect(ptr.X - back * 0.5f, ptr.Y - gap - arm - 1f, back, arm + 2f), shadow);
+        r.Rect(new UiRect(ptr.X - back * 0.5f, ptr.Y + gap - 1f, back, arm + 2f), shadow);
+
+        // Gold crosshair ring, ticks, and centre dot
+        r.Rect(new UiRect(ptr.X - ring * 0.5f, ptr.Y - ring * 0.5f, ring, ring), new Vector4(gold.X, gold.Y, gold.Z, 0.14f), ring * 0.5f,
+            gold, 1.5f);
+        r.Rect(new UiRect(ptr.X - gap - arm, ptr.Y - thick * 0.5f, arm, thick), gold);
+        r.Rect(new UiRect(ptr.X + gap, ptr.Y - thick * 0.5f, arm, thick), gold);
+        r.Rect(new UiRect(ptr.X - thick * 0.5f, ptr.Y - gap - arm, thick, arm), gold);
+        r.Rect(new UiRect(ptr.X - thick * 0.5f, ptr.Y + gap, thick, arm), gold);
+
+        float dot = 4.5f * s;
+        r.Rect(new UiRect(ptr.X - dot * 0.5f, ptr.Y - dot * 0.5f, dot, dot), gold, dot * 0.5f);
+
+        // Compact floating tag beside the reticle
+        string tag = Loc.Tr("+ Pin");
+        float px = 10.5f * s;
+        float padX = 6f * s;
+        float padY = 2.5f * s;
+        float tagW = r.MeasureText(tag, px) + padX * 2f;
+        float tagH = r.LineHeight(px) + padY * 2f;
+        float tx = ptr.X + ring * 0.5f + 8f * s;
+        float ty = ptr.Y - tagH * 0.5f;
+        if (tx + tagW > viewport.X + viewport.Width - 6f * s) tx = ptr.X - ring * 0.5f - 8f * s - tagW;
+        ty = Math.Clamp(ty, viewport.Y + 4f * s, viewport.Y + viewport.Height - tagH - 4f * s);
+
+        var pill = new UiRect(tx, ty, tagW, tagH);
+        r.Rect(pill, new Vector4(0.10f, 0.07f, 0.05f, 0.90f), 3f, gold with { W = 0.85f }, 1f);
+        r.DrawText(tag, pill.X + padX, pill.Y + padY, px, gold);
+    }
+
     #endregion
 
     #region Input
@@ -353,10 +411,10 @@ internal sealed class OverviewMapTab
     /// <summary>
     /// Computes the centered modal card bounds inside <paramref name="viewport"/> for the pin editor.
     /// </summary>
-    static UiRect ResolveEditorRect(UiRect viewport, float s)
+    static UiRect ResolveEditorRect(UiRect viewport, bool multiplayer, float s)
     {
         float w = MathF.Min(340f * s, viewport.Width - 20f * s);
-        float h = 224f * s;
+        float h = (multiplayer ? 224f : 190f) * s;
         return new(viewport.X + (viewport.Width - w) * 0.5f, viewport.Y + (viewport.Height - h) * 0.5f, w, h);
     }
 
@@ -373,7 +431,7 @@ internal sealed class OverviewMapTab
     /// <summary>
     /// Draws the inline Map Pin Editor card for creating or updating a custom map pin.
     /// </summary>
-    void DrawPinEditorCard(KitCanvas canvas, PlayerInterface player, WorldSnapshot snapshot, UiRect r, float s)
+    void DrawPinEditorCard(KitCanvas canvas, PlayerInterface player, bool multiplayer, UiRect r, float s)
     {
         var draft = _draft!;
         canvas.Plate(r, 5f);
@@ -407,9 +465,16 @@ internal sealed class OverviewMapTab
 
         y += fieldH + 10f * s;
 
-        // Sharing scope selector: Only me | My faction | Allies
-        DrawScopeSelector(canvas, draft, snapshot.Players.Count >= 2, new UiRect(x, y, w, 26f * s), s);
-        y += 34f * s;
+        // Sharing scope selector is only relevant in multiplayer
+        if (multiplayer)
+        {
+            DrawScopeSelector(canvas, draft, new UiRect(x, y, w, 26f * s), s);
+            y += 34f * s;
+        }
+        else
+        {
+            draft.Scope = MapPinScope.Private;
+        }
 
         // Colour swatches
         DrawColourSelector(canvas, draft, new UiRect(x, y, w, 22f * s), s);
@@ -420,14 +485,13 @@ internal sealed class OverviewMapTab
     }
 
     /// <summary>
-    /// Draws the sharing scope selector buttons (<c>Only me</c>, <c>My faction</c>, <c>Allies</c>).
+    /// Draws the sharing scope selector buttons (<c>Only me</c>, <c>My faction</c>, <c>Allies</c>) in multiplayer.
     /// </summary>
-    static void DrawScopeSelector(KitCanvas canvas, PinDraft draft, bool multiplayer, UiRect r, float s)
+    static void DrawScopeSelector(KitCanvas canvas, PinDraft draft, UiRect r, float s)
     {
         float gap = 5f * s;
-        ReadOnlySpan<(MapPinScope Scope, string Label)> scopes = multiplayer
-            ? [(MapPinScope.Private, Loc.Tr("Only me")), (MapPinScope.Faction, Loc.Tr("My faction")), (MapPinScope.Allies, Loc.Tr("Allies"))]
-            : [(MapPinScope.Private, Loc.Tr("Only me")), (MapPinScope.Faction, Loc.Tr("My faction"))];
+        ReadOnlySpan<(MapPinScope Scope, string Label)> scopes =
+            [(MapPinScope.Private, Loc.Tr("Only me")), (MapPinScope.Faction, Loc.Tr("My faction")), (MapPinScope.Allies, Loc.Tr("Allies"))];
         float btnW = (r.Width - gap * (scopes.Length - 1)) / scopes.Length;
 
         for (int i = 0; i < scopes.Length; i++)
@@ -458,7 +522,7 @@ internal sealed class OverviewMapTab
             bool selected = draft.ColourIndex == i;
             var rim = selected ? Vector4.One : canvas.Tokens.PlateRim with { W = 0.65f };
             canvas.Renderer.Rect(swR, WorldMap.PinColours[i], 4f, rim, selected ? 2f : 1f);
-            var (_, clicked, _, _, _) = canvas.Input.Interact(KitMotion.Id(PinBaseId + 20u, i), swR);
+            var (_, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(PinBaseId + 20u, i), swR);
             if (clicked) draft.ColourIndex = i;
         }
     }
@@ -511,7 +575,7 @@ internal sealed class OverviewMapTab
     /// <summary>
     /// Draws the collapsible Pins drawer listing all visible custom pins and pinned market outposts.
     /// </summary>
-    void DrawPinsDrawer(KitCanvas canvas, PlayerInterface player, WorldMap map, WorldSnapshot snapshot, UiRect r, float s)
+    void DrawPinsDrawer(KitCanvas canvas, PlayerInterface player, WorldMap map, WorldSnapshot snapshot, bool multiplayer, UiRect r, float s)
     {
         canvas.Plate(r, 5f);
 
@@ -556,7 +620,7 @@ internal sealed class OverviewMapTab
         {
             var rowR = new UiRect(innerR.X, innerR.Y - scroll + rowIdx++ * rowH, innerR.Width, rowH);
             if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
-                DrawCustomPinDrawerRow(canvas, player, map, customPins[i], i, rowR, s);
+                DrawCustomPinDrawerRow(canvas, player, map, customPins[i], multiplayer, i, rowR, s);
         }
 
         if (marketPins.Count > 0)
@@ -580,7 +644,8 @@ internal sealed class OverviewMapTab
     /// <summary>
     /// Draws one custom user pin row inside the Pins drawer (click name to center, Edit button, Delete button).
     /// </summary>
-    void DrawCustomPinDrawerRow(KitCanvas canvas, PlayerInterface player, WorldMap map, MapPin pin, int index, UiRect rowR, float s)
+    void DrawCustomPinDrawerRow(KitCanvas canvas, PlayerInterface player, WorldMap map, MapPin pin, bool multiplayer, int index, UiRect rowR,
+        float s)
     {
         float dot = 9f * s;
         float delW = 24f * s;
@@ -590,7 +655,7 @@ internal sealed class OverviewMapTab
         var editR = new UiRect(delR.X - gap - editW, rowR.Y + 7f * s, editW, rowR.Height - 14f * s);
 
         var focusArea = new UiRect(rowR.X, rowR.Y, MathF.Max(20f, editR.X - gap - rowR.X), rowR.Height);
-        var (hovered, clicked, _, _, _) = canvas.Input.Interact(KitMotion.Id(PinBaseId + 0x100u, index), focusArea);
+        var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(PinBaseId + 0x100u, index), focusArea);
         if (hovered) canvas.Renderer.Rect(focusArea, new Vector4(1f, 1f, 1f, 0.06f), 3f);
         if (clicked) map.CenterOnWorld(new(pin.X, 0f, pin.Z));
 
@@ -599,7 +664,8 @@ internal sealed class OverviewMapTab
         float textW = MathF.Max(10f, focusArea.X + focusArea.Width - textX);
         canvas.Renderer.DrawText(canvas.Renderer.FitText(pin.Name, textW, 12f * s), textX, rowR.Y + 3f * s, 12f * s, canvas.Tokens.Main);
 
-        string sub = WorldMap.ScopeLabel(pin.Scope) + " · " + WorldMap.FormatCoords(pin.X, pin.Z);
+        string coords = WorldMap.FormatCoords(pin.X, pin.Z);
+        string sub = multiplayer ? WorldMap.ScopeLabel(pin.Scope) + " · " + coords : coords;
         canvas.Renderer.DrawText(canvas.Renderer.FitText(sub, textW, 10f * s), textX, rowR.Y + 20f * s, 10f * s, canvas.Tokens.GreyedBright);
 
         if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 0x200u, index), editR, Loc.Tr("Edit"), fontSize: 10f, uppercase: false))
@@ -621,7 +687,7 @@ internal sealed class OverviewMapTab
         var unpinR = new UiRect(rowR.X + rowR.Width - unpinW, rowR.Y + 7f * s, unpinW, rowR.Height - 14f * s);
         var focusArea = new UiRect(rowR.X, rowR.Y, MathF.Max(20f, unpinR.X - gap - rowR.X), rowR.Height);
 
-        var (hovered, clicked, _, _, _) = canvas.Input.Interact(KitMotion.Id(PinBaseId + 0x400u, index), focusArea);
+        var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(PinBaseId + 0x400u, index), focusArea);
         if (hovered) canvas.Renderer.Rect(focusArea, new Vector4(1f, 1f, 1f, 0.06f), 3f);
         if (clicked) map.CenterOnWorld(listing.Position);
 
