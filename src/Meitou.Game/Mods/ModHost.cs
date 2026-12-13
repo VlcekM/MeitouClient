@@ -258,8 +258,8 @@ public sealed class ModHost
     /// <summary>
     /// The held Highlight key's character range: <paramref name="configured"/> (the player's setting) handed to every mod's Highlight range
     /// filter in load order, each getting the one before's answer, then kept within 0 to
-    /// <see cref="Simulation.Player.PlayerSeat.MaxModdedHighlightReach"/>; <paramref name="configured"/> unchanged without filters. On the host's
-    /// thread; a filter that throws or answers a number that is not finite is logged and not called again.
+    /// <see cref="global::Meitou.Simulation.Player.PlayerSeat.MaxModdedHighlightReach"/>; <paramref name="configured"/> unchanged without
+    /// filters. On the host's thread; a filter that throws or answers a number that is not finite is logged and not called again.
     /// </summary>
     internal float FilterHighlightReach(float configured) => FilterHighlightReach(_registry.HighlightReaches, configured);
 
@@ -288,7 +288,7 @@ public sealed class ModHost
             }
         }
 
-        return Simulation.Player.PlayerSeat.ClampModdedHighlightReach(reach);
+        return global::Meitou.Simulation.Player.PlayerSeat.ClampModdedHighlightReach(reach);
     }
 
     /// <summary>
