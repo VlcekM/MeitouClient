@@ -403,7 +403,7 @@ public sealed class ReplicaConnection : IDisposable
     public IReadOnlyList<HostSave>? HostSaves { get; private set; }
 
     /// <summary>
-    /// The host's last map of the other clans (null before one came; only the host's connection is answered).
+    /// The last map of the other clans (null before one came; only the host's and the admins' connections are answered).
     /// </summary>
     public IReadOnlyList<HostMapClan>? HostMap { get; private set; }
 

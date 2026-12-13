@@ -1446,8 +1446,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   once and dropped.
 - **Map marker filter:** `UiRegistration.AddMapMarkerFilter(filter)` filters the game's own world map markers: `filter` gets a
   `UiMapMarkerAsk` for each place (towns, villages, camps, nests, ruins, the player's outposts; their New Discovered mark and label go with
-  them), tracked squad, player character, another clan's character on a server host's map and the camera each frame the map is shown, on the
-  host's thread, so it must not touch the world, and returns the tint to draw the marker in or null to hide it. The ask gives the `UiMapMarkerKind`, the
+  them), tracked squad, player character, another clan's character on a server host's or admin's map and the camera each frame the map is
+  shown, on the host's thread, so it must not touch the world, and returns the tint to draw the marker in or null to hide it. The ask gives the `UiMapMarkerKind`, the
   marker's control name (`map-town-<n>`, `map-camp-<site>`, `map-outpost-<n>`, `map-squad-<key>`, `map-character-<id>`, `map-clan-<faction>-<n>`, `map-camera`), the world point (X, Z),
   its image group, the tint so far, and for a character its id and whether it is selected. Filters run in registration order, each asked
   with the tint the one before left; a hidden marker asks no later filter. So a mod hides the characters it runs in the background (a

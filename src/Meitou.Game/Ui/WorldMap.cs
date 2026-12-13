@@ -583,7 +583,7 @@ sealed class WorldMap(PlayerInterface player)
         AddPlaces(ref frame, snapshot);
         AddModMarkers(ref frame, snapshot);
 
-        // The tracked squads, the other clans' characters on the host's map and, over them, the player's characters; all hidden at the least
+        // The tracked squads, the other clans' characters on the host's or an admin's map and, over them, the player's characters; all hidden at the least
         // zoom level.
         if (level > 0)
         {
@@ -869,7 +869,7 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// On the host's map, the other clans' characters (<see cref="Multiplayer.HostPlayerMap"/>), coloured by the player's standing to the clan,
+    /// On the host's or an admin's map, the other clans' characters (<see cref="Multiplayer.HostPlayerMap"/>), coloured by the player's standing to the clan,
     /// each with the clan's players, faction and relation as its tooltip.
     /// </summary>
     void AddOtherClanMarkers(ref MapFrame frame)

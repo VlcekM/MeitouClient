@@ -287,7 +287,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.HostMenuWindow HostMenu => field ??= new(this);
 
     /// <summary>
-    /// The other clans' characters on the host's world map.
+    /// The other clans' characters on the host's and the admins' world map.
     /// </summary>
     internal Multiplayer.HostPlayerMap HostPlayerMap => field ??= new(this);
 

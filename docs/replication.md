@@ -1459,10 +1459,10 @@ command.
   answered by a `HostResult` (`Ok`, `NotHost`, `BadText`, `NoSuchSave`, `Busy`); the saves are the `Query` kind `HostSaves`, answered to the host only. A save name is a
   save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). The server queues saves and loads for its next loop frame. A load keeps
   the clients ("Joining"). Local Save and Load, including F5 and F9, work only in single player. `SetMode` is the host's seat-0 mode command.
-- **Host's map** (`HostPlayerMap`, `HostMapAnswer`): while the host's world map is drawn (both UI styles) it asks the `Query` kind `HostMap` once a second, answered
-  to the host's connection only: per human faction some seat (1 or more) plays, the host's own left out (so coop shows nothing new), the faction index and name, its
+- **Host's map** (`HostPlayerMap`, `HostMapAnswer`): while the world map of the host or an admin (F10 login) is drawn (both UI styles) it asks the `Query` kind
+  `HostMap` once a second, answered to the host's and the admins' connections only: per human faction some seat (1 or more) plays, the asker's own left out (so coop shows nothing new), the faction index and name, its
   seats' names and its living characters' X and Z from the last tick (at most 2048 over all clans). Each is a `Character` marker (`map-clan-<faction>-<n>`, kind
-  `OtherClan` to the map marker filters) under the host's own characters, coloured by the host's standing to the faction, with the seats' names, faction and
+  `OtherClan` to the map marker filters) under the asker's own characters, coloured by the asker's standing to the faction, with the seats' names, faction and
   relation as its tooltip; hidden at the least zoom, as squads are. No identities. A server without the kind leaves it unanswered and the map shows none.
 - **Ping**: the player's ping in the players list is the smoothed round trip its client reports in each `Ping` ("Responsiveness"; every 0.5 s), as the client measured it; `-` until the first.
   A client that sends no pings (the bots) shows `-`.

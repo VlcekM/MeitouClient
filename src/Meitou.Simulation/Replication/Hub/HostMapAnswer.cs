@@ -5,7 +5,7 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
-/// The host's map of the other players (<see cref="QueryKind.HostMap"/>, docs/replication.md "Host and join"): every human faction but the asking
+/// The host's and the admins' map of the other players (<see cref="QueryKind.HostMap"/>, docs/replication.md "Host and join"): every human faction but the asking
 /// seat's, with its seats' names and where its living characters stand. Runs on the tick thread, between ticks.
 /// </summary>
 static class HostMapAnswer
