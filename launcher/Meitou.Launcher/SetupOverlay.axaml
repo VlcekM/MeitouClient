@@ -1,77 +1,82 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Meitou.Launcher.SetupOverlay">
-  <!-- First start, over the main window: where to install versions and where Kenshi is, both prefilled; on Windows, whether Steam sees Kenshi. -->
-  <Border Classes="plate" Width="680" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20,16">
-    <StackPanel>
-      <Border Classes="header" Margin="0,0,0,10">
-        <TextBlock Text="Set up Meitou" />
-      </Border>
-      <TextBlock Classes="desc" TextWrapping="Wrap" Margin="0,0,0,10"
-                 Text="Meitou needs Kenshi: it does not include Kenshi's data. You must own Kenshi and point Meitou at its folder." />
-      <Border Classes="row">
-        <StackPanel Spacing="6">
-          <TextBlock Classes="name" Text="Install folder" />
-          <TextBlock Classes="desc" Text="Where game versions are downloaded and installed (in its versions folder)." />
-          <DockPanel>
-            <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseInstall_Click" Margin="6,0,0,0" />
-            <TextBox x:Name="InstallBox" />
-          </DockPanel>
-        </StackPanel>
-      </Border>
-      <Border Classes="row">
-        <StackPanel Spacing="6">
-          <TextBlock Classes="name" Text="Kenshi folder" />
-          <TextBlock x:Name="KenshiStatus" Classes="desc" />
-          <DockPanel>
-            <Button DockPanel.Dock="Right" Content="How?" Click="KenshiHelp_Click" Margin="6,0,0,0"
-                    ToolTip.Tip="How to get Kenshi on this Mac" />
-            <Button DockPanel.Dock="Right" Content="Find" Click="FindKenshi_Click" Margin="6,0,0,0" />
-            <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseKenshi_Click" Margin="6,0,0,0" />
-            <TextBox x:Name="KenshiBox" LostFocus="KenshiBox_LostFocus" />
-          </DockPanel>
-        </StackPanel>
-      </Border>
-      <Border x:Name="SteamRow" Classes="row" IsVisible="False">
-        <Grid ColumnDefinitions="*,Auto">
-          <StackPanel VerticalAlignment="Center">
-            <TextBlock Classes="name" Text="Launch as Kenshi on Steam" />
-            <TextBlock Classes="desc" Text="Steam sees the game as Kenshi: the overlay, play time and Steam's screenshot key. Needs the Steam copy of Kenshi." TextWrapping="Wrap" />
+  <!-- First start, over the main window: floating Meitou rust plate with sculpted header, warm-well field cards and worn-parchment CTA. -->
+  <Border Classes="plate" Width="690" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0">
+    <Border Background="{StaticResource PlateTintOverlay}" CornerRadius="7" Padding="20,18">
+      <StackPanel Spacing="12">
+        <Border Classes="header">
+          <TextBlock Text="Set up Meitou" />
+        </Border>
+        <TextBlock Classes="desc" TextWrapping="Wrap" Margin="2,0"
+                   Text="Meitou needs Kenshi: it does not include Kenshi's data. You must own Kenshi and point Meitou at its folder." />
+        <Border Classes="warm-well" Padding="14,6">
+          <StackPanel>
+            <Border Classes="row">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="name" Text="Install folder" />
+                <TextBlock Classes="desc" Text="Where game versions are downloaded and installed (in its versions folder)." />
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseInstall_Click" Margin="6,0,0,0" />
+                  <TextBox x:Name="InstallBox" />
+                </DockPanel>
+              </StackPanel>
+            </Border>
+            <Border Classes="row">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="name" Text="Kenshi folder" />
+                <TextBlock x:Name="KenshiStatus" Classes="desc" />
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="How?" Click="KenshiHelp_Click" Margin="6,0,0,0"
+                          ToolTip.Tip="How to get Kenshi on this Mac" />
+                  <Button DockPanel.Dock="Right" Content="Find" Click="FindKenshi_Click" Margin="6,0,0,0" />
+                  <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseKenshi_Click" Margin="6,0,0,0" />
+                  <TextBox x:Name="KenshiBox" LostFocus="KenshiBox_LostFocus" />
+                </DockPanel>
+              </StackPanel>
+            </Border>
+            <Border x:Name="SteamRow" Classes="row" IsVisible="False">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                  <TextBlock Classes="name" Text="Launch as Kenshi on Steam" />
+                  <TextBlock Classes="desc" Text="Steam sees the game as Kenshi: the overlay, play time and Steam's screenshot key. Needs the Steam copy of Kenshi." TextWrapping="Wrap" />
+                </StackPanel>
+                <CheckBox Grid.Column="1" x:Name="SteamBox" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+            <Border x:Name="AppMenuRow" Classes="row" IsVisible="False">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                  <TextBlock Classes="name" Text="Add to the app menu" />
+                  <TextBlock Classes="desc" Text="Meitou Launcher, with its icon, in your desktop's app launcher." TextWrapping="Wrap" />
+                </StackPanel>
+                <CheckBox Grid.Column="1" x:Name="AppMenuBox" IsChecked="True" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+            <Border x:Name="RendererRow" Classes="row last" IsVisible="False">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="name" Text="Renderer" />
+                <TextBlock Classes="desc" Text="Auto uses Vulkan when MoltenVK is installed, otherwise Metal." TextWrapping="Wrap" />
+                <DockPanel>
+                  <ComboBox x:Name="RendererBox" HorizontalAlignment="Stretch">
+                    <ComboBoxItem Content="Auto (recommended)" Tag="auto" />
+                    <ComboBoxItem x:Name="RendererMetalItem" Content="Metal (native)" Tag="metal" />
+                    <ComboBoxItem Content="Vulkan (MoltenVK)" Tag="vulkan" />
+                  </ComboBox>
+                </DockPanel>
+                <TextBlock x:Name="RendererHint" Classes="desc" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
           </StackPanel>
-          <CheckBox Grid.Column="1" x:Name="SteamBox" VerticalAlignment="Center" />
-        </Grid>
-      </Border>
-      <!-- Linux AppImage: add the launcher to the desktop's app menu (AppMenuEntry.cs) -->
-      <Border x:Name="AppMenuRow" Classes="row" IsVisible="False">
-        <Grid ColumnDefinitions="*,Auto">
-          <StackPanel VerticalAlignment="Center">
-            <TextBlock Classes="name" Text="Add to the app menu" />
-            <TextBlock Classes="desc" Text="Meitou Launcher, with its icon, in your desktop's app launcher." TextWrapping="Wrap" />
-          </StackPanel>
-          <CheckBox Grid.Column="1" x:Name="AppMenuBox" IsChecked="True" VerticalAlignment="Center" />
-        </Grid>
-      </Border>
-      <Border x:Name="RendererRow" Classes="row" IsVisible="False">
-        <StackPanel Spacing="6">
-          <TextBlock Classes="name" Text="Renderer" />
-          <TextBlock Classes="desc" Text="Auto uses Vulkan when MoltenVK is installed, otherwise Metal." TextWrapping="Wrap" />
-          <DockPanel>
-            <ComboBox x:Name="RendererBox" HorizontalAlignment="Stretch">
-              <ComboBoxItem Content="Auto (recommended)" Tag="auto" />
-              <ComboBoxItem x:Name="RendererMetalItem" Content="Metal (native)" Tag="metal" />
-              <ComboBoxItem Content="Vulkan (MoltenVK)" Tag="vulkan" />
-            </ComboBox>
-          </DockPanel>
-          <TextBlock x:Name="RendererHint" Classes="desc" TextWrapping="Wrap" />
-        </StackPanel>
-      </Border>
-      <DockPanel Margin="0,14,0,0">
-        <Button DockPanel.Dock="Right" Classes="paper" Click="Continue_Click">
-          <TextBlock Text="Continue" Foreground="{StaticResource Secondary}" />
-        </Button>
-        <TextBlock x:Name="Problem" Classes="warn" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"
-                   Text="These can be changed later in Settings. You can install Meitou now and add Kenshi afterwards." />
-      </DockPanel>
-    </StackPanel>
+        </Border>
+        <DockPanel Margin="0,4,0,0">
+          <Button DockPanel.Dock="Right" Classes="paper" Click="Continue_Click">
+            <TextBlock Text="Continue" />
+          </Button>
+          <TextBlock x:Name="Problem" Classes="warn" VerticalAlignment="Center" TextWrapping="Wrap" Margin="2,0,14,0"
+                     Text="These can be changed later in Settings. You can install Meitou now and add Kenshi afterwards." />
+        </DockPanel>
+      </StackPanel>
+    </Border>
   </Border>
 </UserControl>

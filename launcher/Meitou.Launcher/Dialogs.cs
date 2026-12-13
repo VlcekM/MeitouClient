@@ -6,14 +6,14 @@ using Avalonia.Layout;
 namespace Meitou.Launcher;
 
 /// <summary>
-/// Questions as a plate over the dimmed window (SetupHost), placed so its main button is under the pointer that asked.
+/// Questions as a floating Meitou rust plate over the dimmed window (SetupHost), placed so its primary parchment button sits under the pointer.
 /// </summary>
 public sealed partial class MainWindow
 {
     /// <summary>
     /// The last pointer position over the window, in window coordinates; null before the pointer moved.
     /// </summary>
-    Point? _pointer;   // the last pointer position over the window, in window coordinates
+    Point? _pointer;
 
     /// <summary>
     /// Follows the pointer over the window (tunnelling, handled events too) into <see cref="_pointer"/>.
@@ -35,7 +35,7 @@ public sealed partial class MainWindow
         new() { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontWeight = Avalonia.Media.FontWeight.Medium };
 
     /// <summary>
-    /// Shows <paramref name="body"/> with a row of buttons, the last one the main one; answers the clicked button's value, or
+    /// Shows <paramref name="body"/> with a row of buttons, the last one the main parchment action; answers the clicked button's value, or
     /// <paramref name="cancel"/> for Escape.
     /// </summary>
     Task<T> ChooseAsync<T>(string title, IReadOnlyList<Control> body, IReadOnlyList<(string Label, T Value)> choices, T cancel)
@@ -48,15 +48,21 @@ public sealed partial class MainWindow
             answer.TrySetResult(result);
         }
         var buttons = MakeButtons(choices, Close);
-        var header = new Border { Classes = { "header" }, Margin = new(0, 0, 0, 10), Child = new TextBlock { Text = title } };
-        var content = new StackPanel { Children = { header } };
-        content.Children.AddRange(body);
+        var header = new Border { Classes = { "header" }, Margin = new(0, 0, 0, 12), Child = new TextBlock { Text = title } };
+        var bodyStack = new StackPanel { Spacing = 8 };
+        bodyStack.Children.AddRange(body);
+        var bodyWell = new Border { Classes = { "warm-well" }, Padding = new(14, 12), Child = bodyStack };
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 16, 0, 0) };
         row.Children.AddRange(buttons);
-        content.Children.Add(row);
+
+        var content = new StackPanel { Children = { header, bodyWell, row } };
+        var tint = new Border
+        {
+            Background = MarkdownView.Brush("PlateTintOverlay"), CornerRadius = new(7), Padding = new(18, 16), Child = content,
+        };
         var plate = new Border
         {
-            Classes = { "plate" }, Width = 520, Padding = new(20, 16), Opacity = 0, Child = content,
+            Classes = { "plate" }, Width = 540, Padding = new(0), Opacity = 0, Child = tint,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
         };
         plate.KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(cancel); };
@@ -69,18 +75,17 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The question's buttons in order, each closing it with its value; the last one is the main (accent) button.
+    /// The question's buttons in order, each closing it with its value; the last one is the primary worn-parchment action.
     /// </summary>
-    List<Button> MakeButtons<T>(IReadOnlyList<(string Label, T Value)> choices, Action<T> close)
+    static List<Button> MakeButtons<T>(IReadOnlyList<(string Label, T Value)> choices, Action<T> close)
     {
         var buttons = new List<Button>();
         for (int i = 0; i < choices.Count; i++)
         {
             var (label, value) = choices[i];
             bool main = i == choices.Count - 1;
-            var secondary = (Avalonia.Media.IBrush)this.FindResource("Secondary")!;
             var button = main
-                ? new Button { Classes = { "paper" }, Content = new TextBlock { Text = label, Foreground = secondary } }
+                ? new Button { Classes = { "paper" }, MinHeight = 38, MinWidth = 128, FontSize = 15, Padding = new(18, 6), Content = new TextBlock { Text = label } }
                 : new Button { Content = label, Margin = new(0, 0, 8, 0) };
             button.Click += (_, _) => close(value);
             buttons.Add(button);

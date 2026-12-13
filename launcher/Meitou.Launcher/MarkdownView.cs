@@ -107,7 +107,9 @@ static class MarkdownView
     static TextBlock Heading(HeadingBlock heading, NewsPost post, Action<string> open)
     {
         var title = Text(heading.Inline, post, open);
-        title.FontSize = heading.Level <= 1 ? 20 : heading.Level == 2 ? 18 : 16;
+        title.FontSize = heading.Level <= 1 ? 19 : heading.Level == 2 ? 17 : 15;
+        title.Foreground = Brush("PaperLight");
+        title.FontWeight = FontWeight.SemiBold;
         title.Margin = new Thickness(0, 6, 0, 0);
         return title;
     }
@@ -169,7 +171,8 @@ static class MarkdownView
             if (Block(child, post, media, open) is { } control) quoted.Children.Add(control);
         return new Border
         {
-            BorderBrush = Brush("Brass"), BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(12, 2, 0, 2),
+            Background = Brush("WellFill"), BorderBrush = Brush("WellBorder"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 8),
             Child = quoted,
         };
     }
@@ -180,7 +183,8 @@ static class MarkdownView
     static Border CodeOf(CodeBlock code) =>
         new()
         {
-            Background = Brush("Field"), CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 8),
+            Background = Brush("Field"), BorderBrush = Brush("WellBorder"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 8),
             Child = new SelectableTextBlock
             {
                 Text = code.Lines.ToString().TrimEnd(), FontFamily = Mono, FontSize = 12.5, FontWeight = FontWeight.Normal,

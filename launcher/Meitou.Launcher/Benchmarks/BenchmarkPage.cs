@@ -105,19 +105,29 @@ public sealed class BenchmarkPage : UserControl, IBenchmarkView
     /// </summary>
     void Rebuild()
     {
-        var rows = new StackPanel { Margin = new(0, 0, 14, 0) };
-        rows.Children.Add(Header());
-        rows.Children.Add(BuildRow());
-        if (_platforms.Count > 1) rows.Children.Add(PlatformRow());
-        rows.Children.Add(ScenarioRow());
-        rows.Children.Add(TierRow());
-        rows.Children.Add(RunRow());
+        var configRows = new StackPanel();
+        configRows.Children.Add(BuildRow());
+        if (_platforms.Count > 1) configRows.Children.Add(PlatformRow());
+        configRows.Children.Add(ScenarioRow());
+        configRows.Children.Add(TierRow());
+        var runRow = RunRow();
+        runRow.Classes.Add("last");
+        configRows.Children.Add(runRow);
+
+        var rows = new StackPanel { Margin = new(0, 0, 12, 6) };
+        rows.Children.Add(new Border { Classes = { "warm-well" }, Padding = new(14, 4), Child = configRows });
         rows.Children.Add(ProgressBlock());
 
         // The results panel keeps its selected tabs and submit state across rebuilds, so it moves from the old content to the new.
         if (_results!.Parent is Panel old) old.Children.Remove(_results);
         rows.Children.Add(_results);
-        Content = new ScrollViewer { Classes = { "page" }, Content = rows };
+
+        var header = Header();
+        DockPanel.SetDock(header, Dock.Top);
+        var page = new DockPanel();
+        page.Children.Add(header);
+        page.Children.Add(new ScrollViewer { Classes = { "page" }, Content = rows });
+        Content = page;
         ShowResults();
     }
 
@@ -590,7 +600,10 @@ public sealed class BenchmarkPage : UserControl, IBenchmarkView
     /// </summary>
     Border RunRow()
     {
-        var button = new Button { Content = Running ? Tr("Cancel") : Tr("Start"), Classes = { "paper" }, MinWidth = 200 };
+        var button = new Button
+        {
+            Content = Running ? Tr("Cancel") : Tr("Start"), Classes = { Running ? "danger" : "paper" }, MinWidth = 190,
+        };
         button.Click += (_, _) =>
         {
             if (_cancel is { } running) running.Cancel();

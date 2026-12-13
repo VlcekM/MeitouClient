@@ -2,7 +2,8 @@
 
 `launcher/Meitou.Launcher` (Avalonia, `meitou-launcher`): installs game releases from GitHub, edits the mod list like Kenshi's own
 launcher, keeps mod presets and starts the game. Styled after the Meitou UI kit ([meitou-ui](meitou-ui.md)) with its own title bar; Exo 2
-is read from the Kenshi install, nothing is shipped. Mods come only from disk (`mods/` and downloaded workshop
+(`KenshiFonts`) and the rust, parchment, forged button, tickbox and katana textures from `Kenshi_UI.png` (`MeitouSkin`, `NineSliceSurface`)
+are read from the Kenshi install at runtime (falling back to token gradients without an install), nothing is shipped. Mods come only from disk (`mods/` and downloaded workshop
 items); the launcher never downloads or hosts mods.
 
 Tooltips open beside the pointer, never under it (`ToolTipPlacement.cs`): below the cursor, else above it with a 4 px gap. **Observed**

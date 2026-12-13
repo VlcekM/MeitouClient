@@ -299,7 +299,8 @@ static class BbCodeView
 
             return new Border
             {
-                BorderBrush = MarkdownView.Brush("Brass"), BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(10, 2, 0, 2),
+                Background = MarkdownView.Brush("WellFill"), BorderBrush = MarkdownView.Brush("WellBorder"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 7),
                 Child = quoted,
             };
         }
@@ -310,7 +311,8 @@ static class BbCodeView
         static Border CodeOf(TagNode code) =>
             new()
             {
-                Background = MarkdownView.Brush("Field"), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 6),
+                Background = MarkdownView.Brush("Field"), BorderBrush = MarkdownView.Brush("WellBorder"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 6),
                 Child = new SelectableTextBlock
                 {
                     Text = PlainText(code).Trim('\n'), FontFamily = MarkdownView.Mono, FontSize = 12, TextWrapping = TextWrapping.Wrap,

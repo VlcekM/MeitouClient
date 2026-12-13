@@ -350,9 +350,10 @@ public sealed partial class MainWindow : Window
         if (change.Property != WindowStateProperty || Plate is null) return;
         bool max = WindowState == WindowState.Maximized;
         Plate.Margin = new Thickness(max ? 0 : 8);
-        Plate.CornerRadius = new CornerRadius(max ? 0 : 10);
+        Plate.CornerRadius = new CornerRadius(max ? 0 : 8);
+        PlateTintBorder.CornerRadius = new CornerRadius(max ? 0 : 7);
         SetupHost.Margin = max ? new Thickness(0, 46, 0, 0) : new Thickness(8, 54, 8, 8);
-        SetupHost.CornerRadius = new CornerRadius(0, 0, max ? 0 : 10, max ? 0 : 10);
+        SetupHost.CornerRadius = new CornerRadius(0, 0, max ? 0 : 8, max ? 0 : 8);
         Grips.IsVisible = !max;
         MaximizeIcon.Data = Avalonia.Media.Geometry.Parse(max ? "M2,0 H10 V8 M0,2 H8 V10 H0 Z" : "M0,0 H10 V10 H0 Z");
     }
@@ -604,28 +605,33 @@ public sealed partial class MainWindow : Window
     /// </summary>
     Control PostCard(NewsPost post)
     {
-        var card = new StackPanel { Spacing = 8 };
+        var card = new StackPanel { Spacing = 10 };
         if (post.Image is { } cover)
         {
             (string Url, Action<string> Open)? play = post.Video is { } video ? (NewsFeed.Resolve(post, video), OpenLink) : null;
             card.Children.Add(MarkdownView.Image(NewsFeed.Resolve(post, cover), _newsMedia, play));
         }
-        // The title, with "19 October 2026 · author" (either part when only it is given) on its right.
+        // The title in bleached paper ink, with "19 October 2026 | author" seated in a subtle dark-iron chip on its right.
         var heading = new DockPanel();
         string? date = post.Date?.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
-        var byline = string.Join(" · ", new[] { date, post.Author }.Where(s => !string.IsNullOrEmpty(s)));
+        var byline = string.Join(" | ", new[] { date, post.Author }.Where(s => !string.IsNullOrEmpty(s)));
         if (byline.Length > 0)
         {
-            var aside = new TextBlock
+            var aside = new Border
             {
-                Classes = { "desc" }, Text = byline, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Margin = new Thickness(16, 0, 0, 0),
+                Classes = { "chip" }, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0),
+                Child = new TextBlock { Classes = { "desc" }, Text = byline },
             };
             DockPanel.SetDock(aside, Dock.Right);
             heading.Children.Add(aside);
         }
-        heading.Children.Add(new TextBlock { Text = post.Title, FontSize = 22, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        heading.Children.Add(new TextBlock
+        {
+            Text = post.Title, FontSize = 21, Foreground = MarkdownView.Brush("PaperLight"),
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        });
         card.Children.Add(heading);
+        card.Children.Add(new Border { Classes = { "rule-soft" } });
         card.Children.Add(MarkdownView.Render(post, _newsMedia, OpenLink));
         return new Border { Classes = { "post" }, Child = card };
     }
@@ -655,6 +661,7 @@ public sealed partial class MainWindow : Window
     void UseKenshi(GameInstall? found)
     {
         _install = found;
+        MeitouSkin.Apply(found);
         KenshiPathBox.Text = found?.Root ?? _config.KenshiPath ?? "";
         _ = RefreshContinueAsync();
         KenshiStatus.Text = found is null ? "Not found: browse to the folder with data/gamedata.base."
@@ -2352,11 +2359,13 @@ public sealed partial class MainWindow : Window
         bool pending = UpdatePending, menu = ContinueButton.IsVisible && !pending;
         string played = picked is null ? Tr(Latest) : Releases.Display(picked);
         PlayButton.Classes.Set("pending", pending);
+        PlayButton.Classes.Set("paper", !menu);
+        PlayButton.Classes.Set("play-secondary", menu);
         PlayVersionButton.Classes.Set("pending", pending);
         PlayIcon.IsVisible = !pending;
         PlayIcon.Data = ContinueButton.IsVisible ? MenuIcon : StartIcon;
         UpdateIcon.IsVisible = pending;
-        PlayText.FontSize = ContinueButton.IsVisible ? 17 : 21;
+        PlayText.FontSize = ContinueButton.IsVisible ? 15 : 19;
 
         // Two lines in the button's one-line height.
         PlayText.LineHeight = menu ? 20 : double.NaN;

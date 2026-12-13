@@ -6,625 +6,685 @@
         Title="Meitou Launcher" Icon="avares://meitou-launcher/Assets/meitou.ico"
         WindowDecorations="None" TransparencyLevelHint="Transparent"
         WindowStartupLocation="CenterScreen" Width="1400" Height="936" MinWidth="800" MinHeight="540">
-  <!-- No system frame: the plate floats on a transparent window with its own title bar; the margin holds its shadow and the resize grips. -->
+  <!-- No system frame: a floating Meitou rust plate with sculpted title and footer bands; the margin holds its drop shadow and resize grips. -->
   <Panel>
-    <Border x:Name="Plate" Classes="plate" Margin="8" Padding="16,0,16,12">
-    <DockPanel>
-      <!-- Title bar: drag to move, double-click to maximise -->
-      <DockPanel x:Name="TitleBar" DockPanel.Dock="Top" Height="46" Background="Transparent" PointerPressed="TitleBar_PointerPressed">
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button Classes="chrome" Click="Minimize_Click" ToolTip.Tip="Minimise"><Path Data="M0,0 H10" StrokeThickness="1.6" /></Button>
-          <Button x:Name="MaximizeButton" Classes="chrome" Click="Maximize_Click" ToolTip.Tip="Maximise"><Path x:Name="MaximizeIcon" Data="M0,0 H10 V10 H0 Z" StrokeThickness="1.4" /></Button>
-          <Button Classes="chrome close" Click="Close_Click" ToolTip.Tip="Close"><Path Data="M0,0 L10,10 M10,0 L0,10" StrokeThickness="1.8" /></Button>
-        </StackPanel>
-        <!-- A newer launcher: the same action as Settings' update button, seen from every page -->
-        <Button x:Name="TitleLauncherUpdateButton" DockPanel.Dock="Right" Classes="update" Click="LauncherUpdate_Click" VerticalAlignment="Center"
-                Margin="0,0,14,0" IsVisible="False">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Path Data="M6,0 H11 V8 H16 L8.5,16 L1,8 H6 Z M0,18 H17 V20 H0 Z" VerticalAlignment="Center" />
-            <TextBlock x:Name="TitleLauncherUpdateText" FontSize="13" Foreground="{StaticResource BrassLight}" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,14,0">
-          <TextBlock x:Name="KenshiBadge" Classes="desc" VerticalAlignment="Center" />
-          <Button Classes="icon" Click="BrowseKenshi_Click" ToolTip.Tip="Change the Kenshi folder">
-            <Path Data="M0,1 H5 L6.5,3 H14 V12 H0 Z" />
-          </Button>
-        </StackPanel>
-        <Image DockPanel.Dock="Left" Source="avares://meitou-launcher/Assets/meitou-64.png" Width="24" Height="24" Margin="0,0,6,0"
-               VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality" />
-        <!-- The site's wordmark: white, a heavy "Meitou" and a lighter "Client" (Exo 2 SemiBold and Medium, the lightest loaded) -->
-        <TextBlock Classes="title" Foreground="White" VerticalAlignment="Center">
-          <Run Text="Meitou" FontWeight="SemiBold" /><Run Text="Client" FontWeight="Medium" />
-        </TextBlock>
-      </DockPanel>
-      <Border DockPanel.Dock="Top" Classes="rule" Margin="0,0,0,12" />
-
-      <!-- Footer: launcher version and status left, the version to start and the one paper action right (Install latest
-           while no version is installed) -->
-      <StackPanel DockPanel.Dock="Bottom">
-        <Border Classes="rule" Margin="0,12,0,10" />
+    <Border x:Name="Plate" Classes="plate" Margin="8" Padding="0">
+      <Border x:Name="PlateTintBorder" Background="{StaticResource PlateTintOverlay}" CornerRadius="7" ClipToBounds="True">
         <DockPanel>
-          <Button x:Name="InstallLatestButton" DockPanel.Dock="Right" Classes="paper" Click="InstallLatest_Click" Margin="12,0,0,0"
-                  MinWidth="352" IsVisible="False">
-            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
-              <Path Data="M6,0 H11 V8 H16 L8.5,16 L1,8 H6 Z M0,18 H17 V20 H0 Z" VerticalAlignment="Center" />
-              <TextBlock x:Name="InstallLatestText" Text="Install latest" VerticalAlignment="Center" Foreground="{StaticResource Secondary}" />
-            </StackPanel>
-          </Button>
-          <!-- Play the newest installed version, or the one picked from the arrow's menu (or on Versions) -->
-          <StackPanel x:Name="PlayPanel" DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
-            <!-- A fixed least width (with the arrow, Install latest's 352) so "Play latest" / "Play latest nightly" do not move the footer;
-                 beside Continue it is "Main menu" over the version, no wider than its text -->
-            <Button x:Name="PlayButton" Classes="paper" Click="Play_Click" CornerRadius="7,0,0,7" MinWidth="312">
-              <!-- Playing the latest while a newer release is not installed, it is the update button: download icon, "Update to v…" -->
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <Path x:Name="PlayIcon" Data="M0,0 L0,18 L15,9 Z" VerticalAlignment="Center" />
-                <Path x:Name="UpdateIcon" Data="M6,0 H11 V8 H16 L8.5,16 L1,8 H6 Z M0,18 H17 V20 H0 Z" VerticalAlignment="Center" IsVisible="False" />
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock x:Name="PlayText" Text="Play latest" Foreground="{StaticResource Secondary}" />
-                  <TextBlock x:Name="PlaySubText" FontSize="11" LineHeight="13" IsVisible="False" Foreground="{StaticResource Secondary}" />
-                </StackPanel>
-              </StackPanel>
-            </Button>
-            <!-- Continue: the newest save, when it was made with the enabled mods (ContinueSave.cs); shown while there is a save -->
-            <Button x:Name="ContinueButton" Classes="paper" Click="Continue_Click" CornerRadius="0" Margin="-1,0,0,0" MinWidth="250" HorizontalContentAlignment="Left" IsVisible="False">
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <Path Data="M0,0 L0,18 L15,9 Z" VerticalAlignment="Center" />
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Continue" LineHeight="23" Foreground="{StaticResource Secondary}" />
-                  <TextBlock x:Name="ContinueSaveText" FontSize="11" LineHeight="13" MaxWidth="180" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Secondary}" />
-                </StackPanel>
-              </StackPanel>
-            </Button>
-            <Button x:Name="PlayVersionButton" Classes="paper" CornerRadius="0,7,7,0" MinWidth="0" Padding="13,6" Margin="-1,0,0,0"
-                    ToolTip.Tip="Choose the version to play">
-              <Path Data="M0,0 H12 L6,7 Z" VerticalAlignment="Center" />
-            </Button>
-          </StackPanel>
-          <!-- Nightly builds (GitHub pre-releases, config.IncludePrereleases): listed on Versions and offered as the latest -->
-          <!-- The label in the quiet text colour (set on the TextBlock, so the check box's hover state does not brighten it) -->
-          <CheckBox x:Name="NightlyBox" DockPanel.Dock="Right" Click="Nightly_Click" VerticalAlignment="Center" Margin="12,0,0,0"
-                    ToolTip.Tip="Unstable: daily builds of the newest code, untested. They may crash or corrupt save files; off, only full releases are offered.">
-            <TextBlock Text="Nightly builds" FontSize="13" FontWeight="Medium" Foreground="{StaticResource Quiet}" />
-          </CheckBox>
-          <Button x:Name="SkipButton" DockPanel.Dock="Right" Classes="link" Click="SkipVersion_Click" VerticalAlignment="Center"
-                  Margin="0,0,4,0" IsVisible="False" ToolTip.Tip="Don't offer this version again; a newer one will be">
-            <TextBlock x:Name="SkipText" />
-          </Button>
-          <Button x:Name="UpdateButton" DockPanel.Dock="Right" Classes="update" Click="InstallLatest_Click" VerticalAlignment="Center" Margin="0,0,12,0" IsVisible="False">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <Path Data="M6,0 H11 V8 H16 L8.5,16 L1,8 H6 Z M0,18 H17 V20 H0 Z" VerticalAlignment="Center" />
-              <StackPanel VerticalAlignment="Center">
-                <TextBlock x:Name="UpdateTitle" FontSize="14" Foreground="{StaticResource BrassLight}" />
-                <TextBlock x:Name="UpdateHint" Classes="desc" FontSize="11" Text="Click to install" />
-              </StackPanel>
-            </StackPanel>
-          </Button>
-          <StackPanel DockPanel.Dock="Left" Spacing="4" Margin="4,0,0,0" VerticalAlignment="Center">
-            <TextBlock Classes="caps" Text="MEITOU LAUNCHER" />
-            <TextBlock x:Name="LauncherVersionText" Classes="desc" />
-          </StackPanel>
-          <!-- The status line, and under it the running download's progress (seen from any page, not just Versions) -->
-          <StackPanel VerticalAlignment="Center" Spacing="6" Margin="24,0,16,0">
-            <TextBlock x:Name="StatusText" Classes="desc" />
-            <ProgressBar x:Name="StatusProgress" Minimum="0" Maximum="1" MaxWidth="320" HorizontalAlignment="Left" IsVisible="False" />
-          </StackPanel>
-        </DockPanel>
-      </StackPanel>
-
-      <!-- Navigation -->
-      <DockPanel DockPanel.Dock="Left" Width="176">
-        <StackPanel Spacing="6">
-          <ToggleButton x:Name="NavHome" Classes="nav" Click="Nav_Click" IsChecked="True">
-            <StackPanel Orientation="Horizontal">
-              <Path Data="F1 M8,0 L16,7 H13.5 V16 H9.5 V10.5 H6.5 V16 H2.5 V7 H0 Z" />
-              <TextBlock Text="HOME" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton x:Name="NavMods" Classes="nav" Click="Nav_Click">
-            <StackPanel Orientation="Horizontal">
-              <!-- A checklist: the mod list's boxes and names -->
-              <Path Data="F1 M0,0.5 H4 V4.5 H0 Z M6,1.5 H16 V3.5 H6 Z M0,6 H4 V10 H0 Z M6,7 H16 V9 H6 Z M0,11.5 H4 V15.5 H0 Z M6,12.5 H16 V14.5 H6 Z" />
-              <TextBlock Text="MODS" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton x:Name="NavVersions" Classes="nav" Click="Nav_Click">
-            <StackPanel Orientation="Horizontal">
-              <!-- The download tray the Install buttons wear -->
-              <Path Data="F1 M6,0 H10 V7 H14 L8,13 L2,7 H6 Z M0,14 H16 V16 H0 Z" />
-              <TextBlock Text="VERSIONS" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton x:Name="NavGraphics" Classes="nav" Click="Nav_Click">
-            <StackPanel Orientation="Horizontal">
-              <!-- A monitor on its stand -->
-              <Path Data="F1 M0,1 H16 V11 H0 Z M2,3 V9 H14 V3 Z M7,11 H9 V13 H7 Z M4,13.5 H12 V15.5 H4 Z" />
-              <TextBlock Text="GRAPHICS" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton x:Name="NavBenchmark" Classes="nav" Click="Nav_Click">
-            <StackPanel Orientation="Horizontal">
-              <!-- A gauge: its dial and needle -->
-              <Path Data="F1 M8,2 A8,8 0 0 1 16,10 H13.5 A5.5,5.5 0 0 0 2.5,10 H0 A8,8 0 0 1 8,2 Z M7,10.5 L12,5 L13,6 L9,11.5 Z M6,12 H10 V14 H6 Z" />
-              <TextBlock Text="BENCHMARK" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton x:Name="NavSettings" Classes="nav" Click="Nav_Click">
-            <StackPanel Orientation="Horizontal">
-              <!-- Three sliders -->
-              <Path Data="F1 M0,2 H16 V4 H0 Z M10,0 H13 V6 H10 Z M0,7 H16 V9 H0 Z M3,5 H6 V11 H3 Z M0,12 H16 V14 H0 Z M11,10 H14 V16 H11 Z" />
-              <TextBlock Text="SETTINGS" />
-            </StackPanel>
-          </ToggleButton>
-        </StackPanel>
-      </DockPanel>
-      <Border DockPanel.Dock="Left" Classes="vrule" Margin="18,0" />
-
-      <Panel>
-        <!-- Home: news posts from the repository's news/ folder -->
-        <DockPanel x:Name="HomePage">
-          <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,10">
-            <Panel>
-              <DockPanel>
-                <TextBlock x:Name="NewsCount" DockPanel.Dock="Right" Classes="aside" />
-                <TextBlock Text="News" />
-              </DockPanel>
-              <!-- Ko-fi's own button, in white, centred on the bar -->
-              <Button Classes="kofi" Click="Kofi_Click" HorizontalAlignment="Center" VerticalAlignment="Center"
-                      ToolTip.Tip="It supports me in the development of Meitou. ko-fi.com/martinvlcek">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <!-- The Ko-fi logo: a black-rimmed white cup with a D handle and an orange heart -->
-                  <Viewbox Height="18" VerticalAlignment="Center">
-                    <Canvas Width="32" Height="26">
-                      <Path Stroke="Black" StrokeThickness="3.6" Fill="White" Data="M22,5 H26 A5,5 0 0 1 26,15 H22" />
-                      <Path Stroke="Black" StrokeThickness="3.6" Fill="White"
-                            Data="M4.8,1.8 H20.2 A3,3 0 0 1 23.2,4.8 V16.2 A8,8 0 0 1 15.2,24.2 H9.8 A8,8 0 0 1 1.8,16.2 V4.8 A3,3 0 0 1 4.8,1.8 Z" />
-                      <Path Fill="#FF5A16"
-                            Data="M12.5,18.5 C6.5,14.5 6,11 6,9.5 C6,7.5 7.6,6 9.4,6 C10.8,6 11.9,6.8 12.5,8 C13.1,6.8 14.2,6 15.6,6 C17.4,6 19,7.5 19,9.5 C19,11 18.5,14.5 12.5,18.5 Z" />
-                    </Canvas>
-                  </Viewbox>
-                  <TextBlock Text="Support me on Ko-fi" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-            </Panel>
-          </Border>
-          <ScrollViewer Classes="page">
-            <StackPanel x:Name="NewsPanel" Spacing="14" Margin="0,0,14,4" />
-          </ScrollViewer>
-        </DockPanel>
-
-        <!-- Mods -->
-        <DockPanel x:Name="ModsPage" IsVisible="False">
-          <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,10">
+          <!-- Title bar: sculpted dark-iron band; drag to move, double-click to maximise -->
+          <Border x:Name="TitleBar" DockPanel.Dock="Top" Height="46" Background="{StaticResource HeaderBand}"
+                  BorderBrush="{StaticResource PlateRim}" BorderThickness="0,0,0,1" Padding="14,0,8,0"
+                  PointerPressed="TitleBar_PointerPressed">
             <DockPanel>
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
-                <TextBlock x:Name="ModCount" Classes="aside" Margin="0,0,6,0" />
-                <Button x:Name="SyncWorkshopButton" Classes="aside" IsVisible="False" Click="SyncWorkshop_Click"
-                        ToolTip.Tip="Ask the running Steam client to download or update your subscribed Kenshi workshop mods; subscribe in Steam">
-                  <TextBlock x:Name="SyncWorkshopText" Text="Sync workshop" />
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button Classes="chrome" Click="Minimize_Click" ToolTip.Tip="Minimise">
+                  <Path Data="M0,0 H10" StrokeThickness="1.6" />
                 </Button>
-                <Button Classes="aside" Content="Refresh" Click="RefreshMods_Click"
-                        ToolTip.Tip="List the mods folder and the Steam workshop items again" />
-                <!-- Shows or hides the side pane with the selected mod's details: a box with its right part filled -->
-                <ToggleButton x:Name="ModDetailsToggle" Classes="aside" Click="ModDetailsToggle_Click"
-                              ToolTip.Tip="Show or hide the selected mod's details beside the list">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="glyph" Data="F0 M0,0 H14 V12 H0 Z M1.5,1.5 V10.5 H8 V1.5 Z" />
-                    <TextBlock Text="Details" />
-                  </StackPanel>
-                </ToggleButton>
-              </StackPanel>
-              <TextBlock Text="Mods" />
-            </DockPanel>
-          </Border>
-          <!-- Presets: update the selected preset or save the list under a typed name -->
-          <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8" ItemSpacing="8" LineSpacing="6">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBox x:Name="PresetName" Width="165" PlaceholderText="New preset name" />
-              <Button Click="SavePreset_Click" ToolTip.Tip="Save the mod list and load order as a preset of this name">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Path Classes="glyph" Data="M6,0 H8 V6 H14 V8 H8 V14 H6 V8 H0 V6 H6 Z" />
-                  <TextBlock Text="Save as preset" />
-                </StackPanel>
-              </Button>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <ComboBox x:Name="PresetBox" MinWidth="150" MaxWidth="190" PlaceholderText="Presets"
-                        SelectionChanged="PresetBox_SelectionChanged" />
-              <Button Click="ApplyPreset_Click" ToolTip.Tip="Take the chosen preset's mod list and load order">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Path Classes="glyph" Data="M0,7 L1.5,5.5 L5,9 L12.5,1.5 L14,3 L5,12 Z" />
-                  <TextBlock Text="Apply" />
-                </StackPanel>
-              </Button>
-              <Button x:Name="SaveCurrentPresetButton" Click="SaveCurrentPreset_Click" Content="Save current preset" IsEnabled="False" />
-              <Button Click="DeletePreset_Click" ToolTip.Tip="Delete the chosen preset">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Path Classes="glyph" Data="M4.5,0 H9.5 V1.5 H14 V3.5 H0 V1.5 H4.5 Z M1.5,4.5 H12.5 L11.5,14 H2.5 Z" />
-                  <TextBlock Text="Delete" />
-                </StackPanel>
-              </Button>
-            </StackPanel>
-          </WrapPanel>
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
-              <Button Click="ModsFromSave_Click" ToolTip.Tip="Take the mod list and load order a save was made with">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Path Classes="glyph" Data="F0 M0,0 H11 L14,3 V14 H0 Z M3,1.5 V5 H10 V1.5 Z M3,8 V12.5 H11 V8 Z" />
-                  <TextBlock Text="From save" />
-                </StackPanel>
-              </Button>
-            </StackPanel>
-            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6">
-              <!-- Select all, or Select none once every shown mod is ticked (ShowModsSummary sets its text, tip and icon) -->
-              <Button x:Name="SelectToggle" Click="SelectToggle_Click">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Path x:Name="SelectToggleIcon" Classes="glyph" Data="F0 M0,0 H14 V14 H0 Z M3.5,6 L2.5,7 L6,10.5 L11.5,5 L10.5,4 L6,8.5 Z" />
-                  <TextBlock x:Name="SelectToggleText" />
-                </StackPanel>
-              </Button>
-              <Button Click="ArrangeMods_Click"
-                      ToolTip.Tip="Propose an order where each enabled mod loads after the mods it needs; nothing moves until you accept">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Path Classes="glyph" Data="M0,1 H14 V3 H0 Z M0,6 H10 V8 H0 Z M0,11 H6 V13 H0 Z" />
-                  <TextBlock Text="Arrange" />
-                </StackPanel>
-              </Button>
-              <!-- Shown while a listed RE_Kenshi mod's endorsed port is not installed (MarkPorts) -->
-              <Button x:Name="GetMissingPorts" Click="GetMissingPorts_Click" IsVisible="False"
-                      ToolTip.Tip="Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Path Classes="glyph" Data="M6,0 H8 V8 L11,5 L12.5,6.5 L7,12 L1.5,6.5 L3,5 L6,8 Z M0,12.5 H14 V14 H0 Z" />
-                  <TextBlock Text="Get missing ports" />
-                </StackPanel>
-              </Button>
-            </StackPanel>
-          </DockPanel>
-          <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8" ItemSpacing="8" LineSpacing="6">
-            <TextBox x:Name="ModSearch" Width="175" PlaceholderText="Search mods" TextChanged="ModSearch_TextChanged"
-                     ToolTip.Tip="Show only the mods whose name or author holds this text" />
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock x:Name="ModSortLabel" Text="Sort by" VerticalAlignment="Center" />
-              <ComboBox x:Name="ModSortBox" SelectedIndex="0" SelectionChanged="ModSortBox_SelectionChanged"
-                        AutomationProperties.LabeledBy="{Binding #ModSortLabel}">
-                <ComboBoxItem Content="Load order" />
-                <ComboBoxItem Content="Name" />
-                <ComboBoxItem Content="Date added" />
-                <ComboBoxItem Content="Last modified" />
-              </ComboBox>
-            </StackPanel>
-            <!-- Moves the selected mods by shown rows, for a long way in a long list; on in Load order with a mod selected (ShowModMoves) -->
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="Move selected:" VerticalAlignment="Center" />
-              <StackPanel x:Name="ModMoveButtons" Orientation="Horizontal" Spacing="4" IsEnabled="False">
-                <Button Tag="-10" Click="MoveMods_Click" ToolTip.Tip="Move up 10 positions">
-                  <Path Classes="glyph" Data="M7,0 L13,6 L11.5,7.5 L7,3 L2.5,7.5 L1,6 Z M7,6.5 L13,12.5 L11.5,14 L7,9.5 L2.5,14 L1,12.5 Z" />
+                <Button x:Name="MaximizeButton" Classes="chrome" Click="Maximize_Click" ToolTip.Tip="Maximise">
+                  <Path x:Name="MaximizeIcon" Data="M0,0 H10 V10 H0 Z" StrokeThickness="1.4" />
                 </Button>
-                <Button Tag="-1" Click="MoveMods_Click" ToolTip.Tip="Move up 1 position">
-                  <Path Classes="glyph" Height="14" Data="M7,3.5 L13,9.5 L11.5,11 L7,6.5 L2.5,11 L1,9.5 Z" />
-                </Button>
-                <Button Tag="1" Click="MoveMods_Click" ToolTip.Tip="Move down 1 position">
-                  <Path Classes="glyph" Height="14" Data="M7,10.5 L13,4.5 L11.5,3 L7,7.5 L2.5,3 L1,4.5 Z" />
-                </Button>
-                <Button Tag="10" Click="MoveMods_Click" ToolTip.Tip="Move down 10 positions">
-                  <Path Classes="glyph" Data="M7,14 L13,8 L11.5,6.5 L7,11 L2.5,6.5 L1,8 Z M7,7.5 L13,1.5 L11.5,0 L7,4.5 L2.5,0 L1,1.5 Z" />
+                <Button Classes="chrome close" Click="Close_Click" ToolTip.Tip="Close">
+                  <Path Data="M0,0 L10,10 M10,0 L0,10" StrokeThickness="1.8" />
                 </Button>
               </StackPanel>
-            </StackPanel>
-            <CheckBox x:Name="HideIncompatiblePlugins" Click="ModFilter_Click">
-              <TextBlock Text="Hide incompatible RE_Kenshi plugins" />
-            </CheckBox>
-          </WrapPanel>
-          <!-- Mods folders whose .mod file is named unlike them, so the game skips them (ShowMisnamedFolders) -->
-          <TextBlock x:Name="ModsMisnamed" DockPanel.Dock="Top" Classes="warn" TextWrapping="Wrap" Margin="0,0,0,8" IsVisible="False" />
-          <!-- The list, and beside it the side pane with the selected mod's details while Details is on -->
-          <Grid ColumnDefinitions="*,Auto">
-          <!-- Slides open (a mod selected, Details on) and shut by its width (ShowModDetails); the content keeps its own width, so it does not
-               rewrap meanwhile -->
-          <Border x:Name="ModDetailsSlide" Grid.Column="1" ClipToBounds="True">
-            <DockPanel Width="381" HorizontalAlignment="Right">
-              <Border DockPanel.Dock="Left" Classes="vrule" Margin="10,0" />
-              <Panel>
-                <ScrollViewer Classes="page">
-                  <ContentControl x:Name="ModDetails" Margin="0,0,14,0" />
-                </ScrollViewer>
-              </Panel>
+              <Border DockPanel.Dock="Right" Classes="vrule" Height="18" Margin="8,0,10,0" VerticalAlignment="Center" />
+              <!-- A newer launcher: the same action as Settings' update button, seen from every page -->
+              <Button x:Name="TitleLauncherUpdateButton" DockPanel.Dock="Right" Classes="update" Click="LauncherUpdate_Click"
+                      VerticalAlignment="Center" Margin="0,0,10,0" MinHeight="28" Padding="11,4" IsVisible="False">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <Path Data="M6,0 H11 V8 H16 L8.5,16 L1,8 H6 Z M0,18 H17 V20 H0 Z" Width="12" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
+                  <TextBlock x:Name="TitleLauncherUpdateText" FontSize="12.5" Foreground="{StaticResource BrassLight}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <!-- Clickable Kenshi install chip -->
+              <Button DockPanel.Dock="Right" Classes="path-chip" Click="BrowseKenshi_Click" VerticalAlignment="Center"
+                      ToolTip.Tip="Change the Kenshi folder">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <Path Data="M0,1 H5 L6.5,3 H14 V12 H0 Z" Width="13" Height="11" Stretch="Uniform" VerticalAlignment="Center" />
+                  <TextBlock x:Name="KenshiBadge" Classes="desc" VerticalAlignment="Center" MaxWidth="360" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Button>
+              <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Image Source="avares://meitou-launcher/Assets/meitou-64.png" Width="24" Height="24"
+                       VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                <TextBlock Classes="title" VerticalAlignment="Center">
+                  <Run Text="Meitou" FontWeight="SemiBold" Foreground="{StaticResource PaperLight}" /><Run Text="Client" FontWeight="Medium" Foreground="{StaticResource BrassLight}" />
+                </TextBlock>
+              </StackPanel>
             </DockPanel>
           </Border>
-          <Panel>
-          <TextBlock x:Name="ModsEmpty" Classes="empty" IsVisible="False" />
-          <ListBox x:Name="ModListBox" SelectionMode="Multiple" SelectionChanged="ModListBox_SelectionChanged" KeyDown="ModListBox_KeyDown">
-            <!-- Compact rows, so a long list shows more at once; a row the search leaves out is hidden -->
-            <ListBox.Styles>
-              <Style Selector="ListBoxItem" x:DataType="l:ModRow">
-                <Setter Property="Padding" Value="8,2" />
-                <Setter Property="IsVisible" Value="{Binding IsShown}" />
-              </Style>
-              <Style Selector="TextBlock.name">
-                <Setter Property="FontSize" Value="14" />
-              </Style>
-              <Style Selector="CheckBox">
-                <Setter Property="MinHeight" Value="26" />
-              </Style>
-            </ListBox.Styles>
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="l:ModRow">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Left" Classes="handle" Text="≡" VerticalAlignment="Center" Margin="0,0,10,0"
-                             IsVisible="{Binding CanReorder}" PointerPressed="DragHandle_PointerPressed" ToolTip.Tip="Drag to change the load order; Ctrl+click or Shift+click selects several mods to move together" />
-                  <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" VerticalAlignment="Center" />
-                  <!-- A workshop mod's link to its Steam page: a box with an arrow leaving it -->
-                  <Button DockPanel.Dock="Right" Classes="icon" VerticalAlignment="Center" Margin="10,0,0,0" Click="ModPage_Click"
-                          IsVisible="{Binding WorkshopPage, Converter={x:Static ObjectConverters.IsNotNull}}" ToolTip.Tip="{Binding PageTip}">
-                    <Path Data="M0,2 H6 V4 H2 V12 H10 V8 H12 V14 H0 Z M8,0 H14 V6 H12 V3.4 L6.7,8.7 L5.3,7.3 L10.6,2 H8 Z" />
-                  </Button>
-                  <!-- An RE_Kenshi mod with an endorsed Meitou port: subscribe to it or open its Steam page, while it is not installed -->
-                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0" Click="GetPort_Click"
-                          Content="{Binding PortLabel}" IsVisible="{Binding PortPage, Converter={x:Static ObjectConverters.IsNotNull}}"
-                          ToolTip.Tip="{Binding PortTip}" />
-                  <!-- An RE_Kenshi mod Meitou does not cover: the public wishlist, to ask for it -->
-                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0" Click="RequestPage_Click"
-                          Content="{Binding RequestLabel}" IsVisible="{Binding RequestPage, Converter={x:Static ObjectConverters.IsNotNull}}"
-                          ToolTip.Tip="{Binding RequestTip}" />
-                  <StackPanel VerticalAlignment="Center">
-                    <!-- The name with its source and author beside it, on one line -->
-                    <DockPanel>
-                      <TextBlock DockPanel.Dock="Left" Classes="name" Text="{Binding Name}" VerticalAlignment="Center" />
-                      <TextBlock Classes="desc" Text="{Binding Detail}" Margin="10,0,0,0" VerticalAlignment="Center"
-                                 TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                    </DockPanel>
-                    <!-- When its files were downloaded or changed, and a workshop item's publish date -->
-                    <TextBlock Classes="desc" Text="{Binding DatesNote}"
-                               IsVisible="{Binding DatesNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <TextBlock Classes="warn" Foreground="#93c9bf" Text="{Binding CodeNote}" IsVisible="{Binding HasCodeNote}" />
-                    <TextBlock Classes="warn" Foreground="#e59d84" Text="{Binding PluginNote}" IsVisible="{Binding HasIncompatiblePlugin}" />
-                    <TextBlock Classes="warn" Text="{Binding OtherNotes}" IsVisible="{Binding HasOtherNotes}" />
-                  </StackPanel>
-                </DockPanel>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-          </Panel>
-          </Grid>
-        </DockPanel>
 
-        <!-- Versions -->
-        <DockPanel x:Name="VersionsPage" IsVisible="False">
-          <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,10">
+          <!-- Footer dock: status and progress left, nightly toggle and primary worn-parchment Play / Continue action right -->
+          <Border DockPanel.Dock="Bottom" Background="{StaticResource FooterBand}" BorderBrush="{StaticResource PlateRim}"
+                  BorderThickness="0,1,0,0" Padding="18,14,18,12">
             <DockPanel>
-              <TextBlock x:Name="VersionCount" DockPanel.Dock="Right" Classes="aside" />
-              <TextBlock Text="Versions" />
-            </DockPanel>
-          </Border>
-          <!-- Tabs: which releases the list shows (ReleaseTab, VersionsTab in launcher.json) -->
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,10">
-            <ToggleButton x:Name="ReleaseTabAll" Classes="tab" Content="All" Click="ReleaseTab_Click" />
-            <ToggleButton x:Name="ReleaseTabNightly" Classes="tab" Content="Nightly" Click="ReleaseTab_Click" />
-            <ToggleButton x:Name="ReleaseTabStable" Classes="tab" Content="Stable" Click="ReleaseTab_Click" />
-          </StackPanel>
-          <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,10,0,0">
-            <ProgressBar x:Name="DownloadProgress" Minimum="0" Maximum="1" IsVisible="False" />
-            <DockPanel>
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
-                <Button Content="Release page" Click="OpenReleasePage_Click" />
-                <Button x:Name="OpenFolderButton" Content="Open folder" Click="OpenVersionFolder_Click" ToolTip.Tip="Open the installed version's folder" IsEnabled="False" />
-                <Button x:Name="UninstallButton" Content="Uninstall" Click="Uninstall_Click" IsEnabled="False" />
-                <Button x:Name="SelectVersionButton" Content="Select" Click="SelectVersion_Click" IsEnabled="False" MinWidth="96"
-                        ToolTip.Tip="Play this version" />
-                <Button x:Name="InstallButton" Content="Install" Click="Install_Click" MinWidth="110" IsEnabled="False" />
-              </StackPanel>
-              <Button Content="Check for releases" Click="RefreshReleases_Click" />
-            </DockPanel>
-          </StackPanel>
-          <Grid ColumnDefinitions="*,22,*">
-            <TextBlock x:Name="ReleasesEmpty" Classes="empty" IsVisible="False" />
-            <ListBox x:Name="ReleaseListBox" SelectionChanged="ReleaseListBox_SelectionChanged" DoubleTapped="ReleaseListBox_DoubleTapped">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="l:ReleaseRow">
-                  <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Classes="warn" Text="{Binding State}" VerticalAlignment="Center" />
-                    <StackPanel>
-                      <TextBlock Classes="name" Text="{Binding Title}" />
-                      <TextBlock Classes="desc" Text="{Binding Detail}" />
+              <!-- Primary CTA cluster with iconic Meitou katana ornament resting atop the parchment button -->
+              <Panel DockPanel.Dock="Right" Margin="14,0,0,0" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Button x:Name="InstallLatestButton" Classes="paper" Click="InstallLatest_Click" MinWidth="320" IsVisible="False">
+                    <StackPanel Orientation="Horizontal" Spacing="11" HorizontalAlignment="Center">
+                      <Path Data="M6,0 H11 V8 H16 L8.5,16 L1,8 H6 Z M0,18 H17 V20 H0 Z" Width="15" Height="17" Stretch="Uniform" VerticalAlignment="Center" />
+                      <TextBlock x:Name="InstallLatestText" Text="Install latest" VerticalAlignment="Center" />
                     </StackPanel>
+                  </Button>
+                  <StackPanel x:Name="PlayPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <!-- Main menu (forged) beside Continue (parchment), or Play latest / Update (parchment) when no Continue save is shown -->
+                    <Button x:Name="PlayButton" Classes="paper" Click="Play_Click" MinWidth="280">
+                      <StackPanel Orientation="Horizontal" Spacing="11">
+                        <Path x:Name="PlayIcon" Data="M0,0 L0,18 L15,9 Z" Width="14" Height="16" Stretch="Uniform" VerticalAlignment="Center" />
+                        <Path x:Name="UpdateIcon" Data="M6,0 H11 V8 H16 L8.5,16 L1,8 H6 Z M0,18 H17 V20 H0 Z" Width="14" Height="16" Stretch="Uniform" VerticalAlignment="Center" IsVisible="False" />
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock x:Name="PlayText" Text="Play latest" />
+                          <TextBlock x:Name="PlaySubText" Classes="sub" FontSize="11" LineHeight="13" IsVisible="False" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Button>
+                    <!-- Continue: the one worn-parchment hero card when a compatible newest save exists -->
+                    <Button x:Name="ContinueButton" Classes="paper" Click="Continue_Click" MinWidth="248" HorizontalContentAlignment="Left" IsVisible="False">
+                      <StackPanel Orientation="Horizontal" Spacing="11">
+                        <Path Data="M0,0 L0,18 L15,9 Z" Width="14" Height="16" Stretch="Uniform" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="Continue" FontSize="19" LineHeight="22" />
+                          <TextBlock x:Name="ContinueSaveText" Classes="sub" FontSize="11" LineHeight="13" MaxWidth="176" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Button>
+                    <!-- Version switcher chevron: forged plate button -->
+                    <Button x:Name="PlayVersionButton" Classes="play-secondary" MinWidth="38" Padding="10,6"
+                            ToolTip.Tip="Choose the version to play">
+                      <Path Data="M0,0 H12 L6,7 Z" Width="10" Height="6" Stretch="Uniform" VerticalAlignment="Center" />
+                    </Button>
+                  </StackPanel>
+                </StackPanel>
+                <!-- Katana header ornament extracted from Kenshi_UI.png, perched on top of the parchment CTA -->
+                <Image Source="{DynamicResource KatanaBitmap}" IsVisible="{DynamicResource HasKatana}"
+                       Height="14" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Top"
+                       Margin="0,-12,68,0" IsHitTestVisible="False" RenderOptions.BitmapInterpolationMode="HighQuality" />
+              </Panel>
+
+              <!-- Nightly builds toggle -->
+              <CheckBox x:Name="NightlyBox" DockPanel.Dock="Right" Click="Nightly_Click" VerticalAlignment="Center" Margin="10,0,0,0"
+                        ToolTip.Tip="Unstable: daily builds of the newest code, untested. They may crash or corrupt save files; off, only full releases are offered.">
+                <TextBlock Text="Nightly builds" FontSize="13" FontWeight="Medium" Foreground="{StaticResource Quiet}" />
+              </CheckBox>
+              <Button x:Name="SkipButton" DockPanel.Dock="Right" Classes="link" Click="SkipVersion_Click" VerticalAlignment="Center"
+                      Margin="0,0,6,0" IsVisible="False" ToolTip.Tip="Don't offer this version again; a newer one will be">
+                <TextBlock x:Name="SkipText" />
+              </Button>
+              <Button x:Name="UpdateButton" DockPanel.Dock="Right" Classes="update" Click="InstallLatest_Click" VerticalAlignment="Center"
+                      Margin="0,0,10,0" IsVisible="False">
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                  <Path Data="M6,0 H11 V8 H16 L8.5,16 L1,8 H6 Z M0,18 H17 V20 H0 Z" Width="14" Height="16" Stretch="Uniform" VerticalAlignment="Center" />
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="UpdateTitle" FontSize="13.5" Foreground="{StaticResource BrassLight}" />
+                    <TextBlock x:Name="UpdateHint" Classes="desc" FontSize="11" Text="Click to install" />
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+
+              <!-- Status text and download progress -->
+              <StackPanel VerticalAlignment="Center" Spacing="6" Margin="0,0,16,0">
+                <TextBlock x:Name="StatusText" Classes="desc" TextTrimming="CharacterEllipsis" />
+                <ProgressBar x:Name="StatusProgress" Minimum="0" Maximum="1" MaxWidth="340" HorizontalAlignment="Left" IsVisible="False" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+
+          <!-- Main body: recessed left navigation rail + page content -->
+          <DockPanel Margin="14,14,14,14">
+            <!-- Left Navigation Rail -->
+            <Border DockPanel.Dock="Left" Classes="well" Width="196" Padding="8" Margin="0,0,14,0">
+              <DockPanel>
+                <!-- Launcher version metadata anchored at the foot of the rail -->
+                <StackPanel DockPanel.Dock="Bottom" Spacing="5" Margin="4,10,4,2">
+                  <Border Classes="rule-soft" Margin="0,0,0,4" />
+                  <TextBlock Classes="caps" Text="MEITOU LAUNCHER" />
+                  <TextBlock x:Name="LauncherVersionText" Classes="desc" />
+                </StackPanel>
+
+                <!-- Forged navigation plates (no vertical left accent bars) -->
+                <StackPanel Spacing="6">
+                  <ToggleButton x:Name="NavHome" Classes="nav" Click="Nav_Click" IsChecked="True">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="F1 M8,0 L16,7 H13.5 V16 H9.5 V10.5 H6.5 V16 H2.5 V7 H0 Z" />
+                      <TextBlock Text="HOME" />
+                    </StackPanel>
+                  </ToggleButton>
+                  <ToggleButton x:Name="NavMods" Classes="nav" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="F1 M0,0.5 H4 V4.5 H0 Z M6,1.5 H16 V3.5 H6 Z M0,6 H4 V10 H0 Z M6,7 H16 V9 H6 Z M0,11.5 H4 V15.5 H0 Z M6,12.5 H16 V14.5 H6 Z" />
+                      <TextBlock Text="MODS" />
+                    </StackPanel>
+                  </ToggleButton>
+                  <ToggleButton x:Name="NavVersions" Classes="nav" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="F1 M6,0 H10 V7 H14 L8,13 L2,7 H6 Z M0,14 H16 V16 H0 Z" />
+                      <TextBlock Text="VERSIONS" />
+                    </StackPanel>
+                  </ToggleButton>
+                  <ToggleButton x:Name="NavGraphics" Classes="nav" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="F1 M0,1 H16 V11 H0 Z M2,3 V9 H14 V3 Z M7,11 H9 V13 H7 Z M4,13.5 H12 V15.5 H4 Z" />
+                      <TextBlock Text="GRAPHICS" />
+                    </StackPanel>
+                  </ToggleButton>
+                  <ToggleButton x:Name="NavBenchmark" Classes="nav" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="F1 M8,2 A8,8 0 0 1 16,10 H13.5 A5.5,5.5 0 0 0 2.5,10 H0 A8,8 0 0 1 8,2 Z M7,10.5 L12,5 L13,6 L9,11.5 Z M6,12 H10 V14 H6 Z" />
+                      <TextBlock Text="BENCHMARK" />
+                    </StackPanel>
+                  </ToggleButton>
+                  <ToggleButton x:Name="NavSettings" Classes="nav" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="F1 M0,2 H16 V4 H0 Z M10,0 H13 V6 H10 Z M0,7 H16 V9 H0 Z M3,5 H6 V11 H3 Z M0,12 H16 V14 H0 Z M11,10 H14 V16 H11 Z" />
+                      <TextBlock Text="SETTINGS" />
+                    </StackPanel>
+                  </ToggleButton>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+
+            <!-- Active Page Area -->
+            <Panel>
+              <!-- Home: news posts from the repository's news/ folder -->
+              <DockPanel x:Name="HomePage">
+                <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,12">
+                  <Panel>
+                    <DockPanel>
+                      <TextBlock x:Name="NewsCount" DockPanel.Dock="Right" Classes="aside" />
+                      <TextBlock Text="News" />
+                    </DockPanel>
+                    <Button Classes="kofi" Click="Kofi_Click" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            ToolTip.Tip="It supports me in the development of Meitou. ko-fi.com/martinvlcek">
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Viewbox Height="16" VerticalAlignment="Center">
+                          <Canvas Width="32" Height="26">
+                            <Path Stroke="Black" StrokeThickness="3.6" Fill="White" Data="M22,5 H26 A5,5 0 0 1 26,15 H22" />
+                            <Path Stroke="Black" StrokeThickness="3.6" Fill="White"
+                                  Data="M4.8,1.8 H20.2 A3,3 0 0 1 23.2,4.8 V16.2 A8,8 0 0 1 15.2,24.2 H9.8 A8,8 0 0 1 1.8,16.2 V4.8 A3,3 0 0 1 4.8,1.8 Z" />
+                            <Path Fill="#FF5A16"
+                                  Data="M12.5,18.5 C6.5,14.5 6,11 6,9.5 C6,7.5 7.6,6 9.4,6 C10.8,6 11.9,6.8 12.5,8 C13.1,6.8 14.2,6 15.6,6 C17.4,6 19,7.5 19,9.5 C19,11 18.5,14.5 12.5,18.5 Z" />
+                          </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="Support me on Ko-fi" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </Panel>
+                </Border>
+                <ScrollViewer Classes="page">
+                  <StackPanel x:Name="NewsPanel" Spacing="16" Margin="0,0,12,6" />
+                </ScrollViewer>
+              </DockPanel>
+
+              <!-- Mods -->
+              <DockPanel x:Name="ModsPage" IsVisible="False">
+                <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,10">
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                      <TextBlock x:Name="ModCount" Classes="aside" Margin="0,0,6,0" />
+                      <Button x:Name="SyncWorkshopButton" Classes="aside" IsVisible="False" Click="SyncWorkshop_Click"
+                              ToolTip.Tip="Ask the running Steam client to download or update your subscribed Kenshi workshop mods; subscribe in Steam">
+                        <TextBlock x:Name="SyncWorkshopText" Text="Sync workshop" />
+                      </Button>
+                      <Button Classes="aside" Content="Refresh" Click="RefreshMods_Click"
+                              ToolTip.Tip="List the mods folder and the Steam workshop items again" />
+                      <ToggleButton x:Name="ModDetailsToggle" Classes="aside" Click="ModDetailsToggle_Click"
+                                    ToolTip.Tip="Show or hide the selected mod's details beside the list">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Path Classes="glyph" Data="F0 M0,0 H14 V12 H0 Z M1.5,1.5 V10.5 H8 V1.5 Z" />
+                          <TextBlock Text="Details" />
+                        </StackPanel>
+                      </ToggleButton>
+                    </StackPanel>
+                    <TextBlock Text="Mods" />
                   </DockPanel>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-            <Border Grid.Column="1" Classes="vrule" HorizontalAlignment="Center" />
-            <TextBlock Grid.Column="2" x:Name="NotesEmpty" Classes="empty" Text="Select a release to read its notes." />
-            <ScrollViewer Grid.Column="2" Classes="page">
-              <!-- The notes' Markdown, drawn like the news posts (MarkdownView) -->
-              <ContentControl x:Name="ReleaseNotes" Margin="0,0,14,0" />
-            </ScrollViewer>
-          </Grid>
-        </DockPanel>
+                </Border>
 
-        <!-- Graphics: the game's display settings and main sliders (GraphicsPage.cs), rows built in code -->
-        <DockPanel x:Name="GraphicsPage" IsVisible="False">
-          <!-- Footer: Reset graphics stays at the bottom of the panel while the rows scroll -->
-          <Border x:Name="GraphicsFooter" DockPanel.Dock="Bottom" BorderBrush="{StaticResource PlateRim}" BorderThickness="0,1,0,0"
-                  Margin="0,6,0,0" Padding="0,4,24,0" IsVisible="False" />
-          <ScrollViewer Classes="page">
-            <StackPanel Margin="0,0,14,0">
-              <Border Classes="header" Margin="0,0,0,10">
+                <!-- Unified recessed control deck: search, sort, move, actions and presets -->
+                <Border DockPanel.Dock="Top" Classes="warm-well" Padding="12,10" Margin="0,0,0,10">
+                  <StackPanel Spacing="8">
+                    <!-- Row 1: search, sort, move left; list actions right -->
+                    <DockPanel>
+                      <WrapPanel DockPanel.Dock="Right" ItemSpacing="6" LineSpacing="6">
+                        <Button Click="ModsFromSave_Click" ToolTip.Tip="Take the mod list and load order a save was made with">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Path Classes="glyph" Data="F0 M0,0 H11 L14,3 V14 H0 Z M3,1.5 V5 H10 V1.5 Z M3,8 V12.5 H11 V8 Z" />
+                            <TextBlock Text="From save" />
+                          </StackPanel>
+                        </Button>
+                        <Button x:Name="SelectToggle" Click="SelectToggle_Click">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Path x:Name="SelectToggleIcon" Classes="glyph" Data="F0 M0,0 H14 V14 H0 Z M3.5,6 L2.5,7 L6,10.5 L11.5,5 L10.5,4 L6,8.5 Z" />
+                            <TextBlock x:Name="SelectToggleText" />
+                          </StackPanel>
+                        </Button>
+                        <Button Click="ArrangeMods_Click"
+                                ToolTip.Tip="Propose an order where each enabled mod loads after the mods it needs; nothing moves until you accept">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Path Classes="glyph" Data="M0,1 H14 V3 H0 Z M0,6 H10 V8 H0 Z M0,11 H6 V13 H0 Z" />
+                            <TextBlock Text="Arrange" />
+                          </StackPanel>
+                        </Button>
+                        <Button x:Name="GetMissingPorts" Click="GetMissingPorts_Click" IsVisible="False"
+                                ToolTip.Tip="Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Path Classes="glyph" Data="M6,0 H8 V8 L11,5 L12.5,6.5 L7,12 L1.5,6.5 L3,5 L6,8 Z M0,12.5 H14 V14 H0 Z" />
+                            <TextBlock Text="Get missing ports" />
+                          </StackPanel>
+                        </Button>
+                      </WrapPanel>
+
+                      <WrapPanel ItemSpacing="8" LineSpacing="6" Margin="0,0,10,0">
+                        <TextBox x:Name="ModSearch" Width="185" PlaceholderText="Search mods" TextChanged="ModSearch_TextChanged"
+                                 ToolTip.Tip="Show only the mods whose name or author holds this text" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock x:Name="ModSortLabel" Text="Sort by" Classes="desc" VerticalAlignment="Center" />
+                          <ComboBox x:Name="ModSortBox" SelectedIndex="0" SelectionChanged="ModSortBox_SelectionChanged"
+                                    AutomationProperties.LabeledBy="{Binding #ModSortLabel}">
+                            <ComboBoxItem Content="Load order" />
+                            <ComboBoxItem Content="Name" />
+                            <ComboBoxItem Content="Date added" />
+                            <ComboBoxItem Content="Last modified" />
+                          </ComboBox>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="Move selected:" Classes="desc" VerticalAlignment="Center" />
+                          <StackPanel x:Name="ModMoveButtons" Orientation="Horizontal" Spacing="4" IsEnabled="False">
+                            <Button Tag="-10" Padding="9,6" Click="MoveMods_Click" ToolTip.Tip="Move up 10 positions">
+                              <Path Classes="glyph" Data="M7,0 L13,6 L11.5,7.5 L7,3 L2.5,7.5 L1,6 Z M7,6.5 L13,12.5 L11.5,14 L7,9.5 L2.5,14 L1,12.5 Z" />
+                            </Button>
+                            <Button Tag="-1" Padding="9,6" Click="MoveMods_Click" ToolTip.Tip="Move up 1 position">
+                              <Path Classes="glyph" Height="14" Data="M7,3.5 L13,9.5 L11.5,11 L7,6.5 L2.5,11 L1,9.5 Z" />
+                            </Button>
+                            <Button Tag="1" Padding="9,6" Click="MoveMods_Click" ToolTip.Tip="Move down 1 position">
+                              <Path Classes="glyph" Height="14" Data="M7,10.5 L13,4.5 L11.5,3 L7,7.5 L2.5,3 L1,4.5 Z" />
+                            </Button>
+                            <Button Tag="10" Padding="9,6" Click="MoveMods_Click" ToolTip.Tip="Move down 10 positions">
+                              <Path Classes="glyph" Data="M7,14 L13,8 L11.5,6.5 L7,11 L2.5,6.5 L1,8 Z M7,7.5 L13,1.5 L11.5,0 L7,4.5 L2.5,0 L1,1.5 Z" />
+                            </Button>
+                          </StackPanel>
+                        </StackPanel>
+                      </WrapPanel>
+                    </DockPanel>
+
+                    <Border Classes="rule-soft" />
+
+                    <!-- Row 2: presets left; RE_Kenshi filter right -->
+                    <DockPanel>
+                      <CheckBox x:Name="HideIncompatiblePlugins" DockPanel.Dock="Right" Click="ModFilter_Click"
+                                VerticalAlignment="Center" Margin="10,0,0,0">
+                        <TextBlock Text="Hide incompatible RE_Kenshi plugins" FontSize="13" FontWeight="Medium" />
+                      </CheckBox>
+
+                      <WrapPanel ItemSpacing="6" LineSpacing="6">
+                        <ComboBox x:Name="PresetBox" MinWidth="135" MaxWidth="170" PlaceholderText="Presets"
+                                  SelectionChanged="PresetBox_SelectionChanged" />
+                        <Button Click="ApplyPreset_Click" ToolTip.Tip="Take the chosen preset's mod list and load order">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Path Classes="glyph" Data="M0,7 L1.5,5.5 L5,9 L12.5,1.5 L14,3 L5,12 Z" />
+                            <TextBlock Text="Apply" />
+                          </StackPanel>
+                        </Button>
+                        <Button x:Name="SaveCurrentPresetButton" Click="SaveCurrentPreset_Click" Content="Save current preset" IsEnabled="False" />
+                        <Button Classes="danger" Click="DeletePreset_Click" ToolTip.Tip="Delete the chosen preset">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Path Classes="glyph" Data="M4.5,0 H9.5 V1.5 H14 V3.5 H0 V1.5 H4.5 Z M1.5,4.5 H12.5 L11.5,14 H2.5 Z" />
+                            <TextBlock Text="Delete" />
+                          </StackPanel>
+                        </Button>
+                        <Border Classes="vrule" Height="20" Margin="4,0" VerticalAlignment="Center" />
+                        <TextBox x:Name="PresetName" Width="140" PlaceholderText="New preset name" />
+                        <Button Click="SavePreset_Click" ToolTip.Tip="Save the mod list and load order as a preset of this name">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Path Classes="glyph" Data="M6,0 H8 V6 H14 V8 H8 V14 H6 V8 H0 V6 H6 Z" />
+                            <TextBlock Text="Save as preset" />
+                          </StackPanel>
+                        </Button>
+                      </WrapPanel>
+                    </DockPanel>
+                  </StackPanel>
+                </Border>
+
+                <!-- Misnamed mod folders warning -->
+                <TextBlock x:Name="ModsMisnamed" DockPanel.Dock="Top" Classes="warn" TextWrapping="Wrap" Margin="0,0,0,8" IsVisible="False" />
+
+                <!-- Recessed Mod List Well + Slide-out Dossier Pane -->
+                <Grid ColumnDefinitions="*,Auto">
+                  <Border x:Name="ModDetailsSlide" Grid.Column="1" ClipToBounds="True">
+                    <Border Classes="warm-well" Width="369" Margin="12,0,0,0" Padding="14,14,4,14" HorizontalAlignment="Right">
+                      <ScrollViewer Classes="page">
+                        <ContentControl x:Name="ModDetails" Margin="0,0,12,0" />
+                      </ScrollViewer>
+                    </Border>
+                  </Border>
+                  <Border Classes="well">
+                    <Panel>
+                      <TextBlock x:Name="ModsEmpty" Classes="empty" IsVisible="False" />
+                      <ListBox x:Name="ModListBox" SelectionMode="Multiple" SelectionChanged="ModListBox_SelectionChanged" KeyDown="ModListBox_KeyDown">
+                        <ListBox.Styles>
+                          <Style Selector="ListBoxItem" x:DataType="l:ModRow">
+                            <Setter Property="Padding" Value="8,4" />
+                            <Setter Property="IsVisible" Value="{Binding IsShown}" />
+                          </Style>
+                          <Style Selector="TextBlock.name">
+                            <Setter Property="FontSize" Value="14" />
+                          </Style>
+                          <Style Selector="CheckBox">
+                            <Setter Property="MinHeight" Value="24" />
+                          </Style>
+                        </ListBox.Styles>
+                        <ListBox.ItemTemplate>
+                          <DataTemplate x:DataType="l:ModRow">
+                            <DockPanel>
+                              <TextBlock DockPanel.Dock="Left" Classes="handle" Text="≡" VerticalAlignment="Center" Margin="0,0,10,0"
+                                         IsVisible="{Binding CanReorder}" PointerPressed="DragHandle_PointerPressed"
+                                         ToolTip.Tip="Drag to change the load order; Ctrl+click or Shift+click selects several mods to move together" />
+                              <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                              <Button DockPanel.Dock="Right" Classes="icon" VerticalAlignment="Center" Margin="8,0,0,0" Click="ModPage_Click"
+                                      IsVisible="{Binding WorkshopPage, Converter={x:Static ObjectConverters.IsNotNull}}" ToolTip.Tip="{Binding PageTip}">
+                                <Path Data="M0,2 H6 V4 H2 V12 H10 V8 H12 V14 H0 Z M8,0 H14 V6 H12 V3.4 L6.7,8.7 L5.3,7.3 L10.6,2 H8 Z" />
+                              </Button>
+                              <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" Click="GetPort_Click"
+                                      Content="{Binding PortLabel}" IsVisible="{Binding PortPage, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                      ToolTip.Tip="{Binding PortTip}" />
+                              <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" Click="RequestPage_Click"
+                                      Content="{Binding RequestLabel}" IsVisible="{Binding RequestPage, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                      ToolTip.Tip="{Binding RequestTip}" />
+                              <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <DockPanel>
+                                  <TextBlock DockPanel.Dock="Left" Classes="name" Text="{Binding Name}" VerticalAlignment="Center" />
+                                  <TextBlock Classes="desc" Text="{Binding Detail}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                             TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                                <TextBlock Classes="desc" Text="{Binding DatesNote}"
+                                           IsVisible="{Binding DatesNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                <TextBlock Classes="warn" Foreground="#93c9bf" Text="{Binding CodeNote}" IsVisible="{Binding HasCodeNote}" />
+                                <TextBlock Classes="warn" Foreground="#e59d84" Text="{Binding PluginNote}" IsVisible="{Binding HasIncompatiblePlugin}" />
+                                <TextBlock Classes="warn" Text="{Binding OtherNotes}" IsVisible="{Binding HasOtherNotes}" />
+                              </StackPanel>
+                            </DockPanel>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                    </Panel>
+                  </Border>
+                </Grid>
+              </DockPanel>
+
+              <!-- Versions -->
+              <DockPanel x:Name="VersionsPage" IsVisible="False">
+                <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,10">
+                  <DockPanel>
+                    <TextBlock x:Name="VersionCount" DockPanel.Dock="Right" Classes="aside" />
+                    <TextBlock Text="Versions" />
+                  </DockPanel>
+                </Border>
+
+                <!-- Segmented release filter track -->
+                <Border DockPanel.Dock="Top" Classes="tab-track" Margin="0,0,0,10">
+                  <StackPanel Orientation="Horizontal" Spacing="3">
+                    <ToggleButton x:Name="ReleaseTabAll" Classes="tab" Content="All" Click="ReleaseTab_Click" />
+                    <ToggleButton x:Name="ReleaseTabNightly" Classes="tab" Content="Nightly" Click="ReleaseTab_Click" />
+                    <ToggleButton x:Name="ReleaseTabStable" Classes="tab" Content="Stable" Click="ReleaseTab_Click" />
+                  </StackPanel>
+                </Border>
+
+                <!-- Bottom version action dock -->
+                <Border DockPanel.Dock="Bottom" Classes="warm-well" Padding="10,8" Margin="0,10,0,0">
+                  <StackPanel Spacing="8">
+                    <ProgressBar x:Name="DownloadProgress" Minimum="0" Maximum="1" IsVisible="False" />
+                    <DockPanel>
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                        <Button Content="Release page" Click="OpenReleasePage_Click" />
+                        <Button x:Name="OpenFolderButton" Content="Open folder" Click="OpenVersionFolder_Click"
+                                ToolTip.Tip="Open the installed version's folder" IsEnabled="False" />
+                        <Button x:Name="UninstallButton" Classes="danger" Content="Uninstall" Click="Uninstall_Click" IsEnabled="False" />
+                        <Button x:Name="SelectVersionButton" Content="Select" Click="SelectVersion_Click" IsEnabled="False" MinWidth="96"
+                                ToolTip.Tip="Play this version" />
+                        <Button x:Name="InstallButton" Content="Install" Click="Install_Click" MinWidth="112" IsEnabled="False" />
+                      </StackPanel>
+                      <Button Content="Check for releases" HorizontalAlignment="Left" Click="RefreshReleases_Click" />
+                    </DockPanel>
+                  </StackPanel>
+                </Border>
+
+                <!-- Split wells: release list left, release notes dossier right -->
+                <Grid ColumnDefinitions="*,12,*">
+                  <Border Classes="well">
+                    <Panel>
+                      <TextBlock x:Name="ReleasesEmpty" Classes="empty" IsVisible="False" />
+                      <ListBox x:Name="ReleaseListBox" SelectionChanged="ReleaseListBox_SelectionChanged" DoubleTapped="ReleaseListBox_DoubleTapped">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate x:DataType="l:ReleaseRow">
+                            <DockPanel>
+                              <TextBlock DockPanel.Dock="Right" Classes="warn" Text="{Binding State}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                              <StackPanel Spacing="2">
+                                <TextBlock Classes="name" Text="{Binding Title}" />
+                                <TextBlock Classes="desc" Text="{Binding Detail}" />
+                              </StackPanel>
+                            </DockPanel>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                    </Panel>
+                  </Border>
+                  <Border Grid.Column="2" Classes="warm-well" Padding="18,16,6,16">
+                    <Panel>
+                      <TextBlock x:Name="NotesEmpty" Classes="empty" Text="Select a release to read its notes." />
+                      <ScrollViewer Classes="page">
+                        <ContentControl x:Name="ReleaseNotes" Margin="0,0,12,0" />
+                      </ScrollViewer>
+                    </Panel>
+                  </Border>
+                </Grid>
+              </DockPanel>
+
+              <!-- Graphics: the game's display settings and main sliders (GraphicsPage.cs), rows built in code -->
+              <DockPanel x:Name="GraphicsPage" IsVisible="False">
+                <Border x:Name="GraphicsFooter" DockPanel.Dock="Bottom" Classes="warm-well"
+                        Margin="0,10,0,0" Padding="14,6" IsVisible="False" />
                 <DockPanel>
-                  <TextBlock x:Name="GraphicsFileText" DockPanel.Dock="Right" Classes="aside" />
-                  <TextBlock Text="Graphics" />
+                  <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,12">
+                    <DockPanel>
+                      <TextBlock x:Name="GraphicsFileText" DockPanel.Dock="Right" Classes="aside" />
+                      <TextBlock Text="Graphics" />
+                    </DockPanel>
+                  </Border>
+                  <ScrollViewer Classes="page">
+                    <StackPanel x:Name="GraphicsPanel" Margin="0,0,12,4" />
+                  </ScrollViewer>
                 </DockPanel>
-              </Border>
-              <StackPanel x:Name="GraphicsPanel" />
-            </StackPanel>
-          </ScrollViewer>
+              </DockPanel>
+
+              <!-- Benchmark: builds, benchmarks and tiers to run, and the sessions to submit (Benchmarks/BenchmarkPage.cs) -->
+              <bench:BenchmarkPage x:Name="BenchmarkPage" IsVisible="False" />
+
+              <!-- Settings: grouped into weathered warm-well cards for clear visual hierarchy -->
+              <DockPanel x:Name="SettingsPage" IsVisible="False">
+                <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,12">
+                  <TextBlock Text="Settings" />
+                </Border>
+                <ScrollViewer Classes="page">
+                  <StackPanel Spacing="12" Margin="0,0,12,8">
+                    <!-- Language & Folders -->
+                    <Border Classes="warm-well" Padding="14,4">
+                      <StackPanel>
+                        <Border Classes="row">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Language" />
+                              <TextBlock Classes="desc" Text="Of the game (written to Kenshi's settings.cfg) and of the launcher. Kenshi's own translations, plus Meitou's where they exist." />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" x:Name="LanguageBox" Width="240" HorizontalAlignment="Right"
+                                      SelectionChanged="Language_SelectionChanged" DropDownOpened="Language_DropDownOpened" />
+                          </Grid>
+                        </Border>
+                        <Border Classes="row">
+                          <Grid ColumnDefinitions="*,460">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Kenshi folder" />
+                              <TextBlock x:Name="KenshiStatus" Classes="desc" />
+                            </StackPanel>
+                            <DockPanel Grid.Column="1">
+                              <Button DockPanel.Dock="Right" Content="Help" Click="KenshiHelp_Click" Margin="6,0,0,0"
+                                      ToolTip.Tip="How to get Kenshi on macOS" />
+                              <Button DockPanel.Dock="Right" Content="Find" Click="DetectKenshi_Click" Margin="6,0,0,0" />
+                              <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseKenshi_Click" Margin="6,0,0,0" />
+                              <TextBox x:Name="KenshiPathBox" LostFocus="KenshiPath_LostFocus" />
+                            </DockPanel>
+                          </Grid>
+                        </Border>
+                        <Border Classes="row">
+                          <Grid ColumnDefinitions="*,460">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Install folder" />
+                              <TextBlock x:Name="InstallStatus" Classes="desc" Text="Where versions are installed; changing it asks whether they move." />
+                            </StackPanel>
+                            <DockPanel Grid.Column="1">
+                              <Button DockPanel.Dock="Right" Content="Open" Click="OpenInstallFolder_Click" Margin="6,0,0,0" />
+                              <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseInstall_Click" Margin="6,0,0,0" />
+                              <TextBox x:Name="InstallPathBox" IsReadOnly="True" />
+                            </DockPanel>
+                          </Grid>
+                        </Border>
+                        <Border Classes="row last">
+                          <Grid ColumnDefinitions="*,150">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Data folder" />
+                              <TextBlock x:Name="DataFolderText" Classes="desc" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="Open" HorizontalAlignment="Stretch" Click="OpenDataFolder_Click" />
+                          </Grid>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- Launch, Steam & Multiplayer Integration -->
+                    <Border Classes="warm-well" Padding="14,4">
+                      <StackPanel>
+                        <Border Classes="row">
+                          <Grid ColumnDefinitions="*,460">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Launch arguments" />
+                              <TextBlock Classes="desc" Text="Passed to the game, e.g. --faithful or --windowed." />
+                            </StackPanel>
+                            <TextBox Grid.Column="1" x:Name="ArgumentsBox" LostFocus="Arguments_LostFocus" />
+                          </Grid>
+                        </Border>
+                        <Border x:Name="SteamRow" Classes="row">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Launch as Kenshi on Steam" />
+                              <TextBlock Classes="desc" Text="Steam sees the game as Kenshi: the overlay, play time and Steam's screenshot key. Needs the Steam copy of Kenshi." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="SteamBox" Click="Steam_Click" VerticalAlignment="Center" />
+                          </Grid>
+                        </Border>
+                        <Border x:Name="AppMenuRow" Classes="row" IsVisible="False">
+                          <Grid ColumnDefinitions="*,150">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="App menu" />
+                              <TextBlock x:Name="AppMenuStatus" Classes="desc" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" x:Name="AppMenuButton" HorizontalAlignment="Stretch" Click="AppMenu_Click" />
+                          </Grid>
+                        </Border>
+                        <Border x:Name="JoinLinksRow" Classes="row" IsVisible="False">
+                          <Grid ColumnDefinitions="*,150">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Join links" />
+                              <TextBlock x:Name="JoinLinksStatus" Classes="desc" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" x:Name="JoinLinksButton" HorizontalAlignment="Stretch" Click="JoinLinks_Click" />
+                          </Grid>
+                        </Border>
+                        <Border x:Name="InviteRow" Classes="row last">
+                          <Grid ColumnDefinitions="*,150">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Invite link" />
+                              <TextBlock Classes="desc" Text="Copy the link of the game you are hosting now. Friends who open it join your game." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="Copy invite link" HorizontalAlignment="Stretch" Click="CopyInvite_Click" />
+                          </Grid>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- macOS Renderer & Memory (only shown on macOS) -->
+                    <Border x:Name="RendererRow" Classes="warm-well" Padding="14,4" IsVisible="False">
+                      <StackPanel>
+                        <Border Classes="row">
+                          <Grid ColumnDefinitions="*,460">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Renderer" />
+                              <TextBlock Classes="desc" Text="Auto uses Vulkan when MoltenVK is installed, otherwise Metal. This overrides --renderer in Launch arguments." TextWrapping="Wrap" />
+                              <TextBlock x:Name="RendererHint" Classes="desc" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <DockPanel Grid.Column="1" VerticalAlignment="Center">
+                              <Button DockPanel.Dock="Right" Content="Setup" Click="VulkanSetup_Click" Margin="6,0,0,0"
+                                      ToolTip.Tip="Copy the Homebrew command for Vulkan, or open brew.sh" />
+                              <Button DockPanel.Dock="Right" Content="Check" Click="VulkanCheck_Click" Margin="6,0,0,0"
+                                      ToolTip.Tip="Check again for a Vulkan loader" />
+                              <ComboBox x:Name="RendererBox" HorizontalAlignment="Stretch">
+                                <ComboBoxItem Content="Auto (recommended)" Tag="auto" />
+                                <ComboBoxItem x:Name="RendererMetalItem" Content="Metal (native)" Tag="metal" />
+                                <ComboBoxItem Content="Vulkan (MoltenVK)" Tag="vulkan" />
+                              </ComboBox>
+                            </DockPanel>
+                          </Grid>
+                        </Border>
+                        <Border x:Name="MetalBudgetRow" Classes="row last" IsVisible="False">
+                          <Grid ColumnDefinitions="*,460">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Metal memory budget" />
+                              <TextBlock Classes="desc" Text="A soft GPU allocation budget, not a hard reservation. Higher values keep more textures and draw distance resident; Metal uses unified memory shared with macOS and other apps." TextWrapping="Wrap" />
+                              <TextBlock x:Name="MetalBudgetHint" Classes="desc" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <ComboBox x:Name="MetalBudgetBox" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                              <ComboBoxItem Content="Auto (recommended)" Tag="0" />
+                              <ComboBoxItem Content="Safe — 5120 MB" Tag="5120" />
+                              <ComboBoxItem Content="Balanced — 6144 MB" Tag="6144" />
+                              <ComboBoxItem x:Name="MetalBudgetHighItem" Content="High — 8120 MB (16 GB Macs)" Tag="8120" />
+                            </ComboBox>
+                          </Grid>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- Launcher Updates -->
+                    <Border Classes="warm-well" Padding="14,4">
+                      <StackPanel>
+                        <Border Classes="row">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Launcher" />
+                              <TextBlock x:Name="LauncherAbout" Classes="desc" />
+                            </StackPanel>
+                            <Button Grid.Column="1" x:Name="LauncherUpdateButton" Classes="update" Click="LauncherUpdate_Click" IsVisible="False" />
+                          </Grid>
+                        </Border>
+                        <Border Classes="row last">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                              <TextBlock Classes="name" Text="Update the launcher automatically" />
+                              <TextBlock Classes="desc" Text="At startup, install a new launcher version and restart into it." />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="AutoUpdateBox" Click="AutoUpdate_Click" VerticalAlignment="Center" />
+                          </Grid>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </DockPanel>
+            </Panel>
+          </DockPanel>
         </DockPanel>
-
-        <!-- Benchmark: builds, benchmarks and tiers to run, and the sessions to submit (Benchmarks/BenchmarkPage.cs), built in code -->
-        <bench:BenchmarkPage x:Name="BenchmarkPage" IsVisible="False" />
-
-        <!-- Settings: one row per option, name and description left, control right -->
-        <ScrollViewer x:Name="SettingsPage" Classes="page" IsVisible="False">
-          <StackPanel Margin="0,0,14,0">
-            <Border Classes="header" Margin="0,0,0,10">
-              <TextBlock Text="Settings" />
-            </Border>
-            <Border Classes="row">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Language" />
-                  <TextBlock Classes="desc" Text="Of the game (written to Kenshi's settings.cfg) and of the launcher. Kenshi's own translations, plus Meitou's where they exist." />
-                </StackPanel>
-                <ComboBox Grid.Column="1" x:Name="LanguageBox" Width="240" HorizontalAlignment="Right"
-                          SelectionChanged="Language_SelectionChanged" DropDownOpened="Language_DropDownOpened" />
-              </Grid>
-            </Border>
-            <Border Classes="row">
-              <Grid ColumnDefinitions="*,460">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Kenshi folder" />
-                  <TextBlock x:Name="KenshiStatus" Classes="desc" />
-                </StackPanel>
-                <DockPanel Grid.Column="1">
-                  <Button DockPanel.Dock="Right" Content="Help" Click="KenshiHelp_Click" Margin="6,0,0,0"
-                          ToolTip.Tip="How to get Kenshi on macOS" />
-                  <Button DockPanel.Dock="Right" Content="Find" Click="DetectKenshi_Click" Margin="6,0,0,0" />
-                  <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseKenshi_Click" Margin="6,0,0,0" />
-                  <TextBox x:Name="KenshiPathBox" LostFocus="KenshiPath_LostFocus" />
-                </DockPanel>
-              </Grid>
-            </Border>
-            <Border Classes="row">
-              <Grid ColumnDefinitions="*,460">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Install folder" />
-                  <TextBlock x:Name="InstallStatus" Classes="desc" Text="Where versions are installed; changing it asks whether they move." />
-                </StackPanel>
-                <DockPanel Grid.Column="1">
-                  <Button DockPanel.Dock="Right" Content="Open" Click="OpenInstallFolder_Click" Margin="6,0,0,0" />
-                  <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseInstall_Click" Margin="6,0,0,0" />
-                  <TextBox x:Name="InstallPathBox" IsReadOnly="True" />
-                </DockPanel>
-              </Grid>
-            </Border>
-            <Border Classes="row">
-              <Grid ColumnDefinitions="*,460">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Launch arguments" />
-                  <TextBlock Classes="desc" Text="Passed to the game, e.g. --faithful or --windowed." />
-                </StackPanel>
-                <TextBox Grid.Column="1" x:Name="ArgumentsBox" LostFocus="Arguments_LostFocus" />
-              </Grid>
-            </Border>
-            <Border x:Name="SteamRow" Classes="row">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Launch as Kenshi on Steam" />
-                  <TextBlock Classes="desc" Text="Steam sees the game as Kenshi: the overlay, play time and Steam's screenshot key. Needs the Steam copy of Kenshi." TextWrapping="Wrap" />
-                </StackPanel>
-                <CheckBox Grid.Column="1" x:Name="SteamBox" Click="Steam_Click" VerticalAlignment="Center" />
-              </Grid>
-            </Border>
-            <!-- Linux AppImage: the launcher's app menu entry (AppMenuEntry.cs) -->
-            <Border x:Name="AppMenuRow" Classes="row" IsVisible="False">
-              <Grid ColumnDefinitions="*,150">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="App menu" />
-                  <TextBlock x:Name="AppMenuStatus" Classes="desc" TextWrapping="Wrap" />
-                </StackPanel>
-                <Button Grid.Column="1" x:Name="AppMenuButton" HorizontalAlignment="Stretch" Click="AppMenu_Click" />
-              </Grid>
-            </Border>
-            <!-- Windows and Linux: the meitou:// join link handler (JoinLinkHandler.cs) -->
-            <Border x:Name="JoinLinksRow" Classes="row" IsVisible="False">
-              <Grid ColumnDefinitions="*,150">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Join links" />
-                  <TextBlock x:Name="JoinLinksStatus" Classes="desc" TextWrapping="Wrap" />
-                </StackPanel>
-                <Button Grid.Column="1" x:Name="JoinLinksButton" HorizontalAlignment="Stretch" Click="JoinLinks_Click" />
-              </Grid>
-            </Border>
-            <!-- The invite link of the game that is hosting now (written by the game, InviteFile.cs) -->
-            <Border x:Name="InviteRow" Classes="row">
-              <Grid ColumnDefinitions="*,150">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Invite link" />
-                  <TextBlock Classes="desc" Text="Copy the link of the game you are hosting now. Friends who open it join your game." TextWrapping="Wrap" />
-                </StackPanel>
-                <Button Grid.Column="1" Content="Copy invite link" HorizontalAlignment="Stretch" Click="CopyInvite_Click" />
-              </Grid>
-            </Border>
-            <!-- macOS: Auto prefers Vulkan when MoltenVK exists, else native Metal. No Homebrew is needed for Metal. -->
-            <Border x:Name="RendererRow" Classes="row" IsVisible="False">
-              <Grid ColumnDefinitions="*,460">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Renderer" />
-                  <TextBlock Classes="desc" Text="Auto uses Vulkan when MoltenVK is installed, otherwise Metal. This overrides --renderer in Launch arguments." TextWrapping="Wrap" />
-                  <TextBlock x:Name="RendererHint" Classes="desc" TextWrapping="Wrap" Margin="0,4,0,0" />
-                </StackPanel>
-                <DockPanel Grid.Column="1" VerticalAlignment="Center">
-                  <Button DockPanel.Dock="Right" Content="Setup" Click="VulkanSetup_Click" Margin="6,0,0,0"
-                          ToolTip.Tip="Copy the Homebrew command for Vulkan, or open brew.sh" />
-                  <Button DockPanel.Dock="Right" Content="Check" Click="VulkanCheck_Click" Margin="6,0,0,0"
-                          ToolTip.Tip="Check again for a Vulkan loader" />
-                  <ComboBox x:Name="RendererBox" HorizontalAlignment="Stretch">
-                    <ComboBoxItem Content="Auto (recommended)" Tag="auto" />
-                    <ComboBoxItem x:Name="RendererMetalItem" Content="Metal (native)" Tag="metal" />
-                    <ComboBoxItem Content="Vulkan (MoltenVK)" Tag="vulkan" />
-                  </ComboBox>
-                </DockPanel>
-              </Grid>
-            </Border>
-            <Border x:Name="MetalBudgetRow" Classes="row" IsVisible="False">
-              <Grid ColumnDefinitions="*,460">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Metal memory budget" />
-                  <TextBlock Classes="desc" Text="A soft GPU allocation budget, not a hard reservation. Higher values keep more textures and draw distance resident; Metal uses unified memory shared with macOS and other apps." TextWrapping="Wrap" />
-                  <TextBlock x:Name="MetalBudgetHint" Classes="desc" TextWrapping="Wrap" Margin="0,4,0,0" />
-                </StackPanel>
-                <ComboBox x:Name="MetalBudgetBox" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center">
-                  <ComboBoxItem Content="Auto (recommended)" Tag="0" />
-                  <ComboBoxItem Content="Safe — 5120 MB" Tag="5120" />
-                  <ComboBoxItem Content="Balanced — 6144 MB" Tag="6144" />
-                  <ComboBoxItem x:Name="MetalBudgetHighItem" Content="High — 8120 MB (16 GB Macs)" Tag="8120" />
-                </ComboBox>
-              </Grid>
-            </Border>
-            <Border Classes="row">
-              <Grid ColumnDefinitions="*,150">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Data folder" />
-                  <TextBlock x:Name="DataFolderText" Classes="desc" />
-                </StackPanel>
-                <Button Grid.Column="1" Content="Open" HorizontalAlignment="Stretch" Click="OpenDataFolder_Click" />
-              </Grid>
-            </Border>
-            <Border Classes="row">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Launcher" />
-                  <TextBlock x:Name="LauncherAbout" Classes="desc" />
-                </StackPanel>
-                <Button Grid.Column="1" x:Name="LauncherUpdateButton" Click="LauncherUpdate_Click" IsVisible="False" />
-              </Grid>
-            </Border>
-            <Border Classes="row">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="name" Text="Update the launcher automatically" />
-                  <TextBlock Classes="desc" Text="At startup, install a new launcher version and restart into it." />
-                </StackPanel>
-                <CheckBox Grid.Column="1" x:Name="AutoUpdateBox" Click="AutoUpdate_Click" VerticalAlignment="Center" />
-              </Grid>
-            </Border>
-          </StackPanel>
-        </ScrollViewer>
-      </Panel>
-    </DockPanel>
+      </Border>
     </Border>
 
-    <!-- First start: the folders dialog over the dimmed plate, below the title bar so the window can still be moved and closed -->
-    <Border x:Name="SetupHost" Margin="8,54,8,8" CornerRadius="0,0,10,10" Background="#B3000000" IsVisible="False" />
+    <!-- First start and modal questions over the dimmed plate, below the title bar so the window can still be moved and closed -->
+    <Border x:Name="SetupHost" Margin="8,54,8,8" CornerRadius="0,0,8,8" Background="#BF080605" IsVisible="False" />
 
     <!-- Resize grips over the plate's visible edge: 4 px outside it, 6 px inside (hidden while maximised) -->
     <Panel x:Name="Grips">

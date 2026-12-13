@@ -202,9 +202,9 @@ sealed class BenchmarkResultsPanel(BenchmarkService service, LauncherConfig conf
         var bar = new StackPanel { Spacing = 8, Margin = new(0, 0, 0, 10) };
         if (scenarios.Count > 1)
         {
-            var scenarioTabs = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
+            var scenarioTabs = new WrapPanel { ItemSpacing = 3, LineSpacing = 3 };
             foreach (string id in scenarios) scenarioTabs.Children.Add(ScenarioTab(id));
-            bar.Children.Add(scenarioTabs);
+            bar.Children.Add(new Border { Classes = { "tab-track" }, Child = scenarioTabs });
         }
         else
         {
@@ -238,7 +238,7 @@ sealed class BenchmarkResultsPanel(BenchmarkService service, LauncherConfig conf
             tierDock.Children.Add(badge);
         }
 
-        var tierTabs = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
+        var tierTabs = new WrapPanel { ItemSpacing = 3, LineSpacing = 3 };
         if (inScenario.Count > 1) tierTabs.Children.Add(TierTab(Tr("All tiers"), null, null, null));
         foreach (var session in inScenario)
         {
@@ -246,7 +246,7 @@ sealed class BenchmarkResultsPanel(BenchmarkService service, LauncherConfig conf
             string? mark = session.SubmittedId is not null ? "✓" : warn ? "!" : null;
             tierTabs.Children.Add(TierTab(BenchmarkTiers.Label(session.Tier), session.Tier, mark, tip));
         }
-        tierDock.Children.Add(tierTabs);
+        tierDock.Children.Add(new Border { Classes = { "tab-track" }, Child = tierTabs });
         bar.Children.Add(tierDock);
         return bar;
     }

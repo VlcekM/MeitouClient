@@ -181,8 +181,14 @@ public sealed partial class MainWindow
         _presetBox = null;
         _looks = schema.Looks is { Presets.Count: > 0, FaithfulKey.Length: > 0, PresetKey.Length: > 0 } l ? l : null;
         _settingByKey = schema.Sections.SelectMany(x => x.Settings).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.First());
-        if (_looks is not null) rows.Children.Add(LookRow(_looks));
-        if (_presets is not null) rows.Children.Add(PresetRow(_presets));
+        if (_looks is not null || _presets is not null)
+        {
+            var topStack = new StackPanel();
+            if (_looks is not null) topStack.Children.Add(LookRow(_looks));
+            if (_presets is not null) topStack.Children.Add(PresetRow(_presets));
+            if (topStack.Children[^1] is Border lastTop) lastTop.Classes.Add("last");
+            rows.Children.Add(new Border { Classes = { "warm-well" }, Padding = new(14, 4), Margin = new(0, 0, 0, 10), Child = topStack });
+        }
         AddSectionTabs(rows, schema);
         return rows;
     }
@@ -195,12 +201,12 @@ public sealed partial class MainWindow
         var sections = schema.Sections.Where(section => section.Settings.Any(Shown)).ToList();
         if (sections.Count > 0)
         {
-            var tabs = new WrapPanel { Margin = new(0, 14, 0, 4) };
+            var tabs = new WrapPanel { ItemSpacing = 3, LineSpacing = 3 };
             var content = new StackPanel();
             var section = sections.FirstOrDefault(x => x.Name == _graphicsTab) ?? sections[0];
             foreach (var each in sections)
             {
-                var tab = new ToggleButton { Content = each.Name, IsChecked = each == section, Margin = new(0, 0, 6, 6) };
+                var tab = new ToggleButton { Classes = { "tab" }, Content = each.Name, IsChecked = each == section };
                 tab.Click += (_, _) =>
                 {
                     _graphicsTab = each.Name;
@@ -209,8 +215,8 @@ public sealed partial class MainWindow
                 };
                 tabs.Children.Add(tab);
             }
-            rows.Children.Add(tabs);
-            rows.Children.Add(content);
+            rows.Children.Add(new Border { Classes = { "tab-track" }, Margin = new(0, 2, 0, 10), Child = tabs });
+            rows.Children.Add(new Border { Classes = { "warm-well" }, Padding = new(10, 4, 14, 6), Child = content });
             FillSection(content, section);
         }
     }
@@ -493,12 +499,19 @@ public sealed partial class MainWindow
     /// </summary>
     void AddLookSides(WrapPanel controls, SettingsLooks l, List<LookChoice> all, LookChoice active)
     {
+        var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
         foreach (var (text, side) in new[] { ("Faithful", true), ("Meitou", false) })
         {
-            var button = new ToggleButton { Content = Tr(text), IsChecked = active.Faithful == side, MinWidth = 90 };
+            var button = new ToggleButton
+            {
+                Classes = { "half" }, Content = Tr(text), IsChecked = active.Faithful == side, MinWidth = 88,
+                CornerRadius = side ? new(4, 0, 0, 4) : new(0, 4, 4, 0),
+            };
+            if (side) button.Classes.Add("faithful");
             button.Click += (_, _) => ApplyLook(l, side ? BuiltInLook(all, true) : SavedLook(l, all, false));
-            controls.Children.Add(button);
+            track.Children.Add(button);
         }
+        controls.Children.Add(new Border { Classes = { "tab-track" }, VerticalAlignment = VerticalAlignment.Center, Child = track });
     }
 
     /// <summary>
@@ -567,6 +580,7 @@ public sealed partial class MainWindow
         else if (active.Source == "mine")
         {
             var delete = Action("Delete", () => { });
+            delete.Classes.Add("danger");
             delete.Click += (_, _) => DeleteLook(delete, l, all, active);
         }
         Action("Save as", () =>
@@ -1166,8 +1180,8 @@ public sealed partial class MainWindow
         string left = !effect ? off : offSide ? "Faithful (off)" : "Faithful", right = !effect ? on : offSide ? "Meitou (on)" : "Meitou";
         var halves = new[]
         {
-            new ToggleButton { Content = Tr(left), CornerRadius = new(7, 0, 0, 7), Classes = { "half", "faithful" } },
-            new ToggleButton { Content = Tr(right), CornerRadius = new(0, 7, 7, 0), Classes = { "half" } },
+            new ToggleButton { Content = Tr(left), CornerRadius = new(4, 0, 0, 4), Classes = { "half", "faithful" } },
+            new ToggleButton { Content = Tr(right), CornerRadius = new(0, 4, 4, 0), Classes = { "half" } },
         };
         foreach (var half in halves) half.MinWidth = effect && offSide ? 120 : 90;
         if (effect)
