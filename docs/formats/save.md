@@ -40,10 +40,10 @@ from its state. Meitou: a save's platoon whose characters all left the world or 
 not regenerate is declared dead and left out of the next save (`PopulationRoaming.RemoveWiped`), so the load
 after does not make it afresh from its template.
 
-Meitou: `SaveGame.Load` keeps a platoon or zone file whose type is outside 8..17 or that is under 4 bytes in `RejectedFiles`, adds the
-`Problems` entry "File rejected, loaded as none (...): <name>" and loads the platoon or zone as having no file: a zone as fresh, a platoon by
-the no-file rules of [NPC platoons](#npc-platoons-meitou-mapping) (not made as an empty squad; a player one is not loaded). A file of type 8..17 that does
-not parse (types 8..14, or damage further in) still throws `FcsFormatException`, its message prefixed with the file name. A write carries each
+Meitou: `SaveGame.Load` keeps a platoon or zone file whose type is outside 8..17, that is under 4 bytes, or that does not parse
+(`FcsFormatException`, such as types 8..14 or damage further in) in `RejectedFiles`, adds the `Problems` entry
+"File rejected, loaded as none (...): <name>" and loads the platoon or zone as having no file: a zone as fresh, a platoon by
+the no-file rules of [NPC platoons](#npc-platoons-meitou-mapping) (not made as an empty squad; a player one is not loaded). A write carries each
 rejected file on unchanged (`SaveGame.CarriedRejects`) while a PLATOON record without a file still names it, or while its zone has no file
 (a visited zone gets a fresh one, [Zone files](#zone-files)); a carried zone the CAMERA `zones` list named stays in it. The game logs the
 `Problems` entries as `load      save: ...`.

@@ -162,9 +162,9 @@ public sealed class SaveGame
     public List<string> Problems { get; } = [];
 
     /// <summary>
-    /// The platoon and zone files the original's loader refuses (<see cref="RejectedType"/>), by name, as read: loaded as no file, as the original
-    /// does, and written back unchanged while nothing replaces them (<see cref="CarriedRejects"/>), as the original's save copies a file it did not
-    /// rewrite (docs/formats/save.md "Rejected files").
+    /// The platoon and zone files rejected on load (<see cref="RejectedType"/> or a parse error), by name, as read: loaded as no file, as the
+    /// original does, and written back unchanged while nothing replaces them (<see cref="CarriedRejects"/>), as the original's save copies a file it
+    /// did not rewrite (docs/formats/save.md "Rejected files").
     /// </summary>
     public SortedDictionary<string, byte[]> RejectedFiles { get; } = new(StringComparer.Ordinal);
 
@@ -244,9 +244,8 @@ public sealed class SaveGame
     }
 
     /// <summary>
-    /// Reads the platoon or zone file <paramref name="name"/>. One the original's loader refuses (<see cref="RejectedType"/>) is kept in
-    /// <see cref="RejectedFiles"/> with a problem, and null is returned; one of an accepted type that does not parse throws an
-    /// <see cref="FcsFormatException"/> that names the file.
+    /// Reads the platoon or zone file <paramref name="name"/>. One the original's loader refuses (<see cref="RejectedType"/>) or that does not parse
+    /// (<see cref="FcsFormatException"/>) is kept in <see cref="RejectedFiles"/> with a problem, and null is returned.
     /// </summary>
     SaveFile? ReadOrReject(SaveFolder folder, string name)
     {
@@ -264,7 +263,9 @@ public sealed class SaveGame
         }
         catch (FcsFormatException e)
         {
-            throw Named(e, name);
+            RejectedFiles[name] = bytes;
+            Problems.Add($"File rejected, loaded as none (does not parse: {e.Message}): {name}");
+            return null;
         }
     }
 
@@ -278,16 +279,6 @@ public sealed class SaveGame
 
         int type = BinaryPrimitives.ReadInt32LittleEndian(bytes);
         return type is >= 8 and <= 17 ? null : $"file type {type}";
-    }
-
-    /// <summary>
-    /// <paramref name="e"/> again with the file name in front of its message.
-    /// </summary>
-    static FcsFormatException Named(FcsFormatException e, string name)
-    {
-        string suffix = $" (at byte {e.Offset})";
-        string message = e.Message.EndsWith(suffix, StringComparison.Ordinal) ? e.Message[..^suffix.Length] : e.Message;
-        return new FcsFormatException($"{name}: {message}", e.Offset, e) { Partial = e.Partial };
     }
 
     /// <summary>
