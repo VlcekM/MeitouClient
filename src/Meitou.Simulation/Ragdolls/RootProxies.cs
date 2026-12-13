@@ -328,6 +328,16 @@ sealed class RootProxies
     }
 
     /// <summary>
+    /// Removes the proxy of <paramref name="id"/> if one exists (serial phases only).
+    /// </summary>
+    public void Remove(CharacterId id)
+    {
+        if (!_proxies.Remove(id)) return;
+
+        _order.Remove(id);
+    }
+
+    /// <summary>
     /// Takes the proxy of a character that is gone.
     /// </summary>
     void Remove(int index, CharacterId id)

@@ -36,16 +36,21 @@ internal sealed class MeitouPauseMenu
     ];
 
     /// <summary>
-    /// The server menu button opens the host menu or the players window according to the connection's role.
+    /// The server menu buttons open the host menu or players window and trigger character unstuck.
     /// </summary>
     static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] ServerItems =
-        [.. Items[..2], (Multiplayer.MultiplayerLayouts.MenuButton, "", false, false), .. Items[2..]];
+    [
+        .. Items[..2],
+        (Multiplayer.MultiplayerLayouts.MenuButton, "", false, false),
+        (Multiplayer.MultiplayerLayouts.UnstuckButton, "Unstuck", false, false),
+        .. Items[2..],
+    ];
 
     /// <summary>
     /// Clan players can restart even with no living characters.
     /// </summary>
     static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] RestartItems =
-        [.. ServerItems[..4], ("RestartButton", "Restart", true, false), .. ServerItems[4..]];
+        [.. ServerItems[..5], ("RestartButton", "Restart", true, false), .. ServerItems[5..]];
 
     /// <summary>
     /// Current open/close animation progress (<c>0..1</c>) for the Escape menu.
@@ -154,7 +159,7 @@ internal sealed class MeitouPauseMenu
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
         float prevScale = canvas.Scale;
         bool prevBlocked = canvas.Input.BlockedByWindow;
-        float height = player.Frontend.CanRestart ? 460f : 410f;
+        float height = player.Frontend.CanRestart ? 495f : player.HostMenu.Offered ? 450f : 410f;
         float s = Math.Clamp(MathF.Min(baseScale, MathF.Min((viewportW - 32f) / MenuWidth, (viewportH - 32f) / height)), 0.65f, 1.45f);
         canvas.Scale = s;
         canvas.Input.BlockedByWindow = !isOpen || player.FaithfulScreens.IsOpen("message");

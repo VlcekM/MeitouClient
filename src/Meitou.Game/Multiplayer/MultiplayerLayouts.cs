@@ -53,6 +53,11 @@ static class MultiplayerLayouts
     public const string MenuButton = "HostMenuButton";
 
     /// <summary>
+    /// The game menu's button that triggers multiplayer character unstuck for the selected characters.
+    /// </summary>
+    public const string UnstuckButton = "UnstuckButton";
+
+    /// <summary>
     /// A number as layout text.
     /// </summary>
     static string F(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
@@ -205,7 +210,7 @@ static class MultiplayerLayouts
     }
 
     /// <summary>
-    /// The game menu layout with <see cref="MenuButton"/> after Load game: and room for Restart.
+    /// The game menu layout with <see cref="MenuButton"/>, <see cref="UnstuckButton"/> and room for Restart after Load game.
     /// </summary>
     public static MyGuiLayout WithMenuButton(MyGuiLayout menu)
     {
@@ -213,16 +218,19 @@ static class MultiplayerLayouts
         var panel = root.Children.First(w => w.Name == "MainMenuPopupPanel");
         var load = panel.Children.First(w => w.Name == "LoadGameButton");
         var host = load with { Name = MenuButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "HOST MENU" } };
+        var unstuck = load with { Name = UnstuckButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "UNSTUCK" } };
         var restart = load with { Name = "RestartButton", Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "RESTART" } };
         var ordered = panel.Children
             .TakeWhile(w => w.Name != "OptionsButton")
             .Append(host)
+            .Append(unstuck)
             .Append(restart)
             .Concat(panel.Children.SkipWhile(w => w.Name != "OptionsButton"))
             .ToList();
 
         // Keep Resume set apart below the other buttons.
-        const double growth = 8.0 / 6.0, gap = 0.02, apart = 0.05, margin = 0.04;
+        double growth = ordered.Count / 6.0;
+        const double gap = 0.02, apart = 0.05, margin = 0.04;
         double unit = (1 - 2 * margin - apart - (ordered.Count - 1) * gap) / ordered.Count;
         double y = margin;
         var spaced = new List<MyGuiWidget>();

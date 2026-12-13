@@ -9109,3 +9109,42 @@ msgstr "Menzioni in chat"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Un messaggio della chat multigiocatore con @ e il tuo nome riproduce un suono e fa lampeggiare la chat. Disattivato, lo fanno solo quelli di un amministratore."
+
+msgid "Unstuck"
+msgstr "Sblocca"
+
+msgid "Unstucking"
+msgstr "Sblocco"
+
+msgid "Select a character to unstuck."
+msgstr "Seleziona un personaggio da sbloccare."
+
+msgid "{1} cannot unstuck while dead."
+msgstr "{1} non può sbloccarsi da morto."
+
+msgid "{1} cannot unstuck while imprisoned."
+msgstr "{1} non può sbloccarsi mentre è imprigionato."
+
+msgid "{1} cannot unstuck while being carried."
+msgstr "{1} non può sbloccarsi mentre viene trasportato."
+
+msgid "{1} cannot unstuck while in combat."
+msgstr "{1} non può sbloccarsi in combattimento."
+
+msgid "{1} cannot unstuck yet ({2} remaining)."
+msgstr "{1} non può ancora sbloccarsi ({2} rimanenti)."
+
+msgid "Unstucking {1} in {2}s..."
+msgstr "Sblocco di {1} tra {2}s..."
+
+msgid "Unstuck cancelled for {1}."
+msgstr "Sblocco annullato per {1}."
+
+msgid "{1} has been unstuck."
+msgstr "{1} è stato sbloccato."
+
+msgid "Could not find a safe spot to unstuck {1}."
+msgstr "Impossibile trovare un punto sicuro per sbloccare {1}."
+
+msgid "{1} has been unstuck by the server."
+msgstr "{1} è stato sbloccato dal server."

@@ -9527,3 +9527,42 @@ msgstr "Menções no chat"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Uma mensagem do chat multijogador com @ e o seu nome toca um som e faz o chat piscar. Desligado, só as de um administrador ainda fazem isso."
+
+msgid "Unstuck"
+msgstr "Desatolar"
+
+msgid "Unstucking"
+msgstr "Desatolando"
+
+msgid "Select a character to unstuck."
+msgstr "Selecione um personagem para desatolar."
+
+msgid "{1} cannot unstuck while dead."
+msgstr "{1} não pode desatolar enquanto estiver morto."
+
+msgid "{1} cannot unstuck while imprisoned."
+msgstr "{1} não pode desatolar enquanto estiver preso."
+
+msgid "{1} cannot unstuck while being carried."
+msgstr "{1} não pode desatolar enquanto estiver sendo carregado."
+
+msgid "{1} cannot unstuck while in combat."
+msgstr "{1} não pode desatolar em combate."
+
+msgid "{1} cannot unstuck yet ({2} remaining)."
+msgstr "{1} ainda não pode desatolar ({2} restantes)."
+
+msgid "Unstucking {1} in {2}s..."
+msgstr "Desatolando {1} em {2}s..."
+
+msgid "Unstuck cancelled for {1}."
+msgstr "Desatolamento cancelado para {1}."
+
+msgid "{1} has been unstuck."
+msgstr "{1} foi desatolado."
+
+msgid "Could not find a safe spot to unstuck {1}."
+msgstr "Não foi possível encontrar um local seguro para desatolar {1}."
+
+msgid "{1} has been unstuck by the server."
+msgstr "{1} foi desatolado pelo servidor."

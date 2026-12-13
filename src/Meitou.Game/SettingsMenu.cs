@@ -2348,7 +2348,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         bool host = Player.HostMenu.Offered;
         bool local = Player.Frontend.CanUseLocalSaves();
         bool restart = Player.Frontend.CanRestart;
-        int rows = (local ? 5 : 2) + (host ? 1 : 0) + (restart ? 1 : 0);
+        int rows = (local ? 5 : 2) + (host ? 2 : 0) + (restart ? 1 : 0);
         float step = Math.Min(38, (FooterTop - TitleTop - Pages.Length * 26 - 24) / rows);
         float rowH = step - 4;
         float baseY = FooterTop - step * rows - 12;
@@ -2376,6 +2376,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             {
                 Visible = false;
                 Player.HostMenu.OpenForRole();
+            }, interactive: interactive);
+            Canvas.SidebarAction("Unstuck", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
+            {
+                Visible = false;
+                Player.Frontend.HandleFrontendAction(new("menu", Multiplayer.MultiplayerLayouts.UnstuckButton, "unstuck"));
             }, interactive: interactive);
         }
 

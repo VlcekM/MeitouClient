@@ -321,6 +321,7 @@ public static class CommandTable
         new(221, typeof(Player.AddMapPinCommand), CommandAccess.Seat),
         new(222, typeof(Player.RemoveMapPinCommand), CommandAccess.Seat),
         new(223, typeof(Player.UpdateMapPinCommand), CommandAccess.Seat),
+        new(224, typeof(Player.UnstuckCommand), CommandAccess.Seat),
     ];
 
     /// <summary>

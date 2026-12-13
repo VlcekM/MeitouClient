@@ -59,6 +59,7 @@ internal static class CommandGuards
         AttackOrder c => OwnList(world, seat, c.Attackers) is { } own
             ? c with { Attackers = own, Resumes = false, Source = null, Row = null, Job = -1, Cause = null } : null,
         StopCommand c => OwnList(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
+        UnstuckCommand c => OwnList(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         StandUpCommand c => OwnList(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         InPlayEditorOpened c => OwnList(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         ShowInventoryCommand c => OwnList(world, seat, c.Targets) is { } own ? c with { Targets = own } : null,

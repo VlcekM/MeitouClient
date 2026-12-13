@@ -9112,3 +9112,42 @@ msgstr "Упоминания в чате"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Сообщение в сетевом чате с @ и вашим именем издаёт звук и заставляет чат мигать. Если выключено, так делают только сообщения администратора."
+
+msgid "Unstuck"
+msgstr "Вызволить"
+
+msgid "Unstucking"
+msgstr "Вызволение"
+
+msgid "Select a character to unstuck."
+msgstr "Выберите персонажа для вызволения."
+
+msgid "{1} cannot unstuck while dead."
+msgstr "{1} не может вызволиться в смерти."
+
+msgid "{1} cannot unstuck while imprisoned."
+msgstr "{1} не может вызволиться в заточении."
+
+msgid "{1} cannot unstuck while being carried."
+msgstr "{1} не может вызволиться, пока его несут."
+
+msgid "{1} cannot unstuck while in combat."
+msgstr "{1} не может вызволиться в бою."
+
+msgid "{1} cannot unstuck yet ({2} remaining)."
+msgstr "{1} пока не может вызволиться (осталось {2})."
+
+msgid "Unstucking {1} in {2}s..."
+msgstr "Вызволение {1} через {2}с..."
+
+msgid "Unstuck cancelled for {1}."
+msgstr "Вызволение для {1} отменено."
+
+msgid "{1} has been unstuck."
+msgstr "{1} вызволен."
+
+msgid "Could not find a safe spot to unstuck {1}."
+msgstr "Не удалось найти безопасное место для вызволения {1}."
+
+msgid "{1} has been unstuck by the server."
+msgstr "{1} вызволен сервером."

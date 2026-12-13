@@ -88,6 +88,7 @@ frame thread and expose only operator actions (no debug cheats):
 - `help [command]`, `status [--json]`, `players [--json]`, `bans [search] [--json]`, `saves [--json]`
 - `say <text...>`: announces to every player in chat and on screen (admins in game can also type `/announce <text>` or `/say <text>`)
 - `kick <player|identity>`, `ban <player|identity> <minutes|0> [reason...]`, `unban <player|identity>`, `mute <player|identity>`, `unmute <player|identity>`: accepts `key_...`/`steam_...` or an unambiguous player name (quote names with spaces)
+- `unstuck <player|identity> [character|--all]`: immediately relocates a player's selected, named or all living characters to the nearest safe walkable spot outside foreign player towns
 - `save [name]`: saves (default: `quicksave`) and waits until written to disk before replying
 - `load [name]`: validates and queues a save load (default: `quicksave`)
 - `stop`: saves the world (as `shutdown`) and exits cleanly

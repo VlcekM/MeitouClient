@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Json;
 using Meitou.Game.Host;
 using Meitou.Game.Host.Steamworks;
+using Meitou.Simulation;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Protocol;
 
@@ -33,6 +35,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions)
         ("unban", "unban <player|identity>", "lift an active ban"),
         ("mute", "mute <player|identity>", "mute a player in chat"),
         ("unmute", "unmute <player|identity>", "unmute a player in chat"),
+        ("unstuck", "unstuck <player|identity> [character|--all]", "relocate a player's selected, named or all living characters to a safe spot"),
         ("saves", "saves [--json]", "list available saves on the server"),
         ("save", "save [name]", "save the world (default: quicksave) and wait until written"),
         ("load", "load [name]", "load a save (default: quicksave)"),
@@ -96,6 +99,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions)
             "unmute" => ModerateTarget(args, HostRequestKind.Unmute, "unmute <player|identity>"),
             "ban" => Ban(args),
             "unban" => Unban(args),
+            "unstuck" => Unstuck(args),
             _ => $"unknown command '{cmd}' (try 'help')",
         });
     }
@@ -347,6 +351,84 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions)
 
         var result = hub.Moderate(HostRequestKind.Unban, identity);
         return result == HostResult.Ok ? $"unban: done ({identity})" : $"error: {result}";
+    }
+
+    /// <summary>
+    /// The <c>unstuck</c> command: immediately relocates a player's selected, named or all living characters to a safe walkable spot.
+    /// </summary>
+    string Unstuck(List<string> args)
+    {
+        if (Hub() is not { } hub) return "error: server hub is not running";
+        if (args.Count is < 1 or > 2) return "usage: unstuck <player|identity> [character|--all]";
+        if (!ResolvePlayer(hub, args[0], out string identity, out string error)) return $"error: {error}";
+
+        var world = host.LocalSession.World;
+        if (world.SystemOf<PlayerSystem>() is not { } players) return "error: player system is not available";
+        if (world.Players.Seats.FirstOrDefault(s => string.Equals(s.PlayerId, identity, StringComparison.Ordinal)) is not { } seat)
+            return $"error: no seat for '{identity}'";
+
+        if (!ResolveUnstuckTargets(world, seat, args.Count > 1 ? args[1] : null, out var targets, out string targetError))
+            return $"error: {targetError}";
+
+        var results = players.UnstuckNow(world, targets);
+        var sb = new StringBuilder();
+        foreach (var r in results)
+        {
+            if (r.Moved)
+            {
+                sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                    $"{r.Name}: ({r.From.X:0.#}, {r.From.Y:0.#}, {r.From.Z:0.#}) -> ({r.To.X:0.#}, {r.To.Y:0.#}, {r.To.Z:0.#})"));
+            }
+            else
+            {
+                sb.AppendLine($"{r.Name}: skipped ({r.Error})");
+            }
+        }
+
+        return sb.Length > 0 ? sb.ToString().TrimEnd() : "no characters unstuck";
+    }
+
+    /// <summary>
+    /// Picks the target characters for an RCON <c>unstuck</c> command: the seat's selection, all living faction members (<c>--all</c>), or faction
+    /// members matching <paramref name="filter"/> by name.
+    /// </summary>
+    static bool ResolveUnstuckTargets(World world, PlayerSeat seat, string? filter, out List<CharacterId> targets, out string error)
+    {
+        targets = [];
+        error = "";
+        var table = world.Characters;
+        if (filter is null)
+        {
+            foreach (var id in seat.Selection)
+            {
+                if (seat.MayOrder(table, id)) targets.Add(id);
+            }
+
+            if (targets.Count == 0)
+            {
+                error = $"{seat.Name} has no characters selected (specify a character name or --all)";
+                return false;
+            }
+
+            return true;
+        }
+
+        bool all = string.Equals(filter, "--all", StringComparison.OrdinalIgnoreCase);
+        for (int slot = 0; slot < table.HighWater; slot++)
+        {
+            var id = table.IdOf(slot);
+            if (!table.IsAlive(id) || table.Cold(slot) is not { IsPlayer: true } cold || !seat.Faction.Includes(cold)) continue;
+            if (cold.Medical is { Dead: true }) continue;
+            if (all || string.Equals(cold.Name, filter, StringComparison.OrdinalIgnoreCase)) targets.Add(id);
+        }
+
+        if (targets.Count == 0)
+        {
+            error = all ? $"no living characters in {seat.Name}'s faction" : $"no character matching '{filter}' in {seat.Name}'s faction";
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>

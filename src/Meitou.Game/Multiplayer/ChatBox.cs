@@ -282,8 +282,8 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Opens the roster for /players or handles an ignore command (<c>/ignore name</c>, <c>/unignore name</c>, <c>/ignored</c>); false when it is
-    /// none (it is sent as a message).
+    /// Opens the roster for <c>/players</c>, requests character unstuck for <c>/unstuck</c>, or handles an ignore command (<c>/ignore name</c>,
+    /// <c>/unignore name</c>, <c>/ignored</c>); false when it is none (it is sent as a message).
     /// </summary>
     bool Command(string text)
     {
@@ -295,6 +295,9 @@ sealed class ChatBox(PlayerInterface player)
         {
             case "/players":
                 player.Players.Open();
+                return true;
+            case "/unstuck":
+                player.Frontend.RequestUnstuck();
                 return true;
             case "/ignore" when name.Length > 0:
                 Log.Ignore(name);

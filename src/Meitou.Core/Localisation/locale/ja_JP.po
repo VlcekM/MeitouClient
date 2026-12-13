@@ -9106,3 +9106,42 @@ msgstr "チャットのメンション"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "マルチプレイのチャットで @ とあなたの名前を含むメッセージが届くと、音が鳴りチャットが点滅します。オフにすると、管理者のメッセージだけが通知されます。"
+
+msgid "Unstuck"
+msgstr "スタック解除"
+
+msgid "Unstucking"
+msgstr "スタック解除中"
+
+msgid "Select a character to unstuck."
+msgstr "スタック解除するキャラクターを選択してください。"
+
+msgid "{1} cannot unstuck while dead."
+msgstr "{1} は死亡しているためスタック解除できません。"
+
+msgid "{1} cannot unstuck while imprisoned."
+msgstr "{1} は収監中のためスタック解除できません。"
+
+msgid "{1} cannot unstuck while being carried."
+msgstr "{1} は担がれているためスタック解除できません。"
+
+msgid "{1} cannot unstuck while in combat."
+msgstr "{1} は戦闘中のためスタック解除できません。"
+
+msgid "{1} cannot unstuck yet ({2} remaining)."
+msgstr "{1} はまだスタック解除できません（残り {2}）。"
+
+msgid "Unstucking {1} in {2}s..."
+msgstr "{1} を {2}秒後にスタック解除します..."
+
+msgid "Unstuck cancelled for {1}."
+msgstr "{1} のスタック解除がキャンセルされました。"
+
+msgid "{1} has been unstuck."
+msgstr "{1} のスタックを解除しました。"
+
+msgid "Could not find a safe spot to unstuck {1}."
+msgstr "{1} を移動できる安全な場所が見つかりませんでした。"
+
+msgid "{1} has been unstuck by the server."
+msgstr "サーバーにより {1} のスタックが解除されました。"

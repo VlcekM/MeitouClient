@@ -9921,3 +9921,42 @@ msgstr "聊天提及提醒"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "多人聊天中带有 @ 和你名字的消息会播放提示音并使聊天框闪烁。关闭后，只有管理员的消息仍会提醒。"
+
+msgid "Unstuck"
+msgstr "脱离卡死"
+
+msgid "Unstucking"
+msgstr "正在脱离卡死"
+
+msgid "Select a character to unstuck."
+msgstr "请选择需要脱离卡死的角色。"
+
+msgid "{1} cannot unstuck while dead."
+msgstr "{1}已死亡，无法脱离卡死。"
+
+msgid "{1} cannot unstuck while imprisoned."
+msgstr "{1}处于监禁状态，无法脱离卡死。"
+
+msgid "{1} cannot unstuck while being carried."
+msgstr "{1}正被扛起，无法脱离卡死。"
+
+msgid "{1} cannot unstuck while in combat."
+msgstr "{1}处于战斗中，无法脱离卡死。"
+
+msgid "{1} cannot unstuck yet ({2} remaining)."
+msgstr "{1}暂时无法脱离卡死（剩余 {2}）。"
+
+msgid "Unstucking {1} in {2}s..."
+msgstr "{1}将在 {2}秒后脱离卡死..."
+
+msgid "Unstuck cancelled for {1}."
+msgstr "已取消{1}的脱离卡死。"
+
+msgid "{1} has been unstuck."
+msgstr "{1}已脱离卡死。"
+
+msgid "Could not find a safe spot to unstuck {1}."
+msgstr "找不到可供{1}脱离卡死的安全位置。"
+
+msgid "{1} has been unstuck by the server."
+msgstr "服务器已使{1}脱离卡死。"

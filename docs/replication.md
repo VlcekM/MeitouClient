@@ -1445,7 +1445,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   line of at most 300 characters, to every seated client as a Global line with the sender `Server`, an empty tag and the admin byte, and posts it to every
   human faction's messages (the on-screen feed, shown where the chat panel is hidden). It has no rate. No player's line has an empty tag: a client names
   such a line itself ("Server", translated), shows it whatever the player ignores, and `/ignore` does not collect it.
-- **Ignores** (this player's own, never sent): `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
+- **Ignores and local commands** (this player's own, never sent as chat): `/players` opens the roster, `/unstuck` triggers [Unstuck](#unstuck) for the
+  selected character(s), `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
   lines; `/unignore <name>`; `/ignored` lists them. Any other text starting with `/` is sent as a message. A server restart gives new tags.
 - **Drawing**: in the screen's top-left corner by default, the newest lines, which never fade (Faithful 8, Meitou as many as fit the box); while
   typing it shows the scrollback over the typing line (the channel, the draft and its caret, or a hint). An admin's line shows a blue `[Admin]` tag (`ChatInk.AdminTag`)
@@ -1468,6 +1469,15 @@ Whatever the rules, the characters of players who are not there leave the world 
 with a text was delivered to the one seated client, whose chat showed `[Global] [Admin] Server: <text>` and whose message box showed the text; with
 no text it was refused as `BadText`. The rest is only built (Release, and the `MeitouMetal` build): it has not run against a live server, in either UI
 style or on Metal; the control channel's only chat command is `server-say`.
+
+## Unstuck
+
+**Engine** (not in the original). Code: `src/Meitou.Simulation/Player/Unstuck.cs`, `CommandTable` key 224 (`UnstuckCommand`), `ChatBox.cs`, `FrontendScreens.cs`, `MeitouPauseMenu.cs`, `SettingsMenu.cs`, `RconCommands.cs`.
+
+- **Trigger**: `/unstuck` in chat or **Esc > Unstuck** (both UI styles, and the integrated Esc-menu sidebar; shown only on a server) sends `UnstuckCommand` for the seat's selected character(s).
+- **Safeguards**: refuses dead, imprisoned, carried, or in-combat characters. Starting stops the character's orders and runs a 10-game-second wind-up (`CharacterSnapshot.Bar` shows `"Unstucking"`), cancelled with no cooldown spent if the character enters combat, takes a hit (`CombatSlot.HitTick`), dies, is imprisoned, or is picked up. Completing a relocation sets a 5-minute per-character cooldown.
+- **Destination**: nudges the character to the nearest walkable, non-water, non-door navmesh polygon (preferring the same floor and a connected component of at least 4 polygons, inset from polygon edges, nudged at least 6 units when already on a surface). Never lands inside another non-allied human faction's outpost (`PlayerTown` + 20-unit buffer or its enclosed gate code), inside another non-allied human faction's building, inside a locked building the character did not start in, or across a closed gate into an enclosed region; a character trapped inside a foreign player outpost is moved to the nearest open-world spot outside it. Releases beds, chairs, turrets and active ragdolls/proxies on relocation.
+- **Operator**: RCON / web console `unstuck <player|identity> [character|--all]` relocates immediately without wind-up, combat check or cooldown ([RCON](dedicated-server.md#rcon)).
 
 ## Host and join
 

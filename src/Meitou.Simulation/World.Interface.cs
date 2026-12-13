@@ -139,10 +139,33 @@ public sealed partial class World
         c is Editing.EditCharacter or RestartClanCommand && Players.SeatOf(c) is { } seat && OfflineProtection.Held(seat);
 
     /// <summary>
+    /// Runs an immediate operator mutation (such as RCON unstuck) safely at a tick boundary and republishes the snapshot.
+    /// </summary>
+    internal void RunOperatorStep(Action action)
+    {
+        if (Characters.Phase != TablePhase.Outside)
+            throw new InvalidOperationException("operator steps require a tick boundary");
+
+        Characters.BeginTick();
+        Characters.Phase = TablePhase.Inputs;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            Characters.Phase = TablePhase.Outside;
+            Characters.EndTick();
+        }
+
+        PublishPaused();
+    }
+
+    /// <summary>
     /// The game's own interface commands the paused step applies (<see cref="ApplyPausedInterfaceCommands"/>).
     /// </summary>
     static bool IsInterfaceCommand(SimCommand c) =>
-        c is OrderCommand or StopCommand or SelectCommand or SetTimeScale or OrdersCommand or RunSpeedCommand
+        c is OrderCommand or StopCommand or UnstuckCommand or SelectCommand or SetTimeScale or OrdersCommand or RunSpeedCommand
             or StandUpCommand or ManoeuvreCommand or SquadCommand or SquadAiCommand
             or SquadFormationCommand or RenameFactionCommand or SeenDiscoveriesCommand
             or Production.AddJob or Production.AddOrderJob or Production.RemoveJob or Production.MoveJob

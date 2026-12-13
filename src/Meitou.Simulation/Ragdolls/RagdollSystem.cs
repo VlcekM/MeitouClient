@@ -2548,6 +2548,21 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     }
 
     /// <summary>
+    /// Removes any active ragdoll or server root proxy for <paramref name="id"/> so a relocated character settles afresh at its new spot (serial
+    /// phases only).
+    /// </summary>
+    internal void Drop(CharacterId id)
+    {
+        if (_ragdolls.TryGetValue(id, out var r))
+        {
+            Destroy(r);
+            _order.Remove(id);
+        }
+
+        _proxies?.Remove(id);
+    }
+
+    /// <summary>
     /// Removes the ragdoll from the scene and the system.
     /// </summary>
     void Destroy(Ragdoll r)

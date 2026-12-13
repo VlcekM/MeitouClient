@@ -9109,3 +9109,42 @@ msgstr "Chat-Pings"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Eine Chatnachricht im Mehrspieler mit @ und deinem Namen spielt einen Ton ab und lässt den Chat aufblinken. Aus: nur noch bei Admins."
+
+msgid "Unstuck"
+msgstr "Befreien"
+
+msgid "Unstucking"
+msgstr "Befreie..."
+
+msgid "Select a character to unstuck."
+msgstr "Wähle einen Charakter zum Befreien aus."
+
+msgid "{1} cannot unstuck while dead."
+msgstr "{1} kann im Tod nicht befreit werden."
+
+msgid "{1} cannot unstuck while imprisoned."
+msgstr "{1} kann in Gefangenschaft nicht befreit werden."
+
+msgid "{1} cannot unstuck while being carried."
+msgstr "{1} kann beim Getragenwerden nicht befreit werden."
+
+msgid "{1} cannot unstuck while in combat."
+msgstr "{1} kann im Kampf nicht befreit werden."
+
+msgid "{1} cannot unstuck yet ({2} remaining)."
+msgstr "{1} kann noch nicht befreit werden ({2} verbleibend)."
+
+msgid "Unstucking {1} in {2}s..."
+msgstr "{1} wird in {2}s befreit..."
+
+msgid "Unstuck cancelled for {1}."
+msgstr "Befreien für {1} abgebrochen."
+
+msgid "{1} has been unstuck."
+msgstr "{1} wurde befreit."
+
+msgid "Could not find a safe spot to unstuck {1}."
+msgstr "Es konnte kein sicherer Ort zum Befreien von {1} gefunden werden."
+
+msgid "{1} has been unstuck by the server."
+msgstr "{1} wurde vom Server befreit."

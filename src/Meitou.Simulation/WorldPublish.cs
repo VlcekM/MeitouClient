@@ -154,9 +154,10 @@ public sealed partial class World
     /// <param name="ExtraBloodLoss">The body parts' extra blood loss factor (1 without a body system).</param>
     /// <param name="ModJobs">The code mods' job types and their names (<see cref="SimulationExtensions.JobTypes"/>; null: none), for the Goal
     /// line.</param>
+    /// <param name="Player">The player system (for unstuck progress bars; null when absent).</param>
     internal readonly record struct PublishFacts(AggroSystem? Aggro, Dialogue.DialogueSystem? Talk, Combat.CombatSystem? Combat,
         GameConstants? BodyConstants, PopulationData? Population, float ExtraBloodLoss,
-        IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, string>? ModJobs);
+        IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, string>? ModJobs, PlayerSystem? Player);
 
     /// <summary>
     /// What one viewer's fills read of its seat (<see cref="FillSeat"/>, <see cref="FillFaction"/>): who it is and the figures its selection sets.
@@ -254,7 +255,7 @@ public sealed partial class World
         float extraBloodLoss = bodies?.Constants.ExtraBloodLossFromBodyparts ?? 1;
 
         return new PublishFacts(SystemOf<AggroSystem>(), SystemOf<Dialogue.DialogueSystem>(), SystemOf<Combat.CombatSystem>(), bodies?.Constants,
-            population, extraBloodLoss, Extensions()?.JobTypes);
+            population, extraBloodLoss, Extensions()?.JobTypes, SystemOf<PlayerSystem>());
     }
 
     /// <summary>
@@ -921,8 +922,8 @@ public sealed partial class World
         s.Light = sneaking ? Sight.PeekLight(i) : 1;
         s.Watchers = watchers;
         var gameBar = cold is { IsPlayer: true }
-            ? PickBar(cold, state[i].Task) ?? CutBar(cold, state[i].Task) ?? LockBar(cold) ?? DeliverBar(cold, state[i].Task)
-                ?? ProspectBar(cold, state[i].Task) ?? TrainBar(cold)
+            ? f.Player?.Unstuck.ProgressBar(this, id) ?? PickBar(cold, state[i].Task) ?? CutBar(cold, state[i].Task) ?? LockBar(cold)
+                ?? DeliverBar(cold, state[i].Task) ?? ProspectBar(cold, state[i].Task) ?? TrainBar(cold)
             : null;
         s.Bar = ModBar(cold) ?? gameBar;
         s.Prison = cold is { IsImprisoned: true }

@@ -460,6 +460,18 @@ sealed class FrontendScreens(PlayerInterface player)
         AskRestart("Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared.");
 
     /// <summary>
+    /// Requests multiplayer character unstuck for the seat's currently selected character(s) and closes the Esc menu if open.
+    /// </summary>
+    internal void RequestUnstuck()
+    {
+        if (!player.HostMenu.Offered) return;
+
+        player.Say(new Simulation.Player.UnstuckCommand([]) { Tick = player.Session.CommandTick });
+        player.FaithfulScreens.Close("menu");
+        player.UpdateMenuPause();
+    }
+
+    /// <summary>
     /// Offers a player whose faction has nobody left (<see cref="Simulation.Player.SeatView.NobodyLeft"/>) a new clan, as the Restart button does.
     /// </summary>
     internal void OfferRestart() => AskRestart("Nobody is left in your faction. Start a new one?");
@@ -610,6 +622,7 @@ sealed class FrontendScreens(PlayerInterface player)
         {
             case "ResumeButton": player.FaithfulScreens.Close("menu"); break;
             case "RestartButton" when !title: ConfirmRestart(); break;
+            case Multiplayer.MultiplayerLayouts.UnstuckButton when !title: RequestUnstuck(); break;
             case "NewGameButton" when title || CanUseLocalSaves():
                 if (!wasOpen)
                 {
@@ -913,6 +926,13 @@ sealed class FrontendScreens(PlayerInterface player)
             if (!local) b.Hidden.Add("NewGameButton");
 
             foreach (var (widget, caption) in TitleMenu.MenuCaptions) b.Text[widget] = UpperCaption(caption);
+
+            if (player.HostMenu.Offered)
+            {
+                Enable(b, Multiplayer.MultiplayerLayouts.UnstuckButton);
+                b.Text[Multiplayer.MultiplayerLayouts.UnstuckButton] = UpperCaption("Unstuck");
+            }
+            else b.Hidden.Add(Multiplayer.MultiplayerLayouts.UnstuckButton);
 
             if (CanRestart)
             {

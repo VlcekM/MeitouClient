@@ -25,7 +25,7 @@ public sealed record SetFactionColourCommand(string? ColourId) : SimCommand;
 /// Applies the player's selection and stop commands (step 1 of the tick). Move orders are the movement system's. The item on the mouse is
 /// <see cref="HeldItems"/>, a right click in an own window <see cref="ItemUses"/> (a mod's item) or <see cref="QuickMoves"/>.
 /// </summary>
-public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITaskOwner
+public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITaskOwner, IStateHashed
 {
     /// <summary>
     /// Dresses the characters the debug cheats and the character creation change (null without game data).
@@ -53,6 +53,11 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     readonly PickUps _pickUps = new();
 
     /// <summary>
+    /// Relocates stuck player characters in multiplayer after a wind-up or on operator request.
+    /// </summary>
+    readonly CharacterUnstuck _unstuck = new();
+
+    /// <summary>
     /// The game data the system was made with (null in data-free tests).
     /// </summary>
     internal PopulationData? Data => data;
@@ -61,6 +66,16 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     /// The owner of the pick-up (row 3) and container (26, 76) orders and their act-outs.
     /// </summary>
     internal PickUps PickUps => _pickUps;
+
+    /// <summary>
+    /// The multiplayer character unstuck handler.
+    /// </summary>
+    public CharacterUnstuck Unstuck => _unstuck;
+
+    /// <summary>
+    /// Immediately relocates <paramref name="ids"/> to the nearest safe walkable spot on behalf of a server operator (RCON / web console).
+    /// </summary>
+    public IReadOnlyList<UnstuckResult> UnstuckNow(World world, IReadOnlyList<CharacterId> ids) => _unstuck.ForceNow(world, data, ids);
 
     /// <summary>
     /// The code mods' additions, for their item uses (null: no mods).
@@ -309,6 +324,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             case StopCommand stop:
                 Stop(world, stop);
                 break;
+            case UnstuckCommand unstuck:
+                _unstuck.Request(world, seat, unstuck);
+                break;
             case Items.ReadMapItem read:
                 ReadMap(world, read);
                 break;
@@ -489,7 +507,14 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         {
             _held.KeepHeld(world, seat);
         }
+
+        _unstuck.Step(world, data);
     }
+
+    /// <summary>
+    /// Hashes pending unstuck state for determinism (adds nothing when empty).
+    /// </summary>
+    public void Hash(ref StateHasher hasher) => _unstuck.Hash(ref hasher);
 
     #endregion
 
