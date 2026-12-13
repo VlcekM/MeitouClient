@@ -4,6 +4,7 @@ using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
@@ -13,6 +14,7 @@ using Meitou.Simulation.FirstAid;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Perception;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using SimWorld = Meitou.Simulation.World;
@@ -584,5 +586,103 @@ public class FirstAidTests
         for (int t = 0; t < 3000 && Bandage(c.Body) == 0; t++) c.World.RunTick();
 
         Assert.Equal(listsMedic, Bandage(c.Body) > 0);
+    }
+
+    sealed class BoxSight(TownBuilding building, float halfExtent) : ISightSource
+    {
+        public InteriorVolume? Room(TownBuilding b)
+        {
+            if (b.Key != building.Key) return null;
+            var p = b.Position;
+            Vector2[] box =
+            [
+                new(p.X - halfExtent, p.Z - halfExtent),
+                new(p.X + halfExtent, p.Z - halfExtent),
+                new(p.X + halfExtent, p.Z + halfExtent),
+                new(p.X - halfExtent, p.Z + halfExtent),
+            ];
+            return new InteriorVolume(b.Key, box, p.Y - 50, p.Y + 200);
+        }
+
+        public IReadOnlyList<WorldLight> Lights(TownBuilding b) => [];
+    }
+
+    static (SimWorld World, CharacterId[] Guards, CharacterId Prisoner) HomeBuildingCagedEnemy(int guardCount)
+    {
+        var data = ArrestTests.Town();
+        int city = data.FactionIndex("50-a"), enemy = data.FactionIndex("204-gamedata.base");
+        data.Relations.Set(city, enemy, -100);
+        data.Relations.Set(enemy, city, -100);
+        var walk = new OpenGroundWalkability((_, _) => 150);
+        var items = new ItemFactory(KitDatabase(), BaseGame);
+        ITickSystem[] systems =
+        [
+            new AiSystem(data), new PlayerSystem(), new MovementSystem(new PathService(walk, true)),
+            new FirstAidSystem(BaseGame, BodyOptions.Default, items) { Relations = data.Relations },
+            new BodySystem(BaseGame, BodyOptions.Default),
+        ];
+        var world = new SimWorld(new WorldSettings { Seed = 7, PublishSnapshots = false, MinPartitionSize = 1 }, walk, systems);
+        world.Fixtures.RegisterSite(world, data, 0);
+        var cage = world.Fixtures.Find("0.0:cageA")!;
+        var home = data.Sites[0].Buildings.First(b => b.Key == cage.Building);
+        world.Sight.Add(new BoxSight(home, 400), home);
+
+        CharacterId Spawn(Vector3 at, int faction, int squad, string name)
+        {
+            var stats = new CharacterStats();
+            stats[StatsEnumerated.Medic] = 50;
+            stats[StatsEnumerated.Strength] = 50;
+            var cold = new CharacterCold { Name = name, Race = Human, Stats = stats, Medical = MedicalState.Create(Human, 50),
+                    Inventory = new Inventory(), Faction = faction, SquadId = squad };
+            var id = world.Characters.Spawn(new CharacterHot { Position = at, MaxSpeed = 40, WalkSpeed = 15, Task = (byte)CharacterTask.Idle }, cold, 0);
+            if (world.Squads.Find(squad) is { } existing)
+                existing.Members.Add(id);
+            else
+                world.Squads.Add(new Squad { Id = squad, TemplateId = "t", Faction = faction, HomeBuilding = home, Members = { id } });
+            return id;
+        }
+
+        var guards = new CharacterId[guardCount];
+        for (int g = 0; g < guardCount; g++)
+            guards[g] = Spawn(cage.Position + new Vector3(g * 20, 0, 150), city, 1, "Guard" + g);
+        var prisoner = Spawn(cage.Position, enemy, 2, "EnemyPrisoner");
+
+        Assert.True(world.Fixtures.Imprison(world, prisoner, cage));
+        var body = world.Characters.Cold(prisoner.Slot)!.Medical!;
+        body.Parts[RLeg].Flesh = body.Parts[RLeg].MaxHp * 0.4f;
+        GiveGoals(world, 1, [Goal(TaskType.JobMedic, TaskPriority.Urgent)]);
+        world.Sight.Update(world);
+        return (world, guards, prisoner);
+    }
+
+    [Fact]
+    public void Caged_prisoners_pass_skips_unreachable_prisoner_marked_path_impossible()
+    {
+        var (world, guards, prisoner) = HomeBuildingCagedEnemy(1);
+        using var _ = world;
+
+        PursuitSystem.GiveUp(world, world.Characters.Cold(guards[0].Slot)!, prisoner);
+        for (int t = 0; t < 120; t++)
+        {
+            world.RunTick();
+            Assert.NotEqual(CharacterTask.Treat, (CharacterTask)world.Characters.Previous[guards[0].Slot].Task);
+        }
+    }
+
+    [Fact]
+    public void Caged_prisoners_pass_does_not_swarm_one_prisoner_with_multiple_guards()
+    {
+        var (world, guards, _) = HomeBuildingCagedEnemy(3);
+        using var _ = world;
+
+        int maxTreating = 0;
+        for (int t = 0; t < 120; t++)
+        {
+            world.RunTick();
+            int treating = guards.Count(g => (CharacterTask)world.Characters.Previous[g.Slot].Task == CharacterTask.Treat);
+            if (treating > maxTreating) maxTreating = treating;
+        }
+
+        Assert.Equal(1, maxTreating);
     }
 }
