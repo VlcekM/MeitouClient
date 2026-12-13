@@ -79,11 +79,11 @@ static class ClanMembership
             return;
         }
 
-        string shown = typed.Length > 0 ? typed : FreeName(world, data, seat.Name);
+        string shown = typed.Length > 0 ? typed : FreeName(world, data, DefaultName(seat.Name));
         if (Clans.Add(world, data, FreeId(data), shown) is not { } clan) return;
 
         var from = seat.Faction;
-        var squad = Clans.Settle(world, data, from, clan, shown, movers);
+        var squad = Clans.Settle(world, data, from, clan, movers);
         Release(world, seat);
         Move(world, seat, clan, movers, squad);
         world.Post(clan, Loc.Tr("{1} founded the clan {2}.", seat.Name, shown));
@@ -91,7 +91,7 @@ static class ClanMembership
     }
 
     /// <summary>
-    /// A seat of a faction shared with other seats founds a clan of its own named after its player; alone in its faction it has nothing to leave.
+    /// A seat of a faction shared with other seats founds a clan of its own named after its player (<see cref="DefaultName"/>); alone in its faction it has nothing to leave.
     /// </summary>
     static void Leave(World world, PopulationData data, PlayerSeat seat, ClanLeaveCommand leave)
     {
@@ -112,6 +112,12 @@ static class ClanMembership
         string trimmed = name.Trim();
         return trimmed.Length > PlayerSystem.FactionNameLength ? trimmed[..PlayerSystem.FactionNameLength] : trimmed;
     }
+
+    /// <summary>
+    /// The name of a clan founded for the player <paramref name="player"/> without one typed (<b>Engine</b>): "{player}'s Faction", in the
+    /// host's language; <see cref="FreeName"/> numbers it when taken.
+    /// </summary>
+    internal static string DefaultName(string player) => Loc.Tr("{1}'s Faction", player);
 
     /// <summary>
     /// <paramref name="stem"/>, or the first of "stem 2", "stem 3"... that no faction goes by: the name of a clan whose founder typed none.
@@ -227,7 +233,7 @@ static class ClanMembership
         var brought = Admitted(world, data, target, movers);
         if (brought.Count < movers.Count) world.Post(target, Loc.Tr("Not every character could join {1}.", FactionLabel(data, target)));
 
-        var squad = brought.Count > 0 ? Clans.Join(world, data, target, FactionLabel(data, target), brought) : null;
+        var squad = brought.Count > 0 ? Clans.Join(world, data, target, brought) : null;
         seat.Selection.AddRange(brought);
         seat.Squad = squad?.Id ?? -1;
         SquadManagement.KeepActive(world);

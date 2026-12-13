@@ -8165,6 +8165,9 @@ msgstr "该邀请已不再有效。"
 msgid "{1} joined {2}."
 msgstr "{1}加入了{2}。"
 
+msgid "{1}'s Faction"
+msgstr "{1}的帮派"
+
 msgid "Not every character could join {1}."
 msgstr "并非所有角色都能加入{1}。"
 

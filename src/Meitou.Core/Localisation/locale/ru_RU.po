@@ -7350,6 +7350,9 @@ msgstr "Приглашение больше не действует."
 msgid "{1} joined {2}."
 msgstr "{1} вступил в {2}."
 
+msgid "{1}'s Faction"
+msgstr "Фракция {1}"
+
 msgid "Not every character could join {1}."
 msgstr "Не все персонажи смогли вступить в {1}."
 

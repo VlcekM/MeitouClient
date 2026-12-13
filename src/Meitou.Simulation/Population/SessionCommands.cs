@@ -109,7 +109,7 @@ static class SessionCommands
         if (old.Index != restart.Faction) return;
         if (GameStart(data, players) is not { } start) return;
 
-        string name = ClanMembership.FreeName(world, data, seat.Name);
+        string name = ClanMembership.FreeName(world, data, ClanMembership.DefaultName(seat.Name));
         if (Clans.Add(world, data, ClanMembership.FreeId(data), name) is not { } clan) return;
 
         players.MoveSeat(seat, clan);

@@ -23,18 +23,18 @@ static class Clans
         if (movers.Count == 0) return;   // a clan with nobody comes only of a seat join (SessionCommands)
         if (Add(world, data, found.Id, found.Name) is not { } clan) return;
 
-        Settle(world, data, seat.Faction, clan, found.Name, movers);
+        Settle(world, data, seat.Faction, clan, movers);
     }
 
     /// <summary>
     /// The new clan keeps the founding faction's completed research and known factions. Returns the founders' new squad.
     /// </summary>
-    internal static Squad Settle(World world, PopulationData data, PlayerFaction from, PlayerFaction clan, string name, List<CharacterId> movers)
+    internal static Squad Settle(World world, PopulationData data, PlayerFaction from, PlayerFaction clan, List<CharacterId> movers)
     {
         clan.Research.Set(data.Db, from.Research.Completed);
         clan.KnownFactions = from.KnownFactions;
 
-        return Join(world, data, clan, name, movers);
+        return Join(world, data, clan, movers);
     }
 
     /// <summary>
@@ -53,13 +53,14 @@ static class Clans
 
     /// <summary>
     /// Moves <paramref name="movers"/> (living characters of the founding seat's faction, <see cref="Movable"/>) into a new squad of
-    /// <paramref name="clan"/> named <paramref name="name"/> at the first one's place; they leave every seat's selection. The squad.
+    /// <paramref name="clan"/> named after the first one (<see cref="NameAfterLeaders"/>), at their place; they leave every seat's selection.
+    /// The squad.
     /// </summary>
-    internal static Squad Join(World world, PopulationData data, PlayerFaction clan, string name, List<CharacterId> movers)
+    internal static Squad Join(World world, PopulationData data, PlayerFaction clan, List<CharacterId> movers)
     {
         var table = world.Characters;
         var at = table.Next[movers[0].Slot].Position;
-        var squad = SquadManagement.NewSquad(world, clan, data.Db, at, name);
+        var squad = SquadManagement.NewSquad(world, clan, data.Db, at, ClanMembership.FactionLabel(data, clan));
         foreach (var id in movers)
         {
             Leave(world, id);
@@ -71,9 +72,38 @@ static class Clans
         }
         SquadManagement.ResetRoles(table, squad, 0, squad.Members.Count - 1);
         SquadManagement.Relead(table, squad);
+        NameAfterLeaders(world, [squad]);
 
         return squad;
     }
+
+    /// <summary>
+    /// Names each of <paramref name="squads"/>, a clan's, after its first member (<b>Engine</b>: in a multiplayer game a player's squad goes by
+    /// its character's name, where a single-player squad goes by its faction's, "Nameless_0"); a squad without a named member keeps its name.
+    /// </summary>
+    internal static void NameAfterLeaders(World world, IEnumerable<Squad> squads)
+    {
+        foreach (var squad in squads)
+        {
+            if (squad.Members.Count > 0 && NameOf(world.Characters, squad.Members[0]) is { } name) squad.Name = name;
+        }
+    }
+
+    /// <summary>
+    /// The squad of <paramref name="cold"/>, a clan's starter just renamed from <paramref name="before"/> in the character editor, follows the new name
+    /// while it still went by the old one (<see cref="NameAfterLeaders"/>); a squad its players renamed keeps theirs.
+    /// </summary>
+    internal static void FollowRename(World world, CharacterCold cold, string before)
+    {
+        if (cold.Name == before || world.Squads.Find(cold.SquadId) is not { } squad) return;
+        if (squad.Name == before) squad.Name = cold.Name;
+    }
+
+    /// <summary>
+    /// The name of the character <paramref name="id"/>; null when it has none or is gone.
+    /// </summary>
+    static string? NameOf(CharacterTable table, CharacterId id) =>
+        table.TryResolveNext(id, out int slot) && table.Cold(slot) is { Name.Length: > 0 } cold ? cold.Name : null;
 
     /// <summary>
     /// Whether <paramref name="id"/> is a living player character of <paramref name="seat"/>'s faction.

@@ -7347,6 +7347,9 @@ msgstr "L'invitation n'est plus valable."
 msgid "{1} joined {2}."
 msgstr "{1} a rejoint {2}."
 
+msgid "{1}'s Faction"
+msgstr "Faction de {1}"
+
 msgid "Not every character could join {1}."
 msgstr "Tous les personnages n'ont pas pu rejoindre {1}."
 

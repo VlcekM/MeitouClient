@@ -7344,6 +7344,9 @@ msgstr "この招待はもう有効ではありません。"
 msgid "{1} joined {2}."
 msgstr "{1}が{2}に加わりました。"
 
+msgid "{1}'s Faction"
+msgstr "{1}の勢力"
+
 msgid "Not every character could join {1}."
 msgstr "一部のキャラクターは{1}に加われませんでした。"
 

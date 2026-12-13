@@ -7771,6 +7771,9 @@ msgstr "O convite não está mais disponível."
 msgid "{1} joined {2}."
 msgstr "{1} entrou em {2}."
 
+msgid "{1}'s Faction"
+msgstr "Facção de {1}"
+
 msgid "Not every character could join {1}."
 msgstr "Nem todos os personagens puderam entrar em {1}."
 

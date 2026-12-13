@@ -149,10 +149,12 @@ public static class CharacterEditing
     /// </summary>
     static void FinishEdit(World world, PopulationData data, PlayerSeat seat, CharacterCold cold, int slot, EditCharacter edit)
     {
+        string before = cold.Name;
         Rename(cold, edit.Name);
         if (edit.Kind != EditKind.Creation || seat.Id == 0) return;
 
         seat.Starter = CharacterId.None;
+        Clans.FollowRename(world, cold, before);
         ValidateEquipment(world, new CharacterAssembly(data), slot);
     }
 

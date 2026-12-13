@@ -126,6 +126,7 @@ public sealed partial class PopulationSystem
         using var setup = world.BeginCharacterSetup();
         var squads = SpawnStartSquads(world, start, key, at, town, clan.Index);
         NameStartSquads(world, squads, town, clan.Index);
+        Clans.NameAfterLeaders(world, squads);
 
         SetStartFaction(start, clan);
         clan.Research.Set(_data.Db, Meitou.Data.Gameplay.Construction.ResearchGate.StartResearch(_data.Db, start));

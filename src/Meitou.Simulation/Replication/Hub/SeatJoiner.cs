@@ -13,7 +13,7 @@ namespace Meitou.Simulation.Replication.Hub;
 sealed class SeatJoiner(HubSettings settings, HubReplies replies)
 {
     /// <summary>
-    /// The longest clan name a join asks for (characters of the player's name).
+    /// The most characters of the player's name a join's clan name takes.
     /// </summary>
     const int MaxClanName = 32;
 
@@ -90,8 +90,8 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     static PlayerSeat? FindSeat(World world, string playerId) => world.Players.Seats.FirstOrDefault(s => s.Id >= 1 && s.PlayerId == playerId);
 
     /// <summary>
-    /// Enqueues the host's join for the player, once; the seat shows up in a later pump. A clan founded for it is named after the player; its id is a
-    /// free one, never the player's identity (which every player would see).
+    /// Enqueues the host's join for the player, once; the seat shows up in a later pump. A clan founded for it is named after the player
+    /// (<see cref="Factions.ClanMembership.DefaultName"/>); its id is a free one, never the player's identity (which every player would see).
     /// </summary>
     static void AskJoin(World world, HubClient client)
     {
@@ -100,7 +100,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         client.JoinRequested = true;
         string id = client.PlayerId!;
         string name = client.PlayerName!;
-        string clanName = name.Length > MaxClanName ? name[..MaxClanName] : name;
+        string clanName = Factions.ClanMembership.DefaultName(name.Length > MaxClanName ? name[..MaxClanName] : name);
         world.Commands.Enqueue(new SeatJoinCommand(null, clanName) { PlayerId = id, PlayerName = name, Tick = world.Tick });
     }
 

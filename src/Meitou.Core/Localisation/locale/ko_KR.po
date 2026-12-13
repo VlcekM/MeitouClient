@@ -7344,6 +7344,9 @@ msgstr "이 초대는 더 이상 유효하지 않습니다."
 msgid "{1} joined {2}."
 msgstr "{1}이(가) {2}에 가입했습니다."
 
+msgid "{1}'s Faction"
+msgstr "{1}의 세력"
+
 msgid "Not every character could join {1}."
 msgstr "일부 캐릭터는 {1}에 가입하지 못했습니다."
 
