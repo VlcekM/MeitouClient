@@ -2,6 +2,10 @@
 
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section.
 
+## v1.26.1
+
+- Fixed transparent stripes in the launcher background on scaled (high-DPI) displays
+
 ## v1.26.0
 
 - New look in the Meitou UI style: forged buttons, parchment tabs and a redesigned layout, drawn with Kenshi's own interface textures from your install
