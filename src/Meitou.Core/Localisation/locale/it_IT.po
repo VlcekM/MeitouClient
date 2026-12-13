@@ -1557,6 +1557,12 @@ msgstr "Le squadre ostili che si incontrano lontano dalle tue squadre combattono
 msgid "Hot and dry"
 msgstr "Caldo e secco"
 
+msgid "Highlight range"
+msgstr "Raggio dell'evidenziazione"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "Fino a che distanza dal punto inquadrato tenere premuto il tasto di evidenziazione contorna i personaggi, così resta utile anche con la visuale allontanata. Un raggio più ampio contorna più personaggi insieme e può abbassare la frequenza dei fotogrammi, soprattutto nelle città affollate."
+
 msgid "Hover outline"
 msgstr "Contorno al passaggio"
 

@@ -1148,6 +1148,11 @@ sealed class UserConfig
     /// </summary>
     public bool HoverOutline { get; set; } = true;
     /// <summary>
+    /// How far from the camera's focus the held Highlight key outlines characters (Advanced settings,
+    /// <see cref="Simulation.Player.PlayerSeat.MinHighlightReach"/> … <see cref="Simulation.Player.PlayerSeat.MaxHighlightReach"/>; Meitou only).
+    /// </summary>
+    public float HighlightReach { get; set; } = Simulation.Player.PlayerSeat.DefaultHighlightReach;
+    /// <summary>
     /// Outline and tint the selected building, and the one under the cursor, the same way, except while its interior is shown (Advanced settings;
     /// Meitou only).
     /// </summary>
@@ -1732,6 +1737,7 @@ sealed class UserConfig
         SquadXp = float.IsFinite(SquadXp) ? Math.Clamp(SquadXp, MinXpRate, MaxXpRate) : 1;
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;
         HealingRate = float.IsFinite(HealingRate) ? Math.Clamp(HealingRate, MinHealingRate, MaxHealingRate) : 1;
+        HighlightReach = Simulation.Player.PlayerSeat.ClampHighlightReach(HighlightReach);
         SquadSkillXp = SkillXp.Kept(SquadSkillXp);
         MaxFactionSize = MaxFactionSize is { } faction ? Math.Clamp(faction, MinSquadLimit, MaxSquadLimit) : null;
         MaxSquadSize = MaxSquadSize is { } squad ? Math.Clamp(squad, MinSquadLimit, MaxSquadLimit) : null;

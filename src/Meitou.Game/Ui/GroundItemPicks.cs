@@ -237,6 +237,11 @@ sealed class GroundItemPicks(PlayerInterface player)
     const float ItemLabelTextScale = 1;
 
     /// <summary>
+    /// How far from the focus the held Highlight key labels ground items (engine choice; its character outlines reach the player's setting).
+    /// </summary>
+    const float LabelReach = 500;
+
+    /// <summary>
     /// The ground item whose label took the left press, until the release.
     /// </summary>
     internal int? LabelPress;
@@ -269,7 +274,7 @@ sealed class GroundItemPicks(PlayerInterface player)
     }
 
     /// <summary>
-    /// The name label over each ground item within <see cref="PointerView.HighlightRadius"/> of the focus while the Highlight key is held: the
+    /// The name label over each ground item within <see cref="LabelReach"/> of the focus while the Highlight key is held: the
     /// original's <c>Kenshi_ItemDropLabel</c> (<b>Verified</b>), a <c>Kenshi_GenericTextBoxFlatSmallSkin</c> 0.0259 of the screen high and fitted to
     /// the name, centred in Kenshi_StandardFont_Medium; plate and text in the item's <see cref="ItemLabelColour"/>, both green (<c>...Selected</c>,
     /// #66ff66) for the one the pointer picks, the plate red for a stolen one. Labels that would overlap the nearer one's are lifted above it, and
@@ -353,7 +358,7 @@ sealed class GroundItemPicks(PlayerInterface player)
         foreach (var g in player.Session.CurrentSnapshot.GroundItems)
         {
             if (g.Name.Length == 0 || GroundItemHidden?.Invoke(g.Id) == true) continue;
-            if (Vector3.DistanceSquared(focus, g.Position) > PointerView.HighlightRadius * PointerView.HighlightRadius) continue;
+            if (Vector3.DistanceSquared(focus, g.Position) > LabelReach * LabelReach) continue;
 
             var middle = g.Position + new Vector3(0, 0.5f, 0);
             if (player.Project(middle) is not { } at || player.Ray(at) is not { } ray) continue;

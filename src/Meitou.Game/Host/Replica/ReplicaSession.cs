@@ -670,7 +670,10 @@ public sealed class ReplicaSession : ClientSession
         var near = NearReach?.Invoke();
         var view = ViewEye ?? Camera.Current.Target;
         return new SeatInterestMessage(view, Pointed, HighlightCentre, ShownMachines, AllSelectedGrids, ShownInteriors, near?.Near ?? 0,
-            near?.Gigantic ?? 0, FormationDrag, SquadFormations, _events.ServerWanted);
+            near?.Gigantic ?? 0, FormationDrag, SquadFormations, _events.ServerWanted)
+        {
+            HighlightReach = HighlightReach,
+        };
     }
 
     #endregion

@@ -63,11 +63,6 @@ sealed class PointerView(PlayerInterface player)
     public const float OutlineReach = 2000;
 
     /// <summary>
-    /// How far from the camera's focus the held Highlight key outlines characters (<see cref="HighlightTargets"/>).
-    /// </summary>
-    public const float HighlightRadius = Meitou.Simulation.Player.PlayerSeat.HighlightRadius;
-
-    /// <summary>
     /// The hover outline of a character or building no order applies to.
     /// </summary>
     internal static readonly Vector4 WhiteOutline = new(0.95f, 0.93f, 0.85f, 0.85f);

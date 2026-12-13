@@ -1789,6 +1789,7 @@ sealed class GameLoop(GameHost host)
             _panel?.Modal != true && !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !_cinemaHolds && !_cinema.EditorVisible;
         if (host.Gpu.Objects is { } signObjects) signObjects.HighlightSigns = highlighting;
         host.Session.HighlightCentre = highlighting && host.Config.HoverOutline ? host.Camera.Target : null;   // the outline colours' talk facts
+        host.Session.HighlightReach = host.Config.HighlightReach;
         host.Player.GroundItemPicks.HighlightFocus = highlighting && !host.ScreenshotRequested && takeFile is null ? host.Camera.Target : null;
         return highlighting;
     }
@@ -1802,7 +1803,7 @@ sealed class GameLoop(GameHost host)
             && !host.ScreenshotRequested && takeFile is null;
         bool outlining = host.Config.HoverOutline && outlines;
         if (outlining && highlighting)
-            host.Gpu.HoverKeys = [.. host.Player.PointerPanel.HighlightTargets(host.Camera.Target, PointerView.HighlightRadius)
+            host.Gpu.HoverKeys = [.. host.Player.PointerPanel.HighlightTargets(host.Camera.Target, host.Session.HighlightReach)
                 .Select(t => (host.Characters.DrawKey(t.Id), t.Colour))];
         else
             host.Gpu.HoverKeys = outlining && pointerWorld && host.Player.PointerPanel.HoverTarget is { } hover

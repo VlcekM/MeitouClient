@@ -2146,6 +2146,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.MovementMarker = Config.RotationMarker = true;
         TutorialsChanged?.Invoke(true);
         Config.HoverOutline = true;
+        Config.HighlightReach = Simulation.Player.PlayerSeat.DefaultHighlightReach;
         Config.BuildingOutline = true;
         Player.BuildingSelection.DeselectBuildings = Config.DeselectBuildings = true;
         Config.LuckyrenMode = false;

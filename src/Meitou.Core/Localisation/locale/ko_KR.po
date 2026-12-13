@@ -1557,6 +1557,12 @@ msgstr "분대에서 멀리 떨어진 곳에서 만난 적대 분대는 전력�
 msgid "Hot and dry"
 msgstr "덥고 건조"
 
+msgid "Highlight range"
+msgstr "하이라이트 범위"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "하이라이트 키를 누르고 있을 때 카메라 초점에서 얼마나 먼 캐릭터까지 윤곽선을 그릴지 정합니다. 축소한 상태에서도 쓸 수 있게 해 줍니다. 범위가 넓을수록 한 번에 더 많은 캐릭터에 윤곽선을 그리며, 특히 붐비는 마을에서 프레임 속도가 떨어질 수 있습니다."
+
 msgid "Hover outline"
 msgstr "마우스 오버 윤곽선"
 

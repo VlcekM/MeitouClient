@@ -399,6 +399,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
 
         seat.Pointed = message.Pointed;
         seat.HighlightCentre = message.HighlightCentre is { } centre && IsInWorld(centre) ? centre : null;
+        seat.HighlightReach = message.HighlightReach;
         if (!message.ShownMachines.SequenceEqual(seat.ShownMachines)) seat.ShownMachines = message.ShownMachines;
 
         seat.AllSelectedGrids = message.AllSelectedGrids;

@@ -1,5 +1,4 @@
 using System.Numerics;
-using Meitou.Game.Ui;
 using Meitou.Simulation;
 
 namespace Meitou.Game.Host;
@@ -18,7 +17,7 @@ public interface ISeatInterest
 
     /// <summary>
     /// The camera's focus while the Highlight key (Alt) is held, null otherwise: the simulation then publishes the talk facts the outline colours
-    /// read for every NPC within <see cref="PointerView.HighlightRadius"/> of it, not only for the pointed and inspected ones.
+    /// read for every NPC within <see cref="ClientSession.HighlightReach"/> of it, not only for the pointed and inspected ones.
     /// </summary>
     Vector3? HighlightCentre { get; set; }
 

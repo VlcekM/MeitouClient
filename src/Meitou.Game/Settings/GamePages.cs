@@ -116,6 +116,11 @@ sealed class GamePages(SettingsMenu menu)
     Slider? _groundItemsSlider;
 
     /// <summary>
+    /// The highlight range slider, made on first use.
+    /// </summary>
+    Slider? _highlightReachSlider;
+
+    /// <summary>
     /// The follow camera offset's height and side sliders, made on first use.
     /// </summary>
     Slider? _followRaiseSlider, _followSideSlider;
@@ -446,6 +451,14 @@ sealed class GamePages(SettingsMenu menu)
         () => menu.Config.GroundItemLimit,
         v => menu.Config.GroundItemLimit = Math.Clamp((int)MathF.Round(v), 1, Simulation.Items.GroundItems.MaxLimit), "0", Logarithmic: true,
         Meitou: Simulation.Items.GroundItems.DefaultLimit);
+
+    /// <summary>
+    /// The highlight range slider in steps of 250, marked at Meitou's default.
+    /// </summary>
+    Slider HighlightReachSlider => _highlightReachSlider ??= new("Highlight range", Simulation.Player.PlayerSeat.MinHighlightReach,
+        Simulation.Player.PlayerSeat.MaxHighlightReach, () => menu.Config.HighlightReach,
+        v => menu.Config.HighlightReach = Simulation.Player.PlayerSeat.ClampHighlightReach(MathF.Round(v / 250) * 250), "0",
+        Meitou: Simulation.Player.PlayerSeat.DefaultHighlightReach, Step: 250);
 
     /// <summary>
     /// The Interface page: UI style, units, floaters, font size, interface scale, names, markers and the mouse.
@@ -1354,6 +1367,13 @@ sealed class GamePages(SettingsMenu menu)
                 v => menu.SetWorldSwitch(WorldSwitch.DropFromLoot, v), Remaster: true, OnOff: true)));
         result.Add(new("Hover outline", "Outline and tint the character under the cursor, in the colour of what a right click would do.",
             Toggle: new("Hover outline", () => menu.Config.HoverOutline, v => menu.Config.HoverOutline = v, Remaster: true, OnOff: true)));
+        if (menu.Config.HoverOutline)
+        {
+            result.Add(new(HighlightReachSlider.Label,
+                "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. "
+                + "A longer range outlines more characters at once and can lower the frame rate, most in crowded towns.",
+                Slider: HighlightReachSlider, Depth: 1));
+        }
         result.Add(new("Building outline",
             "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, "
             + "like a character under the cursor, except while its interior is shown.",

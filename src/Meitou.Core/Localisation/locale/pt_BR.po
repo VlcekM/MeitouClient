@@ -1346,6 +1346,12 @@ msgstr "Habitantes mantêm sua rotina"
 msgid "Townspeople you come back to after an hour or more are where their day puts them: in bed at night, at the counter, at their posts and seats. In the game they are where they stood when you left."
 msgstr "Os habitantes que você reencontra após uma hora ou mais estarão onde sua rotina diária os levaria: na cama à noite, no balcão, em seus postos ou assentos. No jogo original, eles permanecem onde estavam quando você saiu."
 
+msgid "Highlight range"
+msgstr "Alcance do destaque"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "Até que distância do foco da câmera segurar a tecla de destaque contorna os personagens, para que continue útil com a câmera afastada. Um alcance maior contorna mais personagens ao mesmo tempo e pode reduzir a taxa de quadros, principalmente em cidades movimentadas."
+
 msgid "Hover outline"
 msgstr "Contorno ao passar o cursor"
 

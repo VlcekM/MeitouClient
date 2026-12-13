@@ -1557,6 +1557,12 @@ msgstr "Враждебные отряды, встретившиеся далек
 msgid "Hot and dry"
 msgstr "Жарко и сухо"
 
+msgid "Highlight range"
+msgstr "Дальность подсветки"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "Насколько далеко от точки фокуса камеры удержание клавиши подсветки обводит персонажей, чтобы она помогала и при отдалённой камере. Большая дальность обводит больше персонажей сразу и может снизить частоту кадров, особенно в многолюдных городах."
+
 msgid "Hover outline"
 msgstr "Контур при наведении"
 

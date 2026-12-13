@@ -1557,6 +1557,12 @@ msgstr "Los escuadrones hostiles que se encuentran lejos de tus escuadrones luch
 msgid "Hot and dry"
 msgstr "Cálido y seco"
 
+msgid "Highlight range"
+msgstr "Alcance del resaltado"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "Hasta qué distancia del foco de la cámara se perfila a los personajes al mantener pulsada la tecla de resaltar, para que siga siendo útil con la cámara alejada. Un alcance mayor perfila a más personajes a la vez y puede bajar la tasa de fotogramas, sobre todo en ciudades concurridas."
+
 msgid "Hover outline"
 msgstr "Contorno al pasar el cursor"
 

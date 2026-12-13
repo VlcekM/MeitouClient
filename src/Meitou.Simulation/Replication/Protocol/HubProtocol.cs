@@ -440,8 +440,9 @@ public static class HubProtocol
     /// Version 20: faction ownership and leadership (<see cref="Factions.LeadershipCommand"/>, the seats' roles and the squads' control lists).
     /// Version 21: the town houses human factions own (<see cref="WorldSnapshot.PlayedTownBuildings"/>).
     /// Version 22: the greeting is a message of its own (<see cref="ServerMessage.Motd"/>), no longer chat lines.
+    /// Version 24: the seat's highlight reach (<see cref="SeatInterestMessage.HighlightReach"/>).
     /// </summary>
-    public const int Version = 22;
+    public const int Version = 24;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

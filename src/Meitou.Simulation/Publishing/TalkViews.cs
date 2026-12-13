@@ -66,7 +66,7 @@ internal sealed class TalkViews
 
     /// <summary>
     /// The facts of the characters <paramref name="viewer"/> shows (its pointed and inspected NPCs, and with <paramref name="highlight"/> the NPCs
-    /// within <see cref="Player.PlayerSeat.HighlightRadius"/> of it: the outline colours), asked between ticks.
+    /// within its <see cref="Player.PlayerState.HighlightReach"/>: the outline colours), asked between ticks.
     /// </summary>
     public static TalkViews Of(World world, Player.PlayerState viewer, CharacterId pointed, System.Numerics.Vector3? highlight)
     {
@@ -96,13 +96,13 @@ internal sealed class TalkViews
     }
 
     /// <summary>
-    /// Adds the facts about every living NPC within <see cref="Player.PlayerSeat.HighlightRadius"/> of <paramref name="centre"/>, by their drawn
-    /// position (the snapshot's), as the Highlight key's outline reads them.
+    /// Adds the facts about every living NPC within the viewer's <see cref="Player.PlayerState.HighlightReach"/> of <paramref name="centre"/>, by
+    /// their drawn position (the snapshot's), as the Highlight key's outline reads them.
     /// </summary>
     static void AddHighlighted(World world, Player.PlayerState viewer, System.Numerics.Vector3 centre, List<int> selected, List<TalkFact> facts)
     {
         var table = world.Characters;
-        float reach = Player.PlayerSeat.HighlightRadius * Player.PlayerSeat.HighlightRadius;
+        float reach = viewer.HighlightReach * viewer.HighlightReach;
 
         for (int slot = 0; slot < table.HighWater; slot++)
         {

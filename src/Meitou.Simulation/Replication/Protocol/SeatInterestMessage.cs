@@ -24,6 +24,11 @@ public sealed record SeatInterestMessage(
     IReadOnlySet<string>? ShownInteriors, float Near, float Gigantic, bool FormationDrag, bool SquadFormations, EventStreams Wanted)
 {
     /// <summary>
+    /// How far from <see cref="HighlightCentre"/> the client outlines characters (the player's setting), clamped to the seat's range on reading.
+    /// </summary>
+    public float HighlightReach { get; init; } = Player.PlayerSeat.DefaultHighlightReach;
+
+    /// <summary>
     /// The most machines a message names.
     /// </summary>
     public const int MaxMachines = 64;
@@ -43,6 +48,7 @@ public sealed record SeatInterestMessage(
     /// </summary>
     public bool Says(SeatInterestMessage? other) =>
         other is not null && View == other.View && Pointed == other.Pointed && HighlightCentre == other.HighlightCentre
+        && HighlightReach == other.HighlightReach
         && AllSelectedGrids == other.AllSelectedGrids && Near == other.Near && Gigantic == other.Gigantic && FormationDrag == other.FormationDrag
         && SquadFormations == other.SquadFormations && Wanted == other.Wanted && ShownMachines.SequenceEqual(other.ShownMachines)
         && (ShownInteriors is null ? other.ShownInteriors is null : other.ShownInteriors is not null && ShownInteriors.SetEquals(other.ShownInteriors));
@@ -65,6 +71,7 @@ public sealed record SeatInterestMessage(
         writer.WriteFloat(Near);
         writer.WriteFloat(Gigantic);
         writer.WriteByte((byte)Wanted);
+        writer.WriteFloat(HighlightReach);
     }
 
     /// <summary>
@@ -80,7 +87,12 @@ public sealed record SeatInterestMessage(
         var interiors = reader.ReadBit() ? ReadKeys(reader, MaxInteriors).ToHashSet(StringComparer.Ordinal) : null;
         float near = reader.ReadFloat(), gigantic = reader.ReadFloat();
         var wanted = (EventStreams)reader.ReadByte() & EventStreams.All;
-        return new SeatInterestMessage(view, pointed, highlight, machines, grids, interiors, Radius(near), Radius(gigantic), drag, formations, wanted);
+        float reach = Player.PlayerSeat.ClampHighlightReach(reader.ReadFloat());
+
+        return new SeatInterestMessage(view, pointed, highlight, machines, grids, interiors, Radius(near), Radius(gigantic), drag, formations, wanted)
+        {
+            HighlightReach = reach,
+        };
     }
 
     /// <summary>

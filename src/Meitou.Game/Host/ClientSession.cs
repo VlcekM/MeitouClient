@@ -346,6 +346,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     /// <inheritdoc/>
     public abstract Vector3? HighlightCentre { get; set; }
 
+    /// <summary>
+    /// How far from <see cref="HighlightCentre"/> the held Highlight key outlines characters (the player's setting): the simulation publishes the
+    /// outline colours' talk facts within it.
+    /// </summary>
+    public virtual float HighlightReach { get; set; } = Meitou.Simulation.Player.PlayerSeat.DefaultHighlightReach;
+
     /// <inheritdoc/>
     public abstract IReadOnlyList<string> ShownMachines { get; set; }
 

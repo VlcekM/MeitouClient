@@ -1557,6 +1557,12 @@ msgstr "部隊から遠く離れて出会った敵対部隊は戦力で決着を
 msgid "Hot and dry"
 msgstr "暑く乾燥"
 
+msgid "Highlight range"
+msgstr "ハイライト範囲"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "ハイライトキーを押している間、カメラの注視点からどこまでのキャラクターに輪郭を付けるか。ズームアウトしても役立つようにします。範囲を広げると一度に輪郭を付けるキャラクターが増え、特に混雑した町ではフレームレートが下がることがあります。"
+
 msgid "Hover outline"
 msgstr "ホバー時の輪郭"
 

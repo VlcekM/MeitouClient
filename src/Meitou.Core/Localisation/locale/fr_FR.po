@@ -1557,6 +1557,12 @@ msgstr "Les escouades hostiles qui se rencontrent loin de vos escouades s'affron
 msgid "Hot and dry"
 msgstr "Chaud et sec"
 
+msgid "Highlight range"
+msgstr "Portée de la surbrillance"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "Jusqu'à quelle distance du point visé par la caméra le maintien de la touche de surbrillance détoure les personnages, pour qu'elle reste utile en vue éloignée. Une portée plus longue détoure plus de personnages à la fois et peut faire baisser la fréquence d'images, surtout dans les villes animées."
+
 msgid "Hover outline"
 msgstr "Contour au survol"
 

@@ -265,6 +265,13 @@ public sealed class WorldSession : ClientSession
     }
 
     /// <inheritdoc/>
+    public override float HighlightReach
+    {
+        get => World.Player.HighlightReach;
+        set => World.Player.HighlightReach = value;
+    }
+
+    /// <inheritdoc/>
     public override IReadOnlyList<string> ShownMachines
     {
         get => World.Player.ShownMachines;

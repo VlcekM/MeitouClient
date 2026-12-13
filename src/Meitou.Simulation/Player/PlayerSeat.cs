@@ -128,9 +128,20 @@ public sealed class PlayerSeat
     long _pointed = (long)CharacterId.None.Generation << 32 | (uint)CharacterId.None.Slot;
 
     /// <summary>
-    /// How far from <see cref="HighlightCentre"/> the held Highlight key outlines characters.
+    /// The held Highlight key's outline radius before it became a setting; kept for built mods.
     /// </summary>
+    [Obsolete("The radius is the player's setting now: read HighlightReach.")]
     public const float HighlightRadius = 500;
+
+    /// <summary>
+    /// The range and default of <see cref="HighlightReach"/> (Advanced settings; Meitou's default is twice the first 500).
+    /// </summary>
+    public const float MinHighlightReach = 250, MaxHighlightReach = 4000, DefaultHighlightReach = 1000;
+
+    /// <summary>
+    /// <see cref="HighlightReach"/>, read and written atomically.
+    /// </summary>
+    float _highlightReach = DefaultHighlightReach;
 
     /// <summary>
     /// <see cref="HighlightCentre"/>, boxed so it is replaced whole (null: none), read and written atomically.
@@ -213,7 +224,7 @@ public sealed class PlayerSeat
     }
 
     /// <summary>
-    /// The camera's focus while the Highlight key is held, null otherwise: the publish gives every NPC within <see cref="HighlightRadius"/> of it the
+    /// The camera's focus while the Highlight key is held, null otherwise: the publish gives every NPC within <see cref="HighlightReach"/> of it the
     /// talk facts the pointer's colour reads, as it does for the pointed one. Set by the host each frame, not by a command (any thread); a change
     /// while paused publishes again. Display only: not hashed and not saved.
     /// </summary>
@@ -222,6 +233,22 @@ public sealed class PlayerSeat
         get => Volatile.Read(ref _highlightCentre) is System.Numerics.Vector3 centre ? centre : null;
         set => Volatile.Write(ref _highlightCentre, value is { } centre ? centre : null);
     }
+
+    /// <summary>
+    /// How far from <see cref="HighlightCentre"/> the held Highlight key outlines characters (the player's setting, clamped by
+    /// <see cref="ClampHighlightReach"/>). Set by the host, not by a command (any thread). Display only: not hashed and not saved.
+    /// </summary>
+    public float HighlightReach
+    {
+        get => Volatile.Read(ref _highlightReach);
+        set => Volatile.Write(ref _highlightReach, ClampHighlightReach(value));
+    }
+
+    /// <summary>
+    /// A highlight reach inside <see cref="MinHighlightReach"/> … <see cref="MaxHighlightReach"/>; one that is not finite is the default.
+    /// </summary>
+    public static float ClampHighlightReach(float reach) =>
+        float.IsFinite(reach) ? Math.Clamp(reach, MinHighlightReach, MaxHighlightReach) : DefaultHighlightReach;
 
     /// <summary>
     /// The sites of the machines whose windows the host shows: only their snapshots carry <see cref="Production.MachineSnapshot.Storage"/>'s items

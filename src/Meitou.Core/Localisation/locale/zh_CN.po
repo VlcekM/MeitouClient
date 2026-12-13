@@ -1351,6 +1351,12 @@ msgstr "城镇保持作息"
 msgid "Townspeople you come back to after an hour or more are where their day puts them: in bed at night, at the counter, at their posts and seats. In the game they are where they stood when you left."
 msgstr "一小时后或更久才回来的城镇居民，会按作息出现在该在的位置：夜里在床上，在柜台后，在岗位和座位上。在游戏里他们还站在你离开时的位置。"
 
+msgid "Highlight range"
+msgstr "高亮范围"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "按住高亮键时，在离镜头焦点多远的范围内描边角色，让镜头拉远时也能使用。范围越大，同时描边的角色越多，可能降低帧率，在人多的城镇尤其明显。"
+
 msgid "Hover outline"
 msgstr "悬停描边"
 

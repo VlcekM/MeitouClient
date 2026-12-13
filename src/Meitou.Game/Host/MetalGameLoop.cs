@@ -2888,6 +2888,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         if (_objects is not null) _objects.HighlightSigns = highlighting;
         host.Session.HighlightCentre = highlighting && host.Config.HoverOutline ? host.Camera.Target : null;   // the outline colours' talk facts
+        host.Session.HighlightReach = host.Config.HighlightReach;
         UpdateWorldViews(dt);
         return highlighting;
     }
@@ -3123,7 +3124,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (outlining)
         {
             if (highlighting)
-                hoverKeys.AddRange(_hud!.PointerPanel.HighlightTargets(host.Camera.Target, PointerView.HighlightRadius)
+                hoverKeys.AddRange(_hud!.PointerPanel.HighlightTargets(host.Camera.Target, host.Session.HighlightReach)
                     .Select(t => (host.Characters.DrawKey(t.Id), t.Colour)));
             else if (_hud!.PointerPanel.HoverTarget is { } hover)
                 hoverKeys.Add((host.Characters.DrawKey(hover.Id), hover.Colour));

@@ -1557,6 +1557,12 @@ msgstr "Feindliche Trupps, die sich fern deiner Trupps begegnen, kämpfen nach S
 msgid "Hot and dry"
 msgstr "Heiß und trocken"
 
+msgid "Highlight range"
+msgstr "Hervorhebungsreichweite"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "Wie weit um den Kamerafokus das Halten der Hervorhebungstaste Figuren umrandet, damit sie auch herausgezoomt noch hilft. Eine größere Reichweite umrandet mehr Figuren gleichzeitig und kann die Bildrate senken, vor allem in belebten Städten."
+
 msgid "Hover outline"
 msgstr "Umriss beim Überfahren"
 

@@ -334,6 +334,15 @@ public sealed class PlayerState
     }
 
     /// <summary>
+    /// The seat's <see cref="PlayerSeat.HighlightReach"/>.
+    /// </summary>
+    public float HighlightReach
+    {
+        get => Seat.HighlightReach;
+        set => Seat.HighlightReach = value;
+    }
+
+    /// <summary>
     /// The seat's <see cref="PlayerSeat.ShownMachines"/>.
     /// </summary>
     public IReadOnlyList<string> ShownMachines
