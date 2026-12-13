@@ -8823,3 +8823,33 @@ msgstr "Tissu"
 
 msgid "Character {1} of {2}"
 msgstr "Personnage {1} sur {2}"
+
+msgid "Tier {1}: any one of"
+msgstr "Rang {1} : l'un de ces critères"
+
+msgid "Tier {1}: a gate and any one of"
+msgstr "Rang {1} : une porte et l'un de ces critères"
+
+msgid "Tier {1}: a gate and all of"
+msgstr "Rang {1} : une porte et tous ces critères"
+
+msgid "Gates"
+msgstr "Portes"
+
+msgid "Buildings with rooms"
+msgstr "Bâtiments avec intérieur"
+
+msgid "Turrets"
+msgstr "Tourelles"
+
+msgid "Research bench level"
+msgstr "Niveau du banc de recherche"
+
+msgid "Reached"
+msgstr "Atteint"
+
+msgid "Some raids only come for outposts of a high enough tier."
+msgstr "Certains raids ne visent que les avant-postes d'un rang suffisant."
+
+msgid "This town's tier is worked out again when you leave build mode."
+msgstr "Le rang de cette ville est recalculé quand vous quittez le mode construction."

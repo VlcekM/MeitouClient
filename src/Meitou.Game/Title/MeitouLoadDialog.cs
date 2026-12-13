@@ -1009,15 +1009,8 @@ internal sealed class MeitouLoadDialog : IDisposable
     /// <summary>
     /// Draws a compact inline rename pencil button behind a folder name; returns <see langword="true"/> when clicked.
     /// </summary>
-    static bool DrawRenamePencilButton(KitCanvas canvas, ulong id, UiRect r, float s)
-    {
-        var t = canvas.Tokens;
-        var (hov, _, clicked, _, _) = canvas.Input.Interact(id, r, Loc.Tr("Rename folder"), focusable: false);
-        if (hov)
-            canvas.Renderer.Rect(r, t.Brass with { W = 0.28f }, 4f * s, t.BrassLight with { W = 0.55f }, 1f * s);
-        MeitouDialogWidgets.DrawPencilGlyph(canvas, r, s, hov ? t.PaperLight : t.GreyedBright);
-        return clicked;
-    }
+    static bool DrawRenamePencilButton(KitCanvas canvas, ulong id, UiRect r, float s) =>
+        MeitouDialogWidgets.DrawPencilButton(canvas, id, r, s, Loc.Tr("Rename folder"));
 
     /// <summary>
     /// Draws one save slot row with selection checkbox, origin pill, faction, funds, squad size, days, location, and date columns.

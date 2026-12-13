@@ -37,11 +37,17 @@ sealed class TownLevels(PopulationData data)
 
     /// <summary>
     /// The level of a town holding the buildings of record ids <paramref name="records"/>, whatever their state (<c>FUN_14048c200</c>, Verified by
-    /// code): H = those with an interior that are neither a wall nor a gate, T = turrets, G = gates, R = the highest research <c>tech level</c>, a
-    /// building's kind as <see cref="KindOf"/> gives it. 1 when R &gt; 1, H &gt; 1, G &gt; 0 or T &gt; 3; with a gate, 2 when R &gt; 3, H &gt; 4 or
-    /// T &gt; 4, and 3 when R &gt; 3, H &gt; 4 and T &gt; 6. Engine reading: "an interior" is the BUILDING's <c>interior</c> list (Building +0x1f0).
+    /// code): the level <see cref="Count"/>'s figures give (<see cref="TownLevelCounts.Level"/>: 1 when R &gt; 1, H &gt; 1, G &gt; 0 or T &gt; 3;
+    /// with a gate, 2 when R &gt; 3, H &gt; 4 or T &gt; 4, and 3 when R &gt; 3, H &gt; 4 and T &gt; 6).
     /// </summary>
-    public static int Level(GameDatabase db, IEnumerable<string> records)
+    public static int Level(GameDatabase db, IEnumerable<string> records) => Count(db, records).Level;
+
+    /// <summary>
+    /// The level figures of a town holding the buildings of record ids <paramref name="records"/> (<c>FUN_14048c200</c>, Verified by code): H = those
+    /// with an interior that are neither a wall nor a gate, T = turrets, G = gates, R = the highest research <c>tech level</c>, a building's kind as
+    /// <see cref="KindOf"/> gives it. Engine reading: "an interior" is the BUILDING's <c>interior</c> list (Building +0x1f0).
+    /// </summary>
+    public static TownLevelCounts Count(GameDatabase db, IEnumerable<string> records)
     {
         int houses = 0, turrets = 0, gates = 0, research = 0;
         foreach (string record in records)
@@ -55,10 +61,7 @@ sealed class TownLevels(PopulationData data)
             if (function is not (GateFunction or WallFunction) && r.GetReferences("interior").Count > 0) houses++;
         }
 
-        int level = research > 1 || houses > 1 || gates > 0 || turrets > 3 ? 1 : 0;
-        if (gates > 0 && (research > 3 || houses > 4 || turrets > 4)) level = 2;
-        if (gates > 0 && research > 3 && houses > 4 && turrets > 6) level = 3;
-        return level;
+        return new(houses, turrets, gates, research);
     }
 
     /// <summary>
@@ -110,11 +113,20 @@ sealed class TownLevels(PopulationData data)
     /// </summary>
     public void Recalculate(World world, int site, int faction)
     {
+        _levels[site] = CountOf(world, site, faction).Level;
+        Version++;
+    }
+
+    /// <summary>
+    /// The level figures <see cref="Recalculate"/> would take for placed town <paramref name="site"/> and <paramref name="faction"/> now: its level
+    /// buildings the faction owns and the buildings it built in the town's area.
+    /// </summary>
+    public TownLevelCounts CountOf(World world, int site, int faction)
+    {
         var town = data.Sites[site];
         var centre = new Vector2(town.Position.X, town.Position.Z);
         float r2 = town.Town.Radius * town.Town.Radius;
-        _levels[site] = Level(data.Db, OwnBuildings(world, town, faction).Concat(BuiltBuildings(world, centre, r2, faction)));
-        Version++;
+        return Count(data.Db, OwnBuildings(world, town, faction).Concat(BuiltBuildings(world, centre, r2, faction)));
     }
 
     /// <summary>

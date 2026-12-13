@@ -8823,3 +8823,33 @@ msgstr "Stoffa"
 
 msgid "Character {1} of {2}"
 msgstr "Personaggio {1} di {2}"
+
+msgid "Tier {1}: any one of"
+msgstr "Livello {1}: uno qualsiasi tra"
+
+msgid "Tier {1}: a gate and any one of"
+msgstr "Livello {1}: un cancello e uno qualsiasi tra"
+
+msgid "Tier {1}: a gate and all of"
+msgstr "Livello {1}: un cancello e tutti questi"
+
+msgid "Gates"
+msgstr "Cancelli"
+
+msgid "Buildings with rooms"
+msgstr "Edifici con interni"
+
+msgid "Turrets"
+msgstr "Torrette"
+
+msgid "Research bench level"
+msgstr "Livello del banco di ricerca"
+
+msgid "Reached"
+msgstr "Raggiunto"
+
+msgid "Some raids only come for outposts of a high enough tier."
+msgstr "Alcune incursioni prendono di mira solo avamposti di livello sufficiente."
+
+msgid "This town's tier is worked out again when you leave build mode."
+msgstr "Il livello di questa città viene ricalcolato quando esci dalla modalità costruzione."

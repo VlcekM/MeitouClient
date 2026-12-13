@@ -8823,3 +8823,9 @@ msgstr "Stoff"
 
 msgid "Character {1} of {2}"
 msgstr "Charakter {1} von {2}"
+
+msgid "Chat pings"
+msgstr "Chat-Pings"
+
+msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgstr "Eine Chatnachricht im Mehrspieler mit @ und deinem Namen spielt einen Ton ab und lässt den Chat aufblinken. Aus: nur noch bei Admins."

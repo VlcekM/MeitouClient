@@ -8826,3 +8826,33 @@ msgstr "Ткань"
 
 msgid "Character {1} of {2}"
 msgstr "Персонаж {1} из {2}"
+
+msgid "Tier {1}: any one of"
+msgstr "Уровень {1}: любое из"
+
+msgid "Tier {1}: a gate and any one of"
+msgstr "Уровень {1}: ворота и любое из"
+
+msgid "Tier {1}: a gate and all of"
+msgstr "Уровень {1}: ворота и всё из"
+
+msgid "Gates"
+msgstr "Ворота"
+
+msgid "Buildings with rooms"
+msgstr "Здания с помещениями"
+
+msgid "Turrets"
+msgstr "Турели"
+
+msgid "Research bench level"
+msgstr "Уровень исследовательского стола"
+
+msgid "Reached"
+msgstr "Достигнут"
+
+msgid "Some raids only come for outposts of a high enough tier."
+msgstr "Некоторые набеги идут только на аванпосты достаточно высокого уровня."
+
+msgid "This town's tier is worked out again when you leave build mode."
+msgstr "Уровень этого города пересчитывается при выходе из режима строительства."

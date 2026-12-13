@@ -8823,3 +8823,9 @@ msgstr "Tela"
 
 msgid "Character {1} of {2}"
 msgstr "Personaje {1} de {2}"
+
+msgid "Chat pings"
+msgstr "Avisos del chat"
+
+msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgstr "Un mensaje del chat multijugador con @ y tu nombre reproduce un sonido y hace parpadear el chat. Desactivado, solo lo hacen los de un administrador."

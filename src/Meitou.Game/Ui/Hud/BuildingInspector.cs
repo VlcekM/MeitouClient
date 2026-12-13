@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Building;
+using Meitou.Game.Title;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
 
@@ -18,6 +19,11 @@ internal sealed class BuildingInspector
     /// Logical heights of a line, a line carrying a button, and an action button; the gap between action buttons.
     /// </summary>
     const float LineHeight = 15.5f, ButtonLineHeight = 20f, ActionHeight = 22f, ActionGap = 4f;
+
+    /// <summary>
+    /// The logical width of the rename pencil before the Rename button's caption.
+    /// </summary>
+    const float PencilWidth = 16f;
 
     /// <summary>
     /// The lines of the panel being drawn that stand as rows of the left column, and the bare action buttons under them.
@@ -211,9 +217,31 @@ internal sealed class BuildingInspector
             return;
         }
 
-        string fitted = canvas.Renderer.FitText(text, MathF.Max(10f, rect.Width - 10f * s), 11f * s);
-        bool pressed = canvas.ForgedButton(id, rect, fitted, danger: IsDangerAction(line), fontSize: 11f, uppercase: false, tooltip: tip);
+        string fitted = canvas.Renderer.FitText(text, MathF.Max(10f, rect.Width - 10f * s - GlyphWidth(line, s)), 11f * s);
+        bool pressed = line.Action == BuildingSelection.RenameAction
+            ? PencilButton(canvas, id, rect, fitted, tip, s)
+            : canvas.ForgedButton(id, rect, fitted, danger: IsDangerAction(line), fontSize: 11f, uppercase: false, tooltip: tip);
         Press(canvas, player, line, id, pressed);
+    }
+
+    /// <summary>
+    /// The width a glyph takes before <paramref name="line"/>'s caption: the rename pencil's on the Rename button, else none.
+    /// </summary>
+    static float GlyphWidth(PlayerInterface.HudLine line, float s) => line.Action == BuildingSelection.RenameAction ? PencilWidth * s : 0f;
+
+    /// <summary>
+    /// Draws a forged button with the save menu's rename pencil before its <paramref name="caption"/>, both centred; returns whether it was clicked.
+    /// </summary>
+    static bool PencilButton(KitCanvas canvas, ulong id, UiRect rect, string caption, string? tip, float s)
+    {
+        var (clicked, _, _, drawR, ink) = canvas.ForgedButtonFrame(id, rect, tooltip: tip);
+        float px = 11f * s;
+        float penSz = PencilWidth * s;
+        float left = drawR.X + (drawR.Width - penSz - canvas.Renderer.MeasureText(caption, px)) * 0.5f;
+
+        MeitouDialogWidgets.DrawPencilGlyph(canvas, new UiRect(left, drawR.Y + (drawR.Height - penSz) * 0.5f, penSz, penSz), s, ink);
+        canvas.Renderer.DrawText(caption, left + penSz, drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px, ink);
+        return clicked;
     }
 
     /// <summary>
@@ -225,7 +253,7 @@ internal sealed class BuildingInspector
         if (line.Switched is not null)
             return canvas.Renderer.MeasureText(text, 12f * s, 0.6f * s, uppercase: true) <= halfW - 24f * s;
 
-        return canvas.Renderer.MeasureText(text, 11f * s) <= halfW - 10f * s;
+        return canvas.Renderer.MeasureText(text, 11f * s) <= halfW - 10f * s - GlyphWidth(line, s);
     }
 
     /// <summary>

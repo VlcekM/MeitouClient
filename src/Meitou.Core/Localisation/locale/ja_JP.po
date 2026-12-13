@@ -8820,3 +8820,33 @@ msgstr "布"
 
 msgid "Character {1} of {2}"
 msgstr "キャラクター {1} / {2}"
+
+msgid "Tier {1}: any one of"
+msgstr "ティア {1}: いずれか一つ"
+
+msgid "Tier {1}: a gate and any one of"
+msgstr "ティア {1}: 門と、いずれか一つ"
+
+msgid "Tier {1}: a gate and all of"
+msgstr "ティア {1}: 門と、すべて"
+
+msgid "Gates"
+msgstr "門"
+
+msgid "Buildings with rooms"
+msgstr "内部のある建物"
+
+msgid "Turrets"
+msgstr "タレット"
+
+msgid "Research bench level"
+msgstr "研究台のレベル"
+
+msgid "Reached"
+msgstr "達成"
+
+msgid "Some raids only come for outposts of a high enough tier."
+msgstr "一部の襲撃は、ティアが十分に高い拠点にしか来ません。"
+
+msgid "This town's tier is worked out again when you leave build mode."
+msgstr "この町のティアは建設モードを終了したときに再計算されます。"

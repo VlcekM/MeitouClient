@@ -8820,3 +8820,33 @@ msgstr "천"
 
 msgid "Character {1} of {2}"
 msgstr "캐릭터 {1} / {2}"
+
+msgid "Tier {1}: any one of"
+msgstr "티어 {1}: 다음 중 하나"
+
+msgid "Tier {1}: a gate and any one of"
+msgstr "티어 {1}: 관문과 다음 중 하나"
+
+msgid "Tier {1}: a gate and all of"
+msgstr "티어 {1}: 관문과 다음 모두"
+
+msgid "Gates"
+msgstr "관문"
+
+msgid "Buildings with rooms"
+msgstr "내부가 있는 건물"
+
+msgid "Turrets"
+msgstr "포탑"
+
+msgid "Research bench level"
+msgstr "연구대 레벨"
+
+msgid "Reached"
+msgstr "달성"
+
+msgid "Some raids only come for outposts of a high enough tier."
+msgstr "일부 습격은 티어가 충분히 높은 전초기지만 노립니다."
+
+msgid "This town's tier is worked out again when you leave build mode."
+msgstr "이 마을의 티어는 건설 모드를 나갈 때 다시 계산됩니다."

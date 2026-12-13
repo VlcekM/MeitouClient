@@ -861,8 +861,21 @@ public sealed partial class PopulationSystem : IStateHashed
         var town = world.Buildings.FindTown(number);
         if (town is not null && TownTwins.SiteOf(_data, town) is >= 0 and var site) return _levels.Of(world, site);
 
+        return LevelCountsOf(world, number).Level;
+    }
+
+    /// <summary>
+    /// The figures a player town's level is worked out from (<see cref="TownLevels.Count"/>), for the town panel's tier tooltip: an outpost's over its
+    /// buildings of the player's faction (<see cref="TownLevel"/>'s), a placed town's twin's over what the next recalculation at the close of build
+    /// mode takes (<see cref="TownLevels.CountOf"/>), so they can be ahead of its kept level.
+    /// </summary>
+    internal TownLevelCounts LevelCountsOf(World world, int number)
+    {
+        var town = world.Buildings.FindTown(number);
         int owner = town is not null && _data.IsPlayerFaction(world, town.Owner) ? town.Owner : _data.PlayerFactionOf(world);
-        return TownLevels.Level(_data.Db, world.Buildings.All
+        if (town is not null && TownTwins.SiteOf(_data, town) is >= 0 and var site) return _levels.CountOf(world, site, owner);
+
+        return TownLevels.Count(_data.Db, world.Buildings.All
             .Where(b => b.Town == number && b.Owner == owner)
             .Select(static b => b.Record));
     }

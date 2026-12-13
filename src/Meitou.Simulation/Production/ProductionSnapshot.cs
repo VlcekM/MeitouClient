@@ -773,4 +773,10 @@ public sealed record OutpostSnapshot(int Number, string Name, System.Numerics.Ve
     /// The placed town a twin stands for (its site index), -1 for an outpost the player built.
     /// </summary>
     public int Site { get; init; } = -1;
+
+    /// <summary>
+    /// What its level is worked out from (<see cref="Population.PopulationSystem.LevelCountsOf"/>), for the tier tooltip: a twin's can be ahead of
+    /// <see cref="Level"/>, which follows them at the close of build mode.
+    /// </summary>
+    public Population.TownLevelCounts LevelCounts { get; init; }
 }

@@ -9241,3 +9241,33 @@ msgstr "Tecido"
 
 msgid "Character {1} of {2}"
 msgstr "Personagem {1} de {2}"
+
+msgid "Tier {1}: any one of"
+msgstr "Nível {1}: qualquer um de"
+
+msgid "Tier {1}: a gate and any one of"
+msgstr "Nível {1}: um portão e qualquer um de"
+
+msgid "Tier {1}: a gate and all of"
+msgstr "Nível {1}: um portão e todos de"
+
+msgid "Gates"
+msgstr "Portões"
+
+msgid "Buildings with rooms"
+msgstr "Edifícios com interior"
+
+msgid "Turrets"
+msgstr "Torretas"
+
+msgid "Research bench level"
+msgstr "Nível da bancada de pesquisa"
+
+msgid "Reached"
+msgstr "Alcançado"
+
+msgid "Some raids only come for outposts of a high enough tier."
+msgstr "Alguns ataques só vêm para postos avançados de nível alto o bastante."
+
+msgid "This town's tier is worked out again when you leave build mode."
+msgstr "O nível desta cidade é recalculado quando você sai do modo de construção."

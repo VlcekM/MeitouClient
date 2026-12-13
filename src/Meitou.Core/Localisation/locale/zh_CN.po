@@ -9635,3 +9635,33 @@ msgstr "布甲"
 
 msgid "Character {1} of {2}"
 msgstr "角色 {1} / {2}"
+
+msgid "Tier {1}: any one of"
+msgstr "{1} 级：满足任一项"
+
+msgid "Tier {1}: a gate and any one of"
+msgstr "{1} 级：有大门且满足任一项"
+
+msgid "Tier {1}: a gate and all of"
+msgstr "{1} 级：有大门且满足全部"
+
+msgid "Gates"
+msgstr "大门"
+
+msgid "Buildings with rooms"
+msgstr "有室内的建筑"
+
+msgid "Turrets"
+msgstr "炮塔"
+
+msgid "Research bench level"
+msgstr "研究台等级"
+
+msgid "Reached"
+msgstr "已达成"
+
+msgid "Some raids only come for outposts of a high enough tier."
+msgstr "部分袭击只会针对等级足够高的据点。"
+
+msgid "This town's tier is worked out again when you leave build mode."
+msgstr "该城镇的等级会在你退出建造模式时重新计算。"

@@ -16,10 +16,15 @@ sealed class OutpostViews
     OutpostSnapshot[] _published = [];
 
     /// <summary>
-    /// Each town's level and twin site by town number, rebuilt only when buildings, player faction, placed town levels or town count change
-    /// (<see cref="_levelsKey"/>).
+    /// Each town's level, twin site and level figures by town number, rebuilt only when buildings, player faction, placed town levels or town count
+    /// change (<see cref="_levelsKey"/>).
     /// </summary>
-    readonly Dictionary<int, (int Level, int Site)> _levels = [];
+    readonly Dictionary<int, (int Level, int Site, TownLevelCounts Counts)> _levels = [];
+
+    /// <summary>
+    /// A town's entry in <see cref="_levels"/> without a population system: level 0, no twin site, no level figures.
+    /// </summary>
+    static readonly (int Level, int Site, TownLevelCounts Counts) NoLevel = (0, -1, default);
 
     /// <summary>
     /// The building version, player faction, placed town level version and town count <see cref="_levels"/> was built for.
@@ -58,20 +63,27 @@ sealed class OutpostViews
         _levelsKey = key;
         _levels.Clear();
         foreach (var t in towns)
-            _levels[t.Number] = population is null ? (0, -1) : (population.TownLevel(world, t.Number), population.TwinSite(t));
+            _levels[t.Number] = population is null ? NoLevel : LevelOf(world, t, population);
     }
+
+    /// <summary>
+    /// Town <paramref name="t"/>'s level, twin site and level figures.
+    /// </summary>
+    static (int Level, int Site, TownLevelCounts Counts) LevelOf(World world, PlayerTown t, PopulationSystem population) =>
+        (population.TownLevel(world, t.Number), population.TwinSite(t), population.LevelCountsOf(world, t.Number));
 
     /// <summary>
     /// The snapshot of town <paramref name="t"/>.
     /// </summary>
     OutpostSnapshot SnapshotOf(PlayerTown t, Dictionary<int, TownPower> power)
     {
-        var (level, site) = _levels.GetValueOrDefault(t.Number, (0, -1));
+        var (level, site, counts) = _levels.GetValueOrDefault(t.Number, NoLevel);
         return new(t.Number, t.Name, t.Position, t.Radius, t.Owner, t.Public, power.GetValueOrDefault(t.Number))
         {
             Twin = t.Twin,
             Level = level,
             Site = site,
+            LevelCounts = counts,
         };
     }
 
@@ -93,5 +105,6 @@ sealed class OutpostViews
     /// </summary>
     bool Matches(OutpostSnapshot o, PlayerTown t, Dictionary<int, TownPower> power) =>
         o.Number == t.Number && o.Name == t.Name && o.Position == t.Position && o.Radius == t.Radius && o.Owner == t.Owner && o.Public == t.Public
-        && o.Twin == t.Twin && o.Power == power.GetValueOrDefault(t.Number) && (o.Level, o.Site) == _levels.GetValueOrDefault(t.Number, (0, -1));
+        && o.Twin == t.Twin && o.Power == power.GetValueOrDefault(t.Number)
+        && (o.Level, o.Site, o.LevelCounts) == _levels.GetValueOrDefault(t.Number, NoLevel);
 }

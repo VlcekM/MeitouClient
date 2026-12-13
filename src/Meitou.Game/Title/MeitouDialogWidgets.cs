@@ -89,6 +89,35 @@ internal static class MeitouDialogWidgets
     }
 
     /// <summary>
+    /// Draws a compact inline pencil button (the rename pencil behind a name) with <paramref name="tooltip"/>; returns <see langword="true"/> when
+    /// clicked.
+    /// </summary>
+    public static bool DrawPencilButton(KitCanvas canvas, ulong id, UiRect r, float s, string tooltip)
+    {
+        var t = canvas.Tokens;
+        var (hov, _, clicked, _, _) = canvas.Input.Interact(id, r, tooltip, focusable: false);
+        if (hov) canvas.Renderer.Rect(r, t.Brass with { W = 0.28f }, 4f * s, t.BrassLight with { W = 0.55f }, 1f * s);
+
+        DrawPencilGlyph(canvas, r, s, hov ? t.PaperLight : t.GreyedBright);
+        return clicked;
+    }
+
+    /// <summary>
+    /// Draws an information glyph (a ringed <c>i</c>) centred inside <paramref name="r"/>.
+    /// </summary>
+    public static void DrawInfoGlyph(KitCanvas canvas, UiRect r, float s, Vector4 colour)
+    {
+        float rad = MathF.Min(r.Width, r.Height) * 0.5f - 0.5f * s;
+        float cx = r.X + r.Width * 0.5f;
+        float cy = r.Y + r.Height * 0.5f;
+        float stroke = MathF.Max(1.4f * s, rad * 0.28f);
+        canvas.Renderer.Rect(new UiRect(cx - rad, cy - rad, rad * 2f, rad * 2f), Vector4.Zero, rad, colour, 1.2f * s);
+
+        canvas.Renderer.Rect(new UiRect(cx - stroke * 0.5f, cy - rad * 0.58f, stroke, stroke), colour, stroke * 0.5f);
+        canvas.Renderer.Rect(new UiRect(cx - stroke * 0.5f, cy - rad * 0.16f, stroke, rad * 0.76f), colour, stroke * 0.3f);
+    }
+
+    /// <summary>
     /// Draws the unified expanding vertical scrollbar inside the right edge of <paramref name="r"/> when <paramref name="contentH"/> exceeds
     /// <paramref name="r"/>.
     /// </summary>

@@ -716,6 +716,11 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
+    /// The Rename button's action (the inspector draws the save menu's rename pencil on it).
+    /// </summary>
+    internal const string RenameAction = "meitou:building-rename";
+
+    /// <summary>
     /// The Rename button's tooltip.
     /// </summary>
     static string RenameTip => Loc.Tr("Give the building a name of your own, shown on its panel, its inventory and the jobs that use it.");
@@ -727,7 +732,7 @@ sealed class BuildingSelection(PlayerInterface player)
     static void AddConstructionButtons(Simulation.Construction.BuildingSnapshot site, List<PlayerInterface.HudLine> state)
     {
         state.Add(new("", Loc.Tr("Dismantle"), ValueColour: PlayerInterface.BadBrightColour, Action: "meitou:building-dismantle"));
-        state.Add(new("", Loc.Tr("Rename"), ValueColour: PlayerInterface.MainColour, Tooltip: RenameTip, Action: "meitou:building-rename"));
+        state.Add(new("", Loc.Tr("Rename"), ValueColour: PlayerInterface.MainColour, Tooltip: RenameTip, Action: RenameAction));
         if (site.Complete) return;
 
         state.Add(site.Paused
