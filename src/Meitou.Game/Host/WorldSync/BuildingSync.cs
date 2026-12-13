@@ -448,10 +448,10 @@ sealed class BuildingSync(GameHost host)
     (IReadOnlyList<LevelBuildingState>? List, Dictionary<string, LevelBuildingState> ByKey) _levelStates = (null, []);
 
     /// <summary>
-    /// The towns <see cref="PlacementTowns"/> last gave, with the population data and the snapshot's outpost list they were made from.
+    /// The towns <see cref="PlacementTowns"/> last gave, with the population data and the snapshot's outpost and town lists they were made from.
     /// </summary>
-    (PopulationData? Data, IReadOnlyList<Simulation.Production.OutpostSnapshot>? Outposts, IReadOnlyList<PlacementTown> Towns) _placementTowns =
-        (null, null, []);
+    (PopulationData? Data, IReadOnlyList<Simulation.Production.OutpostSnapshot>? Outposts, IReadOnlyList<SiteView>? Sites,
+        IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, null, null, []);
 
     /// <summary>
     /// What the player's build mode needs (docs/simulation.md "Buildings", BuildMode): the catalog of BUILDINGs, their texts and parts, the placement
@@ -539,22 +539,45 @@ sealed class BuildingSync(GameHost host)
 
     /// <summary>
     /// The towns a ghost is tested against (<see cref="PlacementRules.TownBlock"/>): the latest snapshot's outposts, one of the player's faction
-    /// counting as the player's, then the level's towns; remade when either changes.
+    /// counting as the player's, then the level's towns (a replica's from the snapshot's town list, as the server tests the plans against them on
+    /// Confirm); remade when any of them changes.
     /// </summary>
     IReadOnlyList<PlacementTown> PlacementTowns()
     {
         var data = host.PopData;
-        var outposts = host.Session.CurrentSnapshot.Outposts;
-        if (ReferenceEquals(data, _placementTowns.Data) && ReferenceEquals(outposts, _placementTowns.Outposts)) return _placementTowns.Towns;
+        var snapshot = host.Session.CurrentSnapshot;
+        var outposts = snapshot.Outposts;
+        var sites = data is null ? snapshot.Sites : null;
+        bool same = ReferenceEquals(data, _placementTowns.Data)
+            && ReferenceEquals(outposts, _placementTowns.Outposts)
+            && ReferenceEquals(sites, _placementTowns.Sites);
+        if (same) return _placementTowns.Towns;
 
-        int player = host.Session.CurrentSnapshot.Viewer.Faction;
+        int player = snapshot.Viewer.Faction;
         var towns = new List<PlacementTown>();
         foreach (var outpost in outposts)
             towns.Add(PlacementTown.Outpost(new Vector2(outpost.Position.X, outpost.Position.Z), outpost.Radius, outpost.Owner == player));
         foreach (var site in data?.Sites ?? []) towns.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
+        if (sites is not null) AddReplicaTowns(towns, sites);
 
-        _placementTowns = (data, outposts, towns);
+        _placementTowns = (data, outposts, sites, towns);
         return towns;
+    }
+
+    /// <summary>
+    /// A replica's (no population data) level towns for <see cref="PlacementTowns"/>: each of the snapshot's towns with its TOWN record read from
+    /// the game data; a town whose record is not there is left out.
+    /// </summary>
+    void AddReplicaTowns(List<PlacementTown> towns, IReadOnlyList<SiteView> sites)
+    {
+        if (host.Scene.Database is not { } db) return;
+
+        foreach (var site in sites)
+        {
+            if (db.Find(site.Id) is not { Type: Data.Fcs.FcsRecordType.Town } record) continue;
+
+            towns.Add(new PlacementTown(Data.Gameplay.TownData.From(record), new Vector2(site.Position.X, site.Position.Z)));
+        }
     }
 
     /// <summary>
