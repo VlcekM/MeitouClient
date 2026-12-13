@@ -2509,7 +2509,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// The speed a path walker wants: its mode's cap (an NPC carrier's walk raised to a jog, a squad's force speed raising it, a run while the
     /// move helper's threat test holds, <see cref="Ai.MoveThreat"/>) or a follower's own speed,
     /// within its top speed (the mover's S, which carries the sneaking cap and the water state, <see cref="Bodies.TopSpeedDelay"/>), then capped in
-    /// its footwork, by its group and by a campaign's pace; a crawler's speed is part of S.
+    /// its footwork, by its group, by a campaign's pace and by the code mods' speed caps (<see cref="SpeedCaps"/>); a crawler's speed is part of S.
     /// </summary>
     float PathSpeed(World world, int i, in CharacterHot p, in CharacterHot n, CharacterCold cold)
     {
@@ -2548,7 +2548,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         bool formation = cold.Running is { Row: TaskType.TravelToTargetPackage } || Ai.TownTravel.Runs(cold);
         if (cold.PaceCap is { } pace && formation && n.Task == (byte)CharacterTask.GoTo && !cold.InCombat) desired = MathF.Min(desired, pace);
 
-        return desired;
+        return ModCapped(cold, desired);
     }
 
     /// <summary>
@@ -2562,6 +2562,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         cold.Running is { Row: TaskType.TakeIntruderOutside } || Ai.TownTravel.Runs(cold);
 
     /// <summary>
+    /// <paramref name="desired"/> held at the code mods' lowest speed cap out of combat (<see cref="SpeedCaps"/>, engine API).
+    /// </summary>
+    static float ModCapped(CharacterCold cold, float desired) => cold.SpeedCapsOrNull?.Apply(desired, cold.InCombat) ?? desired;
+
+    /// <summary>
     /// A follower near its aim (Think set it as the goal) steers its nav agent toward it with the task's speed cap and per-step travel limit.
     /// </summary>
     static void SteerToAim(in CharacterHot p, in CharacterHot n, CharacterCold cold, ref StepState s)
@@ -2572,7 +2577,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (dist > 1e-3f)
         {
             s.Dir = gap / dist;
-            s.Desired = MathF.Min(cold.FollowSpeed, n.MaxSpeed);
+            s.Desired = ModCapped(cold, MathF.Min(cold.FollowSpeed, n.MaxSpeed));
             s.FollowStepLimit = MathF.Sqrt(dist);
         }
     }

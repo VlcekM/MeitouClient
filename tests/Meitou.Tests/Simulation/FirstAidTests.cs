@@ -228,6 +228,35 @@ public class FirstAidTests
     }
 
     /// <summary>
+    /// docs/modding.md "Job checks": <see cref="DecisionSystem.JobCheck"/> answers as the job pass would, so a Medic job (58) has work while a squad
+    /// mate needs bandaging and the medic holds a kit, and none once the kit is gone or nobody is hurt; asking it starts nothing.
+    /// </summary>
+    [Fact]
+    public void A_job_check_tells_whether_a_medic_job_has_a_patient_without_starting_it()
+    {
+        using var rig = new Rig(settings: new FirstAidSettings { AutoNpcs = false });
+        var medic = rig.Add(1000, 2000, medic: 50, kits: "72-t");
+        var patient = rig.Add(1060, 2000);
+        rig.Cold(medic).Jobs.Add(new Meitou.Simulation.Production.PermaJob(TaskType.JobMedic, null, default));
+        rig.World.RunTicks(2);
+        var decisions = rig.World.Decisions;
+
+        Assert.False(decisions.JobCheck(rig.World, medic.Slot, 0).Can);   // nobody hurt
+
+        rig.Hurt(patient, RLeg, 0.3f);
+        var check = decisions.JobCheck(rig.World, medic.Slot, 0);
+
+        Assert.True(check.Can);
+        Assert.False(check.Running);
+        Assert.Equal(CharacterTask.Idle, rig.Task(medic));   // a read: nothing started
+        Assert.False(decisions.JobCheck(rig.World, medic.Slot, 1).Can);   // no such job
+
+        rig.Cold(medic).Inventory!.Remove(rig.Kit(medic));
+
+        Assert.False(decisions.JobCheck(rig.World, medic.Slot, 0).Can);   // no kit, no work
+    }
+
+    /// <summary>
     /// docs/game/ai-tasks.md "Stand still": row 25 lists 42 targetStandingStill before isAtLocation, so a medic whose patient walks asks it for 62
     /// Standing still from afar (row 64), not only once in reach; a patient keeping still far off is not asked.
     /// </summary>
