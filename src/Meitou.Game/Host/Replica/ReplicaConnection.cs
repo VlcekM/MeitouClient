@@ -96,6 +96,11 @@ public sealed class ReplicaConnection : IDisposable
     volatile bool _stopping;
 
     /// <summary>
+    /// What this machine's mods add to a world (<see cref="Mods"/>).
+    /// </summary>
+    volatile SimulationExtensions? _mods;
+
+    /// <summary>
     /// Connects to <paramref name="address"/> as player <paramref name="playerId"/> and starts receiving. Throws when the server cannot be reached
     /// (<see cref="Transports.IsConnectFailure"/>).
     /// </summary>
@@ -148,7 +153,7 @@ public sealed class ReplicaConnection : IDisposable
     public ReplicaConnection(IConnection connection, string remote, string playerName, IWireRecords records, IModSoundAssets? assets, string? hostToken,
         PlayerKey? key)
     {
-        _link = new ReplicaLink(connection, playerName, records, null, hostToken, key);
+        _link = new ReplicaLink(connection, playerName, records, new CommandWire(() => Mods?.Commands), hostToken, key);
         _decoder = new WorldEventDecoder(assets);
         _link.FrameApplied += OnFrame;
         _link.ReplyReceived += OnReply;
@@ -225,6 +230,16 @@ public sealed class ReplicaConnection : IDisposable
     public ReplicaLink Link => _link;
 
     /// <summary>
+    /// What this machine's mods add to a world, set once they are loaded (the connection is made before): the command types its sends and receipts
+    /// know (docs/modding.md "Networked commands") and the snapshot extra types each frame is decoded with ("Networked snapshot extras"). Null: none.
+    /// </summary>
+    internal SimulationExtensions? Mods
+    {
+        get => _mods;
+        set => _mods = value;
+    }
+
+    /// <summary>
     /// Says goodbye and closes the connection.
     /// </summary>
     public void Dispose()
@@ -268,6 +283,11 @@ public sealed class ReplicaConnection : IDisposable
     /// The newest pair of frames the receive thread applied; null before the first.
     /// </summary>
     public ReplicaFrame? Latest => Volatile.Read(ref _latest);
+
+    /// <summary>
+    /// Gives each applied frame the code mods' snapshot extras back from its bytes, through <see cref="Mods"/>' codecs.
+    /// </summary>
+    readonly ReplicaModExtras _modExtras = new();
 
     /// <summary>
     /// How many of the newest frames <see cref="Recent"/> holds.
@@ -343,6 +363,8 @@ public sealed class ReplicaConnection : IDisposable
             var decoded = _decoder.Decode(segment);
             if (decoded.Count > 0) Events?.Invoke(decoded);
         }
+
+        snapshot = _modExtras.Fill(snapshot, Mods?.SnapshotExtras);
 
         long now = Stopwatch.GetTimestamp();
         if (_lastArrival != 0) _interval += (Math.Clamp(Stopwatch.GetElapsedTime(_lastArrival, now).TotalSeconds, 0.005, 0.5) - _interval) * 0.2;

@@ -4,6 +4,7 @@ using Meitou.Data.Parity;
 using Meitou.Game.Multiplayer;
 using Meitou.Modding;
 using Meitou.Simulation;
+using Meitou.Simulation.Network;
 using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Transport;
 
@@ -58,9 +59,11 @@ sealed class ServerHubHost : IDisposable
 
     /// <summary>
     /// A host for a hub accepting on <paramref name="port"/> over the transport of <paramref name="options"/>, with the roster put in its player mode before
-    /// the first client joins and the loose sound files of <paramref name="mods"/> named on the wire.
+    /// the first client joins, the loose sound files of <paramref name="mods"/> named on the wire and the mods' <paramref name="commands"/> taken from
+    /// players (docs/modding.md "Networked commands").
     /// </summary>
-    ServerHubHost(GameOptions options, int port, Func<IReadOnlyList<LoadedMod>> mods, ModParityManifest parity, IHubHostActions hostActions)
+    ServerHubHost(GameOptions options, int port, Func<IReadOnlyList<LoadedMod>> mods, ModCommands? commands, ModParityManifest parity,
+        IHubHostActions hostActions)
     {
         var listener = OpenListener(options, port);
         var settings = new HubSettings
@@ -76,7 +79,7 @@ sealed class ServerHubHost : IDisposable
             ModerationFile = Multiplayer.ServerFiles.Moderation,
             MaxPlayers = options.MaxPlayers,
         };
-        _hub = new ReplicationHub(listener, settings) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
+        _hub = new ReplicationHub(listener, settings, commands) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
         if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();
         Console.WriteLine($"{ListeningLine} {_hub.Endpoint}{SecretsNote(settings)}");
         if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port, options.MaxPlayers);
@@ -106,11 +109,12 @@ sealed class ServerHubHost : IDisposable
 
     /// <summary>
     /// Starts the hub of <paramref name="options"/>; null without <c>--listen</c>. <paramref name="parity"/> makes the server's mod manifest (docs/replication.md
-    /// "Mod parity") once the hub is to listen: a client whose mods differ is refused with it. <paramref name="hostActions"/> carry out the host's saves and
-    /// loads.
+    /// "Mod parity") once the hub is to listen: a client whose mods differ is refused with it. <paramref name="commands"/> are the mods' command types
+    /// players may send (null: none). <paramref name="hostActions"/> carry out the host's saves and loads.
     /// </summary>
-    public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods, Func<ModParityManifest> parity, IHubHostActions hostActions) =>
-        options.Listen is { } port ? new ServerHubHost(options, port, mods, parity(), hostActions) : null;
+    public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods, ModCommands? commands, Func<ModParityManifest> parity,
+        IHubHostActions hostActions) =>
+        options.Listen is { } port ? new ServerHubHost(options, port, mods, commands, parity(), hostActions) : null;
 
     /// <summary>
     /// Whether the server's host is gone (<c>--stop-with-host</c>) and the run is to end.

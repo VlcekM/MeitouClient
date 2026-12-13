@@ -279,6 +279,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         IWalkability walkability, InputBindings? bindings)
     {
         var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
+        connection.Mods = host.Modding.WorldExtensions;
         var session = new Replica.ReplicaSession(connection, host.Scene.Focus, bounds, heightAt, host.Config.TickRate, walkability, bindings);
         session.Derive(() => host.Scene.Database, () => host.AnimationLibrary);
         if (host.CharacterRigs is { } rigs && host.PopData is { } data)

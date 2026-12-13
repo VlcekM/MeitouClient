@@ -1516,16 +1516,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   the payload (`BinaryWriter`, UTF-8 strings), `TryDecode(bytes, seat)` reads them back stamped with the seat of the connection they came over
   (`SimCommand.Seat`, never taken from the payload; false for an unknown key or unreadable bytes, a codec's throw logged under its mod), `Allows`
   refuses a seat not at the world and runs the check between ticks or in the inputs phase (a throw refuses). Queuing locally is `Enqueue` as for
-  any command. Engine API, not in the original. **Verified** by `ModCommandsTests`.
+  any command; on a joined player's game `Enqueue` sends it to the server, whose hub reads it through the server's own registrations (both ends
+  need the mod). Engine API, not in the original. **Observed** with a `--server --listen` game and a joined headless client, both running a code
+  mod that registers commands: a command enqueued on the client was applied by the mod's system on the server.
 - <a id="networked-snapshot-extras"></a>**Networked snapshot extras:** `RegisterSnapshotExtra<T>(name, codec)` (API 9) names a type a mod's
   `ISnapshotSource` publishes into `WorldSnapshot.Extras` for one that crosses from a server to a replica. `codec`
   (`Meitou.Simulation.Network.ISnapshotExtraCodec<T>`, `T` a class) writes the extra and reads it back (`BinaryWriter`/`BinaryReader`, UTF-8
   strings); the type is known everywhere as `<mod id>:<name>` (name as for commands), a key or type registered twice refuses the mod.
   `SimulationExtensions.SnapshotExtras` (`ModSnapshotExtras`) holds them: `Encode(extras)` gives a `ModExtraBlob` (key, payload) for each extra
   whose type has a codec (an extra without one stays on the machine that published it; a codec's throw leaves its extra out, logged under its mod),
-  `Decode(blobs)` makes the extras again on the replica, which fills `WorldSnapshot.Extras` from `WorldSnapshot.ModExtras`. A server's world
-  encodes them at every publish (`WorldSnapshot.ModExtras`); a single player's world makes none. The extra is the same for every seat (the source
-  publishes from the world, not for a seat). No manifest change, so no new API version. Engine API, not in the original.
+  `Decode(blobs)` makes the extras again on the replica: every frame it receives once its code mods have started fills `WorldSnapshot.Extras`
+  from `WorldSnapshot.ModExtras` through its own mods' codecs (`ReplicaModExtras`, on its network thread, decoding again only when the bytes
+  changed; a type the replica's mods did not register is left out). A server's world encodes them at every publish (`WorldSnapshot.ModExtras`);
+  a single player's world makes none. The extra is the same for every seat (the source publishes from the world, not for a seat). No manifest
+  change, so no new API version. Engine API, not in the original. **Observed** with the same server and client: every frame the client's session took carried the mod's decoded extra.
 - <a id="carriers"></a>**Carriers** (`Meitou.Simulation.Carriers`; engine API, not in the original): moving things a mod simulates that carry
   characters, bodies and buildings (a vehicle, a ship, a lift). A carrier's id is a `CarrierId`: the owning mod and the mod's own number,
   made by `context.Carrier(number)` or `CarrierId.Of(modId, number)`, so two mods' carriers never share one. Every hook is inert while no mod
