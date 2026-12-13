@@ -177,9 +177,16 @@ internal sealed class MeitouAtlas : IDisposable
     public AtlasRegion TickOn { get; }
 
     /// <summary>
-    /// Time speed button sprites indexed <c>[speed 0..3, state 0=normal/1=hover/2=active]</c>.
+    /// Time speed button sprites indexed <c>[speed 0..3, state]</c>, the states in <see cref="SpeedButtonStates"/>' order.
     /// </summary>
-    public AtlasRegion[,] SpeedButtons { get; } = new AtlasRegion[4, 3];
+    public AtlasRegion[,] SpeedButtons { get; } = new AtlasRegion[4, SpeedButtonStates.Length];
+
+    /// <summary>
+    /// The speed button skins' states <see cref="SpeedButtons"/> holds: normal, highlighted, pushed, then the same three selected (the lit
+    /// current speed).
+    /// </summary>
+    public static readonly string[] SpeedButtonStates =
+        ["normal", "highlighted", "pushed", "normal_checked", "highlighted_checked", "pushed_checked"];
 
     /// <summary>
     /// Floor down arrow normal / hover sprites.
@@ -358,14 +365,7 @@ internal sealed class MeitouAtlas : IDisposable
         TickOff = SkinRegion(resources, w, h, "Kenshi_TickBoxSkin", "normal", new(601, 456, 35, 33));
         TickOn = SkinRegion(resources, w, h, "Kenshi_TickBoxSkin", "normal_checked", new(639, 456, 35, 33));
 
-        for (int i = 0; i < 4; i++)
-        {
-            string skin = $"Kenshi_TimeSpeedButton{i + 1}Skin";
-            float sy = 550 + i * 53;
-            SpeedButtons[i, 0] = SkinRegion(resources, w, h, skin, "normal", new(879, sy, 46, 52));
-            SpeedButtons[i, 1] = SkinRegion(resources, w, h, skin, "highlighted", new(926, sy, 46, 52));
-            SpeedButtons[i, 2] = SkinRegion(resources, w, h, skin, "pushed", new(973, sy, 46, 52));
-        }
+        LoadSpeedButtons(resources, w, h);
 
         FloorDownNormal = SkinRegion(resources, w, h, "Kenshi_FloorArrowDownSkin", "normal", new(814, 720, 49, 31));
         FloorDownHover = SkinRegion(resources, w, h, "Kenshi_FloorArrowDownSkin", "highlighted", new(815, 679, 49, 31));
@@ -477,6 +477,32 @@ internal sealed class MeitouAtlas : IDisposable
         if (atlasW <= 0 || atlasH <= 0 || w <= 0 || h <= 0) return default;
         return new AtlasRegion(new Vector4(x / atlasW, y / atlasH, w / atlasW, h / atlasH), w, h);
     }
+
+    /// <summary>
+    /// Fills <see cref="SpeedButtons"/> from the <c>Kenshi_TimeSpeedButton*Skin</c> skins. A skin without a selected state shows the current speed
+    /// pushed, as the control painters do (<see cref="UiPainter"/>'s skin states).
+    /// </summary>
+    void LoadSpeedButtons(MyGuiResources resources, float w, float h)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            string skin = $"Kenshi_TimeSpeedButton{i + 1}Skin";
+            float sy = 550 + i * 53;
+            UiRect[] fallbacks = [new(879, sy, 46, 52), new(926, sy, 46, 52), new(973, sy, 46, 52)];
+
+            for (int state = 0; state < SpeedButtonStates.Length; state++)
+            {
+                string name = state < 3 || SkinHasState(resources, skin, SpeedButtonStates[state]) ? SpeedButtonStates[state] : "pushed";
+                SpeedButtons[i, state] = SkinRegion(resources, w, h, skin, name, fallbacks[Math.Min(state, 2)]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether skin <paramref name="skinName"/> in <paramref name="resources"/> draws state <paramref name="state"/>.
+    /// </summary>
+    static bool SkinHasState(MyGuiResources resources, string skinName, string state) =>
+        resources.Skins.TryGetValue(skinName, out var skin) && skin.Parts.Any(p => p.States.ContainsKey(state));
 
     /// <summary>
     /// Reads a skin state rectangle from <paramref name="resources"/> when available, else uses <paramref name="fallback"/>.

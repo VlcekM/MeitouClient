@@ -319,9 +319,12 @@ internal sealed class CommandDock
         string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr(tipKey), action);
         if (voters.Count > 0) tip = (tip is null ? "" : tip + "\n") + ClockVotes.AskedBy(voters);
 
-        var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, tip, focusable: true);
+        var (hov, pressed, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, tip, focusable: true);
         if (hov) speedTag.Hover(i);
-        int state = active ? 2 : hov ? 1 : 0;
+
+        // MeitouAtlas.SpeedButtonStates: pushed while held, else highlighted under the pointer; the current speed's button in the selected
+        // (lit) states, as the original's.
+        int state = (active ? 3 : 0) + (pressed ? 2 : hov ? 1 : 0);
 
         if (atlas.HasAtlas && atlas.SpeedButtons[i, state].Valid)
         {

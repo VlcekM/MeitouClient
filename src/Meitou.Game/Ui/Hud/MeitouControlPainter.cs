@@ -223,10 +223,10 @@ internal sealed class MeitouControlPainter
                 return;
             }
 
-            string widgetState = c.Properties.GetValueOrDefault("State") ?? DefaultWidgetState(c, b, mouse, active);
+            string widgetState = c.Properties.GetValueOrDefault("State") ?? UiPainter.DefaultWidgetState(c, b, mouse);
             PaintBackground(canvas, c, b, mouse, active);
             PaintImage(canvas, resources, textures, c, b);
-            PaintSkin(canvas, resources, textures, c, b, widgetState, uiScale);
+            PaintSkin(canvas, resources, textures, c, b, widgetState, UiPainter.IsSelected(c, active), uiScale);
 
             if (c.Type == "Button" && c.Enabled && c.Action == active && c.ActiveColour is { } accent)
             {
@@ -250,16 +250,6 @@ internal sealed class MeitouControlPainter
         && c.Type == "Widget"
         && (c.Skin is "Kenshi_TooltipSkin" or "Kenshi_GenericTextBoxSkin" or "" && c.Background.W <= 0.01f
             || c.Properties.GetValueOrDefault("MeitouPlate") == "true");
-
-    /// <summary>
-    /// Resolves a control's default visual state when no explicit <c>State</c> property is set.
-    /// </summary>
-    static string DefaultWidgetState(UiControl c, UiRect b, Vector2 mouse, string? active)
-    {
-        if (!c.Enabled) return "disabled";
-        if (active == c.Action && active is not null) return "pushed";
-        return b.Contains(mouse.X, mouse.Y) && c.Action.Length > 0 ? "highlighted" : "normal";
-    }
 
     #endregion
 
@@ -378,15 +368,16 @@ internal sealed class MeitouControlPainter
     }
 
     /// <summary>
-    /// Draws a MyGUI skin's image parts (for unskinned mod controls, speech bubbles, overhead task bars, and Faithful-skin controls).
+    /// Draws a MyGUI skin's image parts (for unskinned mod controls, speech bubbles, overhead task bars, and Faithful-skin controls);
+    /// <paramref name="on"/>: selected (<see cref="UiPainter.IsSelected"/>).
     /// </summary>
-    static void PaintSkin(KitCanvas canvas, MyGuiResources resources, UiTextureStore? textures, UiControl c, UiRect b, string widgetState, float uiScale)
+    static void PaintSkin(KitCanvas canvas, MyGuiResources resources, UiTextureStore? textures, UiControl c, UiRect b, string widgetState, bool on,
+        float uiScale)
     {
         if (string.IsNullOrEmpty(c.Skin) || textures is null) return;
         if (!resources.Skins.TryGetValue(c.Skin, out var skin)) return;
         if (textures.TryGetTextureSampled(skin.Texture) is not { Width: > 0, Height: > 0 } atlas) return;
 
-        bool on = c.Properties.GetValueOrDefault("Checked") == "true";
         string state = on && skin.Parts.Any(p => p.States.ContainsKey(widgetState + "_checked"))
             ? widgetState + "_checked"
             : widgetState;
@@ -721,8 +712,8 @@ internal sealed class MeitouControlPainter
     static Vector4 ResolveTextColour(KitCanvas canvas, MyGuiResources resources, UiControl c, UiRect b, Vector2 mouse, string? active)
     {
         float alpha = ReadAlpha(c.Properties);
-        string widgetState = c.Properties.GetValueOrDefault("State") ?? DefaultWidgetState(c, b, mouse, active);
-        string textState = c.Properties.GetValueOrDefault("Checked") == "true" ? widgetState + "_checked" : widgetState;
+        string widgetState = c.Properties.GetValueOrDefault("State") ?? UiPainter.DefaultWidgetState(c, b, mouse);
+        string textState = UiPainter.IsSelected(c, active) ? widgetState + "_checked" : widgetState;
         var fallback = c.Enabled ? canvas.Tokens.Main : canvas.Tokens.GreyedBright;
         var col = MyGuiColours.Text(resources, c, textState, fallback);
         return col with { W = col.W * alpha };
