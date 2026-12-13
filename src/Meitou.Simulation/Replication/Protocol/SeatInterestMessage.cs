@@ -87,7 +87,7 @@ public sealed record SeatInterestMessage(
         var interiors = reader.ReadBit() ? ReadKeys(reader, MaxInteriors).ToHashSet(StringComparer.Ordinal) : null;
         float near = reader.ReadFloat(), gigantic = reader.ReadFloat();
         var wanted = (EventStreams)reader.ReadByte() & EventStreams.All;
-        float reach = Player.PlayerSeat.ClampHighlightReach(reader.ReadFloat());
+        float reach = Player.PlayerSeat.ClampModdedHighlightReach(reader.ReadFloat());
 
         return new SeatInterestMessage(view, pointed, highlight, machines, grids, interiors, Radius(near), Radius(gigantic), drag, formations, wanted)
         {

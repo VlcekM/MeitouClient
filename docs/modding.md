@@ -1793,6 +1793,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     frame or key callback, more than 512 objects a frame. `WorldSnapshot.TheftContainers` names the containers a take by the player's faction
     would steal from ([theft](game/carry-loot.md#theft-and-witnesses)). **Verified** by `ModOutlinesTests` (lifetime, replacement, rejection,
     the masks' grouping, piece ids) and `TheftContainersTests`.
+  - <a id="highlight-range"></a>**Highlight range** (`ModContext.AddHighlightReachFilter(Func<float, float>)`, in `Initialize`, Meitou only): changes
+    how far from the camera's focus the held Highlight key outlines characters ([hover outline](game/ui-input.md#hover-outline)). Once a frame on the
+    host's thread each filter, in load order, is handed the range so far (the player's Highlight range setting, then the earlier mods' answers) and
+    returns the range to use; 0 or less outlines no characters but the hovered one. The last answer is kept within 0 to
+    `PlayerSeat.MaxModdedHighlightReach` (20000, five times the setting's longest: the publish reads talk facts for every NPC inside it). A throw
+    or an answer that is not a finite number is logged and the filter not called again. **Verified** by `ModHighlightReachTests`.
 - **Squad AI tab options:** in `Register`, `registration.AddSquadAiOptions(context => options)` adds tick buttons to the squad overview's AI
   tab, after the game's own and above Follow Formation; the tab's lines shrink to fit. The source runs on the host thread on every layout pass
   while the tab is open, so it must be cheap; a tick may be in flight, so it must not touch the world. It gets `UiSquadAiContext` (the

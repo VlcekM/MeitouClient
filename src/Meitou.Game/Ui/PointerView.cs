@@ -284,13 +284,15 @@ sealed class PointerView(PlayerInterface player)
     /// <summary>
     /// The characters the held Highlight key (Alt) outlines (docs/game/ui-input.md "Hover outline"): every character, the squad's, people and
     /// animals, within <paramref name="radius"/> of <paramref name="centre"/>, each in the colour hovering it would give (the quick order's rules
-    /// applied to it alone), and the hovered one as <see cref="HoverTarget"/>.
+    /// applied to it alone), and the hovered one as <see cref="HoverTarget"/>; only the hovered one when <paramref name="radius"/> is 0 or less
+    /// (a code mod's Highlight range filter turned characters off).
     /// </summary>
     public List<(CharacterId Id, Vector4 Colour)> HighlightTargets(Vector3 centre, float radius)
     {
         var hover = HoverTarget;
         var list = new List<(CharacterId Id, Vector4 Colour)>();
         if (hover is { } h) list.Add(h);
+        if (radius <= 0) return list;
 
         var selection = player.SelectedIds();
         foreach (var c in player.Session.CurrentSnapshot.Characters)

@@ -139,6 +139,12 @@ public sealed class PlayerSeat
     public const float MinHighlightReach = 250, MaxHighlightReach = 4000, DefaultHighlightReach = 1000;
 
     /// <summary>
+    /// The longest <see cref="HighlightReach"/> a code mod's Highlight range filter may set (five times the setting's longest, engine choice: the
+    /// publish reads talk facts for every NPC inside it); a mod's 0 outlines no characters.
+    /// </summary>
+    public const float MaxModdedHighlightReach = 5 * MaxHighlightReach;
+
+    /// <summary>
     /// <see cref="HighlightReach"/>, read and written atomically.
     /// </summary>
     float _highlightReach = DefaultHighlightReach;
@@ -235,13 +241,14 @@ public sealed class PlayerSeat
     }
 
     /// <summary>
-    /// How far from <see cref="HighlightCentre"/> the held Highlight key outlines characters (the player's setting, clamped by
-    /// <see cref="ClampHighlightReach"/>). Set by the host, not by a command (any thread). Display only: not hashed and not saved.
+    /// How far from <see cref="HighlightCentre"/> the held Highlight key outlines characters (the player's setting as the code mods' Highlight range
+    /// filters change it, clamped by <see cref="ClampModdedHighlightReach"/>). Set by the host, not by a command (any thread). Display only: not
+    /// hashed and not saved.
     /// </summary>
     public float HighlightReach
     {
         get => Volatile.Read(ref _highlightReach);
-        set => Volatile.Write(ref _highlightReach, ClampHighlightReach(value));
+        set => Volatile.Write(ref _highlightReach, ClampModdedHighlightReach(value));
     }
 
     /// <summary>
@@ -249,6 +256,12 @@ public sealed class PlayerSeat
     /// </summary>
     public static float ClampHighlightReach(float reach) =>
         float.IsFinite(reach) ? Math.Clamp(reach, MinHighlightReach, MaxHighlightReach) : DefaultHighlightReach;
+
+    /// <summary>
+    /// A highlight reach a code mod may set: 0 (no characters) to <see cref="MaxModdedHighlightReach"/>; one that is not finite is the default.
+    /// </summary>
+    public static float ClampModdedHighlightReach(float reach) =>
+        float.IsFinite(reach) ? Math.Clamp(reach, 0, MaxModdedHighlightReach) : DefaultHighlightReach;
 
     /// <summary>
     /// The sites of the machines whose windows the host shows: only their snapshots carry <see cref="Production.MachineSnapshot.Storage"/>'s items

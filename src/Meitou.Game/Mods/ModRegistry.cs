@@ -184,6 +184,10 @@ sealed class ModRegistrations
     /// </summary>
     public List<ModFrameView> Frames { get; } = [];
     /// <summary>
+    /// The Highlight range filters.
+    /// </summary>
+    public List<ModHighlightReach> HighlightReaches { get; } = [];
+    /// <summary>
     /// The post passes, in registration order.
     /// </summary>
     public List<PostPass> PostPasses { get; } = [];
@@ -249,6 +253,25 @@ sealed class ModFrameView(string owner, Action<ModFrame> run)
     public Action<ModFrame> Run => run;
     /// <summary>
     /// Set once it threw; a faulted callback is not called again.
+    /// </summary>
+    public bool Faulted { get; set; }
+}
+
+/// <summary>
+/// A mod's filter on the held Highlight key's character range (<see cref="ModContext.AddHighlightReachFilter"/>); faulted once it threw.
+/// </summary>
+sealed class ModHighlightReach(string owner, Func<float, float> run)
+{
+    /// <summary>
+    /// The id of the mod that registered it.
+    /// </summary>
+    public string Owner => owner;
+    /// <summary>
+    /// Hands it the range so far and takes the range to use.
+    /// </summary>
+    public Func<float, float> Run => run;
+    /// <summary>
+    /// Set once it threw; a faulted filter is not called again.
     /// </summary>
     public bool Faulted { get; set; }
 }
@@ -382,6 +405,10 @@ sealed class ModRegistry
     /// Every mod's per-frame callbacks, in load order.
     /// </summary>
     public List<ModFrameView> Frames { get; } = [];
+    /// <summary>
+    /// Every mod's Highlight range filters, in load order.
+    /// </summary>
+    public List<ModHighlightReach> HighlightReaches { get; } = [];
     /// <summary>
     /// The player interface the mods' <see cref="ModInterface"/>s act on (docs/modding.md "Interface actions").
     /// </summary>
@@ -544,6 +571,7 @@ sealed class ModRegistry
         FactionLists.AddRange(r.FactionLists);
         SavesWritten.AddRange(r.SavesWritten);
         Frames.AddRange(r.Frames);
+        HighlightReaches.AddRange(r.HighlightReaches);
         PostPasses.Add(r.PostPasses);
         PlacementRules.AddRange(r.PlacementRules);
         if (r.Settings is not null) Settings.Add(r.Settings);

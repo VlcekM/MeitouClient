@@ -718,6 +718,19 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Changes how far from the camera's focus the held Highlight key outlines characters (docs/modding.md "Highlight range"): once a frame on
+    /// the host's thread, <paramref name="reach"/> is handed the range so far (the player's Highlight range setting, then each earlier mod's
+    /// answer, in load order) and returns the range to use, 0 or less for no characters. The last answer is kept within 0 to
+    /// <see cref="Simulation.Player.PlayerSeat.MaxModdedHighlightReach"/>. Must be cheap. A throw is logged and the filter is not called again.
+    /// </summary>
+    public void AddHighlightReachFilter(Func<float, float> reach)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(reach);
+        Pending.HighlightReaches.Add(new ModHighlightReach(Id, reach));
+    }
+
+    /// <summary>
     /// The mod's hook in the game's lighting shaders (docs/modding.md "Lighting hooks"): its switch and the parameters its GLSL reads, set while
     /// the game runs. Null when the manifest declares no <c>lighting</c>, or the game left the hook out (its file is missing or does not pass
     /// the checks: the log says why).

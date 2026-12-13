@@ -256,6 +256,42 @@ public sealed class ModHost
     }
 
     /// <summary>
+    /// The held Highlight key's character range: <paramref name="configured"/> (the player's setting) handed to every mod's Highlight range
+    /// filter in load order, each getting the one before's answer, then kept within 0 to
+    /// <see cref="Simulation.Player.PlayerSeat.MaxModdedHighlightReach"/>; <paramref name="configured"/> unchanged without filters. On the host's
+    /// thread; a filter that throws or answers a number that is not finite is logged and not called again.
+    /// </summary>
+    internal float FilterHighlightReach(float configured) => FilterHighlightReach(_registry.HighlightReaches, configured);
+
+    /// <summary>
+    /// <see cref="FilterHighlightReach(float)"/> over <paramref name="filters"/>.
+    /// </summary>
+    internal static float FilterHighlightReach(IReadOnlyList<ModHighlightReach> filters, float configured)
+    {
+        if (filters.Count == 0) return configured;
+
+        float reach = configured;
+        foreach (var filter in filters)
+        {
+            if (filter.Faulted) continue;
+            try
+            {
+                float answer = filter.Run(reach);
+                if (!float.IsFinite(answer)) throw new ArgumentOutOfRangeException(nameof(answer), answer, "the range is not a finite number");
+                reach = answer;
+            }
+            catch (Exception e)
+            {
+                filter.Faulted = true;
+                Console.Error.WriteLine($"mod       {filter.Owner}: highlight range filter disabled: {e.GetType().Name}: {e.Message}");
+                CodeModFaults.Tell(filter.Owner, e);
+            }
+        }
+
+        return Simulation.Player.PlayerSeat.ClampModdedHighlightReach(reach);
+    }
+
+    /// <summary>
     /// Tells every mod's save-written listener, in load order, that the save folder <paramref name="folder"/> was written; on the host's thread. One
     /// that throws is logged and not called again.
     /// </summary>

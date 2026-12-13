@@ -666,6 +666,12 @@ sealed class GameMods(GameHost host)
     internal void AppendModOutlines(List<(string Key, float Floor, System.Numerics.Vector4 Colour)> into) => Mods?.Outlines.AppendTo(into);
 
     /// <summary>
+    /// The held Highlight key's character range: the player's setting <paramref name="configured"/> as the mods' Highlight range filters change
+    /// it (docs/modding.md "Highlight range").
+    /// </summary>
+    internal float HighlightReach(float configured) => Mods?.FilterHighlightReach(configured) ?? configured;
+
+    /// <summary>
     /// A save folder was written: its full path to the mods' save-written listeners (docs/modding.md "Persistence"); on the host's thread.
     /// </summary>
     internal void TellSaveWritten(string folder) => Mods?.TellSaveWritten(Path.GetFullPath(folder));
