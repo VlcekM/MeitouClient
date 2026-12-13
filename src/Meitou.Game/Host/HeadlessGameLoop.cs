@@ -357,7 +357,7 @@ sealed class HeadlessGameLoop(GameHost host)
         _objectPoints.Clear();
         _objectPoints.Add(host.Camera.Target);
         foreach (var c in host.Session.CurrentSnapshot.Characters)
-            if (c.IsPlayer) _objectPoints.Add(host.Characters.DrawnPosition(c));
+            if (host.Player.IsViewers(c)) _objectPoints.Add(host.Characters.DrawnPosition(c));
         _objects.Update(_objectPoints);
     }
 

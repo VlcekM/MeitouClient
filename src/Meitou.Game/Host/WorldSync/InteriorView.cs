@@ -162,7 +162,7 @@ sealed partial class InteriorView(GameHost host)
         HiddenIndoors.Clear();
         var characters = host.Session.CurrentSnapshot.Characters;
         foreach (var c in characters)
-            if (c.IsPlayer && objects.InteriorAt(host.Characters.DrawnPosition(c), InsideMargin) is { } building
+            if (IsOwnPlayer(c) && objects.InteriorAt(host.Characters.DrawnPosition(c), InsideMargin) is { } building
                     && InteriorFloors.TryAdd(building.PlacementId, 0))
                 _viewed.Add(building);
         OpenForFurniture(objects);
@@ -202,7 +202,14 @@ sealed partial class InteriorView(GameHost host)
     }
 
     /// <summary>
-    /// Leaves out the characters standing in a building still streaming in, the player's excepted: they appear with it, as its furniture does
+    /// Whether <paramref name="c"/> is one of the viewer's own characters (<see cref="PlayerInterface.IsViewers"/>; falls back to
+    /// <see cref="CharacterSnapshot.IsPlayer"/> before the interface exists). In multiplayer another player's clan's characters are player characters
+    /// too and do not open interiors for this client.
+    /// </summary>
+    bool IsOwnPlayer(CharacterSnapshot c) => host.Player?.IsViewers(c) ?? c.IsPlayer;
+
+    /// <summary>
+    /// Leaves out the characters standing in a building still streaming in, the viewer's own excepted: they appear with it, as its furniture does
     /// (docs/render-objects.md "Arriving buildings").
     /// </summary>
     void HideInArriving(Rendering.Objects.WorldObjectRenderer objects, IReadOnlyList<CharacterSnapshot> characters)
@@ -210,7 +217,7 @@ sealed partial class InteriorView(GameHost host)
         if (!objects.AnyArriving) return;
         foreach (var c in characters)
         {
-            if (c.IsPlayer || objects.InteriorAt(host.Characters.TrackedPosition(c), InsideMargin) is not { } building) continue;
+            if (IsOwnPlayer(c) || objects.InteriorAt(host.Characters.TrackedPosition(c), InsideMargin) is not { } building) continue;
             if (objects.BuildingArriving(building.PlacementId)) HiddenIndoors.Add(c.Id);
         }
     }
