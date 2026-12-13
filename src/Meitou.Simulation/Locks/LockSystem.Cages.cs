@@ -205,8 +205,8 @@ public sealed partial class LockSystem
             if (!Conscious(pc)) continue;
 
             // Letting a prisoner out of another faction's cage is the crime of lifting it out (FixtureRegistry.LiftOut): a pending code 7 against the
-            // cage's owner.
-            if (cage.Owner >= 0 && cage.Owner != c.Faction)
+            // cage's owner, unless it is a torture rack left unlocked for voluntary use.
+            if (cage.Owner >= 0 && cage.Owner != c.Faction && !FixtureRegistry.VoluntaryRack(cage))
                 Crimes?.SetPending(world, s, CrimeCode.Terrorism, cage.Owner, prisoner, CrimeSystem.MinTimer);
 
             if (FreeBy(world, table.IdOf(s), c.Faction, prisoner, Crimes))

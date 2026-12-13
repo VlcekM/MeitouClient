@@ -1286,7 +1286,7 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
 - **No harm without war** (`ClanShield`): between two different started, undissolved human factions not at war, `CombatEngageFilters.Allows` refuses every fight
   start and target choice (melee, ranged, turrets, defence; before the mods' filters), and a player order waits blocked with "You are not at war with
   {1}." (`OrderQueue.CanRun`) when it attacks, shoots, knocks out, loots, kidnaps or snatches the other's character, cages it (the carried body), or
-  loots, picks, cuts, brute-forces or bashes the other's container or door (owner of the fixture or site), or feeds its corpse to a machine. Allies are
+  loots, picks, cuts, brute-forces or bashes the other's container or door (owner of the fixture or site; torture racks/peelers may still be picked, cut or brute-forced), or feeds its corpse to a machine. Allies are
   kept apart too. The way into the other's locked building plans no bash, cut or pick (`LockSystem.WayIn`). Picking a downed character up and healing it stay open; a stray bolt still hurts.
 - **Get dropped** (`ReleaseCarriedCommand`, seat key 210): a seat of a character's faction has its carrier let go of it (`CarrySystem.LetGo`) when
   the carrier is of a human faction the option keeps from it. UI: the War and peace rows list each such carried character with Get dropped.

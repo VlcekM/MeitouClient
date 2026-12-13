@@ -133,15 +133,28 @@ public sealed partial class LockSystem
             case ToggleDoorLocksOrder lockToggle:
                 {
                     var doors = PlayerDoors(world, lockToggle.Building, faction);
-                    if (doors.Count == 0) break;
-                    bool wants = !doors.All(d => d.WantsLock);
-                    foreach (var d in doors)
+                    if (doors.Count > 0)
                     {
-                        d.WantsLock = wants;
-                        if (d.Lock is not { } l) continue;
-                        if (wants && d.Motion == DoorMotion.Closed) l.Locked = true;
-                        else if (!wants && l.EffectivelyLocked) l.Locked = false;
-                        fixtures.Touch(d);
+                        bool wants = !doors.All(d => d.WantsLock);
+                        foreach (var d in doors)
+                        {
+                            d.WantsLock = wants;
+                            if (d.Lock is not { } l) continue;
+                            if (wants && d.Motion == DoorMotion.Closed) l.Locked = true;
+                            else if (!wants && l.EffectivelyLocked) l.Locked = false;
+                            fixtures.Touch(d);
+                        }
+
+                        break;
+                    }
+
+                    if (fixtures.Find(lockToggle.Building) is { Rack: true, Lock: { } rackLock } rack && rack.Owner == faction)
+                    {
+                        bool wants = !(rack.WantsLock || rackLock.EffectivelyLocked);
+                        rack.WantsLock = wants;
+                        if (!wants && rackLock.EffectivelyLocked) rackLock.Locked = false;
+                        else if (wants && !FixtureRegistry.IsFree(world.Characters, rack)) rackLock.Locked = true;
+                        fixtures.Touch(rack);
                     }
 
                     break;
@@ -342,6 +355,7 @@ public sealed partial class LockSystem
                 else FixtureRegistry.CloseDoor(door);
             }
 
+            if (door.Rack) door.WantsLock = job.Lock;
             world.Fixtures.SetLocked(door, job.Lock);
             world.EmitSound(job.Lock ? SoundKind.Locked : SoundKind.Unlocked, s, n.Position);
         }

@@ -450,8 +450,9 @@ public static class HubProtocol
     /// Version 30: the trader window's time to the shop's daily restock (<see cref="Trading.TradeView.RestockHours"/>).
     /// Version 31: the hour a container's building is filled again (<see cref="Locks.ContainerSpot.RefillDue"/>).
     /// Version 32: admin pick-up flag on <see cref="Carrying.PickUpOrder.Admin"/>.
+    /// Version 33: torture rack lock toggle flags on <see cref="Locks.LockDetail"/>.
     /// </summary>
-    public const int Version = 32;
+    public const int Version = 33;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

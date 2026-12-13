@@ -485,6 +485,10 @@ public sealed partial class FixtureRegistry
         bool empty = own is { Contents.Items.Count: 0 };
         LockDetail? lockDetail = own is { Kind: not FixtureKind.Door, Lock: { } fixtureLock }
             ? new LockDetail(fixtureLock.EffectivelyLocked, fixtureLock.Level)
+            {
+                CanToggle = own.Rack,
+                WantsLock = own.WantsLock,
+            }
             : null;
 
         if (!_byBuilding.TryGetValue(instance, out var list))
@@ -1339,6 +1343,7 @@ public sealed partial class FixtureRegistry
     {
         var functionality = TownBuildings.FunctionOf(db, record, _functions);
         bool locked = kind != FixtureKind.Container || record.GetBool("has lock");
+        bool rack = kind == FixtureKind.Cage && functionality is not null && TownBuildings.IsRack(functionality);
         return new Fixture
         {
             Id = id,
@@ -1355,7 +1360,8 @@ public sealed partial class FixtureRegistry
                     ? new CageClips(FirstClip(db, functionality, "animation"), FirstClip(db, functionality, "animation KO"),
                             FirstClip(db, functionality, "animation dazed"), FirstClip(db, functionality, "animation lockpick")) : default,
             UseNodes = kind == FixtureKind.Cage ? UseNodes(db, record) : null,
-            Rack = kind == FixtureKind.Cage && functionality is not null && TownBuildings.IsRack(functionality),
+            Rack = rack,
+            WantsLock = rack,
             Restrains = functionality?.GetBool("restrains movement") ?? false,
             OccupantSelection = kind == FixtureKind.Cage && (functionality?.GetBool("occupant selection") ?? false),
             UseRange = functionality is null ? 25 : FloatOf(functionality, "use range", 25),
@@ -2268,7 +2274,7 @@ public sealed partial class FixtureRegistry
         c.CageClips = cage.Clips;
         c.Escaped = false;
         cage.Occupant = prisoner;
-        if (cage.Lock is { } l)
+        if (cage.Lock is { } l && (!cage.Rack || cage.WantsLock))
         {
             l.Locked = true;
             l.PickTime = 0;
@@ -2365,7 +2371,7 @@ public sealed partial class FixtureRegistry
 
         var cage = c.InWhat is { } id ? Find(id) : null;
         if (cage is not null && LocksIn(world, cage, c)) return false;
-        bool foreign = cage is { Owner: >= 0 } && cage.Owner != lc.Faction;
+        bool foreign = cage is { Owner: >= 0 } && cage.Owner != lc.Faction && !VoluntaryRack(cage);
         if (foreign && crimes is not null)
         {
             crimes.SetPending(world, lifter, CrimeCode.Terrorism, cage!.Owner, prisoner, CrimeSystem.MinTimer);
@@ -2518,6 +2524,12 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Whether <paramref name="cage"/> is a torture rack left unlocked by its owner (entering does not lock it and leaving is voluntary, with no
+    /// escape flag or crime).
+    /// </summary>
+    internal static bool VoluntaryRack(Fixture cage) => cage is { Rack: true, WantsLock: false };
+
+    /// <summary>
     /// Whether the lock of <paramref name="cage"/> keeps <paramref name="prisoner"/> in: effectively locked, unless the server's offline cages let
     /// it out (<see cref="OfflineProtection.CageLetsOut"/>). The ways out ask this: escaping, Set Free, lifting out, and the views their verbs
     /// are offered from; picking, forcing, the AI's escape goals, the wardens and dialogue read the lock itself.
@@ -2588,7 +2600,7 @@ public sealed partial class FixtureRegistry
         var table = world.Characters;
         var prisoner = table.IdOf(s);
         var cage = c.InWhat is { } id ? Find(id) : null;
-        bool escape = cage is not null && !c.Kidnapped && EscapeFlag(world, c, cage, escapeFlag, crimes);
+        bool escape = cage is not null && !c.Kidnapped && !VoluntaryRack(cage) && EscapeFlag(world, c, cage, escapeFlag, crimes);
         if (cage is not null && cage.Occupant == prisoner) cage.Occupant = CharacterId.None;
         if (cage is not null) StepOut(table, s, cage);
         Clear(c);
@@ -2964,7 +2976,11 @@ public sealed partial class FixtureRegistry
                 if (state.Bools.TryGetValue("wants lock" + i, out bool w)) f.WantsLock = w;
                 if (!level) ReadDoorProgress(state, f, i);
             }
-            else if (f.Id == building && f.Lock is { } l) ReadLock(state, l, "", broken: true);
+            else if (f.Id == building && f.Lock is { } l)
+            {
+                ReadLock(state, l, "", broken: true);
+                if (f.Rack && state.Bools.TryGetValue("wants lock", out bool w)) f.WantsLock = w;
+            }
             else if (InteriorKey(f, building) is { } key && f.Lock is { } il && state.Ints.TryGetValue(key, out int packed))
             {
                 il.Locked = (packed & 1) != 0;
@@ -3106,6 +3122,11 @@ public sealed partial class FixtureRegistry
                 state.Bools["locked"] = l.EffectivelyLocked;
                 state.Bools["broken"] = l.Broken;
                 state.Floats["hardness"] = l.Hardness;
+                if (f.Rack)
+                {
+                    if (!f.WantsLock) state.Bools["wants lock"] = false;
+                    else state.Bools.Remove("wants lock");
+                }
             }
             else if (InteriorKey(f, buildingInstance) is { } key)
             {

@@ -84,7 +84,7 @@ static class ClanShield
     static int VictimOf(World world, CharacterCold actor, OrderEntry order, out int body)
     {
         body = -1;
-        if (order.Site is { } site && SiteHarm(order.Row)) return SiteOwner(world, site);
+        if (order.Site is { } site && SiteHarm(world, site, order.Row)) return SiteOwner(world, site);
         if (order.Row is TaskType.PutInCage or TaskType.FindCageAndPutIn or TaskType.FeedCorpseIntoMachine) return FactionOf(world, actor.Carrying);
         if (order.Site is not null || !CharacterHarm(order.Row)) return -1;
 
@@ -93,10 +93,15 @@ static class ClanShield
     }
 
     /// <summary>
-    /// The rows that harm the owner of the site they name: a container's loot, a lock picked, cut or broken, a door bashed.
+    /// The rows that harm the owner of the site they name: a container's loot, a door bashed, or a lock picked, cut or broken other than a torture
+    /// rack (peeler).
     /// </summary>
-    static bool SiteHarm(TaskType row) =>
-        row is TaskType.LootTarget or TaskType.PickLock or TaskType.CutLock or TaskType.BruteForceLock or TaskType.BashDoorPlayerOrder;
+    static bool SiteHarm(World world, string site, TaskType row) => row switch
+    {
+        TaskType.LootTarget or TaskType.BashDoorPlayerOrder => true,
+        TaskType.PickLock or TaskType.CutLock or TaskType.BruteForceLock => world.Fixtures.Find(site) is not { Rack: true },
+        _ => false,
+    };
 
     /// <summary>
     /// The rows that harm the character they name: the attacks, the knock-out, the loot and the kidnaps (a plain pick-up does not).

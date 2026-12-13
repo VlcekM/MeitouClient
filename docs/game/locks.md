@@ -656,7 +656,7 @@ The house keeps, from the squads housed in it (**Verified**, decompile): designa
 - The base class then runs with `+0x1a4` (output value) zeroed each frame, so the machine's own production adds nothing, and the "has operators" byte `+0x3a9` holds the busy flag. Not modelled: the user object's `+0xe8` virtual 7 call and the global byte
   `DAT_1421349c9` that blanks the frame.
 
-Meitou: `CaptiveSystem.StepRacks` (every tick, `CaptiveSystem.Rack.cs`), `MedicalState.StretchLimbs`; the machine (status, output) exists for a player-built rack only. Not hashed unless a rack exists; not saved.
+Meitou: `CaptiveSystem.StepRacks` (every tick, `CaptiveSystem.Rack.cs`), `MedicalState.StretchLimbs`; the machine (status, output) exists for a player-built rack only. Not hashed unless a rack exists; not saved. **Engine addition**: a rack keeps `WantsLock` (default true, saved as `wants lock` when false) toggled from the owner's selected-building panel (`ToggleDoorLocksOrder`) or its Unlock/Lock order (`DoorLockOrder`); while false, entering the rack leaves it unlocked so occupants can leave voluntarily (or be freed or lifted out) without the escaped flag or prison-escape/terrorism crimes.
 
 ## Containers (Meitou)
 
