@@ -445,8 +445,10 @@ public static class HubProtocol
     /// Version 26: dissolved clans' abandoned property, claimable (<see cref="WorldSnapshot.ClaimableProperty"/>,
     /// <see cref="Construction.PropertyClaimCommand"/>).
     /// Version 27: whether nobody is left in the viewer's faction (<see cref="Player.SeatView.NobodyLeft"/>).
+    /// Version 28: multiplayer faction barter and player shop counters (<see cref="Trading.ExchangeCommand"/>, <see cref="Player.SeatView.Exchange"/>).
+    /// Version 29: structured trade view rows and terms (<see cref="Trading.ExchangeRowKind"/>, <see cref="Trading.ExchangeTerm"/>).
     /// </summary>
-    public const int Version = 28;
+    public const int Version = 29;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

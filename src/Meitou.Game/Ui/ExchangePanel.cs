@@ -1,19 +1,23 @@
+using System.Globalization;
 using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Ui;
 
 /// <summary>
-/// Two-column trading panel in the overview. The left pages through assets, the right holds terms and unit controls.
+/// Two-column trading panel for the faithful overview (<see cref="ClanTab"/>); the Meitou UI renders <see cref="ExchangeView"/> directly in
+/// <c>OverviewExchangePanel</c>.
 /// </summary>
 sealed class ExchangePanel(PlayerInterface player)
 {
+    #region State
+
     /// <summary>
-    /// Unit price or cats offered.
+    /// Unit price or cats staged for the next Offer / Sell / Buy order click.
     /// </summary>
     int _price;
 
     /// <summary>
-    /// Maximum units to buy.
+    /// Maximum units staged for the next Buy order click.
     /// </summary>
     int _count = 1;
 
@@ -41,63 +45,275 @@ sealed class ExchangePanel(PlayerInterface player)
         player.FaithfulScreens.SetTab("overview", "TabsMain", ClanTab.Index);
     }
 
-    /// <summary>
-    /// Offer, accept, cancel and asset controls.
-    /// </summary>
-    internal List<PlayerInterface.HudLine> Rows(ExchangeView view)
-    {
-        var lines = new List<PlayerInterface.HudLine> { new(view.Shop ? view.Title : Loc.Tr("Trade") + " · " + view.Title, "") };
-        if (view.Shop) lines.Add(Button("", Loc.Tr("Close"), view.Revision + ":-1"));
+    #endregion
 
-        int start = Page(lines, ref _page, view.Rows.Count, "page");
-        for (int i = start; i < Math.Min(start + 10, view.Rows.Count); i++)
+    #region Left column
+
+    /// <summary>
+    /// Left-column controls: actions, staged cats/price controls, and offerable assets or shop items.
+    /// </summary>
+    internal List<PlayerInterface.HudLine> Rows(ExchangeView view) => view.Shop ? ShopRows(view) : BarterRows(view);
+
+    /// <summary>
+    /// Left-column lines for player-to-player barter: Accept/Decline, cats controls, and grouped offerable assets.
+    /// </summary>
+    List<PlayerInterface.HudLine> BarterRows(ExchangeView view)
+    {
+        var lines = new List<PlayerInterface.HudLine>
+        {
+            new("---" + Loc.Tr("Trade") + " · " + view.Title + "---", "", PlayerInterface.GreyColour),
+        };
+
+        int acceptRow = FindRow(view, ExchangeRowKind.Accept);
+        int declineRow = FindRow(view, ExchangeRowKind.Decline);
+        int moneyRow = FindRow(view, ExchangeRowKind.SetMoney);
+
+        if (acceptRow >= 0)
+            lines.Add(Button(view.Ready ? Loc.Tr("Accepted") + " ✓" : Loc.Tr("Not ready"),
+                view.Ready ? Loc.Tr("Accepted") : Loc.Tr("Accept"), view.Revision + ":" + acceptRow));
+        if (declineRow >= 0) lines.Add(Button(Loc.Tr("Trade"), Loc.Tr("Decline"), view.Revision + ":" + declineRow));
+
+        lines.Add(new("---" + Loc.Tr("Cats") + "---", "", PlayerInterface.GreyColour));
+        lines.Add(Button("c." + _price.ToString(CultureInfo.InvariantCulture), Loc.Tr("Set"), view.Revision + ":" + moneyRow));
+        AddSteps(lines, "price");
+
+        var offerable = BuildOfferableLines(view);
+        int start = Page(lines, ref _page, offerable.Count, "page");
+        lines.AddRange(offerable.Skip(start).Take(10));
+
+        return lines;
+    }
+
+    /// <summary>
+    /// Builds grouped offerable asset rows (characters, items, property) for the barter left column.
+    /// </summary>
+    static List<PlayerInterface.HudLine> BuildOfferableLines(ExchangeView view)
+    {
+        var list = new List<PlayerInterface.HudLine>();
+        AppendGroup(list, view, ExchangeRowKind.OfferMember, Loc.Tr("Characters"));
+        AppendGroup(list, view, ExchangeRowKind.OfferItem, Loc.Tr("Items"));
+        AppendGroup(list, view, ExchangeRowKind.OfferProperty, Loc.Tr("Property"));
+        if (list.Count == 0) list.Add(new(Loc.Tr("Select characters to offer them or their items."), "", PlayerInterface.GreyColour));
+
+        return list;
+    }
+
+    /// <summary>
+    /// Left-column lines for a player shop counter.
+    /// </summary>
+    List<PlayerInterface.HudLine> ShopRows(ExchangeView view)
+    {
+        var lines = new List<PlayerInterface.HudLine> { new("---" + Loc.Tr("Shop counter") + "---", "", PlayerInterface.GreyColour) };
+        lines.Add(Button("", Loc.Tr("Close"), view.Revision + ":-1"));
+
+        int refreshRow = FindRow(view, ExchangeRowKind.Refresh);
+        if (refreshRow >= 0) lines.Add(Button("", Loc.Tr("Refresh"), view.Revision + ":" + refreshRow));
+
+        if (view.Manager)
+        {
+            int toggleRow = FindRow(view, ExchangeRowKind.ShopToggle);
+            if (toggleRow >= 0)
+                lines.Add(Button(Loc.Tr("Shop counter"), view.Ready ? Loc.Tr("Shop: Open") : Loc.Tr("Shop: Closed"),
+                    view.Revision + ":" + toggleRow));
+
+            lines.Add(new("---" + Loc.Tr("Price") + ": c." + _price.ToString(CultureInfo.InvariantCulture) + "---", "", PlayerInterface.GreyColour));
+            AddSteps(lines, "price");
+
+            lines.Add(new("---" + Loc.Tr("Quantity") + ": " + _count.ToString(CultureInfo.InvariantCulture) + "---", "",
+                PlayerInterface.GreyColour));
+            AddSteps(lines, "count");
+        }
+
+        var items = BuildShopActionLines(view);
+        int start = Page(lines, ref _page, items.Count, "page");
+        lines.AddRange(items.Skip(start).Take(10));
+
+        return lines;
+    }
+
+    /// <summary>
+    /// Builds the actionable item rows for a shop counter's left column.
+    /// </summary>
+    static List<PlayerInterface.HudLine> BuildShopActionLines(ExchangeView view)
+    {
+        var list = new List<PlayerInterface.HudLine>();
+        if (view.Manager)
+        {
+            for (int i = 0; i < view.Rows.Count; i++)
+            {
+                var row = view.Rows[i];
+                if (row.Kind is not (ExchangeRowKind.ShopSellPrice or ExchangeRowKind.ShopBuyOrder)) continue;
+
+                string label = row.Detail.Length > 0 ? row.Label + " (" + row.Detail + ")" : row.Label;
+                list.Add(Button(label, row.Button, view.Revision + ":" + i));
+            }
+
+            if (list.Count == 0)
+                list.Add(new(Loc.Tr("Place goods in the counter or select a character carrying items."), "", PlayerInterface.GreyColour));
+
+            return list;
+        }
+
+        if (!view.Ready)
+        {
+            list.Add(new(Loc.Tr("This shop is closed."), "", PlayerInterface.GreyColour));
+            return list;
+        }
+
+        AppendGroup(list, view, ExchangeRowKind.ShopBuy, Loc.Tr("For sale"));
+        AppendGroup(list, view, ExchangeRowKind.ShopSell, Loc.Tr("You can sell"));
+        if (list.Count == 0) list.Add(new(Loc.Tr("Nothing for sale."), "", PlayerInterface.GreyColour));
+
+        return list;
+    }
+
+    #endregion
+
+    #region Right column
+
+    /// <summary>
+    /// Right-column summary: live outgoing/incoming offers in barter, or active listings and buy orders in shop mode.
+    /// </summary>
+    internal List<PlayerInterface.HudLine> Terms(ExchangeView view) => view.Shop ? ShopTerms(view) : BarterTerms(view);
+
+    /// <summary>
+    /// Right-column summary for player-to-player barter: You give (with Remove buttons) and what the other faction gives.
+    /// </summary>
+    List<PlayerInterface.HudLine> BarterTerms(ExchangeView view)
+    {
+        var lines = new List<PlayerInterface.HudLine> { new("---" + Loc.Tr("Offer") + "---", "", PlayerInterface.GreyColour) };
+        var body = new List<PlayerInterface.HudLine>();
+
+        string myStatus = view.Ready ? Loc.Tr("Accepted") + " ✓" : Loc.Tr("Not ready");
+        body.Add(new("---" + Loc.Tr("You give") + " (" + myStatus + ")---", "", PlayerInterface.GreyColour));
+
+        bool myEmpty = true;
+        int moneyRow = FindRow(view, ExchangeRowKind.SetMoney);
+        if (view.MyMoney > 0)
+        {
+            myEmpty = false;
+            body.Add(Button(Loc.Tr("Cats") + ": c." + view.MyMoney.ToString(CultureInfo.InvariantCulture), Loc.Tr("Clear"),
+                "zero:" + view.Revision + ":" + moneyRow));
+        }
+
+        for (int i = 0; i < view.Rows.Count; i++)
         {
             var row = view.Rows[i];
-            lines.Add(Button(row.Label, row.Button, view.Revision + ":" + i));
+            if (row.Kind is not (ExchangeRowKind.RemoveMember or ExchangeRowKind.RemoveItem or ExchangeRowKind.RemoveProperty)) continue;
+
+            myEmpty = false;
+            body.Add(Button(row.Label, row.Button, view.Revision + ":" + i));
         }
 
-        return lines;
-    }
+        if (myEmpty) body.Add(new(Loc.Tr("Nothing offered yet."), "", PlayerInterface.GreyColour));
 
-    /// <summary>
-    /// Review all outgoing and incoming terms or edit order limits.
-    /// </summary>
-    internal List<PlayerInterface.HudLine> Terms(ExchangeView view)
-    {
-        var lines = new List<PlayerInterface.HudLine> { new(Loc.Tr("Offer"), "") };
-        if (!view.Shop || view.Manager) Number(lines, "c.", _price, "price");
-        if (view.Manager) Number(lines, Loc.Tr("Buy order") + " × ", _count, "count");
+        string otherStatus = view.OtherReady ? Loc.Tr("Accepted") + " ✓" : Loc.Tr("Waiting");
+        body.Add(new("---" + Loc.Tr("{1} gives", view.Title) + " (" + otherStatus + ")---", "", PlayerInterface.GreyColour));
 
-        int start = Page(lines, ref _terms, view.Terms.Count, "terms");
-        foreach (string term in view.Terms.Skip(start).Take(10)) lines.Add(new(term, ""));
-
-        return lines;
-    }
-
-    /// <summary>
-    /// Decimal controls with reset.
-    /// </summary>
-    void Number(List<PlayerInterface.HudLine> lines, string label, int value, string key)
-    {
-        if (player.UiMode == Data.Ui.UiMode.Meitou)
+        bool otherEmpty = true;
+        if (view.OtherMoney > 0)
         {
-            lines.Add(new(label, value.ToString(System.Globalization.CultureInfo.InvariantCulture), Action: "trade-" + key));
-            return;
+            otherEmpty = false;
+            body.Add(new(Loc.Tr("Cats"), "c." + view.OtherMoney.ToString(CultureInfo.InvariantCulture)));
         }
 
-        lines.Add(Button(label + value, "0", key + ":0"));
-        foreach (int step in new[] { 1, 10, 100, 1000, 10000, 100000 }) lines.Add(Button("", "+" + step, key + ":" + step));
+        foreach (var term in view.Terms)
+        {
+            otherEmpty = false;
+            body.Add(new(term.Label, term.Detail));
+        }
+
+        if (otherEmpty) body.Add(new(Loc.Tr("Nothing offered yet."), "", PlayerInterface.GreyColour));
+
+        int start = Page(lines, ref _terms, body.Count, "terms");
+        lines.AddRange(body.Skip(start).Take(12));
+        return lines;
     }
 
     /// <summary>
-    /// Accept a decimal amount from the native editor.
+    /// Right-column summary for a shop counter: active sale prices and buy orders.
     /// </summary>
-    internal void Amount(string key, string text)
+    List<PlayerInterface.HudLine> ShopTerms(ExchangeView view)
     {
-        if (!int.TryParse(text, out int value) || value < 0) return;
+        string heading = view.Manager ? Loc.Tr("Active listings") : Loc.Tr("Buy orders");
+        var lines = new List<PlayerInterface.HudLine> { new("---" + heading + "---", "", PlayerInterface.GreyColour) };
+        var body = new List<PlayerInterface.HudLine>();
 
-        if (key == "trade-price") _price = value;
-        else _count = value;
+        if (view.Manager)
+        {
+            for (int i = 0; i < view.Rows.Count; i++)
+            {
+                var row = view.Rows[i];
+                if (row.Kind == ExchangeRowKind.ShopSellPrice && row.Detail.Length > 0)
+                    body.Add(Button(row.Label + " · " + row.Detail, Loc.Tr("Clear"), "zero:" + view.Revision + ":" + i));
+            }
+
+            for (int i = 0; i < view.Rows.Count; i++)
+            {
+                var row = view.Rows[i];
+                if (row.Kind == ExchangeRowKind.ShopRemoveOrder)
+                    body.Add(Button(row.Label + " · " + row.Detail, row.Button, view.Revision + ":" + i));
+            }
+
+            if (body.Count == 0) body.Add(new(Loc.Tr("No active listings."), "", PlayerInterface.GreyColour));
+        }
+        else
+        {
+            foreach (var term in view.Terms) body.Add(new(term.Label, term.Detail));
+            if (body.Count == 0) body.Add(new(Loc.Tr("No buy orders."), "", PlayerInterface.GreyColour));
+        }
+
+        int start = Page(lines, ref _terms, body.Count, "terms");
+        lines.AddRange(body.Skip(start).Take(12));
+        return lines;
+    }
+
+    #endregion
+
+    #region Helpers and presses
+
+    /// <summary>
+    /// Appends decimal increment buttons and a Clear button for the faithful UI.
+    /// </summary>
+    static void AddSteps(List<PlayerInterface.HudLine> lines, string key)
+    {
+        lines.Add(Button("", Loc.Tr("Clear"), key + ":0"));
+        foreach (int step in new[] { 10, 100, 1000, 10000 }) lines.Add(Button("", "+" + step, key + ":" + step));
+    }
+
+    /// <summary>
+    /// Appends a heading and every row of <paramref name="kind"/> from <paramref name="view"/> if any exist.
+    /// </summary>
+    static void AppendGroup(List<PlayerInterface.HudLine> list, ExchangeView view, ExchangeRowKind kind, string heading)
+    {
+        bool added = false;
+        for (int i = 0; i < view.Rows.Count; i++)
+        {
+            var row = view.Rows[i];
+            if (row.Kind != kind) continue;
+
+            if (!added)
+            {
+                list.Add(new("---" + heading + "---", "", PlayerInterface.GreyColour));
+                added = true;
+            }
+
+            string label = row.Detail.Length > 0 ? row.Label + " · " + row.Detail : row.Label;
+            list.Add(Button(label, row.Button, view.Revision + ":" + i));
+        }
+    }
+
+    /// <summary>
+    /// Finds the first row index matching <paramref name="kind"/>, or -1 if absent.
+    /// </summary>
+    static int FindRow(ExchangeView view, ExchangeRowKind kind)
+    {
+        for (int i = 0; i < view.Rows.Count; i++)
+        {
+            if (view.Rows[i].Kind == kind) return i;
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -123,6 +339,12 @@ sealed class ExchangePanel(PlayerInterface player)
     /// </summary>
     internal void Press(string[] parts)
     {
+        if (parts.Length == 4 && parts[1] == "zero" && int.TryParse(parts[2], out int zeroRev) && int.TryParse(parts[3], out int zeroRow))
+        {
+            player.Say(new ExchangeCommand(-1, "", zeroRev, zeroRow, 0, 0) { Tick = player.Session.CommandTick });
+            return;
+        }
+
         if (parts.Length != 3 || !int.TryParse(parts[2], out int n)) return;
 
         switch (parts[1])
@@ -146,4 +368,6 @@ sealed class ExchangePanel(PlayerInterface player)
                 break;
         }
     }
+
+    #endregion
 }

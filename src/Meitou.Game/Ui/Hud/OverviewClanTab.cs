@@ -18,6 +18,11 @@ sealed class OverviewClanTab
     string _draft = "";
 
     /// <summary>
+    /// Dedicated panel drawn in place of the clan columns while a multiplayer barter or shop counter is open.
+    /// </summary>
+    readonly OverviewExchangePanel _exchange = new();
+
+    /// <summary>
     /// A column's search box: the text it shows, where a typed text goes, its empty-box hint and its widget ids.
     /// </summary>
     readonly record struct SearchField(string Text, Action<string> Set, string Hint, ulong BoxId, ulong TextId);
@@ -35,6 +40,11 @@ sealed class OverviewClanTab
     {
         var snapshot = player.Session.CurrentSnapshot;
         if (!ClanTab.Available(snapshot)) return;
+        if (snapshot.Viewer.Exchange is { } exchange)
+        {
+            _exchange.Draw(canvas, player, snapshot, exchange, r, s);
+            return;
+        }
 
         var clans = player.FactionWindow.Clans;
         var clanLines = clans.Lines(snapshot, out var boxes);
@@ -115,17 +125,6 @@ sealed class OverviewClanTab
     /// </summary>
     void DrawRow(KitCanvas canvas, ClanSection clans, PlayerInterface.HudLine line, ulong buttonId, bool nameBox, UiRect rowR, float s)
     {
-        if (line.Action is "trade-price" or "trade-count")
-        {
-            var field = new UiRect(rowR.X + rowR.Width * 0.5f, rowR.Y + 2f * s, rowR.Width * 0.5f, rowR.Height - 4f * s);
-            canvas.Well(field, 3f);
-            var input = new UiRect(field.X + 6f * s, field.Y, field.Width - 12f * s, field.Height);
-            if (canvas.EditableLabel(buttonId, input, line.Value, canEdit: true, fontSize: 13f) is { } typed)
-                clans.TradeAmount(line.Action, typed);
-
-            line = line with { Action = null, Value = "" };
-        }
-
         if (IsHeading(line))
         {
             MeitouPanelHelpers.DrawSectionHeader(canvas, Heading(line), rowR, s);

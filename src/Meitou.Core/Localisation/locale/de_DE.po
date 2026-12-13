@@ -8651,3 +8651,88 @@ msgstr "Verkaufen"
 
 msgid "Buy order"
 msgstr "Kaufauftrag"
+
+
+msgid "Add to offer"
+msgstr "Zum Angebot hinzufügen"
+
+msgid "Set"
+msgstr "Festlegen"
+
+msgid "Characters"
+msgstr "Charaktere"
+
+msgid "Property"
+msgstr "Eigentum"
+
+msgid "Item"
+msgstr "Gegenstand"
+
+msgid "You give"
+msgstr "Du gibst"
+
+msgid "{1} gives"
+msgstr "{1} gibt"
+
+msgid "Accepted"
+msgstr "Angenommen"
+
+msgid "Not ready"
+msgstr "Nicht bereit"
+
+msgid "Waiting"
+msgstr "Wartet"
+
+msgid "Nothing offered yet."
+msgstr "Noch nichts angeboten."
+
+msgid "Select characters to offer them or their items."
+msgstr "Wähle Charaktere aus, um sie oder ihre Gegenstände anzubieten."
+
+msgid "Both factions must accept to complete the trade. Any change resets approval."
+msgstr "Beide Fraktionen müssen annehmen, um den Handel abzuschließen. Jede Änderung setzt die Zustimmung zurück."
+
+msgid "Shop counter"
+msgstr "Ladentheke"
+
+msgid "Shop: Open"
+msgstr "Laden: Offen"
+
+msgid "Shop: Closed"
+msgstr "Laden: Geschlossen"
+
+msgid "Configure items"
+msgstr "Waren einrichten"
+
+msgid "Price"
+msgstr "Preis"
+
+msgid "Quantity"
+msgstr "Menge"
+
+msgid "Active listings"
+msgstr "Aktive Angebote"
+
+msgid "For sale"
+msgstr "Zu verkaufen"
+
+msgid "Buy orders"
+msgstr "Kaufaufträge"
+
+msgid "No active listings."
+msgstr "Keine aktiven Angebote."
+
+msgid "Nothing for sale."
+msgstr "Nichts zu verkaufen."
+
+msgid "This shop is closed."
+msgstr "Dieser Laden ist geschlossen."
+
+msgid "No buy orders."
+msgstr "Keine Kaufaufträge."
+
+msgid "You can sell"
+msgstr "Du kannst verkaufen"
+
+msgid "Place goods in the counter or select a character carrying items."
+msgstr "Lege Waren in die Theke oder wähle einen Charakter mit Gegenständen aus."

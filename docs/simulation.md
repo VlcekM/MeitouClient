@@ -1324,16 +1324,18 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
 
 #### Multiplayer trade
 
-**Engine** (`Trading.Exchange`, protocol 28). In free clans an owner or leader right-clicks another faction's character and picks Trade.
-Both factions review the offer in the Clan tab. Arrows mark outgoing and incoming assets. Select characters before opening to offer
-them or one unit from each main inventory stack. Town houses and outposts use the property transfer scope below. Enter cats and press
-Offer to add money. Each change clears both approvals. Acceptance checks both leaders, balances, property fingerprints, faction limits,
-ownership and space on a selected character who stays with the recipient.
+**Engine** (`Trading.Exchange`, protocol 29). In free clans an owner or leader right-clicks another faction's character and picks Trade.
+Both factions review the offer in the Clan tab (`OverviewExchangePanel` in the Meitou UI, `ExchangePanel` in the faithful UI). The left
+column sets offered cats and groups available characters, main-inventory items (one unit per click) and owned town houses or outposts;
+the right column lists what each faction gives with readiness status, inline Remove buttons and pinned Decline / Accept controls. Clicking
+Accept toggles readiness; each change clears both approvals. Acceptance checks both leaders, balances, property fingerprints, faction
+limits, ownership and space on a selected character who stays with the recipient.
 
 Select a completed indoor Shop Counter to trade. The faction owner enables it and sets per-item prices and buy limits from sample
-goods in the counter or selected inventories. Zero stops a listing. Customers within 20 units buy or sell one unit per click, including
-at closed outposts. The counter holds stock and deliveries. The faction treasury pays and receives cats. Orders and offers last for
-the current world session. [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players.
+goods in the counter or selected inventories; active sale prices and buy orders are listed in the right column with Clear / Remove
+actions. Zero stops a listing. Customers within 20 units buy or sell one unit per click, including at closed outposts. The counter holds
+stock and deliveries. The faction treasury pays and receives cats. Orders and offers last for the current world session.
+[Server option](launch-options.md) `--no-player-shops` disables counter transactions between players.
 
 #### Property transfer
 

@@ -9466,3 +9466,85 @@ msgstr "出售"
 
 msgid "Buy order"
 msgstr "求购单"
+
+
+msgid "Add to offer"
+msgstr "添加到报价"
+
+msgid "Set"
+msgstr "设置"
+
+msgid "Property"
+msgstr "房产"
+
+msgid "Item"
+msgstr "物品"
+
+msgid "You give"
+msgstr "你提供"
+
+msgid "{1} gives"
+msgstr "{1}提供"
+
+msgid "Accepted"
+msgstr "已同意"
+
+msgid "Not ready"
+msgstr "未就绪"
+
+msgid "Waiting"
+msgstr "等待中"
+
+msgid "Nothing offered yet."
+msgstr "尚未提供任何内容。"
+
+msgid "Select characters to offer them or their items."
+msgstr "选择角色以提供角色或其物品。"
+
+msgid "Both factions must accept to complete the trade. Any change resets approval."
+msgstr "双方派系均须同意才能完成交易。任何更改都会重置同意状态。"
+
+msgid "Shop counter"
+msgstr "商店柜台"
+
+msgid "Shop: Open"
+msgstr "商店：营业中"
+
+msgid "Shop: Closed"
+msgstr "商店：已关闭"
+
+msgid "Configure items"
+msgstr "配置商品"
+
+msgid "Price"
+msgstr "价格"
+
+msgid "Quantity"
+msgstr "数量"
+
+msgid "Active listings"
+msgstr "当前上架"
+
+msgid "For sale"
+msgstr "正在出售"
+
+msgid "Buy orders"
+msgstr "收购订单"
+
+msgid "No active listings."
+msgstr "暂无上架或收购项。"
+
+msgid "Nothing for sale."
+msgstr "暂无在售商品。"
+
+msgid "This shop is closed."
+msgstr "该商店已关闭。"
+
+msgid "No buy orders."
+msgstr "暂无收购订单。"
+
+msgid "You can sell"
+msgstr "可出售"
+
+msgid "Place goods in the counter or select a character carrying items."
+msgstr "将商品放入柜台，或选择携带物品的角色。"

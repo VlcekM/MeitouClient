@@ -8648,3 +8648,88 @@ msgstr "売却"
 
 msgid "Buy order"
 msgstr "買い注文"
+
+
+msgid "Add to offer"
+msgstr "提示に追加"
+
+msgid "Set"
+msgstr "設定"
+
+msgid "Characters"
+msgstr "キャラクター"
+
+msgid "Property"
+msgstr "不動産"
+
+msgid "Item"
+msgstr "アイテム"
+
+msgid "You give"
+msgstr "こちらの提示"
+
+msgid "{1} gives"
+msgstr "{1}の提示"
+
+msgid "Accepted"
+msgstr "承諾済み"
+
+msgid "Not ready"
+msgstr "未承諾"
+
+msgid "Waiting"
+msgstr "待機中"
+
+msgid "Nothing offered yet."
+msgstr "まだ何も提示されていません。"
+
+msgid "Select characters to offer them or their items."
+msgstr "キャラクターや所持品を提示するには、キャラクターを選択してください。"
+
+msgid "Both factions must accept to complete the trade. Any change resets approval."
+msgstr "取引を成立させるには両派閥の承諾が必要です。内容を変更すると承諾は取り消されます。"
+
+msgid "Shop counter"
+msgstr "ショップカウンター"
+
+msgid "Shop: Open"
+msgstr "店舗: 営業中"
+
+msgid "Shop: Closed"
+msgstr "店舗: 閉店中"
+
+msgid "Configure items"
+msgstr "商品設定"
+
+msgid "Price"
+msgstr "価格"
+
+msgid "Quantity"
+msgstr "数量"
+
+msgid "Active listings"
+msgstr "出品・注文一覧"
+
+msgid "For sale"
+msgstr "販売中"
+
+msgid "Buy orders"
+msgstr "買い注文"
+
+msgid "No active listings."
+msgstr "有効な出品や注文はありません。"
+
+msgid "Nothing for sale."
+msgstr "販売中の商品はありません。"
+
+msgid "This shop is closed."
+msgstr "この店舗は閉店しています。"
+
+msgid "No buy orders."
+msgstr "買い注文はありません。"
+
+msgid "You can sell"
+msgstr "売却可能"
+
+msgid "Place goods in the counter or select a character carrying items."
+msgstr "カウンターに商品を置くか、アイテムを持つキャラクターを選択してください。"

@@ -9072,3 +9072,85 @@ msgstr "Vender"
 
 msgid "Buy order"
 msgstr "Ordem de compra"
+
+
+msgid "Add to offer"
+msgstr "Adicionar à oferta"
+
+msgid "Set"
+msgstr "Definir"
+
+msgid "Property"
+msgstr "Propriedade"
+
+msgid "Item"
+msgstr "Item"
+
+msgid "You give"
+msgstr "Você oferece"
+
+msgid "{1} gives"
+msgstr "{1} oferece"
+
+msgid "Accepted"
+msgstr "Aceito"
+
+msgid "Not ready"
+msgstr "Não pronto"
+
+msgid "Waiting"
+msgstr "Aguardando"
+
+msgid "Nothing offered yet."
+msgstr "Nada oferecido ainda."
+
+msgid "Select characters to offer them or their items."
+msgstr "Selecione personagens para oferecê-los ou seus itens."
+
+msgid "Both factions must accept to complete the trade. Any change resets approval."
+msgstr "Ambas as facções precisam aceitar para concluir a troca. Qualquer alteração redefine a aprovação."
+
+msgid "Shop counter"
+msgstr "Balcão de loja"
+
+msgid "Shop: Open"
+msgstr "Loja: Aberta"
+
+msgid "Shop: Closed"
+msgstr "Loja: Fechada"
+
+msgid "Configure items"
+msgstr "Configurar itens"
+
+msgid "Price"
+msgstr "Preço"
+
+msgid "Quantity"
+msgstr "Quantidade"
+
+msgid "Active listings"
+msgstr "Anúncios ativos"
+
+msgid "For sale"
+msgstr "À venda"
+
+msgid "Buy orders"
+msgstr "Pedidos de compra"
+
+msgid "No active listings."
+msgstr "Nenhum anúncio ativo."
+
+msgid "Nothing for sale."
+msgstr "Nada à venda."
+
+msgid "This shop is closed."
+msgstr "Esta loja está fechada."
+
+msgid "No buy orders."
+msgstr "Nenhum pedido de compra."
+
+msgid "You can sell"
+msgstr "Você pode vender"
+
+msgid "Place goods in the counter or select a character carrying items."
+msgstr "Coloque mercadorias no balcão ou selecione um personagem carregando itens."

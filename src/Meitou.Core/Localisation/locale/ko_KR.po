@@ -8648,3 +8648,88 @@ msgstr "판매"
 
 msgid "Buy order"
 msgstr "구매 주문"
+
+
+msgid "Add to offer"
+msgstr "제안에 추가"
+
+msgid "Set"
+msgstr "설정"
+
+msgid "Characters"
+msgstr "캐릭터"
+
+msgid "Property"
+msgstr "부동산"
+
+msgid "Item"
+msgstr "아이템"
+
+msgid "You give"
+msgstr "내 제안"
+
+msgid "{1} gives"
+msgstr "{1}의 제안"
+
+msgid "Accepted"
+msgstr "수락됨"
+
+msgid "Not ready"
+msgstr "준비 안 됨"
+
+msgid "Waiting"
+msgstr "대기 중"
+
+msgid "Nothing offered yet."
+msgstr "아직 제안된 항목이 없습니다."
+
+msgid "Select characters to offer them or their items."
+msgstr "캐릭터나 소지품을 제안하려면 캐릭터를 선택하세요."
+
+msgid "Both factions must accept to complete the trade. Any change resets approval."
+msgstr "거래를 완료하려면 양 세력이 모두 수락해야 합니다. 내용을 변경하면 수락이 초기화됩니다."
+
+msgid "Shop counter"
+msgstr "상점 카운터"
+
+msgid "Shop: Open"
+msgstr "상점: 영업 중"
+
+msgid "Shop: Closed"
+msgstr "상점: 닫힘"
+
+msgid "Configure items"
+msgstr "품목 설정"
+
+msgid "Price"
+msgstr "가격"
+
+msgid "Quantity"
+msgstr "수량"
+
+msgid "Active listings"
+msgstr "활성 목록"
+
+msgid "For sale"
+msgstr "판매 중"
+
+msgid "Buy orders"
+msgstr "구매 주문"
+
+msgid "No active listings."
+msgstr "활성화된 목록이 없습니다."
+
+msgid "Nothing for sale."
+msgstr "판매 중인 품목이 없습니다."
+
+msgid "This shop is closed."
+msgstr "이 상점은 닫혀 있습니다."
+
+msgid "No buy orders."
+msgstr "구매 주문이 없습니다."
+
+msgid "You can sell"
+msgstr "판매 가능"
+
+msgid "Place goods in the counter or select a character carrying items."
+msgstr "카운터에 물건을 두거나 아이템을 가진 캐릭터를 선택하세요."

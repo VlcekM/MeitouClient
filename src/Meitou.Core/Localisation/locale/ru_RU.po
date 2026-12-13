@@ -8654,3 +8654,88 @@ msgstr "Продать"
 
 msgid "Buy order"
 msgstr "Заявка на покупку"
+
+
+msgid "Add to offer"
+msgstr "Добавить к предложению"
+
+msgid "Set"
+msgstr "Задать"
+
+msgid "Characters"
+msgstr "Персонажи"
+
+msgid "Property"
+msgstr "Недвижимость"
+
+msgid "Item"
+msgstr "Предмет"
+
+msgid "You give"
+msgstr "Вы отдаёте"
+
+msgid "{1} gives"
+msgstr "{1} отдаёт"
+
+msgid "Accepted"
+msgstr "Принято"
+
+msgid "Not ready"
+msgstr "Не готово"
+
+msgid "Waiting"
+msgstr "Ожидание"
+
+msgid "Nothing offered yet."
+msgstr "Пока ничего не предложено."
+
+msgid "Select characters to offer them or their items."
+msgstr "Выберите персонажей, чтобы предложить их или их предметы."
+
+msgid "Both factions must accept to complete the trade. Any change resets approval."
+msgstr "Для завершения обмена обе фракции должны согласиться. Любое изменение сбрасывает согласие."
+
+msgid "Shop counter"
+msgstr "Прилавок"
+
+msgid "Shop: Open"
+msgstr "Лавка: открыта"
+
+msgid "Shop: Closed"
+msgstr "Лавка: закрыта"
+
+msgid "Configure items"
+msgstr "Настройка товаров"
+
+msgid "Price"
+msgstr "Цена"
+
+msgid "Quantity"
+msgstr "Количество"
+
+msgid "Active listings"
+msgstr "Активные позиции"
+
+msgid "For sale"
+msgstr "В продаже"
+
+msgid "Buy orders"
+msgstr "Заказы на покупку"
+
+msgid "No active listings."
+msgstr "Нет активных позиций."
+
+msgid "Nothing for sale."
+msgstr "В продаже ничего нет."
+
+msgid "This shop is closed."
+msgstr "Эта лавка закрыта."
+
+msgid "No buy orders."
+msgstr "Нет заказов на покупку."
+
+msgid "You can sell"
+msgstr "Вы можете продать"
+
+msgid "Place goods in the counter or select a character carrying items."
+msgstr "Положите товары на прилавок или выберите персонажа с предметами."

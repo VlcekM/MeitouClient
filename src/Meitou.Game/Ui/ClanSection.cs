@@ -104,11 +104,6 @@ sealed class ClanSection(PlayerInterface player)
     internal void Shop(string site) => _exchange.Open(-1, site);
 
     /// <summary>
-    /// Applies a number entered in the Meitou panel.
-    /// </summary>
-    internal void TradeAmount(string key, string text) => _exchange.Amount(key, text);
-
-    /// <summary>
     /// Whether the section shows: the session has more than one player.
     /// </summary>
     internal static bool Shown(WorldSnapshot snapshot) => snapshot.Players.Count >= 2;
