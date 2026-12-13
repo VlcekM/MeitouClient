@@ -78,13 +78,22 @@ public sealed class LevelEdits
     /// state id the instance id with <c>-S23</c>.
     /// </summary>
     public BuildingPlacement Add(string record, Vector3 position, Quaternion rotation, float ground, WorldLevelData levels,
-        string? interiorLayout = null, string? exteriorLayout = null)
+        string? interiorLayout = null, string? exteriorLayout = null) =>
+        Add(record, position, rotation, ground, levels, interiorLayout, exteriorLayout, idTaken: null);
+
+    /// <summary>
+    /// A new building at <paramref name="position"/> (absolute height), skipping ids already in the zone's level data or flagged by
+    /// <paramref name="idTaken"/> (existing player sites in a loaded save).
+    /// </summary>
+    public BuildingPlacement Add(string record, Vector3 position, Quaternion rotation, float ground, WorldLevelData levels,
+        string? interiorLayout, string? exteriorLayout, Func<string, bool>? idTaken)
     {
         var zone = WorldLayout.ZoneOf(position.X, position.Z);
         int n = _nextId.TryGetValue(zone, out int next) ? next : levels.ZoneInfo.TryGetValue(zone, out var info) ? info.NextId : 1;
         string id;
         do id = $"{n++}-zone{zone.X}.{zone.Y}-INGAME";
-        while (levels.Zones.TryGetValue(zone, out var db) && db.Records.Values.Any(r => r.Instances.ContainsKey(id)));
+        while (levels.Zones.TryGetValue(zone, out var db) && db.Records.Values.Any(r => r.Instances.ContainsKey(id))
+            || idTaken is not null && idTaken(id));
         _nextId[zone] = n;
         var at = new Vector3(position.X, position.Y - ground, position.Z);
         var placement = new BuildingPlacement(zone, id, record, at, rotation, StateIdOf(id), position.Y)
