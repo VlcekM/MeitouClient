@@ -1206,7 +1206,7 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   (`InventoryWindows.Placed`, an item cell named `placed-item`) until the world's held serial answers the command, where before the item was nowhere for the round trip. Only `ClientSession.Predicts` sessions
   (a replica) do; a sale or purchase is not drawn. The wait for the answer is `ClientSession.HeldWaitSeconds`: 1 s for a world, `max(1, clamp(3 x round trip + 0.5, 0.75, 4))` for a replica (it was a fixed second).
 - **Orders** keep the immediate sound and marker. On loaded meshes `MovePrediction` shares a four millisecond search budget across an immediate move
-  or formation. The shown snapshot previews the path and up to two units of motion while unpaused. Server displacement, acknowledgement, timeout,
+  or formation. The client previews the path immediately and interpolates positions between server samples. Server displacement, acknowledgement, timeout,
   a replacement order, stop or world change ends the preview. The server snapshot stays untouched.
 - **Move routes** follow the hub's `MoveOrder` payload only. `MoveRoutes` bounds the count at 32 characters, each ID followed by a length and up to
   48 one-byte polygon exits (1536 exits total). Command admission and character ownership still apply. The first path request resolves both ends

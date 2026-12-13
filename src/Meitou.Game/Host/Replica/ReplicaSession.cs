@@ -151,7 +151,7 @@ public sealed class ReplicaSession : ClientSession
         var frame = _echo.Apply(_frame);
         if (_prediction is not { } prediction) return frame;
 
-        return frame with { Current = prediction.Move.Show(frame.Current, prediction.SentAt) };
+        return frame with { Current = prediction.Move.Show(frame.Current) };
     }
 
     /// <inheritdoc/>

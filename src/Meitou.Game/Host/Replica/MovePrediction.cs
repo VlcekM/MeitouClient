@@ -59,11 +59,10 @@ sealed class MovePrediction
     }
 
     /// <summary>
-    /// Shows the first step for up to 100 ms of motion, capped at two units. Any authoritative displacement takes precedence.
+    /// Previews the route until the server moves the character. Moving only the current interpolation endpoint would replay the step each frame pair.
     /// </summary>
-    public WorldSnapshot Show(WorldSnapshot snapshot, long sentAt)
+    public WorldSnapshot Show(WorldSnapshot snapshot)
     {
-        float lead = snapshot.Clock.IsPaused ? 0 : Math.Min(2, (float)Stopwatch.GetElapsedTime(sentAt).TotalSeconds * 20);
         CharacterSnapshot[]? shown = null;
         for (int i = 0; i < snapshot.Characters.Count; i++)
         {
@@ -74,8 +73,6 @@ sealed class MovePrediction
             var copy = c.Copy();
             copy.Path = plan.Path;
             copy.PathExact = int.MaxValue;
-            var step = plan.Path[0] - c.Position;
-            if (step.Length() > 0) copy.Position += step * Math.Min(1, lead / step.Length());
 
             shown[i] = copy;
         }
