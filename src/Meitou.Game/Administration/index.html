@@ -45,7 +45,8 @@ dialog{background:#191412}
 .mapHead h2,.mapHead nav{margin:0}
 .mapHead button{padding:4px 11px}
 #viewport{overflow:auto;aspect-ratio:1;background:#0b0908;border:1px solid #514539}
-#atlas{position:relative;aspect-ratio:1}
+#atlas{position:relative;aspect-ratio:1;cursor:grab;user-select:none;touch-action:pan-x pan-y pinch-zoom}
+#atlas.dragging{cursor:grabbing}
 #atlas img{width:100%;display:block;filter:brightness(.76) saturate(.8)}
 .pin{position:absolute;transform:translate(-50%,-50%);width:13px;height:13px;border:2px solid #191412;
     border-radius:50%;background:#a8b774;box-shadow:0 0 0 1px #f3f1ee;z-index:1}
@@ -85,9 +86,9 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <nav class="zoom"><button id="expand">Expand</button><button id="out" aria-label="Zoom out">-</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></nav>
     </div>
     <div id="viewport">
-        <div id="atlas"><img src="/api/map.png" alt="World map"><div id="markers"></div></div>
+        <div id="atlas"><img draggable="false" src="/api/map.png" alt="World map"><div id="markers"></div></div>
     </div>
-    <small id="legend">Green = selected character / Brass = camera</small>
+    <small id="legend">Click to center, drag to pan. Green = selected character / Brass = camera</small>
 </section>
 <section>
     <h2>Chat</h2>
@@ -351,6 +352,42 @@ function scale(factor, x, y) {
     viewport.scrollLeft = centreX * atlas.offsetWidth - viewport.clientWidth / 2;
     viewport.scrollTop = centreY * atlas.offsetHeight - viewport.clientHeight / 2;
 }
+
+let pan = null;
+atlas.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0 || pan) return;
+
+    atlas.setPointerCapture(event.pointerId);
+    pan = {id: event.pointerId, x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop};
+};
+
+atlas.onpointermove = event => {
+    if (event.pointerId !== pan?.id || event.pointerType === "touch") return;
+
+    const dx = event.clientX - pan.x;
+    const dy = event.clientY - pan.y;
+    if (!pan.moved && Math.hypot(dx, dy) < 4) return;
+
+    pan.moved = true;
+    atlas.classList.add("dragging");
+    viewport.scrollLeft = pan.left - dx;
+    viewport.scrollTop = pan.top - dy;
+};
+
+atlas.onpointerup = event => {
+    if (event.pointerId !== pan?.id || pan.moved || Math.hypot(event.clientX - pan.x, event.clientY - pan.y) >= 4) return;
+
+    const bounds = atlas.getBoundingClientRect();
+    const fits = atlas.offsetWidth <= viewport.clientWidth && atlas.offsetHeight <= viewport.clientHeight;
+    scale(fits ? 2 : zoom, (event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height);
+};
+
+atlas.onlostpointercapture = event => {
+    if (event.pointerId !== pan?.id) return;
+
+    pan = null;
+    atlas.classList.remove("dragging");
+};
 
 find("#expand").onclick = event => {
     const large = find("#mapPanel").classList.toggle("large");
