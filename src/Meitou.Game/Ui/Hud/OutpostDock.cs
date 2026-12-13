@@ -75,7 +75,7 @@ internal sealed class OutpostDock
 
         var snapshot = player.Session.CurrentSnapshot;
         bool own = town.Number > 0 && town.Owner == player.Viewer.Faction;
-        bool showTradeVis = town.Number > 0 && snapshot.Players.Count >= 2 && !snapshot.Viewer.NoPlayerShops;
+        bool showTradeVis = town.Number > 0 && player.Chat.OnServer && !snapshot.Viewer.NoPlayerShops;
         var modLines = player.HasModTownLines ? player.ModTownLines(town, own, snapshot) : [];
 
         // The card slides between its collapsed and expanded sizes; the body fades with it.
