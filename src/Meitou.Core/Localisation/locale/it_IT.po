@@ -2289,6 +2289,12 @@ msgstr "NESSUNO"
 msgid "Near tree fade"
 msgstr "Dissolvenza degli alberi vicini"
 
+msgid "Near tree fade distance"
+msgstr "Distanza di dissolvenza degli alberi vicini"
+
+msgid "Near tree fade distance (m)"
+msgstr "Distanza di dissolvenza degli alberi vicini (m)"
+
 msgid "Needs a bench of tech level {1,num}"
 msgstr "Richiede un banco di livello tecnologico {1,num}"
 
@@ -3613,8 +3619,11 @@ msgstr "Ombre dell'erba in ray tracing"
 msgid "Traced sun shadows"
 msgstr "Ombre del sole in ray tracing"
 
-msgid "Trees close to the camera fade out round the middle of the view (not in the free camera). Off: as the original."
-msgstr "Gli alberi vicini alla telecamera svaniscono verso il centro della visuale (non nella telecamera libera). Disattivato: come l'originale."
+msgid "How far from the camera large trees fade out round the middle of the view."
+msgstr "Fino a quale distanza dalla telecamera i grandi alberi svaniscono verso il centro della visuale."
+
+msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgstr "Gli alberi entro la distanza di dissolvenza dalla telecamera svaniscono verso il centro della visuale (disattivato per impostazione predefinita in modalità foto). Disattivato: come l'originale."
 
 msgid "Turn"
 msgstr "Ruota"

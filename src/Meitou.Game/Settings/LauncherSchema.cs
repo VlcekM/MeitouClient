@@ -121,6 +121,9 @@ static class LauncherSchema
             { Suffix = " MB", OffBelow = WorldFrame.ImpostorBudgetFloor, OffText = "Automatic" },
         Multiplier(WorldFrame.GrassDistanceSlider, 0.25f, 80, 1),
         Graphics(WorldFrame.GrassDensitySlider, 0.1f, 2, 0.05f, 1) with { Format = "0.00", Suffix = "x" },
+        Graphics(WorldFrame.NearTreeFadeDistanceSlider, Rendering.Foliage.FoliageNearFade.MinDistance / 10,
+            Rendering.Foliage.FoliageNearFade.MaxDistance / 10, 1, Rendering.Foliage.FoliageNearFade.DefaultDistance / 10) with
+            { Suffix = " m", Logarithmic = true },
         Graphics(WorldFrame.MaterialDistanceSlider, 2000, 100000, 500, 30000) with { Logarithmic = true },
         Graphics(WorldFrame.GroundReliefQualitySlider, 0, 2, 1, 2) with { Labels = LowMediumHigh },
         Graphics(WorldFrame.GroundReliefDepthSlider, 0, 80, 0.5f, 20) with { Format = "0.0", Suffix = " cm" },

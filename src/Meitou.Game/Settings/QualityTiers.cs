@@ -196,6 +196,7 @@ sealed class QualityTiers(SettingsMenu menu)
         WorldFrame.ImpostorBudgetSlider,
 
         // A matter of taste or content, not of cost.
+        WorldFrame.NearTreeFadeDistanceSlider,
         .. SwitchKeys("Gear sway", "Bolt tracers", "Glass bottles", "Polished armour", WorldFrame.NearTreeFadeSwitch, "Soft grazing sun",
             "Item icons", "Portrait and editor sun", "Character editor bar"),
 

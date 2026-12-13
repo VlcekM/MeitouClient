@@ -54,6 +54,7 @@ static class SettingHints
         "Small foliage range" => "Maximum visibility range for small foliage.",
         "Grass draw distance multiplier" => "Scale the distance at which grass disappears.",
         "Grass density multiplier" => "Scale the number of grass instances drawn.",
+        "Near tree fade distance" => "How far from the camera large trees fade out round the middle of the view.",
         "Terrain detail" => "How finely the terrain follows the ground.",
         "Terrain material distance" => "Beyond it the terrain shows flat ground colour instead of textures. Shorter is cheaper.",
         "Ground relief quality" => "Layers and steps of the ground relief; lower is cheaper.",
@@ -181,8 +182,8 @@ static class SettingHints
             + "Off: as the original.",
         WorldFrame.TracedGrassSwitch => "Grass casts ray-traced shadows on the ground: the larger part of the traced shadows' cost in grassland.",
         WorldFrame.GrassCoverSwitch => "Thin grass stays visible far away instead of fading out. Off: as the original.",
-        WorldFrame.NearTreeFadeSwitch => "Trees close to the camera fade out round the middle of the view (not in the free "
-            + "camera). Off: as the original.",
+        WorldFrame.NearTreeFadeSwitch => "Trees within the fade distance of the camera fade out round the middle of the view (off by default in "
+            + "photo mode). Off: as the original.",
         "Metal on buildings" => "Plate, tanks and machinery read as metal; rust and paint stay matte.",
         "Glass bottles" => "Sake and rum bottles look like glass: they bend and tint what is behind them, catch reflections and show the drink inside.",
         "Blood on weapons and gear" => "Blades keep the blood of what they wound and dry dark; armour and clothing show the wounds under them.",

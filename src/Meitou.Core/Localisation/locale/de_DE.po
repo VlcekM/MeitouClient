@@ -2289,6 +2289,12 @@ msgstr "KEINE"
 msgid "Near tree fade"
 msgstr "Nahe Bäume ausblenden"
 
+msgid "Near tree fade distance"
+msgstr "Ausblenddistanz naher Bäume"
+
+msgid "Near tree fade distance (m)"
+msgstr "Ausblenddistanz naher Bäume (m)"
+
 msgid "Needs a bench of tech level {1,num}"
 msgstr "Benötigt eine Werkbank der Techstufe {1,num}"
 
@@ -3613,8 +3619,11 @@ msgstr "Verfolgte Grasschatten"
 msgid "Traced sun shadows"
 msgstr "Verfolgte Sonnenschatten"
 
-msgid "Trees close to the camera fade out round the middle of the view (not in the free camera). Off: as the original."
-msgstr "Bäume nahe der Kamera blenden um die Bildmitte herum aus (nicht in der freien Kamera). Aus: wie im Original."
+msgid "How far from the camera large trees fade out round the middle of the view."
+msgstr "Bis zu welcher Entfernung von der Kamera große Bäume um die Bildmitte herum ausblenden."
+
+msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgstr "Bäume innerhalb der Ausblenddistanz zur Kamera blenden um die Bildmitte herum aus (im Fotomodus standardmäßig aus). Aus: wie im Original."
 
 msgid "Turn"
 msgstr "Drehen"

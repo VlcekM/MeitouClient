@@ -107,6 +107,11 @@ sealed class PhotoMode
     bool _dialogue;
 
     /// <summary>
+    /// Large trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode).
+    /// </summary>
+    bool _nearTreeFade;
+
+    /// <summary>
     /// Metres each side of the focus that are wholly sharp (several figures at different distances in focus at a wide aperture).
     /// </summary>
     float _sharpZone;
@@ -383,7 +388,7 @@ sealed class PhotoMode
         (_dof, _autoFocus, _focusMetres, _aperture, _exposureStops) = (_entryDof, true, 10, _entryAperture, 0);
         UseGameTime();
         (Grid, Frame, _pictureSize) = (PhotoGrid.Thirds, PhotoFrame.Off, 0);
-        (_dialogue, _gameSpeed, _sharpZone, _focusSpot) = (false, 1, 0, new Vector2(0.5f));
+        (_dialogue, _nearTreeFade, _gameSpeed, _sharpZone, _focusSpot) = (false, false, 1, 0, new Vector2(0.5f));
         (_filter, _filterStrength, _saturation, _contrast, _temperature, _tint) = (FilterLook.None, 1, 1, 1, 0, 0);
         Lights.Clear();
         _controls.FlySpeed = 300;
@@ -425,6 +430,8 @@ sealed class PhotoMode
             Choices: ["screen", "x2", "x3"], Group: PictureGroup),
         new("speed", "Fly speed", 0.5f, 3000, () => _controls.FlySpeed / 10, v => _controls.FlySpeed = Math.Clamp(v * 10, PhotoControls.MinSpeed,
             PhotoControls.MaxSpeed), v => $"{v:0.#} m/s", Log: true, Group: CameraGroup),
+        new("nearfade", "Near tree fade", 0, 1, () => _nearTreeFade ? 1 : 0, v => _nearTreeFade = v >= 0.5f, v => v >= 0.5f ? "on" : "off",
+            Choices: ["off", "on"], Group: CameraGroup),
         new("live", "Simulation", 0, 1, () => Running ? 1 : 0, SetLive, v => v >= 0.5f ? "running" : "paused", Choices: ["paused", "running"],
             Group: TimeGroup),
         new("gamespeed", "Game speed", MinGameSpeed, MaxGameSpeed, () => _gameSpeed, SetGameSpeed, v => $"x{v:0.##}", Log: true, Group: TimeGroup),
@@ -659,6 +666,7 @@ sealed class PhotoMode
         (_host.PhotoHour, _host.PhotoLook) = (null, false);
         _host.Player.SpeechBubbles.Hidden = false;
         _host.Gpu.MarkersHidden = false;
+        if (_host.ActiveFoliage is { } foliage) foliage.NearFade.PhotoActive = false;
         (options.PhotoFilter, options.VignetteAspect, _host.Gpu.PhotoLights) = (null, 0, []);
         Poses.Clear();
         Lights.Clear();
@@ -713,6 +721,7 @@ sealed class PhotoMode
         _controls.LookScale = MathF.Tan(camera.FieldOfView * 0.5f) / MathF.Tan(Data.World.KenshiCamera.FieldOfView * 0.5f);
         _host.AgentChannel.InterfaceHidden = true;
         _host.Gpu.MarkersHidden = true;
+        if (_host.ActiveFoliage is { } foliage) foliage.NearFade.PhotoActive = _nearTreeFade;
     }
 
     #endregion

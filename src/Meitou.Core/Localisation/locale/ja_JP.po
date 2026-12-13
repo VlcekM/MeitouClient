@@ -2289,6 +2289,12 @@ msgstr "なし"
 msgid "Near tree fade"
 msgstr "近くの木のフェード"
 
+msgid "Near tree fade distance"
+msgstr "近くの木のフェード距離"
+
+msgid "Near tree fade distance (m)"
+msgstr "近くの木のフェード距離 (m)"
+
 msgid "Needs a bench of tech level {1,num}"
 msgstr "技術レベル{1,num}の作業台が必要"
 
@@ -3613,8 +3619,11 @@ msgstr "レイトレーシングによる草の影"
 msgid "Traced sun shadows"
 msgstr "レイトレーシングによる太陽の影"
 
-msgid "Trees close to the camera fade out round the middle of the view (not in the free camera). Off: as the original."
-msgstr "カメラに近い木が画面中央付近でフェードアウトします（フリーカメラ以外）。オフ：オリジナルどおり。"
+msgid "How far from the camera large trees fade out round the middle of the view."
+msgstr "カメラからどのくらいの距離まで大きな木を画面中央付近でフェードアウトするかを設定します。"
+
+msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgstr "カメラからフェード距離内にある木が画面中央付近でフェードアウトします（フォトモードでは既定でオフ）。オフ：オリジナルどおり。"
 
 msgid "Turn"
 msgstr "回転"

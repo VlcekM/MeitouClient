@@ -3166,6 +3166,12 @@ msgstr "Cobertura de grama distante"
 msgid "Near tree fade"
 msgstr "Esmaecimento de árvores próximas"
 
+msgid "Near tree fade distance"
+msgstr "Distância de esmaecimento de árvores próximas"
+
+msgid "Near tree fade distance (m)"
+msgstr "Distância de esmaecimento de árvores próximas (m)"
+
 msgid "Rain drops and puddles"
 msgstr "Gotas de chuva e poças"
 
@@ -4266,8 +4272,11 @@ msgstr "A grama projeta sombras com ray tracing no chão: a maior parte do custo
 msgid "Thin grass stays visible far away instead of fading out. Off: as the original."
 msgstr "A grama fina continua visível ao longe em vez de sumir. Desligado: como no original."
 
-msgid "Trees close to the camera fade out round the middle of the view (not in the free camera). Off: as the original."
-msgstr "Árvores perto da câmera esmaecem ao redor do centro da visão (não na câmera livre). Desligado: como no original."
+msgid "How far from the camera large trees fade out round the middle of the view."
+msgstr "Até que distância da câmera árvores grandes esmaecem ao redor do centro da visão."
+
+msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgstr "Árvores dentro da distância de esmaecimento da câmera esmaecem ao redor do centro da visão (desligado por padrão no modo foto). Desligado: como no original."
 
 msgid "Plate, tanks and machinery read as metal; rust and paint stay matte."
 msgstr "Chapas, tanques e maquinário parecem metal; ferrugem e pintura continuam foscas."

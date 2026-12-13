@@ -900,7 +900,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (S("Water") || S("Far water") || label == WorldFrame.ReflectionRangeSlider || label == WorldFrame.ReflectionSamplesSlider)
             return "Water & reflections";
         if (S("Terrain") || S("Ground")) return "Terrain";
-        if (S("Foliage") || S("Large foliage") || S("Medium foliage") || S("Small foliage") || S("Grass") || S("Impostor") || S("Large impostor"))
+        if (S("Foliage") || S("Large foliage") || S("Medium foliage") || S("Small foliage") || S("Grass") || S("Impostor") || S("Large impostor")
+            || label == WorldFrame.NearTreeFadeDistanceSlider)
             return "Vegetation";
         if (S("Haze") || label == WorldFrame.HazeDistanceSlider || label == WorldFrame.CloudHeightSlider
             || WorldFrame.HighCloudSliders.Contains(label) || WorldFrame.ParticleSliders.Contains(label))
@@ -1081,6 +1082,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 or WorldFrame.SmallFoliageRangeSlider => SwitchOn("Foliage ranges"),
             WorldFrame.ImpostorDistanceSlider or WorldFrame.LargeImpostorDistanceSlider
                 or WorldFrame.ImpostorBudgetSlider => SwitchOn("Far impostors"),
+            WorldFrame.NearTreeFadeDistanceSlider => SwitchOn(WorldFrame.NearTreeFadeSwitch),
             WorldFrame.MaterialHairSwitch or WorldFrame.MaterialClothSwitch or WorldFrame.MaterialSkinSwitch or WorldFrame.MaterialEyesSwitch
                 or WorldFrame.MaterialMetalSwitch or WorldFrame.MaterialBeadsSwitch => SwitchOn("Advanced materials"),
             WorldFrame.MaterialPolishSwitch => SwitchOn("Advanced materials") && SwitchOn(WorldFrame.MaterialMetalSwitch),

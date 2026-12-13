@@ -4020,6 +4020,12 @@ msgstr "远处草地覆盖"
 msgid "Near tree fade"
 msgstr "近处树木淡化"
 
+msgid "Near tree fade distance"
+msgstr "近处树木淡化距离"
+
+msgid "Near tree fade distance (m)"
+msgstr "近处树木淡化距离 (m)"
+
 msgid "Rain drops and puddles"
 msgstr "雨滴和水洼"
 
@@ -4873,8 +4879,11 @@ msgstr "草会在地面上投下光线追踪阴影：在草原上这是光线追
 msgid "Thin grass stays visible far away instead of fading out. Off: as the original."
 msgstr "细草在远处仍然可见，而不是淡出。关：与原版相同。"
 
-msgid "Trees close to the camera fade out round the middle of the view (not in the free camera). Off: as the original."
-msgstr "靠近镜头的树木在视野中间附近淡出（自由镜头中不会）。关：与原版相同。"
+msgid "How far from the camera large trees fade out round the middle of the view."
+msgstr "距离镜头多远以内的大型树木会在视野中间附近淡出。"
+
+msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgstr "处于镜头淡化距离内的树木会在视野中间附近淡出（拍照模式默认关闭）。关：与原版相同。"
 
 msgid "Plate, tanks and machinery read as metal; rust and paint stay matte."
 msgstr "板材、水箱和机械看起来像金属；锈迹和油漆保持哑光。"

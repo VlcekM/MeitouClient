@@ -2289,6 +2289,12 @@ msgstr "없음"
 msgid "Near tree fade"
 msgstr "가까운 나무 흐리기"
 
+msgid "Near tree fade distance"
+msgstr "가까운 나무 흐리기 거리"
+
+msgid "Near tree fade distance (m)"
+msgstr "가까운 나무 흐리기 거리 (m)"
+
 msgid "Needs a bench of tech level {1,num}"
 msgstr "기술 수준 {1,num} 작업대 필요"
 
@@ -3613,8 +3619,11 @@ msgstr "레이 트레이싱 풀 그림자"
 msgid "Traced sun shadows"
 msgstr "레이 트레이싱 태양 그림자"
 
-msgid "Trees close to the camera fade out round the middle of the view (not in the free camera). Off: as the original."
-msgstr "카메라 가까이의 나무가 화면 가운데쯤에서 흐려져 사라집니다(자유 카메라 제외). 끔: 원작대로."
+msgid "How far from the camera large trees fade out round the middle of the view."
+msgstr "카메라에서 얼마나 떨어진 큰 나무까지 화면 가운데쯤에서 흐려져 사라질지 설정합니다."
+
+msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgstr "카메라에서 흐리기 거리 안에 있는 나무가 화면 가운데쯤에서 흐려져 사라집니다(포토 모드에서는 기본 끔). 끔: 원작대로."
 
 msgid "Turn"
 msgstr "회전"

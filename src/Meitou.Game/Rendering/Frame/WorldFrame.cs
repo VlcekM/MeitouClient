@@ -388,6 +388,11 @@ static partial class WorldFrame
     public const string NearTreeFadeSwitch = "Near tree fade";
 
     /// <summary>
+    /// How far from the camera large trees fade out (<c>FoliageNearFade.Distance</c>, metres).
+    /// </summary>
+    public const string NearTreeFadeDistanceSlider = "Near tree fade distance (m)";
+
+    /// <summary>
     /// The world's surfaces show their wetness (<c>WeatherSurfaces.WetWorld</c>), a plain on / off row.
     /// </summary>
     public const string WetWorldSwitch = "Rain drops and puddles";
@@ -879,6 +884,8 @@ static partial class WorldFrame
         sliders.Add(new Slider(GrassDistanceSlider, 0.25f, 80, () => foliage.GrassRangeSetting, v => foliage.GrassRangeSetting = v, "0.00",
             Logarithmic: true));
         sliders.Add(new Slider(GrassDensitySlider, 0.1f, 2, () => foliage.GrassDensitySetting, v => foliage.GrassDensitySetting = v, "0.00"));
+        sliders.Add(new Slider(NearTreeFadeDistanceSlider, FoliageNearFade.MinDistance / 10, FoliageNearFade.MaxDistance / 10,
+            () => foliage.NearFade.Distance / 10, v => foliage.NearFade.Distance = MathF.Round(v) * 10, "0", Logarithmic: true));
     }
 
     /// <summary>

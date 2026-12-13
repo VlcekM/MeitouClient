@@ -106,15 +106,15 @@ alpha-tested cards to a conservative opaque outline, including mip/filter wideni
 apply mesh-card assumptions to grass/impostor frames. Reflections obey water-reflection level,
 range, mirrored frustum and water visibility; shadows use caster-specific LOD/range.
 
-**Near fade** (`FoliageNearFade`, the `Near tree fade` row, on by default; engine choice: the original draws every tree whole). In the
-gameplay camera (not the free camera, a cinema shot, photo mode, the title or the viewer) large trees near the eye, on the way to the camera's pivot,
+**Near fade** (`FoliageNearFade`, the `Near tree fade` row, on by default, and `Near tree fade distance (m)`, 10..500 m, default 150 m; engine choice: the original draws every tree whole). In the
+gameplay camera (not the free camera, a cinema shot, the title or the viewer; off by default in photo mode, with a `Near tree fade` toggle on the Camera tab) large trees within the fade distance of the eye
 are dithered out round the middle of the view. The main colour view's GPU cull marks an instance of a vegetation group
 (`FoliageSizes.IsVegetation`, chunk flag 32) whose placed sphere has a radius of at least `FoliageSizes.LargeFrom` and reaches nearer the eye
-than the reach (30 % of the boom): packed fade 1.25, drawn whole and laid out with the fading ones, so a trunk gets the program with the
+than the reach (`FoliageNearFade.Distance`, default 1500 units / 150 m): packed fade 1.25, drawn whole and laid out with the fading ones, so a trunk gets the program with the
 `discard`, as the interior cut's 1.5 does. The full mesh fragment stages (prepass and colour) then keep a marked fragment where the static
 fade pattern is under the larger of its depth share (whole from the reach on, faded nearer than 60 % of it) and its angle share off the view's
 axis (`uFoliageNear`, a frame uniform: 0.14 rad in, whole outside 0.3), never under 20 % (`MinOpacity`). Shadows, reflections and the GI's rays keep the tree.
-The CPU cull (Metal's default) marks the same instances (`FoliageCull.CullGroup`); Metal's own panel has the row and its loop the camera gate.
+The CPU cull (Metal's default) marks the same instances (`FoliageCull.CullGroup`); Metal's own panel has both rows and its loop the camera gate.
 **Observed** in the game with on/off screenshots, GPU and CPU cull alike (Vulkan; strategy camera at
 -37700, -83560, FineTree pines): the middle tree is cut, its shadow and the trees round it stay.
 

@@ -25,4 +25,8 @@
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Meitou.Game.Rendering.Terrain.GroundRelief.set_RefinePixels(System.Single)</Target>
   </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>F:Meitou.Game.Rendering.Foliage.FoliageNearFade.BoomShare</Target>
+  </Suppression>
 </Suppressions>

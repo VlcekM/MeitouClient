@@ -2289,6 +2289,12 @@ msgstr "AUCUN"
 msgid "Near tree fade"
 msgstr "Estompage des arbres proches"
 
+msgid "Near tree fade distance"
+msgstr "Distance d'estompage des arbres proches"
+
+msgid "Near tree fade distance (m)"
+msgstr "Distance d'estompage des arbres proches (m)"
+
 msgid "Needs a bench of tech level {1,num}"
 msgstr "Nécessite un établi de niveau technologique {1,num}"
 
@@ -3613,8 +3619,11 @@ msgstr "Ombres d'herbe tracées"
 msgid "Traced sun shadows"
 msgstr "Ombres du soleil tracées"
 
-msgid "Trees close to the camera fade out round the middle of the view (not in the free camera). Off: as the original."
-msgstr "Les arbres proches de la caméra s'estompent autour du centre de la vue (pas en caméra libre). Désactivé : comme l'original."
+msgid "How far from the camera large trees fade out round the middle of the view."
+msgstr "Distance depuis la caméra jusqu'à laquelle les grands arbres s'estompent autour du centre de la vue."
+
+msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgstr "Les arbres situés dans la distance d'estompage de la caméra s'estompent autour du centre de la vue (désactivé par défaut en mode photo). Désactivé : comme l'original."
 
 msgid "Turn"
 msgstr "Tourner"

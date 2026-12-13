@@ -2289,6 +2289,12 @@ msgstr "НЕТ"
 msgid "Near tree fade"
 msgstr "Растворение близких деревьев"
 
+msgid "Near tree fade distance"
+msgstr "Дистанция растворения близких деревьев"
+
+msgid "Near tree fade distance (m)"
+msgstr "Дистанция растворения близких деревьев (м)"
+
 msgid "Needs a bench of tech level {1,num}"
 msgstr "Нужен верстак тех. уровня {1,num}"
 
@@ -3613,8 +3619,11 @@ msgstr "Трассированные тени травы"
 msgid "Traced sun shadows"
 msgstr "Трассированные тени от солнца"
 
-msgid "Trees close to the camera fade out round the middle of the view (not in the free camera). Off: as the original."
-msgstr "Деревья рядом с камерой растворяются около центра вида (не в свободной камере). Выкл: как в оригинале."
+msgid "How far from the camera large trees fade out round the middle of the view."
+msgstr "На каком расстоянии от камеры крупные деревья растворяются около центра вида."
+
+msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgstr "Деревья в пределах дистанции растворения от камеры растворяются около центра вида (в фоторежиме по умолчанию выключено). Выкл: как в оригинале."
 
 msgid "Turn"
 msgstr "Поворот"

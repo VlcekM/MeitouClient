@@ -2289,6 +2289,12 @@ msgstr "NINGUNO"
 msgid "Near tree fade"
 msgstr "Desvanecer árboles cercanos"
 
+msgid "Near tree fade distance"
+msgstr "Distancia de desvanecido de árboles cercanos"
+
+msgid "Near tree fade distance (m)"
+msgstr "Distancia de desvanecido de árboles cercanos (m)"
+
 msgid "Needs a bench of tech level {1,num}"
 msgstr "Requiere un banco de nivel tecnológico {1,num}"
 
@@ -3613,8 +3619,11 @@ msgstr "Sombras de hierba con trazado de rayos"
 msgid "Traced sun shadows"
 msgstr "Sombras del sol con trazado de rayos"
 
-msgid "Trees close to the camera fade out round the middle of the view (not in the free camera). Off: as the original."
-msgstr "Los árboles cercanos a la cámara se desvanecen hacia el centro de la vista (no en la cámara libre). Desactivado: como el original."
+msgid "How far from the camera large trees fade out round the middle of the view."
+msgstr "Hasta qué distancia de la cámara se desvanecen los árboles grandes hacia el centro de la vista."
+
+msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgstr "Los árboles dentro de la distancia de desvanecido de la cámara se desvanecen hacia el centro de la vista (desactivado por defecto en el modo foto). Desactivado: como el original."
 
 msgid "Turn"
 msgstr "Girar"
