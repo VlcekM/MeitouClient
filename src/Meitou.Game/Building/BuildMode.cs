@@ -655,23 +655,45 @@ sealed class BuildMode(PlayerInterface player)
     internal Vector3 BoundsSizeOf(BuildingBuildData building) => GhostBoundsSize(building);
 
     /// <summary>
-    /// The last queued ghost whose footprint or bounding sphere is intersected by <paramref name="ray"/>, or -1 when none is hit.
+    /// The queued ghost <paramref name="ray"/> meets nearest the camera (its footprint, or a column round its mesh bounds), or -1 when none is hit.
+    /// The original tests each ghost's mesh triangles and takes the first in the queue (<c>FUN_140774550</c>); Meitou's column is wider than a
+    /// small piece such as a torch, so it can be clicked, and the nearest wins so a large ghost behind it does not take the click.
     /// </summary>
     internal int FindQueuedUnderRay((Vector3 Origin, Vector3 Direction) ray)
     {
-        for (int i = BuildQueue.Count - 1; i >= 0; i--)
+        int best = -1;
+        float bestT = float.MaxValue;
+        for (int i = 0; i < BuildQueue.Count; i++)
         {
-            var q = BuildQueue[i];
-            if (UnderRay(q, ray)) return i;
-
-            var bounds = GhostBoundsSize(q.Building);
-            float h = MathF.Max(8f, bounds.Y);
-            float r = MathF.Max(6f, MathF.Max(bounds.X, bounds.Z) * 0.55f);
-            if (WorldPicking.RaySegment(ray.Origin, ray.Direction, q.Position, q.Position + new Vector3(0f, h, 0f), r) is not null)
-                return i;
+            if (QueuedRayT(BuildQueue[i], ray) is not { } t || t >= bestT) continue;
+            best = i;
+            bestT = t;
         }
 
-        return -1;
+        return best;
+    }
+
+    /// <summary>
+    /// The distance along <paramref name="ray"/> at which it meets a queued ghost: its footprint at the height it stands, else a vertical column
+    /// round its scaled mesh bounds, at least 6 units (and a fixed share of the camera distance) wide and 8 tall; null when it misses both.
+    /// </summary>
+    float? QueuedRayT(QueuedGhost ghost, (Vector3 Origin, Vector3 Direction) ray)
+    {
+        if (FootprintRayT(ghost, ray) is { } t) return t;
+        if (Services is not { } host) return null;
+
+        float scale = ghost.Building.Scale;
+        var (min, max) = MeshBounds(host, ghost.Building.Id) is { } box
+            ? (box.Min * scale, box.Max * scale)
+            : default;
+        var axis = ghost.Position + Vector3.Transform(GhostCentre(host, ghost.Building), ghost.Rotation);
+        float low = MathF.Min(min.Y, 0f);
+        float high = MathF.Max(max.Y, low + 8f);
+        float least = MathF.Max(6f, Vector3.Distance(player.Eye, axis) * 0.012f);
+        float reach = MathF.Max(least, MathF.Max(max.X - min.X, max.Z - min.Z) * 0.55f);
+        var bottom = axis with { Y = ghost.Position.Y + low };
+        var top = axis with { Y = ghost.Position.Y + high };
+        return WorldPicking.RaySegment(ray.Origin, ray.Direction, bottom, top, reach);
     }
 
     /// <summary>
@@ -1619,7 +1641,7 @@ sealed class BuildMode(PlayerInterface player)
     {
         if (!Active || CurrentBuilding() is not null || player.Ray(p) is not { } ray) return false;
 
-        int index = BuildQueue.FindLastIndex(q => UnderRay(q, ray));
+        int index = FindQueuedUnderRay(ray);
         if (index >= 0)
         {
             var picked = BuildQueue[index];
@@ -1639,15 +1661,15 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether the ray meets the queued ghost's footprint at the height it stands.
+    /// The distance along the ray at which it meets the queued ghost's footprint at the height it stands; null when it misses.
     /// </summary>
-    static bool UnderRay(QueuedGhost ghost, (Vector3 Origin, Vector3 Direction) ray)
+    static float? FootprintRayT(QueuedGhost ghost, (Vector3 Origin, Vector3 Direction) ray)
     {
-        if (ghost.Hull is not { } hull || MathF.Abs(ray.Direction.Y) < 1e-6f) return false;
+        if (ghost.Hull is not { } hull || MathF.Abs(ray.Direction.Y) < 1e-6f) return null;
 
         float t = (ghost.Position.Y - ray.Origin.Y) / ray.Direction.Y;
         var at = ray.Origin + ray.Direction * t;
-        return t > 0 && PlacementCheck.Contains(hull, new Vector2(at.X, at.Z));
+        return t > 0 && PlacementCheck.Contains(hull, new Vector2(at.X, at.Z)) ? t : null;
     }
 
     /// <summary>
