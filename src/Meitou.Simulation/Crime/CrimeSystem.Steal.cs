@@ -548,7 +548,7 @@ public sealed partial class CrimeSystem
                 {
                     // the original's item moves close every inventory window with result 8 (FUN_140713d20, FUN_140715560, FUN_140712490)
                     world.PostAbout(c, "Got caught stealing.");
-                    world.CloseInventories();
+                    world.CloseInventories(c.Faction);
                 }
 
                 SetPending(world, thief, CrimeCode.Theft, faction, victim, CaughtTimer, viaWrapper: true, victimHolder);

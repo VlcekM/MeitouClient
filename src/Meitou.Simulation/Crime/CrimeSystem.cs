@@ -916,7 +916,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         if (t.IsPlayer && world.GameHours - _lastAlarmHours >= AlarmPostSeconds / World.SecondsPerGameHour)
         {
             _lastAlarmHours = world.GameHours;
-            world.CloseInventories();   // the raise queues system message 9, close all inventories, with the message (Verified)
+            world.CloseInventories(t.Faction);   // the raise queues system message 9, close all inventories, with the message (Verified)
             world.PostAbout(t, Loc.Tr("Alarm raised"));
         }
 

@@ -312,6 +312,18 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Closes the inventory windows of every seat in <paramref name="faction"/> (<see cref="CloseInventories(PlayerSeat)"/>): for a town alarm
+    /// or theft caught against one player faction so other factions' open and pinned inventories stay untouched in multiplayer. Serial phases only.
+    /// </summary>
+    internal void CloseInventories(int faction)
+    {
+        foreach (var seat in Players.Seats)
+        {
+            if (seat.Faction.Index == faction) CloseInventories(seat);
+        }
+    }
+
+    /// <summary>
     /// Closes the inventory windows of <paramref name="seat"/>, as the original's close-all (<c>FUN_1406e5740</c>, after a town alarm against the
     /// player's or an item move caught stealing, selling stolen goods or smuggling; docs/game/economy.md "Trading range"): the open container,
     /// loot and trade now, the interface's windows when it sees <see cref="PlayerSeat.InventoriesClosed"/> change. A walk to open one goes on.

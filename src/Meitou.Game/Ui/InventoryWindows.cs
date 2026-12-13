@@ -220,9 +220,10 @@ sealed class InventoryWindows(PlayerInterface player)
         var lead = InventoryOwner();
         if (player.FaithfulScreens.IsPinned("inventory") && lead is not null) PinInventory(lead);
 
+        var snapshot = player.Session.CurrentSnapshot;
         foreach (var (slot, character) in PinnedInventories.ToArray())
         {
-            if (!player.FaithfulScreens.IsOpen(slot) || player.Session.CurrentSnapshot.Characters.All(c => c.Id != character))
+            if (!player.FaithfulScreens.IsOpen(slot) || CharacterGone(snapshot, character))
             {
                 player.FaithfulScreens.Close(slot);
                 PinnedInventories.Remove(slot);
@@ -242,6 +243,22 @@ sealed class InventoryWindows(PlayerInterface player)
         var shown = PinnedInventories.Values.ToArray();
         if (!shown.SequenceEqual(_pinnedSent))
             player.Say(new ShowInventoryCommand(_pinnedSent = shown) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Whether <paramref name="character"/> is absent from both the snapshot's visible characters and the player's squads, so a transient zone
+    /// gap in a multiplayer snapshot does not close and unpin a living squad member's inventory window.
+    /// </summary>
+    static bool CharacterGone(WorldSnapshot snapshot, CharacterId character)
+    {
+        if (snapshot.Characters.Any(c => c.Id == character)) return false;
+
+        foreach (var squad in snapshot.PlayerSquads)
+        {
+            if (squad.Members.Contains(character)) return false;
+        }
+
+        return true;
     }
 
     /// <summary>
