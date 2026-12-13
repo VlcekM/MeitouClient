@@ -51,9 +51,9 @@ public sealed unsafe class TerrainTextures : IDisposable
     readonly AssetLocator _assets;
 
     /// <summary>
-    /// The near layers' side and mip levels, and the far layers'.
+    /// The near layers' side and mip levels, the far layers' side, shift and mip levels, and the near arrays' initial slot count and resize step.
     /// </summary>
-    readonly int _layerSize, _levelCount, _farSize, _farLevels;
+    readonly int _layerSize, _levelCount, _farSize, _farShift, _farLevels, _initialNear, _nearStep;
 
     /// <summary>
     /// The blend information: the cells and their biome slots.
@@ -92,15 +92,18 @@ public sealed unsafe class TerrainTextures : IDisposable
         this._layerSize = layerSize;
         _mapWindows = maps;
         _levelCount = (int)Math.Log2(layerSize) + 1;
-        _farSize = Math.Max(layerSize >> FarShift, 4);
+        _farSize = Math.Min(Math.Max(layerSize >> FarShift, 4), MaxFarSize);
+        _farShift = (int)Math.Log2(Math.Max(layerSize / _farSize, 1));
         _farLevels = (int)Math.Log2(_farSize) + 1;
+        _initialNear = InitialNearFor(layerSize);
+        _nearStep = Math.Min(8, _initialNear);
         CellsX = info.CellsX;
         CellsZ = info.CellsZ;
         AddBiomes(all);
         _state = new BiomeState[_biomes.Count];
         PairBiomeLayers();
         FarSlots = Math.Min(_pairs.Count, MaxFarLayers);
-        Capacity = Math.Min(_pairs.Count, NearLayers);
+        Capacity = Math.Min(_pairs.Count, Math.Min(_initialNear, NearSlotLimit()));
         _owner = new Pair?[Capacity];
     }
 
@@ -406,15 +409,37 @@ public sealed unsafe class TerrainTextures : IDisposable
     #region Layer streaming
 
     /// <summary>
-    /// Slots of the near arrays: the pairs used near the eye at full size (each a BC3 and a BC5 layer of <c>layerSize</c>² with mips, 11.2 MB at
-    /// 2048), least recently needed evicted first. A pair without one is drawn from the far arrays.
+    /// The base game's layer texture side (2048²).
+    /// </summary>
+    internal const int BaseLayerSize = 2048;
+
+    /// <summary>
+    /// The largest supported layer texture side (8192²).
+    /// </summary>
+    internal const int MaxLayerSize = 8192;
+
+    /// <summary>
+    /// Largest far-array layer side (512²): keeps every world pair's far fallback under ~100 MB even when near arrays hold 4K or 8K layers.
+    /// </summary>
+    const int MaxFarSize = 512;
+
+    /// <summary>
+    /// Largest single upload step for a layer mip level (4 MB): 2048² mip 0 uploads whole, while 4096² and 8192² mip 0 upload in block-row bands to
+    /// avoid large staging allocations and frame-time spikes.
+    /// </summary>
+    const int MaxLayerUploadBytes = 4 << 20;
+
+    /// <summary>
+    /// Baseline near-array slot count at <see cref="BaseLayerSize"/> (each a BC3 and a BC5 layer of <c>layerSize</c>² with mips, 11.2 MB at 2048),
+    /// least recently needed evicted first. Larger layer sizes start with fewer slots (<see cref="InitialNearFor"/>); a pair without one is drawn
+    /// from the far arrays.
     /// </summary>
     public const int NearLayers = 32;
 
     /// <summary>
-    /// The far arrays hold every pair at the layer size over 2^FarShift (512² at 2048, 0.7 MB a pair): their levels are the near arrays' from
-    /// FarShift down (the diffuse's the file's own, the normal's cut from the near chain: <see cref="LoadFarNormal"/>), so a sample whose level
-    /// is at least FarShift reads the same texels from either (docs/render-terrain.md, "Layer arrays").
+    /// Minimum mip shift between the near and far arrays (2 at 2048² and below, where far is a quarter size; 3 at 4096² and 4 at 8192² because far
+    /// caps at <see cref="MaxFarSize"/>): the far levels match the near chain from <see cref="_farShift"/> down (<see cref="LoadFarNormal"/>), so a
+    /// sample at or past that level reads the same texels from either (docs/render-terrain.md, "Layer arrays").
     /// </summary>
     public const int FarShift = 2;
 
@@ -425,19 +450,12 @@ public sealed unsafe class TerrainTextures : IDisposable
     const int MaxFarLayers = 256;
 
     /// <summary>
-    /// A pair gets a near slot within this many of its tile's size (world units per repeat) times the pixels per radian over the layer size: there a
-    /// pixel covers fewer than 2^FarShift near texels across (2^(FarShift + 0.5) with half a level of margin), doubled for the screen's corners (a
-    /// pixel's footprint there is about cos² of the angle to the axis smaller) and the derivative estimate.
-    /// </summary>
-    const double NearReach = 2 * 5.657;
-
-    /// <summary>
     /// Cell table value of a biome slot that is used but not resident yet / of an unused slot.
     /// </summary>
     const byte Pending = 254, Unused = 255;
 
     /// <summary>
-    /// The near slot ceiling on devices with more than 8 GB available.
+    /// The near slot ceiling at <see cref="BaseLayerSize"/> on devices with more than 8 GB available.
     /// </summary>
     const int MaxNearSlots = 96;
 
@@ -771,16 +789,16 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// </summary>
     int WantNearPairs(Dictionary<int, double> nearest, Dictionary<int, double> keptNear, int limit)
     {
-        // A pair within its near range of the eye (the arrival's, the field's) is wanted at full size; the pixels per radian at the sampler's level
-        // (an upscaler's negative bias reads finer levels).
-        double pixels = PixelScale * Math.Pow(2, -Gpu.LodBias);
+        // A pair within its near range of the eye (the arrival's, the field's) is wanted at full size: where a pixel covers fewer than 2^_farShift
+        // near texels (with half a level of margin, doubled for the screen's corners and derivative estimate; widened by an upscaler's negative bias).
+        double reach = PixelScale * Math.Pow(2, -Gpu.LodBias) / _layerSize * (2 * Math.Pow(2, _farShift + 0.5));
         int wantedNear = 0;
         foreach (int b in _needed)
             foreach (var p in _state[b].Pairs)
             {
                 if (wantedNear == limit) return wantedNear;
 
-                if (p.Needed != _stamp && nearest[b] < pixels * p.Tile / _layerSize * NearReach)
+                if (p.Needed != _stamp && nearest[b] < reach * p.Tile)
                 {
                     (p.Needed, p.Used) = (_stamp, _frame);
                     wantedNear++;
@@ -793,7 +811,7 @@ public sealed unsafe class TerrainTextures : IDisposable
                 if (keptNear.TryGetValue(b, out double own))
                     foreach (var p in _state[b].Pairs)
                     {
-                        if (wantedNear < limit && p.Needed != _stamp && own < pixels * p.Tile / _layerSize * NearReach)
+                        if (wantedNear < limit && p.Needed != _stamp && own < reach * p.Tile)
                         {
                             (p.Needed, p.Used) = (_stamp, _frame);
                             wantedNear++;
@@ -900,18 +918,51 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// </summary>
     void QueueLayers(bool far, int slot, byte[][] diffuseLevels, byte[][] normalLevels, UploadQueue uploads)
     {
+        int size = far ? _farSize : _layerSize;
         foreach (var (diffuse, levels) in new[] { (true, diffuseLevels), (false, normalLevels) })
         {
             int from = 0;
             for (int level = 0; level < levels.Length; level++)
             {
+                if (levels[level].Length > MaxLayerUploadBytes)
+                {
+                    if (from < level)
+                    {
+                        int a = from, b = level - 1;
+                        uploads.Add(() => UploadLevels(far, diffuse, levels, slot, a, b), "layer upload");
+                    }
+                    QueueLevelBands(far, diffuse, levels[level], slot, level, Math.Max(size >> level, 1), uploads);
+                    from = level + 1;
+                    continue;
+                }
+
                 // Small levels go together with the next large one; each step is at most about one level of 2 to 4 MB.
                 bool last = level == levels.Length - 1;
                 if (levels[level].Length < 256 << 10 && !last) continue;
-                int a = from, b = level;
+                int first = from, end = level;
                 from = level + 1;
-                uploads.Add(() => UploadLevels(far, diffuse, levels, slot, a, b), "layer upload");
+                uploads.Add(() => UploadLevels(far, diffuse, levels, slot, first, end), "layer upload");
             }
+        }
+    }
+
+    /// <summary>
+    /// Splits a large compressed mip level (above <see cref="MaxLayerUploadBytes"/>, e.g. 4K or 8K mip 0) into horizontal 4-texel block-row bands so
+    /// each upload step stays around <see cref="MaxLayerUploadBytes"/>.
+    /// </summary>
+    void QueueLevelBands(bool far, bool diffuse, byte[] data, int slot, int level, int side, UploadQueue uploads)
+    {
+        int blockRows = (side + 3) / 4;
+        int rowBytes = blockRows * 16;
+        int bandBlockRows = Math.Max(1, MaxLayerUploadBytes / rowBytes);
+        for (int br = 0; br < blockRows; br += bandBlockRows)
+        {
+            int y = br * 4;
+            int rows = Math.Min(bandBlockRows, blockRows - br);
+            int height = Math.Min(rows * 4, side - y);
+            int offset = br * rowBytes;
+            int length = rows * rowBytes;
+            uploads.Add(() => UploadBand(far, diffuse, data, offset, length, slot, level, side, y, height), "layer upload");
         }
     }
 
@@ -973,31 +1024,69 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Caps full-size terrain layers by the device budget and protects space for the eye while under pressure.
+    /// Writes one horizontal band of a large compressed mip level into slot <paramref name="slot"/> of the near or far array.
+    /// </summary>
+    void UploadBand(bool far, bool diffuse, byte[] data, int offset, int length, int slot, int level, int width, int y, int height)
+    {
+        if ((far ? diffuse ? _diffuseFar : _normalFar : diffuse ? _diffuseArray : _normalArray) is not { } array) return;
+        using var batch = Gpu.Uploads.Begin();
+        batch.Write(array.Texture, level, slot, Rect(0, y, width, height), data.AsSpan(offset, length));
+    }
+
+    /// <summary>
+    /// Initial near-array slot count for <paramref name="layerSize"/>: 32 at 2048² and below (~358 MB), 16 at 4096² (~715 MB), 8 at 8192² (~1.43 GB).
+    /// </summary>
+    static int InitialNearFor(int layerSize) => layerSize switch
+    {
+        <= BaseLayerSize => NearLayers,
+        <= 4096 => 16,
+        _ => 8,
+    };
+
+    /// <summary>
+    /// Caps full-size terrain layers by layer size and device budget, and protects space for the eye while under pressure.
     /// </summary>
     int NearSlotLimit()
     {
         ulong budget = Gpu.VideoMemoryBudget;
-        int tier = budget switch
+        (int tier, int pressure) = _layerSize switch
         {
-            > 0 and <= (6ul << 30) => 32,
-            > (6ul << 30) and <= (8ul << 30) => 48,
-            _ => MaxNearSlots,
+            <= BaseLayerSize => (budget switch
+            {
+                > 0 and <= (6ul << 30) => 32,
+                > (6ul << 30) and <= (8ul << 30) => 48,
+                _ => MaxNearSlots,
+            }, 16),
+            <= 4096 => (budget switch
+            {
+                > 0 and <= (6ul << 30) => 12,
+                > (6ul << 30) and <= (8ul << 30) => 16,
+                > (8ul << 30) and <= (12ul << 30) => 24,
+                _ => 32,
+            }, 8),
+            _ => (budget switch
+            {
+                > 0 and <= (12ul << 30) => 8,
+                > (12ul << 30) and <= (16ul << 30) => 12,
+                _ => 16,
+            }, 4),
         };
 
-        return Math.Min(_pairs.Count, Guard?.Pressure == true ? Math.Min(tier, 16) : tier);
+        return Math.Min(_pairs.Count, Guard?.Pressure == true ? Math.Min(tier, pressure) : tier);
     }
 
     /// <summary>
-    /// Changes the near arrays in steps of eight, only when their writes have been queued. Pairs use the far arrays while their near slots reload.
+    /// Changes the near arrays in steps of <see cref="_nearStep"/>, only when their writes have been queued. Pairs use the far arrays while their near
+    /// slots reload.
     /// </summary>
     void ResizeNear(int demand, int limit)
     {
         if (_inFlight > 0 || _nearLoading > 0 || _diffuseArray is null || _normalArray is null) return;
 
-        int want = Math.Min(limit, Math.Max(Math.Min(NearLayers, limit), (demand + 7) / 8 * 8));
+        int step = _nearStep;
+        int want = Math.Min(limit, Math.Max(Math.Min(_initialNear, limit), (demand + step - 1) / step * step));
         bool grow = want > Capacity;
-        if (want == Capacity || !grow && want >= Capacity - 8 && Capacity <= limit)
+        if (want == Capacity || !grow && want >= Capacity - step && Capacity <= limit)
         {
             _shrinkSince = 0;
             return;
@@ -1410,6 +1499,75 @@ public sealed unsafe class TerrainTextures : IDisposable
     const string NormalCacheVersion = "n4";
 
     /// <summary>
+    /// Scans the distinct diffuse and normal layer headers referenced by <paramref name="biomes"/> and returns the largest square power-of-two side
+    /// found, clamped to [<see cref="BaseLayerSize"/>, <paramref name="maxCap"/>].
+    /// </summary>
+    internal static int DetectLayerSize(AssetLocator assets, IEnumerable<BiomeTerrain> biomes, int maxCap)
+    {
+        int cap = Math.Clamp(maxCap, BaseLayerSize, MaxLayerSize);
+        if (cap <= BaseLayerSize) return BaseLayerSize;
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int largest = BaseLayerSize;
+        foreach (var biome in biomes)
+        {
+            for (int l = 0; l < 6; l++)
+            {
+                if (!InspectLayerSide(assets, biome.Diffuse[l], seen, cap, ref largest)) return cap;
+                if (!InspectLayerSide(assets, biome.Normal[l], seen, cap, ref largest)) return cap;
+            }
+        }
+        return largest;
+    }
+
+    /// <summary>
+    /// Updates <paramref name="largest"/> from the header of <paramref name="name"/> if unseen; returns false once <paramref name="cap"/> is reached.
+    /// </summary>
+    static bool InspectLayerSide(AssetLocator assets, string? name, HashSet<string> seen, int cap, ref int largest)
+    {
+        if (string.IsNullOrEmpty(name) || !seen.Add(name)) return true;
+
+        string? path = FindLayerFile(assets, name);
+        if (path is null) return true;
+
+        int side = ReadLayerSide(path);
+        if (side > largest) largest = Math.Min(side, cap);
+        return largest < cap;
+    }
+
+    /// <summary>
+    /// Square power-of-two edge length from a DDS or PNG header at <paramref name="path"/> (24 bytes read), or 0 when unreadable or non-square/non-PoT.
+    /// </summary>
+    static int ReadLayerSide(string path)
+    {
+        try
+        {
+            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            Span<byte> head = stackalloc byte[24];
+            if (RandomAccess.Read(file, head, 0) < 24) return 0;
+
+            uint magic = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head);
+            int width = 0, height = 0;
+            if (magic == DdsReader.Magic && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head[4..]) == 124)
+            {
+                height = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head[12..]);
+                width = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head[16..]);
+            }
+            else if (head[0] == 0x89 && head[1] == (byte)'P' && head[2] == (byte)'N' && head[3] == (byte)'G'
+                && head[12] == (byte)'I' && head[13] == (byte)'H' && head[14] == (byte)'D' && head[15] == (byte)'R')
+            {
+                width = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(head[16..]);
+                height = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(head[20..]);
+            }
+            return width > 0 && width == height && int.IsPow2(width) ? width : 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
     /// One layer texture as the blocks of its array slice: every mip level down to 1 × 1, BC3 (<paramref name="diffuse"/>) or BC1.
     /// A square power-of-two DDS in BC1 or BC3 that is at least <paramref name="size"/> wide and has the mips is taken as stored
     /// (levels from <paramref name="size"/> down; the other of BC1/BC3 by a block conversion); anything else is decoded, scaled to
@@ -1440,8 +1598,8 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// The layer file at <paramref name="path"/>: its levels when <see cref="AsStored"/> takes it as stored (<paramref name="image"/> null), else
-    /// null and the image decoded at its first level no smaller than <paramref name="size"/>.
+    /// The layer file at <paramref name="path"/>: its levels when <see cref="AsStored"/> or <see cref="UpscaleStored"/> takes it as stored
+    /// (<paramref name="image"/> null), else null and the image decoded at its first level no smaller than <paramref name="size"/>.
     /// </summary>
     static byte[][]? ReadLayerFile(string path, int size, int levelCount, bool diffuse, out RgbaImage? image)
     {
@@ -1453,8 +1611,9 @@ public sealed unsafe class TerrainTextures : IDisposable
         {
             // A DDS that is taken as stored is read from the level the layer starts at (the levels above are three quarters or more
             // of the file).
-            var dds = DdsReader.ReadKept(file, w => TextureQuality.DropTopMips(w, StoredShift(w, size, levelCount)), out _);
+            var dds = DdsReader.ReadKept(file, w => DropMips(w, StoredShift(w, size, levelCount)), out _);
             if (AsStored(dds, size, levelCount, diffuse) is { } stored) return stored;
+            if (UpscaleStored(dds, size, levelCount, diffuse) is { } upscaled) return upscaled;
             int level = 0;
             while (level + 1 < dds.MipCount && Math.Max(dds.Width >> (level + 1), 1) >= size) level++;
             image = DdsDecoder.Decode(dds, 0, level);
@@ -1499,12 +1658,15 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// A near normal layer as BC5 blocks (x and y; z is rebuilt in the shader), every mip level down to 1 x 1, decoded and made unit length
-    /// (<see cref="DecodeNearNormal"/>; docs/render-terrain.md, "Normal layers"), every texel of the file kept.
+    /// A near normal layer as BC5 blocks (x and y; z is rebuilt in the shader), every mip level down to 1 x 1: native BC5 DDS files at least
+    /// <paramref name="size"/>² are read directly without re-encoding; other files are decoded, made unit length (<see cref="DecodeNearNormal"/>;
+    /// docs/render-terrain.md, "Normal layers") and cached on disk.
     /// </summary>
     static byte[][] LoadNearNormal(AssetLocator assets, string? name, int size, List<string> problems)
     {
         int levelCount = (int)Math.Log2(size) + 1;
+        if (ReadStoredBc5(assets, name, size, levelCount) is { } native) return native;
+
         string? cacheFile = NormalCachePath(assets, name, size.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (cacheFile is not null && ReadNormalCache(cacheFile, size, levelCount) is { } cached) return cached;
 
@@ -1521,6 +1683,8 @@ public sealed unsafe class TerrainTextures : IDisposable
     static byte[][] LoadFarNormal(AssetLocator assets, string? name, int nearSize, int farSize, List<string> problems)
     {
         int levelCount = (int)Math.Log2(farSize) + 1;
+        if (ReadStoredBc5(assets, name, farSize, levelCount) is { } native) return native;
+
         int shift = (int)Math.Log2(Math.Max(nearSize / farSize, 1));
         string? cacheFile = NormalCachePath(assets, name, FormattableString.Invariant($"{nearSize}>{farSize}"));
         if (cacheFile is not null && ReadNormalCache(cacheFile, farSize, levelCount) is { } cached) return cached;
@@ -1622,46 +1786,258 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Decodes a near normal layer, unit-length, and encodes its mip levels from <paramref name="first"/> down as BC5: the file's own levels
-    /// (<see cref="StoredNormalLevels"/>), else 2 x 2 means of its level 0.
+    /// Decodes a near normal layer, unit-length, and encodes its mip levels from <paramref name="first"/> down as BC5: a smaller BC5 DDS keeps its
+    /// stored blocks from its native size down, other DDS files keep their stored normal mips (<see cref="StoredNormalLevels"/>), and everything else
+    /// uses 2 x 2 means of level 0.
     /// </summary>
     static byte[][] DecodeNearNormal(AssetLocator assets, string? name, int size, int first, List<string> problems)
     {
-        var mips = StoredNormalLevels(assets, name, size) ?? Mips(NearNormalLevel0(assets, name, size, problems), size, size);
+        if (UpscaleStoredBc5(assets, name, size, first) is { } upscaledBc5) return upscaledBc5;
+
+        if (StoredNormalLevels(assets, name, size, first) is { } stored)
+        {
+            var encodedStored = new byte[stored.Length][];
+            for (int i = 0; i < stored.Length; i++) encodedStored[i] = EncodeBc5(stored[i], Math.Max(size >> (first + i), 1));
+            return encodedStored;
+        }
+
+        var mips = Mips(NearNormalLevel0(assets, name, size, problems), size, size);
         var encoded = new byte[mips.Length - first][];
         for (int l = first; l < mips.Length; l++) encoded[l - first] = EncodeBc5(mips[l], Math.Max(size >> l, 1));
         return encoded;
     }
 
     /// <summary>
-    /// The levels of a DDS normal map from its level of <paramref name="size"/>² down to 1 x 1, decoded as stored and made unit-length; null
-    /// when the file is not a square power-of-two DDS with them all. The game samples a terrain normal map's own mips, and the stored levels
-    /// of some maps are far flatter than means of level 0 (docs/render-terrain.md, "Stored normal mips").
+    /// Stored BC5 blocks of a native BC5 normal DDS from <paramref name="size"/>² down to 1 x 1, read directly without decoding; null when the file is
+    /// not a square power-of-two BC5 DDS at least <paramref name="size"/>² with a full mip chain.
     /// </summary>
-    static byte[][]? StoredNormalLevels(AssetLocator assets, string? name, int size)
+    static byte[][]? ReadStoredBc5(AssetLocator assets, string? name, int size, int levelCount)
     {
         if (name is null || FindLayerFile(assets, name) is not { } path) return null;
         try
         {
-            var bytes = File.ReadAllBytes(path);
-            if (bytes.Length < 4 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes) != DdsReader.Magic) return null;
+            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
+            Span<byte> magic = stackalloc byte[4];
+            if (RandomAccess.Read(file, magic, 0) < 4
+                || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) != DdsReader.Magic)
+                return null;
 
-            var dds = DdsReader.Read(bytes);
-            if (dds.Width != dds.Height || dds.Width < size || !int.IsPow2(dds.Width) || dds.IsCubemap || dds.IsVolume) return null;
-            int first = (int)Math.Log2(dds.Width / size), levelCount = (int)Math.Log2(size) + 1;
-            if (first + levelCount > dds.MipCount) return null;
+            var dds = DdsReader.ReadKept(file, w => DropMips(w, StoredBc5Shift(w, size, levelCount)), out _);
+            if (dds.Format != DdsFormat.Bc5 || dds.IsCubemap || dds.IsVolume || dds.ImageCount != 1) return null;
+            if (dds.Width != dds.Height || dds.Width < size || !int.IsPow2(dds.Width)) return null;
+
+            int shift = (int)Math.Log2(dds.Width / size);
+            if (shift + levelCount > dds.MipCount || dds.Surfaces.Count < dds.MipCount) return null;
 
             var levels = new byte[levelCount][];
             for (int l = 0; l < levelCount; l++)
             {
-                levels[l] = DdsDecoder.Decode(dds, 0, first + l).Pixels;
-                Normalise(levels[l]);
+                var surface = dds.Surface(0, shift + l);
+                int expected = 16 * ((surface.Width + 3) / 4) * ((surface.Height + 3) / 4);
+                if (surface.Length < expected) return null;
+
+                levels[l] = dds.Data.AsSpan(surface.Offset, expected).ToArray();
             }
             return levels;
         }
         catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Top levels <see cref="ReadStoredBc5"/> drops when reading a native BC5 normal DDS, or 0 when not eligible.
+    /// </summary>
+    static int StoredBc5Shift(DdsFile dds, int size, int levelCount)
+    {
+        if (dds.Format != DdsFormat.Bc5 || dds.IsCubemap || dds.IsVolume || dds.ImageCount != 1) return 0;
+        if (dds.Width != dds.Height || dds.Width < size || !int.IsPow2(dds.Width)) return 0;
+
+        int shift = (int)Math.Log2(dds.Width / size);
+        return shift + levelCount > dds.MipCount || dds.Surfaces.Count < dds.MipCount ? 0 : shift;
+    }
+
+    /// <summary>
+    /// BC5 blocks from <paramref name="first"/> down for a native BC5 DDS smaller than <paramref name="size"/>²: bilinear-upscales only the levels
+    /// above the file's width and reuses its stored BC5 blocks from its width down; null otherwise.
+    /// </summary>
+    static byte[][]? UpscaleStoredBc5(AssetLocator assets, string? name, int size, int first)
+    {
+        if (name is null || FindLayerFile(assets, name) is not { } path) return null;
+        try
+        {
+            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
+            Span<byte> magic = stackalloc byte[4];
+            if (RandomAccess.Read(file, magic, 0) < 4
+                || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) != DdsReader.Magic)
+                return null;
+
+            var dds = DdsReader.ReadKept(file, w => DropUnusedNormalMips(w, size, first), out var whole);
+            if (whole.Format != DdsFormat.Bc5 || whole.IsCubemap || whole.IsVolume || whole.ImageCount != 1) return null;
+            if (whole.Width != whole.Height || whole.Width >= size || !int.IsPow2(whole.Width)) return null;
+
+            int gap = (int)Math.Log2(size / whole.Width), fileLevels = (int)Math.Log2(whole.Width) + 1;
+            if (whole.MipCount < fileLevels || whole.Surfaces.Count < whole.MipCount) return null;
+
+            int levelCount = (int)Math.Log2(size) + 1;
+            int dropped = whole.MipCount - dds.MipCount;
+            var levels = new byte[levelCount - first][];
+            RgbaImage? baseImage = null;
+            for (int l = first; l < levelCount; l++)
+            {
+                if (l < gap)
+                {
+                    baseImage ??= DecodeDdsSurface(dds, 0);
+                    int side = Math.Max(size >> l, 1);
+                    var resized = Resize(baseImage, side);
+                    Normalise(resized);
+                    levels[l - first] = EncodeBc5(resized, side);
+                    continue;
+                }
+
+                var surface = dds.Surface(0, l - gap - dropped);
+                int expected = 16 * ((surface.Width + 3) / 4) * ((surface.Height + 3) / 4);
+                if (surface.Length < expected) return null;
+
+                levels[l - first] = dds.Data.AsSpan(surface.Offset, expected).ToArray();
+            }
+            return levels;
+        }
+        catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The levels of a DDS normal map from <paramref name="first"/> down to 1 x 1 at target <paramref name="size"/>², decoded as stored and made
+    /// unit-length (upscaling only levels above a smaller DDS's width while keeping its stored mips from its width down); null when the file is not a
+    /// square power-of-two DDS with a full mip chain. The game samples a terrain normal map's own mips, and the stored levels of some maps are far
+    /// flatter than means of level 0 (docs/render-terrain.md, "Stored normal mips").
+    /// </summary>
+    static byte[][]? StoredNormalLevels(AssetLocator assets, string? name, int size, int first)
+    {
+        if (name is null || FindLayerFile(assets, name) is not { } path) return null;
+        try
+        {
+            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
+            Span<byte> magic = stackalloc byte[4];
+            if (RandomAccess.Read(file, magic, 0) < 4
+                || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) != DdsReader.Magic)
+                return null;
+
+            var dds = DdsReader.ReadKept(file, w => DropUnusedNormalMips(w, size, first), out var whole);
+            if (whole.Width != whole.Height || !int.IsPow2(whole.Width) || whole.IsCubemap || whole.IsVolume) return null;
+
+            int levelCount = (int)Math.Log2(size) + 1;
+            int gap = whole.Width < size ? (int)Math.Log2(size / whole.Width) : 0;
+            int baseShift = whole.Width >= size ? (int)Math.Log2(whole.Width / size) : 0;
+            int neededFileMips = whole.Width >= size ? baseShift + levelCount : (int)Math.Log2(whole.Width) + 1;
+            if (neededFileMips > whole.MipCount) return null;
+
+            int dropped = whole.MipCount - dds.MipCount;
+            var levels = new byte[levelCount - first][];
+            RgbaImage? baseImage = null;
+            for (int l = first; l < levelCount; l++)
+            {
+                if (l < gap)
+                {
+                    baseImage ??= DecodeDdsSurface(dds, 0);
+                    levels[l - first] = Resize(baseImage, Math.Max(size >> l, 1));
+                }
+                else
+                {
+                    int srcLevel = baseShift + l - gap - dropped;
+                    levels[l - first] = DecodeDdsSurface(dds, srcLevel).Pixels;
+                }
+                Normalise(levels[l - first]);
+            }
+            return levels;
+        }
+        catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Drops DDS top mip levels above the first level needed for a normal map at target <paramref name="size"/> starting at <paramref name="first"/>.
+    /// </summary>
+    static DdsFile DropUnusedNormalMips(DdsFile whole, int size, int first)
+    {
+        if (whole.Width != whole.Height || !int.IsPow2(whole.Width) || whole.IsCubemap || whole.IsVolume) return whole;
+
+        int levelCount = (int)Math.Log2(size) + 1;
+        int gap = whole.Width < size ? (int)Math.Log2(size / whole.Width) : 0;
+        int baseShift = whole.Width >= size ? (int)Math.Log2(whole.Width / size) : 0;
+        int neededFileMips = whole.Width >= size ? baseShift + levelCount : (int)Math.Log2(whole.Width) + 1;
+        if (neededFileMips > whole.MipCount) return whole;
+
+        int drop = Math.Max(baseShift + first - gap, 0);
+        return DropMips(whole, drop);
+    }
+
+    /// <summary>
+    /// Drops <paramref name="levels"/> top mip levels from a single-image 2D DDS of any format (including BC5 and DX10 headers) so
+    /// <see cref="DdsReader.ReadKept"/> skips unread top levels on disk.
+    /// </summary>
+    static DdsFile DropMips(DdsFile dds, int levels)
+    {
+        if (levels <= 0 || dds.IsCubemap || dds.IsVolume || dds.ImageCount != 1 || dds.Surfaces.Count < dds.MipCount) return dds;
+
+        int drop = 0, w = dds.Width, h = dds.Height, mips = dds.MipCount;
+        while (drop < levels && mips >= 2 && w >= 2 && h >= 2)
+        {
+            drop++;
+            mips--;
+            w = Math.Max(w / 2, 1);
+            h = Math.Max(h / 2, 1);
+        }
+        if (drop == 0) return dds;
+
+        var surfaces = new List<DdsSurface>(mips);
+        for (int i = drop; i < dds.MipCount; i++) surfaces.Add(dds.Surfaces[i] with { Level = i - drop });
+        return new DdsFile
+        {
+            Data = dds.Data,
+            Width = w,
+            Height = h,
+            Depth = 1,
+            MipCount = mips,
+            ImageCount = 1,
+            IsCubemap = false,
+            IsVolume = false,
+            Format = dds.Format,
+            FourCc = dds.FourCc,
+            DxgiFormat = dds.DxgiFormat,
+            Masks = dds.Masks,
+            HeaderFlags = dds.HeaderFlags,
+            HeaderSize = dds.HeaderSize,
+            Surfaces = surfaces,
+        };
+    }
+
+    /// <summary>
+    /// Decodes one DDS surface to RGBA8, reconstructing unit Z into blue for <see cref="DdsFormat.Bc5"/> (whose decoder leaves blue zero).
+    /// </summary>
+    static RgbaImage DecodeDdsSurface(DdsFile dds, int level)
+    {
+        var image = DdsDecoder.Decode(dds, 0, level);
+        if (dds.Format == DdsFormat.Bc5) ReconstructBc5Z(image.Pixels);
+        return image;
+    }
+
+    /// <summary>
+    /// Rebuilds the blue channel (Z = sqrt(max(1 - x² - y², 0))) of an RGBA8 image decoded from <see cref="DdsFormat.Bc5"/>.
+    /// </summary>
+    static void ReconstructBc5Z(byte[] rgba)
+    {
+        for (int i = 0; i < rgba.Length; i += 4)
+        {
+            float x = rgba[i] / 255f * 2 - 1, y = rgba[i + 1] / 255f * 2 - 1;
+            float z = MathF.Sqrt(MathF.Max(1 - x * x - y * y, 0));
+            rgba[i + 2] = (byte)Math.Clamp((int)((z * 0.5f + 0.5f) * 255 + 0.5f), 0, 255);
         }
     }
 
@@ -1696,8 +2072,25 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// </summary>
     internal static void Normalise(byte[] rgba)
     {
-        for (int i = 0; i < rgba.Length; i += 4)
+        int pixels = rgba.Length / 4;
+        if (pixels < 512 * 512)
         {
+            NormaliseRange(rgba, 0, pixels);
+            return;
+        }
+
+        const int chunk = 65536;
+        Parallel.For(0, (pixels + chunk - 1) / chunk, b => NormaliseRange(rgba, b * chunk, Math.Min((b + 1) * chunk, pixels)));
+    }
+
+    /// <summary>
+    /// Normalises pixels [<paramref name="from"/>, <paramref name="to"/>) of an RGBA8 normal map in place.
+    /// </summary>
+    static void NormaliseRange(byte[] rgba, int from, int to)
+    {
+        for (int p = from; p < to; p++)
+        {
+            int i = p * 4;
             float x = rgba[i] / 255f * 2 - 1, y = rgba[i + 1] / 255f * 2 - 1, z = rgba[i + 2] / 255f * 2 - 1;
             float length = MathF.Sqrt(x * x + y * y + z * z);
             if (length < 1e-4f) (x, y, z) = (0, 0, 1);
@@ -1763,15 +2156,22 @@ public sealed unsafe class TerrainTextures : IDisposable
         if (path is null) return null;
         try
         {
-            var bytes = File.ReadAllBytes(path);
-            if (bytes.Length >= 4 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes) == DdsReader.Magic)
+            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
+            Span<byte> magic = stackalloc byte[4];
+            if (RandomAccess.Read(file, magic, 0) == 4
+                && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) == DdsReader.Magic)
             {
-                var dds = DdsReader.Read(bytes);
+                var dds = DdsReader.ReadKept(file, w =>
+                {
+                    int drop = 0;
+                    while (drop + 1 < w.MipCount && Math.Max(w.Width >> (drop + 1), 1) >= size) drop++;
+                    return DropMips(w, drop);
+                }, out _);
                 int level = 0;
                 while (level + 1 < dds.MipCount && Math.Max(dds.Width >> (level + 1), 1) >= size) level++;
-                return DdsDecoder.Decode(dds, 0, level);
+                return DecodeDdsSurface(dds, level);
             }
-            return TextureLoader.LoadImage(bytes);
+            return TextureLoader.LoadImage(File.ReadAllBytes(path));
         }
         catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
         {
@@ -1795,32 +2195,124 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// An RGBA8 image at <paramref name="size"/>²: box filter when shrinking, nearest when growing.
+    /// An RGBA8 image at <paramref name="size"/>²: box filter when shrinking, periodic bilinear when growing (tiling terrain layers).
     /// </summary>
     static byte[] Resize(RgbaImage image, int size)
     {
+        if (image.Width == size && image.Height == size) return (byte[])image.Pixels.Clone();
+
+        if (image.Width < size || image.Height < size) return ResizeBilinear(image, size);
+
         var result = new byte[size * size * 4];
-        for (int y = 0; y < size; y++)
+        int sw = image.Width, sh = image.Height;
+        var src = image.Pixels;
+        void Row(int y)
+        {
+            int sy0 = y * sh / size, sy1 = Math.Max(sy0 + 1, (y + 1) * sh / size);
             for (int x = 0; x < size; x++)
             {
-                int sx0 = x * image.Width / size, sx1 = Math.Max(sx0 + 1, (x + 1) * image.Width / size);
-                int sy0 = y * image.Height / size, sy1 = Math.Max(sy0 + 1, (y + 1) * image.Height / size);
+                int sx0 = x * sw / size, sx1 = Math.Max(sx0 + 1, (x + 1) * sw / size);
                 int r = 0, g = 0, b = 0, a = 0, n = 0;
                 for (int sy = sy0; sy < sy1; sy++)
                     for (int sx = sx0; sx < sx1; sx++)
                     {
-                        int o = (sy * image.Width + sx) * 4;
-                        r += image.Pixels[o];
-                        g += image.Pixels[o + 1];
-                        b += image.Pixels[o + 2];
-                        a += image.Pixels[o + 3];
+                        int o = (sy * sw + sx) * 4;
+                        r += src[o];
+                        g += src[o + 1];
+                        b += src[o + 2];
+                        a += src[o + 3];
                         n++;
                     }
                 int d = (y * size + x) * 4;
                 (result[d], result[d + 1], result[d + 2], result[d + 3]) = ((byte)(r / n), (byte)(g / n), (byte)(b / n), (byte)(a / n));
             }
+        }
+        if (size >= 512) Parallel.For(0, size, Row);
+        else for (int y = 0; y < size; y++) Row(y);
         return result;
     }
+
+    /// <summary>
+    /// Periodic bilinear upscale of <paramref name="image"/> to <paramref name="size"/>² (half-texel aligned, wrapping across tile edges).
+    /// </summary>
+    static byte[] ResizeBilinear(RgbaImage image, int size)
+    {
+        var result = new byte[size * size * 4];
+        int sw = image.Width, sh = image.Height;
+        var src = image.Pixels;
+        float scaleX = (float)sw / size, scaleY = (float)sh / size;
+        Parallel.For(0, size, y =>
+        {
+            float fy = (y + 0.5f) * scaleY - 0.5f;
+            int y0 = (int)MathF.Floor(fy);
+            float ty = fy - y0;
+            int iy0 = (y0 % sh + sh) % sh, iy1 = (iy0 + 1) % sh;
+            float wy0 = 1 - ty, wy1 = ty;
+            int row0 = iy0 * sw, row1 = iy1 * sw, dstRow = y * size;
+            for (int x = 0; x < size; x++)
+            {
+                float fx = (x + 0.5f) * scaleX - 0.5f;
+                int x0 = (int)MathF.Floor(fx);
+                float tx = fx - x0;
+                int ix0 = (x0 % sw + sw) % sw, ix1 = (ix0 + 1) % sw;
+                float w00 = (1 - tx) * wy0, w10 = tx * wy0, w01 = (1 - tx) * wy1, w11 = tx * wy1;
+                int o00 = (row0 + ix0) * 4, o10 = (row0 + ix1) * 4, o01 = (row1 + ix0) * 4, o11 = (row1 + ix1) * 4;
+                int d = (dstRow + x) * 4;
+                for (int c = 0; c < 4; c++)
+                {
+                    float v = src[o00 + c] * w00 + src[o10 + c] * w10 + src[o01 + c] * w01 + src[o11 + c] * w11;
+                    result[d + c] = (byte)Math.Clamp((int)(v + 0.5f), 0, 255);
+                }
+            }
+        });
+        return result;
+    }
+
+    /// <summary>
+    /// Converts a stored BC1/BC3 DDS level smaller than <paramref name="size"/>² into a full chain of <paramref name="levelCount"/> levels:
+    /// bilinear-upscales and encodes only the levels above the file's width and reuses its stored blocks from its width down; null otherwise.
+    /// </summary>
+    static byte[][]? UpscaleStored(DdsFile dds, int size, int levelCount, bool diffuse)
+    {
+        if (dds.Format is not (DdsFormat.Bc1 or DdsFormat.Bc3) || dds.IsCubemap || dds.IsVolume || dds.ImageCount != 1) return null;
+        if (dds.Width != dds.Height || dds.Width >= size || !int.IsPow2(dds.Width)) return null;
+
+        int fileLevels = (int)Math.Log2(dds.Width) + 1;
+        if (dds.MipCount < fileLevels || dds.Surfaces.Count < dds.MipCount) return null;
+
+        int gap = (int)Math.Log2(size / dds.Width);
+        if (gap + fileLevels != levelCount) return null;
+
+        var levels = new byte[levelCount][];
+        for (int l = 0; l < fileLevels; l++)
+        {
+            var surface = dds.Surface(0, l);
+            int expected = (dds.Format == DdsFormat.Bc1 ? 8 : 16) * ((surface.Width + 3) / 4) * ((surface.Height + 3) / 4);
+            if (surface.Length < expected) return null;
+
+            var data = dds.Data.AsSpan(surface.Offset, expected);
+            levels[gap + l] = ConvertStoredBlocks(data, dds.Format, diffuse);
+        }
+
+        var baseImage = DdsDecoder.Decode(dds, 0, 0);
+        for (int l = 0; l < gap; l++)
+        {
+            int side = Math.Max(size >> l, 1);
+            var upscaled = ResizeBilinear(baseImage, side);
+            levels[l] = diffuse ? BlockCompression.EncodeBc3(upscaled, side, side) : BlockCompression.EncodeBc1(upscaled, side, side);
+        }
+        return levels;
+    }
+
+    /// <summary>
+    /// Copies or block-converts one stored BC1/BC3 surface to BC3 (<paramref name="diffuse"/>) or BC1.
+    /// </summary>
+    static byte[] ConvertStoredBlocks(ReadOnlySpan<byte> data, DdsFormat format, bool diffuse) => (format, diffuse) switch
+    {
+        (DdsFormat.Bc3, true) or (DdsFormat.Bc1, false) => data.ToArray(),
+        (DdsFormat.Bc1, true) => BlockCompression.Bc1ToBc3(data),
+        _ => BlockCompression.Bc3ToBc1(data),
+    };
 
     /// <summary>
     /// The top levels <see cref="AsStored"/> would not use of a DDS (the same conditions): how many to drop on reading, 0 when it is not taken as
@@ -1850,12 +2342,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             int expected = (dds.Format == DdsFormat.Bc1 ? 8 : 16) * ((surface.Width + 3) / 4) * ((surface.Height + 3) / 4);
             if (surface.Length < expected) return null;
             var data = dds.Data.AsSpan(surface.Offset, expected);
-            levels[l] = (dds.Format, diffuse) switch
-            {
-                (DdsFormat.Bc3, true) or (DdsFormat.Bc1, false) => data.ToArray(),
-                (DdsFormat.Bc1, true) => BlockCompression.Bc1ToBc3(data),
-                _ => BlockCompression.Bc3ToBc1(data),
-            };
+            levels[l] = ConvertStoredBlocks(data, dds.Format, diffuse);
         }
         return levels;
     }
@@ -2415,7 +2902,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// </summary>
     internal TextureSet Textures => new(_diffuseArray, _normalArray, _paramTexture, _cellTexture, _blendTexture, _overlayTexture, _colourTexture,
         _groundTexture, _worldColourTexture, _heightArray,
-        _reliefTexture, _fieldTexture, _diffuseFar, _normalFar, FarShift - Gpu.LodBias);
+        _reliefTexture, _fieldTexture, _diffuseFar, _normalFar, _farShift - Gpu.LodBias);
 
     #endregion
 

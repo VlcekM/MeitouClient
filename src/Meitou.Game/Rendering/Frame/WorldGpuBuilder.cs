@@ -37,7 +37,7 @@ static class WorldGpuBuilder
     {
         var b = new GpuBuild(context, install, scene, assets, o, step, wait);
         context.Samplers.MaxAnisotropy = o.Anisotropy;
-        int layerSize = TerrainLayerSize(o);
+        ApplyTextureQuality(o);
         bool withTextures = !o.NoTextures && terrainTextures;
 
         // The files the terrain textures and the water read and bake (seconds of CPU work) are read on workers while the steps before them run.
@@ -46,7 +46,7 @@ static class WorldGpuBuilder
         var waterSource = !o.NoWater && scene.Database is { } waterDb ? Task.Run(() => WaterRenderer.Prepare(install, waterDb, assets,
             scene.Coarse)) : null;
 
-        var (terrain, textures) = CreateTerrain(b, colourEncode, terrainSource, layerSize);
+        var (terrain, textures) = CreateTerrain(b, colourEncode, terrainSource);
         var gpu = CreateSky(b, terrain);
         CreateWeather(b, gpu);
         if (particlesEnabled) CreateParticles(b, gpu, terrain);
@@ -129,24 +129,43 @@ static class WorldGpuBuilder
     }
 
     /// <summary>
-    /// The game's texture quality, set before any texture loads (the world's texture caches read it as they decode), and the terrain layers' size:
-    /// their arrays have one size, so the Landscape group's drop (the game's textures are 2048²) lowers it instead of dropping mips per file.
+    /// The game's texture quality, set before any texture loads (the world's texture caches read it as they decode).
     /// </summary>
-    static int TerrainLayerSize(WorldOptions o)
+    static void ApplyTextureQuality(WorldOptions o)
     {
-        int characterLevel = o.CharacterTextureQuality ?? o.TextureQuality;
-        int terrainLevel = o.TerrainTextureQuality ?? o.TextureQuality;
-        int objectLevel = o.ObjectTextureQuality ?? o.TextureQuality;
-        Data.Textures.TextureQuality.CharacterLevel = characterLevel;
-        Data.Textures.TextureQuality.TerrainLevel = terrainLevel;
-        Data.Textures.TextureQuality.ObjectLevel = objectLevel;
+        Data.Textures.TextureQuality.CharacterLevel = o.CharacterTextureQuality ?? o.TextureQuality;
+        Data.Textures.TextureQuality.TerrainLevel = o.TerrainTextureQuality ?? o.TextureQuality;
+        Data.Textures.TextureQuality.ObjectLevel = o.ObjectTextureQuality ?? o.TextureQuality;
+    }
 
-        int layerSize = Math.Max(2048 >> Data.Textures.TextureQuality.LevelsToDrop("terrain.dds", "Landscape", terrainLevel), 16);
-        if (layerSize != 2048)
+    /// <summary>
+    /// Largest terrain layer array side allowed for a device's video memory budget (2048 under 5 GiB, 4096 under 10 GiB, 8192 at 10 GiB and above).
+    /// </summary>
+    static int MaxTerrainLayerSize(ulong budget) => budget switch
+    {
+        > 0 and < (5ul << 30) => TerrainTextures.BaseLayerSize,
+        > 0 and < (10ul << 30) => 4096,
+        _ => TerrainTextures.MaxLayerSize,
+    };
+
+    /// <summary>
+    /// The terrain layers' array side: detects the largest square power-of-two layer texture in <paramref name="biomes"/> up to the device cap
+    /// (base 2048², up to 8192² for high-res packs), then applies the Landscape texture quality drop.
+    /// </summary>
+    static int TerrainLayerSize(GpuBuild b, IEnumerable<BiomeTerrain> biomes)
+    {
+        int cap = MaxTerrainLayerSize(b.Context.VideoMemoryBudget);
+        int detected = TerrainTextures.DetectLayerSize(b.Assets, biomes, cap);
+        int terrainLevel = b.Options.TerrainTextureQuality ?? b.Options.TextureQuality;
+        int drop = Data.Textures.TextureQuality.LevelsToDrop("terrain.dds", "Landscape", terrainLevel);
+        int layerSize = Math.Max(detected >> drop, 16);
+        if (drop > 0)
         {
             string label = Data.Textures.TextureQuality.Labels[terrainLevel];
-            Console.WriteLine($"textures  terrain quality {terrainLevel} ({label}): terrain layers {layerSize}² instead of 2048²");
+            Console.WriteLine($"textures  terrain quality {terrainLevel} ({label}): terrain layers {layerSize}² instead of {detected}²");
         }
+        else if (detected > TerrainTextures.BaseLayerSize)
+            Console.WriteLine($"textures  high-res terrain layers detected: {layerSize}²");
         return layerSize;
     }
 
@@ -165,7 +184,7 @@ static class WorldGpuBuilder
     /// The terrain's heights, then (with <paramref name="source"/>, the files read on a worker) its biome textures.
     /// </summary>
     static (TerrainRenderer Terrain, TerrainTextures? Textures) CreateTerrain(GpuBuild b, Task<(int Tiles, long Ms)>? colourEncode,
-        Task<TerrainTextures.Source>? source, int layerSize)
+        Task<TerrainTextures.Source>? source)
     {
         var scene = b.Scene;
         b.Step("terrain");
@@ -182,7 +201,9 @@ static class WorldGpuBuilder
 
         if (source is null || scene.Database is null) return (terrain, null);
         b.Step("biomes");
-        var textures = TerrainTextures.Create(b.Context, b.Install, scene.Database, b.Assets, layerSize, source: b.Ready(source));
+        var ready = b.Ready(source);
+        int layerSize = TerrainLayerSize(b, ready.All.Values);
+        var textures = TerrainTextures.Create(b.Context, b.Install, scene.Database, b.Assets, layerSize, source: ready);
         foreach (var m in textures.Messages.Take(20)) Console.WriteLine($"warning   {m}");
         Console.WriteLine($"biomes    {textures.TotalBiomes} in the world, {textures.TotalPairs} texture pairs, "
             + $"{textures.Capacity} near slots of {layerSize}² and "

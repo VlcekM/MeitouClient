@@ -18,20 +18,20 @@ world coordinates. `terrain-layer-skip` can omit insignificant layer work; thres
 choices requiring boundary/material checks. `terrain-late-colour` separates depth from shading
 where occluders justify it. A depth prepass is extra geometry, not automatically a speedup.
 
-**Layer arrays** (`TerrainTextures`), two tiers per texture pair (a BC3 diffuse and a BC5 normal):
-- **Far arrays** hold every pair of the biomes within the material distance (`--material-distance`, default 30000; the "Terrain material distance" row, live: the draw and the streamer read it each frame) at a quarter of the layer size (512² at 2048, about 0.7 MB a pair),
+**Layer arrays** (`TerrainTextures`), two tiers per texture pair (a BC3 diffuse and a BC5 normal; shared by Vulkan and Metal, Metal untested):
+- **Layer size** (`TerrainTextures.DetectLayerSize`, `WorldGpuBuilder.TerrainLayerSize`): starts at 2048² (the base game's size) and scans the 24-byte DDS/PNG headers of all biome layers to detect square power-of-two high-res packs up to 8192², capped by video memory budget (2048² under 5 GiB, 4096² under 10 GiB, 8192² at 10 GiB and above) before applying the Landscape texture quality drop. Layers smaller than the chosen array size keep their stored mip chain from their native width down and only bilinear-upscale (periodic across tile edges) and encode the top levels above it (`UpscaleStored`, `UpscaleStoredBc5`, `StoredNormalLevels`).
+- **Far arrays** hold every pair of the biomes within the material distance (`--material-distance`, default 30000; the "Terrain material distance" row, live: the draw and the streamer read it each frame) at `min(layerSize >> 2, 512)` (512² at 2048², 4096² and 8192², about 0.7 MB a pair; `_farShift` is 2 at ≤2048², 3 at 4096², 4 at 8192²),
   at a fixed index per pair, at most 256 (the array layers every Vulkan device has; a pair past that stays in ground colour). The R8 height array
   and the relief texture use the same index. A biome is drawn once all its pairs are in. The arrays have a slot for every pair of the world up to that
   cap whatever the distance (`FarSlots`, code reading), so the distance sets what is loaded and shaded, not the video memory. The quality tiers set it
   (15000 Low, 20000 Medium, 30000 High, 45000 Ultra and Extreme; [native-ui](native-ui.md) "Settings").
-- **Near arrays** start with up to 32 full-size slots and grow in steps of eight as unique pair demand increases. The device budget caps them at
-  32 (up to 6 GiB), 48 (up to 8 GiB), or 96. Surplus slots shrink with demand, and pressure caps them at 16. A resize reloads near pairs
+- **Near arrays** scale slot counts by layer size and device budget: at ≤2048² (11.2 MB/slot) they start at up to 32 slots, grow in steps of 8, cap at 32 (≤6 GiB), 48 (≤8 GiB) or 96, and drop to 16 under pressure; at 4096² (44.7 MB/slot) they start at up to 16, step by 8, cap at 12 / 16 / 24 / 32 (≤6 / ≤8 / ≤12 / >12 GiB), pressure 8; at 8192² (179 MB/slot) they start at up to 8, step by 4, cap at 8 / 12 / 16 (≤12 / ≤16 / >16 GiB), pressure 4. Surplus slots shrink with demand. Large compressed mip levels (>4 MB, e.g. 4K and 8K mip 0) upload in horizontal 4-texel block-row bands of ~4 MB. A resize reloads near pairs
   from the far fallback, prioritizing the eye, then kept points. Unused slots are replaced least recently needed first. The near range is the
-  tile size × pixels per radian ÷ layer size × 11.3, widened by an upscaler's negative bias.
+  tile size × pixels per radian ÷ layer size × `2^(farShift + 1.5)` (constant world distance at fixed 512² far size), widened by an upscaler's negative bias.
 - Per sample the shader works out the near arrays' level (16x anisotropic: the long axis over up to 16 taps, never under the short axis; matching `terrainfp4.hlsl`'s `MaxAnisotropy = 16`, capped by the texture filtering setting). Below
-  `FarShift` (2) less the sampler bias it reads the near slot; otherwise, or without a slot, it reads the far array. From that level down the
+  `_farShift` less the sampler bias (`uFarLod`) it reads the near slot; otherwise, or without a slot, it reads the far array. From that level down the
   tiers hold the same texels: a DDS layer's levels are the file's own in both (the far normal is the near normal's chain from level
-  `FarShift` down, `TerrainTextures.LoadFarNormal`; a resized layer is filtered separately at each size, so a faint seam is possible there).
+  `_farShift` down, `TerrainTextures.LoadFarNormal`; a resized non-DDS layer is filtered separately at each size, so a faint seam is possible there).
   The level is counted in rendered pixels, so the tier's edge is nearer the camera the lower the render scale, and further with an
   upscaler's bias.
 - **Stored normal mips** (`TerrainTextures.StoredNormalLevels`): the game samples a terrain normal map's own mips, and those of some maps are
@@ -41,7 +41,7 @@ where occluders justify it. A depth prepass is extra geometry, not automatically
   both tiers take the file's levels, each made unit length; a file without the full chain (or not a DDS) gets means of its level 0. Near and
   far then hold the same texels, so the tier's edge does not show (it did when only the far tier read the stored levels: patches with and
   without ripples across the dunes).
-- **Normal layers** (`TerrainTextures.LoadNearNormal`): decoded at load, every texel kept as in the game's BC1 file (its 4 x 4 blocks
+- **Normal layers** (`TerrainTextures.LoadNearNormal`): native square power-of-two BC5 DDS files at least `size²` with a full mip chain are read directly (`ReadStoredBc5`, skipping unread top mips on disk and bypassing the disk cache; decoding BC5 for heights/frame reconstructs unit Z in blue). Other files are decoded at load, every texel kept as in the game's BC1 file (its 4 x 4 blocks
   light as flat facets when magnified, as in the game), made unit vectors (`Normalise`: the game lights with `normalize(rgb * 2 - 1)`,
   **Verified** in `terrainfp4.hlsl`, `gbuffer.hlsl` and `deferred.hlsl`, and 132 of the 165 normal maps of `newland/land/textures` store a
   blue of 1 over any x and y, mean lengths up to 1.34, **Verified** by decoding them at 512²: x and y kept as stored with z rebuilt gave a
