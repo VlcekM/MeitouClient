@@ -26,6 +26,11 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     static readonly string[] Platforms = ["win", "linux", "mac", "proton", "other"];
 
     /// <summary>
+    /// The session mode names a form may give; any other is ignored (null).
+    /// </summary>
+    static readonly string[] Modes = ["singleplayer", "multiplayer-host", "multiplayer-client", "title"];
+
+    /// <summary>
     /// The longest title, text, version, camera location and mods list kept (characters), and the forms one person may start a day.
     /// </summary>
     const int TitleMax = 100, BodyMax = 5000, VersionMax = 64, LocationMax = 200, ModsMax = 1000, PerDay = 20;
@@ -67,6 +72,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         string version = Clean(b.Version, VersionMax, lines: false) ?? "unknown";
         string? commit = Clean(b.Commit, VersionMax, lines: false);
         string platform = b.Platform is { } p && Platforms.Contains(p) ? p : "other";
+        string? mode = b.Mode is { } m && Modes.Contains(m) ? m : null;
         string? discord = Clean(b.Discord, 64, lines: false);
         var (mods, workshop) = Mods(b);
         string? location = Clean(b.Location, LocationMax, lines: false);
@@ -75,7 +81,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
             return (null, "too many feedback reports today, try again tomorrow");
         foreach (string stale in await store.DeleteFeedbackDrafts(DateTimeOffset.UtcNow.AddDays(-1))) DeleteFiles(stale);
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-        await store.AddFeedback(token, reporter, title, body, version, commit, platform, mods, workshop, wants, discord, location);
+        await store.AddFeedback(token, reporter, title, body, version, commit, platform, mods, workshop, wants, discord, location, mode);
         return (token, null);
     }
 
@@ -286,12 +292,14 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         s.AppendLine(row.Body is { } body ? Unmention(body) : "_No description._").AppendLine();
 
         // One header row and one value row: GitHub has no header-less tables, and an empty header shows as a blank bar.
+        string? mode = row.Mode is { } m ? ModeLabel(m) : null;
         string? discord = row.Discord is { } name ? Code(name) : null;
-        s.AppendLine($"| Meitou version | Platform |{(discord is null ? "" : " Discord |")} Data files |");
-        s.AppendLine($"|---|---|{(discord is null ? "" : "---|")}---|");
+        s.AppendLine($"| Meitou version | Platform |{(mode is null ? "" : " Mode |")}{(discord is null ? "" : " Discord |")} Data files |");
+        s.AppendLine($"|---|---|{(mode is null ? "" : "---|")}{(discord is null ? "" : "---|")}---|");
         string commitText = row.Commit is { } commit ? $" ({Code(commit)})" : "";
+        string modeText = mode is null ? "" : $" {mode} |";
         string discordText = discord is null ? "" : $" {discord} |";
-        s.AppendLine($"| {Code(row.Version)}{commitText} | {row.Platform} |{discordText} {row.Mods.Length} |").AppendLine();
+        s.AppendLine($"| {Code(row.Version)}{commitText} | {row.Platform} |{modeText}{discordText} {row.Mods.Length} |").AppendLine();
         AppendLoadOrder(s, row, linked, page);
         if (row.Location is { } location) s.AppendLine($"Camera: `{location.Replace('`', '\'')}`").AppendLine();
 
@@ -341,6 +349,16 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         string url = new Uri(config.PublicUrl, $"feedback/{row.Token}/{LoadOrderFile}").AbsoluteUri;
         return $"[Load order with every workshop link]({url})";
     }
+
+    /// <summary>
+    /// How a stored session mode is shown in the issue's details table.
+    /// </summary>
+    static string ModeLabel(string mode) => mode switch
+    {
+        "multiplayer-host" => "multiplayer (host)",
+        "multiplayer-client" => "multiplayer (client)",
+        _ => mode,
+    };
 
     /// <summary>
     /// The workshop item id the game sent for load order entry <paramref name="i"/>, "" when none.
@@ -393,7 +411,8 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
 /// The JSON body of <c>POST /feedback</c>: the form, and which attachments will follow.
 /// </summary>
 sealed record FeedbackBody(string? Title, string? Body, string? Version, string? Commit, string? Platform, List<string>? Mods,
-    bool? Screenshot, bool? Save, bool? Log, string? Discord = null, string? Location = null, bool? Navmesh = null, List<string?>? Workshop = null);
+    bool? Screenshot, bool? Save, bool? Log, string? Discord = null, string? Location = null, bool? Navmesh = null, List<string?>? Workshop = null,
+    string? Mode = null);
 
 /// <summary>
 /// <c>POST /feedback</c>: the new form's token.

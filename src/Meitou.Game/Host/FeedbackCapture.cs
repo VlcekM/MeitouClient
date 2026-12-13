@@ -34,6 +34,10 @@ sealed class FeedbackCapture(GameHost host)
     /// Where the camera was when the button was pressed, sent with every report made in a game; null outside one.
     /// </summary>
     string? _feedbackLocation;
+    /// <summary>
+    /// Which session mode the game was in when the button was pressed: singleplayer, multiplayer-host, multiplayer-client, or title.
+    /// </summary>
+    string? _feedbackMode;
 
     /// <summary>
     /// The steps of the navmesh screenshot, made when a send asks for it: the zones round the camera load, the view is built, one frame is kept.
@@ -122,10 +126,22 @@ sealed class FeedbackCapture(GameHost host)
         _feedbackNavTried = false;
         bool inGame = FeedbackInGame;
         _feedbackLocation = inGame ? CameraLocation() : null;
+        _feedbackMode = SessionMode();
         host.Player.FeedbackPanel.FeedbackNewer = null;
         _feedbackNewer = LatestRelease.NewerThan(BuildVersion.Tag);
         host.Player.FeedbackPanel.OpenFeedback(rgba is not null, inGame && host.Nav is not null && host.DebugOverlays.NavOverlayRenderer is not null,
             inGame ? null : "only in a game");
+    }
+
+    /// <summary>
+    /// Which session mode the game is in for the feedback report: a multiplayer host or client when connected to a server, title on the title
+    /// screen, otherwise singleplayer.
+    /// </summary>
+    string SessionMode()
+    {
+        if (host.Replica is { } replica) return replica.IsHost ? "multiplayer-host" : "multiplayer-client";
+        if (host.Player.TitleOpen) return "title";
+        return "singleplayer";
     }
 
     /// <summary>
@@ -264,7 +280,7 @@ sealed class FeedbackCapture(GameHost host)
         string[] mods = [.. entries.Select(e => e.Name)];
         var package = new FeedbackPackage(form, BuildVersion.Tag, BuildVersion.Commit, FeedbackSender.Platform(), mods, WorkshopIds(entries),
             form.Screenshot ? _feedbackPicture : null, form.Navmesh ? _feedbackNavPicture : null, _feedbackLocation, saveFolder, saveWritten,
-            LogsOf(form));
+            LogsOf(form), _feedbackMode);
         _feedbackStatus = _feedbackStatusShown = form.Save ? "Saving the game..." : "Sending...";
         host.Player.FeedbackPanel.FeedbackProgress(_feedbackStatus);
         host.Player.FeedbackPanel.FeedbackSending = true;
