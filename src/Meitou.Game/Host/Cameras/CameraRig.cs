@@ -49,10 +49,12 @@ public sealed class CameraRig
         : Features?.Invoke(x, z, top) is { } feature ? MathF.Max(GroundAt(x, z), feature) : GroundAt(x, z);
 
     /// <summary>
-    /// The height the strategy camera's eye at (<paramref name="x"/>, <paramref name="eyeY"/>, <paramref name="z"/>) keeps above: never below the
-    /// terrain or sea, plus building floors and map features under it.
+    /// The height the strategy camera's eye at (<paramref name="x"/>, <paramref name="eyeY"/>, <paramref name="z"/>) keeps above: a viewed basement
+    /// or sunken interior floor (<see cref="BasementFloors"/>), else never below the terrain or sea, plus building floors and map features under it.
     /// </summary>
-    public float EyeGroundAt(float x, float z, float eyeY) => MathF.Max(_ground(x, z), GroundAt(x, z, eyeY + KenshiCamera.FeatureRayLift));
+    public float EyeGroundAt(float x, float z, float eyeY) =>
+        BasementFloors?.Invoke(x, z) is { } basement ? basement
+        : MathF.Max(_ground(x, z), GroundAt(x, z, eyeY + KenshiCamera.FeatureRayLift));
 
     /// <summary>
     /// The highest building floor at a point that the strategy camera's pivot rides on, or null (set by the host; the free camera keeps to the
@@ -89,7 +91,7 @@ public sealed class CameraRig
             InBasement = (x, z) => BasementFloors?.Invoke(x, z) is not null,
             Bounds = () => Bounds,
         };
-        Free = new FreeCamera(ground, Settings);
+        Free = new FreeCamera((x, z) => BasementFloors?.Invoke(x, z) ?? _ground(x, z), Settings);
         _states = new Interpolated<CameraState>(Strategy.State, CameraState.Lerp);
     }
 

@@ -264,31 +264,41 @@ sealed partial class InteriorView(GameHost host)
     }
 
     /// <summary>
-    /// When viewing a floor below 0 over a basement building's footprint, returns that building's floor height so the strategy camera pivot can
-    /// descend into the basement; null otherwise.
+    /// When a viewed or furnished building covers (<paramref name="x"/>, <paramref name="z"/>) and either shows a basement floor (below 0) or its
+    /// shown floor sits below the terrain (such as a sunken Ash Dome), returns that floor height so the strategy and free cameras can descend into it;
+    /// null otherwise.
     /// </summary>
     float? CameraBasementFloor(float x, float z)
     {
-        if (ViewedFloorValue >= 0) return null;
+        if (_viewed.Count == 0 && _furnished.Count == 0) return null;
 
-        var viewed = BasementFloorIn(_viewed, x, z);
-        var furnished = BasementFloorIn(_furnished, x, z);
+        float terrain = MathF.Max(host.Nav.Walkability.TerrainHeight(x, z), Data.World.WorldWater.Height);
+        var viewed = BasementFloorIn(_viewed, x, z, terrain);
+        var furnished = BasementFloorIn(_furnished, x, z, terrain);
         return viewed is null ? furnished : furnished is null ? viewed : MathF.Max(viewed.Value, furnished.Value);
     }
 
     /// <summary>
-    /// The highest floor height (stairs included; the hull's bottom without one) at (<paramref name="x"/>, <paramref name="z"/>) of the buildings in
-    /// <paramref name="rooms"/> that show a basement floor and stand over the point, or null.
+    /// The highest floor height (stairs included; the hull's bottom without one for a negative floor) at (<paramref name="x"/>, <paramref name="z"/>)
+    /// of the buildings in <paramref name="rooms"/> that stand over the point and either show a basement floor or have their shown floor below
+    /// <paramref name="terrain"/>, or null.
     /// </summary>
-    float? BasementFloorIn(List<InteriorVolume> rooms, float x, float z)
+    float? BasementFloorIn(List<InteriorVolume> rooms, float x, float z, float terrain)
     {
         float? best = null;
         foreach (var room in rooms)
         {
-            if (!InteriorFloors.TryGetValue(room.PlacementId, out int shown) || shown >= 0 || !room.ContainsGround(x, z)) continue;
+            if (!InteriorFloors.TryGetValue(room.PlacementId, out int shown) || !room.ContainsGround(x, z)) continue;
 
-            float h = room.HighestFloorUpTo(x, z, shown, includeStairs: true) ?? room.YMin;
-            if (best is null || h > best) best = h;
+            if (shown < 0)
+            {
+                float h = room.HighestFloorUpTo(x, z, shown, includeStairs: true) ?? room.YMin;
+                if (best is null || h > best) best = h;
+            }
+            else if (room.YMin < terrain && room.HighestFloorUpTo(x, z, shown, includeStairs: true) is { } floor && floor < terrain)
+            {
+                if (best is null || floor > best) best = floor;
+            }
         }
 
         return best;
