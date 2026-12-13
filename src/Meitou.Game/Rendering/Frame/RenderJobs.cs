@@ -1,9 +1,10 @@
 namespace Meitou.Game.Rendering.Frame;
 
 /// <summary>
-/// Fork-join for the render thread's parallel loops (foliage culling): a few dedicated threads above normal priority that the render thread
-/// wakes for a loop and helps. Not the thread pool: under a busy machine a pool thread holding one of the loop's items got preempted and the
-/// render thread waited for it (a lower median frame, a worse tail). One caller at a time (the render thread); bodies must not call back in.
+/// Fork-join for the render thread's parallel loops (foliage culling, the characters' poses and gathers): a few dedicated threads above normal
+/// priority that the render thread wakes for a loop and helps. Not the thread pool: under a busy machine a pool thread holding one of the loop's
+/// items got preempted and the render thread waited for it (a lower median frame, a worse tail). One caller at a time (the render thread);
+/// bodies must not call back in.
 /// </summary>
 public static class RenderJobs
 {

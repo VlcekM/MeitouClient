@@ -1561,12 +1561,21 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         nint previousPointer = (nint)_previousBones.Pointer;
         bool motion = Motion;
         if (_partFrames.Length < partTotal) _partFrames = new PartFrame[Math.Max(partTotal, _partFrames.Length * 2)];
-        if (_liveCount > 0)
-            Parallel.For(0, _liveCount, i => PoseOne(ref _live[i], bonePointer, previousPointer, motion, eye));
+        int chunks = (_liveCount + ChunkCharacters - 1) / ChunkCharacters;
+        OnJobs(chunks, _liveCount + Posed * ReposeWork, c => PoseChunk(c, bonePointer, previousPointer, motion, eye));
         PlaceAnchored(eye, motion);
         (_partStamp, _partOrigin, _partMotion) = (_updateStamp, eye, motion);
         _paletteFrame = Gpu.Frame.Number;
         LastPoseMs = watch.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// Chunk <paramref name="c"/>'s characters (<see cref="ChunkCharacters"/> each), one after another (any thread).
+    /// </summary>
+    void PoseChunk(int c, nint bonePointer, nint previousPointer, bool motion, Vector3 eye)
+    {
+        int to = Math.Min(_liveCount, (c + 1) * ChunkCharacters);
+        for (int i = c * ChunkCharacters; i < to; i++) PoseOne(ref _live[i], bonePointer, previousPointer, motion, eye);
     }
 
     /// <summary>

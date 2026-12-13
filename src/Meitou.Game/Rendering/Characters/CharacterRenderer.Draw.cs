@@ -521,9 +521,9 @@ internal sealed unsafe partial class CharacterRenderer
         int views = cascades.Length;
         int chunkCount = Gather(_depthViews, views, depth: true, motion: false);
         var gathered = _depthViews;
-        Parallel.For(0, views, k => AssignSlots(gathered[k].Batches));
+        OnJobs(views, _liveCount * views, k => AssignSlots(gathered[k].Batches));
         for (int k = 0; k < views; k++) AllocateRows(_depthViews[k].Batches);
-        Parallel.For(0, views * chunkCount, n => Scatter(gathered[n / chunkCount].Batches, n % chunkCount));
+        OnJobs(views * chunkCount, _liveCount * views, n => Scatter(gathered[n / chunkCount].Batches, n % chunkCount));
         for (int k = 0; k < views; k++) _depthViews[k] = default;
     }
 
@@ -753,7 +753,7 @@ internal sealed unsafe partial class CharacterRenderer
         AssignSlots(vb);
         if (vb.Active.Count == 0) return;
         AllocateRows(vb);
-        Parallel.For(0, vb.ChunkCount, c => Scatter(vb, c));
+        OnJobs(vb.ChunkCount, _liveCount, c => Scatter(vb, c));
     }
 
     /// <summary>
@@ -1013,6 +1013,15 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     const int ChunkCharacters = 16;
     /// <summary>
+    /// The least work, in characters times views, a loop wakes the render jobs for (<see cref="OnJobs"/>; engine choice, not measured): a
+    /// shorter loop runs on the render thread, which would otherwise wait for every job thread it woke to be scheduled.
+    /// </summary>
+    const int JobWork = 64;
+    /// <summary>
+    /// A reposed character's share of <see cref="JobWork"/>: its pose against a held palette's copy (engine choice, not measured).
+    /// </summary>
+    const int ReposeWork = 8;
+    /// <summary>
     /// The mesh levels a part's batch cache holds (<see cref="AssetPart.Batches"/>); deeper ones are looked up.
     /// </summary>
     const int CachedLevels = 8;
@@ -1030,17 +1039,32 @@ internal sealed unsafe partial class CharacterRenderer
             while (chunks.Count < count) chunks.Add(new Chunk());
             views[k].Batches.ChunkCount = count;
         }
-        Parallel.For(0, count, c => GatherChunk(c, c * ChunkCharacters, Math.Min(_liveCount, (c + 1) * ChunkCharacters), views, viewCount, depth,
-            motion));
+        OnJobs(count, _liveCount * viewCount, c => GatherChunk(c, views, viewCount, depth, motion));
         return count;
     }
 
     /// <summary>
-    /// Chunk <paramref name="c"/>'s characters (<paramref name="from"/> to <paramref name="to"/>) into each view's chunk: culled per view, then their
-    /// parts.
+    /// Runs <paramref name="body"/> for 0 .. <paramref name="count"/> - 1 and returns when all are done: on the render jobs when the loop's
+    /// <paramref name="work"/> (characters times views) reaches <see cref="JobWork"/>, else here. Render thread. Not the thread pool: on a busy
+    /// machine its normal-priority threads are not scheduled and the render thread waits for the items they hold (<see cref="RenderJobs"/>).
     /// </summary>
-    void GatherChunk(int c, int from, int to, GatherView[] views, int viewCount, bool depth, bool motion)
+    static void OnJobs(int count, int work, Action<int> body)
     {
+        if (work >= JobWork)
+        {
+            RenderJobs.For(count, body);
+            return;
+        }
+
+        for (int i = 0; i < count; i++) body(i);
+    }
+
+    /// <summary>
+    /// Chunk <paramref name="c"/>'s characters (<see cref="ChunkCharacters"/> each) into each view's chunk: culled per view, then their parts.
+    /// </summary>
+    void GatherChunk(int c, GatherView[] views, int viewCount, bool depth, bool motion)
+    {
+        int from = c * ChunkCharacters, to = Math.Min(_liveCount, (c + 1) * ChunkCharacters);
         for (int k = 0; k < viewCount; k++)
         {
             var chunk = views[k].Batches.Chunks[c];
