@@ -184,15 +184,7 @@ internal sealed class OverviewSquadsTab
             float countX = searchR.X + searchR.Width + 10f * s;
             float countW = MathF.Max(0f, rightLimit - countX);
             if (countW > 30f * s)
-            {
-                string matchText = matchCount == 0
-                    ? Loc.Tr("No matches")
-                    : matchCount == 1 ? Loc.Tr("1 match") : Loc.Tr("{1,num} matches", matchCount);
-                float px = 11.5f * s;
-                float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-                var col = matchCount > 0 ? canvas.Tokens.BrassLight : canvas.Tokens.BadBright;
-                canvas.Renderer.DrawText(canvas.Renderer.FitText(matchText, countW, px), countX, ty, px, col);
-            }
+                MeitouPanelHelpers.DrawMatchCount(canvas, new UiRect(countX, r.Y, countW, r.Height), matchCount, s);
         }
     }
 

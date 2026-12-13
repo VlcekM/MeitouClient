@@ -45,17 +45,17 @@ sealed class ChatScrollback
     }
 
     /// <summary>
-    /// The scroll back this frame of rows whose entries are <paramref name="rowEntries"/> (each row's entry index, of <paramref name="entries"/>),
-    /// <paramref name="rowH"/> tall in a view <paramref name="viewH"/> tall; reports how far back the chat can go. Lines that arrived push the shown
-    /// rows up by their own height, so a page scrolled back stays in place as they come.
+    /// The scroll back this frame of <paramref name="rows"/> (of <paramref name="entries"/> entries), each <paramref name="rowH"/> tall in a view
+    /// <paramref name="viewH"/> tall; reports how far back the chat can go. Lines that arrived push the shown rows up by their own height, so a page
+    /// scrolled back stays in place as they come.
     /// </summary>
-    public float Back(KitCanvas canvas, ChatBox chat, IReadOnlyList<int> rowEntries, int entries, float rowH, float viewH)
+    public float Back(KitCanvas canvas, ChatBox chat, IReadOnlyList<ChatRow> rows, int entries, float rowH, float viewH)
     {
-        float most = MathF.Max(0f, rowEntries.Count * rowH - viewH);
-        chat.LimitScroll(Limit(rowEntries, rowH, most));
-        if (chat.Scroll > 0) _back += RowsFrom(rowEntries, Math.Max(0, entries - _arrived)) * rowH;
+        float most = MathF.Max(0f, rows.Count * rowH - viewH);
+        chat.LimitScroll(Limit(rows, rowH, most));
+        if (chat.Scroll > 0) _back += RowsFrom(rows, Math.Max(0, entries - _arrived)) * rowH;
 
-        float target = MathF.Min(RowsFrom(rowEntries, entries - chat.Scroll) * rowH, most);
+        float target = MathF.Min(RowsFrom(rows, entries - chat.Scroll) * rowH, most);
         _back = Math.Clamp(KitInput.EaseScroll(_back, target, canvas.Motion.DeltaTime), 0f, most);
         return _back;
     }
@@ -74,13 +74,13 @@ sealed class ChatScrollback
     /// <summary>
     /// The fewest newest lines whose rows are at least <paramref name="most"/> tall: how far back the scrollback goes.
     /// </summary>
-    static int Limit(IReadOnlyList<int> rowEntries, float rowH, float most)
+    static int Limit(IReadOnlyList<ChatRow> rows, float rowH, float most)
     {
         int lines = 0;
-        int i = rowEntries.Count;
-        while (i > 0 && (rowEntries.Count - i) * rowH < most)
+        int i = rows.Count;
+        while (i > 0 && (rows.Count - i) * rowH < most)
         {
-            i = FirstRowOf(rowEntries, i - 1);
+            i = FirstRowOf(rows, i - 1);
             lines++;
         }
 
@@ -90,19 +90,19 @@ sealed class ChatScrollback
     /// <summary>
     /// The first row of the entry <paramref name="row"/> is in.
     /// </summary>
-    static int FirstRowOf(IReadOnlyList<int> rowEntries, int row)
+    static int FirstRowOf(IReadOnlyList<ChatRow> rows, int row)
     {
-        while (row > 0 && rowEntries[row - 1] == rowEntries[row]) row--;
+        while (row > 0 && rows[row - 1].Entry == rows[row].Entry) row--;
         return row;
     }
 
     /// <summary>
     /// How many rows the entries from <paramref name="entry"/> on take.
     /// </summary>
-    static int RowsFrom(IReadOnlyList<int> rowEntries, int entry)
+    static int RowsFrom(IReadOnlyList<ChatRow> rows, int entry)
     {
-        int i = rowEntries.Count;
-        while (i > 0 && rowEntries[i - 1] >= entry) i--;
-        return rowEntries.Count - i;
+        int i = rows.Count;
+        while (i > 0 && rows[i - 1].Entry >= entry) i--;
+        return rows.Count - i;
     }
 }

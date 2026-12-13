@@ -1,0 +1,107 @@
+using System.Runtime.InteropServices;
+using Meitou.Data.Ui;
+using Meitou.Game.Ui.Hud;
+using Meitou.Game.Ui.Kit;
+
+namespace Meitou.Game.Multiplayer;
+
+/// <summary>
+/// The chat history in the Meitou UI's Overview (docs/replication.md "Chat"): the DIALOGUE tab's Chat view, every line the chat keeps
+/// (<see cref="ChatLog"/>) laid out as in the chat panel, in a scrolling well under a search box that keeps the lines whose sender or text holds the
+/// query (any case). It follows the newest line while scrolled to the end.
+/// </summary>
+internal sealed class MeitouChatHistory
+{
+    /// <summary>
+    /// The search box's, its clear button's and the list's widget IDs.
+    /// </summary>
+    static readonly ulong IdSearch = KitMotion.Id(0xC4B0u), IdSearchClear = KitMotion.Id(0xC4B1u), IdScroll = KitMotion.Id(0xC4B2u);
+
+    /// <summary>
+    /// Layout in logical pixels: the text size, the gap between lines, the search box's height and the gap under it.
+    /// </summary>
+    const float FontSize = 13f, LineGap = 2f, SearchHeight = 30f, Gap = 8f;
+
+    /// <summary>
+    /// The search as typed.
+    /// </summary>
+    string _query = "";
+
+    /// <summary>
+    /// The list's furthest scroll as of the last frame (its newest line at the bottom).
+    /// </summary>
+    float _end;
+
+    /// <summary>
+    /// Draws the search box, the match count while searching, and the lines that match in <paramref name="r"/>.
+    /// </summary>
+    public void Draw(KitCanvas canvas, ChatLog log, UiRect r, float s)
+    {
+        var searchR = new UiRect(r.X, r.Y, MathF.Min(330f * s, r.Width), SearchHeight * s);
+        _query = MeitouPanelHelpers.DrawSearchBox(canvas, IdSearch, IdSearchClear, searchR, _query, Loc.Tr("Search chat..."), s);
+
+        string query = _query.Trim();
+        var matches = Matching(log.Lines, query);
+        float countX = searchR.X + searchR.Width + 10f * s;
+        var countR = new UiRect(countX, searchR.Y, MathF.Max(0f, r.X + r.Width - countX), searchR.Height);
+        if (query.Length > 0) MeitouPanelHelpers.DrawMatchCount(canvas, countR, matches.Count, s);
+
+        float listY = searchR.Y + searchR.Height + Gap * s;
+        DrawList(canvas, matches, query.Length > 0, new UiRect(r.X, listY, r.Width, MathF.Max(0f, r.Y + r.Height - listY)), s);
+    }
+
+    /// <summary>
+    /// The lines whose sender or text holds <paramref name="query"/> (any case); all of them for an empty query.
+    /// </summary>
+    static List<ChatEntry> Matching(IReadOnlyList<ChatEntry> lines, string query) =>
+        [.. lines.Where(e => query.Length == 0 || Holds(e.Sender, query) || Holds(e.Text, query))];
+
+    /// <summary>
+    /// Whether <paramref name="text"/> holds <paramref name="query"/>, in any case.
+    /// </summary>
+    static bool Holds(string text, string query) => text.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The lines in a well filling <paramref name="r"/>, wrapped, scrolled and with a scrollbar when they overflow; a note when there are none.
+    /// </summary>
+    void DrawList(KitCanvas canvas, List<ChatEntry> entries, bool searching, UiRect r, float s)
+    {
+        MeitouPanelHelpers.DrawWarmWell(canvas, r, 4f);
+        float padX = 16f * s, padY = 12f * s;
+        var inner = new UiRect(r.X + padX, r.Y + padY, MathF.Max(20f, r.Width - padX * 2f - 10f * s), MathF.Max(20f, r.Height - padY * 2f));
+        if (entries.Count == 0)
+        {
+            string note = searching ? Loc.Tr("No matches") : Loc.Tr("No chat messages yet");
+            canvas.DrawCenteredText(note, inner, FontSize * s, canvas.Tokens.GreyedBright);
+            return;
+        }
+
+        var renderer = canvas.Renderer;
+        float px = FontSize * s;
+        float rowH = renderer.LineHeight(px) + LineGap * s;
+        var rows = ChatRows.Wrap(renderer, entries, _ => 1f, inner.Width, px);
+        float contentH = rows.Count * rowH;
+        FollowNewest(canvas.Input, contentH, inner.Height);
+        float scroll = canvas.Input.Scroll(IdScroll, r, contentH, viewHeight: inner.Height, barPadY: 8f * s, barHitW: 14f * s);
+
+        int first = Math.Clamp((int)(scroll / rowH), 0, rows.Count);
+        int shown = Math.Min(rows.Count - first, (int)(inner.Height / rowH) + 2);
+        renderer.PushClip(inner);
+        ChatRows.Draw(renderer, CollectionsMarshal.AsSpan(rows).Slice(first, shown), inner.X, inner.Y - scroll + first * rowH, rowH, px);
+        renderer.PopClip();
+
+        canvas.Scrollbar(IdScroll, r, contentH, inner.Height, insetRight: 4f, padY: 8f);
+    }
+
+    /// <summary>
+    /// Keeps the list on its newest line when its end moves (a line arrived, the search changed) while it was scrolled to the end, and on its first
+    /// showing; scrolled back, it stays where it is.
+    /// </summary>
+    void FollowNewest(KitInput input, float contentH, float viewH)
+    {
+        float end = MathF.Max(0f, contentH - viewH);
+        if (end != _end && input.ScrollOffset(IdScroll) >= _end - 1f) input.SetScroll(IdScroll, end);
+
+        _end = end;
+    }
+}

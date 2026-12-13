@@ -1,7 +1,6 @@
 using System.Diagnostics;
-using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data.Ui;
-using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Ui.Hud;
 using Meitou.Game.Ui.Kit;
 
@@ -85,7 +84,7 @@ internal sealed class MeitouChatPanel
         float px = FontSize * s, pad = Pad * s;
         float rowH = renderer.LineHeight(px) + LineGap * s;
         float inputH = chat.Typing ? InputHeight * s + pad : 0f;
-        var rows = Rows(renderer, chat, entries, box.Width - pad * 2f, px);
+        var rows = ChatRows.Wrap(renderer, entries, chat.AlphaOf, box.Width - pad * 2f, px);
         if (!chat.Typing) rows = Newest(rows, (int)(MathF.Max(0f, box.Height - inputH - pad * 2f) / rowH));
 
         float contentH = rows.Count * rowH;
@@ -94,9 +93,9 @@ internal sealed class MeitouChatPanel
         DrawPlate(canvas, panel, alpha, s);
 
         var view = new UiRect(panel.X, panel.Y + pad, panel.Width, MathF.Max(0f, height - inputH - pad * 2f));
-        float back = chat.Typing ? _scrollback.Back(canvas, chat, rows.ConvertAll(r => r.Entry), entries.Count, rowH, view.Height) : 0f;
+        float back = chat.Typing ? _scrollback.Back(canvas, chat, rows, entries.Count, rowH, view.Height) : 0f;
         renderer.PushClip(view);
-        DrawRows(renderer, rows, panel.X + pad, view.Y + view.Height - contentH + back, rowH, px);
+        ChatRows.Draw(renderer, CollectionsMarshal.AsSpan(rows), panel.X + pad, view.Y + view.Height - contentH + back, rowH, px);
         renderer.PopClip();
 
         if (!chat.Typing) return;
@@ -115,89 +114,10 @@ internal sealed class MeitouChatPanel
         canvas.Renderer.Rect(r, tokens.Plate with { W = 0.78f * alpha }, 6f * s, tokens.PlateRim with { W = tokens.PlateRim.W * alpha });
     }
 
-    #endregion
-
-    #region Lines
-
-    /// <summary>
-    /// One wrapped line of an entry: its text, how strongly it shows, and the coloured spans it starts with (the channel's tag, an admin's tag and the
-    /// sender's name, on an entry's first line).
-    /// </summary>
-    /// <param name="Text">The line's text after the spans.</param>
-    /// <param name="Ink">The text's colour.</param>
-    /// <param name="Alpha">How strongly it shows.</param>
-    /// <param name="Tag">The channel's tag (empty: none).</param>
-    /// <param name="TagInk">The tag's colour.</param>
-    /// <param name="Admin">The admin's tag (empty: none).</param>
-    /// <param name="Name">The sender's name and its colon (empty: none).</param>
-    /// <param name="Entry">The index of the entry it is of.</param>
-    readonly record struct Row(string Text, Vector4 Ink, float Alpha, string Tag, Vector4 TagInk, string Admin, string Name, int Entry);
-
-    /// <summary>
-    /// The entries wrapped to <paramref name="width"/>.
-    /// </summary>
-    static List<Row> Rows(MeitouUiRenderer renderer, ChatBox chat, IReadOnlyList<ChatEntry> entries, float width, float px)
-    {
-        var rows = new List<Row>();
-        for (int i = 0; i < entries.Count; i++) AddRows(renderer, rows, entries[i], i, chat.AlphaOf(entries[i]), width, px);
-
-        return rows;
-    }
-
     /// <summary>
     /// The newest <paramref name="max"/> of <paramref name="rows"/>.
     /// </summary>
-    static List<Row> Newest(List<Row> rows, int max) => rows.Count > max ? rows.GetRange(rows.Count - max, max) : rows;
-
-    /// <summary>
-    /// Adds <paramref name="entry"/>'s wrapped lines: the first starts with the channel's tag, an admin's tag and the sender's name when they fit on it.
-    /// </summary>
-    static void AddRows(MeitouUiRenderer renderer, List<Row> rows, ChatEntry entry, int index, float alpha, float width, float px)
-    {
-        if (entry.Channel is not { } channel)
-        {
-            var noticeInk = Ink(ChatInk.Tag(null));
-            foreach (string line in renderer.WrapText(entry.Text, width, px))
-                rows.Add(new(line, noticeInk, alpha, "", noticeInk, "", "", index));
-
-            return;
-        }
-
-        string tag = ChatInk.Prefix(channel), admin = ChatInk.AdminPrefix(entry), name = entry.Sender + ": ";
-        string head = tag + admin + name;
-        var lines = renderer.WrapText(head + entry.Text, width, px);
-        for (int i = 0; i < lines.Count; i++)
-        {
-            bool spans = i == 0 && lines[0].StartsWith(head, StringComparison.Ordinal);
-            string text = spans ? lines[0][head.Length..] : lines[i];
-            var tagInk = Ink(ChatInk.Tag(channel));
-            rows.Add(new(text, Ink(ChatInk.Text), alpha, spans ? tag : "", tagInk, spans ? admin : "", spans ? name : "", index));
-        }
-    }
-
-    /// <summary>
-    /// Draws <paramref name="rows"/> from (<paramref name="x"/>, <paramref name="y"/>) down, each span in its colour.
-    /// </summary>
-    static void DrawRows(MeitouUiRenderer renderer, List<Row> rows, float x, float y, float rowH, float px)
-    {
-        foreach (var row in rows)
-        {
-            float at = x;
-            renderer.DrawText(row.Tag, at, y, px, row.TagInk with { W = row.Alpha });
-            at += renderer.MeasureText(row.Tag, px);
-            renderer.DrawText(row.Admin, at, y, px, Ink(ChatInk.AdminTag) with { W = row.Alpha });
-            at += renderer.MeasureText(row.Admin, px);
-            renderer.DrawText(row.Name, at, y, px, Ink(ChatInk.Name) with { W = row.Alpha });
-            at += renderer.MeasureText(row.Name, px);
-            renderer.DrawText(row.Text, at, y, px, row.Ink with { W = row.Alpha });
-            y += rowH;
-        }
-    }
-
-    /// <summary>
-    /// A MyGUI "r g b" colour as the renderer's.
-    /// </summary>
-    static Vector4 Ink(string rgb) => MyGuiColours.Parse(rgb, Vector4.One);
+    static List<ChatRow> Newest(List<ChatRow> rows, int max) => rows.Count > max ? rows.GetRange(rows.Count - max, max) : rows;
 
     #endregion
 
@@ -212,20 +132,21 @@ internal sealed class MeitouChatPanel
         canvas.Well(r, 4f);
         float pad = 6f * canvas.Scale, y = r.Y + (r.Height - renderer.LineHeight(px)) * 0.5f;
         string tag = ChatInk.Prefix(chat.Channel);
-        renderer.DrawText(tag, r.X + pad, y, px, Ink(ChatInk.Tag(chat.Channel)));
+        renderer.DrawText(tag, r.X + pad, y, px, ChatRows.Ink(ChatInk.Tag(chat.Channel)));
         float x = r.X + pad + renderer.MeasureText(tag, px);
         var field = new UiRect(x, r.Y, r.X + r.Width - pad - x, r.Height);
         if (chat.Draft.Length == 0)
         {
-            renderer.DrawText(renderer.FitText(ChatBox.Hint, field.Width, px), x, y, px, Ink(ChatInk.Hint));
+            renderer.DrawText(renderer.FitText(ChatBox.Hint, field.Width, px), x, y, px, ChatRows.Ink(ChatInk.Hint));
             return;
         }
 
         float caretX = renderer.MeasureText(chat.Draft[..chat.Caret], px);
         float shift = MathF.Max(0f, caretX - field.Width + 2f);
         renderer.PushClip(field);
-        renderer.DrawText(chat.Draft, x - shift, y, px, Ink(ChatInk.Name));
-        if (CaretOn()) renderer.Rect(new UiRect(x - shift + caretX, y, 1.5f * canvas.Scale, renderer.LineHeight(px)), Ink(ChatInk.Name));
+        var ink = ChatRows.Ink(ChatInk.Name);
+        renderer.DrawText(chat.Draft, x - shift, y, px, ink);
+        if (CaretOn()) renderer.Rect(new UiRect(x - shift + caretX, y, 1.5f * canvas.Scale, renderer.LineHeight(px)), ink);
 
         renderer.PopClip();
     }

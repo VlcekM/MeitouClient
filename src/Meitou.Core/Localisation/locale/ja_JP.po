@@ -8396,3 +8396,9 @@ msgstr "再スタート"
 
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "新しいクランで再スタートしますか？ あなたのキャラクターは全員死亡し、その場に死体が残ります。メイン勢力と他のプレイヤーと共有するクランには影響しません。"
+
+msgid "Search chat..."
+msgstr "チャットを検索..."
+
+msgid "No chat messages yet"
+msgstr "チャットメッセージはまだありません"

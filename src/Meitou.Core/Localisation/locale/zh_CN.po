@@ -9217,3 +9217,9 @@ msgstr "重新开始"
 
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "要以新氏族重新开始吗？你的所有角色都会死亡，尸体将留在原地。主阵营和多人共有的氏族不受影响。"
+
+msgid "Search chat..."
+msgstr "搜索聊天..."
+
+msgid "No chat messages yet"
+msgstr "暂无聊天消息"

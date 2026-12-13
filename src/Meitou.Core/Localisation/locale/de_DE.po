@@ -8399,3 +8399,9 @@ msgstr "Neu anfangen"
 
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "Einen neuen Clan gründen? Alle deine Charaktere sterben und ihre Leichen bleiben liegen. Die Hauptfraktion und gemeinsam gespielte Clans bleiben verschont."
+
+msgid "Search chat..."
+msgstr "Chat durchsuchen..."
+
+msgid "No chat messages yet"
+msgstr "Noch keine Chatnachrichten"
