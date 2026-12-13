@@ -4905,6 +4905,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     AiGoal? _attackEnemiesGoal;
 
     /// <summary>
+    /// The package a debug spawn's group runs (<see cref="Squad.DebugPatrol"/>): "Patrol map (short range)", the base game's wild patrol (signal 6
+    /// GoOutOnPatrol; leader Patrol, squad Follow leader, both Attack enemies and Protect allies).
+    /// </summary>
+    internal const string DebugPatrolPackage = "2672-gamedata.base";
+
+    /// <summary>
     /// The BuildingFunction bits the finder of a new home looks through: 0x13, BF_ANY, MINE and REFINERY (the house function's number 19 passed as a
     /// bit mask, as the worker finder's 0x41a is read, <b>Observed</b>); a building with no functionality counts as BF_ANY.
     /// </summary>
@@ -4934,11 +4940,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// <summary>
     /// Gives a squad its AI: its home (assigned, or the one its town gave it), whose template and initial door state apply, and a new blackboard of
     /// its template's packages and its faction's <c>AI fallback</c> (<see cref="AiDatabase.Packages(SquadTemplate, string, bool)"/>), taken as
-    /// already in the town it starts in; a saved squad's AI state is applied to it.
+    /// already in the town it starts in; a saved squad's AI state is applied to it. A debug spawn's group takes its patrol package instead
+    /// (<see cref="Squad.DebugPatrol"/>).
     /// </summary>
     void Attach(World world, Squad squad)
     {
-        var (packages, template) = TemplateOf(squad.TemplateId);
+        var (packages, template) = PackagesOf(squad);
 
         // A platoon's squad on the road has no building of its own to claim (only one its town gave it), nor has a squad without packages (slaves
         // obeying another squad, Runs).
@@ -5145,6 +5152,15 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         _templates[templateId] = entry;
         return entry;
     }
+
+    /// <summary>
+    /// The packages and template <see cref="Attach"/> gives a squad: a debug spawn's group (<see cref="Squad.DebugPatrol"/>) its patrol package at
+    /// slot 0 with no template (so no faction fallback), when the data has it; else its template's (<see cref="TemplateOf"/>).
+    /// </summary>
+    (IReadOnlyList<SlottedPackage> Packages, SquadTemplate? Template) PackagesOf(Squad squad) =>
+        squad.DebugPatrol && data.Ai.Package(DebugPatrolPackage) is { } patrol
+            ? ([new SlottedPackage(0, patrol)], null)
+            : TemplateOf(squad.TemplateId);
 
     /// <summary>
     /// The squad's own building: the one its town gave it (<see cref="Squad.HomeBuilding"/>, docs/game/factions-squads-towns.md "Town residents");

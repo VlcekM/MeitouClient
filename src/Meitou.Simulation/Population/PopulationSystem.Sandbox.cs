@@ -319,8 +319,8 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// One squad of <paramref name="count"/> characters of the spawn's record standing idle in <paramref name="faction"/> (-1: the first hostile one),
-    /// each with a look of its own; in the player's faction each joins the player's squads.
+    /// One squad of <paramref name="count"/> characters of the spawn's record in <paramref name="faction"/> (-1: the first hostile one), each with a
+    /// look of its own, roaming as a wild patrol (<see cref="Squad.DebugPatrol"/>); in the player's faction each joins the player's squads.
     /// </summary>
     void SpawnDebugGroup(World world, DebugSpawnSquad spawn, int faction, int count)
     {
@@ -336,5 +336,6 @@ public sealed partial class PopulationSystem
         var squad = SandboxSquad(world, spawn.Record, spawn.At, offsets, 0, _debugSpawns + 1, faction >= 0 ? faction : null);
         _debugSpawns += count;
         squad.DebugAggro = spawn.Aggro;
+        squad.DebugPatrol = true;
     }
 }

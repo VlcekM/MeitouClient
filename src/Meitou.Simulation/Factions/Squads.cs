@@ -136,6 +136,12 @@ public sealed class Squad
     /// </summary>
     public bool DebugAggro { get; set; }
     /// <summary>
+    /// A debug spawn window's group of characters or animals, which roams as a wild patrol does: its AI runs the "Patrol map (short range)" package
+    /// (<see cref="Ai.AiSystem.DebugPatrolPackage"/>), the leader patrolling, the rest following it, all attacking enemies, in place of the none its
+    /// synthetic template lists. Not saved or hashed.
+    /// </summary>
+    public bool DebugPatrol { get; set; }
+    /// <summary>
     /// Created as a child <c>slaves</c> squad (<c>FUN_140583a10</c>), whose platoon clears <c>canref</c>. Not saved or hashed.
     /// </summary>
     public bool SlaveCreated { get; set; }
