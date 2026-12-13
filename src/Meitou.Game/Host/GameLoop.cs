@@ -1166,19 +1166,24 @@ sealed class GameLoop(GameHost host)
             ToggleSquadTour();
             return;
         }
+        var mapped = KeyMap.Map(k);
+        var mods = host.Player.HeldModifiers;
+        bool boundChord = mods != KeyModifiers.None && mapped is { } chordKey
+            && (host.Session.Bindings.HasChord(chordKey, mods, buildMap: false)
+                || (host.Player.Build.Active && host.Session.Bindings.HasChord(chordKey, mods, buildMap: true)));
         // A numpad key bound to an action (the orders hotkeys, NUM0..NUM8 by default, or any the player binds, such as the speed keys) is the
-        // game's, except with Ctrl (saving a shot) or the cinema's editor open (F6).
-        bool hotkey = !host.Duel.IsDuel && !ctrl && !_cinema.EditorVisible && KeyMap.Map(k) is { } gameKey
-            && (host.Player.GameHotkeys.IsHotkey(gameKey) || host.Session.Bindings.IsNumpadBound(gameKey)
-                || host.Player.Build.OwnsBuildNumpad(gameKey));
+        // game's, except with Ctrl (saving a shot, unless that exact chord is bound) or the cinema's editor open (F6).
+        bool hotkey = !host.Duel.IsDuel && !_cinema.EditorVisible && mapped is { } gameKey
+            && (boundChord || (!ctrl && (host.Player.GameHotkeys.IsHotkey(gameKey) || host.Session.Bindings.IsNumpadBound(gameKey)
+                || host.Player.Build.OwnsBuildNumpad(gameKey))));
         if (!hotkey && Enum.TryParse(k.ToString(), out CinemaKey cinemaKey) && _cinema.OnKey(cinemaKey, ctrl, _shiftDown)) return;
-        // Consume the modified F9 before the quickload binding. Keep Ctrl+F9 where the desktop passes it through.
-        if (k == SilkKey.F9 && (_shiftDown || ctrl))
+        // Consume the modified F9 before the quickload binding (unless that exact chord is bound). Keep Ctrl+F9 where the desktop passes it through.
+        if (!boundChord && k == SilkKey.F9 && (_shiftDown || ctrl))
         {
             host.DebugMenu.FpsVisible = !host.DebugMenu.FpsVisible;
             return;
         }
-        if (KeyMap.Map(k) is not { } key || DebugKey(key, ctrl)) return;
+        if (mapped is not { } key || (!boundChord && DebugKey(key, ctrl))) return;
         if (host.Player.Build.BuildKey(key, _shiftDown)) return;
         if (!host.Session.Bindings.HasChord(key, host.Player.HeldModifiers, buildMap: false)) host.Session.Input.SetKey(key, true);
         host.Player.GameHotkeys.Key(key, _shiftDown);
