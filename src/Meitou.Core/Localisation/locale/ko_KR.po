@@ -8393,3 +8393,54 @@ msgstr "다시 시작"
 
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "새 클랜으로 시작하시겠습니까? 내 캐릭터가 모두 죽고 그 자리에 시체가 남습니다. 주 세력과 다른 플레이어와 함께하는 클랜에는 영향이 없습니다."
+
+msgid "{1} and {2} are now at war."
+msgstr "{1}와(과) {2}이(가) 이제 전쟁 중입니다."
+
+msgid "Declared war on {1}. It starts when they declare war too."
+msgstr "{1}에 전쟁을 선포했습니다. 상대도 전쟁을 선포하면 시작됩니다."
+
+msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
+msgstr "{1}이(가) 당신에게 전쟁을 선포합니다. 전쟁을 시작하려면 세력 창에서 맞선포하고, 원하지 않으면 거절하세요."
+
+msgid "{1} withdrew its war declaration on {2}."
+msgstr "{1}이(가) {2}에 대한 전쟁 선포를 철회했습니다."
+
+msgid "{1} declined war with {2}."
+msgstr "{1}이(가) {2}와(과)의 전쟁을 거절했습니다."
+
+msgid "Mutual war is on: a war starts only when both factions declare it, and factions not at war cannot attack or rob each other."
+msgstr "상호 전쟁 켬: 두 세력이 모두 선포해야 전쟁이 시작되며, 전쟁 중이 아닌 세력끼리는 서로 공격하거나 훔칠 수 없습니다."
+
+msgid "Mutual war is off: a faction may declare war alone."
+msgstr "상호 전쟁 끔: 한 세력이 단독으로 전쟁을 선포할 수 있습니다."
+
+msgid "Mutual war"
+msgstr "상호 전쟁"
+
+msgid "Mutual war is set."
+msgstr "상호 전쟁이 설정되었습니다."
+
+msgid "Off"
+msgstr "끔"
+
+msgid "A war needs both factions to declare it; factions not at war cannot attack or rob each other."
+msgstr "전쟁은 두 세력이 모두 선포해야 합니다. 전쟁 중이 아닌 세력끼리는 서로 공격하거나 훔칠 수 없습니다."
+
+msgid "Withdraw war"
+msgstr "전쟁 선포 철회"
+
+msgid "Declare war back"
+msgstr "맞선포"
+
+msgid "Declare war on this faction. The war starts when they declare it too."
+msgstr "이 세력에 전쟁을 선포합니다. 상대도 선포하면 전쟁이 시작됩니다."
+
+msgid "{1} is carried by {2}"
+msgstr "{1}을(를) {2}이(가) 옮기는 중"
+
+msgid "Get dropped"
+msgstr "내려놓게 하기"
+
+msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
+msgstr "운반자가 이 캐릭터를 내려놓게 합니다. 전쟁 중이 아닌 세력은 서로의 캐릭터를 붙잡아 둘 수 없습니다."

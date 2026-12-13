@@ -329,12 +329,13 @@ naming a character of the reloaded save; a hand-made file with a non-object entr
 ### Clans
 
 **Engine**, Meitou only ([players](../simulation.md#players)): `meitou-factions/` at the save folder's root (`SaveFolder.ClansDirectory`, `SaveClans`,
-`SaveGame.Clans`), written with the other files only while the game has a clan, a player id bound to a faction or is in the `FreeClans` mode
+`SaveGame.Clans`), written with the other files only while the game has a clan, a player id bound to a faction, is in the `FreeClans` mode or has mutual war on
 (otherwise the save is byte for byte what it was without clans); kept out of `meitou-mods/` (that is per code mod) and copied by a clone. The original's files (`quick.save`, `platoon/`,
 `zone/`) never name a clan or hold a clan's character. Three parts:
 
 - `factions.json`: UTF-8 JSON `{ "format": 1, "mode", "clans": [...], "treaties": [...], "playerKnown": [...] }`, everything keyed by faction id
-  strings, never by the indexes of a mod list. `mode` is `PlayerMode` (0 shared coop, 1 free clans). Each clan, in the order founded (the order it
+  strings, never by the indexes of a mod list. `mode` is `PlayerMode` (0 shared coop, 1 free clans); `mutualWar: true` only when
+  [mutual war](../simulation.md#mutual-war) is on (absent: off). Each clan, in the order founded (the order it
   is numbered in): `id`, `name`, `factionName` (only when renamed), `money`, `squadAi` (the `SquadAi` flags), `banditsLoot`, `known` (ids of the
   factions met, clans too), `towns` (`{ instance, flags }` by placed-town instance id, `TownKnowledge` flags) and `factions`: per game data faction
   `{ id, relation, war, trust, rank }` (that faction's relation towards the clan, the clan's war flag, global trust and rank; coexistence follows from

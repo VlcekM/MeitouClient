@@ -213,6 +213,11 @@ public sealed record SetTimeScale(bool Paused, double Speed) : SimCommand
 public sealed record PlayerModeCommand(PlayerMode Mode) : SimCommand;
 
 /// <summary>
+/// The host turns mutual war on or off (<see cref="PlayerRoster.MutualWar"/>; docs/simulation.md "Mutual war"; <b>Engine</b>).
+/// </summary>
+public sealed record MutualWarCommand(bool On) : SimCommand;
+
+/// <summary>
 /// The host sets the treaty between the human factions <paramref name="A"/> and <paramref name="B"/> (record ids) both ways
 /// (<see cref="Meitou.Data.Gameplay.FactionRelations.SetTreaty"/>; <b>Engine</b>).
 /// </summary>

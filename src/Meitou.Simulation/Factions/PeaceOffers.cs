@@ -1,16 +1,23 @@
 namespace Meitou.Simulation.Factions;
 
 /// <summary>
-/// A peace offer from one human faction to another it is at war with (<see cref="PeaceOffers"/>).
+/// A peace offer from one human faction to another it is at war with, or with mutual war a war offer to one it is not at war with
+/// (<see cref="PeaceOffers"/>).
 /// </summary>
 /// <param name="From">The offering faction (<see cref="Player.PlayerFaction.Index"/>).</param>
-/// <param name="To">The faction offered peace.</param>
+/// <param name="To">The faction offered peace or war.</param>
 /// <param name="Expires">The tick it lapses at.</param>
-public readonly record struct PeaceOffer(int From, int To, long Expires);
+public readonly record struct PeaceOffer(int From, int To, long Expires)
+{
+    /// <summary>
+    /// Whether it offers war (<see cref="Player.PlayerRoster.MutualWar"/>), not peace.
+    /// </summary>
+    public bool War { get; init; }
+}
 
 /// <summary>
-/// The pending peace offers of a roster (docs/simulation.md "War and peace"; <b>Engine</b>): runtime state of the world, not saved and not hashed (a
-/// load makes a new world, so a load drops them). One offer per direction of a pair: a new one replaces the old.
+/// The pending peace and war offers of a roster (docs/simulation.md "War and peace"; <b>Engine</b>): runtime state of the world, not saved and not
+/// hashed (a load makes a new world, so a load drops them). One offer per direction of a pair: a new one replaces the old.
 /// </summary>
 public sealed class PeaceOffers
 {
@@ -43,6 +50,19 @@ public sealed class PeaceOffers
     /// Whether <paramref name="from"/> has an open offer to <paramref name="to"/>.
     /// </summary>
     public bool Has(int from, int to) => _pending.Exists(o => o.From == from && o.To == to);
+
+    /// <summary>
+    /// The open offer of <paramref name="from"/> to <paramref name="to"/>; null for none.
+    /// </summary>
+    internal PeaceOffer? Find(int from, int to)
+    {
+        foreach (var offer in _pending)
+        {
+            if (offer.From == from && offer.To == to) return offer;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Opens <paramref name="offer"/>, replacing the same faction's earlier offer to the same faction.

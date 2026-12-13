@@ -84,6 +84,12 @@ public sealed record HubSettings
     public PlayerMode? Mode { get; init; }
 
     /// <summary>
+    /// Whether each world the server runs starts with mutual war on (<see cref="PlayerRoster.MutualWar"/>; <c>--mutual-war</c>); the host may
+    /// still turn it off.
+    /// </summary>
+    public bool MutualWar { get; init; }
+
+    /// <summary>
     /// The mods this server runs (docs/replication.md "Mod parity"): a hello whose mod manifest hash is not this one's is refused with the manifest, so
     /// the client can show what differs. Null (the default: tests, the bots' own hub) checks nothing.
     /// </summary>

@@ -59,6 +59,12 @@ public sealed class PlayerRoster
     public PlayerMode Mode { get; set; }
 
     /// <summary>
+    /// Whether human factions harm each other only at a war both declared (<see cref="MutualWarCommand"/>; docs/simulation.md "Mutual war"): war
+    /// takes an offer from each side, and the rest are kept from attacking, robbing or caging each other (<see cref="Factions.ClanShield"/>).
+    /// </summary>
+    public bool MutualWar { get; set; }
+
+    /// <summary>
     /// The seats, by <see cref="PlayerSeat.Id"/>.
     /// </summary>
     public IReadOnlyList<PlayerSeat> Seats => _seats;
@@ -472,7 +478,8 @@ public sealed class PlayerRoster
     public Construction.PropertyOffers Offers { get; } = new();
 
     /// <summary>
-    /// The peace offers between human factions at war (docs/simulation.md "War and peace"): runtime only, not saved.
+    /// The peace offers between human factions at war and, with <see cref="MutualWar"/>, the war offers between the others (docs/simulation.md
+    /// "War and peace"): runtime only, not saved.
     /// </summary>
     public Factions.PeaceOffers Peace { get; } = new();
 
@@ -547,6 +554,7 @@ public sealed class PlayerRoster
         var first = _seats[0];
         PlayerState.Hash(ref h, first);
         if (Mode != PlayerMode.SharedCoop) h.Add((byte)Mode);   // a single player's game hashes as before the modes
+        if (MutualWar) h.Add((byte)0x4D);   // a game without it hashes as before the option
 
         foreach (var faction in _factions)
         {

@@ -9,7 +9,9 @@ namespace Meitou.Simulation.Factions;
 public abstract record DiplomacyCommand(int Faction) : SimCommand;
 
 /// <summary>
-/// The seat's faction declares war on <see cref="DiplomacyCommand.Faction"/>: at once and alone, whatever their treaty was.
+/// The seat's faction declares war on <see cref="DiplomacyCommand.Faction"/>: at once and alone, whatever their treaty was. With mutual war
+/// (<see cref="Player.PlayerRoster.MutualWar"/>) it offers war instead, which starts once that faction declares it too; an offer lapses after
+/// <see cref="PeaceOffers.LifeSeconds"/>.
 /// </summary>
 public sealed record DeclareWarCommand(int Faction) : DiplomacyCommand(Faction);
 
@@ -20,11 +22,18 @@ public sealed record DeclareWarCommand(int Faction) : DiplomacyCommand(Faction);
 public sealed record OfferPeaceCommand(int Faction) : DiplomacyCommand(Faction);
 
 /// <summary>
-/// The seat's faction withdraws its peace offer to <see cref="DiplomacyCommand.Faction"/>.
+/// The seat's faction withdraws its peace offer, or with mutual war its war offer, to <see cref="DiplomacyCommand.Faction"/>.
 /// </summary>
 public sealed record WithdrawPeaceCommand(int Faction) : DiplomacyCommand(Faction);
 
 /// <summary>
-/// The seat's faction turns down the peace <see cref="DiplomacyCommand.Faction"/> offered it.
+/// The seat's faction turns down the peace, or with mutual war the war, <see cref="DiplomacyCommand.Faction"/> offered it.
 /// </summary>
 public sealed record DeclinePeaceCommand(int Faction) : DiplomacyCommand(Faction);
+
+/// <summary>
+/// The seat's faction has its character <paramref name="Character"/> dropped by its carrier, a character of a human faction mutual war keeps from
+/// it (<see cref="ClanShield"/>; docs/simulation.md "Mutual war", <b>Engine</b>).
+/// </summary>
+/// <param name="Character">The carried character, of the seat's faction.</param>
+public sealed record ReleaseCarriedCommand(CharacterId Character) : SimCommand;

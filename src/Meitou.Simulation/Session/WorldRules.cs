@@ -15,6 +15,11 @@ public sealed record WorldRules
     public bool ForceCameraLeash { get; init; }
 
     /// <summary>
+    /// <see cref="Player.PlayerRoster.MutualWar"/>.
+    /// </summary>
+    public bool MutualWar { get; init; }
+
+    /// <summary>
     /// The rules of a world before its first publish: every switch off, no body options.
     /// </summary>
     public static readonly WorldRules Default = new();
@@ -192,6 +197,7 @@ public sealed record WorldRules
     {
         Seed = world.Seed,
         ForceCameraLeash = world.Settings.Server?.ForceCameraLeash == true,
+        MutualWar = world.Players.MutualWar,
         BenchFacingFix = world.BenchFacingFix,
         SeatBedFix = world.SeatBedFix,
         BedNodeFix = world.BedNodeFix,

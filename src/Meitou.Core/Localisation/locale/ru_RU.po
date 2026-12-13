@@ -8399,3 +8399,54 @@ msgstr "Начать заново"
 
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "Создать новый клан? Все ваши персонажи погибнут, а их тела останутся на месте. Основная фракция и общие кланы не пострадают."
+
+msgid "{1} and {2} are now at war."
+msgstr "{1} и {2} теперь воюют."
+
+msgid "Declared war on {1}. It starts when they declare war too."
+msgstr "Война объявлена: {1}. Она начнётся, когда они тоже объявят войну."
+
+msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
+msgstr "{1} объявляет вам войну. Объявите войну в ответ в окне фракции, чтобы начать её, или отклоните."
+
+msgid "{1} withdrew its war declaration on {2}."
+msgstr "{1} отзывает объявление войны для {2}."
+
+msgid "{1} declined war with {2}."
+msgstr "{1} отклоняет войну с {2}."
+
+msgid "Mutual war is on: a war starts only when both factions declare it, and factions not at war cannot attack or rob each other."
+msgstr "Взаимная война включена: война начинается, только когда обе фракции её объявят, а фракции, которые не воюют, не могут нападать друг на друга и грабить."
+
+msgid "Mutual war is off: a faction may declare war alone."
+msgstr "Взаимная война выключена: фракция может объявить войну в одиночку."
+
+msgid "Mutual war"
+msgstr "Взаимная война"
+
+msgid "Mutual war is set."
+msgstr "Взаимная война настроена."
+
+msgid "Off"
+msgstr "Выкл"
+
+msgid "A war needs both factions to declare it; factions not at war cannot attack or rob each other."
+msgstr "Для войны нужно, чтобы её объявили обе фракции; фракции, которые не воюют, не могут нападать друг на друга и грабить."
+
+msgid "Withdraw war"
+msgstr "Отозвать войну"
+
+msgid "Declare war back"
+msgstr "Объявить войну в ответ"
+
+msgid "Declare war on this faction. The war starts when they declare it too."
+msgstr "Объявить войну этой фракции. Война начнётся, когда они тоже её объявят."
+
+msgid "{1} is carried by {2}"
+msgstr "{1}: несёт {2}"
+
+msgid "Get dropped"
+msgstr "Пусть опустят"
+
+msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
+msgstr "Заставить носильщика опустить этого персонажа. Фракции, которые не воюют, не могут удерживать персонажей друг друга."

@@ -77,6 +77,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         HostRequestKind.Save => Actions?.Save(text.Trim()) ?? HostResult.Busy,
         HostRequestKind.Load => Actions?.Load(text.Trim()) ?? HostResult.Busy,
         HostRequestKind.SetMode => SetMode(world, text),
+        HostRequestKind.SetMutualWar => SetMutualWar(world, text),
         HostRequestKind.Allow => Allow(world, text),
         HostRequestKind.GiveFaction => GiveFaction(world, text),
         _ => HostResult.BadText,
@@ -91,6 +92,18 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         if (mode is null) return HostResult.BadText;
 
         world.Commands.Enqueue(new PlayerModeCommand(mode.Value) { Tick = world.Tick });
+        return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Enqueues the host's own mutual war command (as the host's seat 0).
+    /// </summary>
+    static HostResult SetMutualWar(World world, string text)
+    {
+        bool? on = text switch { "on" => true, "off" => false, _ => null };
+        if (on is null) return HostResult.BadText;
+
+        world.Commands.Enqueue(new MutualWarCommand(on.Value) { Tick = world.Tick });
         return HostResult.Ok;
     }
 

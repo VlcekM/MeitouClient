@@ -9214,3 +9214,51 @@ msgstr "重新开始"
 
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "要以新氏族重新开始吗？你的所有角色都会死亡，尸体将留在原地。主阵营和多人共有的氏族不受影响。"
+
+msgid "{1} and {2} are now at war."
+msgstr "{1} 与 {2} 现已处于战争状态。"
+
+msgid "Declared war on {1}. It starts when they declare war too."
+msgstr "已向 {1} 宣战。对方也宣战后战争才会开始。"
+
+msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
+msgstr "{1} 向你宣战。在势力窗口中回应宣战以开始战争，或拒绝。"
+
+msgid "{1} withdrew its war declaration on {2}."
+msgstr "{1} 撤回了对 {2} 的宣战。"
+
+msgid "{1} declined war with {2}."
+msgstr "{1} 拒绝了与 {2} 的战争。"
+
+msgid "Mutual war is on: a war starts only when both factions declare it, and factions not at war cannot attack or rob each other."
+msgstr "双向宣战已开启：只有双方势力都宣战时战争才会开始，未交战的势力不能互相攻击或偷窃。"
+
+msgid "Mutual war is off: a faction may declare war alone."
+msgstr "双向宣战已关闭：势力可以单方面宣战。"
+
+msgid "Mutual war"
+msgstr "双向宣战"
+
+msgid "Mutual war is set."
+msgstr "已设置双向宣战。"
+
+msgid "A war needs both factions to declare it; factions not at war cannot attack or rob each other."
+msgstr "战争需要双方势力都宣战；未交战的势力不能互相攻击或偷窃。"
+
+msgid "Withdraw war"
+msgstr "撤回宣战"
+
+msgid "Declare war back"
+msgstr "回应宣战"
+
+msgid "Declare war on this faction. The war starts when they declare it too."
+msgstr "向该势力宣战。对方也宣战后战争才会开始。"
+
+msgid "{1} is carried by {2}"
+msgstr "{1} 正被 {2} 搬运"
+
+msgid "Get dropped"
+msgstr "让对方放下"
+
+msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
+msgstr "让搬运者放下这个角色。未交战的势力不能扣留彼此的角色。"

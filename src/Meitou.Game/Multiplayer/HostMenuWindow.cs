@@ -87,6 +87,11 @@ sealed class HostMenuWindow(PlayerInterface player)
     internal PlayerMode Mode => player.Session.CurrentSnapshot.Viewer.Mode;
 
     /// <summary>
+    /// Whether the shown world plays with mutual war (docs/simulation.md "Mutual war").
+    /// </summary>
+    internal bool MutualWar => player.Session.CurrentSnapshot.Rules.MutualWar;
+
+    /// <summary>
     /// The text of the save name box.
     /// </summary>
     internal string SaveName
@@ -168,6 +173,10 @@ sealed class HostMenuWindow(PlayerInterface player)
             bool on = name == "ModeClans" ? mode == PlayerMode.FreeClans : mode == PlayerMode.SharedCoop;
             b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = on ? "true" : "false" };
         }
+
+        b.Text["MutualWarButton"] = FrontendScreens.UpperCaption("Mutual war");
+        Enable(b, "MutualWarButton");
+        b.Properties["MutualWarButton"] = new Dictionary<string, string> { ["StateSelected"] = MutualWar ? "true" : "false" };
     }
 
     /// <summary>
@@ -248,6 +257,7 @@ sealed class HostMenuWindow(PlayerInterface player)
         {
             HostRequestKind.Save => Loc.Tr("Saving the game."),
             HostRequestKind.Load => Loc.Tr("Loading the save: the players join the loaded world."),
+            HostRequestKind.SetMutualWar => Loc.Tr("Mutual war is set."),
             _ => Loc.Tr("The players' mode is set."),
         },
         HostResult.NotHost => Loc.Tr("Only the server's host can do this."),
@@ -273,6 +283,7 @@ sealed class HostMenuWindow(PlayerInterface player)
             case "SavesList" when e.Action == "select": PickSave(e.Text); break;
             case "PlayersButton": OpenPlayers(); break;
             case "ModeCoop" or "ModeClans": SetMode(e.Widget == "ModeClans" ? PlayerMode.FreeClans : PlayerMode.SharedCoop); break;
+            case "MutualWarButton": SetMutualWar(!MutualWar); break;
             case "QuickSaveButton": QuickSave(); break;
             case "SaveButton": SaveAs(); break;
             case "LoadButton": ConfirmLoad(); break;
@@ -292,6 +303,11 @@ sealed class HostMenuWindow(PlayerInterface player)
     /// Sets the players' mode.
     /// </summary>
     internal void SetMode(PlayerMode mode) => Request(HostRequestKind.SetMode, mode == PlayerMode.FreeClans ? "clans" : "coop");
+
+    /// <summary>
+    /// Turns mutual war on or off.
+    /// </summary>
+    internal void SetMutualWar(bool on) => Request(HostRequestKind.SetMutualWar, on ? "on" : "off");
 
     /// <summary>
     /// Saves the game as the quicksave.

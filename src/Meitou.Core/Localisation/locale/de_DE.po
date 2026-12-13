@@ -8396,3 +8396,54 @@ msgstr "Neu anfangen"
 
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "Einen neuen Clan gründen? Alle deine Charaktere sterben und ihre Leichen bleiben liegen. Die Hauptfraktion und gemeinsam gespielte Clans bleiben verschont."
+
+msgid "{1} and {2} are now at war."
+msgstr "{1} und {2} befinden sich jetzt im Krieg."
+
+msgid "Declared war on {1}. It starts when they declare war too."
+msgstr "Du hast {1} den Krieg erklärt. Er beginnt, sobald sie ebenfalls den Krieg erklären."
+
+msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
+msgstr "{1} erklärt dir den Krieg. Erkläre im Fraktionsfenster ebenfalls den Krieg, um ihn zu beginnen, oder lehne ab."
+
+msgid "{1} withdrew its war declaration on {2}."
+msgstr "{1} hat die Kriegserklärung an {2} zurückgezogen."
+
+msgid "{1} declined war with {2}."
+msgstr "{1} hat den Krieg mit {2} abgelehnt."
+
+msgid "Mutual war is on: a war starts only when both factions declare it, and factions not at war cannot attack or rob each other."
+msgstr "Gegenseitiger Krieg ist an: Ein Krieg beginnt erst, wenn beide Fraktionen ihn erklären, und Fraktionen ohne Krieg können sich weder angreifen noch bestehlen."
+
+msgid "Mutual war is off: a faction may declare war alone."
+msgstr "Gegenseitiger Krieg ist aus: Eine Fraktion kann allein den Krieg erklären."
+
+msgid "Mutual war"
+msgstr "Gegenseitiger Krieg"
+
+msgid "Mutual war is set."
+msgstr "Gegenseitiger Krieg ist eingestellt."
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "A war needs both factions to declare it; factions not at war cannot attack or rob each other."
+msgstr "Ein Krieg braucht die Erklärung beider Fraktionen; Fraktionen ohne Krieg können sich weder angreifen noch bestehlen."
+
+msgid "Withdraw war"
+msgstr "Krieg zurückziehen"
+
+msgid "Declare war back"
+msgstr "Ebenfalls Krieg erklären"
+
+msgid "Declare war on this faction. The war starts when they declare it too."
+msgstr "Dieser Fraktion den Krieg erklären. Der Krieg beginnt, sobald sie ihn ebenfalls erklärt."
+
+msgid "{1} is carried by {2}"
+msgstr "{1} wird von {2} getragen"
+
+msgid "Get dropped"
+msgstr "Absetzen lassen"
+
+msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
+msgstr "Lass den Träger diesen Charakter absetzen. Fraktionen ohne Krieg dürfen die Charaktere der anderen nicht festhalten."

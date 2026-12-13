@@ -27,6 +27,11 @@ public sealed class SaveClans
     public int Mode { get; set; }
 
     /// <summary>
+    /// Whether human factions harm each other only at a war both declared (<c>PlayerRoster.MutualWar</c>); written only when on.
+    /// </summary>
+    public bool MutualWar { get; set; }
+
+    /// <summary>
     /// The clans in the order they were founded (the order they are numbered in).
     /// </summary>
     public List<SaveClan> Clans { get; } = [];
@@ -177,6 +182,7 @@ public sealed class SaveClans
             w.WriteStartObject();
             w.WriteNumber("format", Format);
             w.WriteNumber("mode", Mode);
+            if (MutualWar) w.WriteBoolean("mutualWar", true);
             w.WriteStartArray("clans");
             foreach (var clan in Clans) WriteClan(w, clan);
             w.WriteEndArray();
@@ -277,7 +283,8 @@ public sealed class SaveClans
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object || Int(root, "format") is not Format) return null;
 
-            var clans = new SaveClans { Mode = Int(root, "mode") ?? 0 };
+            bool mutualWar = root.TryGetProperty("mutualWar", out var war) && war.ValueKind == JsonValueKind.True;
+            var clans = new SaveClans { Mode = Int(root, "mode") ?? 0, MutualWar = mutualWar };
             foreach (var item in Items(root, "clans"))
                 if (ReadClan(item) is { } clan && clans.Clans.TrueForAll(c => c.Id != clan.Id)) clans.Clans.Add(clan);
 

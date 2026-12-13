@@ -1124,7 +1124,7 @@ session's worlds share the table; a load then restores the saved game's clans ([
 factions and the original's files keep only those. **Verified** by `FactionClanTests`.
 Modes and joining (**Engine**): `PlayerRoster.Mode` is how seats share the world, `SharedCoop` (the default: every seat plays the player faction)
 or `FreeClans` (the state hash's `player` part hashes it only when not the default). The host's session commands (`SessionCommands`, applied in the
-population's inputs; another seat's are refused): `PlayerModeCommand`, `TreatyCommand(a, b, treaty)` by faction record ids, and
+population's inputs; another seat's are refused): `PlayerModeCommand`, `MutualWarCommand` ([mutual war](#mutual-war)), `TreatyCommand(a, b, treaty)` by faction record ids, and
 `SeatJoinCommand(clanId, clanName, startId)`, which adds the next seat: in `SharedCoop` on the player faction; in `FreeClans` on a clan founded for it
 and started from the game start (`PopulationSystem.StartClan`, the Wanderer start by default) as a new game starts the player: the start's squads at
 its place, its money, known factions and relations towards the clan, its first squad active on the seat, without the world's research or a relation reset. Two clans of one start draw different looks. A join may carry an opaque `PlayerId` (a string; the old
@@ -1230,6 +1230,22 @@ saved or hashed. Peace makes them neutral (`FactionRelations.SetTreaty`) and tak
 other (`CombatSystem.EndFightsBetween`); what the characters remember of the fight stays. Every outcome is posted to both factions. The treaty itself is
 saved with the clans ([save](formats/save.md#clans)). UI, both styles: the clan section's "War and peace" rows (`DiplomacySection`): each other human
 faction with its treaty and Declare war (pressed twice), Offer peace, Withdraw offer, or Accept peace and Decline.
+
+#### Mutual war
+
+**Engine** (not in the original). A host option, off by default: `PlayerRoster.MutualWar`, set by the host's `MutualWarCommand` (the host menu's
+Mutual war, both UI styles) or at each world a server starts by `--mutual-war` ([server rules](replication.md#server-rules)); saved with the clans
+([save](formats/save.md#clans)), hashed only when on, shown in `WorldRules.MutualWar`, and every human faction is told when it changes.
+- **War takes both.** `DeclareWarCommand` offers war (a `PeaceOffer` with `War`; same lifetime, one per direction): the other faction starts it by
+  declaring war back, or declines; the offering side may withdraw (`DeclinePeaceCommand` and `WithdrawPeaceCommand` act on either kind). War
+  offers close at war or once the option is off. Attack Unprovoked no longer declares war. Wars already on stay; the host's `TreatyCommand` still sets any.
+- **No harm without war** (`ClanShield`): between two different started human factions not at war, `CombatEngageFilters.Allows` refuses every fight
+  start and target choice (melee, ranged, turrets, defence; before the mods' filters), and a player order waits blocked with "You are not at war with
+  {1}." (`OrderQueue.CanRun`) when it attacks, shoots, knocks out, loots, kidnaps or snatches the other's character, cages it (the carried body), or
+  loots, picks, cuts, brute-forces or bashes the other's container or door (owner of the fixture or site). The way into the other's locked building
+  plans no bash, cut or pick (`LockSystem.WayIn`). Picking a downed character up and healing it stay open; a stray bolt still hurts.
+- **Get dropped** (`ReleaseCarriedCommand`, seat key 210): a seat of a character's faction has its carrier let go of it (`CarrySystem.LetGo`) when
+  the carrier is of a human faction the option keeps from it. UI: the War and peace rows list each such carried character with Get dropped.
 
 #### Property transfer
 

@@ -172,6 +172,11 @@ public enum HostRequestKind : byte
     /// Lifts the mute of the identity that is the text.
     /// </summary>
     Unmute = 10,
+
+    /// <summary>
+    /// Turns mutual war on or off (<see cref="MutualWarCommand"/>): the text is <c>on</c> or <c>off</c>.
+    /// </summary>
+    SetMutualWar = 11,
 }
 
 /// <summary>
@@ -419,7 +424,7 @@ public static class HubProtocol
     /// Version 15 adds the forced camera leash to the replicated world rules. Version 16 adds the first-join character to the seat view.
     /// Version 17 includes the speaker in Local chat deliveries.
     /// </summary>
-    public const int Version = 17;
+    public const int Version = 18;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

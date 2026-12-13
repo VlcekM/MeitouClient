@@ -50,7 +50,7 @@ public sealed record CommandEntry(int Key, Type Type, CommandAccess Access);
 
 /// <summary>
 /// The built-in commands' keys and access, written out so that a key never moves when a type is added or renamed. A new command type takes the next
-/// unused key (209 and up; the seat commands' one-byte keys 9 to 127 are all taken) and <see cref="CommandWire.Undeclared"/> names a type that has none.
+/// unused key (211 and up; the seat commands' one-byte keys 9 to 127 are all taken) and <see cref="CommandWire.Undeclared"/> names a type that has none.
 /// </summary>
 public static class CommandTable
 {
@@ -212,6 +212,7 @@ public static class CommandTable
         // Session commands of the host (seat 0)
         new(128, typeof(SeatJoinCommand), CommandAccess.Host),
         new(129, typeof(PlayerModeCommand), CommandAccess.Host),
+        new(209, typeof(MutualWarCommand), CommandAccess.Host),
         new(130, typeof(TreatyCommand), CommandAccess.Host),
         new(131, typeof(Factions.FoundClanCommand), CommandAccess.Host),
         new(132, typeof(Editing.FinishCreation), CommandAccess.Host),
@@ -222,6 +223,7 @@ public static class CommandTable
         new(205, typeof(Factions.OfferPeaceCommand), CommandAccess.Seat),
         new(206, typeof(Factions.WithdrawPeaceCommand), CommandAccess.Seat),
         new(207, typeof(Factions.DeclinePeaceCommand), CommandAccess.Seat),
+        new(210, typeof(Factions.ReleaseCarriedCommand), CommandAccess.Seat),
 
         // World-wide state a server derives from its seats
         new(133, typeof(Bodies.CameraViewCommand), CommandAccess.World),

@@ -8393,3 +8393,54 @@ msgstr "再スタート"
 
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "新しいクランで再スタートしますか？ あなたのキャラクターは全員死亡し、その場に死体が残ります。メイン勢力と他のプレイヤーと共有するクランには影響しません。"
+
+msgid "{1} and {2} are now at war."
+msgstr "{1} と {2} は戦争状態になりました。"
+
+msgid "Declared war on {1}. It starts when they declare war too."
+msgstr "{1} に宣戦布告しました。相手も宣戦布告すると戦争が始まります。"
+
+msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
+msgstr "{1} があなたに宣戦布告しています。戦争を始めるには勢力ウィンドウで宣戦布告を返すか、拒否してください。"
+
+msgid "{1} withdrew its war declaration on {2}."
+msgstr "{1} は {2} への宣戦布告を取り下げました。"
+
+msgid "{1} declined war with {2}."
+msgstr "{1} は {2} との戦争を拒否しました。"
+
+msgid "Mutual war is on: a war starts only when both factions declare it, and factions not at war cannot attack or rob each other."
+msgstr "相互宣戦がオンです：両方の勢力が宣戦布告したときだけ戦争が始まり、戦争中でない勢力同士は攻撃も盗みもできません。"
+
+msgid "Mutual war is off: a faction may declare war alone."
+msgstr "相互宣戦がオフです：勢力は単独で宣戦布告できます。"
+
+msgid "Mutual war"
+msgstr "相互宣戦"
+
+msgid "Mutual war is set."
+msgstr "相互宣戦を設定しました。"
+
+msgid "Off"
+msgstr "オフ"
+
+msgid "A war needs both factions to declare it; factions not at war cannot attack or rob each other."
+msgstr "戦争には両方の勢力の宣戦布告が必要です。戦争中でない勢力同士は攻撃も盗みもできません。"
+
+msgid "Withdraw war"
+msgstr "宣戦布告を取り下げる"
+
+msgid "Declare war back"
+msgstr "宣戦布告を返す"
+
+msgid "Declare war on this faction. The war starts when they declare it too."
+msgstr "この勢力に宣戦布告します。相手も宣戦布告すると戦争が始まります。"
+
+msgid "{1} is carried by {2}"
+msgstr "{1} は {2} に運ばれています"
+
+msgid "Get dropped"
+msgstr "降ろしてもらう"
+
+msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
+msgstr "運んでいる者にこのキャラクターを降ろさせます。戦争中でない勢力は互いのキャラクターを捕らえておけません。"

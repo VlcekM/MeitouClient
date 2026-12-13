@@ -476,11 +476,13 @@ public sealed partial class LockSystem
     /// The way in (state 59's 52 and !54, <b>Verified</b>, row table and the planner's best-first order): 78 / 140 Unlocking door when the door is
     /// its own (list B <c>isObjectMine</c>, which 81's list B excludes); else 81 Bashing door when it may (<see cref="Bashes"/>; desire 1 or 1.1);
     /// else, where the restricted rows are offered (<see cref="Restricted"/>), 285 Cutting lock (desire 1.0) with a tool (122 <c>hasTools</c>) and
-    /// a working arm, else 76 Lockpicking (desire 0.1) when its skill condition holds (166, <see cref="Lockpicking.Allowed"/>); else none.
+    /// a working arm, else 76 Lockpicking (desire 0.1) when its skill condition holds (166, <see cref="Lockpicking.Allowed"/>); else none. None
+    /// either into a building of a human faction mutual war keeps the walker's from (<see cref="Factions.ClanShield"/>, <b>Engine</b>).
     /// </summary>
     DoorWayKind WayIn(World world, CharacterCold c, string building, Vector3 at, Fixture? door, bool order)
     {
         if (IsMine(world, c, building)) return DoorWayKind.Unlock;
+        if (Factions.ClanShield.Shields(world, c, world.Fixtures.OwnerOf(building))) return DoorWayKind.None;
         if (Bashes(world, c, building, at)) return DoorWayKind.Bash;
         if (!Restricted(c, order) || door is not { IsGate: false, Lock: { } l }) return DoorWayKind.None;
 

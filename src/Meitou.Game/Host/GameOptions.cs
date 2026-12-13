@@ -29,6 +29,11 @@ sealed class GameOptions
     public bool ForceCameraLeash { get; set; }
 
     /// <summary>
+    /// Human factions harm each other only at a war both declared (<c>--mutual-war</c>, with --listen; docs/simulation.md "Mutual war").
+    /// </summary>
+    public bool MutualWar { get; set; }
+
+    /// <summary>
     /// The private server greeting sent on each successful join.
     /// </summary>
     public string? Motd { get; set; }
@@ -397,6 +402,7 @@ sealed class GameOptions
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
           --force-camera-leash       Keep each client camera near its own squads.
+          --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --motd <text>              The private server greeting sent on each successful join.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
@@ -567,6 +573,7 @@ sealed class GameOptions
         if (g.Listen is null && (g.SendTicks is not null || g.PlayerMode is not null))
             throw new ArgumentException("--send-ticks and --player-mode need --listen <port>");
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
+        if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
         if ((g.MaxPlayers > 0 || g.PauseWhenEmpty) && g.Listen is null)
             throw new ArgumentException("--max-players and --pause-when-empty need --listen <port>");
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
@@ -636,6 +643,9 @@ sealed class GameOptions
                 break;
             case "--force-camera-leash":
                 g.ForceCameraLeash = true;
+                break;
+            case "--mutual-war":
+                g.MutualWar = true;
                 break;
             case "--motd":
                 g.Motd = Next();

@@ -1,0 +1,123 @@
+using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Ai;
+using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
+
+namespace Meitou.Simulation.Factions;
+
+/// <summary>
+/// What mutual war keeps human factions from doing to each other (<see cref="PlayerRoster.MutualWar"/>; docs/simulation.md "Mutual war",
+/// <b>Engine</b>): while two human factions are not at war, neither's characters fight the other's (every fight start and target choice), and
+/// neither's orders attack, knock out, loot, kidnap or cage the other's characters, nor loot, pick, cut or bash the other's containers and doors.
+/// Picking a downed character up and healing it stay open, and a character carried by such a faction can be dropped at its own faction's word.
+/// </summary>
+static class ClanShield
+{
+    #region Rule
+
+    /// <summary>
+    /// Whether mutual war keeps <paramref name="a"/> and <paramref name="b"/> apart: it is on, both are started human factions, not the same one,
+    /// and not at war. Any thread.
+    /// </summary>
+    internal static bool Shields(World world, PlayerFaction? a, PlayerFaction? b)
+    {
+        if (!world.Players.MutualWar || a is not { Exists: true } || b is not { Exists: true } || a == b) return false;
+
+        return world.SystemOf<PopulationSystem>() is { Data: var data } && data.Relations.Treaty(a.Index, b.Index) != FactionTreaty.War;
+    }
+
+    /// <summary>
+    /// Whether mutual war keeps the character <paramref name="actor"/> from the faction at <paramref name="owner"/> (a site's or a character's).
+    /// </summary>
+    internal static bool Shields(World world, CharacterCold actor, int owner) =>
+        world.Players.MutualWar && Shields(world, world.Players.OfCharacter(actor), world.Players.Of(owner));
+
+    /// <summary>
+    /// Whether mutual war keeps the characters in slots <paramref name="actor"/> and <paramref name="target"/> from fighting. Any thread.
+    /// </summary>
+    internal static bool Shields(World world, int actor, int target)
+    {
+        if (!world.Players.MutualWar) return false;
+
+        var table = world.Characters;
+        return table.Cold(actor) is { } a && table.Cold(target) is { } t
+            && Shields(world, world.Players.OfCharacter(a), world.Players.OfCharacter(t));
+    }
+
+    #endregion
+
+    #region Orders
+
+    /// <summary>
+    /// The refusal of the order of the character in <paramref name="slot"/> when it would harm a faction mutual war keeps it from; null otherwise.
+    /// </summary>
+    internal static OrderCheck? Refusal(World world, int slot, OrderEntry order)
+    {
+        if (!world.Players.MutualWar) return null;
+
+        var actor = world.Characters.Cold(slot)!;
+        int victim = VictimOf(world, actor, order);
+        if (victim < 0 || !Shields(world, actor, victim)) return null;
+        if (world.SystemOf<PopulationSystem>() is not { Data: var data } || world.Players.Of(victim) is not { } faction) return null;
+
+        return OrderCheck.Blocked(Loc.Tr("You are not at war with {1}.", ClanMembership.FactionLabel(data, faction)), posted: true);
+    }
+
+    /// <summary>
+    /// The faction an order would harm: the owner of the container or door a theft or lock order names, or the faction of the character an attack,
+    /// knock-out, loot, kidnap or caging names; -1 for an order that harms no one.
+    /// </summary>
+    static int VictimOf(World world, CharacterCold actor, OrderEntry order)
+    {
+        if (order.Site is { } site && SiteHarm(order.Row)) return SiteOwner(world, site);
+        if (order.Row is TaskType.PutInCage or TaskType.FindCageAndPutIn) return FactionOf(world, actor.Carrying);
+
+        return order.Site is null && CharacterHarm(order.Row) ? FactionOf(world, order.Target) : -1;
+    }
+
+    /// <summary>
+    /// The rows that harm the owner of the site they name: a container's loot, a lock picked, cut or broken, a door bashed.
+    /// </summary>
+    static bool SiteHarm(TaskType row) =>
+        row is TaskType.LootTarget or TaskType.PickLock or TaskType.CutLock or TaskType.BruteForceLock or TaskType.BashDoorPlayerOrder;
+
+    /// <summary>
+    /// The rows that harm the character they name: the attacks, the knock-out, the loot and the kidnaps (a plain pick-up does not).
+    /// </summary>
+    static bool CharacterHarm(TaskType row) =>
+        row is TaskType.FocusedMeleeAttack or TaskType.UnprovokedFocusedMeleeAttack or TaskType.MeleeAttack or TaskType.AttackEnemies
+            or TaskType.ShootAtTarget or TaskType.StealthKnockout or TaskType.LootTarget or TaskType.KidnapOrder
+            or TaskType.LiftPersonSnatchingAllowed or TaskType.LiftPersonSnatchingAllowedInTownOnly or TaskType.EatTargetAlive;
+
+    /// <summary>
+    /// The owner of a fixture (a container, a door) or a building site; -1 for none.
+    /// </summary>
+    static int SiteOwner(World world, string site) => world.Fixtures.Find(site)?.Owner ?? world.Buildings.Find(site)?.Owner ?? -1;
+
+    /// <summary>
+    /// The human faction of the character <paramref name="id"/>; -1 for none or another faction's.
+    /// </summary>
+    static int FactionOf(World world, CharacterId id) =>
+        world.Characters.TryResolveNext(id, out int s) && world.Players.OfCharacter(world.Characters.Cold(s)) is { } f ? f.Index : -1;
+
+    #endregion
+
+    #region Release
+
+    /// <summary>
+    /// Applies <paramref name="command"/>: the carrier of the seat's character lets it go when mutual war keeps the carrier's faction from the
+    /// seat's (inputs phase).
+    /// </summary>
+    internal static void Release(World world, ReleaseCarriedCommand command)
+    {
+        var table = world.Characters;
+        if (world.Players.SeatOf(command)?.Faction is not { Exists: true } own) return;
+        if (!table.TryResolveNext(command.Character, out int body) || world.Players.OfCharacter(table.Cold(body)) != own) return;
+        if (!table.TryResolveNext(table.Cold(body)!.CarriedBy, out int carrier)) return;
+        if (!Shields(world, table.Cold(carrier)!, own.Index)) return;
+
+        world.SystemOf<Carrying.CarrySystem>()?.LetGo(world, carrier);
+    }
+
+    #endregion
+}

@@ -8396,3 +8396,54 @@ msgstr "Recommencer"
 
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "Fonder un nouveau clan ? Tous vos personnages mourront et leurs corps resteront sur place. La faction principale et les clans partagés seront épargnés."
+
+msgid "{1} and {2} are now at war."
+msgstr "{1} et {2} sont maintenant en guerre."
+
+msgid "Declared war on {1}. It starts when they declare war too."
+msgstr "Guerre déclarée à {1}. Elle commence quand ils la déclarent aussi."
+
+msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
+msgstr "{1} vous déclare la guerre. Déclarez-la à votre tour dans la fenêtre de faction pour la commencer, ou refusez."
+
+msgid "{1} withdrew its war declaration on {2}."
+msgstr "{1} a retiré sa déclaration de guerre à {2}."
+
+msgid "{1} declined war with {2}."
+msgstr "{1} a refusé la guerre avec {2}."
+
+msgid "Mutual war is on: a war starts only when both factions declare it, and factions not at war cannot attack or rob each other."
+msgstr "La guerre mutuelle est activée : une guerre ne commence que si les deux factions la déclarent, et les factions qui ne sont pas en guerre ne peuvent ni s'attaquer ni se voler."
+
+msgid "Mutual war is off: a faction may declare war alone."
+msgstr "La guerre mutuelle est désactivée : une faction peut déclarer la guerre seule."
+
+msgid "Mutual war"
+msgstr "Guerre mutuelle"
+
+msgid "Mutual war is set."
+msgstr "Guerre mutuelle réglée."
+
+msgid "Off"
+msgstr "Désactivé"
+
+msgid "A war needs both factions to declare it; factions not at war cannot attack or rob each other."
+msgstr "Une guerre doit être déclarée par les deux factions ; les factions qui ne sont pas en guerre ne peuvent ni s'attaquer ni se voler."
+
+msgid "Withdraw war"
+msgstr "Retirer la guerre"
+
+msgid "Declare war back"
+msgstr "Déclarer la guerre à son tour"
+
+msgid "Declare war on this faction. The war starts when they declare it too."
+msgstr "Déclarer la guerre à cette faction. La guerre commence quand ils la déclarent aussi."
+
+msgid "{1} is carried by {2}"
+msgstr "{1} est porté par {2}"
+
+msgid "Get dropped"
+msgstr "Se faire poser"
+
+msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
+msgstr "Faire poser ce personnage par son porteur. Les factions qui ne sont pas en guerre ne peuvent pas retenir les personnages de l'autre."

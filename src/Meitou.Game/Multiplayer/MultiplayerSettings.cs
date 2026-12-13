@@ -29,6 +29,11 @@ public sealed class MultiplayerSettings
     public bool ForceCameraLeash { get; set; }
 
     /// <summary>
+    /// A war needs both factions to declare it; factions not at war cannot attack or rob each other (<c>--mutual-war</c>).
+    /// </summary>
+    public bool MutualWar { get; set; }
+
+    /// <summary>
     /// The private server greeting sent on each successful join.
     /// </summary>
     public string? Motd { get; set; }

@@ -339,6 +339,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
             else if (c is Construction.PropertyCommand property) Construction.PropertyTransfers.Apply(world, _data, property);
             else if (c is DiplomacyCommand diplomacy) Diplomacy.Apply(world, _data, diplomacy);
+            else if (c is ReleaseCarriedCommand release) ClanShield.Release(world, release);
             else if (c is Construction.BuildModeClosed) _buildModeClosed = true;
         }
 

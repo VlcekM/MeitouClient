@@ -65,11 +65,13 @@ sealed class CombatEngageFilters : IHookHolder
     public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
-    /// Whether every filter not faulted before this tick allows the slot <paramref name="attacker"/> to take on <paramref name="target"/>; true
+    /// Whether the slot <paramref name="attacker"/> may take on <paramref name="target"/>: never across human factions mutual war keeps apart
+    /// (<see cref="Factions.ClanShield"/>, the engine's own rule, asked first), else when every filter not faulted before this tick allows it; true
     /// without one. Any thread.
     /// </summary>
     internal bool Allows(World world, int attacker, int target, EngageKind kind, bool picked, bool defensive)
     {
+        if (Factions.ClanShield.Shields(world, attacker, target)) return false;
         if (!_hooks.Active) return true;
 
         var table = world.Characters;

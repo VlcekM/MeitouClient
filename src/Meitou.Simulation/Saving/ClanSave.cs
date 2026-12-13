@@ -57,7 +57,8 @@ static class ClanSave
     /// </summary>
     internal static Frozen Freeze(World world, PopulationData data)
     {
-        bool any = data.Relations.ClanCount > 0 || world.Players.Mode != PlayerMode.SharedCoop || world.Players.Bindings.Count > 0;
+        var players = world.Players;
+        bool any = data.Relations.ClanCount > 0 || players.Mode != PlayerMode.SharedCoop || players.MutualWar || players.Bindings.Count > 0;
         return new Frozen
         {
             ClanIds = ClanIds(data),
@@ -84,7 +85,7 @@ static class ClanSave
     static SaveClans Model(World world, PopulationData data)
     {
         var relations = data.Relations;
-        var clans = new SaveClans { Mode = (int)world.Players.Mode };
+        var clans = new SaveClans { Mode = (int)world.Players.Mode, MutualWar = world.Players.MutualWar };
         for (int clan = relations.Count; clan < relations.Total; clan++)
         {
             if (world.Players.Of(clan) is { } faction) clans.Clans.Add(ClanOf(faction, data, world));
@@ -230,6 +231,7 @@ static class ClanSave
 
         var relations = data.Relations;
         if (Enum.IsDefined((PlayerMode)saved.Mode)) world.Players.Mode = (PlayerMode)saved.Mode;
+        world.Players.MutualWar = saved.MutualWar;
 
         var added = new List<(SaveClan Saved, PlayerFaction Faction)>();
         foreach (var clan in saved.Clans)

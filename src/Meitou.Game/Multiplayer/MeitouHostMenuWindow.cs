@@ -32,7 +32,7 @@ internal sealed class MeitouHostMenuWindow
     /// </summary>
     static readonly ulong IdClose = KitMotion.Id(0x8D00u), IdMode = KitMotion.Id(0x8D02u), IdSaves = KitMotion.Id(0x8D03u),
         IdSaveName = KitMotion.Id(0x8D04u), IdSave = KitMotion.Id(0x8D05u), IdQuickSave = KitMotion.Id(0x8D06u), IdLoad = KitMotion.Id(0x8D07u),
-        IdCloseButton = KitMotion.Id(0x8D08u), IdPlayers = KitMotion.Id(0x8D0Cu);
+        IdCloseButton = KitMotion.Id(0x8D08u), IdPlayers = KitMotion.Id(0x8D0Cu), IdMutualWar = KitMotion.Id(0x8D0Du);
 
     /// <summary>
     /// The scope of the save rows.
@@ -98,14 +98,17 @@ internal sealed class MeitouHostMenuWindow
     }
 
     /// <summary>
-    /// The left column: the players' mode with what it means, and Players (the players window: kick, ban, mute, the allowlist, a faction given).
+    /// The left column: the players' mode and mutual war with what they mean, and Players (the players window: kick, ban, mute, the allowlist, a
+    /// faction given).
     /// </summary>
     static void DrawLeftColumn(KitCanvas canvas, HostMenuWindow menu, UiRect r, float s)
     {
         float modeH = (MeitouServerPlate.LabelHeight + FieldHeight + 40f) * s;
         DrawMode(canvas, menu, r with { Height = modeH }, s);
+        DrawMutualWar(canvas, menu, r with { Y = r.Y + modeH + 12f * s, Height = modeH }, s);
 
-        var playersR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Players"), r with { Y = r.Y + modeH + 12f * s }, s) with { Height = FieldHeight * s };
+        float playersY = r.Y + 2 * (modeH + 12f * s);
+        var playersR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Players"), r with { Y = playersY }, s) with { Height = FieldHeight * s };
         if (canvas.ForgedButton(IdPlayers, playersR, Loc.Tr("Players"), fontSize: 12f)) menu.OpenPlayers();
 
         var noteR = new UiRect(r.X, playersR.Y + playersR.Height + 6f * s, r.Width, 32f * s);
@@ -126,6 +129,21 @@ internal sealed class MeitouHostMenuWindow
         string meaning = current == 1
             ? Loc.Tr("Each player can found a clan of their own; the clock stays at 1x.")
             : Loc.Tr("Everyone plays one faction; the game runs at the slowest speed anyone picks.");
+        var meaningR = new UiRect(r.X, fieldR.Y + fieldR.Height + 6f * s, r.Width, 32f * s);
+        MeitouServerPlate.DrawWrapped(canvas, meaning, meaningR, 11f * s, canvas.Tokens.GreyedBright);
+    }
+
+    /// <summary>
+    /// The mutual war switch, with what it means under it.
+    /// </summary>
+    static void DrawMutualWar(KitCanvas canvas, HostMenuWindow menu, UiRect r, float s)
+    {
+        var fieldR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Mutual war"), r, s) with { Height = FieldHeight * s };
+        int current = menu.MutualWar ? 1 : 0;
+        int chosen = canvas.SegmentedSwitch(IdMutualWar, fieldR, [Loc.Tr("Off"), Loc.Tr("On")], current);
+        if (chosen != current) menu.SetMutualWar(chosen == 1);
+
+        string meaning = Loc.Tr("A war needs both factions to declare it; factions not at war cannot attack or rob each other.");
         var meaningR = new UiRect(r.X, fieldR.Y + fieldR.Height + 6f * s, r.Width, 32f * s);
         MeitouServerPlate.DrawWrapped(canvas, meaning, meaningR, 11f * s, canvas.Tokens.GreyedBright);
     }

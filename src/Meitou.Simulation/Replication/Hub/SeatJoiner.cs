@@ -23,12 +23,12 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     const string FullRefusal = "the server is full";
 
     /// <summary>
-    /// Whether <see cref="HubSettings.Mode"/> was put to the world already.
+    /// Whether <see cref="HubSettings.Mode"/> and <see cref="HubSettings.MutualWar"/> were put to the world already.
     /// </summary>
     bool _modeSet;
 
     /// <summary>
-    /// Forgets that the mode was set (a new world).
+    /// Forgets that the mode and mutual war were set (a new world).
     /// </summary>
     public void NewWorld() => _modeSet = false;
 
@@ -49,14 +49,16 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// Puts the roster in the configured mode, once, while the host holds the only seat.
+    /// Puts the roster in the configured mode, once, while the host holds the only seat; and turns mutual war on when configured, once per world.
     /// </summary>
     void SetMode(World world)
     {
-        if (_modeSet || settings.Mode is not { } mode) return;
+        if (_modeSet) return;
 
         _modeSet = true;
-        if (world.Players.Mode != mode && world.Players.Seats.Count == 1) world.Commands.Enqueue(new PlayerModeCommand(mode) { Tick = world.Tick });
+        if (settings.Mode is { } mode && world.Players.Mode != mode && world.Players.Seats.Count == 1)
+            world.Commands.Enqueue(new PlayerModeCommand(mode) { Tick = world.Tick });
+        if (settings.MutualWar && !world.Players.MutualWar) world.Commands.Enqueue(new MutualWarCommand(true) { Tick = world.Tick });
     }
 
     /// <summary>

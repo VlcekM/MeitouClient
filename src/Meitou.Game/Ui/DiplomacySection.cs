@@ -8,8 +8,10 @@ namespace Meitou.Game.Ui;
 /// <summary>
 /// The war and peace rows of the clan section (<see cref="ClanSection"/>; docs/simulation.md "War and peace", <b>Engine</b>): each other human
 /// faction with its treaty and the one button it allows: Declare war (pressed twice, as it cannot be undone alone), Offer peace, Withdraw offer, or
-/// Accept peace and Decline for an offer made to the viewer's faction. It reads the snapshot (<see cref="WorldSnapshot.HumanFactions"/>,
-/// <see cref="WorldSnapshot.Treaties"/>, <see cref="SeatView.PeaceOffers"/>) and sends <see cref="DiplomacyCommand"/>s.
+/// Accept peace and Decline for an offer made to the viewer's faction; with mutual war the same for war (Declare war back and Decline, Withdraw war),
+/// and Get dropped for each of the viewer's characters a faction not at war with it carries. It reads the snapshot
+/// (<see cref="WorldSnapshot.HumanFactions"/>, <see cref="WorldSnapshot.Treaties"/>, <see cref="SeatView.PeaceOffers"/>) and sends
+/// <see cref="DiplomacyCommand"/>s and <see cref="ReleaseCarriedCommand"/>s.
 /// </summary>
 sealed class DiplomacySection(PlayerInterface player)
 {
@@ -36,6 +38,7 @@ sealed class DiplomacySection(PlayerInterface player)
 
         lines.Add(new(Loc.Tr("---War and peace---"), "", PlayerInterface.GreyColour));
         foreach (var other in others) AddFaction(lines, snapshot, other.Index, prefix, boxLabel);
+        AddCarried(lines, snapshot, prefix);
     }
 
     /// <summary>
@@ -44,30 +47,67 @@ sealed class DiplomacySection(PlayerInterface player)
     /// </summary>
     void AddFaction(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int other, string prefix, string boxLabel)
     {
-        int own = snapshot.Viewer.Faction;
+        var treaty = TreatyOf(snapshot, snapshot.Viewer.Faction, other);
+        string label = (player.ShownFactionName(other) ?? "") + " | " + (treaty == FactionTreaty.War ? Loc.Tr("At war") : TreatyName(treaty));
         string number = other.ToString(CultureInfo.InvariantCulture);
-        string name = player.ShownFactionName(other) ?? "";
-        var treaty = TreatyOf(snapshot, own, other);
-        if (treaty != FactionTreaty.War)
+        if (treaty == FactionTreaty.War) AddAtWar(lines, snapshot, other, label, prefix + "{0}:" + number, boxLabel);
+        else AddNotAtWar(lines, snapshot, other, label, prefix + "{0}:" + number, boxLabel);
+    }
+
+    /// <summary>
+    /// The button of a faction the viewer's is not at war with: Declare war, or with mutual war Declare war back and Decline under the other's offer,
+    /// or Withdraw war for the viewer's own. <paramref name="action"/> is the action with <c>{0}</c> for the verb.
+    /// </summary>
+    void AddNotAtWar(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int other, string label, string action, string boxLabel)
+    {
+        int own = snapshot.Viewer.Faction;
+        if (Offered(snapshot, own, other, war: true))
         {
-            string caption = _armedWar == other ? Loc.Tr("Confirm war") : Loc.Tr("Declare war");
-            lines.Add(new(name + " | " + TreatyName(treaty), caption, Action: prefix + "war:" + number, ButtonWidth: 0.3f,
-                Tooltip: Loc.Tr("Declare war on this faction. Peace needs both sides to agree.")));
+            lines.Add(new(label, Loc.Tr("Withdraw war"), Action: Verb(action, "peace-withdraw"), ButtonWidth: 0.3f));
             return;
         }
 
-        var offers = snapshot.Viewer.PeaceOffers;
-        string label = name + " | " + Loc.Tr("At war");
-        if (offers.Any(o => o.From == other && o.To == own && o.Expires > snapshot.Tick))
-        {
-            lines.Add(new(label, Loc.Tr("Accept peace"), Action: prefix + "peace:" + number, ButtonWidth: 0.3f));
-            lines.Add(new(boxLabel, Loc.Tr("Decline"), Action: prefix + "peace-decline:" + number, ButtonWidth: 0.3f));
-        }
-        else if (offers.Any(o => o.From == own && o.To == other && o.Expires > snapshot.Tick))
-            lines.Add(new(label, Loc.Tr("Withdraw offer"), Action: prefix + "peace-withdraw:" + number, ButtonWidth: 0.3f));
-        else
-            lines.Add(new(label, Loc.Tr("Offer peace"), Action: prefix + "peace:" + number, ButtonWidth: 0.3f));
+        bool offered = Offered(snapshot, other, own, war: true);
+        string caption = _armedWar == other
+            ? Loc.Tr("Confirm war")
+            : offered
+                ? Loc.Tr("Declare war back")
+                : Loc.Tr("Declare war");
+        string tooltip = snapshot.Rules.MutualWar
+            ? Loc.Tr("Declare war on this faction. The war starts when they declare it too.")
+            : Loc.Tr("Declare war on this faction. Peace needs both sides to agree.");
+        lines.Add(new(label, caption, Action: Verb(action, "war"), ButtonWidth: 0.3f, Tooltip: tooltip));
+        if (offered) lines.Add(new(boxLabel, Loc.Tr("Decline"), Action: Verb(action, "peace-decline"), ButtonWidth: 0.3f));
     }
+
+    /// <summary>
+    /// The button of a faction the viewer's is at war with: Accept peace and Decline under its offer, Withdraw offer for the viewer's own, else
+    /// Offer peace. <paramref name="action"/> is the action with <c>{0}</c> for the verb.
+    /// </summary>
+    static void AddAtWar(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int other, string label, string action, string boxLabel)
+    {
+        int own = snapshot.Viewer.Faction;
+        if (Offered(snapshot, other, own, war: false))
+        {
+            lines.Add(new(label, Loc.Tr("Accept peace"), Action: Verb(action, "peace"), ButtonWidth: 0.3f));
+            lines.Add(new(boxLabel, Loc.Tr("Decline"), Action: Verb(action, "peace-decline"), ButtonWidth: 0.3f));
+        }
+        else if (Offered(snapshot, own, other, war: false))
+            lines.Add(new(label, Loc.Tr("Withdraw offer"), Action: Verb(action, "peace-withdraw"), ButtonWidth: 0.3f));
+        else
+            lines.Add(new(label, Loc.Tr("Offer peace"), Action: Verb(action, "peace"), ButtonWidth: 0.3f));
+    }
+
+    /// <summary>
+    /// <paramref name="action"/> with <paramref name="verb"/> in place of its <c>{0}</c>.
+    /// </summary>
+    static string Verb(string action, string verb) => action.Replace("{0}", verb, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether faction <paramref name="from"/> has an open offer of war (<paramref name="war"/>) or peace to <paramref name="to"/>.
+    /// </summary>
+    static bool Offered(WorldSnapshot snapshot, int from, int to, bool war) =>
+        snapshot.Viewer.PeaceOffers.Any(o => o.From == from && o.To == to && o.War == war && o.Expires > snapshot.Tick);
 
     /// <summary>
     /// The treaty between factions <paramref name="a"/> and <paramref name="b"/> the snapshot shows (neutral unless listed).
@@ -89,11 +129,46 @@ sealed class DiplomacySection(PlayerInterface player)
 
     #endregion
 
+    #region Carried
+
+    /// <summary>
+    /// A row for each of the viewer's characters a faction mutual war keeps from the viewer's carries, with Get dropped.
+    /// </summary>
+    void AddCarried(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, string prefix)
+    {
+        if (!snapshot.Rules.MutualWar) return;
+
+        foreach (var c in snapshot.Characters)
+        {
+            if (c.Faction != snapshot.Viewer.Faction || CarrierFaction(snapshot, c) is not { } carrier) continue;
+
+            string text = Loc.Tr("{1} is carried by {2}", c.Name, player.ShownFactionName(carrier) ?? "");
+            string action = prefix + "drop:" + c.Id.Slot.ToString(CultureInfo.InvariantCulture);
+            lines.Add(new(text, Loc.Tr("Get dropped"), Action: action, ButtonWidth: 0.3f,
+                Tooltip: Loc.Tr("Have the carrier put this character down. Factions not at war cannot keep each other's characters.")));
+        }
+    }
+
+    /// <summary>
+    /// The faction of the carrier of <paramref name="carried"/> when it is another human faction not at war with the viewer's; null otherwise. The
+    /// server's test is <see cref="ClanShield"/>'s.
+    /// </summary>
+    static int? CarrierFaction(WorldSnapshot snapshot, CharacterSnapshot carried)
+    {
+        if (carried.CarriedBy.IsNone || snapshot.Characters.FirstOrDefault(c => c.Id == carried.CarriedBy) is not { } carrier) return null;
+
+        int own = snapshot.Viewer.Faction;
+        bool human = snapshot.HumanFactions.Any(f => f.Index == carrier.Faction);
+        return human && carrier.Faction != own && TreatyOf(snapshot, own, carrier.Faction) != FactionTreaty.War ? carrier.Faction : null;
+    }
+
+    #endregion
+
     #region Presses
 
     /// <summary>
-    /// A press of a row's button, <paramref name="verb"/> on faction <paramref name="faction"/>: sends its command (Declare war on the second press);
-    /// false for a verb that is not this section's.
+    /// A press of a row's button, <paramref name="verb"/> on faction <paramref name="faction"/> (for Get dropped the character's slot): sends its
+    /// command (Declare war on the second press); false for a verb that is not this section's.
     /// </summary>
     internal bool Press(string verb, int faction, long tick)
     {
@@ -118,9 +193,23 @@ sealed class DiplomacySection(PlayerInterface player)
             case "peace-decline":
                 player.Say(new DeclinePeaceCommand(faction) { Tick = tick });
                 return true;
+            case "drop":
+                Drop(faction, tick);
+                return true;
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Get dropped for the viewer's character in slot <paramref name="slot"/>.
+    /// </summary>
+    void Drop(int slot, long tick)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        if (snapshot.Characters.FirstOrDefault(c => c.Id.Slot == slot && c.Faction == snapshot.Viewer.Faction) is not { } carried) return;
+
+        player.Say(new ReleaseCarriedCommand(carried.Id) { Tick = tick });
     }
 
     #endregion

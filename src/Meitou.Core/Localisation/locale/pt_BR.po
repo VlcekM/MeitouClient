@@ -8820,3 +8820,51 @@ msgstr "Recomeçar"
 
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "Começar com um novo clã? Todos os seus personagens morrerão e os corpos ficarão no local. A facção principal e os clãs compartilhados serão poupados."
+
+msgid "{1} and {2} are now at war."
+msgstr "{1} e {2} agora estão em guerra."
+
+msgid "Declared war on {1}. It starts when they declare war too."
+msgstr "Guerra declarada a {1}. Ela começa quando eles também declararem guerra."
+
+msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
+msgstr "{1} declara guerra a você. Declare guerra de volta na janela da facção para começá-la, ou recuse."
+
+msgid "{1} withdrew its war declaration on {2}."
+msgstr "{1} retirou a declaração de guerra a {2}."
+
+msgid "{1} declined war with {2}."
+msgstr "{1} recusou a guerra com {2}."
+
+msgid "Mutual war is on: a war starts only when both factions declare it, and factions not at war cannot attack or rob each other."
+msgstr "A guerra mútua está ligada: uma guerra só começa quando as duas facções a declaram, e facções que não estão em guerra não podem atacar nem roubar uma à outra."
+
+msgid "Mutual war is off: a faction may declare war alone."
+msgstr "A guerra mútua está desligada: uma facção pode declarar guerra sozinha."
+
+msgid "Mutual war"
+msgstr "Guerra mútua"
+
+msgid "Mutual war is set."
+msgstr "Guerra mútua definida."
+
+msgid "A war needs both factions to declare it; factions not at war cannot attack or rob each other."
+msgstr "Uma guerra precisa que as duas facções a declarem; facções que não estão em guerra não podem atacar nem roubar uma à outra."
+
+msgid "Withdraw war"
+msgstr "Retirar guerra"
+
+msgid "Declare war back"
+msgstr "Declarar guerra de volta"
+
+msgid "Declare war on this faction. The war starts when they declare it too."
+msgstr "Declarar guerra a esta facção. A guerra começa quando eles também a declararem."
+
+msgid "{1} is carried by {2}"
+msgstr "{1} está sendo carregado por {2}"
+
+msgid "Get dropped"
+msgstr "Ser solto"
+
+msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
+msgstr "Faz quem carrega pôr este personagem no chão. Facções que não estão em guerra não podem reter os personagens uma da outra."
