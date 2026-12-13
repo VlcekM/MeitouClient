@@ -76,15 +76,19 @@ public sealed class CameraSettings
     /// </summary>
     public float MouseSensitivity { get; set; } = 0.005f;
     /// <summary>
-    /// Engine choice: free camera speed in units per second per unit of height above the ground.
+    /// Engine choice: the free camera's base speed at 100%, units per second (10 units are a metre; independent of height above the ground).
+    /// </summary>
+    public float FreeSpeed { get; set; } = 300;
+    /// <summary>
+    /// Kept for compatibility; the free camera's speed no longer scales with height above the ground (<see cref="FreeSpeed"/>).
     /// </summary>
     public float FreeSpeedPerHeight { get; set; } = 1.5f;
     /// <summary>
-    /// Engine choice: the free camera's lowest speed, units per second.
+    /// Kept for compatibility; the free camera's speed no longer scales with height above the ground (<see cref="FreeSpeed"/>).
     /// </summary>
     public float FreeMinSpeed { get; set; } = 50;
     /// <summary>
-    /// Engine choice: the free camera's highest speed, units per second.
+    /// Kept for compatibility; the free camera's speed no longer scales with height above the ground (<see cref="FreeSpeed"/>).
     /// </summary>
     public float FreeMaxSpeed { get; set; } = 30000;
     /// <summary>
@@ -95,4 +99,8 @@ public sealed class CameraSettings
     /// Engine choice: how fast the free camera's velocity follows the input (1/s).
     /// </summary>
     public float FreeResponse { get; set; } = 6;
+    /// <summary>
+    /// Engine choice: how fast the free camera's view follows mouse and key turns (1/s) when <see cref="Smoothing"/> is on.
+    /// </summary>
+    public float FreeLookResponse { get; set; } = 12;
 }

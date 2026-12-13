@@ -7,10 +7,11 @@ namespace Meitou.Game.Host.Cameras;
 /// <summary>
 /// The free camera (the game's <c>toggle_fps_camera</c>, docs/formats/camera.md: flies with a velocity, only kept a little above the ground, no
 /// ceiling found; Observed). Everything about its feel is an engine choice: the velocity follows the wished direction (along the view for forward and
-/// back, sideways, straight up and down) with an exponential response; the speed grows with the height above the ground like the viewer's free flight
-/// (<see cref="CameraSettings.FreeSpeedPerHeight"/> per unit of height, between the minimum and maximum speed), times <see cref="SpeedScale"/> that the
-/// wheel sets as the game's does (in steps of a quarter doubling, so scrolling back always lands on 100%); the eye is kept <see cref="CameraSettings.FreeClearance"/> above the ground under it. The mouse drag and the rotate and pitch keys turn the view; pitch is
-/// limited to +-1.5 radians as in the viewer.
+/// back, sideways, straight up and down) with an exponential response; the base speed (<see cref="CameraSettings.FreeSpeed"/>) is independent of
+/// height above the ground and multiplied by <see cref="SpeedScale"/> that the wheel sets as the game's does (in steps of a quarter doubling, so
+/// scrolling back always lands on 100%); the eye is kept <see cref="CameraSettings.FreeClearance"/> above the ground under it. The mouse and the
+/// rotate and pitch keys turn the view, eased with <see cref="CameraSettings.FreeLookResponse"/> when <see cref="CameraSettings.Smoothing"/> is on;
+/// pitch is limited to +-1.5 radians as in the viewer.
 /// </summary>
 public sealed class FreeCamera
 {
@@ -51,6 +52,14 @@ public sealed class FreeCamera
     /// Seconds left of <see cref="SpeedShown"/>.
     /// </summary>
     float _speedShownLeft;
+    /// <summary>
+    /// Radians of yaw turn still to ease into <see cref="Yaw"/> when <see cref="CameraSettings.Smoothing"/> is on.
+    /// </summary>
+    float _yawRemaining;
+    /// <summary>
+    /// The pitch (radians) that <see cref="Pitch"/> eases towards when <see cref="CameraSettings.Smoothing"/> is on.
+    /// </summary>
+    float _targetPitch;
 
     /// <summary>
     /// The eye, kept in double precision: far from the origin a float steps by 0.004 units at 50000, a pixel or two for something a few units from the
@@ -131,10 +140,9 @@ public sealed class FreeCamera
     public bool SpeedShown => _speedShownLeft > 0;
 
     /// <summary>
-    /// The speed at the current height above the ground before <see cref="SpeedScale"/>, units per second.
+    /// The base speed before <see cref="SpeedScale"/>, units per second (independent of height above the ground).
     /// </summary>
-    public float Speed => Photo?.FlySpeed ?? Math.Clamp((Position.Y - _ground(Position.X, Position.Z)) * _settings.FreeSpeedPerHeight,
-        _settings.FreeMinSpeed, _settings.FreeMaxSpeed);
+    public float Speed => Photo?.FlySpeed ?? _settings.FreeSpeed;
 
     /// <summary>
     /// Starts flying from a camera state, at rest, looking the same way.
@@ -146,6 +154,8 @@ public sealed class FreeCamera
         Velocity = Vector3.Zero;
         Yaw = from.Yaw;
         Pitch = Math.Clamp(MathF.Asin(Math.Clamp(-from.Forward.Y, -1f, 1f)), -PitchLimit, PitchLimit);
+        _yawRemaining = 0;
+        _targetPitch = Pitch;
         Roll = 0;
         ReportedDistance = from.Distance;
         KeepAboveGround();
@@ -183,23 +193,33 @@ public sealed class FreeCamera
 
     /// <summary>
     /// Turns the view by the rotate and pitch keys (not in photo mode) and the mouse (dragged in photo mode), scaled by photo mode's
-    /// <see cref="PhotoControls.LookScale"/>; clamps the pitch.
+    /// <see cref="PhotoControls.LookScale"/> and eased when <see cref="CameraSettings.Smoothing"/> is on; clamps the pitch.
     /// </summary>
     void TurnView(float dt, ActionState a, bool photoMode)
     {
         float look = Photo?.LookScale ?? 1;
         float turn = photoMode ? 0 : (a.Held(InputAction.RotateLeft) ? 1 : 0) - (a.Held(InputAction.RotateRight) ? 1 : 0);
         float tilt = photoMode ? 0 : (a.Held(InputAction.PitchDown) ? 1 : 0) - (a.Held(InputAction.PitchUp) ? 1 : 0);
-        Yaw = Interp.WrapAngle(Yaw + turn * _settings.RotateSpeed * look * dt);
-        Pitch += tilt * _settings.RotateSpeed * look * dt;
+        float dYaw = turn * _settings.RotateSpeed * look * dt;
+        float dPitch = tilt * _settings.RotateSpeed * look * dt;
+
         // Outside photo mode the mouse alone turns the view, no button held (engine choice; the host pins the pointer, HostInput.MouseLook).
         if (!photoMode || a.Input.IsDown(MouseButton.Right) || a.Input.IsDown(MouseButton.Middle))
         {
-            Yaw = Interp.WrapAngle(Yaw - a.MouseDelta.X * _settings.MouseSensitivity * look);
-            Pitch += a.MouseDelta.Y * _settings.MouseSensitivity * look;
+            dYaw -= a.MouseDelta.X * _settings.MouseSensitivity * look;
+            dPitch += a.MouseDelta.Y * _settings.MouseSensitivity * look;
         }
 
-        Pitch = Math.Clamp(Pitch, -PitchLimit, PitchLimit);
+        _yawRemaining += dYaw;
+        _targetPitch = Math.Clamp(_targetPitch + dPitch, -PitchLimit, PitchLimit);
+
+        float factor = _settings.Smoothing ? 1 - MathF.Exp(-_settings.FreeLookResponse * dt) : 1;
+        float stepYaw = MathF.Abs(_yawRemaining) < 1e-6f ? _yawRemaining : _yawRemaining * factor;
+        _yawRemaining -= stepYaw;
+        Yaw = Interp.WrapAngle(Yaw + stepYaw);
+
+        float pitchGap = _targetPitch - Pitch;
+        Pitch = Math.Clamp(MathF.Abs(pitchGap) < 1e-6f ? _targetPitch : Pitch + pitchGap * factor, -PitchLimit, PitchLimit);
     }
 
     /// <summary>
@@ -259,6 +279,8 @@ public sealed class FreeCamera
         Velocity = Vector3.Zero;
         Yaw = Interp.WrapAngle(yaw);
         Pitch = Math.Clamp(pitch, -PitchLimit, PitchLimit);
+        _yawRemaining = 0;
+        _targetPitch = Pitch;
         Roll = 0;
         KeepAboveGround();
     }
