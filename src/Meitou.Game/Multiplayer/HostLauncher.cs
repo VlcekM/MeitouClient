@@ -41,6 +41,11 @@ public sealed record HostGameRequest(string? SaveFolder, string? StartName, int 
     public bool LearnInPlace { get; init; }
 
     /// <summary>
+    /// How long picking and cutting locks take, as a multiple of the game's time (<c>--interaction-time</c>); 1: the game's.
+    /// </summary>
+    public float InteractionTime { get; init; } = 1;
+
+    /// <summary>
     /// The private server greeting sent on each successful join.
     /// </summary>
     public string? Motd { get; init; }
@@ -226,6 +231,8 @@ sealed class HostLauncher
         if (request.ForceCameraLeash) args.Add("--force-camera-leash");
         if (request.MutualWar) args.Add("--mutual-war");
         if (request.LearnInPlace) args.Add("--learn-in-place");
+        if (request.InteractionTime != 1)
+            args.AddRange(["--interaction-time", request.InteractionTime.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (!string.IsNullOrWhiteSpace(request.Motd)) args.AddRange(["--motd", request.Motd]);
 
         if (request.SaveFolder is { } folder) args.AddRange(["--load", folder]);

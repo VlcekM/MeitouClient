@@ -686,6 +686,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool LearnInPlace => Settings.Server?.LearnInPlace == true;
     /// <summary>
+    /// The server's <see cref="ServerScaling.InteractionTime"/> (Meitou, <c>--interaction-time</c>): picking and cutting take this multiple of the
+    /// game's time (<see cref="Locks.Lockpicking"/>); 1 without a server.
+    /// </summary>
+    public float InteractionTime => Settings.Server?.InteractionTime ?? 1;
+    /// <summary>
     /// Meitou's lost blueprint recovery: its per-save option and the copies and sites it tracks (docs/game/loot-recovery.md).
     /// </summary>
     public Trading.LootRecovery LootRecovery { get; } = new();

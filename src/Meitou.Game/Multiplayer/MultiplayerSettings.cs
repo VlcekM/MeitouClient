@@ -39,6 +39,11 @@ public sealed class MultiplayerSettings
     public bool LearnInPlace { get; set; }
 
     /// <summary>
+    /// How long picking and cutting locks take, as a multiple of the game's time (the server's <c>--interaction-time</c>); 1: the game's.
+    /// </summary>
+    public float InteractionTime { get; set; } = 1;
+
+    /// <summary>
     /// The private server greeting sent on each successful join.
     /// </summary>
     public string? Motd { get; set; }

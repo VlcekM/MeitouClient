@@ -1361,6 +1361,9 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
   `MutualWarCommand` once per world); the host menu's Mutual war (`HostRequestKind.SetMutualWar`, `on` or `off`) switches it while playing.
 - `learnInPlace` reads blueprints where they lie and keeps them from moving (`ReadBlueprint`, key 211; protocol 19;
   [Learn in place](game/loot-recovery.md#learn-in-place)).
+- `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:
+  each update works the lock for its time over x (`ServerScaling.InteractionTime`, `Lockpicking.Worked`). The bar fills at the new pace; a pick
+  still rolls and trains once per roll, so a faster pick also trains faster. Server only: clients see the published bar.
 - `motd` sends the new seat a greeting from Server after its welcome, including on reconnect. Blank lines are skipped and long lines split at the chat limit.
 
 ## Chat

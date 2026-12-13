@@ -124,7 +124,7 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
     /// </summary>
     PickOutcome Roll(World world, CharacterCold c, LockState l, ulong key, float dt)
     {
-        l.PickTime += dt;
+        l.PickTime += Worked(world, dt);
         if (l.PickTime < l.NextRoll) return PickOutcome.Picking;
         l.PickTime = 0;
         ulong counter = (ulong)++l.Rolls * 2;
@@ -179,6 +179,18 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
                     ?? 1) * (c.Medical?.StatMultiplier(StatsEnumerated.Strength, StatUse.Hunger) ?? 1);
 
     /// <summary>
+    /// The hardness one update of cutting takes off: <c>clamp(0.01 x strength, 0.05, 0.2) x dt x 2</c> (Task_CutShackles 185, Task_CutLock 285,
+    /// <b>Observed</b>), over the worked time.
+    /// </summary>
+    static float CutAmount(World world, CharacterCold c, float dt) => Math.Clamp(0.01f * CutStrength(c), 0.05f, 0.2f) * Worked(world, dt) * 2;
+
+    /// <summary>
+    /// The time an update of <paramref name="dt"/> game seconds works a lock for: <paramref name="dt"/> over the server's
+    /// <see cref="World.InteractionTime"/> (Meitou; the game's time without a server).
+    /// </summary>
+    static float Worked(World world, float dt) => dt / world.InteractionTime;
+
+    /// <summary>
     /// The best tool the character carries (ITEM <c>item function</c> 9, the condition <c>hasTools</c>: Hacksaw, Tools), by quality; null: "I don't
     /// have any tools".
     /// </summary>
@@ -201,7 +213,7 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
         if (c is null || item.Lock is not { Broken: false } l || Sheathe(c)) return false;
 
         ShackleCrime(world, cutter, wearer, crimes);
-        l.Hardness -= Math.Clamp(0.01f * CutStrength(c), 0.05f, 0.2f) * dt * 2;
+        l.Hardness -= CutAmount(world, c, dt);
         if (l.Hardness > 0) return false;
         l.Hardness = 0;
         UseUpTool(world, cutter, c, null);
@@ -231,7 +243,7 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
         if (c is null || target.Lock is not { Broken: false } l || Sheathe(c)) return false;
 
         Crime(world, cutter, c, target, crimes);
-        l.Hardness -= Math.Clamp(0.01f * CutStrength(c), 0.05f, 0.2f) * dt * 2;
+        l.Hardness -= CutAmount(world, c, dt);
         if (l.Hardness > 0) return false;
         l.Hardness = 0;
         UseUpTool(world, cutter, c, target.Id);

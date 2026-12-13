@@ -29,6 +29,17 @@ public sealed record ServerScaling
     public bool LearnInPlace { get; init; }
 
     /// <summary>
+    /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>; 0.5: half
+    /// as long, 2: twice). From <see cref="MinInteractionTime"/> to <see cref="MaxInteractionTime"/>.
+    /// </summary>
+    public float InteractionTime { get; init; } = 1;
+
+    /// <summary>
+    /// The range <see cref="InteractionTime"/> is taken from (engine choice).
+    /// </summary>
+    public const float MinInteractionTime = 0.01f, MaxInteractionTime = 100;
+
+    /// <summary>
     /// The settings a <c>--server</c> run takes.
     /// </summary>
     public static ServerScaling Default { get; } = new();

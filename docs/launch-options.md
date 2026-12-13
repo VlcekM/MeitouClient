@@ -34,6 +34,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--force-camera-leash` | | off | Keep clients' cameras near their own faction regardless of local settings. |
 | `--mutual-war` | | off | With `--listen`: each world starts with [mutual war](simulation.md#mutual-war) on (a war needs both factions to declare it; factions not at war cannot attack or rob each other); the host menu can turn it off. |
 | `--learn-in-place` | | off | Blueprints are read where they lie, for the reader's faction, and never move ([Learn in place](game/loot-recovery.md#learn-in-place)). |
+| `--interaction-time <x>` | 0.01-100 | `1` | With `--server`: picking a lock and cutting a lock or shackles with a tool take x times the game's time (0.5: half as long; [server rules](replication.md#server-rules)). |
 | `--motd <text>` | text | empty | Send the joining player a private greeting in chat on every connection. |
 | `--send-ticks <n>` | integer | `2` | With `--listen`: ticks between the sends to the clients (2: 15 Hz at the 30 Hz tick; `ServerScaling.SendTicks`). |
 | `--player-mode <mode>` | `coop`, `clans` | as the world is | With `--listen`: puts the seats' mode before the first client joins (`coop`: every seat plays the player faction; `clans`: each gets a clan of its own). |

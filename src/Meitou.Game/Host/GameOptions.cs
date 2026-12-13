@@ -39,6 +39,12 @@ sealed class GameOptions
     public bool LearnInPlace { get; set; }
 
     /// <summary>
+    /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>, with
+    /// <c>--server</c>; <see cref="Simulation.ServerScaling.InteractionTime"/>).
+    /// </summary>
+    public float InteractionTime { get; set; } = 1;
+
+    /// <summary>
     /// The private server greeting sent on each successful join.
     /// </summary>
     public string? Motd { get; set; }
@@ -409,6 +415,7 @@ sealed class GameOptions
           --force-camera-leash       Keep each client camera near its own squads.
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
+          --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The private server greeting sent on each successful join.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
@@ -656,6 +663,9 @@ sealed class GameOptions
             case "--learn-in-place":
                 g.LearnInPlace = true;
                 break;
+            case "--interaction-time":
+                g.InteractionTime = ParseInteractionTime(Next());
+                break;
             case "--motd":
                 g.Motd = Next();
                 break;
@@ -725,6 +735,18 @@ sealed class GameOptions
         TransportAddress.TryParseKind(transport, out var kind) && TransportAddress.NamesOther(address, kind);
 
     /// <summary>
+    /// The multiple of <c>--interaction-time</c> <paramref name="value"/>, within <see cref="Simulation.ServerScaling.MinInteractionTime"/> to
+    /// <see cref="Simulation.ServerScaling.MaxInteractionTime"/>.
+    /// </summary>
+    static float ParseInteractionTime(string value)
+    {
+        float time = float.Parse(value, CultureInfo.InvariantCulture);
+        if (time is >= Simulation.ServerScaling.MinInteractionTime and <= Simulation.ServerScaling.MaxInteractionTime) return time;
+
+        throw new ArgumentException("--interaction-time must be from 0.01 to 100");
+    }
+
+    /// <summary>
     /// The mode of <c>--player-mode</c> <paramref name="value"/>.
     /// </summary>
     static Simulation.Player.PlayerMode ParsePlayerMode(string value) => value switch
@@ -748,6 +770,7 @@ sealed class GameOptions
             NoOfflineRaids = NoOfflineRaids,
             ForceCameraLeash = ForceCameraLeash,
             LearnInPlace = LearnInPlace,
+            InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
             SendTicks = SendTicks ?? defaults.SendTicks,

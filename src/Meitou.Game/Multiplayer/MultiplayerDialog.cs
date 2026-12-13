@@ -501,6 +501,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
             ForceCameraLeash = Settings.ForceCameraLeash,
             MutualWar = Settings.MutualWar,
             LearnInPlace = Settings.LearnInPlace,
+            InteractionTime = Settings.InteractionTime,
             Motd = Settings.Motd,
         };
         _launcher.Start(request);
