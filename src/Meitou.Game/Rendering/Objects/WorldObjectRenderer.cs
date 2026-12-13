@@ -1715,21 +1715,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// The loaded mask of the building a placed fixture names as its parent: a site's id or a level building's bare instance id (what a fixture in
     /// a town building records), the nearest to <paramref name="near"/> of the buildings with that id (instance ids repeat between zone files).
     /// </summary>
-    internal InteriorVolume? ContainerFor(string parent, Vector3 near)
-    {
-        InteriorVolume? best = null;
-        float bestDistance = float.MaxValue;
-        foreach (var zone in _streamer.AllZones)
-            foreach (var room in zone.Interiors)
-            {
-                if (!InteriorIndex.IsKeyOf(room.PlacementId, parent)) continue;
-
-                float distance = room.Distance(near);
-                if (distance < bestDistance) (best, bestDistance) = (room, distance);
-            }
-
-        return best;
-    }
+    internal InteriorVolume? ContainerFor(string parent, Vector3 near) => _streamer.Rooms.ContainerFor(parent, near);
 
     /// <summary>
     /// Whether a building's mask meshes cut: it has some, they do not hold its own ground while <see cref="KeepHeldGround"/>, and the building is

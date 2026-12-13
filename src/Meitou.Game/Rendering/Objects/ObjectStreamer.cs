@@ -523,7 +523,7 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
     /// <summary>
     /// The loaded zones' indoor volumes, asked by zone (<see cref="InteriorIndex"/>).
     /// </summary>
-    internal InteriorIndex Rooms => field ??= new InteriorIndex(_zones);
+    internal InteriorIndex Rooms => field ??= new InteriorIndex(_zones, () => InteriorVersion);
 
     /// <summary>
     /// Zones in range not laid out yet, and those being laid out.

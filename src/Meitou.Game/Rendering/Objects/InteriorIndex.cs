@@ -8,12 +8,27 @@ namespace Meitou.Game.Rendering.Objects;
 /// stands over it, which a pick ray meets. One answer for the object renderer's streamed zones and a <c>--no-gpu</c> run's
 /// (<see cref="HeadlessObjects"/>), over the zone table it is given.
 /// </summary>
-sealed class InteriorIndex(Dictionary<ZoneCoordinate, ObjectStreamer.Zone> zones)
+sealed class InteriorIndex(Dictionary<ZoneCoordinate, ObjectStreamer.Zone> zones, Func<int> version)
 {
     /// <summary>
     /// How far beyond a zone's edge a building may reach (it may stand over the edge), and how far a remembered interior answer stays good.
     /// </summary>
     internal const float Over = 200, Keep = 50;
+
+    /// <summary>
+    /// Loaded rooms by full placement key, rebuilt whenever <paramref name="version"/> advances.
+    /// </summary>
+    readonly Dictionary<string, InteriorVolume> _byPlacement = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Loaded rooms by placement key and every suffix after a <c>:</c> (bare instance id), rebuilt with <see cref="_byPlacement"/>.
+    /// </summary>
+    readonly Dictionary<string, List<InteriorVolume>> _byId = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The <paramref name="version"/> currently held in <see cref="_byPlacement"/> and <see cref="_byId"/> (-1 before the first build).
+    /// </summary>
+    int _indexedVersion = -1;
 
     /// <summary>
     /// The loaded zone at <paramref name="coordinate"/>, or null.
@@ -95,22 +110,73 @@ sealed class InteriorIndex(Dictionary<ZoneCoordinate, ObjectStreamer.Zone> zones
     }
 
     /// <summary>
-    /// The loaded volume of a building or one of its layout objects (building id / item id), or null; includes ruins (<see cref="ObjectStreamer.Zone.Ruins"/>)
-    /// when <paramref name="ruins"/> is set.
+    /// The loaded volume of a building or one of its layout objects (building id / item id), or null; includes ruins
+    /// (<see cref="ObjectStreamer.Zone.Ruins"/>) when <paramref name="ruins"/> is set.
     /// </summary>
     internal InteriorVolume? For(string placementId, bool ruins = false)
     {
+        EnsureIndex();
         int slash = placementId.IndexOf('/');
         var owner = slash < 0 ? placementId.AsSpan() : placementId.AsSpan(0, slash);
-        foreach (var zone in zones.Values)
-        {
-            foreach (var room in zone.Interiors)
-                if (owner.SequenceEqual(room.PlacementId)) return room;
-            if (ruins)
-                foreach (var room in zone.Ruins)
-                    if (owner.SequenceEqual(room.PlacementId)) return room;
-        }
+        if (_byPlacement.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(owner, out var room)) return room;
+
+        if (ruins)
+            foreach (var zone in zones.Values)
+                foreach (var ruin in zone.Ruins)
+                    if (owner.SequenceEqual(ruin.PlacementId)) return ruin;
         return null;
+    }
+
+    /// <summary>
+    /// The loaded volume of the building a placed fixture names as its parent (a site's id or a level building's bare instance id), nearest to
+    /// <paramref name="near"/> when instance ids repeat between zones; null when none is loaded.
+    /// </summary>
+    internal InteriorVolume? ContainerFor(string parent, Vector3 near)
+    {
+        EnsureIndex();
+        if (!_byId.TryGetValue(parent, out var list)) return null;
+
+        InteriorVolume? best = null;
+        float bestDistance = float.MaxValue;
+        foreach (var room in list)
+        {
+            float distance = room.Distance(near);
+            if (distance < bestDistance) (best, bestDistance) = (room, distance);
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Rebuilds <see cref="_byPlacement"/> and <see cref="_byId"/> when the loaded interiors changed.
+    /// </summary>
+    void EnsureIndex()
+    {
+        int current = version();
+        if (_indexedVersion == current) return;
+
+        _indexedVersion = current;
+        _byPlacement.Clear();
+        _byId.Clear();
+        foreach (var zone in zones.Values)
+            foreach (var room in zone.Interiors)
+            {
+                string key = room.PlacementId;
+                _byPlacement.TryAdd(key, room);
+                AddById(key, room);
+                for (int i = 0; i < key.Length; i++)
+                    if (key[i] == ':')
+                        AddById(key[(i + 1)..], room);
+            }
+    }
+
+    /// <summary>
+    /// Records <paramref name="room"/> under <paramref name="id"/> in <see cref="_byId"/>.
+    /// </summary>
+    void AddById(string id, InteriorVolume room)
+    {
+        if (!_byId.TryGetValue(id, out var list)) _byId[id] = list = [];
+        list.Add(room);
     }
 
     /// <summary>

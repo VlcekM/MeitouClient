@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Gpu;
 using Silk.NET.Vulkan;
@@ -27,6 +28,11 @@ internal sealed class WorldLamps : IDisposable
     /// A grid cell's side (world units).
     /// </summary>
     public const float CellSize = 128;
+
+    /// <summary>
+    /// Side of a coarse spatial bucket in <see cref="_buckets"/> (world units; one quarter of the light grid's side).
+    /// </summary>
+    const float BucketSize = 2048;
 
     /// <summary>
     /// The most footprint edges an interior lamp's room may have, and the texels of a lamp's row in the data texture (six, then the edges).
@@ -134,10 +140,31 @@ internal sealed class WorldLamps : IDisposable
     readonly List<(int Lamp, InteriorVolume? Room, float Distance, int CellCount)> _candidates = [];
 
     /// <summary>
-    /// This frame's rooms by lamp placement (<see cref="WorldObjectRenderer.InteriorFor"/> walks every loaded zone, so each is looked up once a
-    /// frame).
+    /// Structure-of-arrays X/Z bounds of <see cref="_lamps"/> grouped into SIMD-padded bucket slices (<see cref="float.NaN"/> in tail lanes), for
+    /// culling only nearby buckets in <see cref="GatherStaticCandidates"/> without touching the rest of the world's lights.
     /// </summary>
-    readonly Dictionary<string, InteriorVolume?> _rooms = new(StringComparer.Ordinal);
+    float[] _minX = [], _maxX = [], _minZ = [], _maxZ = [];
+
+    /// <summary>
+    /// Maps each slot in <see cref="_minX"/>..<see cref="_maxZ"/> back to its index in <see cref="_lamps"/>.
+    /// </summary>
+    int[] _lampIndex = [];
+
+    /// <summary>
+    /// Contiguous SIMD-padded slices in <see cref="_minX"/>..<see cref="_maxZ"/> by 2048-unit bucket (lamps with radius at most
+    /// <see cref="BucketSize"/>).
+    /// </summary>
+    Dictionary<(int X, int Z), (int Start, int Count)> _buckets = [];
+
+    /// <summary>
+    /// Largest radius among the lamps in <see cref="_buckets"/>, used to widen the bucket query around the light grid.
+    /// </summary>
+    float _maxBucketRadius;
+
+    /// <summary>
+    /// Slice in <see cref="_minX"/>..<see cref="_maxZ"/> holding any static lamps with radius above <see cref="BucketSize"/>.
+    /// </summary>
+    int _largeStart, _largeCount;
 
     /// <summary>
     /// This frame's emitter ids by building (1 on, one per interior building with a binned lamp).
@@ -442,7 +469,91 @@ internal sealed class WorldLamps : IDisposable
         }
 
         _byPlacement = index;
+        BuildBounds(_lamps);
         return _lamps;
+    }
+
+    /// <summary>
+    /// Groups <paramref name="lamps"/> by <see cref="BucketSize"/> and packs each bucket's X/Z bounds into contiguous, SIMD-padded slices of
+    /// <see cref="_minX"/>..<see cref="_maxZ"/> (<see cref="float.NaN"/> in tail lanes so they never match).
+    /// </summary>
+    void BuildBounds(WorldLight[] lamps)
+    {
+        var grouped = new Dictionary<(int X, int Z), List<int>>();
+        var large = new List<int>();
+        float maxRadius = 0;
+        for (int i = 0; i < lamps.Length; i++)
+        {
+            var l = lamps[i];
+            if (l.Radius > BucketSize || !float.IsFinite(l.Position.X) || !float.IsFinite(l.Position.Z))
+            {
+                large.Add(i);
+                continue;
+            }
+
+            if (l.Radius > maxRadius) maxRadius = l.Radius;
+            var key = ((int)MathF.Floor(l.Position.X / BucketSize), (int)MathF.Floor(l.Position.Z / BucketSize));
+            if (!grouped.TryGetValue(key, out var list)) grouped[key] = list = [];
+            list.Add(i);
+        }
+
+        int width = Vector<float>.Count;
+        int total = PaddedLength(large.Count, width);
+        foreach (var list in grouped.Values) total += PaddedLength(list.Count, width);
+
+        var minX = new float[total];
+        var maxX = new float[total];
+        var minZ = new float[total];
+        var maxZ = new float[total];
+        var lampIndex = new int[total];
+        var buckets = new Dictionary<(int X, int Z), (int Start, int Count)>(grouped.Count);
+        int cursor = 0;
+        foreach (var (key, list) in grouped)
+            buckets[key] = PackSlice(list, lamps, width, minX, maxX, minZ, maxZ, lampIndex, ref cursor);
+
+        (_largeStart, _largeCount) = PackSlice(large, lamps, width, minX, maxX, minZ, maxZ, lampIndex, ref cursor);
+        _buckets = buckets;
+        _maxBucketRadius = maxRadius;
+        _minX = minX;
+        _maxX = maxX;
+        _minZ = minZ;
+        _maxZ = maxZ;
+        _lampIndex = lampIndex;
+    }
+
+    /// <summary>
+    /// Rounds <paramref name="count"/> up to a multiple of <paramref name="width"/> (0 stays 0).
+    /// </summary>
+    static int PaddedLength(int count, int width) => count == 0 ? 0 : (count + width - 1) / width * width;
+
+    /// <summary>
+    /// Copies one bucket's lamp bounds and indices into the SoA arrays starting at <paramref name="cursor"/>, padding tail lanes with
+    /// <see cref="float.NaN"/>.
+    /// </summary>
+    static (int Start, int Count) PackSlice(List<int> list, WorldLight[] lamps, int width, float[] minX, float[] maxX, float[] minZ, float[] maxZ,
+        int[] lampIndex, ref int cursor)
+    {
+        int start = cursor, padded = PaddedLength(list.Count, width);
+        for (int k = 0; k < list.Count; k++)
+        {
+            int idx = list[k];
+            var l = lamps[idx];
+            int at = start + k;
+            minX[at] = l.Position.X - l.Radius;
+            maxX[at] = l.Position.X + l.Radius;
+            minZ[at] = l.Position.Z - l.Radius;
+            maxZ[at] = l.Position.Z + l.Radius;
+            lampIndex[at] = idx;
+        }
+
+        for (int k = list.Count; k < padded; k++)
+        {
+            int at = start + k;
+            minX[at] = maxX[at] = minZ[at] = maxZ[at] = float.NaN;
+        }
+
+        cursor += padded;
+        return (start, padded);
     }
 
     #endregion
@@ -473,7 +584,7 @@ internal sealed class WorldLamps : IDisposable
 
         float x0 = MathF.Floor(eye.X / CellSize) * CellSize - Cells / 2 * CellSize;
         float z0 = MathF.Floor(eye.Z / CellSize) * CellSize - Cells / 2 * CellSize;
-        CollectNear(eye, x0, z0, count, objects, daylight);
+        CollectNear(eye, x0, z0, objects, daylight);
         if (_near.Count == 0) return;
 
         FillLampRows();
@@ -489,13 +600,12 @@ internal sealed class WorldLamps : IDisposable
     }
 
     /// <summary>
-    /// The lamps that reach the grid of <paramref name="count"/> lamps around <paramref name="eye"/> (from <paramref name="x0"/>,
-    /// <paramref name="z0"/>) and are lit now, the nearest first, as many as <see cref="MaxLamps"/> and the index allow; each kept lamp with a room
-    /// gets an emitter id.
+    /// The lamps that reach the grid around <paramref name="eye"/> (from <paramref name="x0"/>, <paramref name="z0"/>) and are lit now, the
+    /// nearest first, as many as <see cref="MaxLamps"/> and the index allow; each kept lamp with a room gets an emitter id.
     /// </summary>
-    void CollectNear(Vector3 eye, float x0, float z0, int count, WorldObjectRenderer? objects, float daylight)
+    void CollectNear(Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
     {
-        GatherCandidates(eye, x0, z0, count, objects, daylight);
+        GatherCandidates(eye, x0, z0, objects, daylight);
         KeepNearest();
     }
 
@@ -503,43 +613,125 @@ internal sealed class WorldLamps : IDisposable
     /// Every lamp that reaches the grid and is lit now into <see cref="_candidates"/>, with how far the eye is outside its reach (X/Z) and its
     /// cells; an interior lamp or an indoor fixture (<see cref="WorldLight.ContainerId"/>) only with its room.
     /// </summary>
-    void GatherCandidates(Vector3 eye, float x0, float z0, int count, WorldObjectRenderer? objects, float daylight)
+    void GatherCandidates(Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
     {
         float x1 = x0 + Cells * CellSize, z1 = z0 + Cells * CellSize;
         _candidates.Clear();
-        _rooms.Clear();
-        for (int i = 0; i < count; i++)
+        GatherStaticCandidates(eye, x0, x1, z0, z1, objects, daylight);
+
+        int movingBase = _lamps!.Length;
+        for (int m = 0; m < Moving.Count; m++)
         {
-            if (DebugOff.Contains(i)) continue;
-            var l = Lamp(i);
+            var l = Moving[m];
             if (l.Position.X + l.Radius < x0 || l.Position.X - l.Radius > x1
                 || l.Position.Z + l.Radius < z0 || l.Position.Z - l.Radius > z1) continue;
-            if (!WorldLights.IsLit(l, l.Interior && InteriorAllDay ? 0 : daylight) || PowerFactor(i) <= 0) continue;
-            string? owner = l.Interior ? l.PlacementId : l.ContainerId;
-            var room = owner is null ? null : RoomOf(l, objects);
-
-            // An unloaded or unrepresentable room must not turn its lights into unbounded outdoor lamps.
-            if (owner is not null && (room is null || room.Footprint.Length is < 3 or > MaxRoomEdges)) continue;
-
-            float dx = l.Position.X - eye.X, dz = l.Position.Z - eye.Z;
-            float outside = MathF.Max(MathF.Sqrt(dx * dx + dz * dz) - l.Radius, 0);
-            _candidates.Add((i, room, outside, CellCount(l, x0, z0)));
+            ConsiderCandidate(movingBase + m, l, eye, x0, z0, objects, daylight);
         }
     }
 
     /// <summary>
-    /// The loaded room of lamp <paramref name="l"/>, looked up once a frame per placement (<see cref="_rooms"/>): an interior lamp's is the building
-    /// prefix of its placement id, an indoor fixture's its parent (<see cref="WorldLight.ContainerId"/>), which in a town building is the level
-    /// building's bare instance id.
+    /// SIMD AABB test over only the spatial buckets overlapping the light grid (plus any oversized lamps in <see cref="_largeCount"/>), forwarding
+    /// hits to <see cref="ConsiderCandidate"/>.
     /// </summary>
-    InteriorVolume? RoomOf(WorldLight l, WorldObjectRenderer? objects)
+    void GatherStaticCandidates(Vector3 eye, float x0, float x1, float z0, float z1, WorldObjectRenderer? objects, float daylight)
     {
-        if (_rooms.TryGetValue(l.PlacementId, out var room)) return room;
+        if (_minX.Length == 0) return;
 
-        room = l.Interior ? objects?.InteriorFor(l.PlacementId) : objects?.ContainerFor(l.ContainerId!, l.Position);
-        _rooms[l.PlacementId] = room;
-        return room;
+        var vx0 = new Vector<float>(x0);
+        var vx1 = new Vector<float>(x1);
+        var vz0 = new Vector<float>(z0);
+        var vz1 = new Vector<float>(z1);
+        ref float minX = ref MemoryMarshal.GetArrayDataReference(_minX);
+        ref float maxX = ref MemoryMarshal.GetArrayDataReference(_maxX);
+        ref float minZ = ref MemoryMarshal.GetArrayDataReference(_minZ);
+        ref float maxZ = ref MemoryMarshal.GetArrayDataReference(_maxZ);
+        ref int lampIndex = ref MemoryMarshal.GetArrayDataReference(_lampIndex);
+
+        if (_buckets.Count > 0)
+        {
+            float pad = _maxBucketRadius + 1;
+            int bx0 = (int)MathF.Floor((x0 - pad) / BucketSize), bx1 = (int)MathF.Floor((x1 + pad) / BucketSize);
+            int bz0 = (int)MathF.Floor((z0 - pad) / BucketSize), bz1 = (int)MathF.Floor((z1 + pad) / BucketSize);
+            for (int bz = bz0; bz <= bz1; bz++)
+                for (int bx = bx0; bx <= bx1; bx++)
+                    if (_buckets.TryGetValue((bx, bz), out var slice))
+                        ScanSlice(slice.Start, slice.Count, vx0, vx1, vz0, vz1, ref minX, ref maxX, ref minZ, ref maxZ, ref lampIndex, eye, x0, z0,
+                            objects, daylight);
+        }
+
+        if (_largeCount > 0)
+            ScanSlice(_largeStart, _largeCount, vx0, vx1, vz0, vz1, ref minX, ref maxX, ref minZ, ref maxZ, ref lampIndex, eye, x0, z0, objects,
+                daylight);
     }
+
+    /// <summary>
+    /// Tests one SIMD-padded slice [<paramref name="start"/>, <paramref name="start"/> + <paramref name="count"/>) against the grid bounds and
+    /// forwards every hit to <see cref="ConsiderCandidate"/>.
+    /// </summary>
+    void ScanSlice(int start, int count, Vector<float> vx0, Vector<float> vx1, Vector<float> vz0, Vector<float> vz1, ref float minX, ref float maxX,
+        ref float minZ, ref float maxZ, ref int lampIndex, Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
+    {
+        int end = start + count, step = Vector<float>.Count;
+        for (int i = start; i < end; i += step)
+        {
+            nuint o = (nuint)i;
+            var hit = Vector.GreaterThanOrEqual(Vector.LoadUnsafe(ref maxX, o), vx0)
+                & Vector.LessThanOrEqual(Vector.LoadUnsafe(ref minX, o), vx1)
+                & Vector.GreaterThanOrEqual(Vector.LoadUnsafe(ref maxZ, o), vz0)
+                & Vector.LessThanOrEqual(Vector.LoadUnsafe(ref minZ, o), vz1);
+            if (hit == Vector<int>.Zero) continue;
+
+            ulong mask = HitMask(hit);
+            while (mask != 0)
+            {
+                int lane = BitOperations.TrailingZeroCount(mask);
+                int index = System.Runtime.CompilerServices.Unsafe.Add(ref lampIndex, i + lane);
+                ConsiderCandidate(index, _lamps![index], eye, x0, z0, objects, daylight);
+                mask &= mask - 1;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Bitmask of lanes whose sign bit is set in <paramref name="hit"/> (constant-folded to a single SIMD movemask per ISA).
+    /// </summary>
+    static ulong HitMask(Vector<int> hit)
+    {
+        if (Vector512.IsHardwareAccelerated && Vector<int>.Count == 16) return hit.AsVector512().ExtractMostSignificantBits();
+        if (Vector256.IsHardwareAccelerated && Vector<int>.Count == 8) return hit.AsVector256().ExtractMostSignificantBits();
+        if (Vector128.IsHardwareAccelerated && Vector<int>.Count == 4) return hit.AsVector128().ExtractMostSignificantBits();
+        ulong mask = 0;
+        for (int lane = 0; lane < Vector<int>.Count; lane++)
+            if (hit[lane] != 0) mask |= 1UL << lane;
+        return mask;
+    }
+
+    /// <summary>
+    /// Adds lamp <paramref name="i"/> (<paramref name="l"/>, already inside the grid) to <see cref="_candidates"/> if it is lit and passes its room
+    /// check.
+    /// </summary>
+    void ConsiderCandidate(int i, WorldLight l, Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
+    {
+        if (DebugOff.Count > 0 && DebugOff.Contains(i)) return;
+        if (!WorldLights.IsLit(l, l.Interior && InteriorAllDay ? 0 : daylight) || PowerFactor(i) <= 0) return;
+
+        string? owner = l.Interior ? l.PlacementId : l.ContainerId;
+        var room = owner is null ? null : RoomOf(l, objects);
+
+        // An unloaded or unrepresentable room must not turn its lights into unbounded outdoor lamps.
+        if (owner is not null && (room is null || room.Footprint.Length is < 3 or > MaxRoomEdges)) return;
+
+        float dx = l.Position.X - eye.X, dz = l.Position.Z - eye.Z;
+        float outside = MathF.Max(MathF.Sqrt(dx * dx + dz * dz) - l.Radius, 0);
+        _candidates.Add((i, room, outside, CellCount(l, x0, z0)));
+    }
+
+    /// <summary>
+    /// The loaded room of lamp <paramref name="l"/>: an interior lamp's is the building prefix of its placement id, an indoor fixture's its parent
+    /// (<see cref="WorldLight.ContainerId"/>), which in a town building is the level building's bare instance id.
+    /// </summary>
+    static InteriorVolume? RoomOf(WorldLight l, WorldObjectRenderer? objects) =>
+        l.Interior ? objects?.InteriorFor(l.PlacementId) : objects?.ContainerFor(l.ContainerId!, l.Position);
 
     /// <summary>
     /// <see cref="_candidates"/> nearest first into <see cref="_near"/>, while fewer than <see cref="MaxLamps"/> and while their cells fit the index
