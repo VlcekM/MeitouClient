@@ -470,6 +470,13 @@ sealed class GamePages(SettingsMenu menu)
         if (menu.Player.UiMode == UiMode.Meitou) AddMeitouHudRows(result);
         result.Add(new("Main menu style", "Choose the original Kenshi title screen or the Meitou main menu over a live world scene, whatever the UI style.",
             Choice: new(() => ["Faithful", "Meitou"], () => menu.Player.MeitouMainMenu ? 1 : 0, i => menu.Player.MeitouMainMenu = menu.Config.MeitouMainMenu = i == 1)));
+        if (menu.Player.MeitouMainMenu)
+        {
+            result.Add(new("Main menu scene", "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads "
+                + "(the nearest of the title's views, else one in its region, else the default). Takes effect at the next start.",
+                Choice: new(() => ["Default", "Where you left off"], () => menu.Config.MainMenuSceneFromSave ? 1 : 0,
+                    i => menu.Config.MainMenuSceneFromSave = i == 1)));
+        }
         result.Add(new("Speed units", "The unit of the run speed in the character's information panel, and with it of weapon ranges and "
             + "bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric).",
             Choice: new(() => ["mph", "km/h"], () => (int)menu.Config.SpeedUnit, i => menu.Player.SpeedUnit = menu.Config.SpeedUnit = (SpeedUnit)i)));

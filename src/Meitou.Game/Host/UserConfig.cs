@@ -543,6 +543,11 @@ sealed class UserConfig
     /// </summary>
     public bool MeitouMainMenu { get; set; } = true;
     /// <summary>
+    /// The Meitou main menu's scene (Interface settings): off, Okran's Pride; on, where the player's squad was in the save Continue loads
+    /// (<see cref="Title.TitleSpots"/>). Read at boot. Off by default.
+    /// </summary>
+    public bool MainMenuSceneFromSave { get; set; }
+    /// <summary>
     /// The sky arrival's flight over a load during play (Meitou UI only), on by default.
     /// </summary>
     public bool InGameTransitions { get; set; } = true;
