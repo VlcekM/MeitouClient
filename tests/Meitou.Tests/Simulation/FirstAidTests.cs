@@ -634,7 +634,8 @@ public class FirstAidTests
             stats[StatsEnumerated.Strength] = 50;
             var cold = new CharacterCold { Name = name, Race = Human, Stats = stats, Medical = MedicalState.Create(Human, 50),
                     Inventory = new Inventory(), Faction = faction, SquadId = squad };
-            var id = world.Characters.Spawn(new CharacterHot { Position = at, MaxSpeed = 40, WalkSpeed = 15, Task = (byte)CharacterTask.Idle }, cold, 0);
+            var hot = new CharacterHot { Position = at, MaxSpeed = 40, WalkSpeed = 15, Task = (byte)CharacterTask.Idle };
+            var id = world.Characters.Spawn(hot, cold, 0);
             if (world.Squads.Find(squad) is { } existing)
                 existing.Members.Add(id);
             else

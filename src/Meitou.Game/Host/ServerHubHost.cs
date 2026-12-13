@@ -112,8 +112,8 @@ sealed class ServerHubHost : IDisposable
     /// "Mod parity") once the hub is to listen: a client whose mods differ is refused with it. <paramref name="commands"/> are the mods' command types
     /// players may send (null: none). <paramref name="hostActions"/> carry out the host's saves and loads.
     /// </summary>
-    public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods, ModCommands? commands, Func<ModParityManifest> parity,
-        IHubHostActions hostActions) =>
+    public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods, ModCommands? commands,
+        Func<ModParityManifest> parity, IHubHostActions hostActions) =>
         options.Listen is { } port ? new ServerHubHost(options, port, mods, commands, parity(), hostActions) : null;
 
     /// <summary>

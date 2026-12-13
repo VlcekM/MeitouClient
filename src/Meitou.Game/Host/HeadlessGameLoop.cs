@@ -94,7 +94,8 @@ sealed class HeadlessGameLoop(GameHost host)
         host.AgentChannel.InitControl();
         ConnectPlayBench();
         var commands = host.Modding.WorldExtensions?.Commands;
-        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, new Multiplayer.ServerHostActions(host));
+        var hostActions = new Multiplayer.ServerHostActions(host);
+        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, hostActions);
         host.ServerHub = _hub;
         if (_hub is not null) _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty);
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
