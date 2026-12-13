@@ -114,7 +114,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     /// Whether a unique's first <c>unique replacement spawn</c> is the unique itself.
     /// </summary>
     static bool NamesItself(GameRecord record) =>
-        record.GetReferences("unique replacement spawn") is { Count: > 0 } replacements && replacements[0].TargetStringId == record.Id;
+        record.GetReferences("unique replacement spawn") is { Count: > 0 } replacements && replacements[0].TargetStringId == record.StringId;
 
     #endregion
 
