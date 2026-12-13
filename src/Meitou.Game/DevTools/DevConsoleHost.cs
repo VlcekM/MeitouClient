@@ -407,7 +407,7 @@ sealed class DevConsoleHost(GameHost host)
         Add("money", "money [<delta>]", "add (or with a minus take away) cats; never below 0; without a number, print the purse (also on a replica, from the "
             + "snapshot)", ConsoleMoney);
 
-        Add("heal", "heal", "heal the selected characters fully (else the inspected one)", ConsoleHeal);
+        Add("heal", "heal", "heal the inspected character (else the first selected)", ConsoleHeal);
 
         Add("relation", "relation <faction> <other|all> [value]", "the F10 Faction relations: print two factions' relation both ways, or set it "
             + "both ways (-100 to 100, with the game's threshold messages); a faction by name or record id, player for the player's; all (with a "

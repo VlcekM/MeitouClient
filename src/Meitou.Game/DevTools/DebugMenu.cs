@@ -27,7 +27,8 @@ namespace Meitou.Game.DevTools;
 /// Mods for code mods' rows ([modding](docs/modding.md)), Tools and Overlays, <see cref="DebugTools"/>); Enter or Right opens one as a sub-view,
 /// whose rows are walked by Up and Down, typed into, applied by Enter, and left by Esc. A category whose switches are on shows how many in green
 /// ("Cheats   1 active"). Values sit in one column: typed fields, and on / off for switches. Teleport and spawn use the camera's target (the
-/// middle of the screen); heal and damage the selected characters, else the inspected one. Heal keeps lost limbs; Heal fully gives them back.
+/// middle of the screen); damage the selected characters, else the inspected one; heal the inspected character, else the first selected, as
+/// Recruit. Heal keeps lost limbs; Heal fully gives them back.
 /// Characters closes the menu and opens a window of its own (<see cref="DebugCharactersWindow"/>), whose characters are picked in its list, not
 /// from the selection; Items opens the Items window (<see cref="DebugItemsWindow"/>), Spawn the Spawn window (<see cref="DebugSpawnWindow"/>).
 /// Recruit takes the inspected character (a click on another faction's character shows it in the HUD and keeps the squad's selection), else the
@@ -1043,7 +1044,7 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
-    /// Heal, hunger and damage: the selected characters, else the inspected one.
+    /// Hunger and damage: the selected characters, else the inspected one.
     /// </summary>
     internal static CharacterId[] DebugTargets(GameHost host)
     {
@@ -1258,10 +1259,7 @@ sealed class DebugMenu(GameHost host)
             case DebugRow.Recruit:
                 return DebugRecruitApply(tick);
             case DebugRow.Heal or DebugRow.HealFully:
-                if (targets.Length == 0) return DebugFail("select or inspect a character first");
-                bool limbs = row == DebugRow.HealFully;
-                session.Enqueue(new DebugHeal(targets, limbs) { Tick = tick });
-                return $"healed {targets.Length}{(limbs ? ", limbs restored" : "")}";
+                return DebugHealApply(tick, row == DebugRow.HealFully);
             case DebugRow.SetHunger:
                 return DebugHungerApply(tick, targets, field);
             case DebugRow.Damage:
@@ -1325,12 +1323,24 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
+    /// The Heal and Heal fully rows: heals the inspected character, else the first selected (<paramref name="limbs"/>: its limbs given back too).
+    /// </summary>
+    private string DebugHealApply(long tick, bool limbs)
+    {
+        var target = InspectedOrFirstSelected(host);
+        if (target.IsNone) return DebugFail("select or inspect a character first");
+
+        host.Session.Enqueue(new DebugHeal([target], limbs) { Tick = tick });
+        return limbs ? "healed, limbs restored" : "healed";
+    }
+
+    /// <summary>
     /// The Recruit row: queues the recruitment of the selected or inspected character, or says why it can't join. With the world in hand the refusal is
     /// known at once; a server posts it to the seat's faction.
     /// </summary>
     private string DebugRecruitApply(long tick)
     {
-        var recruitTarget = RecruitTarget(host);
+        var recruitTarget = InspectedOrFirstSelected(host);
         if (recruitTarget.IsNone) return DebugFail("select or inspect a character first");
 
         if (host.LocalWorld is not { } world)
@@ -1394,13 +1404,14 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
-    /// The Recruit row's target: the inspected character (a click on another faction's character shows it in the HUD and keeps the squad's
-    /// selection), else the first selected.
+    /// The Recruit, Heal and Heal fully rows' one target: the inspected character (a click on another faction's character shows it in the HUD and
+    /// keeps the squad's selection), else the first selected.
     /// </summary>
-    static CharacterId RecruitTarget(GameHost host)
+    static CharacterId InspectedOrFirstSelected(GameHost host)
     {
         var inspected = Inspected(host);
         if (!inspected.IsNone) return inspected;
+
         var selected = host.Player.AgentOrders.ControlOrderers();
         return selected.Count > 0 ? selected[0] : CharacterId.None;
     }
@@ -1411,7 +1422,7 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     void RecruitAndEdit()
     {
-        var target = RecruitTarget(host);
+        var target = InspectedOrFirstSelected(host);
         if (target.IsNone)
         {
             _debugStatus = "select or inspect a character first";
