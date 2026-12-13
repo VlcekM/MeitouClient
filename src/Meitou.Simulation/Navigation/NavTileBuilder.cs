@@ -269,7 +269,7 @@ internal static class NavTileBuilder
         long t2 = Stopwatch.GetTimestamp();
         try
         {
-            mesh = contours.conts.Count == 0 ? null : RcMeshs.BuildPolyMesh(ctx, contours, ZoneNavMesh.MaxVerticesPerPolygon);
+            mesh = contours.conts.Count == 0 ? null : NavDelaunayMesh.Build(ctx, contours, ZoneNavMesh.MaxVerticesPerPolygon);
         }
         catch (Exception)
         {

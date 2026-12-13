@@ -965,6 +965,14 @@ The surfaces parted by 5.1..5.8 over the edge pair's last 4 units at the stair f
 walkers from the west went round by z 16212: -61700,16300 → -61580,16300 203 → 112, ground to the Watchtower's ground floor (-61680,16330 →
 -61545,16310 `--to-y 372`) 351 → 160. Near-vertical kept polygons (normal.y < 0.34): 18.35 98 → 79, 20.32 119 → 99, 14.23 128 → 98,
 21.42 82 → 70; `--compare 18,35 20,32`: area in both 205,130 → 205,370 and 277,494 → 277,484, original-only 684 → 444 and 725 → 735.
+Recast's contour ear-clipper (`BuildPolyMesh`) still fans collinear vertices along a tile edge to a nearby notch a few cells in (shortest 2D diagonal),
+leaving long near-vertical sliver triangles on curved ground. Each tile is triangulated (`nvp = 3`), its internal diagonals within each region and area
+are flipped to constrained 2D Delaunay (exact integer in-circle test in cell X/Z), and adjacent same-region triangles are greedily merged back into
+convex polygons up to 6 vertices (`NavDelaunayMesh.Build`; engine choice). **Observed** (`meitou-tools navmesh` across zones 18.35, 20.32, 14.23 and
+21.42): long near-vertical kept polygons (normal.y < 0.34, longest edge ≥ 30) drop 34 → 14 (exterior 24 → 4; the strip at x -61632, z 14114..14384
+and x -62784, z 14400..14506 gone), 52 → 20, 47 → 8 (exterior 40 → 3) and 40 → 11; steep plan area drops 1,298 → 564, 2,543 → 371, 2,465 → 976 and
+1,673 → 687; total polygons drop 2.6..3.2 % (18.35 10,531 → 10,254; 20.32 8,178 → 7,955; 14.23 9,832 → 9,551; 21.42 6,915 → 6,694); `--compare 18,35 20,32`
+both 205,372 and 277,483, original-only 442 and 736; `--base --compare-interiors` across 7 zones keeps 82/82 interiors reached.
 <a id="zone-borders"></a>**Zone borders** (engine choice): each zone is pruned by its own seeds and cached that way; when the loaded set changes, every loaded zone's kept set is
 resolved again (`ZoneKeptClosure.Resolve`): its own, plus every region with an open edge on the zone's border line at ground level (edge middle within
 `SeedPruner.BorderGroundSlack` 30 of the terrain, or the water height over it; roofs and walkways crossing the border stay pruned) toward a side whose
