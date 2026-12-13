@@ -162,8 +162,8 @@ static class MultiplayerLayouts
         Label("StatusText", 0.04, 0.75, 0.92, 0.1), Button("CancelButton", 0.76, 0.875, 0.2, 0.08))));
 
     /// <summary>
-    /// The chat panel (<see cref="FaithfulChatPanel"/>): a floating panel at the left of the screen with the lines over the message being typed. It is
-    /// no window: it never takes the mouse.
+    /// The chat panel (<see cref="FaithfulChatPanel"/>): a floating panel in the top-left corner of the screen with the lines over the message being
+    /// typed. It is no window: it never takes the mouse.
     /// </summary>
     public static MyGuiLayout Chat()
     {
@@ -172,7 +172,7 @@ static class MultiplayerLayouts
         string input = Widget("TextBox", text, FaithfulChatPanel.InputBox, 0.03, 0.82, 0.94, 0.14, "TextAlign", "Left VCenter");
         return MyGuiReader.ParseLayout($"""
             <MyGUI type="Layout">
-              <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.006 0.40 0.30 0.28" layer="Middle" name="{FaithfulChatPanel.RootName}">
+              <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.006 0.01 0.30 0.28" layer="Middle" name="{FaithfulChatPanel.RootName}">
                 {lines}
                 {input}
               </Widget>

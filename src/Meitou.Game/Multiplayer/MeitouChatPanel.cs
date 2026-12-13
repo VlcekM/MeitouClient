@@ -8,10 +8,11 @@ namespace Meitou.Game.Multiplayer;
 
 /// <summary>
 /// The chat in the Meitou UI (docs/replication.md "Chat"): the state of <see cref="ChatBox"/> drawn on <see cref="KitCanvas"/> in the HUD's dock pass,
-/// in the <see cref="HudLayoutConfig.ChatId"/> dock's box (placed, scaled, resized and hidden in HUD Edit Mode). A dark plate at the box's bottom, as
-/// tall as its lines and capped by the box, with the newest lines that fit (they never fade); while typing it shows the whole scrollback over a well
-/// with the channel and the draft, the caret blinking, gliding to where the wheel and page keys move it, with a scrollbar when it overflows. It never
-/// takes the mouse (the scrollbar only shows where the scrollback is); the text is drawn as it is.
+/// in the <see cref="HudLayoutConfig.ChatId"/> dock's box (placed, scaled, resized and hidden in HUD Edit Mode). A dark plate at the box's anchored
+/// edge (its top when the dock is anchored to the screen's top, else its bottom), as tall as its lines and capped by the box, with the newest lines
+/// that fit (they never fade); while typing it shows the whole scrollback over a well with the channel and the draft, the caret blinking, gliding to
+/// where the wheel and page keys move it, with a scrollbar when it overflows. It never takes the mouse (the scrollbar only shows where the scrollback
+/// is); the text is drawn as it is.
 /// </summary>
 internal sealed class MeitouChatPanel
 {
@@ -60,7 +61,8 @@ internal sealed class MeitouChatPanel
         var entries = chat.Log.Lines;
         if (entries.Count == 0 && !chat.Typing && !editPreview) return;
 
-        DrawPanel(canvas, chat, entries, box, baseScale * placement.Scale, editPreview);
+        bool fromTop = placement.Anchor is HudAnchor.TopLeft or HudAnchor.TopCenter or HudAnchor.TopRight;
+        DrawPanel(canvas, chat, entries, box, baseScale * placement.Scale, editPreview, fromTop);
     }
 
     /// <summary>
@@ -74,10 +76,11 @@ internal sealed class MeitouChatPanel
     }
 
     /// <summary>
-    /// The plate at the bottom of <paramref name="box"/>, as tall as its rows (all of the box in the edit preview), the rows (while typing the whole
-    /// scrollback, scrolled back and with a scrollbar when it overflows; else the newest that fit) and the typing well.
+    /// The plate at the top of <paramref name="box"/> (<paramref name="fromTop"/>) or at its bottom, as tall as its rows (all of the box in the edit
+    /// preview), the rows (while typing the whole scrollback, scrolled back and with a scrollbar when it overflows; else the newest that fit) and the
+    /// typing well.
     /// </summary>
-    void DrawPanel(KitCanvas canvas, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float s, bool fill)
+    void DrawPanel(KitCanvas canvas, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float s, bool fill, bool fromTop)
     {
         var renderer = canvas.Renderer;
         float px = FontSize * s, pad = Pad * s;
@@ -93,7 +96,8 @@ internal sealed class MeitouChatPanel
 
         float contentH = rows.Count * rowH;
         float height = fill ? box.Height : MathF.Min(box.Height, contentH + inputH + pad * 2f);
-        var panel = new UiRect(box.X, box.Y + box.Height - height, box.Width, height);
+        float top = fromTop ? box.Y : box.Y + box.Height - height;
+        var panel = new UiRect(box.X, top, box.Width, height);
         DrawPlate(canvas, panel, s);
 
         var view = new UiRect(panel.X, panel.Y + pad, panel.Width, MathF.Max(0f, height - inputH - pad * 2f));

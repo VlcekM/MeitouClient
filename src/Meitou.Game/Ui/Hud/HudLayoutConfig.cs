@@ -283,7 +283,7 @@ public sealed class HudLayoutConfig
             Docks[BuildSelectorId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 12f, OffsetY = -12f, Scale = 0.90f };
             Docks[BuildDetailsId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 498f, OffsetY = -12f, Scale = 0.90f };
             Docks[BuildActionsId] = new() { Anchor = HudAnchor.BottomRight, OffsetX = -12f, OffsetY = -12f, Scale = 0.90f };
-            Docks[ChatId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 12f, OffsetY = -282f, Scale = 0.88f };
+            Docks[ChatId] = new() { Anchor = HudAnchor.TopLeft, OffsetX = 12f, OffsetY = 12f, Scale = 0.88f };
             return;
         }
 
@@ -298,7 +298,7 @@ public sealed class HudLayoutConfig
             Docks[BuildSelectorId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 240f, OffsetY = -14f, Scale = 1f };
             Docks[BuildDetailsId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 780f, OffsetY = -14f, Scale = 1f };
             Docks[BuildActionsId] = new() { Anchor = HudAnchor.BottomRight, OffsetX = -240f, OffsetY = -14f, Scale = 1f };
-            Docks[ChatId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 240f, OffsetY = -312f, Scale = 1f };
+            Docks[ChatId] = new() { Anchor = HudAnchor.TopLeft, OffsetX = 240f, OffsetY = 16f, Scale = 1f };
             return;
         }
 
@@ -329,9 +329,7 @@ public sealed class HudLayoutConfig
         BuildSelectorId => new() { Anchor = HudAnchor.BottomLeft, OffsetX = 14f, OffsetY = -14f, Scale = 1f },
         BuildDetailsId => new() { Anchor = HudAnchor.BottomLeft, OffsetX = 554f, OffsetY = -14f, Scale = 1f },
         BuildActionsId => new() { Anchor = HudAnchor.BottomRight, OffsetX = -14f, OffsetY = -14f, Scale = 1f },
-
-        // The chat's bottom at about 0.68 of a 1080p viewport's height, where it sat before it could be placed.
-        ChatId => new() { Anchor = HudAnchor.BottomLeft, OffsetX = 12f, OffsetY = -312f, Scale = 1f },
+        ChatId => new() { Anchor = HudAnchor.TopLeft, OffsetX = 16f, OffsetY = 16f, Scale = 1f },
         _ => new() { Anchor = HudAnchor.TopRight, OffsetX = -16f, OffsetY = 64f, Scale = 1f },
     };
 
