@@ -436,7 +436,7 @@ outline encoder 0.34 -> 0.16 ms.
 
 The selected building ([selection](#building-picking-and-selection)) gets the same outline and tint in white (Advanced → Building outline, `BuildingOutline`, default
 on; Meitou only), under the same conditions, but none while the interior view shows it (occupied or held open). The building under the cursor (no character there, picked as
-a left click picks, `HoverBuilding`) is outlined too, in its pointer's colour as a hovered character, Alt held or not. A hovered character or building is outlined only within 2000 units
+a left click picks, `HoverBuilding`) is outlined too, in its pointer's colour as a hovered character, Alt held or not, except a town's wall, gate or plain building (function key 18, 20 or 21, [classes](buildings-production.md#classes-and-functions)) a right click on gives no order (`BuildingSelection.HoverOutlines`; the Flats Lagoon platform, `Lagoon Platform`, lit up whole; engine choice). A hovered character or building is outlined only within 2000 units
 of the eye (`OutlineReach`; a building by its hit along the ray); the pointer and the click reach farther. A building's mask is what the main view's colour pass drew of its
 parts and the layout objects that go with it (signs), at the levels and fades drawn, redrawn alone after the post chain (`WorldObjectRenderer.Selection.cs`),
 cut at its floor; buildings outlined at one floor in one colour share a mask (a mod's outlines, [object outlines](../modding.md#object-outlines), are uncut and share one a colour). A construction site's mask is its whole parts, not the scaffold clip the scene shows, so an unbuilt torch post or farm is outlined and

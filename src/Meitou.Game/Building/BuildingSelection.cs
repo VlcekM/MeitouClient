@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
+using Meitou.Simulation.Construction;
 
 namespace Meitou.Game.Building;
 
@@ -26,6 +27,12 @@ sealed class BuildingSelection(PlayerInterface player)
     /// The building selected by a click; null when none is.
     /// </summary>
     internal SelectedBuilding? Selected;
+
+    /// <summary>
+    /// A BUILDING record's function key (<see cref="Simulation.Construction.ConstructionSystem.FunctionKey(string)"/>); null without game data or
+    /// for a record that is no BUILDING (the host sets it).
+    /// </summary>
+    public Func<string, int?>? FunctionKeyOf { get; set; }
 
     /// <summary>
     /// The UseableStuff and StorageBuilding lines of a building with no machine of the player's.
@@ -99,6 +106,18 @@ sealed class BuildingSelection(PlayerInterface player)
         if (Selected is { } b) list.Add((b.Instance, b.Position.Y, PointerView.WhiteOutline));
         if (hover && player.PointerPanel.HoverBuilding is { } h && h.Key != Selected?.Instance) list.Add(h);
         return list;
+    }
+
+    /// <summary>
+    /// Whether hovering <paramref name="building"/>, with the outline colour of its pointer <paramref name="colour"/>, outlines it: not when it is
+    /// a town's wall, gate or plain building without an interior or function (the Flats Lagoon platform) and a right click on it gives no order.
+    /// </summary>
+    internal bool HoverOutlines(SelectedBuilding building, Vector4 colour)
+    {
+        if (building.SiteId is not null || colour != PointerView.WhiteOutline) return true;
+        if (building.Record is not { } record || FunctionKeyOf?.Invoke(record) is not { } key) return true;
+
+        return key is not (TownRefit.Fluff or TownRefit.Wall or TownRefit.Gate);
     }
 
     /// <summary>

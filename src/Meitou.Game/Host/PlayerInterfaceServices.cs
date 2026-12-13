@@ -388,6 +388,9 @@ sealed class PlayerInterfaceServices(GameHost host)
             host.PopData is { } d ? BuildingUpgrades.UnlockedUpgradeOf(d.Db, record, wall, unlocked.Contains) : null;
         selection.DowngradeOf = record => host.PopData is { } d ? BuildingUpgrades.DowngradeOf(d.Db, record) : null;
         selection.BuildingData = BuildingDataOf;
+        selection.FunctionKeyOf = record => host.PopData is { } d && BuildingDataOf(record) is { } data
+            ? ConstructionSystem.FunctionKey(d.Db, data, record)
+            : null;
         selection.PowerOutput = record => host.PopData?.Db.Find(record)?.GetInt("power output");
         selection.Useable.MachineData = record => host.PopData is { } d && d.Db.Find(record) is { Type: FcsRecordType.Building } r
             ? MachineData.From(d.Db, r)

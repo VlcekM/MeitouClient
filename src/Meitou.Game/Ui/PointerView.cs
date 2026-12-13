@@ -115,10 +115,18 @@ sealed class PointerView(PlayerInterface player)
     /// <summary>
     /// The building under the cursor within <see cref="OutlineReach"/> along the ray (no character there, as a left click picks it) for the building
     /// outline: its placement key, floor and the colour of what a right click on it would do, as <see cref="HoverTarget"/>'s; null over the interface
-    /// or none.
+    /// or none, or one hovering does not outline (<see cref="BuildingSelection.HoverOutlines"/>: a town's wall, gate or plain building).
     /// </summary>
-    public (string Key, float Floor, Vector4 Colour)? HoverBuilding =>
-        Point() is { Building: { } b } p && b.T <= OutlineReach ? (b.Building.Instance, b.Building.Position.Y, PointerColour(p.Name)) : null;
+    public (string Key, float Floor, Vector4 Colour)? HoverBuilding
+    {
+        get
+        {
+            if (Point() is not { Building: { } b } p || b.T > OutlineReach) return null;
+
+            var colour = PointerColour(p.Name);
+            return player.BuildingSelection.HoverOutlines(b.Building, colour) ? (b.Building.Instance, b.Building.Position.Y, colour) : null;
+        }
+    }
 
     /// <summary>
     /// The outline colour for the order a pointer shows: attack red, treat green, talk gold, carry or loot blue, else white.
