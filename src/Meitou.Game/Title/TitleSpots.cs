@@ -127,7 +127,7 @@ static class TitleSpots
     {
         string player = game.PlayerFaction?.Id ?? "";
         var squads = game.Platoons
-            .Where(p => player.Length > 0 && p.FactionId == player && !p.IsDead && p.CharCount > 0 && Finite(p.Position) && p.Position != Vector3.Zero)
+            .Where(p => player.Length > 0 && p.FactionId == player && IsLiveAndPlaced(p))
             .ToList();
         Vector3? camera = game.Camera.Record.Vector3S.TryGetValue("pos", out var pos) && Finite(pos) && pos != Vector3.Zero ? pos : null;
         if (squads.Count == 0) return camera;
@@ -161,6 +161,11 @@ static class TitleSpots
 
         return near ?? regional;
     }
+
+    /// <summary>
+    /// Whether a squad of the save is alive, has members and stands somewhere real (finite, off the origin).
+    /// </summary>
+    static bool IsLiveAndPlaced(SavePlatoon p) => !p.IsDead && p.CharCount > 0 && Finite(p.Position) && p.Position != Vector3.Zero;
 
     /// <summary>
     /// The ground distance (x, z) between two points.
