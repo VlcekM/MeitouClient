@@ -272,7 +272,7 @@ sealed partial class InteriorView(GameHost host)
     {
         if (_viewed.Count == 0 && _furnished.Count == 0) return null;
 
-        float terrain = MathF.Max(host.Nav.Walkability.TerrainHeight(x, z), Data.World.WorldWater.Height);
+        float terrain = host.Nav is { } nav ? MathF.Max(nav.Walkability.TerrainHeight(x, z), Data.World.WorldWater.Height) : float.NegativeInfinity;
         var viewed = BasementFloorIn(_viewed, x, z, terrain);
         var furnished = BasementFloorIn(_furnished, x, z, terrain);
         return viewed is null ? furnished : furnished is null ? viewed : MathF.Max(viewed.Value, furnished.Value);
