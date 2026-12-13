@@ -45,13 +45,14 @@ static class Diplomacy
     }
 
     /// <summary>
-    /// The host turns mutual war on or off; every human faction is told.
+    /// The host turns mutual war on or off; every human faction is told, and turning it on ends the fights between factions not at war.
     /// </summary>
     internal static void SetMutualWar(World world, bool on)
     {
         if (world.Players.MutualWar == on) return;
 
         world.Players.MutualWar = on;
+        if (on) ClanShield.EndFights(world);
         world.PostAll(on
             ? Loc.Tr("Mutual war is on: a war starts only when both factions declare it, and factions not at war cannot attack or rob each other.")
             : Loc.Tr("Mutual war is off: a faction may declare war alone."));

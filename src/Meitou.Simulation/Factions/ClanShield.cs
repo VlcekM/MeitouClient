@@ -64,13 +64,13 @@ static class ClanShield
     }
 
     /// <summary>
-    /// The faction an order would harm: the owner of the container or door a theft or lock order names, or the faction of the character an attack,
-    /// knock-out, loot, kidnap or caging names; -1 for an order that harms no one.
+    /// The faction an order would harm: the owner of the container or door a theft or lock order names, the faction of the body a caging or a
+    /// corpse disposal carries, or of the character an attack, knock-out, loot or kidnap names; -1 for an order that harms no one.
     /// </summary>
     static int VictimOf(World world, CharacterCold actor, OrderEntry order)
     {
         if (order.Site is { } site && SiteHarm(order.Row)) return SiteOwner(world, site);
-        if (order.Row is TaskType.PutInCage or TaskType.FindCageAndPutIn) return FactionOf(world, actor.Carrying);
+        if (order.Row is TaskType.PutInCage or TaskType.FindCageAndPutIn or TaskType.FeedCorpseIntoMachine) return FactionOf(world, actor.Carrying);
 
         return order.Site is null && CharacterHarm(order.Row) ? FactionOf(world, order.Target) : -1;
     }
@@ -90,7 +90,7 @@ static class ClanShield
             or TaskType.LiftPersonSnatchingAllowed or TaskType.LiftPersonSnatchingAllowedInTownOnly or TaskType.EatTargetAlive;
 
     /// <summary>
-    /// The owner of a fixture (a container, a door) or a building site; -1 for none.
+    /// The owner of a fixture (a container, a door: a bought house's are its buyer's) or a building site; -1 for none.
     /// </summary>
     static int SiteOwner(World world, string site) => world.Fixtures.Find(site)?.Owner ?? world.Buildings.Find(site)?.Owner ?? -1;
 
@@ -99,6 +99,27 @@ static class ClanShield
     /// </summary>
     static int FactionOf(World world, CharacterId id) =>
         world.Characters.TryResolveNext(id, out int s) && world.Players.OfCharacter(world.Characters.Cold(s)) is { } f ? f.Index : -1;
+
+    #endregion
+
+    #region Switching on
+
+    /// <summary>
+    /// Ends the fights between every two human factions mutual war now keeps apart (it was just turned on).
+    /// </summary>
+    internal static void EndFights(World world)
+    {
+        if (world.SystemOf<Combat.CombatSystem>() is not { } combat) return;
+
+        var factions = world.Players.Factions;
+        for (int i = 0; i < factions.Count; i++)
+        {
+            for (int j = i + 1; j < factions.Count; j++)
+            {
+                if (Shields(world, factions[i], factions[j])) combat.EndFightsBetween(world, factions[i].Index, factions[j].Index);
+            }
+        }
+    }
 
     #endregion
 
