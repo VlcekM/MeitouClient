@@ -1059,6 +1059,10 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             DropUnfinite(world, "after");
             _physicsDue = 0;
         }
+        else if (MovingCarried > 0)
+        {
+            CarrySkippedPins();
+        }
     }
 
     /// <summary>
@@ -1871,6 +1875,54 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
                     body.Velocity = RagdollPhysics.DriveVelocity(body.Pose, to, stepDt);
                 }
 
+                if (!body.Awake) body.Awake = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// On a tick where the real-time physics step is not due yet (<see cref="World.PhysicsSpeed"/> &gt; 1): shifts each carried animal's pinned and
+    /// dynamic bodies by the pinned body's displacement this tick so the ragdoll keeps pace with the carrier instead of freezing behind on skipped
+    /// ticks and hitting <see cref="RagdollPhysics.MaxSpeed"/> or <see cref="PinTeleportDistance"/> when the next step runs.
+    /// </summary>
+    void CarrySkippedPins()
+    {
+        foreach (var id in _order)
+        {
+            var r = _ragdolls[id];
+            if (r.Frozen || (r.Mask & RagdollPart.CarryMode) == 0 || !r.Setup.Animal) continue;
+
+            var targets = r.PinTarget;
+            r.PinTarget = null;
+            if (targets is null) continue;
+
+            var delta = Vector3.Zero;
+            bool hasDelta = false;
+            for (int b = 0; b < r.Bodies.Length; b++)
+            {
+                if (r.Bodies[b] is not { } handle || r.Dynamic[b]) continue;
+
+                var body = _physics.Simulation.Bodies.GetBodyReference(handle);
+                var to = new RigidPose(targets[b].Position, targets[b].Rotation);
+                if (!hasDelta)
+                {
+                    delta = to.Position - body.Pose.Position;
+                    hasDelta = true;
+                }
+
+                body.Pose = to;
+                body.Velocity = default;
+                if (!body.Awake) body.Awake = true;
+            }
+
+            if (!hasDelta) continue;
+
+            for (int b = 0; b < r.Bodies.Length; b++)
+            {
+                if (r.Bodies[b] is not { } handle || !r.Dynamic[b]) continue;
+
+                var body = _physics.Simulation.Bodies.GetBodyReference(handle);
+                body.Pose.Position += delta;
                 if (!body.Awake) body.Awake = true;
             }
         }
