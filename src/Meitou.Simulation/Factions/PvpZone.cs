@@ -81,19 +81,43 @@ public sealed class PvpZone
     public sealed class SpecException(string message) : ArgumentException(message);
 
     /// <summary>
+    /// The zone of a server not given <c>--pvp-zone</c> (engine choice): the Bast biome group.
+    /// </summary>
+    public const string Default = "Bast";
+
+    /// <summary>
+    /// The <c>--pvp-zone</c> value that runs a server without a zone (not <c>none</c>: a BIOME_GROUP is named NONE).
+    /// </summary>
+    public const string Off = "off";
+
+    /// <summary>
     /// The zone <paramref name="spec"/> names in <paramref name="map"/>: comma-separated BIOME_GROUP string ids or names (any case), each taking every
-    /// group it matches; null for no spec. Throws when the world has no biome map, or a name matches no group with zone cells on the map.
+    /// group it matches; <see cref="Off"/> or blank: none. Null takes <see cref="Default"/> where the map has it (no zone where it does not, as with a
+    /// mod's world); a spec given throws when the world has no biome map, or a name matches no group with zone cells on the map.
     /// </summary>
     public static PvpZone? Resolve(string? spec, BiomeMap? map)
     {
-        if (string.IsNullOrWhiteSpace(spec)) return null;
+        if (spec is null) return map is null ? null : Build(map, [Default], given: false);
+        if (string.IsNullOrWhiteSpace(spec) || spec.Trim().Equals(Off, StringComparison.OrdinalIgnoreCase)) return null;
         if (map is null) throw new SpecException("--pvp-zone needs the game's areas map: this world has no biome groups");
 
+        return Build(map, spec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), given: true);
+    }
+
+    /// <summary>
+    /// The zone of the groups <paramref name="entries"/> name in <paramref name="map"/>; an entry naming none throws when <paramref name="given"/>,
+    /// else leaves no zone.
+    /// </summary>
+    static PvpZone? Build(BiomeMap map, IEnumerable<string> entries, bool given)
+    {
         var groups = new bool[map.Groups.Count];
         var names = new List<string>();
-        foreach (string entry in spec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (string entry in entries)
         {
-            if (!Mark(map, entry, groups, names)) throw new SpecException($"--pvp-zone: no biome group named '{entry}' has land on the map");
+            if (Mark(map, entry, groups, names)) continue;
+            if (!given) return null;
+
+            throw new SpecException($"--pvp-zone: no biome group named '{entry}' has land on the map");
         }
 
         return new PvpZone(map, groups, string.Join(", ", names));

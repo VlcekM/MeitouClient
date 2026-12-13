@@ -263,7 +263,7 @@ public sealed partial class World : IDisposable
         _trades = this._systems.OfType<Trading.ITradeSource>().FirstOrDefault();
         _production = this._systems.OfType<Production.ProductionSystem>().FirstOrDefault();
         Maps.Biomes = this._systems.OfType<Population.PopulationSystem>().FirstOrDefault()?.Data.Biomes;
-        PvpZone = Factions.PvpZone.Resolve(settings.Server?.PvpZone, Maps.Biomes);
+        PvpZone = settings.Server is { } server ? Factions.PvpZone.Resolve(server.PvpZone, Maps.Biomes) : null;
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
         _hasGoalSources = this._systems.OfType<IGoalSource>().Any();

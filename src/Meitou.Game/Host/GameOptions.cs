@@ -35,7 +35,7 @@ sealed class GameOptions
 
     /// <summary>
     /// The PvP zone's biome groups, comma-separated names or ids (<c>--pvp-zone</c>, with --listen; <see cref="Simulation.ServerScaling.PvpZone"/>,
-    /// docs/simulation.md "PvP zone"); null: none.
+    /// docs/simulation.md "PvP zone"); null: the default, Bast.
     /// </summary>
     public string? PvpZone { get; set; }
 
@@ -442,7 +442,7 @@ sealed class GameOptions
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
-          --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids, e.g. Venge) where factions fight without a war
+          --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)

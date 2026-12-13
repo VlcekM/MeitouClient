@@ -34,7 +34,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--no-offline-raids` | | off | Block hostile campaigns against offline factions and recall active raids. |
 | `--force-camera-leash` | | off | Keep clients' cameras near their own faction regardless of local settings. |
 | `--mutual-war` | | off | With `--listen`: each world starts with [mutual war](simulation.md#mutual-war) on (a war needs both factions to declare it; factions not at war cannot attack or rob each other); the host menu can turn it off. |
-| `--pvp-zone` | `<names>` | none | With `--listen`: the biome groups (comma-separated names or string ids, e.g. `Venge`) of the [PvP zone](simulation.md#pvp-zone), where human factions attack and rob each other without a war and start none. |
+| `--pvp-zone` | `<names>` | `Bast` | With `--listen`: the biome groups (comma-separated names or string ids) of the [PvP zone](simulation.md#pvp-zone), where human factions attack and rob each other without a war and start none; `off`: no zone. |
 | `--learn-in-place` | | off | Blueprints are read where they lie, for the reader's faction, and never move ([Learn in place](game/loot-recovery.md#learn-in-place)). |
 | `--vendor-respawn` | | off | With `--server`: a town shop whose vendor is dead, caged or carried off for a game day gets a new one, and the old one trades no more ([vendor respawn](simulation.md#vendor-respawn-meitou-only)). |
 | `--boss-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a unique character dead or imprisoned for that many game hours is made again in its town squad, and its old body is a unique no more ([boss respawn](simulation.md#boss-respawn-meitou-only)). |

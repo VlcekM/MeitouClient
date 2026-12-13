@@ -1277,10 +1277,11 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
 
 #### PvP zone
 
-**Engine** (not in the original). A server option, none by default: `--pvp-zone <names>` (key `pvpZone`; [server rules](replication.md#server-rules))
-names BIOME_GROUPs, comma-separated, by name (any case) or string id; each takes every group it matches that paints a zone cell. `World.PvpZone`
-(`Factions/PvpZone`) resolves them when the world is made, on the biome map with its area patches; a name matching no such group, or a world with no
-areas map, fails the start. A point is in the zone when its zone cell's group is (`WeatherAreas.CellOf`, last tick's positions).
+**Engine** (not in the original). A server option: `--pvp-zone <names>` (key `pvpZone`; [server rules](replication.md#server-rules))
+names BIOME_GROUPs, comma-separated, by name (any case) or string id; each takes every group it matches that paints a zone cell; `off` turns it off.
+Without it a server's zone is Bast (`PvpZone.Default`, engine choice), or none where the map has no Bast. `World.PvpZone` (`Factions/PvpZone`)
+resolves them when the world is made, on the biome map with its area patches; a given name matching no such group, or a world with no areas map,
+fails the start. A point is in the zone when its zone cell's group is (`WeatherAreas.CellOf`, last tick's positions).
 - **Mutual war lifted.** `ClanShield` keeps nothing apart between two characters both standing in the zone (fight starts, target choices, orders on
   a character), nor from a site or carried body when the harmer stands in it (loot, locks, bashing, caging, the way into a building, Get dropped).
   An attack order from outside on a character inside still waits blocked.

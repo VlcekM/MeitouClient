@@ -59,7 +59,7 @@ public sealed record ServerScaling
 
     /// <summary>
     /// The PvP zone (<c>--pvp-zone</c>): comma-separated BIOME_GROUP names or string ids inside which human factions may harm each other without a
-    /// war and start none by it (<see cref="Factions.PvpZone"/>); null: none.
+    /// war and start none by it (<see cref="Factions.PvpZone"/>); null: <see cref="Factions.PvpZone.Default"/>, <c>off</c>: none.
     /// </summary>
     public string? PvpZone { get; init; }
 
