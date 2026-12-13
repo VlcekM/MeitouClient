@@ -377,7 +377,8 @@
         <Setter Property="Template">
           <ControlTemplate>
             <Grid ColumnDefinitions="*,30">
-              <Border Name="Background" Grid.ColumnSpan="2" CornerRadius="{TemplateBinding CornerRadius}">
+              <!-- Transparent fill: the surface is not hit-testable, so without it only the text took clicks -->
+              <Border Name="Background" Grid.ColumnSpan="2" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
                 <l:NineSliceSurface Name="ComboSurface" Source="{DynamicResource ForgedRestBitmap}"
                                     FallbackBrush="{TemplateBinding Background}" RimBrush="{TemplateBinding BorderBrush}"
                                     TopHighlightOpacity="0.09" CornerRadius="{TemplateBinding CornerRadius}"
