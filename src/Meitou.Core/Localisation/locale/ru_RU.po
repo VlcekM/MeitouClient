@@ -8609,3 +8609,9 @@ msgstr "Как быстро восстанавливается каждый пе
 
 msgid "Message of the day"
 msgstr "Сообщение дня"
+
+msgid "PvP zone: {1}"
+msgstr "PvP-зона: {1}"
+
+msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
+msgstr "Персонажи в PvP-зоне могут нападать друг на друга и грабить без войны, и это не начинает войну."

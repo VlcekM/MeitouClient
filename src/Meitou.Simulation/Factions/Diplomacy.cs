@@ -64,11 +64,16 @@ static class Diplomacy
     }
 
     /// <summary>
-    /// A successful unprovoked attack between clans declares war once, including when several attackers start together.
+    /// A successful unprovoked attack between clans by the character in slot <paramref name="a"/> on the one in <paramref name="t"/> declares war
+    /// once, including when several attackers start together; not one where both stand in the PvP zone (<see cref="PvpZone"/>).
     /// </summary>
-    internal static void Provoke(World world, CharacterCold attacker, CharacterCold target)
+    internal static void Provoke(World world, int a, int t)
     {
+        var table = world.Characters;
+        var attacker = table.Cold(a)!;
+        var target = table.Cold(t)!;
         if (world.Players.Mode != PlayerMode.FreeClans || world.Players.MutualWar || !attacker.IsPlayer || !target.IsPlayer) return;
+        if (PvpZone.HoldsBoth(world, a, t)) return;
         if (world.Players.OfCharacter(attacker) is not { Exists: true } own) return;
         if (Other(world, own, target.Faction) is not { } other) return;
         if (world.SystemOf<PopulationSystem>() is not { Data: var data }) return;
@@ -77,16 +82,18 @@ static class Diplomacy
     }
 
     /// <summary>
-    /// Whether an unprovoked attack by <paramref name="own"/> on <paramref name="target"/> would declare war (<see cref="Provoke"/>): clans mode
-    /// without mutual war, the target a character of another started human faction not at war with it. A pure read.
+    /// Whether an unprovoked attack by <paramref name="own"/>'s character in slot <paramref name="attacker"/> on <paramref name="target"/> would
+    /// declare war (<see cref="Provoke"/>): clans mode without mutual war, the target a character of another started human faction not at war with
+    /// it, the two not both in the PvP zone. A pure read.
     /// </summary>
-    internal static bool WouldProvoke(World world, PlayerFaction own, CharacterId target)
+    internal static bool WouldProvoke(World world, PlayerFaction own, int attacker, CharacterId target)
     {
         var players = world.Players;
         if (players.Mode != PlayerMode.FreeClans || players.MutualWar) return false;
 
         var table = world.Characters;
         if (!table.TryResolveNext(target, out int slot) || table.Cold(slot) is not { IsPlayer: true } victim) return false;
+        if (PvpZone.HoldsBoth(world, attacker, slot)) return false;
         if (Other(world, own, victim.Faction) is not { } other) return false;
 
         return world.SystemOf<PopulationSystem>() is { Data: var data } && data.Relations.Treaty(own.Index, other.Index) != FactionTreaty.War;

@@ -46,12 +46,24 @@ sealed class DiplomacySection(PlayerInterface player)
         if (others.Count == 0) return lines;
 
         lines.Add(new(Loc.Tr("---War and peace---"), "", PlayerInterface.GreyColour));
+        AddPvpZone(lines, snapshot);
         searchLine = lines.Count;
         lines.Add(new(boxLabel, ""));
         AddMatches(lines, snapshot, others, prefix, boxLabel);
         AddCarried(lines, snapshot, prefix);
 
         return lines;
+    }
+
+    /// <summary>
+    /// The server's PvP zone, when it has one (<see cref="Meitou.Simulation.Session.WorldRules.PvpZone"/>).
+    /// </summary>
+    static void AddPvpZone(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot)
+    {
+        if (snapshot.Rules.PvpZone is not { Length: > 0 } zone) return;
+
+        string tooltip = Loc.Tr("Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none.");
+        lines.Add(new(Loc.Tr("PvP zone: {1}", zone), "", PlayerInterface.GreyColour, Tooltip: tooltip));
     }
 
     /// <summary>

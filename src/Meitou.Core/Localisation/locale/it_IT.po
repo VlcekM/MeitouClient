@@ -8606,3 +8606,9 @@ msgstr "Quanto in fretta si riprende ogni personaggio: le ferite medicate guaris
 
 msgid "Message of the day"
 msgstr "Messaggio del giorno"
+
+msgid "PvP zone: {1}"
+msgstr "Zona PvP: {1}"
+
+msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
+msgstr "I personaggi che si trovano nella zona PvP possono attaccarsi e derubarsi senza essere in guerra, e farlo non ne inizia nessuna."

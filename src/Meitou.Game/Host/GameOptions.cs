@@ -34,6 +34,12 @@ sealed class GameOptions
     public bool MutualWar { get; set; }
 
     /// <summary>
+    /// The PvP zone's biome groups, comma-separated names or ids (<c>--pvp-zone</c>, with --listen; <see cref="Simulation.ServerScaling.PvpZone"/>,
+    /// docs/simulation.md "PvP zone"); null: none.
+    /// </summary>
+    public string? PvpZone { get; set; }
+
+    /// <summary>
     /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; set; }
@@ -436,6 +442,7 @@ sealed class GameOptions
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
+          --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids, e.g. Venge) where factions fight without a war
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
@@ -608,6 +615,7 @@ sealed class GameOptions
             throw new ArgumentException("--send-ticks and --player-mode need --listen <port>");
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
+        if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
         if ((g.MaxPlayers > 0 || g.PauseWhenEmpty) && g.Listen is null)
             throw new ArgumentException("--max-players and --pause-when-empty need --listen <port>");
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
@@ -692,6 +700,9 @@ sealed class GameOptions
                 break;
             case "--no-takeovers":
                 g.NoTakeovers = true;
+                break;
+            case "--pvp-zone":
+                g.PvpZone = Next();
                 break;
             case "--interaction-time":
                 g.InteractionTime = ParseInteractionTime(Next());
@@ -815,6 +826,7 @@ sealed class GameOptions
             VendorRespawn = VendorRespawn,
             BossRespawnHours = BossRespawn,
             NoTakeovers = NoTakeovers,
+            PvpZone = PvpZone,
             InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,

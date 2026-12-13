@@ -594,7 +594,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         bool again = order.Resumes || table.Next[a].Task == (byte)CharacterTask.Attack && cold.Running?.Target == target;
 
         if (TaskStart.Start(world, a, request) != StartResult.Started) return false;
-        if (order.Unprovoked) Diplomacy.Provoke(world, cold, tc);
+        if (order.Unprovoked) Diplomacy.Provoke(world, a, t);
         if (!again) world.Events.Fight(world, a, t, order.Cause ?? DefaultCause(order));
         return true;
     }

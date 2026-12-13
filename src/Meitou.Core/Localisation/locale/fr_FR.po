@@ -8606,3 +8606,9 @@ msgstr "La vitesse à laquelle chaque personnage récupère : les blessures soig
 
 msgid "Message of the day"
 msgstr "Message du jour"
+
+msgid "PvP zone: {1}"
+msgstr "Zone JcJ : {1}"
+
+msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
+msgstr "Les personnages qui se trouvent dans la zone JcJ peuvent s'attaquer et se voler sans être en guerre, et cela n'en déclenche aucune."

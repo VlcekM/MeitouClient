@@ -263,6 +263,7 @@ public sealed partial class World : IDisposable
         _trades = this._systems.OfType<Trading.ITradeSource>().FirstOrDefault();
         _production = this._systems.OfType<Production.ProductionSystem>().FirstOrDefault();
         Maps.Biomes = this._systems.OfType<Population.PopulationSystem>().FirstOrDefault()?.Data.Biomes;
+        PvpZone = Factions.PvpZone.Resolve(settings.Server?.PvpZone, Maps.Biomes);
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
         _hasGoalSources = this._systems.OfType<IGoalSource>().Any();
@@ -706,6 +707,10 @@ public sealed partial class World : IDisposable
     /// game's time (<see cref="Locks.Lockpicking"/>); 1 without a server.
     /// </summary>
     public float InteractionTime => Settings.Server?.InteractionTime ?? 1;
+    /// <summary>
+    /// The server's PvP zone (<see cref="ServerScaling.PvpZone"/>, Meitou, <c>--pvp-zone</c>; docs/simulation.md "PvP zone"); null without one.
+    /// </summary>
+    public Factions.PvpZone? PvpZone { get; }
     /// <summary>
     /// Meitou's lost blueprint recovery: its per-save option and the copies and sites it tracks (docs/game/loot-recovery.md).
     /// </summary>

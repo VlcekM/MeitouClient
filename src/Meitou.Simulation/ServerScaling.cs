@@ -58,6 +58,12 @@ public sealed record ServerScaling
     public float InteractionTime { get; init; } = 1;
 
     /// <summary>
+    /// The PvP zone (<c>--pvp-zone</c>): comma-separated BIOME_GROUP names or string ids inside which human factions may harm each other without a
+    /// war and start none by it (<see cref="Factions.PvpZone"/>); null: none.
+    /// </summary>
+    public string? PvpZone { get; init; }
+
+    /// <summary>
     /// The range <see cref="InteractionTime"/> is taken from (engine choice).
     /// </summary>
     public const float MinInteractionTime = 0.01f, MaxInteractionTime = 100;

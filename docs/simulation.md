@@ -1275,6 +1275,20 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
 - **Get dropped** (`ReleaseCarriedCommand`, seat key 210): a seat of a character's faction has its carrier let go of it (`CarrySystem.LetGo`) when
   the carrier is of a human faction the option keeps from it. UI: the War and peace rows list each such carried character with Get dropped.
 
+#### PvP zone
+
+**Engine** (not in the original). A server option, none by default: `--pvp-zone <names>` (key `pvpZone`; [server rules](replication.md#server-rules))
+names BIOME_GROUPs, comma-separated, by name (any case) or string id; each takes every group it matches that paints a zone cell. `World.PvpZone`
+(`Factions/PvpZone`) resolves them when the world is made, on the biome map with its area patches; a name matching no such group, or a world with no
+areas map, fails the start. A point is in the zone when its zone cell's group is (`WeatherAreas.CellOf`, last tick's positions).
+- **Mutual war lifted.** `ClanShield` keeps nothing apart between two characters both standing in the zone (fight starts, target choices, orders on
+  a character), nor from a site or carried body when the harmer stands in it (loot, locks, bashing, caging, the way into a building, Get dropped).
+  An attack order from outside on a character inside still waits blocked.
+- **No war started.** Clans mode without mutual war: an Attack Unprovoked between two characters both in the zone declares no war
+  (`Diplomacy.Provoke`), and a member may give it (`Diplomacy.WouldProvoke`).
+- **Shown.** `WorldRules.PvpZone` carries the groups' names (protocol 25); the Clan tab's War and peace column shows "PvP zone: {1}" under its heading.
+  Its Get dropped rows do not know the zone: one for a body carried in it does nothing.
+
 #### Ownership and leadership
 
 **Engine** (not in the original). Each human faction has an owner, leaders and per-squad control lists (`PlayerFaction.Roles`, `FactionRoles`;

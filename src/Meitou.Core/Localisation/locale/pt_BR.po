@@ -9027,3 +9027,9 @@ msgstr "A rapidez com que cada personagem se recupera: feridas tratadas saram, o
 
 msgid "Message of the day"
 msgstr "Mensagem do dia"
+
+msgid "PvP zone: {1}"
+msgstr "Zona PvP: {1}"
+
+msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
+msgstr "Personagens na zona PvP podem atacar e roubar uns aos outros sem estar em guerra, e isso não inicia nenhuma."

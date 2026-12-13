@@ -8606,3 +8606,9 @@ msgstr "Wie schnell sich jeder Charakter erholt: Behandelte Wunden heilen, Betä
 
 msgid "Message of the day"
 msgstr "Nachricht des Tages"
+
+msgid "PvP zone: {1}"
+msgstr "PvP-Zone: {1}"
+
+msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
+msgstr "Charaktere in der PvP-Zone dürfen einander ohne Krieg angreifen und ausrauben, und das beginnt keinen."

@@ -20,6 +20,11 @@ public sealed record WorldRules
     public bool MutualWar { get; init; }
 
     /// <summary>
+    /// The names of the server's PvP zone's biome groups, comma-separated (<see cref="World.PvpZone"/>); empty without one.
+    /// </summary>
+    public string PvpZone { get; init; } = "";
+
+    /// <summary>
     /// The rules of a world before its first publish: every switch off, no body options.
     /// </summary>
     public static readonly WorldRules Default = new();
@@ -203,6 +208,7 @@ public sealed record WorldRules
         Seed = world.Seed,
         ForceCameraLeash = world.Settings.Server?.ForceCameraLeash == true,
         MutualWar = world.Players.MutualWar,
+        PvpZone = world.PvpZone?.Names ?? "",
         BenchFacingFix = world.BenchFacingFix,
         SeatBedFix = world.SeatBedFix,
         BedNodeFix = world.BedNodeFix,

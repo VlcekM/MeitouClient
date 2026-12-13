@@ -52,7 +52,7 @@ a file that is not JSON (comments and trailing commas are allowed) ends the star
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
 
 Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `sendTicks`, `motd`, `freezeOffline`, `noOfflineRaids`,
-`forceCameraLeash`, `mutualWar`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
+`forceCameraLeash`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
 `vendorRespawn`, `bossRespawn`, `noTakeovers` ([launch options](launch-options.md)).
 
 ```json

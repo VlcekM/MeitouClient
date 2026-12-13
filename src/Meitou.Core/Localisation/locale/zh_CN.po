@@ -9421,3 +9421,9 @@ msgstr "每个角色恢复的速度：已处理的伤口愈合、眩晕消退、
 
 msgid "Message of the day"
 msgstr "每日消息"
+
+msgid "PvP zone: {1}"
+msgstr "PvP 区域：{1}"
+
+msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
+msgstr "站在 PvP 区域内的角色可以在没有战争的情况下互相攻击和抢劫，这样做也不会引发战争。"

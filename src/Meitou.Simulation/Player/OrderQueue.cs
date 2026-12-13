@@ -511,7 +511,7 @@ public static class PlayerOrders
     public static OrderCheck CanRun(World world, int slot, OrderEntry order)
     {
         if (Factions.ClanShield.Refusal(world, slot, order) is { } shielded) return shielded;
-        if (Factions.Leadership.Refusal(world, order) is { } unled) return unled;
+        if (Factions.Leadership.Refusal(world, slot, order) is { } unled) return unled;
 
         var cold = world.Characters.Cold(slot)!;
         if (order.Forced) return order.Owner.CanRun(world, slot, order);

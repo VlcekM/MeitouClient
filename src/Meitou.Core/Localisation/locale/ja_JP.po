@@ -8603,3 +8603,9 @@ msgstr "すべてのキャラクターの回復の速さ：手当てした傷の
 
 msgid "Message of the day"
 msgstr "今日のメッセージ"
+
+msgid "PvP zone: {1}"
+msgstr "PvPゾーン: {1}"
+
+msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
+msgstr "PvPゾーンにいるキャラクター同士は、戦争中でなくても互いに攻撃し強奪でき、それによって戦争は始まりません。"

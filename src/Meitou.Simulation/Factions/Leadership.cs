@@ -134,12 +134,12 @@ static class Leadership
     /// The refusal of the order of the character in <paramref name="slot"/> when it is an Attack Unprovoked that would declare war
     /// (<see cref="Diplomacy.WouldProvoke"/>) given by a seat that may not (<see cref="MayDeclareWar"/>): it waits blocked; null otherwise. A pure read.
     /// </summary>
-    internal static OrderCheck? Refusal(World world, OrderEntry order)
+    internal static OrderCheck? Refusal(World world, int slot, OrderEntry order)
     {
         if (order.Row != Meitou.Data.Gameplay.Ai.TaskType.UnprovokedFocusedMeleeAttack || order.Seat == 0) return null;
         if (world.Players.Seat(order.Seat) is not { Faction.Exists: true } seat || MayDeclareWar(seat)) return null;
 
-        return Diplomacy.WouldProvoke(world, seat.Faction, order.Target) ? OrderCheck.Blocked(WarRefusal(), posted: true) : null;
+        return Diplomacy.WouldProvoke(world, seat.Faction, slot, order.Target) ? OrderCheck.Blocked(WarRefusal(), posted: true) : null;
     }
 
     /// <summary>
