@@ -352,9 +352,8 @@ sealed class CharacterAudio(GameHost host)
     }
 
     /// <summary>
-    /// How far through its clip a layer is. The simulation's time of a looping clip runs on past its length (only synched and side-step clips wrap),
-    /// so it is wrapped here: a looping clip's events fire on every pass, as the exe's cursor does when the clip loops (<c>FUN_140064690</c>). A
-    /// one-shot clip holds below its length.
+    /// How far through its clip a layer is. A looping clip's fraction is wrapped into 0..1 so its events fire on every pass, as the exe's cursor
+    /// does when the clip loops (<c>FUN_140064690</c>). A one-shot clip holds below its length.
     /// </summary>
     internal static float ClipFraction(AnimationLayer layer, bool loops)
     {

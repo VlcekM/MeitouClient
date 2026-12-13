@@ -1836,10 +1836,13 @@ public sealed class AnimationSystem(
             else if (layer.Definition == BreathClip) layer.Time += dt * RateOf(BreathClip, d.PlaySpeed);
             else layer.Time += dt * (d.PlaySpeed > 0 ? d.PlaySpeed : d.Technique ? 1 : 0) * (layer.Definition == a.HeldIndex ? a.HeldRate : 1);
 
-            // a one-shot clip holds its last frame
-            if (!d.Loop && !synched && !IsStrafe(d)) layer.Time = Math.Clamp(layer.Time, 0, length * 0.999f);
+            // a one-shot clip (or a held clip played backwards to exit a posture) holds its end
+            bool backwardsHeld = layer.Definition == a.HeldIndex && a.HeldRate < 0;
+            if ((!d.Loop || backwardsHeld) && !synched && !IsStrafe(d))
+                layer.Time = Math.Clamp(layer.Time, 0, length * 0.999f);
             if (layer.Time > before && dt > 0) layer.Rate = (layer.Time - before) / dt;
             if (d.Relocates && layer.Time > before) root += (lengths.Root(d.Clip, layer.Time) - lengths.Root(d.Clip, before)) * layer.Weight;
+            if (d.Loop && !backwardsHeld && !synched && !IsStrafe(d)) layer.Time = Wrap(layer.Time, length);
             if (layer.Weight <= 0 && layer.Target <= 0) continue;   // faded out: dropped
 
             a.Layers[kept++] = layer;
