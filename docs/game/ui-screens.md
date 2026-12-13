@@ -574,7 +574,8 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   `FUN_1407211b0`); it runs when the focus changes (slot 11 hides the panel, then calls it) and on bounty and crime changes. Meitou:
   `TooltipRuntime.ShowsBountyPanel`, `PlayerInterface.ShowsBountyPanel`.
 - Status rows (`FUN_1405d4260`, **Observed**; Meitou puts the slave rows ahead of the bounty rows): a character in slave state 1 / 2 / 3
-  gets a title and a text, with `{1}` the owner's name ("someone" without one; the owner faction object's name `+0x1a8`, else the owner character's):
+  gets a title and a text, with `{1}` the owner's name ("someone" without one; the owner faction object's name `+0x1a8`, which the
+  [faction rename](#faction-tab) writes, else the owner character's; Meitou: `World.ShownFactionName`):
   "Slave" - "A slave belonging to {1}. Not considered a person with rights, a slave works for his master until death and nothing more. {2}"; "Escaped slave" - "A slave of {1} that has been seen
   escaping. Needs to lay low for a day and avoid getting spotted. {2}"; "Ex-slave" - "Was once a slave of {1} but has now escaped. The heat has died down but he still needs to avoid getting found out. {2}".
   `{2}` is empty for a character with no squad (`+0x250`), else the hint: for state 1 "Your character will have a permanent job assigned called [Obedient slave]. While this is active he will

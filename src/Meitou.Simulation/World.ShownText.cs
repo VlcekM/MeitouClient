@@ -67,6 +67,14 @@ public sealed partial class World
     internal static string ShownName(FactionData faction) => ShownText.Record(faction.Id, faction.Name);
 
     /// <summary>
+    /// The name faction <paramref name="faction"/> (record <paramref name="record"/>) goes by, as shown: a played faction's rename, else the
+    /// record's name. The original's rename writes the faction object's name (<c>FUN_1404923d0</c>, docs/game/ui-screens.md "Faction tab"), and the
+    /// text that reads that name (a slave's owner) shows it.
+    /// </summary>
+    internal string ShownFactionName(int faction, FactionData record) =>
+        Players.Of(faction)?.FactionName is { } renamed ? ShownFaction(faction, renamed) : ShownName(record);
+
+    /// <summary>
     /// <paramref name="name"/>, a name the game gave faction <paramref name="faction"/> (a position in the faction list), as shown: the faction's
     /// record name asked as that record's, the player's rename as a name of its own; any other text (a fallback, an unknown index) as it is.
     /// </summary>
