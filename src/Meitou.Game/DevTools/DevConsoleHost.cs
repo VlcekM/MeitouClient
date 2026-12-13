@@ -266,9 +266,9 @@ sealed class DevConsoleHost(GameHost host)
     TownEntry? ConsoleTown(string typed, out List<string> others)
     {
         others = [];
-        if (host.Transitions.Covered || host.Player.TitleOpen) return null;
+        if (host.Transitions.Covered || host.Player.TitleOpen || host.LocalWorld is not { } world) return null;
 
-        return TownReport.Find(host.LocalSession.World, host.PopData, typed, out others);
+        return TownReport.Find(world, host.PopData, typed, out others);
     }
 
     /// <summary>
@@ -989,12 +989,13 @@ sealed class DevConsoleHost(GameHost host)
     /// </summary>
     void ConsoleFlies(IReadOnlyList<string> args, DevConsole con)
     {
+        var world = host.LocalWorld;
         foreach (var c in host.Session.CurrentSnapshot.Characters)
         {
             if (c.Body is not { Dead: true }) continue;
 
-            var w = host.LocalSession.World.Weather?.At(c.Position.X, c.Position.Z);
-            var died = host.LocalSession.World.Characters.Cold(c.Id.Slot)?.DiedTick ?? -2;
+            var w = world?.Weather?.At(c.Position.X, c.Position.Z);
+            var died = world?.Characters.Cold(c.Id.Slot)?.DiedTick ?? -2;
             con.Print($"{c.Id} at {c.Position.X:0},{c.Position.Z:0} died={died} now={host.Session.CommandTick} flies={c.HasFlies} "
                 + $"shown={host.CorpseFlies.IsShown(c.Id)} weather={(w is { } h ? $"{h.Affect}/{h.Strength:0.##}" : "none")}");
         }
