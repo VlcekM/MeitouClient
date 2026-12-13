@@ -1135,9 +1135,10 @@ either mode, founding and starting nothing (the seat's active squad is the facti
 naming a clan a seat plays is refused (**Observed** in a live save and load through the control channel). The bindings are saved
 ([save](formats/save.md#clans)). **Verified** by `SeatJoinTests` and `ClanSaveExtrasTests` (a bound id seats its clan again after a load, unfounded
 and unstarted); **Observed** through the control channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").
-**Restart** (**Observed** in `FrontendScreens` and `SessionCommands.Restart`): in FreeClans a connected player can pick a game start from Esc even
-with no survivors. Confirmation sends `RestartClanCommand` (seat key 208) with the old faction and start record id. The server checks both, moves
-the seat and its binding to a fresh clan, and offers first-join creation. The old clan's members die in place with their gear unless it is the main
+**Restart** (**Observed** in `FrontendScreens` and `SessionCommands.Restart`): in FreeClans a connected player can restart from Esc even with no
+survivors, from the start the game was begun with (`PlayerRoster.StartId`, set by `StartPlayer` and [saved](formats/save.md#clans); the Wanderer start
+when unknown); the client picks none. Confirmation sends `RestartClanCommand` (seat key 208) with the old faction; its `StartId` is not read. The
+server checks the faction, moves the seat and its binding to a fresh clan, and offers first-join creation. The old clan's members die in place with their gear unless it is the main
 faction or another seat or saved binding still plays it. The world continues.
 **First join** (**Observed** in `SessionCommands.JoinClan`, `CharacterEditorPanel` and `CharacterEditing`): a new clan for an identified player offers
 one character, the first member of its starting squad. The player can choose any playable race, name and appearance. The server accepts one creation edit

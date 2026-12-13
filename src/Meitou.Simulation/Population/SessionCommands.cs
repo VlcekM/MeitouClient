@@ -95,7 +95,8 @@ static class SessionCommands
     }
 
     /// <summary>
-    /// Starts a fresh clan in the same world. Other owners protect the old clan even while offline.
+    /// Starts a fresh clan in the same world from the game's own start (<see cref="PlayerRoster.StartId"/>, the Wanderer start when the game data
+    /// lacks it). Other owners protect the old clan even while offline.
     /// </summary>
     static void Restart(World world, PopulationSystem population, PopulationData data, RestartClanCommand restart)
     {
@@ -104,7 +105,7 @@ static class SessionCommands
 
         var old = seat.Faction;
         if (old.Index != restart.Faction) return;
-        if (StartOf(data, restart.StartId) is not { } start || start.Id != restart.StartId) return;
+        if ((StartOf(data, players.StartId) ?? StartOf(data, null)) is not { } start) return;
 
         string name = ClanMembership.FreeName(world, data, seat.Name);
         if (Clans.Add(world, data, ClanMembership.FreeId(data), name) is not { } clan) return;

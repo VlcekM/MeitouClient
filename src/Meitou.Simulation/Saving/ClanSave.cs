@@ -87,7 +87,8 @@ static class ClanSave
     static SaveClans Model(World world, PopulationData data, SaveClans? loaded)
     {
         var relations = data.Relations;
-        var clans = new SaveClans { Mode = (int)world.Players.Mode, MutualWar = world.Players.MutualWar };
+        var players = world.Players;
+        var clans = new SaveClans { Mode = (int)players.Mode, MutualWar = players.MutualWar, Start = players.StartId };
         for (int clan = relations.Count; clan < relations.Total; clan++)
         {
             if (world.Players.Of(clan) is { } faction) clans.Clans.Add(ClanOf(faction, data, world, loaded));
@@ -252,6 +253,7 @@ static class ClanSave
         var relations = data.Relations;
         if (Enum.IsDefined((PlayerMode)saved.Mode)) world.Players.Mode = (PlayerMode)saved.Mode;
         world.Players.MutualWar = saved.MutualWar;
+        world.Players.StartId = saved.Start;
 
         var added = new List<(SaveClan Saved, PlayerFaction Faction)>();
         foreach (var clan in saved.Clans)

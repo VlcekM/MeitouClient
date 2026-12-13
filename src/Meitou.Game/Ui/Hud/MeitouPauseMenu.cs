@@ -171,12 +171,8 @@ internal sealed class MeitouPauseMenu
         float btnH = ButtonHeight * s;
         float gap = ButtonGap * s;
         float dividerSpace = 12f * s;
-        var items = player.Frontend.CanRestart ? RestartItems
-            : player.HostMenu.Offered ? ServerItems
-            : Items;
-        // Save and Load are the first two entries in every menu.
-        int first = player.Frontend.CanUseLocalSaves() ? 0 : 2;
-        int count = items.Length - first;
+        var items = ShownItems(player);
+        int count = items.Length;
         float totalH = pad + bannerH + 10f * s + resumeH + 10f * s
             + count * btnH + (count - 1) * gap + dividerSpace + pad;
 
@@ -201,7 +197,7 @@ internal sealed class MeitouPauseMenu
         y += resumeH + 10f * s;
 
         // Forged menu buttons below.
-        for (int i = first; i < items.Length; i++)
+        for (int i = 0; i < items.Length; i++)
         {
             var (widget, label, danger, dividerBefore) = items[i];
             if (widget == Multiplayer.MultiplayerLayouts.MenuButton) label = player.HostMenu.MenuCaption;
@@ -223,6 +219,19 @@ internal sealed class MeitouPauseMenu
         canvas.Input.BlockedByWindow = prevBlocked;
         canvas.Scale = prevScale;
         return true;
+    }
+
+    /// <summary>
+    /// The menu's buttons for <paramref name="player"/>: Save, Load and New game only where the game is the player's own, not a multiplayer one.
+    /// </summary>
+    static (string Widget, string Label, bool Danger, bool DividerBefore)[] ShownItems(PlayerInterface player)
+    {
+        var items = player.Frontend.CanRestart ? RestartItems
+            : player.HostMenu.Offered ? ServerItems
+            : Items;
+        if (player.Frontend.CanUseLocalSaves()) return items;
+
+        return [.. items.Where(item => item.Widget is not ("SaveGameButton" or "LoadGameButton" or "NewGameButton"))];
     }
 
     /// <summary>

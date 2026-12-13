@@ -65,6 +65,12 @@ public sealed class PlayerRoster
     public bool MutualWar { get; set; }
 
     /// <summary>
+    /// The record id of the start the game was begun with (<see cref="Population.PopulationSystem.StartPlayer"/>), which a clan restart takes
+    /// (<see cref="RestartClanCommand"/>); null for a game begun before it was kept (the Wanderer start then).
+    /// </summary>
+    public string? StartId { get; set; }
+
+    /// <summary>
     /// The seats, by <see cref="PlayerSeat.Id"/>.
     /// </summary>
     public IReadOnlyList<PlayerSeat> Seats => _seats;

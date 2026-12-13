@@ -158,7 +158,8 @@ public sealed class CommandQueue
 }
 
 /// <summary>
-/// Restarts the issuing seat in a new clan. The faction at confirmation guards against stale and duplicate requests.
+/// Restarts the issuing seat in a new clan from the game's own start (<see cref="Player.PlayerRoster.StartId"/>; <paramref name="StartId"/> is
+/// not read). The faction at confirmation guards against stale and duplicate requests.
 /// </summary>
 public sealed record RestartClanCommand(int Faction, string StartId) : SimCommand;
 

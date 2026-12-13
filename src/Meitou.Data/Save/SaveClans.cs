@@ -32,6 +32,12 @@ public sealed class SaveClans
     public bool MutualWar { get; set; }
 
     /// <summary>
+    /// The record id of the start the game was begun with (<c>PlayerRoster.StartId</c>), which a clan restart takes; null when not kept, and then
+    /// not written.
+    /// </summary>
+    public string? Start { get; set; }
+
+    /// <summary>
     /// The clans in the order they were founded (the order they are numbered in).
     /// </summary>
     public List<SaveClan> Clans { get; } = [];
@@ -188,6 +194,7 @@ public sealed class SaveClans
             w.WriteNumber("format", Format);
             w.WriteNumber("mode", Mode);
             if (MutualWar) w.WriteBoolean("mutualWar", true);
+            if (Start is { } start) w.WriteString("start", start);
             w.WriteStartArray("clans");
             foreach (var clan in Clans) WriteClan(w, clan);
             w.WriteEndArray();
@@ -289,7 +296,7 @@ public sealed class SaveClans
             if (root.ValueKind != JsonValueKind.Object || Int(root, "format") is not Format) return null;
 
             bool mutualWar = root.TryGetProperty("mutualWar", out var war) && war.ValueKind == JsonValueKind.True;
-            var clans = new SaveClans { Mode = Int(root, "mode") ?? 0, MutualWar = mutualWar };
+            var clans = new SaveClans { Mode = Int(root, "mode") ?? 0, MutualWar = mutualWar, Start = Text(root, "start") };
             foreach (var item in Items(root, "clans"))
                 if (ReadClan(item) is { } clan && clans.Clans.TrueForAll(c => c.Id != clan.Id)) clans.Clans.Add(clan);
 
