@@ -1855,6 +1855,10 @@ public sealed class CharacterTable
     /// The characters in the table that have a lasting id, by that id (<see cref="LastingIds"/>); null until one has.
     /// </summary>
     Dictionary<LastingId, CharacterId>? _lasting;
+    /// <summary>
+    /// The slots suspended for the tick (<see cref="Suspend"/>), until <see cref="Resume"/>.
+    /// </summary>
+    readonly HashSet<int> _suspended = [];
 
     /// <summary>
     /// Limbs cut off in the tick (the character's slot, the limb slot 0 to 3, whether the limb's item drops): the population system rebuilds the
@@ -1986,7 +1990,11 @@ public sealed class CharacterTable
     /// <summary>
     /// Excludes an occupied slot from scheduling, spatial queries and handle resolution without freeing it. BeginTick copies the mask into Next.
     /// </summary>
-    internal void Suspend(int slot) => _previous[slot].Alive = false;
+    internal void Suspend(int slot)
+    {
+        _previous[slot].Alive = false;
+        _suspended.Add(slot);
+    }
 
     /// <summary>
     /// Returns the original state before observers, squad maintenance, saves and snapshots see the table.
@@ -1995,7 +2003,15 @@ public sealed class CharacterTable
     {
         _previous[slot].Alive = true;
         _next[slot] = _previous[slot];
+        _suspended.Remove(slot);
     }
+
+    /// <summary>
+    /// <see cref="TryResolveNext"/>, a character suspended for the tick (<see cref="Suspend"/>) included: out of the world, yet still in the table,
+    /// so its squad and the seats' selections keep it.
+    /// </summary>
+    internal bool TryResolveKept(CharacterId id, out int slot) =>
+        TryResolveNext(id, out slot) || _suspended.Contains(slot) && _next[slot].Generation == id.Generation;
 
     /// <summary>
     /// Starts a tick: the state being computed becomes a copy of the last one.

@@ -41,6 +41,12 @@ public sealed class ReplicaSession : ClientSession
     long _cameraEpoch;
 
     /// <summary>
+    /// The faction the camera was last placed on: a frame where the seat plays another (a clan restart, a faction the host gave) puts it on the
+    /// seat's characters again, once one of them is in the frame.
+    /// </summary>
+    int _cameraFaction;
+
+    /// <summary>
     /// A session that shows the server <paramref name="connection"/> holds, which has applied its first frame; the camera rig works over
     /// <paramref name="ground"/> and the nearby picks ask <paramref name="walkability"/>.
     /// </summary>
@@ -52,6 +58,7 @@ public sealed class ReplicaSession : ClientSession
         _walkability = walkability;
         _frame = connection.Latest ?? throw new InvalidOperationException("the replica has no frame yet");
         (_cameraEpoch, _shownSequence, _fedEpoch) = (_frame.Epoch, _frame.Sequence, _frame.Epoch);
+        _cameraFaction = _frame.Current.Viewer.Faction;
         _events = new ReplicaSessionEvents(() => ShownTick);
         connection.Events = _events.Feed;
         _events.WantedChanged += _ => _interestDue = true;
@@ -278,6 +285,7 @@ public sealed class ReplicaSession : ClientSession
         _frame = WithRagdolls(latest);
         _shown = null;
         if (latest.Epoch != _cameraEpoch) FollowNewWorld(latest);
+        else if (latest.Current.Viewer.Faction != _cameraFaction) FollowNewFaction(latest.Current);
 
         TakeClock(latest.Current.Clock);
         _ground.Take(latest.Current, latest.Epoch);
@@ -291,10 +299,32 @@ public sealed class ReplicaSession : ClientSession
     void FollowNewWorld(ReplicaFrame latest)
     {
         _cameraEpoch = latest.Epoch;
+        _cameraFaction = latest.Current.Viewer.Faction;
         _echo.Clear();
         _prediction = null;
         if (ReplicaStart.SeatLeader(latest.Current) is not { } lead) return;
 
+        LookAt(lead);
+    }
+
+    /// <summary>
+    /// The seat plays another faction in the same world (a clan restart, a faction the host gave): the camera goes to the leader of its active squad
+    /// once one of the faction's characters is in <paramref name="snapshot"/>.
+    /// </summary>
+    void FollowNewFaction(WorldSnapshot snapshot)
+    {
+        int faction = snapshot.Viewer.Faction;
+        if (ReplicaStart.SeatLeader(snapshot) is not { } lead || lead.Faction != faction) return;
+
+        _cameraFaction = faction;
+        LookAt(lead);
+    }
+
+    /// <summary>
+    /// Centres the camera on <paramref name="lead"/>, keeping its heading, pitch and distance.
+    /// </summary>
+    void LookAt(CharacterSnapshot lead)
+    {
         var view = Camera.Current;
         Camera.Place(new Vector2(lead.Position.X, lead.Position.Z), view.Yaw, view.Pitch, view.Distance, lead.Position.Y);
     }

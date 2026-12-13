@@ -353,10 +353,10 @@ public sealed class PlayerSeat
     internal void Prune(CharacterTable table, SquadRegistry squads)
     {
         bool hadSelection = Selection.Count > 0;
-        Selection.RemoveAll(c => !table.TryResolveNext(c, out int slot) || table.Cold(slot) is { } cold && squads.IsIndependent(cold.SquadId));
+        Selection.RemoveAll(c => !table.TryResolveKept(c, out int slot) || table.Cold(slot) is { } cold && squads.IsIndependent(cold.SquadId));
         // Somebody stays selected (the original keeps one of the player's characters selected): when every selected one is gone or dead, the first
         // living one is.
-        if (hadSelection && Faction.Exists && !Selection.Any(c => table.TryResolveNext(c, out int slot) && table.Cold(slot) is { DiedTick: < 0 }))
+        if (hadSelection && Faction.Exists && !Selection.Any(c => table.TryResolveKept(c, out int slot) && table.Cold(slot) is { DiedTick: < 0 }))
             for (int i = 0; i < table.HighWater; i++)
                 if (table.Next[i].Alive && table.Cold(i) is { IsPlayer: true, DiedTick: < 0 } c && Faction.Includes(c) && !squads.IsIndependent(c.SquadId))
                 {
@@ -364,8 +364,8 @@ public sealed class PlayerSeat
                     Selection.Add(new CharacterId(i, table.Next[i].Generation));
                     break;
                 }
-        if (!Inspected.IsNone && !table.TryResolveNext(Inspected, out _)) Inspected = CharacterId.None;
-        InventoryShown.RemoveAll(c => !table.TryResolveNext(c, out _));
+        if (!Inspected.IsNone && !table.TryResolveKept(Inspected, out _)) Inspected = CharacterId.None;
+        InventoryShown.RemoveAll(c => !table.TryResolveKept(c, out _));
     }
 
     #endregion

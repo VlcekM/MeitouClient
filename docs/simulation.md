@@ -1146,7 +1146,8 @@ one character, the first member of its starting squad. The player can choose any
 for that seat's starter and checks equipment against the chosen race. Changing faction clears the offer. Loading a saved binding grants no new edit.
 Until that edit the clan, new or restarted, is held out of the world (**Engine**, `OfflineProtection.Held`): its characters are suspended every tick
 as [`freezeOffline`](replication.md#server-rules) suspends an offline faction's (nothing reaches, targets or ages them), whatever the server's rules;
-they are still published. The held seat's edits and restarts apply between ticks (`World.ApplyHeldCommands`), where its characters resolve.
+they are still published, and their squads and the seats' selections keep them mid-tick (`CharacterTable.TryResolveKept`). The held seat's edits
+and restarts apply between ticks (`World.ApplyHeldCommands`), where its characters resolve.
 Clans are founded by `FoundClanCommand(id, name, characters)` in `FreeClans` once a game has started (`Clans.Found`): the relation table and the roster get the clan at
 once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan
 (nothing is founded when none can leave).
