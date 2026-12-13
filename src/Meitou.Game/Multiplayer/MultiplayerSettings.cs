@@ -34,6 +34,11 @@ public sealed class MultiplayerSettings
     public bool MutualWar { get; set; }
 
     /// <summary>
+    /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
+    /// </summary>
+    public bool LearnInPlace { get; set; }
+
+    /// <summary>
     /// The private server greeting sent on each successful join.
     /// </summary>
     public string? Motd { get; set; }

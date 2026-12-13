@@ -429,8 +429,10 @@ public static class HubProtocol
     /// Version 15 adds the forced camera leash to the replicated world rules. Version 16 adds the first-join character to the seat view.
     /// Version 17 includes the speaker in Local chat deliveries and whether the sender is an admin in every one. Version 18 adds mutual war (the world
     /// rule, war offers, its host and seat commands).
+    /// Version 19: the Learn in place rule
+    /// (<see cref="Meitou.Simulation.Session.WorldRules.LearnInPlace"/>) and its read command (<see cref="Meitou.Simulation.Trading.ReadBlueprint"/>).
     /// </summary>
-    public const int Version = 18;
+    public const int Version = 19;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

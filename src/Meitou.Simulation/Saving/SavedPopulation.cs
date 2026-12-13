@@ -495,6 +495,12 @@ internal static class SavedCharacters
     const string DeletedCharacterStandIn = "136-gamedata.quack";
 
     /// <summary>
+    /// The items a saved character's INVENTORY_STATE holds (empty without one).
+    /// </summary>
+    public static List<SaveItem> SavedItemsOf(SaveCharacter sc) =>
+        sc.Inventory is { } invState && sc.Platoon.File is { } platoonFile ? SaveInventory.Read(platoonFile, invState) : [];
+
+    /// <summary>
     /// Reads a character's race, stats, medical state, items and look. Null (with a note) when the game data lacks its record.
     /// </summary>
     public static SavedParts? Read(SaveCharacter sc, string platoonName, PopulationData data, IAppearanceSource? appearances,
@@ -517,7 +523,7 @@ internal static class SavedCharacters
         // it so again: a dog saved with nothing does not get its death items back), and its look is its saved appearance wearing them. So a Meitou
         // save written before items were (2026-10-08 to 10-14, empty states) loads its characters with nothing. One without the state keeps the old
         // rule for its clothes: rolled from the handle's serial, with the inventory a new character of the look would have.
-        var savedItems = sc.Inventory is { } invState && sc.Platoon.File is { } platoonFile ? SaveInventory.Read(platoonFile, invState) : [];
+        var savedItems = SavedItemsOf(sc);
         var handle = sc.Handle;
         string ownerId = sc.OwnerFactionId;
         CharacterAppearance? look = null;

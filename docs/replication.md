@@ -1353,6 +1353,8 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
 - `forceCameraLeash` makes clients use the camera leash with their own faction's characters as anchors, overriding the local switch.
 - `mutualWar` (`--mutual-war`) turns [mutual war](simulation.md#mutual-war) on at each world the server starts (`HubSettings.MutualWar`, a
   `MutualWarCommand` once per world); the host menu's Mutual war (`HostRequestKind.SetMutualWar`, `on` or `off`) switches it while playing.
+- `learnInPlace` reads blueprints where they lie and keeps them from moving (`ReadBlueprint`, key 211; protocol 19;
+  [Learn in place](game/loot-recovery.md#learn-in-place)).
 - `motd` sends the new seat a greeting from Server after its welcome, including on reconnect. Blank lines are skipped and long lines split at the chat limit.
 
 ## Chat

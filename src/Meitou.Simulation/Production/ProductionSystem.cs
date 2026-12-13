@@ -2314,6 +2314,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         faction.Research.Complete(_db, id);
         ResearchViewOf(faction).Published = null;
         world.Post(faction, Loc.Tr("Research complete: {1}", ShownText.Record(data.Id, data.Name)));
+        world.LootRecovery.NoteLearned(world, id);
         return true;
     }
 
@@ -2937,7 +2938,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             || item.Quantity != token.Quantity || item.LockedOn ||
             !InventoryCommands.IsMovableSection(item.Section) || item.Contents is not null && item.Section == "backpack_attach") return;
         var owner = root.Items.Contains(item) ? root : root.Backpack?.Contents;
-        if (owner is null) return;
+        if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
 
         string section = GroundBags.IsKey(put.Site) ? "backpack_content" : "main";
         if (section == "backpack_content" && !InventoryCommands.FitsInBag(item)) return;
@@ -2993,6 +2994,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var storage = container.Contents!;
         if (take.Index < 0 || take.Index >= storage.Items.Count) return;
         var item = storage.Items[take.Index];
+        if (Trading.BlueprintReading.Refuses(world, item, take)) return;
         var mark = item.Mark;
         if (container.Owner >= 0 && container.Owner != cold.Faction && Crime.CrimeSystem.IsStealing(world, container)
             && mark == StolenMark.None)
@@ -3020,7 +3022,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Theft alone when the taker has no <paramref name="room"/> (<see cref="Crime.CrimeSystem.PendSteal"/>: no roll, no thievery XP, #796). True:
     /// caught or no room, nothing moves.
     /// </summary>
-    static bool Caught(World world, Locks.Fixture container, CharacterId taker, bool room)
+    internal static bool Caught(World world, Locks.Fixture container, CharacterId taker, bool room)
     {
         if (world.SystemOf<Crime.CrimeSystem>() is not { } crimes || !world.Characters.TryResolveNext(taker, out int thief)) return !room;
 
@@ -3067,7 +3069,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             || item.Quantity != token.Quantity || item.LockedOn ||
             !InventoryCommands.IsMovableSection(item.Section)) return;
         var owner = root.Items.Contains(item) ? root : root.Backpack?.Contents;
-        if (owner is null) return;
+        if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
 
         // A worn item re-dresses the character, so a weapon put away leaves its hand (#761).
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
@@ -3261,6 +3263,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (m.Storage is not { } storage || m.Closed || take.Index < 0 || take.Index >= storage.Items.Count) return;
 
         var item = storage.Items[take.Index];
+        if (Trading.BlueprintReading.Refuses(world, item, take)) return;
         var kept = item.Mark;
         if (mark != StolenMark.None && kept == StolenMark.None) item.Mark = mark;
 

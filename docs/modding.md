@@ -1244,7 +1244,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   as used. `ItemInstance.ModTag` is a free string a mod sets on an item (the character a note names), one shared by every mod;
   `item.SetTag(context.Id, value)` and `item.TagOf(context.Id)` keep a mark of the mod's own beside it, so two mods marking one item do not
   replace each other's (an empty value removes it). `ItemInstance.Tags` is all of them as stored, read-only to mods (`Meitou.Content.ItemTags`
-  reads it). A click token made without `Tags` checks the shared mark alone. The marks are copied with the item, keep items whose marks differ
+  reads it; the engine's own `#loot` entry is a tracked blueprint's copy id, [loot-recovery](game/loot-recovery.md)). A click token made
+  without `Tags` checks the shared mark alone. The marks are copied with the item, keep items whose marks differ
   out of one stack, are hashed when set, and are saved as `meitou mod tag` (the shared one) and `meitou mod tag <mod id>` (each mod's)
   ([save](formats/save.md#zone-files); a retagged ground item rewrites its zone). Where a mod is handed an item's mark (a text source's `Tag`, a
   tooltip context's `ModTag`) it is the shared one, and `TagOf(modId)` beside it reads a mod's own. A tooltip hint is the item's own

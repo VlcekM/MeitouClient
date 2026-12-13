@@ -180,6 +180,11 @@ public sealed record WorldRules
     public bool StorageLevelsApply { get; init; }
 
     /// <summary>
+    /// <see cref="World.LearnInPlace"/>: a right click on a blueprint in any window reads it where it lies.
+    /// </summary>
+    public bool LearnInPlace { get; init; }
+
+    /// <summary>
     /// The most loose items kept in the world (<see cref="Items.GroundItems.Limit"/>).
     /// </summary>
     public int GroundItemLimit { get; init; }
@@ -228,6 +233,7 @@ public sealed record WorldRules
         DropFromLoot = world.DropFromLoot,
         Luckyren = world.Luckyren,
         StorageLevelsApply = world.StorageLevelsApply,
+        LearnInPlace = world.LearnInPlace,
         GroundItemLimit = world.GroundItems.Limit,
         Body = body is null ? null : body with { },
     };

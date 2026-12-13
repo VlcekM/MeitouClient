@@ -24,7 +24,7 @@ static class GameRelaunch
     /// </summary>
     static readonly HashSet<string> Dropped =
         ["--continue", "--server", "--stop-with-host", "--title-preview", "--pause-when-empty",
-            "--freeze-offline", "--no-offline-raids", "--force-camera-leash", "--mutual-war"];
+            "--freeze-offline", "--no-offline-raids", "--force-camera-leash", "--mutual-war", "--learn-in-place"];
 
     /// <summary>
     /// The options a hosted server takes over from this run: the plain flags, and the ones with a value.

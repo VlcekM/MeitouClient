@@ -500,6 +500,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
             NoOfflineRaids = Settings.NoOfflineRaids,
             ForceCameraLeash = Settings.ForceCameraLeash,
             MutualWar = Settings.MutualWar,
+            LearnInPlace = Settings.LearnInPlace,
             Motd = Settings.Motd,
         };
         _launcher.Start(request);

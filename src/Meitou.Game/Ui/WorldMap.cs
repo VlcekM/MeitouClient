@@ -956,6 +956,11 @@ sealed class WorldMap(PlayerInterface player)
     public Func<string, IReadOnlyList<string>?>? MapItemTowns { get; set; }
 
     /// <summary>
+    /// Whether a record id names a RESEARCH (a blueprint carries its research as its material); the host sets it.
+    /// </summary>
+    public Func<string, bool>? IsResearch { get; set; }
+
+    /// <summary>
     /// A map item's tooltip lines: what a right click would add to the map, or that it is all known (docs/game/ui-screens.md "Map").
     /// </summary>
     internal string? MapItemCaption(string record)
@@ -988,6 +993,12 @@ sealed class WorldMap(PlayerInterface player)
         {
             if (trade.Stock.FirstOrDefault(i => i.Index == int.Parse(stockIndex, CultureInfo.InvariantCulture)) is not { } stock)
                 return false;
+
+            if (ReadsInPlace(stock.Material))
+            {
+                ReadInPlace(trade.Customer, ItemOwner.Stock, stock.Token);
+                return true;
+            }
 
             var into = player.InventoryWindows.InventoryOwner()?.Id ?? CharacterId.None;
 
@@ -1037,6 +1048,18 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
+    /// Whether a right click reads an item of <paramref name="material"/> where it lies: the server's Learn in place rule is on and the item is a
+    /// blueprint (docs/game/loot-recovery.md "Learn in place").
+    /// </summary>
+    bool ReadsInPlace(string material) => player.Session.CurrentSnapshot.Rules.LearnInPlace && IsResearch?.Invoke(material) == true;
+
+    /// <summary>
+    /// Reads the blueprint <paramref name="token"/> of <paramref name="from"/>'s window in place, for <paramref name="reader"/>'s faction.
+    /// </summary>
+    void ReadInPlace(CharacterId reader, ItemOwner from, InventoryItemToken token) =>
+        player.Say(new ReadBlueprint(reader, from, token) { Tick = player.Session.CommandTick });
+
+    /// <summary>
     /// The other player character whose window a right click in <paramref name="screen"/> moves to (the inventory or a pinned one,
     /// docs/game/ui-screens.md section 6): of several, the one on top (engine choice); null when only <paramref name="own"/>'s windows are open.
     /// </summary>
@@ -1084,6 +1107,13 @@ sealed class WorldMap(PlayerInterface player)
         if (machine is not null && control.Properties.TryGetValue("MachineItem", out var raw))
         {
             int code = int.Parse(raw, CultureInfo.InvariantCulture);
+            var stored = code >= 1000 ? machine.Storage?.Items.FirstOrDefault(i => i.Index == code - 1000) : null;
+            if (stored is not null && ReadsInPlace(stored.Material))
+            {
+                ReadInPlace(lead.Id, ItemOwner.AtSite(machine.Site), Token(stored));
+                return true;
+            }
+
             player.Say(new TakeFromMachine(lead.Id, machine.Site, code >= 1000 ? -1 : code - 10, Math.Max(0, code - 1000), Count: count)
             {
                 Tick = player.Session.CommandTick,
@@ -1100,6 +1130,12 @@ sealed class WorldMap(PlayerInterface player)
         {
             if (!loot || player.TradeWindows.LootBody()?.ItemGrid?.Items.FirstOrDefault(i => i.Index == at) is not { } looted)
                 return false;
+
+            if (ReadsInPlace(looted.Material))
+            {
+                ReadInPlace(looter, ItemOwner.Of(player.TradeWindows.LootBody()!.Id), Token(looted));
+                return true;
+            }
 
             player.Say(new TakeLootItem(Token(looted))
             {

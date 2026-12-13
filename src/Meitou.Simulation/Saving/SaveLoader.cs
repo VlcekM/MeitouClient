@@ -87,6 +87,7 @@ public static class SaveLoader
         var camera = save.Camera;
         var loaded = new LoadedSave { Source = save, Clock = new SaveClock(camera.Day, camera.Hour, camera.Minute) };
         RestoreLastingIds(world, save, loaded);
+        RestoreLootRecovery(world, save, loaded);
         RestoreTerrain(world, save, loaded);
 
         // The world's clock is the save's from the start: the first tick (run before the host sets it) makes the zones' saved platoons, whose
@@ -175,6 +176,19 @@ public static class SaveLoader
 
         if (SaveLastingIds.Read(save.LastingIds) is { } contents) world.LastingIds.Load(contents, save);
         else loaded.Notes.Add($"{SaveFolder.LastingIdsName} could not be read; the characters have no lasting ids.");
+    }
+
+    /// <summary>
+    /// The lost blueprint recovery the save keeps (docs/game/loot-recovery.md), before any item is made. A save without the file (older, or the
+    /// original's) leaves the tracking incomplete, so nothing is ever restored in it; an unreadable file does the same, with a note.
+    /// </summary>
+    static void RestoreLootRecovery(World world, SaveGame save, LoadedSave loaded)
+    {
+        var contents = SaveLootRecovery.Read(save.LootRecovery);
+        if (contents is null && save.LootRecovery is not null)
+            loaded.Notes.Add($"{SaveFolder.LootRecoveryName} could not be read; lost blueprints are not recovered in this game.");
+
+        world.LootRecovery.Load(contents);
     }
 
     /// <summary>

@@ -8474,3 +8474,18 @@ msgstr "Поиск по чату..."
 
 msgid "No chat messages yet"
 msgstr "Сообщений в чате пока нет"
+
+msgid "Lost blueprint recovery"
+msgstr "Восстановление утерянных чертежей"
+
+msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
+msgstr "Только для этого сохранения. Обычный чертёж из разового места добычи, например из затерянной библиотеки, один раз возвращается в контейнер, где лежал, через несколько дней после того, как его последняя копия где-либо была уничтожена. Если его взять, спрятать или продать, он не вернётся (в игре: выкл)."
+
+msgid "Blueprint recovery delay"
+msgstr "Задержка восстановления чертежей"
+
+msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
+msgstr "Игровые дни между уничтожением последней копии и её заменой (Meitou: 7)."
+
+msgid "Blueprints stay where they lie. Right-click one to learn it."
+msgstr "Чертежи остаются на месте. Щёлкните по одному правой кнопкой, чтобы изучить его."

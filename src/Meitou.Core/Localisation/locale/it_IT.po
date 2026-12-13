@@ -8471,3 +8471,18 @@ msgstr "Cerca nella chat..."
 
 msgid "No chat messages yet"
 msgstr "Ancora nessun messaggio in chat"
+
+msgid "Lost blueprint recovery"
+msgstr "Recupero dei progetti perduti"
+
+msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
+msgstr "Solo questo salvataggio. Un progetto comune di un luogo di bottino unico, come una biblioteca perduta, torna una volta nel contenitore in cui si trovava, alcuni giorni dopo che la sua ultima copia è stata distrutta, ovunque fosse. Prenderlo, nasconderlo o venderlo non ne fa mai tornare uno (il gioco: disattivato)."
+
+msgid "Blueprint recovery delay"
+msgstr "Ritardo del recupero dei progetti"
+
+msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
+msgstr "Giorni di gioco tra la distruzione dell'ultima copia e la sua sostituzione (Meitou: 7)."
+
+msgid "Blueprints stay where they lie. Right-click one to learn it."
+msgstr "I progetti restano dove si trovano. Fai clic destro su uno per impararlo."

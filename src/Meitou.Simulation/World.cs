@@ -681,6 +681,15 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool ShopRestockClearFix { get; set; } = true;
     /// <summary>
+    /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint is read where it
+    /// lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, blueprints are taken and read as in the game.
+    /// </summary>
+    public bool LearnInPlace => Settings.Server?.LearnInPlace == true;
+    /// <summary>
+    /// Meitou's lost blueprint recovery: its per-save option and the copies and sites it tracks (docs/game/loot-recovery.md).
+    /// </summary>
+    public Trading.LootRecovery LootRecovery { get; } = new();
+    /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter
     /// (docs/game/dialogue.md "Player conversation").
