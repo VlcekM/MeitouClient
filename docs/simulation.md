@@ -3179,6 +3179,10 @@ containers of Tower Of Ninjas' one building, three unique items among them (two 
 five game hours; after one book was taken, one unique book was in another of its containers within four game hours, nothing else had changed,
 and nothing did over the next four.
 
+**Verified** for the saved clocks (2026-12-13, the same kind of run with the three options at 3 h): a book taken from that building's opened container
+and an item picked up at the Dust Bandit Camp, saved an hour and a half later (the three keys were in the save's files) and loaded by a new server:
+nothing differed after the load; within four game hours the building held a new roll, a unique book was back and the camp's place had an item.
+
 ### No takeovers (Meitou only)
 
 A dedicated server's rule, off by default (`--no-takeovers`, `noTakeovers` in [`meitou.server.json`](dedicated-server.md#server-config);
