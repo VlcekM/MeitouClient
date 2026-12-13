@@ -190,6 +190,21 @@ public sealed class CharacterCold
     public float? PaceCap { get; set; }
 
     /// <summary>
+    /// The code mods' caps on its walking speed, made on first use (<see cref="Movement.SpeedCaps"/>; docs/modding.md "Speed caps").
+    /// </summary>
+    public Movement.SpeedCaps SpeedCaps => _speedCaps ??= new();
+
+    /// <summary>
+    /// The code mods' speed caps when any mod has asked for them, else null (<see cref="SpeedCaps"/>).
+    /// </summary>
+    internal Movement.SpeedCaps? SpeedCapsOrNull => _speedCaps;
+
+    /// <summary>
+    /// The backing store of <see cref="SpeedCaps"/>.
+    /// </summary>
+    Movement.SpeedCaps? _speedCaps;
+
+    /// <summary>
     /// Whom a <see cref="FollowOrder"/> told it to follow while its task is <see cref="CharacterTask.Follow"/> (None: its squad's leader). Not saved;
     /// hashed only while set.
     /// </summary>
@@ -2248,6 +2263,7 @@ public sealed class CharacterTable
         }
 
         if (k.PaceCap is { } pace) hasher.Add(pace);
+        if (k.SpeedCapsOrNull is { All.Count: > 0 } caps) caps.AddTo(ref hasher);
         hasher.Add(k.Path.Length);
         hasher.Add(k.PathRequest);
         hasher.Add(k.IsPlayer);

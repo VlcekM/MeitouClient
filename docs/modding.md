@@ -2134,6 +2134,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   read `CarryModifiers` (it is made on first use), only from the mod's system outside the parallel phases. A new body starts without modifiers.
   The [modifier table](#registration-surface)'s carrying capacity (`ModifierTarget.Of(BodyNumber.Carry)`, `Scale` and `Add`) covers the same
   and more, for a race or race group too; both count. Engine API, not in the original.
+- **Speed caps:** `cold.SpeedCaps.Set(key, speed)` / `Remove(key)` (`SpeedCaps`, `src/Meitou.Simulation/Movement`) hold a character's walking
+  speed at most `speed` units per second under a key of the mod's own (`context.Id + ".pace"`); the lowest cap of all keys counts (`Lowest`).
+  It holds every walk out of combat after the game's own speed chain: a path walk (a move order's run under threat and its group speed
+  included) and a follower's last steps to its aim; a fight's steps are the combat system's and are not held. Engine API, not in the original.
+  It enters the state hash while any cap is set and is not saved: keep it in the mod's `IModSaveData` and set it again after a load (for
+  example in `IWorldReady`). Change it only from the mod's system outside the parallel phases. **Verified** by `SpeedCapsTests`.
+- **Job checks:** `world.Decisions.JobCheck(world, slot, k)` answers whether job `k` of a character's list would run now, as the job pass
+  asks it (the jobs switch, the repertoire, the list tests, the type's contributors in order and the desire filters): `Can` when it would start
+  or runs (`Running`), else `Why`. A Medic, Splint Rigging or Robotics job answers by its finder (a patient that needs this medic's kits), a
+  Find and rescue job by the rescue finder (a downed ally to carry to a free bed). It calls the contributors' `IJobSource.CanRun`, which must stay
+  a read; serial phases only. It starts nothing and records nothing. Engine API, not in the original. **Verified** by `FirstAidTests`.
 - **Modifiers:** `world.Modifiers` (`ModifierTable`, `src/Meitou.Simulation/Bodies`) holds keyed modifiers for every character of a race group
   (`ForRaceGroup(groupId)`, the RACE_GROUP's string id, not its name: the editor's race, with every RACE it lists, those a mod adds included; Human's
   is `42900-rebirth.mod`), of a race (`ForRace(raceId)`, the RACE string id: the editor's subrace), each reaching characters made later too, or for
