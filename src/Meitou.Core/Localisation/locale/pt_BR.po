@@ -7816,6 +7816,21 @@ msgstr "---Convites---"
 msgid "---Invite a player---"
 msgstr "---Convidar um jogador---"
 
+msgid "No player matches the search."
+msgstr "Nenhum jogador corresponde à pesquisa."
+
+msgid "{1} more: search to find them."
+msgstr "Mais {1}: pesquise para encontrá-los."
+
+msgid "Invite to Faction"
+msgstr "Convidar para a facção"
+
+msgid "Invite {1} to Faction"
+msgstr "Convidar {1} para a facção"
+
+msgid "Search player or faction..."
+msgstr "Pesquisar jogador ou facção..."
+
 msgid "Found a clan of the selected characters and play it."
 msgstr "Funde um clã com os personagens selecionados e jogue com ele."
 

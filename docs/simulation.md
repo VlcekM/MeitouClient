@@ -1159,7 +1159,9 @@ server's): it stays with that player, and the seat's faction is told so (in coop
 `ClanLeaveCommand(characters)` is founding for a seat that shares its faction (alone in it there is nothing to leave: found instead). The host's seat (0) keeps faction 0: it may invite, never
 found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`) and, in `Viewer`, the mode and the seat's invitations, so a replica's faction window (`ClanSection`, shown while the
 session has more than one seat) works from it. **Verified** live (docs/replication.md "Replica session"); the clan commands are not covered by a test. The Meitou UI's
-Faction tab draws the same lines in `OverviewClanSection`. **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
+Faction tab draws the same lines in `OverviewClanSection`. Its players to invite are those whose player or faction name contains the
+search box's text, five at most with a count of the rest (**Engine**); a right click on another player's character offers Invite to Faction
+(one row per player when its faction has several; `ClanSection.InviteVerbs`, **Engine**). **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
 character of another clan shows its name and faction within 1,000 horizontal units of a living member of the viewer's faction.
 Sneak hides both labels until the viewer's clan spots the character ([stealth masking](replication.md#zone-chunks-and-overlays)).
 The camera alone cannot reveal a tag. Other clans' task bars appear only while drawn.

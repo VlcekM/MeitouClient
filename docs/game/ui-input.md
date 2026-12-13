@@ -608,6 +608,8 @@ and a walk there). The right button's target, for the pointer and the click alik
 
 Meitou only: the rows code mods add come after the game's ([modding](../modding.md#registration-surface), right-click menu rows). A building's
 menu also ends with the rows of the mods' job offers (modding, Mod jobs): an offer names who it is for, so an animals-only selection keeps its row.
+Meitou only: in the free clans mode another player's character (not a prisoner) also offers Invite to Faction after its branch's rows
+([players](../simulation.md#players), `ClanSection.InviteVerbs`).
 
 Meitou only, unavailable rows (`ContextMenuWindow.Available`; Interface setting "Unavailable menu rows", Greyed by default, Faithful turns it
 off): a row the selection cannot carry out now is drawn greyed, a plain click on it does nothing and a Shift click gives it (a medic verb then
