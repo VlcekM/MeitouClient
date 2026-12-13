@@ -2369,7 +2369,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             bool occupied = last && dist <= ArriveRadius && GoalOccupied(world, i, waypoint);
             var next = last ? waypoint : cold.Path[n.PathCursor + 1];
             bool climbs = MathF.Abs(next.Y - p.Position.Y) > CorridorSlack;
-            float cornerPass = climbs ? MathF.Min(pass, ArriveRadius * 0.5f) : pass;
+            // Fast runners keep the tighter stair-foot pass (#1671); slow or crowded walkers test Cuts out to ArriveRadius so push-out cannot trap them (#2386).
+            bool fast = p.Velocity.X * p.Velocity.X + p.Velocity.Z * p.Velocity.Z > StairTurnSpeed * StairTurnSpeed;
+            float cornerPass = climbs ? fast ? MathF.Min(pass, ArriveRadius * 0.5f) : ArriveRadius : pass;
             bool near = dist <= (last ? cold.ArriveWithin > 0 ? cold.ArriveWithin : FinalArrive : cornerPass);
             if (last)
             {
@@ -3137,13 +3139,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         float y = from.Y;
         float most = MathF.Min(length, MathF.Max(probe, ArriveRadius));
-        if (CrossesWall(walk, from, leg * (most / length))) return false;
+        // On a climbing leg, test walls at each step's carried surface height so walls underneath an elevated platform or stair do not reject the cut (#2386).
+        bool flat = MathF.Abs(to.Y - from.Y) <= CorridorSlack;
+        if (flat && CrossesWall(walk, from, leg * (most / length))) return false;
 
+        float px = from.X, pz = from.Z;
         for (float d = 1; d <= most; d += 1)
         {
             float t = d / length;
             float x = from.X + leg.X * t, z = from.Z + leg.Y * t;
+            if (!flat && CrossesWall(walk, new(px, y, pz), new(x - px, z - pz))) return false;
             if (!walk.TryStand(x, z, y, out y) || LeavesLeg(walk, x, z, y, float.Lerp(from.Y, to.Y, t))) return false;
+            (px, pz) = (x, z);
         }
 
         return true;
