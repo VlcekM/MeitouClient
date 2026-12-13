@@ -696,7 +696,8 @@ sealed class TownPlaceClaims(PopulationData data)
             if (mind.HomeGuardPost is { } held && held.Building != guardHome) ReleaseHomeGuardPost(mind, held);
             else if (mind is { HomeGuardHeld: true, HomeGuardPost: { } stood } && !HoldsHomePost(mind)) ReleaseHold(mind, stood);
 
-            if (guardHome is not null && mind.HomeGuardPost is null) ReclaimStandingHomePost(world.Characters.Next[s].Position, mind, guardHome);
+            if (guardHome is not null && mind.HomeGuardPost is null)
+                ReclaimStandingHomePost(world.Characters.Next[s].Position, mind, guardHome, HomeSpotKind.Guard);
         }
 
         for (int k = 0; k < squad.Members.Count; k++)
@@ -708,17 +709,23 @@ sealed class TownPlaceClaims(PopulationData data)
             var guardHome = HomeGuardOpen(world, board, squad, s, id, cold, mind, hour);
             if (guardHome is null) continue;
 
+            if (mind.HomeGuardPost is null && !HasFreeSpot(guardHome, HomeSpotKind.Guard))
+                ReclaimStandingHomePost(world.Characters.Next[s].Position, mind, guardHome, HomeSpotKind.General);
+
             ClaimHomeGuardPost(world, id, mind, guardHome);
             ArriveAtHomePost(world.Characters.Next[s].Position, mind, reach);
         }
     }
 
     /// <summary>
-    /// Whether a member may hold its home guard post: before its first goal (a save load) or while 38 / 268 runs; the goal's end frees the post
+    /// Whether a member still holds its home guard post: before its first goal (a save load) or while the 38 / 268 goal that claimed it is still
+    /// running (<see cref="AiMind.HomeGuardPostTick"/> &gt;= <see cref="AiMind.GoalTick"/>); a goal that ended and was taken up anew freed the post
     /// (<c>FUN_140354d30</c>).
     /// </summary>
     static bool HoldsHomePost(AiMind mind) =>
-        mind.Goal is null || mind.Goal.Task.Type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly;
+        mind.Goal is null
+        || mind.Goal.Task.Type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
+        && mind.HomeGuardPostTick >= mind.GoalTick;
 
     /// <summary>
     /// A guard on 38 / 268 within <paramref name="reach"/> of its post (the act-out's arrival, flat, on the post's floor) holds it when nobody else
@@ -743,14 +750,15 @@ sealed class TownPlaceClaims(PopulationData data)
     }
 
     /// <summary>
-    /// Reclaims a free guard post (else general node) of <paramref name="home"/> that a guard at <paramref name="at"/> is already standing on
-    /// (<see cref="StandingPostRadiusSq"/>), so a save load does not shuffle standing guards between posts.
+    /// Reclaims a free spot of <paramref name="kind"/> in <paramref name="home"/> that a guard at <paramref name="at"/> is already standing on
+    /// (<see cref="StandingPostRadiusSq"/>), so a save load does not shuffle standing guards between posts. General nodes are reclaimed only when no
+    /// guard post is free, so freshly spawned residents (placed on general nodes by <see cref="Population.PopulationSystem.MemberSpot"/>) walk to
+    /// guard posts instead of holding their spawn spots.
     /// </summary>
-    void ReclaimStandingHomePost(Vector3 at, AiMind mind, TownBuilding home)
+    void ReclaimStandingHomePost(Vector3 at, AiMind mind, TownBuilding home, HomeSpotKind kind)
     {
         var taken = PostsTakenOf(home);
-        int got = StandingHomeSpot(at, home, HomeSpotKind.Guard, taken);
-        if (got < 0) got = StandingHomeSpot(at, home, HomeSpotKind.General, taken);
+        int got = StandingHomeSpot(at, home, kind, taken);
         if (got < 0) return;
 
         mind.HomeGuardPost = new SeatClaim(home, got);
@@ -858,8 +866,9 @@ sealed class TownPlaceClaims(PopulationData data)
         bool onGuard = mind.Goal?.Task.Type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly;
         if (onGuard && mind.HomeGuardPost is not null && mind.HomeGuardPostTick >= mind.GoalTick) return;
 
-        if (!(onGuard && mind.GuardVisitorHeld is { } visitor && TakeNearVisitorPost(mind, home, visitor, taken))
-            && (mind.HomeGuardPost is not { } kept || taken.Contains(kept.Index)))
+        bool keep = mind.HomeGuardPost is { } kept && !taken.Contains(kept.Index)
+            && (kept.Spot.Kind == HomeSpotKind.Guard || !HasFreeSpot(home, HomeSpotKind.Guard));
+        if (!(onGuard && mind.GuardVisitorHeld is { } visitor && TakeNearVisitorPost(mind, home, visitor, taken)) && !keep)
         {
             DrawHomeGuardPost(world, id, mind, home, taken);
         }
