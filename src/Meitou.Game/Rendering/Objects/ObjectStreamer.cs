@@ -283,7 +283,7 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         public InteriorVolume[] GateHulls = [];
 
         /// <summary>
-        /// The volumes of the zone's ruins (<see cref="ZoneObjects.Ruins"/>): only the build ghost's floor hit tests them.
+        /// The volumes of the zone's ruins (<see cref="ZoneObjects.Ruins"/>): tested by the build ghost's floor hit and snap-node floor lookup.
         /// </summary>
         public InteriorVolume[] Ruins = [];
     }

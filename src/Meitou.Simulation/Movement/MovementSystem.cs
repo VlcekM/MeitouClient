@@ -3153,6 +3153,14 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             (px, pz) = (x, z);
         }
 
+        if (!flat)
+        {
+            float t = most / length;
+            float ex = from.X + leg.X * t, ez = from.Z + leg.Y * t;
+            if ((ex - px) * (ex - px) + (ez - pz) * (ez - pz) > 1e-6f
+                && CrossesWall(walk, new(px, y, pz), new(ex - px, ez - pz))) return false;
+        }
+
         return true;
     }
 
@@ -3175,9 +3183,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// Whether a walker at <paramref name="from"/> may cut a corner toward <paramref name="next"/> (<see cref="CanCut"/>): tested for twice its
     /// <paramref name="pass"/> on a level leg, along the whole leg on one that <paramref name="climbs"/> or drops more than <see cref="CorridorSlack"/>
     /// (engine choice, #1671: from beside a stair's foot the first 17 units toward its top run on the ground beside the stair, where no layer lies
-    /// at the leg's rise, and a fast walker passed the stair's first step there and ran on under the stair and the floor above). Such a corner is
-    /// also passed only within half <see cref="ArriveRadius"/>, so a fast walker brakes into a stair's foot (<see cref="CornerBrake"/>) rather
-    /// than rounding it wide and off the stair's side.
+    /// at the leg's rise, and a fast walker passed the stair's first step there and ran on under the stair and the floor above). For a fast walker
+    /// (above <see cref="StairTurnSpeed"/>), such a corner is also passed only within half <see cref="ArriveRadius"/>, so it brakes into a stair's
+    /// foot (<see cref="CornerBrake"/>) rather than rounding it wide and off the stair's side; slower or crowded walkers test it out to
+    /// <see cref="ArriveRadius"/> so push-out cannot trap them (#2386).
     /// </summary>
     static bool Cuts(IWalkability walk, Vector3 from, Vector3 next, bool climbs, float pass) =>
         CanCut(walk, from, next, climbs ? float.PositiveInfinity : 2 * pass);
