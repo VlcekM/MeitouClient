@@ -8,8 +8,8 @@ namespace Meitou.Game.Host;
 /// The clock of a server with players connected (docs/replication.md "Replica session"). A seat asks for a speed or a pause with
 /// <see cref="SetTimeScale"/>; in <see cref="PlayerMode.SharedCoop"/> the world runs at the slowest speed any present seat asks and is paused
 /// while any present seat holds pause; in <see cref="PlayerMode.FreeClans"/> every present player must agree: the slowest speed among them, one
-/// who asked nothing counting as 1x, and a pause only while all of them, at least two, hold it. A seat that is away asks for nothing, so a player
-/// who leaves does not keep the world paused. With <c>--pause-when-empty</c> the clock stops while no player is connected, in either mode. Run once
+/// who asked nothing counting as 1x, and paused while an admin holds pause (the hub takes the pause out of anyone else's request,
+/// <c>CommandGate</c>). A seat that is away asks for nothing, so a player who leaves does not keep the world paused. With <c>--pause-when-empty</c> the clock stops while no player is connected, in either mode. Run once
 /// per loop frame, before the world's ticks.
 /// </summary>
 sealed class ServerClockPolicy(bool pauseWhenEmpty)
@@ -81,8 +81,7 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty)
 
     /// <summary>
     /// What every present player agrees on (<see cref="PlayerMode.FreeClans"/>): the slowest speed among them, one who asked nothing counting as 1x,
-    /// paused only while all of them hold pause and they are at least two (one player alone cannot stop the world for the offline clans); 1x while
-    /// nobody is present.
+    /// paused while any of them holds pause (only an admin's request keeps one); 1x while nobody is present.
     /// </summary>
     static PlayerSeat.ClockRequest Agreed(PlayerRoster players)
     {
@@ -92,8 +91,7 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty)
             .ToList();
         if (requests.Count == 0) return new(false, 1);
 
-        bool paused = requests.Count >= 2 && requests.All(static r => r.Paused);
-        return new(paused, requests.Min(static r => r.Speed));
+        return new(requests.Any(static r => r.Paused), requests.Min(static r => r.Speed));
     }
 
     /// <summary>
