@@ -6,11 +6,12 @@ using Meitou.Game.Rendering.Gpu;
 namespace Meitou.Game.Rendering.Foliage;
 
 /// <summary>
-/// The near fade (Meitou, the "Near tree fade" row; docs/render-foliage.md "Near fade"): in the gameplay camera (and in photo mode when turned on
-/// there), large vegetation within <see cref="Distance"/> of the eye is dithered out round the middle of the view, so what the camera looks at stays
-/// visible. The main view's cull marks the instances (<see cref="Mark"/>; laid out with the fading ones, so a trunk gets the program with the
-/// <c>discard</c>), and the mesh fragment stages fade a marked instance's fragments by their distance from the eye and their angle off the view's
-/// axis (<see cref="FoliageShaders"/>). The original draws every tree whole.
+/// The near fade (Meitou, the "Near tree fade" row; docs/render-foliage.md "Near fade"): in the gameplay camera, large vegetation between the eye and
+/// the camera's pivot (at most <see cref="Distance"/> from the eye) is dithered out round the middle of the view, so what the camera looks at stays
+/// visible while trees behind it stay whole. In photo mode (when turned on there), trees within <see cref="Distance"/> of the eye fade. The main
+/// view's cull marks the instances (<see cref="Mark"/>; laid out with the fading ones, so a trunk gets the program with the <c>discard</c>), and the
+/// mesh fragment stages fade a marked instance's fragments by their distance from the eye and their angle off the view's axis
+/// (<see cref="FoliageShaders"/>). The original draws every tree whole.
 /// </summary>
 public sealed class FoliageNearFade
 {
@@ -45,9 +46,9 @@ public sealed class FoliageNearFade
     public const float DefaultDistance = 1500;
 
     /// <summary>
-    /// The share of the reach over which the fade comes in towards the eye: whole beyond the reach, fully faded nearer than 60 % of it.
+    /// The share of the reach over which the fade comes in towards the eye: whole beyond the reach, fully faded nearer than 80 % of it.
     /// </summary>
-    public const float DepthBand = 0.4f;
+    public const float DepthBand = 0.2f;
 
     /// <summary>
     /// The opacity a marked tree keeps at the most faded (the share of its fragments the pattern keeps).
@@ -105,12 +106,15 @@ public sealed class FoliageNearFade
     public float Reach { get; private set; }
 
     /// <summary>
-    /// Before the main view's foliage: the reach and the view's axis from <paramref name="camera"/> while the fade is on for the gameplay camera or
-    /// turned on in photo mode, else none.
+    /// Before the main view's foliage: the reach and the view's axis from <paramref name="camera"/>. In the gameplay camera the reach never passes
+    /// the camera's pivot (<see cref="WorldCamera.Distance"/>), so only trees between the eye and what the camera looks at fade; in photo mode (no
+    /// pivot) it uses <see cref="Distance"/> directly.
     /// </summary>
     public void BeginView(WorldCamera camera)
     {
-        Reach = PhotoActive || (Enabled && Gameplay) ? _distance : 0;
+        Reach = PhotoActive ? _distance
+            : Enabled && Gameplay ? MathF.Min(_distance, camera.Distance)
+            : 0;
         _uniform = new Vector4(camera.Forward, Reach);
     }
 
