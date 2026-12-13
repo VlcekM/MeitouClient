@@ -40,17 +40,18 @@ internal sealed class CommandDock
     const string WikiUrl = "https://kenshi.wiki";
 
     /// <summary>
-    /// Stance toggles displayed in Column 2 with their localized tooltip keys and rebindable hotkeys.
+    /// Stance toggles displayed in Column 2 with their localized tooltip keys, rebindable hotkeys and the original HUD widget whose tooltip text
+    /// says what the toggle does.
     /// </summary>
-    static readonly (string Label, string Tip, CharacterOrders Order, InputAction Action)[] Stances =
+    static readonly (string Label, string Tip, CharacterOrders Order, InputAction Action, string Widget)[] Stances =
     [
-        ("BLOCK", "Block", CharacterOrders.Block, InputAction.ToggleBlock),
-        ("HOLD", "Hold", CharacterOrders.Hold, InputAction.ToggleHold),
-        ("PASSIVE", "Passive", CharacterOrders.Passive, InputAction.TogglePassive),
-        ("JOBS", "Jobs", CharacterOrders.Jobs, InputAction.ToggleJobs),
-        ("RANGED", "Ranged", CharacterOrders.Ranged, InputAction.ToggleRanged),
-        ("TAUNT", "Taunt", CharacterOrders.Taunt, InputAction.ToggleTaunt),
-        ("SNEAK", "Sneak", CharacterOrders.Sneak, InputAction.ToggleSneak),
+        ("BLOCK", "Block", CharacterOrders.Block, InputAction.ToggleBlock, "OrdersBlockButton"),
+        ("HOLD", "Hold", CharacterOrders.Hold, InputAction.ToggleHold, "OrdersHoldButton"),
+        ("PASSIVE", "Passive", CharacterOrders.Passive, InputAction.TogglePassive, "OrdersPassiveButton"),
+        ("JOBS", "Jobs", CharacterOrders.Jobs, InputAction.ToggleJobs, "OrdersChaseButton"),
+        ("RANGED", "Ranged", CharacterOrders.Ranged, InputAction.ToggleRanged, "OrdersRangedButton"),
+        ("TAUNT", "Taunt", CharacterOrders.Taunt, InputAction.ToggleTaunt, "OrdersTauntButton"),
+        ("SNEAK", "Sneak", CharacterOrders.Sneak, InputAction.ToggleSneak, "OrdersSneakButton"),
     ];
 
     /// <summary>
@@ -431,7 +432,7 @@ internal sealed class CommandDock
         canvas.Plate(r);
         var btnR = new UiRect(r.X + 3f * s, r.Y + 3f * s, r.Width - 6f * s, r.Height - 6f * s);
         bool active = player.Build.Active;
-        string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr("Build"), InputAction.ToggleBuild);
+        string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr("Build"), InputAction.ToggleBuild, hudWidget: "BuildButton");
         var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x320u), btnR, tip, focusable: true);
         var atlas = canvas.Renderer.Atlas;
 
@@ -557,11 +558,11 @@ internal sealed class CommandDock
 
         for (int i = 0; i < Stances.Length; i++)
         {
-            var (label, tipKey, order, action) = Stances[i];
+            var (label, tipKey, order, action, widget) = Stances[i];
             var stanceR = new UiRect(r.X + padX, y, w, rowH);
             bool isOn = (orders & order) != 0;
             if (canvas.StanceToggle(KitMotion.Id(0x340u, i), stanceR, Loc.Tr(label), isOn, disabled: !hasSelected,
-                tooltip: HudHotkeyTips.For(canvas, stanceR, player, Loc.Tr(tipKey), action)))
+                tooltip: HudHotkeyTips.For(canvas, stanceR, player, Loc.Tr(tipKey), action, hudWidget: widget)))
                 player.Say(new OrdersCommand(player.SelectedIds(), order) { Tick = player.Session.CommandTick });
             y += rowH + gap;
         }
@@ -713,7 +714,7 @@ internal sealed class CommandDock
         var rescueR = new UiRect(r.X + padX, actY, actW, actH);
         if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 0), rescueR, Loc.Tr("RESCUE"),
             selected: own?.Body?.RescueJob == true, disabled: !hasSelected, fontSize: 11f,
-            tooltip: HudHotkeyTips.For(canvas, rescueR, player, Loc.Tr("Rescue"), InputAction.Rescue)))
+            tooltip: HudHotkeyTips.For(canvas, rescueR, player, Loc.Tr("Rescue"), InputAction.Rescue, hudWidget: "OrdersRescueButton")))
         {
             player.Say(new RescueJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.CommandTick });
         }
@@ -721,7 +722,7 @@ internal sealed class CommandDock
         var medicR = new UiRect(r.X + padX + actW + actGap, actY, actW, actH);
         if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 1), medicR, Loc.Tr("MEDIC"),
             selected: own?.Body?.MedicJob == true, disabled: !hasSelected, fontSize: 11f,
-            tooltip: HudHotkeyTips.For(canvas, medicR, player, Loc.Tr("Medic"), InputAction.Medic)))
+            tooltip: HudHotkeyTips.For(canvas, medicR, player, Loc.Tr("Medic"), InputAction.Medic, hudWidget: "OrdersMedicButton")))
         {
             player.Say(new MedicJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.CommandTick });
         }
@@ -729,7 +730,7 @@ internal sealed class CommandDock
         var prospectR = new UiRect(r.X + padX + (actW + actGap) * 2f, actY, actW, actH);
         if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 2), prospectR, Loc.Tr("PROSPECT"),
             selected: player.FaithfulScreens.IsOpen("prospect"), disabled: !hasSelected && !player.FaithfulScreens.IsOpen("prospect"), fontSize: 11f,
-            tooltip: HudHotkeyTips.For(canvas, prospectR, player, Loc.Tr("Prospect"), InputAction.Prospect)))
+            tooltip: HudHotkeyTips.For(canvas, prospectR, player, Loc.Tr("Prospect"), InputAction.Prospect, hudWidget: "OrdersProspectButton")))
         {
             player.Prospecting.ProspectAction();
         }

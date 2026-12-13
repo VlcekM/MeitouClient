@@ -854,12 +854,13 @@ internal sealed class KitCanvas
     {
         float px = fontSize * Scale;
         float ty = r.Y + (r.Height - Renderer.LineHeight(px)) * 0.5f;
-        float valW = Renderer.MeasureText(value, px);
-        float maxLblW = MathF.Max(10f, r.Width - valW - 8f * Scale);
-        string fittedLbl = Renderer.FitText(label, maxLblW, px);
+        string fittedVal = Renderer.FitText(value, r.Width, px);
+        float valW = Renderer.MeasureText(fittedVal, px);
+        string fittedLbl = Renderer.FitText(label, r.Width - valW - 8f * Scale, px);
 
-        Renderer.DrawText(fittedLbl, r.X, ty, px, Tokens.Main);
-        Renderer.DrawText(value, r.X + r.Width - valW, ty, px, valueColour ?? Tokens.PaperLight);
+        // A label cut down to the ellipsis alone says nothing: a long value takes the whole row.
+        if (fittedLbl != "...") Renderer.DrawText(fittedLbl, r.X, ty, px, Tokens.Main);
+        Renderer.DrawText(fittedVal, r.X + r.Width - valW, ty, px, valueColour ?? Tokens.PaperLight);
 
         if (!string.IsNullOrEmpty(tooltip) && r.Contains(Input.Pointer.X, Input.Pointer.Y))
         {

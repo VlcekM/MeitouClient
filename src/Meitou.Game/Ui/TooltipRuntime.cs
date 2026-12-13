@@ -602,6 +602,16 @@ sealed class TooltipRuntime(PlayerInterface player)
         [.. HudTips.Select(t => (t.Widget, UiTooltips.TextProperties(t.Text, "fixed")))];
 
     /// <summary>
+    /// The original's English tooltip text for the HUD widget <paramref name="widget"/> (<see cref="HudTips"/>), or <c>null</c> when it has none.
+    /// </summary>
+    internal static string? HudTip(string widget)
+    {
+        foreach (var (name, text) in HudTips)
+            if (name == widget) return text;
+        return null;
+    }
+
+    /// <summary>
     /// The widgets the bounty rows' tooltip goes on.
     /// </summary>
     static readonly string[] BountyWidgets = ["BountyPanel", "BountyText"];
