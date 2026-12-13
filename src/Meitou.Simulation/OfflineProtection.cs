@@ -3,7 +3,8 @@ using Meitou.Simulation.Factions;
 namespace Meitou.Simulation;
 
 /// <summary>
-/// Captures server presence once before inputs so every simulation phase applies the same ownership rules.
+/// Captures server presence once before inputs so every simulation phase applies the same ownership rules, and holds the clans of seats still making
+/// their first character (<see cref="Held"/>) out of the world the same way.
 /// </summary>
 sealed class OfflineProtection
 {
@@ -11,6 +12,11 @@ sealed class OfflineProtection
     /// Human factions without a connected player, excluding the server's local seat from the count.
     /// </summary>
     readonly HashSet<int> _offline = [];
+
+    /// <summary>
+    /// The clans held out of the world this tick (<see cref="Held"/>), by faction index.
+    /// </summary>
+    readonly HashSet<int> _held = [];
 
     /// <summary>
     /// Occupied character slots temporarily excluded from both tick buffers.
@@ -33,6 +39,12 @@ sealed class OfflineProtection
     public bool Frozen(int owner) => _freeze && _offline.Contains(owner);
 
     /// <summary>
+    /// Whether <paramref name="seat"/> is a remote one that has not confirmed its starter yet (<see cref="Player.PlayerSeat.Starter"/>): its clan,
+    /// new or restarted, takes no part in the world until it has, whatever the server's rules.
+    /// </summary>
+    public static bool Held(Player.PlayerSeat seat) => seat.Id > 0 && !seat.Starter.IsNone;
+
+    /// <summary>
     /// Whether a machine belongs to a suspended base.
     /// </summary>
     public bool FrozenSite(World world, string id) =>
@@ -44,27 +56,50 @@ sealed class OfflineProtection
     public bool RaidBlocked(int owner) => _noRaids && _offline.Contains(owner);
 
     /// <summary>
-    /// Suspends offline characters even in zones kept loaded by another player.
+    /// Suspends offline characters even in zones kept loaded by another player, and the characters of held clans.
     /// </summary>
     public void Begin(World world)
     {
         _freeze = world.Settings.Server?.FreezeOffline == true;
         _noRaids = world.Settings.Server?.NoOfflineRaids == true;
-        if (!_freeze && !_noRaids) return;
+        FindHeld(world);
+        if (_freeze || _noRaids) FindOffline(world);
 
+        if (_held.Count > 0 || _freeze && _offline.Count > 0) Suspend(world.Characters);
+    }
+
+    /// <summary>
+    /// The clans of the seats <see cref="Held"/> now.
+    /// </summary>
+    void FindHeld(World world)
+    {
+        _held.Clear();
+        foreach (var seat in world.Players.Seats)
+            if (Held(seat)) _held.Add(seat.Faction.Index);
+    }
+
+    /// <summary>
+    /// The human factions no connected player plays.
+    /// </summary>
+    void FindOffline(World world)
+    {
         _offline.Clear();
         foreach (var faction in world.Players.Factions)
             if (faction.Exists) _offline.Add(faction.Index);
 
         foreach (var seat in world.Players.Seats)
             if (ClanMembership.IsPlayed(world, seat)) _offline.Remove(seat.Faction.Index);
+    }
 
-        if (!_freeze || _offline.Count == 0) return;
-
-        var table = world.Characters;
+    /// <summary>
+    /// Suspends the living characters of frozen and held factions.
+    /// </summary>
+    void Suspend(CharacterTable table)
+    {
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (!table.Previous[i].Alive || table.Cold(i) is not { } cold || !Frozen(cold.Faction)) continue;
+            if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) continue;
+            if (!Frozen(cold.Faction) && !_held.Contains(cold.Faction)) continue;
 
             _slots.Add(i);
             table.Suspend(i);

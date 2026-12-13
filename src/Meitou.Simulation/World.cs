@@ -1476,6 +1476,7 @@ public sealed partial class World : IDisposable
         var prof = Profile.Enabled ? Profile : null;
         prof?.Begin(_systems.Count);
 
+        ApplyHeldCommands();
         try
         {
             Offline.Begin(this);

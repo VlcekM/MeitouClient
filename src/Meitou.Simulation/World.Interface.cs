@@ -108,6 +108,37 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Applies the due character edits and restarts of held seats (<see cref="OfflineProtection.Held"/>) before a tick, as the paused step applies
+    /// them: the tick suspends the held clan, whose characters then resolve to no one, so its first character's creation and a restart before it
+    /// could not find them.
+    /// </summary>
+    void ApplyHeldCommands()
+    {
+        if (!Players.Seats.Any(OfflineProtection.Held)) return;
+
+        var due = Commands.TakeDue(Tick, IsHeldCommand);
+        if (due.Count == 0) return;
+
+        Characters.BeginTick();
+        Characters.Phase = TablePhase.Inputs;
+        try
+        {
+            RunPausedInputs(due);
+        }
+        finally
+        {
+            Characters.Phase = TablePhase.Outside;
+            Characters.EndTick();
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a character edit or a restart of a held seat (<see cref="ApplyHeldCommands"/>).
+    /// </summary>
+    bool IsHeldCommand(SimCommand c) =>
+        c is Editing.EditCharacter or RestartClanCommand && Players.SeatOf(c) is { } seat && OfflineProtection.Held(seat);
+
+    /// <summary>
     /// The game's own interface commands the paused step applies (<see cref="ApplyPausedInterfaceCommands"/>).
     /// </summary>
     static bool IsInterfaceCommand(SimCommand c) =>
