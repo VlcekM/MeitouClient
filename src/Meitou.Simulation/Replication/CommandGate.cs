@@ -75,22 +75,27 @@ public sealed class CommandGate(CommandWire wire)
             if (entry.Access != CommandAccess.Seat) return null;
 
             verdict = CommandVerdict.Refused;
-            return CommandGuards.Guard(world, seat, AdminTime(world, command, admin));
+            return CommandGuards.Guard(world, seat, StripNonAdmin(world, command, admin));
         }
 
         return wire.Mods?.Allows(world, command) == true ? command : null;
     }
 
     /// <summary>
-    /// <paramref name="command"/> as the clock takes it when it is a <see cref="SetTimeScale"/>: an admin's stands as sent (forced or a plain vote); a
-    /// player who is not an admin never forces it and, in <see cref="Player.PlayerMode.FreeClans"/>, loses its pause (only an admin pauses a clans
-    /// server; the player's speed still counts).
+    /// Strips admin-only flags from a command sent by a connection that is no admin's: on <see cref="SetTimeScale"/>, clears
+    /// <see cref="SetTimeScale.Forced"/> and (in <see cref="Player.PlayerMode.FreeClans"/>) pause (only an admin pauses a clans server); on
+    /// <see cref="Carrying.PickUpOrder"/>, clears <see cref="Carrying.PickUpOrder.Admin"/>.
     /// </summary>
-    static SimCommand AdminTime(World world, SimCommand command, bool admin)
+    static SimCommand StripNonAdmin(World world, SimCommand command, bool admin)
     {
-        if (admin || command is not SetTimeScale time) return command;
+        if (admin) return command;
 
-        return time with { Forced = false, Paused = time.Paused && world.Players.Mode != Player.PlayerMode.FreeClans };
+        return command switch
+        {
+            SetTimeScale time => time with { Forced = false, Paused = time.Paused && world.Players.Mode != Player.PlayerMode.FreeClans },
+            Carrying.PickUpOrder { Admin: true } pick => pick with { Admin = false },
+            _ => command,
+        };
     }
 
     /// <summary>

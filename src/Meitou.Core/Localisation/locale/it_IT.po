@@ -9172,3 +9172,6 @@ msgstr "Impossibile trovare un punto sicuro per sbloccare {1}."
 
 msgid "{1} has been unstuck by the server."
 msgstr "{1} è stato sbloccato dal server."
+
+msgid "Pick Up (Admin only)"
+msgstr "Raccogli (solo Admin)"

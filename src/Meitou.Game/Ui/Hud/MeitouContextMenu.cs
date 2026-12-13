@@ -134,7 +134,6 @@ internal sealed class MeitouContextMenu
 
         string verbPrefix = prefix + "verb-";
         string chancePrefix = prefix + "chance-";
-        var atlas = canvas.Renderer.Atlas;
         int verbIndex = 0;
 
         for (int i = 0; i < controls.Count; i++)
@@ -142,35 +141,7 @@ internal sealed class MeitouContextMenu
             var c = controls[i];
             if (c.Name.StartsWith(verbPrefix, StringComparison.Ordinal))
             {
-                float rowT = Math.Clamp((_openProgress * 1.45f) - verbIndex * 0.08f, 0f, 1f);
-                float rowEase = 1f - MathF.Pow(1f - rowT, 3f);
-                verbIndex++;
-
-                bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
-                if (hov) hoveredNow = c.Name;
-
-                float slideX = (1f - rowEase) * -12f * s;
-                var btnR = c.Bounds with { X = c.Bounds.X + slideX };
-                canvas.Renderer.PushOpacity(rowEase);
-
-                float rad = 3f * s;
-                float bright = hov ? 0.96f : 0.78f;
-                var tint = new Vector4(bright, bright, bright, 1f);
-                var rim = hov ? canvas.Tokens.BrassLight with { W = 0.72f } : canvas.Tokens.Main with { W = 0.20f };
-
-                if (atlas.HasAtlas && atlas.ButtonRaised.Valid)
-                    canvas.Renderer.NineSlice(atlas.ButtonRaised, btnR, 5f * s, 5f * s, rad, tint, rim, 1f, hov ? 0.14f : 0.06f);
-                else
-                    canvas.Renderer.Rect(btnR, hov ? UiTokens.Rgba(44, 37, 30, 0.95f) : canvas.Tokens.Plate, rad, rim, 1f);
-
-                var baseInk = c.TextColour ?? canvas.Tokens.Main;
-                bool dimmed = baseInk.X < 0.6f && baseInk.Y < 0.6f && baseInk.Z < 0.6f;
-                var ink = hov && !dimmed ? canvas.Tokens.PaperLight : baseInk;
-                float px = Math.Clamp(btnR.Height * 0.46f, 11.5f * s, 13.5f * s);
-                string fitted = canvas.Renderer.FitText(c.Caption, MathF.Max(14f, btnR.Width - 12f * s), px);
-                canvas.DrawCenteredText(fitted, btnR, px, ink);
-
-                canvas.Renderer.PopOpacity();
+                if (DrawVerbButton(canvas, c, ptr, verbIndex++, s)) hoveredNow = c.Name;
             }
             else if (c.Name.StartsWith(chancePrefix, StringComparison.Ordinal))
             {
@@ -184,6 +155,56 @@ internal sealed class MeitouContextMenu
         canvas.Renderer.PopOffset();
         canvas.Renderer.PopOpacity();
         return true;
+    }
+
+    /// <summary>
+    /// Draws one verb button row with staggered slide-in (and the blue admin highlight when <see cref="ContextMenuWindow.AdminHighlightProperty"/>
+    /// is set); returns whether the pointer hovers it.
+    /// </summary>
+    bool DrawVerbButton(KitCanvas canvas, UiControl c, Vector2 ptr, int verbIndex, float s)
+    {
+        var atlas = canvas.Renderer.Atlas;
+        float rowT = Math.Clamp((_openProgress * 1.45f) - verbIndex * 0.08f, 0f, 1f);
+        float rowEase = 1f - MathF.Pow(1f - rowT, 3f);
+        bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
+        float slideX = (1f - rowEase) * -12f * s;
+        var btnR = c.Bounds with { X = c.Bounds.X + slideX };
+        canvas.Renderer.PushOpacity(rowEase);
+
+        bool admin = c.Properties.ContainsKey(ContextMenuWindow.AdminHighlightProperty);
+        float rad = 3f * s;
+        float bright = hov ? 0.96f : 0.78f;
+        var tint = admin
+            ? hov ? new Vector4(0.68f, 0.84f, 1.0f, 1f) : new Vector4(0.52f, 0.70f, 0.92f, 1f)
+            : new Vector4(bright, bright, bright, 1f);
+        var rim = admin
+            ? new Vector4(0.38f, 0.66f, 1f, hov ? 0.95f : 0.72f)
+            : hov ? canvas.Tokens.BrassLight with { W = 0.72f } : canvas.Tokens.Main with { W = 0.20f };
+
+        if (atlas.HasAtlas && atlas.ButtonRaised.Valid)
+        {
+            canvas.Renderer.NineSlice(atlas.ButtonRaised, btnR, 5f * s, 5f * s, rad, tint, rim, 1f, hov ? 0.14f : 0.06f);
+            if (admin) canvas.Renderer.Rect(btnR, new Vector4(0.20f, 0.44f, 0.85f, hov ? 0.28f : 0.16f), rad);
+        }
+        else
+        {
+            var fill = admin
+                ? hov ? new Vector4(0.16f, 0.32f, 0.56f, 0.96f) : new Vector4(0.11f, 0.22f, 0.40f, 0.94f)
+                : hov ? UiTokens.Rgba(44, 37, 30, 0.95f) : canvas.Tokens.Plate;
+            canvas.Renderer.Rect(btnR, fill, rad, rim, 1f);
+        }
+
+        var baseInk = c.TextColour ?? canvas.Tokens.Main;
+        bool dimmed = baseInk.X < 0.6f && baseInk.Y < 0.6f && baseInk.Z < 0.6f;
+        var ink = admin
+            ? hov ? new Vector4(0.84f, 0.94f, 1f, 1f) : baseInk
+            : hov && !dimmed ? canvas.Tokens.PaperLight : baseInk;
+        float px = Math.Clamp(btnR.Height * 0.46f, 11.5f * s, 13.5f * s);
+        string fitted = canvas.Renderer.FitText(c.Caption, MathF.Max(14f, btnR.Width - 12f * s), px);
+        canvas.DrawCenteredText(fitted, btnR, px, ink);
+
+        canvas.Renderer.PopOpacity();
+        return hov;
     }
 
     /// <summary>

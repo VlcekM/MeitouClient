@@ -9175,3 +9175,6 @@ msgstr "Не удалось найти безопасное место для в
 
 msgid "{1} has been unstuck by the server."
 msgstr "{1} вызволен сервером."
+
+msgid "Pick Up (Admin only)"
+msgstr "Поднять (только админ)"

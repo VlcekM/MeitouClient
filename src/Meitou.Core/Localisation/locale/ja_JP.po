@@ -9169,3 +9169,6 @@ msgstr "{1} を移動できる安全な場所が見つかりませんでした�
 
 msgid "{1} has been unstuck by the server."
 msgstr "サーバーにより {1} のスタックが解除されました。"
+
+msgid "Pick Up (Admin only)"
+msgstr "持ち上げる（管理者のみ）"

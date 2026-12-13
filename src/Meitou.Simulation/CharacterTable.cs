@@ -1144,6 +1144,12 @@ public sealed class CharacterCold
     public bool Snatching { get; set; }
 
     /// <summary>
+    /// The <see cref="CharacterTask.PickUp"/> is an admin's lift of another player's character (<see cref="Carrying.PickUpOrder.Admin"/>): lifts in
+    /// any state, including out of a locked cage or while standing, hostile or carrying someone. Runtime only; hashed while set.
+    /// </summary>
+    public bool AdminLift { get; set; }
+
+    /// <summary>
     /// The <see cref="CharacterTask.Loot"/> is the foraging job's (Task_Loot_ResourcesWeHaveStorageFor, row 241): it takes only what the faction's
     /// storages accept, after a wait. Runtime only; hashed with the task.
     /// </summary>
@@ -2436,6 +2442,7 @@ public sealed class CharacterTable
             if (c.Task == (byte)CharacterTask.StealthKo) hasher.Add(k.KnockoutHeard);
             if (k.Kidnapping) hasher.Add(0x4B69646E);
             if (k.Snatching) hasher.Add(0x536E6174);
+            if (k.AdminLift) hasher.Add(0x41646D4C);
             if (k.Foraging) hasher.Add(0x466F7267);
             if (k.LootFlags != 0) hasher.Add(0x4C6F6F74 ^ (int)k.LootFlags);
         }

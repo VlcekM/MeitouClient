@@ -9172,3 +9172,6 @@ msgstr "Es konnte kein sicherer Ort zum Befreien von {1} gefunden werden."
 
 msgid "{1} has been unstuck by the server."
 msgstr "{1} wurde vom Server befreit."
+
+msgid "Pick Up (Admin only)"
+msgstr "Aufheben (nur Admin)"

@@ -2444,9 +2444,14 @@ sealed partial class PlayerInterface
     internal double ButtonSpeed(int index) => index == 0 ? 0 : Session.Simulation.Speeds[index - 1];
 
     /// <summary>
+    /// Whether this player is an admin (or host) on a multiplayer server.
+    /// </summary>
+    internal bool IsServerAdmin => Session is Host.Replica.ReplicaSession { MayCheat: true };
+
+    /// <summary>
     /// Whether this player is an admin of a shared game, who forces the clock with Shift+click on a speed button.
     /// </summary>
-    internal bool MayForceSpeed => Session is Host.Replica.ReplicaSession { MayCheat: true };
+    internal bool MayForceSpeed => IsServerAdmin;
 
     /// <summary>
     /// A <paramref name="shift"/> click on speed button <paramref name="index"/> by an admin of a shared game forces the clock to it, or takes the

@@ -9172,3 +9172,6 @@ msgstr "Impossible de trouver un endroit sûr pour débloquer {1}."
 
 msgid "{1} has been unstuck by the server."
 msgstr "{1} a été débloqué par le serveur."
+
+msgid "Pick Up (Admin only)"
+msgstr "Ramasser (Admin uniquement)"

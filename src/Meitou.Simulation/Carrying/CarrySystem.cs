@@ -179,15 +179,23 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         cold is { Race.Carriable: true, IsImprisoned: false } && !cold.CarriedBy.IsNone;
 
     /// <summary>
+    /// A player character an admin's pick-up (<see cref="PickUpOrder.Admin"/>) may lift in any state (standing, hostile, carrying someone, in a
+    /// locked cage, or carried by another), provided its race can be carried.
+    /// </summary>
+    static bool AdminLiftable(CharacterCold cold) => cold is { IsPlayer: true, Race.Carriable: true };
+
+    /// <summary>
     /// Whether the lift of the carrier in <paramref name="carrier"/> may still take the body in <paramref name="body"/>:
     /// <see cref="CanBeLifted(World, CharacterCold, CharacterCold)"/> or <see cref="AwakeFriend"/> (a standing squad mate or friend only for one of the player's own
-    /// carriers, carry-loot.md), or a snatch from another carrier.
+    /// carriers, carry-loot.md), a snatch from another carrier, or an admin's lift of a player character (<see cref="AdminLiftable"/>).
     /// </summary>
     static bool Liftable(World world, int carrier, int body)
     {
         var table = world.Characters;
         var b = table.Cold(body)!;
         var c = table.Cold(carrier)!;
+        if (c.AdminLift && AdminLiftable(b)) return true;
+
         bool liftable = c.IsPlayer
             ? CanBeLifted(world, b, c) || AwakeFriend(world, carrier, body)
             : CanBeLifted(b) || InOpenCage(world, b) is not null;
@@ -453,10 +461,10 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     #region Orders
 
     /// <summary>
-    /// The <see cref="OrderEntry.Detail"/> of the Open Inventory order (a loot that opens the window) and of the Rescue button's one-shot order (the
-    /// job's look, then a lift).
+    /// The <see cref="OrderEntry.Detail"/> of the Open Inventory order (a loot that opens the window), the Rescue button's one-shot order (the job's
+    /// look, then a lift), and an admin's pick-up of another player's character (<see cref="PickUpOrder.Admin"/>).
     /// </summary>
-    static readonly object OpenInventory = new(), RescueButton = new();
+    static readonly object OpenInventory = new(), RescueButton = new(), AdminPickUp = new();
 
     /// <summary>
     /// This tick's carry and loot commands (serial): lift, loot and open-loot orders to the nearest character that can run them, loot window
@@ -507,13 +515,15 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     void GivePickUp(World world, PickUpOrder order)
     {
         var table = world.Characters;
-        var lift = new OrderEntry(order.Kidnap ? TaskType.KidnapOrder : TaskType.LiftPersonPlayerOrder, this)
+        bool admin = order.Admin;
+        var lift = new OrderEntry(!admin && order.Kidnap ? TaskType.KidnapOrder : TaskType.LiftPersonPlayerOrder, this)
         {
-            Target = order.Target
+            Target = order.Target,
+            Detail = admin ? AdminPickUp : null,
         };
         if (!table.TryResolveNext(order.Target, out int body)) return;
 
-        if (InLockedCage(world, table.Cold(body)!))
+        if (!admin && InLockedCage(world, table.Cold(body)!))
         {
             world.Post(order, Loc.Tr("The cage is locked."));
             return;
@@ -603,6 +613,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     static bool LiftOf(World world, OrderEntry lift, int carrier, int body)
     {
         var bc = world.Characters.Cold(body)!;
+        if (lift.Detail == AdminPickUp && AdminLiftable(bc)) return true;
+
         bool kidnap = lift.Row == TaskType.KidnapOrder;
         if (CanBeLifted(world, bc, world.Characters.Cold(carrier)!) || kidnap && CanBeKidnapped(world.Characters, body)) return true;
 
@@ -679,6 +691,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 {
                     cold.Kidnapping = order.Row == TaskType.KidnapOrder;
                     cold.Snatching = !cold.Kidnapping;
+                    cold.AdminLift = order.Detail == AdminPickUp;
                 }
                 break;
             case TaskType.LootTarget when order.Detail == OpenInventory:
@@ -900,6 +913,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         cold.CarryTarget = CharacterId.None;
         cold.LiftTime = -1;
         cold.LootFlags = LootStart.None;
+        cold.AdminLift = false;
         if (reason == TaskEnd.Done) return;
         cold.Kidnapping = false;
         cold.Snatching = false;
@@ -923,6 +937,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         cold.PathFailed = false;   // a failure from before is not this walk's (LiftWalkFails, LootWalkFails)
         cold.Kidnapping = false;
         cold.Snatching = false;
+        cold.AdminLift = false;
         cold.Foraging = false;
         cold.LootFlags = LootStart.None;
     }
@@ -1239,19 +1254,16 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 return;
             }
 
-            // Out of an unlocked cage: no longer held there (and the crimes of lifting someone out of another faction's cage).
-            if (table.Cold(b)!.IsImprisoned && !world.Fixtures.LiftOut(world, cold.CarryTarget, i, Crimes))
+            var body = table.Cold(b)!;
+            if (!ReleaseForLift(world, i, cold, body))
             {
                 End(world, i);
                 return;
             }
 
-            // Out of a bed: the attach clears the state (carry-loot.md, Character +0x2f8).
-            if (table.Cold(b)!.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, cold.CarryTarget);
-            var body = table.Cold(b)!;
-
             // A snatch: the body's carrier lets go of it first (FUN_14034fbe0's unlink, as a drop: no put-down knock-out).
             if (table.TryResolveNext(body.CarriedBy, out int holder)) Unlink(world, holder, b, drop: true);
+            if (cold.AdminLift && table.TryResolveNext(body.Carrying, out int carried)) Unlink(world, b, carried, drop: true);
             if (body.Medical is { Incapacitated: false })
             {
                 // An awake body (a crawler, a squad mate or friend, or a prisoner out of a cage): it leaves its fight and task cleanly.
@@ -1267,6 +1279,33 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             return;
         }
         if (cold.LiftTime >= CarrySettings.DoneAt * LiftSeconds) End(world, i);
+    }
+
+    /// <summary>
+    /// Releases <paramref name="body"/> from its cage or bed before attaching it to <paramref name="carrier"/>: an admin's lift
+    /// (<see cref="CharacterCold.AdminLift"/>) frees it from any cage (locked too, without raising escape crimes); a regular lift asks
+    /// <see cref="Locks.FixtureRegistry.LiftOut"/>. False when a locked cage blocks the lift.
+    /// </summary>
+    bool ReleaseForLift(World world, int carrier, CharacterCold cold, CharacterCold body)
+    {
+        if (cold.AdminLift)
+        {
+            if (body.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, cold.CarryTarget);
+            else if (body.IsImprisoned)
+            {
+                world.Fixtures.ReleaseHeld(world, cold.CarryTarget);
+                world.Fixtures.NoteHeld(world, cold.CarryTarget, Locks.HeldCause.Lifted, world.Characters.IdOf(carrier));
+            }
+
+            return true;
+        }
+
+        // Out of an unlocked cage: no longer held there (and the crimes of lifting someone out of another faction's cage).
+        if (body.IsImprisoned && !world.Fixtures.LiftOut(world, cold.CarryTarget, carrier, Crimes)) return false;
+
+        // Out of a bed: the attach clears the state (carry-loot.md, Character +0x2f8).
+        if (body.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, cold.CarryTarget);
+        return true;
     }
 
     /// <summary>

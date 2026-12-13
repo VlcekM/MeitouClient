@@ -9172,3 +9172,6 @@ msgstr "No se encontró un lugar seguro para desatascar a {1}."
 
 msgid "{1} has been unstuck by the server."
 msgstr "El servidor ha desatascado a {1}."
+
+msgid "Pick Up (Admin only)"
+msgstr "Recoger (solo Admin)"

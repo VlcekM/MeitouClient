@@ -41,6 +41,28 @@ sealed class ContextMenuWindow(PlayerInterface player)
     internal static readonly Vector4 UnavailableInk = new(0.5f, 0.48f, 0.43f, 1);
 
     /// <summary>
+    /// The caption of the admin-only pick-up verb for another player's character.
+    /// </summary>
+    internal const string AdminPickUpCaption = "Pick Up (Admin only)";
+
+    /// <summary>
+    /// The property key marking a context-menu verb row for the blue admin highlight (<see cref="Hud.MeitouContextMenu"/>).
+    /// </summary>
+    internal const string AdminHighlightProperty = "AdminHighlight";
+
+    /// <summary>
+    /// The admin-only verb's blue caption colour, background highlight and hover highlight (matching <see cref="Multiplayer.ChatInk.AdminTag"/>).
+    /// </summary>
+    internal static readonly Vector4 AdminVerbInk = new(0.54f, 0.80f, 1f, 1f),
+        AdminVerbBackground = new(0.14f, 0.30f, 0.58f, 0.45f),
+        AdminVerbHover = new(0.24f, 0.48f, 0.85f, 0.65f);
+
+    /// <summary>
+    /// The blue tint applied to the Faithful UI's button skin on an admin-only verb row.
+    /// </summary>
+    const string AdminVerbSkinTint = "0.55 0.78 1";
+
+    /// <summary>
     /// A context menu: its title, where it opens and its verbs (caption and what it gives).
     /// </summary>
     internal sealed record ContextMenu(string Title, Vector2 At, IReadOnlyList<(string Caption, Action Give)> Verbs)
@@ -342,6 +364,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (!target.CarriedBy.IsNone
             && !player.Session.CurrentSnapshot.Characters.Any(c => c.Id == target.CarriedBy && player.IsViewers(c)))
         {
+            if (CanAdminPickUp(target)) verbs.Add(AdminPickUpVerb(target));
             return verbs;
         }
 
@@ -355,6 +378,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         }
 
         if (carriers.Length > 0) verbs.Add(PutDownVerb(carriers));
+        if (CanAdminPickUp(target)) verbs.Add(AdminPickUpVerb(target));
 
         // The medic verbs, unless it is dead or standing while the lead (the last selected) regards it as an enemy (FUN_1407a6bc0: the lead's slot
         // 125, vtable +0x3e8, with the disguise flag set).
@@ -451,10 +475,10 @@ sealed class ContextMenuWindow(PlayerInterface player)
     static bool IsUnavailable(Action give) => give.Target is UnavailableVerb || give.Target is InkedVerb inked && IsUnavailable(inked.Give);
 
     /// <summary>
-    /// A row whose caption takes a colour of its own (a code mod's row's <see cref="UiMenuVerb.Colour"/>, a row override's): choosing it gives its
-    /// action.
+    /// A row whose caption takes a colour of its own (a code mod's row's <see cref="UiMenuVerb.Colour"/>, a row override's, or an admin-only
+    /// highlight): choosing it gives its action.
     /// </summary>
-    sealed class InkedVerb(Vector4 ink, Action give)
+    sealed class InkedVerb(Vector4 ink, Action give, bool highlight = false)
     {
         /// <summary>
         /// The caption's colour.
@@ -465,6 +489,11 @@ sealed class ContextMenuWindow(PlayerInterface player)
         /// The row's own action.
         /// </summary>
         public Action Give { get; } = give;
+
+        /// <summary>
+        /// Whether the row gets the blue admin-only highlight on its button surface too.
+        /// </summary>
+        public bool Highlight { get; } = highlight;
 
         /// <summary>
         /// The row chosen: its own action.
@@ -480,8 +509,33 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (colour is not { } c || !float.IsFinite(c.X + c.Y + c.Z)) return row;
 
         var ink = new Vector4(Math.Clamp(c.X, 0, 1), Math.Clamp(c.Y, 0, 1), Math.Clamp(c.Z, 0, 1), 1);
-        var give = row.Give.Target is InkedVerb inked ? inked.Give : row.Give;
-        return (row.Caption, new InkedVerb(ink, give).Choose);
+        var prev = row.Give.Target as InkedVerb;
+        var give = prev is not null ? prev.Give : row.Give;
+        return (row.Caption, new InkedVerb(ink, give, prev?.Highlight ?? false).Choose);
+    }
+
+    /// <summary>
+    /// Whether a row's action carries the blue admin-only highlight (<see cref="InkedVerb.Highlight"/>).
+    /// </summary>
+    static bool IsHighlighted(Action give) => give.Target is InkedVerb { Highlight: true };
+
+    /// <summary>
+    /// Whether the viewer is a multiplayer server admin and <paramref name="target"/> is another player's character not already carried by the
+    /// selection.
+    /// </summary>
+    internal bool CanAdminPickUp(CharacterSnapshot target) =>
+        player.IsServerAdmin && target.IsPlayer && !player.IsViewers(target)
+        && !player.Selected().Any(c => c.Carrying == target.Id);
+
+    /// <summary>
+    /// The admin-only pick-up verb for another player's character, highlighted in blue: sends <see cref="PickUpOrder"/> with
+    /// <see cref="PickUpOrder.Admin"/> set so it lifts in any state.
+    /// </summary>
+    internal (string Caption, Action Give) AdminPickUpVerb(CharacterSnapshot target)
+    {
+        var id = target.Id;
+        Action give = () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick, Admin = true });
+        return (AdminPickUpCaption, new InkedVerb(AdminVerbInk, give, highlight: true).Choose);
     }
 
     /// <summary>
@@ -1082,11 +1136,18 @@ sealed class ContextMenuWindow(PlayerInterface player)
             var (caption, chance) = SplitChance(menu.Verbs[i].Caption);
             float rowY = y + titleH + i * optionH + optionH * 0.0512821f, rowH = optionH * 0.897436f;
             var rowInk = RowInk(menu.Verbs[i].Give, ink);
+            bool admin = IsHighlighted(menu.Verbs[i].Give);
             string row = i.ToString(CultureInfo.InvariantCulture);
+            var props = new Dictionary<string, string> { ["FontName"] = "Kenshi_PaintedTextFont_Medium", ["TextAlign"] = "Center" };
+            if (admin)
+            {
+                props["Colour"] = AdminVerbSkinTint;
+                props[AdminHighlightProperty] = "true";
+            }
+
             controls.Add(new($"{names}verb-{row}", "Button", new(x + w * 0.0208333f, rowY, buttonW, rowH), Loc.Tr(caption),
-                "meitou:context", "Kenshi_Button1Skin", true,
-                new Dictionary<string, string> { ["FontName"] = "Kenshi_PaintedTextFont_Medium", ["TextAlign"] = "Center" },
-                default, rowInk, HoverColour: VerbHover, Pickable: true, Argument: rows + row));
+                "meitou:context", "Kenshi_Button1Skin", true, props,
+                admin ? AdminVerbBackground : default, rowInk, HoverColour: admin ? AdminVerbHover : VerbHover, Pickable: true, Argument: rows + row));
             if (chance is not { } c) continue;
 
             float p = Math.Clamp(c * 0.01f, 0, 1);

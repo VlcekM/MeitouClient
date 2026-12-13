@@ -9590,3 +9590,6 @@ msgstr "Não foi possível encontrar um local seguro para desatolar {1}."
 
 msgid "{1} has been unstuck by the server."
 msgstr "{1} foi desatolado pelo servidor."
+
+msgid "Pick Up (Admin only)"
+msgstr "Pegar (somente Admin)"

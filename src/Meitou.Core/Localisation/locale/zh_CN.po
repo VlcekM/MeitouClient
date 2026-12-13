@@ -9984,3 +9984,6 @@ msgstr "找不到可供{1}脱离卡死的安全位置。"
 
 msgid "{1} has been unstuck by the server."
 msgstr "服务器已使{1}脱离卡死。"
+
+msgid "Pick Up (Admin only)"
+msgstr "抱起（仅管理员）"

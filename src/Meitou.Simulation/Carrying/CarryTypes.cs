@@ -16,6 +16,13 @@ public sealed record PickUpOrder(IReadOnlyList<CharacterId> Carriers, CharacterI
     /// <see cref="CarrySystem.KidnapChance"/> first.
     /// </summary>
     public bool Kidnap { get; init; }
+
+    /// <summary>
+    /// An admin's pick-up of another player's character: lifts it in any state (standing, hostile, carrying someone, in a locked cage, or carried
+    /// by another) without kidnapping or mutual-war blocks. The server's gate clears it on a command from a connection that is no admin's
+    /// (<see cref="Replication.CommandGate"/>).
+    /// </summary>
+    public bool Admin { get; init; }
 }
 
 /// <summary>

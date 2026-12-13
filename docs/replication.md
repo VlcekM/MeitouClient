@@ -1523,6 +1523,8 @@ style or on Metal; the control channel's only chat command is `server-say`.
   "Players"), so an admin in a clan cheats for that clan. The Characters window (`DebugCharactersWindow`) reads a picked character's trained levels from its
   snapshot detail (`StoredSkills`, `ModSkills`: picking one of the seat's own characters selects it, an inspected one has them already) and does not pause the
   shared game; its Edit appearance on another faction's character is an admin's `EditCharacter` with `AnyCharacter`, which the gate lets through unguarded.
+  An admin's context menu on another player's character (and on a cage holding one without occupant selection) also offers a blue-highlighted `Pick Up (Admin only)` row
+  (`PickUpOrder.Admin`, protocol 32; stripped by `CommandGate` for non-admins) that lifts the character in any state (standing, hostile, carrying someone, in a locked cage, or carried by another) without kidnap rolls, escape crimes, or mutual-war blocks.
   **Verified** (2026-12-11, `--server --no-gpu --listen --player-mode clans --new-game` with `MEITOU_ADMIN_PASSWORD` set, one `--connect --no-gpu` client driven through
   `debug-menu`): F10 showed the login; a wrong password was answered "Wrong password.", the right one opened the cheats, and the server logged both
   with the client's address; Money +777 raised the client's clan from 1000 to 1777 and left the host's faction at 1000; Gigachad mode raised the clan's character's skills to 1000
