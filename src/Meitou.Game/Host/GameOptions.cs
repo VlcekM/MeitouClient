@@ -215,6 +215,14 @@ sealed class GameOptions
     /// </summary>
     public bool PauseWhenEmpty;
     /// <summary>
+    /// <c>--rcon-port</c>: with <c>--listen</c> and <c>MEITOU_RCON_PASSWORD</c>, the TCP port the Source RCON listener accepts on; null: disabled.
+    /// </summary>
+    public int? RconPort;
+    /// <summary>
+    /// <c>--rcon-bind</c>: with <c>--rcon-port</c>, the IP address the Source RCON listener binds to (default <c>127.0.0.1</c>).
+    /// </summary>
+    public string? RconBind;
+    /// <summary>
     /// <c>--title-notice</c>: a text the title shows in a message box when it opens (a connection that failed explains itself there).
     /// </summary>
     public string? TitleNotice;
@@ -659,6 +667,7 @@ sealed class GameOptions
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
         if ((g.MaxPlayers > 0 || g.PauseWhenEmpty) && g.Listen is null)
             throw new ArgumentException("--max-players and --pause-when-empty need --listen <port>");
+        CheckRcon(g);
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
         if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
         CheckTransport(g);
@@ -666,6 +675,23 @@ sealed class GameOptions
             throw new ArgumentException("--net-delay, --net-jitter and --net-loss need --connect <host:port> without --bots");
         if (g.Connect is not null && g.Bots == 0 && (g.Server || g.NewGame || g.Load is not null || g.Continue || g.Sandbox > 0 || g.Duel || g.Battle is not null))
             throw new ArgumentException("--connect plays on the server's world: drop --server, --new-game, --load, --continue, --sandbox, --duel and --battle");
+    }
+
+    /// <summary>
+    /// <c>--rcon-port</c> and <c>--rcon-bind</c>: need <c>--listen</c>, a valid TCP port (1-65535) and a parseable bind IP address.
+    /// </summary>
+    static void CheckRcon(GameOptions g)
+    {
+        if (g.RconPort is { } rconPort)
+        {
+            if (g.Listen is null) throw new ArgumentException("--rcon-port needs --listen <port>");
+            if (rconPort is < 1 or > 65535) throw new ArgumentException("--rcon-port must be 1 to 65535");
+        }
+        if (g.RconBind is { } bind)
+        {
+            if (g.RconPort is null) throw new ArgumentException("--rcon-bind needs --rcon-port <port>");
+            if (!System.Net.IPAddress.TryParse(bind, out _)) throw new ArgumentException($"--rcon-bind must be an IP address: {bind}");
+        }
     }
 
     /// <summary>
@@ -786,6 +812,12 @@ sealed class GameOptions
                 break;
             case "--pause-when-empty":
                 g.PauseWhenEmpty = true;
+                break;
+            case "--rcon-port":
+                g.RconPort = int.Parse(Next(), CultureInfo.InvariantCulture);
+                break;
+            case "--rcon-bind":
+                g.RconBind = Next();
                 break;
             case "--title-notice":
                 g.TitleNotice = Next();

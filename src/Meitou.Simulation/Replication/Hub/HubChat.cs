@@ -35,6 +35,13 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         if (client.Seat is not { } seat || client.PlayerId is not { } identity) return;
 
         string line = HubModeration.OneLine(text, HubProtocol.MaxChatChars);
+        if (client.IsAdmin && TryAdminAnnounce(line, out string announcement))
+        {
+            if (text.Length > HubProtocol.MaxChatChars || !DeliverAnnouncement(world, clients, announcement, client.LogName))
+                Refuse(client, ChatRefusal.BadText);
+            return;
+        }
+
         var speaker = channel == ChatChannel.Local ? Speaker(world, seat) : null;
         if (Refusal(identity, channel, text, line, speaker) is { } refused)
         {
@@ -49,11 +56,17 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     }
 
     /// <summary>
-    /// What the server's operator announces (the control channel's <c>server-say</c>, <see cref="ReplicationHub.Announce"/>): <paramref name="text"/> on
-    /// one line goes to every seated client as a Global line of the server's own (no tag, which no player's line has, and the admin mark) and into
-    /// every human faction's messages. False, nothing sent, for no text or more than a chat message holds.
+    /// What the server's operator announces (the control channel's <c>server-say</c>, RCON <c>say</c>, <see cref="ReplicationHub.Announce"/>):
+    /// <paramref name="text"/> on one line goes to every seated client as a Global line of the server's own (no tag, which no player's line has, and
+    /// the admin mark) and into every human faction's messages. False, nothing sent, for no text or more than a chat message holds.
     /// </summary>
-    public bool Announce(World world, IReadOnlyList<HubClient> clients, string text)
+    public bool Announce(World world, IReadOnlyList<HubClient> clients, string text) =>
+        DeliverAnnouncement(world, clients, text, "the server");
+
+    /// <summary>
+    /// Broadcasts <paramref name="text"/> as the server's own Global line and on-screen message, logging <paramref name="source"/>.
+    /// </summary>
+    bool DeliverAnnouncement(World world, IReadOnlyList<HubClient> clients, string text, string source)
     {
         string line = HubModeration.OneLine(text, HubProtocol.MaxChatChars);
         if (line.Length == 0 || text.Length > HubProtocol.MaxChatChars) return false;
@@ -61,9 +74,34 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         List<HubClient> audience = [.. Seated(clients)];
         Send(new ChatLine(ChatChannel.Global, ServerName, "", line) { IsAdmin = true }, audience);
         world.PostAll(line);
-        Console.WriteLine($"chat      the server to {audience.Count}: {line}");
+        Console.WriteLine($"chat      announce ({source}) to {audience.Count}: {line}");
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="line"/> is an admin's <c>/announce</c> or <c>/say</c> command, with the trimmed announcement text.
+    /// </summary>
+    static bool TryAdminAnnounce(string line, out string announcement)
+    {
+        ReadOnlySpan<string> prefixes = ["/announce", "/say"];
+        foreach (string prefix in prefixes)
+        {
+            if (!line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            if (line.Length == prefix.Length)
+            {
+                announcement = "";
+                return true;
+            }
+            if (line[prefix.Length] == ' ')
+            {
+                announcement = line[(prefix.Length + 1)..].Trim();
+                return true;
+            }
+        }
+
+        announcement = "";
+        return false;
     }
 
     /// <summary>

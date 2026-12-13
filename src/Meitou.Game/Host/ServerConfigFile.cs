@@ -28,6 +28,7 @@ static class ServerConfigFile
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--vendor-respawn", false),
         ("--daily-restock", false), ("--boss-respawn", true), ("--nest-respawn", true), ("--loot-respawn", true),
         ("--unique-respawn", true), ("--blueprint-recovery", true), ("--no-takeovers", false), ("--no-player-shops", false),
+        ("--rcon-port", true), ("--rcon-bind", true),
     ];
 
     /// <summary>

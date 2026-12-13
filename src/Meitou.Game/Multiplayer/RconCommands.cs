@@ -1,0 +1,635 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Meitou.Game.Host;
+using Meitou.Game.Host.Steamworks;
+using Meitou.Simulation.Replication.Hub;
+using Meitou.Simulation.Replication.Protocol;
+
+namespace Meitou.Game.Multiplayer;
+
+/// <summary>
+/// Operator commands executed over Source RCON (<see cref="RconServer"/>, docs/dedicated-server.md "RCON"): a curated server-administration subset
+/// (status, players, bans, moderation with name or identity lookup, announcements, saves, loads and graceful stop) separate from the debug control
+/// channel. Always called on the frame thread.
+/// </summary>
+sealed class RconCommands(GameHost host, ServerHostActions hostActions)
+{
+    #region Dispatch
+
+    /// <summary>
+    /// Help lines for every RCON command, in display order.
+    /// </summary>
+    static readonly (string Name, string Usage, string Summary)[] HelpEntries =
+    [
+        ("help", "help [command]", "list commands or show one command's usage"),
+        ("status", "status [--json]", "server version, connected players, game day/clock and pause state"),
+        ("players", "players [--json]", "list all seats with identity, faction, ping and mute state"),
+        ("bans", "bans [search] [--json]", "list active bans, optionally filtered by text"),
+        ("say", "say <text...>", "announce text to every player in chat and on screen"),
+        ("kick", "kick <player|identity>", "disconnect a player and refuse joins for 10 minutes"),
+        ("ban", "ban <player|identity> <minutes|0> [reason...]", "ban a player for N minutes (0: permanent)"),
+        ("unban", "unban <player|identity>", "lift an active ban"),
+        ("mute", "mute <player|identity>", "mute a player in chat"),
+        ("unmute", "unmute <player|identity>", "unmute a player in chat"),
+        ("saves", "saves [--json]", "list available saves on the server"),
+        ("save", "save [name]", "save the world (default: quicksave) and wait until written"),
+        ("load", "load [name]", "load a save (default: quicksave)"),
+        ("stop", "stop", "save the world and shut the server down cleanly"),
+    ];
+
+    /// <summary>
+    /// Whether an operator <c>stop</c> command has finished saving and the server loop should exit.
+    /// </summary>
+    public bool StopRequested { get; private set; }
+
+    /// <summary>
+    /// Executes one RCON command line and delivers its reply via <paramref name="reply"/> (immediately or once a deferred save completes).
+    /// </summary>
+    public void Execute(string line, Action<string> reply)
+    {
+        string trimmed = line.Trim();
+        if (trimmed.Length == 0)
+        {
+            reply("");
+            return;
+        }
+
+        string cmd = FirstWord(trimmed).ToLowerInvariant();
+        string rest = trimmed.Length > cmd.Length ? trimmed[cmd.Length..].TrimStart() : "";
+        Console.WriteLine($"rcon      cmd: {trimmed}");
+
+        switch (cmd)
+        {
+            case "help":
+                reply(Help(rest));
+                return;
+            case "say":
+                reply(Say(rest));
+                return;
+            case "save":
+                BeginSave(Unquote(rest), reply, stopAfter: false);
+                return;
+            case "load":
+                reply(Load(Unquote(rest)));
+                return;
+            case "stop":
+                BeginStop(reply);
+                return;
+        }
+
+        var args = Tokenize(rest);
+        reply(cmd switch
+        {
+            "status" => Status(args),
+            "players" => Players(args),
+            "bans" => Bans(args),
+            "saves" => Saves(args),
+            "kick" => ModerateTarget(args, HostRequestKind.Kick, "kick <player|identity>"),
+            "mute" => ModerateTarget(args, HostRequestKind.Mute, "mute <player|identity>"),
+            "unmute" => ModerateTarget(args, HostRequestKind.Unmute, "unmute <player|identity>"),
+            "ban" => Ban(args),
+            "unban" => Unban(args),
+            _ => $"unknown command '{cmd}' (try 'help')",
+        });
+    }
+
+    #endregion
+
+    #region Queries and announcements
+
+    /// <summary>
+    /// The <c>help</c> command: all commands or one matching <paramref name="topic"/>.
+    /// </summary>
+    static string Help(string topic)
+    {
+        if (topic.Length > 0)
+        {
+            string wanted = FirstWord(topic).ToLowerInvariant();
+            var match = Array.Find(HelpEntries, e => e.Name == wanted);
+            return match.Name is not null ? $"{match.Usage}\n  {match.Summary}" : $"unknown command '{wanted}'";
+        }
+
+        var sb = new StringBuilder();
+        foreach (var (_, usage, summary) in HelpEntries) sb.AppendLine($"{usage} - {summary}");
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// The <c>status</c> command: human-readable summary or JSON with <c>--json</c>.
+    /// </summary>
+    string Status(List<string> args)
+    {
+        if (Hub() is not { } hub) return "error: server hub is not running";
+
+        var clock = host.Session.Clock;
+        string version = SteamLobbyData.Version();
+        string[] online = [.. hub.Players.Where(p => p.Connected).Select(p => p.Name)];
+        int maxPlayers = host.GameOptions.MaxPlayers;
+        bool paused = host.Session.Simulation.IsPaused;
+
+        if (args.Contains("--json")) return StatusJson(version, online, maxPlayers, clock.Day, clock.TimeText, clock.IsDaytime, paused);
+
+        string cap = maxPlayers > 0 ? $"/{maxPlayers}" : "";
+        string names = online.Length > 0 ? $" ({string.Join(", ", online)})" : "";
+        string pauseText = paused ? " [PAUSED]" : "";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"version: {version}\nplayers: {online.Length}{cap}{names}\ntime: day {clock.Day} {clock.TimeText}{(clock.IsDaytime ? " day" : " night")}{pauseText}");
+    }
+
+    /// <summary>
+    /// JSON representation of <see cref="Status"/>, matching the control channel's <c>server-status</c> schema.
+    /// </summary>
+    static string StatusJson(string version, string[] online, int maxPlayers, long day, string clock, bool daytime, bool paused) =>
+        WriteJson(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("version", version);
+            w.WriteStartArray("players");
+            foreach (string name in online) w.WriteStringValue(name);
+            w.WriteEndArray();
+            w.WriteNumber("maxPlayers", maxPlayers);
+            w.WriteNumber("day", day);
+            w.WriteString("clock", clock);
+            w.WriteBoolean("daytime", daytime);
+            w.WriteBoolean("paused", paused);
+            w.WriteEndObject();
+        });
+
+    /// <summary>
+    /// The <c>players</c> command: all seats with identity, faction, connection/ping and mute state.
+    /// </summary>
+    string Players(List<string> args)
+    {
+        if (Hub() is not { } hub) return "error: server hub is not running";
+
+        var players = hub.Players;
+        if (args.Contains("--json")) return PlayersJson(players);
+        if (players.Count == 0) return "no players";
+
+        var sb = new StringBuilder();
+        foreach (var p in players)
+        {
+            string state = p.Connected ? $"{p.PingMs}ms" : "away";
+            string flags = (p.IsHost ? " [host]" : "") + (p.Muted ? " [muted]" : "");
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"#{p.Seat} {p.Name} ({p.PlayerId}) faction={p.Faction} {state}{flags}"));
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// JSON representation of <see cref="Players"/>, matching the control channel's <c>server-players</c> schema.
+    /// </summary>
+    static string PlayersJson(IReadOnlyList<HostPlayer> players) =>
+        WriteJson(w =>
+        {
+            w.WriteStartArray();
+            foreach (var p in players)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("seat", p.Seat);
+                w.WriteString("identity", p.PlayerId);
+                w.WriteString("name", p.Name);
+                w.WriteString("faction", p.Faction);
+                w.WriteNumber("ping", p.PingMs);
+                w.WriteBoolean("host", p.IsHost);
+                w.WriteBoolean("connected", p.Connected);
+                w.WriteBoolean("muted", p.Muted);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        });
+
+    /// <summary>
+    /// The <c>bans</c> command: active bans matching an optional search string.
+    /// </summary>
+    string Bans(List<string> args)
+    {
+        if (Hub() is not { } hub) return "error: server hub is not running";
+
+        bool json = args.Remove("--json");
+        string search = string.Join(' ', args);
+        HostBan[] bans = [.. hub.Bans.Where(b => b.Matches(search))];
+        if (json) return BansJson(bans);
+        if (bans.Length == 0) return "no bans";
+
+        var sb = new StringBuilder();
+        foreach (var ban in bans)
+        {
+            string until = ban.UntilUtcTicks > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"until {new DateTime(ban.UntilUtcTicks, DateTimeKind.Utc):yyyy-MM-dd HH:mm} UTC")
+                : "permanent";
+            string reason = ban.Reason.Length > 0 ? $": {ban.Reason}" : "";
+            sb.AppendLine($"{ban.Name} ({ban.PlayerId}) {until} by {ban.ByName}{reason}");
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// JSON representation of <see cref="Bans"/>, matching the control channel's <c>server-bans</c> schema.
+    /// </summary>
+    static string BansJson(HostBan[] bans) =>
+        WriteJson(w =>
+        {
+            w.WriteStartArray();
+            foreach (var ban in bans)
+            {
+                w.WriteStartObject();
+                w.WriteString("identity", ban.PlayerId);
+                w.WriteString("name", ban.Name);
+                w.WriteString("reason", ban.Reason);
+                w.WriteString("by", ban.ByName);
+                w.WriteString("at", new DateTime(ban.AtUtcTicks, DateTimeKind.Utc));
+                if (ban.UntilUtcTicks > 0) w.WriteString("until", new DateTime(ban.UntilUtcTicks, DateTimeKind.Utc));
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        });
+
+    /// <summary>
+    /// The <c>say</c> command: broadcasts <paramref name="text"/> to every player as the server.
+    /// </summary>
+    string Say(string text)
+    {
+        if (Hub() is not { } hub) return "error: server hub is not running";
+        if (text.Length == 0) return "usage: say <text...>";
+
+        var result = hub.Announce(text);
+        return result == HostResult.Ok ? "announced" : $"error: {result}";
+    }
+
+    /// <summary>
+    /// The <c>saves</c> command: lists available saves on the server.
+    /// </summary>
+    string Saves(List<string> args)
+    {
+        var saves = hostActions.Saves();
+        if (args.Contains("--json")) return SavesJson(saves);
+        if (saves.Count == 0) return "no saves";
+
+        var sb = new StringBuilder();
+        foreach (var save in saves)
+        {
+            var modified = new DateTime(save.SavedUtcTicks, DateTimeKind.Utc);
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{save.Name}  ({modified:yyyy-MM-dd HH:mm} UTC)"));
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// JSON representation of <see cref="Saves"/>.
+    /// </summary>
+    static string SavesJson(IReadOnlyList<HostSave> saves) =>
+        WriteJson(w =>
+        {
+            w.WriteStartArray();
+            foreach (var save in saves)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", save.Name);
+                w.WriteString("modifiedUtc", new DateTime(save.SavedUtcTicks, DateTimeKind.Utc));
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        });
+
+    #endregion
+
+    #region Moderation
+
+    /// <summary>
+    /// Runs a single-target moderation command (<c>kick</c>, <c>mute</c>, <c>unmute</c>) resolving player name or identity.
+    /// </summary>
+    string ModerateTarget(List<string> args, HostRequestKind kind, string usage)
+    {
+        if (Hub() is not { } hub) return "error: server hub is not running";
+        if (args.Count != 1) return $"usage: {usage}";
+        if (!ResolvePlayer(hub, args[0], out string identity, out string error)) return $"error: {error}";
+
+        var result = hub.Moderate(kind, identity);
+        return result == HostResult.Ok ? $"{kind.ToString().ToLowerInvariant()}: done ({identity})" : $"error: {result}";
+    }
+
+    /// <summary>
+    /// The <c>ban</c> command: resolves player name or identity, then bans for the given minutes (0: permanent).
+    /// </summary>
+    string Ban(List<string> args)
+    {
+        if (Hub() is not { } hub) return "error: server hub is not running";
+        if (args.Count < 2) return "usage: ban <player|identity> <minutes|0> [reason...]";
+        if (!ResolvePlayer(hub, args[0], out string identity, out string error)) return $"error: {error}";
+
+        string payload = identity + "\n" + args[1] + "\n" + string.Join(' ', args.Skip(2));
+        var result = hub.Moderate(HostRequestKind.Ban, payload);
+        return result == HostResult.Ok ? $"ban: done ({identity})" : $"error: {result}";
+    }
+
+    /// <summary>
+    /// The <c>unban</c> command: lifts a ban by identity or unambiguous banned player name.
+    /// </summary>
+    string Unban(List<string> args)
+    {
+        if (Hub() is not { } hub) return "error: server hub is not running";
+        if (args.Count != 1) return "usage: unban <player|identity>";
+        if (!ResolveBan(hub, args[0], out string identity, out string error)) return $"error: {error}";
+
+        var result = hub.Moderate(HostRequestKind.Unban, identity);
+        return result == HostResult.Ok ? $"unban: done ({identity})" : $"error: {result}";
+    }
+
+    /// <summary>
+    /// Resolves <paramref name="query"/> as an explicit identity (<c>key_...</c> / <c>steam_...</c>) or an unambiguous player name in
+    /// <see cref="ReplicationHub.Players"/>.
+    /// </summary>
+    static bool ResolvePlayer(ReplicationHub hub, string query, out string identity, out string error)
+    {
+        if (IsIdentity(query))
+        {
+            (identity, error) = (query, "");
+            return true;
+        }
+
+        HostPlayer[] matches = [.. hub.Players.Where(p => string.Equals(p.Name, query, StringComparison.OrdinalIgnoreCase))];
+        return PickSingle(query, "player", [.. matches.Select(m => m.PlayerId)], out identity, out error);
+    }
+
+    /// <summary>
+    /// Resolves <paramref name="query"/> as an explicit identity or an unambiguous player name in <see cref="ReplicationHub.Bans"/>.
+    /// </summary>
+    static bool ResolveBan(ReplicationHub hub, string query, out string identity, out string error)
+    {
+        if (IsIdentity(query))
+        {
+            (identity, error) = (query, "");
+            return true;
+        }
+
+        HostBan[] matches = [.. hub.Bans.Where(b => string.Equals(b.Name, query, StringComparison.OrdinalIgnoreCase))];
+        return PickSingle(query, "ban", [.. matches.Select(m => m.PlayerId)], out identity, out error);
+    }
+
+    /// <summary>
+    /// Accepts a single matching identity or returns a clear not-found / ambiguous error listing the candidates.
+    /// </summary>
+    static bool PickSingle(string query, string noun, string[] ids, out string identity, out string error)
+    {
+        string[] unique = [.. ids.Distinct(StringComparer.Ordinal)];
+        if (unique.Length == 1)
+        {
+            (identity, error) = (unique[0], "");
+            return true;
+        }
+
+        identity = "";
+        error = unique.Length == 0
+            ? $"no {noun} matching '{query}'"
+            : $"ambiguous {noun} '{query}'; use identity: {string.Join(", ", unique)}";
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> looks like a player identity (<c>key_...</c> or <c>steam_...</c>).
+    /// </summary>
+    static bool IsIdentity(string value) =>
+        value.StartsWith("key_", StringComparison.Ordinal) || value.StartsWith("steam_", StringComparison.Ordinal);
+
+    #endregion
+
+    #region Save, load and stop
+
+    /// <summary>
+    /// Maximum time an RCON <c>save</c> or <c>stop</c> waits for the save worker to finish.
+    /// </summary>
+    static readonly TimeSpan SaveTimeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Brief delay after sending the <c>stopping</c> reply so the TCP write flushes before the process exits.
+    /// </summary>
+    static readonly TimeSpan StopFlushDelay = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>
+    /// Active deferred save or stop command waiting for <see cref="GameSaves"/> to finish writing.
+    /// </summary>
+    PendingSave? _pendingSave;
+
+    /// <summary>
+    /// Clock timestamp when the <c>stopping</c> reply was sent and the shutdown flush timer began (0: not stopping).
+    /// </summary>
+    long _stoppingSince;
+
+    /// <summary>
+    /// Tracks an in-flight RCON <c>save</c> or <c>stop</c> until the write finishes on disk.
+    /// </summary>
+    sealed class PendingSave(string label, Action<string> reply, bool stopAfter, long startedAt)
+    {
+        /// <summary>
+        /// Save slot label shown in the reply.
+        /// </summary>
+        public string Label { get; } = label;
+
+        /// <summary>
+        /// Callback delivering the RCON reply once the save finishes.
+        /// </summary>
+        public Action<string> Reply { get; } = reply;
+
+        /// <summary>
+        /// Whether the server should shut down once the save completes.
+        /// </summary>
+        public bool StopAfter { get; } = stopAfter;
+
+        /// <summary>
+        /// Clock timestamp when the save was queued.
+        /// </summary>
+        public long StartedAt { get; } = startedAt;
+
+        /// <summary>
+        /// Frames observed after <see cref="GameSaves.Busy"/> cleared so <c>TakeSaveNotices</c> has recorded the save for Continue.
+        /// </summary>
+        public int SettledFrames { get; set; }
+    }
+
+    /// <summary>
+    /// Advances any pending <c>save</c> or <c>stop</c> command once per frame on the main thread.
+    /// </summary>
+    public void Tick()
+    {
+        if (_stoppingSince != 0 && Stopwatch.GetElapsedTime(_stoppingSince) >= StopFlushDelay)
+        {
+            StopRequested = true;
+            return;
+        }
+
+        if (_pendingSave is not { } pending) return;
+
+        bool queued = host.Saves.QuickSaveRequested || host.Saves.SaveRequestedFolder is not null;
+        if (!queued && !host.Saves.Busy())
+        {
+            if (++pending.SettledFrames < 2) return;
+
+            FinishSave(pending, timedOut: false);
+            return;
+        }
+
+        if (Stopwatch.GetElapsedTime(pending.StartedAt) > SaveTimeout) FinishSave(pending, timedOut: true);
+    }
+
+    /// <summary>
+    /// Starts a save via <see cref="ServerHostActions.Save"/> and defers the reply until the write completes.
+    /// </summary>
+    void BeginSave(string name, Action<string> reply, bool stopAfter)
+    {
+        if (_pendingSave is not null || _stoppingSince != 0)
+        {
+            reply("error: save or stop already in progress");
+            return;
+        }
+
+        var result = hostActions.Save(name);
+        if (result != HostResult.Ok)
+        {
+            reply($"error: {result}");
+            return;
+        }
+
+        string label = name.Length > 0 ? name : "quicksave";
+        _pendingSave = new PendingSave(label, reply, stopAfter, Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>
+    /// Starts a graceful shutdown: saves the world first when available, then replies and signals <see cref="StopRequested"/>.
+    /// </summary>
+    void BeginStop(Action<string> reply)
+    {
+        if (_pendingSave is not null || _stoppingSince != 0)
+        {
+            reply("error: save or stop already in progress");
+            return;
+        }
+
+        if (!host.Saves.SavesAvailable(out _) || !host.LocalSession.World.Player.Exists)
+        {
+            reply("stopping (no save)");
+            _stoppingSince = Stopwatch.GetTimestamp();
+            return;
+        }
+
+        BeginSave("shutdown", reply, stopAfter: true);
+    }
+
+    /// <summary>
+    /// Completes <paramref name="pending"/>, sending its reply and starting the shutdown flush delay when <see cref="PendingSave.StopAfter"/> is set.
+    /// </summary>
+    void FinishSave(PendingSave pending, bool timedOut)
+    {
+        _pendingSave = null;
+        if (timedOut)
+        {
+            pending.Reply("error: save timed out");
+            return;
+        }
+
+        if (pending.StopAfter)
+        {
+            pending.Reply($"saved ({pending.Label}); stopping");
+            _stoppingSince = Stopwatch.GetTimestamp();
+            return;
+        }
+
+        pending.Reply($"saved ({pending.Label})");
+    }
+
+    /// <summary>
+    /// The <c>load</c> command: validates and queues a save load via <see cref="ServerHostActions.Load"/>.
+    /// </summary>
+    string Load(string name)
+    {
+        if (_pendingSave is not null || _stoppingSince != 0) return "error: save or stop in progress";
+
+        var result = hostActions.Load(name);
+        if (result != HostResult.Ok) return $"error: {result}";
+
+        return $"loading {(name.Length > 0 ? name : "quicksave")}";
+    }
+
+    #endregion
+
+    #region Helpers
+
+    /// <summary>
+    /// The active server hub, or null if not running.
+    /// </summary>
+    ReplicationHub? Hub() => host.ServerHub?.Hub;
+
+    /// <summary>
+    /// Serializes a JSON payload using <paramref name="write"/>.
+    /// </summary>
+    static string WriteJson(Action<Utf8JsonWriter> write)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream)) write(w);
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>
+    /// The first whitespace-delimited token of <paramref name="text"/>.
+    /// </summary>
+    static string FirstWord(string text)
+    {
+        int space = text.IndexOf(' ');
+        return space < 0 ? text : text[..space];
+    }
+
+    /// <summary>
+    /// Removes one pair of surrounding double quotes when the whole argument is quoted.
+    /// </summary>
+    static string Unquote(string text) =>
+        text.Length >= 2 && text[0] == '"' && text[^1] == '"' ? text[1..^1].Trim() : text.Trim();
+
+    /// <summary>
+    /// Splits <paramref name="text"/> on whitespace while keeping double-quoted strings (with <c>\"</c> escapes) as single tokens.
+    /// </summary>
+    static List<string> Tokenize(string text)
+    {
+        var tokens = new List<string>();
+        var current = new StringBuilder();
+        bool inQuotes = false;
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (inQuotes)
+            {
+                if (c == '\\' && i + 1 < text.Length && text[i + 1] is '"' or '\\') current.Append(text[++i]);
+                else if (c == '"') inQuotes = false;
+                else current.Append(c);
+            }
+            else if (c == '"')
+            {
+                inQuotes = true;
+            }
+            else if (char.IsWhiteSpace(c))
+            {
+                if (current.Length == 0) continue;
+                tokens.Add(current.ToString());
+                current.Clear();
+            }
+            else
+            {
+                current.Append(c);
+            }
+        }
+
+        if (current.Length > 0) tokens.Add(current.ToString());
+        return tokens;
+    }
+
+    #endregion
+}

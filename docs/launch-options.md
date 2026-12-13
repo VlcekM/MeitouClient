@@ -30,6 +30,8 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--stop-with-host` | | off | With `--listen` and `MEITOU_HOST_TOKEN`: the server ends when its host's connection has been gone 8 s, or when no host came within 3 minutes (the title's Host page starts its servers so; [host and join](replication.md#host-and-join)). |
 | `--max-players <n>` | 0-200 | `0` (no limit) | With `--listen`: the most players seated at once, the host among them; a new player beyond it is refused ("the server is full"), a reconnect never ([joining](replication.md#transport-and-fan-out)). A Steam lobby is made that large. The Host window's *Max players* box passes it. |
 | `--pause-when-empty` | | off | With `--listen`: the clock stops while no player is connected (every remote seat away) and runs again when one joins, in either mode ([clock](replication.md#replica-session)). |
+| `--rcon-port <port>` | 1-65535 | off | With `--listen` and `MEITOU_RCON_PASSWORD`: opens a Source RCON TCP listener on this port ([RCON](dedicated-server.md#rcon)). |
+| `--rcon-bind <address>` | IP address | `127.0.0.1` | With `--rcon-port`: the IP address the Source RCON listener binds to ([RCON](dedicated-server.md#rcon)). |
 | `--freeze-offline` | | off | Suspend offline factions' characters and bases, including in loaded zones. See [server rules](replication.md#server-rules). |
 | `--no-offline-raids` | | off | Block hostile campaigns against offline factions and recall active raids. |
 | `--force-camera-leash` | | off | Keep clients' cameras near their own faction regardless of local settings. |
@@ -402,6 +404,7 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `MEITOU_NO_GPU` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--no-gpu`. |
 | `MEITOU_HOST_TOKEN` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's host token, and on a client the token it proves itself the host with ([host and join](replication.md#host-and-join)). Never on the command line, which the log records. |
 | `MEITOU_ADMIN_PASSWORD` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's admin password: a player who types it into the F10 menu's login may use the cheats ([host and join](replication.md#host-and-join)). Unset or empty: nobody logs in. Never on the command line; the Multiplayer window's Host page sets it from its admin password field. |
+| `MEITOU_RCON_PASSWORD` | `src/Meitou.Game/Multiplayer/RconServer.cs` | Source RCON password for `--rcon-port` ([RCON](dedicated-server.md#rcon)). Unset or empty: RCON does not start. Never on the command line. |
 | `MEITOU_LOG_NAME` | `src/Meitou.Game/Host/GameConsole.cs` | A plain file name next to the executable the run logs to instead of `log.txt` (a hosted server's `server.log`). |
 | `MEITOU_RETURN_TO_TITLE` | `src/Meitou.Game/Multiplayer/GameRelaunch.cs` | `1`: a `--connect` game that cannot connect starts the title with the reason instead of ending, and one whose link ends while it plays goes back to its title (set for the restart of a mod switch from the title). |
 | `DYLD_LIBRARY_PATH` | `src/Meitou.Game/Rendering/Gpu/Core/VulkanDevice.cs`, `launcher/Meitou.Launcher/MacSupport.cs` | macOS Vulkan loader search path (set by the launcher). |

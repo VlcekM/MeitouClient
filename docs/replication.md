@@ -1432,7 +1432,7 @@ Whatever the rules, the characters of players who are not there leave the world 
 - **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
 - **Joins and leaves** show as notices ("Host and join", "Join and leave").
-- **The server's line** (`HubChat.Announce`, `ReplicationHub.Announce`): the operator's `server-say <text>` ([Moderation](#moderation)) sends the text, one
+- **The server's line** (`HubChat.Announce`, `ReplicationHub.Announce`): the operator's `server-say <text>` ([Moderation](#moderation)), RCON `say <text>` ([RCON](dedicated-server.md#rcon)), or an F10-authenticated admin's `/announce <text>` or `/say <text>` in chat sends the text, one
   line of at most 300 characters, to every seated client as a Global line with the sender `Server`, an empty tag and the admin byte, and posts it to every
   human faction's messages (the on-screen feed, shown where the chat panel is hidden). It has no rate. No player's line has an empty tag: a client names
   such a line itself ("Server", translated), shows it whatever the player ignores, and `/ignore` does not collect it.

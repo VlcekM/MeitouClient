@@ -18,7 +18,7 @@ and the world viewer.
   `--max-players 8`, `--pause-when-empty`.
   [Server rules](replication.md#server-rules) include `--freeze-offline --no-offline-raids --force-camera-leash --motd "Welcome!"`.
   Without `--new-game`, `--load` or `--continue` the entrypoint adds `--continue` when `/data/save` holds a save, else `--new-game`.
-- **Environment**: `MEITOU_ADMIN_PASSWORD` (the admin login), `MEITOU_HOST_TOKEN` (a host connection; [host and join](replication.md#host-and-join)).
+- **Environment**: `MEITOU_ADMIN_PASSWORD` (the admin login), `MEITOU_HOST_TOKEN` (a host connection; [host and join](replication.md#host-and-join)), `MEITOU_RCON_PASSWORD` (Source RCON; [below](#rcon)).
 
 - **Server config**: `/data/meitou.server.json` ([below](#server-config)) instead of, or with, the arguments.
 - **Persistence**: the server autosaves as a single player's game does (`Auto save`, every 10 minutes of unpaused play, `autosave0`-`2`). `docker stop` ends it
@@ -57,7 +57,7 @@ a file that is not JSON (comments and trailing commas are allowed) ends the star
 Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `sendTicks`, `motd`, `freezeOffline`, `noOfflineRaids`,
 `forceCameraLeash`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
 `vendorRespawn`, `dailyRestock`, `bossRespawn`, `nestRespawn`, `lootRespawn`,
-`uniqueRespawn`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops` ([launch options](launch-options.md)).
+`uniqueRespawn`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
 
 ```json
 { "playerMode": "clans", "maxPlayers": 8, "freezeOffline": true, "interactionTime": 0.5, "motd": "Welcome!" }
@@ -66,3 +66,20 @@ Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `send
 **Verified** (2026-12-13, a `--server --no-gpu` start in an empty working directory): the file's options applied (its `listen` and `maxPlayers` opened the
 hub's port with that limit); `--listen` and `--interaction-time` on the command line replaced the file's keys, an out-of-range file value among them; an unknown key
 and a string for a switch ended the start with exit code 2; with `--stop-with-host` the file was not read.
+
+## RCON
+
+**Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/RconServer.cs`, `src/Meitou.Game/Multiplayer/RconCommands.cs`.
+
+A standard Valve Source RCON TCP listener (`mcrcon`, `rcon-cli`, game-server panels) enabled on `--server --listen` when both `--rcon-port <port>`
+(or `rconPort` in `meitou.server.json`) and `MEITOU_RCON_PASSWORD` are set. Binds to `127.0.0.1` by default (`--rcon-bind` / `rconBind` changes the
+bind IP; Source RCON sends its password in plaintext, so expose it only over loopback, SSH tunnel or VPN). Up to 8 concurrent connections, 5-minute
+idle timeout, and per-IP brute-force lockout (5 wrong passwords lock the IP for 5 minutes, matching the F10 admin login). Commands execute on the
+frame thread and expose only operator actions (no debug cheats):
+
+- `help [command]`, `status [--json]`, `players [--json]`, `bans [search] [--json]`, `saves [--json]`
+- `say <text...>`: announces to every player in chat and on screen (same as `server-say`; admins in game can also type `/announce <text>` or `/say <text>`)
+- `kick <player|identity>`, `ban <player|identity> <minutes|0> [reason...]`, `unban <player|identity>`, `mute <player|identity>`, `unmute <player|identity>`: accepts `key_...`/`steam_...` or an unambiguous player name (quote names with spaces)
+- `save [name]`: saves (default: `quicksave`) and waits until written to disk before replying
+- `load [name]`: validates and queues a save load (default: `quicksave`)
+- `stop`: saves the world (as `shutdown`) and exits cleanly
