@@ -9,7 +9,8 @@ namespace Meitou.Game.Multiplayer;
 /// <summary>
 /// The text chat of a game playing on a server (docs/replication.md "Chat"): its lines (<see cref="ChatLog"/>) and the message being typed. The open
 /// chat key (<see cref="InputAction.OpenChat"/>, Enter) starts typing when no modal window or text box has the keys and no window's own key took it; while typing every key is the chat's
-/// (the game's shortcuts wait): Enter sends, Tab and Shift+Tab change the channel, Esc cancels, the wheel and page keys scroll back. <c>/ignore</c>,
+/// (the game's shortcuts wait): Enter sends, Tab and Shift+Tab complete an <c>@</c> name (<see cref="ChatCompletion"/>) or else change the channel, Esc
+/// cancels, the wheel and page keys scroll back. <c>/ignore</c>,
 /// <c>/unignore</c> and <c>/ignored</c> are this player's own ignores and never reach the server. Both UI styles draw it
 /// (<see cref="FaithfulChatPanel"/>, <see cref="MeitouChatPanel"/>).
 /// </summary>
@@ -47,6 +48,11 @@ sealed class ChatBox(PlayerInterface player)
     /// The high half of a surrogate pair typed, waiting for its low half; null when none.
     /// </summary>
     char? _high;
+
+    /// <summary>
+    /// Tab completion of <c>@</c> names in the draft.
+    /// </summary>
+    readonly ChatCompletion _completion = new();
 
     /// <summary>
     /// The lines.
@@ -137,6 +143,8 @@ sealed class ChatBox(PlayerInterface player)
         if (!Typing) return false;
 
         _swallowChar = false;
+        if (key != EngineKey.Tab) _completion.Reset();
+
         Edit(key, ctrl, shift);
         return true;
     }
@@ -149,6 +157,7 @@ sealed class ChatBox(PlayerInterface player)
     {
         if (!Typing) return false;
 
+        _completion.Reset();
         if (_swallowChar) _swallowChar = false;
         else Type(value);
 
@@ -187,6 +196,7 @@ sealed class ChatBox(PlayerInterface player)
     {
         (Typing, _scroll, _scrollLimit, _caret) = (false, 0, null, 0);
         _draft.Clear();
+        _completion.Reset();
     }
 
     /// <summary>
@@ -203,7 +213,7 @@ sealed class ChatBox(PlayerInterface player)
                 Submit();
                 break;
             case EngineKey.Tab:
-                Cycle(shift);
+                if (!_completion.Complete(_draft, ref _caret, shift, Connection)) Cycle(shift);
                 break;
             case EngineKey.PageUp:
                 ScrollBy(ChatLog.ShownLines - 1);
