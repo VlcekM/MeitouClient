@@ -17,9 +17,9 @@ namespace Meitou.Simulation.Perception;
 static class SightCrimes
 {
     /// <summary>
-    /// EV_SHOO_FROM_MY_BUILDING, EV_INTRUDER_FOUND, EV_ESCAPED_EX_SLAVE_SPOTTED.
+    /// EV_SHOO_FROM_MY_BUILDING, EV_INTRUDER_FOUND.
     /// </summary>
-    const int ShooFromMyBuilding = 9, IntruderFound = 17, EscapedExSlaveSpotted = 40;
+    const int ShooFromMyBuilding = 9, IntruderFound = 17;
 
     /// <summary>
     /// The crime events of one reaction; true when one of them ends it (the original returns before the peaceful and fight branches).
@@ -115,7 +115,7 @@ static class SightCrimes
             if (ownOrNone) FixtureRegistry.TagEscaped(world, tc);
             return true;
         }
-        if (tc.SlaveState == 3 && tc.RecentlyWanted > 0 && Seen()) talk.CutIn(world, w, t, EscapedExSlaveSpotted);
+        if (tc.SlaveState == 3 && tc.RecentlyWanted > 0 && Seen()) talk.CutIn(world, w, t, ArrestSystem.EscapedExSlaveSpotted);
         return false;
 
         bool Seen() => arrest.SpotValue(world, w, t) > EscapingSlave.SpotValue;

@@ -717,8 +717,8 @@ decompile's `DialogActionEnum` / `DialogConditionEnum` / `EventTriggerEnum`, com
   while the looker is held, down or a slave), a = 5 + 40 k, k = (1 + clamp(`stealth` / 100, 0, 1)) x d x 0.5 when the target is in the
   looker's give-up list (`FUN_1405995d0`) x 0.6 when its `+0x108` faction is the looker's x 0.5 when its slave owner (`+0xe0`) is x 0.75
   inside the walls (vfunc 0x118) of a town whose vfunc 0x298 is false x 2 unless the looker stands in a town of a non-player faction not
-  hostile to it (town `+0xd8` set, faction `+0x1d0` clear); d is 1 (the disguise level `+0x100` with a disguise; for a slave of state 2 or
-  3 whose line condition 0x24 / 0x28 the looker holds, 1 - `+0xf4`, and 1 instead of 5 in a), 0 caged (`FUN_140856f00`; `FUN_140884850` reads stat `+0xa4` STAT_STEALTH;
+  hostile to it (town `+0xd8` set, faction `+0x1d0` clear); d is 1 (the disguise level `+0x100` with a disguise; for an owned slave of state 2 or
+  3 with `+0xf4 > 0` (`StateBroadcastData::isHiddenIdentitySlave` `0x140851a60`) seen by a non-player, non-`anti slavery` looker holding `Dialogue::hasDialogueEvent` 36 for state 2 or 40 in a friendly town for state 3, `1 - +0xf4`, and 1 instead of 5 in a; **Verified** 1.0.68 disassembly), 0 caged (`FUN_140856f00`; `FUN_140884850` reads stat `+0xa4` STAT_STEALTH;
   literals 5, 40, 4, 0.6, 0.75 `data_values.txt`, **Verified**; the meter's own step, `FUN_140855e80`, **Observed** as for a sneaker,
   [perception](perception.md)). So a stealth-0 target in full view of an awake guard in his town takes 45 x 2.5 = 112.5 s. Meitou
   (`ArrestSettings.RecognitionSeconds` 45): one meter per suspect filling in 45 s while any looker sees it (engine); not while the target is

@@ -4,7 +4,6 @@ using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
-using Meitou.Simulation.Perception;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 
@@ -32,6 +31,11 @@ public sealed partial class ArrestSystem
     /// The marks: the uniform is the looker's faction's, the looker's faction owns the slave, the looker's squad knows the character (a grudge).
     /// </summary>
     public const int SameFactionMark = 0, SlaveOwnerMark = 1, KnowsMeMark = 2;
+    /// <summary>
+    /// The base seconds <c>a</c> of <c>SensoryData::disguiseMods</c> (<c>FUN_140856f00</c>, <b>Verified</b>): 5 for a working uniform disguise, 1 for
+    /// an escaped or ex-slave.
+    /// </summary>
+    const float DisguiseBaseSeconds = 5, SlaveBaseSeconds = 1;
 
     /// <summary>
     /// The towns the location tests read (null: no town tests, every factor that needs one is left out).
@@ -89,10 +93,10 @@ public sealed partial class ArrestSystem
 
     /// <summary>
     /// Once a scan: the player's characters' disguise levels, the marks' countdown, and every NPC looker within <see cref="DisguiseRange"/>, not in
-    /// combat mode, that sees a working disguise filling its meter on it (<see cref="DisguiseSeconds"/>; the original's spot meter,
-    /// <c>FUN_140856cb0</c>). A meter that was full before this look sees through it: with a bounty of the looker's faction the looker fires event
-    /// 44 BOUNTY_SPOTTED, else the disguise is blown for 250 s (<see cref="CharacterCold.RecentlyWanted"/>, the same status field). Unseen meters
-    /// empty by dt / 260.
+    /// combat mode, that sees a working uniform disguise or a hidden-identity escaped/ex-slave (<c>FUN_140856f00</c>) filling its meter on it
+    /// (<see cref="SeeThroughSeconds"/>; the original's spot meter, <c>FUN_140856cb0</c>). A meter that was full before this look, or a hidden-identity
+    /// slave whose blown cooldown already runs, sees through it: with a bounty of the looker's faction the looker fires event 44 BOUNTY_SPOTTED, else
+    /// the cover is blown for 250 s (<see cref="CharacterCold.RecentlyWanted"/>, the same status field). Unseen meters empty by dt / 260.
     /// </summary>
     void Disguise(World world, float seconds)
     {
@@ -102,39 +106,132 @@ public sealed partial class ArrestSystem
         for (int s = 0; s < table.HighWater; s++)
         {
             if (!next[s].Alive || table.Cold(s) is not { } c || world.Players.Of(c.Faction) is null) continue;
+
             (c.DisguiseLevel, c.DisguiseFaction) = c.Medical is { Dead: true } ? (0, -1) : DisguiseOf(c.Inventory);
-            if (c.DisguiseMarks is { } marks) for (int m = 0; m < marks.Length; m++) marks[m] = MathF.Max(0, marks[m] - seconds);
-            if (c.DisguiseFaction < 0 || c.DisguiseLevel <= DisguiseWorks || c.RecentlyWanted > 0 || !Spottable(world, s)) continue;
-            var at = next[s].Position;
-            var target = table.IdOf(s);
-            var secure = SecureLocation(world, at);
-            for (int w = 0; w < table.HighWater; w++)
-            {
-                if (w == s || !next[w].Alive || next[w].Task == (byte)CharacterTask.Rest) continue;
-                if (table.Cold(w) is not { IsPlayer: false, IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } wc
-                    || world.Players.Of(wc.Faction) is not null || !Crimes.Relations.Knows(wc.Faction) || SquadRegistry.IsAnimal(wc))
-                {
-                    continue;
-                }
-                if (Vector3.DistanceSquared(next[w].Position, at) > DisguiseRange * DisguiseRange) continue;
-                if (InCombatMode(world, w, wc)) continue;   // FUN_140856f00 returns at once: no look, the meter empties as unseen
-                float v = SightRay.Sees(world, w, s, next[w].Position, at, DisguiseRange);
-                if (v <= 0 || Orders.Alertness(wc) <= 0) continue;   // no alertness: the meter empties (FUN_140856cb0)
-                var key = (table.IdOf(w), target);
-                seen.Add(key);
-                float meter = _disguiseMeters.GetValueOrDefault(key);
-                if (meter > 1)
-                {
-                    SeeThrough(world, w, s, c, wc);
-                    _disguiseMeters.Remove(key);
-                    break;
-                }
-                _disguiseMeters[key] = meter + seconds / DisguiseSeconds(world, w, wc, target, c, v, secure);
-            }
+            if (c.DisguiseMarks is { } marks)
+                for (int m = 0; m < marks.Length; m++) marks[m] = MathF.Max(0, marks[m] - seconds);
+
+            ScanSeeThrough(world, s, c, seconds, seen);
         }
+
+        DrainDisguiseMeters(world, seconds, seen);
+    }
+
+    /// <summary>
+    /// Scans all eligible NPC lookers around <paramref name="s"/> for the working-disguise and escaped/ex-slave branches of <c>FUN_140856f00</c>.
+    /// </summary>
+    void ScanSeeThrough(World world, int s, CharacterCold c, float seconds, HashSet<(CharacterId, CharacterId)> seen)
+    {
+        bool disguised = WorkingDisguise(c);
+        float slaveLook = HiddenSlaveLevel(c);
+        bool hiddenSlave = slaveLook > 0;
+        if ((!disguised && !hiddenSlave) || !Spottable(world, s)) return;
+
+        var table = world.Characters;
+        var next = table.Next;
+        var at = next[s].Position;
+        var target = table.IdOf(s);
+        bool secure = SecureLocation(world, at);
+
+        for (int w = 0; w < table.HighWater; w++)
+        {
+            if (!CanSeeThroughLooker(world, s, w, at, out var wc)) continue;
+
+            bool inFriendlyTown = InFriendlyTown(world, next[w].Position, wc.Faction);
+            bool spotsSlave = hiddenSlave && SpotsHiddenSlave(world, w, wc, c, inFriendlyTown);
+            if (!disguised && !spotsSlave) continue;
+
+            float v = SuspectView(world, w, s, c, DisguiseRange);
+            if (v <= 0 || Orders.Alertness(wc) <= 0) continue;   // no alertness: the meter empties (FUN_140856cb0)
+
+            // Branch 2 (escaped / ex-slave) overwrites m and b even over a working uniform disguise (FUN_140856f00, 0x1408571a6).
+            float level = spotsSlave ? 1 - slaveLook : c.DisguiseLevel;
+            float baseSeconds = spotsSlave ? SlaveBaseSeconds : DisguiseBaseSeconds;
+            float duration = SeeThroughSeconds(world, wc, target, c, v, secure, inFriendlyTown, level, baseSeconds);
+
+            if (c.RecentlyWanted > 0)
+            {
+                SeeThrough(world, w, s, c, wc);
+                if (!Spottable(world, s)) break;
+                continue;
+            }
+
+            var key = (table.IdOf(w), target);
+            seen.Add(key);
+            float meter = _disguiseMeters.GetValueOrDefault(key);
+            if (meter > 1)
+            {
+                SeeThrough(world, w, s, c, wc);
+                _disguiseMeters.Remove(key);
+                break;
+            }
+
+            _disguiseMeters[key] = meter + seconds / duration;
+        }
+    }
+
+    /// <summary>
+    /// Whether slot <paramref name="w"/> is an eligible awake, non-animal, non-player, non-combat looker within <see cref="DisguiseRange"/> of
+    /// <paramref name="at"/> (<c>FUN_140856f00</c> entry guards).
+    /// </summary>
+    bool CanSeeThroughLooker(World world, int s, int w, Vector3 at, out CharacterCold wc)
+    {
+        wc = null!;
+        var table = world.Characters;
+        var next = table.Next;
+        if (w == s || !next[w].Alive || next[w].Task == (byte)CharacterTask.Rest) return false;
+
+        if (table.Cold(w) is not { IsPlayer: false, IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } cold
+            || world.Players.Of(cold.Faction) is not null || !Crimes.Relations.Knows(cold.Faction) || SquadRegistry.IsAnimal(cold))
+        {
+            return false;
+        }
+
+        if (Vector3.DistanceSquared(next[w].Position, at) > DisguiseRange * DisguiseRange) return false;
+        if (InCombatMode(world, w, cold)) return false;   // FUN_140856f00 returns at once: no look, the meter empties as unseen
+
+        wc = cold;
+        return true;
+    }
+
+    /// <summary>
+    /// <c>StateBroadcastData::isHiddenIdentitySlave</c> (<c>0x140851a60</c>, <b>Verified</b> by disassembly): an owned escaped or ex-slave
+    /// (<c>SlaveOwner >= 0</c>, <c>SlaveState > 1</c>) whose looks-like-slave level (<c>+0xf4</c>) is above 0; returns that level, or 0 otherwise.
+    /// </summary>
+    float HiddenSlaveLevel(CharacterCold c) =>
+        c is { SlaveOwner: >= 0, SlaveState: > 1, Medical.Dead: not true } && Captives is { } captives
+            ? captives.LooksLikeSlaveLevel(c)
+            : 0;
+
+    /// <summary>
+    /// The escaped/ex-slave branch gate of <c>FUN_140856f00</c> (<c>0x14085710d..0x140857198</c>, <b>Verified</b> by disassembly): the looker's
+    /// faction is not <c>anti slavery</c>, and either the target is an ex-slave (state 3) while the looker stands in a friendly non-player real town
+    /// and holds event 40 (<c>Dialogue::hasDialogueEvent</c>, <c>0x140672a30</c>), or it is an escaped slave (state 2) and the looker holds event 36.
+    /// </summary>
+    bool SpotsHiddenSlave(World world, int w, CharacterCold wc, CharacterCold c, bool inFriendlyTown)
+    {
+        if (Crimes.Relations.Record(wc.Faction).AntiSlavery) return false;
+        if (c.SlaveState == 3) return inFriendlyTown && HasSlaveEvent(world, w, EscapedExSlaveSpotted);
+
+        return c.SlaveState == 2 && HasSlaveEvent(world, w, EscapingSlaveSpotted);
+    }
+
+    /// <summary>
+    /// Whether the looker's dialogue set contains a line for <paramref name="ev"/> (<c>Dialogue::hasDialogueEvent</c>, <c>0x140672a30</c>); true in a
+    /// world without a dialogue system.
+    /// </summary>
+    bool HasSlaveEvent(World world, int w, int ev) => Talk is null || Talk.SetOf(world, w).For(ev).Count > 0;
+
+    /// <summary>
+    /// Drains see-through meters not refreshed this sweep by <c>dt / 260</c> and drops empty or dead entries.
+    /// </summary>
+    void DrainDisguiseMeters(World world, float seconds, HashSet<(CharacterId, CharacterId)> seen)
+    {
+        var table = world.Characters;
         foreach (var key in _disguiseMeters.Keys.ToList())
         {
             if (seen.Contains(key)) continue;
+
             float left = _disguiseMeters[key] - seconds / Orders.SpotForgetSeconds;
             if (left <= 0 || !table.IsAlive(key.Looker) || !table.IsAlive(key.Target)) _disguiseMeters.Remove(key);
             else _disguiseMeters[key] = left;
@@ -142,34 +239,39 @@ public sealed partial class ArrestSystem
     }
 
     /// <summary>
-    /// The seconds a looker takes to see through a working disguise (<c>disguiseMods</c>, <b>Observed</b>; literals <b>Verified</b>): a = 5 + 40 x
-    /// lerp(stealth, 1, 2) x level x the factors (the uniform is the looker's faction's x 0.6, its faction owns the slave x 0.5, its squad has a
-    /// grudge on the character x 0.5, the character is inside the walls of a town that is not public x 0.75, the looker stands outside a friendly
-    /// town of a real faction x 2); then the spot meter's time lerp(v, 5a, a) x lerp(f, 4, 1) with the looker's alertness f
+    /// The seconds a looker takes to see through a disguise or hidden-identity slave (<c>disguiseMods</c>, <b>Verified</b> by disassembly):
+    /// <c>a = baseSeconds + 40 x lerp(stealth, 1, 2) x level x factors</c> (the uniform is the looker's faction's x 0.6, its faction owns the slave
+    /// x 0.5, its squad has a grudge on the character x 0.5, the character is inside the walls of a town that is not public x 0.75, the looker stands
+    /// outside a friendly town of a real faction x 2); then the spot meter's time <c>lerp(v, 5a, a) x lerp(f, 4, 1)</c> with the looker's alertness f
     /// (<see cref="Orders.Alertness"/>). The looker's marks go on the character for the tooltip.
     /// </summary>
-    float DisguiseSeconds(World world, int w, CharacterCold wc, CharacterId target, CharacterCold c, float v, bool secure)
+    float SeeThroughSeconds(
+        World world, CharacterCold wc, CharacterId target, CharacterCold c, float v, bool secure, bool inFriendlyTown, float level, float baseSeconds)
     {
         float stealth = c.Stats is { } stats ? Math.Clamp(stats[StatsEnumerated.Stealth] * stats.Scale * 0.01f, 0, 1) : 0;
-        float k = (1 + stealth) * c.DisguiseLevel;
+        float k = (1 + stealth) * level;
         if (Talk?.Memory.Find(world, wc.SquadId, target) is { } e && (e.Long & Dialogue.MemoryTag.HateMask) != 0)
         {
             k *= 0.5f;
             Mark(c, KnowsMeMark);
         }
+
         if (c.DisguiseFaction == wc.Faction)
         {
             k *= 0.6f;
             Mark(c, SameFactionMark);
         }
+
         if (c.SlaveOwner >= 0 && c.SlaveOwner == wc.Faction)
         {
             k *= 0.5f;
             Mark(c, SlaveOwnerMark);
         }
+
         if (secure) k *= 0.75f;
-        if (!InFriendlyTown(world, world.Characters.Next[w].Position, wc.Faction)) k *= 2;
-        float a = 5 + 40 * k;
+        if (!inFriendlyTown) k *= 2;
+
+        float a = baseSeconds + 40 * k;
         return (5 * a + (a - 5 * a) * Math.Clamp(v, 0, 1)) * (4 + (1 - 4) * Orders.Alertness(wc));
     }
 
