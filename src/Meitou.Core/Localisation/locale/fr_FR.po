@@ -9110,6 +9110,30 @@ msgstr "Mentions du chat"
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Un message du chat multijoueur contenant @ et votre nom joue un son et fait clignoter le chat. Désactivé, seuls ceux d'un administrateur le font encore."
 
+msgid "PvP and stealing are always on there."
+msgstr "Le JcJ et le vol y sont toujours actifs."
+
+msgid "No matching factions"
+msgstr "Aucune faction correspondante"
+
+msgid "All factions"
+msgstr "Toutes les factions"
+
+msgid "Player factions"
+msgstr "Factions de joueurs"
+
+msgid "No players currently seated."
+msgstr "Aucun joueur actuellement en place."
+
+msgid "Away"
+msgstr "Absent"
+
+msgid "Click to view players in this faction"
+msgstr "Cliquer pour voir les joueurs de cette faction"
+
+msgid "You"
+msgstr "Vous"
+
 msgid "Unstuck"
 msgstr "Débloquer"
 

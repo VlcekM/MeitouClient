@@ -177,6 +177,7 @@ public sealed class ReplicationHub : IDisposable
         _joiner.Step(world, _clients, _sender.Epoch, Math.Max(1, server.SendTicks));
         _inbound.Refresh(world, _clients);
         _inbound.Cull(world, _clients);
+        foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(world, _clients, line);
         Stats.Pump.Add(HubStats.MsSince(start));
 
         _sender.Publish(world, _clients, Math.Max(1, server.SendTicks));

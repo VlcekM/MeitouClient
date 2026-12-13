@@ -214,6 +214,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     readonly Dictionary<CharacterId, (string Text, long Until)> _barks = [];
     /// <summary>
+    /// Pending server-wide announcements queued for multiplayer global chat delivery (<see cref="Announce"/>).
+    /// </summary>
+    readonly List<string> _announcements = [];
+    /// <summary>
     /// The animation system (null: none).
     /// </summary>
     IAnimationSource? _animations;
@@ -1918,6 +1922,30 @@ public sealed partial class World : IDisposable
         {
             faction.Messages.Post(message);
         }
+    }
+
+    /// <summary>
+    /// Announces <paramref name="message"/> to every human faction on screen (<see cref="PostAll"/>) and queues it for server-wide Global chat
+    /// delivery in multiplayer; serial phases only.
+    /// </summary>
+    public void Announce(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+
+        PostAll(message);
+        _announcements.Add(message);
+    }
+
+    /// <summary>
+    /// Drains and returns all pending server-wide announcements queued by <see cref="Announce"/>.
+    /// </summary>
+    internal IReadOnlyList<string> TakeAnnouncements()
+    {
+        if (_announcements.Count == 0) return [];
+
+        string[] pending = [.. _announcements];
+        _announcements.Clear();
+        return pending;
     }
 
     /// <summary>

@@ -5,15 +5,38 @@ using Meitou.Data.Ui;
 using Meitou.Game.Host;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
+using Meitou.Simulation;
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// Overview Tab 1 (FACTION): two-column Faction view with scrollable diverging relation bars on the left, and the editable Faction Nameplate,
-/// Meitou-only Faction Colour picker with live 3D NPC and inventory item previews, and Information ledger on the right.
+/// Overview Tab 1 (FACTION): two-column Faction view with scrollable diverging relation bars on the left (plus multiplayer search, player-faction
+/// filter, and expandable member lists), and the editable Faction Nameplate, Meitou-only Faction Colour picker with live 3D NPC and inventory item
+/// previews, and Information ledger on the right.
 /// </summary>
 internal sealed class OverviewFactionTab
 {
+    #region Relations Filter State
+
+    /// <summary>
+    /// Live search query filtering faction names (and player names in multiplayer).
+    /// </summary>
+    string _search = "";
+
+    /// <summary>
+    /// When true in multiplayer, limits the relations list to player factions only.
+    /// </summary>
+    bool _onlyPlayerFactions;
+
+    /// <summary>
+    /// Faction index of the currently expanded player faction showing its members; -1 for none.
+    /// </summary>
+    int _expandedFaction = -1;
+
+    #endregion
+
     #region Faction Colour State
 
     /// <summary>
@@ -85,9 +108,10 @@ internal sealed class OverviewFactionTab
     }
 
     /// <summary>
-    /// Draws the left scrollable Relations well with Kenshi's diverging red/green relation bars and numeric standings.
+    /// Draws the left scrollable Relations well with Kenshi's diverging red/green relation bars, numeric standings, and in multiplayer a search bar,
+    /// player-faction filter, and clickable player faction rows that expand to list their players.
     /// </summary>
-    static void DrawRelationsPane(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    void DrawRelationsPane(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         float headH = 18f * s;
         MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Relations"), new UiRect(r.X, r.Y, r.Width, headH), s);
@@ -95,65 +119,332 @@ internal sealed class OverviewFactionTab
         var wellR = new UiRect(r.X, r.Y + headH + 5f * s, r.Width, r.Height - headH - 5f * s);
         MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
 
-        IReadOnlyList<FactionListRow> sorted = [.. (player.FactionWindow.FactionRelations?.Invoke() ?? [])
-            .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)];
-        var factions = player.FactionWindow.ArrangeList?.Invoke(sorted) ?? sorted;
+        var snapshot = player.Session.CurrentSnapshot;
+        bool multiplayer = snapshot.Players.Count >= 2 || snapshot.HumanFactions.Count >= 2;
+        if (!multiplayer)
+        {
+            _onlyPlayerFactions = false;
+            _expandedFaction = -1;
+        }
 
         float pad = 8f * s;
-        var innerR = new UiRect(wellR.X + pad, wellR.Y + pad, wellR.Width - pad * 2f - 10f * s, wellR.Height - pad * 2f);
+        float listTop = wellR.Y + pad;
+        if (multiplayer) listTop = DrawMultiplayerFilterBar(canvas, wellR, pad, s);
+
+        var humanIds = multiplayer ? BuildHumanFactionSet(snapshot) : null;
+        var factions = BuildFactionRows(player, snapshot, multiplayer, humanIds);
+        if (_expandedFaction >= 0 && !factions.Any(f => f.Faction == _expandedFaction)) _expandedFaction = -1;
+
+        var listAreaR = new UiRect(wellR.X, listTop, wellR.Width, MathF.Max(20f, wellR.Y + wellR.Height - listTop));
+        var innerR = new UiRect(wellR.X + pad, listTop, wellR.Width - pad * 2f - 10f * s, MathF.Max(10f, wellR.Y + wellR.Height - pad - listTop));
         float rowH = 28f * s, rowGap = 4f * s;
-        float contentH = factions.Count * (rowH + rowGap);
+
+        List<SeatListing>? expandedMembers = _expandedFaction >= 0 ? MembersOf(snapshot, _expandedFaction) : null;
+        float expandedH = expandedMembers is not null ? MemberCardHeight(expandedMembers.Count, s) + rowGap : 0f;
+        float contentH = factions.Count * (rowH + rowGap) + expandedH;
+
         ulong scrollId = KitMotion.Id(0x7300u);
-        float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
+        float scroll = canvas.Input.Scroll(scrollId, listAreaR, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(innerR);
         if (factions.Count == 0)
         {
-            canvas.DrawCenteredText(Loc.Tr("No factions met yet"), innerR, 12.5f * s, canvas.Tokens.GreyedBright);
+            string empty = multiplayer && (_onlyPlayerFactions || _search.Trim().Length > 0)
+                ? Loc.Tr("No matching factions")
+                : Loc.Tr("No factions met yet");
+            canvas.DrawCenteredText(empty, innerR, 12.5f * s, canvas.Tokens.GreyedBright);
         }
         else
         {
             float y = innerR.Y - scroll;
             for (int i = 0; i < factions.Count; i++)
             {
+                var row = factions[i];
+                bool isHuman = humanIds is not null && humanIds.Contains(row.Faction);
+                bool expanded = isHuman && _expandedFaction == row.Faction;
                 var rowR = new UiRect(innerR.X, y, innerR.Width, rowH);
+
                 if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
-                    DrawRelationRow(canvas, factions[i], rowR, (i & 1) == 1, s);
+                {
+                    int memberCount = isHuman ? CountMembers(snapshot, row.Faction) : 0;
+                    bool own = row.Faction == snapshot.Viewer.Faction;
+                    if (DrawRelationRow(canvas, row, rowR, (i & 1) == 1, isHuman, expanded, own, memberCount, s))
+                        _expandedFaction = expanded ? -1 : row.Faction;
+                }
+
                 y += rowH + rowGap;
+
+                if (expanded && expandedMembers is not null)
+                {
+                    float cardH = MemberCardHeight(expandedMembers.Count, s);
+                    var cardR = new UiRect(innerR.X + 10f * s, y, MathF.Max(40f, innerR.Width - 10f * s), cardH);
+                    if (cardR.Y + cardR.Height >= innerR.Y && cardR.Y <= innerR.Y + innerR.Height)
+                        DrawMembersCard(canvas, expandedMembers, cardR, s);
+                    y += cardH + rowGap;
+                }
             }
         }
 
         canvas.Renderer.PopClip();
-        canvas.Scrollbar(scrollId, wellR, contentH, innerR.Height, insetRight: 4f, padY: 5f);
+        canvas.Scrollbar(scrollId, listAreaR, contentH, innerR.Height, insetRight: 4f, padY: 5f);
     }
 
     /// <summary>
-    /// Draws a single faction relation row (or a mod heading row when <see cref="FactionListRow.Faction"/> &lt; 0).
+    /// Draws the multiplayer search bar and All / Player factions filter buttons at the top of the Relations well; returns the Y below them.
     /// </summary>
-    static void DrawRelationRow(KitCanvas canvas, FactionListRow row, UiRect r, bool alt, float s)
+    float DrawMultiplayerFilterBar(KitCanvas canvas, UiRect wellR, float pad, float s)
+    {
+        float x = wellR.X + pad;
+        float w = wellR.Width - pad * 2f;
+        float y = wellR.Y + pad;
+
+        float searchH = 26f * s;
+        _search = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(0x7301u), KitMotion.Id(0x7302u),
+            new UiRect(x, y, w, searchH), _search, Loc.Tr("Search faction or player..."), s);
+        y += searchH + 6f * s;
+
+        float btnH = 24f * s;
+        float gap = 6f * s;
+        float halfW = MathF.Round((w - gap) * 0.5f);
+        if (canvas.ForgedButton(KitMotion.Id(0x7303u), new UiRect(x, y, halfW, btnH), Loc.Tr("All factions"),
+            selected: !_onlyPlayerFactions, fontSize: 11f, uppercase: false))
+            _onlyPlayerFactions = false;
+
+        if (canvas.ForgedButton(KitMotion.Id(0x7304u), new UiRect(x + halfW + gap, y, w - halfW - gap, btnH), Loc.Tr("Player factions"),
+            selected: _onlyPlayerFactions, fontSize: 11f, uppercase: false))
+            _onlyPlayerFactions = true;
+
+        y += btnH + 7f * s;
+        canvas.Rule(x, y, w, soft: true);
+        return y + 6f * s;
+    }
+
+    /// <summary>
+    /// Builds the set of human player faction indices from <paramref name="snapshot"/>.
+    /// </summary>
+    static HashSet<int> BuildHumanFactionSet(WorldSnapshot snapshot)
+    {
+        var set = new HashSet<int>();
+        for (int i = 0; i < snapshot.HumanFactions.Count; i++) set.Add(snapshot.HumanFactions[i].Index);
+        return set;
+    }
+
+    /// <summary>
+    /// Builds the sorted, arranged, and filtered faction relation rows, ensuring all active player factions appear in multiplayer.
+    /// </summary>
+    List<FactionListRow> BuildFactionRows(PlayerInterface player, WorldSnapshot snapshot, bool multiplayer, HashSet<int>? humanIds)
+    {
+        var baseRows = new List<FactionListRow>(player.FactionWindow.FactionRelations?.Invoke() ?? []);
+        if (multiplayer && humanIds is not null)
+        {
+            var present = new HashSet<int>(baseRows.Select(r => r.Faction));
+            foreach (var human in snapshot.HumanFactions)
+            {
+                if (present.Contains(human.Index)) continue;
+                if (!_onlyPlayerFactions && human.Index == snapshot.Viewer.Faction) continue;
+
+                string name = player.ShownFactionName(human.Index) ?? human.Name ?? human.Id;
+                float rel = human.Index == snapshot.Viewer.Faction ? 100f : player.StandingTo(human.Index).Value;
+                baseRows.Add(new(human.Index, name, rel));
+            }
+        }
+
+        IReadOnlyList<FactionListRow> sorted = [.. baseRows.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)];
+        var arranged = player.FactionWindow.ArrangeList?.Invoke(sorted) ?? sorted;
+        if (!multiplayer) return [.. arranged];
+
+        string needle = _search.Trim();
+        var filtered = new List<FactionListRow>(arranged.Count);
+        for (int i = 0; i < arranged.Count; i++)
+        {
+            var row = arranged[i];
+            if (row.Faction < 0)
+            {
+                if (!_onlyPlayerFactions && needle.Length == 0) filtered.Add(row);
+                continue;
+            }
+
+            bool isHuman = humanIds is not null && humanIds.Contains(row.Faction);
+            if (_onlyPlayerFactions && !isHuman) continue;
+            if (needle.Length > 0 && !MatchesSearch(snapshot, row, isHuman, needle)) continue;
+
+            filtered.Add(row);
+        }
+
+        return filtered;
+    }
+
+    /// <summary>
+    /// Returns true if <paramref name="row"/> matches <paramref name="needle"/> by faction name or by any member's player name.
+    /// </summary>
+    static bool MatchesSearch(WorldSnapshot snapshot, FactionListRow row, bool isHuman, string needle)
+    {
+        if ((row.Name ?? "").Contains(needle, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!isHuman) return false;
+
+        for (int i = 0; i < snapshot.Players.Count; i++)
+        {
+            var seat = snapshot.Players[i];
+            if (seat.Faction == row.Faction && seat.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Counts how many seated players belong to <paramref name="faction"/>.
+    /// </summary>
+    static int CountMembers(WorldSnapshot snapshot, int faction)
+    {
+        int count = 0;
+        for (int i = 0; i < snapshot.Players.Count; i++)
+        {
+            if (snapshot.Players[i].Faction == faction) count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Returns all seated players belonging to <paramref name="faction"/>, online first, then by role and name.
+    /// </summary>
+    static List<SeatListing> MembersOf(WorldSnapshot snapshot, int faction) => [.. snapshot.Players
+        .Where(p => p.Faction == faction)
+        .OrderBy(p => p.Away ? 1 : 0)
+        .ThenBy(p => RoleSortOrder(p.Role))
+        .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>
+    /// Sort rank for faction roles: owner first, then leader, then member.
+    /// </summary>
+    static int RoleSortOrder(FactionRole role) => role switch
+    {
+        FactionRole.Owner => 0,
+        FactionRole.Leader => 1,
+        _ => 2,
+    };
+
+    /// <summary>
+    /// Computes the height of the inline expanded member card for <paramref name="memberCount"/> players.
+    /// </summary>
+    static float MemberCardHeight(int memberCount, float s) => Math.Max(1, memberCount) * 22f * s + 12f * s;
+
+    /// <summary>
+    /// Draws the inline member list card beneath an expanded player faction row.
+    /// </summary>
+    static void DrawMembersCard(KitCanvas canvas, List<SeatListing> members, UiRect r, float s)
+    {
+        canvas.Renderer.Rect(r, UiTokens.Rgba(17, 14, 12, 0.90f), 3f * s, canvas.Tokens.BrassLight with { W = 0.45f }, 1f);
+
+        float padX = 10f * s;
+        float padY = 6f * s;
+        float rowH = 22f * s;
+        float px = 11.5f * s;
+
+        if (members.Count == 0)
+        {
+            float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+            canvas.Renderer.DrawText(Loc.Tr("No players currently seated."), r.X + padX, ty, px, canvas.Tokens.GreyedBright);
+            return;
+        }
+
+        for (int i = 0; i < members.Count; i++)
+        {
+            var m = members[i];
+            float ry = r.Y + padY + i * rowH;
+            float dot = 7f * s;
+            var dotCol = m.Away ? canvas.Tokens.GreyedBright : canvas.Tokens.Good;
+            canvas.Renderer.Rect(new UiRect(r.X + padX, ry + (rowH - dot) * 0.5f, dot, dot), dotCol, dot * 0.5f);
+
+            string roleText = m.Role switch
+            {
+                FactionRole.Owner => Loc.Tr("Owner"),
+                FactionRole.Leader => Loc.Tr("Leader"),
+                _ => Loc.Tr("Member"),
+            };
+            string status = m.Away ? roleText + " · " + Loc.Tr("Away") : roleText;
+            var nameCol = m.Away ? canvas.Tokens.GreyedBright : canvas.Tokens.Main;
+            var statusCol = m.Away ? canvas.Tokens.GreyedBright : m.Role == FactionRole.Owner ? canvas.Tokens.BrassLight : canvas.Tokens.GreyedBright;
+
+            float textX = r.X + padX + dot + 8f * s;
+            float textW = MathF.Max(20f, r.Width - (textX - r.X) - padX);
+            float ty = ry + (rowH - canvas.Renderer.LineHeight(px)) * 0.5f;
+            MeitouPanelHelpers.DrawLabelValue(canvas, m.Name, status, nameCol, statusCol, textX, textW, ty, px, s);
+        }
+    }
+
+    /// <summary>
+    /// Draws a single faction relation row (or a mod heading row when <see cref="FactionListRow.Faction"/> &lt; 0). For multiplayer player factions,
+    /// renders clickable hover/selected styling with a disclosure indicator and player count, returning true when clicked.
+    /// </summary>
+    static bool DrawRelationRow(KitCanvas canvas, FactionListRow row, UiRect r, bool alt, bool isPlayerFaction, bool expanded, bool own,
+        int memberCount, float s)
     {
         if (row.Faction < 0)
         {
             MeitouPanelHelpers.DrawSectionHeader(canvas, row.Name ?? "", r, s);
-            return;
+            return false;
+        }
+
+        bool hovered = false;
+        bool clicked = false;
+        if (isPlayerFaction)
+        {
+            string tip = Loc.Tr("Click to view players in this faction");
+            (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(0x7350u, row.Faction), r, tip);
         }
 
         float rel = float.IsFinite(row.Relation) ? Math.Clamp(row.Relation, -100f, 100f) : 0f;
-        var rowFill = alt ? UiTokens.Rgba(34, 29, 24, 0.80f) : UiTokens.Rgba(26, 22, 19, 0.78f);
-        canvas.Renderer.Rect(r, rowFill, 3f * s, canvas.Tokens.PlateRimSoft, 1f);
+        var rowFill = expanded
+            ? UiTokens.Rgba(52, 42, 32, 0.92f)
+            : hovered
+                ? UiTokens.Rgba(44, 37, 30, 0.88f)
+                : alt
+                    ? UiTokens.Rgba(34, 29, 24, 0.80f)
+                    : UiTokens.Rgba(26, 22, 19, 0.78f);
+        var rowRim = expanded
+            ? canvas.Tokens.BrassLight with { W = 0.75f }
+            : hovered
+                ? canvas.Tokens.BrassLight with { W = 0.50f }
+                : isPlayerFaction
+                    ? canvas.Tokens.BrassLight with { W = 0.28f }
+                    : canvas.Tokens.PlateRimSoft;
+        canvas.Renderer.Rect(r, rowFill, 3f * s, rowRim, 1f);
 
         float padX = 9f * s;
         float numW = 36f * s;
-        float barW = Math.Clamp(r.Width * 0.36f, 96f * s, 185f * s);
+        float barW = Math.Clamp(r.Width * 0.34f, 90f * s, 175f * s);
         float barH = 11f * s;
         float numX = r.X + r.Width - padX - numW;
         float barX = numX - 10f * s - barW;
-        float nameMaxW = MathF.Max(20f, barX - (r.X + padX) - 8f * s);
 
         float px = 12.5f * s;
         float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-        string name = canvas.Renderer.FitText(row.Name ?? "", nameMaxW, px);
-        canvas.Renderer.DrawText(name, r.X + padX, ty, px, canvas.Tokens.Main);
+        float nameX = r.X + padX;
+
+        if (isPlayerFaction)
+        {
+            string chevron = expanded ? "v" : ">";
+            float chevW = canvas.Renderer.DrawText(chevron, nameX, ty, 11f * s, canvas.Tokens.BrassLight);
+            nameX += chevW + 6f * s;
+        }
+
+        float nameRight = barX - 8f * s;
+        if (isPlayerFaction)
+        {
+            string countTag = "(" + memberCount.ToString(CultureInfo.InvariantCulture) + ")";
+            float tagPx = 11f * s;
+            float tagW = canvas.Renderer.MeasureText(countTag, tagPx);
+            float tagTy = r.Y + (r.Height - canvas.Renderer.LineHeight(tagPx)) * 0.5f;
+            canvas.Renderer.DrawText(countTag, nameRight - tagW, tagTy, tagPx, canvas.Tokens.BrassLight);
+            nameRight -= tagW + 6f * s;
+        }
+
+        float nameMaxW = MathF.Max(20f, nameRight - nameX);
+        string rawName = own ? (row.Name ?? "") + " (" + Loc.Tr("You") + ")" : (row.Name ?? "");
+        string name = canvas.Renderer.FitText(rawName, nameMaxW, px);
+        var nameCol = expanded || hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+        canvas.Renderer.DrawText(name, nameX, ty, px, nameCol);
 
         // Diverging relation bar: negative grows left from center in red, positive grows right in olive-green.
         var barR = new UiRect(barX, r.Y + (r.Height - barH) * 0.5f, barW, barH);
@@ -183,6 +474,7 @@ internal sealed class OverviewFactionTab
         var valCol = rel < -30f ? canvas.Tokens.BadBright : rel > 60f ? canvas.Tokens.Good : canvas.Tokens.Main;
         string valText = ((int)rel).ToString(CultureInfo.InvariantCulture);
         canvas.DrawRightText(valText, new UiRect(numX, r.Y, numW, r.Height), px, valCol);
+        return clicked;
     }
 
     /// <summary>

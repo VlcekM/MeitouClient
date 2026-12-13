@@ -174,13 +174,13 @@ static class Diplomacy
     }
 
     /// <summary>
-    /// The two factions are at war: the offers between them close and <paramref name="text"/> is posted to both.
+    /// The two factions are at war: the offers between them close and <paramref name="text"/> is announced server-wide in Global chat and on screen.
     /// </summary>
     static void StartWar(World world, PopulationData data, PlayerFaction own, PlayerFaction other, string text)
     {
         data.Relations.SetTreaty(own.Index, other.Index, FactionTreaty.War);
         world.Players.Peace.RemoveBetween(own.Index, other.Index);
-        Tell(world, own, other, text);
+        world.Announce(text);
     }
 
     /// <summary>

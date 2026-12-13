@@ -64,6 +64,7 @@ sealed class DiplomacySection(PlayerInterface player)
 
         string tooltip = Loc.Tr("Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none.");
         lines.Add(new(Loc.Tr("PvP zone: {1}", zone), "", PlayerInterface.GreyColour, Tooltip: tooltip));
+        lines.Add(new(Loc.Tr("PvP and stealing are always on there."), "", PlayerInterface.GreyColour, Tooltip: tooltip));
     }
 
     /// <summary>

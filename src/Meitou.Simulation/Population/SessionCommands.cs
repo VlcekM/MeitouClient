@@ -45,7 +45,7 @@ static class SessionCommands
                 Diplomacy.SetMutualWar(world, mutual.On);
                 break;
             case TreatyCommand treaty:
-                SetTreaty(data, treaty);
+                SetTreaty(world, data, treaty);
                 break;
         }
     }
@@ -217,11 +217,21 @@ static class SessionCommands
         NewGameStart.Find(NewGameStart.LoadAll(data.Db), id ?? NewGameStart.DefaultName);
 
     /// <summary>
-    /// Sets the treaty between the two human factions <paramref name="treaty"/> names by record id (nothing for one that is not human).
+    /// Sets the treaty between the two human factions <paramref name="treaty"/> names by record id (nothing for one that is not human), announcing
+    /// server-wide when a war starts.
     /// </summary>
-    static void SetTreaty(PopulationData data, TreatyCommand treaty)
+    static void SetTreaty(World world, PopulationData data, TreatyCommand treaty)
     {
         var relations = data.Relations;
-        relations.SetTreaty(relations.IndexOf(treaty.A), relations.IndexOf(treaty.B), treaty.Treaty);
+        int a = relations.IndexOf(treaty.A);
+        int b = relations.IndexOf(treaty.B);
+        bool wasWar = a >= 0 && b >= 0 && relations.Treaty(a, b) == Data.Gameplay.FactionTreaty.War;
+        relations.SetTreaty(a, b, treaty.Treaty);
+
+        if (!wasWar && treaty.Treaty == Data.Gameplay.FactionTreaty.War && a >= 0 && b >= 0 && a != b
+            && world.Players.Of(a) is { Exists: true } fa && world.Players.Of(b) is { Exists: true } fb)
+        {
+            world.Announce(Loc.Tr("{1} and {2} are now at war.", ClanMembership.FactionLabel(data, fa), ClanMembership.FactionLabel(data, fb)));
+        }
     }
 }

@@ -9107,6 +9107,30 @@ msgstr "채팅 멘션 알림"
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "멀티플레이 채팅에서 @와 당신의 이름이 들어간 메시지가 오면 소리가 나고 채팅창이 깜박입니다. 끄면 관리자의 메시지만 알립니다."
 
+msgid "PvP and stealing are always on there."
+msgstr "그곳에서는 PvP와 절도가 항상 활성화되어 있습니다."
+
+msgid "No matching factions"
+msgstr "일치하는 세력이 없습니다"
+
+msgid "All factions"
+msgstr "모든 세력"
+
+msgid "Player factions"
+msgstr "플레이어 세력"
+
+msgid "No players currently seated."
+msgstr "현재 참여 중인 플레이어가 없습니다."
+
+msgid "Away"
+msgstr "자리 비움"
+
+msgid "Click to view players in this faction"
+msgstr "클릭하여 이 세력의 플레이어 보기"
+
+msgid "You"
+msgstr "나"
+
 msgid "Unstuck"
 msgstr "끼임 해제"
 

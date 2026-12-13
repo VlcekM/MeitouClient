@@ -9113,6 +9113,30 @@ msgstr "Упоминания в чате"
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Сообщение в сетевом чате с @ и вашим именем издаёт звук и заставляет чат мигать. Если выключено, так делают только сообщения администратора."
 
+msgid "PvP and stealing are always on there."
+msgstr "Там PvP и кражи всегда включены."
+
+msgid "No matching factions"
+msgstr "Подходящих фракций не найдено"
+
+msgid "All factions"
+msgstr "Все фракции"
+
+msgid "Player factions"
+msgstr "Фракции игроков"
+
+msgid "No players currently seated."
+msgstr "Сейчас в этой фракции нет игроков."
+
+msgid "Away"
+msgstr "Отошёл"
+
+msgid "Click to view players in this faction"
+msgstr "Нажмите, чтобы увидеть игроков этой фракции"
+
+msgid "You"
+msgstr "Вы"
+
 msgid "Unstuck"
 msgstr "Вызволить"
 

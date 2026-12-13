@@ -9922,6 +9922,30 @@ msgstr "聊天提及提醒"
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "多人聊天中带有 @ 和你名字的消息会播放提示音并使聊天框闪烁。关闭后，只有管理员的消息仍会提醒。"
 
+msgid "PvP and stealing are always on there."
+msgstr "该区域始终开启 PvP 和偷窃。"
+
+msgid "No matching factions"
+msgstr "没有匹配的派系"
+
+msgid "All factions"
+msgstr "所有派系"
+
+msgid "Player factions"
+msgstr "玩家派系"
+
+msgid "No players currently seated."
+msgstr "当前没有玩家加入此派系。"
+
+msgid "Away"
+msgstr "离开"
+
+msgid "Click to view players in this faction"
+msgstr "点击查看此派系中的玩家"
+
+msgid "You"
+msgstr "你"
+
 msgid "Unstuck"
 msgstr "脱离卡死"
 

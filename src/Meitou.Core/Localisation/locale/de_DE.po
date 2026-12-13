@@ -9110,6 +9110,30 @@ msgstr "Chat-Pings"
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Eine Chatnachricht im Mehrspieler mit @ und deinem Namen spielt einen Ton ab und lässt den Chat aufblinken. Aus: nur noch bei Admins."
 
+msgid "PvP and stealing are always on there."
+msgstr "PvP und Stehlen sind dort immer aktiv."
+
+msgid "No matching factions"
+msgstr "Keine passenden Fraktionen"
+
+msgid "All factions"
+msgstr "Alle Fraktionen"
+
+msgid "Player factions"
+msgstr "Spielerfraktionen"
+
+msgid "No players currently seated."
+msgstr "Derzeit sind keine Spieler aktiv."
+
+msgid "Away"
+msgstr "Abwesend"
+
+msgid "Click to view players in this faction"
+msgstr "Klicken, um die Spieler dieser Fraktion anzuzeigen"
+
+msgid "You"
+msgstr "Du"
+
 msgid "Unstuck"
 msgstr "Befreien"
 

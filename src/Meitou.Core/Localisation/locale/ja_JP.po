@@ -9107,6 +9107,30 @@ msgstr "チャットのメンション"
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "マルチプレイのチャットで @ とあなたの名前を含むメッセージが届くと、音が鳴りチャットが点滅します。オフにすると、管理者のメッセージだけが通知されます。"
 
+msgid "PvP and stealing are always on there."
+msgstr "そこではPvPと窃盗が常に有効です。"
+
+msgid "No matching factions"
+msgstr "一致する派閥がありません"
+
+msgid "All factions"
+msgstr "すべての派閥"
+
+msgid "Player factions"
+msgstr "プレイヤー派閥"
+
+msgid "No players currently seated."
+msgstr "現在参加中のプレイヤーはいません。"
+
+msgid "Away"
+msgstr "離席中"
+
+msgid "Click to view players in this faction"
+msgstr "クリックしてこの派閥のプレイヤーを表示"
+
+msgid "You"
+msgstr "あなた"
+
 msgid "Unstuck"
 msgstr "スタック解除"
 
