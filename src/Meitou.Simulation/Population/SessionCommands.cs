@@ -72,7 +72,8 @@ static class SessionCommands
 
     /// <summary>
     /// Seats <paramref name="join"/> in <see cref="PlayerMode.FreeClans"/>: on the clan it names when it is in the game and no seat plays it (a
-    /// loaded game's, as it stands), else on a clan founded and started for it (under a free id when it names none).
+    /// loaded game's, as it stands), else on a clan founded for it (under a free id when it names none) and started from the start it names, or the
+    /// game's own (<see cref="GameStart"/>).
     /// </summary>
     static void JoinClan(World world, PopulationSystem population, PopulationData data, SeatJoinCommand join)
     {
@@ -85,7 +86,8 @@ static class SessionCommands
             return;
         }
 
-        if (StartOf(data, join.StartId) is not { } start) return;
+        var start = join.StartId is null ? GameStart(data, players) : StartOf(data, join.StartId);
+        if (start is null) return;
         string? name = join.ClanName is { Length: > 0 } stem ? ClanMembership.FreeName(world, data, stem) : null;
         string id = join.ClanId is { Length: > 0 } named ? named : ClanMembership.FreeId(data);
         if (Clans.Add(world, data, id, name) is not { } clan) return;
@@ -95,8 +97,8 @@ static class SessionCommands
     }
 
     /// <summary>
-    /// Starts a fresh clan in the same world from the game's own start (<see cref="PlayerRoster.StartId"/>, the Wanderer start when the game data
-    /// lacks it). Other owners protect the old clan even while offline.
+    /// Starts a fresh clan in the same world from the game's own start (<see cref="GameStart"/>). Other owners protect the old clan even while
+    /// offline.
     /// </summary>
     static void Restart(World world, PopulationSystem population, PopulationData data, RestartClanCommand restart)
     {
@@ -105,7 +107,7 @@ static class SessionCommands
 
         var old = seat.Faction;
         if (old.Index != restart.Faction) return;
-        if ((StartOf(data, players.StartId) ?? StartOf(data, null)) is not { } start) return;
+        if (GameStart(data, players) is not { } start) return;
 
         string name = ClanMembership.FreeName(world, data, seat.Name);
         if (Clans.Add(world, data, ClanMembership.FreeId(data), name) is not { } clan) return;
@@ -164,6 +166,12 @@ static class SessionCommands
         population.WakeSleepers(world, faction);
         world.Post(faction, Loc.Tr("The host gave this faction to {1}.", seat.Name));
     }
+
+    /// <summary>
+    /// The start the game was begun with (<see cref="PlayerRoster.StartId"/>), which new and restarted clans take; the Wanderer start when it is not
+    /// known or the game data lacks it.
+    /// </summary>
+    static NewGameStart? GameStart(PopulationData data, PlayerRoster players) => StartOf(data, players.StartId) ?? StartOf(data, null);
 
     /// <summary>
     /// The game start named by record id or name <paramref name="id"/> (null: the Wanderer start), or null when the game data has none.
