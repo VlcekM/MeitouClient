@@ -193,11 +193,6 @@ internal sealed class HudComposer : IDisposable
     readonly List<MeitouDockOption> _chatOptions = new(2);
 
     /// <summary>
-    /// Overlay-layer hovered tooltip carried to the next frame for floating mod panels.
-    /// </summary>
-    string? _overlayTooltip;
-
-    /// <summary>
     /// Duration (seconds) of the slide transition between the regular HUD and the native Build Mode HUD, and vertical slide distance (logical px).
     /// </summary>
     const float BuildOpenDuration = 0.24f, BuildCloseDuration = 0.20f, BuildSlidePx = 56f;
@@ -265,14 +260,31 @@ internal sealed class HudComposer : IDisposable
     public bool CapturesKeyboard => _input.CapturesKeyboard;
 
     /// <summary>
-    /// Current hovered tooltip text from the native Meitou HUD (consumed by <see cref="TooltipRuntime"/>).
+    /// The native Meitou HUD's hovered tooltip as the last frame ended (consumed by <see cref="TooltipRuntime"/>); null when a surface painted later
+    /// covers its widget.
     /// </summary>
-    public string? HoveredTooltip => EditOverlay.Active ? null : (_input.HoveredTooltip ?? _overlayTooltip);
+    public string? HoveredTooltip => EditOverlay.Active ? null : _input.FrameTooltip;
 
     /// <summary>
-    /// Current hovered widget rectangle for tooltip anchoring.
+    /// The hovered widget rectangle of <see cref="HoveredTooltip"/>, for tooltip anchoring.
     /// </summary>
-    public UiRect HoveredRect => _input.HoveredRect;
+    public UiRect HoveredRect => _input.FrameTooltipRect;
+
+    /// <summary>
+    /// The kind of surface painted last under the pointer in the last frame (<see cref="KitInput.TopSurface"/>).
+    /// </summary>
+    public PointerSurface TopSurface => _input.TopSurface;
+
+    /// <summary>
+    /// Whether a press on a native widget or the build gizmo holds the mouse (MyGUI hides tooltips while the mouse is captured).
+    /// </summary>
+    public bool HoldsMouse => _input.LeftDown || _buildWindow.CapturesGizmo;
+
+    /// <summary>
+    /// Records faithful <paramref name="controls"/> painted now over whatever was painted before them
+    /// (<see cref="KitInput.CoverWith(IReadOnlyList{UiControl})"/>).
+    /// </summary>
+    public void CoverWith(IReadOnlyList<UiControl> controls) => _input.CoverWith(controls);
 
     /// <summary>
     /// Screen rectangles of all native HUD docks and overlay panels drawn last frame (for non-overlapping tooltip placement).
@@ -561,7 +573,6 @@ internal sealed class HudComposer : IDisposable
         float buildVis = editBuildPreview ? 1f : EditOverlay.Active ? 0f : EaseOutCubic(Math.Clamp((_buildTransition - 0.30f) / 0.70f, 0f, 1f));
         if (buildVis > 0.001f || editBuildPreview) _canvas.Tokens = ThemeTokens;
 
-        string? hudTipBeforeOverlay = _input.HoveredTooltip;
         bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale,
             Config?.HudDarkInventorySlots == true, Config?.HudItemQualityBorders == true);
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
@@ -629,7 +640,6 @@ internal sealed class HudComposer : IDisposable
             drewEdit = true;
         }
 
-        _overlayTooltip = !EditOverlay.Active && _input.HoveredTooltip != hudTipBeforeOverlay ? _input.HoveredTooltip : null;
         if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewMyGuiScreens || drewMyGuiOverlays
             || drewBuild || drewPanels || drewEdit))
             _renderer.Flush(target);
@@ -655,9 +665,11 @@ internal sealed class HudComposer : IDisposable
 
         _renderer.FontScale = ComputeFontScale(player.FontSize);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
-        string? tipBefore = _input.HoveredTooltip;
         bool prevBlocked = _input.BlockedByWindow;
         _input.BlockedByWindow = messageOpen;
+
+        // A dialog takes the whole screen: nothing painted before it shows a tooltip, only the dialog's own and what is painted over it.
+        if (hasDialog) _input.Cover(new UiRect(0, 0, width, height), PointerSurface.Window);
 
         bool drewEditor = _characterEditor.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
         bool drewImportChar = _importCharacterDialog.Draw(_canvas, player, width, height, baseScale);
@@ -673,7 +685,6 @@ internal sealed class HudComposer : IDisposable
         bool drewMessage = _messageBox.Draw(_canvas, player, width, height, baseScale);
 
         _input.BlockedByWindow = prevBlocked;
-        if (_input.HoveredTooltip != tipBefore) _overlayTooltip = _input.HoveredTooltip;
 
         bool drewAny = drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewMultiplayer
             || drewHostMenu || drewPlayers || drewContext || drewMessage;

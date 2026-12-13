@@ -97,6 +97,7 @@ internal sealed class MeitouMyGuiScreens
                 continue;
             }
 
+            canvas.Input.CoverWith(c);
             if (c.Name == FeedbackPanel.FeedbackButton)
             {
                 DrawForgedButton(canvas, c, ptr, mouseDown, primary: false, danger: false, baseScale);
@@ -243,6 +244,7 @@ internal sealed class MeitouMyGuiScreens
     void DrawScreen(KitCanvas canvas, PlayerInterface player, string screenId, IReadOnlyList<UiControl> controls, Vector2 ptr,
         bool mouseDown, float s)
     {
+        canvas.Input.CoverWith(controls);
         var textures = player.UiTextures;
         var windowHeaders = new HashSet<UiControl>();
         var windowHeaderRects = new List<UiRect>();

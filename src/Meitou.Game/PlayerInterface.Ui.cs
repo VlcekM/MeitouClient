@@ -1203,7 +1203,7 @@ sealed partial class PlayerInterface
         PointerPanel.PointerOverMyGui = FaithfulScreens.Contains(Mouse) || top is not null;
         PointerPanel.PointerOverButton = top is { Enabled: true } && (top.Type == "Button" || top.Action.Length > 0);
         _uiHost.Hover(top, Mouse);
-        if (!NativeMeitouHud || !HudComposer!.ContainsOverlay(Mouse)) TooltipRuntime.AddHoverLabel(controls);
+        TooltipRuntime.AddHoverLabel(controls);
         Inspector.AddInspectorPanel(controls);
         return controls;
     }
@@ -1834,7 +1834,8 @@ sealed partial class PlayerInterface
 
         if (_filteredSlice.Count > 0)
         {
-            HudComposer!.DrawControlSlice(this, null, width, height, _filteredSlice, Mouse, SpeedButtonAction, minimumTextPixels,
+            HudComposer!.CoverWith(_filteredSlice);
+            HudComposer.DrawControlSlice(this, null, width, height, _filteredSlice, Mouse, SpeedButtonAction, minimumTextPixels,
                 beginFrame: false, resetEditBoxes: false, flush: false);
         }
     }

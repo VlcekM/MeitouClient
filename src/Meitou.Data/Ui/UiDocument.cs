@@ -494,7 +494,26 @@ public static partial class MyGuiPresentation
     /// <summary>
     /// Transparent full-screen roots never swallow world input. Reverse order matches painting.
     /// </summary>
-    public static UiControl? HitTest(IReadOnlyList<UiControl> controls, float x, float y) => controls.Reverse().FirstOrDefault(c =>
-        c.Bounds.Contains(x, y) && (c.Clip is null || c.Clip.Value.Contains(x, y)) && c.Properties.GetValueOrDefault("NeedMouse") != "false" &&
-        (c.Pickable ?? (c.Action.Length > 0 || c.Type == "Button" || c.Skin.Length > 0 && c.Skin != "PanelEmpty" || c.Background.W > 0)));
+    public static UiControl? HitTest(IReadOnlyList<UiControl> controls, float x, float y)
+    {
+        for (int i = controls.Count - 1; i >= 0; i--)
+            if (Hits(controls[i], x, y)) return controls[i];
+
+        return null;
+    }
+
+    /// <summary>
+    /// The one test of whether control <paramref name="c"/> takes the pointer at (<paramref name="x"/>, <paramref name="y"/>): under it
+    /// (<see cref="Under"/>) with something to hit (an action, a button, a visible skin or fill); never test those fields by hand.
+    /// </summary>
+    public static bool Hits(UiControl c, float x, float y) =>
+        Under(c, x, y) &&
+        (c.Pickable ?? (c.Action.Length > 0 || c.Type == "Button" || c.Skin.Length > 0 && c.Skin != "PanelEmpty" || c.Background.W > 0));
+
+    /// <summary>
+    /// The one test of whether (<paramref name="x"/>, <paramref name="y"/>) lies on control <paramref name="c"/> for the mouse: inside its bounds and
+    /// clip, the control wanting the mouse; <see cref="Hits"/> adds whether there is anything to hit.
+    /// </summary>
+    public static bool Under(UiControl c, float x, float y) =>
+        c.Bounds.Contains(x, y) && (c.Clip is null || c.Clip.Value.Contains(x, y)) && c.Properties.GetValueOrDefault("NeedMouse") != "false";
 }
