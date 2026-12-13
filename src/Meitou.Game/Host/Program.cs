@@ -116,16 +116,16 @@ static class Program
     }
 
     /// <summary>
-    /// Steamworks for the run (docs/replication.md "## Steam"): Kenshi's own library for a game that draws a window, and the connection to the Steam
-    /// client for a multiplayer run (a hub, a replica, the Steam transport, a lobby join; in any window mode). Not for pictures or a listing. Null when
-    /// none starts.
+    /// Steamworks for the run (docs/replication.md "## Steam"): Kenshi's own library and the connection to the Steam client for a game that draws a
+    /// window (so Steam's Join Game and invites reach the title and single player), and the Steam client connection for a headless multiplayer run
+    /// (a hub, a replica, the Steam transport, a lobby join). Not for pictures or a listing. Null when none starts.
     /// </summary>
     static SteamSession? StartSteam(GameInstall install, GameOptions game, WorldOptions world)
     {
         if (world.Screenshot is not null || game.ListStarts) return null;
 
         bool library = !world.Headless;
-        bool online = !game.NoSteamOnline && game.WantsSteamNetwork;
+        bool online = !game.NoSteamOnline && (library || game.WantsSteamNetwork);
         return library || online ? SteamSession.TryStart(install, library, online) : null;
     }
 

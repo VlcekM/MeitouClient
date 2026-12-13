@@ -1086,13 +1086,13 @@ functions but nothing of `ISteamNetworkingSockets` (2016). **Verified** (`nm -D`
 functions; it exports `CreateInterface` and the `Steam_*` pipe calls, and holds every interface version (`SteamNetworkingSockets` 002-013, `SteamMatchMaking`, `SteamFriends` 001-018, ...).
 Meitou ships none of it: `SteamRuntime` loads the client library from the user's Steam folder (`GameInstall.SteamFolders`: `steamclient64.dll` on Windows, `linux64/steamclient.so` on
 Linux; `MEITOU_STEAM_CLIENT_PATH` names a file or Steam folder by hand), calls `CreateInterface("SteamClient023")` (022, 021 as fallbacks), makes a pipe and the global user
-(`CreateSteamPipe`, `ConnectToGlobalUser`) as `SteamAPI_Init` does, and asks `ISteamClient::GetISteamGenericInterface` for `SteamNetworkingSockets013`, `SteamNetworkingUtils004`,
-`SteamMatchMaking009`, `SteamFriends018` and `SteamUtils011`. The methods are the pointers in each interface's virtual table, by the slot numbers of the SDK headers (`SteamInterface`,
+(`CreateSteamPipe`, `ConnectToGlobalUser`) as `SteamAPI_Init` does, and asks `ISteamClient::GetISteamGenericInterface` for `SteamNetworkingSockets013`,
+`SteamMatchMaking009`, `SteamFriends018` and `SteamUtils011` (`CreateListenSocketP2P` and `ConnectP2P` initialize Steam Datagram Relay access on their own; **Verified** on Windows: `SteamNetworkingUtils004` slot 1 is `GetRelayNetworkStatus`, not `InitRelayNetworkAccess`). The methods are the pointers in each interface's virtual table, by the slot numbers of the SDK headers (`SteamInterface`,
 beside each call). It starts only when the process is set up as Kenshi on Steam (`SteamAppId` 233860 in the environment or `steam_appid.txt`, which the launcher's "Launch as Kenshi on
 Steam" writes: `SteamAppId.TryUseKenshi`). With no client, no user, no App ID or a client without `SteamNetworkingSockets013`, `SteamSession` logs `Steam online: not used (<reason>)` and
-the game uses TCP. A `--no-gpu` server or replica has no launcher to set the App ID: it needs `SteamAppId=233860` in its environment or `steam_appid.txt` in its working directory. The connection starts only for a multiplayer run (`--listen`, `--connect`, `+connect`, `--transport steam`; `--no-steam-online` stops it), never for a single player's game; a
+the game uses TCP. A `--no-gpu` server or replica has no launcher to set the App ID: it needs `SteamAppId=233860` in its environment or `steam_appid.txt` in its working directory. The connection starts for every windowed run (so Steam's Join Game and invites reach the title and single player) and for headless multiplayer runs (`--listen`, `--connect`, `+connect`, `--transport steam`; `--no-steam-online` stops it); a
 run without it starts it when it first plays on a server joined from the title (`SteamSession.StartOnlineLate`, a session of its own when there was none, disposed at the
-end of the run). **Verified** (Linux, a running Steam client, a signed-in user): all five interfaces come back, the user's Steam id is read with `ISteamNetworkingSockets::GetIdentity`.
+end of the run). **Verified** (Linux and Windows, a running Steam client, a signed-in user): all interfaces come back, the user's Steam id is read with `ISteamNetworkingSockets::GetIdentity`, `CreateListenSocketP2P` opens a P2P listen socket and triggers `SteamRelayNetworkStatus_t` (1281), `CreateLobby` / `SetLobbyData` / `GetLobbyData` / `LeaveLobby` succeed, and `SetRichPresence` / `ClearRichPresence` succeed.
 
 **Callbacks.** One thread (`Meitou.Steam`) takes the callbacks of the runtime's own pipe (`Steam_BGetCallback`, `Steam_FreeLastCallback`: what `SteamAPI_RunCallbacks` calls) and the received
 messages every millisecond; handlers subscribe by callback id (`SteamCallbackPump`). It does not use `SteamAPI_RunCallbacks` of Kenshi's library, which belongs to another pipe.
@@ -1465,7 +1465,7 @@ style or on Metal; the control channel's only chat command is `server-say`.
   (`Multiplayer.DisclaimerAccepted`), a large message box warning that multiplayer is in development opens instead. The first time the window opens while
   the name is still the automatic `player-<user name>` (`Multiplayer.NamePrompted`, `UsesDefaultName`), a text-input prompt asks the player to choose a
   username. Then a Host page (the saves and **New game**, the port, default 27015, the players' mode, `coop` or `clans`, the
-  transport, UDP by default or TCP, and the admin password, typed as stars and not kept) and a Join page (an address box and the ten servers joined last), and the
+  transport, UDP by default, TCP, or Steam, and the admin password, typed as stars and not kept) and a Join page (an address box and the ten servers joined last), and the
   player's name on both, which the other players see (the player's key, not the name, decides the seat: "Identity"). The choices are kept in `meitou.user.json` (`Multiplayer`). Both pages play in this process ("Same process"):
   the status line says "Connecting to <server>..." and then why a join failed; Cancel or closing the window gives the attempt up. A lobby join starts the
   connection to the Steam client first (`SteamSession.StartOnlineLate`) and resolves the lobby on the worker (`ReplicaStart.ResolveLobby`, as a cold `+connect` does).
@@ -1476,11 +1476,11 @@ style or on Metal; the control channel's only chat command is `server-say`.
 - **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
   a bare IPv6 address, each with an optional `udp://` or `tcp://` (the default port 27015 and UDP where none is given). Every join connects in this process.
 - **Host** (`HostLauncher`): starts the game's own executable as a server (`--server --no-gpu --listen <port> --player-mode <mode> --stop-with-host`, `--transport tcp`
-  for TCP, `--load <save>` or `--new-game`, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
+  for TCP or `--transport steam` for Steam, `--load <save>` or `--new-game`, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
   `MEITOU_HOST_TOKEN`, the Host page's admin password in `MEITOU_ADMIN_PASSWORD` (left empty: the server inherits this game's), and its log in `server.log` next to the
   executable (`MEITOU_LOG_NAME`). It waits up to 15 minutes for the server to log `hub       listening on` (a server that exits first fails with its exit code), then
-  hands the server over (`HandOver`): this game joins `127.0.0.1:<port>` (`tcp://` for TCP) with the name and the same token, and the server is this game's ("Same
-  process"). Cancel while it starts ends it. Steam's transport is not offered: the host's game cannot connect to its own server over Steam. Server and host client load the same install, `mods.cfg` and settings, so their mod hashes are equal ("Mod parity").
+  hands the server over (`HandOver`): this game joins `127.0.0.1:<port>` (`tcp://` for TCP and Steam) with the name and the same token, and the server is this game's ("Same
+  process"). Cancel while it starts ends it. With `--transport steam --stop-with-host`, the server listens on both Steam P2P (creating a FriendsOnly lobby and publishing Rich Presence `connect`) and loopback TCP (`127.0.0.1:<port>`, `CompositeListener`) for the host's own client. Server and host client load the same install, `mods.cfg` and settings, so their mod hashes are equal ("Mod parity").
 - **Host token**: a client that has one answers the hub's challenge with `HostAuth` before its `Proof` ("Identity"): HMAC-SHA256 keyed by the token over
   `Meitou host proof\0` and the challenge, never the token. A `--connect` run proves the token in its environment (`MEITOU_HOST_TOKEN`), a join in the same process only the token
   of the server it started for that join (any other join proves none). The hub marks the connection as the host's when the answer is right (compared in constant time) and answers

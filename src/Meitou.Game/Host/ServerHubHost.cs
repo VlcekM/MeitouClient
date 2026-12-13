@@ -97,14 +97,27 @@ sealed class ServerHubHost : IDisposable
     }
 
     /// <summary>
-    /// The listener of <c>--transport</c>: UDP (the default) or TCP on <paramref name="port"/>, or the Steam peer-to-peer one on that virtual port. Throws when
-    /// Steam refuses.
+    /// The listener of <c>--transport</c>: UDP (the default) or TCP on <paramref name="port"/>, or the Steam peer-to-peer one on that virtual port
+    /// (with a loopback TCP listener on <c>127.0.0.1:&lt;port&gt;</c> alongside it when <c>--stop-with-host</c> is set, so the host's own game connects
+    /// locally while friends join over Steam). Throws when Steam refuses.
     /// </summary>
     static IListener OpenListener(GameOptions options, int port)
     {
         if (!SteamTransports.Wanted(options)) return Transports.Listen(options.EffectiveTransport, port);
 
-        return SteamTransports.Listen(port, out string? problem) ?? throw new InvalidOperationException($"--transport steam cannot listen: {problem}");
+        var steam = SteamTransports.Listen(port, out string? problem)
+            ?? throw new InvalidOperationException($"--transport steam cannot listen: {problem}");
+        if (!options.StopWithHost) return steam;
+
+        try
+        {
+            return new CompositeListener(steam, new TcpServerListener(port, null, loopbackOnly: true));
+        }
+        catch
+        {
+            steam.Dispose();
+            throw;
+        }
     }
 
     /// <summary>

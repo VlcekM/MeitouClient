@@ -34,11 +34,6 @@ sealed unsafe class SteamRuntime : IDisposable
     const string UtilsVersion = "SteamUtils011";
 
     /// <summary>
-    /// The networking utils' version.
-    /// </summary>
-    const string NetworkingUtilsVersion = "SteamNetworkingUtils004";
-
-    /// <summary>
     /// How many times <see cref="DrainClosing"/> looks.
     /// </summary>
     const int ClosingRounds = 20;
@@ -96,7 +91,6 @@ sealed unsafe class SteamRuntime : IDisposable
         Sockets = new SteamSockets(sockets);
         LocalSteamId = Sockets.LocalSteamId();
         Utils = new SteamCalls(Generic(client, user, pipe, UtilsVersion), Callbacks);
-        NetworkingUtils = Generic(client, user, pipe, NetworkingUtilsVersion);
         Network = new SteamNetwork(Sockets, Callbacks);
         Presence = new SteamPresence(Generic(client, user, pipe, FriendsVersion), Callbacks);
         Lobbies = new SteamLobbies(Generic(client, user, pipe, MatchmakingVersion), Utils);
@@ -204,11 +198,6 @@ sealed unsafe class SteamRuntime : IDisposable
     public SteamCalls Utils { get; }
 
     /// <summary>
-    /// <c>ISteamNetworkingUtils</c> (null object when the client lacks it).
-    /// </summary>
-    public SteamInterface NetworkingUtils { get; }
-
-    /// <summary>
     /// The connections and listeners over <see cref="Sockets"/>.
     /// </summary>
     public SteamNetwork Network { get; }
@@ -227,15 +216,6 @@ sealed unsafe class SteamRuntime : IDisposable
     /// The signed-in user's Steam id.
     /// </summary>
     public ulong LocalSteamId { get; }
-
-    /// <summary>
-    /// Asks the client to start finding its relay network, which a peer-to-peer connection over Steam Datagram Relay needs
-    /// (<c>ISteamNetworkingUtils::InitRelayNetworkAccess</c>, slot 1); a call after the first does nothing.
-    /// </summary>
-    public void InitRelayNetworkAccess()
-    {
-        if (!NetworkingUtils.IsNull) ((delegate* unmanaged[Cdecl]<nint, void>)NetworkingUtils.Method(1))(NetworkingUtils.Pointer);
-    }
 
     #endregion
 

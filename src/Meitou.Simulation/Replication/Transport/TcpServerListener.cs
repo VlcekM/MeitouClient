@@ -35,10 +35,16 @@ public sealed class TcpServerListener : IListener
     /// <summary>
     /// Starts listening on <paramref name="port"/> (0: any free port, then <see cref="Port"/> says which).
     /// </summary>
-    public TcpServerListener(int port, TcpOptions? options = null)
+    public TcpServerListener(int port, TcpOptions? options = null) : this(port, options, loopbackOnly: false) { }
+
+    /// <summary>
+    /// Starts listening on <paramref name="port"/> (0: any free port, then <see cref="Port"/> says which); with <paramref name="loopbackOnly"/>,
+    /// binds only to IPv4 loopback (<c>127.0.0.1</c>) so only local clients can connect.
+    /// </summary>
+    public TcpServerListener(int port, TcpOptions? options, bool loopbackOnly)
     {
         _options = options ?? new TcpOptions();
-        _socket = OpenSocket(port);
+        _socket = OpenSocket(port, loopbackOnly);
         Port = ((IPEndPoint)_socket.LocalEndPoint!).Port;
         _ = Task.Run(AcceptLoop);
     }
@@ -54,12 +60,18 @@ public sealed class TcpServerListener : IListener
     public string Endpoint => $"tcp:{Port}";
 
     /// <summary>
-    /// A socket bound to <paramref name="port"/> on every address (IPv6 dual-mode; IPv4 only where the system has none).
+    /// A socket bound to <paramref name="port"/> on every address (IPv6 dual-mode; IPv4 only where the system has none), or on <c>127.0.0.1</c> only
+    /// when <paramref name="loopbackOnly"/> is true.
     /// </summary>
-    static Socket OpenSocket(int port)
+    static Socket OpenSocket(int port, bool loopbackOnly)
     {
         Socket socket;
-        if (Socket.OSSupportsIPv6)
+        if (loopbackOnly)
+        {
+            socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            socket.Bind(new IPEndPoint(IPAddress.Loopback, port));
+        }
+        else if (Socket.OSSupportsIPv6)
         {
             socket = new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp) { DualMode = true };
             socket.Bind(new IPEndPoint(IPAddress.IPv6Any, port));

@@ -34,7 +34,6 @@ static class SteamTransports
         var runtime = Online(out problem);
         if (runtime is null) return null;
 
-        runtime.InitRelayNetworkAccess();
         var listener = runtime.Network.ListenP2P(virtualPort);
         if (listener is null) problem = "Steam would not listen on that virtual port";
         return listener;
@@ -55,7 +54,6 @@ static class SteamTransports
             return null;
         }
 
-        runtime.InitRelayNetworkAccess();
         var connection = runtime.Network.ConnectP2P(steamId, port);
         if (connection is null)
         {

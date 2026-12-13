@@ -13,24 +13,23 @@ public sealed record HostTransport(string Id, string Caption);
 public static class HostTransports
 {
     /// <summary>
-    /// UDP, the server's default transport, and TCP.
+    /// UDP (the server's default transport), TCP, and Steam peer-to-peer (with a loopback TCP listener for the host's own game).
     /// </summary>
-    public const string Udp = "udp", Tcp = "tcp";
+    public const string Udp = "udp", Tcp = "tcp", Steam = "steam";
 
     /// <summary>
-    /// The transports offered, the default first. Steam's (<c>--transport steam</c>) is a link a player reaches through a Steam id, which the host's own
-    /// game does not connect to its server by, so it is not offered here.
+    /// The transports offered, the default first.
     /// </summary>
-    public static IReadOnlyList<HostTransport> All { get; } = [new(Udp, "UDP"), new(Tcp, "TCP")];
+    public static IReadOnlyList<HostTransport> All { get; } = [new(Udp, "UDP"), new(Tcp, "TCP"), new(Steam, "Steam")];
 
     /// <summary>
     /// The server arguments that choose transport <paramref name="id"/>: none for the default.
     /// </summary>
-    public static string[] ServerArguments(string id) => id == Tcp ? ["--transport", Tcp] : [];
+    public static string[] ServerArguments(string id) => id is Tcp or Steam ? ["--transport", id] : [];
 
     /// <summary>
     /// The address the host's own game connects to its server at over transport <paramref name="id"/>.
     /// </summary>
     public static string LocalAddress(string id, int port) =>
-        (id == Tcp ? "tcp://" : "") + "127.0.0.1:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        (id is Tcp or Steam ? "tcp://" : "") + "127.0.0.1:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
