@@ -569,7 +569,10 @@ the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
   unchanged). A seat gets the zones round its view and round its faction's squad members ("Transport and fan-out", `ReplicationSend.OwnZones`), so a
   squad sent elsewhere stays in its snapshot.
 - **Clock**: the `SetTimeScale` seat command (`CommandTable` key 118, interface command, applied while paused) stores `PlayerSeat.TimeRequest`;
-  `ServerClockPolicy` (run before each server frame's ticks) sets the world's clock from the present (not `Away`) seats' requests: in `SharedCoop` the
+  `ServerClockPolicy` (run before each server frame's ticks) sets the world's clock from the present (not `Away`) seats' requests; a seat still
+  making its character (`OfflineProtection.Held`, e.g. after a clan restart) asks for nothing. An admin's request is forced (`CommandGate` marks an
+  admin connection's `SetTimeScale`, never sent on the wire): the clock follows it over every other vote, in either mode, until the admin takes it
+  back (presses its speed again) or leaves. Otherwise, in `SharedCoop` the
   slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` the voters must agree: the
   slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
   (`PlayerRoster.AnyPresent`) and runs again at its last speed when one is, in either mode. The replica reads speed and pause from `snapshot.Clock`. `ClockView.Votes` lists each present seat's request (seat, the player's name, paused,

@@ -75,21 +75,23 @@ public sealed class CommandGate(CommandWire wire)
             if (entry.Access != CommandAccess.Seat) return null;
 
             verdict = CommandVerdict.Refused;
-            return CommandGuards.Guard(world, seat, AdminPause(world, command, admin));
+            return CommandGuards.Guard(world, seat, AdminTime(world, command, admin));
         }
 
         return wire.Mods?.Allows(world, command) == true ? command : null;
     }
 
     /// <summary>
-    /// <paramref name="command"/> without its pause when it is a <see cref="SetTimeScale"/> from a player who is not an admin in
-    /// <see cref="Player.PlayerMode.FreeClans"/>: only an admin pauses a clans server; the player's speed still counts.
+    /// <paramref name="command"/> as the clock takes it when it is a <see cref="SetTimeScale"/>: an admin's is forced (the clock follows it over every
+    /// other vote); a player who is not an admin is never forced and, in <see cref="Player.PlayerMode.FreeClans"/>, loses its pause (only an admin
+    /// pauses a clans server; the player's speed still counts).
     /// </summary>
-    static SimCommand AdminPause(World world, SimCommand command, bool admin)
+    static SimCommand AdminTime(World world, SimCommand command, bool admin)
     {
-        if (admin || world.Players.Mode != Player.PlayerMode.FreeClans) return command;
+        if (command is not SetTimeScale time) return command;
+        if (admin) return time with { Forced = true };
 
-        return command is SetTimeScale { Paused: true } time ? time with { Paused = false } : command;
+        return time with { Forced = false, Paused = time.Paused && world.Players.Mode != Player.PlayerMode.FreeClans };
     }
 
     /// <summary>

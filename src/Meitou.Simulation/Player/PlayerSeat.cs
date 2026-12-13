@@ -285,7 +285,13 @@ public sealed class PlayerSeat
     /// <summary>
     /// What a seat asks of the game's clock (<see cref="SetTimeScale"/>).
     /// </summary>
-    public sealed record ClockRequest(bool Paused, double Speed);
+    public sealed record ClockRequest(bool Paused, double Speed)
+    {
+        /// <summary>
+        /// An admin's request, which the clock follows over every other seat's (<see cref="SetTimeScale.Forced"/>).
+        /// </summary>
+        public bool Forced { get; init; }
+    }
 
     /// <summary>
     /// <see cref="TimeRequest"/>, replaced whole, read and written atomically.

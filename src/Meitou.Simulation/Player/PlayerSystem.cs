@@ -382,7 +382,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         if (!double.IsFinite(time.Speed)) return;
 
         double speed = Math.Clamp(time.Speed, MinRequestedSpeed, Session.SimulationClock.MaxFastestSpeed);
-        seat.TimeRequest = new PlayerSeat.ClockRequest(time.Paused, speed);
+        seat.TimeRequest = new PlayerSeat.ClockRequest(time.Paused, speed) { Forced = time.Forced };
     }
 
     /// <summary>

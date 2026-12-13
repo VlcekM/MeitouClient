@@ -77,13 +77,14 @@ public sealed class PlayerRoster
 
     /// <summary>
     /// The clock requests of the present seats that made one (<see cref="PlayerSeat.TimeRequest"/>), in seat order: what a server's clock follows
-    /// and its snapshots show; a seat that is away asks for nothing.
+    /// and its snapshots show; a seat that is away, or still making its character (<see cref="OfflineProtection.Held"/>, say after a clan restart),
+    /// asks for nothing.
     /// </summary>
     public IEnumerable<(PlayerSeat Seat, PlayerSeat.ClockRequest Request)> ClockRequests()
     {
         foreach (var seat in _seats)
         {
-            if (!seat.Away && seat.TimeRequest is { } request) yield return (seat, request);
+            if (!seat.Away && !OfflineProtection.Held(seat) && seat.TimeRequest is { } request) yield return (seat, request);
         }
     }
 

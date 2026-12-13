@@ -207,6 +207,13 @@ public sealed record SetTimeScale(bool Paused, double Speed) : SimCommand
     /// The seat takes back what it asked (its speed button pressed again): it asks for nothing, and the others' requests set the clock.
     /// </summary>
     public bool Withdraw { get; init; }
+
+    /// <summary>
+    /// The request comes from an admin's connection, set by the server's gate (<see cref="Replication.CommandGate"/>) and never sent on the wire: the
+    /// clock follows it over every other seat's request.
+    /// </summary>
+    [Replication.WireIgnore]
+    public bool Forced { get; init; }
 }
 
 /// <summary>
