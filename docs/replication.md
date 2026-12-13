@@ -1312,9 +1312,9 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
   the host's (its connection's, or one that proved the host token this run) and the one asking are `Protected`. The host's connection is never refused at join.
 - **Public roster** (both UIs, **Observed** in `PlayersWindow` and `ChatBox`): **Esc > Players**, `/players` or `TogglePlayers` (Meitou's own input action,
   default O, rebindable; on a server with no text box focused and no other modal window open; it closes the window too) lists the session's players by name and faction,
-  connected first, disconnected marked away. It reads `WorldSnapshot.Players` without requesting moderation data. Seat zero runs the server and is omitted.
+  connected first, disconnected marked away and greyed. It reads `WorldSnapshot.Players` without requesting moderation data. Seat zero runs the server and is omitted.
 - **Moderation** (`PlayersWindow`, the same window for admins, **Host menu > Players** for the host; the Meitou UI draws it as
-  `MeitouPlayersWindow`; the original look has a Players and a Bans page): the remote seats (name, the host marked, faction, ping or `away`, muted) from the `Query`
+  `MeitouPlayersWindow`; the original look has a Players and a Bans page): the remote seats (name, the host marked, faction, ping or `away` with the row greyed, muted) from the `Query`
   `HostPlayers`, and the bans in force from `HostBans` (name, until when in local time or "for good", reason, by whom), both answered to admins and the host and asked
   every second while it is open; the bans are searched by name, identity, reason or banner (`HostBan.Matches`). For the player selected: Kick (10 min), Mute or Unmute,
   Ban with a reason (one line, at most 200 characters) and a length (1 hour, 1 day, 1 week, 30 days, for good), and the host's Allow and "Give a faction" ("Identity");
@@ -1487,7 +1487,8 @@ command.
   words as notices (`SeatPresence`, client side): each snapshot's `Players` against the last, a seat newly held (new, or back from away) joined, one no longer
   held (away, or gone) left; the first snapshot of a server or of a loaded world only sets the comparison, and seat zero is not told. The player's own seat
   joined when it first shows held on a connection (a load does not tell it again) and left when that connection closes or a reconnect replaces it.
-  These notices are yellow (`ChatInk.Notice`; other notices are the palette's BadBright).
+  These notices are yellow (`ChatInk.Notice`; other notices are the palette's BadBright). When the last held seat of a faction leaves, its living characters
+  are given Rest in that seat's name (`AwayRest`): they sit where they can, as the order allows, and stay sat until a player orders them again.
 - **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` (`GameHost.RunStopping`, every loop). A
   server joined from the title first joins again when the link was lost ("Same process", reconnect); else it, or a game the Multiplayer window started
   (`MEITOU_RETURN_TO_TITLE`), goes back to the title in the same process with "The connection to the server ended: <reason>" in a message box; any other run ends with

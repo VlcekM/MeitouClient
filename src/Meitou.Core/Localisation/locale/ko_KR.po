@@ -7485,6 +7485,12 @@ msgstr "주소(호스트:포트), 초대 링크 또는 +connect 텍스트."
 msgid "away"
 msgstr "자리 비움"
 
+msgid "disconnected"
+msgstr "연결 끊김"
+
+msgid "[{1}] {2}"
+msgstr "[{1}] {2}"
+
 msgid "Connection"
 msgstr "연결"
 

@@ -71,7 +71,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// <summary>
     /// The seat of a client that is gone is marked <see cref="Player.PlayerSeat.Away"/> and stops looking anywhere (so the simulation no longer keeps
     /// what is round its view at full rate and its faction can fall asleep), unless another connection holds the seat now. The players are told it
-    /// left when they were told it joined.
+    /// left when they were told it joined. A faction nobody plays any more sits down (<see cref="AwayRest"/>).
     /// </summary>
     static void LeaveSeat(World world, HubClient client, List<HubClient> rest)
     {
@@ -80,6 +80,8 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         seat.ViewPosition = null;
         seat.Away = true;
         if (client.Announced) SeatAnnouncer.Left(world, seat);
+
+        AwayRest.Left(world, seat);
     }
 
     /// <summary>

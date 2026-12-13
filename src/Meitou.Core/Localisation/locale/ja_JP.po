@@ -7485,6 +7485,12 @@ msgstr "アドレス（ホスト:ポート）、招待リンク、または +con
 msgid "away"
 msgstr "離席中"
 
+msgid "disconnected"
+msgstr "切断"
+
+msgid "[{1}] {2}"
+msgstr "[{1}] {2}"
+
 msgid "Connection"
 msgstr "接続"
 

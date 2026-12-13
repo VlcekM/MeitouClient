@@ -237,13 +237,13 @@ sealed class PlayersWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The same away marker as the Meitou list.
+    /// The same away marker as the Meitou list, the row greyed for a player who left.
     /// </summary>
     static UiListItem PublicRow(HostPlayer p)
     {
         string name = PublicName(p);
 
-        return new(p.PlayerId, name, [name, p.Faction]);
+        return new(p.PlayerId, name, [name, p.Faction], null, RowColour(p));
     }
 
     /// <summary>
@@ -283,8 +283,13 @@ sealed class PlayersWindow(PlayerInterface player)
     {
         string name = ShownName(p);
         string chat = p.Muted ? Loc.Tr("muted") : "";
-        return new(p.PlayerId, name, [name, p.Faction, PingText(p), chat], null, p.Connected ? null : "0.6 0.6 0.6");
+        return new(p.PlayerId, name, [name, p.Faction, PingText(p), chat], null, RowColour(p));
     }
+
+    /// <summary>
+    /// A row's colour in the Faithful lists: grey for a player who left, else the list's own.
+    /// </summary>
+    static string? RowColour(HostPlayer p) => p.Connected ? null : "0.6 0.6 0.6";
 
     /// <summary>
     /// Kick for a connected player selected, Mute or Unmute and (the host's) Allow for a player selected; never for the host.

@@ -120,19 +120,21 @@ internal static class MeitouDialogWidgets
     }
 
     /// <summary>
-    /// Draws a list row's text: <paramref name="name"/> over the smaller <paramref name="meta"/> line (none when empty), brighter when selected.
+    /// Draws a list row's text: <paramref name="name"/> over the smaller <paramref name="meta"/> line (none when empty), brighter when selected, both
+    /// greyed when <paramref name="dimmed"/> (a player who left, say).
     /// </summary>
-    public static void DrawTwoLineRow(KitCanvas canvas, string name, string meta, UiRect rowR, bool selected, float s)
+    public static void DrawTwoLineRow(KitCanvas canvas, string name, string meta, UiRect rowR, bool selected, float s, bool dimmed = false)
     {
         var t = canvas.Tokens;
         float textX = rowR.X + 9f * s;
         float textW = rowR.Width - 16f * s;
         float namePx = 12f * s;
         float metaPx = 10.5f * s;
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(name, textW, namePx), textX, rowR.Y + 5f * s, namePx, selected ? t.PaperLight : t.Main);
+        var nameColour = dimmed ? t.GreyedBright : selected ? t.PaperLight : t.Main;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(name, textW, namePx), textX, rowR.Y + 5f * s, namePx, nameColour);
         if (meta.Length == 0) return;
 
-        var metaColour = selected ? t.BrassLight : t.GreyedBright;
+        var metaColour = dimmed ? t.GreyedBright with { W = 0.6f } : selected ? t.BrassLight : t.GreyedBright;
         canvas.Renderer.DrawText(canvas.Renderer.FitText(meta, textW, metaPx), textX, rowR.Y + 23f * s, metaPx, metaColour);
     }
 

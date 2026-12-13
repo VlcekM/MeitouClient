@@ -116,6 +116,16 @@ sealed class StealthView(PlayerInterface player)
     const string SelectorsColour = "0.6 0.8 1";
 
     /// <summary>
+    /// The colour of the "[disconnected]" line under another player's character whose faction nobody plays now.
+    /// </summary>
+    const string DisconnectedColour = "0.6 0.6 0.6";
+
+    /// <summary>
+    /// A line under a name tag as a share of the tag's height (<see cref="TagHeight"/>): the smaller font needs less, so the lines sit close.
+    /// </summary>
+    const float SubtitleShare = 0.62f;
+
+    /// <summary>
     /// Ground positions shared by all nearby tag checks in one frame.
     /// </summary>
     readonly List<Vector2> _clanPositions = [];
@@ -150,8 +160,8 @@ sealed class StealthView(PlayerInterface player)
     /// while it sneaks, also the <c>LightLevel</c> icon on the right from its light level. The panel stands on the head like a speech bubble does
     /// (<see cref="TagAnchor"/>). A name too long for the layout's box widens the panel (<see cref="PanelWidth"/>). A dead character has
     /// none, as in the original (<b>Observed</b>, docs/game/perception.md). One left undrawn above the viewed floor or in a closed building
-    /// keeps its tag (<b>Verified</b>, decompile; docs/game/perception.md). In multiplayer the names of the other players who select the character
-    /// stand under the tag, which is lifted by that line (<see cref="AddSelectors"/>, <b>engine</b>).
+    /// keeps its tag (<b>Verified</b>, decompile; docs/game/perception.md). In multiplayer lines stand under the tag, which is lifted by them
+    /// (<see cref="Subtitles"/>, <b>engine</b>).
     /// </summary>
     internal void AddNameTags(List<UiControl> controls)
     {
@@ -197,14 +207,14 @@ sealed class StealthView(PlayerInterface player)
         float width = player.ShowNames ? PanelWidth(caption, layoutWidth, icons) : layoutWidth;
         float x = head.X - width / 2;
 
-        // The lines stack up from the anchor: a carried character's carrier's selectors line and tag, then the character's selectors line,
-        // then its tag.
-        string? selectors = TagSubtitle(c);
-        int below = (selectors is null ? 0 : 1) + (carried ? 1 + (TagSubtitle(anchor) is null ? 0 : 1) : 0);
-        float y = head.Y - 4 * scale - height - below * height;
+        // The lines stack up from the anchor: a carried character's carrier's lines and tag, then the character's lines, then its tag.
+        var lines = Subtitles(c);
+        float under = lines.Count * SubtitleHeight + (carried ? height + Subtitles(anchor).Count * SubtitleHeight : 0);
+        float y = head.Y - 4 * scale - height - under;
         if (player.ShowNames)
             AddNameText(controls, c, caption, n, new UiRect(x + layoutWidth * StealthIconShare, y, width - icons, height));
-        if (selectors is not null) AddSelectors(controls, selectors, n, head.X, y + height, height);
+        for (int i = 0; i < lines.Count; i++)
+            AddSubtitle(controls, lines[i], $"{n}-{i}", head.X, y + height + i * SubtitleHeight);
 
         // Without the name the panel is the two icons side by side (FUN_1406e2fd0 sizes it to them), centred over the head.
         float stealthX = player.ShowNames ? x : head.X - icons / 2;
@@ -223,6 +233,11 @@ sealed class StealthView(PlayerInterface player)
     float TagHeight => player.Height * 0.0296296f;
 
     /// <summary>
+    /// One line under a name tag (<see cref="Subtitles"/>).
+    /// </summary>
+    float SubtitleHeight => TagHeight * SubtitleShare;
+
+    /// <summary>
     /// StealthMasks omits unseen enemies and strips the meter for the clan that spotted them. The Sneak order stays set in both cases.
     /// An ally's visible meter describes detection by others and cannot reveal the ally's tag.
     /// </summary>
@@ -236,7 +251,7 @@ sealed class StealthView(PlayerInterface player)
     {
         if (!player.UiVisible || !player.ShowNames || c.Name.Length == 0 || HiddenBySneak(c)) return 0;
 
-        return TagHeight * (TagSubtitle(c) is null ? 1 : 2);
+        return TagHeight + Subtitles(c).Count * SubtitleHeight;
     }
 
     /// <summary>
@@ -268,14 +283,46 @@ sealed class StealthView(PlayerInterface player)
     }
 
     /// <summary>
-    /// Own characters show who selected them. Other players' characters show their faction.
+    /// The lines under a player character's tag (with the names shown): for the viewer's own, the other players who select it; for another player's,
+    /// its faction in brackets and the players who play it ("[Faction] names"), then "[disconnected]" when none of them is connected.
     /// </summary>
-    string? TagSubtitle(CharacterSnapshot c)
+    List<(string Text, string Colour)> Subtitles(CharacterSnapshot c)
     {
-        if (!player.ShowNames || !c.IsPlayer) return null;
-        if (player.IsViewers(c)) return SelectorsOf(c);
+        var lines = new List<(string Text, string Colour)>(2);
+        if (!player.ShowNames || !c.IsPlayer) return lines;
 
-        return player.ShownFactionName(c.Faction);
+        if (player.IsViewers(c))
+        {
+            if (SelectorsOf(c) is { } selectors) lines.Add((selectors, SelectorsColour));
+            return lines;
+        }
+
+        var (names, connected) = FactionPlayers(c.Faction);
+        string faction = player.ShownFactionName(c.Faction) ?? "";
+        lines.Add((names.Length == 0 ? "[" + faction + "]" : Loc.Tr("[{1}] {2}", faction, names), SelectorsColour));
+        if (!connected) lines.Add(("[" + Loc.Tr("disconnected") + "]", DisconnectedColour));
+
+        return lines;
+    }
+
+    /// <summary>
+    /// The names of the players who play <paramref name="faction"/> (<see cref="WorldSnapshot.Players"/>, the server's seat left out), joined by
+    /// commas, and whether any of them is connected.
+    /// </summary>
+    (string Names, bool Connected) FactionPlayers(int faction)
+    {
+        List<string>? names = null;
+        bool connected = false;
+        foreach (var seat in player.Session.CurrentSnapshot.Players)
+        {
+            if (seat.Seat == 0 || seat.Faction != faction) continue;
+
+            names ??= [];
+            names.Add(seat.Name);
+            connected |= !seat.Away;
+        }
+
+        return (names is null ? "" : string.Join(", ", names), connected);
     }
 
     /// <summary>
@@ -327,21 +374,21 @@ sealed class StealthView(PlayerInterface player)
     }
 
     /// <summary>
-    /// The line naming the other players who select a character (<paramref name="names"/>), centred on <paramref name="centreX"/> under its tag, as
-    /// wide as the names need (<b>engine</b>, multiplayer).
+    /// One line under a character's tag (<see cref="Subtitles"/>), centred on <paramref name="centreX"/>, as wide as its text needs (<b>engine</b>,
+    /// multiplayer).
     /// </summary>
-    void AddSelectors(List<UiControl> controls, string names, int n, float centreX, float top, float height)
+    void AddSubtitle(List<UiControl> controls, (string Text, string Colour) line, string key, float centreX, float top)
     {
-        float width = MathF.Ceiling(TextWidth(SelectorsFont, names) ?? player.Width * NameTagWidth) + 1;
+        float width = MathF.Ceiling(TextWidth(SelectorsFont, line.Text) ?? player.Width * NameTagWidth) + 1;
         var style = new Dictionary<string, string>
         {
             ["FontName"] = SelectorsFont,
             ["TextAlign"] = "Center",
             ["TextShadow"] = "true",
-            ["TextColour"] = SelectorsColour,
+            ["TextColour"] = line.Colour,
         };
-        var box = new UiRect(centreX - width / 2, top, width, height);
-        controls.Add(new($"nametag-selectors-{n}", "TextBox", box, names, "", "", true, style, Vector4.Zero, Pickable: false));
+        var box = new UiRect(centreX - width / 2, top, width, SubtitleHeight);
+        controls.Add(new($"nametag-sub-{key}", "TextBox", box, line.Text, "", "", true, style, Vector4.Zero, Pickable: false));
     }
 
     /// <summary>

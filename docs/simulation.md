@@ -1163,11 +1163,12 @@ session has more than one seat) works from it. **Verified** live (docs/replicati
 with one seat it is hidden. Its left column holds the clan's lines, its right one War and peace. The players to invite are those whose player or faction name contains the
 search box's text, five at most with a count of the rest (**Engine**); a right click on another player's character offers Invite to Faction
 (one row per player when its faction has several; `ClanSection.InviteVerbs`, **Engine**). **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
-character of another clan shows its name and faction within 1,000 horizontal units of a living member of the viewer's faction.
+character of another clan shows its name within 1,000 horizontal units of a living member of the viewer's faction, and under it "[Faction] players" (the
+seats that play that faction, `WorldSnapshot.Players`) and, when none of them is connected, a grey "[disconnected]".
 Sneak hides both labels until the viewer's clan spots the character ([stealth masking](replication.md#zone-chunks-and-overlays)).
 The camera alone cannot reveal a tag. Other clans' task bars appear only while drawn.
-Under a name tag, a pale-blue line names the faction's other present players who select that character (`WorldSnapshot.SeatSelections`, `StealthView.AddSelectors`;
-**Engine**); the tag is lifted by that line, and a carried character's also by its carrier's.
+Under a name tag, a pale-blue line names the faction's other present players who select that character (`WorldSnapshot.SeatSelections`, `StealthView.Subtitles`;
+**Engine**); the tag is lifted by its lines (each 0.62 of the tag's height), and a carried character's also by its carrier's.
 A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Record(f)`, clans included; `Knows(f)` is `Contains` with the clans
 (the aggro census is sized by `Total`); the crime type arrays (booking, hunters, bandit) stay the game data's, so a clan is lawless there. A load drops
 the previous game's clans, then restores the saved game's (`ClanSave`, below). The original's files never name a clan (the factions met are written for

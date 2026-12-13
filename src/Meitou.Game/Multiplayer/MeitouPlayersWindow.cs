@@ -143,13 +143,14 @@ internal sealed class MeitouPlayersWindow
     {
         if (!moderate)
         {
-            MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.PublicName(p), p.Faction, rowR, false, s);
+            MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.PublicName(p), p.Faction, rowR, false, s, !p.Connected);
             return;
         }
 
         float pingW = 80f * s;
         string faction = p.Muted ? Loc.Tr("{1} · muted", p.Faction) : p.Faction;
-        MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.ShownName(p), faction, rowR with { Width = rowR.Width - pingW }, selected, s);
+        var nameR = rowR with { Width = rowR.Width - pingW };
+        MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.ShownName(p), faction, nameR, selected, s, !p.Connected);
 
         var pingR = new UiRect(rowR.X + rowR.Width - pingW, rowR.Y, pingW, rowR.Height);
         canvas.DrawCenteredText(PlayersWindow.PingText(p), pingR, 11.5f * s, PingColour(canvas, p));

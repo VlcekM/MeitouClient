@@ -7912,6 +7912,12 @@ msgstr "Um endereço (host:porta), um link de convite ou um texto +connect."
 msgid "away"
 msgstr "ausente"
 
+msgid "disconnected"
+msgstr "desconectado"
+
+msgid "[{1}] {2}"
+msgstr "[{1}] {2}"
+
 msgid "Connection"
 msgstr "Conexão"
 

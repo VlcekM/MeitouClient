@@ -7488,6 +7488,12 @@ msgstr "Un indirizzo (host:porta), un link d'invito o un testo +connect."
 msgid "away"
 msgstr "assente"
 
+msgid "disconnected"
+msgstr "disconnesso"
+
+msgid "[{1}] {2}"
+msgstr "[{1}] {2}"
+
 msgid "Connection"
 msgstr "Connessione"
 

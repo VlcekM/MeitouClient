@@ -7491,6 +7491,12 @@ msgstr "Адрес (хост:порт), ссылка-приглашение ил
 msgid "away"
 msgstr "отсутствует"
 
+msgid "disconnected"
+msgstr "отключён"
+
+msgid "[{1}] {2}"
+msgstr "[{1}] {2}"
+
 msgid "Connection"
 msgstr "Соединение"
 

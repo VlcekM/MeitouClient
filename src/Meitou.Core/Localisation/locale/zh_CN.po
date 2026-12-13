@@ -8306,6 +8306,12 @@ msgstr "地址（主机:端口）、邀请链接或 +connect 文本。"
 msgid "away"
 msgstr "离开"
 
+msgid "disconnected"
+msgstr "已断开"
+
+msgid "[{1}] {2}"
+msgstr "[{1}] {2}"
+
 msgid "Connection"
 msgstr "连接"
 
