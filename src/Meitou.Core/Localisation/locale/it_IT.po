@@ -8606,3 +8606,15 @@ msgstr "Quanto in fretta si riprende ogni personaggio: le ferite medicate guaris
 
 msgid "Message of the day"
 msgstr "Messaggio del giorno"
+
+msgid "Trade"
+msgstr "Commercio"
+
+msgid "Buy"
+msgstr "Compra"
+
+msgid "Sell"
+msgstr "Vendi"
+
+msgid "Buy order"
+msgstr "Ordine di acquisto"

@@ -233,7 +233,7 @@ static class ClanMembership
     /// <summary>
     /// The first of <paramref name="movers"/> that <paramref name="target"/> can take: within its character cap, and none while it is at its squad limit.
     /// </summary>
-    static List<CharacterId> Admitted(World world, PopulationData data, PlayerFaction target, List<CharacterId> movers)
+    internal static List<CharacterId> Admitted(World world, PopulationData data, PlayerFaction target, List<CharacterId> movers)
     {
         if (movers.Count == 0 || SquadManagement.LedSquads(world, target).Count >= data.Bodies.MaxSquads) return [];
 

@@ -50,6 +50,16 @@ public sealed record SeatView
     public IReadOnlyList<Construction.PropertyOffer> PropertyOffers { get; init; } = [];
 
     /// <summary>
+    /// Private trade panel.
+    /// </summary>
+    public Trading.ExchangeView? Exchange { get; init; }
+
+    /// <summary>
+    /// Server shop restriction.
+    /// </summary>
+    public bool NoPlayerShops { get; init; }
+
+    /// <summary>
     /// The pending peace offers the seat's faction made or was made (<see cref="Factions.PeaceOffers.Involving"/>), oldest first; made again only
     /// when they change.
     /// </summary>
@@ -140,6 +150,8 @@ public sealed record SeatView
             FactionName = faction.FactionName,
             Mode = roster.Mode,
             Invites = roster.Invites.Involving(seat.Id),
+            NoPlayerShops = roster.Exchange.Disabled,
+            Exchange = roster.Exchange.View(seat),
             PropertyOffers = roster.Offers.Involving(faction.Index),
             PeaceOffers = roster.Peace.Involving(faction.Index),
             Exists = faction.Exists,

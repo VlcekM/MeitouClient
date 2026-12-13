@@ -8606,3 +8606,15 @@ msgstr "Lo rápido que se recupera cada personaje: las heridas tratadas se curan
 
 msgid "Message of the day"
 msgstr "Mensaje del día"
+
+msgid "Trade"
+msgstr "Comercio"
+
+msgid "Buy"
+msgstr "Comprar"
+
+msgid "Sell"
+msgstr "Vender"
+
+msgid "Buy order"
+msgstr "Orden de compra"

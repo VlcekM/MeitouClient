@@ -33,6 +33,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--freeze-offline` | | off | Suspend offline factions' characters and bases, including in loaded zones. See [server rules](replication.md#server-rules). |
 | `--no-offline-raids` | | off | Block hostile campaigns against offline factions and recall active raids. |
 | `--force-camera-leash` | | off | Keep clients' cameras near their own faction regardless of local settings. |
+| `--no-player-shops` | | off | Disable multiplayer counter purchases and orders. Faction barter remains available. |
 | `--mutual-war` | | off | With `--listen`: each world starts with [mutual war](simulation.md#mutual-war) on (a war needs both factions to declare it; factions not at war cannot attack or rob each other); the host menu can turn it off. |
 | `--learn-in-place` | | off | Blueprints are read where they lie, for the reader's faction, and never move ([Learn in place](game/loot-recovery.md#learn-in-place)). |
 | `--interaction-time <x>` | 0.01-100 | `1` | With `--server`: picking a lock and cutting a lock or shackles with a tool take x times the game's time (0.5: half as long; [server rules](replication.md#server-rules)). |

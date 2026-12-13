@@ -24,7 +24,8 @@ static class ServerConfigFile
     [
         ("--listen", true), ("--transport", true), ("--player-mode", true), ("--max-players", true), ("--pause-when-empty", false),
         ("--send-ticks", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--force-camera-leash", false),
-        ("--mutual-war", false), ("--learn-in-place", false), ("--interaction-time", true), ("--nav-prebake", true),
+        ("--mutual-war", false), ("--no-player-shops", false),
+        ("--learn-in-place", false), ("--interaction-time", true), ("--nav-prebake", true),
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true),
     ];
 

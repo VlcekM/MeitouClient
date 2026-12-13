@@ -8606,3 +8606,15 @@ msgstr "Wie schnell sich jeder Charakter erholt: Behandelte Wunden heilen, Betä
 
 msgid "Message of the day"
 msgstr "Nachricht des Tages"
+
+msgid "Trade"
+msgstr "Handel"
+
+msgid "Buy"
+msgstr "Kaufen"
+
+msgid "Sell"
+msgstr "Verkaufen"
+
+msgid "Buy order"
+msgstr "Kaufauftrag"

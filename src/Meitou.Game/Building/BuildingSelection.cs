@@ -452,6 +452,10 @@ sealed class BuildingSelection(PlayerInterface player)
 
         AddPublicLines(focus, site, detail, mine, playerSite, stats);
         Gifts.AddLines(focus.Instance, stats);
+        var snapshot = player.Session.CurrentSnapshot;
+        if (!snapshot.Viewer.NoPlayerShops && snapshot.Players.Count >= 2
+            && player.Production.Machine(focus.Instance) is { Function: Data.World.TownBuildings.ShopFunction })
+            stats.Add(new("", Loc.Tr("Trade"), Action: "meitou:building-shop", ButtonWidth: 0.5f));
         if (playerSite && site is { Complete: true } && player.UiMode == Data.Ui.UiMode.Meitou) AddPriorityLines(focus, stats);
         var header = HeaderLine(focus, site, detail, rock, mine, inspected);
         return (header, [.. state], [.. stats], status, bad, [.. extended]);
@@ -1150,6 +1154,12 @@ sealed class BuildingSelection(PlayerInterface player)
     internal void BuildingAction(string action)
     {
         if (BuildingFocus() is not { } focus) return;
+        if (action == "building-shop")
+        {
+            player.FactionWindow.Clans.Shop(focus.Instance);
+            return;
+        }
+
         if (Gifts.Press(action, focus.Instance)) return;
 
         var detail = player.Session.CurrentSnapshot.InspectedBuilding is { } d && d.Instance == focus.Instance ? d : null;

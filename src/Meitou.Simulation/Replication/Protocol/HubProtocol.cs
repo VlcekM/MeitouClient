@@ -442,7 +442,7 @@ public static class HubProtocol
     /// Version 22: the greeting is a message of its own (<see cref="ServerMessage.Motd"/>), no longer chat lines.
     /// Version 24: the seat's highlight reach (<see cref="SeatInterestMessage.HighlightReach"/>).
     /// </summary>
-    public const int Version = 24;
+    public const int Version = 25;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

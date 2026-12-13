@@ -8603,3 +8603,15 @@ msgstr "모든 캐릭터가 회복하는 속도: 치료한 상처가 낫고, 기
 
 msgid "Message of the day"
 msgstr "오늘의 메시지"
+
+msgid "Trade"
+msgstr "거래"
+
+msgid "Buy"
+msgstr "구매"
+
+msgid "Sell"
+msgstr "판매"
+
+msgid "Buy order"
+msgstr "구매 주문"

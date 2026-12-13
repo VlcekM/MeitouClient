@@ -9421,3 +9421,15 @@ msgstr "每个角色恢复的速度：已处理的伤口愈合、眩晕消退、
 
 msgid "Message of the day"
 msgstr "每日消息"
+
+msgid "Trade"
+msgstr "交易"
+
+msgid "Buy"
+msgstr "购买"
+
+msgid "Sell"
+msgstr "出售"
+
+msgid "Buy order"
+msgstr "求购单"

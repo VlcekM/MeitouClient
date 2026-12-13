@@ -8603,3 +8603,15 @@ msgstr "すべてのキャラクターの回復の速さ：手当てした傷の
 
 msgid "Message of the day"
 msgstr "今日のメッセージ"
+
+msgid "Trade"
+msgstr "取引"
+
+msgid "Buy"
+msgstr "購入"
+
+msgid "Sell"
+msgstr "売却"
+
+msgid "Buy order"
+msgstr "買い注文"

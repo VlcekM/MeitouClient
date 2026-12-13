@@ -1301,6 +1301,19 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
   For the owner, each squad of the Meitou Squads tab has a strip of ticks, one per other player (`OverviewSquadsTab`), and each faithful squad box a CONTROL
   button opening that list (`SquadControlList`); a squad the viewer may not control has its Select button off.
 
+#### Multiplayer trade
+
+**Engine** (`Trading.Exchange`, protocol 25). In free clans an owner or leader right-clicks another faction's character and picks Trade.
+Both factions review the offer in the Clan tab. Arrows mark outgoing and incoming assets. Select characters before opening to offer
+them or one unit from each main inventory stack. Town houses and outposts use the property transfer scope below. Enter cats and press
+Offer to add money. Each change clears both approvals. Acceptance checks both leaders, balances, property fingerprints, faction limits,
+ownership and space on a selected character who stays with the recipient.
+
+Select a completed indoor Shop Counter to trade. The faction owner enables it and sets per-item prices and buy limits from sample
+goods in the counter or selected inventories. Zero stops a listing. Customers within 20 units buy or sell one unit per click, including
+at closed outposts. The counter holds stock and deliveries. The faction treasury pays and receives cats. Orders and offers last for
+the current world session. [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players.
+
 #### Property transfer
 
 **Engine** (not in the original). A human faction gives a property to another (`PropertyTransfers`, `PropertyScope`, `PropertyOffers` in `Construction/`;

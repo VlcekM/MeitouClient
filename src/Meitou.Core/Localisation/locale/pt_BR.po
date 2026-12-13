@@ -9027,3 +9027,15 @@ msgstr "A rapidez com que cada personagem se recupera: feridas tratadas saram, o
 
 msgid "Message of the day"
 msgstr "Mensagem do dia"
+
+msgid "Trade"
+msgstr "Comércio"
+
+msgid "Buy"
+msgstr "Comprar"
+
+msgid "Sell"
+msgstr "Vender"
+
+msgid "Buy order"
+msgstr "Ordem de compra"

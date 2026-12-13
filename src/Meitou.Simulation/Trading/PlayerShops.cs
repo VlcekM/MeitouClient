@@ -89,7 +89,7 @@ static class PlayerShops
     /// <summary>
     /// The storage of <paramref name="site"/> when it is a complete, standing shop counter <paramref name="player"/> built inside a building.
     /// </summary>
-    static Inventory? CounterOf(World world, Construction.BuildSite site, int player)
+    internal static Inventory? CounterOf(World world, Construction.BuildSite site, int player)
     {
         if (player < 0 || !site.Complete || site.Destroyed || site.Owner != player || site.Parent is null) return null;
 

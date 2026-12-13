@@ -34,6 +34,11 @@ sealed class GameOptions
     public bool MutualWar { get; set; }
 
     /// <summary>
+    /// Disable player transactions at shop counters.
+    /// </summary>
+    public bool NoPlayerShops { get; set; }
+
+    /// <summary>
     /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; set; }
@@ -413,6 +418,7 @@ sealed class GameOptions
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
           --force-camera-leash       Keep each client camera near its own squads.
+          --no-player-shops          disable multiplayer shop counters
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
@@ -656,6 +662,9 @@ sealed class GameOptions
                 break;
             case "--force-camera-leash":
                 g.ForceCameraLeash = true;
+                break;
+            case "--no-player-shops":
+                g.NoPlayerShops = true;
                 break;
             case "--mutual-war":
                 g.MutualWar = true;

@@ -58,6 +58,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         _modeSet = true;
         if (settings.Mode is { } mode && world.Players.Mode != mode && world.Players.Seats.Count == 1)
             world.Commands.Enqueue(new PlayerModeCommand(mode) { Tick = world.Tick });
+        world.Players.Exchange.Disabled = settings.NoPlayerShops;
         if (settings.MutualWar && !world.Players.MutualWar) world.Commands.Enqueue(new MutualWarCommand(true) { Tick = world.Tick });
     }
 

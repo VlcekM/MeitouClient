@@ -90,6 +90,11 @@ public sealed record HubSettings
     public bool MutualWar { get; init; }
 
     /// <summary>
+    /// Disable player transactions at shop counters.
+    /// </summary>
+    public bool NoPlayerShops { get; init; }
+
+    /// <summary>
     /// The mods this server runs (docs/replication.md "Mod parity"): a hello whose mod manifest hash is not this one's is refused with the manifest, so
     /// the client can show what differs. Null (the default: tests, the bots' own hub) checks nothing.
     /// </summary>

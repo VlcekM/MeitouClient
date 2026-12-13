@@ -8609,3 +8609,15 @@ msgstr "Как быстро восстанавливается каждый пе
 
 msgid "Message of the day"
 msgstr "Сообщение дня"
+
+msgid "Trade"
+msgstr "Торговля"
+
+msgid "Buy"
+msgstr "Купить"
+
+msgid "Sell"
+msgstr "Продать"
+
+msgid "Buy order"
+msgstr "Заявка на покупку"
