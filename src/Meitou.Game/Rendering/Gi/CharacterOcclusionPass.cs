@@ -230,8 +230,8 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
             albedo *= albedo;
             // The blend takes this off the scene: the ambient the fragment took, less the light gathered for it (below 0 where the rays found more).
             vec3 taken = albedo * (ambient - gathered);
-            // What the fragment took of the sky beside its diffuse light (the ambient's specular, skin's sheen, a metal's reflection; in the ambient's hue,
-            // kenshiLight) saw the open sky too: it becomes the same share of the gathered light, colour and all. Skin's lobe is nearly as wide as the diffuse
+            // What the fragment took of the sky beside its diffuse light (the ambient's specular, skin's sheen, in the ambient's hue; not a metal's
+            // reflection, kenshiLight) saw the open sky too: it becomes the same share of the gathered light, colour and all. Skin's lobe is nearly as wide as the diffuse
             // one, so the same light holds; left as it was, the sky shone on a forehead under a fringe and in an eye socket, as much light as the diffuse on a
             // dark skin.
             if (uTermOn > 0.5)

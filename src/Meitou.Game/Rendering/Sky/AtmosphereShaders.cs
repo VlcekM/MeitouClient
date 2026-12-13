@@ -864,16 +864,22 @@ static class AtmosphereShaders
                 vec3 dominant = mix(n, reflect(-v, n), gloss * (sqrt(gloss) + roughness));
                 envSpecular = kenshiEnvBrdf(gloss, nv, specColour) * atmoSkyReflection(dominant, gloss, am.rgb, env, atmoPuddle, world) * specularOcclusion;
             }
+            float glossTaken = dot(envSpecular, vec3(0.2126, 0.7152, 0.0722));
             #ifdef GI_IN_SHADER
             // A character whose light is gathered (bit 19 above): its reflection of the sky takes the hue of its ambient light, which the gather then turns into
-            // what its rays found (CharacterOcclusionPass.Apply). The sky's own colour on a face indoors was a blue veil over a room lit warm.
+            // what its rays found (CharacterOcclusionPass.Apply). The sky's own colour on a face indoors was a blue veil over a room lit warm. A metal's
+            // reflection stays the sky's, as without the gather: the rays' share is the light over the whole hemisphere, and on a metal, whose look is its
+            // reflection, it dulled the plates in patches of the surfels' share (Observed: samurai leg plates in the open by day, front and back, char GI on and off).
             if (atmoReceiver == 3 && (GI_BITS & 16) != 0)
             {
+                vec3 dull = envSpecular * (1.0 - atmoMetalness);
                 float envLevel = dot(envDiffuse, vec3(0.2126, 0.7152, 0.0722));
-                if (envLevel > 1e-6) envSpecular = envDiffuse * (dot(envSpecular, vec3(0.2126, 0.7152, 0.0722)) / envLevel);
+                if (envLevel > 1e-6) dull = envDiffuse * (dot(dull, vec3(0.2126, 0.7152, 0.0722)) / envLevel);
+                envSpecular = envSpecular * atmoMetalness + dull;
+                glossTaken = dot(dull, vec3(0.2126, 0.7152, 0.0722));
             }
             #endif
-            ambientGlossOut = dot(envSpecular, vec3(0.2126, 0.7152, 0.0722));
+            ambientGlossOut = glossTaken;
             vec3 lit = albedo * (diffuse + envDiffuse) + sunSpecular + envSpecular;
             vec3 lampLinear = vec3(0.0);
             // The game's point and spot lights, lit like the sun (docs/render-lights.md); none while uLightGrid.w is 0.
