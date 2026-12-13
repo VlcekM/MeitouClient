@@ -313,9 +313,8 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     }
 
     /// <summary>
-    /// Keeps a seat's clock request (<see cref="SetTimeScale"/>) for the server's host to apply, or forgets it when the seat withdraws it: refused in
-    /// <see cref="PlayerMode.FreeClans"/>, where the clock is fixed at 1x, and for a speed that is not a number; the speed is held within the clock's
-    /// range.
+    /// Keeps a seat's clock request (<see cref="SetTimeScale"/>) for the server's host to apply, or forgets it when the seat withdraws it: refused for
+    /// a speed that is not a number; the speed is held within the clock's range.
     /// </summary>
     static void AskForTime(World world, PlayerSeat seat, SetTimeScale time)
     {
@@ -325,7 +324,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             return;
         }
 
-        if (world.Players.Mode == PlayerMode.FreeClans || !double.IsFinite(time.Speed)) return;
+        if (!double.IsFinite(time.Speed)) return;
 
         double speed = Math.Clamp(time.Speed, MinRequestedSpeed, Session.SimulationClock.MaxFastestSpeed);
         seat.TimeRequest = new PlayerSeat.ClockRequest(time.Paused, speed);
