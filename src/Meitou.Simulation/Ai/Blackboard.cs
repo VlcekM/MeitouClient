@@ -1372,6 +1372,16 @@ public sealed class AiMind
     public float SitHungerRate { get; set; } = 1;
 
     /// <summary>
+    /// Clears the chair sitting clip, held tool and hunger rate; the one place that resets an AI seat pose.
+    /// </summary>
+    public void ClearSeatPose()
+    {
+        SitClip = null;
+        SitTool = null;
+        SitHungerRate = 1;
+    }
+
+    /// <summary>
     /// The work goals' pick of building (<see cref="AiBehaviour.Work"/>): the number of picks made since it last stopped working, so the plan's
     /// finder and the act-out name the same building (the pick is a roll of this and the character), and whether it is working now.
     /// </summary>

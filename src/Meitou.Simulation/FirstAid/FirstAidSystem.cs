@@ -356,12 +356,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         table.Next[slot].Task = (byte)CharacterTask.Rest;
         cold.TreatTarget = CharacterId.None;
         cold.TreatSplint = false;
-        if (request.Source != TaskSource.Goal && cold.Ai is { } mind)
-        {
-            mind.SitClip = null;
-            mind.SitTool = null;
-            mind.SitHungerRate = 1;
-        }
+        if (request.Source != TaskSource.Goal) cold.Ai?.ClearSeatPose();
     }
 
     /// <summary>
@@ -372,12 +367,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     {
         var cold = world.Characters.Cold(slot)!;
         if (task == CharacterTask.Treat) LetGo(cold);
-        else if (task == CharacterTask.Rest && cold.Ai is { } mind)
-        {
-            mind.SitClip = null;
-            mind.SitTool = null;
-            mind.SitHungerRate = 1;
-        }
+        else if (task == CharacterTask.Rest) cold.Ai?.ClearSeatPose();
     }
 
     /// <summary>
