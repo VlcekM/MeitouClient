@@ -1151,11 +1151,15 @@ naming a clan a seat plays is refused (**Observed** in a live save and load thro
 ([save](formats/save.md#clans)). **Verified** by `SeatJoinTests` and `ClanSaveExtrasTests` (a bound id seats its clan again after a load, unfounded
 and unstarted); **Observed** through the control channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").
 **Restart** (**Observed** in `FrontendScreens` and `SessionCommands.Restart`): in FreeClans a connected player can restart from Esc even with no
-survivors, or from the HUD's top button shown while every one of its characters is dead or out cold (`HudBanners`), from the start the game
+survivors, or from the HUD's top button shown while every one of its characters is dead or out cold or nobody is left in its faction (`HudBanners`),
+or from the message box that asks once when nobody is left (`RestartPrompt`: a player seated on a wiped-out clan, or whose last character died), from the start the game
 was begun with (`PlayerRoster.StartId`, set by `StartPlayer` and [saved](formats/save.md#clans); the Wanderer start
 when unknown); the client picks none. Confirmation sends `RestartClanCommand` (seat key 208) with the old faction; its `StartId` is not read. The
-server checks the faction, moves the seat and its binding to a fresh clan, and offers first-join creation. The old clan's members die in place with their gear unless it is the main
+server checks the faction, moves the seat and its binding to a fresh clan, and offers first-join creation. The old clan's members die in place with their gear and it is
+[dissolved](#dissolved-clans) at once, so the new clan takes its name ("<player>'s Faction", not a numbered one), unless it is the main
 faction or another seat or saved binding still plays it. The world continues.
+"Nobody is left" is the server's word (**Engine**): `PlayerFaction.NobodyLeft`, set at the dissolution's look for every human faction with no living
+player character in the table, published as `SeatView.NobodyLeft` (protocol 27), so it does not depend on what the client's snapshot holds. Not covered by a test.
 **First join** (**Observed** in `SessionCommands.JoinClan`, `CharacterEditorPanel` and `CharacterEditing`): a new clan for an identified player offers
 one character, the first member of its starting squad. The player can choose any playable race, name and appearance. The server accepts one creation edit
 for that seat's starter and checks equipment against the chosen race. Changing faction clears the offer. Loading a saved binding grants no new edit.
@@ -1361,9 +1365,9 @@ seat plays (present or away), no player id is bound to and no living player char
 suspended for the tick by `OfflineProtection`) is dissolved: `PlayerFaction.Dissolved`. It keeps its place in the relation table and the roster, so
 corpses, buildings and saves still name it, but it leaves the published human factions (`FactionViewCache.Humans`: the war and peace list, the
 host's Give faction, faction recovery), its names are free for founding and renaming (`ClanMembership.NameTaken`, the one test both ask), its treaties,
-peace and war offers, property offers and invitations end, no join, Give or diplomacy command takes it again, and every player is told. Every site it
+peace and war offers, property offers and invitations end, its squads without members are dropped, no join, Give or diplomacy command takes it again, and every player is told. Every site it
 built gets the destroyed flag (a ruin without doors that needs Repair, as a beaten-down wall line); the town houses it bought stay as they are.
-Founding a clan of all of a faction's characters, a restart and the last death all reach it the same way.
+Founding a clan of all of a faction's characters and the last death reach it at the next look; a restart dissolves the clan its player was alone in at once (`SessionCommands.Restart`).
 
 What it owned is abandoned: it stays the dissolved clan's (saved with it in the clans' sidecar, never the host's), and any other started human faction
 may claim it. The selected building panel, both styles, shows "Abandoned:" with Claim on a building of such a property (the snapshot's

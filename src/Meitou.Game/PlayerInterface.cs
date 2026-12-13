@@ -307,6 +307,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.MotdPrompt Motd => field ??= new(this);
 
     /// <summary>
+    /// The offer of a new clan to a player whose faction has nobody left.
+    /// </summary>
+    internal Multiplayer.RestartPrompt RestartOffer => field ??= new(this);
+
+    /// <summary>
     /// The chat's panel in the Faithful UI.
     /// </summary>
     internal Multiplayer.FaithfulChatPanel ChatPanel => field ??= new(this);
@@ -754,6 +759,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         MessageRoller.PollNotice();
         Chat.Poll();
         Motd.Poll();
+        RestartOffer.Poll();
         CharacterEditor.PollStarter();
         Prospecting.PollProspect();
         TutorialWindow.PollTutorials();

@@ -456,13 +456,23 @@ sealed class FrontendScreens(PlayerInterface player)
     /// Asks before restarting in a new clan from the server's start (the one its game was begun with), confirming against the faction shown now so
     /// a later seat change cannot kill the new faction.
     /// </summary>
-    void ConfirmRestart()
+    void ConfirmRestart() =>
+        AskRestart("Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared.");
+
+    /// <summary>
+    /// Offers a player whose faction has nobody left (<see cref="Simulation.Player.SeatView.NobodyLeft"/>) a new clan, as the Restart button does.
+    /// </summary>
+    internal void OfferRestart() => AskRestart("Nobody is left in your faction. Start a new one?");
+
+    /// <summary>
+    /// The Restart message box with the question <paramref name="text"/>; Restart sends the command for the faction shown now.
+    /// </summary>
+    void AskRestart(string text)
     {
         if (!CanRestart) return;
 
         int faction = player.Viewer.Faction;
-        player.Confirm("Restart", "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared.",
-            Restart, "Restart");
+        player.Confirm("Restart", text, Restart, "Restart");
 
         void Restart()
         {

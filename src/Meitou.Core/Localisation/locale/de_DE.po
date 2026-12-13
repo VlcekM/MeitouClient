@@ -8445,6 +8445,9 @@ msgstr "Neu anfangen"
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "Einen neuen Clan gründen? Alle deine Charaktere sterben und ihre Leichen bleiben liegen. Die Hauptfraktion und gemeinsam gespielte Clans bleiben verschont."
 
+msgid "Nobody is left in your faction. Start a new one?"
+msgstr "In deiner Fraktion ist niemand mehr übrig. Eine neue gründen?"
+
 msgid "{1} and {2} are now at war."
 msgstr "{1} und {2} befinden sich jetzt im Krieg."
 

@@ -98,7 +98,8 @@ static class SessionCommands
 
     /// <summary>
     /// Starts a fresh clan in the same world from the game's own start (<see cref="GameStart"/>). Other owners protect the old clan even while
-    /// offline.
+    /// offline; one its player was alone in (<see cref="Alone"/>) ends with the restart: its members die in place and it is dissolved at once
+    /// (<see cref="ClanDissolution.Dissolve"/>), so the new clan takes its name instead of a numbered one.
     /// </summary>
     static void Restart(World world, PopulationSystem population, PopulationData data, RestartClanCommand restart)
     {
@@ -109,18 +110,36 @@ static class SessionCommands
         if (old.Index != restart.Faction) return;
         if (GameStart(data, players) is not { } start) return;
 
-        string name = ClanMembership.FreeName(world, data, ClanMembership.DefaultName(seat.Name));
+        bool alone = Alone(players, seat);
+        string name = ClanMembership.FreeName(world, data, ClanMembership.DefaultName(seat.Name), alone ? old : null);
         if (Clans.Add(world, data, ClanMembership.FreeId(data), name) is not { } clan) return;
 
         players.MoveSeat(seat, clan);
         Start(world, population, start, seat);
+        if (alone) End(world, data, old);
+    }
 
-        if (old == players.Factions[0] || players.SeatsOf(old) != 0 || players.Bindings.Any(b => b.Faction == old)) return;
+    /// <summary>
+    /// Whether <paramref name="seat"/>'s player is the only one of its faction, a clan: no other seat plays it and no other player is bound to it.
+    /// </summary>
+    static bool Alone(PlayerRoster players, PlayerSeat seat)
+    {
+        var faction = seat.Faction;
+        if (faction == players.Factions[0] || players.SeatsOf(faction) != 1) return false;
 
+        return !players.Bindings.Any(b => b.Faction == faction && b.PlayerId != seat.PlayerId);
+    }
+
+    /// <summary>
+    /// Ends the clan <paramref name="old"/> its last player restarted from: its members die in place with their gear and it is dissolved.
+    /// </summary>
+    static void End(World world, PopulationData data, PlayerFaction old)
+    {
         var members = SquadManagement.PlayerSquads(world, old)
             .SelectMany(s => s.Members)
             .Where(id => world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot)?.Faction == old.Index);
         Bodies.Deaths.Kill(world, members);
+        ClanDissolution.Dissolve(world, data, old);
     }
 
     /// <summary>

@@ -444,8 +444,9 @@ public static class HubProtocol
     /// Version 25: the PvP zone's names in the world rules (<see cref="Meitou.Simulation.Session.WorldRules.PvpZone"/>).
     /// Version 26: dissolved clans' abandoned property, claimable (<see cref="WorldSnapshot.ClaimableProperty"/>,
     /// <see cref="Construction.PropertyClaimCommand"/>).
+    /// Version 27: whether nobody is left in the viewer's faction (<see cref="Player.SeatView.NobodyLeft"/>).
     /// </summary>
-    public const int Version = 26;
+    public const int Version = 27;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

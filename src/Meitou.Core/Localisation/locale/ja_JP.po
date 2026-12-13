@@ -8442,6 +8442,9 @@ msgstr "再スタート"
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "新しいクランで再スタートしますか？ あなたのキャラクターは全員死亡し、その場に死体が残ります。メイン勢力と他のプレイヤーと共有するクランには影響しません。"
 
+msgid "Nobody is left in your faction. Start a new one?"
+msgstr "あなたの勢力にはもう誰も残っていません。新しい勢力を始めますか？"
+
 msgid "{1} and {2} are now at war."
 msgstr "{1} と {2} は戦争状態になりました。"
 

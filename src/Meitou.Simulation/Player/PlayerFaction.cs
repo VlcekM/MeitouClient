@@ -47,6 +47,13 @@ public sealed class PlayerFaction
     public bool Dissolved { get; internal set; }
 
     /// <summary>
+    /// Whether no living player character of the faction is in the table, as of the last look (<see cref="ClanDissolution.Step"/>): its player is
+    /// offered a new clan (<see cref="SeatView.NobodyLeft"/>). False until a look finds it so, as for a clan just started. Derived: not saved, not
+    /// hashed.
+    /// </summary>
+    public bool NobodyLeft { get; internal set; }
+
+    /// <summary>
     /// Whether <paramref name="c"/> is of this faction's side: one of its characters (the original's <c>isWithThePlayer</c>, <c>FUN_140856bc0</c>; its
     /// owner path, a slave's or a pet's, is not modelled). A player character (<see cref="CharacterCold.IsPlayer"/>) is of its human faction (in a
     /// game always: **Observed** on four saves, at load and 300 ticks on); one whose faction no human faction plays counts for the first, as it always

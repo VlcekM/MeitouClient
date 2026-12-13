@@ -108,11 +108,13 @@ internal sealed class HudBanners
     }
 
     /// <summary>
-    /// Whether the HUD offers the pause menu's Restart: the player may start a new clan and has characters, every one of them down.
+    /// Whether the HUD offers the pause menu's Restart: the player may start a new clan and nobody is left in its faction (the server's word,
+    /// <see cref="Simulation.Player.SeatView.NobodyLeft"/>), or it has characters, every one of them down.
     /// </summary>
     static bool RestartOffered(PlayerInterface player)
     {
         if (!player.Frontend.CanRestart || player.Session.ZonesLoading) return false;
+        if (player.Viewer.NobodyLeft) return true;
 
         bool any = false;
         foreach (var c in player.Session.CurrentSnapshot.Characters)

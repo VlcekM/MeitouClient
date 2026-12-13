@@ -9263,6 +9263,9 @@ msgstr "重新开始"
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "要以新氏族重新开始吗？你的所有角色都会死亡，尸体将留在原地。主阵营和多人共有的氏族不受影响。"
 
+msgid "Nobody is left in your faction. Start a new one?"
+msgstr "你的帮派里已经没有人了。要重新建立一个吗？"
+
 msgid "{1} and {2} are now at war."
 msgstr "{1} 与 {2} 现已处于战争状态。"
 

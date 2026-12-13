@@ -21,17 +21,21 @@ static class ClanDissolution
     const int CheckTicks = 30;
 
     /// <summary>
-    /// Dissolves every clan nobody is left in, once every <see cref="CheckTicks"/>.
+    /// Once every <see cref="CheckTicks"/>, in a game of several human factions: notes the factions nobody is left in
+    /// (<see cref="PlayerFaction.NobodyLeft"/>) and dissolves those of them no player plays.
     /// </summary>
     internal static void Step(World world, PopulationData data)
     {
-        if (world.Tick % CheckTicks != 0) return;
+        var players = world.Players;
+        if (world.Tick % CheckTicks != 0 || players.Factions.Count < 2) return;
 
-        var clans = Unplayed(world, data.Relations);
-        if (clans.Count == 0) return;
+        var peopled = Peopled(world.Characters);
+        foreach (var faction in players.Factions) faction.NobodyLeft = faction.Exists && !peopled.Contains(faction.Index);
 
-        RemovePeopled(world.Characters, clans);
-        foreach (var clan in clans) Dissolve(world, data, clan);
+        foreach (var clan in Unplayed(world, data.Relations))
+        {
+            if (clan.NobodyLeft) Dissolve(world, data, clan);
+        }
     }
 
     /// <summary>
@@ -53,17 +57,18 @@ static class ClanDissolution
     }
 
     /// <summary>
-    /// Takes out of <paramref name="clans"/> each one a living player character of is in the table: in the world, out cold, captured, or suspended
-    /// for the tick (a frozen or held clan's, <see cref="OfflineProtection"/>).
+    /// The indexes of the factions a living player character of is in the table: in the world, out cold, captured, or suspended for the tick (a
+    /// frozen or held clan's, <see cref="OfflineProtection"/>).
     /// </summary>
-    static void RemovePeopled(CharacterTable table, List<PlayerFaction> clans)
+    static HashSet<int> Peopled(CharacterTable table)
     {
-        for (int i = 0; i < table.HighWater && clans.Count > 0; i++)
+        var factions = new HashSet<int>();
+        for (int i = 0; i < table.HighWater; i++)
         {
-            if (!table.IsKept(i) || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0 } cold) continue;
-
-            clans.RemoveAll(clan => clan.Index == cold.Faction);
+            if (table.IsKept(i) && table.Cold(i) is { IsPlayer: true, DiedTick: < 0 } cold) factions.Add(cold.Faction);
         }
+
+        return factions;
     }
 
     #endregion
@@ -71,13 +76,15 @@ static class ClanDissolution
     #region Dissolving
 
     /// <summary>
-    /// Dissolves <paramref name="clan"/>: marks it, ends its dealings, ruins what it built and tells the players.
+    /// Dissolves <paramref name="clan"/>: marks it, ends its dealings, drops its squads without members, ruins what it built and tells the
+    /// players. Also a restart's end of the clan its player left alone (<see cref="SessionCommands"/>).
     /// </summary>
-    static void Dissolve(World world, PopulationData data, PlayerFaction clan)
+    internal static void Dissolve(World world, PopulationData data, PlayerFaction clan)
     {
         string name = ClanMembership.FactionLabel(data, clan);
         clan.Dissolved = true;
         EndDealings(world, data.Relations, clan.Index);
+        RemoveEmptySquads(world, clan);
         int ruined = RuinBuildings(world, clan.Index);
 
         world.PostAll(Loc.Tr("The clan {1} is no more. What it owned lies abandoned for anyone to claim.", name));
@@ -96,6 +103,14 @@ static class ClanDissolution
         foreach (var offer in players.Peace.Involving(faction)) players.Peace.RemoveBetween(offer.From, offer.To);
         foreach (var offer in players.Offers.Involving(faction)) players.Offers.Remove(offer.Id);
         players.Invites.RemoveFor(faction);
+    }
+
+    /// <summary>
+    /// Drops the squads of <paramref name="clan"/> that have no member; one holding its dead stays with them.
+    /// </summary>
+    static void RemoveEmptySquads(World world, PlayerFaction clan)
+    {
+        foreach (var squad in SquadManagement.PlayerSquads(world, clan).Where(s => s.Members.Count == 0).ToList()) world.Squads.Remove(squad.Id);
     }
 
     /// <summary>

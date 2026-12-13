@@ -76,6 +76,12 @@ public sealed record SeatView
     public CharacterId Starter { get; init; } = CharacterId.None;
 
     /// <summary>
+    /// Whether no living character of the faction is left anywhere (<see cref="PlayerFaction.NobodyLeft"/>): a clans server's player is then
+    /// offered a new clan, whatever its snapshot holds.
+    /// </summary>
+    public bool NobodyLeft { get; init; }
+
+    /// <summary>
     /// The races the creation offers (<see cref="PlayerFaction.CreationRaces"/>).
     /// </summary>
     public IReadOnlyList<string> CreationRaces { get; init; } = [];
@@ -146,6 +152,7 @@ public sealed record SeatView
             Money = faction.Money,
             InCreation = faction.InCreation,
             Starter = seat.Starter,
+            NobodyLeft = faction.NobodyLeft,
             CreationRaces = faction.CreationRaces,
             InstantMove = faction.InstantMove,
             StatsTo1000 = faction.StatsTo1000,
