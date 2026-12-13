@@ -66,26 +66,19 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// the admin mark) and into every human faction's messages. False, nothing sent, for no text or more than a chat message holds.
     /// </summary>
     public bool Announce(World world, IReadOnlyList<HubClient> clients, string text) =>
-        DeliverAnnouncement(world, clients, text, "the server", postHud: true);
+        DeliverAnnouncement(world, clients, text, "the server");
 
     /// <summary>
-    /// Broadcasts a simulation-originated announcement (<see cref="World.Announce"/>) as a server Global chat line (the simulation already posted
-    /// the on-screen HUD message to every faction).
+    /// Broadcasts <paramref name="text"/> as the server's own Global line and on-screen message, logging <paramref name="source"/>.
     /// </summary>
-    public void AnnounceWorld(World world, IReadOnlyList<HubClient> clients, string text) =>
-        DeliverAnnouncement(world, clients, text, "world", postHud: false);
-
-    /// <summary>
-    /// Broadcasts <paramref name="text"/> as the server's own Global line and optionally as an on-screen message, logging <paramref name="source"/>.
-    /// </summary>
-    bool DeliverAnnouncement(World world, IReadOnlyList<HubClient> clients, string text, string source, bool postHud = true)
+    bool DeliverAnnouncement(World world, IReadOnlyList<HubClient> clients, string text, string source)
     {
         string line = HubModeration.OneLine(text, HubProtocol.MaxChatChars);
         if (line.Length == 0 || text.Length > HubProtocol.MaxChatChars) return false;
 
         List<HubClient> audience = [.. Seated(clients)];
         Send(new ChatLine(ChatChannel.Global, ServerName, "", line) { IsAdmin = true }, audience);
-        if (postHud) world.PostAll(line);
+        world.PostAll(line);
         Console.WriteLine($"chat      announce ({source}) to {audience.Count}: {line}");
 
         return true;
