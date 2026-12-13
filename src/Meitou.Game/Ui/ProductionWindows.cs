@@ -394,17 +394,29 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The machine site a selected building's window shows: its own site, else the <c>townwork:</c> machine of a town building or layout object of
-    /// the player's faction, as the original opens the window of any complete building the player's faction owns (<c>FUN_1405504a0</c>,
-    /// docs/game/ui-input.md "Building picking and selection"); null for none.
+    /// The machine site a selected building's window shows: its own site when it opens on selection (<see cref="OpensOnSelection"/>), else the
+    /// <c>townwork:</c> machine of a town building or layout object of the player's faction, as the original opens the window of any complete
+    /// building the player's faction owns (<c>FUN_1405504a0</c>, docs/game/ui-screens.md "Window"); null for none.
     /// </summary>
     string? MachineSiteOf(BuildingSelection.SelectedBuilding? focus)
     {
         if (focus is null) return null;
-        if (focus.SiteId is { } site) return site;
+        if (focus.SiteId is { } site) return OpensOnSelection(site) ? site : null;
 
         string? own = player.Session.CurrentSnapshot.InspectedOwnMachine;
         return own == ProductionSystem.TownWorkPrefix + focus.Instance ? own : null;
+    }
+
+    /// <summary>
+    /// Whether selecting site <paramref name="site"/> opens its window: a rock's natural site, or a building site of the viewer's faction. Another
+    /// clan's opens only through its Inventory order, which mutual war may refuse (the original's owner test, <c>FUN_1405504a0</c>; #2438).
+    /// </summary>
+    bool OpensOnSelection(string site)
+    {
+        if (ProductionSystem.IsNatural(site)) return true;
+
+        var building = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == site);
+        return building is not null && building.Owner == player.Viewer.Faction;
     }
 
     /// <summary>

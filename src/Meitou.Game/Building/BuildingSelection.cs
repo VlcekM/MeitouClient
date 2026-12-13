@@ -121,12 +121,12 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
-    /// A site of the player's as a selected building (what a left click on it selects).
+    /// A building site as a selected building (what a left click on it selects), named as its owner's: in multiplayer another clan's too.
     /// </summary>
     internal SelectedBuilding SiteBuilding(Simulation.Construction.BuildingSnapshot site)
     {
         var name = player.Build.ShownSiteName(site);
-        var owner = player.ShownFactionName(player.Viewer.Faction);
+        var owner = player.ShownFactionName(site.Owner);
         var footprint = player.Build.Services?.Placement.Footprint(site.Record) ?? player.Build.Services?.Placement.Plot(site.Record);
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, PlacementCheck.YawOf(site.Rotation));
         var hull = footprint is { } f ? f.Place(site.Position, rotation) : null;

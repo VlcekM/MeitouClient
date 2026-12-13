@@ -1059,7 +1059,8 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   `Workers: 1/1`, `Efficiency: 100%`, `Max efficiency: 100%`); it shows in the building's window.
 - **Window.** Selecting a complete building of the player's faction opens its window (Building slot 38 → `FUN_1406e6640`; one window per
   building, made on first use by slot 48). **Verified** (decompile): `FUN_1405504a0` and `FUN_140729c80` open it only when slot 0x228 (complete)
-  is set and the owner faction (slot 0x58) has `+0x250`, so another faction's machine or farm shows its window only through an order (Loot, #1155); a town building of the player's opens its own. Classes from RTTI vtable names, layouts **Verified** (each layout string is referenced only by
+  is set and the owner faction (slot 0x58) has `+0x250`, so another faction's machine or farm shows its window only through an order (Loot, #1155); a town building of the player's opens its own.
+  Meitou: in multiplayer the same for another clan's building site (`ProductionWindows.OpensOnSelection`), whose Loot mutual war may refuse (#2438). Classes from RTTI vtable names, layouts **Verified** (each layout string is referenced only by
   the base constructor listed):
 
 | Building classes | Window class | Layout |
