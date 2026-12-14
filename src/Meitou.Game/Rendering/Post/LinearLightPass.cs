@@ -87,9 +87,13 @@ sealed class LinearLightPass(IGpuContext gpu) : IDisposable
         {
             _copy?.Dispose();
             _copy = gpu.CreateTexture(new TextureDesc(d.Format, d.Width, d.Height, Use: TextureUse.Sampled | TextureUse.TransferDst,
-                Name: "linear lamps scene"));
+                Name: "linear lamps scene")
+            {
+                Transient = TransientLifetime.Single(TransientPhase.CharacterOcclusion),
+            });
         }
 
+        gpu.BeginTransientPhase(TransientPhase.CharacterOcclusion);
         cmd.Blit(scene, _copy, TextureMinFilter.Nearest);
         return _copy;
     }

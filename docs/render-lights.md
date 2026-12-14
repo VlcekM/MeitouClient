@@ -80,7 +80,7 @@ The `linear` switch (Meitou, default; Faithful: off) adds the lamps to the rest 
 - The opaque scene's lit fragments write the lamps' linear light apart (location 3, an RGBA16F target at the render size, `LightModel.Apart`, `uLightModel.w`). Before the
   water copies the scene, the GI resolve, the [traced lamp shadows](#traced-lamp-shadows) and the characters' gathered light run, then
   `LinearLightPass.Merge` turns each pixel back into its light before the haze (`(scene − add) / mul`, the haze's coefficients at its point),
-  decodes it, adds the lamps, encodes and hazes it again (RGB; a pixel the haze hides wholly keeps its colour).
+  decodes it, adds the lamps, encodes and hazes it again (RGB; a pixel the haze hides wholly keeps its colour); its scene blit copy aliases `TransientImagePool` in `TransientPhase.CharacterOcclusion`.
 - The probes' GI swaps the sky's ambient within the game's composition, so it is added before the lamps, not as light.
 - The traced lamp shadows take a lamp's blocked share `b` off the lamps' own light as `1 − (1 − b)^p` of it, times the decoded albedo, unhazed.
 - What is drawn after the merge (see-through items, particles) and the mirrored scene add their lamps to their own light in the fragment.
