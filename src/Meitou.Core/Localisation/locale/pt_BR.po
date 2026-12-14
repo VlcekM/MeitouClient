@@ -10115,3 +10115,42 @@ msgstr "Segure a tecla de ataque em movimento (X por padrão) e clique com o bot
 
 msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
 msgstr "Segure e clique com o botão direito no chão: os personagens selecionados vão até lá e atacam o inimigo mais próximo desse ponto."
+
+msgid "Search items..."
+msgstr "Pesquisar itens..."
+
+msgid "No matching items."
+msgstr "Nenhum item correspondente."
+
+msgid "Search shop, town, item, or owner..."
+msgstr "Pesquisar loja, cidade, item ou dono..."
+
+msgid "Player shops"
+msgstr "Lojas de jogadores"
+
+msgid "Towns"
+msgstr "Cidades"
+
+msgid "{1} shops & towns, {2} houses"
+msgstr "{1} lojas e cidades, {2} casas"
+
+msgid "{1} shops & towns"
+msgstr "{1} lojas e cidades"
+
+msgid "Shop / Town"
+msgstr "Loja / Cidade"
+
+msgid "Actions"
+msgstr "Ações"
+
+msgid "No visible player shops or towns right now. Open a Shop Counter to list items or post buy orders."
+msgstr "Nenhuma loja de jogador ou cidade visível no momento. Abra um balcão de loja para anunciar itens ou publicar ordens de compra."
+
+msgid "Open {1} to view all items for sale and buy orders."
+msgstr "Abrir {1} para ver todos os itens à venda e ordens de compra."
+
+msgid "View stock"
+msgstr "Ver estoque"
+
+msgid "Player shop"
+msgstr "Loja de jogador"

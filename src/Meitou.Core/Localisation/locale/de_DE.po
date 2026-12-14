@@ -9699,3 +9699,42 @@ msgstr "Halte die Taste für die Angriffsbewegung (standardmäßig X) und klicke
 
 msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
 msgstr "Gedrückt halten und mit rechts auf den Boden klicken: Die ausgewählten Figuren gehen dorthin und greifen den Feind an, der dieser Stelle am nächsten ist."
+
+msgid "Search items..."
+msgstr "Gegenstände suchen..."
+
+msgid "No matching items."
+msgstr "Keine passenden Gegenstände."
+
+msgid "Search shop, town, item, or owner..."
+msgstr "Laden, Stadt, Gegenstand oder Besitzer suchen..."
+
+msgid "Player shops"
+msgstr "Spielerläden"
+
+msgid "Towns"
+msgstr "Städte"
+
+msgid "{1} shops & towns, {2} houses"
+msgstr "{1} Läden & Städte, {2} Häuser"
+
+msgid "{1} shops & towns"
+msgstr "{1} Läden & Städte"
+
+msgid "Shop / Town"
+msgstr "Laden / Stadt"
+
+msgid "Actions"
+msgstr "Aktionen"
+
+msgid "No visible player shops or towns right now. Open a Shop Counter to list items or post buy orders."
+msgstr "Derzeit sind keine Spielerläden oder Städte sichtbar. Öffne eine Ladentheke, um Waren anzubieten oder Kaufaufträge aufzugeben."
+
+msgid "Open {1} to view all items for sale and buy orders."
+msgstr "Öffne {1}, um alle Angebote und Kaufaufträge anzuzeigen."
+
+msgid "View stock"
+msgstr "Bestand ansehen"
+
+msgid "Player shop"
+msgstr "Spielerladen"

@@ -10508,3 +10508,42 @@ msgstr "按住攻击移动键（默认 X）并右键点击地面：选中的角�
 
 msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
 msgstr "按住并右键点击地面：选中的角色走到那里，并攻击离该处最近的敌人。"
+
+msgid "Search items..."
+msgstr "搜索物品..."
+
+msgid "No matching items."
+msgstr "没有匹配的物品。"
+
+msgid "Search shop, town, item, or owner..."
+msgstr "搜索商店、城镇、物品或所有者..."
+
+msgid "Player shops"
+msgstr "玩家商店"
+
+msgid "Towns"
+msgstr "城镇"
+
+msgid "{1} shops & towns, {2} houses"
+msgstr "{1} 个商店与城镇，{2} 栋房屋"
+
+msgid "{1} shops & towns"
+msgstr "{1} 个商店与城镇"
+
+msgid "Shop / Town"
+msgstr "商店 / 城镇"
+
+msgid "Actions"
+msgstr "操作"
+
+msgid "No visible player shops or towns right now. Open a Shop Counter to list items or post buy orders."
+msgstr "当前没有可见的玩家商店或城镇。打开商店柜台即可上架物品或发布求购单。"
+
+msgid "Open {1} to view all items for sale and buy orders."
+msgstr "打开 {1} 查看所有出售物品和求购单。"
+
+msgid "View stock"
+msgstr "查看库存"
+
+msgid "Player shop"
+msgstr "玩家商店"

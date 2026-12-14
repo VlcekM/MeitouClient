@@ -9695,3 +9695,42 @@ msgstr "공격 이동 키(기본값 X)를 누른 채 땅을 우클릭: 선택한
 
 msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
 msgstr "누른 채 땅을 우클릭: 선택한 캐릭터들이 그곳으로 가서 그 지점에 가장 가까운 적을 공격합니다."
+
+msgid "Search items..."
+msgstr "아이템 검색..."
+
+msgid "No matching items."
+msgstr "일치하는 아이템이 없습니다."
+
+msgid "Search shop, town, item, or owner..."
+msgstr "상점, 마을, 아이템 또는 소유자 검색..."
+
+msgid "Player shops"
+msgstr "플레이어 상점"
+
+msgid "Towns"
+msgstr "마을"
+
+msgid "{1} shops & towns, {2} houses"
+msgstr "상점 및 마을 {1}곳, 집 {2}채"
+
+msgid "{1} shops & towns"
+msgstr "상점 및 마을 {1}곳"
+
+msgid "Shop / Town"
+msgstr "상점 / 마을"
+
+msgid "Actions"
+msgstr "작업"
+
+msgid "No visible player shops or towns right now. Open a Shop Counter to list items or post buy orders."
+msgstr "현재 표시되는 플레이어 상점이나 마을이 없습니다. 상점 카운터를 열어 아이템을 판매하거나 구매 주문을 등록하세요."
+
+msgid "Open {1} to view all items for sale and buy orders."
+msgstr "{1}을(를) 열어 판매 중인 모든 아이템과 구매 주문을 확인합니다."
+
+msgid "View stock"
+msgstr "재고 보기"
+
+msgid "Player shop"
+msgstr "플레이어 상점"

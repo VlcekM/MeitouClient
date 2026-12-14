@@ -117,11 +117,16 @@ internal sealed class MeitouOverviewWindow
         {
             _dragging = false;
             _openProgress = 0f;
+            _marketTab.CloseDialog();
             return false;
         }
 
         bool isOpen = player.FaithfulScreens.IsOpen("overview");
-        if (!isOpen) _dragging = false;
+        if (!isOpen)
+        {
+            _dragging = false;
+            _marketTab.CloseDialog();
+        }
 
         _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? OpenDuration : -CloseDuration);
         if (_openProgress <= 0.001f) return false;
@@ -136,6 +141,11 @@ internal sealed class MeitouOverviewWindow
         ClanTab.KeepSelection(player);
         MarketTab.KeepSelection(player);
         int activeTab = Math.Clamp(player.FaithfulScreens.GetTab("overview", "TabsMain"), 0, MarketTab.Index);
+        if (activeTab != MarketTab.Index) _marketTab.CloseDialog();
+
+        bool marketModal = isOpen && activeTab == MarketTab.Index && _marketTab.HasOpenDialog;
+        if (marketModal) canvas.Input.BlockedByWindow = true;
+
         float slideY = (1f - ease) * OpenSlidePx * s;
         var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY);
         if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
@@ -163,6 +173,12 @@ internal sealed class MeitouOverviewWindow
         float contentY = ruleY + 8f * s;
         var contentR = new UiRect(bodyR.X + padX, contentY, bodyR.Width - padX * 2f, bodyR.Y + bodyR.Height - padY - contentY);
         DrawActiveTab(canvas, player, activeTab, contentR, s, portraitAtlas, portraitAtlasW, portraitAtlasH);
+
+        if (marketModal)
+        {
+            canvas.Input.BlockedByWindow = prevBlocked;
+            _marketTab.DrawDialog(canvas, player, winR, s);
+        }
 
         canvas.Renderer.PopOpacity();
         canvas.Input.BlockedByWindow = prevBlocked;
