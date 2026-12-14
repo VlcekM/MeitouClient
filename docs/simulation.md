@@ -1365,8 +1365,9 @@ with its shop's name (`PlayerShops.NameOf`): the building's custom name, which i
 complete, standing shop counter its human owner built inside is a player shop, priced or not (`WorldSnapshot.PlayerShops`: building key, name,
 owner, the town `MarketListings.ResolvePlace` puts it in). When one of the viewer's living characters enters such a town (its radius; left 150
 past it), a top-center banner names the town and how many player shops it has for 12 seconds of real time, fading in the last one, in both UI
-styles (`HudBanners` in the Meitou UI, a MyGUI banner in the faithful one). Hovering it keeps it up, lists the shops (name and owner) as its
-tooltip and outlines their buildings white as a hovered building is (`BuildingSelection.OutlinedBuildings`, Building outline on; the same list
+styles (`HudBanners`' brass-rimmed card with the shop count in the Meitou UI, a MyGUI banner in the faithful one); it works the same in a placed
+town and an outpost players built. Hovering it keeps it up, lists the shops (name and owner: opened under the card in the Meitou UI, its tooltip in
+the faithful one) and outlines their buildings white as a hovered building is (`BuildingSelection.OutlinedBuildings`, Building outline on; the same list
 both backends draw). It replaces the old message-log notice on approaching another faction's priced shops.
 
 #### Public use

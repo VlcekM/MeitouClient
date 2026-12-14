@@ -45,6 +45,11 @@ sealed class TownShopsNotice(PlayerInterface player)
     /// </summary>
     List<PlayerShopListing> _shops = [];
 
+    /// <summary>
+    /// Whether the Meitou card's list of shops was open last frame: the pointer anywhere over the opened card keeps it open.
+    /// </summary>
+    public bool ListOpen { get; set; }
+
     #endregion
 
     #region Frame
@@ -104,11 +109,6 @@ sealed class TownShopsNotice(PlayerInterface player)
 
         foreach (var shop in _shops) yield return (shop.Building, shop.Position.Y, PointerView.WhiteOutline);
     }
-
-    /// <summary>
-    /// The hover list: one row per shop, its name and its owner.
-    /// </summary>
-    public static string ListText(IReadOnlyList<PlayerShopListing> shops) => string.Join('\n', shops.Select(s => s.Name + "\t" + s.OwnerName));
 
     #endregion
 
