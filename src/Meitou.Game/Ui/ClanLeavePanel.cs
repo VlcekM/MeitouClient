@@ -15,11 +15,6 @@ sealed class ClanLeavePanel(PlayerInterface player)
     #region Constants and state
 
     /// <summary>
-    /// Wire cap on how many characters a clan leave command may carry (<c>CommandGuards.MaxMovers</c>).
-    /// </summary>
-    const int MaxWireMovers = 64;
-
-    /// <summary>
     /// Whether the Leave faction picker is currently open.
     /// </summary>
     bool _active;
@@ -440,8 +435,8 @@ sealed class ClanLeavePanel(PlayerInterface player)
             }
         }
 
-        int squadSize = player.SquadWindows.SquadLimits?.Invoke()?.MaxSquadSize ?? MaxWireMovers;
-        int maxTake = Math.Min(Math.Min(squadSize, MaxWireMovers), Math.Max(0, snapshot.FactionHeads - 1));
+        int squadSize = player.SquadWindows.SquadLimits?.Invoke()?.MaxSquadSize ?? ClanSection.MaxWireMovers;
+        int maxTake = Math.Min(Math.Min(squadSize, ClanSection.MaxWireMovers), Math.Max(0, snapshot.FactionHeads - 1));
         return new(groups, held, eligible, eligibleSet, maxTake);
     }
 

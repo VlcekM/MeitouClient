@@ -59,6 +59,11 @@ sealed class ClanSection(PlayerInterface player)
     const int MaxOffers = 3;
 
     /// <summary>
+    /// Wire cap on how many characters a clan leave or accept command may carry (<c>CommandGuards.MaxMovers</c>).
+    /// </summary>
+    internal const int MaxWireMovers = 64;
+
+    /// <summary>
     /// The width of a row's button, a share of the row.
     /// </summary>
     internal const float ButtonShare = 0.4f;
@@ -449,7 +454,7 @@ sealed class ClanSection(PlayerInterface player)
                 player.Say(new ClanInviteCommand(number) { Tick = tick });
                 break;
             case "accept" when number >= 0:
-                player.Say(new ClanAcceptCommand(number, _bring ? Selected() : []) { Tick = tick });
+                player.Say(new ClanAcceptCommand(number, _bring ? CharactersToBring(player.Session.CurrentSnapshot) : []) { Tick = tick });
                 break;
             case "decline" when number >= 0:
                 player.Say(new ClanDeclineCommand(number) { Tick = tick });
@@ -485,10 +490,33 @@ sealed class ClanSection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The viewer's selected characters.
+    /// The characters to bring when accepting an invitation (capped at <see cref="MaxWireMovers"/>): the viewer's selected living characters, plus
+    /// every remaining member of the viewer's squads when the viewer is the only player in their faction (so accepting from the invite banner or
+    /// with nothing selected never orphans a solo player's characters).
     /// </summary>
-    List<CharacterId> Selected() =>
-        [.. player.Session.CurrentSnapshot.Characters.Where(c => c.IsPlayer && c.Selected).Select(c => c.Id)];
+    internal static List<CharacterId> CharactersToBring(WorldSnapshot snapshot)
+    {
+        var list = new List<CharacterId>();
+        var seen = new HashSet<CharacterId>();
+        foreach (var c in snapshot.Characters)
+        {
+            if (list.Count >= MaxWireMovers) return list;
+            if (c.IsPlayer && c.Selected && c.Body is not { Dead: true } && seen.Add(c.Id)) list.Add(c.Id);
+        }
+
+        if (snapshot.Players.Count(p => p.Faction == snapshot.Viewer.Faction) > 1) return list;
+
+        foreach (var squad in snapshot.PlayerSquads)
+        {
+            foreach (var id in squad.Members)
+            {
+                if (list.Count >= MaxWireMovers) return list;
+                if (seen.Add(id)) list.Add(id);
+            }
+        }
+
+        return list;
+    }
 
     #endregion
 }
