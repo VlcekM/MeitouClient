@@ -330,6 +330,12 @@ internal sealed class Exchange
         if (mine.HasMember(ownerId)) return;
 
         var other = deal.Other(mine);
+        if (!Offer.InTradeRange(world, ownerId, other.Owner))
+        {
+            world.Post(faction, "Out of trading range.");
+            return;
+        }
+
         mine.Ready = other.Ready = false;
         mine.AddItem(offered, ownerId);
         Show(world, data, deal);
@@ -400,7 +406,7 @@ internal sealed class Exchange
         Add(ExchangeRowKind.Decline, "", Loc.Tr("Decline"), _ => End(deal));
         Add(ExchangeRowKind.SetMoney, "c.", Loc.Tr("Offer"), c => mine.Money = c.Price);
         Add(ExchangeRowKind.Accept, mine.Ready ? "✓" : "", Loc.Tr("Accept"), _ => mine.Ready = !mine.Ready);
-        mine.Options(world, data, seat, Add);
+        mine.Options(world, data, seat, other.Owner, Add);
 
         string title = ClanMembership.FactionLabel(data, other.Owner);
         var view = new ExchangeView(++_revision, title, rows, [.. other.Terms(world, data)], false, false, mine.Ready, other.Ready, mine.Money,
@@ -661,9 +667,10 @@ sealed class Offer(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Select assets from all characters in the active squad (and any selected characters) and remove previously offered ones.
+    /// Select assets from all characters in the active squad (and any selected characters) and remove previously offered ones; items are shown
+    /// only for characters within trading range of <paramref name="otherFaction"/>.
     /// </summary>
-    internal void Options(World world, PopulationData data, PlayerSeat seat,
+    internal void Options(World world, PopulationData data, PlayerSeat seat, PlayerFaction otherFaction,
         Action<ExchangeRowKind, string, string, Action<ExchangeCommand>, string, string, int, string> add)
     {
         foreach (var (id, name) in _members)
@@ -708,7 +715,7 @@ sealed class Offer(PlayerFaction owner)
                 add(ExchangeRowKind.OfferMember, cold.Name, Loc.Tr("Offer"), _ => AddMember(id, cold.Name), brief, "", 0, info);
             }
 
-            if (cold.Inventory is not { } bag) continue;
+            if (cold.Inventory is not { } bag || !InTradeRange(world, id, otherFaction)) continue;
 
             foreach (var (sample, where, remaining, sources) in GroupOfferableItems(bag))
             {
@@ -1072,6 +1079,7 @@ sealed class Offer(PlayerFaction owner)
         foreach (var (item, (id, count)) in _items)
         {
             if (count <= 0 || item.Quantity < count || !Clans.Movable(world.Characters, seat, id) || _members.ContainsKey(id)) return false;
+            if (!InTradeRange(world, id, target)) return false;
             if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag || !OfferableItems(bag).Any(g => ReferenceEquals(g.Item, item)))
                 return false;
         }
@@ -1082,6 +1090,7 @@ sealed class Offer(PlayerFaction owner)
         foreach (var id in ReceiveCandidates(world, recipient, target))
         {
             if (receiving._members.ContainsKey(id) || InventoryCommands.MainClosed(world.Characters.Cold(id.Slot))) continue;
+            if (!InTradeRange(world, id, owner)) continue;
             if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag) continue;
 
             var copy = bag.Copy();
@@ -1089,6 +1098,37 @@ sealed class Offer(PlayerFaction owner)
 
             _destination = bag;
             return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether character <paramref name="id"/> is within trading range (<see cref="TradeSettings.PassRange"/>) of any living member of
+    /// <paramref name="otherFaction"/>.
+    /// </summary>
+    internal static bool InTradeRange(World world, CharacterId id, PlayerFaction otherFaction)
+    {
+        if (!world.Characters.TryResolveNext(id, out int slot)) return false;
+
+        float range = world.SystemOf<TradeSystem>()?.Settings.PassRange ?? 1000f;
+        float rangeSq = range * range;
+        var pos = world.Characters.Next[slot].Position;
+
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.Faction != otherFaction.Index) continue;
+
+            foreach (var otherId in squad.Members)
+            {
+                if (!world.Characters.TryResolveNext(otherId, out int otherSlot)) continue;
+                if (world.Characters.Cold(otherSlot)?.Medical is { Dead: true }) continue;
+
+                var otherPos = world.Characters.Next[otherSlot].Position;
+                float dx = pos.X - otherPos.X;
+                float dz = pos.Z - otherPos.Z;
+                if (dx * dx + dz * dz <= rangeSq) return true;
+            }
         }
 
         return false;
