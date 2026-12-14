@@ -110,7 +110,13 @@ public static class ItemColours
     /// Whether <paramref name="item"/> is currently blocked from showing dye by its <c>dont colorise</c> flag for the given
     /// <paramref name="playerFaction"/> context (false when <see cref="ColouriseAll"/> and <paramref name="playerFaction"/> are both true).
     /// </summary>
-    public static bool IsExempt(GameRecord item, bool playerFaction = false) => !(ColouriseAll && playerFaction) && HasDontColorise(item);
+    public static bool IsExempt(GameRecord item, bool playerFaction) => !(ColouriseAll && playerFaction) && HasDontColorise(item);
+
+    /// <summary>
+    /// Whether <paramref name="item"/> is blocked from showing dye outside the player faction: the signature up to 0.28.0, kept for built mods
+    /// (docs/modding.md "API compatibility").
+    /// </summary>
+    public static bool IsExempt(GameRecord item) => IsExempt(item, playerFaction: false);
 
     /// <summary>
     /// The dye colour carried by an item (its own when set, else the wearer's scheme), ignoring <c>dont colorise</c>.
@@ -120,7 +126,7 @@ public static class ItemColours
 
     /// <summary>
     /// The colour a worn item or fitted limb shows: its own when set, else the wearer's scheme; none for an ARMOUR or CONTAINER blocked by
-    /// <see cref="IsExempt"/>. A LIMB_REPLACEMENT is never exempt.
+    /// <see cref="IsExempt(GameRecord)"/>. A LIMB_REPLACEMENT is never exempt.
     /// </summary>
     public static GameRecord? Shown(GameDatabase db, GameRecord item, GameRecord? own, GameRecord? character, GameRecord? faction) =>
         IsExempt(item) ? null : Assigned(db, own, character, faction);

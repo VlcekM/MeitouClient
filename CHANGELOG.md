@@ -3,6 +3,21 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.28.1
+
+- Multiplayer chat: `hh:mm:ss` time on each line, `@mentions` marked for everyone, `@location` shares your map position and `/help` lists commands
+- Multiplayer trade: Meitou-styled trade banner and window listing every squad character and item, with drag-and-drop offers, stats and building info
+- Multiplayer clans: closeable HUD banner for faction invitations; a clan's last player joining another clan brings its money
+- Multiplayer map: other members' squads show yellow, other players by standing (red at war)
+- Multiplayer camera: the leash is on by default with admins exempt; `--no-camera-leash` replaces `--force-camera-leash`
+- Multiplayer fixes: HUD Restart button takes clicks, campaign announcements start for remote players and own houses offer no reclaim (#2479, #2487)
+- Server admin dashboard: chat times, mouse-wheel map zoom and faster map, player and chat updates
+- Cheats: F10 Research window with per-faction unlock, forget and reset
+- Interface: `No animations` option; `Highlight idle portraits` is off by default
+- Combat: melee swings no longer hit carried or imprisoned characters (#2478)
+- Fixes: peeler blades spin while peeling, broken doors cannot be lockpicked and exterior fixtures keep their locks (#2477)
+- Fixes: the world resumes when a message box closes by its button; editor-copied buildings keep their level state
+
 ## v0.28.0
 
 - Multiplayer (experimental): Co-op and Clans over UDP, TCP or Steam P2P with Steam lobbies, Rich Presence, friends' invites and `meitou://join` links
