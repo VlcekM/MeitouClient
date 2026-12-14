@@ -9780,3 +9780,96 @@ msgstr "Taladros de cobre en los ajustes Avanzados"
 
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Taladros de cobre en los ajustes Avanzados está activado"
+
+msgid "{1} rented for c.{2,num} a day."
+msgstr "{1} alquilado por {2,num} c. al día."
+
+msgid "Auto-renews every 24 game hours. Accessible even while the owner is offline or the door is locked."
+msgstr "Se renueva automáticamente cada 24 horas de juego. Accesible aunque el dueño esté desconectado o la puerta cerrada con llave."
+
+msgid "Can't afford c.{1,num} for inn rental."
+msgstr "No puedes pagar {1,num} c. por el alquiler de la posada."
+
+msgid "End the inn lease of {1} now? Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "¿Terminar el alquiler de posada de {1} ahora? La renta ya pagada no se reembolsa y los objetos dejados pasarán al dueño."
+
+msgid "End this inn lease now. Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "Termina este alquiler de posada ahora. La renta ya pagada no se reembolsa y los objetos dejados pasarán al dueño."
+
+msgid "Enter a whole number from 0 to 1,000,000,000."
+msgstr "Introduce un número entero de 0 a 1.000.000.000."
+
+msgid "Enter the rent per game day in cats (0 to unlist, up to 1,000,000,000)."
+msgstr "Introduce el alquiler por día de juego en cats (0 para retirar, hasta 1.000.000.000)."
+
+msgid "Give the tenant notice: the lease ends after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "Dar aviso al inquilino: el alquiler termina tras {1,num} horas y se reembolsa la parte no usada del día."
+
+msgid "Includes {1,num} linked storage chest(s). Auto-renews every 24 game hours."
+msgstr "Incluye {1,num} cofre(s) vinculado(s). Se renueva automáticamente cada 24 horas de juego."
+
+msgid "Inn combo:"
+msgstr "Pack de posada:"
+
+msgid "Inn rent"
+msgstr "Alquiler de posada"
+
+msgid "Inn rent:"
+msgstr "Alquiler de posada:"
+
+msgid "Inn:"
+msgstr "Posada:"
+
+msgid "Link this chest to {1} so both rent together as one inn combo."
+msgstr "Vincula este cofre a {1} para alquilarlos juntos como un pack de posada."
+
+msgid "Link to bed"
+msgstr "Vincular a cama"
+
+msgid "Link: {1}"
+msgstr "Vincular: {1}"
+
+msgid "Linked chests:"
+msgstr "Cofres vinculados:"
+
+msgid "Linked to {1}. Unlink to rent or use this chest on its own."
+msgstr "Vinculado a {1}. Desvincula para alquilar o usar este cofre por separado."
+
+msgid "Rent {1} (with {2,num} linked chest(s)) for c.{3,num} a day?"
+msgstr "¿Alquilar {1} (con {2,num} cofre(s) vinculado(s)) por {3,num} c. al día?"
+
+msgid "Rent {1} for c.{2,num} a day?"
+msgstr "¿Alquilar {1} por {2,num} c. al día?"
+
+msgid "Rented"
+msgstr "Alquilado"
+
+msgid "Set rent"
+msgstr "Fijar alquiler"
+
+msgid "Set the daily inn rent in cats (enter 0 to unlist)."
+msgstr "Fija el alquiler diario de posada en cats (0 para retirar)."
+
+msgid "That rental is active; end the lease before changing its rent."
+msgstr "Ese alquiler está activo; termina el contrato antes de cambiar la renta."
+
+msgid "That rental is active; it can't be changed while the lease lasts."
+msgstr "Ese alquiler está activo; no puede cambiarse mientras dure el contrato."
+
+msgid "That storage is rented to another faction."
+msgstr "Ese almacenamiento está alquilado a otra facción."
+
+msgid "The chest and bed must be in the same building."
+msgstr "El cofre y la cama deben estar en el mismo edificio."
+
+msgid "The rent is overdue; the lease ends a day after it fell due unless it is paid."
+msgstr "El alquiler está vencido; el contrato termina un día después del vencimiento si no se paga."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid."
+msgstr "El alquiler de {1,num} c. por {2} está vencido; el contrato termina en {3,num} horas si no se paga."
+
+msgid "Unlink"
+msgstr "Desvincular"
+
+msgid "Unlink the chest from its bed before setting its own rent."
+msgstr "Desvincula el cofre de su cama antes de fijarle su propio alquiler."

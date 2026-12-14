@@ -9776,3 +9776,96 @@ msgstr "詳細設定の銅鉱石採掘機"
 
 msgid "Copper drills in the Advanced settings is on"
 msgstr "詳細設定の銅鉱石採掘機がオン"
+
+msgid "{1} rented for c.{2,num} a day."
+msgstr "{1}を1日{2,num}キャットで借りました。"
+
+msgid "Auto-renews every 24 game hours. Accessible even while the owner is offline or the door is locked."
+msgstr "ゲーム内24時間ごとに自動更新されます。所有者がオフラインや施錠中でも利用できます。"
+
+msgid "Can't afford c.{1,num} for inn rental."
+msgstr "宿の賃料（{1,num}キャット）が払えません。"
+
+msgid "End the inn lease of {1} now? Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "{1}の宿契約を今すぐ終了しますか？支払い済みの賃料は返金されず、残したアイテムは所有者のものになります。"
+
+msgid "End this inn lease now. Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "この宿契約を今すぐ終了します。支払い済みの賃料は返金されず、残したアイテムは所有者のものになります。"
+
+msgid "Enter a whole number from 0 to 1,000,000,000."
+msgstr "0から1,000,000,000までの整数を入力してください。"
+
+msgid "Enter the rent per game day in cats (0 to unlist, up to 1,000,000,000)."
+msgstr "ゲーム内1日あたりの賃料をキャットで入力してください（0で取り下げ、最大1,000,000,000）。"
+
+msgid "Give the tenant notice: the lease ends after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "借主に退去を通知します。{1,num}時間後に契約が終了し、残時間分の賃料が返金されます。"
+
+msgid "Includes {1,num} linked storage chest(s). Auto-renews every 24 game hours."
+msgstr "紐付けられた収納箱{1,num}個を含みます。ゲーム内24時間ごとに自動更新されます。"
+
+msgid "Inn combo:"
+msgstr "宿セット："
+
+msgid "Inn rent"
+msgstr "宿の賃料"
+
+msgid "Inn rent:"
+msgstr "宿の賃料："
+
+msgid "Inn:"
+msgstr "宿："
+
+msgid "Link this chest to {1} so both rent together as one inn combo."
+msgstr "この収納箱を{1}に紐付け、セットで貸し出せるようにします。"
+
+msgid "Link to bed"
+msgstr "ベッドに紐付け"
+
+msgid "Link: {1}"
+msgstr "紐付け：{1}"
+
+msgid "Linked chests:"
+msgstr "紐付け収納箱："
+
+msgid "Linked to {1}. Unlink to rent or use this chest on its own."
+msgstr "{1}に紐付けられています。単体で貸し出すか使うには解除してください。"
+
+msgid "Rent {1} (with {2,num} linked chest(s)) for c.{3,num} a day?"
+msgstr "{1}（紐付け収納箱{2,num}個付き）を1日{3,num}キャットで借りますか？"
+
+msgid "Rent {1} for c.{2,num} a day?"
+msgstr "{1}を1日{2,num}キャットで借りますか？"
+
+msgid "Rented"
+msgstr "貸出中"
+
+msgid "Set rent"
+msgstr "賃料を設定"
+
+msgid "Set the daily inn rent in cats (enter 0 to unlist)."
+msgstr "宿の1日あたりの賃料をキャットで設定します（0で取り下げ）。"
+
+msgid "That rental is active; end the lease before changing its rent."
+msgstr "この貸出は契約中です。賃料を変更する前に契約を終了してください。"
+
+msgid "That rental is active; it can't be changed while the lease lasts."
+msgstr "この貸出は契約中のため変更できません。"
+
+msgid "That storage is rented to another faction."
+msgstr "その収納は他の派閥に貸し出されています。"
+
+msgid "The chest and bed must be in the same building."
+msgstr "収納箱とベッドは同じ建物内にある必要があります。"
+
+msgid "The rent is overdue; the lease ends a day after it fell due unless it is paid."
+msgstr "賃料が滞納されています。支払われない場合、期日から1日後に契約が終了します。"
+
+msgid "The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid."
+msgstr "{2}の賃料（{1,num}キャット）が滞納されています。支払われない場合、{3,num}時間後に契約が終了します。"
+
+msgid "Unlink"
+msgstr "紐付け解除"
+
+msgid "Unlink the chest from its bed before setting its own rent."
+msgstr "個別の賃料を設定する前に、収納箱とベッドの紐付けを解除してください。"

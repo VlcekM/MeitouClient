@@ -477,8 +477,11 @@ public static class HubProtocol
     /// <see cref="Meitou.Simulation.Session.WorldRules.Landlords"/>).
     /// Version 37: custom names on owned town buildings (<see cref="Locks.BuildingDetail.CustomName"/>).
     /// Version 38: the speaker in every chat delivery, Global and Faction ones too (<see cref="ChatLine.Speaker"/>).
+    /// Version 39: per-bed, per-chest and bed+chest combo inn rentals (<see cref="WorldSnapshot.InspectedInnRental"/>,
+    /// <see cref="Construction.SetInnRentCommand"/>, <see cref="Construction.LinkInnChestCommand"/>, <see cref="Construction.RentInnUnitCommand"/>,
+    /// <see cref="Construction.EndInnLeaseCommand"/>).
     /// </summary>
-    public const int Version = 38;
+    public const int Version = 39;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

@@ -9776,3 +9776,96 @@ msgstr "고급 설정의 구리 드릴"
 
 msgid "Copper drills in the Advanced settings is on"
 msgstr "고급 설정의 구리 드릴 켜짐"
+
+msgid "{1} rented for c.{2,num} a day."
+msgstr "{1}을(를) 하루 {2,num}캣에 대여했습니다."
+
+msgid "Auto-renews every 24 game hours. Accessible even while the owner is offline or the door is locked."
+msgstr "게임 시간 24시간마다 자동 갱신됩니다. 소유자가 오프라인이거나 문이 잠겨 있어도 이용할 수 있습니다."
+
+msgid "Can't afford c.{1,num} for inn rental."
+msgstr "여관 임대료({1,num}캣)를 지불할 수 없습니다."
+
+msgid "End the inn lease of {1} now? Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "{1}의 여관 임대를 지금 종료할까요? 이미 지불한 임대료는 환불되지 않으며 남은 아이템은 소유자에게 돌아갑니다."
+
+msgid "End this inn lease now. Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "이 여관 임대를 지금 종료합니다. 이미 지불한 임대료는 환불되지 않으며 남은 아이템은 소유자에게 돌아갑니다."
+
+msgid "Enter a whole number from 0 to 1,000,000,000."
+msgstr "0에서 1,000,000,000 사이의 정수를 입력하세요."
+
+msgid "Enter the rent per game day in cats (0 to unlist, up to 1,000,000,000)."
+msgstr "게임 하루당 임대료를 캣 단위로 입력하세요 (0 입력 시 해제, 최대 1,000,000,000)."
+
+msgid "Give the tenant notice: the lease ends after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "임차인에게 통지합니다. {1,num}시간 후 임대 계약이 종료되며 남은 시간의 임대료가 환불됩니다."
+
+msgid "Includes {1,num} linked storage chest(s). Auto-renews every 24 game hours."
+msgstr "연결된 보관함 {1,num}개가 포함됩니다. 게임 시간 24시간마다 자동 갱신됩니다."
+
+msgid "Inn combo:"
+msgstr "여관 세트:"
+
+msgid "Inn rent"
+msgstr "여관 임대료"
+
+msgid "Inn rent:"
+msgstr "여관 임대료:"
+
+msgid "Inn:"
+msgstr "여관:"
+
+msgid "Link this chest to {1} so both rent together as one inn combo."
+msgstr "이 보관함을 {1}에 연결해 하나의 여관 세트로 함께 대여합니다."
+
+msgid "Link to bed"
+msgstr "침대에 연결"
+
+msgid "Link: {1}"
+msgstr "연결: {1}"
+
+msgid "Linked chests:"
+msgstr "연결된 보관함:"
+
+msgid "Linked to {1}. Unlink to rent or use this chest on its own."
+msgstr "{1}에 연결되어 있습니다. 단독으로 대여하거나 사용하려면 연결을 해제하세요."
+
+msgid "Rent {1} (with {2,num} linked chest(s)) for c.{3,num} a day?"
+msgstr "{1}(연결된 보관함 {2,num}개 포함)을(를) 하루 {3,num}캣에 대여할까요?"
+
+msgid "Rent {1} for c.{2,num} a day?"
+msgstr "{1}을(를) 하루 {2,num}캣에 대여할까요?"
+
+msgid "Rented"
+msgstr "대여 중"
+
+msgid "Set rent"
+msgstr "임대료 설정"
+
+msgid "Set the daily inn rent in cats (enter 0 to unlist)."
+msgstr "하루 여관 임대료를 캣 단위로 설정합니다 (0 입력 시 해제)."
+
+msgid "That rental is active; end the lease before changing its rent."
+msgstr "현재 대여 중입니다. 임대료를 변경하려면 먼저 계약을 종료하세요."
+
+msgid "That rental is active; it can't be changed while the lease lasts."
+msgstr "현재 대여 중이므로 계약 기간에는 변경할 수 없습니다."
+
+msgid "That storage is rented to another faction."
+msgstr "해당 보관함은 다른 세력에 대여 중입니다."
+
+msgid "The chest and bed must be in the same building."
+msgstr "보관함과 침대는 같은 건물 안에 있어야 합니다."
+
+msgid "The rent is overdue; the lease ends a day after it fell due unless it is paid."
+msgstr "임대료가 연체되었습니다. 납부하지 않으면 기한 하루 뒤에 계약이 종료됩니다."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid."
+msgstr "{2}의 임대료 {1,num}캣이 연체되었습니다. 납부하지 않으면 {3,num}시간 후 계약이 종료됩니다."
+
+msgid "Unlink"
+msgstr "연결 해제"
+
+msgid "Unlink the chest from its bed before setting its own rent."
+msgstr "단독 임대료를 설정하기 전에 보관함과 침대의 연결을 해제하세요."

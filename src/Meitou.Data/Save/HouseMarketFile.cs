@@ -57,6 +57,33 @@ public sealed record SavedHouseLease(string Building, string Name, string Landlo
     double EndsAt, bool Site);
 
 /// <summary>
+/// A daily inn rent set on a player-built bed or storage chest (<see cref="SaveGame.InnRates"/>).
+/// </summary>
+/// <param name="Site">The bed or storage chest's site id.</param>
+/// <param name="Rent">Rent per game day in cats.</param>
+public sealed record SavedInnRate(string Site, long Rent);
+
+/// <summary>
+/// A storage chest linked to a bed as an inn combo (<see cref="SaveGame.InnLinks"/>).
+/// </summary>
+/// <param name="Chest">The storage chest's site id.</param>
+/// <param name="Bed">The bed's site id.</param>
+public sealed record SavedInnLink(string Chest, string Bed);
+
+/// <summary>
+/// An active inn lease between human factions (<see cref="SaveGame.InnLeases"/>).
+/// </summary>
+/// <param name="Site">The rented bed or chest's primary site id.</param>
+/// <param name="Name">The unit's display name.</param>
+/// <param name="LandlordId">The owning faction's string id.</param>
+/// <param name="TenantId">The renting faction's string id.</param>
+/// <param name="Rent">Rent per game day in cats.</param>
+/// <param name="Due">The game hour the next rent is due at.</param>
+/// <param name="Warned">Whether the tenant was warned the rent is overdue.</param>
+/// <param name="EndsAt">The game hour the landlord's notice expires at; below 0 for none.</param>
+public sealed record SavedInnLease(string Site, string Name, string LandlordId, string TenantId, long Rent, double Due, bool Warned, double EndsAt);
+
+/// <summary>
 /// Meitou's house-market sidecar (<see cref="SaveGame.HouseMarketName"/>, docs/formats/save.md "House market"): UTF-8 JSON
 /// <c>{ "format": 1, "listings": [...], "deeds": [...], "reclaims": [...], "plots": [...], "leases": [...] }</c>, all but the listings left out
 /// while empty. A malformed file loads as none, with a console warning.
@@ -127,6 +154,21 @@ static class HouseMarketFile
         foreach (var item in Items(root, "leases"))
         {
             if (ReadLease(item) is { } lease) game.HouseLeases.Add(lease);
+        }
+
+        foreach (var item in Items(root, "innRates"))
+        {
+            if (ReadInnRate(item) is { } rate) game.InnRates.Add(rate);
+        }
+
+        foreach (var item in Items(root, "innLinks"))
+        {
+            if (ReadInnLink(item) is { } link) game.InnLinks.Add(link);
+        }
+
+        foreach (var item in Items(root, "innLeases"))
+        {
+            if (ReadInnLease(item) is { } lease) game.InnLeases.Add(lease);
         }
     }
 
@@ -207,6 +249,43 @@ static class HouseMarketFile
     }
 
     /// <summary>
+    /// One inn rental rate; null for an incomplete or non-positive one.
+    /// </summary>
+    static SavedInnRate? ReadInnRate(JsonElement item)
+    {
+        if (Text(item, "site") is not { Length: > 0 } site || Number(item, "rent") is not { } rent || rent.GetInt64() < 1) return null;
+
+        return new SavedInnRate(site, rent.GetInt64());
+    }
+
+    /// <summary>
+    /// One chest-to-bed link; null for an incomplete one.
+    /// </summary>
+    static SavedInnLink? ReadInnLink(JsonElement item)
+    {
+        if (Text(item, "chest") is not { Length: > 0 } chest || Text(item, "bed") is not { Length: > 0 } bed || chest == bed) return null;
+
+        return new SavedInnLink(chest, bed);
+    }
+
+    /// <summary>
+    /// One inn lease; null for an incomplete one or one without rent.
+    /// </summary>
+    static SavedInnLease? ReadInnLease(JsonElement item)
+    {
+        if (Text(item, "site") is not { Length: > 0 } site
+            || Text(item, "landlord") is not { Length: > 0 } landlord
+            || Text(item, "tenant") is not { Length: > 0 } tenant
+            || Number(item, "rent") is not { } rent
+            || Number(item, "due") is not { } due
+            || rent.GetInt64() < 1)
+            return null;
+
+        double endsAt = Number(item, "endsAt") is { } ends ? ends.GetDouble() : -1;
+        return new SavedInnLease(site, Text(item, "name") ?? site, landlord, tenant, rent.GetInt64(), due.GetDouble(), Flag(item, "warned"), endsAt);
+    }
+
+    /// <summary>
     /// Whether the member <paramref name="name"/> is true; false when missing.
     /// </summary>
     static bool Flag(JsonElement item, string name) => item.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.True;
@@ -232,7 +311,7 @@ static class HouseMarketFile
     /// </summary>
     public static bool IsEmpty(SaveGame game) =>
         game.HouseListings.Count == 0 && game.HouseDeeds.Count == 0 && game.HouseReclaims.Count == 0 && game.HousePlots.Count == 0
-        && game.HouseLeases.Count == 0;
+        && game.HouseLeases.Count == 0 && game.InnRates.Count == 0 && game.InnLinks.Count == 0 && game.InnLeases.Count == 0;
 
     /// <summary>
     /// The sidecar's bytes for <paramref name="game"/>.
@@ -249,6 +328,9 @@ static class HouseMarketFile
             if (game.HouseReclaims.Count > 0) WriteReclaims(w, game.HouseReclaims);
             if (game.HousePlots.Count > 0) WritePlots(w, game.HousePlots);
             if (game.HouseLeases.Count > 0) WriteLeases(w, game.HouseLeases);
+            if (game.InnRates.Count > 0) WriteInnRates(w, game.InnRates);
+            if (game.InnLinks.Count > 0) WriteInnLinks(w, game.InnLinks);
+            if (game.InnLeases.Count > 0) WriteInnLeases(w, game.InnLeases);
             w.WriteEndObject();
         }
 
@@ -351,6 +433,63 @@ static class HouseMarketFile
             if (lease.Warned) w.WriteBoolean("warned", true);
             if (lease.EndsAt >= 0) w.WriteNumber("endsAt", lease.EndsAt);
             if (lease.Site) w.WriteBoolean("site", true);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The inn rental rates array.
+    /// </summary>
+    static void WriteInnRates(Utf8JsonWriter w, List<SavedInnRate> rates)
+    {
+        w.WriteStartArray("innRates");
+        foreach (var rate in rates)
+        {
+            w.WriteStartObject();
+            w.WriteString("site", rate.Site);
+            w.WriteNumber("rent", rate.Rent);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The inn chest-to-bed links array.
+    /// </summary>
+    static void WriteInnLinks(Utf8JsonWriter w, List<SavedInnLink> links)
+    {
+        w.WriteStartArray("innLinks");
+        foreach (var link in links)
+        {
+            w.WriteStartObject();
+            w.WriteString("chest", link.Chest);
+            w.WriteString("bed", link.Bed);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The active inn leases array.
+    /// </summary>
+    static void WriteInnLeases(Utf8JsonWriter w, List<SavedInnLease> leases)
+    {
+        w.WriteStartArray("innLeases");
+        foreach (var lease in leases)
+        {
+            w.WriteStartObject();
+            w.WriteString("site", lease.Site);
+            w.WriteString("name", lease.Name);
+            w.WriteString("landlord", lease.LandlordId);
+            w.WriteString("tenant", lease.TenantId);
+            w.WriteNumber("rent", lease.Rent);
+            w.WriteNumber("due", lease.Due);
+            if (lease.Warned) w.WriteBoolean("warned", true);
+            if (lease.EndsAt >= 0) w.WriteNumber("endsAt", lease.EndsAt);
             w.WriteEndObject();
         }
 

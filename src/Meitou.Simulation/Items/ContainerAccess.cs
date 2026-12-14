@@ -98,6 +98,12 @@ public static class ContainerAccess
     static void OpenMachineInput(World world, PlayerSeat seat, Items.OpenContainerOrder order, IOrderOwner owner)
     {
         if (world.SystemOf<Production.ProductionSystem>()?.MachineSite(world, order.Fixture) is not { } site) return;
+        if (world.Players.InnRentals.IsBlockedFor(site.Id, seat.Faction.Index))
+        {
+            world.Post(seat.Faction, Loc.Tr("That storage is rented to another faction."));
+            return;
+        }
+
         var row = Meitou.Data.Gameplay.Ai.TaskType.LootTarget;
         int best = Nearest(world, order, row, site.Position);
         if (best < 0) return;
@@ -178,6 +184,12 @@ public static class ContainerAccess
     {
         if (seat.OpeningContainer is not { } wanted) return;
 
+        if (world.Players.InnRentals.IsBlockedFor(wanted, seat.Faction.Index))
+        {
+            seat.OpeningContainer = null;
+            return;
+        }
+
         var table = world.Characters;
         if (PlaceOf(world, wanted) is not { } place || !table.TryResolveNext(seat.ContainerWalker, out int s)
                 || table.Cold(s) is not { Medical.Incapacitated: false } || !table.Cold(s)!.CarriedBy.IsNone)
@@ -203,7 +215,8 @@ public static class ContainerAccess
         // who is down or gone closes it here.
         var table = world.Characters;
         int o = -1;
-        bool keep = PlaceOf(world, open) is not null && table.TryResolveNext(seat.ContainerOpener, out o)
+        bool keep = !world.Players.InnRentals.IsBlockedFor(open, seat.Faction.Index) && PlaceOf(world, open) is not null
+                && table.TryResolveNext(seat.ContainerOpener, out o)
                 && table.Cold(o) is { Medical.Incapacitated: false };
         if (!keep) seat.OpenContainer = null;
 

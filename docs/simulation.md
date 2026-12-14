@@ -1486,6 +1486,28 @@ does not ask, and houses held over the cap stay. Only built: no live run and no 
 
 Only built: no live run and no test covers it.
 
+#### Inn rentals
+
+**Engine** (not in the original; `InnRentals` in `Construction/`, on `PlayerRoster.InnRentals`). Player-to-player per-bed, per-chest and bed+chest
+combo rentals inside player-owned buildings or outposts.
+- **Setup.** An owner sets a daily rent on any completed player-built bed (regular or skeleton repair) or unlinked storage chest
+  (`SetInnRentCommand`, 0 unlists), and may link storage chests in the same building/outpost to a bed (`LinkInnChestCommand`) so both rent as one
+  combo.
+- **Renting and billing.** Another human faction rents the unit (`RentInnUnitCommand`), paying the first 24 game hours; rent auto-renews every 24
+  hours with a 24-hour grace period (`GraceHours`). The tenant ends the lease at once without refund (`EndInnLeaseCommand`); the landlord gives
+  `reclaimNotice` hours of notice and refunds the unused part of the day when it expires. Leftover items in rented chests stay with the owner on
+  expiry; any non-allowed sleeper is woken and non-allowed container windows closed.
+- **Access.** While leased, only the tenant faction may sleep in the bed or open/put/take/arrange the chest (`PlayerRoster.MayUse`,
+  `ContainerAccess`, `ProductionSystem`, `BedSystem.Cost`, `ClanShield`, `CommandGuards.UsableSite`); leased sites and their host building cannot be
+  dismantled, upgraded, downgraded or moved (`ConstructionSystem.RentedOut`). Rented units and the host building's doors (and outpost gates) stay
+  accessible to the tenant even while the landlord is offline (`OfflineProtection.FrozenSite`, `FixtureRegistry.StepDoors`) or the door is locked
+  and private (`LockSystem` opens a locked door for a passing tenant and closes/re-locks it behind them via `CloseBehindDoors.NoteLocked`).
+- **UI, both styles.** The selected building panel (`InnRentalLines`, from `WorldSnapshot.InspectedInnRental`) lets the owner set rent and link or
+  unlink chests, prospective tenants rent, and landlord/tenant view due time and end the lease. Saved in `meitou-house-market.json`
+  ([save](formats/save.md#house-market)).
+
+Only built: no live run and no test covers it.
+
 #### Dissolved clans
 
 **Engine** (not in the original). Once a game second (`ClanDissolution.Step`, the population's inputs) a clan, never the first human faction, that no

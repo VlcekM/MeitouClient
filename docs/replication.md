@@ -275,6 +275,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `InspectedProperty` | Seat | `PropertyTransfers.ListingOf`: the property the seat's inspected building belongs to as its faction may give it, with the preview (docs/simulation.md "Property transfer") | neutral null; null while the world has one human faction |
 | `InspectedReclaim` | Seat | `HouseReclaims.ViewOf`: eminent domain over the seat's inspected house, for its holder and the town's faction (anyone, for a town no human faction owns) (docs/simulation.md "Eminent domain") | neutral null |
 | `InspectedLease` | Seat | `HouseLeases.ViewOf`: the lease of the seat's inspected house, for its landlord and its tenant (docs/simulation.md "Renting") | neutral null |
+| `InspectedInnRental` | Seat | `InnRentals.ViewOf`: inn rental state of the seat's inspected player-built bed or storage chest (docs/simulation.md "Inn rentals") | neutral null |
 | `InspectedSale` | Seat | `PropertyTransfers.SaleListingOf`: the house of an outpost the inspected building is or stands in, as the viewer's faction may sell it while it owns the whole outpost (docs/simulation.md "Eminent domain") | neutral null |
 | `InspectedGateOpens` | Seat | whether the inspected building is a gate of an outpost the viewer's faction holds a house in (`TownLookup.HeldGateTown`) | neutral false |
 | `InspectedLevelPower` | Seat | the seat's inspected building | neutral null |

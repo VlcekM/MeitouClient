@@ -86,6 +86,7 @@ static class ClanDissolution
         EndDealings(world, data.Relations, clan.Index);
         RemoveEmptySquads(world, clan);
         world.Players.Leases.Dissolving(world, data, clan.Index);
+        world.Players.InnRentals.Dissolving(world, clan.Index);
         int ruined = RuinBuildings(world, clan.Index);
 
         world.PostAll(Loc.Tr("The clan {1} is no more. What it owned lies abandoned for anyone to claim.", name));

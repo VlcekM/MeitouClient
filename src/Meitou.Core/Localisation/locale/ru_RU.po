@@ -9784,3 +9784,96 @@ msgstr "Медные буры в расширенных настройках"
 
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Медные буры в расширенных настройках включены"
+
+msgid "{1} rented for c.{2,num} a day."
+msgstr "{1} арендовано за {2,num} к. в день."
+
+msgid "Auto-renews every 24 game hours. Accessible even while the owner is offline or the door is locked."
+msgstr "Автопродление каждые 24 игровых часа. Доступно, даже если владелец не в сети или дверь заперта."
+
+msgid "Can't afford c.{1,num} for inn rental."
+msgstr "Недостаточно средств ({1,num} к.) для аренды в трактире."
+
+msgid "End the inn lease of {1} now? Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "Завершить аренду {1} сейчас? Оплаченная сумма не возвращается, а оставленные вещи перейдут владельцу."
+
+msgid "End this inn lease now. Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "Завершить эту аренду сейчас. Оплаченная сумма не возвращается, а оставленные вещи перейдут владельцу."
+
+msgid "Enter a whole number from 0 to 1,000,000,000."
+msgstr "Введите целое число от 0 до 1 000 000 000."
+
+msgid "Enter the rent per game day in cats (0 to unlist, up to 1,000,000,000)."
+msgstr "Введите плату за игровой день в катах (0: снять, до 1 000 000 000)."
+
+msgid "Give the tenant notice: the lease ends after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "Уведомить арендатора: аренда закончится через {1,num} ч., а неиспользованная часть дневной платы будет возвращена."
+
+msgid "Includes {1,num} linked storage chest(s). Auto-renews every 24 game hours."
+msgstr "Включает {1,num} связ. сундук(ов). Автопродление каждые 24 игровых часа."
+
+msgid "Inn combo:"
+msgstr "Комплект:"
+
+msgid "Inn rent"
+msgstr "Аренда в трактире"
+
+msgid "Inn rent:"
+msgstr "Аренда:"
+
+msgid "Inn:"
+msgstr "Трактир:"
+
+msgid "Link this chest to {1} so both rent together as one inn combo."
+msgstr "Связать этот сундук с {1}, чтобы сдавать их вместе как единый комплект."
+
+msgid "Link to bed"
+msgstr "Связать с кроватью"
+
+msgid "Link: {1}"
+msgstr "Связать: {1}"
+
+msgid "Linked chests:"
+msgstr "Связанные сундуки:"
+
+msgid "Linked to {1}. Unlink to rent or use this chest on its own."
+msgstr "Связан с {1}. Отвяжите, чтобы сдавать или использовать сундук отдельно."
+
+msgid "Rent {1} (with {2,num} linked chest(s)) for c.{3,num} a day?"
+msgstr "Арендовать {1} (и {2,num} связ. сундук(ов)) за {3,num} к. в день?"
+
+msgid "Rent {1} for c.{2,num} a day?"
+msgstr "Арендовать {1} за {2,num} к. в день?"
+
+msgid "Rented"
+msgstr "Арендовано"
+
+msgid "Set rent"
+msgstr "Указать плату"
+
+msgid "Set the daily inn rent in cats (enter 0 to unlist)."
+msgstr "Укажите дневную плату в катах (0: снять с аренды)."
+
+msgid "That rental is active; end the lease before changing its rent."
+msgstr "Эта аренда активна; завершите договор перед изменением платы."
+
+msgid "That rental is active; it can't be changed while the lease lasts."
+msgstr "Эта аренда активна; её нельзя изменить, пока действует договор."
+
+msgid "That storage is rented to another faction."
+msgstr "Это хранилище арендовано другой фракцией."
+
+msgid "The chest and bed must be in the same building."
+msgstr "Сундук и кровать должны находиться в одном здании."
+
+msgid "The rent is overdue; the lease ends a day after it fell due unless it is paid."
+msgstr "Оплата просрочена; аренда прекратится через день после срока, если не оплатить."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid."
+msgstr "Оплата {1,num} к. за {2} просрочена; аренда прекратится через {3,num} ч., если не оплатить."
+
+msgid "Unlink"
+msgstr "Отвязать"
+
+msgid "Unlink the chest from its bed before setting its own rent."
+msgstr "Отвяжите сундук от кровати, прежде чем назначать ему отдельную плату."

@@ -3136,7 +3136,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (Site(world, put.Site) is not { Complete: true } site || Ensure(world, site) is not { } m
-            || !Near(world, put.Character, site, fromSite: false, out var cold))
+            || !Near(world, put.Character, site, fromSite: false, out var cold)
+            || world.Players.InnRentals.IsBlockedFor(site.Id, cold.Faction))
             return;
 
         var root = cold.Inventory!;
@@ -3203,7 +3204,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (Site(world, take.Site) is not { Complete: true } site || world.Machines.Find(take.Site) is not { } m
-            || !Near(world, take.Character, site, fromSite: true, out var cold))
+            || !Near(world, take.Character, site, fromSite: true, out var cold)
+            || world.Players.InnRentals.IsBlockedFor(site.Id, cold.Faction))
             return;
         var goods = TownGoods(take.Site);
         int owner = goods?.Owner ?? site.Owner;

@@ -64,10 +64,15 @@ sealed class OfflineProtection
     public static bool Held(Player.PlayerSeat seat) => seat.Id > 0 && !seat.Starter.IsNone;
 
     /// <summary>
-    /// Whether a machine belongs to a suspended base.
+    /// Whether a machine belongs to a suspended base (an inn-rented bed or chest follows its tenant's online presence instead of its landlord's).
     /// </summary>
-    public bool FrozenSite(World world, string id) =>
-        _freeze && world.Buildings.Find(id) is { } site && Frozen(site.Owner);
+    public bool FrozenSite(World world, string id)
+    {
+        if (!_freeze) return false;
+        if (world.Players.InnRentals.TenantOfSite(id) is >= 0 and var tenant) return Frozen(tenant);
+
+        return world.Buildings.Find(id) is { } site && Frozen(site.Owner);
+    }
 
     /// <summary>
     /// Whether hostile campaigns must leave the owner alone.

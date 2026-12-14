@@ -10196,3 +10196,96 @@ msgstr "Perfuratrizes de cobre nas configurações Avançadas"
 
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Perfuratrizes de cobre nas configurações Avançadas está ativado"
+
+msgid "{1} rented for c.{2,num} a day."
+msgstr "{1} alugado por {2,num} c. por dia."
+
+msgid "Auto-renews every 24 game hours. Accessible even while the owner is offline or the door is locked."
+msgstr "Renova automaticamente a cada 24 horas de jogo. Acessível mesmo com o dono offline ou a porta trancada."
+
+msgid "Can't afford c.{1,num} for inn rental."
+msgstr "Sem fundos para pagar {1,num} c. pelo aluguel da pousada."
+
+msgid "End the inn lease of {1} now? Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "Encerrar o aluguel de pousada de {1} agora? O aluguel já pago não é reembolsado e os itens deixados voltam ao dono."
+
+msgid "End this inn lease now. Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "Encerra este aluguel de pousada agora. O aluguel já pago não é reembolsado e os itens deixados voltam ao dono."
+
+msgid "Enter a whole number from 0 to 1,000,000,000."
+msgstr "Digite um número inteiro de 0 a 1.000.000.000."
+
+msgid "Enter the rent per game day in cats (0 to unlist, up to 1,000,000,000)."
+msgstr "Digite o aluguel por dia de jogo em cats (0 para remover, até 1.000.000.000)."
+
+msgid "Give the tenant notice: the lease ends after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "Dar aviso ao inquilino: o contrato termina após {1,num} horas e a parte não usada do dia é reembolsada."
+
+msgid "Includes {1,num} linked storage chest(s). Auto-renews every 24 game hours."
+msgstr "Inclui {1,num} baú(s) vinculado(s). Renova automaticamente a cada 24 horas de jogo."
+
+msgid "Inn combo:"
+msgstr "Combo pousada:"
+
+msgid "Inn rent"
+msgstr "Aluguel de pousada"
+
+msgid "Inn rent:"
+msgstr "Aluguel de pousada:"
+
+msgid "Inn:"
+msgstr "Pousada:"
+
+msgid "Link this chest to {1} so both rent together as one inn combo."
+msgstr "Vincule este baú a {1} para alugá-los juntos como um combo de pousada."
+
+msgid "Link to bed"
+msgstr "Vincular à cama"
+
+msgid "Link: {1}"
+msgstr "Vincular: {1}"
+
+msgid "Linked chests:"
+msgstr "Baús vinculados:"
+
+msgid "Linked to {1}. Unlink to rent or use this chest on its own."
+msgstr "Vinculado a {1}. Desvincule para alugar ou usar este baú separadamente."
+
+msgid "Rent {1} (with {2,num} linked chest(s)) for c.{3,num} a day?"
+msgstr "Alugar {1} (com {2,num} baú(s) vinculado(s)) por {3,num} c. por dia?"
+
+msgid "Rent {1} for c.{2,num} a day?"
+msgstr "Alugar {1} por {2,num} c. por dia?"
+
+msgid "Rented"
+msgstr "Alugado"
+
+msgid "Set rent"
+msgstr "Definir aluguel"
+
+msgid "Set the daily inn rent in cats (enter 0 to unlist)."
+msgstr "Defina o aluguel diário da pousada em cats (0 para remover)."
+
+msgid "That rental is active; end the lease before changing its rent."
+msgstr "Este aluguel está ativo; encerre o contrato antes de mudar o valor."
+
+msgid "That rental is active; it can't be changed while the lease lasts."
+msgstr "Este aluguel está ativo; não pode ser alterado enquanto o contrato durar."
+
+msgid "That storage is rented to another faction."
+msgstr "Este armazenamento está alugado para outra facção."
+
+msgid "The chest and bed must be in the same building."
+msgstr "O baú e a cama devem estar no mesmo prédio."
+
+msgid "The rent is overdue; the lease ends a day after it fell due unless it is paid."
+msgstr "O aluguel está atrasado; o contrato termina um dia após o vencimento se não for pago."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid."
+msgstr "O aluguel de {1,num} c. por {2} está atrasado; o contrato termina em {3,num} horas se não for pago."
+
+msgid "Unlink"
+msgstr "Desvincular"
+
+msgid "Unlink the chest from its bed before setting its own rent."
+msgstr "Desvincule o baú da cama antes de definir um aluguel próprio."

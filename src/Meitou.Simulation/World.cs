@@ -2255,6 +2255,9 @@ public sealed partial class World : IDisposable
         // only while a house is rented out
         ("house leases", static (World w, ref StateHasher h) => w.Players.Leases.Hash(ref h)),
 
+        // only while an inn rental rate, link or lease exists
+        ("inn rentals", static (World w, ref StateHasher h) => w.Players.InnRentals.Hash(ref h)),
+
         ("systems", static (World w, ref StateHasher h) => w.HashSystems(ref h)),
         ("hook faults", static (World w, ref StateHasher h) => w.HashHookFaults(ref h)),
     ];

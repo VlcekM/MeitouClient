@@ -1654,13 +1654,14 @@ public sealed partial class FixtureRegistry
     public void StepDoors(float dt) => StepDoors(dt, null);
 
     /// <summary>
-    /// Advances moving doors except those at suspended bases.
+    /// Advances moving doors except those at suspended bases (unless an online inn tenant uses the door).
     /// </summary>
-    internal void StepDoors(float dt, OfflineProtection? offline)
+    internal void StepDoors(float dt, OfflineProtection? offline, World? world = null)
     {
         foreach (var f in _all)
         {
-            if (f.Kind != FixtureKind.Door || offline?.Frozen(f.Owner) == true) continue;
+            if (f.Kind != FixtureKind.Door) continue;
+            if (offline?.Frozen(f.Owner) == true && (world is null || !world.Players.InnRentals.DoorHasOnlineTenant(world, f))) continue;
             if (f.Motion == DoorMotion.Opening)
             {
                 bool wasNavOpen = f.OpenAmount >= DoorLeaf.NavOpen;
@@ -2070,7 +2071,8 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public bool Reachable(World world, Fixture f, int faction)
     {
-        if (IsShut(f.Building) && DoorOwner(f.Building) != faction) return false;
+        if (IsShut(f.Building) && DoorOwner(f.Building) != faction && !world.Players.InnRentals.HasTenantInBuilding(world, f.Building, faction))
+            return false;
         return _unreachable.Count == 0 || !_unreachable.TryGetValue((f.Id, faction), out double until) || until <= world.GameHours;
     }
 
@@ -2131,7 +2133,10 @@ public sealed partial class FixtureRegistry
         foreach (var f in _all)
         {
             if (f.Kind != FixtureKind.Bed || f.Bed.Function != TownBuildings.BedFunction || f.Owner < 0) continue;
-            float weight = f.Owner == c.Faction ? 0.5f : relations is not null && relations.Knows(f.Owner) && relations.Knows(c.Faction)
+            int tenant = world.Players.InnRentals.TenantOfSite(f.Building);
+            float weight = tenant >= 0
+                ? (tenant == c.Faction ? 0.5f : 0)
+                : f.Owner == c.Faction ? 0.5f : relations is not null && relations.Knows(f.Owner) && relations.Knows(c.Faction)
                     && relations.IsAlly(f.Owner, c.Faction) ? 0.01f : 0;
             if (weight <= 0 && !filtered || Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(f.Position.X, f.Position.Z)) > r2)
                 continue;

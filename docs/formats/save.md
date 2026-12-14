@@ -426,7 +426,10 @@ owner, x, z }` (a house of an outpost held by another faction than its owner, an
 owner's outpost nearest that centre, as the player's files name no clan's outposts and the clans' sidecar none of the player's); a lease
 `{ building, name, landlord, tenant, rent, due, warned?, endsAt?, site? }` (a house [rented out](../simulation.md#renting): `due` the game hour the
 next rent is due, `warned` the tenant was told it is overdue, `endsAt` the hour the landlord's notice runs out, `site` a site rather than a level
-town house). A malformed file loads as none, with a console warning; a reclaim or lease whose factions the game lacks is dropped.
+town house). Optional arrays `innRates` (`{ site, rent }`), `innLinks` (`{ chest, bed }`) and `innLeases`
+(`{ site, name, landlord, tenant, rent, due, warned?, endsAt? }`) persist per-bed, per-chest and bed+chest combo
+[inn rentals](../simulation.md#inn-rentals). A malformed file loads as none, with a console warning; a reclaim or lease whose factions the game lacks
+is dropped.
 
 ### Save requests (`FUN_14047c310`)
 
@@ -1321,7 +1324,8 @@ yet, is left out. Round trip checked with a throwaway probe (write, read, clear)
   writes bool `meitou war<k>` beside `relation<k>` of the faction's table, only while set.
 - **Bed rent**: the global map of last payments (`FUN_1403576c0`, [locks](../game/locks.md#beds)) is referenced by no other function (**Verified**: references to its
   address are the payment function and the static constructor and destructor), so the original forgets it on load. Meitou writes the payments less than 24 game hours old on
-  the CAMERA as `meitou rent bed<i>` (string, the bed's fixture id) and `meitou rent hours<i>` (float, absolute game hour) (`Saving/BedSave`).
+  the CAMERA as `meitou rent bed<i>` (string, the bed's fixture id), `meitou rent hours<i>` (float, absolute game hour) and, for non-zero factions,
+  `meitou rent faction<i>` (int, paying faction index; missing reads as 0) (`Saving/BedSave`).
 - **Turrets**: a turret building saves the building base, the machine keys (`batterycharge`, `gets battery`, `power on`, `broken`; `FUN_1402a14b0` / `FUN_1402a1750`)
   and the `mounted` handle (the wall it stands on; `FUN_1402a1c80` / `FUN_1402a1e30`, vtable slots 17 / 18 of `TurretBuilding`), which then calls its gun's slot 20 / 21
   (`GunClass::serialise` `FUN_1404390a0` / `loadFromSerialise` `FUN_140439140`): int `current shots` (the gun's `+0x20` loaded harpoons) into the same state, read back as

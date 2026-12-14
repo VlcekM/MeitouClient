@@ -9780,3 +9780,96 @@ msgstr "Foreuses à cuivre dans les réglages Avancés"
 
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Foreuses à cuivre dans les réglages Avancés est activé"
+
+msgid "{1} rented for c.{2,num} a day."
+msgstr "{1} loué pour {2,num} c. par jour."
+
+msgid "Auto-renews every 24 game hours. Accessible even while the owner is offline or the door is locked."
+msgstr "Renouvellement automatique toutes les 24 heures de jeu. Accessible même si le propriétaire est hors ligne ou la porte verrouillée."
+
+msgid "Can't afford c.{1,num} for inn rental."
+msgstr "Impossible de payer {1,num} c. pour la location d'auberge."
+
+msgid "End the inn lease of {1} now? Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "Mettre fin au bail d'auberge de {1} maintenant ? Le loyer déjà payé n'est pas remboursé et les objets laissés reviennent au propriétaire."
+
+msgid "End this inn lease now. Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "Met fin à ce bail d'auberge maintenant. Le loyer déjà payé n'est pas remboursé et les objets laissés reviennent au propriétaire."
+
+msgid "Enter a whole number from 0 to 1,000,000,000."
+msgstr "Entrez un nombre entier entre 0 et 1 000 000 000."
+
+msgid "Enter the rent per game day in cats (0 to unlist, up to 1,000,000,000)."
+msgstr "Entrez le loyer par jour de jeu en cats (0 pour retirer, jusqu'à 1 000 000 000)."
+
+msgid "Give the tenant notice: the lease ends after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "Donner préavis au locataire : le bail prend fin après {1,num} heures et la part non utilisée du jour est remboursée."
+
+msgid "Includes {1,num} linked storage chest(s). Auto-renews every 24 game hours."
+msgstr "Inclut {1,num} coffre(s) lié(s). Renouvellement automatique toutes les 24 heures de jeu."
+
+msgid "Inn combo:"
+msgstr "Forfait auberge :"
+
+msgid "Inn rent"
+msgstr "Loyer d'auberge"
+
+msgid "Inn rent:"
+msgstr "Loyer d'auberge :"
+
+msgid "Inn:"
+msgstr "Auberge :"
+
+msgid "Link this chest to {1} so both rent together as one inn combo."
+msgstr "Lier ce coffre à {1} pour les louer ensemble en forfait d'auberge."
+
+msgid "Link to bed"
+msgstr "Lier au lit"
+
+msgid "Link: {1}"
+msgstr "Lier : {1}"
+
+msgid "Linked chests:"
+msgstr "Coffres liés :"
+
+msgid "Linked to {1}. Unlink to rent or use this chest on its own."
+msgstr "Lié à {1}. Déliez-le pour louer ou utiliser ce coffre séparément."
+
+msgid "Rent {1} (with {2,num} linked chest(s)) for c.{3,num} a day?"
+msgstr "Louer {1} (avec {2,num} coffre(s) lié(s)) pour {3,num} c. par jour ?"
+
+msgid "Rent {1} for c.{2,num} a day?"
+msgstr "Louer {1} pour {2,num} c. par jour ?"
+
+msgid "Rented"
+msgstr "Loué"
+
+msgid "Set rent"
+msgstr "Fixer le loyer"
+
+msgid "Set the daily inn rent in cats (enter 0 to unlist)."
+msgstr "Définir le loyer journalier d'auberge en cats (0 pour retirer)."
+
+msgid "That rental is active; end the lease before changing its rent."
+msgstr "Cette location est active ; mettez fin au bail avant de modifier son loyer."
+
+msgid "That rental is active; it can't be changed while the lease lasts."
+msgstr "Cette location est active ; elle ne peut pas être modifiée tant que le bail dure."
+
+msgid "That storage is rented to another faction."
+msgstr "Ce stockage est loué à une autre faction."
+
+msgid "The chest and bed must be in the same building."
+msgstr "Le coffre et le lit doivent se trouver dans le même bâtiment."
+
+msgid "The rent is overdue; the lease ends a day after it fell due unless it is paid."
+msgstr "Le loyer est en retard ; le bail prend fin un jour après l'échéance s'il n'est pas payé."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid."
+msgstr "Le loyer de {1,num} c. pour {2} est en retard ; le bail prend fin dans {3,num} heures s'il n'est pas payé."
+
+msgid "Unlink"
+msgstr "Délier"
+
+msgid "Unlink the chest from its bed before setting its own rent."
+msgstr "Déliez le coffre de son lit avant de lui fixer son propre loyer."

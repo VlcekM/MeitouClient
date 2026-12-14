@@ -82,6 +82,7 @@ public static class TownLookup
     public static bool HoldsIn(World world, PlayerTown town, int faction)
     {
         if (faction < 0 || faction == town.Owner) return false;
+        if (world.Players.InnRentals.HasTenantInTown(world, town.Number, faction)) return true;
 
         foreach (var site in world.Buildings.All)
         {

@@ -9780,3 +9780,96 @@ msgstr "Kupferbohrer in den erweiterten Einstellungen"
 
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Kupferbohrer in den erweiterten Einstellungen ist an"
+
+msgid "{1} rented for c.{2,num} a day."
+msgstr "{1} für {2,num} C. pro Tag gemietet."
+
+msgid "Auto-renews every 24 game hours. Accessible even while the owner is offline or the door is locked."
+msgstr "Verlängert sich alle 24 Spielstunden automatisch. Auch zugänglich, wenn der Besitzer offline oder die Tür verschlossen ist."
+
+msgid "Can't afford c.{1,num} for inn rental."
+msgstr "Kann {1,num} C. für die Gasthausmiete nicht bezahlen."
+
+msgid "End the inn lease of {1} now? Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "Die Gasthausmiete für {1} jetzt beenden? Bereits gezahlte Miete wird nicht erstattet, und zurückgelassene Gegenstände fallen an den Besitzer."
+
+msgid "End this inn lease now. Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "Diese Gasthausmiete jetzt beenden. Bereits gezahlte Miete wird nicht erstattet, und zurückgelassene Gegenstände fallen an den Besitzer."
+
+msgid "Enter a whole number from 0 to 1,000,000,000."
+msgstr "Gib eine ganze Zahl von 0 bis 1.000.000.000 ein."
+
+msgid "Enter the rent per game day in cats (0 to unlist, up to 1,000,000,000)."
+msgstr "Gib die Miete pro Spieltag in Cats ein (0 zum Entfernen, bis zu 1.000.000.000)."
+
+msgid "Give the tenant notice: the lease ends after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "Dem Mieter kündigen: Der Mietvertrag endet nach {1,num} Stunden, und der ungenutzte Teil der Tagesmiete wird erstattet."
+
+msgid "Includes {1,num} linked storage chest(s). Auto-renews every 24 game hours."
+msgstr "Enthält {1,num} verknüpfte Lagertruhe(n). Verlängert sich alle 24 Spielstunden automatisch."
+
+msgid "Inn combo:"
+msgstr "Gasthaus-Kombi:"
+
+msgid "Inn rent"
+msgstr "Gasthausmiete"
+
+msgid "Inn rent:"
+msgstr "Gasthausmiete:"
+
+msgid "Inn:"
+msgstr "Gasthaus:"
+
+msgid "Link this chest to {1} so both rent together as one inn combo."
+msgstr "Diese Truhe mit {1} verknüpfen, damit beide zusammen als Gasthaus-Kombi vermietet werden."
+
+msgid "Link to bed"
+msgstr "Mit Bett verknüpfen"
+
+msgid "Link: {1}"
+msgstr "Verknüpfen: {1}"
+
+msgid "Linked chests:"
+msgstr "Verknüpfte Truhen:"
+
+msgid "Linked to {1}. Unlink to rent or use this chest on its own."
+msgstr "Mit {1} verknüpft. Trennen, um diese Truhe einzeln zu vermieten oder zu nutzen."
+
+msgid "Rent {1} (with {2,num} linked chest(s)) for c.{3,num} a day?"
+msgstr "{1} (mit {2,num} verknüpften Truhe(n)) für {3,num} C. pro Tag mieten?"
+
+msgid "Rent {1} for c.{2,num} a day?"
+msgstr "{1} für {2,num} C. pro Tag mieten?"
+
+msgid "Rented"
+msgstr "Vermietet"
+
+msgid "Set rent"
+msgstr "Miete festlegen"
+
+msgid "Set the daily inn rent in cats (enter 0 to unlist)."
+msgstr "Tagesmiete fürs Gasthaus in Cats festlegen (0 zum Entfernen)."
+
+msgid "That rental is active; end the lease before changing its rent."
+msgstr "Diese Vermietung ist aktiv; beende den Mietvertrag, bevor du die Miete änderst."
+
+msgid "That rental is active; it can't be changed while the lease lasts."
+msgstr "Diese Vermietung ist aktiv; sie kann während des Mietvertrags nicht geändert werden."
+
+msgid "That storage is rented to another faction."
+msgstr "Dieses Lager ist an eine andere Fraktion vermietet."
+
+msgid "The chest and bed must be in the same building."
+msgstr "Truhe und Bett müssen im selben Gebäude stehen."
+
+msgid "The rent is overdue; the lease ends a day after it fell due unless it is paid."
+msgstr "Die Miete ist überfällig; der Mietvertrag endet einen Tag nach Fälligkeit, wenn sie nicht bezahlt wird."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid."
+msgstr "Die Miete von {1,num} C. für {2} ist überfällig; der Mietvertrag endet in {3,num} Stunden, wenn sie nicht bezahlt wird."
+
+msgid "Unlink"
+msgstr "Trennen"
+
+msgid "Unlink the chest from its bed before setting its own rent."
+msgstr "Trenne die Truhe zuerst von ihrem Bett, bevor du eine eigene Miete festlegst."

@@ -41,6 +41,17 @@ internal sealed class CloseBehindDoors
     }
 
     /// <summary>
+    /// Notes a locked door opened for an inn tenant so it always closes (and re-locks) once the tenant passes through.
+    /// </summary>
+    public void NoteLocked(World world, Fixture door, DoorSpot spot, int slot)
+    {
+        var table = world.Characters;
+        if (slot < 0 || slot >= table.HighWater) return;
+
+        _noted[door.Id] = (table.IdOf(slot), SideOf(table.Next[slot].Position, spot), world.Tick);
+    }
+
+    /// <summary>
     /// The side of the leaf <paramref name="at"/> is on: the sign of its offset along the leaf's normal (1 or -1).
     /// </summary>
     static int SideOf(Vector3 at, DoorSpot spot)

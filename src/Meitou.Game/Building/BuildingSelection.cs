@@ -67,6 +67,11 @@ sealed class BuildingSelection(PlayerInterface player)
     HouseLeaseLines Leases { get; } = new(player);
 
     /// <summary>
+    /// The inn rental lines of a player-built bed or storage chest (docs/simulation.md "Inn rentals").
+    /// </summary>
+    InnRentalLines InnRentals { get; } = new(player);
+
+    /// <summary>
     /// A left click on the ground ends the building's selection (Advanced settings "Click away deselects"); false: it stays, as in the game.
     /// </summary>
     public bool DeselectBuildings { get; set; } = true;
@@ -495,6 +500,7 @@ sealed class BuildingSelection(PlayerInterface player)
         Gifts.AddLines(focus.Instance, stats);
         Reclaims.AddLines(focus.Instance, stats);
         Leases.AddLines(focus.Instance, stats);
+        InnRentals.AddLines(focus.Instance, stats);
         var snapshot = player.Session.CurrentSnapshot;
         if (!snapshot.Viewer.NoPlayerShops && snapshot.Players.Count >= 2
             && player.Production.Machine(focus.Instance) is { Function: Data.World.TownBuildings.ShopFunction })
@@ -1289,6 +1295,7 @@ sealed class BuildingSelection(PlayerInterface player)
         if (Gifts.Press(action, focus.Instance)) return;
         if (Reclaims.Press(action, focus.Instance)) return;
         if (Leases.Press(action, focus.Instance)) return;
+        if (InnRentals.Press(action, focus.Instance)) return;
 
         var detail = player.Session.CurrentSnapshot.InspectedBuilding is { } d && d.Instance == focus.Instance ? d : null;
         if (action == "building-buy" && detail?.SalePrice is { } price)

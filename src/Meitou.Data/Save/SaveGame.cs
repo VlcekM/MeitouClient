@@ -190,6 +190,21 @@ public sealed class SaveGame
     public List<SavedHouseLease> HouseLeases { get; } = [];
 
     /// <summary>
+    /// The daily inn rents set on player-built beds and storage chests (<see cref="HouseMarketName"/>); empty when the save has none.
+    /// </summary>
+    public List<SavedInnRate> InnRates { get; } = [];
+
+    /// <summary>
+    /// The storage chests linked to beds as inn combos (<see cref="HouseMarketName"/>); empty when the save has none.
+    /// </summary>
+    public List<SavedInnLink> InnLinks { get; } = [];
+
+    /// <summary>
+    /// The active inn leases between human factions (<see cref="HouseMarketName"/>); empty when the save has none.
+    /// </summary>
+    public List<SavedInnLease> InnLeases { get; } = [];
+
+    /// <summary>
     /// What does not fit the format's own rules (a platoon file that is missing, a zone file the CAMERA list does not name...); loading goes on.
     /// </summary>
     public List<string> Problems { get; } = [];
@@ -460,6 +475,9 @@ public sealed class SaveGame
         copy.HouseReclaims.AddRange(HouseReclaims);
         copy.HousePlots.AddRange(HousePlots);
         copy.HouseLeases.AddRange(HouseLeases);
+        copy.InnRates.AddRange(InnRates);
+        copy.InnLinks.AddRange(InnLinks);
+        copy.InnLeases.AddRange(InnLeases);
         foreach (var (name, bytes) in RejectedFiles) copy.RejectedFiles[name] = bytes.ToArray();
         copy.Reindex();
         copy.Problems.AddRange(Problems);

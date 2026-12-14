@@ -12,9 +12,10 @@ namespace Meitou.Simulation.Saving;
 public static class BedSave
 {
     /// <summary>
-    /// The CAMERA key prefixes of a paid bed: the bed's fixture id and the game hour of the payment, each followed by the entry's number.
+    /// The CAMERA key prefixes of a paid bed: the bed's fixture id, the game hour of the payment and the paying faction, each followed by the
+    /// entry's number.
     /// </summary>
-    public const string BedKey = "meitou rent bed", HoursKey = "meitou rent hours";
+    public const string BedKey = "meitou rent bed", HoursKey = "meitou rent hours", FactionKey = "meitou rent faction";
 
     /// <summary>
     /// Writes the paid bed rents still running over the camera record's (the old entries removed first).
@@ -25,17 +26,19 @@ public static class BedSave
         {
             camera.Strings.Remove(BedKey + i);
             camera.Floats.Remove(HoursKey + i);
+            camera.Ints.Remove(FactionKey + i);
         }
 
         if (world.Systems.OfType<BedSystem>().FirstOrDefault() is not { } beds) return;
 
         int n = 0;
-        foreach (var (bed, hours) in beds.RentPaid)
+        foreach (var ((bed, faction), hours) in beds.RentPaidByFaction)
         {
             if (world.GameHours - hours >= beds.Settings.RentHours) continue;
 
             camera.Strings[BedKey + n] = bed;
             camera.Floats[HoursKey + n] = (float)hours;
+            if (faction != 0) camera.Ints[FactionKey + n] = faction;
             n++;
         }
     }
@@ -48,6 +51,6 @@ public static class BedSave
         if (world.Systems.OfType<BedSystem>().FirstOrDefault() is not { } beds) return;
 
         for (int i = 0; camera.Strings.TryGetValue(BedKey + i, out var bed); i++)
-            beds.SetRentPaid(bed, camera.Floats.GetValueOrDefault(HoursKey + i));
+            beds.SetRentPaid(bed, camera.Ints.GetValueOrDefault(FactionKey + i), camera.Floats.GetValueOrDefault(HoursKey + i));
     }
 }

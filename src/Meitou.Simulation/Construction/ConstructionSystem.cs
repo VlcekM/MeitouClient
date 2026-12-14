@@ -724,8 +724,20 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         var leases = world.Players.Leases;
         bool rented = leases.IsLeased(id) || Root(world.Buildings, world.Buildings.Find(id)) is { } root && leases.IsLeased(root.Id);
-        if (rented) world.Post(command, Loc.Tr("That house is rented out; it can't be changed while the lease lasts."));
-        return rented;
+        if (rented)
+        {
+            world.Post(command, Loc.Tr("That house is rented out; it can't be changed while the lease lasts."));
+            return true;
+        }
+
+        var inn = world.Players.InnRentals;
+        if (inn.IsLeasedSite(id) || inn.HasActiveLeaseInBuilding(world, id))
+        {
+            world.Post(command, Loc.Tr("That rental is active; it can't be changed while the lease lasts."));
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>

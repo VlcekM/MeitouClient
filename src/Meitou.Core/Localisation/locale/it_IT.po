@@ -9780,3 +9780,96 @@ msgstr "Trivelle per rame nelle impostazioni Avanzate"
 
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Trivelle per rame nelle impostazioni Avanzate è attivo"
+
+msgid "{1} rented for c.{2,num} a day."
+msgstr "{1} affittato per {2,num} c. al giorno."
+
+msgid "Auto-renews every 24 game hours. Accessible even while the owner is offline or the door is locked."
+msgstr "Si rinnova automaticamente ogni 24 ore di gioco. Accessibile anche se il proprietario è offline o la porta è chiusa a chiave."
+
+msgid "Can't afford c.{1,num} for inn rental."
+msgstr "Non puoi permetterti {1,num} c. per l'affitto della locanda."
+
+msgid "End the inn lease of {1} now? Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "Terminare ora l'affitto di locanda di {1}? L'affitto già pagato non viene rimborsato e gli oggetti lasciati tornano al proprietario."
+
+msgid "End this inn lease now. Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "Termina ora questo affitto di locanda. L'affitto già pagato non viene rimborsato e gli oggetti lasciati tornano al proprietario."
+
+msgid "Enter a whole number from 0 to 1,000,000,000."
+msgstr "Inserisci un numero intero da 0 a 1.000.000.000."
+
+msgid "Enter the rent per game day in cats (0 to unlist, up to 1,000,000,000)."
+msgstr "Inserisci l'affitto per giorno di gioco in cats (0 per rimuovere, fino a 1.000.000.000)."
+
+msgid "Give the tenant notice: the lease ends after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "Dai preavviso all'inquilino: l'affitto termina dopo {1,num} ore e la parte non usata del giorno viene rimborsata."
+
+msgid "Includes {1,num} linked storage chest(s). Auto-renews every 24 game hours."
+msgstr "Include {1,num} cassa/e collegata/e. Si rinnova automaticamente ogni 24 ore di gioco."
+
+msgid "Inn combo:"
+msgstr "Pacchetto locanda:"
+
+msgid "Inn rent"
+msgstr "Affitto locanda"
+
+msgid "Inn rent:"
+msgstr "Affitto locanda:"
+
+msgid "Inn:"
+msgstr "Locanda:"
+
+msgid "Link this chest to {1} so both rent together as one inn combo."
+msgstr "Collega questa cassa a {1} per affittarli insieme come pacchetto locanda."
+
+msgid "Link to bed"
+msgstr "Collega al letto"
+
+msgid "Link: {1}"
+msgstr "Collega: {1}"
+
+msgid "Linked chests:"
+msgstr "Casse collegate:"
+
+msgid "Linked to {1}. Unlink to rent or use this chest on its own."
+msgstr "Collegata a {1}. Scollega per affittare o usare questa cassa da sola."
+
+msgid "Rent {1} (with {2,num} linked chest(s)) for c.{3,num} a day?"
+msgstr "Affittare {1} (con {2,num} cassa/e collegata/e) per {3,num} c. al giorno?"
+
+msgid "Rent {1} for c.{2,num} a day?"
+msgstr "Affittare {1} per {2,num} c. al giorno?"
+
+msgid "Rented"
+msgstr "Affittato"
+
+msgid "Set rent"
+msgstr "Imposta affitto"
+
+msgid "Set the daily inn rent in cats (enter 0 to unlist)."
+msgstr "Imposta l'affitto giornaliero della locanda in cats (0 per rimuovere)."
+
+msgid "That rental is active; end the lease before changing its rent."
+msgstr "Questo affitto è attivo; termina il contratto prima di cambiare il canone."
+
+msgid "That rental is active; it can't be changed while the lease lasts."
+msgstr "Questo affitto è attivo; non può essere modificato finché dura il contratto."
+
+msgid "That storage is rented to another faction."
+msgstr "Questo deposito è affittato a un'altra fazione."
+
+msgid "The chest and bed must be in the same building."
+msgstr "La cassa e il letto devono trovarsi nello stesso edificio."
+
+msgid "The rent is overdue; the lease ends a day after it fell due unless it is paid."
+msgstr "L'affitto è scaduto; il contratto termina un giorno dopo la scadenza se non viene pagato."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid."
+msgstr "L'affitto di {1,num} c. per {2} è scaduto; il contratto termina tra {3,num} ore se non viene pagato."
+
+msgid "Unlink"
+msgstr "Scollega"
+
+msgid "Unlink the chest from its bed before setting its own rent."
+msgstr "Scollega la cassa dal suo letto prima di impostarle un affitto proprio."

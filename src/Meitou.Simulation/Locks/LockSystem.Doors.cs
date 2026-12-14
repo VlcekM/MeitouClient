@@ -395,7 +395,8 @@ public sealed partial class LockSystem
     {
         var table = world.Characters;
         if (!table.Next[s].Alive || world.Fixtures.Find(wanted) is not { DoorBroken: false } door
-            || world.Offline.Frozen(door.Owner) || c.Medical is { Incapacitated: true }
+            || world.Offline.Frozen(door.Owner) && !world.Players.InnRentals.MayPassDoor(world, door, c.Faction)
+            || c.Medical is { Incapacitated: true }
             || !c.CarriedBy.IsNone)
         {
             c.DoorWalk = null;
@@ -424,9 +425,17 @@ public sealed partial class LockSystem
         // Task_OpenDoor's start clears the owner's house flag whatever the door's state (FUN_140337000, Verified); its update then fails at a lock.
         NoteDoorOpened(world, door, c.Faction);
         if (open) return;
-        if (door.Lock is { EffectivelyLocked: true })
+        if (door.Lock is { EffectivelyLocked: true } lockState)
         {
-            if (c.IsPlayer) Say(world, c, "It's locked.");
+            if (world.Players.InnRentals.MayPassDoor(world, door, c.Faction))
+            {
+                door.WantsLock = true;
+                lockState.Locked = false;
+                world.Fixtures.Touch(door);
+                FixtureRegistry.OpenDoor(door);
+                if (world.Fixtures.DoorSpotOf(door) is { } spot) _closeBehind.NoteLocked(world, door, spot, s);
+            }
+            else if (c.IsPlayer) Say(world, c, "It's locked.");
         }
         else FixtureRegistry.OpenDoor(door);
     }
@@ -453,7 +462,7 @@ public sealed partial class LockSystem
     void Doors(World world)
     {
         SyncPlayerBuildings(world);
-        world.Fixtures.StepDoors(world.TickSeconds, world.Offline);
+        world.Fixtures.StepDoors(world.TickSeconds, world.Offline, world);
         HoldAtLeaves(world);
         DoorWalkers(world);
         if (world.Tick % WalkerEveryTicks == 0) OpenForWalkers(world);
@@ -533,6 +542,10 @@ public sealed partial class LockSystem
         /// </summary>
         public int OpenerSlot;
         /// <summary>
+        /// Whether a locked inn door was unlocked for a tenant and must close (and re-lock) behind it.
+        /// </summary>
+        public bool RelockBehind;
+        /// <summary>
         /// The walkers whose next path leg crosses the door while it is locked (null: none).
         /// </summary>
         public List<int>? Stopped;
@@ -548,7 +561,8 @@ public sealed partial class LockSystem
         foreach (var f in fixtures.All)
         {
             if (f.Kind != FixtureKind.Door || f.DoorBroken || f.Motion is DoorMotion.Open or DoorMotion.Opening) continue;
-            if (world.Offline.Frozen(f.Owner) || fixtures.DoorSpotOf(f) is not { } spot) continue;
+            bool frozen = world.Offline.Frozen(f.Owner);
+            if (frozen && !world.Players.InnRentals.DoorHasOnlineTenant(world, f) || fixtures.DoorSpotOf(f) is not { } spot) continue;
             var scan = new WalkerScan { World = world, Door = f, Spot = spot, OpenerFaction = -1, OpenerSlot = -1 };
             world.Grid.Query(spot.Centre.X, spot.Centre.Z, OpenReach + spot.HalfWidth, ref scan, static (int slot, ref WalkerScan s) =>
             {
@@ -560,8 +574,21 @@ public sealed partial class LockSystem
                 if (((MoveFlags)n.Flags & MoveFlags.HasPath) == 0 || c.Medical is { Incapacitated: true }) return;
                 float away = FromLeaf(n.Position, s.Spot);
                 if (away > OpenReach) return;
-                if (s.Door.Lock is { EffectivelyLocked: true })
+                bool innTenant = s.World.Players.InnRentals.MayPassDoor(s.World, s.Door, c.Faction);
+                if (s.World.Offline.Frozen(s.Door.Owner) && !innTenant) return;
+                if (s.Door.Lock is { EffectivelyLocked: true } lockState)
                 {
+                    if (innTenant)
+                    {
+                        if (!Crosses(n.Position, c.Path, n.PathCursor, s.Spot, legs: 2)) return;
+                        s.Door.WantsLock = true;
+                        lockState.Locked = false;
+                        s.World.Fixtures.Touch(s.Door);
+                        s.Opened = FixtureRegistry.OpenDoor(s.Door) || s.Door.Motion == DoorMotion.Opening;
+                        if (s.Opened) (s.OpenerFaction, s.OpenerSlot, s.RelockBehind) = (c.Faction, slot, true);
+                        return;
+                    }
+
                     // Task_OpenDoor fails at a locked door for anyone, the owner too (docs/game/locks.md "Doors").
                     if (away > LockedReach || !Crosses(n.Position, c.Path, n.PathCursor, s.Spot, legs: 1)) return;
                     (s.Stopped ??= []).Add(slot);
@@ -575,7 +602,8 @@ public sealed partial class LockSystem
             if (scan.Opened)
             {
                 NoteDoorOpened(world, f, scan.OpenerFaction);
-                _closeBehind.Note(world, f, spot, scan.OpenerSlot);
+                if (scan.RelockBehind) _closeBehind.NoteLocked(world, f, spot, scan.OpenerSlot);
+                else _closeBehind.Note(world, f, spot, scan.OpenerSlot);
             }
 
             if (scan.Stopped is { } stopped) AtLockedDoor(world, f, stopped);

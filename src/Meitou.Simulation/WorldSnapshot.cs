@@ -1644,6 +1644,11 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Seat)]
     public Construction.HouseLeaseView? InspectedLease { get; init; }
     /// <summary>
+    /// The inn rental view of the inspected player-built bed or storage chest (docs/simulation.md "Inn rentals"); null otherwise.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public Construction.InnRentalView? InspectedInnRental { get; init; }
+    /// <summary>
     /// The power of the building the HUD shows when it is a level building of a town that draws power; null for others.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
@@ -1949,6 +1954,7 @@ public sealed record WorldSnapshot(
             InspectedSale = seat.InspectedSale,
             InspectedGateOpens = seat.InspectedGateOpens,
             InspectedLease = seat.InspectedLease,
+            InspectedInnRental = seat.InspectedInnRental,
             InspectedLevelPower = seat.InspectedLevelPower,
             InspectedTownMachine = seat.InspectedTownMachine,
             InspectedOwnMachine = seat.InspectedOwnMachine,

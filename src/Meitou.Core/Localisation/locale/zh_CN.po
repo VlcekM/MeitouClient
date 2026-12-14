@@ -10589,3 +10589,96 @@ msgstr "高级设置中的铜矿钻机"
 
 msgid "Copper drills in the Advanced settings is on"
 msgstr "高级设置中的铜矿钻机已开启"
+
+msgid "{1} rented for c.{2,num} a day."
+msgstr "已租用 {1}，每天 {2,num} 凯特币。"
+
+msgid "Auto-renews every 24 game hours. Accessible even while the owner is offline or the door is locked."
+msgstr "每 24 游戏小时自动续租。即使房主离线或门已上锁也可使用。"
+
+msgid "Can't afford c.{1,num} for inn rental."
+msgstr "无法支付 {1,num} 凯特币的旅馆租金。"
+
+msgid "End the inn lease of {1} now? Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "立即结束 {1} 的旅馆租约？已付租金不予退还，留下的物品将归房主所有。"
+
+msgid "End this inn lease now. Rent already paid is not refunded, and items left behind revert to the owner."
+msgstr "立即结束此旅馆租约。已付租金不予退还，留下的物品将归房主所有。"
+
+msgid "Enter a whole number from 0 to 1,000,000,000."
+msgstr "请输入 0 到 1,000,000,000 之间的整数。"
+
+msgid "Enter the rent per game day in cats (0 to unlist, up to 1,000,000,000)."
+msgstr "输入每个游戏日的租金（凯特币，0 为下架，最高 1,000,000,000）。"
+
+msgid "Give the tenant notice: the lease ends after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "向租客发出退租通知：租约将在 {1,num} 小时后结束，并退还当日未使用的租金。"
+
+msgid "Includes {1,num} linked storage chest(s). Auto-renews every 24 game hours."
+msgstr "包含 {1,num} 个关联储物箱。每 24 游戏小时自动续租。"
+
+msgid "Inn combo:"
+msgstr "旅馆套餐："
+
+msgid "Inn rent"
+msgstr "旅馆租金"
+
+msgid "Inn rent:"
+msgstr "旅馆租金："
+
+msgid "Inn:"
+msgstr "旅馆："
+
+msgid "Link this chest to {1} so both rent together as one inn combo."
+msgstr "将此储物箱关联到 {1}，作为旅馆套餐一起出租。"
+
+msgid "Link to bed"
+msgstr "关联到床铺"
+
+msgid "Link: {1}"
+msgstr "关联：{1}"
+
+msgid "Linked chests:"
+msgstr "关联储物箱："
+
+msgid "Linked to {1}. Unlink to rent or use this chest on its own."
+msgstr "已关联到 {1}。取消关联后可单独出租或使用此储物箱。"
+
+msgid "Rent {1} (with {2,num} linked chest(s)) for c.{3,num} a day?"
+msgstr "以每天 {3,num} 凯特币租用 {1}（含 {2,num} 个关联储物箱）？"
+
+msgid "Rent {1} for c.{2,num} a day?"
+msgstr "以每天 {2,num} 凯特币租用 {1}？"
+
+msgid "Rented"
+msgstr "已出租"
+
+msgid "Set rent"
+msgstr "设置租金"
+
+msgid "Set the daily inn rent in cats (enter 0 to unlist)."
+msgstr "设置每日旅馆租金（凯特币，输入 0 下架）。"
+
+msgid "That rental is active; end the lease before changing its rent."
+msgstr "该租约正在生效中；请先结束租约再修改租金。"
+
+msgid "That rental is active; it can't be changed while the lease lasts."
+msgstr "该租约正在生效中；租期内无法更改。"
+
+msgid "That storage is rented to another faction."
+msgstr "该储物箱已出租给其他派系。"
+
+msgid "The chest and bed must be in the same building."
+msgstr "储物箱和床铺必须在同一栋建筑内。"
+
+msgid "The rent is overdue; the lease ends a day after it fell due unless it is paid."
+msgstr "租金已逾期；若未支付，租约将在到期一天后结束。"
+
+msgid "The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid."
+msgstr "{2} 的租金（{1,num} 凯特币）已逾期；若未支付，租约将在 {3,num} 小时后结束。"
+
+msgid "Unlink"
+msgstr "取消关联"
+
+msgid "Unlink the chest from its bed before setting its own rent."
+msgstr "请先取消储物箱与床铺的关联，再单独设置租金。"

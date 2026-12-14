@@ -96,6 +96,10 @@ internal static class CommandGuards
         ListHouseForRentCommand c => c.Building.Length <= MaxKey && c.Rent <= HouseMarket.MaxPrice ? c : null,
         RentListedHouseCommand c => c.Building.Length <= MaxKey && c.ExpectedRent is > 0 and <= HouseMarket.MaxPrice ? c : null,
         EndLeaseCommand c => c.Building.Length <= MaxKey ? c : null,
+        SetInnRentCommand c => c.Site.Length <= MaxKey && c.Rent <= HouseMarket.MaxPrice ? c : null,
+        LinkInnChestCommand c => c.Chest.Length <= MaxKey && (c.Bed?.Length ?? 0) <= MaxKey ? c : null,
+        RentInnUnitCommand c => c.Site.Length <= MaxKey && c.ExpectedRent is > 0 and <= HouseMarket.MaxPrice ? c : null,
+        EndInnLeaseCommand c => c.Site.Length <= MaxKey ? c : null,
         _ => GuardSites(world, seat, command)
     };
 
@@ -159,11 +163,13 @@ internal static class CommandGuards
     static bool OwnSite(World world, PlayerSeat seat, string site) => world.Buildings.Find(site) is { } found && found.Owner == seat.Faction.Index;
 
     /// <summary>
-    /// Whether <paramref name="site"/> is a building site of the seat's faction or one marked for public use (<see cref="BuildSite.PublicUse"/>):
-    /// its crafting queue and inventory are anyone's to use.
+    /// Whether <paramref name="site"/> is a building site of the seat's faction, one leased to it as an inn rental, or one marked for public use
+    /// (<see cref="BuildSite.PublicUse"/>): its crafting queue and inventory are usable. An active inn rental restricts access to its tenant alone.
     /// </summary>
     static bool UsableSite(World world, PlayerSeat seat, string site) =>
-        OwnSite(world, seat, site) || world.Buildings.Find(site) is { PublicUse: true };
+        world.Players.InnRentals.TenantOfSite(site) is >= 0 and var tenant
+            ? seat.Faction.Index == tenant
+            : OwnSite(world, seat, site) || world.Buildings.Find(site) is { PublicUse: true };
 
     /// <summary>
     /// Whether a planned building has a numeric position, rotation and size.
