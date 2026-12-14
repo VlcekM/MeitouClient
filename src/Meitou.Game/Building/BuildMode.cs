@@ -2903,6 +2903,7 @@ sealed class BuildMode(PlayerInterface player)
             _closingStorage = null;
 
         if (_storageOpening is { } pending && player.Production.Machine(pending.Id) is null) _storageOpening = null;
+        if (StorageWithInventory is not null && snapshot.OpenContainer != StorageWithInventory) StorageWithInventory = null;
 
         if (snapshot.OpenContainer is not { } open || snapshot.ContainerOpener.IsNone) return;
         if (open == StorageWithInventory || open == _closingStorage?.Id || player.Production.Machine(open) is not { IsContainer: false }) return;
