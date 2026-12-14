@@ -3,6 +3,19 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.28.2
+
+- Server RCON: cheats for players and their characters (stats, skills, limbs, health, money, research, kill, remove, teleport, give items)
+- Server RCON: spawn characters (also straight into a player's faction), items on the ground or into containers, explosions and relations
+- Server RCON: time, speed, weather, property hand-over, building and clan restart; works while paused, logged in the Admin history
+- Server RCON: `give --equip` fits robotic limbs onto stumps; F10 spawns of a server admin in the player faction join their own clan
+- Multiplayer clans: characters fight alongside allies again, and relation checks use the clan's faction (#2508)
+- Multiplayer clans: accepting a faction invite brings your characters, also from the banner or as the faction's only player (#2497)
+- Multiplayer: recruiting into a shared faction works (#2494); hired mercenaries recognise their allies (#2493)
+- Multiplayer: a knocked-out sneaking character no longer shows as stealthed (#2505)
+- Fixes: crashes from UI textures freed while in use (#2502, #2504)
+- Faithful UI: Clan tab buttons show light text on dark buttons (#2490)
+
 ## v0.28.1
 
 - Multiplayer chat: `hh:mm:ss` time on each line, `@mentions` marked for everyone, `@location` shares your map position and `/help` lists commands
