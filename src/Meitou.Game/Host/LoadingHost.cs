@@ -70,6 +70,11 @@ sealed class LoadingHost(GameHost host)
     (double Ms, string Step) _longestGap;
 
     /// <summary>
+    /// <see cref="LoadingFrame"/> draws: the start is loading in a window.
+    /// </summary>
+    internal bool DrawsLoadingFrames => _canvas is not null && Screen is not null;
+
+    /// <summary>
     /// The Vulkan display the loading frames are drawn on (the warm-up measures its frames); null on Metal and once the loading screen ended.
     /// </summary>
     internal VulkanDisplay? Display;
@@ -191,8 +196,52 @@ sealed class LoadingHost(GameHost host)
     /// </summary>
     internal bool LoadingFrame()
     {
+        if (!OpenLoadingFrame(out bool open)) return false;
+
+        if (open) CloseLoadingFrame();
+        return true;
+    }
+
+    /// <summary>
+    /// The first half of <see cref="LoadingFrame"/>, for work that needs the backend's open frame (Metal's streamers upload into it): the
+    /// window's events handled and a frame begun, which <see cref="CloseLoadingFrame"/> draws the loading screen into and presents. False when
+    /// the window is being closed; <paramref name="open"/> is false when no frame could be begun (nothing drawn at the start, a minimised
+    /// window): there is then nothing to close.
+    /// </summary>
+    internal bool OpenLoadingFrame(out bool open)
+    {
+        open = false;
         if (_canvas is not { } canvas || Screen is null) return true;
-        // The longest time the window went without a frame (the measure of a frozen screen), and the step it was in.
+
+        NoteLoadingFrame();
+        canvas.HandleEvents();
+        if (canvas.Window.IsClosing) return false;
+
+        var size = canvas.Window.FramebufferSize;
+        open = canvas.BeginLoadingFrame(size.X, size.Y);
+        return true;
+    }
+
+    /// <summary>
+    /// Draws the loading screen into the frame <see cref="OpenLoadingFrame"/> began and presents it.
+    /// </summary>
+    internal void CloseLoadingFrame()
+    {
+        if (_canvas is not { } canvas || Screen is null) return;
+
+        var size = canvas.Window.FramebufferSize;
+        LoadBar.Update(Screen.Faithful ? PendingLoads() : 0);
+        Screen.LoadBar = LoadBar;
+        Screen.Draw(size.X, size.Y);
+        canvas.PresentLoadingFrame();
+    }
+
+    /// <summary>
+    /// Counts a loading frame and notes the time since the last: the longest time the window went without a frame (the measure of a frozen
+    /// screen), and the step it was in.
+    /// </summary>
+    void NoteLoadingFrame()
+    {
         long now = Stopwatch.GetTimestamp();
         if (_lastLoadingFrame != 0
                 && Stopwatch.GetElapsedTime(_lastLoadingFrame, now).TotalMilliseconds is var gap && gap > _longestGap.Ms)
@@ -201,17 +250,6 @@ sealed class LoadingHost(GameHost host)
             Console.WriteLine($"loading   no frame for {held:0} ms in the step {_lastFrameStep}");
         (_lastLoadingFrame, _lastFrameStep) = (now, _currentStep);
         _loadingFrames++;
-        canvas.HandleEvents();
-        if (canvas.Window.IsClosing) return false;
-        var size = canvas.Window.FramebufferSize;
-        if (canvas.BeginLoadingFrame(size.X, size.Y))
-        {
-            LoadBar.Update(Screen.Faithful ? PendingLoads() : 0);
-            Screen.LoadBar = LoadBar;
-            Screen.Draw(size.X, size.Y);
-            canvas.PresentLoadingFrame();
-        }
-        return true;
     }
 
     /// <summary>

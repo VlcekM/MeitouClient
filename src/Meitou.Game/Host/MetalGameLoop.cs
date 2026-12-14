@@ -204,6 +204,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         // The audio device is up before the first frame; the title theme starts here when the menu is open.
         host.Sound.AttachAudio();
+        host.Loader.LoadingFrame();
 
         // The real input path: the window's keys and pointer go to PlayerInterface first (its panels, builds and the world's
         // selection/order clicks), then to the session's bindings so the strategy camera pans, turns and zooms.
@@ -215,6 +216,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.AgentChannel.InitControl();
 
         PrepareStills();
+        EndStartLoading();
         RunLoop();
 
         Shutdown();
@@ -246,8 +248,55 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         _runFullScreen = StartsFullScreen();
         _display.Show(host.WorldOptions.Background, _runFullScreen);
-        WindowKeepAlive.Use(_display.KeepAlive);
+        WindowKeepAlive.Use(KeepWindowAlive);
         return _display;
+    }
+
+    /// <summary>
+    /// How often the start's settling objects present a loading frame (<see cref="KeepWindowAlive"/>).
+    /// </summary>
+    static readonly TimeSpan WaitFramePeriod = TimeSpan.FromMilliseconds(33);
+
+    /// <summary>
+    /// When <see cref="KeepWindowAlive"/> last drew a loading frame (Stopwatch ticks).
+    /// </summary>
+    long _waitFrameStamp;
+
+    /// <summary>
+    /// <see cref="SettleStartObjects"/> has a loading frame open that the streamers upload into.
+    /// </summary>
+    bool _settleFrameOpen;
+
+    /// <summary>
+    /// A round of a wait on the main thread (<see cref="WindowKeepAlive"/>): the window's events are handled. While the start's objects
+    /// settle, a loading frame as well, every <see cref="WaitFramePeriod"/>: the open frame is presented with the loading screen and the next
+    /// one begun, so the bar and the tips go on. The window closing then cancels the start, as between the steps.
+    /// </summary>
+    void KeepWindowAlive()
+    {
+        if (!_settleFrameOpen)
+        {
+            _display.KeepAlive();
+            return;
+        }
+        if (Stopwatch.GetElapsedTime(_waitFrameStamp) < WaitFramePeriod) return;
+
+        host.Loader.CloseLoadingFrame();
+        _settleFrameOpen = false;
+        OpenSettleFrame();
+    }
+
+    /// <summary>
+    /// Begins the loading frame the settling streamers upload into, waiting while none can be begun (a minimised window).
+    /// </summary>
+    void OpenSettleFrame()
+    {
+        while (!_settleFrameOpen)
+        {
+            if (!host.Loader.OpenLoadingFrame(out _settleFrameOpen)) throw new LoadingHost.LoadingCancelledException();
+            if (!_settleFrameOpen) Thread.Sleep(5);
+        }
+        _waitFrameStamp = Stopwatch.GetTimestamp();
     }
 
     /// <summary>
@@ -476,7 +525,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             if (!ReadScene()) return 1;
             BootWorld();
             BootInterface();
-            EndStartLoading();
             return null;
         }
         catch (LoadingHost.LoadingCancelledException)
@@ -553,11 +601,30 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The start has loaded: no more loading frames, and the screen slides away over the world's first frames (Metal measures no warm-up).
+    /// The loading screen covers the first game frame, which is seconds long (<see cref="EndStartLoading"/>).
+    /// </summary>
+    bool _startCovered;
+
+    /// <summary>
+    /// The start has loaded: no more loading frames (Metal measures no warm-up). The first game frame builds what it shows (characters,
+    /// effects, lamps, the terrain's material cache) and takes seconds, so the loading screen stays over it and slides away from the second
+    /// (<see cref="RevealStart"/>): leaving at once, its exit would be over before that frame is shown, and the world would pop in.
     /// </summary>
     void EndStartLoading()
     {
+        _startCovered = host.Loader.DrawsLoadingFrames;
         host.Loader.EndLoadingFrames();
+        if (!_startCovered) host.Transitions.BeginWarm();
+    }
+
+    /// <summary>
+    /// After a frame is presented: once the first is, the loading screen that covered it slides away.
+    /// </summary>
+    void RevealStart()
+    {
+        if (!_startCovered) return;
+
+        _startCovered = false;
         host.Transitions.BeginWarm();
     }
 
@@ -933,6 +1000,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The streamer settles the fine heights and biome maps round the camera before the first frame draws (the still's camera does not move).
         _streamer?.Settle(host.Camera.Eye);
         if (_streamer is { } settled) Console.WriteLine($"metal     {settled.Describe()}");
+        SettleStartObjects();
         // --fly-to with a still: walk the camera through the intervening windows before the picture, so the map-window
         // recenter/upload path is exercised without needing an interactive flight.
         if (host.WorldOptions.Screenshot is not null && host.WorldOptions.FlyToX is { } flyX && host.WorldOptions.FlyToZ is { } flyZ)
@@ -951,6 +1019,32 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             }
             if (_streamer is { } flown) Console.WriteLine($"metal     fly-to settled: {flown.Describe()}");
         }
+    }
+
+    /// <summary>
+    /// The objects and the foliage round the start's camera, made resident under the loading screen. The streamers upload into an open frame
+    /// (Metal), so they settle inside loading frames, which their waits present and begin anew (<see cref="KeepWindowAlive"/>). The first game
+    /// frame settles them too (<see cref="PrepareDrawInputs"/>), inside its one frame, where the window would show a still picture for the
+    /// seconds this takes; after this it finds them ready. Not for a still, which has no loading frames.
+    /// </summary>
+    void SettleStartObjects()
+    {
+        if (!host.Loader.DrawsLoadingFrames) return;
+
+        var watch = Stopwatch.StartNew();
+        OpenSettleFrame();
+        try
+        {
+            host.BuildingSync.UpdateBuildings();   // the sites of a loaded save, before the objects settle
+            _objects?.Settle(host.Camera.Eye);
+            _foliage?.Settle(host.Camera.Eye);
+        }
+        finally
+        {
+            if (_settleFrameOpen) host.Loader.CloseLoadingFrame();
+            _settleFrameOpen = false;
+        }
+        Console.WriteLine($"metal     objects and foliage settled at the start's view ({watch.ElapsedMilliseconds} ms)");
     }
 
     #endregion
@@ -2746,6 +2840,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_hud is not null) _hud.FeedbackPanel.ShotWithoutMenus = feedbackShot;
         if (_overlay is not null) DrawOverlays(_overlay, size, dt, eye, view, aspect, shown, feedbackShot, pointerMouse, pointerAt);
         PresentFrame(gpuCapture, recordStart);
+        RevealStart();
         _bench.FramePresented(_lastRecord);
         if (!_bench.Active) host.DebugMenu.Profiler?.EndFrame();
         TrimManagedHeap(now);
@@ -3265,7 +3360,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // F12's chart flushes the overlay itself: after the pass, never in a saved picture.
         if (!feedbackShot && !_shotFrame) DrawProfiler(target, size);
         // The scene changes use the same Kenshi loading screen as Vulkan; it covers the world until the sky arrival is done.
-        if (host.Loader.Screen is not null && (host.Transitions.ActiveSceneLoad is not null || host.Loader.Screen.Exiting))
+        bool covered = _startCovered || host.Transitions.ActiveSceneLoad is not null || host.Loader.Screen is { Exiting: true };
+        if (host.Loader.Screen is not null && covered)
         {
             overlay.Target = target;
             host.Loader.Screen.Draw(size.X, size.Y);

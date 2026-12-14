@@ -1018,9 +1018,13 @@ How the Metal path's window must behave, and why. Code: `MetalDisplay` ("Window 
 5. **Nothing holds the main thread for more than about a second.** Work that can run off it goes to a worker and is awaited with
    `LoadingHost.AwaitLoading` (loading frames meanwhile). Work that must stay on it is split by `LoadingHost.LoadingStep` / `LoadingFrame`
    calls. A loop that waits on the main thread (a streamer's `Settle`) calls `WindowKeepAlive.Tick()` every round, and the shared frame draw
-   calls it between its pre-draw stages (`WorldFrame.StageDone`): the first game frame settles the streamers and builds what it shows for
-   several seconds. The tick handles events at most every 50 ms and draws nothing; it does nothing on Vulkan (no handler is set).
-6. **`--windowed` and `--background` are the run's alone**: the Full screen setting is saved only when the player changed the state the run
+   calls it between its pre-draw stages (`WorldFrame.StageDone`): the first game frame builds what it shows for
+   seconds. The tick handles events at most every 50 ms and draws nothing; it does nothing on Vulkan (no handler is set).
+6. **A long wait shows a moving loading screen where it can.** The streamers upload into an open frame, so the start's objects and foliage
+   settle inside loading frames (`MetalGameLoop.SettleStartObjects`, `LoadingHost.OpenLoadingFrame` / `CloseLoadingFrame`): every 33 ms the
+   wait's tick presents the open frame with the loading screen and begins the next. The first game frame still builds what it shows in one
+   frame; the loading screen stays over it and slides away from the second (`EndStartLoading`, `RevealStart`).
+7. **`--windowed` and `--background` are the run's alone**: the Full screen setting is saved only when the player changed the state the run
    started in (`MetalDisplay.FullScreenChosen`).
 
 **Log lines:** `window    on screen after N ms`, `window    entering native full screen` and `full-screen transition over after N ms` belong at the top of the log, before
@@ -1029,7 +1033,8 @@ one near 2000 ms, is a regression to fix by rule 5. `loading   no frame for N ms
 
 **Observed** (2026-12-14, Apple silicon, macOS 27.2, a 3840x2160 Retina screen, a save loaded at start, from the run's log): the window on
 screen after 50 ms and in its Space 0.6 s later; the loading screen's first frame 0.4 s later; the longest gaps 1.35 s (the post chain's set-up) and
-1.45 s (inside the first game frame's draw), every loading step under 0.9 s. Before rule 5's ticks the first game frame held the thread
+1.45 s (inside the first game frame's draw), every loading step under 0.9 s. The start's objects and foliage settle for 5.8 s under
+about 150 loading frames; the first game frame then takes about 2.5 s under the still loading screen. Before rule 5's ticks the first game frame held the thread
 for 9.7 s, and before rule 1 full screen was entered only once the game loop ran, from a wait that handled no events for 2 s.
 
 ## Constraints
