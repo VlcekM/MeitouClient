@@ -308,20 +308,25 @@ public static class CharacterFacts
         CharacterId a, CharacterCold ac, CharacterId b, CharacterCold bc, bool disguise = false)
     {
         if (ac.Faction == bc.Faction) return true;
+
+        // One memory lookup each way (A's squad on B, B's on A) for all the tag tests.
         if (memory is not null)
         {
             var (ab, abEntry) = memory.Read(world, ac.SquadId, b);
             if ((ab >> MemoryTag.TempEnemy & 1) != 0) return false;
+
             if (world.Players.IsHumanSide(ac))
             {
                 var (ba, _) = memory.Read(world, bc.SquadId, a);
                 if ((ba >> MemoryTag.TempEnemy & 1) != 0) return false;
                 if ((ba >> MemoryTag.TempAlly & 1) != 0) return true;
             }
+
             if ((ab >> MemoryTag.TempAlly & 1) != 0 || (abEntry?.Long & MemoryTag.LoveMask) is > 0) return true;
         }
 
         if (relations is null) return false;
+
         int seen = disguise ? Crime.ArrestSystem.SeenFaction(bc) : bc.Faction;
         return relations.Knows(ac.Faction) && relations.Knows(seen) && relations.IsAlly(ac.Faction, seen);
     }

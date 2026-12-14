@@ -157,6 +157,7 @@ public sealed class GpuTexture : IDisposable
     public void Dispose()
     {
         if (IsDisposed) return;
+
         IsDisposed = true;
         _ctx.ReleaseTexture(this);
     }

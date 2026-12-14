@@ -41,10 +41,7 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// "A regards B as friendly" (Character slot 126, <c>FUN_1407923d0</c>): the same faction; never when A's squad holds TEMP_ENEMY on B (or, for a
-    /// player-faction A, B's squad on A); always when B's squad holds TEMP_ALLY on a player-faction A, A's squad TEMP_ALLY on B, or A loves B (DC
-    /// 52); else A's faction is allied to B's, with <paramref name="disguise"/> the faction B's working disguise passes for (the third argument,
-    /// <c>FUN_1407c0520</c>, <see cref="Crime.ArrestSystem.SeenFaction"/>; <b>Verified</b>). The same-faction test reads the real factions.
+    /// <see cref="Bodies.CharacterFacts.RegardsFriendly"/> with this system's squad memory and relations.
     /// </summary>
     internal bool RegardsFriendly(World world, CharacterId a, CharacterCold ac, CharacterId b, CharacterCold bc, bool disguise = false) =>
         Bodies.CharacterFacts.RegardsFriendly(world, Memory, _data.Relations, a, ac, b, bc, disguise);
@@ -200,11 +197,6 @@ public sealed partial class DialogueSystem
         if (table.Cold(a) is not { } ac || table.Cold(b) is not { } bc || ac.Faction == bc.Faction) return 0;
         return Bodies.CharacterFacts.SquadMemoryEnemy(world, Memory, a, ac, b, bc) switch { true => 1, false => -1, null => 0 };
     }
-
-    /// <summary>
-    /// Whether bit <paramref name="tag"/> is set in <paramref name="tags"/>.
-    /// </summary>
-    static bool Has(uint tags, int tag) => (tags >> tag & 1) != 0;
 
     /// <summary>
     /// DC 52 I_LOVE_THIS_GUY (<c>FUN_140599590</c>): the squad's long-term tags on the character hold LIFESAVER or FREED_ME.

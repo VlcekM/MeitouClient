@@ -219,6 +219,7 @@ public sealed class UiTextureStore : IDisposable
             ClearTexture(name);
             return;
         }
+
         if (_external.TryGetValue(name, out var given) && given.Texture == texture && given.Sampled == sampled) return;
         _external[name] = (texture, sampled);
         TextureVersion++;
@@ -243,6 +244,7 @@ public sealed class UiTextureStore : IDisposable
             _external.Remove(name);
             TextureVersion++;
         }
+
         given = default;
         return false;
     }

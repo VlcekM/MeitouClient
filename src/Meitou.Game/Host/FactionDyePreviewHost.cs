@@ -241,12 +241,7 @@ internal sealed class FactionDyePreviewHost(GameHost host)
         var characters = host.ActiveCharacters;
         if (characters is null)
         {
-            if (_wasActive)
-            {
-                host.Player.ClearUiTexture(NpcTextureName);
-                host.Player.ClearUiTexture(ItemTextureName);
-                _wasActive = false;
-            }
+            if (_wasActive) ClearTextures();
             return;
         }
 
@@ -257,37 +252,66 @@ internal sealed class FactionDyePreviewHost(GameHost host)
                 if (characters.StageRequest is { } sr && (sr.Key & DrawKeyBit) != 0) characters.StageRequest = null;
                 characters.StageDyeOverride = null;
                 characters.LiveIcon = null;
-                host.Player.ClearUiTexture(NpcTextureName);
-                host.Player.ClearUiTexture(ItemTextureName);
-                _wasActive = false;
+                ClearTextures();
             }
             return;
         }
 
         _wasActive = true;
+        bool stageResized = RequestStage(characters);
+        bool iconReplaced = RequestIcon(characters);
+        PublishTextures(characters, stageResized, iconReplaced);
+    }
 
-        bool stageResized = false;
-        if (_look is not null && _width > 0 && _height > 0)
-        {
-            long key = DrawKeyBit | _generation;
-            stageResized = characters.StageTexture is { } curStage
-                && (curStage.Texture.Desc.Width != _width || curStage.Texture.Desc.Height != _height);
-            characters.StageRequest = new EditorStageRequest(key, _width, _height, _yaw, Elevation: 0.08f, Distance: 25f,
-                Head: false, FieldOfView: NpcFieldOfView, ShiftX: 0f);
-            characters.StageDyeOverride = (key, _color1, _color2);
-        }
+    /// <summary>
+    /// Takes the preview's textures out of the UI, so no pass samples them once the renderer disposes them, and marks the preview inactive.
+    /// </summary>
+    void ClearTextures()
+    {
+        host.Player.ClearUiTexture(NpcTextureName);
+        host.Player.ClearUiTexture(ItemTextureName);
+        _wasActive = false;
+    }
 
-        bool iconReplaced = false;
-        if (_iconArmours.Count > 0)
-        {
-            var item = _iconArmours[_itemIndex % _iconArmours.Count];
-            var next = new LiveIconRequest(item.StringId, "", _color1, _color2);
-            iconReplaced = characters.LiveIcon is { } prev && (prev.Record != next.Record || prev.Material != next.Material);
-            characters.LiveIcon = next;
-        }
+    /// <summary>
+    /// Asks the renderer for the preview NPC's stage; whether the stage it holds is of another size (the renderer replaces it this frame).
+    /// </summary>
+    bool RequestStage(CharacterRenderer characters)
+    {
+        if (_look is null || _width <= 0 || _height <= 0) return false;
 
-        if (_look is not null && !stageResized && characters.StageTexture is { } stage) host.Player.SetUiTexture(NpcTextureName, stage.Texture, stage.Sampled);
-        else host.Player.ClearUiTexture(NpcTextureName);
+        long key = DrawKeyBit | _generation;
+        bool resized = characters.StageTexture is { } current
+            && (current.Texture.Desc.Width != _width || current.Texture.Desc.Height != _height);
+        characters.StageRequest = new EditorStageRequest(key, _width, _height, _yaw, Elevation: 0.08f, Distance: 25f,
+            Head: false, FieldOfView: NpcFieldOfView, ShiftX: 0f);
+        characters.StageDyeOverride = (key, _color1, _color2);
+        return resized;
+    }
+
+    /// <summary>
+    /// Asks the renderer for the shown armour's live icon; whether it held another item's or material's icon (replaced this frame).
+    /// </summary>
+    bool RequestIcon(CharacterRenderer characters)
+    {
+        if (_iconArmours.Count == 0) return false;
+
+        var item = _iconArmours[_itemIndex % _iconArmours.Count];
+        var next = new LiveIconRequest(item.StringId, "", _color1, _color2);
+        bool replaced = characters.LiveIcon is { } prev && (prev.Record != next.Record || prev.Material != next.Material);
+        characters.LiveIcon = next;
+        return replaced;
+    }
+
+    /// <summary>
+    /// Hands the UI the stage and icon textures, or takes them out while the renderer is replacing them.
+    /// </summary>
+    void PublishTextures(CharacterRenderer characters, bool stageResized, bool iconReplaced)
+    {
+        if (_look is not null && !stageResized && characters.StageTexture is { } stage)
+            host.Player.SetUiTexture(NpcTextureName, stage.Texture, stage.Sampled);
+        else
+            host.Player.ClearUiTexture(NpcTextureName);
 
         if (!iconReplaced && characters.LiveIconTexture is { } icon) host.Player.SetUiTexture(ItemTextureName, icon.Texture, icon.Sampled);
         else host.Player.ClearUiTexture(ItemTextureName);
