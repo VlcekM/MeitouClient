@@ -244,4 +244,45 @@ internal sealed class FactionViewCache(World world)
     }
 
     #endregion
+
+    #region Known factions
+
+    /// <summary>
+    /// Each human faction's published known factions, by its index: the met set and the count of dissolved clans they were made from.
+    /// </summary>
+    readonly Dictionary<int, (IReadOnlySet<int> Met, int Dissolved, IReadOnlySet<int> Known)> _known = [];
+
+    /// <summary>
+    /// The factions <paramref name="faction"/> has met (<see cref="PlayerFaction.KnownFactions"/>) but the dissolved clans
+    /// (<see cref="Factions.ClanDissolution"/>), which leave the faction tab's list: a restart's new clan takes its old one's name. The same set while
+    /// neither changes (a clan never comes back from dissolving, so their count tells).
+    /// </summary>
+    public IReadOnlySet<int> KnownOf(PlayerFaction faction)
+    {
+        var met = faction.KnownFactions;
+        int dissolved = DissolvedCount();
+        if (_known.TryGetValue(faction.Index, out var made) && ReferenceEquals(made.Met, met) && made.Dissolved == dissolved)
+            return made.Known;
+
+        var players = world.Players;
+        IReadOnlySet<int> known = dissolved == 0 ? met : new HashSet<int>(met.Where(f => players.Of(f) is not { Dissolved: true }));
+        _known[faction.Index] = (met, dissolved, known);
+        return known;
+    }
+
+    /// <summary>
+    /// How many of the roster's factions are dissolved clans.
+    /// </summary>
+    int DissolvedCount()
+    {
+        int count = 0;
+        foreach (var faction in world.Players.Factions)
+        {
+            if (faction.Dissolved) count++;
+        }
+
+        return count;
+    }
+
+    #endregion
 }

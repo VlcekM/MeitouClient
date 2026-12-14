@@ -1453,7 +1453,8 @@ Only built: no live run and no test covers it.
 seat plays (present or away), no player id is bound to and no living player character of is in the table (in the world, out cold, captured, or
 suspended for the tick by `OfflineProtection`) is dissolved: `PlayerFaction.Dissolved`. It keeps its place in the relation table and the roster, so
 corpses, buildings and saves still name it, but it leaves the published human factions (`FactionViewCache.Humans`: the war and peace list, the
-host's Give faction, faction recovery), its names are free for founding and renaming (`ClanMembership.NameTaken`, the one test both ask), its treaties,
+host's Give faction, faction recovery) and every faction's published met factions (`FactionViewCache.KnownOf`, so the Faction tab drops it; the saved
+met set keeps it), its names are free for founding and renaming (`ClanMembership.NameTaken`, the one test both ask), its treaties,
 peace and war offers, property offers and invitations end, its squads without members are dropped, no join, Give or diplomacy command takes it again, and every player is told. Every site it
 built gets the destroyed flag (a ruin without doors that needs Repair, as a beaten-down wall line); the town houses it bought stay as they are.
 Founding a clan of all of a faction's characters and the last death reach it at the next look; a restart dissolves the clan its player was alone in at once (`SessionCommands.Restart`).

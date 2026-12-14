@@ -488,7 +488,7 @@ public sealed partial class World
         {
             Towns = faction.Towns,
             Camps = faction.Camps,
-            KnownFactions = faction.KnownFactions,
+            KnownFactions = FactionViews.KnownOf(faction),
             SquadAi = faction.SquadAi,
             FactionColour = faction.FactionColour,
             PlayerSquads = PublishSquads(census.LedSquads, faction),

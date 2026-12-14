@@ -1347,7 +1347,7 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlyList<CampView> Camps { get; init; } = [];
     /// <summary>
-    /// The factions the player has met (<see cref="PlayerState.KnownFactions"/>).
+    /// The factions the player has met (<see cref="PlayerState.KnownFactions"/>) but the dissolved clans (<see cref="Factions.ClanDissolution"/>).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlySet<int> KnownFactions { get; init; } = NoFactions;
