@@ -478,13 +478,13 @@ internal static class CharacterIk
         float anyPlanted = MathF.Max(probes[0].Hit ? probes[0].PlantWeight : 0, probes[1].Hit ? probes[1].PlantWeight : 0);
         if (anyPlanted <= 1e-3f) return;
 
-        // Lateral hip roll (+Z axis in model space lifts +X left hip and lowers -X right hip, sharing the height difference so the torso stays tall).
+        // Lateral hip roll (+Z axis in model space lifts +X left hip and lowers -X right hip; kept subtle so skirts and belts never skew).
         float hipRoll = 0;
         if (bothPlanted > 1e-3f)
         {
             float sideSign = ikRig.Legs[0].Side != 0 ? ikRig.Legs[0].Side : 1f;
             float hDiff = (probes[0].TargetFootWorldY - probes[1].TargetFootWorldY) * sideSign / scale;
-            hipRoll = Math.Clamp(MathF.Atan2(hDiff, ikRig.HipWidth) * 0.42f, -0.22f, 0.22f) * bothPlanted * weight;
+            hipRoll = Math.Clamp(MathF.Atan2(hDiff, ikRig.HipWidth) * 0.16f, -0.09f, 0.09f) * bothPlanted * weight;
         }
 
         // Subtle uphill/downhill balance pitch (kept gentle so standing poses stay tall and confident rather than slouched).
