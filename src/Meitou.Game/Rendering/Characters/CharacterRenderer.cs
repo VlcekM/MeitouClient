@@ -757,12 +757,17 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     readonly IkGround _ikGround = new();
 
     /// <summary>
+    /// Optional extra surface for procedural IK (the title screen's staged plateau mesh); null in normal gameplay.
+    /// </summary>
+    public Data.World.FloorSurfaces? ExtraGround { get; set; }
+
+    /// <summary>
     /// Captures the terrain height snapshot and nearby building/feature surfaces for this frame's procedural character IK (<see cref="CharacterIk"/>).
     /// Call on the render thread before <see cref="Update"/>.
     /// </summary>
     public void PrepareGround(Terrain.TerrainRenderer? terrain, WorldObjects? objects, Vector3 centre)
     {
-        if (CharacterIk.Enabled) _ikGround.Capture(terrain, objects, centre, CharacterIk.GroundCaptureRadius);
+        if (CharacterIk.Enabled) _ikGround.Capture(terrain, objects, centre, CharacterIk.GroundCaptureRadius, ExtraGround);
         else _ikGround.Capture(null, null, centre, 0);
     }
 

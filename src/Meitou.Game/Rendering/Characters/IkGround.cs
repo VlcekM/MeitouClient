@@ -23,29 +23,40 @@ internal sealed class IkGround
     readonly List<(Vector2 Position, float ReachSq, FloorSurfaces Surfaces)> _surfaces = [];
 
     /// <summary>
+    /// Optional extra surface (such as the title screen's staged plateau mesh), checked unconditionally alongside nearby world floors.
+    /// </summary>
+    FloorSurfaces? _extra;
+
+    /// <summary>
     /// Immutable terrain height snapshot captured at the start of the frame.
     /// </summary>
     HeightSnapshot _terrain;
 
     /// <summary>
-    /// Whether <see cref="Capture"/> has populated a terrain snapshot for this frame.
+    /// Whether <see cref="_terrain"/> holds a captured terrain snapshot for this frame.
     /// </summary>
-    public bool Ready { get; private set; }
+    bool _hasTerrain;
+
+    /// <summary>
+    /// Whether <see cref="Capture"/> has populated a terrain snapshot or extra surface for this frame.
+    /// </summary>
+    public bool Ready => _hasTerrain || _extra is not null;
 
     /// <summary>
     /// Captures the current terrain snapshot and nearby building/feature surfaces on the render thread before parallel character posing begins.
     /// </summary>
-    public void Capture(TerrainRenderer? terrain, WorldObjects? objects, Vector3 centre, float radius)
+    public void Capture(TerrainRenderer? terrain, WorldObjects? objects, Vector3 centre, float radius, FloorSurfaces? extra = null)
     {
         _surfaces.Clear();
+        _extra = extra;
         if (terrain is null)
         {
-            Ready = false;
+            _hasTerrain = false;
             return;
         }
 
         _terrain = terrain.Snapshot();
-        Ready = true;
+        _hasTerrain = true;
 
         if (objects is null) return;
 
@@ -69,8 +80,8 @@ internal sealed class IkGround
 
         float top = refY + maxUp;
         float bottom = refY - maxDown;
-        float terrainY = _terrain.HeightAt(x, z);
-        bool terrainInWindow = terrainY >= bottom && terrainY <= top;
+        float terrainY = _hasTerrain ? _terrain.HeightAt(x, z) : float.NegativeInfinity;
+        bool terrainInWindow = _hasTerrain && terrainY >= bottom && terrainY <= top;
 
         bool hasFloor = TrySampleFloors(x, z, top, bottom, out float floorY, out var floorNormal);
         if (hasFloor && (!terrainInWindow || floorY >= terrainY - 0.15f))
@@ -101,6 +112,12 @@ internal sealed class IkGround
         float bestY = float.NegativeInfinity;
         var bestNormal = Vector3.UnitY;
         var q = new Vector2(x, z);
+
+        if (_extra?.SurfaceBelow(x, z, top) is { } extraHit && extraHit.Height >= bottom && extraHit.Height > bestY)
+        {
+            bestY = extraHit.Height;
+            bestNormal = extraHit.Normal;
+        }
 
         for (int i = 0; i < _surfaces.Count; i++)
         {

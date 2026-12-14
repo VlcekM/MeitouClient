@@ -317,6 +317,8 @@ sealed class TitleScreen(GameHost host)
 
         if (host.ActiveFoliage is { } foliage && foliage.Shift != title.Ruins) foliage.Shift = title.Ruins;
         if (host.ActiveObjects is { } objects && objects.Staged != title.Staged) objects.Staged = title.Staged;
+        if (host.ActiveCharacters is { } titleChars && titleChars.ExtraGround != title.PlateauSurface)
+            titleChars.ExtraGround = title.PlateauSurface;
         TitleComposition.Place(host.Camera);
     }
 
@@ -340,6 +342,9 @@ sealed class TitleScreen(GameHost host)
 
         if (host.ActiveFoliage is { } plants && _titleComposition is { } shown && plants.Shift == shown.Ruins) plants.Shift = null;
         if (host.ActiveObjects is { } things && _titleComposition is { } staged && things.Staged == staged.Staged) things.Staged = null;
+        if (host.ActiveCharacters is { } restoreGround && _titleComposition is { } titleGround
+                && restoreGround.ExtraGround == titleGround.PlateauSurface)
+            restoreGround.ExtraGround = null;
     }
 
     /// <summary>

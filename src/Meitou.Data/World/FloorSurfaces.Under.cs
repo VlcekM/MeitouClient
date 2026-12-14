@@ -32,6 +32,17 @@ public sealed partial class FloorSurfaces
     }
 
     /// <summary>
+    /// A floor surface built directly from world-space triangles (three corners per triangle), for staged meshes without a collision file (such as
+    /// the title screen's plateau).
+    /// </summary>
+    public static FloorSurfaces FromTriangles(List<Vector3> corners)
+    {
+        var surfaces = new FloorSurfaces();
+        if (Of(0, stairs: false, corners) is { } s) surfaces._surfaces.Add(s);
+        return surfaces;
+    }
+
+    /// <summary>
     /// The height and upward unit normal of the highest walkable floor or stairs triangle straight below (<paramref name="x"/>,
     /// <paramref name="z"/>) at or under <paramref name="top"/>, or null when there is none (vertical wall faces are skipped). Thread-safe.
     /// </summary>
