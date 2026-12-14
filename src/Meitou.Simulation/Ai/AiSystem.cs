@@ -4496,7 +4496,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     IReadOnlyList<AiGoal> PlayerOwnGoals(CharacterCold cold)
     {
-        string? faction = data.FactionId(cold.Faction);
+        // Multiplayer clan factions are created at runtime with no FACTION record of their own, so fall back to the base player faction's goals
+        // (which carry goal 15 Protect allies).
+        string? faction = data.FactionId(cold.Faction) ?? data.FactionId(data.PlayerFaction);
         var factionGoals = data.Ai.OwnGoals(null, faction, withFaction: true);
         bool animal = Factions.SquadRegistry.IsAnimal(cold);
         var own = new List<AiGoal>(animal ? data.Ai.OwnGoals(cold.Race?.StringId, faction, withFaction: true) : factionGoals);
