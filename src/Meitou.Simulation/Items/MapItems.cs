@@ -19,6 +19,30 @@ public sealed record ReadMapItem(CharacterId Character, InventoryItemToken Item)
 public static class MapItems
 {
     /// <summary>
+    /// Reads the map item <paramref name="item"/> for <paramref name="faction"/>: the towns it reveals become discovered and recently discovered,
+    /// with a notice either way; false when it revealed nothing (its record unknown, or every town known). The caller decides whether it is used up.
+    /// </summary>
+    internal static bool Read(World world, PopulationData data, PlayerFaction faction, ItemInstance item)
+    {
+        if (item.Type != Meitou.Data.Fcs.FcsRecordType.MapItem || data.Db.Find(item.Record) is not { } record) return false;
+
+        var sites = Reveals(data, record, faction.Towns, world.Seed);
+        if (sites.Count == 0)
+        {
+            world.Post(faction, "You already know all these locations, no new information can be learned.");
+            return false;
+        }
+
+        foreach (int site in sites)
+        {
+            faction.Know(site, TownKnowledge.Discovered | TownKnowledge.Recent);
+        }
+
+        world.Post(faction, $"{sites.Count} location(s) added to the map.");
+        return true;
+    }
+
+    /// <summary>
     /// The placed town sites reading <paramref name="map"/> reveals to a player who knows <paramref name="known"/>, drawn from
     /// <paramref name="seed"/> and the record.
     /// </summary>

@@ -52,7 +52,7 @@ sealed class GameOptions
     public bool NoPlayerShops { get; set; }
 
     /// <summary>
-    /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
+    /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; set; }
 
@@ -536,7 +536,7 @@ sealed class GameOptions
           --force-camera-leash       Keep each client camera but an admin's near its own squads (the default).
           --no-player-shops          disable multiplayer shop counters
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
-          --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
+          --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
           --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)

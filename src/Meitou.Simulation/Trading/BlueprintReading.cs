@@ -5,7 +5,7 @@ using Meitou.Simulation.Player;
 namespace Meitou.Simulation.Trading;
 
 /// <summary>
-/// Learn in place (<see cref="World.LearnInPlace"/>): a right click reads the blueprint <see cref="Item"/> where it lies, in
+/// Learn in place (<see cref="World.LearnInPlace"/>): a right click reads the blueprint or map item <see cref="Item"/> where it lies, in
 /// <see cref="From"/>'s window (a character's or the open loot's, the open trade's stock, an open container), for the faction of the seat that
 /// sends it; <see cref="Reader"/> is the character whose window it is (the looter, the customer, the opener).
 /// </summary>
@@ -13,18 +13,19 @@ public sealed record ReadBlueprint(CharacterId Reader, ItemOwner From, Inventory
 
 /// <summary>
 /// Multiplayer's Learn in place (docs/game/loot-recovery.md "Learn in place"; Meitou, the server's <c>--learn-in-place</c>): any faction reads a
-/// blueprint where it lies, which stays there for the next, and no blueprint, nor a bag holding one, moves between holders: the moves refuse it
-/// (<see cref="Refuses"/>). The host checks the reader's reach, the window's access and the theft rules; the research's own checks are the
-/// blueprint read's (<see cref="Production.ProductionSystem.Learn(World, PlayerFaction, ItemInstance)"/>), so a failed or repeated read costs
-/// nothing. Commands are applied one after another, so two factions reading at once each learn it.
+/// blueprint or a map item where it lies, which stays there for the next, and neither, nor a bag holding one, moves between holders: the moves
+/// refuse it (<see cref="Refuses"/>). The host checks the reader's reach, the window's access and the theft rules; the read's own checks are the
+/// blueprint read's (<see cref="Production.ProductionSystem.Learn(World, PlayerFaction, ItemInstance)"/>) or the map read's
+/// (<see cref="MapItems.Read"/>), so a failed or repeated read costs nothing. Commands are applied one after another, so two factions reading at
+/// once each learn it.
 /// </summary>
 static class BlueprintReading
 {
     /// <summary>
-    /// Whether <paramref name="item"/> may not move under Learn in place: a blueprint, or a bag holding one.
+    /// Whether <paramref name="item"/> may not move under Learn in place: a blueprint or a map item, or a bag holding one.
     /// </summary>
     internal static bool Pinned(World world, ItemInstance item) =>
-        world.LearnInPlace && (IsBlueprint(item) || item.Contents?.All().Any(IsBlueprint) == true);
+        world.LearnInPlace && (Readable(item) || item.Contents?.All().Any(Readable) == true);
 
     /// <summary>
     /// Whether a move of <paramref name="item"/> is refused (<see cref="Pinned"/>), telling <paramref name="faction"/> why (null: nobody to tell).
@@ -33,7 +34,7 @@ static class BlueprintReading
     {
         if (!Pinned(world, item)) return false;
 
-        if (faction is not null) world.Post(faction, Loc.Tr("Blueprints stay where they lie. Right-click one to learn it."));
+        if (faction is not null) world.Post(faction, RefusalOf(item));
         return true;
     }
 
@@ -61,10 +62,15 @@ static class BlueprintReading
     }
 
     /// <summary>
-    /// Whether <paramref name="faction"/> learned from <paramref name="item"/> (a blueprint), which stays where it is.
+    /// Whether <paramref name="faction"/> learned from <paramref name="item"/> (a blueprint, or a map item that revealed a town), which stays where it
+    /// is.
     /// </summary>
-    internal static bool Learn(World world, PlayerFaction faction, ItemInstance item) =>
-        IsBlueprint(item) && world.SystemOf<Production.ProductionSystem>()?.Learn(world, faction, item) == true;
+    internal static bool Learn(World world, PlayerFaction faction, ItemInstance item)
+    {
+        if (IsMap(item)) return world.SystemOf<PlayerSystem>()?.Data is { } data && MapItems.Read(world, data, faction, item);
+
+        return IsBlueprint(item) && world.SystemOf<Production.ProductionSystem>()?.Learn(world, faction, item) == true;
+    }
 
     /// <summary>
     /// The item of a character window the seat may work: one of its faction's characters, or the open loot's body with the reader its looter.
@@ -120,7 +126,25 @@ static class BlueprintReading
     }
 
     /// <summary>
+    /// Why a move of <paramref name="item"/> is refused: the map items' text for a map or a bag holding only maps, else the blueprints'.
+    /// </summary>
+    static string RefusalOf(ItemInstance item) =>
+        IsMap(item) || item.Contents?.All().Any(IsBlueprint) == false
+            ? Loc.Tr("Maps stay where they lie. Right-click one to read it.")
+            : Loc.Tr("Blueprints stay where they lie. Right-click one to learn it.");
+
+    /// <summary>
+    /// Whether <paramref name="item"/> is read in place: a blueprint or a map item.
+    /// </summary>
+    static bool Readable(ItemInstance item) => IsBlueprint(item) || IsMap(item);
+
+    /// <summary>
     /// Whether <paramref name="item"/> is a blueprint.
     /// </summary>
     static bool IsBlueprint(ItemInstance item) => item.Type == FcsRecordType.Blueprint;
+
+    /// <summary>
+    /// Whether <paramref name="item"/> is a map item.
+    /// </summary>
+    static bool IsMap(ItemInstance item) => item.Type == FcsRecordType.MapItem;
 }

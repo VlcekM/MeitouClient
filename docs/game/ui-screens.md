@@ -1331,7 +1331,8 @@ decompile unless marked; Meitou's adapter is `WorldMap`. Zoomed out, the origina
   below the candidates (`14075e980`). Each gets `discovered` and `recently discovered` (not `explored`); "{1,num} location(s) added to the map." and the
   item is used up; with none: "You already know all these locations, no new information can be learned." and it stays. Never camps or nests. Its
   tooltip (`1407b4e50`) runs the same pick: "[Right-click to learn new map locations]", "Towns:" and the names (a count for repeats), or "[Location
-  already known]". The original seeds the draws from the item instance; Meitou from the world seed and the MAP_ITEM record.
+  already known]". The original seeds the draws from the item instance; Meitou from the world seed and the MAP_ITEM record. Multiplayer's
+  [Learn in place](loot-recovery.md#learn-in-place) reads a map in any window and keeps it.
 - **Tooltip** (`14048fd10`, `140922e60`; [Tooltips](#tooltips), type 4): only an explored town or camp, in the Overview's `ToolTip` (`Kenshi_GenericTextBoxSkin`): the name, "Faction:"
   name, "Relations:" the player faction's relation, then population rows ("Residents max:", "Actual Num Residents:", "Roaming currentMax/desiredMax:",
   "Roaming Population:", "Num Roaming Squads:", "???" when the manager has no numbers) and, for towns, "Residents:" with a line per resident faction and

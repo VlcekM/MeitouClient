@@ -559,8 +559,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     }
 
     /// <summary>
-    /// A map item of a player character's inventory: its towns become discovered and recently discovered for the character's faction, and it is used
-    /// up; with nothing new it stays.
+    /// A map item of a player character's inventory: its towns become discovered and recently discovered for the character's faction
+    /// (<see cref="Items.MapItems.Read"/>), and it is used up but under Learn in place (<see cref="World.LearnInPlace"/>), where it stays for the
+    /// next reader; with nothing new it stays.
     /// </summary>
     void ReadMap(World world, Items.ReadMapItem read)
     {
@@ -571,19 +572,11 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             return;
         var t = read.Item;
         var item = inventory.All().ElementAtOrDefault(t.Index);
-        if (item is null || item.Record != t.Record || item.Section != t.Section || item.X != t.X || item.Y != t.Y
-                || item.Type != Meitou.Data.Fcs.FcsRecordType.MapItem
-            || data.Db.Find(item.Record) is not { } record) return;
-        var sites = Items.MapItems.Reveals(data, record, faction.Towns, world.Seed);
-        if (sites.Count == 0)
-        {
-            world.Post(faction, "You already know all these locations, no new information can be learned.");
-            return;
-        }
-        foreach (int site in sites) faction.Know(site, TownKnowledge.Discovered | TownKnowledge.Recent);
-        inventory.RemoveOne(item);
+        if (item is null || item.Record != t.Record || item.Section != t.Section || item.X != t.X || item.Y != t.Y) return;
+        if (!Items.MapItems.Read(world, data, faction, item)) return;
+
+        if (!world.LearnInPlace) inventory.RemoveOne(item);
         ItemUseObservers.Report(world, ItemUseKind.Map, item.Record, table.IdOf(owner), null, 1, true);
-        world.Post(faction, $"{sites.Count} location(s) added to the map.");
     }
 
     #endregion

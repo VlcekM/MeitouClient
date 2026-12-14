@@ -2087,8 +2087,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// Learn in place from the open trade's stock (<see cref="BlueprintReading"/>): the customer's faction reads the blueprint where it lies and pays
-    /// its listed price for one unit to the shop, only when it learned something; one that cannot pay reads nothing.
+    /// Learn in place from the open trade's stock (<see cref="BlueprintReading"/>): the customer's faction reads the blueprint or map item where it
+    /// lies and pays its listed price for one unit to the shop, only when it learned something; one that cannot pay reads nothing.
     /// </summary>
     void ReadFromStock(World world, TradeWindow w, ReadBlueprint read)
     {

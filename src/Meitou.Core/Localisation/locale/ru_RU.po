@@ -8541,6 +8541,9 @@ msgstr "Сообщений в чате пока нет"
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "Чертежи остаются на месте. Щёлкните по одному правой кнопкой, чтобы изучить его."
 
+msgid "Maps stay where they lie. Right-click one to read it."
+msgstr "Карты остаются на месте. Щёлкните по одной правой кнопкой, чтобы прочитать её."
+
 msgid "---Members---"
 msgstr "---Участники---"
 

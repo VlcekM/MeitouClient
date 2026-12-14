@@ -8535,6 +8535,9 @@ msgstr "아직 채팅 메시지가 없습니다"
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "설계도는 놓인 자리에 남습니다. 오른쪽 클릭으로 습득하세요."
 
+msgid "Maps stay where they lie. Right-click one to read it."
+msgstr "지도는 놓인 자리에 남습니다. 오른쪽 클릭으로 읽으세요."
+
 msgid "---Members---"
 msgstr "---구성원---"
 

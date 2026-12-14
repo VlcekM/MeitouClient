@@ -9353,6 +9353,9 @@ msgstr "暂无聊天消息"
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "蓝图留在原处。右键点击即可学习。"
 
+msgid "Maps stay where they lie. Right-click one to read it."
+msgstr "地图留在原处。右键点击即可阅读。"
+
 msgid "---Members---"
 msgstr "---成员---"
 

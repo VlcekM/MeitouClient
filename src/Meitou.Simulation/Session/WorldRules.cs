@@ -190,7 +190,7 @@ public sealed record WorldRules
     public bool StorageLevelsApply { get; init; }
 
     /// <summary>
-    /// <see cref="World.LearnInPlace"/>: a right click on a blueprint in any window reads it where it lies.
+    /// <see cref="World.LearnInPlace"/>: a right click on a blueprint or a map item in any window reads it where it lies.
     /// </summary>
     public bool LearnInPlace { get; init; }
 

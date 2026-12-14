@@ -1442,12 +1442,13 @@ sealed class WorldMap(PlayerInterface player)
 
     /// <summary>
     /// Whether a right click reads an item of <paramref name="material"/> where it lies: the server's Learn in place rule is on and the item is a
-    /// blueprint (docs/game/loot-recovery.md "Learn in place").
+    /// blueprint or a map item (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
-    bool ReadsInPlace(string material) => player.Session.CurrentSnapshot.Rules.LearnInPlace && IsResearch?.Invoke(material) == true;
+    bool ReadsInPlace(string material) =>
+        player.Session.CurrentSnapshot.Rules.LearnInPlace && (IsResearch?.Invoke(material) == true || MapItemTowns?.Invoke(material) is not null);
 
     /// <summary>
-    /// Reads the blueprint <paramref name="token"/> of <paramref name="from"/>'s window in place, for <paramref name="reader"/>'s faction.
+    /// Reads the blueprint or map item <paramref name="token"/> of <paramref name="from"/>'s window in place, for <paramref name="reader"/>'s faction.
     /// </summary>
     void ReadInPlace(CharacterId reader, ItemOwner from, InventoryItemToken token) =>
         player.Say(new ReadBlueprint(reader, from, token) { Tick = player.Session.CommandTick });

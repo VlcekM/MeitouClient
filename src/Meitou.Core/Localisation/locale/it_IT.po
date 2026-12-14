@@ -8538,6 +8538,9 @@ msgstr "Ancora nessun messaggio in chat"
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "I progetti restano dove si trovano. Fai clic destro su uno per impararlo."
 
+msgid "Maps stay where they lie. Right-click one to read it."
+msgstr "Le mappe restano dove si trovano. Fai clic destro su una per leggerla."
+
 msgid "---Members---"
 msgstr "---Membri---"
 

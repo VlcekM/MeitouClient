@@ -40,12 +40,14 @@ the container it lay in, the delay after its last copy anywhere was destroyed. T
 A multiplayer server rule, off by default (`--learn-in-place`, `learnInPlace` under `multiplayer` in `meitou.user.json`;
 [server rules](../replication.md#server-rules)), replicated in `WorldRules.LearnInPlace`.
 
-- **Reading.** A right click on a blueprint in any window (own inventory, the open loot, an open container, a machine's storage of the reader's
-  side, the trader's stock) reads it for the reader's faction (`ReadBlueprint`, or the own-inventory quick move); the blueprint stays. The host
-  checks the window's access and reach, the theft rules (another faction's container: the steal roll as for a take, caught reads nothing) and
-  the research checks of a blueprint read ([blueprints](buildings-production.md#blueprints)). From a shop's stock one unit's price is paid on
-  success only; a failed or repeated read costs nothing. Commands apply one after another, and research is per faction.
-- **No moves.** A blueprint, or a bag holding one, never moves between holders: lifts, right-click moves, container and machine takes and puts,
-  loot takes and puts, buying, selling and ground pick-ups refuse it ("Blueprints stay where they lie. Right-click one to learn it."); take-all
-  leaves it. Turning the rule off restores normal handling.
+- **Reading.** A right click on a blueprint or a map item in any window (own inventory, the open loot, an open container, a machine's storage of
+  the reader's side, the trader's stock) reads it for the reader's faction (`ReadBlueprint`, or the own-inventory quick move and `ReadMapItem`);
+  it stays. The host checks the window's access and reach, the theft rules (another faction's container: the steal roll as for a take, caught
+  reads nothing) and the read's own checks: a blueprint's research checks ([blueprints](buildings-production.md#blueprints)), a map's towns
+  not yet known to the faction ([map items](ui-screens.md)). From a shop's stock one unit's price is paid on success only; a failed or repeated
+  read costs nothing. Commands apply one after another, and research and known towns are per faction.
+- **No moves.** A blueprint or a map item, or a bag holding one, never moves between holders: lifts, right-click moves, container and machine
+  takes and puts, loot takes and puts, buying, selling and ground pick-ups refuse it ("Blueprints stay where they lie. Right-click one to learn
+  it.", for a map or a bag of maps "Maps stay where they lie. Right-click one to read it."); take-all leaves it. Turning the rule off restores
+  normal handling.
 - **Recovery.** Reading never starts a timer and, under this rule, never retires recovery.

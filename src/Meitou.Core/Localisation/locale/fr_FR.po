@@ -8538,6 +8538,9 @@ msgstr "Aucun message de discussion pour l'instant"
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "Les plans restent là où ils sont. Faites un clic droit sur l'un d'eux pour l'apprendre."
 
+msgid "Maps stay where they lie. Right-click one to read it."
+msgstr "Les cartes restent là où elles sont. Faites un clic droit sur l'une d'elles pour la lire."
+
 msgid "---Members---"
 msgstr "---Membres---"
 

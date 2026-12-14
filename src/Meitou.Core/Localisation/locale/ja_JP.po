@@ -8535,6 +8535,9 @@ msgstr "チャットメッセージはまだありません"
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "設計図はその場に残ります。右クリックで習得します。"
 
+msgid "Maps stay where they lie. Right-click one to read it."
+msgstr "地図はその場に残ります。右クリックで読みます。"
+
 msgid "---Members---"
 msgstr "---メンバー---"
 
