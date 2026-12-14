@@ -1588,6 +1588,12 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Construction.HouseMarketListing> HouseListings { get; init; } = [];
     /// <summary>
+    /// Every player shop of the world (<see cref="Trading.PlayerShopListing"/>): the HUD's town notice lists those of the town the viewer's
+    /// characters enter.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Trading.PlayerShopListing> PlayerShops { get; init; } = [];
+    /// <summary>
     /// Monotonically incremented whenever <see cref="HouseListings"/> changes.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]

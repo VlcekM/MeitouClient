@@ -1354,7 +1354,18 @@ Select a completed indoor Shop Counter to trade. The faction owner enables it an
 goods in the counter or selected inventories; active sale prices and buy orders are listed in the right column with Clear / Remove
 actions. Zero stops a listing. Customers within 20 units buy or sell one unit per click, including at closed outposts. The counter holds
 stock and deliveries. The faction treasury pays and receives cats. Orders and offers last for the current world session.
-[Server option](launch-options.md) `--no-player-shops` disables counter transactions between players.
+[Server option](launch-options.md) `--no-player-shops` disables counter transactions between players. The trade window of a counter is titled
+with its shop's name (`PlayerShops.NameOf`): the building's custom name, which its owner sets with the building panel's Rename, else its name.
+
+#### Player shops in town
+
+**Engine** (`Trading.PlayerShopListings`, `Ui.TownShopsNotice`; a server's world only, none with `--no-player-shops`). Every building holding a
+complete, standing shop counter its human owner built inside is a player shop, priced or not (`WorldSnapshot.PlayerShops`: building key, name,
+owner, the town `MarketListings.ResolvePlace` puts it in). When one of the viewer's living characters enters such a town (its radius; left 150
+past it), a top-center banner names the town and how many player shops it has for 12 seconds of real time, fading in the last one, in both UI
+styles (`HudBanners` in the Meitou UI, a MyGUI banner in the faithful one). Hovering it keeps it up, lists the shops (name and owner) as its
+tooltip and outlines their buildings white as a hovered building is (`BuildingSelection.OutlinedBuildings`, Building outline on; the same list
+both backends draw). It replaces the old message-log notice on approaching another faction's priced shops.
 
 #### Property transfer
 

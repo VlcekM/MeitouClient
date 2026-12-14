@@ -9661,3 +9661,7 @@ msgstr "{1}님이 {2,num} 캣을 가져왔습니다."
 
 msgid "Your faction already holds {1,num} houses in this town, the most this server allows."
 msgstr "당신의 세력은 이 마을에 이미 집 {1,num}채를 가지고 있습니다. 이 서버에서 허용하는 최대치입니다."
+
+msgid "{1}: {2,num} player shop"
+msgid_plural "{1}: {2,num} player shops"
+msgstr[0] "{1}: 플레이어 상점 {2,num}곳"

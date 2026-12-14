@@ -297,7 +297,7 @@ sealed class ExchangeWindow(PlayerInterface player)
         }
         else if (view is { Shop: true })
         {
-            b.Text[TitleLabel] = Loc.Tr("Shop counter");
+            b.Text[TitleLabel] = view.Title;
         }
         else
         {

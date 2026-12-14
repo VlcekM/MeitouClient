@@ -420,6 +420,7 @@ public sealed partial class World
             LevelBuildingsRevision = LevelViews.Revision,
             PlayedTownBuildings = Fixtures.PlayedProperties(this),
             HouseListings = HouseMarket.Published(this, population),
+            PlayerShops = ShopListings.Published(this, population),
             HouseListingsRevision = HouseMarket.Revision,
             Sites = LevelViews.Sites,
             NavShapes = GroundViews.NavShapes,

@@ -1059,6 +1059,11 @@ public sealed partial class World : IDisposable
     public Construction.HouseMarket HouseMarket { get; } = new();
 
     /// <summary>
+    /// The player shops published to every viewer (<see cref="Trading.PlayerShopListings"/>).
+    /// </summary>
+    internal Trading.PlayerShopListings ShopListings { get; } = new();
+
+    /// <summary>
     /// The spaces the mods' carriers make (Meitou's, docs/modding.md "Carriers"): their floors and the lanes they sweep.
     /// </summary>
     public Carriers.CarrierSpaces CarrierSpaces { get; } = new();

@@ -475,7 +475,8 @@ internal sealed class Exchange
 
         Add(ExchangeRowKind.Refresh, "", Loc.Tr("Refresh"), _ => { });
         counter.Options(world, seat, site, stock, Add);
-        var view = new ExchangeView(++_revision, Loc.Tr("Trade"), rows, counter.Summary(), true, owner == faction, counter.Enabled, false, 0, 0)
+        string title = PlayerShops.NameOf(world, PlayerShops.BuildingOf(world, site));
+        var view = new ExchangeView(++_revision, title, rows, counter.Summary(), true, owner == faction, counter.Enabled, false, 0, 0)
         {
             Site = id,
         };

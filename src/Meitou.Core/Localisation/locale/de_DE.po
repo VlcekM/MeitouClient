@@ -9664,3 +9664,8 @@ msgstr "{1} hat {2,num} Cats mitgebracht."
 
 msgid "Your faction already holds {1,num} houses in this town, the most this server allows."
 msgstr "Deine Fraktion hat in dieser Stadt schon {1,num} Häuser, mehr erlaubt dieser Server nicht."
+
+msgid "{1}: {2,num} player shop"
+msgid_plural "{1}: {2,num} player shops"
+msgstr[0] "{1}: {2,num} Spielerladen"
+msgstr[1] "{1}: {2,num} Spielerläden"

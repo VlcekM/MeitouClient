@@ -9667,3 +9667,9 @@ msgstr "{1} принёс {2,num} катов."
 
 msgid "Your faction already holds {1,num} houses in this town, the most this server allows."
 msgstr "Домов вашей фракции в этом городе: {1,num}. Больше этот сервер не разрешает."
+
+msgid "{1}: {2,num} player shop"
+msgid_plural "{1}: {2,num} player shops"
+msgstr[0] "{1}: {2,num} магазин игроков"
+msgstr[1] "{1}: {2,num} магазина игроков"
+msgstr[2] "{1}: {2,num} магазинов игроков"

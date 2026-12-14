@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Data.World;
 using Meitou.Simulation.Items;
 
@@ -24,8 +25,7 @@ static class PlayerShops
         {
             if (CounterOf(world, site, player) is not { } storage) continue;
 
-            // The parent is the building's instance id, or (from the original's save) its full key.
-            string key = site.Parent!.Contains(':') ? site.Parent : BuildingKey.Of(site.Zone, site.Parent);
+            string key = BuildingOf(world, site);
             (counters.TryGetValue(key, out var list) ? list : counters[key] = []).Add(storage);
         }
 
@@ -85,6 +85,33 @@ static class PlayerShops
             if (site.Parent == key || site.Parent == building.InstanceId && site.Zone == building.Zone) yield return (site.Id, storage);
         }
     }
+
+    /// <summary>
+    /// The key of the building shop counter <paramref name="counter"/> stands in: a building a player built by its site id, a town building by its
+    /// full key (the parent is the town building's instance id, or, from the original's save, its full key).
+    /// </summary>
+    internal static string BuildingOf(World world, Construction.BuildSite counter)
+    {
+        string parent = counter.Parent!;
+        return parent.Contains(':') || world.Buildings.Find(parent) is not null ? parent : BuildingKey.Of(counter.Zone, parent);
+    }
+
+    /// <summary>
+    /// The shown name of shop building <paramref name="building"/> (<see cref="BuildingOf"/>'s key): a town building's custom name, else its name;
+    /// a built building's custom name, else its record's shown name.
+    /// </summary>
+    internal static string NameOf(World world, string building)
+    {
+        if (world.Fixtures.PropertyName(building) is { } house) return house;
+
+        return world.Buildings.Find(building) is { } site ? site.CustomName ?? world.ShownName("place", site.Record, site.Name) : building;
+    }
+
+    /// <summary>
+    /// Where shop building <paramref name="building"/> stands; null when it is neither a town property nor a site.
+    /// </summary>
+    internal static Vector3? PositionOf(World world, string building) =>
+        world.Fixtures.PropertyPosition(building) ?? world.Buildings.Find(building)?.Position;
 
     /// <summary>
     /// The storage of <paramref name="site"/> when it is a complete, standing shop counter <paramref name="player"/> built inside a building.

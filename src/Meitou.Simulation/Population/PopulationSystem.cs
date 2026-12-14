@@ -547,11 +547,6 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     readonly List<(Vector2 At, ZoneCoordinate Zone)> _viewers = [];
 
     /// <summary>
-    /// Tracks player faction approach to foreign settlements with open shop counters so arrival notices fire once per visit.
-    /// </summary>
-    readonly Trading.MarketProximity _marketProximity = new();
-
-    /// <summary>
     /// Runs <see cref="Discover"/> once a real-time second has added up.
     /// </summary>
     void TickDiscover(World world)
@@ -562,7 +557,6 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (_discoverClock < DiscoverEverySeconds) return;
         _discoverClock = 0;
         Discover(world);
-        _marketProximity.Step(world, _data);
     }
 
     /// <summary>

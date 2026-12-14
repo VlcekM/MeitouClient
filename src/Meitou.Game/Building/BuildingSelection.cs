@@ -114,14 +114,16 @@ sealed class BuildingSelection(PlayerInterface player)
 
     /// <summary>
     /// The buildings to outline (docs/game/ui-input.md "Hover outline"): the selected one in white, then, with <paramref name="hover"/>, the one
-    /// under the cursor (<see cref="PointerView.HoverBuilding"/>) unless it is the selected one; each with its placement key and its floor (the
-    /// height it stands at, where the outline stops).
+    /// under the cursor (<see cref="PointerView.HoverBuilding"/>) unless it is the selected one, then the town's player shops while their banner is
+    /// hovered (<see cref="TownShopsNotice.Outlines"/>); each with its placement key and its floor (the height it stands at, where the outline
+    /// stops).
     /// </summary>
     public List<(string Key, float Floor, Vector4 Colour)> OutlinedBuildings(bool hover)
     {
         var list = new List<(string Key, float Floor, Vector4 Colour)>(2);
         if (Selected is { } b) list.Add((b.Instance, b.Position.Y, PointerView.WhiteOutline));
         if (hover && player.PointerPanel.HoverBuilding is { } h && h.Key != Selected?.Instance) list.Add(h);
+        list.AddRange(player.TownShops.Outlines());
         return list;
     }
 

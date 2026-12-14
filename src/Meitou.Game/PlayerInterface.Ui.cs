@@ -1346,6 +1346,7 @@ sealed partial class PlayerInterface
         if (!NativeMeitouHud) MessageRoller.AddNotice(controls);
         if (!NativeMeitouHud) ChatPanel.Add(controls);
         if (!NativeMeitouHud && hud) Exchange.AddBanner(controls);
+        if (!NativeMeitouHud && hud) TownShops.AddBanner(controls);
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);

@@ -235,6 +235,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The biome banner (docs/game/ui-screens.md "Biome banner", MainBarGUI::vfunc_10).
     /// </summary>
     internal BiomeBanner BiomeBanner => field ??= new(this);
+
+    /// <summary>
+    /// The multiplayer banner of the player shops in the town the viewer's characters entered.
+    /// </summary>
+    internal TownShopsNotice TownShops => field ??= new(this);
     /// <summary>
     /// The low video memory warning at the screen's top left edge.
     /// </summary>
@@ -802,6 +807,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Width = width;
         Height = height;
         BiomeBanner.PollBiome();
+        TownShops.Poll();
         MessageRoller.PollNotice();
         Chat.Poll();
         Motd.Poll();

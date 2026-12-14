@@ -173,7 +173,7 @@ internal sealed class MeitouExchangeWindow
         string title = view switch
         {
             { Shop: false } => Loc.Tr("Trade") + ": " + view.Title,
-            { Shop: true } => Loc.Tr("Shop counter"),
+            { Shop: true } => view.Title,
             _ => Loc.Tr("Trade"),
         };
 

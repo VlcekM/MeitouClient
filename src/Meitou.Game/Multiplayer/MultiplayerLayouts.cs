@@ -230,6 +230,19 @@ static class MultiplayerLayouts
         </MyGUI>
         """);
 
+    /// <summary>
+    /// The Faithful HUD banner of the town's player shops (<see cref="Ui.TownShopsNotice"/>), below the trade offer banner.
+    /// </summary>
+    public static MyGuiLayout TownShopsBanner() => MyGuiReader.ParseLayout("""
+        <MyGUI type="Layout">
+          <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.38 0.088 0.24 0.04" layer="Middle" name="TownShopsBanner">
+            <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.04 0.1 0.92 0.8" name="TownShopsTitle">
+              <Property key="TextAlign" value="Center"/>
+            </Widget>
+          </Widget>
+        </MyGUI>
+        """);
+
     #endregion
 
     #region Added buttons

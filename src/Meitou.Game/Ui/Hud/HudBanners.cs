@@ -71,6 +71,9 @@ internal sealed class HudBanners
         // 4. Incoming faction invitations (closeable without declining)
         cursorY = DrawFactionInvites(canvas, player, centerX, cursorY, viewportW, s);
 
+        // 5. Player shops of the town the viewer's characters entered (multiplayer)
+        if (player.TownShops.Current is { } shops) cursorY = DrawTownShops(canvas, player.TownShops, shops, centerX, cursorY, s);
+
         // 4. BiomeBanner fade plate, in the Paused banner's stamp font and size
         if (player.BiomeBanner.BiomeShown && player.BiomeBanner.BiomeAlpha > 0.01f && !string.IsNullOrEmpty(player.BiomeBanner.BiomeName))
         {
@@ -96,6 +99,34 @@ internal sealed class HudBanners
             DrawNotice(canvas, notice, Math.Clamp(player.MessageRoller.NoticeAlpha, 0f, 1f), centerX, cursorY, viewportW, s);
 
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// Draws the town's player shops plate (<see cref="TownShopsNotice"/>): hovering it lists them as its tooltip and outlines their buildings.
+    /// </summary>
+    static float DrawTownShops(KitCanvas canvas, TownShopsNotice notice,
+        (string Town, IReadOnlyList<Simulation.Trading.PlayerShopListing> Shops, float Alpha) shops, float centerX, float cursorY, float s)
+    {
+        string label = TownShopsNotice.Title(shops.Town, shops.Shops.Count);
+        float fontPx = 13f * s;
+        float w = canvas.Renderer.MeasureText(label, fontPx) + 40f * s;
+        float h = 28f * s;
+        var r = new UiRect(centerX - w * 0.5f, cursorY + 4f * s, w, h);
+
+        float plateOpacity = canvas.Tokens.PlateOpacity;
+        canvas.Tokens.PlateOpacity = plateOpacity * shops.Alpha;
+        canvas.Plate(r);
+        canvas.Tokens.PlateOpacity = plateOpacity;
+        canvas.DrawCenteredText(label, r, fontPx, canvas.Tokens.PaperLight with { W = shops.Alpha });
+
+        if (r.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+        {
+            notice.Hovered();
+            canvas.Input.HoveredTooltip = TownShopsNotice.ListText(shops.Shops);
+            canvas.Input.HoveredRect = r;
+        }
+
+        return cursorY + h + 10f * s;
     }
 
     /// <summary>
