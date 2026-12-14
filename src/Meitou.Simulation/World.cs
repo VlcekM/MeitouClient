@@ -702,7 +702,7 @@ public sealed partial class World : IDisposable
     public bool DailyRestock => Settings.Server?.DailyRestock == true;
 
     /// <summary>
-    /// The server's per-player vendor cats (on unless <c>--shared-vendor-cats</c>, Meitou; docs/simulation.md "Per-player vendor cats"): each player
+    /// The server's per-player vendor cats (<c>--per-player-vendor-cats</c>, Meitou, off by default; docs/simulation.md "Per-player vendor cats"): each player
     /// faction trades with its own share of an NPC trader's purse (<see cref="Trading.Shop.PurseFor"/>); off, all share one purse, as in the game.
     /// </summary>
     public bool PerPlayerVendorCats => Settings.Server?.PerPlayerVendorCats == true;

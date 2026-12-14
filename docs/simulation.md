@@ -3180,7 +3180,7 @@ A dedicated server's rule, off by default (`--daily-restock`, `dailyRestock` in 
 
 ### Per-player vendor cats (Meitou only)
 
-A dedicated server's rule, on by default (`--shared-vendor-cats` turns it off, `sharedVendorCats` in
+A dedicated server's rule, off by default (`--per-player-vendor-cats`, `perPlayerVendorCats` in
 [`meitou.server.json`](dedicated-server.md#server-config); `ServerScaling.PerPlayerVendorCats`). The original has one player and one purse per
 trader ([economy](game/economy.md)); with the rule one player's sales no longer empty a trader for everyone:
 

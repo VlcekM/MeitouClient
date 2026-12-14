@@ -54,7 +54,7 @@ public sealed record ServerScaling
 
     /// <summary>
     /// Each player faction trades with its own share of an NPC trader's purse, set anew for all at each fill, so one player's sales do not empty it
-    /// for the rest (on unless <c>--shared-vendor-cats</c>; docs/simulation.md "Per-player vendor cats"); off: one purse, as in the game.
+    /// for the rest (<c>--per-player-vendor-cats</c>; docs/simulation.md "Per-player vendor cats"); off: one purse, as in the game.
     /// </summary>
     public bool PerPlayerVendorCats { get; init; }
 
