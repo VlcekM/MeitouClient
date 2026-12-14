@@ -219,6 +219,10 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// </summary>
     ulong _rolls;
     /// <summary>
+    /// The permanent chances memoized during a <see cref="TrialPick"/>, for it to take out again; null outside one.
+    /// </summary>
+    List<(CharacterId, string)>? _trialRolls;
+    /// <summary>
     /// The last request number given (<see cref="DialogueRequest.Id"/>).
     /// </summary>
     long _requestId;
@@ -837,12 +841,28 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         if (talker is not { } player) return true;
         // A dry run of Start's pick (it rolls dice and memoizes permanent chances: both put back), so the menu never offers a Talk that ends in "has
         // nothing to say".
-        var (savedRolls, known) = (_rolls, _permanent.Keys.ToList());
-        bool says = Pick(world,
-            new Conversation { Npc = npc, Player = player, Event = DialogueEvents.PlayerTalkToMe, DryRun = true }, roots) is not null;
-        _rolls = savedRolls;
-        foreach (var key in _permanent.Keys.Except(known).ToList()) _permanent.Remove(key);
-        return says;
+        return TrialPick(world, npc, player, roots) is not null;
+    }
+
+    /// <summary>
+    /// The line a talk of <paramref name="player"/>'s to <paramref name="npc"/> would open with: <see cref="Start"/>'s pick with the dice it rolled
+    /// and the permanent chances it memoized put back (those it added are noted in <see cref="_trialRolls"/>, so the cost does not grow with the
+    /// rolls the save holds).
+    /// </summary>
+    Picked? TrialPick(World world, CharacterId npc, CharacterId player, IReadOnlyList<DialogueNode> roots)
+    {
+        ulong savedRolls = _rolls;
+        var added = _trialRolls = [];
+        try
+        {
+            return Pick(world, new Conversation { Npc = npc, Player = player, Event = DialogueEvents.PlayerTalkToMe, DryRun = true }, roots);
+        }
+        finally
+        {
+            _trialRolls = null;
+            _rolls = savedRolls;
+            foreach (var key in added) _permanent.Remove(key);
+        }
     }
 
     /// <summary>
@@ -859,10 +879,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
         var npc = world.Characters.IdOf(slot);
         var roots = set.For(DialogueEvents.PlayerTalkToMe);
-        var (savedRolls, known) = (_rolls, _permanent.Keys.ToList());
-        var picked = Pick(world, new Conversation { Npc = npc, Player = talker, Event = DialogueEvents.PlayerTalkToMe, DryRun = true }, roots);
-        _rolls = savedRolls;
-        foreach (var key in _permanent.Keys.Except(known).ToList()) _permanent.Remove(key);
+        var picked = TrialPick(world, npc, talker, roots);
 
         return picked is not { } p || LeadsToTrade(p.Line, []);
     }

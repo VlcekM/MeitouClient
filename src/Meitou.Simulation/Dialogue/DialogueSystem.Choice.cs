@@ -324,7 +324,12 @@ public sealed partial class DialogueSystem
         if (node.ChancePermanent < 99)
         {
             var key = (me, node.StringId);
-            if (!_permanent.TryGetValue(key, out bool passed)) _permanent[key] = passed = Rng.Float(NextRoll(world, me)) * 100 < node.ChancePermanent;
+            if (!_permanent.TryGetValue(key, out bool passed))
+            {
+                _permanent[key] = passed = Rng.Float(NextRoll(world, me)) * 100 < node.ChancePermanent;
+                _trialRolls?.Add(key);
+            }
+
             if (!passed) return false;
         }
         foreach (var condition in node.Conditions)
