@@ -71,12 +71,12 @@ sealed class SpeechBubbles(PlayerInterface player)
     }
 
     /// <summary>
-    /// A visible dialogue or Local chat line (<paramref name="Entry"/>, null for dialogue) before overlapping panels are separated.
+    /// A visible dialogue or chat line (<paramref name="Entry"/>, null for dialogue) before overlapping panels are separated.
     /// </summary>
     readonly record struct PlacedSpeech(SpeechBubble Bubble, FittedSpeech Text, float Alpha, UiRect Panel, ChatEntry? Entry);
 
     /// <summary>
-    /// Project a line at the speaker's head. Local chat also respects character visibility, name tags and the chat clock.
+    /// Project a line at the speaker's head. Chat also respects character visibility, name tags and the chat clock.
     /// </summary>
     PlacedSpeech? Place(SpeechBubble bubble, ChatEntry? entry = null)
     {
@@ -138,10 +138,22 @@ sealed class SpeechBubbles(PlayerInterface player)
     }
 
     /// <summary>
-    /// The text box's caption: the fitted lines. A Local chat line is a player's text, drawn literally (each <c>#</c> doubled, so it never starts a
-    /// colour tag).
+    /// The text box's caption: the fitted lines. A chat line is a player's text, drawn literally (each <c>#</c> doubled, so it never starts a colour
+    /// tag) in its channel's colour as the chat tags it (<see cref="ChatInk.Tag"/>), its mentions and shared places in theirs (<see cref="ChatInk.Of"/>).
     /// </summary>
-    static string Caption(PlacedSpeech placed) => placed.Entry is null ? placed.Text.Lines : MyGuiColours.Literal(placed.Text.Lines);
+    static string Caption(PlacedSpeech placed)
+    {
+        if (placed.Entry is not { } entry) return placed.Text.Lines;
+
+        string ink = PlayerInterface.Tag(ChatInk.Tag(entry.Channel));
+        List<ChatMention> spans = [.. entry.Mentions];
+        var lines = new List<string>();
+        int cursor = 0;
+        foreach (string line in placed.Text.Lines.Split('\n'))
+            lines.Add(ChatInk.Marked(line, ChatRows.Locate(entry.Text, ref cursor, line, spans, 0) ?? [], ink));
+
+        return ink + string.Join('\n', lines);
+    }
 
     /// <summary>
     /// Overlapping bubbles push each other apart (<c>FUN_140671f50</c>, once a frame): for every pair whose integer pixel rectangles intersect (edges

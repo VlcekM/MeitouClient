@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text;
+using Meitou.Data.Ui;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
@@ -48,6 +50,26 @@ static class ChatInk
     /// The colour of <paramref name="mention"/>: <see cref="Mention"/> when it names this player, else <see cref="OtherMention"/>.
     /// </summary>
     public static string Of(ChatMention mention) => mention.Own ? Mention : OtherMention;
+
+    /// <summary>
+    /// <paramref name="text"/> as a MyGUI caption: literal, each of its <paramref name="spans"/> (mentions and shared places, in order) in its colour
+    /// (<see cref="Of"/>) and the rest in <paramref name="ink"/> (a colour tag, <see cref="PlayerInterface.Tag"/>), which it starts in.
+    /// </summary>
+    public static string Marked(string text, IEnumerable<ChatMention> spans, string ink)
+    {
+        var marked = new StringBuilder();
+        int from = 0;
+        foreach (var span in spans)
+        {
+            marked.Append(MyGuiColours.Literal(text[from..span.Start]));
+            marked.Append(PlayerInterface.Tag(Of(span)));
+            marked.Append(MyGuiColours.Literal(text.Substring(span.Start, span.Length)));
+            marked.Append(ink);
+            from = span.Start + span.Length;
+        }
+
+        return marked.Append(MyGuiColours.Literal(text[from..])).ToString();
+    }
 
     /// <summary>
     /// The Faction channel's tag (the dialogue log's system colour).

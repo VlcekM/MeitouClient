@@ -146,30 +146,11 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     {
         string time = PlayerInterface.Tag(ChatInk.Time) + ChatInk.TimePrefix(entry);
         string ink = PlayerInterface.Tag(entry.IsNotice ? ChatInk.Notice(entry) : ChatInk.Text);
-        string text = ink + MentionedText(entry, ink);
+        string text = ink + ChatInk.Marked(entry.Text, entry.Mentions, ink);
         if (entry.Channel is not { } channel) return time + text;
 
         string tag = PlayerInterface.Tag(ChatInk.Tag(channel)) + MyGuiColours.Literal(ChatInk.Letter(channel));
         return tag + time + PlayerInterface.Tag(ChatInk.NameOf(entry)) + MyGuiColours.Literal(entry.Sender) + ": " + text;
-    }
-
-    /// <summary>
-    /// <paramref name="entry"/>'s text, literal, each mention in its colour (<see cref="ChatInk.Of"/>) and the rest in <paramref name="ink"/>.
-    /// </summary>
-    static string MentionedText(ChatEntry entry, string ink)
-    {
-        var text = new StringBuilder();
-        int from = 0;
-        foreach (var mention in entry.Mentions)
-        {
-            text.Append(MyGuiColours.Literal(entry.Text[from..mention.Start]));
-            text.Append(PlayerInterface.Tag(ChatInk.Of(mention)));
-            text.Append(MyGuiColours.Literal(entry.Text.Substring(mention.Start, mention.Length)));
-            text.Append(ink);
-            from = mention.Start + mention.Length;
-        }
-
-        return text.Append(MyGuiColours.Literal(entry.Text[from..])).ToString();
     }
 
     /// <summary>

@@ -902,7 +902,7 @@ most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or nu
 a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers; version 14: the war and peace commands and the seats' peace offers).
 Version 15 adds the forced camera leash to `WorldRules`. Version 16 adds `SeatView.Starter` for [first-join creation](simulation.md#players).
 Version 17 adds the speaker to Local chat deliveries and the admin byte to every one. Version 18 adds mutual war (`WorldRules.MutualWar`, `PeaceOffer.War`,
-`MutualWarCommand`, `ReleaseCarriedCommand`, `HostRequestKind.SetMutualWar`).
+`MutualWarCommand`, `ReleaseCarriedCommand`, `HostRequestKind.SetMutualWar`). Version 38 sends the speaker with every chat delivery, not only Local.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1443,7 +1443,7 @@ Whatever the rules, the characters of players who are not there leave the world 
 `MeitouChatPanel.cs`.
 
 - **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction) and the text. The hub sends `ServerMessage.Chat` (7: channel,
-  sender's name, sender's tag, text, an admin byte, then the speaker's `CharacterId` for Local only) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
+  sender's name, sender's tag, text, an admin byte, then the speaker's `CharacterId`, none when the sender has no character selected) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
   the sender alone. Read and answered in the hub's message pump, apart from the frames and the world events and not a command (no `CommandTable` key), so it
   works while the world is paused.
 - **Sender.** Taken from the connection, never the message: the seat's name (`PlayerSeat.Name`) and the identity (mute, rate). The identity never goes on the
@@ -1459,10 +1459,11 @@ Whatever the rules, the characters of players who are not there leave the world 
   (`--chat-local-radius`, default 2250 world units, the camera leash's `KenshiCamera.LeashRadius`; X/Z distance, from the last publish) of the speaker gets the line once. The camera (`ViewPosition`) never counts; a client out of range
   gets no payload. In `SharedCoop` every seat plays the player faction and the speaker is one of its characters, so Local reaches every seated player and
   differs from Global only in needing a speaker; it separates players in `FreeClans`.
-- **Local bubbles** (**Observed** in `HubChat`, `ChatLog` and `SpeechBubbles`): the server uses the same speaker for range and display. Each recipient
-  sees the latest Local line above that visible character, full for 12 s, then fading over 3 s; its text is drawn literally (`#` doubled, never a colour tag), an
-  admin's like anyone's. Ignoring the sender or loading a world clears the bubble.
-  Global and Faction messages stay in the chat panel.
+- **Bubbles** (**Observed** in `HubChat`, `ChatLog` and `SpeechBubbles`): every line carries its speaker, the sender's first living selected character
+  (`HubChat.Speaker`; none without one, and a Local line is then refused), which on Local is also the range's centre. Each recipient sees the sender's
+  latest line, whatever its channel, above that character while it is drawn for them, full for 12 s, then fading over 3 s; its text is drawn literally
+  (`#` doubled, never a colour tag) in the channel's colour as the chat tags it, its mentions and shared places in theirs, an admin's like anyone's.
+  Ignoring the sender or loading a world clears the bubble.
 - **Kept**: nothing on the server; a player sees what was said while seated. The server's log prints each delivered message with its channel, sender and
   audience size.
 - **Typing** (`ChatBox`, `PlayerInterface.Chat`): shown while the game plays on a server (`HostMenu.Connection`) and the HUD is up

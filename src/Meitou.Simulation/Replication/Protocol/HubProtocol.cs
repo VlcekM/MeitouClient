@@ -410,12 +410,14 @@ public enum ChatRefusal : byte
 public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderTag, string Text)
 {
     /// <summary>
-    /// The character the hub used to determine Local range. Other channels carry no speaker.
+    /// The character the line is spoken by (<c>HubChat.Speaker</c>: the sender's first living selected character), over whom the recipients show it in a
+    /// speech bubble; on Local also the one the hub measures the range from. None when the sender has none selected (a Local line is then refused) and on
+    /// the server's own lines.
     /// </summary>
     public CharacterId Speaker { get; init; } = CharacterId.None;
 
     /// <summary>
-    /// Whether the sender's connection is an admin's (the host's is) when the hub delivered the line; the chat shows an [Admin] tag before the name.
+    /// Whether the sender's connection is an admin's (the host's is) when the hub delivered the line; the chat shows the name in blue.
     /// </summary>
     public bool IsAdmin { get; init; }
 }
@@ -474,8 +476,9 @@ public static class HubProtocol
     /// <see cref="Construction.EndLeaseCommand"/>, <see cref="Construction.HouseReclaimView.Occupant"/>,
     /// <see cref="Meitou.Simulation.Session.WorldRules.Landlords"/>).
     /// Version 37: custom names on owned town buildings (<see cref="Locks.BuildingDetail.CustomName"/>).
+    /// Version 38: the speaker in every chat delivery, Global and Faction ones too (<see cref="ChatLine.Speaker"/>).
     /// </summary>
-    public const int Version = 37;
+    public const int Version = 38;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -745,7 +748,7 @@ public static class HubProtocol
         writer.WriteString(line.SenderTag);
         writer.WriteString(line.Text);
         writer.WriteByte(line.IsAdmin ? (byte)1 : (byte)0);
-        if (line.Channel == ChatChannel.Local) writer.WriteCharacterId(line.Speaker);
+        writer.WriteCharacterId(line.Speaker);
     }
 
     /// <summary>
@@ -757,7 +760,7 @@ public static class HubProtocol
         var line = new ChatLine(channel, reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
         line = line with { IsAdmin = reader.ReadByte() != 0 };
 
-        return channel == ChatChannel.Local ? line with { Speaker = reader.ReadCharacterId() } : line;
+        return line with { Speaker = reader.ReadCharacterId() };
     }
 
     /// <summary>

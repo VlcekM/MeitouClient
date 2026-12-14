@@ -47,7 +47,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
             return;
         }
 
-        var speaker = channel == ChatChannel.Local ? Speaker(world, seat) : null;
+        var speaker = Speaker(world, seat);
         if (Refusal(identity, channel, text, line, speaker) is { } refused)
         {
             Refuse(client, refused);

@@ -229,7 +229,7 @@ internal static class ChatRows
     /// on and counted from there: its characters are matched to <paramref name="full"/>'s from <paramref name="cursor"/> on (the spaces wrapping dropped
     /// skipped, a cut-off end left), and the cursor moves past them. Null when it holds none.
     /// </summary>
-    static List<ChatMention>? Locate(string full, ref int cursor, string line, List<ChatMention> spans, int cut)
+    internal static List<ChatMention>? Locate(string full, ref int cursor, string line, List<ChatMention> spans, int cut)
     {
         List<ChatMention>? found = null;
         int last = -1;

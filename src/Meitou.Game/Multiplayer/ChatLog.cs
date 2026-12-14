@@ -73,7 +73,7 @@ sealed class ChatLog
     readonly List<ChatEntry> _lines = [];
 
     /// <summary>
-    /// The most recent Local line per speaker, fading out after <see cref="HoldSeconds"/> (<see cref="SpeechAlphaOf"/>).
+    /// The most recent line per speaker, fading out after <see cref="HoldSeconds"/> (<see cref="SpeechAlphaOf"/>).
     /// </summary>
     readonly List<(SpeechBubble Bubble, ChatEntry Entry)> _speech = [];
 
@@ -83,7 +83,7 @@ sealed class ChatLog
     long _speechEpoch;
 
     /// <summary>
-    /// The Local messages still visible above characters.
+    /// The messages still visible above their speakers.
     /// </summary>
     internal IReadOnlyList<(SpeechBubble Bubble, ChatEntry Entry)> Speech => _speech;
 
@@ -220,7 +220,7 @@ sealed class ChatLog
         var mentions = MentionsOf(line, server, connection);
         var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin, Mentions = mentions };
         Add(entry);
-        if (line.Channel != ChatChannel.Local || line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
+        if (line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
 
         _speech.RemoveAll(item => item.Bubble.Speaker == line.Speaker);
         _speech.Add((new SpeechBubble(line.Speaker, line.Text, Large: false), entry));
@@ -290,7 +290,7 @@ sealed class ChatLog
     #region Speech fade
 
     /// <summary>
-    /// The seconds a Local speech bubble stays at full strength, then the seconds it fades over.
+    /// The seconds a chat line's speech bubble stays at full strength, then the seconds it fades over.
     /// </summary>
     const double HoldSeconds = 12, FadeSeconds = 3;
 
