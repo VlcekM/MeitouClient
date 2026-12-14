@@ -262,6 +262,16 @@ lengths; off for animals, portraits, ragdolls and characters under 40 px tall.
 
 Not built: cloth, hair, shields on the back as separate groups.
 
+### Dynamic hair fitting (Meitou `hairfit` switch, on in Meitou look, off in Faithful)
+
+In the original (`fcs.def`), hat-slot `ARMOUR` defaults `hide hair` to true and removes the character's hair mesh and scalp overlay completely. `CharacterAppearance` keeps `Hair` null as in vanilla while storing `HiddenHair` and `HiddenHairPart` when a hat hid it. With `HairFit.Enabled` (Graphics → Characters "Dynamic hair fitting": `Vanilla Hair Culling` vs. `Dynamic Hair Fitting`; toggling evicts hatted entries from `CharacterRenderer._assets` and redraws portraits live), worker threads classify each worn hat in `Head`-bone local space (`HeadgearSdfBuilder`, cached per headgear/body/head origin):
+
+- **Full enclosures** (`FullEnclosure`, covering both upper cranium and forward lower face/jaw, or carrying optional FCS bool `force hide hair`): fall back to hiding hair completely when `hide hair` is true.
+- **Crowns, hats and hoods** (`CrownOrHood`): build a `40×40×40` head-local SDF inset by 0.10 model units (1.0 cm at 1 unit = 10 cm). `HairDeformer` projects intersecting hair vertices inward along the SDF gradient into the cavity, clamps them outside the wearer's exact morphed head skin (`HeadSurface.FromBody`, 5 mm clearance, preserving embedded scalp roots while keeping foreheads, brows and faces clear) with a triangle-midpoint anti-bowing lift over curved foreheads, smoothly blends compressed normals, leaves exterior hair (ponytails, braids, bangs) and all UVs/skin weights untouched, and writes per-vertex interior shadowing AO (`0.62..1.0`) into vertex colour W (`CharacterShaders.HairAo`, sharing bit 19 on `ShadeHair`).
+- **Face/eye accessories** (`FaceAccessory`): keep full hair visible with a lighter 0.08-unit clearance margin and capped push.
+
+Deformed hair buffers are cached in `CharacterContent._fittedHairMeshes` by `(hair path, bone count, close-up, headgear path, body path, quantized head origin, quantized head-morph hash)` and retired by `TrimMeshes()`, with zero per-frame deformation work. Shared across Vulkan (forward and visibility buffer) and Metal (Metal compiles the same `CharacterContent`/`CharacterShaders` path; Metal runtime untested on macOS).
+
 ## Animals and portraits
 
 Animal race/body/mesh/fur/clips/size use shared assembly with animal inputs, not human fallback.

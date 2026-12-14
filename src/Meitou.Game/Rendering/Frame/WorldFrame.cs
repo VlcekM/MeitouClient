@@ -378,6 +378,11 @@ static partial class WorldFrame
         MaterialBeadsSwitch = "Water beads";
 
     /// <summary>
+    /// Procedural SDF hair fitting under open headgear (<c>HairFit.Enabled</c>; Faithful hides hair completely as in vanilla).
+    /// </summary>
+    public const string HairFittingSwitch = "Dynamic hair fitting";
+
+    /// <summary>
     /// Grass keeps its cover at a distance (<c>FoliageRenderer.GrassFarCover</c>), a plain on / off row.
     /// </summary>
     public const string GrassCoverSwitch = "Far grass cover";

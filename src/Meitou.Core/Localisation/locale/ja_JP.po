@@ -9881,3 +9881,18 @@ msgstr "紐付け解除"
 
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "個別の賃料を設定する前に、収納箱とベッドの紐付けを解除してください。"
+
+msgid "Dynamic hair fitting"
+msgstr "動的ヘアフィット"
+
+msgid "Vanilla Hair Culling"
+msgstr "バニラ準拠の髪非表示"
+
+msgid "Dynamic Hair Fitting"
+msgstr "動的ヘアフィット"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "元のゲームではほとんどの帽子で髪メッシュ全体が非表示になりますが、Meitouではキャッシュされた3D符号付き距離場を使って開いた帽子・冠・フードの内側に髪を収め、フルフェイス兜では引き続き髪を隠します (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "開いた帽子・冠・フードの下で髪を完全に隠さずプロシージャルに収めます。フルフェイス兜では引き続き髪を非表示にします。"

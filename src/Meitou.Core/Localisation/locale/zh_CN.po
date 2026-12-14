@@ -10694,3 +10694,18 @@ msgstr "取消关联"
 
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "请先取消储物箱与床铺的关联，再单独设置租金。"
+
+msgid "Dynamic hair fitting"
+msgstr "动态头发贴合"
+
+msgid "Vanilla Hair Culling"
+msgstr "原版隐藏头发"
+
+msgid "Dynamic Hair Fitting"
+msgstr "动态头发贴合"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "原版游戏会在佩戴几乎所有帽子时隐藏整个头发网格；Meitou 使用缓存的 3D 有符号距离场将头发贴合在敞口帽、头冠与兜帽内侧，而全封闭头盔仍保持隐藏 (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "在敞口帽、头冠和兜帽下程序化贴合头发，而非完全隐藏；全封闭头盔仍会隐藏头发。"

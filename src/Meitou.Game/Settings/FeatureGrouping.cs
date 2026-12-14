@@ -84,6 +84,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
         new(SkinGroup, "Skin", []),
         new("Advanced materials", "Advanced materials", [WorldFrame.MaterialHairSwitch, WorldFrame.MaterialClothSwitch, WorldFrame.MaterialSkinSwitch,
             WorldFrame.MaterialEyesSwitch, WorldFrame.MaterialMetalSwitch, WorldFrame.MaterialPolishSwitch, WorldFrame.MaterialBeadsSwitch]),
+        new(WorldFrame.HairFittingSwitch, WorldFrame.HairFittingSwitch, []),
         new("Blood on weapons and gear", "Blood on weapons and gear", []),
         new("Blood cells", "Blood cells", []),
         new("Blood on surfaces", "Blood on surfaces", []),

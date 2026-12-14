@@ -1715,6 +1715,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             toggles.Add(SwitchToggle("icons"));
             toggles.Add(SwitchToggle("chars2"));
             WorldFrame.AddMaterialToggles(toggles, _worldGpu, host.WorldOptions);
+            toggles.Add(SwitchToggle("hairfit"));
         }
         toggles.Add(SwitchToggle("trails"));
         toggles.Add(new Toggle(WorldFrame.SimpleTerrainSwitch, () => TerrainSimpleShading.Enabled, v => TerrainSimpleShading.Enabled = v));

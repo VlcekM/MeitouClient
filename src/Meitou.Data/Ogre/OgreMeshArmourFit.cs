@@ -544,7 +544,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Welded unique positions, per-original-vertex weld index and welded triangle adjacency.
     /// </summary>
-    readonly record struct WeldedMesh(Vector3[] Positions, int[] Inverse, int[][] Adjacency);
+    internal readonly record struct WeldedMesh(Vector3[] Positions, int[] Inverse, int[][] Adjacency);
 
     /// <summary>
     /// Cylindrical radius profile of an outer coat mesh, binned by Y height and XZ azimuth.
@@ -741,7 +741,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Yields each unique <see cref="OgreVertexData"/> block in <paramref name="mesh"/> with the triangulated indices that reference it.
     /// </summary>
-    static List<(OgreVertexData Data, uint[] Tris)> GeometryBlocks(OgreMesh mesh)
+    internal static List<(OgreVertexData Data, uint[] Tris)> GeometryBlocks(OgreMesh mesh)
     {
         var blocks = new List<(OgreVertexData, uint[])>();
         var sharedTris = new List<uint>();
@@ -881,7 +881,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Locates the Float3 POSITION buffer, vertex stride and byte offset in <paramref name="data"/>.
     /// </summary>
-    static bool TryLocatePositions(OgreVertexData data, out byte[] buffer, out int stride, out int offset)
+    internal static bool TryLocatePositions(OgreVertexData data, out byte[] buffer, out int stride, out int offset)
     {
         buffer = [];
         stride = 0;
@@ -900,7 +900,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Reads <paramref name="count"/> Float3 positions from <paramref name="buffer"/>.
     /// </summary>
-    static Vector3[] ReadVertexPositions(byte[] buffer, int stride, int offset, int count)
+    internal static Vector3[] ReadVertexPositions(byte[] buffer, int stride, int offset, int count)
     {
         var pts = new Vector3[count];
         for (int i = 0; i < count; i++)
@@ -912,7 +912,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Welds coincident positions at <see cref="WeldScale"/> and builds the deduplicated vertex adjacency graph from <paramref name="tris"/>.
     /// </summary>
-    static WeldedMesh Weld(Vector3[] positions, uint[] tris)
+    internal static WeldedMesh Weld(Vector3[] positions, uint[] tris)
     {
         int n = positions.Length;
         var map = new Dictionary<(int, int, int), int>(n);
@@ -970,7 +970,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Writes any moved welded vertex positions back into <paramref name="buffer"/> and returns how many vertices moved.
     /// </summary>
-    static int WriteMovedPositions(byte[] buffer, int stride, int offset, Vector3[] orig, Vector3[] weldedNew, int[] inv)
+    internal static int WriteMovedPositions(byte[] buffer, int stride, int offset, Vector3[] orig, Vector3[] weldedNew, int[] inv)
     {
         int moved = 0;
         for (int i = 0; i < orig.Length; i++)

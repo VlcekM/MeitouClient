@@ -1,0 +1,654 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text;
+using Meitou.Data;
+using Meitou.Data.Characters;
+using Meitou.Data.Fcs;
+using Meitou.Data.Ogre;
+using Meitou.Game.Rendering.Characters;
+
+namespace Meitou.Tests.Ogre;
+
+public class HairFitTests
+{
+    static readonly Vector3 HeadOrigin = new(0f, 16.5f, 0f);
+    static readonly HeadBounds StandardHead = HeadBounds.Default(HeadOrigin);
+
+    [Fact]
+    public void Full_closed_helmet_classifies_as_FullEnclosure_without_voxel_grid()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var helmet = BuildSphereShell(center, radius: 1.35f, latSteps: 14, lonSteps: 20, minLat: -MathF.PI * 0.48f, maxLat: MathF.PI * 0.48f);
+
+        var sdf = HeadgearSdfBuilder.Build(helmet, StandardHead);
+
+        Assert.NotNull(sdf);
+        Assert.Equal(HeadgearKind.FullEnclosure, sdf.Kind);
+        Assert.False(sdf.HasGrid);
+    }
+
+    [Fact]
+    public void Upper_dome_hat_classifies_as_CrownOrHood_with_signed_clearance_and_open_exterior()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var hat = BuildSphereShell(center, radius: 1.35f, latSteps: 10, lonSteps: 20, minLat: 0.22f, maxLat: MathF.PI * 0.5f);
+
+        var sdf = HeadgearSdfBuilder.Build(hat, StandardHead);
+
+        Assert.NotNull(sdf);
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+        Assert.True(sdf.HasGrid);
+
+        // Point poking out the top of the crown is strictly negative.
+        var pokingTop = StandardHead.SkullCenter + new Vector3(0f, 1.85f, 0f);
+        Assert.True(sdf.Sample(pokingTop) < -0.25f, $"expected negative SDF above crown, got {sdf.Sample(pokingTop)}");
+
+        // Point inside the crown within the 1.0 cm safety margin is also negative.
+        var tooCloseInner = StandardHead.SkullCenter + new Vector3(0f, 1.30f, 0f);
+        Assert.True(sdf.Sample(tooCloseInner) < 0f, $"expected negative SDF inside margin, got {sdf.Sample(tooCloseInner)}");
+
+        // Point well inside the cavity beneath the hat is positive.
+        var safeInner = StandardHead.SkullCenter + new Vector3(0f, 0.70f, 0f);
+        Assert.True(sdf.Sample(safeInner) > 0f, $"expected positive SDF in safe cavity, got {sdf.Sample(safeInner)}");
+
+        // Point hanging freely outside the open bottom/back (ponytail) is positive.
+        var ponytail = StandardHead.SkullCenter + new Vector3(0f, -0.80f, -1.20f);
+        Assert.True(sdf.Sample(ponytail) > 0f, $"expected positive SDF for exterior ponytail, got {sdf.Sample(ponytail)}");
+    }
+
+    [Fact]
+    public void Front_eye_visor_classifies_as_FaceAccessory()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var visor = BuildFrontBand(center + new Vector3(0f, -0.10f, 1.15f), halfWidth: 0.65f, halfHeight: 0.22f);
+
+        var sdf = HeadgearSdfBuilder.Build(visor, StandardHead);
+
+        Assert.NotNull(sdf);
+        Assert.Equal(HeadgearKind.FaceAccessory, sdf.Kind);
+        Assert.True(sdf.HasGrid);
+    }
+
+    [Fact]
+    public void HairDeformer_compresses_poking_crown_preserves_ponytail_uvs_weights_and_sets_interior_ao()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var hat = BuildSphereShell(center, radius: 1.45f, latSteps: 10, lonSteps: 20, minLat: 0.22f, maxLat: MathF.PI * 0.5f);
+        var sdf = HeadgearSdfBuilder.Build(hat, StandardHead)!;
+
+        // Triangle 0: spiky crown tuft poking out above the hat dome (radius ~1.95 from skull centre).
+        // Triangle 1: hanging ponytail well below the rim in open air.
+        var crownTip = center + new Vector3(0f, 1.95f, 0f);
+        var crownLeft = center + new Vector3(-0.20f, 1.75f, 0f);
+        var crownRight = center + new Vector3(0.20f, 1.75f, 0f);
+        var tailTop = center + new Vector3(0f, -0.75f, -1.25f);
+        var tailMid = center + new Vector3(-0.15f, -1.35f, -1.35f);
+        var tailEnd = center + new Vector3(0.15f, -1.35f, -1.35f);
+
+        var positions = new[] { crownTip, crownLeft, crownRight, tailTop, tailMid, tailEnd };
+        var normals = new[] { Vector3.UnitY, Vector3.UnitY, Vector3.UnitY, -Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ };
+        var uvs = new[] { new Vector2(0.1f, 0.2f), new Vector2(0.3f, 0.4f), new Vector2(0.5f, 0.6f), new Vector2(0.7f, 0.8f), new Vector2(0.2f, 0.9f), new Vector2(0.8f, 0.1f) };
+        var hair = BuildSkinnedMesh(positions, normals, uvs, [0, 1, 2, 3, 4, 5], boneIndex: 7);
+
+        var result = HairDeformer.Deform(hair, sdf, StandardHead);
+
+        Assert.True(result.MovedVertices >= 3);
+        Assert.NotNull(result.AoByBlock);
+
+        var vd = hair.SubMeshes[0].VertexData!;
+        var deformed = vd.ReadPositions()!;
+        var ao = result.AoByBlock[vd];
+
+        // Crown spike pushed cleanly inside the hat's safe surface (radius < 1.45 - margin).
+        float deformedTipDist = Vector3.Distance(deformed[0], center);
+        Assert.True(deformedTipDist < 1.35f, $"crown tip should compress beneath hat shell, dist={deformedTipDist}");
+        Assert.True(sdf.Sample(deformed[0] - HeadOrigin) >= -0.05f, $"crown tip still penetrating SDF: {sdf.Sample(deformed[0] - HeadOrigin)}");
+
+        // Exterior ponytail untouched.
+        Assert.Equal(tailTop, deformed[3]);
+        Assert.Equal(tailMid, deformed[4]);
+        Assert.Equal(tailEnd, deformed[5]);
+
+        // Interior AO darkens compressed crown vertices while leaving exterior ponytail at 1.0.
+        Assert.True(ao[0] < 0.85f, $"expected interior AO darkening on compressed tip, got {ao[0]}");
+        Assert.Equal(1f, ao[3]);
+        Assert.Equal(1f, ao[4]);
+        Assert.Equal(1f, ao[5]);
+
+        // UVs and bone skinning weights stay untouched.
+        var readUv = vd.ReadFloats(vd.Find(OgreVertexSemantic.TextureCoordinates)!)!;
+        for (int i = 0; i < uvs.Length; i++)
+        {
+            Assert.Equal(uvs[i].X, readUv[i * 2], 5);
+            Assert.Equal(uvs[i].Y, readUv[i * 2 + 1], 5);
+        }
+
+        Assert.Equal(positions.Length, hair.SubMeshes[0].BoneAssignments.Count);
+        Assert.All(hair.SubMeshes[0].BoneAssignments, a =>
+        {
+            Assert.Equal((ushort)7, a.BoneIndex);
+            Assert.Equal(1f, a.Weight);
+        });
+    }
+
+    [Fact]
+    public void HairDeformer_clamps_pushed_vertices_outside_skull_without_popping_embedded_roots()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        // Tight visor sitting on the front forehead/face area so pushing hair inward pushes toward the skull face.
+        var visor = BuildFrontBand(center + new Vector3(0f, -0.05f, StandardHead.SkullRadii.Z + 0.04f), halfWidth: 0.90f, halfHeight: 0.45f);
+        var sdf = HeadgearSdfBuilder.Build(visor, StandardHead, marginOverride: 0.35f)!;
+
+        // Vertex 0: forehead bang outside skull intersecting the visor.
+        // Vertex 1: embedded scalp root authored slightly inside the skull ellipsoid.
+        // Vertex 2: exterior vertex far away.
+        var bang = center + new Vector3(0f, -0.05f, StandardHead.SkullRadii.Z + 0.02f);
+        var embeddedRoot = center + new Vector3(0f, -0.05f, StandardHead.SkullRadii.Z * 0.70f);
+        var distant = center + new Vector3(0f, -1.50f, -1.50f);
+
+        var hair = BuildSkinnedMesh([bang, embeddedRoot, distant], [Vector3.UnitZ, Vector3.UnitZ, -Vector3.UnitZ],
+            [Vector2.Zero, Vector2.Zero, Vector2.Zero], [0, 1, 2], boneIndex: 7);
+
+        _ = HairDeformer.Deform(hair, sdf, StandardHead, smoothRings: 0);
+
+        var deformed = hair.SubMeshes[0].VertexData!.ReadPositions()!;
+        var invRadii = Vector3.One / StandardHead.SkullRadii;
+
+        // Displaced forehead bang must remain on or outside the skull ellipsoid (r >= 0.999).
+        float bangR = ((deformed[0] - center) * invRadii).Length();
+        Assert.True(bangR >= 0.99f, $"bang clipped into skull face: ellipsoid r={bangR}");
+
+        // Embedded root must not pop outward past its original skull depth.
+        float origRootR = ((embeddedRoot - center) * invRadii).Length();
+        float newRootR = ((deformed[1] - center) * invRadii).Length();
+        Assert.True(newRootR <= origRootR + 0.01f, $"embedded scalp root popped outward: {origRootR} -> {newRootR}");
+    }
+
+    [Fact]
+    public void HeadBounds_FromBody_respects_pose_morph_deltas()
+    {
+        var center = HeadOrigin + new Vector3(0f, 0.90f, 0.10f);
+        var body = BuildSphereShell(center, radius: 0.85f, latSteps: 8, lonSteps: 12, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: 5);
+
+        // Add a pose morph that expands every vertex outward along +X/-X by 0.25 units.
+        var pose = new OgrePose { Name = "bone_wide_head", Target = 1 };
+        var pts = body.SubMeshes[0].VertexData!.ReadPositions()!;
+        for (uint i = 0; i < pts.Length; i++)
+            pose.Vertices.Add(new OgrePoseVertex(i, new Vector3(MathF.Sign(pts[i].X) * 0.30f, 0f, 0f), Vector3.Zero));
+        body.Poses.Add(pose);
+
+        var neutral = HeadBounds.FromBody(body, HeadOrigin, b => b == 5);
+        var morphed = HeadBounds.FromBody(body, HeadOrigin, b => b == 5, new Dictionary<string, float> { ["bone_wide_head"] = 1.0f });
+
+        Assert.True(morphed.SkullRadii.X > neutral.SkullRadii.X + 0.05f,
+            $"expected morphed skull X radius > neutral: {morphed.SkullRadii.X} vs {neutral.SkullRadii.X}");
+    }
+
+    [Fact]
+    public void HeadMorphHash_is_zero_when_neutral_stable_within_quantization_and_distinct_on_morph_change()
+    {
+        var db = BuildMinimalDatabase(hatHidesHair: true, out var characterId);
+        var neutral = CharacterAppearance.Build(db, ".", characterId);
+        var jitter = CharacterAppearance.Build(db, ".", characterId);
+        jitter.PoseWeights["bone_wide_jaw"] = 0.01f;   // rounds to 0.00 at 0.05 quantization
+
+        var morphedA = CharacterAppearance.Build(db, ".", characterId);
+        morphedA.PoseWeights["bone_wide_jaw"] = 0.41f;  // rounds to 0.40
+
+        var morphedB = CharacterAppearance.Build(db, ".", characterId);
+        morphedB.PoseWeights["bone_wide_jaw"] = 0.42f;  // also rounds to 0.40
+
+        var morphedC = CharacterAppearance.Build(db, ".", characterId);
+        morphedC.PoseWeights["bone_wide_jaw"] = 0.70f;  // distinct bucket
+
+        Assert.Equal(0UL, HairFit.ComputeHeadMorphHash(neutral));
+        Assert.Equal(0UL, HairFit.ComputeHeadMorphHash(jitter));
+        ulong hA = HairFit.ComputeHeadMorphHash(morphedA);
+        ulong hB = HairFit.ComputeHeadMorphHash(morphedB);
+        ulong hC = HairFit.ComputeHeadMorphHash(morphedC);
+        Assert.NotEqual(0UL, hA);
+        Assert.Equal(hA, hB);
+        Assert.NotEqual(hA, hC);
+    }
+
+    [Fact]
+    public void CharacterAppearance_preserves_HiddenHair_when_hat_sets_hide_hair_true()
+    {
+        var db = BuildMinimalDatabase(hatHidesHair: true, out var characterId);
+
+        var look = CharacterAppearance.Build(db, ".", characterId);
+
+        Assert.Null(look.Hair);
+        Assert.NotNull(look.HiddenHair);
+        Assert.NotNull(look.HiddenHairPart);
+        Assert.Equal("hair_test.mesh", look.HiddenHairPart.Mesh);
+        Assert.DoesNotContain(look.Parts, p => p.Record == look.HiddenHair);
+
+        // Derived looks (SeveredHead) must retain HiddenHair via CopyLook().
+        var head = look.SeveredHead();
+        Assert.Same(look.HiddenHair, head.HiddenHair);
+        Assert.Same(look.HiddenHairPart, head.HiddenHairPart);
+    }
+
+    [Fact]
+    public void Wide_brimmed_conical_hat_classifies_as_CrownOrHood_not_FullEnclosure()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        // Conical straw/iron hat: apex above skull (+1.9), wide drooping brim reaching radius 3.2 down to y = -0.35 (below eye level).
+        var cone = BuildConicalHat(center, apexY: 1.90f, brimY: -0.35f, brimRadius: 3.20f, rings: 8, segments: 24);
+
+        var sdf = HeadgearSdfBuilder.Build(cone, StandardHead);
+
+        Assert.NotNull(sdf);
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+        Assert.True(sdf.HasGrid);
+    }
+
+    [Fact]
+    public void Open_face_hood_covering_sides_and_neck_classifies_as_CrownOrHood()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        // Hood wrapping crown, back, both sides/ears and neck down to -0.50 lat, leaving forward face cone open (|azimuth| < 50 deg).
+        var hood = BuildOpenFaceHood(center, radius: 1.30f, latSteps: 12, lonSteps: 24, openHalfAngle: 0.90f);
+
+        var sdf = HeadgearSdfBuilder.Build(hood, StandardHead);
+
+        Assert.NotNull(sdf);
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+        Assert.True(sdf.HasGrid);
+    }
+
+    [Fact]
+    public void HairFit_Resolve_loads_mixed_case_mesh_paths_on_case_sensitive_filesystems()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), "MeitouHairFit_" + Guid.NewGuid().ToString("N"));
+        string mixedDir = Path.Combine(tempRoot, "KenshiData", "ArmourMeshes");
+        Directory.CreateDirectory(mixedDir);
+        bool prev = HairFit.Enabled;
+        try
+        {
+            HairFit.Enabled = true;
+            string hatFile = Path.Combine(mixedDir, "StrawHat_MixedCase.mesh");
+            string bodyFile = Path.Combine(mixedDir, "HumanMale_MixedCase.mesh");
+
+            var center = HeadOrigin + StandardHead.SkullCenter;
+            var cone = BuildConicalHat(center, apexY: 1.90f, brimY: -0.20f, brimRadius: 2.80f, rings: 6, segments: 18);
+            var body = BuildSphereShell(center, radius: 0.90f, latSteps: 6, lonSteps: 10, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f);
+            File.WriteAllBytes(hatFile, SerializeSimpleOgreMesh(cone));
+            File.WriteAllBytes(bodyFile, SerializeSimpleOgreMesh(body));
+
+            var db = BuildMinimalDatabase(hatHidesHair: true, out var characterId);
+            var look = CharacterAppearance.Build(db, tempRoot, characterId);
+            var skel = new OgreSkeleton();
+            skel.Bones.Add(new OgreBone { Handle = 0, Name = "Bip01 Head", Position = HeadOrigin, Orientation = Quaternion.Identity, Scale = Vector3.One });
+            var rig = new SkeletonRig(skel);
+
+            var decision = HairFit.Resolve(look, rig, bodyFile, name => name == "straw_hat.mesh" ? hatFile : null);
+
+            Assert.NotNull(decision.Fit);
+            Assert.Same(look.HiddenHair, decision.EffectiveHair);
+            Assert.Same(look.HiddenHairPart, decision.RestoredPart);
+            Assert.Equal(hatFile, decision.Fit.HeadgearPath);
+            Assert.Equal(bodyFile, decision.Fit.BodyPath);
+        }
+        finally
+        {
+            HairFit.Enabled = prev;
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void HairDeformer_clamps_forehead_bangs_outside_morphed_HeadSurface_bulge()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var body = BuildSphereShell(center, radius: 0.85f, latSteps: 10, lonSteps: 16, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: 5);
+
+        // Morph a pronounced forehead bulge forward past the symmetric ellipsoid radius.
+        var pose = new OgrePose { Name = "bone_forehead_bulge", Target = 1 };
+        var pts = body.SubMeshes[0].VertexData!.ReadPositions()!;
+        for (uint i = 0; i < pts.Length; i++)
+        {
+            var rel = pts[i] - center;
+            if (rel.Z > 0.45f && rel.Y > 0.10f)
+                pose.Vertices.Add(new OgrePoseVertex(i, new Vector3(0f, 0f, 0.25f), Vector3.Zero));
+        }
+
+        body.Poses.Add(pose);
+        var poses = new Dictionary<string, float> { ["bone_forehead_bulge"] = 1.0f };
+        var bounds = HeadBounds.FromBody(body, HeadOrigin, b => b == 5, poses);
+        var surface = HeadSurface.FromBody(body, HeadOrigin, b => b == 5, poses, bounds.SkullCenter);
+        Assert.NotNull(surface);
+
+        // Snug crown hat that pushes forehead bangs inward toward the protruding forehead bulge.
+        var hat = BuildSphereShell(center, radius: 1.25f, latSteps: 10, lonSteps: 20, minLat: 0.15f, maxLat: MathF.PI * 0.5f);
+        var sdf = HeadgearSdfBuilder.Build(hat, bounds)!;
+
+        var bang = center + new Vector3(0f, 0.32f, 1.18f);
+        var embeddedRoot = center + new Vector3(0f, 0.32f, 0.50f);
+        var distant = center + new Vector3(0f, -1.20f, -1.20f);
+        var hair = BuildSkinnedMesh([bang, embeddedRoot, distant], [Vector3.UnitZ, Vector3.UnitZ, -Vector3.UnitZ],
+            [Vector2.Zero, Vector2.Zero, Vector2.Zero], [0, 1, 2], boneIndex: 7);
+
+        _ = HairDeformer.Deform(hair, sdf, bounds, surface, smoothRings: 0);
+
+        var deformed = hair.SubMeshes[0].VertexData!.ReadPositions()!;
+        var stamps = surface.CreateScratch();
+        int stamp = 0;
+
+        float bangDepth = surface.SignedDepth(deformed[0] - HeadOrigin, stamps, ref stamp, out _, out _);
+        Assert.True(bangDepth >= 0.045f, $"forehead bang clipped into morphed HeadSurface bulge: depth={bangDepth}");
+
+        float origRootDepth = surface.SignedDepth(embeddedRoot - HeadOrigin, stamps, ref stamp, out _, out _);
+        float newRootDepth = surface.SignedDepth(deformed[1] - HeadOrigin, stamps, ref stamp, out _, out _);
+        Assert.True(newRootDepth <= origRootDepth + 0.01f, $"embedded root popped outward: {origRootDepth} -> {newRootDepth}");
+    }
+
+    [Fact]
+    public void HairDeformer_lifts_bowing_triangle_midpoint_above_curved_forehead()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var body = BuildSphereShell(center, radius: 0.90f, latSteps: 12, lonSteps: 20, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: 5);
+        var bounds = HeadBounds.FromBody(body, HeadOrigin, b => b == 5);
+        var surface = HeadSurface.FromBody(body, HeadOrigin, b => b == 5, skullCenterHint: bounds.SkullCenter);
+        Assert.NotNull(surface);
+
+        // Tight crown dome compresses a wide hair-card triangle spanning across the curved forehead.
+        var hat = BuildSphereShell(center, radius: 1.00f, latSteps: 10, lonSteps: 20, minLat: 0.10f, maxLat: MathF.PI * 0.5f);
+        var sdf = HeadgearSdfBuilder.Build(hat, bounds)!;
+
+        var leftBang = center + new Vector3(-0.52f, 0.25f, 0.90f);
+        var rightBang = center + new Vector3(0.52f, 0.25f, 0.90f);
+        var topBang = center + new Vector3(0.00f, 0.55f, 0.88f);
+        var hair = BuildSkinnedMesh([leftBang, rightBang, topBang], [Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ],
+            [Vector2.Zero, Vector2.UnitX, Vector2.UnitY], [0, 1, 2], boneIndex: 7);
+
+        _ = HairDeformer.Deform(hair, sdf, bounds, surface, smoothRings: 0);
+
+        var deformed = hair.SubMeshes[0].VertexData!.ReadPositions()!;
+        var stamps = surface.CreateScratch();
+        int stamp = 0;
+
+        var edgeMid = (deformed[0] + deformed[1]) * 0.5f - HeadOrigin;
+        var centroid = (deformed[0] + deformed[1] + deformed[2]) * (1f / 3f) - HeadOrigin;
+        float edgeDepth = surface.SignedDepth(edgeMid, stamps, ref stamp, out _, out _);
+        float centroidDepth = surface.SignedDepth(centroid, stamps, ref stamp, out _, out _);
+
+        Assert.True(edgeDepth > 0f, $"wide forehead hair-card edge bowed into skin: depth={edgeDepth}");
+        Assert.True(centroidDepth > 0f, $"wide forehead hair-card centroid bowed into skin: depth={centroidDepth}");
+    }
+
+    static GameDatabase BuildMinimalDatabase(bool hatHidesHair, out string characterId)
+    {
+        const uint newFlag = 0x10;
+        var hair = new FcsRecord { StringId = "hair-1", Flags = newFlag, Name = "Test Hair", RecordType = FcsRecordType.Attachment };
+        hair.Ints["attach slot"] = (int)AttachSlot.Hair;
+        hair.Filenames["mesh"] = "hair_test.mesh";
+
+        var hat = new FcsRecord { StringId = "hat-1", Flags = newFlag, Name = "Straw Hat", RecordType = FcsRecordType.Armour };
+        hat.Ints["slot"] = (int)AttachSlot.Hat;
+        hat.Bools["hide hair"] = hatHidesHair;
+        hat.Filenames["mesh"] = "straw_hat.mesh";
+
+        var race = new FcsRecord { StringId = "race-1", Flags = newFlag, Name = "Greenlander", RecordType = FcsRecordType.Race };
+        race.Filenames["male mesh"] = "human_male.mesh";
+        race.References["hairs"] = [new FcsReference(hair.StringId, 100, 0, 0)];
+
+        var character = new FcsRecord { StringId = "char-1", Flags = newFlag, Name = "Wanderer", RecordType = FcsRecordType.Character };
+        character.References["race"] = [new FcsReference(race.StringId, 100, 0, 0)];
+        character.References["clothing"] = [new FcsReference(hat.StringId, 1, 100, 0)];
+
+        var file = new FcsFile();
+        file.Records.AddRange([hair, hat, race, character]);
+        var db = new GameDatabase();
+        db.Apply(file, "test.mod");
+
+        characterId = character.StringId;
+        return db;
+    }
+
+    static OgreMesh BuildSphereShell(Vector3 center, float radius, int latSteps, int lonSteps, float minLat, float maxLat, ushort? boneIndex = null)
+    {
+        var positions = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var uvs = new List<Vector2>();
+        var indices = new List<uint>();
+
+        for (int i = 0; i <= latSteps; i++)
+        {
+            float v = (float)i / latSteps;
+            float lat = minLat + (maxLat - minLat) * v;
+            float cosLat = MathF.Cos(lat), sinLat = MathF.Sin(lat);
+            for (int j = 0; j <= lonSteps; j++)
+            {
+                float u = (float)j / lonSteps;
+                float lon = u * 2f * MathF.PI;
+                var dir = new Vector3(MathF.Cos(lon) * cosLat, sinLat, MathF.Sin(lon) * cosLat);
+                positions.Add(center + dir * radius);
+                normals.Add(dir);
+                uvs.Add(new Vector2(u, v));
+            }
+        }
+
+        int row = lonSteps + 1;
+        for (int i = 0; i < latSteps; i++)
+        {
+            for (int j = 0; j < lonSteps; j++)
+            {
+                uint a = (uint)(i * row + j);
+                uint b = a + 1;
+                uint c = (uint)((i + 1) * row + j);
+                uint d = c + 1;
+                indices.AddRange([a, c, b, b, c, d]);
+            }
+        }
+
+        return BuildSkinnedMesh([.. positions], [.. normals], [.. uvs], [.. indices], boneIndex);
+    }
+
+    static OgreMesh BuildFrontBand(Vector3 center, float halfWidth, float halfHeight)
+    {
+        var positions = new[]
+        {
+            center + new Vector3(-halfWidth, -halfHeight, 0f),
+            center + new Vector3(halfWidth, -halfHeight, 0f),
+            center + new Vector3(halfWidth, halfHeight, 0f),
+            center + new Vector3(-halfWidth, halfHeight, 0f),
+        };
+        var normals = new[] { Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ };
+        var uvs = new[] { Vector2.Zero, Vector2.UnitX, Vector2.One, Vector2.UnitY };
+        return BuildSkinnedMesh(positions, normals, uvs, [0, 1, 2, 0, 2, 3], boneIndex: null);
+    }
+
+    static OgreMesh BuildSkinnedMesh(Vector3[] positions, Vector3[] normals, Vector2[] uvs, uint[] indices, ushort? boneIndex)
+    {
+        const ushort stride = 32;   // 12 pos + 12 normal + 8 uv
+        var bytes = new byte[positions.Length * stride];
+        for (int i = 0; i < positions.Length; i++)
+        {
+            int off = i * stride;
+            MemoryMarshal.Write(bytes.AsSpan(off, 12), in positions[i]);
+            MemoryMarshal.Write(bytes.AsSpan(off + 12, 12), in normals[i]);
+            MemoryMarshal.Write(bytes.AsSpan(off + 24, 8), in uvs[i]);
+        }
+
+        var vd = new OgreVertexData { VertexCount = (uint)positions.Length };
+        vd.Elements.Add(new OgreVertexElement(0, OgreVertexElementType.Float3, OgreVertexSemantic.Position, 0, 0));
+        vd.Elements.Add(new OgreVertexElement(0, OgreVertexElementType.Float3, OgreVertexSemantic.Normal, 12, 0));
+        vd.Elements.Add(new OgreVertexElement(0, OgreVertexElementType.Float2, OgreVertexSemantic.TextureCoordinates, 24, 0));
+        vd.Buffers[0] = new OgreVertexBuffer(stride, bytes);
+
+        var sub = new OgreSubMesh
+        {
+            MaterialName = "test",
+            UseSharedVertices = false,
+            VertexData = vd,
+            Indices = new OgreIndexBuffer(true, indices),
+            Operation = OgreOperationType.TriangleList,
+        };
+        if (boneIndex is { } bone)
+        {
+            for (uint i = 0; i < positions.Length; i++)
+                sub.BoneAssignments.Add(new OgreBoneAssignment(i, bone, 1f));
+        }
+
+        var mesh = new OgreMesh();
+        mesh.SubMeshes.Add(sub);
+        return mesh;
+    }
+
+    static OgreMesh BuildConicalHat(Vector3 center, float apexY, float brimY, float brimRadius, int rings, int segments)
+    {
+        var positions = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var uvs = new List<Vector2>();
+        var indices = new List<uint>();
+
+        for (int r = 0; r <= rings; r++)
+        {
+            float t = (float)r / rings;
+            float y = apexY + (brimY - apexY) * t;
+            float rad = brimRadius * t;
+            for (int s = 0; s <= segments; s++)
+            {
+                float u = (float)s / segments;
+                float a = u * 2f * MathF.PI;
+                var dir = new Vector3(MathF.Cos(a), 0f, MathF.Sin(a));
+                positions.Add(center + new Vector3(dir.X * rad, y, dir.Z * rad));
+                normals.Add(Vector3.Normalize(new Vector3(dir.X, 0.5f, dir.Z)));
+                uvs.Add(new Vector2(u, t));
+            }
+        }
+
+        int row = segments + 1;
+        for (int r = 0; r < rings; r++)
+        {
+            for (int s = 0; s < segments; s++)
+            {
+                uint a = (uint)(r * row + s);
+                uint b = a + 1;
+                uint c = (uint)((r + 1) * row + s);
+                uint d = c + 1;
+                indices.AddRange([a, c, b, b, c, d]);
+            }
+        }
+
+        return BuildSkinnedMesh([.. positions], [.. normals], [.. uvs], [.. indices], boneIndex: null);
+    }
+
+    static OgreMesh BuildOpenFaceHood(Vector3 center, float radius, int latSteps, int lonSteps, float openHalfAngle)
+    {
+        var positions = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var uvs = new List<Vector2>();
+        var indices = new List<uint>();
+
+        float minLat = -0.75f;
+        float maxLat = MathF.PI * 0.5f;
+        for (int i = 0; i <= latSteps; i++)
+        {
+            float v = (float)i / latSteps;
+            float lat = minLat + (maxLat - minLat) * v;
+            float cosLat = MathF.Cos(lat), sinLat = MathF.Sin(lat);
+            for (int j = 0; j <= lonSteps; j++)
+            {
+                float u = (float)j / lonSteps;
+                float lon = u * 2f * MathF.PI;
+                var dir = new Vector3(MathF.Sin(lon) * cosLat, sinLat, MathF.Cos(lon) * cosLat);
+                positions.Add(center + dir * radius);
+                normals.Add(dir);
+                uvs.Add(new Vector2(u, v));
+            }
+        }
+
+        int row = lonSteps + 1;
+        for (int i = 0; i < latSteps; i++)
+        {
+            float latMid = minLat + (maxLat - minLat) * ((i + 0.5f) / latSteps);
+            for (int j = 0; j < lonSteps; j++)
+            {
+                float lonMid = ((j + 0.5f) / lonSteps) * 2f * MathF.PI;
+                float azFromFront = MathF.Min(lonMid, 2f * MathF.PI - lonMid);
+                // Leave the front face opening uncovered below the brow line (lat < 0.35).
+                if (latMid < 0.35f && azFromFront < openHalfAngle) continue;
+
+                uint a = (uint)(i * row + j);
+                uint b = a + 1;
+                uint c = (uint)((i + 1) * row + j);
+                uint d = c + 1;
+                indices.AddRange([a, c, b, b, c, d]);
+            }
+        }
+
+        return BuildSkinnedMesh([.. positions], [.. normals], [.. uvs], [.. indices], boneIndex: null);
+    }
+
+    static byte[] SerializeSimpleOgreMesh(OgreMesh mesh)
+    {
+        var sub = mesh.SubMeshes[0];
+        var pts = sub.VertexData!.ReadPositions()!;
+        var idx = sub.Indices.Indices;
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        var open = new Stack<long>();
+
+        void Begin(OgreMeshChunk id)
+        {
+            w.Write((ushort)id);
+            open.Push(ms.Position);
+            w.Write(0u);
+        }
+
+        void End()
+        {
+            long at = open.Pop(), end = ms.Position;
+            ms.Position = at;
+            w.Write((uint)(end - at + 2));
+            ms.Position = end;
+        }
+
+        w.Write((ushort)0x1000);
+        w.Write(Encoding.UTF8.GetBytes(OgreMeshReader.Version1100 + "\n"));
+        Begin(OgreMeshChunk.Mesh);
+        w.Write(false);
+        Begin(OgreMeshChunk.SubMesh);
+        w.Write(Encoding.UTF8.GetBytes("test\n"));
+        w.Write(false);
+        w.Write((uint)idx.Length);
+        w.Write(true);
+        foreach (uint i in idx) w.Write(i);
+        Begin(OgreMeshChunk.Geometry);
+        w.Write((uint)pts.Length);
+        Begin(OgreMeshChunk.GeometryVertexDeclaration);
+        Begin(OgreMeshChunk.GeometryVertexElement);
+        w.Write((ushort)0);
+        w.Write((ushort)OgreVertexElementType.Float3);
+        w.Write((ushort)OgreVertexSemantic.Position);
+        w.Write((ushort)0);
+        w.Write((ushort)0);
+        End();
+        End();
+        Begin(OgreMeshChunk.GeometryVertexBuffer);
+        w.Write((ushort)0);
+        w.Write((ushort)12);
+        Begin(OgreMeshChunk.GeometryVertexBufferData);
+        foreach (var p in pts)
+        {
+            w.Write(p.X);
+            w.Write(p.Y);
+            w.Write(p.Z);
+        }
+        End();
+        End();
+        End();
+        Begin(OgreMeshChunk.SubMeshOperation);
+        w.Write((ushort)OgreOperationType.TriangleList);
+        End();
+        End();
+        End();
+        return ms.ToArray();
+    }
+}

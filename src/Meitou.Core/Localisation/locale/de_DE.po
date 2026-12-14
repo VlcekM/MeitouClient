@@ -9885,3 +9885,18 @@ msgstr "Trennen"
 
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Trenne die Truhe zuerst von ihrem Bett, bevor du eine eigene Miete festlegst."
+
+msgid "Dynamic hair fitting"
+msgstr "Dynamische Haaranpassung"
+
+msgid "Vanilla Hair Culling"
+msgstr "Originales Haar-Ausblenden"
+
+msgid "Dynamic Hair Fitting"
+msgstr "Dynamische Haaranpassung"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "das Spiel blendet das gesamte Haar-Mesh eines Charakters unter fast jedem Hut aus; Meitou passt Haare mit einem zwischengespeicherten 3D-Distanzfeld in offene Hüte, Kronen und Kapuzen ein, während Vollhelme sie weiterhin verbergen (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "Passt Haare prozedural unter offenen Hüten, Kronen und Kapuzen an, statt sie komplett auszublenden; Vollhelme verbergen Haare weiterhin."

@@ -9885,3 +9885,18 @@ msgstr "Délier"
 
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Déliez le coffre de son lit avant de lui fixer son propre loyer."
+
+msgid "Dynamic hair fitting"
+msgstr "Ajustement dynamique des cheveux"
+
+msgid "Vanilla Hair Culling"
+msgstr "Masquage d'origine des cheveux"
+
+msgid "Dynamic Hair Fitting"
+msgstr "Ajustement dynamique des cheveux"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "le jeu masque l'ensemble du maillage des cheveux sous presque tous les couvre-chefs ; Meitou ajuste les cheveux à l'intérieur des chapeaux ouverts, couronnes et capuches grâce à un champ de distance signé 3D mis en cache tout en conservant le masquage sous les casques fermés (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "Ajuste les cheveux de façon procédurale sous les chapeaux ouverts, couronnes et capuches au lieu de les masquer entièrement ; les casques fermés les masquent toujours."

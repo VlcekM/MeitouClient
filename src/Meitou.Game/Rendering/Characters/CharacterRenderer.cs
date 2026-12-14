@@ -74,6 +74,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// The built asset of each appearance by reference (null: it could not be built); kept between frames.
     /// </summary>
     readonly Dictionary<CharacterAppearance, CharacterAsset?> _assets = new(ReferenceEqualityComparer.Instance);
+    /// <summary>
+    /// Last observed <see cref="HairFit.Version"/>; a change evicts hatted appearances so they rebuild live.
+    /// </summary>
+    int _hairFitVersion = HairFit.Version;
 
     /// <summary>
     /// The characters of this frame: filled by <see cref="Source"/> inside <see cref="Update"/>, or by the host before it.
@@ -1208,6 +1212,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         StageClock.Part(StageClock.PartFill);
 
         GatherPortraitKeys();
+        SyncHairFit();
         _content.TrimMeshes();
         _content.Textures.Pump(wait: LoadBudget == 0, max: Covered ? 64 : 8, budgetMs: Covered ? CoveredBudgetMs : 1.0);
         StageClock.Part(StageClock.PartTextures);
@@ -2011,6 +2016,24 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     }
 
     /// <summary>
+    /// Evicts built assets wearing a hat whenever <see cref="HairFit.Enabled"/> toggles so world characters and portraits rebuild live.
+    /// </summary>
+    void SyncHairFit()
+    {
+        int version = HairFit.Version;
+        if (_hairFitVersion == version) return;
+
+        _hairFitVersion = version;
+        var stale = _assets.Keys
+            .Where(a => a.Parts.Any(p => p.Slot == AttachSlot.Hat && p.Record.Type == Data.Fcs.FcsRecordType.Armour))
+            .ToArray();
+        foreach (var look in stale) _assets.Remove(look);
+        _distantScanned = default;
+        _portraitShown.Clear();
+        _materialEpoch++;
+    }
+
+    /// <summary>
     /// Forgets the characters not seen for 60 updates.
     /// </summary>
     void EvictStates()
@@ -2152,6 +2175,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (m.Worn) flags |= CharacterShaders.Worn;
         if (m.Skin && SkinFor(m)) flags |= CharacterShaders.Skin;
         if (m.VertexColoured) flags |= CharacterShaders.VertexColoured;
+        if (m.HairAo) flags |= CharacterShaders.HairAo;
         if (m.Strands) flags |= CharacterShaders.Strands;
         if (m.Bloody && has[CharacterShaders.SlotBlood])
             flags |= CharacterShaders.Bloody | (m.BloodFull ? CharacterShaders.BloodFull : 0);

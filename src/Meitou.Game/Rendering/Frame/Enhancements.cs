@@ -441,6 +441,10 @@ public static class Enhancements
                 + "point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose "
                 + "straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")",
             optional: true),
+        new("hairfit", WorldFrame.HairFittingSwitch, "Vanilla Hair Culling", "Dynamic Hair Fitting",
+            () => Characters.HairFit.Enabled, v => Characters.HairFit.Enabled = v,
+            "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a "
+                + "cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"),
         new("grazesun", "Soft grazing sun", "off", "bumps fade",
             () => Sky.GrazingSun.Enabled, v => Sky.GrazingSun.Enabled = v,
             "the game lights every bump of a normal map as if nothing stood between it and the sun, so ground and walls the sun only grazes break "
