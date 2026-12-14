@@ -597,8 +597,8 @@ public static class SaveLoader
 
         for (int s = 0; s < player.Towns.Length && s < data.SiteFactions.Count; s++)
         {
-            if ((player.Towns[s] & TownKnowledge.Explored) != 0 && data.SiteFactions[s] >= 0)
-                known.Add(data.SiteFactions[s]);
+            if ((player.Towns[s] & TownKnowledge.Explored) != 0 && data.FactionOfSite(s) is >= 0 and var f)
+                known.Add(f);
         }
 
         foreach (var camp in player.Camps)

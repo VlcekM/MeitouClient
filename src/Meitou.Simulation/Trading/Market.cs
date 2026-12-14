@@ -153,7 +153,7 @@ public sealed class Market
         if ((uint)trader.Site >= (uint)_data.Sites.Count) return 1;
         if (SiteCulture(trader.Site) is { } town && town.TryPrice(record, out float f)) return f;
 
-        return FactionCulture(_data.SiteFactions[trader.Site]) is { } owner && owner.TryPrice(record, out f) ? f : 1;
+        return FactionCulture(_data.FactionOfSite(trader.Site)) is { } owner && owner.TryPrice(record, out f) ? f : 1;
     }
 
     /// <summary>

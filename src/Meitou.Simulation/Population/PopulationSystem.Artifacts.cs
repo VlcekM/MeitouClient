@@ -133,7 +133,7 @@ public sealed partial class PopulationSystem
         var list = _townArtifacts![town.Site];
         if (list.Count == 0 || town.Homes.Count == 0) return;
 
-        if (town.Site < _data.SiteFactions.Count && _data.SiteFactions[town.Site] is >= 0 and var owner && _data.IsPlayerFaction(world, owner))
+        if (_data.FactionOfSite(town.Site) is >= 0 and var owner && _data.IsPlayerFaction(world, owner))
             return;
 
         var site = _data.Sites[town.Site];

@@ -1037,7 +1037,7 @@ sealed class GameSaves(GameHost host)
         var owned = new HashSet<(int, int)>();
         if (host.PopData is { PlayerFaction: >= 0 } d)
             foreach (var site in d.Sites)
-                if (site.Index < d.SiteFactions.Count && d.SiteFactions[site.Index] == d.PlayerFaction)
+                if (d.FactionOfSite(site.Index) == d.PlayerFaction)
                     owned.Add(FoliageWorld.TownKey(site.Position.X, site.Position.Z));
         FoliageWorld.PlayerTowns = owned;
     }

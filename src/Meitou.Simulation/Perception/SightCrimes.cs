@@ -71,7 +71,7 @@ static class SightCrimes
         int owner = town.Nest > 0
             ? town.Owner(world, data)
             : town.Site >= 0 && town.Site < data.SiteFactions.Count
-                ? data.SiteFactions[town.Site]
+                ? data.FactionOfSite(town.Site)
                 : world.Players.OfOrFirst(world.Buildings.FindTown(town.PlayerTown)?.Owner ?? -1).Index;
         bool banditTown = data.Relations.Knows(owner) && data.Relations.Record(owner).FundamentalType == FundamentalType.Bandit;
         return banditTown && lc.Faction == owner || arrest.Crimes.IsPoliceLike(world, lc);

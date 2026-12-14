@@ -134,7 +134,7 @@ sealed class TownLevels(PopulationData data)
     /// </summary>
     IEnumerable<string> OwnBuildings(World world, TownSite town, int faction)
     {
-        int townFaction = data.SiteFactions[town.Index];
+        int townFaction = data.FactionOfSite(town.Index);
         foreach (var b in town.Buildings)
         {
             if ((world.Fixtures.PropertyOwner(b.Key) ?? data.LevelOwnerOf(b, townFaction)) == faction) yield return b.BuildingId;

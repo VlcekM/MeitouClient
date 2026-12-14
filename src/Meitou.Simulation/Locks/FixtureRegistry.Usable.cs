@@ -159,7 +159,7 @@ public sealed partial class FixtureRegistry
         float bestD = BedSearchRange * BedSearchRange;
         foreach (var site in data.Sites)
         {
-            if (site.Town.Type == TownType.NestMarker || site.Index >= data.SiteFactions.Count || data.SiteFactions[site.Index] != faction)
+            if (site.Town.Type == TownType.NestMarker || faction < 0 || data.FactionOfSite(site.Index) != faction)
                 continue;
 
             float d = Vector2.DistanceSquared(here, new Vector2(site.Position.X, site.Position.Z));

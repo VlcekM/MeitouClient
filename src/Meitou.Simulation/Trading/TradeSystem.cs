@@ -1925,7 +1925,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     bool IsIllegal(World world, Market m, Trader terms, string record) =>
         !PlayersFaction(world, terms.Faction) && (uint)terms.Site < (uint)_data.SiteFactions.Count
-        && m.FactionCulture(_data.SiteFactions[terms.Site]) is { } culture && culture.Illegal.Contains(record);
+        && m.FactionCulture(_data.FactionOfSite(terms.Site)) is { } culture && culture.Illegal.Contains(record);
 
     /// <summary>
     /// The smuggling check of a sale (<c>FUN_140794e80</c>, <b>Observed</b>, run after the fence check): an item the culture of the trader's town's

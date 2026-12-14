@@ -324,7 +324,7 @@ sealed class LevelEditorHost(GameHost host)
         float bestDist = float.MaxValue;
         foreach (var site in pop.Sites)
         {
-            string? townOwner = site.Index < pop.SiteFactions.Count && pop.SiteFactions[site.Index] is >= 0 and var f && f < pop.Factions.Count
+            string? townOwner = pop.FactionOfSite(site.Index) is >= 0 and var f && f < pop.Factions.Count
                 ? pop.Factions[f].Id : null;
             foreach (var b in site.Buildings)
             {

@@ -635,7 +635,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (d2 < ExploreRange * ExploreRange)
             {
                 if (player.Know(site.Index, TownKnowledge.Discovered | TownKnowledge.Explored) && site.Index < _data.SiteFactions.Count)
-                    player.Meet(_data.SiteFactions[site.Index]);
+                    player.Meet(_data.FactionOfSite(site.Index));
             }
             else if (d2 < far * far && player.Know(site.Index, TownKnowledge.Discovered) && site.Town.Type != TownType.Nest)
                 world.Post(player, Loc.Tr("Discovered {1}", site.Town.ShownName(unexplored: site.Town.UnexploredName.Length > 0)));
@@ -1178,7 +1178,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// Whether <paramref name="site"/> belongs to the player's faction (the original never replaces such a town).
     /// </summary>
     bool PlayersTown(World world, TownSite site) =>
-        site.Index < _data.SiteFactions.Count && _data.SiteFactions[site.Index] is >= 0 and var f && _data.IsPlayerFaction(world, f);
+        _data.FactionOfSite(site.Index) is >= 0 and var f && _data.IsPlayerFaction(world, f);
 
     /// <summary>
     /// Puts <paramref name="version"/> in the town's place (null: back to its own record; the record itself, as an override naming its own TOWN

@@ -1200,7 +1200,7 @@ public sealed partial class PopulationSystem
         var centre = new Vector2((minX + maxX) / 2, (minZ + maxZ) / 2);
 
         // A sector whose nearest town is the player's makes nothing (6.2).
-        if (NearestTown(centre, out _) is { } nearest && _data.PlayerFaction >= 0 && _data.SiteFactions[nearest.Index] == _data.PlayerFaction)
+        if (NearestTown(centre, out _) is { } nearest && _data.PlayerFaction >= 0 && _data.FactionOfSite(nearest.Index) == _data.PlayerFaction)
             return new BuiltWild(site.Index, loadId, centre, squads, TopUp: topUp >= 0);
 
         // A sector a town stands in is never drawn by the area tick (Town::setup's flag +0x30, FUN_1408f9240), so its load-time fill makes none
@@ -1386,7 +1386,7 @@ public sealed partial class PopulationSystem
         foreach (var s in data.Sites)
         {
             if (s.Town.Type is TownType.NestMarker or TownType.PointOfInterest or TownType.Null) continue;
-            if (data.SiteFactions[s.Index] != faction) p = PushOut(p, s, otherShare);
+            if (data.FactionOfSite(s.Index) != faction) p = PushOut(p, s, otherShare);
         }
 
         return p;

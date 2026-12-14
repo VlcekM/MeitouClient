@@ -191,7 +191,7 @@ public sealed partial class AiSystem
         {
             var site = sites[i];
             if (site.Town.Type is TownType.NestMarker or TownType.Null) continue;
-            if (faction >= 0 && (site.Index >= data.SiteFactions.Count || !OwnedBy(data, world, data.SiteFactions[site.Index], faction))) continue;
+            if (faction >= 0 && !OwnedBy(data, world, data.FactionOfSite(site.Index), faction)) continue;
 
             Nearer(site, at, ref best, ref bestD);
         }

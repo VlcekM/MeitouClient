@@ -24,7 +24,7 @@ public sealed partial class AiSystem
         float bestD = float.MaxValue;
         foreach (var site in data.Sites)
         {
-            if (site.Index >= data.SiteFactions.Count || data.SiteFactions[site.Index] != faction
+            if (faction < 0 || data.FactionOfSite(site.Index) != faction
                 || site.Town.Type is TownType.NestMarker or TownType.Null)
                 continue;
 
@@ -192,7 +192,7 @@ public sealed partial class AiSystem
         float bestD = float.MaxValue;
         foreach (var site in data.Sites)
         {
-            if (site.Index >= data.SiteFactions.Count || data.SiteFactions[site.Index] != faction
+            if (faction < 0 || data.FactionOfSite(site.Index) != faction
                 || site.Town.Type is TownType.NestMarker or TownType.Null)
                 continue;
 

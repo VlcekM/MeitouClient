@@ -539,7 +539,7 @@ public sealed partial class PopulationSystem
         if (p.Origin != site || p.Dead || p.Wild || p.Guest || p.Campaign is not null) return false;
 
         bool humans = _data.PlayerFactionOf(world) >= 0;
-        bool playerTown = humans && _data.IsPlayerFaction(world, _data.SiteFactions[site]);
+        bool playerTown = humans && _data.IsPlayerFaction(world, _data.FactionOfSite(site));
         if ((humans && _data.IsPlayerFaction(world, p.Faction)) != playerTown) return false;
 
         return PoolOf(p) == (residents ? 1 : 2);

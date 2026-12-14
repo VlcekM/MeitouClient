@@ -595,7 +595,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     internal bool MyTown(World world, Squad squad, CampaignTown town)
     {
         if (town.Site >= 0)
-            return town.Site == squad.Town || town.Site < data.SiteFactions.Count && data.SiteFactions[town.Site] == squad.Faction;
+            return town.Site == squad.Town || squad.Faction >= 0 && data.FactionOfSite(town.Site) == squad.Faction;
 
         if (squad.Ai is { CurrentClass: PackageClass.OccupyTown } board && board.Destination == town) return true;
         return world.Buildings.FindTown(town.PlayerTown) is { } t && t.Owner == squad.Faction;
