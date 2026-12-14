@@ -214,7 +214,9 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// Makes the terrain's textures from <paramref name="source"/> (made here when null): the biome layer arrays, the map windows and the
     /// whole-world maps.
     /// </summary>
-    /// <param name="layerSize">Largest near-array edge length (when above <see cref="BaseLayerSize"/>, each pair uses its own native tier up to this).</param>
+    /// <param name="layerSize">
+    /// Largest near-array edge length (when above <see cref="BaseLayerSize"/>, each pair uses its own native tier up to this).
+    /// </param>
     public static TerrainTextures Create(IGpuContext gpu, GameInstall install, GameDatabase db, AssetLocator assets, int layerSize = 512,
         int worldColourSize = 2048, Source? source = null) =>
         Create(gpu, install, db, assets, layerSize, Math.Min(layerSize, BaseLayerSize), worldColourSize, source);
@@ -226,7 +228,8 @@ public sealed unsafe class TerrainTextures : IDisposable
         int worldColourSize = 2048, Source? source = null)
     {
         source ??= Prepare(install, db, worldColourSize);
-        var t = new TerrainTextures(gpu, install, BiomeLand.ColoursOf(db), assets, source.Info, [.. source.All.Values], layerSize, baseLayerSize, source.Maps);
+        var colours = BiomeLand.ColoursOf(db);
+        var t = new TerrainTextures(gpu, install, colours, assets, source.Info, [.. source.All.Values], layerSize, baseLayerSize, source.Maps);
         t.Messages.AddRange(source.Messages);
         if (source.Maps is null) t.MapState = 0;
         else
@@ -657,9 +660,9 @@ public sealed unsafe class TerrainTextures : IDisposable
     const long FeedbackWindowMs = 1_000;
 
     /// <summary>
-    /// Progressive 16×16 jitter frames required to reach uniform 4×4 full-screen coverage before the one-shot post-settle trim or window flip.
+    /// Distance behind the camera eye plane within which biomes still promote to higher near tiers (35 m 360° bubble for instant spins).
     /// </summary>
-    const int InitialTrimFrames = 16;
+    const double BehindCameraBubble = 350.0;
 
     /// <summary>
     /// Mip safety margin above the exact coarser-tier crossover (<c>lod &lt; -log2(prevSize / farSize) + margin</c>) for GPU feedback promotion.
@@ -669,17 +672,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// <summary>
     /// Two-bucket sliding peak of GPU visibility feedback per far pair (<c>floor((8 - minLod) * 16)</c>, 0 when unseen).
     /// </summary>
-    readonly uint[] _gpuPeak = new uint[MaxFarLayers], _gpuNext = new uint[MaxFarLayers];
-
-    /// <summary>
-    /// Timestamp (<see cref="Environment.TickCount64"/>) when the current GPU feedback bucket started.
-    /// </summary>
-    long _gpuWindowStart;
-
-    /// <summary>
-    /// Completed GPU feedback frames received in total and at the start of the current bucket.
-    /// </summary>
-    int _feedbackFrames, _gpuWindowFrame;
+    readonly FeedbackPeak _gpuPeak = new(MaxFarLayers, FeedbackWindowMs);
 
     /// <summary>
     /// Triggers one immediate trim of lazy higher tiers after initial GPU feedback completes 4×4 screen coverage following pre-frame-1 settle.
@@ -971,46 +964,11 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Distance behind the camera eye plane within which biomes still promote to higher near tiers (35 m 360° bubble for instant spins).
-    /// </summary>
-    const double BehindCameraBubble = 350.0;
-
-    /// <summary>
-    /// Merges one completed frame of GPU visibility feedback (<c>uint[256]</c>, quantized <c>(8 - minLod) * 16</c>) into the two-bucket sliding peak
-    /// using portable SIMD <see cref="Vector{T}"/> max operations.
+    /// Merges one completed frame of GPU visibility feedback (<c>uint[256]</c>, quantized <c>(8 - minLod) * 16</c>) into the two-bucket sliding peak.
     /// </summary>
     internal void ApplyGpuFeedback(ReadOnlySpan<uint> frameNeed)
     {
-        int count = Math.Min(frameNeed.Length, MaxFarLayers);
-        int i = 0;
-        if (Vector.IsHardwareAccelerated && count >= Vector<uint>.Count)
-        {
-            int width = Vector<uint>.Count;
-            int limit = count - width;
-            for (; i <= limit; i += width)
-            {
-                var incoming = new Vector<uint>(frameNeed.Slice(i, width));
-                Vector.Max(new Vector<uint>(_gpuPeak, i), incoming).CopyTo(_gpuPeak, i);
-                Vector.Max(new Vector<uint>(_gpuNext, i), incoming).CopyTo(_gpuNext, i);
-            }
-        }
-        for (; i < count; i++)
-        {
-            uint v = frameNeed[i];
-            if (v > _gpuPeak[i]) _gpuPeak[i] = v;
-            if (v > _gpuNext[i]) _gpuNext[i] = v;
-        }
-
-        _feedbackFrames++;
-        long now = Environment.TickCount64;
-        if (_gpuWindowStart == 0) (_gpuWindowStart, _gpuWindowFrame) = (now, 0);
-        if (_feedbackFrames == InitialTrimFrames) _initialTrimPending = true;
-        if (now - _gpuWindowStart >= FeedbackWindowMs && _feedbackFrames - _gpuWindowFrame >= InitialTrimFrames)
-        {
-            Array.Copy(_gpuNext, _gpuPeak, MaxFarLayers);
-            Array.Clear(_gpuNext);
-            (_gpuWindowStart, _gpuWindowFrame) = (now, _feedbackFrames);
-        }
+        if (_gpuPeak.Merge(frameNeed)) _initialTrimPending = true;
     }
 
     /// <summary>
@@ -1110,7 +1068,7 @@ public sealed unsafe class TerrainTextures : IDisposable
 
     /// <summary>
     /// Marks each pair's dynamically promoted near tier (<see cref="Pair.WantedTier"/>) within <paramref name="limits"/>: once GPU visibility
-    /// feedback is active (<see cref="_feedbackFrames"/> &gt; 0), higher tiers promote solely from exact on-screen mip demand while tier 0 stays
+    /// feedback has settled (<see cref="FeedbackPeak.Settled"/>), higher tiers promote solely from exact on-screen mip demand while tier 0 stays
     /// 360° CPU-driven for instant camera spins; before frame 1 draws, falls back to per-layer world-tile frustum estimation. Writes each tier's
     /// demand into <paramref name="demand"/>.
     /// </summary>
@@ -1128,7 +1086,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             gpuThresholds[i] = (uint)Math.Clamp(Math.Ceiling((8.0 + shift - FeedbackLodMargin + Gpu.LodBias) * 16.0), 1.0, 255.0);
         }
 
-        bool useGpuFeedback = _feedbackFrames >= InitialTrimFrames;
+        bool useGpuFeedback = _gpuPeak.Settled;
         foreach (int b in _needed)
         {
             double dAll = nearest[b];
@@ -1175,7 +1133,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// </summary>
     int WantedTierFromFeedback(Pair p, double dAll, float tile, ReadOnlySpan<double> reach, ReadOnlySpan<uint> gpuThresholds)
     {
-        uint raw = (uint)p.Far < MaxFarLayers ? _gpuPeak[p.Far] : 0u;
+        uint raw = _gpuPeak[p.Far];
         int want = -1;
         for (int t = p.MaxTier.Index; t >= 1; t--)
         {
@@ -1675,38 +1633,60 @@ public sealed unsafe class TerrainTextures : IDisposable
     {
         if (tier.PairCount <= 0 || tier.InFlight > 0) return;
 
-        bool lazy = tier.Index > 0;
+        int want = NearSlotsWanted(tier, demand, limit);
+        if (!NearResizeDue(tier, want, limit, forceTrim)) return;
+
+        if (want == 0) ReleaseNearTier(tier);
+        else SwapNearArrays(tier, want);
+    }
+
+    /// <summary>
+    /// The slots <paramref name="tier"/> should have for <paramref name="demand"/>: rounded up to its step, at least its initial slots for tier 0
+    /// (higher tiers may go to 0), at most <paramref name="limit"/>.
+    /// </summary>
+    static int NearSlotsWanted(NearTier tier, int demand, int limit)
+    {
         int step = tier.Step;
-        int floor = lazy ? 0 : Math.Min(tier.InitialSlots, limit);
+        int floor = tier.Index > 0 ? 0 : Math.Min(tier.InitialSlots, limit);
         int rounded = demand > 0 ? (demand + step - 1) / step * step : 0;
-        int want = Math.Min(limit, Math.Max(floor, rounded));
+        return Math.Min(limit, Math.Max(floor, rounded));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="tier"/> should be resized to <paramref name="want"/> slots now: a growth unless refused or under the guard, a shrink
+    /// by more than a step (or past <paramref name="limit"/>) once it has been due for <see cref="ShrinkHoldMs"/>, at once under pressure or when
+    /// <paramref name="forceTrim"/>.
+    /// </summary>
+    bool NearResizeDue(NearTier tier, int want, int limit, bool forceTrim)
+    {
         bool grow = want > tier.Capacity;
-        if (want == tier.Capacity || !grow && !forceTrim && want >= tier.Capacity - step && tier.Capacity <= limit && want > 0)
+        if (want == tier.Capacity || !grow && !forceTrim && want >= tier.Capacity - tier.Step && tier.Capacity <= limit && want > 0)
         {
             tier.ShrinkSince = 0;
-            return;
+            return false;
         }
 
         if (grow)
         {
             tier.ShrinkSince = 0;
-            if (GpuContext.DiagNoGrow || want >= tier.Refused || Guard is { Active: true }) return;
-        }
-        else if (!forceTrim && Guard?.Pressure != true)
-        {
-            long now = Environment.TickCount64;
-            if (tier.ShrinkSince == 0) tier.ShrinkSince = now;
-            if (now - tier.ShrinkSince < ShrinkHoldMs) return;
+            return !(GpuContext.DiagNoGrow || want >= tier.Refused || Guard is { Active: true });
         }
 
-        if (want == 0)
-        {
-            ReleaseNearTier(tier);
-            return;
-        }
+        if (forceTrim || Guard?.Pressure == true) return true;
 
+        long now = Environment.TickCount64;
+        if (tier.ShrinkSince == 0) tier.ShrinkSince = now;
+        return now - tier.ShrinkSince >= ShrinkHoldMs;
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="tier"/>'s arrays with ones of <paramref name="want"/> slots, keeping the resident slots that fit (GPU-to-GPU); a
+    /// growth the memory budget or the device refuses is remembered in <see cref="NearTier.Refused"/>.
+    /// </summary>
+    void SwapNearArrays(NearTier tier, int want)
+    {
         ulong bytes = (ulong)Bytes(tier.Size, tier.LevelCount, want, 32);
-        if (grow && Guard is { } guard && !guard.AllowsGrowth(bytes))
+        if (want > tier.Capacity && Guard is { } guard && !guard.AllowsGrowth(bytes))
         {
             tier.Refused = want;
             return;
@@ -2835,57 +2815,13 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// </summary>
     static void NormaliseRange(byte[] rgba, int from, int to)
     {
-        int lanes = Vector<float>.Count;
-        int p = from;
-        if (Vector.IsHardwareAccelerated && to - from >= lanes)
-        {
-            Span<float> rBuf = stackalloc float[lanes];
-            Span<float> gBuf = stackalloc float[lanes];
-            Span<float> bBuf = stackalloc float[lanes];
-            Span<int> rOut = stackalloc int[lanes];
-            Span<int> gOut = stackalloc int[lanes];
-            Span<int> bOut = stackalloc int[lanes];
-            var scaleIn = new Vector<float>(2f / 255f);
-            var one = Vector<float>.One;
-            var zero = Vector<float>.Zero;
-            var eps = new Vector<float>(1e-4f);
-            var scaleOut = new Vector<float>(127.5f);
-            var biasOut = new Vector<float>(128f);
-            var maxOut = new Vector<float>(255f);
-            for (; p <= to - lanes; p += lanes)
-            {
-                for (int k = 0; k < lanes; k++)
-                {
-                    int o = (p + k) * 4;
-                    rBuf[k] = rgba[o];
-                    gBuf[k] = rgba[o + 1];
-                    bBuf[k] = rgba[o + 2];
-                }
-                var x = new Vector<float>(rBuf) * scaleIn - one;
-                var y = new Vector<float>(gBuf) * scaleIn - one;
-                var z = new Vector<float>(bBuf) * scaleIn - one;
-                var len = Vector.SquareRoot(x * x + y * y + z * z);
-                var small = Vector.LessThan(len, eps);
-                var inv = one / Vector.ConditionalSelect(small, one, len);
-                x = Vector.ConditionalSelect(small, zero, x * inv);
-                y = Vector.ConditionalSelect(small, zero, y * inv);
-                z = Vector.ConditionalSelect(small, one, z * inv);
-                Vector.ConvertToInt32(Vector.Min(Vector.Max(x * scaleOut + biasOut, zero), maxOut)).CopyTo(rOut);
-                Vector.ConvertToInt32(Vector.Min(Vector.Max(y * scaleOut + biasOut, zero), maxOut)).CopyTo(gOut);
-                Vector.ConvertToInt32(Vector.Min(Vector.Max(z * scaleOut + biasOut, zero), maxOut)).CopyTo(bOut);
-                for (int k = 0; k < lanes; k++)
-                {
-                    int o = (p + k) * 4;
-                    rgba[o] = (byte)rOut[k];
-                    rgba[o + 1] = (byte)gOut[k];
-                    rgba[o + 2] = (byte)bOut[k];
-                }
-            }
-        }
+        int p = Vector.IsHardwareAccelerated ? NormaliseVectors(rgba, from, to) : from;
         for (; p < to; p++)
         {
             int i = p * 4;
-            float x = rgba[i] / 255f * 2 - 1, y = rgba[i + 1] / 255f * 2 - 1, z = rgba[i + 2] / 255f * 2 - 1;
+            float x = rgba[i] / 255f * 2 - 1;
+            float y = rgba[i + 1] / 255f * 2 - 1;
+            float z = rgba[i + 2] / 255f * 2 - 1;
             float length = MathF.Sqrt(x * x + y * y + z * z);
             if (length < 1e-4f) (x, y, z) = (0, 0, 1);
             else (x, y, z) = (x / length, y / length, z / length);
@@ -2894,6 +2830,76 @@ public sealed unsafe class TerrainTextures : IDisposable
             rgba[i + 1] = (byte)Math.Clamp((int)((y * 0.5f + 0.5f) * 255 + 0.5f), 0, 255);
             rgba[i + 2] = (byte)Math.Clamp((int)((z * 0.5f + 0.5f) * 255 + 0.5f), 0, 255);
         }
+    }
+
+    /// <summary>
+    /// The SIMD part of <see cref="NormaliseRange"/>: normalises whole <see cref="Vector{T}"/> widths of pixels from <paramref name="from"/> and
+    /// returns the first pixel left for the scalar loop.
+    /// </summary>
+    static int NormaliseVectors(byte[] rgba, int from, int to)
+    {
+        int lanes = Vector<float>.Count;
+        int p = from;
+        if (to - from < lanes) return p;
+
+        Span<float> rBuf = stackalloc float[lanes];
+        Span<float> gBuf = stackalloc float[lanes];
+        Span<float> bBuf = stackalloc float[lanes];
+        Span<int> rOut = stackalloc int[lanes];
+        Span<int> gOut = stackalloc int[lanes];
+        Span<int> bOut = stackalloc int[lanes];
+        var scaleIn = new Vector<float>(2f / 255f);
+        for (; p <= to - lanes; p += lanes)
+        {
+            for (int k = 0; k < lanes; k++)
+            {
+                int o = (p + k) * 4;
+                rBuf[k] = rgba[o];
+                gBuf[k] = rgba[o + 1];
+                bBuf[k] = rgba[o + 2];
+            }
+
+            var x = new Vector<float>(rBuf) * scaleIn - Vector<float>.One;
+            var y = new Vector<float>(gBuf) * scaleIn - Vector<float>.One;
+            var z = new Vector<float>(bBuf) * scaleIn - Vector<float>.One;
+            UnitVectors(ref x, ref y, ref z);
+            ToUnorm8(x, rOut);
+            ToUnorm8(y, gOut);
+            ToUnorm8(z, bOut);
+
+            for (int k = 0; k < lanes; k++)
+            {
+                int o = (p + k) * 4;
+                rgba[o] = (byte)rOut[k];
+                rgba[o + 1] = (byte)gOut[k];
+                rgba[o + 2] = (byte)bOut[k];
+            }
+        }
+
+        return p;
+    }
+
+    /// <summary>
+    /// Makes each lane's (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>) unit length; one shorter than 1e-4 becomes (0, 0, 1).
+    /// </summary>
+    static void UnitVectors(ref Vector<float> x, ref Vector<float> y, ref Vector<float> z)
+    {
+        var one = Vector<float>.One;
+        var len = Vector.SquareRoot(x * x + y * y + z * z);
+        var small = Vector.LessThan(len, new Vector<float>(1e-4f));
+        var inv = one / Vector.ConditionalSelect(small, one, len);
+        x = Vector.ConditionalSelect(small, Vector<float>.Zero, x * inv);
+        y = Vector.ConditionalSelect(small, Vector<float>.Zero, y * inv);
+        z = Vector.ConditionalSelect(small, one, z * inv);
+    }
+
+    /// <summary>
+    /// A component in -1..1 as an 8-bit unorm value per lane (<c>v * 127.5 + 128</c>, clamped to 0..255, truncated) into <paramref name="into"/>.
+    /// </summary>
+    static void ToUnorm8(Vector<float> v, Span<int> into)
+    {
+        var scaled = v * new Vector<float>(127.5f) + new Vector<float>(128f);
+        Vector.ConvertToInt32(Vector.Min(Vector.Max(scaled, Vector<float>.Zero), new Vector<float>(255f))).CopyTo(into);
     }
 
     /// <summary>

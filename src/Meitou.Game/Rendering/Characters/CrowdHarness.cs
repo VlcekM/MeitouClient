@@ -135,7 +135,11 @@ internal sealed class CrowdHarness
         const float fixedTime = 0.35f;   // the pose time of stills
         var harness = new CrowdHarness(chosen, positions, yaws, phases, poseLists,
                 interactive ? () => (float)clock.Elapsed.TotalSeconds : () => fixedTime);
-        var renderer = new CharacterRenderer(context, install, db, assets, feedback: feedback) { Source = harness.Fill, LoadBudget = interactive ? 4 : 0 };
+        var renderer = new CharacterRenderer(context, install, db, assets, feedback: feedback)
+        {
+            Source = harness.Fill,
+            LoadBudget = interactive ? 4 : 0,
+        };
 
         // A still waits for everything at its first frame, once the camera is known (the textures' mip streaming needs it).
         renderer.SettleFirst = !interactive;

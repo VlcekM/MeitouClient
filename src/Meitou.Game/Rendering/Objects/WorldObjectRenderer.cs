@@ -1097,7 +1097,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     void MarkInRange(Vector3 eye, bool force)
     {
         long now = Environment.TickCount64;
-        bool turned = MipStreaming.TurnedPastRescan(EyeForward, _lastMarkForward);
+        bool turned = PrewarmCone.TurnedPastRescan(EyeForward, _lastMarkForward);
         if (!force && !turned && now - _lastMark < 1000) return;
 
         UpdateNeedMargin(eye, now, force);
@@ -1227,7 +1227,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             _markedMeshes.Add(mesh);
         }
         else if (meshNear < mesh.NearPass) mesh.NearPass = meshNear;
-        if (!MipStreaming.InPrewarmHemisphere(inst.Centre, inst.Radius, eye, EyeForward)) return;
+        if (!PrewarmCone.Contains(inst.Centre, inst.Radius, eye, EyeForward)) return;
         float near = Math.Max(value - _needMargin, 0);
         if (near < set.Near) set.Near = near;
         float scaled = near / Math.Max(inst.Radius / Math.Max(inst.Gpu.Radius, 1e-6f), 1e-6f);

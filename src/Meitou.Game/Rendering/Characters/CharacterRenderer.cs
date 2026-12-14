@@ -984,7 +984,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// </summary>
     internal Vector2 EyeForward { get; set; }
     /// <summary>
-    /// Camera XZ forward at the last texture-budget commit, to trigger an immediate rescan when turning past <see cref="MipStreaming.TurnedPastRescan"/>.
+    /// Camera XZ forward at the last texture-budget commit, to trigger an immediate rescan when turning past
+    /// <see cref="PrewarmCone.TurnedPastRescan"/>.
     /// </summary>
     Vector2 _lastBudgetForward;
 
@@ -1847,7 +1848,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     void WriteMaterials(Vector3 eye)
     {
         CollectSlotParts(eye);
-        bool turned = MipStreaming.TurnedPastRescan(EyeForward, _lastBudgetForward);
+        bool turned = PrewarmCone.TurnedPastRescan(EyeForward, _lastBudgetForward);
         if (_budget.Due || turned)
         {
             _lastBudgetForward = EyeForward;
@@ -1895,14 +1896,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     void CollectSlotParts(Vector3 eye)
     {
         _slotParts.Clear();
-        bool hasForward = EyeForward.LengthSquared() >= 0.25f;
+        bool hasForward = PrewarmCone.HasForward(EyeForward);
         for (int i = 0; i < _liveCount; i++)
         {
             ref var l = ref _live[i];
             float distance = Vector3.Distance(eye, l.Centre);
             bool portrait = _portraitKeys.Contains(l.Key);
-            bool inPrewarm = portrait || !hasForward || MipStreaming.InPrewarmHemisphere(l.Centre, l.Radius, eye, EyeForward);
-            bool closedFar = !portrait && l.ClosedInterior && distance > MipStreaming.CloseBubble;
+            bool inPrewarm = portrait || !hasForward || PrewarmCone.Contains(l.Centre, l.Radius, eye, EyeForward);
+            bool closedFar = !portrait && l.ClosedInterior && distance > PrewarmCone.CloseBubble;
 
             // A portrait shows the weapon stowed whatever is in the hands (ShowsInPortrait): a part drawn without being listed here has a stale
             // record, or none (slot -1). The stage's character is listed too, though drawn as in the world.

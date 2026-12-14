@@ -279,6 +279,16 @@ public sealed class TerrainStreamer : IDisposable
     }
 
     /// <summary>
+    /// <see cref="Settle(Vector3, int)"/> with <see cref="EyeForward"/> pointed from <paramref name="eye"/> at <paramref name="target"/> first, so
+    /// the near tiers settle for what the camera faces.
+    /// </summary>
+    public void SettleFacing(Vector3 eye, Vector3 target)
+    {
+        EyeForward = HorizontalForward(eye, target);
+        Settle(eye);
+    }
+
+    /// <summary>
     /// Waits for everything wanted around the eye to be loaded and uploaded (offscreen rendering).
     /// </summary>
     public void Settle(Vector3 eye, int timeoutMs = 300000)

@@ -408,7 +408,7 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 |---|---|---|
 | `KENSHI_PATH` | `src/Meitou.Core/Content/GameInstall.cs`, `tools/scripts/*.ps1` | Path to your Kenshi install folder. Also used by the test suite via `GameInstall.Locate`. |
 | `MEITOU_LOG_TIMES` | `src/Meitou.Game/Host/GameConsole.cs` | Any non-empty value: prefixes every log line with elapsed seconds since startup. |
-| `MEITOU_MODS_CFG` | `src/Meitou.Game/Host/Program.cs` | Same as `--mods-cfg <file>` (the CLI flag wins if both are set). |
+| `MEITOU_MODS_CFG` | `src/Meitou.Game/Host/Program.cs`, `tools/Meitou.ModelViewer/Program.cs` | Same as `--mods-cfg <file>` (the CLI flag wins if both are set); the model viewer reads it too. |
 | `MEITOU_CONTROL_DIR` | `src/Meitou.Game/DevTools/Agents/AgentChannel.cs` | Same as `--control-dir <dir>` (the CLI flag wins). |
 | `MEITOU_HEADLESS` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--headless`. |
 | `MEITOU_NO_GPU` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--no-gpu`. |

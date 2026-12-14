@@ -674,9 +674,8 @@ internal sealed unsafe partial class CharacterRenderer
         string fragment = Gi.GiResolveShaders.WithAlbedo(lean ? LeanLighting.Define(text) : text, inShader: true);
         if (feedback) fragment = TextureFeedback.EnableShader(fragment, earlyDepth: false);
         string name = (lean ? "characters lean" : "characters") + (lateDepth ? "" : " after prepass") + (feedback ? " feedback" : "");
-        return feedback
-            ? new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, name, CharacterShaders.InstanceLocation, [_feedback!.SetLayout])
-            : new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, name, CharacterShaders.InstanceLocation);
+        GpuSetLayout[] extraSets = feedback ? [_feedback!.SetLayout] : [];
+        return new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, name, CharacterShaders.InstanceLocation, extraSets);
     }
 
     #region Depth prepass

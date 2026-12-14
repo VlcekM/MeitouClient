@@ -95,14 +95,8 @@ public sealed class MipStreaming
     {
         if (!enabled || !float.IsFinite(need) || need <= 0) return 0;
 
-        int n = Math.Min(width, height);
         int minSize = compact ? WorldTextureCache.LeanSize : MinSize;
-        if (n <= minSize) return 0;
-
-        double level = Math.Log2((double)pixelsPerDistance * need * n) + Math.Min(bias, 0) - (compact ? 1f : Margin);
-        int drop = (int)Math.Floor(level) + extra;
-        int most = (int)Math.Log2(Math.Max(Math.Max(width, height), 1)) - (int)Math.Log2(minSize);
-        return Math.Clamp(drop, 0, Math.Max(most, 0));
+        return DropLevels(width, height, need, pixelsPerDistance, bias, compact ? 1f : Margin, minSize, extra);
     }
 
     /// <summary>
@@ -114,51 +108,21 @@ public sealed class MipStreaming
         if (!Enabled || !float.IsFinite(need) || need <= 0) return 0;
 
         const int spinMinSize = 128;
-        int n = Math.Min(width, height);
-        if (n <= spinMinSize) return 0;
+        return DropLevels(width, height, need, PixelsPerDistance, Bias, Compact ? 0.5f : 0.75f, spinMinSize, Extra);
+    }
 
-        double level = Math.Log2((double)PixelsPerDistance * need * n) + Math.Min(Bias, 0) - (Compact ? 0.5f : 0.75f);
-        int drop = (int)Math.Floor(level) + Extra;
-        int most = (int)Math.Log2(Math.Max(Math.Max(width, height), 1)) - (int)Math.Log2(spinMinSize);
+    /// <summary>
+    /// The top levels a texture of <paramref name="width"/> x <paramref name="height"/> can drop when its finest sampled level is
+    /// <c>log2(need * pixelsPerDistance * N) + bias</c> less <paramref name="margin"/>, never leaving less than <paramref name="minSize"/>.
+    /// </summary>
+    static int DropLevels(int width, int height, float need, float pixelsPerDistance, float bias, float margin, int minSize, int extra)
+    {
+        int n = Math.Min(width, height);
+        if (n <= minSize) return 0;
+
+        double level = Math.Log2((double)pixelsPerDistance * need * n) + Math.Min(bias, 0) - margin;
+        int drop = (int)Math.Floor(level) + extra;
+        int most = (int)Math.Log2(Math.Max(Math.Max(width, height), 1)) - (int)Math.Log2(minSize);
         return Math.Clamp(drop, 0, Math.Max(most, 0));
     }
-
-    /// <summary>
-    /// Cosine of the 100.4° half-angle (201° total front hemisphere) used for off-camera texture pre-warming, leaving a ~55–60° invisible safety
-    /// wing past both screen edges so textures finish refining off-camera before entering view.
-    /// </summary>
-    const float PrewarmCos = -0.18f;
-
-    /// <summary>
-    /// Radius in world units (8 m) around the camera kept sharp in all 360° regardless of facing direction.
-    /// </summary>
-    internal const float CloseBubble = 80f;
-
-    /// <summary>
-    /// Cosine of the 5° yaw rotation threshold that triggers an immediate off-camera pre-warm rescan.
-    /// </summary>
-    internal const float TurnRescanCos = 0.996f;
-
-    /// <summary>
-    /// Whether a bounding sphere at <paramref name="centre"/> with <paramref name="radius"/> overlaps the 201° off-camera pre-warm hemisphere
-    /// around <paramref name="eye"/> facing <paramref name="forward"/> (normalized horizontal XZ), or lies within <see cref="CloseBubble"/>.
-    /// </summary>
-    internal static bool InPrewarmHemisphere(Vector3 centre, float radius, Vector3 eye, Vector2 forward)
-    {
-        if (forward.LengthSquared() < 0.25f) return true;
-
-        float dx = centre.X - eye.X, dz = centre.Z - eye.Z;
-        float distSq = dx * dx + dz * dz;
-        float close = radius + CloseBubble;
-        if (distSq <= close * close) return true;
-
-        return dx * forward.X + dz * forward.Y >= PrewarmCos * MathF.Sqrt(distSq) - radius;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="current"/> rotated past <see cref="TurnRescanCos"/> relative to <paramref name="previous"/> (5°), signalling an
-    /// immediate off-camera pre-warm rescan.
-    /// </summary>
-    internal static bool TurnedPastRescan(Vector2 current, Vector2 previous) =>
-        current.LengthSquared() >= 0.25f && (previous.LengthSquared() < 0.25f || Vector2.Dot(current, previous) < TurnRescanCos);
 }

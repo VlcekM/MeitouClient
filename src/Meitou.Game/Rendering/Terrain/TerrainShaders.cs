@@ -1243,7 +1243,8 @@ static partial class TerrainShaders
         uniform bool uHasWorldColour;  // whole-world colour map available
         uniform float uCliffEps;       // the cliff weights up to this are dropped, the next as much ramp in (0: every nonzero weight counts)
 
-        uniform uint uDiffuseIdx;      // bindless indices of near diffuse/normal tier 0..2 and far arrays (params texels 13..14: tier*256+slot, -1 none)
+        // bindless indices of near diffuse/normal tier 0..2 and far arrays (params texels 13..14: tier*256+slot, -1 none)
+        uniform uint uDiffuseIdx;
         uniform uint uNormalIdx;
         uniform uint uDiffuseMidIdx;
         uniform uint uNormalMidIdx;

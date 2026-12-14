@@ -173,11 +173,7 @@ sealed class ScreenshotScenes(GameHost host)
             host.Camera.Target = host.Characters.DrawnPosition(walker);
         }
         host.BuildingSync.UpdateBuildings();   // the sites of a loaded save or a started game, before the objects settle
-        if (host.Gpu.Streamer is { } streamer)
-        {
-            streamer.EyeForward = Rendering.Terrain.TerrainStreamer.HorizontalForward(host.Camera.Eye, host.Camera.Target);
-            streamer.Settle(host.Camera.Eye);
-        }
+        host.Gpu.Streamer?.SettleFacing(host.Camera.Eye, host.Camera.Target);
         host.Gpu.Objects?.Settle(host.Camera.Eye);
         host.Gpu.Foliage?.Settle(host.Camera.Eye);
         host.Gpu.Characters?.Settle(host.Camera.Eye);

@@ -2091,7 +2091,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     void TrimResident(Vector3 eye, bool force)
     {
         long now = Environment.TickCount64;
-        bool turned = MipStreaming.TurnedPastRescan(EyeForward, _lastTrimForward);
+        bool turned = PrewarmCone.TurnedPastRescan(EyeForward, _lastTrimForward);
         if (!force && !turned && now - _lastTrim < 1000) return;
         _lastTrim = now;
         _lastTrimForward = EyeForward;
@@ -2121,8 +2121,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                             g.BoundMax, k)); }
                     near = MathF.Min(near, MathF.Max(kept, KeptViewDistance));
                 }
-                bool behindCone = g.BoundsReady && EyeForward.LengthSquared() >= 0.25f
-                    && !MipStreaming.InPrewarmHemisphere((g.BoundMin + g.BoundMax) * 0.5f,
+                bool behindCone = g.BoundsReady && PrewarmCone.HasForward(EyeForward)
+                    && !PrewarmCone.Contains((g.BoundMin + g.BoundMax) * 0.5f,
                         Vector3.Distance(g.BoundMin, g.BoundMax) * 0.5f, eye, EyeForward);
                 bool impostorOnly = Impostors && a.Impostor?.Textures is not null && near > DistanceFor(a) * 1.25f;
                 Offer(a.MainMaterial, impostorOnly || behindCone ? 1e6f : near / (a.MainTexel * scale));
