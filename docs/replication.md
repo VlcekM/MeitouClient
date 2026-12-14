@@ -1223,7 +1223,8 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   rings, the agent commands) follow without change. A command ends when a snapshot of a tick more than 3 past its ping's answered tick has come (from then on the server's own selection shows, whatever it says: a
   prediction the server refused is corrected there) or after `clamp(3 x round trip + 0.5, 0.75, 4)` seconds. A character selected or inspected ahead of the server has none of the details the server sends
   such a character (`Hud`, `ItemGrid`, `Skills`...) until its snapshot comes, so the echo gives its copy the ones it last came with (`SeatDetailMemory`: per
-  own character, the newest server copy that selected or inspected it; the `OverlayUnits.Details` members, the grid, closed sections and kit lines), and the
+  own character, the newest server copy that selected or inspected it with its details; the `OverlayUnits.Details` members but the world-drawn `Path`, `PathExact` and `RangedLine`,
+  the grid, closed sections and kit lines), and the
   panels show those (as they were when it was last selected) until the server's come, instead of drawing blank. One not yet selected in this world reads as an unselected one. `ISessionView`'s `ServerSnapshot` (`ClientSession`, the newest frame without the echo) is what
   `seats` and the `latency` command judge the server by.
 - **Held item**: the lift, the item on the cursor and the hidden source cell were already immediate (`InventoryWindows.Held`, `Lifting`). A placement is now drawn on the cells it was dropped on

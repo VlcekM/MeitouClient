@@ -11,20 +11,29 @@ namespace Meitou.Game.Host.Replica;
 sealed class SeatDetailMemory
 {
     /// <summary>
+    /// The detail units the panels read: all of <see cref="OverlayUnits.Details"/> but the walk path and the ranged line, which are drawn in the world
+    /// where an old one would show a route or a shot the character no longer has.
+    /// </summary>
+    static readonly CharacterUnit[] PanelUnits =
+    [
+        .. OverlayUnits.Details.Units.Where(static u => u.Name is not ("Path" or "PathExact" or "RangedLine")),
+    ];
+
+    /// <summary>
     /// The newest server copy of each own character that the seat selected or inspected, by id. Published snapshots never change, so the copy is kept
     /// as it is.
     /// </summary>
     readonly Dictionary<CharacterId, CharacterSnapshot> _last = [];
 
     /// <summary>
-    /// Keeps the copies of the seat's own characters that <paramref name="snapshot"/> (a server frame) selects or inspects, which carry their panels.
+    /// Keeps the copies of the seat's own characters that <paramref name="snapshot"/> (a server frame) selects or inspects and that carry their panels.
     /// </summary>
     public void Remember(WorldSnapshot snapshot)
     {
         var faction = snapshot.Viewer.Faction;
         foreach (var c in snapshot.Characters)
         {
-            if ((c.Selected || c.Inspected) && c.IsPlayer && c.Faction == faction) _last[c.Id] = c;
+            if (Detailed(c) && c.IsPlayer && c.Faction == faction) _last[c.Id] = c;
         }
     }
 
@@ -42,10 +51,15 @@ sealed class SeatDetailMemory
         if (server.Selected || server.Inspected) return;
         if (!_last.TryGetValue(server.Id, out var last)) return;
 
-        foreach (var unit in OverlayUnits.Details.Units) unit.Copy(last, shown);
+        foreach (var unit in PanelUnits) unit.Copy(last, shown);
 
         // The seat's own members a selected character's panels and menus read: the inventory window's grid, its closed sections and the kit lines.
         (shown.ItemGrid, shown.ClosedSlots) = (last.ItemGrid, last.ClosedSlots);
         (shown.CarriesShackles, shown.HasMedkit, shown.HasSplintKit) = (last.CarriesShackles, last.HasMedkit, last.HasSplintKit);
     }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is selected or inspected and came with its panels.
+    /// </summary>
+    static bool Detailed(CharacterSnapshot c) => (c.Selected || c.Inspected) && (c.Hud is not null || c.HealthParts.Count > 0);
 }
