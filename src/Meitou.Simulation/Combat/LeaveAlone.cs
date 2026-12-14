@@ -35,7 +35,7 @@ public static class LeaveAlone
     {
         var target = world.Characters.IdOf(candidate);
         if (kit.Memory is { } memory && cc.SquadId >= 0 && memory.HasShort(world, cc.SquadId, target, MemoryTag.TempEnemy)) return false;
-        if (kit.Relations is { } r && r.Contains(cc.Faction) && r.Contains(tc.Faction) && r.IsHostile(cc.Faction, tc.Faction)) return false;
+        if (kit.Relations is { } r && r.Knows(cc.Faction) && r.Knows(tc.Faction) && r.IsHostile(cc.Faction, tc.Faction)) return false;
 
         return CharacterFacts.DiplomaticStatus(tc, default, null, false) || CharacterFacts.MarchingToCampaign(world, tc);
     }
@@ -97,6 +97,6 @@ public static class LeaveAlone
 
         var oc = world.Characters.Cold(other)!;
         return oc.Faction == cc.Faction
-            || kit.Relations is { } r && r.Contains(cc.Faction) && r.Contains(oc.Faction) && r.IsAlly(cc.Faction, oc.Faction);
+            || kit.Relations is { } r && r.Knows(cc.Faction) && r.Knows(oc.Faction) && r.IsAlly(cc.Faction, oc.Faction);
     }
 }

@@ -312,7 +312,7 @@ public sealed partial class CombatSystem
             if (table.Cold(c) is not { } tc) return false;
             if (looker != subject && !ReachesSubject(world, c, tc, subject)) return false;
 
-            return Relations is not { } r || !(r.Contains(tc.Faction) && r.Contains(cold.Faction) && r.IsAlly(cold.Faction, tc.Faction));
+            return Relations is not { } r || !(r.Knows(tc.Faction) && r.Knows(cold.Faction) && r.IsAlly(cold.Faction, tc.Faction));
         }
 
         // The subject's engaged list first (FUN_1405cb150): the fighters it lets close in, then those the melee alert put there.
