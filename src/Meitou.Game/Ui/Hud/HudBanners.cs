@@ -295,7 +295,7 @@ internal sealed class HudBanners
             player.Say(new ClanDeclineCommand(invite.From) { Tick = player.Session.CommandTick });
 
         if (canvas.PaperButton(KitMotion.Id(0xC4F0u, index), acceptR, Loc.Tr("Accept"), fontSize: 11f, uppercase: false))
-            player.Say(new ClanAcceptCommand(invite.From, []) { Tick = player.Session.CommandTick });
+            player.Say(new ClanAcceptCommand(invite.From, ClanSection.CharactersToBring(snap)) { Tick = player.Session.CommandTick });
 
         float textX = r.X + padX;
         float textMaxW = MathF.Max(40f, acceptR.X - textX - 10f * s);
