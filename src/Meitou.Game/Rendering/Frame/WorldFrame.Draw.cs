@@ -473,6 +473,7 @@ static partial class WorldFrame
         gpu.Foliage?.SetView(f.RenderWidth, f.RenderHeight, f.Camera.FieldOfView);
         gpu.Characters?.SetView(f.RenderWidth, f.RenderHeight, f.Camera.FieldOfView);
 
+        gpu.TexFeedback?.Poll();
         gpu.Objects?.Update(f.Eye);
     }
 
@@ -1060,6 +1061,16 @@ static partial class WorldFrame
         // The terrain's resolved colour's targets (DrawSceneTerrain) are made outside the scene's pass, as the gate there asks for them.
         if (TerrainLateColour.Enabled) post.MakeTerrainResolveTargets(gpu.Terrain.ReliefPassWanted);
         post.Context.BeginTransientPhase(TransientPhase.OpaqueScene);
+        if (gpu.TexFeedback is { Enabled: true } texFb)
+        {
+            texFb.BeginScene();
+            if (texFb.ActiveThisFrame)
+            {
+                var clearCmd = post.Context.BeginNative("texture feedback clear");
+                texFb.RecordClear(clearCmd);
+                post.Context.EndNative(clearCmd);
+            }
+        }
 
         // Alpha 0: no character (the SSAO mask). With the surface hidden the void around the building is black.
         var fog = surfaceHidden ? Vector3.Zero : f.Light.FogColour;
@@ -1621,6 +1632,7 @@ static partial class WorldFrame
         gpu.Post?.RunReflections(ProbesLight(gpu) ? gpu.Probes : null, gpu.Gi);
         StageClock.Lap(14, "reflections");
         DrawSeeThrough(ref f);
+        RecordTextureFeedbackCopy(ref f);
 
         if (gpu.Shadow is { Enabled: true })
         {
@@ -1670,6 +1682,24 @@ static partial class WorldFrame
         if (characters) gpu.Characters!.DrawSeeThrough();
         f.Host.Close();
         StageClock.Lap(7, "see-through");
+    }
+
+    /// <summary>
+    /// Orders fragment writes and copies the object/foliage texture mip feedback buffer into its next async readback slot, then turns the
+    /// feedback seed off so non-scene passes leave it untouched.
+    /// </summary>
+    static void RecordTextureFeedbackCopy(ref FrameState f)
+    {
+        if (f.Gpu.TexFeedback is not { Enabled: true } texFb) return;
+
+        if (texFb.ActiveThisFrame)
+        {
+            var cmd = f.Post.Context.BeginNative("texture feedback copy");
+            cmd.Order();
+            texFb.RecordCopy(cmd);
+            f.Post.Context.EndNative(cmd);
+        }
+        texFb.EndScene();
     }
 
     /// <summary>

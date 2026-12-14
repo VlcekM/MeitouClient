@@ -125,6 +125,7 @@ static partial class NativeShaders
             uint modTexture2;
             uint modTexture3;
             vec4 giRoom[2];
+            float texFeedbackSeed;
         } frame;
 
         """;
@@ -266,6 +267,7 @@ static partial class NativeShaders
         ["uModTexture0"] = "textures2D[frame.modTexture0]", ["uModTexture1"] = "textures2D[frame.modTexture1]",
         ["uModTexture2"] = "textures2D[frame.modTexture2]", ["uModTexture3"] = "textures2D[frame.modTexture3]",
         ["uGiParams"] = "frame.giParams", ["uGiGrid"] = "frame.giGrid", ["uGiRoom"] = "frame.giRoom",
+        ["uTexFeedbackSeed"] = "frame.texFeedbackSeed",
         ["uGiIrradiance"] = "textures2D[frame.giIrradiance]",
         ["uGiDistance"] = "textures2D[frame.giDistance]", ["uGiBase"] = "textures2D[frame.giBase]",
         ["uLightGrid"] = "frame.lightGrid", ["uLightCells"] = "textures2D[frame.lightCells]", ["uLightIndex"] = "textures2D[frame.lightIndex]",
@@ -442,7 +444,7 @@ static partial class NativeShaders
 /// <summary>
 /// The C# side of <see cref="NativeShaders.FrameBlock"/> (std140; offsets checked against the reflection by a test).
 /// </summary>
-[StructLayout(LayoutKind.Explicit, Size = 9552)]
+[StructLayout(LayoutKind.Explicit, Size = 9568)]
 unsafe struct FrameConstants
 {
     /// <summary>
@@ -773,6 +775,11 @@ unsafe struct FrameConstants
     [FieldOffset(9520)] public fixed float GiRoom[8];
 
     /// <summary>
+    /// <c>uTexFeedbackSeed</c>: encoded 16×16 progressive Morton jitter seed for object/foliage texture mip feedback (0 off).
+    /// </summary>
+    [FieldOffset(9552)] public float TexFeedbackSeed;
+
+    /// <summary>
     /// The frame-global uniform each member holds (<see cref="FrameGlobals"/> names, as <c>SkyRenderer</c> publishes them): offset and size.
     /// </summary>
     public static readonly (string Name, int Offset, int Size)[] Uniforms =
@@ -787,6 +794,7 @@ unsafe struct FrameConstants
         ("uAtmoLayerLight", 8848, 16), ("uAtmoLayerSun", 8864, 16), ("uAtmoLayerWind", 8880, 16), ("uAtmoLayerMeitou", 8896, 16),
         ("uAtmoLayerKey", 8912, 16), ("uAtmoLayerKeyDir", 8928, 16), ("uAtmoLayerAmbient", 8944, 16),
         ("uFoliageNear", 8976, 16), ("uModLight", 8992, Sky.LightingHooks.MaxVectors * 16), ("uGiRoom", 9520, 32),
+        ("uTexFeedbackSeed", 9552, 4),
     ];
 
     /// <summary>

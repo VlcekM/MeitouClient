@@ -1158,6 +1158,25 @@ public sealed class MetalCommandList : IGpuCommandList
     }
 
     /// <summary>
+    /// Copies <paramref name="levelCount"/> consecutive mip levels of layer 0 from <paramref name="src"/> into <paramref name="dst"/> (the blit
+    /// encoder's <c>copyFromTexture</c>).
+    /// </summary>
+    public void CopyTextureMips(GpuTexture src, int srcBaseLevel, GpuTexture dst, int dstBaseLevel, int levelCount)
+    {
+        var blit = OpenBlit();
+        var srcTex = _ctx.TextureAt(src);
+        var dstTex = _ctx.TextureAt(dst);
+        for (int i = 0; i < levelCount; i++)
+        {
+            int sl = srcBaseLevel + i, dl = dstBaseLevel + i;
+            ulong w = (ulong)Math.Max(dst.Desc.Width >> dl, 1);
+            ulong h = (ulong)Math.Max(dst.Desc.Height >> dl, 1);
+            blit.CopyFromTexture(srcTex, 0, (ulong)sl, new MTLOrigin(), new MTLSize { width = w, height = h, depth = 1 },
+                dstTex, 0, (ulong)dl, new MTLOrigin());
+        }
+    }
+
+    /// <summary>
     /// Blits one level of a texture into another (Metal's blit when the sizes match, a sampling pass when they do not).
     /// </summary>
     public void BlitLevel(GpuTexture texture, int srcLevel, int dstLevel, TextureMinFilter filter)

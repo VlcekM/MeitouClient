@@ -196,6 +196,14 @@ public interface IGpuCommandList
         throw new NotSupportedException("CopyTextureLayer is not implemented by this backend.");
 
     /// <summary>
+    /// Copies <paramref name="levelCount"/> consecutive mip levels of layer 0 from <paramref name="src"/> starting at
+    /// <paramref name="srcBaseLevel"/> into <paramref name="dst"/> starting at <paramref name="dstBaseLevel"/> (same format; coarsens resident
+    /// textures GPU-to-GPU without re-reading from disk).
+    /// </summary>
+    void CopyTextureMips(GpuTexture src, int srcBaseLevel, GpuTexture dst, int dstBaseLevel, int levelCount) =>
+        throw new NotSupportedException("CopyTextureMips is not implemented by this backend.");
+
+    /// <summary>
     /// Resolves a multisample texture into a single-sample one.
     /// </summary>
     void Resolve(GpuTexture src, GpuTexture dst);

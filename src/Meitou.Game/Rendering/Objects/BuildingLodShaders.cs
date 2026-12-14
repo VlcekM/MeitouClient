@@ -568,21 +568,26 @@ static class BuildingLodShaders
 
     /// <summary>
     /// The colour program; the full one (not <paramref name="solid"/>) also has the interior cut (<see cref="InteriorMaskRenderer.WithCut"/>).
-    /// <paramref name="lean"/>: lit without the sun shadows and probe GI (<see cref="LeanLighting"/>).
+    /// <paramref name="lean"/>: lit without the sun shadows and probe GI (<see cref="LeanLighting"/>). <paramref name="feedback"/>: enables
+    /// GPU texture mip feedback writes to set 2 binding 0.
     /// </summary>
-    public static string FragmentNative(bool solid = false, bool lean = false)
+    public static string FragmentNative(bool solid = false, bool lean = false, bool feedback = false)
     {
         string f = solid ? Fragment(true) : InteriorMaskRenderer.WithCut(Fragment());
         if (lean) f = LeanLighting.Define(f);
-        return Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f, NativeShaders.Map(Own), PushMembers));
+        string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f, NativeShaders.Map(Own), PushMembers));
+        return feedback ? TextureFeedback.EnableShader(native, metalMap: true, earlyDepth: solid) : native;
     }
 
     /// <summary>
     /// The see-through items' blended program (<see cref="Fragment"/> <c>blended</c>): drawn after the GI's resolve, so it reads the probes itself.
     /// </summary>
-    public static string BlendedNative() =>
-        Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(InteriorMaskRenderer.WithCut(Fragment(blended: true)), NativeShaders.Map(Own), PushMembers),
-            inShader: true);
+    public static string BlendedNative(bool feedback = false)
+    {
+        string native = Gi.GiResolveShaders.WithAlbedo(
+            NativeShaders.Port(InteriorMaskRenderer.WithCut(Fragment(blended: true)), NativeShaders.Map(Own), PushMembers), inShader: true);
+        return feedback ? TextureFeedback.EnableShader(native, metalMap: true, earlyDepth: false) : native;
+    }
 
     /// <summary>
     /// <see cref="ShadowShaders.MeshDepthFragment"/> for <see cref="VertexNative"/>.

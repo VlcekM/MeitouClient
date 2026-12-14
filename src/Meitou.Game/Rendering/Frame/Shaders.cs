@@ -107,6 +107,14 @@ static class Shaders
             return vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy))));
         }
 
+        #ifdef TEXTURE_FEEDBACK
+        layout(std430, set = 2, binding = 0) buffer TexFeedback { uint need[4096]; } texFeedback;
+        void recordTexSlot(uint idx, uint req)
+        {
+            if (idx < 4096u && texFeedback.need[idx] < req) atomicMax(texFeedback.need[idx], req);
+        }
+        #endif
+
         void main()
         {
             if (uWireframe) { fragColour = vec4(uFlatColour, 1.0); return; }
@@ -134,6 +142,10 @@ static class Shaders
             else if (uAlphaSource == 2) alpha = nm.a;
             else if (uAlphaSource == 3) alpha = base[uAlphaChannel];
             if (uAlphaThreshold > 0.0 && alpha < uAlphaThreshold) discard;
+            #ifdef TEXTURE_FEEDBACK
+            vec2 fbUvDx = dFdxCoarse(uv);
+            vec2 fbUvDy = dFdyCoarse(uv);
+            #endif
             float gloss = uAlphaSource == 1 || uAlphaSource == 3 ? 0.3 : base.a; // diffuse alpha is shininess (fcs.def)
             vec3 albedo = uGreyChannel >= 0 ? vec3(base[uGreyChannel]) * uTint : base.rgb;
             if (uUseVertexColour) albedo *= vColour.rgb;
@@ -148,6 +160,48 @@ static class Shaders
                 n = normalize(t * tn.x + b * tn.y + n * tn.z);
             }
 
+            #ifdef TEXTURE_FEEDBACK
+            vec3 worldDx = dFdxCoarse(vWorld);
+            vec3 worldDy = dFdyCoarse(vWorld);
+            if (frame.texFeedbackSeed > 0.5)
+            {
+                int fbSeed = int(frame.texFeedbackSeed) - 1;
+                if ((((int(gl_FragCoord.x) + (fbSeed & 15)) | (int(gl_FragCoord.y) + (fbSeed >> 4))) & 15) == 0)
+                {
+                    vec2 fbDx = fbUvDx;
+                    vec2 fbDy = fbUvDy;
+                    if (uTriplanar)
+                    {
+                        vec3 an = abs(geometricNormal);
+                        vec3 wdX = worldDx * uTriplanarScale;
+                        vec3 wdY = worldDy * uTriplanarScale;
+                        if (an.x >= an.y && an.x >= an.z) { fbDx = wdX.zy * uTile; fbDy = wdY.zy * uTile; }
+                        else if (an.y >= an.z) { fbDx = wdX.xz * uTile; fbDy = wdY.xz * uTile; }
+                        else { fbDx = wdX.xy * uTile; fbDy = wdY.xy * uTile; }
+                    }
+                    float fbA = length(fbDx);
+                    float fbB = length(fbDy);
+                    float fbHi = max(fbA, fbB);
+                    float fbLo = max(min(fbA, fbB), 1e-8);
+                    float fbAniso = min(ceil(fbHi / fbLo), 8.0);
+                    float fbUvLod = log2(max(fbHi / fbAniso, 1e-8));
+                    uint fbReq = uint(clamp(ceil((1.0 - fbUvLod) * 15.0), 1.0, 255.0));
+                    if (uHasDiffuse)
+                    {
+                        recordTexSlot(pc.diffuse, fbReq);
+                        if (uHasDual || uAlphaSource == 4) recordTexSlot(pc.diffuse2, fbReq);
+                    }
+                    if (uHasNormal)
+                    {
+                        recordTexSlot(pc.normal, fbReq);
+                        if (uHasDual) recordTexSlot(pc.normal2, fbReq);
+                    }
+                    #ifdef TEXTURE_FEEDBACK_METAL
+                    if (pc.metalMap > 0u) recordTexSlot(pc.metalMap - 1u, fbReq);
+                    #endif
+                }
+            }
+            #endif
             // The weather's dust and wetness (objects.hlsl, triplanar.hlsl, foliage.hlsl; docs/formats/weather.md). uSurface: 1 DUST, 2 foliage shader (a fixed
             // absorbance), 4 no weather (an impostor bake), 8 interior (the dust of inside, no rain).
             float glossLit = gloss * uSpecular;

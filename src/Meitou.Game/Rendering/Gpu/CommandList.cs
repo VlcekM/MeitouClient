@@ -716,6 +716,25 @@ public sealed unsafe class CommandList : IGpuCommandList
             regions);
     }
 
+    /// <inheritdoc/>
+    public unsafe void CopyTextureMips(GpuTexture src, int srcBaseLevel, GpuTexture dst, int dstBaseLevel, int levelCount)
+    {
+        var aspect = GlConventions.VkAspect(src.Desc);
+        var regions = stackalloc ImageCopy[levelCount];
+        for (int i = 0; i < levelCount; i++)
+        {
+            int sl = srcBaseLevel + i, dl = dstBaseLevel + i;
+            regions[i] = new ImageCopy
+            {
+                SrcSubresource = new ImageSubresourceLayers(aspect, (uint)sl, 0, 1),
+                DstSubresource = new ImageSubresourceLayers(aspect, (uint)dl, 0, 1),
+                Extent = new Extent3D((uint)Math.Max(dst.Desc.Width >> dl, 1), (uint)Math.Max(dst.Desc.Height >> dl, 1), 1),
+            };
+        }
+        _vk.CmdCopyImage(Handle, _device.NativeImage(src), ImageLayout.General, _device.NativeImage(dst), ImageLayout.General, (uint)levelCount,
+            regions);
+    }
+
     /// <summary>
     /// Resolves level 0 / layer 0 of a multisampled colour texture into a single-sampled one (the reflection's 4× target).
     /// </summary>

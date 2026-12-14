@@ -282,10 +282,13 @@ Meitou, not in the game (`MaterialCache`, A/B `terrain-material-cache`, B: the l
 world-space pages and the relief march of a patch pixel runs over them: one read a step instead of up to five layers' heights a step. The layers
 are then shaded at the point the march gives, as after their own march, so colour, normals and gloss are the layers' own.
 - **Pages**: 7 levels, level k's texel 0.0078125 x 2^k units; a level is cut into pages of 224² texels with a border of 16 (the neighbours'
-  texels: a filtered read and a short march stay in the page). A pool of 2048 pages (1024 on budgets up to 12 GiB, 512 up to 6 GiB), a layer of
-  three 2D arrays each: the whole height (R8, over `BakeSpan` = parallax depth x max depth x cliff scale), the fine relief (R16, over half that
-  span) and the relief's shadow on the sun (R8); 512 MiB at 2048. A table per level (64² pages round the eye, toroidal, RGBA8: the slot + 1)
-  gives a page's layer. Pressure (VramGuard) releases the pool and the layers march.
+  texels: a filtered read and a short march stay in the page). The pool allocates lazily on first parallax demand and resizes dynamically in
+  128-page (32 MiB) steps up to a cap of 2048 pages (1024 on budgets up to 12 GiB, 512 up to 6 GiB; 0 MiB when parallax is off or unused),
+  storing three 2D arrays (whole height R8 over `BakeSpan` = parallax depth x max depth x cliff scale, fine relief R16 over half that span, and
+  sun self-shadow R8) plus two deviation maps. Pool resizes copy live pages GPU-to-GPU (`IGpuCommandList.CopyTextureLayer`) so baked pages
+  survive growth or shrinking (shrinking waits 30 s of sustained lower demand) without re-baking. A table per level (64² pages round the eye,
+  toroidal, RGBA8: the slot + 1) gives a page's layer. Pressure (VramGuard) releases the pool and the layers march. **Observed** (RTX 4090,
+  2560×1440, The Hub / Sho-Battai / Squin): uses 97–129 MiB instead of the fixed 515 MiB upfront allocation, and 0 MiB with parallax off.
 - **Which pages**: each frame the pages inside the view whose pixels read their level (the level of the distance band they lie in, with the
   upscaler's texture bias less half a level), nearest the focus first; 8 new pages a frame, 4 baked again; a page no frame of the last 90 wanted
   gives its slot. Whole levels round the eye (the cache before) held the fine ones over a few metres only: at 1440p native no pixel read them.

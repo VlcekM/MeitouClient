@@ -372,6 +372,11 @@ internal sealed class WorldGpu : IDisposable
     public SceneHost? Scene;
 
     /// <summary>
+    /// GPU visibility and mip feedback buffer shared by object and foliage texture caches.
+    /// </summary>
+    public TextureFeedback? TexFeedback;
+
+    /// <summary>
     /// The heat haze's target this frame (the weather's <c>heat haze</c> × strength 1 × the sun factor), for the statistics.
     /// </summary>
     public float HeatHazeTarget;
@@ -419,6 +424,7 @@ internal sealed class WorldGpu : IDisposable
         Foliage?.Dispose();
         Characters?.Dispose();
         Objects?.Dispose();
+        TexFeedback?.Dispose();
         Particles?.Dispose();
         Markers?.Dispose();
         Decals?.Dispose();

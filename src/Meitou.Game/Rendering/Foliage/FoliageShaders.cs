@@ -423,10 +423,15 @@ static class FoliageShaders
 
     /// <summary>
     /// <see cref="MeshFragment"/> in the native model; the full one (not <paramref name="solid"/>) also has the interior cut
-    /// (<see cref="InteriorMaskRenderer.WithCut"/>, on while the view has it).
+    /// (<see cref="InteriorMaskRenderer.WithCut"/>, on while the view has it). <paramref name="feedback"/>: enables GPU texture mip feedback
+    /// writes to set 2 binding 0.
     /// </summary>
-    public static string MeshFragmentNative(bool solid = false) =>
-        Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(solid ? MeshFragment(true) : InteriorMaskRenderer.WithCut(MeshFragment())), inShader: true);
+    public static string MeshFragmentNative(bool solid = false, bool feedback = false)
+    {
+        string native = Gi.GiResolveShaders.WithAlbedo(
+            NativeShaders.Port(solid ? MeshFragment(true) : InteriorMaskRenderer.WithCut(MeshFragment())), inShader: true);
+        return feedback ? TextureFeedback.EnableShader(native, earlyDepth: solid) : native;
+    }
 
     /// <summary>
     /// <see cref="ShadowShaders.MeshDepthFragment"/> in the native model, for <see cref="MeshVertexNative"/>.

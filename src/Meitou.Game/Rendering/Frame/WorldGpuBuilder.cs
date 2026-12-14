@@ -55,6 +55,8 @@ static class WorldGpuBuilder
         if (scene.Heightmap is not null)
             gpu.Streamer = new TerrainStreamer(install, terrain, textures, scene.Window.Step) { MaterialDistance = o.MaterialDistance };
         if (waterSource is not null) CreateWater(b, gpu, waterSource);
+        if (scene.Objects is not null || (!o.NoFoliage && scene.Database is not null))
+            gpu.TexFeedback = new TextureFeedback(b.Context);
         if (scene.Objects is not null)
             CreateObjects(b, gpu, objectLoadBudget >= 0 ? objectLoadBudget : interactive ? 8 : 0);
         if (interactive && gpu.Objects is { } shown) shown.AppearFade = WorldObjectRenderer.InteractiveAppearFade;
@@ -365,7 +367,7 @@ static class WorldGpuBuilder
         var o = b.Options;
         b.Step("objects");
         float landmarks = o.LandmarkDistanceFor(o.MeitouReach);
-        gpu.Objects = new WorldObjectRenderer(b.Context, b.Assets, b.Scene.Objects!, landmarks: landmarks > 0)
+        gpu.Objects = new WorldObjectRenderer(b.Context, b.Assets, b.Scene.Objects!, landmarks: landmarks > 0, feedback: gpu.TexFeedback)
         {
             ObjectDistance = o.ObjectDistanceFor(o.MeitouReach),
             LandmarkDistance = landmarks,
@@ -386,7 +388,7 @@ static class WorldGpuBuilder
         var o = b.Options;
         b.Step("foliage");
         var levels = b.Scene.Objects?.Levels ?? WorldLevelData.Load(b.Install);
-        var f = gpu.Foliage = new FoliageRenderer(b.Context, b.Install, b.Scene.Database!, levels, b.Assets);
+        var f = gpu.Foliage = new FoliageRenderer(b.Context, b.Install, b.Scene.Database!, levels, b.Assets, gpu.TexFeedback);
         if (!interactive) f.SwaySeconds = 0;   // offscreen pictures and benchmarks: the grass holds still, so a picture repeats exactly
         if (interactive) f.AppearFade = WorldObjectRenderer.InteractiveAppearFade;
         f.Terrain = terrain;
