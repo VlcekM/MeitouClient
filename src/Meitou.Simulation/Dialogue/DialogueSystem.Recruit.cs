@@ -36,11 +36,14 @@ public sealed partial class DialogueSystem
             c.Ended = true;
             return false;
         }
-        if (!JoinPlayer(world, _data, slot, world.Players.SeatOrFirst(faction))) return true;
+        int seatId = SeatOf(world, c, c.Player);
+        var seat = world.Players.Seat(seatId) is { } s && s.Faction == faction ? s : world.Players.SeatOrFirst(faction);
+        if (!JoinPlayer(world, _data, slot, seat)) return true;
         if (withEditor)
         {
             c.Ended = true;
-            _requests[SeatOf(world, c, c.Player)] = new DialogueRequest(++_requestId, DialogueRequestKind.RecruitEditor, me, me);
+            if (table.Cold(slot) is { } joined && seat.MayControl(joined.SquadId))
+                _requests[seat.Id] = new DialogueRequest(++_requestId, DialogueRequestKind.RecruitEditor, me, me);
         }
         return true;
     }
@@ -57,13 +60,19 @@ public sealed partial class DialogueSystem
     /// </summary>
     internal static Squad? ActiveSquad(World world, PlayerSeat seat)
     {
-        if (world.Squads.Find(seat.Squad) is { } cached) return cached;
-        if (seat.Selection.Select(id => Cold(world, id)).FirstOrDefault(s => s is { IsPlayer: true }) is { } selected
+        if (world.Squads.Find(seat.Squad) is { } cached && seat.MayControl(cached.Id)) return cached;
+        if (seat.Selection.Select(id => Cold(world, id)).FirstOrDefault(s => s is { IsPlayer: true } && seat.MayControl(s.SquadId)) is { } selected
             && world.Squads.Find(selected.SquadId) is { } selectedSquad)
         {
             return selectedSquad;
         }
-        return SquadManagement.LedSquads(world, seat.Faction).FirstOrDefault();
+        Squad? first = null;
+        foreach (var squad in SquadManagement.LedSquads(world, seat.Faction))
+        {
+            if (seat.MayControl(squad.Id)) return squad;
+            first ??= squad;
+        }
+        return first;
     }
 
     /// <summary>

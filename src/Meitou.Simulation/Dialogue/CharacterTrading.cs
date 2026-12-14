@@ -499,7 +499,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
 
         if (customerFaction.Money >= total) customerFaction.Money -= total;
 
-        system.OpenAnimalEditor(seat.Id, t.Slaver, bought);
+        system.OpenAnimalEditor(buyerSeat.Id, t.Slaver, bought);
     }
 
     /// <summary>
