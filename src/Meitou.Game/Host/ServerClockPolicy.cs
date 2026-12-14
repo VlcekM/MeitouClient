@@ -63,6 +63,11 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = tr
     readonly List<int> _staleSeats = [];
 
     /// <summary>
+    /// The clock followed <see cref="Operator"/> at the last call, so letting go of it puts the speed back to 1x before the votes count again.
+    /// </summary>
+    bool _operatorHeld;
+
+    /// <summary>
     /// A server operator's clock (RCON <c>speed</c>, docs/dedicated-server.md "RCON"): followed over every vote, an admin's forced request and the
     /// empty server's pause until set back to null. Not saved.
     /// </summary>
@@ -78,9 +83,12 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = tr
         {
             // Forgotten so the empty server's pause applies again once the operator lets go.
             _emptyPaused = false;
+            _operatorHeld = true;
             Follow(held, clock);
             return;
         }
+
+        if (_operatorHeld) LetGo(clock);
 
         if (PausedEmpty(world, clock)) return;
 
@@ -93,6 +101,17 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = tr
     #endregion
 
     #region Steps
+
+    /// <summary>
+    /// The operator let go of the clock: it runs at 1x until the votes (or the empty server's pause) set it again, so no seat inherits the
+    /// operator's speed.
+    /// </summary>
+    void LetGo(SimulationClock clock)
+    {
+        _operatorHeld = false;
+        _applied = null;
+        clock.SetSpeed(1);
+    }
 
     /// <summary>
     /// Sets <paramref name="clock"/> to <paramref name="wanted"/> when it changed since the last call; null releases what was held.

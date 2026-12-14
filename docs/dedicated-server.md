@@ -84,6 +84,8 @@ Web administration records player characters from the first observed tick in `ch
 The initial entry describes the character at load or first sight. Later entries record tasks, names, combat entry and exit, loss and recovery
 of consciousness, and death. Each includes real time, game time, faction and X/Z. The server assigns saved `LastingId` values so selecting a
 name follows the same character across renames and subsequent saves. History spans saves in that folder and has no automatic expiry.
+Every cheat or world edit an operator carries out ([RCON](#rcon) or the web console; not the read-only `characters` and `towns`) is an `Admin`
+entry naming no character, its detail the command line.
 
 `GET /api/history` accepts `q` (literal text, case-insensitive), `kind`, `character` (lasting ID) and `before` (exclusive row ID).
 The page shows 50 entries newest first. A 51st result indicates another page. Writes queue off the simulation thread and drain on graceful
@@ -112,23 +114,29 @@ Cheats and world edits (the F10 menu's and the dev console's, always on). They a
 no time passes), as the seat of the player they name, so a faction cheat reaches that player's faction and never falls back to the first one. A player
 is an identity or a name, as above; `<who>` is `<player>` (their selection), `<player> --char <name>`, `<player> --all`, or `--id <c:slot.gen>` (any
 character, ids from `characters`). A place is `<x> <z>`, a town's number or name (`towns`), or `@<player>` (their lead character). The reply comes from
-the checks before applying; what the cheat itself reports goes to the player's message log. A clan still making its first character is held out of the
-world, so its characters can't be targeted until it is done.
+the checks before applying (`tp` counts who moved, `give` the units that arrived, `build` the new site); what the cheat itself reports goes to the
+player's message log. A clan still making its first character is held out of the world, so its characters can't be targeted until it is done.
+Seats are not saved: after a load a player is found only once they have joined again (their faction waits in the roster's bindings).
 
 - `characters <player>`: ids, names, state and positions of a player's characters
-- `heal <who> [--limbs]`, `resuscitate <who>`, `kill <who>`, `ko <who> [seconds]`, `wake <who>`, `maxstats <who>`, `hunger <who> <1-300>`,
-  `damage <who> <cut>`, `strip <who> [--backpack]`, `bounties <who>`, `tp <who> <place>`
+- `heal <who> [--limbs]`, `resuscitate <who>`, `kill <who>`, `ko <who> [seconds]`, `wake <who>`, `maxstats <who>`, `setstat <who> <stat> <value>`
+  (a `StatsEnumerated` name), `hunger <who> <1-300>`, `damage <who> <cut>`, `removelimb <who> [part id]`, `strip <who> [--backpack]`,
+  `bounties <who>`, `tp <who> <place>`
+- `kill --radius <m> <place> [--animals]`: everyone living within the radius (at most 2000 m) but player characters; animals only when asked
 - `give <who> "<item>" [qty] [quality] [--equip]`: each target gets the items (quantity 1-1000, quality 0-100)
 - `recruit <player> --id <c:slot.gen>`: the character joins the player's faction (refused with the game's reason, as the F10 Recruit row)
 - `money <player> [delta]`, `research <player> all|reset|"<tech>" [--forget]`, `cheat <player> <switch> <on|off>` (`stats1000`, `autoheal`,
-  `gigachad`, `onepunch`, `nostumble`, `instantmove`, `guard [--radius <m>] [--animals]`): per faction
+  `gigachad`, `onepunch`, `nostumble`, `guard [--radius <m>] [--animals]`): per faction. Not Move instantly: a client takes it only in an admin's
+  session
 - `spawn "<record>" <place> [--count <n>] [--faction <id|name|hostile>]`: a character, animal or squad template; a player gets one by `recruit`
 - `explode <place> [--level <1-5|name>]`: hits everyone around the point, player squads too
-- `relation <faction> <other|all> [value]`, `damagemult <0-100>`: world-wide, as their F10 rows
+- `relation <faction> <other|all> [value]`, `damagemult <0-100>`, `weather-sim <none|dust|acid|off>`: world-wide, as their F10 rows and
+  console commands
 - `time <hh:mm>|+<hours>`: moves the clock forward only (to the next hh:mm), so nothing stamped with game hours sees time run back
-- `speed <pause|0.25-10|auto>`: holds the clock over every vote, an admin's forced speed and `--pause-when-empty` until `speed auto`; not saved
-- `towns`; `property <outpost number|name|building id> <player>`: gives an outpost, house or outpost building to the player's faction, as an accepted
-  offer does (refused while an offer, sale or reclaim holds it)
+- `speed <pause|0.25-10|auto>`: holds the clock over every vote, an admin's forced speed and `--pause-when-empty` until `speed auto`, which
+  puts it back to 1x for the votes to set; not saved
+- `towns [text]`: numbers, names, owners and positions (no nest markers); `property <building id|town number|outpost name> <player>`: gives a
+  house, outpost building or outpost to the player's faction, as an accepted offer does (refused while an offer, sale or reclaim holds it)
 - `build "<building>" <x> <z> --player <p> [--yaw <deg>]`: a finished building owned by the player's faction, as the level editor places one;
   `unbuild <building id>`: removes a player-built one and what is mounted in it, without refund
 - `restartclan <player>` (free clans): restarts the player in a new clan, as the title menu's restart does; a clan they were alone in dies and is dissolved

@@ -324,8 +324,8 @@ static class PropertyTransfers
     /// <summary>
     /// A server operator gives a property to the human faction <paramref name="to"/> at once, whoever owns it (RCON <c>property</c>,
     /// docs/dedicated-server.md "RCON"): <paramref name="target"/> is a building's instance id (the house it is or stands in, else its outpost, else
-    /// the outpost building it is), or an outpost's town number or name. Both factions are told as an accepted offer tells them. The property's name, or
-    /// null with <paramref name="error"/> saying why not.
+    /// the outpost building it is), or an outpost's town number or name. Both factions are told as an accepted offer tells them. The property's
+    /// name, or null with <paramref name="error"/> saying why not.
     /// </summary>
     internal static string? OperatorGive(World world, PopulationData data, string target, int to, out string error)
     {

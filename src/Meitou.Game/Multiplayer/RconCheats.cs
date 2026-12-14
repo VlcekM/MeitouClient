@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation;
 using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Player;
@@ -27,12 +29,15 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         ("characters", "characters <player>", "list a player's characters: id (for --id), name, state, position"),
         ("heal", "heal <who> [--limbs]", "heal characters; --limbs gives lost limbs back"),
         ("resuscitate", "resuscitate <who>", "bring dead characters back to life"),
-        ("kill", "kill <who>", "kill characters"),
+        ("kill", "kill <who> | kill --radius <m> <place> [--animals]", "kill characters, or everyone within the radius (at most 2000 m) but "
+            + "player characters and the dead; animals only with --animals"),
         ("ko", "ko <who> [seconds]", "knock characters out (default 30 s)"),
         ("wake", "wake <who>", "wake knocked-out characters"),
         ("maxstats", "maxstats <who>", "set every stat of characters to 100"),
+        ("setstat", "setstat <who> <stat> <value>", "set one stat (e.g. strength, toughness, dexterity) of characters"),
         ("hunger", "hunger <who> <1-300>", "set characters' hunger"),
         ("damage", "damage <who> <cut>", "cut characters for the damage on a random part"),
+        ("removelimb", "removelimb <who> [part id]", "sever characters' limbs (every limb without a part id); prosthetics are dropped"),
         ("strip", "strip <who> [--backpack]", "take characters' items away (--backpack: only the backpack's)"),
         ("tp", "tp <who> <x> <z> | <town> | @<player>", "teleport characters"),
         ("give", "give <who> \"<item>\" [qty] [quality] [--equip]", "give each character items (quality 0-100; --equip wears them)"),
@@ -41,7 +46,7 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         ("money", "money <player> [delta]", "add (or with a minus take) cats; without a delta show the purse"),
         ("research", "research <player> all | reset | \"<tech>\" [--forget]", "finish or forget research for a player's faction"),
         ("cheat", "cheat <player> <switch> <on|off> [--radius <m>] [--animals]", "a faction switch: stats1000, autoheal, gigachad, onepunch, "
-            + "nostumble, instantmove, guard"),
+            + "nostumble, guard"),
     ];
 
     /// <summary>
@@ -64,12 +69,14 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         "characters" => List(world, args),
         "heal" => Heal(world, args),
         "resuscitate" => Resuscitate(world, args),
-        "kill" => Kill(world, args),
+        "kill" => Kill(world, data, args),
         "ko" => KnockOut(world, args),
         "wake" => Wake(world, args),
         "maxstats" => MaxStats(world, args),
+        "setstat" => SetStat(world, args),
         "hunger" => Hunger(world, args),
         "damage" => Damage(world, args),
+        "removelimb" => RemoveLimb(world, args),
         "strip" => Strip(world, args),
         "tp" => Teleport(world, data, args),
         "give" => Give(world, data, args),
@@ -133,16 +140,57 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     }
 
     /// <summary>
-    /// The <c>kill</c> command.
+    /// The <c>kill</c> command: the characters named, or with <c>--radius</c> everyone around a place (<see cref="KillArea"/>).
     /// </summary>
-    static string Kill(World world, List<string> args)
+    static string Kill(World world, PopulationData data, List<string> args)
     {
-        if (!RconTargets.Characters(world, args, living: true, out var seat, out var ids, out string error)) return $"error: {error}";
+        if (!RconTargets.TakeOption(args, "--radius", out string? radius, out string error)) return $"error: {error}";
+        if (radius is not null) return KillArea(world, data, args, radius);
+        if (!RconTargets.Characters(world, args, living: true, out var seat, out var ids, out error)) return $"error: {error}";
         if (args.Count > 0) return Usage("kill");
 
         string who = Who(world, ids);
         Apply(world, seat, new DebugKill(ids) { Tick = world.Tick });
         return $"killed {who}";
+    }
+
+    /// <summary>
+    /// The <c>kill --radius</c> command: every living character within the radius that <see cref="DebugKillArea.Hits"/> takes, sparing every
+    /// player character (the operator has no squad of their own), as the dev console's <c>kill --radius</c> does.
+    /// </summary>
+    static string KillArea(World world, PopulationData data, List<string> args, string radiusText)
+    {
+        bool animals = RconTargets.TakeFlag(args, "--animals");
+        if (!RconTargets.Number(radiusText, out float radius) || radius is <= 0 or > 2000) return Usage("kill");
+        if (!RconTargets.Position(world, data, args, out var at, out string place, out string error)) return $"error: {error}";
+
+        var ids = InArea(world, new Vector2(at.X, at.Z), radius, animals);
+        if (ids.Count == 0) return string.Create(CultureInfo.InvariantCulture, $"nobody to kill within {radius:0} m of {place}");
+
+        Apply(world, null, new DebugKill(ids) { Tick = world.Tick });
+        return string.Create(CultureInfo.InvariantCulture, $"killed {ids.Count} within {radius:0} m of {place}");
+    }
+
+    /// <summary>
+    /// The characters within <paramref name="radius"/> of <paramref name="centre"/> (on the ground plane) that a radius kill hits.
+    /// </summary>
+    static List<CharacterId> InArea(World world, Vector2 centre, float radius, bool animals)
+    {
+        var table = world.Characters;
+        var ids = new List<CharacterId>();
+        for (int slot = 0; slot < table.HighWater; slot++)
+        {
+            var id = table.IdOf(slot);
+            if (!table.IsAlive(id) || table.Cold(slot) is not { } cold) continue;
+
+            bool dead = cold.Medical is { Dead: true };
+            if (!DebugKillArea.Hits(cold.IsPlayer, cold.Faction, -1, cold.Animal is not null, dead, animals)) continue;
+
+            var at = table.Previous[slot].Position;
+            if (Vector2.Distance(new Vector2(at.X, at.Z), centre) <= radius) ids.Add(id);
+        }
+
+        return ids;
     }
 
     /// <summary>
@@ -184,6 +232,20 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     }
 
     /// <summary>
+    /// The <c>setstat</c> command: a stat by its name (<see cref="StatsEnumerated"/>, any case).
+    /// </summary>
+    static string SetStat(World world, List<string> args)
+    {
+        if (!RconTargets.Characters(world, args, living: true, out var seat, out var ids, out string error)) return $"error: {error}";
+        if (args.Count != 2 || !Enum.TryParse(args[0], ignoreCase: true, out StatsEnumerated stat) || stat == StatsEnumerated.None
+            || !RconTargets.Number(args[1], out float value) || value < 0)
+            return Usage("setstat");
+
+        Apply(world, seat, new DebugSetStats(ids, [stat], value) { Tick = world.Tick });
+        return string.Create(CultureInfo.InvariantCulture, $"{stat} {value:0.#} for {Who(world, ids)}");
+    }
+
+    /// <summary>
     /// The <c>hunger</c> command.
     /// </summary>
     static string Hunger(World world, List<string> args)
@@ -209,6 +271,19 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     }
 
     /// <summary>
+    /// The <c>removelimb</c> command.
+    /// </summary>
+    static string RemoveLimb(World world, List<string> args)
+    {
+        if (!RconTargets.Characters(world, args, living: null, out var seat, out var ids, out string error)) return $"error: {error}";
+        if (args.Count > 1) return Usage("removelimb");
+
+        string? part = args.Count == 1 ? args[0] : null;
+        Apply(world, seat, new DebugRemoveLimb(ids, part) { Tick = world.Tick });
+        return $"removed {part ?? "every limb"} on {Who(world, ids)}";
+    }
+
+    /// <summary>
     /// The <c>strip</c> command.
     /// </summary>
     static string Strip(World world, List<string> args)
@@ -230,7 +305,13 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         if (!RconTargets.Position(world, data, args, out var at, out string place, out error)) return $"error: {error}";
 
         Apply(world, seat, new DebugTeleport(ids, at) { Tick = world.Tick });
-        return $"teleported {Who(world, ids)} to {place}";
+
+        // The teleport lines them up 10 apart along x from the point, skipping a character the seat may not order.
+        float reach = 10 * ids.Count + 1;
+        int moved = ids.Count(id => world.Characters.IsAlive(id) && Flat(world.Characters.Previous[id.Slot].Position, at) <= reach);
+        if (moved == 0) return $"error: nobody was moved to {place}";
+
+        return moved == ids.Count ? $"teleported {Who(world, ids)} to {place}" : $"teleported {moved} of {ids.Count} to {place}";
     }
 
     /// <summary>
@@ -250,8 +331,11 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
 
         quantity = DebugGiveItem.ClampQuantity(quantity);
         quality = DebugGiveItem.ClampQuality(quality);
+        int before = Units(world, ids, item.StringId);
         Apply(world, seat, [.. ids.Select(id => new DebugGiveItem(id, item.StringId, quantity, quality) { Tick = world.Tick, Equip = equip })]);
-        return $"gave {quantity} x {item.Name} to {Who(world, ids)}";
+
+        int given = Units(world, ids, item.StringId) - before;
+        return given > 0 ? $"gave {given} x {item.Name} to {Who(world, ids)}" : $"error: no {item.Name} fit (the player's faction log says why)";
     }
 
     /// <summary>
@@ -330,7 +414,8 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     }
 
     /// <summary>
-    /// The <c>cheat</c> command: one of the F10 menu's faction switches for the player's faction.
+    /// The <c>cheat</c> command: one of the F10 menu's faction switches for the player's faction. Not Move instantly: a client takes it only from an
+    /// admin's session (<c>PlayerInterface.InstantMove</c>), so for anyone else it would do nothing.
     /// </summary>
     static string Switch(World world, List<string> args)
     {
@@ -351,7 +436,6 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
             "gigachad" => new DebugGigachadmode(on) { Tick = world.Tick },
             "onepunch" => new DebugOnePunch(on) { Tick = world.Tick },
             "nostumble" => new DebugNoStumble(on) { Tick = world.Tick },
-            "instantmove" => new DebugInstantMove(on) { Tick = world.Tick },
             "guard" => new DebugGuard(on, radius, animals) { Tick = world.Tick },
             _ => null,
         };
@@ -370,6 +454,17 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     /// </summary>
     internal static void Apply(World world, PlayerSeat? seat, params SimCommand[] commands) =>
         world.ApplyOperatorCommands([.. commands.Select(c => c with { Seat = seat?.Id ?? 0 })]);
+
+    /// <summary>
+    /// How many units of item record <paramref name="record"/> the characters carry.
+    /// </summary>
+    static int Units(World world, List<CharacterId> ids, string record) =>
+        ids.Sum(id => world.Characters.Cold(id.Slot)?.Inventory?.Items.Where(i => i.Record == record).Sum(i => i.Quantity) ?? 0);
+
+    /// <summary>
+    /// The distance of <paramref name="a"/> and <paramref name="b"/> on the ground plane.
+    /// </summary>
+    static float Flat(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
 
     /// <summary>
     /// The characters for a reply: one by name, more by count.

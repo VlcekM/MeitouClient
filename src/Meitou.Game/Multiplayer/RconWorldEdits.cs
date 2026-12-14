@@ -21,8 +21,9 @@ namespace Meitou.Game.Multiplayer;
 /// <param name="clock">The session's game clock.</param>
 /// <param name="clockPolicy">The server's clock policy (null: no speed override).</param>
 /// <param name="ground">The terrain height at X Z, for buildings.</param>
+/// <param name="weather">Forces the simulation's weather (<c>DevConsoleHost.ForceSimWeather</c>): null when done, else why not.</param>
 sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Func<GameClock> clock, ServerClockPolicy? clockPolicy,
-    Func<float, float, float> ground)
+    Func<float, float, float> ground, Func<string, string?> weather)
 {
     #region Dispatch
 
@@ -36,9 +37,10 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         ("explode", "explode <x> <z> | <town> | @<player> [--level <1-5|name>]", "a debug blast hitting everyone around the point"),
         ("relation", "relation <faction> <other|all> [value]", "show two factions' relation, or set it both ways (-100 to 100)"),
         ("damagemult", "damagemult <0-100>", "the global damage multiplier"),
+        ("weather-sim", "weather-sim <none|dust|acid|off>", "what the simulation reads as the weather everywhere; off: the schedule's"),
         ("time", "time <hh:mm> | +<hours>", "move the clock forward to the next hh:mm, or by hours"),
         ("speed", "speed <pause|0.25-10|auto>", "hold the game speed over every vote and the empty-server pause; auto gives it back"),
-        ("towns", "towns", "list towns and outposts: number, name, owner, position"),
+        ("towns", "towns [text]", "list towns and outposts (no nest markers), or those whose name holds the text: number, name, owner, position"),
         ("property", "property <outpost number|name|building id> <player>", "give an outpost, house or building to a player's faction"),
         ("build", "build \"<building>\" <x> <z> --player <p> [--yaw <deg>]", "place a finished building owned by a player's faction"),
         ("unbuild", "unbuild <building id>", "remove a player-built building and what is mounted in it, without refund"),
@@ -57,6 +59,7 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         {
             "time" => Time(args),
             "speed" => Speed(args),
+            "weather-sim" => Weather(args),
             _ => scope() is { } s ? Run(s.World, s.Data, cmd, args) : "error: no world is loaded",
         };
         return true;
@@ -123,7 +126,8 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         if (!RconTargets.Position(world, data, args, out var at, out string place, out error)) return $"error: {error}";
 
         var (radius, force, damage) = ExplodeLevels.Values(level, click: false);
-        RconCheats.Apply(world, null, new DebugExplode(new Vector2(at.X, at.Z), radius, force, damage, Squad: true, Level: level) { Tick = world.Tick });
+        var blast = new DebugExplode(new Vector2(at.X, at.Z), radius, force, damage, Squad: true, Level: level) { Tick = world.Tick };
+        RconCheats.Apply(world, null, blast);
         return $"{ExplodeLevels.Label(level)} blast at {place}";
     }
 
@@ -164,6 +168,16 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
 
         RconCheats.Apply(world, null, new DebugDamageMultiplier(multiplier) { Tick = world.Tick });
         return string.Create(CultureInfo.InvariantCulture, $"damage x{multiplier:0.##} (crossbows when next equipped)");
+    }
+
+    /// <summary>
+    /// The <c>weather-sim</c> command.
+    /// </summary>
+    string Weather(List<string> args)
+    {
+        if (args.Count != 1) return Usage("weather-sim");
+
+        return weather(args[0]) is { } error ? $"error: {error}" : $"simulation weather: {args[0]}";
     }
 
     /// <summary>
@@ -240,10 +254,14 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     /// </summary>
     static string Towns(World world, PopulationData data, List<string> args)
     {
-        if (args.Count > 0) return Usage("towns");
+        if (args.Count > 1) return Usage("towns");
 
+        string text = args.Count == 1 ? args[0] : "";
+        var towns = TownReport.Entries(world, data)
+            .Where(TownReport.FindableByName)
+            .Where(t => t.Name.Contains(text, StringComparison.OrdinalIgnoreCase));
         var sb = new StringBuilder();
-        foreach (var town in TownReport.Entries(world, data))
+        foreach (var town in towns)
         {
             string owner = town.Outpost is { } outpost ? OwnerName(world, data, outpost.Owner) : "placed town";
             sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
@@ -284,8 +302,11 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
 
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * MathF.PI / 180);
         var plan = new PlannedBuilding(record.StringId, new Vector3(x, ground(x, z), z), rotation);
+        int sites = world.Buildings.Count;
         RconCheats.Apply(world, seat, new DebugPlacePlayerBuildings([plan]) { Tick = world.Tick });
-        return string.Create(CultureInfo.InvariantCulture, $"built {record.Name} at {x:0}, {z:0} for {seat.Name}'s faction");
+
+        if (world.Buildings.Count <= sites) return $"error: {record.Name} was not placed";
+        return string.Create(CultureInfo.InvariantCulture, $"built {record.Name} ({record.StringId}) at {x:0}, {z:0} for {seat.Name}'s faction");
     }
 
     /// <summary>

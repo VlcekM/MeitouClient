@@ -99,7 +99,7 @@ public sealed partial class World
     /// or not, as the paused step applies the interface's (<see cref="ApplyPausedInterfaceCommands"/>), without advancing time; each command's
     /// <see cref="SimCommand.Seat"/> says whose it is. The population takes the session commands and the debug spawns of them.
     /// </summary>
-    public void ApplyOperatorCommands(IReadOnlyList<SimCommand> commands)
+    internal void ApplyOperatorCommands(IReadOnlyList<SimCommand> commands)
     {
         if (Characters.Phase != TablePhase.Outside)
             throw new InvalidOperationException("operator commands require a tick boundary");

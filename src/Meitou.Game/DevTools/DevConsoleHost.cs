@@ -958,31 +958,36 @@ sealed class DevConsoleHost(GameHost host)
     /// </summary>
     void ConsoleWeatherSim(IReadOnlyList<string> args, DevConsole con)
     {
-        Meitou.Data.World.WeatherAffecting? kind = args.Count == 1
-            ? args[0].ToLowerInvariant() switch
-            {
-                "none" => Meitou.Data.World.WeatherAffecting.None,
-                "dust" => Meitou.Data.World.WeatherAffecting.DustStorm,
-                "acid" => Meitou.Data.World.WeatherAffecting.Acid,
-                _ => null,
-            }
-            : null;
-        if (kind is null && !(args.Count == 1 && args[0].Equals("off", StringComparison.OrdinalIgnoreCase)))
+        if (args.Count != 1)
         {
             con.Error("usage: weather-sim <none|dust|acid|off>");
             return;
         }
 
-        if (host.WeatherFeed.WeatherSource is not { } hostWeather)
+        if (ForceSimWeather(args[0]) is { } error) con.Error(error);
+        else con.Print($"simulation weather: {args[0]}");
+    }
+
+    /// <summary>
+    /// Sets what the simulation reads as the weather everywhere (<c>none</c>, <c>dust</c>, <c>acid</c>; <c>off</c>: the schedule's again), for the
+    /// console's <c>weather-sim</c> and RCON's; null when done, else why not.
+    /// </summary>
+    internal string? ForceSimWeather(string word)
+    {
+        Meitou.Data.World.WeatherAffecting? kind = word.ToLowerInvariant() switch
         {
-            con.Error("no world weather yet");
-            return;
-        }
+            "none" => Meitou.Data.World.WeatherAffecting.None,
+            "dust" => Meitou.Data.World.WeatherAffecting.DustStorm,
+            "acid" => Meitou.Data.World.WeatherAffecting.Acid,
+            _ => null,
+        };
+        if (kind is null && !word.Equals("off", StringComparison.OrdinalIgnoreCase)) return "usage: weather-sim <none|dust|acid|off>";
+        if (host.WeatherFeed.WeatherSource is not { } hostWeather) return "no world weather yet";
 
         hostWeather.Forced = kind is { } k
             ? new Meitou.Simulation.WeatherHere(k, k == Meitou.Data.World.WeatherAffecting.None ? 0 : 1, 0, 0)
             : null;
-        con.Print($"simulation weather: {args[0]}");
+        return null;
     }
 
     /// <summary>

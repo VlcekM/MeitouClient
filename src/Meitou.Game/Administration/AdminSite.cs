@@ -169,6 +169,11 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Cha
     }
 
     /// <summary>
+    /// Records an operator's cheat or world edit in the history (<see cref="RconCommands.Audit"/>).
+    /// </summary>
+    internal void Audit(Meitou.Simulation.World world, string line) => history.Admin(world, line);
+
+    /// <summary>
     /// Run a bounded batch of the same commands as the TCP listener.
     /// </summary>
     internal void Poll(RconCommands commands)

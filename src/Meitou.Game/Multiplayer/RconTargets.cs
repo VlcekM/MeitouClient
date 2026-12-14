@@ -77,9 +77,18 @@ static class RconTargets
             return true;
         }
 
-        error = players.Length == 0 ? $"no player matching '{query}'" : $"ambiguous player '{query}'; use identity: {string.Join(", ", players)}";
+        error = players.Length > 0 ? $"ambiguous player '{query}'; use identity: {string.Join(", ", players)}" : Unseated(world, query);
         return false;
     }
+
+    /// <summary>
+    /// Why no seat matches <paramref name="query"/>: seats are not saved, so after a load a player's faction (kept in the roster's bindings) has no
+    /// seat until they join again.
+    /// </summary>
+    static string Unseated(World world, string query) =>
+        world.Players.Bindings.Any(b => string.Equals(b.PlayerId, query, StringComparison.Ordinal))
+            ? $"'{query}' has no seat since the game loaded; their faction can be targeted once they join"
+            : $"no player matching '{query}'";
 
     /// <summary>
     /// The seat whose faction <paramref name="id"/> belongs to (the present one first), or null for a character of no human faction.
@@ -102,7 +111,8 @@ static class RconTargets
     /// seat when it has one), else the player in <c>args[0]</c> with <c>--char &lt;name&gt;</c>, <c>--all</c> or, with neither, their selection.
     /// <paramref name="living"/>: only living characters (true), only dead ones (false) or either (null).
     /// </summary>
-    public static bool Characters(World world, List<string> args, bool? living, out PlayerSeat? seat, out List<CharacterId> targets, out string error)
+    public static bool Characters(World world, List<string> args, bool? living, out PlayerSeat? seat, out List<CharacterId> targets,
+        out string error)
     {
         seat = null;
         targets = [];
@@ -126,7 +136,8 @@ static class RconTargets
 
     /// <summary>
     /// The characters of <paramref name="seat"/>'s faction: the one named <paramref name="name"/> (any case), all of them (<paramref name="all"/>),
-    /// else the seat's selection; filtered by <paramref name="living"/> as <see cref="Characters"/> says. False with <paramref name="error"/> for none.
+    /// else the seat's selection; filtered by <paramref name="living"/> as <see cref="Characters"/> says. False with <paramref name="error"/> for
+    /// none.
     /// </summary>
     public static bool Members(World world, PlayerSeat seat, string? name, bool all, bool? living, out List<CharacterId> targets, out string error)
     {
@@ -140,7 +151,7 @@ static class RconTargets
                 if (seat.MayOrder(table, id) && Fits(world, id, living)) targets.Add(id);
             }
 
-            if (targets.Count == 0) error = $"{seat.Name} has no fitting characters selected (use --char <name> or --all)";
+            if (targets.Count == 0) error = $"{seat.Name} has no fitting characters selected (name one, or all)";
             return targets.Count > 0;
         }
 
@@ -152,7 +163,8 @@ static class RconTargets
             if (all || string.Equals(cold.Name, name, StringComparison.OrdinalIgnoreCase)) targets.Add(id);
         }
 
-        if (targets.Count == 0) error = all ? $"no fitting characters in {seat.Name}'s faction" : $"no character '{name}' in {seat.Name}'s faction";
+        if (targets.Count == 0)
+            error = all ? $"no fitting characters in {seat.Name}'s faction" : $"no character '{name}' in {seat.Name}'s faction";
         return targets.Count > 0;
     }
 
@@ -235,8 +247,9 @@ static class RconTargets
         at = default;
         label = "";
         if (!Seat(world, query, out var seat, out error)) return false;
-        if (!Members(world, seat, null, all: false, living: true, out var lead, out _) && !Members(world, seat, null, all: true, living: true, out lead, out error))
-            return false;
+        bool found = Members(world, seat, null, all: false, living: true, out var lead, out _)
+            || Members(world, seat, null, all: true, living: true, out lead, out error);
+        if (!found) return false;
 
         at = world.Characters.Previous[lead[0].Slot].Position;
         label = $"{seat.Name}'s {Name(world, lead[0])}";
@@ -244,8 +257,8 @@ static class RconTargets
     }
 
     /// <summary>
-    /// The name of <paramref name="id"/> as of the last tick, "" when it names nobody. Between ticks the table's next state is the one before the last
-    /// (it is copied over at a tick's start), so RCON reads the last tick's.
+    /// The name of <paramref name="id"/> as of the last tick, "" when it names nobody. Between ticks the table's next state is the one before the
+    /// last (it is copied over at a tick's start), so RCON reads the last tick's.
     /// </summary>
     public static string Name(World world, CharacterId id) => world.Characters.IsAlive(id) ? world.Characters.Cold(id.Slot)?.Name ?? "" : "";
 

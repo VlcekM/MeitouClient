@@ -54,7 +54,18 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// <summary>
     /// The edits of the world as a whole.
     /// </summary>
-    readonly RconWorldEdits _edits = new(() => Scope(host), () => host.Session.Clock, clockPolicy, host.ActiveGround);
+    readonly RconWorldEdits _edits = new(() => Scope(host), () => host.Session.Clock, clockPolicy, host.ActiveGround,
+        word => host.DevConsoleHost.ForceSimWeather(word));
+
+    /// <summary>
+    /// The read-only cheat and world-edit commands, which <see cref="Audit"/> does not record.
+    /// </summary>
+    static readonly string[] Queries = ["characters", "towns"];
+
+    /// <summary>
+    /// Records a cheat or world edit that was carried out (the web console's history, docs/dedicated-server.md "History"); null: none.
+    /// </summary>
+    internal Action<World, string>? Audit { get; set; }
 
     /// <summary>
     /// Whether an operator <c>stop</c> command has finished saving and the server loop should exit.
@@ -104,6 +115,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         var args = Tokenize(rest);
         if (_cheats.TryRun(cmd, args, out string cheated) || _edits.TryRun(cmd, args, out cheated))
         {
+            bool failed = cheated.StartsWith("error", StringComparison.Ordinal) || cheated.StartsWith("usage", StringComparison.Ordinal);
+            if (!failed && !Queries.Contains(cmd) && host.LocalWorld is { } world) Audit?.Invoke(world, trimmed);
             reply(cheated);
             return;
         }

@@ -44,6 +44,13 @@ sealed class CharacterHistory : IDisposable
     }
 
     /// <summary>
+    /// Records an operator's cheat or world edit (RCON, the web console) as an <c>Admin</c> event naming no character.
+    /// </summary>
+    internal void Admin(World world, string line) =>
+        _store.Append(new HistoryEntry(0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), EventLog.Stamp(world).TrimEnd(), "", "server", "", 0, 0,
+            "Admin", line));
+
+    /// <summary>
     /// Most recent matching events before the supplied row, newest first.
     /// </summary>
     internal HistoryEntry[] Search(string? q, string? kind, string? character, long? before) =>

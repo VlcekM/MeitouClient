@@ -86,7 +86,7 @@ public static class TownReport
     /// <summary>
     /// Whether <see cref="Find"/> matches the entry by name: an outpost, or a named placed town that is no nest marker.
     /// </summary>
-    static bool FindableByName(TownEntry e) =>
+    internal static bool FindableByName(TownEntry e) =>
         e.Outpost is not null || e.Placed!.Town.Type is not (TownType.NestMarker or TownType.Null) && e.Name.Length > 0;
 
     /// <summary>

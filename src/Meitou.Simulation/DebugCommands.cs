@@ -313,7 +313,7 @@ public sealed record DebugGiveItem(CharacterId Character, string Record, int Qua
 /// The record a debug command's typed name means (the F10 menu, the dev console, RCON): the record id, else the name in any case, else the shortest
 /// name containing the text (then by name), among the records whose type fits.
 /// </summary>
-public static class DebugRecords
+static class DebugRecords
 {
     /// <summary>
     /// The character or animal record (<paramref name="character"/>), else the item record (<see cref="DebugGiveItem.ItemTypes"/>), that
