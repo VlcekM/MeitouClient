@@ -24,6 +24,12 @@ internal static class CharacterIk
     public const float MinPixels = 18f, FadePixels = 32f;
 
     /// <summary>
+    /// Projected screen height (pixels) over which fine IK details (terrain normals, ankle slope tilt, biped spine/head balance and quadruped neck
+    /// counter-tilt) fade in smoothly; below the lower bound, fast pelvis/body and leg position IK still keeps feet planted on slopes.
+    /// </summary>
+    public const float DetailMinPixels = 36f, DetailFadePixels = 56f;
+
+    /// <summary>
     /// Maximum distance from the eye (world units) for capturing nearby building/feature collision surfaces into <see cref="IkGround"/>.
     /// </summary>
     public const float GroundCaptureRadius = 1400f;
@@ -174,10 +180,11 @@ internal static class CharacterIk
         if (!ikRig.CanRunLegIk) return;
 
         EnsureState(state, rig, ikRig, shape);
+        float detailWeight = SmoothStep(DetailMinPixels, DetailFadePixels, pixels);
         if (ikRig.IsBiped)
-            SolveBiped(scratch, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, dt, snapNow, ground, state);
+            SolveBiped(scratch, rig, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, detailWeight, dt, snapNow, ground, state);
         else
-            SolveMultiLeg(scratch, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, dt, snapNow, ground, state);
+            SolveMultiLeg(scratch, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, detailWeight, dt, snapNow, ground, state);
     }
 
     /// <summary>
@@ -317,12 +324,13 @@ internal static class CharacterIk
     /// spine and head counter-compensation, twist-free leg IK and terrain-aligned foot orientation.
     /// </summary>
     static void SolveBiped(
-        PoseScratch scratch, CharacterIkRig ikRig, in Matrix4x4 world, in Matrix4x4 invWorld, Vector3 rootWorld, float scale, float modelGroundY,
-        float weight, float dt, bool snapNow, IkGround ground, State state)
+        PoseScratch scratch, SkeletonRig rig, CharacterIkRig ikRig, in Matrix4x4 world, in Matrix4x4 invWorld, Vector3 rootWorld, float scale,
+        float modelGroundY, float weight, float detailWeight, float dt, bool snapNow, IkGround ground, State state)
     {
         int legCount = ikRig.Legs.Length;
+        bool needDetail = detailWeight > 1e-3f;
         Span<LegProbe> probes = stackalloc LegProbe[legCount];
-        ProbeLegs(scratch, ikRig, world, rootWorld, scale, modelGroundY, dt, snapNow, ground, state, probes);
+        ProbeLegs(scratch, ikRig, world, rootWorld, scale, modelGroundY, dt, snapNow, needDetail, ground, state, probes);
 
         float avgLegLen = 0;
         int activeCount = 0;
@@ -342,11 +350,12 @@ internal static class CharacterIk
 
         // 2. Save pre-balance animated foot rotations so foot slope alignment never double-counts pelvis roll/pitch.
         Span<Quaternion> animFootRots = stackalloc Quaternion[legCount];
-        for (int k = 0; k < legCount; k++) animFootRots[k] = scratch.DerivedRotation[ikRig.Legs[k].Foot];
+        if (needDetail)
+            for (int k = 0; k < legCount; k++) animFootRots[k] = scratch.DerivedRotation[ikRig.Legs[k].Foot];
 
         // 3. Full-body balance first: natural hip roll raises the uphill socket and lowers the downhill socket while the spine counter-rolls to
         //    keep the upper torso and shoulders upright (no slouching).
-        ApplyBipedBalance(scratch, ikRig, probes, invWorld, scale, weight);
+        if (needDetail) ApplyBipedBalance(scratch, rig, ikRig, probes, invWorld, scale, weight * detailWeight);
 
         // 4. Reach-based pelvis height (drops only for genuine reach deficit beyond the leg's straight standing extension, or lifts gently within
         //    spare reach to minimise uphill knee bend) + subtle lateral weight shift.
@@ -368,12 +377,12 @@ internal static class CharacterIk
             TranslateWholeSkeleton(scratch, new Vector3(state.PelvisShiftX, state.PelvisOffsetY, 0));
 
         // 5. Per-leg IK and ankle/foot slope matching (solved from the adjusted hip sockets so feet stay locked to ground).
-        var upModel = NormalizeOr(Vector3.TransformNormal(Vector3.UnitY, invWorld), Vector3.UnitY);
+        var upModel = needDetail ? NormalizeOr(Vector3.TransformNormal(Vector3.UnitY, invWorld), Vector3.UnitY) : Vector3.UnitY;
         for (int k = 0; k < legCount; k++)
         {
             ref readonly var probe = ref probes[k];
             if (!probe.Active || !probe.Hit) continue;
-            SolveOneLeg(scratch, ikRig.Legs[k], probe, animFootRots[k], world, invWorld, upModel, upModel, pinHorizontal: true, weight);
+            SolveOneLeg(scratch, ikRig.Legs[k], probe, animFootRots[k], world, invWorld, upModel, upModel, pinHorizontal: true, weight, detailWeight);
         }
     }
 
@@ -470,7 +479,7 @@ internal static class CharacterIk
     /// counter-roll so the shoulders and upper body stay tall and level (no slouching).
     /// </summary>
     static void ApplyBipedBalance(
-        PoseScratch scratch, CharacterIkRig ikRig, ReadOnlySpan<LegProbe> probes, in Matrix4x4 invWorld, float scale, float weight)
+        PoseScratch scratch, SkeletonRig rig, CharacterIkRig ikRig, ReadOnlySpan<LegProbe> probes, in Matrix4x4 invWorld, float scale, float weight)
     {
         if (ikRig.Pelvis < 0 || probes.Length < 2) return;
 
@@ -496,31 +505,80 @@ internal static class CharacterIk
 
         if (MathF.Abs(hipRoll) < 1e-4f && MathF.Abs(slopePitch) < 1e-4f) return;
 
-        // Pelvis takes the hip roll (lowering the downhill hip socket and lifting the uphill one) and a small share of the slope balance.
         var pelvisDelta = Quaternion.Normalize(
             Quaternion.CreateFromAxisAngle(Vector3.UnitZ, hipRoll)
             * Quaternion.CreateFromAxisAngle(Vector3.UnitX, slopePitch * 0.35f));
-        RotateSubtree(scratch, ikRig.Pelvis, ikRig.PelvisDescendants, pelvisDelta);
 
-        // Spine counter-rolls completely so shoulders and upper torso remain upright and level.
         int spineCount = ikRig.Spine.Length;
-        if (spineCount > 0)
+        var spineDelta = spineCount > 0
+            ? Quaternion.Normalize(
+                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -hipRoll / spineCount)
+                * Quaternion.CreateFromAxisAngle(Vector3.UnitX, slopePitch * 0.65f / spineCount))
+            : Quaternion.Identity;
+
+        float headPitch = -slopePitch * 0.65f;
+        var neckDelta = ikRig.Neck >= 0 ? Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.45f) : Quaternion.Identity;
+        var headDelta = ikRig.Head >= 0 ? Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.55f) : Quaternion.Identity;
+
+        // Propagate pelvis, spine, neck and head deltas in a single topological pass (exact equivalent of sequential RotateSubtree calls, visiting
+        // each bone once instead of re-transforming upper-body descendants up to 6 times).
+        int boneCount = rig.BoneCount;
+        if (boneCount <= 128)
         {
-            float rollShare = -hipRoll / spineCount;
-            float pitchShare = slopePitch * 0.65f / spineCount;
-            var spineDelta = Quaternion.Normalize(
-                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, rollShare)
-                * Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitchShare));
-            for (int i = 0; i < spineCount; i++)
-                RotateSubtree(scratch, ikRig.Spine[i], ikRig.SpineDescendants[i], spineDelta);
+            ApplyBipedBalanceSinglePass(scratch, rig, ikRig, pelvisDelta, spineDelta, neckDelta, headDelta);
+            return;
         }
 
-        // Neck and head counter-pitch gently to keep the gaze level with the horizon.
-        float headPitch = -slopePitch * 0.65f;
-        if (ikRig.Neck >= 0)
-            RotateSubtree(scratch, ikRig.Neck, ikRig.NeckDescendants, Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.45f));
-        if (ikRig.Head >= 0)
-            RotateSubtree(scratch, ikRig.Head, ikRig.HeadDescendants, Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.55f));
+        RotateSubtree(scratch, ikRig.Pelvis, ikRig.PelvisDescendants, pelvisDelta);
+        for (int i = 0; i < spineCount; i++) RotateSubtree(scratch, ikRig.Spine[i], ikRig.SpineDescendants[i], spineDelta);
+        if (ikRig.Neck >= 0) RotateSubtree(scratch, ikRig.Neck, ikRig.NeckDescendants, neckDelta);
+        if (ikRig.Head >= 0) RotateSubtree(scratch, ikRig.Head, ikRig.HeadDescendants, headDelta);
+    }
+
+    /// <summary>
+    /// Single topological forward pass applying pelvis, spine, neck and head balance rotations to <see cref="CharacterIkRig.Pelvis"/> and all its
+    /// descendants in one sweep without heap allocation.
+    /// </summary>
+    static void ApplyBipedBalanceSinglePass(
+        PoseScratch scratch, SkeletonRig rig, CharacterIkRig ikRig, Quaternion pelvisDelta, Quaternion spineDelta, Quaternion neckDelta,
+        Quaternion headDelta)
+    {
+        int boneCount = rig.BoneCount;
+        Span<byte> tags = stackalloc byte[boneCount];
+        for (int i = 0; i < ikRig.Spine.Length; i++) tags[ikRig.Spine[i]] = 1;
+        if (ikRig.Neck >= 0) tags[ikRig.Neck] = 2;
+        if (ikRig.Head >= 0) tags[ikRig.Head] = 3;
+
+        Span<Quaternion> accum = stackalloc Quaternion[boneCount];
+        Span<Vector3> oldPos = stackalloc Vector3[boneCount];
+        var pos = scratch.DerivedPosition;
+        var rot = scratch.DerivedRotation;
+        var parent = rig.Parent;
+
+        int pelvis = ikRig.Pelvis;
+        oldPos[pelvis] = pos[pelvis];
+        accum[pelvis] = pelvisDelta;
+        rot[pelvis] = Quaternion.Normalize(pelvisDelta * rot[pelvis]);
+
+        var desc = ikRig.PelvisDescendants;
+        for (int i = 0; i < desc.Length; i++)
+        {
+            int h = desc[i];
+            int p = parent[h];
+            var qParent = accum[p];
+            oldPos[h] = pos[h];
+            pos[h] = pos[p] + Vector3.Transform(oldPos[h] - oldPos[p], qParent);
+
+            var q = tags[h] switch
+            {
+                1 => Quaternion.Normalize(spineDelta * qParent),
+                2 => Quaternion.Normalize(neckDelta * qParent),
+                3 => Quaternion.Normalize(headDelta * qParent),
+                _ => qParent,
+            };
+            accum[h] = q;
+            rot[h] = Quaternion.Normalize(q * rot[h]);
+        }
     }
 
     #endregion
@@ -533,11 +591,11 @@ internal static class CharacterIk
     /// </summary>
     static void SolveMultiLeg(
         PoseScratch scratch, CharacterIkRig ikRig, in Matrix4x4 world, in Matrix4x4 invWorld, Vector3 rootWorld, float scale, float modelGroundY,
-        float weight, float dt, bool snapNow, IkGround ground, State state)
+        float weight, float detailWeight, float dt, bool snapNow, IkGround ground, State state)
     {
         int legCount = ikRig.Legs.Length;
         Span<LegProbe> probes = stackalloc LegProbe[legCount];
-        ProbeLegs(scratch, ikRig, world, rootWorld, scale, modelGroundY, dt, snapNow, ground, state, probes);
+        ProbeLegs(scratch, ikRig, world, rootWorld, scale, modelGroundY, dt, snapNow, needNormal: true, ground, state, probes);
 
         Span<Vector3> footGroundPts = stackalloc Vector3[legCount];
         Span<float> animReaches = stackalloc float[legCount];
@@ -589,9 +647,9 @@ internal static class CharacterIk
 
             // Counter-tilt neck and head bones (above the shoulders) gently back toward vertical so tall necks stay upright against gravity.
             int neckCount = ikRig.NeckChain.Length;
-            if (neckCount > 0)
+            if (neckCount > 0 && detailWeight > 1e-3f)
             {
-                var neckCounter = Nlerp(Quaternion.Identity, Quaternion.Inverse(bodyTilt), 0.75f / neckCount);
+                var neckCounter = Nlerp(Quaternion.Identity, Quaternion.Inverse(bodyTilt), 0.75f * detailWeight / neckCount);
                 for (int i = 0; i < neckCount; i++)
                     RotateSubtree(scratch, ikRig.NeckChain[i], ikRig.NeckChainDescendants[i], neckCounter);
             }
@@ -627,13 +685,13 @@ internal static class CharacterIk
 
         // 4. Per-leg IK on top of the tilted body to absorb local terrain bumps, stairs and rocks.
         // Pass the actual post-bodyTilt up vector so feet take the exact remaining slope delta (no double- or under-rotation).
-        var bodyUpModel = NormalizeOr(Vector3.Transform(upModel, bodyTilt), upModel);
+        var bodyUpModel = detailWeight > 1e-3f ? NormalizeOr(Vector3.Transform(upModel, bodyTilt), upModel) : upModel;
         for (int k = 0; k < legCount; k++)
         {
             ref readonly var p = ref probes[k];
             if (!p.Active || !p.Hit) continue;
             var tiltedFootRot = scratch.DerivedRotation[ikRig.Legs[k].Foot];
-            SolveOneLeg(scratch, ikRig.Legs[k], p, tiltedFootRot, world, invWorld, bodyUpModel, upModel, pinHorizontal, weight);
+            SolveOneLeg(scratch, ikRig.Legs[k], p, tiltedFootRot, world, invWorld, bodyUpModel, upModel, pinHorizontal, weight, detailWeight);
         }
     }
 
@@ -647,7 +705,7 @@ internal static class CharacterIk
     /// </summary>
     static void ProbeLegs(
         PoseScratch scratch, CharacterIkRig ikRig, in Matrix4x4 world, Vector3 rootWorld, float scale, float modelGroundY, float dt, bool snapNow,
-        IkGround ground, State state, Span<LegProbe> probes)
+        bool needNormal, IkGround ground, State state, Span<LegProbe> probes)
     {
         for (int k = 0; k < ikRig.Legs.Length; k++)
         {
@@ -686,13 +744,13 @@ internal static class CharacterIk
 
             float maxUp = MathF.Max(0.55f * legLen * scale, 2.5f);
             float maxDown = MathF.Max(0.65f * legLen * scale, 3.0f);
-            if (!ground.Sample(probeWorld.X, probeWorld.Z, rootWorld.Y, maxUp, maxDown, out float groundY, out var groundNormal))
+            if (!ground.Sample(probeWorld.X, probeWorld.Z, rootWorld.Y, maxUp, maxDown, needNormal, out float groundY, out var groundNormal))
             {
                 state.LegValid[k] = false;
                 continue;
             }
 
-            groundNormal = ClampNormal(groundNormal, MaxFootTilt);
+            groundNormal = needNormal ? ClampNormal(groundNormal, MaxFootTilt) : Vector3.UnitY;
             float rawDelta = groundY - rootWorld.Y;
 
             // Zero-lag upward tracking (never clip into uphill slopes/stairs) + fast downward release on step-offs.
@@ -707,7 +765,9 @@ internal static class CharacterIk
                 state.LegDeltaY[k] = rawDelta >= state.LegDeltaY[k]
                     ? rawDelta
                     : state.LegDeltaY[k] + (rawDelta - state.LegDeltaY[k]) * ExpBlend(dt, FootDownRate);
-                state.LegNormals[k] = NormalizeOr(Vector3.Lerp(state.LegNormals[k], groundNormal, ExpBlend(dt, FootNormalRate)), Vector3.UnitY);
+                state.LegNormals[k] = needNormal
+                    ? NormalizeOr(Vector3.Lerp(state.LegNormals[k], groundNormal, ExpBlend(dt, FootNormalRate)), Vector3.UnitY)
+                    : Vector3.UnitY;
             }
 
             float smoothGroundY = rootWorld.Y + state.LegDeltaY[k];
@@ -757,7 +817,7 @@ internal static class CharacterIk
     /// </summary>
     static void SolveOneLeg(
         PoseScratch scratch, IkLeg leg, in LegProbe probe, Quaternion baseFootRot, in Matrix4x4 world, in Matrix4x4 invWorld,
-        Vector3 refUpModel, Vector3 worldUpModel, bool pinHorizontal, float weight)
+        Vector3 refUpModel, Vector3 worldUpModel, bool pinHorizontal, float weight, float detailWeight)
     {
         var curFootModel = scratch.DerivedPosition[leg.Foot];
         var anchorWorld = pinHorizontal ? probe.AnimFootWorld : Vector3.Transform(curFootModel, world);
@@ -772,7 +832,7 @@ internal static class CharacterIk
         }
 
         // Align foot orientation to terrain slope while preserving the animation's yaw, roll, heel-strike and toe-off.
-        float rotWeight = probe.PlantWeight * weight;
+        float rotWeight = probe.PlantWeight * weight * detailWeight;
         if (rotWeight <= 1e-3f) return;
 
         var normalModel = NormalizeOr(Vector3.TransformNormal(probe.GroundNormal, invWorld), worldUpModel);
