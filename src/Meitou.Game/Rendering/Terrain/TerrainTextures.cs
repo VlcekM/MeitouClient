@@ -1101,7 +1101,10 @@ public sealed unsafe class TerrainTextures : IDisposable
         if (ahead is { } arrival) Gather(arrival, 0);
         Gather(eye, ahead is null ? 0 : radius, EyeLift.Of(eye, GroundUnderEye), checkFront: true);
         // Kept points (the player's characters) come after the eye's own cells.
-        if (kept is not null) foreach (var k in kept) Gather(k, radius * 2, isKept: true);
+        if (kept is not null)
+        {
+            for (int i = 0; i < kept.Count; i++) Gather(kept[i], radius * 2, isKept: true);
+        }
         return (nearest, frontNearest, keptNear);
     }
 
@@ -3458,8 +3461,9 @@ public sealed unsafe class TerrainTextures : IDisposable
         if (kept is null || kept.Count == 0 || _mapWindows is not { } windows || Guard is { Pressure: true }) return;
         int recentre = windows.RecentreOverlayPixels, cover = windows.OverlayPixels / 4;
         static bool Near(int ax, int az, int bx, int bz, int reach) => Math.Abs((long)ax - bx) <= reach && Math.Abs((long)az - bz) <= reach;
-        foreach (var point in kept)
+        for (int i = 0; i < kept.Count; i++)
         {
+            var point = kept[i];
             var (kx, kz) = windows.DesiredOrigin(point.X, point.Z);
             if (Near(kx, kz, _validPx, _validPz, cover) || _mapStandbys.Any(s => s.Valid && Near(kx, kz, s.Px, s.Pz, recentre))) continue;
             var slot = _mapStandbys.Find(s => !kept.Any(k =>

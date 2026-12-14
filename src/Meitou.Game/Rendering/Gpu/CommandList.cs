@@ -698,8 +698,14 @@ public sealed unsafe class CommandList : IGpuCommandList
     }
 
     /// <inheritdoc/>
-    public unsafe void CopyTextureLayer(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer)
+    public unsafe void CopyTextureLayer(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer) =>
+        CopyTextureLayers(src, srcLayer, dst, dstLayer, 1);
+
+    /// <inheritdoc/>
+    public unsafe void CopyTextureLayers(GpuTexture src, int srcFirstLayer, GpuTexture dst, int dstFirstLayer, int layerCount)
     {
+        if (layerCount <= 0) return;
+
         int levels = Math.Min(src.Desc.Levels, dst.Desc.Levels);
         var aspect = GlConventions.VkAspect(src.Desc);
         var regions = stackalloc ImageCopy[levels];
@@ -707,8 +713,8 @@ public sealed unsafe class CommandList : IGpuCommandList
         {
             regions[level] = new ImageCopy
             {
-                SrcSubresource = new ImageSubresourceLayers(aspect, (uint)level, (uint)srcLayer, 1),
-                DstSubresource = new ImageSubresourceLayers(aspect, (uint)level, (uint)dstLayer, 1),
+                SrcSubresource = new ImageSubresourceLayers(aspect, (uint)level, (uint)srcFirstLayer, (uint)layerCount),
+                DstSubresource = new ImageSubresourceLayers(aspect, (uint)level, (uint)dstFirstLayer, (uint)layerCount),
                 Extent = new Extent3D((uint)Math.Max(src.Desc.Width >> level, 1), (uint)Math.Max(src.Desc.Height >> level, 1), 1),
             };
         }

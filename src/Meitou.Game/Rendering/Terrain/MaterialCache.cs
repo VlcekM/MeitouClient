@@ -374,37 +374,57 @@ sealed class MaterialCache : IDisposable
         uint oldDIdx = _cacheDevIndex, oldDbIdx = _cacheDevBlocksIndex;
 
         var pool = AllocatePool(wantPages);
-        var live = new List<int>(_held.Count);
-        for (int i = 0; i < _slots.Length; i++)
-            if (_slots[i].Used) live.Add(i);
-        live.Sort((a, b) => _slots[b].Wanted.CompareTo(_slots[a].Wanted));
-
-        int keep = Math.Min(live.Count, wantPages);
         var nextSlots = new Slot[wantPages];
-        _held.Clear();
-        _free.Clear();
-        for (int k = 0; k < CacheLevels; k++)
+        if (grow)
         {
-            Array.Clear(_tables[k]);
-            _tableDirty[k] = true;
-        }
-        if (keep > 0)
-        {
-            using var batch = _gpu.Uploads.Begin();
-            for (int dst = 0; dst < keep; dst++)
+            // Growing preserves existing slot indices in-place: 5 single multi-layer GPU copies instead of thousands of per-layer copies,
+            // and the page tables stay valid without rebuilding or re-uploading.
+            int oldCount = _slots.Length;
+            if (oldCount > 0)
             {
-                int src = live[dst];
-                batch.Commands.CopyTextureLayer(oldHeight, src, pool.Height, dst);
-                batch.Commands.CopyTextureLayer(oldShade, src, pool.Shade, dst);
-                batch.Commands.CopyTextureLayer(oldFine, src, pool.Fine, dst);
-                batch.Commands.CopyTextureLayer(oldDev, src, pool.Dev, dst);
-                batch.Commands.CopyTextureLayer(oldDevBlocks, src, pool.DevBlocks, dst);
-                nextSlots[dst] = _slots[src];
-                _held[nextSlots[dst].Key] = dst;
-                SetEntry(nextSlots[dst].Key, dst + 1);
+                Array.Copy(_slots, nextSlots, oldCount);
+                using var batch = _gpu.Uploads.Begin();
+                batch.Commands.CopyTextureLayers(oldHeight, 0, pool.Height, 0, oldCount);
+                batch.Commands.CopyTextureLayers(oldShade, 0, pool.Shade, 0, oldCount);
+                batch.Commands.CopyTextureLayers(oldFine, 0, pool.Fine, 0, oldCount);
+                batch.Commands.CopyTextureLayers(oldDev, 0, pool.Dev, 0, oldCount);
+                batch.Commands.CopyTextureLayers(oldDevBlocks, 0, pool.DevBlocks, 0, oldCount);
             }
+            for (int i = wantPages - 1; i >= oldCount; i--) _free.Push(i);
         }
-        for (int i = wantPages - 1; i >= keep; i--) _free.Push(i);
+        else
+        {
+            var live = new List<int>(_held.Count);
+            for (int i = 0; i < _slots.Length; i++)
+                if (_slots[i].Used) live.Add(i);
+            live.Sort((a, b) => _slots[b].Wanted.CompareTo(_slots[a].Wanted));
+
+            int keep = Math.Min(live.Count, wantPages);
+            _held.Clear();
+            _free.Clear();
+            for (int k = 0; k < CacheLevels; k++)
+            {
+                Array.Clear(_tables[k]);
+                _tableDirty[k] = true;
+            }
+            if (keep > 0)
+            {
+                using var batch = _gpu.Uploads.Begin();
+                for (int dst = 0; dst < keep; dst++)
+                {
+                    int src = live[dst];
+                    batch.Commands.CopyTextureLayer(oldHeight, src, pool.Height, dst);
+                    batch.Commands.CopyTextureLayer(oldShade, src, pool.Shade, dst);
+                    batch.Commands.CopyTextureLayer(oldFine, src, pool.Fine, dst);
+                    batch.Commands.CopyTextureLayer(oldDev, src, pool.Dev, dst);
+                    batch.Commands.CopyTextureLayer(oldDevBlocks, src, pool.DevBlocks, dst);
+                    nextSlots[dst] = _slots[src];
+                    _held[nextSlots[dst].Key] = dst;
+                    SetEntry(nextSlots[dst].Key, dst + 1);
+                }
+            }
+            for (int i = wantPages - 1; i >= keep; i--) _free.Push(i);
+        }
 
         (_cacheHeight, _cacheShade, _cacheFine, _cacheDev, _cacheDevBlocks) = (pool.Height, pool.Shade, pool.Fine, pool.Dev, pool.DevBlocks);
         (_cacheHeightIndex, _cacheShadeIndex, _cacheFineIndex, _cacheDevIndex, _cacheDevBlocksIndex) =

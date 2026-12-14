@@ -297,7 +297,18 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
         for (int i = 0; i < bindings.Length; i++)
         {
             var b = bindings[i];
-            var slot = layout.Slots.First(s => s.Binding == b.Slot);
+            GpuSlot slot = default;
+            bool found = false;
+            var slots = layout.Slots;
+            for (int s = 0; s < slots.Length; s++)
+            {
+                if (slots[s].Binding != b.Slot) continue;
+
+                slot = slots[s];
+                found = true;
+                break;
+            }
+            if (!found) throw new InvalidOperationException($"No descriptor slot at binding {b.Slot}.");
             writes[i] = new WriteDescriptorSet { SType = StructureType.WriteDescriptorSet, DstSet = vkSet, DstBinding = b.Slot, DescriptorCount = 1 };
             var at = slot.OffsetAtBind ? 0UL : b.Buffer.Offset;
             switch (slot.Kind)

@@ -2112,8 +2112,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 if (!a.Resident) Reload(a, eyeZone);
                 if (!a.HasBounds) continue;
                 float near = g.BoundsReady ? BoxDistance(g.BoundMin, g.BoundMax, eye) : eyeZone, scale = Math.Max(g.MaxScale, 1e-6f);
-                if (g.BoundsReady && near < 1500f && g.Instances.Length > 0)
-                    near = MathF.Max(near, NearestSphereDistance(g.EnsureSpheres(), eye));
+                if (g.BoundsReady && g.SpheresReady && near < 1500f && g.Instances.Length > 0)
+                    near = MathF.Max(near, NearestSphereDistance(g.Instances, eye));
                 if (float.IsFinite(keptZone))
                 {
                     float kept = keptZone;
@@ -2152,16 +2152,16 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// Distance from <paramref name="eye"/> to the nearest sphere surface in <paramref name="spheres"/> (clamped at 0; used when the camera sits
-    /// inside a zone-wide foliage bounding box whose instances only ring the town perimeter).
+    /// Distance from <paramref name="eye"/> to the nearest instance sphere surface in <paramref name="instances"/> (clamped at 0; used when the
+    /// camera sits inside a zone-wide foliage bounding box whose instances only ring the town perimeter).
     /// </summary>
-    static float NearestSphereDistance(Vector4[] spheres, Vector3 eye)
+    static float NearestSphereDistance(FoliageInstanceRecord[] instances, Vector3 eye)
     {
         float best = float.PositiveInfinity;
         var origin = new Vector4(eye, 0f);
-        for (int i = 0; i < spheres.Length; i++)
+        for (int i = 0; i < instances.Length; i++)
         {
-            var s = spheres[i];
+            var s = instances[i].Sphere;
             var diff = s - origin;
             float d = MathF.Sqrt(diff.X * diff.X + diff.Y * diff.Y + diff.Z * diff.Z) - s.W;
             if (d < best)

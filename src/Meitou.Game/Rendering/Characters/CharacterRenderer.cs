@@ -1525,18 +1525,16 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     {
         var asset = l.Asset;
         var rig = asset.Rig;
-        foreach (var (def, time) in asset.Fixed) AddLayer(new ActiveLayer(def, time, 1));
-
         if (inst.Poses is { } poses)
         {
             for (int p = 0; p < poses.Count; p++)
             {
-                var pose = poses[p];
-                if (rig.Layer(_content.Database, pose.Animation, pose.RecordId, asset.Animal) is { } def)
-                    AddLayer(new ActiveLayer(def, pose.Time, pose.Weight) { Loops = pose.Loops });
+                if (rig.Layer(_content.Database, poses[p].Animation, asset.Animal) is { } def)
+                    AddLayer(new ActiveLayer(def, poses[p].Time, poses[p].Weight));
             }
         }
 
+        foreach (var (def, time) in asset.Fixed) AddLayer(new ActiveLayer(def, time, 1));
         l.LayerCount = _layerCount - l.LayerStart;
     }
 
