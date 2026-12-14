@@ -171,6 +171,31 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _runFullScreen;
 
     /// <summary>
+    /// How often the start's settling objects present a loading frame (<see cref="KeepWindowAlive"/>).
+    /// </summary>
+    static readonly TimeSpan WaitFramePeriod = TimeSpan.FromMilliseconds(33);
+
+    /// <summary>
+    /// When <see cref="KeepWindowAlive"/> last drew a loading frame (Stopwatch ticks).
+    /// </summary>
+    long _waitFrameStamp;
+
+    /// <summary>
+    /// <see cref="SettleStartObjects"/> has a loading frame open that the streamers upload into.
+    /// </summary>
+    bool _settleFrameOpen;
+
+    /// <summary>
+    /// The loading screen covers the first game frame, which is seconds long (<see cref="EndStartLoading"/>).
+    /// </summary>
+    bool _startCovered;
+
+    /// <summary>
+    /// The start is still loading: from the window's opening until the loading screen begins to leave.
+    /// </summary>
+    bool _startLoading = true;
+
+    /// <summary>
     /// The text and quad painter of the HUD and the frame-stats lines (null when it could not be made).
     /// </summary>
     DebugOverlay? _overlay;
@@ -252,21 +277,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (host.WorldOptions.Screenshot is null && host.GameOptions.Benchmark is null) _display.LoadProgress = LoadFraction;
         return _display;
     }
-
-    /// <summary>
-    /// How often the start's settling objects present a loading frame (<see cref="KeepWindowAlive"/>).
-    /// </summary>
-    static readonly TimeSpan WaitFramePeriod = TimeSpan.FromMilliseconds(33);
-
-    /// <summary>
-    /// When <see cref="KeepWindowAlive"/> last drew a loading frame (Stopwatch ticks).
-    /// </summary>
-    long _waitFrameStamp;
-
-    /// <summary>
-    /// <see cref="SettleStartObjects"/> has a loading frame open that the streamers upload into.
-    /// </summary>
-    bool _settleFrameOpen;
 
     /// <summary>
     /// A round of a wait on the main thread (<see cref="WindowKeepAlive"/>): the window's events are handled. While the start's objects
@@ -600,16 +610,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Loader.LoadingStep("view");
         SettleStart();
     }
-
-    /// <summary>
-    /// The loading screen covers the first game frame, which is seconds long (<see cref="EndStartLoading"/>).
-    /// </summary>
-    bool _startCovered;
-
-    /// <summary>
-    /// The start is still loading: from the window's opening until the loading screen begins to leave.
-    /// </summary>
-    bool _startLoading = true;
 
     /// <summary>
     /// The loading bar's fraction while the start or a scene loads, for the Dock icon (<see cref="MetalDisplay.LoadProgress"/>); null otherwise.

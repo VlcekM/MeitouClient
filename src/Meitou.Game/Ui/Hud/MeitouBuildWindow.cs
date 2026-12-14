@@ -1067,7 +1067,9 @@ internal sealed class MeitouBuildWindow
         bool canRedo = player.Build.CanRedo;
         if (DrawShortcutButton(canvas, IdUndo, new UiRect(x, y, histW, secH), Loc.Tr("Undo"), Binding.EditChord("Z"), !canUndo,
             Loc.Tr("Undo (Ctrl+Z)"), s))
+        {
             player.Build.BuildUndo();
+        }
         if (DrawShortcutButton(canvas, IdRedo, new UiRect(x + histW + secGap, y, histW, secH), Loc.Tr("Redo"), Binding.EditChord("Y"),
             !canRedo, Loc.Tr("Redo (Ctrl+Y)"), s))
         {

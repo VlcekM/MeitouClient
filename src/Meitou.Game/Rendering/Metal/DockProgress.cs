@@ -47,7 +47,7 @@ static class DockProgress
     static bool s_shown;
 
     /// <summary>
-    /// The fraction last drawn, and when (Stopwatch ticks).
+    /// The fraction last drawn.
     /// </summary>
     static double s_drawn;
 

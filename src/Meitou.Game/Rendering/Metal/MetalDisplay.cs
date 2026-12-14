@@ -125,6 +125,11 @@ public sealed unsafe class MetalDisplay : IDisposable
     bool _shownBehind;
 
     /// <summary>
+    /// How long <see cref="EnterFullScreenOnceShown"/> waits for the window to be on screen before it asks for full screen anyway.
+    /// </summary>
+    static readonly TimeSpan OnScreenWait = TimeSpan.FromSeconds(1);
+
+    /// <summary>
     /// The window the game draws into.
     /// </summary>
     public IWindow Window { get; }
@@ -256,11 +261,10 @@ public sealed unsafe class MetalDisplay : IDisposable
     }
 
     /// <summary>
-    /// Puts the window on screen in the state the run asks for, before anything is loaded (docs/metal-backend.md "The window on macOS"). In front it
-    /// takes the focus, the one time the game does so by itself, and with <paramref name="fullScreen"/> goes into its Space as soon as it is on
-    /// screen as a window, the events handled here until AppKit says the animation is over: the window is still empty (black), so no stale picture rides the animation, and
-    /// every later frame is drawn at the final size. With <paramref name="behind"/> (--background) it is shown behind the other windows without
-    /// activating the app, and full screen waits until the user brings the game forward (<see cref="ComeForward"/>).
+    /// Puts the window on screen in the state the run asks for, before anything is loaded (docs/metal-backend.md "The window on macOS"). In
+    /// front it takes the focus, the one time the game does so by itself, and with <paramref name="fullScreen"/> goes into its Space as soon as
+    /// it is on screen as a window (<see cref="EnterFullScreenOnceShown"/>). With <paramref name="behind"/> (--background) it is shown behind
+    /// the other windows without activating the app, and full screen waits until the user brings the game forward (<see cref="ComeForward"/>).
     /// </summary>
     public void Show(bool behind, bool fullScreen)
     {
@@ -274,8 +278,15 @@ public sealed unsafe class MetalDisplay : IDisposable
 
         Activate();
         Window.IsVisible = true;   // GLFW makes the window key as it shows it
-        if (!fullScreen) return;
+        if (fullScreen) EnterFullScreenOnceShown();
+    }
 
+    /// <summary>
+    /// Takes the window just shown into its Space, the events handled here until AppKit says the animation is over: the window is still
+    /// empty (black), so no stale picture rides the animation, and every later frame is drawn at the final size.
+    /// </summary>
+    void EnterFullScreenOnceShown()
+    {
         // macOS takes a window into a Space, not an app that starts in one: the window is really on screen first (ordered in, the key
         // window, its events handled), and only then asked to go full screen.
         var watch = Stopwatch.StartNew();
@@ -300,11 +311,6 @@ public sealed unsafe class MetalDisplay : IDisposable
     /// The window is on screen as an ordinary window: the key window, and some part of it visible.
     /// </summary>
     bool OnScreen => !InBackground;
-
-    /// <summary>
-    /// How long <see cref="Show"/> waits for the window to be on screen before it asks for full screen anyway.
-    /// </summary>
-    static readonly TimeSpan OnScreenWait = TimeSpan.FromSeconds(1);
 
     /// <summary>
     /// Brings the app to the front.
@@ -565,7 +571,8 @@ public sealed unsafe class MetalDisplay : IDisposable
 
         _loadShown = false;
         DockProgress.Hide();
-        if (_bounceWhenLoaded && !AppActive && !Window.IsClosing) SendUInteger(SharedApplication, RequestAttentionSelector.SelPtr, InformationalRequest);
+        if (_bounceWhenLoaded && !AppActive && !Window.IsClosing)
+            SendUInteger(SharedApplication, RequestAttentionSelector.SelPtr, InformationalRequest);
     }
 
     #endregion
