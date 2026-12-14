@@ -746,7 +746,7 @@ public sealed partial class World
         var id = new CharacterId(i, state[i].Generation);
         var cold = table.Cold(i);
 
-        bool sneaking = cold is { IsPlayer: true } && (cold.Orders & CharacterOrders.Sneak) != 0;
+        bool sneaking = cold is { IsPlayer: true } && (cold.Orders & CharacterOrders.Sneak) != 0 && cold.Medical is not { Incapacitated: true };
         var watchers = sneaking ? WatchersOf(cold!) : [];
         bool fightsPlayer = cold is { IsPlayer: false, InCombat: true } && combat?.StateOf(id) is { TargetSlot: >= 0 and var fought } fight
             && fought < state.Length && state[fought].Alive && state[fought].Generation == fight.TargetGeneration

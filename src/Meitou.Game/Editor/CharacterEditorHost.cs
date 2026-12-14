@@ -142,6 +142,7 @@ sealed class CharacterEditorHost(GameHost host)
                 || host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == view.Character) is not { } c)
         {
             characters.StageRequest = null;
+            host.Player.ClearUiTexture(CharacterEditorPanel.StageTexture);
             return;
         }
         characters.StageRequest = new EditorStageRequest(host.Characters.DrawKey(view.Character), width, height, view.Yaw, view.Elevation, view.Distance,
@@ -215,6 +216,7 @@ sealed class CharacterEditorHost(GameHost host)
     {
         if (!_editorStaged) return;
         _editorStaged = false;
+        host.Player.ClearUiTexture(CharacterEditorPanel.StageTexture);
         host.ActiveCharacters?.ReleaseCloseUps();
         if (_editorPlatformFor is null) return;
         _editorPlatformFor = null;

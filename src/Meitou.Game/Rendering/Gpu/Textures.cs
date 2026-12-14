@@ -125,6 +125,11 @@ public sealed class GpuTexture : IDisposable
     public int Index { get; }
 
     /// <summary>
+    /// Whether this texture has been released through the backend.
+    /// </summary>
+    public bool IsDisposed { get; private set; }
+
+    /// <summary>
     /// A view of a level and layer range with a swizzle (-1 = the rest).
     /// </summary>
     public GpuView View(int baseLevel = 0, int levels = -1, int baseLayer = 0, int layers = -1, GpuSwizzle swizzle = default)
@@ -149,5 +154,10 @@ public sealed class GpuTexture : IDisposable
     /// <summary>
     /// Releases the texture through the backend.
     /// </summary>
-    public void Dispose() => _ctx.ReleaseTexture(this);
+    public void Dispose()
+    {
+        if (IsDisposed) return;
+        IsDisposed = true;
+        _ctx.ReleaseTexture(this);
+    }
 }
