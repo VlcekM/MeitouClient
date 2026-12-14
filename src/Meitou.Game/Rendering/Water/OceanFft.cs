@@ -211,14 +211,15 @@ public sealed unsafe class OceanWaves : IDisposable
     readonly GpuComputePipeline _evolvePipe, _fftPipe, _assemblePipe;
 
     /// <summary>
-    /// The buffers: the two spectrum slots, the two field buffers the FFT ping-pongs between, the packed output and the foam.
+    /// The buffers: the two spectrum slots, the two field buffers the FFT ping-pongs between, the packed output and the foam (allocated lazily on
+    /// first <see cref="Record"/> and released when inland via <see cref="ReleaseGpu"/>).
     /// </summary>
-    readonly DeviceBuffer _spectrum, _fieldsA, _fieldsB, _output, _foam;
+    DeviceBuffer? _spectrum, _fieldsA, _fieldsB, _output, _foam;
 
     /// <summary>
-    /// The wave maps: layers 0..2 displacement, 3..5 slopes (see <see cref="OceanMaps"/>).
+    /// The wave maps: layers 0..2 displacement, 3..5 slopes (see <see cref="OceanMaps"/>; null while released inland).
     /// </summary>
-    readonly GpuTexture _oceanMaps;
+    GpuTexture? _oceanMaps;
 
     /// <summary>
     /// The maps' sampler: trilinear, repeating, 8x anisotropic.
@@ -309,20 +310,57 @@ public sealed unsafe class OceanWaves : IDisposable
         _evolvePipe = ctx.Pipelines.Get(new ComputePipelineDesc(_evolve, "ocean evolve"));
         _fftPipe = ctx.Pipelines.Get(new ComputePipelineDesc(_fft, "ocean fft"));
         _assemblePipe = ctx.Pipelines.Get(new ComputePipelineDesc(_assemble, "ocean assemble"));
-        _spectrum = DeviceBuffer.Create(ctx, 2 * Cascades * _texels * 16, BufferUse.Storage | BufferUse.TransferDst, "ocean spectrum");
-        _fieldsA = DeviceBuffer.Create(ctx, Cascades * _texels * 16, BufferUse.Storage, "ocean fields a");
-        _fieldsB = DeviceBuffer.Create(ctx, Cascades * _texels * 16, BufferUse.Storage, "ocean fields b");
-        _output = DeviceBuffer.Create(ctx, 2 * Cascades * _texels * 8, BufferUse.Storage | BufferUse.TransferSrc, "ocean output");
-        _foam = DeviceBuffer.Create(ctx, Cascades * _texels * 4, BufferUse.Storage | BufferUse.TransferDst, "ocean foam");
-        int levels = 1 + (int)Math.Log2(size);
-        using (var batch = ctx.Uploads.Begin())
+        _sampler = ctx.Samplers.Get(new SamplerDesc(TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear, true,
+            TextureWrapMode.Repeat, TextureWrapMode.Repeat, TextureWrapMode.Repeat, false, DepthFunction.Always, false, false, 8, 0));
+    }
+
+    /// <summary>
+    /// Allocates the compute buffers and wave-map array on demand (deferred while inland so dry regions hold zero ocean VRAM).
+    /// </summary>
+    void EnsureGpu()
+    {
+        if (_oceanMaps is not null) return;
+
+        _spectrum = DeviceBuffer.Create(_ctx, 2 * Cascades * _texels * 16, BufferUse.Storage | BufferUse.TransferDst, "ocean spectrum");
+        _fieldsA = DeviceBuffer.Create(_ctx, Cascades * _texels * 16, BufferUse.Storage, "ocean fields a");
+        _fieldsB = DeviceBuffer.Create(_ctx, Cascades * _texels * 16, BufferUse.Storage, "ocean fields b");
+        _output = DeviceBuffer.Create(_ctx, 2 * Cascades * _texels * 8, BufferUse.Storage | BufferUse.TransferSrc, "ocean output");
+        _foam = DeviceBuffer.Create(_ctx, Cascades * _texels * 4, BufferUse.Storage | BufferUse.TransferDst, "ocean foam");
+        int levels = 1 + (int)Math.Log2(Size);
+        using (var batch = _ctx.Uploads.Begin())
         {
-            _oceanMaps = batch.Create(new TextureDesc(InternalFormat.Rgba16F, size, size, levels, 2 * Cascades,
+            _oceanMaps = batch.Create(new TextureDesc(InternalFormat.Rgba16F, Size, Size, levels, 2 * Cascades,
                 Kind: TextureKind.Texture2DArray, Use: TextureUse.Sampled | TextureUse.TransferDst | TextureUse.TransferSrc,
                 Name: "ocean maps"));
         }
-        _sampler = ctx.Samplers.Get(new SamplerDesc(TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear, true,
-            TextureWrapMode.Repeat, TextureWrapMode.Repeat, TextureWrapMode.Repeat, false, DepthFunction.Always, false, false, 8, 0));
+
+        // If GPU buffers were released inland after an initial Update(), rebuild the spectrum immediately so the first coastal Record() is ready.
+        if (_upload is null && _builtWind >= 0f)
+        {
+            (_upload, _uploadBoth) = (OceanSpectrum.Build(Size, _builtDirection, _builtWind), true);
+        }
+    }
+
+    /// <summary>
+    /// Releases the GPU compute buffers and wave-map array while inland, keeping the compiled compute shaders and pipelines alive for instant
+    /// re-allocation when approaching water.
+    /// </summary>
+    internal void ReleaseGpu()
+    {
+        if (_oceanMaps is null) return;
+
+        _spectrum?.Dispose();
+        _fieldsA?.Dispose();
+        _fieldsB?.Dispose();
+        _output?.Dispose();
+        _foam?.Dispose();
+        _oceanMaps.Dispose();
+        (_spectrum, _fieldsA, _fieldsB, _output, _foam, _oceanMaps) = (null, null, null, null, null, null);
+        Ready = false;
+        _recorded = null;
+        _lastPass = null;
+        _foamCleared = false;
+        _pendingTimes.Clear();
     }
 
     /// <summary>
@@ -345,7 +383,7 @@ public sealed unsafe class OceanWaves : IDisposable
     /// where the crests fold it is renewed, elsewhere it fades over <see cref="FoamSeconds"/>, so foam lingers behind a crest.
     /// Layers 3..5: ∂Dy/∂x, ∂Dy/∂z, ∂Dx/∂x, ∂Dz/∂z (the last two times the choppiness).
     /// </summary>
-    public SampledTexture OceanMaps => new(_sampler, _oceanMaps.View());
+    public SampledTexture OceanMaps => new(_sampler, _oceanMaps!.View());
 
     /// <summary>
     /// Compute passes recorded so far (a paused game records none).
@@ -383,7 +421,14 @@ public sealed unsafe class OceanWaves : IDisposable
     /// <summary>
     /// For tests: the packed output (per texture, per cascade, Size² texels of four halves; displacement first).
     /// </summary>
-    internal DeviceBuffer Output => _output;
+    internal DeviceBuffer Output
+    {
+        get
+        {
+            EnsureGpu();
+            return _output!;
+        }
+    }
 
     /// <summary>
     /// For tests: a spectrum of their own in both slots (<see cref="Update"/> then builds none).
@@ -456,6 +501,7 @@ public sealed unsafe class OceanWaves : IDisposable
     /// </summary>
     public void Record()
     {
+        EnsureGpu();
         CollectTimes();
         var cmd = _ctx.Frame.PreFrame;
         bool uploaded = TakeUpload();
@@ -511,11 +557,11 @@ public sealed unsafe class OceanWaves : IDisposable
     {
         Span<GpuBufferBinding> b =
         [
-            new(_spectrum.Handle, 0, _spectrum.Size),
-            new(_fieldsA.Handle, 0, _fieldsA.Size),
-            new(_fieldsB.Handle, 0, _fieldsB.Size),
-            new(_output.Handle, 0, _output.Size),
-            new(_foam.Handle, 0, _foam.Size),
+            new(_spectrum!.Handle, 0, _spectrum.Size),
+            new(_fieldsA!.Handle, 0, _fieldsA.Size),
+            new(_fieldsB!.Handle, 0, _fieldsB.Size),
+            new(_output!.Handle, 0, _output.Size),
+            new(_foam!.Handle, 0, _foam.Size),
         ];
         FrameProfiler.PreStamp(cmd, StageClock.Uploads);
         cmd.BeginLabel("ocean");
@@ -540,10 +586,10 @@ public sealed unsafe class OceanWaves : IDisposable
         cmd.Barrier([new GpuDependency(Access.StorageWrite, Access.TransferSrc)]);
         for (int c = 0; c < Cascades; c++)
         {
-            cmd.CopyBufferToImage(_output.Handle, (ulong)c * _texels * 8, _oceanMaps, 0, c);
-            cmd.CopyBufferToImage(_output.Handle, (ulong)(Cascades + c) * _texels * 8, _oceanMaps, 0, Cascades + c);
+            cmd.CopyBufferToImage(_output.Handle, (ulong)c * _texels * 8, _oceanMaps!, 0, c);
+            cmd.CopyBufferToImage(_output.Handle, (ulong)(Cascades + c) * _texels * 8, _oceanMaps!, 0, Cascades + c);
         }
-        cmd.GenerateMips(_oceanMaps);
+        cmd.GenerateMips(_oceanMaps!);
         cmd.Timestamp(_ctx.Frame.Timestamps, stamps.Item2, GpuStage.All);
         if (stamps.Item1.IsValid && stamps.Item2.IsValid) _pendingTimes.Add(stamps);
         cmd.EndLabel();
@@ -600,7 +646,7 @@ public sealed unsafe class OceanWaves : IDisposable
         _slotHeights[slot] = OceanSpectrum.SignificantHeight(s);
         using var batch = _ctx.Uploads.Begin();
         for (int c = 0; c < Cascades; c++)
-            batch.Write(_spectrum, ((ulong)slot * Cascades + (ulong)c) * _texels * 16, MemoryMarshal.AsBytes(s[c].AsSpan()));
+            batch.Write(_spectrum!, ((ulong)slot * Cascades + (ulong)c) * _texels * 16, MemoryMarshal.AsBytes(s[c].AsSpan()));
     }
 
     /// <summary>
@@ -645,12 +691,7 @@ public sealed unsafe class OceanWaves : IDisposable
     public void Dispose()
     {
         _building?.ContinueWith(_ => { });
-        _spectrum.Dispose();
-        _fieldsA.Dispose();
-        _fieldsB.Dispose();
-        _output.Dispose();
-        _foam.Dispose();
-        _oceanMaps.Dispose();
+        ReleaseGpu();
         _ctx.Shaders.Dispose(_evolve);
         _ctx.Shaders.Dispose(_fft);
         _ctx.Shaders.Dispose(_assemble);

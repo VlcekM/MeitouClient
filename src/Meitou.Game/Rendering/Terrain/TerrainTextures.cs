@@ -110,6 +110,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         _state = new BiomeState[_biomes.Count];
         PairBiomeLayers();
         FarSlots = Math.Min(_pairs.Count, MaxFarLayers);
+        _farCapacity = Math.Min(InitialFarSlots, FarSlots);
         foreach (var tier in _tiers)
         {
             tier.InitialSlots = InitialNearFor(tier.Size, tier.Index == 0 && _tiers.Length > 1);
@@ -167,12 +168,11 @@ public sealed unsafe class TerrainTextures : IDisposable
                 {
                     var maxTier = ResolvePairTier(_biomes[b].Diffuse[l], _biomes[b].Normal[l], drop, sideCache);
                     for (int t = 0; t <= maxTier.Index; t++) _tiers[t].PairCount++;
-                    _pairs[key] = pair = new Pair { Diffuse = _biomes[b].Diffuse[l], Normal = _biomes[b].Normal[l], Far = _pairs.Count, MaxTier = maxTier };
+                    _pairs[key] = pair = new Pair { Diffuse = _biomes[b].Diffuse[l], Normal = _biomes[b].Normal[l], Far = -1, MaxTier = maxTier };
                 }
                 float tile = 5000 / Math.Max((_biomes[b].Tiling[l].X + _biomes[b].Tiling[l].Y) / 2, 1e-3f);
                 tiles[l] = tile;
                 pair.Tile = Math.Max(pair.Tile, tile);
-                if (pair.Far >= MaxFarLayers) pair.Failed = true;
                 layers[l] = pair;
                 if (!_usedBy.TryGetValue(pair, out var list)) _usedBy[pair] = list = [];
                 if (!list.Contains(b)) list.Add(b);
@@ -392,16 +392,17 @@ public sealed unsafe class TerrainTextures : IDisposable
                 tier.Owner = [];
             }
         }
-        _diffuseFar = AllocateArray(true, FarSlots, _farSize, _farLevels, "terrain textures diffuse far");
-        _normalFar = AllocateArray(false, FarSlots, _farSize, _farLevels, "terrain textures normal far");
-        if (GroundRelief.Enabled)
+        _diffuseFar = AllocateArray(true, _farCapacity, _farSize, _farLevels, "terrain textures diffuse far");
+        _normalFar = AllocateArray(false, _farCapacity, _farSize, _farLevels, "terrain textures normal far");
+        if (HeightWanted)
         {
             try
             {
-                _heightArray = MakeArray(InternalFormat.R8, HeightSize, (int)Math.Log2(HeightSize) + 1, FarSlots, 1, "terrain textures height");
+                _heightArray = MakeArray(InternalFormat.R8, HeightSize, (int)Math.Log2(HeightSize) + 1, _farCapacity, 1, "terrain textures height");
             }
             catch (Exception e)
             {
+                _heightAllocFailed = true;
                 Messages.Add($"terrain height array allocation: {e.Message}; the ground has no relief");
             }
         }
@@ -537,7 +538,22 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// Most texture pairs the far arrays hold, the array layers every Vulkan device has (a pair past it stays in its ground colour; the base game has
     /// 133).
     /// </summary>
+    /// <summary>
+    /// Maximum layers in the far arrays.
+    /// </summary>
     const int MaxFarLayers = 256;
+
+    /// <summary>
+    /// Initial layer capacity of the far diffuse, normal and height arrays (grows in steps of <see cref="FarGrowStep"/> via GPU-to-GPU copy when
+    /// more unique biome texture pairs load).
+    /// </summary>
+    const int InitialFarSlots = 32, FarGrowStep = 16;
+
+    /// <summary>
+    /// Current allocated layer capacity of <see cref="_diffuseFar"/>, <see cref="_normalFar"/> and <see cref="_heightArray"/>, and next unassigned
+    /// far layer index.
+    /// </summary>
+    int _farCapacity, _farAllocated;
 
     /// <summary>
     /// Cell table value of a biome slot that is used but not resident yet / of an unused slot.
@@ -588,6 +604,16 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// Decodes the workers finished, for <see cref="Update"/> to upload.
     /// </summary>
     readonly ConcurrentQueue<Decoded> _decoded = new();
+
+    /// <summary>
+    /// Deferred height decodes completed after <see cref="_heightArray"/> was enabled at runtime.
+    /// </summary>
+    readonly ConcurrentQueue<(Pair Pair, byte[][]? Height, float Steep)> _decodedHeights = new();
+
+    /// <summary>
+    /// True once allocating <see cref="_heightArray"/> failed so <see cref="EnsureHeightArray"/> does not retry every frame.
+    /// </summary>
+    bool _heightAllocFailed;
 
     /// <summary>
     /// Problems the workers met, for the log.
@@ -763,9 +789,10 @@ public sealed unsafe class TerrainTextures : IDisposable
         public int Needed;
 
         /// <summary>
-        /// Its far layers are uploaded; a decode is under way; its far decode failed (or it is past <see cref="MaxFarLayers"/>).
+        /// Its far layers are uploaded; a decode is under way; its far decode failed (or it is past <see cref="MaxFarLayers"/>); its height map
+        /// has been decoded or queued.
         /// </summary>
-        public bool FarReady, Loading, Failed;
+        public bool FarReady, Loading, Failed, HeightQueued;
     }
 
     /// <summary>
@@ -906,6 +933,11 @@ public sealed unsafe class TerrainTextures : IDisposable
     public int MaterialVersion { get; private set; }
 
     /// <summary>
+    /// Whether any ground relief feature (parallax or displacement) currently requires <see cref="_heightArray"/>.
+    /// </summary>
+    static bool HeightWanted => GroundRelief.Enabled && (GroundRelief.ParallaxActive || GroundRelief.DisplaceActive);
+
+    /// <summary>
     /// Side of the height array's layers (<see cref="GroundRelief"/>): the layer size, at most 512.
     /// </summary>
     int HeightSize => Math.Min(_layerSize, 512);
@@ -923,6 +955,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         if (HasBiomes)
         {
             FollowBiomes();
+            EnsureHeightArray(uploads);
             if (GroundRelief.FieldCentre is { } fieldCentre && _tiles.Length == 0)
                 SetField(fieldCentre, GroundRelief.FieldCliffs ? GroundRelief.FieldTile / 2 : GroundRelief.FieldTile);
             while (_decoded.TryDequeue(out var d)) Install(d, uploads);
@@ -1267,7 +1300,7 @@ public sealed unsafe class TerrainTextures : IDisposable
                     ? LoadNearNormal(_assets, pair.Normal, size, local)
                     : LoadFarNormal(_assets, pair.Normal, farSourceSize, size, local);
                 float steep = 0;
-                var h = nearTier is null && GroundRelief.Enabled
+                var h = nearTier is null && HeightWanted
                     ? LoadHeight(_assets, pair.Normal, HeightSize, _softness.Relief(pair.Diffuse), out steep)
                     : null;
                 foreach (var m in local) _problems.Enqueue(m);
@@ -1300,19 +1333,105 @@ public sealed unsafe class TerrainTextures : IDisposable
             return;
         }
 
-        int slot = tier is not null ? AllocateSlot(tier) : pair.Far;
+        int slot = tier is not null ? AllocateSlot(tier) : EnsureFarSlot(pair);
         if (slot < 0)
         {
             pair.Loading = false;
             _inFlight--;
             if (tier is not null) tier.InFlight--;
+            if (tier is null) pair.Failed = true;
             return;
         }
 
         if (tier is null) pair.Steep = d.Height is null ? 0 : d.Steep;
         QueueLayers(tier, slot, d.Diffuse, d.Normal, uploads);
-        if (tier is null && _heightArray is not null) QueueHeight(d, slot, uploads);
+        if (tier is null && _heightArray is not null && d.Height is not null)
+        {
+            pair.HeightQueued = true;
+            QueueHeight(d.Height, d.Steep, slot, uploads);
+        }
+        else if (tier is null && _heightArray is not null)
+        {
+            QueueHeight(null, 0, slot, uploads);
+        }
         QueueResident(pair, tier, slot, uploads);
+    }
+
+    /// <summary>
+    /// Assigns a permanent far layer slot to <paramref name="pair"/> on its first far upload, growing <see cref="_diffuseFar"/>,
+    /// <see cref="_normalFar"/> and <see cref="_heightArray"/> GPU-to-GPU in steps of <see cref="FarGrowStep"/> when needed.
+    /// </summary>
+    int EnsureFarSlot(Pair pair)
+    {
+        if (pair.Far < 0)
+        {
+            if (_farAllocated >= FarSlots) return -1;
+            pair.Far = _farAllocated++;
+        }
+        if (pair.Far >= _farCapacity)
+        {
+            int nextCap = Math.Min(Math.Max(_farCapacity + FarGrowStep, pair.Far + 1), FarSlots);
+            if (!GrowFarArrays(nextCap)) return -1;
+        }
+        return pair.Far;
+    }
+
+    /// <summary>
+    /// Grows <see cref="_diffuseFar"/>, <see cref="_normalFar"/> and (when allocated) <see cref="_heightArray"/> to <paramref name="newCapacity"/>
+    /// layers, copying existing layers GPU-to-GPU with <see cref="IGpuCommandList.CopyTextureLayer"/>.
+    /// </summary>
+    bool GrowFarArrays(int newCapacity)
+    {
+        var newDiffuse = AllocateArray(true, newCapacity, _farSize, _farLevels, "terrain textures diffuse far");
+        var newNormal = newDiffuse is null ? null : AllocateArray(false, newCapacity, _farSize, _farLevels, "terrain textures normal far");
+        TerrainTexture? newHeight = null;
+        if (newDiffuse is not null && newNormal is not null && _heightArray is not null)
+        {
+            try
+            {
+                newHeight = MakeArray(InternalFormat.R8, HeightSize, (int)Math.Log2(HeightSize) + 1, newCapacity, 1, "terrain textures height");
+            }
+            catch (Exception e)
+            {
+                Messages.Add($"terrain height array resize: {e.Message}");
+                newDiffuse.Dispose();
+                newNormal.Dispose();
+                return false;
+            }
+        }
+        if (newDiffuse is null || newNormal is null)
+        {
+            newDiffuse?.Dispose();
+            newNormal?.Dispose();
+            return false;
+        }
+
+        var (oldDiffuse, oldNormal, oldHeight) = (_diffuseFar, _normalFar, _heightArray);
+        int copyCount = Math.Min(_farAllocated, _farCapacity);
+        if (copyCount > 0 && oldDiffuse is not null && oldNormal is not null)
+        {
+            using var batch = Gpu.Uploads.Begin();
+            for (int i = 0; i < copyCount; i++)
+            {
+                batch.Commands.CopyTextureLayer(oldDiffuse.Texture, i, newDiffuse.Texture, i);
+                batch.Commands.CopyTextureLayer(oldNormal.Texture, i, newNormal.Texture, i);
+                if (oldHeight is not null && newHeight is not null)
+                    batch.Commands.CopyTextureLayer(oldHeight.Texture, i, newHeight.Texture, i);
+            }
+        }
+
+        (_diffuseFar, _normalFar, _heightArray, _farCapacity) = (newDiffuse, newNormal, newHeight ?? _heightArray, newCapacity);
+        if (oldDiffuse is not null || oldNormal is not null || oldHeight is not null)
+        {
+            Gpu.DeferDelete(() =>
+            {
+                oldDiffuse?.Dispose();
+                oldNormal?.Dispose();
+                oldHeight?.Dispose();
+            });
+        }
+        Console.WriteLine($"terrain   far layer arrays grown to {newCapacity} slots");
+        return true;
     }
 
     /// <summary>
@@ -1370,11 +1489,52 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
+    /// Lazily allocates <see cref="_heightArray"/> if ground relief is enabled at runtime after starting with both parallax and displacement off,
+    /// and uploads deferred height maps decoded for already-resident far pairs.
+    /// </summary>
+    void EnsureHeightArray(UploadQueue uploads)
+    {
+        if (HeightWanted && _heightArray is null && !_heightAllocFailed)
+        {
+            try
+            {
+                _heightArray = MakeArray(InternalFormat.R8, HeightSize, (int)Math.Log2(HeightSize) + 1, _farCapacity, 1, "terrain textures height");
+            }
+            catch (Exception e)
+            {
+                _heightAllocFailed = true;
+                Messages.Add($"terrain height array allocation: {e.Message}; the ground has no relief");
+                return;
+            }
+
+            foreach (var p in _pairs.Values)
+            {
+                if (p.Far < 0 || p.HeightQueued) continue;
+                p.HeightQueued = true;
+                int size = HeightSize;
+                float relief = _softness.Relief(p.Diffuse);
+                BackgroundWork.Run(() =>
+                {
+                    var h = LoadHeight(_assets, p.Normal, size, relief, out float steep);
+                    _decodedHeights.Enqueue((p, h, steep));
+                });
+            }
+        }
+
+        while (_decodedHeights.TryDequeue(out var item))
+        {
+            if (_heightArray is null || item.Pair.Far < 0) continue;
+            item.Pair.Steep = item.Height is null ? 0 : item.Steep;
+            QueueHeight(item.Height, item.Steep, item.Pair.Far, uploads);
+        }
+    }
+
+    /// <summary>
     /// The upload step of a far pair's height levels (flat without one) and its relief factor at its <paramref name="slot"/>.
     /// </summary>
-    void QueueHeight(Decoded d, int slot, UploadQueue uploads)
+    void QueueHeight(byte[][]? heightLevels, float steep, int slot, UploadQueue uploads)
     {
-        var height = d.Height ?? FlatHeight(HeightSize);
+        var height = heightLevels ?? FlatHeight(HeightSize);
         uploads.Add(() =>
         {
             if (_heightArray is null) return;
@@ -1385,7 +1545,7 @@ public sealed unsafe class TerrainTextures : IDisposable
                 batch.Write(_heightArray.Texture, level, slot, Rect(0, 0, s, s), height[level]);
             }
             if (_reliefTexture is not null)
-                batch.Write(_reliefTexture.Texture, 0, 0, Rect(slot, 0, 1, 1), BitConverter.GetBytes(d.Height is null ? 0f : d.Steep));
+                batch.Write(_reliefTexture.Texture, 0, 0, Rect(slot, 0, 1, 1), BitConverter.GetBytes(heightLevels is null ? 0f : steep));
         }, "height upload");
     }
 
@@ -1691,7 +1851,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         if (s.Resident || s.Pairs.Any(p => !p.FarReady)) return;
         var bt = _biomes[b];
         var tl = bt.Tiling;
-        var l = s.Pairs.Select(p => (float)p.Far).ToArray();
+        var l = s.Pairs.Select(p => (float)Math.Max(p.Far, 0)).ToArray();
         var n = s.Pairs.Select(EncodeNearSlot).ToArray();
         float k = bt.DistortWavelength > 0 ? 1 / bt.DistortWavelength : 0;
         Vector4[] row =
@@ -1767,7 +1927,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     {
         get
         {
-            long total = Bytes(_farSize, _farLevels, FarSlots, 32);
+            long total = Bytes(_farSize, _farLevels, _farCapacity, 32);
             foreach (var tier in _tiers)
                 if (tier.Capacity > 0) total += Bytes(tier.Size, tier.LevelCount, tier.Capacity, 32);
             return total;

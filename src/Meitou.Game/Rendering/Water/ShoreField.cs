@@ -173,6 +173,44 @@ internal sealed class ShoreField : IDisposable
     public bool Ready => _texture is not null;
 
     /// <summary>
+    /// True when the uploaded shore field is a 1×1 uniform all-land field (zero water anywhere within half the field's span, 5,120 units in all 360°).
+    /// </summary>
+    internal bool IsUniformDry => _texture is not null && _textureIsUniform && _uniformValue.X < 0f;
+
+    /// <summary>
+    /// Frees cached full-size shore-field textures kept in <see cref="_spare"/> when inland.
+    /// </summary>
+    internal void ReleaseSpares()
+    {
+        foreach (var s in _spare) s.Dispose();
+        _spare.Clear();
+    }
+
+    /// <summary>
+    /// Releases all GPU shore-field textures while inland so dry regions hold zero shore-field VRAM, preserving CPU scratch for instant rebake on
+    /// return to water.
+    /// </summary>
+    internal void ReleaseGpu()
+    {
+        if (_job is { IsCompleted: true }) _job = null;
+        if (_uploading is { } u)
+        {
+            u.Target.Dispose();
+            _uploading = null;
+        }
+        if (_texture is not null)
+        {
+            _texture.Dispose();
+            _texture = null;
+        }
+        foreach (var r in _retired) r.Texture.Dispose();
+        _retired.Clear();
+        ReleaseSpares();
+        _textureIsUniform = false;
+        _centre = null;
+    }
+
+    /// <summary>
     /// The world rectangle the texture covers (x0, z0, x1, z1), edge to edge.
     /// </summary>
     public Vector4 Rect { get; private set; }

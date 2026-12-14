@@ -450,6 +450,7 @@ static partial class WorldFrame
             liftedObjects.EyeForward = eyeForward;
         }
         if (gpu.Foliage is { } fwdFoliage) fwdFoliage.EyeForward = eyeForward;
+        if (gpu.Characters is { } fwdChars) fwdChars.EyeForward = eyeForward;
         if (gpu.Characters is { } liftedCharacters) liftedCharacters.GroundUnderEye = groundUnderEye;
         gpu.Sky.SetFlightHeight(eye.Y - groundUnderEye);
 
@@ -965,7 +966,11 @@ static partial class WorldFrame
         if (gpu.ProbeGi is not null) gpu.ProbeGi.InReflection = false;
 
         // What the reflection's rect learnt for the water pass: the nearest water in view, or NaN when no pass ran to find out.
-        if (gpu.Water is { } gated) gated.NearestWater = reflecting ? gpu.Reflection!.NearestWater : float.NaN;
+        if (gpu.Water is { } gated)
+        {
+            gated.NearestWater = reflecting ? gpu.Reflection!.NearestWater : float.NaN;
+            gated.ReflectionWarm = reflecting && gpu.Reflection!.Warm;
+        }
         gpu.Water?.PrepareFrame();
     }
 

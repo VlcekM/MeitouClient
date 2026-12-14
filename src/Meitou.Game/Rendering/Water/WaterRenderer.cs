@@ -1464,14 +1464,14 @@ public sealed unsafe class WaterRenderer : IDisposable
     readonly DeviceBuffer _quad;
 
     /// <summary>
-    /// The Meitou polar grid's vertices and indices (null without the Meitou waves).
+    /// The Meitou polar grid's vertices and indices (allocated lazily while water is in view or nearby, null inland or in Faithful mode).
     /// </summary>
-    readonly DeviceBuffer? _grid, _gridIndices;
+    DeviceBuffer? _grid, _gridIndices;
 
     /// <summary>
     /// The grid's index count.
     /// </summary>
-    readonly uint _gridIndexCount;
+    uint _gridIndexCount;
 
     /// <summary>
     /// The grid's segments round the eye and its rings' radii, nearest first (<see cref="PolarRadii"/>); empty without the Meitou waves.
@@ -1523,10 +1523,10 @@ public sealed unsafe class WaterRenderer : IDisposable
     float GridHeight(Vector3 eye) => MathF.Max(eye.Y - WorldWater.Height - GridReach(), 0);
 
     /// <summary>
-    /// The water's maps: colour, flow, normal, parameters A and B, rain ripples, foam (Meitou), river, in the order
-    /// of <see cref="WaterProgram.MapNames"/>.
+    /// The water's maps: colour, flow, normal, parameters A and B, rain ripples, foam (Meitou), river and scum index, in the order of
+    /// <see cref="WaterProgram.MapNames"/> (null while released inland).
     /// </summary>
-    readonly SampledImage[] _maps;
+    SampledImage[]? _maps;
 
     /// <summary>
     /// The open sea's two parameter vectors (as the parameter maps').
@@ -1787,16 +1787,50 @@ public sealed unsafe class WaterRenderer : IDisposable
     sealed record WaterBiomeUpdate(BiomeLand? Land, int Side, List<(int X, int Z, Vector4[] A, Vector4[] B)> Cells);
 
     /// <summary>
+    /// CPU water textures and baked biome/river fields kept for lazy GPU upload when water enters view or range.
+    /// </summary>
+    readonly Source _source;
+
+    /// <summary>
+    /// Milliseconds without visible water before heavy GPU water resources are released inland (60 s so looking away from water in a coastal area
+    /// never triggers a release/re-upload hitch).
+    /// </summary>
+    const long WaterIdleMs = 60_000;
+
+    /// <summary>
+    /// Background build of the polar grid vertex/index arrays while approaching distant water beyond <see cref="WaveFadeEnd"/>.
+    /// </summary>
+    Task<(float[] Positions, uint[] Indices)>? _gridBuildTask;
+
+    /// <summary>
+    /// Last tick (<see cref="Environment.TickCount64"/>) water maps/grid or ocean FFT were needed.
+    /// </summary>
+    long _lastWaterWantedMs, _lastOceanWantedMs;
+
+    /// <summary>
+    /// Whether <see cref="PrepareFrame"/> has seen at least one frame's <see cref="NearestWater"/> verdict, and the latest camera eye from
+    /// <see cref="Track"/> so <see cref="_shore"/> only bakes once water enters view.
+    /// </summary>
+    bool _nearestWaterKnown;
+
+    /// <summary>
+    /// Camera eye passed to <see cref="Track"/> this frame.
+    /// </summary>
+    Vector3 _trackEye;
+
+    /// <summary>
     /// Makes the ocean and shore field when asked, both programs (the grid with the Meitou waves), the bindless entries and the array stand-in.
+    /// Heavy textures, the polar grid and ocean FFT buffers are allocated lazily when water enters view or range so inland scenes hold zero water VRAM.
     /// </summary>
     WaterRenderer(IGpuContext gpu, GameInstall install, IReadOnlyDictionary<string, uint> biomeColours, Dictionary<uint, BiomeWater> waterBiomes,
-        BiomeWater waterFallback, SampledImage[] maps, Vector4 seaA, Vector4 seaB, Vector3 seaColour, int gridSegments, int oceanSize,
+        BiomeWater waterFallback, Source source, Vector4 seaA, Vector4 seaB, Vector3 seaColour, int gridSegments, int oceanSize,
         bool meitouWaves, bool shoreField)
     {
         _install = install;
         _biomeColours = biomeColours;
         _waterBiomes = waterBiomes;
         _waterFallback = waterFallback;
+        _source = source;
         // The ocean FFT and the shore field are seam-neutral; the faithful water (the quad) simply does not read them.
         _ocean = meitouWaves ? new OceanWaves(gpu, oceanSize) : null;
         _shore = shoreField ? new ShoreField(gpu) : null;
@@ -1804,7 +1838,6 @@ public sealed unsafe class WaterRenderer : IDisposable
         _gridStep = (float)(2 * Math.PI / gridSegments);
         (this._seaA, this._seaB, this._seaColour) = (seaA, seaB, seaColour);
         Gpu = gpu;
-        this._maps = maps;
         _frame = new NativeFrame(gpu);
         _uniformAlign = Math.Max(gpu.UniformBufferAlign, 16);
         _constantsLayout = GpuSetLayout.Fixed([new GpuSlot(0, GpuSlotKind.UniformBuffer, GpuStage.All, 1, OffsetAtBind: true)]);
@@ -1826,7 +1859,10 @@ public sealed unsafe class WaterRenderer : IDisposable
         (_quad, _faithful) = FaithfulWater(gpu);
         if (meitouWaves)
         {
-            (_grid, _gridIndices, _meitou, _gridIndexCount) = MeitouWater(gpu, gridSegments);
+            // Compile the Meitou program against _quad's identical Float2 vertex layout; the 44 MB polar grid buffers allocate lazily when near water.
+            _gridInputs = [QuadAttribute(_quad)];
+            _meitou = new WaterProgram(gpu, _frame, NativeVertex(MeitouVertex), NativeFragment(MeitouFragment), "water meitou",
+                PrimitiveType.Triangles, _gridInputs, _constantsLayout);
             (_gridSegments, _gridRadii) = (gridSegments, PolarRadii(gridSegments));
         }
     }
@@ -1846,24 +1882,95 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
-    /// The Meitou water: the polar grid of <paramref name="gridSegments"/> (<see cref="PolarGrid"/>) as vertex and index buffers, its program and
-    /// its index count.
+    /// Allocates and uploads the polar grid vertex and index buffers on demand when Meitou water enters view. When water is still far beyond
+    /// <see cref="WaveFadeEnd"/> (where wave displacement is zero), the polar grid builds off-thread so crossing from an inland desert to distant
+    /// horizon water causes no render-thread stall.
     /// </summary>
-    (DeviceBuffer Grid, DeviceBuffer Indices, WaterProgram Program, uint IndexCount) MeitouWater(IGpuContext gpu, int gridSegments)
+    void EnsureGrid()
     {
-        var (positions, indices) = PolarGrid(gridSegments);
-        var grid = DeviceBuffer.Create(gpu, sizeof(float) * (ulong)positions.Length, BufferUse.Vertex, "water grid");
-        var gridIndices = DeviceBuffer.Create(gpu, sizeof(uint) * (ulong)indices.Length, BufferUse.Index, "water grid indices");
-        using (var batch = gpu.Uploads.Begin())
+        if (!Meitou || _meitou is null || _grid is not null) return;
+
+        bool farOnly = float.IsFinite(NearestWater) && NearestWater > WaveFadeEnd;
+        if (farOnly)
+        {
+            if (_gridBuildTask is null)
+            {
+                int segs = _gridSegments;
+                _gridBuildTask = Task.Run(() => PolarGrid(segs));
+                return;
+            }
+            if (!_gridBuildTask.IsCompleted) return;
+        }
+
+        (float[] positions, uint[] indices) = _gridBuildTask is not null ? _gridBuildTask.GetAwaiter().GetResult() : PolarGrid(_gridSegments);
+        _gridBuildTask = null;
+
+        var grid = DeviceBuffer.Create(Gpu, sizeof(float) * (ulong)positions.Length, BufferUse.Vertex, "water grid");
+        var gridIndices = DeviceBuffer.Create(Gpu, sizeof(uint) * (ulong)indices.Length, BufferUse.Index, "water grid indices");
+        using (var batch = Gpu.Uploads.Begin())
         {
             batch.Write(grid, 0, MemoryMarshal.AsBytes(positions.AsSpan()));
             batch.Write(gridIndices, 0, MemoryMarshal.AsBytes(indices.AsSpan()));
         }
-        LegacyProgram.Attribute?[] gridAttributes = [QuadAttribute(grid)];
-        var program = new WaterProgram(gpu, _frame, NativeVertex(MeitouVertex), NativeFragment(MeitouFragment), "water meitou",
-            PrimitiveType.Triangles, gridAttributes, _constantsLayout);
-        _gridInputs = gridAttributes;
-        return (grid, gridIndices, program, (uint)indices.Length);
+
+        (_grid, _gridIndices, _gridIndexCount) = (grid, gridIndices, (uint)indices.Length);
+    }
+
+    /// <summary>
+    /// Uploads the full-resolution water maps from <see cref="_source"/> on demand.
+    /// </summary>
+    void EnsureMaps()
+    {
+        if (_maps is not null) return;
+
+        var s = _source;
+        SampledImage Rgba(RgbaImage? img, bool repeat, byte[] flat, string name) =>
+            img is null ? SampledImage.Rgba8(Gpu, 1, 1, flat, repeat, mipmaps: true, name) : SampledImage.Rgba8(Gpu, img, repeat, mipmaps: repeat,
+                name);
+        SampledImage riverMap = s.River is { } river
+            ? SampledImage.Rgba8(Gpu, s.RiverSize, s.RiverSize, river, repeat: false, mipmaps: false, "water river map")
+            : SampledImage.Rgba8(Gpu, 1, 1, [128, 128, 0, 0], repeat: false, mipmaps: false, "water river map");
+        _maps =
+        [
+            Rgba(s.Colour, false, [0, 32, 64, 255], "water colour map"),
+            Rgba(s.Flow, false, [128, 128, 0, 255], "water flow map"),
+            Rgba(s.Normal, true, [128, 255, 128, 255], "water normal map"),
+            SampledImage.Rgba32F(Gpu, s.A, s.BlendWidth, s.BlendHeight, "water parameters a"),
+            SampledImage.Rgba32F(Gpu, s.B, s.BlendWidth, s.BlendHeight, "water parameters b"),
+            Rgba(s.Rain, true, [0, 0, 0, 0], "water rain ripples"),
+            SampledImage.Rgba8(Gpu, WaterFoam.Size, WaterFoam.Size, s.Foam, repeat: true, mipmaps: true, "water foam"),
+            riverMap,
+        ];
+    }
+
+    /// <summary>
+    /// Releases the polar grid buffers when inland or switched to Faithful mode.
+    /// </summary>
+    void ReleaseGrid()
+    {
+        _gridBuildTask = null;
+        _grid?.Dispose();
+        _gridIndices?.Dispose();
+        (_grid, _gridIndices, _gridIndexCount) = (null, null, 0);
+    }
+
+    /// <summary>
+    /// Releases heavy GPU water textures, polar grid, ocean FFT buffers and spare shore fields when inland with no water in view or nearby.
+    /// </summary>
+    void ReleaseHeavyResources()
+    {
+        if (_maps is not null)
+        {
+            foreach (var bt in _mapTextures) bt.Clear();
+            foreach (var t in _maps) t.Dispose();
+            _maps = null;
+        }
+
+        ReleaseGrid();
+        _oceanMap.Clear();
+        _ocean?.ReleaseGpu();
+        _shoreMap.Clear();
+        _shore?.ReleaseGpu();
     }
 
     /// <summary>
@@ -1902,7 +2009,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         _heightFine.Dispose();
         Gpu.Bindless.Free(BindlessKind.Texture2DArray, _standInArray);
         _standInArrayTexture.Dispose();
-        foreach (var t in _maps) t.Dispose();
+        if (_maps is not null) foreach (var t in _maps) t.Dispose();
         _ocean?.Dispose();
         _shore?.Dispose();
         _refraction?.Dispose();
@@ -2257,23 +2364,9 @@ public sealed unsafe class WaterRenderer : IDisposable
         _ = sky;
         var s = source ?? Prepare(install, db, assets, coarseHeights);
         messages.AddRange(s.Messages);
-        // As the GL textures were made (WorldGl.Texture2D): a found map has mips only where it repeats; the 1 × 1 stand-in for a missing one
-        // always had its (single-level) chain and a trilinear filter.
-        SampledImage Rgba(RgbaImage? img, bool repeat, byte[] flat, string name) =>
-            img is null ? SampledImage.Rgba8(gpu, 1, 1, flat, repeat, mipmaps: true, name) : SampledImage.Rgba8(gpu, img, repeat, mipmaps: repeat,
-                name);
-        SampledImage riverMap = s.River is { } river
-            ? SampledImage.Rgba8(gpu, s.RiverSize, s.RiverSize, river, repeat: false, mipmaps: false, "water river map")
-            : SampledImage.Rgba8(gpu, 1, 1, [128, 128, 0, 0], repeat: false, mipmaps: false, "water river map");
         return new WaterRenderer(gpu, install, BiomeLand.ColoursOf(db), s.Water,
             s.Fallback ?? BiomeWater.FromRecord(db.OfType(Data.Fcs.FcsRecordType.Biomes).First()),
-            [Rgba(s.Colour, false, [0, 32, 64, 255], "water colour map"), Rgba(s.Flow, false, [128, 128, 0, 255], "water flow map"),
-             Rgba(s.Normal, true, [128, 255, 128, 255], "water normal map"),
-             SampledImage.Rgba32F(gpu, s.A, s.BlendWidth, s.BlendHeight, "water parameters a"), SampledImage.Rgba32F(gpu, s.B, s.BlendWidth,
-                 s.BlendHeight, "water parameters b"),
-             Rgba(s.Rain, true, [0, 0, 0, 0], "water rain ripples"),
-             SampledImage.Rgba8(gpu, WaterFoam.Size, WaterFoam.Size, s.Foam, repeat: true, mipmaps: true, "water foam"), riverMap],
-            s.Sea.A, s.Sea.B, s.Sea.Colour, gridSegments, oceanSize, meitouWaves, shoreField);
+            s, s.Sea.A, s.Sea.B, s.Sea.Colour, gridSegments, oceanSize, meitouWaves, shoreField);
     }
 
     /// <summary>
@@ -2343,6 +2436,18 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// skipped while no water within their reach is in view; unknown gates nothing.
     /// </summary>
     public float NearestWater { get; set; } = float.NaN;
+
+    /// <summary>
+    /// True on the reflection pass's single pipeline-warmup frame so inland scenes warm up water pipelines against stand-ins without uploading 180 MB
+    /// of water maps and polar grid buffers.
+    /// </summary>
+    internal bool ReflectionWarm { get; set; }
+
+    /// <summary>
+    /// Whether heavy GPU water maps and polar grid are needed this frame (water visible in view, underwater, or reflections disabled so water
+    /// presence is unknown).
+    /// </summary>
+    bool WaterWanted => float.IsFinite(NearestWater) || (float.IsNaN(NearestWater) && !ReflectionWarm);
 
     /// <summary>
     /// The Tab panel's "Water clarity x" (Meitou water; not in the game): the biome's absorption per unit of depth is divided by it, so
@@ -2423,8 +2528,9 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     internal void Track(Vector3 eye, HeightSnapshot heights)
     {
-        if (Meitou) _shore?.Update(eye, heights);
+        _trackEye = eye;
         _rippleHeights = heights;
+        if (Meitou && _nearestWaterKnown && WaterWanted) _shore?.Update(eye, heights);
     }
 
     /// <summary>
@@ -2433,14 +2539,48 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     internal void PrepareFrame()
     {
+        _nearestWaterKnown = true;
         FollowBiomes();
-        if (Meitou && OceanInView) _ocean?.Record();   // the FFT only while water near enough to show its detail is in view
+        UpdateResidency();
+        if (Meitou && WaterWanted && _shore is { Ready: false } && _rippleHeights is { } shoreHeights)
+            _shore.Update(_trackEye, shoreHeights);
+        if (Meitou && OceanWanted) _ocean?.Record();   // the FFT only while water near enough to show its detail is in view
 
         // The interactive waves only while their switch is on and water within their reach can be in view.
         if (Meitou && WaterContact.Enabled && _ripples is { } r && _rippleHeights is { } heights
             && (float.IsNaN(NearestWater) || NearestWater < ContactFar))
         {
             r.Record(_rippleHours, heights);
+        }
+    }
+
+    /// <summary>
+    /// Allocates water maps and polar grid on demand when water enters view or range, and releases them after <see cref="WaterIdleMs"/> inland.
+    /// </summary>
+    void UpdateResidency()
+    {
+        long now = Environment.TickCount64;
+        if (WaterWanted)
+        {
+            _lastWaterWantedMs = now;
+            EnsureMaps();
+            if (Meitou) EnsureGrid();
+            else if (_grid is not null) ReleaseGrid();
+        }
+        else if ((_maps is not null || _grid is not null || _ocean is { Ready: true } || _shore is { Ready: true })
+            && (_lastWaterWantedMs == 0 || now - _lastWaterWantedMs >= WaterIdleMs))
+        {
+            ReleaseHeavyResources();
+        }
+
+        if (Meitou && OceanWanted)
+        {
+            _lastOceanWantedMs = now;
+        }
+        else if (_ocean is { Ready: true } && (_lastOceanWantedMs == 0 || now - _lastOceanWantedMs >= WaterIdleMs))
+        {
+            _oceanMap.Clear();
+            _ocean.ReleaseGpu();
         }
     }
 
@@ -2481,15 +2621,30 @@ public sealed unsafe class WaterRenderer : IDisposable
             return;
         }
 
-        if (result.Cells.Count > 0 && _maps[3].Texture.Desc.Width == BiomeFiles.Grid && _maps[3].Texture.Desc.Height == BiomeFiles.Grid
-            && _maps[4].Texture.Desc.Width == BiomeFiles.Grid && _maps[4].Texture.Desc.Height == BiomeFiles.Grid)
+        if (result.Cells.Count > 0 && _source.BlendWidth == BiomeFiles.Grid && _source.BlendHeight == BiomeFiles.Grid)
         {
-            using var batch = Gpu.Uploads.Begin();
+            // Keep CPU source in sync so lazy re-uploads after leaving inland retain live biome patches.
+            int side = result.Side, width = _source.BlendWidth;
             foreach (var (cx, cz, a, b) in result.Cells)
             {
-                var rect = new PixelRect(cx * result.Side, cz * result.Side, (uint)result.Side, (uint)result.Side);
-                batch.Write(_maps[3].Texture, 0, 0, rect, MemoryMarshal.AsBytes(a.AsSpan()));
-                batch.Write(_maps[4].Texture, 0, 0, rect, MemoryMarshal.AsBytes(b.AsSpan()));
+                for (int row = 0; row < side; row++)
+                {
+                    int dstOffset = (cz * side + row) * width + cx * side;
+                    a.AsSpan(row * side, side).CopyTo(_source.A.AsSpan(dstOffset, side));
+                    b.AsSpan(row * side, side).CopyTo(_source.B.AsSpan(dstOffset, side));
+                }
+            }
+
+            if (_maps is { } maps && maps[3].Texture.Desc.Width == BiomeFiles.Grid && maps[3].Texture.Desc.Height == BiomeFiles.Grid
+                && maps[4].Texture.Desc.Width == BiomeFiles.Grid && maps[4].Texture.Desc.Height == BiomeFiles.Grid)
+            {
+                using var batch = Gpu.Uploads.Begin();
+                foreach (var (cx, cz, a, b) in result.Cells)
+                {
+                    var rect = new PixelRect(cx * side, cz * side, (uint)side, (uint)side);
+                    batch.Write(maps[3].Texture, 0, 0, rect, MemoryMarshal.AsBytes(a.AsSpan()));
+                    batch.Write(maps[4].Texture, 0, 0, rect, MemoryMarshal.AsBytes(b.AsSpan()));
+                }
             }
         }
 
@@ -2539,9 +2694,11 @@ public sealed unsafe class WaterRenderer : IDisposable
     public OceanWaves? Ocean => _ocean;
 
     /// <summary>
-    /// Whether the ocean's FFT has anything to feed this frame: water within <see cref="OceanFadeEnd"/> is in view, or that is unknown.
+    /// Whether the ocean's FFT has anything to feed this frame: water within <see cref="OceanFadeEnd"/> is in view, underwater, or unknown outside
+    /// pipeline warm-up.
     /// </summary>
-    bool OceanInView => float.IsNaN(NearestWater) || NearestWater <= OceanFadeEnd;
+    bool OceanWanted => (float.IsFinite(NearestWater) && NearestWater <= OceanFadeEnd)
+        || (float.IsNaN(NearestWater) && !ReflectionWarm);
 
     #endregion
 
@@ -2741,27 +2898,45 @@ public sealed unsafe class WaterRenderer : IDisposable
     public void Draw(Matrix4x4 viewProjection, Vector3 eye, WorldLighting light, SkyColours colours, float time, float extent,
         ReflectionPass? reflection = null, Matrix4x4? relative = null)
     {
+        if (WaterWanted)
+        {
+            EnsureMaps();
+            if (Meitou) EnsureGrid();
+        }
+
         var targets = Gpu.CurrentTargets();
         bool meitouWater = Meitou && _meitou is not null;
-        var p = meitouWater ? MeitouProgram() : _faithful;
-        var c = PrepareConstants(meitouWater, eye, light, colours, meitouWater ? _waves.NormalTime : time, extent, reflection, targets);
+        bool useGrid = meitouWater && _grid is not null && _gridIndices is not null;
+        bool warmMeitou = meitouWater && !useGrid && ReflectionWarm;
+        bool useMeitou = useGrid || warmMeitou;
+        var p = useMeitou ? MeitouProgram() : _faithful;
+        var c = PrepareConstants(useMeitou, eye, light, colours, useMeitou ? _waves.NormalTime : time, extent, reflection, targets);
         var slice = Gpu.Frame.WriteConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<WaterConstants>(in c)), _uniformAlign);
         var set = ConstantSet(slice.Handle);
-        var cmd = Gpu.BeginGuest(meitouWater ? "water meitou" : "water");
+        var cmd = Gpu.BeginGuest(useMeitou ? "water meitou" : "water");
         var state = WaterState(targets);
         SetDynamicState(cmd, targets, state);
         var view = View(viewProjection, eye, time, light, relative);
         _frame.Bind(cmd, p.Gpu, in view);
         uint offset = (uint)slice.Offset;
         cmd.BindSets(p.Gpu, ConstantsSet, new ReadOnlySpan<GpuSet>(in set), new ReadOnlySpan<uint>(in offset));
-        cmd.BindPipeline(Gpu.Pipelines.Get(state.Pipeline(p.Gpu, p.Layout, p.Topology, targets.Formats, meitouWater ? "water meitou" : "water")));
-        cmd.BindVertexBuffers(0, p.Vertices);
-        if (meitouWater)
+        cmd.BindPipeline(Gpu.Pipelines.Get(state.Pipeline(p.Gpu, p.Layout, p.Topology, targets.Formats, useMeitou ? "water meitou" : "water")));
+        if (useGrid)
         {
+            cmd.BindVertexBuffers(0, [new GpuBufferBinding(_grid!.Handle, 0)]);
             cmd.BindIndexBuffer(new GpuBufferBinding(_gridIndices!.Handle, 0, _gridIndices.Size), IndexKind.U32);
             DrawGrid(cmd, view.ViewProjection, eye, extent);
         }
-        else cmd.Draw(4);
+        else if (warmMeitou)
+        {
+            cmd.BindVertexBuffers(0, p.Vertices);
+            cmd.Draw(3);
+        }
+        else
+        {
+            cmd.BindVertexBuffers(0, p.Vertices);
+            cmd.Draw(4);
+        }
         Gpu.EndGuest(cmd);
     }
 
@@ -2875,14 +3050,22 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     void SetMaps(ref WaterConstants c, FrameGlobals g, ReflectionPass? reflection, bool reflect, bool refract)
     {
-        c.ColourMap = _mapTextures[0].Index(_maps[0].Sampled());
-        c.FlowMap = _mapTextures[1].Index(_maps[1].Sampled());
-        c.NormalMap = _mapTextures[2].Index(_maps[2].Sampled());
-        c.ParamsA = _mapTextures[3].Index(_maps[3].Sampled());
-        c.ParamsB = _mapTextures[4].Index(_maps[4].Sampled());
-        c.RainMap = _mapTextures[5].Index(_maps[5].Sampled());
-        c.FoamMap = _mapTextures[6].Index(_maps[6].Sampled());
-        c.RiverMap = _mapTextures[7].Index(_maps[7].Sampled());
+        if (_maps is { } maps)
+        {
+            c.ColourMap = _mapTextures[0].Index(maps[0].Sampled());
+            c.FlowMap = _mapTextures[1].Index(maps[1].Sampled());
+            c.NormalMap = _mapTextures[2].Index(maps[2].Sampled());
+            c.ParamsA = _mapTextures[3].Index(maps[3].Sampled());
+            c.ParamsB = _mapTextures[4].Index(maps[4].Sampled());
+            c.RainMap = _mapTextures[5].Index(maps[5].Sampled());
+            c.FoamMap = _mapTextures[6].Index(maps[6].Sampled());
+            c.RiverMap = _mapTextures[7].Index(maps[7].Sampled());
+        }
+        else
+        {
+            uint standIn = Gpu.StandIn2D;
+            c.ColourMap = c.FlowMap = c.NormalMap = c.ParamsA = c.ParamsB = c.RainMap = c.FoamMap = c.RiverMap = standIn;
+        }
         c.OceanMap = _ocean is { Ready: true } readyOcean ? _oceanMap.Index(readyOcean.OceanMaps) : _standInArray;
         c.ShoreMap = _shore is { Ready: true } readyShore ? _shoreMap.Index(readyShore.Sampled()) : Gpu.StandIn2D;
         c.HeightCoarse = _heightCoarse.IndexOr(g.Texture("uHeightCoarse")?.Invoke() ?? default, Gpu.StandIn2D);

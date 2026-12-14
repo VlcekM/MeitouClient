@@ -244,6 +244,24 @@ public static class ImpostorShaders
         // What the lighting needs. normal and position are in object space; coverage is the cut-out (cut at 0.5); the albedo is the colour
         // of the covered texels (the BC1 atlas is premultiplied by the sampler's filtering: transparent texels decode to black, alpha 0).
         struct ImpostorSurface { vec3 albedo; float coverage; vec3 normal; vec3 position; };
+        #ifdef TEXTURE_FEEDBACK
+        layout(std430, set = 2, binding = 0) buffer TexFeedback { uint need[4096]; } texFeedback;
+        float impostorFeedbackRho = 0.0;
+        void recordImpostorFeedback(uint albedoIdx)
+        {
+            if (frame.texFeedbackSeed > 0.5)
+            {
+                int fbSeed = int(frame.texFeedbackSeed) - 1;
+                if ((((int(gl_FragCoord.x) + (fbSeed & 15)) | (int(gl_FragCoord.y) + (fbSeed >> 4))) & 15) == 0)
+                {
+                    float fbUvLod = log2(max(impostorFeedbackRho, 1e-8));
+                    uint fbReq = uint(clamp(ceil((1.0 - fbUvLod) * 15.0), 1.0, 255.0));
+                    if (albedoIdx < 4096u && texFeedback.need[albedoIdx] < fbReq)
+                        atomicMax(texFeedback.need[albedoIdx], fbReq);
+                }
+            }
+        }
+        #endif
         // grid: frames per atlas side; centre, radius: the baked bounding sphere (object space); origin: the eye in object space; ray: from the
         // eye to this pixel's point on the billboard (object space, any length); cells and weights from impostorSelect (constant per instance);
         // pick: a dither value in [0, 1) to use one frame, or < 0 to blend the three. The position is on the frame's plane through the sphere's
@@ -259,6 +277,9 @@ public static class ImpostorShaders
             impostorBasis(dirA, rightA, upA);
             vec2 localA = impostorFrameUv(dirA, rightA, upA, centre, radius, origin, ray, 0.0, pointA) / grid;
             vec2 gx = dFdx(localA), gy = dFdy(localA);
+            #ifdef TEXTURE_FEEDBACK
+            impostorFeedbackRho = max(length(gx), length(gy));
+            #endif
             // pick >= 2 (the shadow casters) is the plain pick (pick - 2) of one frame per texel, without the vote below.
             bool plain = pick >= 2.0;
             if (plain) pick -= 2.0;
@@ -513,6 +534,9 @@ public static class ImpostorShaders
     /// The colour program's main, from the sampled surface on: the wetness, the mesh shader's lighting and the haze.
     /// </summary>
     const string FragmentLighting = """
+            #ifdef TEXTURE_FEEDBACK
+            recordImpostorFeedback(pc.albedo);
+            #endif
             mat4 model = mat4(vModel0, vModel1, vModel2, vModel3);
             vec3 world = (model * vec4(s.position, 1.0)).xyz;
             vec3 n = normalize(mat3(model) * s.normal);

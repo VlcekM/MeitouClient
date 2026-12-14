@@ -132,7 +132,7 @@ public sealed class MipStreaming
     /// <summary>
     /// Radius in world units (8 m) around the camera kept sharp in all 360° regardless of facing direction.
     /// </summary>
-    const float CloseBubble = 80f;
+    internal const float CloseBubble = 80f;
 
     /// <summary>
     /// Cosine of the 5° yaw rotation threshold that triggers an immediate off-camera pre-warm rescan.

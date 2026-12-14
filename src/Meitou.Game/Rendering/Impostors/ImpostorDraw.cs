@@ -47,17 +47,29 @@ internal sealed class ImpostorDraw : IDisposable
     /// </summary>
     readonly IGpuContext _gpu;
     /// <summary>
+    /// Shared frame descriptor layout used when lazily compiling feedback shader variants.
+    /// </summary>
+    readonly NativeFrame _frame;
+    /// <summary>
+    /// Optional GPU texture feedback buffer bound at set 2 on sampling frames.
+    /// </summary>
+    readonly TextureFeedback? _feedback;
+    /// <summary>
     /// The five programs (<see cref="ImpostorProgram"/>).
     /// </summary>
     readonly ReflectedProgram _plain, _caster, _rock, _prepass, _afterPrepass;
+    /// <summary>
+    /// Duty-cycled GPU texture feedback variants of the colour programs, compiled lazily on first feedback draw.
+    /// </summary>
+    ReflectedProgram? _plainFb, _rockFb, _afterPrepassFb;
     /// <summary>
     /// The shared six-entry index buffer (<see cref="Quad"/>).
     /// </summary>
     readonly DeviceBuffer _quad;
     /// <summary>
-    /// The pipelines made so far, by program, the fixed-function part of the state and the target formats.
+    /// The pipelines made so far, by program, feedback toggle, the fixed-function part of the state and the target formats.
     /// </summary>
-    readonly Dictionary<(ImpostorProgram, DrawStateKey, AttachmentFormats), GpuPipeline> _pipelines = [];
+    readonly Dictionary<(ImpostorProgram, bool, DrawStateKey, AttachmentFormats), GpuPipeline> _pipelines = [];
 
     /// <summary>
     /// What of a <see cref="DrawState"/> is in a pipeline (the dynamic parts are not).
@@ -67,9 +79,11 @@ internal sealed class ImpostorDraw : IDisposable
     /// <summary>
     /// Compiles the five programs against <paramref name="frame"/>'s sets and uploads the quad's indices.
     /// </summary>
-    public ImpostorDraw(IGpuContext gpu, NativeFrame frame)
+    public ImpostorDraw(IGpuContext gpu, NativeFrame frame, TextureFeedback? feedback = null)
     {
         this._gpu = gpu;
+        _frame = frame;
+        _feedback = feedback;
         _plain = new ReflectedProgram(gpu, frame, ImpostorShaders.VertexNative(), ImpostorShaders.FragmentNative(),
             "impostors", FoliageShaders.InstanceLocation);
         _caster = new ReflectedProgram(gpu, frame, ImpostorShaders.VertexNative(), ImpostorShaders.DepthFragmentNative(),
@@ -98,12 +112,14 @@ internal sealed class ImpostorDraw : IDisposable
     /// <summary>
     /// The pipeline for <paramref name="state"/>'s fixed-function part into <paramref name="formats"/>. Render thread (Prepare).
     /// </summary>
-    public GpuPipeline Pipeline(ImpostorProgram which, DrawState state, AttachmentFormats formats)
+    public GpuPipeline Pipeline(ImpostorProgram which, DrawState state, AttachmentFormats formats, bool feedback = false)
     {
-        var key = (which, new DrawStateKey(state.Blend, state.ColourMask, state.Polygon, state.AlphaToCoverage, state.DepthClamp), formats);
+        bool useFb = feedback && _feedback is { Enabled: true }
+            && which is ImpostorProgram.Plain or ImpostorProgram.Rock or ImpostorProgram.AfterPrepass;
+        var key = (which, useFb, new DrawStateKey(state.Blend, state.ColourMask, state.Polygon, state.AlphaToCoverage, state.DepthClamp), formats);
         if (_pipelines.TryGetValue(key, out var p)) return p;
 
-        var program = ProgramOf(which);
+        var program = useFb ? FeedbackProgramOf(which) : ProgramOf(which);
         Span<LegacyProgram.Attribute?> rows = new LegacyProgram.Attribute?[FoliageShaders.InstanceLocation + 4];
         for (int a = 0; a < 4; a++)
             rows[FoliageShaders.InstanceLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, 64, true);
@@ -126,6 +142,22 @@ internal sealed class ImpostorDraw : IDisposable
     };
 
     /// <summary>
+    /// Lazily compiles and returns the GPU texture feedback variant of <paramref name="which"/>.
+    /// </summary>
+    ReflectedProgram FeedbackProgramOf(ImpostorProgram which) => which switch
+    {
+        ImpostorProgram.Rock => _rockFb ??= new ReflectedProgram(_gpu, _frame, ImpostorShaders.RockVertexNative(),
+            TextureFeedback.EnableShader(ImpostorShaders.RockFragmentNative()), "impostors of rocks feedback",
+            FoliageShaders.InstanceLocation, [_feedback!.SetLayout]),
+        ImpostorProgram.AfterPrepass => _afterPrepassFb ??= new ReflectedProgram(_gpu, _frame, ImpostorShaders.VertexNative(),
+            TextureFeedback.EnableShader(ImpostorShaders.FragmentAfterPrepassNative(), earlyDepth: true), "impostors after prepass feedback",
+            FoliageShaders.InstanceLocation, [_feedback!.SetLayout]),
+        _ => _plainFb ??= new ReflectedProgram(_gpu, _frame, ImpostorShaders.VertexNative(),
+            TextureFeedback.EnableShader(ImpostorShaders.FragmentNative()), "impostors feedback",
+            FoliageShaders.InstanceLocation, [_feedback!.SetLayout]),
+    };
+
+    /// <summary>
     /// Frees the programs and the index buffer.
     /// </summary>
     public void Dispose()
@@ -135,6 +167,9 @@ internal sealed class ImpostorDraw : IDisposable
         _rock.Dispose();
         _prepass.Dispose();
         _afterPrepass.Dispose();
+        _plainFb?.Dispose();
+        _rockFb?.Dispose();
+        _afterPrepassFb?.Dispose();
         _quad.Dispose();
     }
 }

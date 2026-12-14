@@ -64,7 +64,7 @@ static class WorldGpuBuilder
         CreateShadows(b, gpu);
 
         if (o.Crowd > 0 && scene.Database is not null)
-            gpu.Characters = Characters.CrowdHarness.Create(context, install, scene, assets, o, interactive);
+            gpu.Characters = Characters.CrowdHarness.Create(context, install, scene, assets, o, interactive, gpu.TexFeedback);
         if (gpu.Characters is { } crowd) (crowd.GeneratedLod, crowd.SkinShading, crowd.Chars2) = (o.CharacterLod, o.SkinShading, o.Chars2);
         gpu.DebugShadows = o.DebugShadows;
 

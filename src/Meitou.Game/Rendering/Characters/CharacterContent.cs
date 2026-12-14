@@ -595,13 +595,19 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// Makes the texture cache, the morph arena and the material table; <paramref name="rigs"/> is the host's shared set (null: made here).
     /// </summary>
-    public CharacterContent(IGpuContext gpu, GameInstall install, GameDatabase db, AssetLocator assets, CharacterRigs? rigs = null)
+    public CharacterContent(IGpuContext gpu, GameInstall install, GameDatabase db, AssetLocator assets, CharacterRigs? rigs = null,
+        TextureFeedback? feedback = null)
     {
         this._gpu = gpu;
         this._assets = assets;
         this._db = db;
         _resolver = new MaterialResolver(db, assets.Materials, assets);
-        Textures = new WorldTextureCache(gpu, assets, "character textures") { Share = TextureShare.For(gpu), Category = TextureCategory.Character };
+        Textures = new WorldTextureCache(gpu, assets, "character textures")
+        {
+            Share = TextureShare.For(gpu),
+            Category = TextureCategory.Character,
+            Feedback = feedback,
+        };
         Morphs = new MorphArena(gpu);
         Materials = new CharacterMaterialTable(gpu);
         Rigs = rigs ?? CreateRigs(db, assets);

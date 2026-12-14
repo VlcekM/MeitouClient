@@ -960,7 +960,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_characters is not null) Console.WriteLine($"metal     crowd ready ({_characters.Assets} appearances)");
         else if (host.Scene.Database is { } characterDb && !host.GameOptions.NoPopulation)
         {
-            _characters = new CharacterRenderer(_ctx, host.Install, characterDb, host.Assets, host.CharacterRigs)
+            _characters = new CharacterRenderer(_ctx, host.Install, characterDb, host.Assets, host.CharacterRigs, _worldGpu.TexFeedback)
             {
                 DrawDistance = GameplaySettings.NpcRange(host.Install),
                 Source = host.Characters.FillWorldDrawList, SettleFirst = true, GeneratedLod = host.WorldOptions.CharacterLod,

@@ -3959,6 +3959,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             /// </summary>
             public ulong ArgsOffset;
             /// <summary>
+            /// Whether the draw's program declares set 2 (<see cref="FeedbackSet"/>).
+            /// </summary>
+            public bool BindFeedback;
+            /// <summary>
             /// A plain draw's index count, first index, instance count and first instance.
             /// </summary>
             public uint IndexCount, FirstIndex, Instances, FirstInstance;
@@ -4039,7 +4043,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 if (!frameBound || drawProgram.Index != boundProgram.Index)
                 {
                     NativeFrame.Record(cmd, drawProgram, in Frame);
-                    if (!FeedbackSet.IsNull && (drawProgram.Index == FeedbackProgA || drawProgram.Index == FeedbackProgB))
+                    if (!FeedbackSet.IsNull && (d.BindFeedback || drawProgram.Index == FeedbackProgA || drawProgram.Index == FeedbackProgB))
                         cmd.BindSets(drawProgram, 2, [FeedbackSet], []);
                     boundProgram = drawProgram;
                     frameBound = true;
