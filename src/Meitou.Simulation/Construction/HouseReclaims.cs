@@ -223,10 +223,15 @@ public sealed class HouseReclaims
     }
 
     /// <summary>
-    /// Whether <paramref name="seat"/> may reclaim for the town: an admin for a town no human faction owns, else a leader of the town's faction.
+    /// Whether <paramref name="seat"/> may reclaim for the town: an admin for a town no human faction owns, else a leader of the town's faction;
+    /// never the holder's own faction.
     /// </summary>
-    static bool MayReclaim(PlayerSeat seat, Target target, bool admin) =>
-        target.ByAdmin ? admin : seat.Faction.Index == target.Landlord && seat.Faction.Roles.Leads(seat.MemberKey);
+    static bool MayReclaim(PlayerSeat seat, Target target, bool admin)
+    {
+        if (seat.Faction.Index == target.Holder.Index) return false;
+
+        return target.ByAdmin ? admin : seat.Faction.Index == target.Landlord && seat.Faction.Roles.Leads(seat.MemberKey);
+    }
 
     #endregion
 

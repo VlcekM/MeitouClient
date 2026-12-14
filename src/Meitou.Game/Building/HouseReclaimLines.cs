@@ -90,10 +90,14 @@ sealed class HouseReclaimLines(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether the viewer may reclaim the house: the town's faction for a town a human faction owns, an admin for any other.
+    /// Whether the viewer may reclaim the house: the town's faction for a town a human faction owns, an admin for any other; never the holder.
     /// </summary>
-    bool MayReclaim(WorldSnapshot snapshot, HouseReclaimView view) =>
-        view.ByAdmin ? player.Session.MayCheat : snapshot.Viewer.Faction == view.Landlord;
+    bool MayReclaim(WorldSnapshot snapshot, HouseReclaimView view)
+    {
+        if (snapshot.Viewer.Faction == view.Holder) return false;
+
+        return view.ByAdmin ? player.Session.MayCheat : snapshot.Viewer.Faction == view.Landlord;
+    }
 
     /// <summary>
     /// The reclaim view of <paramref name="instance"/>, when the snapshot has it for that building.

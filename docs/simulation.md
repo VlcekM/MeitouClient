@@ -1402,7 +1402,8 @@ house of an outpost (a plot) held by another faction than the outpost's owner. T
 (`PropertyScope.SaleRefOf`; the outpost's owner sells one house of its own outpost from the panel's `InspectedSale`), and notes each sale's price
 and buyer (a deed). A live trade (`Exchange`) offers the plots a faction holds in other factions' outposts.
 - **Who.** A leader of the town's faction when that is a human faction (an outpost's owner, a played town's), paying from its money; for a town no
-  human faction owns, a server admin (the command's `Admin`, stripped from a non-admin's by `CommandGate`), and the town pays (nobody's money).
+  human faction owns, a server admin (the command's `Admin`, stripped from a non-admin's by `CommandGate`), and the town pays (nobody's money). Never the holder's own faction (a
+  single-player host is an admin).
 - **Compensation.** 1.25 x the deed's price when the holder bought it on the market (at most 5 x the house's value), else 1.25 x its value: its
   BUILDING record's build target x 400, at least 1000. Nothing for a dissolved clan's house, which goes back at once. The command quotes it; a
   changed compensation, or a reclaiming faction that cannot pay, is refused.
