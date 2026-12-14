@@ -9457,3 +9457,120 @@ msgstr "유예가 끝나면 당신의 세력이 지급합니다."
 
 msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
 msgstr "{2}에게서 {1}을(를) 수용하시겠습니까? 그들은 {3,num}시간의 유예와 c.{4,num}의 보상금을 받습니다."
+
+msgid "Reclaimed by eminent domain in {1,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1,num}시간 후 수용됩니다. 그때 임대 계약이 끝나고 사용하지 않은 임대료는 환불됩니다. 그 전에 비워 주세요."
+
+msgid "For rent:"
+msgstr "임대:"
+
+msgid "Listed by {1}. Click to rent this house: the first day is paid now, each later day when it falls due."
+msgstr "{1}이(가) 등록함. 클릭하여 이 건물을 임차합니다. 첫날 임대료는 지금 내고, 이후는 기한마다 냅니다."
+
+msgid "c.{1,num} a day"
+msgstr "하루 c.{1,num}"
+
+msgid "Listed for rent at c.{1,num} a day. Click to remove from the market."
+msgstr "하루 c.{1,num}에 임대 등록됨. 클릭하여 시장에서 내립니다."
+
+msgid "List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to you when the lease ends, with what is in it."
+msgstr "이 건물을 전체 시장에 임대로 등록합니다. 세입자는 게임 내 하루마다 임대료를 내고, 계약이 끝나면 건물은 안의 물건과 함께 당신에게 돌아옵니다."
+
+msgid "Rent out:"
+msgstr "임대 등록:"
+
+msgid "Rent out"
+msgstr "임대 등록"
+
+msgid "Rent out house"
+msgstr "건물 임대 등록"
+
+msgid "Enter the rent per game day in cats (1 to 1,000,000,000)."
+msgstr "게임 내 하루당 임대료를 캣 단위로 입력하세요 (1 ~ 1,000,000,000)."
+
+msgid "Rent in cats"
+msgstr "임대료 (캣)"
+
+msgid "Rent {1} from {2} for c.{3,num} a day? The first day is paid now. If a rent can't be paid for a day after it falls due, or the lease ends, the house goes back with what is in it."
+msgstr "{2}에게서 {1}을(를) 하루 c.{3,num}에 임차하시겠습니까? 첫날 임대료는 지금 냅니다. 기한 후 하루가 지나도 임대료를 못 내거나 계약이 끝나면 건물은 안의 물건과 함께 반환됩니다."
+
+msgid "Rent"
+msgstr "임차"
+
+msgid "For rent"
+msgstr "임대"
+
+msgid "Rent c.{1,num} a day"
+msgstr "임차 하루 c.{1,num}"
+
+msgid "That house is rented out; it can't be changed while the lease lasts."
+msgstr "그 건물은 임대 중입니다. 계약 기간 동안에는 변경할 수 없습니다."
+
+msgid "Your faction cannot rent out that house."
+msgstr "당신의 세력은 그 건물을 임대 등록할 수 없습니다."
+
+msgid "Listed {1} for rent at c.{2,num} a day."
+msgstr "{1}을(를) 하루 c.{2,num}에 임대 등록했습니다."
+
+msgid "Rented {1} for c.{2,num} a day."
+msgstr "{1}을(를) 하루 c.{2,num}에 임차했습니다."
+
+msgid "{1} rented {2} for c.{3,num} a day."
+msgstr "{1}이(가) {2}을(를) 하루 c.{3,num}에 임차했습니다."
+
+msgid "That house is no longer for rent at that price."
+msgstr "그 건물은 더 이상 그 가격에 임대되지 않습니다."
+
+msgid "The lease of {1} was ended by its tenant."
+msgstr "{1}의 임대 계약을 세입자가 끝냈습니다."
+
+msgid "The lease of {1} ends in {2,num} hours on its landlord's notice. Empty it before then."
+msgstr "임대인의 통지로 {1}의 임대 계약이 {2,num}시간 후 끝납니다. 그 전에 비워 주세요."
+
+msgid "The lease of {1} ended: its landlord is gone. It is yours now."
+msgstr "{1}의 임대 계약이 끝났습니다. 임대인이 사라져 이제 당신의 것입니다."
+
+msgid "The lease of {1} ended: its tenant is gone."
+msgstr "{1}의 임대 계약이 끝났습니다. 세입자가 사라졌습니다."
+
+msgid "The lease of {1} ended."
+msgstr "{1}의 임대 계약이 끝났습니다."
+
+msgid "The lease of {1} ended: the rent was not paid."
+msgstr "{1}의 임대 계약이 끝났습니다. 임대료가 지불되지 않았습니다."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the house goes back to its landlord in {3,num} hours unless it is paid."
+msgstr "{2}의 임대료 c.{1,num}이(가) 연체되었습니다. 지불하지 않으면 {3,num}시간 후 건물이 임대인에게 돌아갑니다."
+
+msgid "Next rent due in {1,num} hours."
+msgstr "다음 임대료는 {1,num}시간 후 납부 기한입니다."
+
+msgid "The rent is overdue; the house goes back to its landlord a day after it fell due unless it is paid."
+msgstr "임대료가 연체되었습니다. 지불하지 않으면 기한 하루 뒤 건물이 임대인에게 돌아갑니다."
+
+msgid "Rented from {1}:"
+msgstr "{1}에게서 임차:"
+
+msgid "Rented to {1}:"
+msgstr "{1}에게 임대:"
+
+msgid "Lease ends in:"
+msgstr "계약 종료까지:"
+
+msgid "Hand the house back to its landlord now, with what is in it. Rent already paid is not refunded."
+msgstr "지금 건물을 안의 물건과 함께 임대인에게 돌려줍니다. 이미 낸 임대료는 환불되지 않습니다."
+
+msgid "Give the tenant notice: the house comes back after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "세입자에게 통지합니다. {1,num}시간 후 건물이 돌아오고, 그날 임대료 중 사용하지 않은 부분은 환불됩니다."
+
+msgid "Lease:"
+msgstr "임대 계약:"
+
+msgid "End lease"
+msgstr "계약 종료"
+
+msgid "End the lease of {1} and hand it back now, with what is in it? Rent already paid is not refunded."
+msgstr "{1}의 임대 계약을 끝내고 지금 안의 물건과 함께 돌려주시겠습니까? 이미 낸 임대료는 환불되지 않습니다."
+
+msgid "Give the tenant of {1} notice to leave?"
+msgstr "{1}의 세입자에게 퇴거를 통지하시겠습니까?"

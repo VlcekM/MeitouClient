@@ -9878,3 +9878,120 @@ msgstr "Sua facção paga quando o aviso acabar."
 
 msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
 msgstr "Desapropriar {1} de {2}? Eles terão {3,num} horas de aviso e c.{4,num} de compensação."
+
+msgid "Reclaimed by eminent domain in {1,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "Será desapropriada em {1,num} horas; então o aluguel termina e a parte não usada é reembolsada. Esvazie-a antes disso."
+
+msgid "For rent:"
+msgstr "Para alugar:"
+
+msgid "Listed by {1}. Click to rent this house: the first day is paid now, each later day when it falls due."
+msgstr "Anunciada por {1}. Clique para alugar esta casa: o primeiro dia é pago agora, cada dia seguinte no vencimento."
+
+msgid "c.{1,num} a day"
+msgstr "c.{1,num} por dia"
+
+msgid "Listed for rent at c.{1,num} a day. Click to remove from the market."
+msgstr "Anunciada para aluguel por c.{1,num} por dia. Clique para remover do mercado."
+
+msgid "List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to you when the lease ends, with what is in it."
+msgstr "Anuncie esta casa para aluguel no mercado global: o inquilino paga um aluguel a cada dia de jogo e a casa volta para você com o que houver dentro quando o contrato terminar."
+
+msgid "Rent out:"
+msgstr "Pôr para alugar:"
+
+msgid "Rent out"
+msgstr "Pôr para alugar"
+
+msgid "Rent out house"
+msgstr "Pôr casa para alugar"
+
+msgid "Enter the rent per game day in cats (1 to 1,000,000,000)."
+msgstr "Digite o aluguel por dia de jogo em cats (1 a 1.000.000.000)."
+
+msgid "Rent in cats"
+msgstr "Aluguel em cats"
+
+msgid "Rent {1} from {2} for c.{3,num} a day? The first day is paid now. If a rent can't be paid for a day after it falls due, or the lease ends, the house goes back with what is in it."
+msgstr "Alugar {1} de {2} por c.{3,num} por dia? O primeiro dia é pago agora. Se um aluguel não puder ser pago um dia após o vencimento, ou o contrato terminar, a casa volta com o que houver dentro."
+
+msgid "Rent"
+msgstr "Alugar"
+
+msgid "For rent"
+msgstr "Para alugar"
+
+msgid "Rent c.{1,num} a day"
+msgstr "Alugar c.{1,num} por dia"
+
+msgid "That house is rented out; it can't be changed while the lease lasts."
+msgstr "Essa casa está alugada; não pode ser alterada enquanto durar o contrato."
+
+msgid "Your faction cannot rent out that house."
+msgstr "Sua facção não pode pôr essa casa para alugar."
+
+msgid "Listed {1} for rent at c.{2,num} a day."
+msgstr "{1} anunciada para aluguel por c.{2,num} por dia."
+
+msgid "Rented {1} for c.{2,num} a day."
+msgstr "{1} alugada por c.{2,num} por dia."
+
+msgid "{1} rented {2} for c.{3,num} a day."
+msgstr "{1} alugou {2} por c.{3,num} por dia."
+
+msgid "That house is no longer for rent at that price."
+msgstr "Essa casa não está mais para alugar por esse preço."
+
+msgid "The lease of {1} was ended by its tenant."
+msgstr "O aluguel de {1} foi encerrado pelo inquilino."
+
+msgid "The lease of {1} ends in {2,num} hours on its landlord's notice. Empty it before then."
+msgstr "O aluguel de {1} termina em {2,num} horas por aviso do locador. Esvazie-a antes disso."
+
+msgid "The lease of {1} ended: its landlord is gone. It is yours now."
+msgstr "O aluguel de {1} terminou: o locador não existe mais. Agora é sua."
+
+msgid "The lease of {1} ended: its tenant is gone."
+msgstr "O aluguel de {1} terminou: o inquilino não existe mais."
+
+msgid "The lease of {1} ended."
+msgstr "O aluguel de {1} terminou."
+
+msgid "The lease of {1} ended: the rent was not paid."
+msgstr "O aluguel de {1} terminou: o aluguel não foi pago."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the house goes back to its landlord in {3,num} hours unless it is paid."
+msgstr "O aluguel de c.{1,num} de {2} está atrasado; a casa volta ao locador em {3,num} horas se não for pago."
+
+msgid "Next rent due in {1,num} hours."
+msgstr "Próximo aluguel vence em {1,num} horas."
+
+msgid "The rent is overdue; the house goes back to its landlord a day after it fell due unless it is paid."
+msgstr "O aluguel está atrasado; se não for pago, a casa volta ao locador um dia após o vencimento."
+
+msgid "Rented from {1}:"
+msgstr "Locador {1}:"
+
+msgid "Rented to {1}:"
+msgstr "Inquilino {1}:"
+
+msgid "Lease ends in:"
+msgstr "O aluguel termina em:"
+
+msgid "Hand the house back to its landlord now, with what is in it. Rent already paid is not refunded."
+msgstr "Devolva a casa ao locador agora, com o que houver dentro. O aluguel já pago não é reembolsado."
+
+msgid "Give the tenant notice: the house comes back after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "Avisar o inquilino: a casa volta após {1,num} horas e a parte não usada do aluguel do dia é reembolsada."
+
+msgid "Lease:"
+msgstr "Aluguel:"
+
+msgid "End lease"
+msgstr "Encerrar aluguel"
+
+msgid "End the lease of {1} and hand it back now, with what is in it? Rent already paid is not refunded."
+msgstr "Encerrar o aluguel de {1} e devolvê-la agora, com o que houver dentro? O aluguel já pago não é reembolsado."
+
+msgid "Give the tenant of {1} notice to leave?"
+msgstr "Avisar o inquilino de {1} para sair?"

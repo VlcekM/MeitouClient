@@ -228,15 +228,14 @@ sealed class MarketTab(PlayerInterface player)
             string title = where + " (" + house.SellerName + ")";
             if (house.SellerFaction == viewerFaction)
             {
-                string tip = Loc.Tr("Listed for c.{1,num}. Click to remove from the market.", house.Price);
-                lines.Add(new(title, Loc.Tr("Unlist"), PlayerInterface.MainColour, PlayerInterface.BadBrightColour, tip,
+                lines.Add(new(title, Loc.Tr("Unlist"), PlayerInterface.MainColour, PlayerInterface.BadBrightColour, PropertyGifts.UnlistTip(house),
                     HouseUnlistPrefix + i.ToString(CultureInfo.InvariantCulture), ButtonWidth: 0.3f));
             }
             else
             {
-                string tip = Loc.Tr("Listed by {1}. Click to buy this house.", house.SellerName) + "\n\n"
-                    + PropertyGifts.PreviewText(house.Preview);
-                lines.Add(new(title, Loc.Tr("Buy c.{1,num}", house.Price), PlayerInterface.MainColour, PlayerInterface.GoodColour, tip,
+                string tip = PropertyGifts.TakeTip(house) + "\n\n" + PropertyGifts.PreviewText(house.Preview);
+                string take = house.Rent ? Loc.Tr("Rent c.{1,num} a day", house.Price) : Loc.Tr("Buy c.{1,num}", house.Price);
+                lines.Add(new(title, take, PlayerInterface.MainColour, PlayerInterface.GoodColour, tip,
                     HouseBuyPrefix + i.ToString(CultureInfo.InvariantCulture), ButtonWidth: 0.35f));
             }
         }

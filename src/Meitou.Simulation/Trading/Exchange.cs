@@ -552,7 +552,7 @@ sealed class Offer(PlayerFaction owner)
         var towns = world.Buildings.Towns.Where(t => t.Owner == owner.Index).Select(t => PropertyRef.Outpost(t.Number));
         foreach (var key in towns.Concat(houses).Concat(Plots(world)))
         {
-            if (_property.ContainsKey(key) || world.Players.Reclaims.Locks(key)) continue;
+            if (_property.ContainsKey(key) || world.Players.Locks(key)) continue;
             if (PropertyScope.Of(world, key, owner.Index) is not { } scope) continue;
 
             var value = (scope.Name, scope.Fingerprint);
@@ -587,7 +587,7 @@ sealed class Offer(PlayerFaction owner)
         if (_members.Count > 0 && SquadManagement.FactionHeads(world, owner) <= _members.Count) return false;
         if (ClanMembership.Admitted(world, data, target, [.. _members.Keys]).Count != _members.Count) return false;
         if (_property.Any(p => PropertyScope.Of(world, p.Key, owner.Index)?.Fingerprint != p.Value.Key)) return false;
-        if (_property.Keys.Any(world.Players.Reclaims.Locks)) return false;
+        if (_property.Keys.Any(world.Players.Locks)) return false;
         if (_items.Count == 0) return true;
 
         foreach (var (item, id) in _items)

@@ -22,6 +22,22 @@ public sealed record ListHouseForSaleCommand(string Building, long Price) : SimC
 public sealed record BuyListedHouseCommand(string Building, long ExpectedPrice) : SimCommand;
 
 /// <summary>
+/// Lists a player-owned house for rent on the global multiplayer market, updates its rent, or unlists it when <paramref name="Rent"/> is zero or
+/// negative (<see cref="HouseMarket"/>, <see cref="HouseLeases"/>).
+/// </summary>
+/// <param name="Building">The house's building key.</param>
+/// <param name="Rent">Rent per game day in cats (<c>1..HouseMarket.MaxPrice</c>), or zero or less to unlist the house.</param>
+public sealed record ListHouseForRentCommand(string Building, long Rent) : SimCommand;
+
+/// <summary>
+/// Rents a house listed for rent on the global multiplayer market at <paramref name="ExpectedRent"/> a day, paying the first day
+/// (<see cref="HouseMarket"/>, <see cref="HouseLeases"/>).
+/// </summary>
+/// <param name="Building">The house's building key.</param>
+/// <param name="ExpectedRent">The rent per game day in cats the tenant expects to pay.</param>
+public sealed record RentListedHouseCommand(string Building, long ExpectedRent) : SimCommand;
+
+/// <summary>
 /// One open town house listing published on the global multiplayer market (<see cref="HouseMarket"/>).
 /// </summary>
 /// <param name="Building">The town house's building key.</param>
@@ -30,17 +46,20 @@ public sealed record BuyListedHouseCommand(string Building, long ExpectedPrice) 
 /// <param name="SellerFaction">The selling human faction's index.</param>
 /// <param name="SellerName">The selling human faction's display name.</param>
 /// <param name="Position">The house's world position.</param>
-/// <param name="Price">The asking price in cats.</param>
+/// <param name="Price">The asking price in cats, or the rent per game day for a house listed for rent.</param>
 /// <param name="Preview">What a purchase of the house includes.</param>
+/// <param name="Rent">Whether the house is listed for rent (<see cref="HouseLeases"/>) rather than for sale.</param>
 public sealed record HouseMarketListing(string Building, string Name, string TownName, int SellerFaction, string SellerName, Vector3 Position,
-    long Price, PropertyPreview Preview);
+    long Price, PropertyPreview Preview, bool Rent);
 
 /// <summary>
 /// Global multiplayer market for selling player-owned town houses directly between human factions. Sellers list a bought town house, or a house
 /// of an outpost (<see cref="PropertyRef.IsPlot"/>, docs/simulation.md "Eminent domain"), at an asking price; any other active human faction with
 /// enough cats buys it atomically, transferring the house and its interior through <see cref="PropertyTransfers.Give"/> and noting the price paid
-/// (<see cref="HouseReclaims.Sold"/>). A house under a reclaim's notice is neither listed nor sold. Listings re-validate when buildings change or a
-/// seller faction dissolves, and saved listings in unloaded towns stay pending until their town registers.
+/// (<see cref="HouseReclaims.Sold"/>). A house listed for rent is rented instead: the tenant pays the first day and the lease takes it from there
+/// (<see cref="HouseLeases"/>; not without landlords, <see cref="World.Landlords"/>). A house a reclaim's notice holds or that is rented out
+/// (<see cref="PlayerRoster.Locked"/>) is neither listed, sold nor rented. Listings re-validate when buildings change or a seller faction
+/// dissolves, and saved listings in unloaded towns stay pending until their town registers.
 /// </summary>
 public sealed class HouseMarket
 {
@@ -96,7 +115,13 @@ public sealed class HouseMarket
     #region Commands
 
     /// <summary>
-    /// Applies a house-market command (<see cref="ListHouseForSaleCommand"/> or <see cref="BuyListedHouseCommand"/>) for the seat that issued it.
+    /// Whether <paramref name="command"/> is one of the house market's.
+    /// </summary>
+    internal static bool Is(SimCommand command) =>
+        command is ListHouseForSaleCommand or BuyListedHouseCommand or ListHouseForRentCommand or RentListedHouseCommand;
+
+    /// <summary>
+    /// Applies a house-market command (<see cref="Is"/>) for the seat that issued it.
     /// </summary>
     internal void Apply(World world, PopulationData data, SimCommand command)
     {
@@ -105,41 +130,50 @@ public sealed class HouseMarket
         switch (command)
         {
             case ListHouseForSaleCommand list:
-                List(world, data, seat, list);
+                List(world, data, seat, list, list.Building, list.Price, rent: false);
+                break;
+            case ListHouseForRentCommand list:
+                List(world, data, seat, list, list.Building, list.Rent, rent: true);
                 break;
             case BuyListedHouseCommand buy:
                 Buy(world, data, seat, buy);
+                break;
+            case RentListedHouseCommand take:
+                Rent(world, data, seat, take);
                 break;
         }
     }
 
     /// <summary>
-    /// Lists a house for sale, updates its asking price, or unlists it when <see cref="ListHouseForSaleCommand.Price"/> is zero or negative.
+    /// Lists a house for sale or, when <paramref name="rent"/> is true, for rent at <paramref name="price"/> a day, updates its price, or unlists it
+    /// when the price is zero or negative.
     /// </summary>
-    void List(World world, PopulationData data, PlayerSeat seat, ListHouseForSaleCommand cmd)
+    void List(World world, PopulationData data, PlayerSeat seat, SimCommand cmd, string building, long price, bool rent)
     {
-        if (string.IsNullOrEmpty(cmd.Building)) return;
+        if (string.IsNullOrEmpty(building)) return;
 
-        if (cmd.Price <= 0)
+        if (price <= 0)
         {
-            Unlist(world, data, seat, cmd.Building);
+            Unlist(world, data, seat, building);
             return;
         }
 
-        if (cmd.Price is < 1 or > MaxPrice) return;
-        if (seat.Faction is not { Exists: true, Dissolved: false } seller) return;
+        if (price > MaxPrice || seat.Faction is not { Exists: true, Dissolved: false } seller) return;
 
-        string key = PropertyScope.SaleRefOf(world, cmd.Building, seller.Index)?.Building ?? cmd.Building;
-        if (world.Players.Reclaims.IsPending(key) || TryCreateEntry(world, data, seller, key, cmd.Price) is not { } entry)
+        string key = PropertyScope.SaleRefOf(world, building, seller.Index)?.Building ?? building;
+        bool refused = world.Players.Locked(key) || rent && !world.Landlords;
+        if (refused || TryCreateEntry(world, data, seller, key, price, rent) is not { } entry)
         {
-            world.Post(cmd, Loc.Tr("Your faction cannot list that house for sale."));
+            world.Post(cmd, rent ? Loc.Tr("Your faction cannot rent out that house.") : Loc.Tr("Your faction cannot list that house for sale."));
             return;
         }
 
         RemovePending(key);
         _entries[key] = entry;
         Revision++;
-        world.Post(seller, Loc.Tr("Listed {1} for sale at c.{2,num}.", entry.Name, entry.Price));
+        world.Post(seller, rent
+            ? Loc.Tr("Listed {1} for rent at c.{2,num} a day.", entry.Name, entry.Price)
+            : Loc.Tr("Listed {1} for sale at c.{2,num}.", entry.Name, entry.Price));
     }
 
     /// <summary>
@@ -164,46 +198,86 @@ public sealed class HouseMarket
     }
 
     /// <summary>
-    /// Completes a purchase of a listed house if it is still open at the expected price, unchanged, and affordable by the buyer.
+    /// Completes a purchase of a house listed for sale if it is still open at the expected price, unchanged, and affordable by the buyer.
     /// </summary>
     void Buy(World world, PopulationData data, PlayerSeat seat, BuyListedHouseCommand cmd)
     {
-        if (string.IsNullOrEmpty(cmd.Building)) return;
-        if (seat.Faction is not { Exists: true, Dissolved: false } buyer) return;
+        var taken = Take(world, data, seat, cmd, cmd.Building, cmd.ExpectedPrice, rent: false);
+        if (taken is not (var entry, var scope, var seller, var buyer)) return;
 
-        if (!_entries.TryGetValue(cmd.Building, out var entry) || entry.Price != cmd.ExpectedPrice)
+        PropertyTransfers.Give(world, scope, buyer.Index);
+        world.Players.Reclaims.Sold(data, cmd.Building, buyer.Index, entry.Price);
+
+        world.Post(buyer, Loc.Tr("Bought {1} for c.{2,num}.", entry.Name, entry.Price));
+        world.Post(seller, Loc.Tr("{1} bought {2} for c.{3,num}.", ClanMembership.FactionLabel(data, buyer), entry.Name, entry.Price));
+    }
+
+    /// <summary>
+    /// Rents a house listed for rent if it is still open at the expected rent, unchanged, and the tenant can pay the first day: hands it to the
+    /// tenant and starts the lease (<see cref="HouseLeases"/>).
+    /// </summary>
+    void Rent(World world, PopulationData data, PlayerSeat seat, RentListedHouseCommand cmd)
+    {
+        if (!world.Landlords) return;
+        var taken = Take(world, data, seat, cmd, cmd.Building, cmd.ExpectedRent, rent: true);
+        if (taken is not (var entry, var scope, var landlord, var tenant)) return;
+
+        PropertyTransfers.Give(world, scope, tenant.Index);
+        world.Players.Leases.Start(world, data, cmd.Building, entry.Name, landlord.Index, tenant.Index, entry.Price);
+
+        world.Post(tenant, Loc.Tr("Rented {1} for c.{2,num} a day.", entry.Name, entry.Price));
+        string label = ClanMembership.FactionLabel(data, tenant);
+        world.Post(landlord, Loc.Tr("{1} rented {2} for c.{3,num} a day.", label, entry.Name, entry.Price));
+    }
+
+    /// <summary>
+    /// Takes the listing of <paramref name="building"/> off the market for the seat's faction and moves its price (the first day's rent when
+    /// <paramref name="rent"/> is true) from it to the lister when it is still open as expected, unchanged, and affordable; null after posting why
+    /// not.
+    /// </summary>
+    (Entry Entry, PropertyScope Scope, PlayerFaction Seller, PlayerFaction Buyer)? Take(World world, PopulationData data, PlayerSeat seat,
+        SimCommand cmd, string building, long expected, bool rent)
+    {
+        if (string.IsNullOrEmpty(building) || seat.Faction is not { Exists: true, Dissolved: false } buyer) return null;
+
+        if (!_entries.TryGetValue(building, out var entry) || entry.Price != expected || entry.Rent != rent)
         {
-            world.Post(cmd, Loc.Tr("That house is no longer for sale at that price."));
-            return;
+            string gone = rent ? Loc.Tr("That house is no longer for rent at that price.") : Loc.Tr("That house is no longer for sale at that price.");
+            world.Post(cmd, gone);
+            return null;
         }
 
-        if (entry.SellerFaction == buyer.Index) return;
+        if (entry.SellerFaction == buyer.Index) return null;
 
-        if (ValidScope(world, data, entry, out var seller) is not { } scope || seller is null || world.Players.Reclaims.IsPending(cmd.Building))
+        if (ValidScope(world, data, entry, out var seller) is not { } scope || seller is null || world.Players.Locked(building))
         {
-            _entries.Remove(cmd.Building);
-            Revision++;
-            string expired = Loc.Tr("The listing for {1} expired: the property changed.", entry.Name);
-            world.Post(cmd, expired);
-            if (seller is { Exists: true, Dissolved: false }) world.Post(seller, expired);
-            return;
+            Expire(world, cmd, entry, seller);
+            return null;
         }
 
         if (buyer.Money < entry.Price)
         {
             world.Post(cmd, Loc.Tr("You can't afford that."));
-            return;
+            return null;
         }
 
         buyer.Money -= entry.Price;
         seller.Money += entry.Price;
-        PropertyTransfers.Give(world, scope, buyer.Index);
-        world.Players.Reclaims.Sold(data, cmd.Building, buyer.Index, entry.Price);
-        _entries.Remove(cmd.Building);
+        _entries.Remove(building);
         Revision++;
+        return (entry, scope, seller, buyer);
+    }
 
-        world.Post(buyer, Loc.Tr("Bought {1} for c.{2,num}.", entry.Name, entry.Price));
-        world.Post(seller, Loc.Tr("{1} bought {2} for c.{3,num}.", ClanMembership.FactionLabel(data, buyer), entry.Name, entry.Price));
+    /// <summary>
+    /// Drops a listing whose property changed, telling the seat that tried to take it and the lister.
+    /// </summary>
+    void Expire(World world, SimCommand cmd, Entry entry, PlayerFaction? seller)
+    {
+        _entries.Remove(entry.Building);
+        Revision++;
+        string expired = Loc.Tr("The listing for {1} expired: the property changed.", entry.Name);
+        world.Post(cmd, expired);
+        if (seller is { Exists: true, Dissolved: false }) world.Post(seller, expired);
     }
 
     #endregion
@@ -278,7 +352,7 @@ public sealed class HouseMarket
                 continue;
             }
 
-            if (TryCreateEntry(world, data, seller, saved.Building, saved.Price) is { } entry)
+            if (TryCreateEntry(world, data, seller, saved.Building, saved.Price, saved.Rent) is { } entry)
             {
                 _entries[saved.Building] = entry;
                 _pendingSaved.RemoveAt(i);
@@ -293,8 +367,8 @@ public sealed class HouseMarket
     }
 
     /// <summary>
-    /// Drops any active listing whose seller dissolved or whose house is under a reclaim's notice, or, when <paramref name="buildingsChanged"/> is
-    /// true, whose property scope changed.
+    /// Drops any active listing whose seller dissolved, whose house may not change hands (<see cref="PlayerRoster.Locked"/>), that is for rent
+    /// without landlords (<see cref="World.Landlords"/>), or, when <paramref name="buildingsChanged"/> is true, whose property scope changed.
     /// </summary>
     bool RevalidateActive(World world, PopulationData? data, bool buildingsChanged)
     {
@@ -309,7 +383,7 @@ public sealed class HouseMarket
                 continue;
             }
 
-            if (world.Players.Reclaims.IsPending(entry.Building))
+            if (world.Players.Locked(entry.Building) || entry.Rent && !world.Landlords)
             {
                 (stale ??= []).Add((entry.Building, entry.Name, seller));
                 continue;
@@ -353,6 +427,7 @@ public sealed class HouseMarket
             hasher.Add(Rng.StableHash(entry.SellerFactionId));
             hasher.Add(entry.Price);
             hasher.Add(entry.Scope);
+            hasher.Add(entry.Rent);
         }
 
         hasher.Add(_pendingSaved.Count);
@@ -361,6 +436,7 @@ public sealed class HouseMarket
             hasher.Add(Rng.StableHash(pending.Building));
             hasher.Add(Rng.StableHash(pending.SellerFactionId));
             hasher.Add(pending.Price);
+            hasher.Add(pending.Rent);
         }
     }
 
@@ -375,7 +451,7 @@ public sealed class HouseMarket
         foreach (var entry in _entries.Values)
         {
             string sellerId = data.Relations.FactionOf(entry.SellerFaction)?.Id ?? entry.SellerFactionId;
-            if (sellerId.Length > 0) result.Add(new SavedHouseListing(entry.Building, sellerId, entry.Price));
+            if (sellerId.Length > 0) result.Add(new SavedHouseListing(entry.Building, sellerId, entry.Price, entry.Rent));
         }
 
         foreach (var pending in _pendingSaved)
@@ -409,7 +485,7 @@ public sealed class HouseMarket
             int factionIndex = data.FactionIndex(item.SellerFactionId);
             if (world.Players.Of(factionIndex) is not { Exists: true, Dissolved: false } seller) continue;
 
-            if (TryCreateEntry(world, data, seller, item.Building, item.Price) is { } entry)
+            if (TryCreateEntry(world, data, seller, item.Building, item.Price, item.Rent) is { } entry)
             {
                 _entries[item.Building] = entry;
                 RemovePending(item.Building);
@@ -430,9 +506,10 @@ public sealed class HouseMarket
     #region Helpers
 
     /// <summary>
-    /// Builds an active listing entry when <paramref name="seller"/> currently owns <paramref name="building"/> as a givable town house.
+    /// Builds an active listing entry, for rent when <paramref name="rent"/> is true, when <paramref name="seller"/> currently owns
+    /// <paramref name="building"/> as a givable town house.
     /// </summary>
-    static Entry? TryCreateEntry(World world, PopulationData data, PlayerFaction seller, string building, long price)
+    static Entry? TryCreateEntry(World world, PopulationData data, PlayerFaction seller, string building, long price, bool rent)
     {
         var property = SaleProperty(world, building, seller.Index);
         if (PropertyScope.Of(world, property, seller.Index) is not { } scope) return null;
@@ -440,7 +517,7 @@ public sealed class HouseMarket
         var position = world.Fixtures.PropertyPosition(building) ?? world.Buildings.Find(building)?.Position ?? Vector3.Zero;
         string townName = property.IsPlot && world.Buildings.FindTown(property.Town) is { } outpost ? outpost.Name : ResolveTownName(data, position);
         string sellerId = IdOf(data, seller);
-        return new Entry(building, seller.Index, sellerId, price, scope.Fingerprint, scope.Name, townName, position, scope.Preview(world));
+        return new Entry(building, seller.Index, sellerId, price, scope.Fingerprint, scope.Name, townName, position, scope.Preview(world), rent);
     }
 
     /// <summary>
@@ -467,7 +544,7 @@ public sealed class HouseMarket
     /// Whether <paramref name="building"/> is known to the world now (a registered town house, or a site): a saved listing of it that does not
     /// list again is dropped rather than kept pending.
     /// </summary>
-    static bool Registered(World world, string building) =>
+    internal static bool Registered(World world, string building) =>
         world.Fixtures.PropertyOwner(building) is not null || world.Buildings.Find(building) is not null;
 
     /// <summary>
@@ -479,7 +556,7 @@ public sealed class HouseMarket
             ? ClanMembership.FactionLabel(data, seller)
             : "";
         return new HouseMarketListing(entry.Building, entry.Name, entry.TownName, entry.SellerFaction, sellerName, entry.Position, entry.Price,
-            entry.Preview);
+            entry.Preview, entry.Rent);
     }
 
     /// <summary>
@@ -530,14 +607,15 @@ public sealed class HouseMarket
     /// <param name="Building">The town house's building key.</param>
     /// <param name="SellerFaction">The selling faction's index.</param>
     /// <param name="SellerFactionId">The selling faction's string id.</param>
-    /// <param name="Price">The asking price in cats.</param>
+    /// <param name="Price">The asking price in cats, or the rent per game day.</param>
     /// <param name="Scope">The <see cref="PropertyScope.Fingerprint"/> recorded at listing time.</param>
     /// <param name="Name">The house's display name.</param>
     /// <param name="TownName">The static town's name, or empty.</param>
     /// <param name="Position">The house's world position.</param>
     /// <param name="Preview">What a purchase of the house includes.</param>
+    /// <param name="Rent">Whether the house is listed for rent.</param>
     sealed record Entry(string Building, int SellerFaction, string SellerFactionId, long Price, ulong Scope, string Name, string TownName,
-        Vector3 Position, PropertyPreview Preview);
+        Vector3 Position, PropertyPreview Preview, bool Rent);
 
     #endregion
 }

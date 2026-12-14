@@ -1633,6 +1633,11 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Seat)]
     public bool InspectedGateOpens { get; init; }
     /// <summary>
+    /// The lease of the house the HUD shows (docs/simulation.md "Renting"), to its landlord and its tenant; null otherwise.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public Construction.HouseLeaseView? InspectedLease { get; init; }
+    /// <summary>
     /// The power of the building the HUD shows when it is a level building of a town that draws power; null for others.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
@@ -1937,6 +1942,7 @@ public sealed record WorldSnapshot(
             InspectedReclaim = seat.InspectedReclaim,
             InspectedSale = seat.InspectedSale,
             InspectedGateOpens = seat.InspectedGateOpens,
+            InspectedLease = seat.InspectedLease,
             InspectedLevelPower = seat.InspectedLevelPower,
             InspectedTownMachine = seat.InspectedTownMachine,
             InspectedOwnMachine = seat.InspectedOwnMachine,

@@ -9457,3 +9457,120 @@ msgstr "猶予が終わるとあなたの勢力が支払います。"
 
 msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
 msgstr "{2}から{1}を収用しますか? 相手には{3,num}時間の猶予とc.{4,num}の補償が与えられます。"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1,num}時間後に収用されます。その時点で賃貸契約は終了し、未使用分の家賃は返金されます。それまでに中を空にしてください。"
+
+msgid "For rent:"
+msgstr "賃貸:"
+
+msgid "Listed by {1}. Click to rent this house: the first day is paid now, each later day when it falls due."
+msgstr "{1} が出品。クリックしてこの建物を借ります。初日分は今支払い、以降は期日ごとに支払います。"
+
+msgid "c.{1,num} a day"
+msgstr "1日 c.{1,num}"
+
+msgid "Listed for rent at c.{1,num} a day. Click to remove from the market."
+msgstr "1日 c.{1,num} で賃貸に出品中。クリックして市場から取り下げます。"
+
+msgid "List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to you when the lease ends, with what is in it."
+msgstr "この建物をグローバル市場で賃貸に出します。借り手はゲーム内の1日ごとに家賃を払い、契約が終わると建物は中身ごとあなたに戻ります。"
+
+msgid "Rent out:"
+msgstr "賃貸に出す:"
+
+msgid "Rent out"
+msgstr "賃貸に出す"
+
+msgid "Rent out house"
+msgstr "建物を賃貸に出す"
+
+msgid "Enter the rent per game day in cats (1 to 1,000,000,000)."
+msgstr "ゲーム内1日あたりの家賃をキャットで入力してください（1〜1,000,000,000）。"
+
+msgid "Rent in cats"
+msgstr "家賃（キャット）"
+
+msgid "Rent {1} from {2} for c.{3,num} a day? The first day is paid now. If a rent can't be paid for a day after it falls due, or the lease ends, the house goes back with what is in it."
+msgstr "{2} から {1} を1日 c.{3,num} で借りますか？初日分は今支払います。期日から1日経っても家賃を払えない場合や契約が終わった場合、建物は中身ごと返却されます。"
+
+msgid "Rent"
+msgstr "借りる"
+
+msgid "For rent"
+msgstr "賃貸"
+
+msgid "Rent c.{1,num} a day"
+msgstr "借りる 1日 c.{1,num}"
+
+msgid "That house is rented out; it can't be changed while the lease lasts."
+msgstr "その建物は賃貸中です。契約が続く間は変更できません。"
+
+msgid "Your faction cannot rent out that house."
+msgstr "あなたの勢力はその建物を賃貸に出せません。"
+
+msgid "Listed {1} for rent at c.{2,num} a day."
+msgstr "{1} を1日 c.{2,num} で賃貸に出品しました。"
+
+msgid "Rented {1} for c.{2,num} a day."
+msgstr "{1} を1日 c.{2,num} で借りました。"
+
+msgid "{1} rented {2} for c.{3,num} a day."
+msgstr "{1} が {2} を1日 c.{3,num} で借りました。"
+
+msgid "That house is no longer for rent at that price."
+msgstr "その建物はもうその価格で賃貸されていません。"
+
+msgid "The lease of {1} was ended by its tenant."
+msgstr "{1} の賃貸契約は借り手によって終了しました。"
+
+msgid "The lease of {1} ends in {2,num} hours on its landlord's notice. Empty it before then."
+msgstr "貸し手の通知により、{1} の賃貸契約は {2,num} 時間後に終了します。それまでに中を空にしてください。"
+
+msgid "The lease of {1} ended: its landlord is gone. It is yours now."
+msgstr "{1} の賃貸契約は終了しました。貸し手がいなくなったため、今はあなたのものです。"
+
+msgid "The lease of {1} ended: its tenant is gone."
+msgstr "{1} の賃貸契約は終了しました。借り手がいなくなりました。"
+
+msgid "The lease of {1} ended."
+msgstr "{1} の賃貸契約は終了しました。"
+
+msgid "The lease of {1} ended: the rent was not paid."
+msgstr "{1} の賃貸契約は終了しました。家賃が支払われませんでした。"
+
+msgid "The rent of c.{1,num} for {2} is overdue; the house goes back to its landlord in {3,num} hours unless it is paid."
+msgstr "{2} の家賃 c.{1,num} が未払いです。支払われなければ {3,num} 時間後に建物は貸し手に戻ります。"
+
+msgid "Next rent due in {1,num} hours."
+msgstr "次の家賃は {1,num} 時間後に支払期日です。"
+
+msgid "The rent is overdue; the house goes back to its landlord a day after it fell due unless it is paid."
+msgstr "家賃が未払いです。支払われなければ、期日の1日後に建物は貸し手に戻ります。"
+
+msgid "Rented from {1}:"
+msgstr "{1} から賃借:"
+
+msgid "Rented to {1}:"
+msgstr "{1} に賃貸:"
+
+msgid "Lease ends in:"
+msgstr "契約終了まで:"
+
+msgid "Hand the house back to its landlord now, with what is in it. Rent already paid is not refunded."
+msgstr "今すぐ建物を中身ごと貸し手に返します。支払い済みの家賃は返金されません。"
+
+msgid "Give the tenant notice: the house comes back after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "借り手に通知します。{1,num} 時間後に建物が戻り、その日の家賃の未使用分は返金されます。"
+
+msgid "Lease:"
+msgstr "賃貸契約:"
+
+msgid "End lease"
+msgstr "契約終了"
+
+msgid "End the lease of {1} and hand it back now, with what is in it? Rent already paid is not refunded."
+msgstr "{1} の賃貸契約を終了し、今すぐ中身ごと返しますか？支払い済みの家賃は返金されません。"
+
+msgid "Give the tenant of {1} notice to leave?"
+msgstr "{1} の借り手に退去を通知しますか？"

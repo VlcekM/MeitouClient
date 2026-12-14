@@ -27,7 +27,7 @@ public sealed class SaveGame
 
     /// <summary>
     /// Meitou's house-market sidecar file at the save's root (<see cref="HouseListings"/>, <see cref="HouseDeeds"/>, <see cref="HouseReclaims"/>,
-    /// <see cref="HousePlots"/>; <see cref="HouseMarketFile"/>); the original game ignores it.
+    /// <see cref="HousePlots"/>, <see cref="HouseLeases"/>; <see cref="HouseMarketFile"/>); the original game ignores it.
     /// </summary>
     public const string HouseMarketName = "meitou-house-market.json";
 
@@ -183,6 +183,11 @@ public sealed class SaveGame
     /// save has none.
     /// </summary>
     public List<SavedHousePlot> HousePlots { get; } = [];
+
+    /// <summary>
+    /// The houses rented out between human factions (<see cref="HouseMarketName"/>); empty when the save has none.
+    /// </summary>
+    public List<SavedHouseLease> HouseLeases { get; } = [];
 
     /// <summary>
     /// What does not fit the format's own rules (a platoon file that is missing, a zone file the CAMERA list does not name...); loading goes on.
@@ -454,6 +459,7 @@ public sealed class SaveGame
         copy.HouseDeeds.AddRange(HouseDeeds);
         copy.HouseReclaims.AddRange(HouseReclaims);
         copy.HousePlots.AddRange(HousePlots);
+        copy.HouseLeases.AddRange(HouseLeases);
         foreach (var (name, bytes) in RejectedFiles) copy.RejectedFiles[name] = bytes.ToArray();
         copy.Reindex();
         copy.Problems.AddRange(Problems);

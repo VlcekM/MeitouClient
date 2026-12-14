@@ -110,8 +110,8 @@ sealed class GameOptions
     public bool NoTakeovers { get; set; }
 
     /// <summary>
-    /// No landlords: houses of outposts are not sold or given on their own and nobody reclaims a house by eminent domain (<c>--no-landlords</c>,
-    /// with <c>--server</c>; <see cref="Simulation.ServerScaling.NoLandlords"/>).
+    /// No landlords: houses of outposts are not sold or given on their own, nobody reclaims a house by eminent domain and nothing is rented out
+    /// (<c>--no-landlords</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NoLandlords"/>).
     /// </summary>
     public bool NoLandlords { get; set; }
 
@@ -526,7 +526,7 @@ sealed class GameOptions
           --reclaim-notice <hours>   with --server: the notice a reclaim by eminent domain gives a house's holder, 0-2400 game hours (default 24)
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
-          --no-landlords             with --server: no selling houses of outposts on their own and no eminent domain (docs/simulation.md)
+          --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.

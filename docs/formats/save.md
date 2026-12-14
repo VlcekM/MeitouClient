@@ -269,7 +269,7 @@ a loaded record; `bluff`, `climbing`, `doctor` and `tracking` are not written fo
   meitou-terrain.dat         Meitou only: terrain patches      (see Terrain patches)
   meitou-maps.dat            Meitou only: map patches          (see Map patches)
   meitou-loot-recovery.json  Meitou only: lost blueprint recovery ([loot-recovery](../game/loot-recovery.md#recovery))
-  meitou-house-market.json   Meitou only: house market, eminent domain  (see House market)
+  meitou-house-market.json   Meitou only: house market, eminent domain, leases  (see House market)
   meitou-screenshot.png      Meitou only: save preview (<=640x360 PNG, ignored by original)
 ```
 
@@ -415,13 +415,16 @@ player's, 27 in 3 squads).
 ### House market
 
 **Engine**, Meitou only: `meitou-house-market.json` at the save folder's root (`SaveGame.HouseMarketName`, `HouseMarketFile`), written while it holds
-anything, else removed. UTF-8 JSON `{ "format": 1, "listings": [...], "deeds": [...], "reclaims": [...], "plots": [...] }`, every faction named by its
-string id; the last three are left out while empty. A listing is `{ building, sellerFactionId, price }` (a house on the multiplayer market); a deed `{ building,
+anything, else removed. UTF-8 JSON `{ "format": 1, "listings": [...], "deeds": [...], "reclaims": [...], "plots": [...], "leases": [...] }`, every
+faction named by its string id; all but the listings are left out while empty. A listing is `{ building, sellerFactionId, price, rent? }` (a house on
+the multiplayer market; `rent` true: listed for rent, `price` a day); a deed `{ building,
 holder, paid }` (the last market price and buyer of a house, the basis of its [eminent domain](../simulation.md#eminent-domain) compensation); a
 reclaim under notice `{ building, name, landlord, byAdmin?, holder, cost, due }` (`due` the game hour it completes at); a plot `{ building,
 owner, x, z }` (a house of an outpost held by another faction than its owner, and the outpost's owner and centre: a load puts the site back into the
-owner's outpost nearest that centre, as the player's files name no clan's outposts and the clans' sidecar none of the player's). A malformed file loads as
-none, with a console warning; a reclaim whose factions the game lacks is dropped.
+owner's outpost nearest that centre, as the player's files name no clan's outposts and the clans' sidecar none of the player's); a lease
+`{ building, name, landlord, tenant, rent, due, warned?, endsAt?, site? }` (a house [rented out](../simulation.md#renting): `due` the game hour the
+next rent is due, `warned` the tenant was told it is overdue, `endsAt` the hour the landlord's notice runs out, `site` a site rather than a level
+town house). A malformed file loads as none, with a console warning; a reclaim or lease whose factions the game lacks is dropped.
 
 ### Save requests (`FUN_14047c310`)
 

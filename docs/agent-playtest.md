@@ -87,6 +87,9 @@ messages say whether the gift went through). `property-offers [<seat>]` lists th
 abandoned (on a replica without a property: the one of the building its panel shows) and replies once it is the seat's faction's.
 Eminent domain (`AgentReclaims`, docs/simulation.md "Eminent domain"): `house-reclaim [<seat>] <building key> [--admin]` reclaims a house at the
 compensation it would pay now (on a replica the panel must show the house) and replies once the notice runs; `house-reclaim-cancel` calls it off.
+Renting (`AgentLeases`, docs/simulation.md "Renting"): `house-rent-out [<seat>] <building key> <rent>` lists a house for rent (0 unlists),
+`house-rent [<seat>] <building key>` rents a listed one at its rent, `house-lease-end [<seat>] <building key>` hands it back (tenant) or gives notice
+(landlord; on a replica the panel must show the house).
 
 On a replica (`--connect`, no world) `observe`, `money` (read), `seats`, `towns`, `doors`, `ground-items` and `dialogue` answer from the shown snapshot; the commands that need the
 world say "this session has no world: it is a replica's" ([replication](replication.md#replica-session)).
@@ -144,6 +147,9 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `help` | `help [command]` |
 | `house-reclaim` | `house-reclaim [<seat>] <building key> [--admin]` |
 | `house-reclaim-cancel` | `house-reclaim-cancel [<seat>] <building key> [--admin]` |
+| `house-rent-out` | `house-rent-out [<seat>] <building key> <rent>` |
+| `house-rent` | `house-rent [<seat>] <building key>` |
+| `house-lease-end` | `house-lease-end [<seat>] <building key>` |
 | `hud` | `hud hide\|show` |
 | `hurt` | `hurt <damage> [part id] [--id <c:slot.gen>]` |
 | `interior-hide` | `interior-hide <mesh text | off>` (debug: building parts whose mesh path contains the text count as hidden by the floor view) |

@@ -571,6 +571,7 @@ public sealed partial class World
             ClaimableProperty = Construction.PropertyTransfers.ClaimListingOf(this, viewer.InspectedBuilding, viewer.Faction),
             InspectedReclaim = Players.Reclaims.ViewOf(this, SystemOf<PopulationSystem>()?.Data, viewer.InspectedBuilding, viewer.Faction),
             InspectedGateOpens = Construction.TownLookup.HeldGateTown(this, viewer.InspectedBuilding, viewer.Faction) is not null,
+            InspectedLease = Players.Leases.ViewOf(this, viewer.InspectedBuilding, viewer.Faction),
             InspectedSale = Construction.PropertyTransfers.SaleListingOf(this, viewer.InspectedBuilding, viewer.Faction),
             InspectedLevelPower = _production?.LevelPowerOf(this, viewer.InspectedBuilding),
             InspectedTownMachine = _production?.TownMachineOf(this, viewer.InspectedBuilding),

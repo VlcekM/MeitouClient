@@ -109,7 +109,8 @@ public sealed record ServerScaling
 
     /// <summary>
     /// No landlords (<c>--no-landlords</c>; docs/simulation.md "Eminent domain"): no house of an outpost is a property of its own (sold, given or
-    /// traded apart from its outpost, holding its gates), and nobody reclaims a house by eminent domain. Off by default.
+    /// traded apart from its outpost, holding its gates), nobody reclaims a house by eminent domain and nothing is rented out ("Renting"). Off by
+    /// default.
     /// </summary>
     public bool NoLandlords { get; init; }
 

@@ -457,8 +457,12 @@ public static class HubProtocol
     /// Version 35: eminent domain over houses in towns and buildings sold out of outposts (<see cref="WorldSnapshot.InspectedReclaim"/>,
     /// <see cref="WorldSnapshot.InspectedGateOpens"/>, <see cref="WorldSnapshot.InspectedSale"/>, <see cref="Construction.HouseReclaimCommand"/>,
     /// <see cref="Construction.HouseReclaimCancelCommand"/>, <see cref="Construction.PropertyRef.IsPlot"/>).
+    /// Version 36: houses rented out (<see cref="WorldSnapshot.InspectedLease"/>, <see cref="Construction.HouseMarketListing.Rent"/>,
+    /// <see cref="Construction.ListHouseForRentCommand"/>, <see cref="Construction.RentListedHouseCommand"/>,
+    /// <see cref="Construction.EndLeaseCommand"/>, <see cref="Construction.HouseReclaimView.Occupant"/>,
+    /// <see cref="Meitou.Simulation.Session.WorldRules.Landlords"/>).
     /// </summary>
-    public const int Version = 35;
+    public const int Version = 36;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

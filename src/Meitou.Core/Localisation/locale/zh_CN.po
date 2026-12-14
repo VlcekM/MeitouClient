@@ -10272,3 +10272,120 @@ msgstr "通知期结束时由你的势力支付。"
 
 msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
 msgstr "从{2}手中征收{1}？对方将获得{3,num}小时的通知期和c.{4,num}的补偿。"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "将在 {1,num} 小时后被征收；届时租约结束，未用的租金将退还。请在此之前清空。"
+
+msgid "For rent:"
+msgstr "招租："
+
+msgid "Listed by {1}. Click to rent this house: the first day is paid now, each later day when it falls due."
+msgstr "由 {1} 挂牌。点击租下这座房屋：首日租金现在支付，之后每天到期时支付。"
+
+msgid "c.{1,num} a day"
+msgstr "每天 c.{1,num}"
+
+msgid "Listed for rent at c.{1,num} a day. Click to remove from the market."
+msgstr "以每天 c.{1,num} 挂牌出租。点击从市场下架。"
+
+msgid "List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to you when the lease ends, with what is in it."
+msgstr "在全球市场上挂牌出租这座房屋：租户每个游戏日支付租金，租约结束时房屋连同其中物品归还给你。"
+
+msgid "Rent out:"
+msgstr "出租："
+
+msgid "Rent out"
+msgstr "出租"
+
+msgid "Rent out house"
+msgstr "出租房屋"
+
+msgid "Enter the rent per game day in cats (1 to 1,000,000,000)."
+msgstr "输入每个游戏日的租金，单位为开币（1 至 1,000,000,000）。"
+
+msgid "Rent in cats"
+msgstr "租金（开币）"
+
+msgid "Rent {1} from {2} for c.{3,num} a day? The first day is paid now. If a rent can't be paid for a day after it falls due, or the lease ends, the house goes back with what is in it."
+msgstr "以每天 c.{3,num} 向 {2} 租用 {1}？首日租金现在支付。若租金到期一天后仍未支付，或租约结束，房屋将连同其中物品归还。"
+
+msgid "Rent"
+msgstr "租用"
+
+msgid "For rent"
+msgstr "出租"
+
+msgid "Rent c.{1,num} a day"
+msgstr "租用 每天 c.{1,num}"
+
+msgid "That house is rented out; it can't be changed while the lease lasts."
+msgstr "这座房屋已出租；租约期间无法更改。"
+
+msgid "Your faction cannot rent out that house."
+msgstr "你的派系无法出租这座房屋。"
+
+msgid "Listed {1} for rent at c.{2,num} a day."
+msgstr "已以每天 c.{2,num} 挂牌出租 {1}。"
+
+msgid "Rented {1} for c.{2,num} a day."
+msgstr "已以每天 c.{2,num} 租下 {1}。"
+
+msgid "{1} rented {2} for c.{3,num} a day."
+msgstr "{1} 以每天 c.{3,num} 租下了 {2}。"
+
+msgid "That house is no longer for rent at that price."
+msgstr "这座房屋已不再以该价格出租。"
+
+msgid "The lease of {1} was ended by its tenant."
+msgstr "{1} 的租约已由租户终止。"
+
+msgid "The lease of {1} ends in {2,num} hours on its landlord's notice. Empty it before then."
+msgstr "因房东通知，{1} 的租约将在 {2,num} 小时后结束。请在此之前清空。"
+
+msgid "The lease of {1} ended: its landlord is gone. It is yours now."
+msgstr "{1} 的租约已结束：房东已不复存在。它现在归你所有。"
+
+msgid "The lease of {1} ended: its tenant is gone."
+msgstr "{1} 的租约已结束：租户已不复存在。"
+
+msgid "The lease of {1} ended."
+msgstr "{1} 的租约已结束。"
+
+msgid "The lease of {1} ended: the rent was not paid."
+msgstr "{1} 的租约已结束：租金未支付。"
+
+msgid "The rent of c.{1,num} for {2} is overdue; the house goes back to its landlord in {3,num} hours unless it is paid."
+msgstr "{2} 的租金 c.{1,num} 已逾期；若不支付，房屋将在 {3,num} 小时后归还房东。"
+
+msgid "Next rent due in {1,num} hours."
+msgstr "下次租金将在 {1,num} 小时后到期。"
+
+msgid "The rent is overdue; the house goes back to its landlord a day after it fell due unless it is paid."
+msgstr "租金已逾期；若不支付，房屋将在到期一天后归还房东。"
+
+msgid "Rented from {1}:"
+msgstr "租自 {1}："
+
+msgid "Rented to {1}:"
+msgstr "租给 {1}："
+
+msgid "Lease ends in:"
+msgstr "租约结束倒计时："
+
+msgid "Hand the house back to its landlord now, with what is in it. Rent already paid is not refunded."
+msgstr "立即将房屋连同其中物品归还房东。已付租金不予退还。"
+
+msgid "Give the tenant notice: the house comes back after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "通知租户：房屋将在 {1,num} 小时后归还，当日租金未用部分将退还。"
+
+msgid "Lease:"
+msgstr "租约："
+
+msgid "End lease"
+msgstr "终止租约"
+
+msgid "End the lease of {1} and hand it back now, with what is in it? Rent already paid is not refunded."
+msgstr "终止 {1} 的租约并立即连同其中物品归还？已付租金不予退还。"
+
+msgid "Give the tenant of {1} notice to leave?"
+msgstr "通知 {1} 的租户搬离？"

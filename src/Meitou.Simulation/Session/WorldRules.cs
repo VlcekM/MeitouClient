@@ -200,6 +200,11 @@ public sealed record WorldRules
     public int GroundItemLimit { get; init; }
 
     /// <summary>
+    /// <see cref="World.Landlords"/>: houses may be sold out of outposts, rented out and reclaimed by eminent domain.
+    /// </summary>
+    public bool Landlords { get; init; }
+
+    /// <summary>
     /// The population's body options (<see cref="Population.PopulationData.BodyOptions"/>): the faction and squad size limits, the damage multiplier,
     /// the experience rates; a copy, null without a population.
     /// </summary>
@@ -247,6 +252,7 @@ public sealed record WorldRules
         StorageLevelsApply = world.StorageLevelsApply,
         LearnInPlace = world.LearnInPlace,
         GroundItemLimit = world.GroundItems.Limit,
+        Landlords = world.Landlords,
         Body = body is null ? null : body with { },
     };
 }

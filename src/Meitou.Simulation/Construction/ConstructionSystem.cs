@@ -379,6 +379,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         int faction = player.Index;
         var reg = world.Buildings;
+        if (RentedOut(world, command)) return;
+
         switch (command)
         {
             case PlaceBuildings place:
@@ -699,6 +701,30 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             if (table.TryResolveNext(id, out int slot))
                 PlayerOrders.Give(world, slot, new OrderEntry(TaskType.Dismantle, this) { Site = site.Id }, order.Queued);
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="command"/> would dismantle, cancel, upgrade, downgrade or move a house that is rented out (docs/simulation.md
+    /// "Renting"): refused, posting why; what stands in it is the tenant's to change.
+    /// </summary>
+    static bool RentedOut(World world, SimCommand command)
+    {
+        string? id = command switch
+        {
+            DismantleOrder order => order.Site,
+            ConfirmDismantle confirm => confirm.Site,
+            CancelSite cancel => cancel.Site,
+            UpgradeSite up => up.Site,
+            DowngradeSite down => down.Site,
+            MoveBuilding move => move.Site,
+            _ => null,
+        };
+        if (id is null) return false;
+
+        var leases = world.Players.Leases;
+        bool rented = leases.IsLeased(id) || Root(world.Buildings, world.Buildings.Find(id)) is { } root && leases.IsLeased(root.Id);
+        if (rented) world.Post(command, Loc.Tr("That house is rented out; it can't be changed while the lease lasts."));
+        return rented;
     }
 
     /// <summary>

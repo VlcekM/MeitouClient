@@ -493,6 +493,23 @@ public sealed class PlayerRoster
     public Construction.HouseReclaims Reclaims { get; } = new();
 
     /// <summary>
+    /// The houses rented out between human factions (docs/simulation.md "Renting"); saved with the house market.
+    /// </summary>
+    public Construction.HouseLeases Leases { get; } = new();
+
+    /// <summary>
+    /// Whether <paramref name="building"/>, a house or a building of an outpost, may not change hands now: a reclaim's notice holds it
+    /// (<see cref="Construction.HouseReclaims"/>) or it is rented out (<see cref="Construction.HouseLeases"/>). It may then be neither given,
+    /// traded, sold nor rented out.
+    /// </summary>
+    public bool Locked(string building) => Reclaims.IsPending(building) || Leases.IsLeased(building);
+
+    /// <summary>
+    /// Whether <paramref name="property"/> may not change hands now (<see cref="Locked"/>); an outpost never is.
+    /// </summary>
+    public bool Locks(Construction.PropertyRef property) => !property.IsOutpost && Locked(property.Building);
+
+    /// <summary>
     /// Session trades and counter orders.
     /// </summary>
     internal Trading.Exchange Exchange { get; } = new();

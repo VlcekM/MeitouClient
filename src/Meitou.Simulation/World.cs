@@ -740,8 +740,8 @@ public sealed partial class World : IDisposable
     public bool NoTakeovers => Settings.Server?.NoTakeovers == true;
     /// <summary>
     /// Whether the landlord system is on (Meitou, on unless the server's <c>--no-landlords</c>; docs/simulation.md "Eminent domain"): houses of
-    /// outposts held apart from their outpost (<see cref="Construction.PropertyScope.PlotRefOf"/>) and eminent domain
-    /// (<see cref="Construction.HouseReclaims"/>).
+    /// outposts held apart from their outpost (<see cref="Construction.PropertyScope.PlotRefOf"/>), eminent domain
+    /// (<see cref="Construction.HouseReclaims"/>) and renting (<see cref="Construction.HouseLeases"/>).
     /// </summary>
     public bool Landlords => Settings.Server?.NoLandlords != true;
     /// <summary>
@@ -2222,6 +2222,9 @@ public sealed partial class World : IDisposable
 
         // only while a house was bought on the market or a reclaim is under notice
         ("house reclaims", static (World w, ref StateHasher h) => w.Players.Reclaims.Hash(ref h)),
+
+        // only while a house is rented out
+        ("house leases", static (World w, ref StateHasher h) => w.Players.Leases.Hash(ref h)),
 
         ("systems", static (World w, ref StateHasher h) => w.HashSystems(ref h)),
         ("hook faults", static (World w, ref StateHasher h) => w.HashHookFaults(ref h)),

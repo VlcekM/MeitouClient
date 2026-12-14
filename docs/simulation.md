@@ -1405,12 +1405,15 @@ and buyer (a deed). A live trade (`Exchange`) offers the plots a faction holds i
 - **Compensation.** 1.25 x the deed's price when the holder bought it on the market (at most 5 x the house's value), else 1.25 x its value: its
   BUILDING record's build target x 400, at least 1000. Nothing for a dissolved clan's house, which goes back at once. The command quotes it; a
   changed compensation, or a reclaiming faction that cannot pay, is refused.
-- **Server options.** `--reclaim-notice <hours>` sets the notice (default 24); `--no-landlords` turns all of this off (no plots, no reclaims,
-  pending ones called off; the town-house market stays) ([launch options](launch-options.md)).
+- **Server options.** `--reclaim-notice <hours>` sets the notice (default 24; a landlord's notice to a tenant too); `--no-landlords` turns all
+  of this and renting off (no plots, no reclaims, pending ones called off, every lease ended as on notice; the town-house market's sales stay)
+  ([launch options](launch-options.md)).
 - **Notice.** 24 game hours by default, posted to the holder ("Empty it before then"). Meanwhile the house is not listed, sold, given or traded
-  (`HouseReclaims.Locks`), and the reclaiming side may call it off. When it runs out, the holder and the town's faction must be the same (index and
+  (`PlayerRoster.Locked`), and the reclaiming side may call it off. When it runs out, the holder and the town's faction must be the same (index and
   id) and the payer able to pay; the holder is paid and `PropertyTransfers.Give` hands the scope back, storages and their contents included (a town
   house to its static town's faction, not for sale again; an admin-placed one public again). Else the reclaim is void, posted to both.
+- **Rented houses.** Reclaimed from the landlord (the deed and compensation are its), and told to the tenant too; at completion the lease ends
+  with the landlord refunding the tenant the unused part of the day. A town's faction renting out its own house ends the lease instead.
 - **Holders in an outpost.** A faction holding a plot in another's outpost (`TownLookup.HoldsIn`) may open and close the outpost's gates
   (`ToggleDoorsOrder`, which unlocks a locked one as it opens it; the lock toggle stays the owner's); Unstuck does not move its characters out of
   that outpost; a shop counter in the house is listed under the outpost. Every outpost is made before the clans' buildings at a load, and the
@@ -1419,6 +1422,25 @@ and buyer (a deed). A live trade (`Exchange`) offers the plots a faction holds i
   "Eminent domain:" Reclaim (asks with the compensation and notice) or Call off for the reclaiming side, "Reclaimed in:" with the hours left for
   the holder, "Gate:" Open or Close on a held outpost's gate. Control channel: docs/agent-playtest.md "Seats". Saved in the house market's sidecar
   ([save](formats/save.md#house-market)).
+
+Only built: no live run and no test covers it.
+
+#### Renting
+
+**Engine** (not in the original; `HouseLeases` in `Construction/`, on `PlayerRoster.Leases`; not without landlords). A house the market could sell
+(a bought or admin-placed town house, or a plot, [eminent domain](#eminent-domain)) is listed for rent at a rent per game day
+(`ListHouseForRentCommand`, the market listing's `Rent`). Renting it (`RentListedHouseCommand`) pays the first day and hands it to the tenant with
+`PropertyTransfers.Give`, so doors, beds, storages, jobs and a held outpost's gates serve the tenant as an owner; no deed is written.
+- **Rent.** Taken from the tenant's money for the landlord every 24 game hours, online or not. One it cannot pay is retried each tick and posted to
+  both once; 24 game hours after it fell due the house goes back.
+- **Ending.** The tenant hands it back at once, no refund (`EndLeaseCommand`). The landlord gives the server's reclaim notice and refunds the unused
+  part of the day when it runs out. A dissolved or replaced tenant (index and id) gives it back; a gone landlord leaves it to the tenant. The
+  house goes back with what is in it, the tenant's furniture and storages included (`PropertyScope.OfLease`, found without landlords too).
+- **Locks.** A rented house is neither given, traded, sold, rented out again nor claimed (`PlayerRoster.Locked`), nor dismantled, cancelled,
+  upgraded, downgraded or moved (`ConstructionSystem`); what stands in it is the tenant's to change.
+- **UI, both styles.** Market tabs list it with its rent a day and a Rent button; the owner's panel has "Rent out:" beside "Market:"; a rented
+  house's panel (`HouseLeaseLines`, the snapshot's `InspectedLease`) shows the rent and next due hour to both sides, End lease, and the notice's
+  hours left. Control channel: docs/agent-playtest.md "Seats". Saved in the house market's sidecar ([save](formats/save.md#house-market)).
 
 Only built: no live run and no test covers it.
 

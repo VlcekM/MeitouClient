@@ -188,10 +188,10 @@ internal sealed class OverviewMarketTab
         float nameW = MathF.Max(20f, cols.TypeX - cols.ItemX - 8f * s);
         canvas.Renderer.DrawText(canvas.Renderer.FitText(house.Name, nameW, px), cols.ItemX, ty, px, canvas.Tokens.Main);
 
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(Loc.Tr("House"), cols.PriceX - cols.TypeX - 6f * s, px), cols.TypeX, ty, px,
-            canvas.Tokens.Good);
+        string kind = house.Rent ? Loc.Tr("For rent") : Loc.Tr("House");
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(kind, cols.PriceX - cols.TypeX - 6f * s, px), cols.TypeX, ty, px, canvas.Tokens.Good);
 
-        string priceText = Loc.Tr("c.{1,num}", house.Price);
+        string priceText = PropertyGifts.PriceText(house);
         canvas.Renderer.DrawText(canvas.Renderer.FitText(priceText, cols.OutpostX - cols.PriceX - 6f * s, px), cols.PriceX, ty, px,
             canvas.Tokens.Main);
 
@@ -204,14 +204,15 @@ internal sealed class OverviewMarketTab
         var actR = new UiRect(cols.PinX, rowR.Y + 5f * s, cols.PinBtnW, rowR.Height - 10f * s);
         if (house.SellerFaction == viewerFaction)
         {
-            string tip = Loc.Tr("Listed for c.{1,num}. Click to remove from the market.", house.Price);
+            string tip = PropertyGifts.UnlistTip(house);
             if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x500u, index), actR, Loc.Tr("Unlist"), fontSize: 10.5f, uppercase: false, tooltip: tip))
                 PropertyGifts.UnlistHouse(player, house.Building);
         }
         else
         {
-            string tip = Loc.Tr("Listed by {1}. Click to buy this house.", house.SellerName) + "\n\n" + PropertyGifts.PreviewText(house.Preview);
-            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x500u, index), actR, Loc.Tr("Buy"), fontSize: 10.5f, uppercase: false, tooltip: tip))
+            string tip = PropertyGifts.TakeTip(house) + "\n\n" + PropertyGifts.PreviewText(house.Preview);
+            string take = house.Rent ? Loc.Tr("Rent") : Loc.Tr("Buy");
+            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x500u, index), actR, take, fontSize: 10.5f, uppercase: false, tooltip: tip))
                 PropertyGifts.ConfirmBuyListed(player, house);
         }
 

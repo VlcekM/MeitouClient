@@ -100,13 +100,30 @@ internal sealed class PropertyScope
         RefOf(world, building, owner) is { IsOutpost: false } held ? held : PlotRefOf(world, building, owner);
 
     /// <summary>
-    /// The building of an outpost <paramref name="building"/> is the root of, or stands in, when <paramref name="owner"/> holds it as a plot: a
-    /// finished house of a human faction's outpost (not a twin's) that the faction owns; null otherwise, and always without landlords
-    /// (<see cref="World.Landlords"/>).
+    /// The building of an outpost <paramref name="building"/> is the root of, or stands in, when <paramref name="owner"/> holds it as a plot
+    /// (<see cref="PlotOf"/>); always null without landlords (<see cref="World.Landlords"/>).
     /// </summary>
-    public static PropertyRef? PlotRefOf(World world, string? building, int owner)
+    public static PropertyRef? PlotRefOf(World world, string? building, int owner) => world.Landlords ? PlotOf(world, building, owner) : null;
+
+    /// <summary>
+    /// The scope a lease of <paramref name="building"/> hands back from <paramref name="tenant"/> (docs/simulation.md "Renting"): the town house of
+    /// that key, else the building of an outpost it is the root of. Found without landlords too, since turning them off ends every lease.
+    /// </summary>
+    public static PropertyScope? OfLease(World world, string building, int tenant)
     {
-        if (!world.Landlords || building is null || owner < 0 || world.Buildings.Find(building) is not { } site) return null;
+        if (tenant < 0) return null;
+        if (OfHouse(world, PropertyRef.House(building), tenant) is { } house) return house;
+
+        return PlotOf(world, building, tenant) is { } plot && plot.Building == building ? PlotScope(world, plot, tenant) : null;
+    }
+
+    /// <summary>
+    /// The building of an outpost <paramref name="building"/> is the root of, or stands in, when <paramref name="owner"/> holds it as a plot: a
+    /// finished house of a human faction's outpost (not a twin's) that the faction owns; null otherwise.
+    /// </summary>
+    internal static PropertyRef? PlotOf(World world, string? building, int owner)
+    {
+        if (building is null || owner < 0 || world.Buildings.Find(building) is not { } site) return null;
 
         var root = world.Buildings.TownRoot(site);
         if (!IsPlot(world, root, owner) || TownLookup.MemberTown(world, root) is not { Twin: false } town) return null;
@@ -133,12 +150,15 @@ internal sealed class PropertyScope
     }
 
     /// <summary>
+    /// The scope of a building of an outpost (<see cref="PlotScope"/>); always null without landlords (<see cref="World.Landlords"/>).
+    /// </summary>
+    static PropertyScope? OfPlot(World world, PropertyRef property, int owner) => world.Landlords ? PlotScope(world, property, owner) : null;
+
+    /// <summary>
     /// The scope of a building of an outpost: its root site and what stands in or on it.
     /// </summary>
-    static PropertyScope? OfPlot(World world, PropertyRef property, int owner)
+    static PropertyScope? PlotScope(World world, PropertyRef property, int owner)
     {
-        if (!world.Landlords) return null;
-
         var reg = world.Buildings;
         if (reg.Find(property.Building) is not { } root || !IsPlot(world, root, owner)) return null;
         if (TownLookup.MemberTown(world, root) is not { Twin: false } town || town.Number != property.Town) return null;

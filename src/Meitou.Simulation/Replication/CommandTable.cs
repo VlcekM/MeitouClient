@@ -328,6 +328,9 @@ public static class CommandTable
         new(228, typeof(Construction.BuyListedHouseCommand), CommandAccess.Seat),
         new(229, typeof(Construction.HouseReclaimCommand), CommandAccess.Seat),
         new(230, typeof(Construction.HouseReclaimCancelCommand), CommandAccess.Seat),
+        new(231, typeof(Construction.ListHouseForRentCommand), CommandAccess.Seat),
+        new(232, typeof(Construction.RentListedHouseCommand), CommandAccess.Seat),
+        new(233, typeof(Construction.EndLeaseCommand), CommandAccess.Seat),
     ];
 
     /// <summary>

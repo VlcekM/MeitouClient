@@ -7,8 +7,8 @@ namespace Meitou.Game.Building;
 /// The selected building panel's eminent domain lines (docs/simulation.md "Eminent domain", <b>Engine</b>, Meitou only), in both UI modes, from the
 /// snapshot (<see cref="WorldSnapshot.InspectedReclaim"/>, <see cref="WorldSnapshot.InspectedGateOpens"/>), so they work on a replica as in a
 /// world. On a house a human faction holds in another's town: Reclaim for the town's faction (an admin's, for a town no human faction owns),
-/// asking with the compensation and the notice, and Call off while the reclaim is under notice; the holder sees the time left. On a gate of an
-/// outpost the viewer's faction holds a building in: Open or Close.
+/// asking with the compensation and the notice, and Call off while the reclaim is under notice; the holder and a tenant see the time left. On a
+/// gate of an outpost the viewer's faction holds a building in: Open or Close.
 /// </summary>
 sealed class HouseReclaimLines(PlayerInterface player)
 {
@@ -60,10 +60,13 @@ sealed class HouseReclaimLines(PlayerInterface player)
     void AddPendingLine(WorldSnapshot snapshot, HouseReclaimView view, List<PlayerInterface.HudLine> stats)
     {
         int hours = (int)Math.Ceiling(view.HoursLeft);
-        if (snapshot.Viewer.Faction == view.Holder)
+        int viewer = snapshot.Viewer.Faction;
+        if (viewer == view.Holder || viewer == view.Occupant)
         {
-            string tip = Loc.Tr("Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then.", hours,
-                view.Cost);
+            string tip = viewer == view.Holder
+                ? Loc.Tr("Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then.", hours, view.Cost)
+                : Loc.Tr("Reclaimed by eminent domain in {1,num} hours; the lease ends then and the unused rent is refunded. Empty it before then.",
+                    hours);
             stats.Add(new(Loc.Tr("Reclaimed in:"), Loc.Tr("{1,num} h", hours), PlayerInterface.MainColour, PlayerInterface.BadBrightColour, tip));
             return;
         }

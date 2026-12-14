@@ -3,12 +3,13 @@ using System.Text.Json;
 namespace Meitou.Data.Save;
 
 /// <summary>
-/// One player-owned town house listed for sale on the global multiplayer market (<see cref="SaveGame.HouseListings"/>).
+/// One player-owned town house listed for sale or rent on the global multiplayer market (<see cref="SaveGame.HouseListings"/>).
 /// </summary>
 /// <param name="Building">The town house's building key.</param>
 /// <param name="SellerFactionId">The selling human faction's string id.</param>
-/// <param name="Price">The asking price in cats.</param>
-public sealed record SavedHouseListing(string Building, string SellerFactionId, long Price);
+/// <param name="Price">The asking price in cats, or the rent per game day.</param>
+/// <param name="Rent">Whether the house is listed for rent.</param>
+public sealed record SavedHouseListing(string Building, string SellerFactionId, long Price, bool Rent = false);
 
 /// <summary>
 /// The last market price a house was bought at, the basis of its eminent domain compensation (<see cref="SaveGame.HouseDeeds"/>).
@@ -41,9 +42,24 @@ public sealed record SavedHouseReclaim(string Building, string Name, string Land
 public sealed record SavedHousePlot(string Building, string OutpostOwnerId, float X, float Z);
 
 /// <summary>
+/// A house rented out between human factions (<see cref="SaveGame.HouseLeases"/>).
+/// </summary>
+/// <param name="Building">The house's building key.</param>
+/// <param name="Name">The house's name.</param>
+/// <param name="LandlordId">The string id of the faction renting it out.</param>
+/// <param name="TenantId">The string id of the faction renting it.</param>
+/// <param name="Rent">The rent per game day in cats.</param>
+/// <param name="Due">The game hour the next rent is due at.</param>
+/// <param name="Warned">Whether the tenant was told the rent is overdue.</param>
+/// <param name="EndsAt">The game hour the landlord's notice runs out at; below 0 while none is given.</param>
+/// <param name="Site">Whether the house is a site (not a level town house).</param>
+public sealed record SavedHouseLease(string Building, string Name, string LandlordId, string TenantId, long Rent, double Due, bool Warned,
+    double EndsAt, bool Site);
+
+/// <summary>
 /// Meitou's house-market sidecar (<see cref="SaveGame.HouseMarketName"/>, docs/formats/save.md "House market"): UTF-8 JSON
-/// <c>{ "format": 1, "listings": [...], "deeds": [...], "reclaims": [...], "plots": [...] }</c>, the last three left out while empty. A malformed file loads as none,
-/// with a console warning.
+/// <c>{ "format": 1, "listings": [...], "deeds": [...], "reclaims": [...], "plots": [...], "leases": [...] }</c>, all but the listings left out
+/// while empty. A malformed file loads as none, with a console warning.
 /// </summary>
 static class HouseMarketFile
 {
@@ -73,7 +89,7 @@ static class HouseMarketFile
     }
 
     /// <summary>
-    /// Reads the root object's three arrays; a root of another format is ignored with a warning.
+    /// Reads the root object's arrays; a root of another format is ignored with a warning.
     /// </summary>
     static void ReadRoot(JsonElement root, SaveGame game)
     {
@@ -107,6 +123,11 @@ static class HouseMarketFile
         {
             if (ReadPlot(item) is { } plot) game.HousePlots.Add(plot);
         }
+
+        foreach (var item in Items(root, "leases"))
+        {
+            if (ReadLease(item) is { } lease) game.HouseLeases.Add(lease);
+        }
     }
 
     /// <summary>
@@ -127,7 +148,7 @@ static class HouseMarketFile
         if (Number(item, "price") is not { } priceEl) return null;
 
         long price = priceEl.GetInt64();
-        return price > 0 ? new SavedHouseListing(building, seller, price) : null;
+        return price > 0 ? new SavedHouseListing(building, seller, price, Flag(item, "rent")) : null;
     }
 
     /// <summary>
@@ -152,8 +173,7 @@ static class HouseMarketFile
             || Number(item, "due") is not { } due)
             return null;
 
-        bool byAdmin = item.TryGetProperty("byAdmin", out var flag) && flag.ValueKind == JsonValueKind.True;
-        return new SavedHouseReclaim(building, Text(item, "name") ?? building, landlord, byAdmin, holder, Math.Max(0, cost.GetInt64()),
+        return new SavedHouseReclaim(building, Text(item, "name") ?? building, landlord, Flag(item, "byAdmin"), holder, Math.Max(0, cost.GetInt64()),
             due.GetDouble());
     }
 
@@ -167,6 +187,29 @@ static class HouseMarketFile
 
         return new SavedHousePlot(building, owner, x.GetSingle(), z.GetSingle());
     }
+
+    /// <summary>
+    /// One lease; null for an incomplete one or one without rent.
+    /// </summary>
+    static SavedHouseLease? ReadLease(JsonElement item)
+    {
+        if (Text(item, "building") is not { Length: > 0 } building
+            || Text(item, "landlord") is not { Length: > 0 } landlord
+            || Text(item, "tenant") is not { Length: > 0 } tenant
+            || Number(item, "rent") is not { } rent
+            || Number(item, "due") is not { } due
+            || rent.GetInt64() < 1)
+            return null;
+
+        double endsAt = Number(item, "endsAt") is { } ends ? ends.GetDouble() : -1;
+        return new SavedHouseLease(building, Text(item, "name") ?? building, landlord, tenant, rent.GetInt64(), due.GetDouble(),
+            Flag(item, "warned"), endsAt, Flag(item, "site"));
+    }
+
+    /// <summary>
+    /// Whether the member <paramref name="name"/> is true; false when missing.
+    /// </summary>
+    static bool Flag(JsonElement item, string name) => item.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.True;
 
     /// <summary>
     /// The string member <paramref name="name"/>; null when missing or no string.
@@ -188,7 +231,8 @@ static class HouseMarketFile
     /// Whether <paramref name="game"/> has nothing for the sidecar (then no file is written).
     /// </summary>
     public static bool IsEmpty(SaveGame game) =>
-        game.HouseListings.Count == 0 && game.HouseDeeds.Count == 0 && game.HouseReclaims.Count == 0 && game.HousePlots.Count == 0;
+        game.HouseListings.Count == 0 && game.HouseDeeds.Count == 0 && game.HouseReclaims.Count == 0 && game.HousePlots.Count == 0
+        && game.HouseLeases.Count == 0;
 
     /// <summary>
     /// The sidecar's bytes for <paramref name="game"/>.
@@ -204,6 +248,7 @@ static class HouseMarketFile
             if (game.HouseDeeds.Count > 0) WriteDeeds(w, game.HouseDeeds);
             if (game.HouseReclaims.Count > 0) WriteReclaims(w, game.HouseReclaims);
             if (game.HousePlots.Count > 0) WritePlots(w, game.HousePlots);
+            if (game.HouseLeases.Count > 0) WriteLeases(w, game.HouseLeases);
             w.WriteEndObject();
         }
 
@@ -222,6 +267,7 @@ static class HouseMarketFile
             w.WriteString("building", listing.Building);
             w.WriteString("sellerFactionId", listing.SellerFactionId);
             w.WriteNumber("price", listing.Price);
+            if (listing.Rent) w.WriteBoolean("rent", true);
             w.WriteEndObject();
         }
 
@@ -281,6 +327,30 @@ static class HouseMarketFile
             w.WriteString("owner", plot.OutpostOwnerId);
             w.WriteNumber("x", plot.X);
             w.WriteNumber("z", plot.Z);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The leases array.
+    /// </summary>
+    static void WriteLeases(Utf8JsonWriter w, List<SavedHouseLease> leases)
+    {
+        w.WriteStartArray("leases");
+        foreach (var lease in leases)
+        {
+            w.WriteStartObject();
+            w.WriteString("building", lease.Building);
+            w.WriteString("name", lease.Name);
+            w.WriteString("landlord", lease.LandlordId);
+            w.WriteString("tenant", lease.TenantId);
+            w.WriteNumber("rent", lease.Rent);
+            w.WriteNumber("due", lease.Due);
+            if (lease.Warned) w.WriteBoolean("warned", true);
+            if (lease.EndsAt >= 0) w.WriteNumber("endsAt", lease.EndsAt);
+            if (lease.Site) w.WriteBoolean("site", true);
             w.WriteEndObject();
         }
 

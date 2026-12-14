@@ -93,6 +93,9 @@ internal static class CommandGuards
         BuyListedHouseCommand c => c.Building.Length <= MaxKey ? c : null,
         HouseReclaimCommand c => c.Building.Length <= MaxKey && c.Cost >= 0 ? c : null,
         HouseReclaimCancelCommand c => c.Building.Length <= MaxKey ? c : null,
+        ListHouseForRentCommand c => c.Building.Length <= MaxKey && c.Rent <= HouseMarket.MaxPrice ? c : null,
+        RentListedHouseCommand c => c.Building.Length <= MaxKey && c.ExpectedRent is > 0 and <= HouseMarket.MaxPrice ? c : null,
+        EndLeaseCommand c => c.Building.Length <= MaxKey ? c : null,
         _ => GuardSites(world, seat, command)
     };
 
