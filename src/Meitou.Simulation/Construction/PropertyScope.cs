@@ -1,3 +1,5 @@
+using Meitou.Simulation.Locks;
+using Meitou.Simulation.Population;
 using Meitou.Simulation.Production;
 
 namespace Meitou.Simulation.Construction;
@@ -48,7 +50,7 @@ internal sealed class PropertyScope
     /// The ids of every building given: the house's key, the sites' and the rocks'.
     /// </summary>
     public IEnumerable<string> Ids =>
-        (Property.IsOutpost ? [] : new[] { Property.Building })
+        (Property.IsHouse ? new[] { Property.Building } : [])
             .Concat(Sites.Select(s => s.Id))
             .Concat(Rocks.Select(s => s.Id));
 
@@ -58,18 +60,20 @@ internal sealed class PropertyScope
 
     /// <summary>
     /// The scope of <paramref name="property"/> while <paramref name="owner"/> owns it and may give it; null when it does not, the property is gone,
-    /// or is no outpost the faction built (a placed town's twin is the level town's) nor a house it bought.
+    /// or is no outpost the faction built (a placed town's twin is the level town's), building of an outpost nor house it bought.
     /// </summary>
     public static PropertyScope? Of(World world, PropertyRef property, int owner)
     {
         if (owner < 0) return null;
+        if (property.IsOutpost) return OfOutpost(world, property, owner);
 
-        return property.IsOutpost ? OfOutpost(world, property, owner) : OfHouse(world, property, owner);
+        return property.IsPlot ? OfPlot(world, property, owner) : OfHouse(world, property, owner);
     }
 
     /// <summary>
     /// The property <paramref name="building"/> (a site, or a town house's key) belongs to when <paramref name="owner"/> may give it: the house it
-    /// is, or stands in, else the outpost it or its root building joined; null for none.
+    /// is, or stands in, else the outpost it or its root building joined, else the building of another faction's outpost it holds
+    /// (<see cref="PlotRefOf"/>); null for none.
     /// </summary>
     public static PropertyRef? RefOf(World world, string? building, int owner)
     {
@@ -78,11 +82,36 @@ internal sealed class PropertyScope
         var reg = world.Buildings;
         var site = reg.Find(building);
         string root = site is null ? building : reg.TownRoot(site) is var top && top.Container is { } house ? house : top.Id;
-        if (world.Fixtures.IsGivableHouse(root, owner)) return PropertyRef.House(root);
+        if (world.Fixtures.IsGivableHouse(root, owner) || IsTownBuiltHouse(world, reg.Find(root), owner)) return PropertyRef.House(root);
         if (site is null) return null;
 
         int town = TownOf(reg, site);
-        return reg.FindTown(town) is { Twin: false } outpost && outpost.Owner == owner ? PropertyRef.Outpost(town) : null;
+        if (reg.FindTown(town) is { Twin: false } outpost && outpost.Owner == owner) return PropertyRef.Outpost(town);
+
+        return PlotRefOf(world, building, owner);
+    }
+
+    /// <summary>
+    /// The property <paramref name="building"/> belongs to as <paramref name="owner"/> may sell it on the house market (docs/simulation.md "Eminent
+    /// domain"): the house it is or stands in, else the building of an outpost whose root it is or stands in (an outpost owner's own building
+    /// too); null for none.
+    /// </summary>
+    public static PropertyRef? SaleRefOf(World world, string? building, int owner) =>
+        RefOf(world, building, owner) is { IsOutpost: false } held ? held : PlotRefOf(world, building, owner);
+
+    /// <summary>
+    /// The building of an outpost <paramref name="building"/> is the root of, or stands in, when <paramref name="owner"/> holds it as a plot: a
+    /// finished house of a human faction's outpost (not a twin's) that the faction owns; null otherwise, and always without landlords
+    /// (<see cref="World.Landlords"/>).
+    /// </summary>
+    public static PropertyRef? PlotRefOf(World world, string? building, int owner)
+    {
+        if (!world.Landlords || building is null || owner < 0 || world.Buildings.Find(building) is not { } site) return null;
+
+        var root = world.Buildings.TownRoot(site);
+        if (!IsPlot(world, root, owner) || TownLookup.MemberTown(world, root) is not { Twin: false } town) return null;
+
+        return PropertyRef.Plot(town.Number, root.Id);
     }
 
     /// <summary>
@@ -104,27 +133,89 @@ internal sealed class PropertyScope
     }
 
     /// <summary>
+    /// The scope of a building of an outpost: its root site and what stands in or on it.
+    /// </summary>
+    static PropertyScope? OfPlot(World world, PropertyRef property, int owner)
+    {
+        if (!world.Landlords) return null;
+
+        var reg = world.Buildings;
+        if (reg.Find(property.Building) is not { } root || !IsPlot(world, root, owner)) return null;
+        if (TownLookup.MemberTown(world, root) is not { Twin: false } town || town.Number != property.Town) return null;
+
+        string name = root.CustomName ?? world.ShownName("place", root.Record, root.Name);
+        var scope = new PropertyScope { Property = property, Owner = owner, Name = name };
+        AddSubtree(reg, scope, property.Building, owner);
+        return scope;
+    }
+
+    /// <summary>
     /// The house's scope.
     /// </summary>
     static PropertyScope? OfHouse(World world, PropertyRef property, int owner)
     {
         string key = property.Building;
-        if (!world.Fixtures.IsGivableHouse(key, owner)) return null;
-
         var reg = world.Buildings;
-        var scope = new PropertyScope { Property = property, Owner = owner, Name = world.Fixtures.PropertyName(key) ?? key };
-        foreach (var site in reg.All)
-        {
-            if (site.Owner == owner && reg.TownRoot(site) is var root && (root.Id == key || root.Container == key)) scope.Sites.Add(site);
-        }
+        bool levelHouse = world.Fixtures.IsGivableHouse(key, owner);
+        var townHouse = levelHouse ? null : reg.Find(key);
+        if (!levelHouse && !IsTownBuiltHouse(world, townHouse, owner)) return null;
 
+        string name = world.Fixtures.PropertyName(key)
+            ?? townHouse?.CustomName
+            ?? (townHouse is { Name.Length: > 0 } ? townHouse.Name : key);
+        var scope = new PropertyScope { Property = property, Owner = owner, Name = name };
+        AddSubtree(reg, scope, key, owner);
         return scope;
     }
 
     /// <summary>
-    /// The player town <paramref name="site"/> belongs to by membership: its own, else its root building's (furniture loaded without one); 0 for none.
+    /// Adds the sites of <paramref name="owner"/> standing in or on the building <paramref name="key"/> (their <see cref="BuildSite.Parent"/> chain
+    /// ends at it, or its top one is mounted on it), the building's own site among them.
     /// </summary>
-    static int TownOf(BuildingRegistry reg, BuildSite site) => site.Town != 0 ? site.Town : reg.TownRoot(site).Town;
+    static void AddSubtree(BuildingRegistry reg, PropertyScope scope, string key, int owner)
+    {
+        foreach (var site in reg.All)
+        {
+            if (site.Owner == owner && reg.TownRoot(site) is var root && (root.Id == key || root.Container == key)) scope.Sites.Add(site);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is an admin-placed town house (<see cref="BuildSite.TownBuilt"/>) owned by human faction
+    /// <paramref name="owner"/> that may be given or listed on the house market.
+    /// </summary>
+    static bool IsTownBuiltHouse(World world, BuildSite? site, int owner)
+    {
+        if (site is not { TownBuilt: true, LevelPlacement: null, Parent: null } || site.Owner != owner || world.Players.Of(owner) is null)
+            return false;
+
+        return IsHouseRecord(world, site.Record);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is a building of an outpost <paramref name="owner"/>, a human faction, may hold as a plot: a finished
+    /// house standing on its own (not on a level building, not admin-placed).
+    /// </summary>
+    static bool IsPlot(World world, BuildSite site, int owner) =>
+        site is { TownBuilt: false, LevelPlacement: null, Container: null, Complete: true } && site.Owner == owner
+        && world.Players.Of(owner) is not null && IsHouseRecord(world, site.Record);
+
+    /// <summary>
+    /// Whether the BUILDING record <paramref name="record"/> is a house (<see cref="FixtureRegistry.IsHouse"/>), neither a wall piece nor a gate;
+    /// true without game data.
+    /// </summary>
+    static bool IsHouseRecord(World world, string record)
+    {
+        if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return true;
+
+        return data.Db.Find(record) is { } r && !r.GetBool("is wall gate") && !r.GetBool("links together")
+            && FixtureRegistry.IsHouse(data.Db, r, []);
+    }
+
+    /// <summary>
+    /// The player town <paramref name="site"/> belongs to by membership (<see cref="TownLookup.MemberKey"/>).
+    /// </summary>
+    static int TownOf(BuildingRegistry reg, BuildSite site) => TownLookup.MemberKey(reg, site);
 
     #endregion
 

@@ -110,6 +110,23 @@ public sealed class SaveWriter(SaveGame game)
         if (_game.Screenshot is not null)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.ScreenshotName), _game.Screenshot);
         WriteClans(work);
+        WriteHouseListings(work);
+    }
+
+    /// <summary>
+    /// The house market's sidecar (<see cref="SaveGame.HouseMarketName"/>, <see cref="HouseMarketFile"/>): written when it holds anything, removed
+    /// otherwise.
+    /// </summary>
+    void WriteHouseListings(string work)
+    {
+        string path = Path.Combine(work, SaveGame.HouseMarketName);
+        if (HouseMarketFile.IsEmpty(_game))
+        {
+            if (File.Exists(path)) File.Delete(path);
+            return;
+        }
+
+        File.WriteAllBytes(path, HouseMarketFile.Write(_game));
     }
 
     /// <summary>

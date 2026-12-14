@@ -805,7 +805,8 @@ public sealed class CharacterUnstuck
     }
 
     /// <summary>
-    /// Non-twin player outposts owned by a foreign non-allied human faction near <paramref name="from"/>.
+    /// Non-twin player outposts owned by a foreign non-allied human faction near <paramref name="from"/>, but those the character's faction holds a
+    /// building in (<see cref="TownLookup.HoldsIn"/>).
     /// </summary>
     static List<PlayerTown> ForeignTownsNear(World world, PopulationData? data, int myFaction, Vector3 from)
     {
@@ -813,6 +814,7 @@ public sealed class CharacterUnstuck
         foreach (var town in world.Buildings.Towns)
         {
             if (town.Twin || !IsForeignHuman(world, data, myFaction, town.Owner)) continue;
+            if (TownLookup.HoldsIn(world, town, myFaction)) continue;
 
             float reach = town.Radius + TownBuffer + 1000f;
             if (DistanceXzSq(from, town.Position) <= reach * reach) towns.Add(town);

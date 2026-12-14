@@ -62,4 +62,45 @@ public static class TownLookup
     /// </summary>
     public static PlayerTown? PlayerTownOf(World world, BuildSite site) =>
         KeyOf(world, site) is > 0 and var key ? world.Buildings.FindTown(key) : null;
+
+    /// <summary>
+    /// The outpost number <paramref name="site"/> belongs to by membership, never by distance: its own <see cref="BuildSite.Town"/>, else its root
+    /// building's (furniture loaded without one); 0 for none.
+    /// </summary>
+    public static int MemberKey(BuildingRegistry reg, BuildSite site) => site.Town != 0 ? site.Town : reg.TownRoot(site).Town;
+
+    /// <summary>
+    /// The outpost <paramref name="site"/> belongs to by membership (<see cref="MemberKey"/>); null for none or one that is gone.
+    /// </summary>
+    public static PlayerTown? MemberTown(World world, BuildSite site) =>
+        MemberKey(world.Buildings, site) is > 0 and var key ? world.Buildings.FindTown(key) : null;
+
+    /// <summary>
+    /// Whether <paramref name="faction"/>, not the owner of outpost <paramref name="town"/>, holds a house of it as a plot (bought on the house
+    /// market or given, docs/simulation.md "Eminent domain", <see cref="PropertyScope.PlotRefOf"/>): its characters may come and go there.
+    /// </summary>
+    public static bool HoldsIn(World world, PlayerTown town, int faction)
+    {
+        if (faction < 0 || faction == town.Owner) return false;
+
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Owner != faction || site.Container is not null) continue;
+            if (PropertyScope.PlotRefOf(world, site.Id, faction) is { } plot && plot.Town == town.Number) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The outpost whose gate <paramref name="building"/> is (by membership), when <paramref name="faction"/> holds a house in it
+    /// (<see cref="HoldsIn"/>): the faction may open and close that gate; null otherwise.
+    /// </summary>
+    public static PlayerTown? HeldGateTown(World world, string? building, int faction)
+    {
+        if (building is null || world.Buildings.Find(building) is not { Container: null } site) return null;
+        if (world.SystemOf<ConstructionSystem>()?.FunctionKey(site.Record) != TownRefit.Gate) return null;
+
+        return MemberTown(world, site) is { Twin: false } town && town.Owner == site.Owner && HoldsIn(world, town, faction) ? town : null;
+    }
 }

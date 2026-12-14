@@ -50,6 +50,11 @@ sealed class BuildingSelection(PlayerInterface player)
     PropertyGifts Gifts { get; } = new(player);
 
     /// <summary>
+    /// The eminent domain lines and the held outpost gate's button (docs/simulation.md "Eminent domain").
+    /// </summary>
+    HouseReclaimLines Reclaims { get; } = new(player);
+
+    /// <summary>
     /// A left click on the ground ends the building's selection (Advanced settings "Click away deselects"); false: it stays, as in the game.
     /// </summary>
     public bool DeselectBuildings { get; set; } = true;
@@ -471,6 +476,7 @@ sealed class BuildingSelection(PlayerInterface player)
 
         AddPublicLines(focus, site, detail, mine, playerSite, stats);
         Gifts.AddLines(focus.Instance, stats);
+        Reclaims.AddLines(focus.Instance, stats);
         var snapshot = player.Session.CurrentSnapshot;
         if (!snapshot.Viewer.NoPlayerShops && snapshot.Players.Count >= 2
             && player.Production.Machine(focus.Instance) is { Function: Data.World.TownBuildings.ShopFunction })
@@ -509,11 +515,11 @@ sealed class BuildingSelection(PlayerInterface player)
         }
 
         AddLockLines(detail?.Lock, playerSite || detail?.Owned == true, state);
-        if (playerSite && site is { LevelPlacement: null }) AddUpgradeLines(site, state);
+        if (playerSite && site is { LevelPlacement: null, TownBuilt: false }) AddUpgradeLines(site, state);
 
         // The construction buttons (Building slot 117, FUN_1402fea10): Dismantle in BadBright, and while unfinished PAUSE CONSTRUCTION,
-        // captioned [PAUSED] in #777777 while paused. Another clan's site has none (not a player site).
-        if (playerSite && site is { LevelPlacement: null })
+        // captioned [PAUSED] in #777777 while paused. Another clan's site or an admin town-built house has none.
+        if (playerSite && site is { LevelPlacement: null, TownBuilt: false })
             AddConstructionButtons(site, state);
         return inspected;
     }
@@ -605,7 +611,7 @@ sealed class BuildingSelection(PlayerInterface player)
         bool playerSite, List<PlayerInterface.HudLine> stats)
     {
         // Not on a player-built site under construction; an owned town house has it while being repaired too.
-        if (mine && site is not { LevelPlacement: null, Complete: false }
+        if (mine && site is not { LevelPlacement: null, TownBuilt: false, Complete: false }
             && (playerSite ? site?.TownName : focus.Town) is { Length: > 0 }
             && (site?.Record ?? focus.Record) is { } record && DataOf(record) is { HasInterior: true })
         {
@@ -1204,6 +1210,7 @@ sealed class BuildingSelection(PlayerInterface player)
         }
 
         if (Gifts.Press(action, focus.Instance)) return;
+        if (Reclaims.Press(action, focus.Instance)) return;
 
         var detail = player.Session.CurrentSnapshot.InspectedBuilding is { } d && d.Instance == focus.Instance ? d : null;
         if (action == "building-buy" && detail?.SalePrice is { } price)

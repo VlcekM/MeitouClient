@@ -80,11 +80,13 @@ between). On a replica there is no seat argument: the command is the connection'
 (`seats` on a replica shows `mode`, its `invites[]` and the `players[]` listing). `clan-found <seat> --split <clan id> <name> <id...>` is the host's `FoundClanCommand`: the characters leave for a clan
 and the seat stays.
 
-Property gifts (`AgentProperty`, docs/simulation.md "Property transfer"), with the same seat argument and replica wait: `property-offer [<seat>] town:<number>|house:<building key> <faction index>`,
+Property gifts (`AgentProperty`, docs/simulation.md "Property transfer"), with the same seat argument and replica wait: `property-offer [<seat>] town:<number>|house:<building key>|plot:<number>:<site id> <faction index>`,
 `property-accept [<seat>] <offer>`, `property-decline [<seat>] <offer>` and `property-cancel [<seat>] <offer>` send the `PropertyCommand`s; the answers reply once the offer is closed (the faction's
 messages say whether the gift went through). `property-offers [<seat>]` lists the open offers (id, property, name, from and to faction, offering seat, ticks left, `includes`); `seats` carries them as
 `propertyOffers[]` too. `property-claim [<seat>] [town:<number>|house:<building key>]` claims a property a [dissolved clan](simulation.md#dissolved-clans)
 abandoned (on a replica without a property: the one of the building its panel shows) and replies once it is the seat's faction's.
+Eminent domain (`AgentReclaims`, docs/simulation.md "Eminent domain"): `house-reclaim [<seat>] <building key> [--admin]` reclaims a house at the
+compensation it would pay now (on a replica the panel must show the house) and replies once the notice runs; `house-reclaim-cancel` calls it off.
 
 On a replica (`--connect`, no world) `observe`, `money` (read), `seats`, `towns`, `doors`, `ground-items` and `dialogue` answer from the shown snapshot; the commands that need the
 world say "this session has no world: it is a replica's" ([replication](replication.md#replica-session)).
@@ -140,6 +142,8 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `draw-state` | `draw-state [--missing]` (every character: race, body mesh, whether its look built (`built`, `FAILED` = never drawn, `unbuilt`), hidden indoors, and what the renderer did with it last update: tiny-culled, not live, or live with its frustum/fog tests, off-screen, bad bones, parts shown) |
 | `heal` | `heal` |
 | `help` | `help [command]` |
+| `house-reclaim` | `house-reclaim [<seat>] <building key> [--admin]` |
+| `house-reclaim-cancel` | `house-reclaim-cancel [<seat>] <building key> [--admin]` |
 | `hud` | `hud hide\|show` |
 | `hurt` | `hurt <damage> [part id] [--id <c:slot.gen>]` |
 | `interior-hide` | `interior-hide <mesh text | off>` (debug: building parts whose mesh path contains the text count as hidden by the floor view) |
@@ -178,7 +182,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `property-cancel` | `property-cancel [<seat>] <offer>` |
 | `property-claim` | `property-claim [<seat>] [town:<number>\|house:<building key>]` |
 | `property-decline` | `property-decline [<seat>] <offer>` |
-| `property-offer` | `property-offer [<seat>] town:<number>\|house:<building key> <faction index>` |
+| `property-offer` | `property-offer [<seat>] town:<number>\|house:<building key>\|plot:<number>:<site id> <faction index>` |
 | `property-offers` | `property-offers [<seat>]` |
 | `prospect` | `prospect` |
 | `putdown` | `putdown` |

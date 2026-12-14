@@ -1284,7 +1284,7 @@ sealed class BuildMode(PlayerInterface player)
         var sites = player.Session.CurrentSnapshot.Buildings;
         var known = sites.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var level = host.Placement.PlacedAround(new Vector2(near.X, near.Z), GhostSnap.Reach + LevelWallReach, building.SnapsTo.Contains)
-            .Where(b => !known.Contains(b.Key));
+            .Where(b => !known.Contains(b.Key) && player.LevelEditorPanel.Services?.IsCleared(b.Key) != true);
         return BuildQueue.Select(g => BuildingTarget(host, g.Building.Id, g.Position, g.Rotation))
             .Concat(sites.Select(s => BuildingTarget(host, s.Record, s.Position, s.Rotation)))
             .Concat(level.Select(b => BuildingTarget(host, b.Record, b.Position, b.Rotation)));
@@ -1345,6 +1345,7 @@ sealed class BuildMode(PlayerInterface player)
         foreach (var b in host.Placement.SnapHostsAround(centre, radius, OfType))
         {
             if (_snapHostSeen.Contains(b.Key) || b.Host.Destroyed || !levelBuild && !b.Host.Owned) continue;
+            if (player.LevelEditorPanel.Services?.IsCleared(b.Key) == true) continue;
 
             var nodes = host.Placement.SnapNodesOf(b.Record);
             if (nodes.Count == 0) continue;
@@ -1477,8 +1478,8 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// The link points a line can snap to (<b>Verified</b>, <c>FUN_1404289f0</c>): the queued wall ghosts and every building that links together in
-    /// the loaded zones, any owner. Those are the player's sites and the level's town walls near <paramref name="near"/>; a level wall that is a site
-    /// already is the site's.
+    /// the loaded zones, any owner (including player-owned sites, town-built sites, and static level walls near <paramref name="near"/>; a level
+    /// wall that is a site already is the site's, and cleared level walls are omitted).
     /// </summary>
     List<WallLink> WallLinks(Vector3 near)
     {
@@ -1486,12 +1487,15 @@ sealed class BuildMode(PlayerInterface player)
         var known = sites.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var level = Services is { } host
             ? Enumerable.Where<(string Key, string Record, Vector3 Position, Quaternion Rotation)>(
-                    host.Placement.LinkedAround(new Vector2(near.X, near.Z), LevelWallReach), w => !known.Contains(w.Key))
+                    host.Placement.LinkedAround(new Vector2(near.X, near.Z), LevelWallReach),
+                    w => !known.Contains(w.Key) && player.LevelEditorPanel.Services?.IsCleared(w.Key) != true)
                 .Select(w => (Data: BuildData(w.Record), w.Position, w.Rotation))
             : [];
         return Building.WallLine.Links(
             BuildQueue.Select(q => (q.Building, q.Position, q.Rotation))
-                .Concat(sites.Select(s => (Data: BuildData(s.Record), s.Position, s.Rotation)).Where(w => w.Data is not null)
+                .Concat(sites.Where(s => !s.Stowed)
+                    .Select(s => (Data: BuildData(s.Record), s.Position, s.Rotation))
+                    .Where(w => w.Data is not null)
                     .Select(w => (w.Data!, w.Position, w.Rotation)))
                 .Concat(level.Where(w => w.Data is not null).Select(w => (w.Data!, w.Position, w.Rotation))));
     }
@@ -2101,6 +2105,10 @@ sealed class BuildMode(PlayerInterface player)
         if (player.LevelEditorPanel.LevelBuild)
         {
             player.LevelEditorPanel.LevelConfirm();
+            WallLine = null;
+            WallPieces.Clear();
+            _undoStack.Clear();
+            _redoStack.Clear();
             return;
         }
 
@@ -2160,7 +2168,7 @@ sealed class BuildMode(PlayerInterface player)
         if (BuildingImage(building) is { } image) b.Properties["BuildingImage"] = image;
         else b.Hidden.Add("BuildingImage");
 
-        b.Text["CommandsTextBox"] = player.LevelEditorPanel.LevelBuild ? string.Join('\n', LevelEditorPanel.LevelCommandLines) : BuildCommandsText();
+        b.Text["CommandsTextBox"] = player.LevelEditorPanel.LevelBuild ? player.LevelEditorPanel.LevelCommandsText() : BuildCommandsText();
         b.Properties["CommandsTextBox"] = new Dictionary<string, string>
         {
             ["WordWrap"] = "true", ["TextAlign"] = "Left Top", ["TextColour"] = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_GenericTextBox"),
@@ -2505,7 +2513,7 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// The wall an attached short piece, connector or wedge belongs to (its orders, name and materials are the wall's), else the site itself.
     /// </summary>
-    BuildingSnapshot WallOf(BuildingSnapshot site)
+    internal BuildingSnapshot WallOf(BuildingSnapshot site)
     {
         for (int guard = 0; guard < 64 && site.WallParent is { } up
                 && player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == up) is { } wall; guard++)
@@ -2621,9 +2629,9 @@ sealed class BuildMode(PlayerInterface player)
         player.Production.AddMachineVerb(verbs, site, selection);
         if (site.Complete && player.Production.Machine(site.Id) is { } machine) AddMachineVerbs(verbs, site, selection, machine, own);
 
-        if (own && site.LevelPlacement is null)
+        if (own && site.LevelPlacement is null && !site.TownBuilt)
             verbs.Add(("Dismantle", () => player.Say(new DismantleOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
-        if (own && site.LevelPlacement is null && !site.Complete && site.Progress <= 0 && site.Materials.All(m => m.Delivered <= 0))
+        if (own && site.LevelPlacement is null && !site.TownBuilt && !site.Complete && site.Progress <= 0 && site.Materials.All(m => m.Delivered <= 0))
             verbs.Add(("Cancel Construction", () => player.Say(new CancelSite(site.Id) { Tick = player.Session.CommandTick })));
         AddDoorVerbs(verbs, site);
         var target = new UiMenuTarget(UiMenuTargetKind.Building, SiteName(site), site.Position) { Id = site.Id, Record = site.Record };
@@ -2941,10 +2949,10 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// A site the quick Build order and the hammer pointer apply to: unfinished, except a purchased town ruin, which needs the held menu's Repair
-    /// until reconstruction starts.
+    /// A site the quick Build order and the hammer pointer apply to: unfinished, except a purchased town ruin (level or town-built), which needs
+    /// the held menu's Repair until reconstruction starts.
     /// </summary>
-    static bool QuickConstruction(BuildingSnapshot site) => site.NeedsWork && !(site.LevelPlacement is not null && site.Destroyed);
+    static bool QuickConstruction(BuildingSnapshot site) => site.NeedsWork && !((site.LevelPlacement is not null || site.TownBuilt) && site.Destroyed);
 
     /// <summary>
     /// Whether a site is an object to act on, not a plain building: an unfinished one, or a finished machine, storage, furnace or turret. The

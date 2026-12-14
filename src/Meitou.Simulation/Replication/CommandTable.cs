@@ -324,6 +324,10 @@ public static class CommandTable
         new(222, typeof(Player.RemoveMapPinCommand), CommandAccess.Seat),
         new(223, typeof(Player.UpdateMapPinCommand), CommandAccess.Seat),
         new(224, typeof(Player.UnstuckCommand), CommandAccess.Seat),
+        new(227, typeof(Construction.ListHouseForSaleCommand), CommandAccess.Seat),
+        new(228, typeof(Construction.BuyListedHouseCommand), CommandAccess.Seat),
+        new(229, typeof(Construction.HouseReclaimCommand), CommandAccess.Seat),
+        new(230, typeof(Construction.HouseReclaimCancelCommand), CommandAccess.Seat),
     ];
 
     /// <summary>

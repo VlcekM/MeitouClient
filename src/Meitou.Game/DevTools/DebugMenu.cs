@@ -193,7 +193,8 @@ sealed class DebugMenu(GameHost host)
 
     /// <summary>
     /// The menu's categories, in the order shown: the Characters window, the cheats by purpose, then the code mods' rows (skipped when no mod added
-    /// one), then the tools. On a server's client only the cheats the server runs: no mod rows or tools.
+    /// one), then the tools. On a server's client only the cheats the server runs, plus server-admin tools (<see cref="DebugTool.ServerAdmin"/>) once
+    /// the connection may cheat.
     /// </summary>
     DebugCategory[] DebugCategories()
     {
@@ -228,13 +229,36 @@ sealed class DebugMenu(GameHost host)
                 (int)DebugRow.HealFully, (int)DebugRow.Resuscitate, (int)DebugRow.SetHunger, (int)DebugRow.Guard, (int)DebugRow.InstantMove,
                 (int)DebugRow.NoStumble, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
         };
-        if (OnServer) return [.. categories.Select(c => c with { Rows = [.. c.Rows.Where(r => !NeedsLocalWorld.Contains(r))] })];
+        if (OnServer) return ServerCategories(categories);
 
         if (host.Modding.DebugRowCount > DebugLabels.Length)
             categories.Add(new("Mods", [.. Enumerable.Range(DebugLabels.Length, host.Modding.DebugRowCount - DebugLabels.Length)]));
         if (tools.Count > 0) categories.Add(new("Tools", [.. tools]));
         if (overlays.Count > 0) categories.Add(new("Overlays", [.. overlays]));
         return [.. categories];
+    }
+
+    /// <summary>
+    /// Filters <paramref name="categories"/> for a server replica client (omitting local-world rows) and appends the Tools category with
+    /// <see cref="DebugTool.ServerAdmin"/> tools once the admin session may cheat.
+    /// </summary>
+    DebugCategory[] ServerCategories(List<DebugCategory> categories)
+    {
+        var server = categories
+            .Select(c => c with { Rows = [.. c.Rows.Where(r => !NeedsLocalWorld.Contains(r))] })
+            .ToList();
+        if (host.Session.MayCheat)
+        {
+            var adminTools = new List<int>();
+            for (int t = 0; t < DebugTools.Length; t++)
+            {
+                if (DebugTools[t].ServerAdmin) adminTools.Add(host.Modding.DebugRowCount + t);
+            }
+
+            if (adminTools.Count > 0) server.Add(new("Tools", [.. adminTools]));
+        }
+
+        return [.. server];
     }
 
     /// <summary>
@@ -410,6 +434,11 @@ sealed class DebugMenu(GameHost host)
         /// A stepped row (the time of day): Left steps back, Right, Enter and Space forward; its state is a value, not on / off.
         /// </summary>
         public Action<int>? Step { get; init; }
+
+        /// <summary>
+        /// Whether a server admin may use this tool on a replica client.
+        /// </summary>
+        public bool ServerAdmin { get; init; }
     }
 
     /// <summary>
@@ -437,7 +466,7 @@ sealed class DebugMenu(GameHost host)
         new("World", "Time of day (Left/Right: -/+ 1 h)", "", DebugTimeText, () => { }) { Step = DebugStepTime },
         new("Tools", "Pick & collision inspector...", "", () => "", () => { DebugMenuOpen = false; InspectorMenuOpen = true; }),
         new("Tools", "Interior editor...", "", () => "", host.InteriorEditorHost.OpenInteriorEditor),
-        new("Tools", "Level editor...", "Shift+F12", () => "", host.LevelEditorHost.OpenLevelEditor),
+        new("Tools", "Level editor...", "Shift+F12", () => "", host.LevelEditorHost.OpenLevelEditor) { ServerAdmin = true },
         new("Tools", "Action log (log_actions.txt)", "", () => host.ActionLogs.Scope.ToString().ToLowerInvariant(), host.ActionLogs.Cycle),
         new("Tools", "Teleport on map...", "", () => OnOff(host.Player.WorldMap.MapPickSticky), ToggleMapTeleport) { IsSwitch = true },
         new("Tools", "Rebuild navmesh zone", "", () => "", RebuildNavZone),

@@ -9310,3 +9310,150 @@ msgstr "거래 여는 중..."
 
 msgid "Hide"
 msgstr "숨기기"
+
+msgid "Removed {1} from the market."
+msgstr "{1}을(를) 시장에서 내렸습니다."
+
+msgid "Your faction cannot list that house for sale."
+msgstr "당신의 세력은 그 건물을 판매 등록할 수 없습니다."
+
+msgid "Listed {1} for sale at c.{2,num}."
+msgstr "{1}을(를) c.{2,num}에 판매 등록했습니다."
+
+msgid "That house is no longer for sale at that price."
+msgstr "해당 건물은 더 이상 그 가격에 판매되지 않습니다."
+
+msgid "The listing for {1} expired: the property changed."
+msgstr "{1}의 판매 등록이 만료되었습니다: 부동산 상태가 변경되었습니다."
+
+msgid "Bought {1} for c.{2,num}."
+msgstr "{1}을(를) c.{2,num}에 구매했습니다."
+
+msgid "{1} bought {2} for c.{3,num}."
+msgstr "{1}이(가) {2}을(를) c.{3,num}에 구매했습니다."
+
+msgid "Listed by {1}. Click to buy this house."
+msgstr "판매자: {1}. 클릭하여 이 건물을 구매합니다."
+
+msgid "Market listing:"
+msgstr "시장 등록:"
+
+msgid "Unlist"
+msgstr "등록 취소"
+
+msgid "Listed for c.{1,num}. Click to remove from the market."
+msgstr "c.{1,num}에 등록됨. 클릭하여 시장에서 내립니다."
+
+msgid "Market:"
+msgstr "시장:"
+
+msgid "List this house on the global market so any player faction can buy it."
+msgstr "이 건물을 전체 시장에 등록하여 다른 플레이어 세력이 구매할 수 있게 합니다."
+
+msgid "Sell house"
+msgstr "건물 판매"
+
+msgid "Enter asking price in cats (1 to 1,000,000,000)."
+msgstr "희망 판매가를 캣 단위로 입력하세요 (1 ~ 1,000,000,000)."
+
+msgid "Price in cats"
+msgstr "가격 (캣)"
+
+msgid "List"
+msgstr "등록"
+
+msgid "Enter a price between 1 and {1,num} cats."
+msgstr "1에서 {1,num} 캣 사이의 가격을 입력하세요."
+
+msgid "Buy {1} from {2} for c.{3,num}?"
+msgstr "{2}에게서 {1}을(를) c.{3,num}에 구매하시겠습니까?"
+
+msgid "Houses"
+msgstr "건물"
+
+msgid "{1} houses for sale"
+msgstr "판매 중인 건물 {1}채"
+
+msgid "{1} orders, {2} houses"
+msgstr "주문 {1}건, 건물 {2}채"
+
+msgid "House"
+msgstr "건물"
+
+msgid "Center the Map on {1}."
+msgstr "지도를 {1}(으)로 이동합니다."
+
+msgid "No houses are currently listed for sale."
+msgstr "현재 판매 등록된 건물이 없습니다."
+
+msgid "Buy c.{1,num}"
+msgstr "구매 c.{1,num}"
+
+msgid "Nobody can reclaim that."
+msgstr "그것은 아무도 수용할 수 없습니다."
+
+msgid "Only the leaders of the town's faction can reclaim its houses."
+msgstr "마을 세력의 지도자만 그 집을 수용할 수 있습니다."
+
+msgid "The compensation for {1} changed to c.{2,num}."
+msgstr "{1}의 보상금이 c.{2,num}(으)로 바뀌었습니다."
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then."
+msgstr "{1}은(는) {2,num}시간 후 수용되며 c.{3,num}을(를) 받습니다. 그 전에 비워 두십시오."
+
+msgid "Reclaiming {1} in {2,num} hours for c.{3,num}."
+msgstr "{2,num}시간 후 c.{3,num}에 {1}을(를) 수용합니다."
+
+msgid "Reclaiming {1} for its town in {2,num} hours."
+msgstr "{2,num}시간 후 마을을 위해 {1}을(를) 수용합니다."
+
+msgid "The reclaim of {1} was called off."
+msgstr "{1}의 수용이 취소되었습니다."
+
+msgid "The reclaim of {1} is void: the house changed hands."
+msgstr "{1}의 수용은 무효입니다: 집의 주인이 바뀌었습니다."
+
+msgid "The reclaim of {1} failed: the compensation of c.{2,num} could not be paid."
+msgstr "{1}의 수용에 실패했습니다: 보상금 c.{2,num}을(를) 지급할 수 없었습니다."
+
+msgid "{1} was reclaimed by eminent domain for c.{2,num}."
+msgstr "{1}이(가) c.{2,num}에 수용되었습니다."
+
+msgid "Your faction holds a building in this outpost, so it may open and close its gates."
+msgstr "당신의 세력은 이 전초기지에 건물을 가지고 있어 그 성문을 열고 닫을 수 있습니다."
+
+msgid "Gate:"
+msgstr "성문:"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
+msgstr "{1,num}시간 후 수용되며 당신의 세력이 c.{2,num}을(를) 받습니다. 그 전에 비워 두십시오."
+
+msgid "Reclaimed in:"
+msgstr "수용까지:"
+
+msgid "{1,num} h"
+msgstr "{1,num}시간"
+
+msgid "Reclaiming in {1,num} hours for c.{2,num}. Click to call it off."
+msgstr "{1,num}시간 후 c.{2,num}에 수용합니다. 클릭하면 취소합니다."
+
+msgid "Eminent domain:"
+msgstr "수용:"
+
+msgid "Call off"
+msgstr "취소하기"
+
+msgid "Take it back from {1} by eminent domain: c.{2,num} in compensation, after {3,num} hours' notice."
+msgstr "수용으로 {1}에게서 되찾습니다: 보상금 c.{2,num}, {3,num}시간의 유예 후."
+
+msgid "Reclaim"
+msgstr "수용하기"
+
+msgid "The town pays it."
+msgstr "마을이 지급합니다."
+
+msgid "Your faction pays it when the notice runs out."
+msgstr "유예가 끝나면 당신의 세력이 지급합니다."
+
+msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
+msgstr "{2}에게서 {1}을(를) 수용하시겠습니까? 그들은 {3,num}시간의 유예와 c.{4,num}의 보상금을 받습니다."

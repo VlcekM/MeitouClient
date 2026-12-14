@@ -161,6 +161,15 @@ public sealed class BuildSite
     /// </summary>
     public bool InNoTown { get; set; }
     /// <summary>
+    /// Whether this site was placed as an admin town expansion building (owned by a static town's faction or bought from it, never part of a player
+    /// outpost).
+    /// </summary>
+    public bool TownBuilt { get; set; }
+    /// <summary>
+    /// The index in <see cref="Population.PopulationData.Sites"/> of the static town this <see cref="TownBuilt"/> site expands (-1: none).
+    /// </summary>
+    public int TownSiteIndex { get; set; } = -1;
+    /// <summary>
     /// The owning faction, a position in the world's faction list.
     /// </summary>
     public int Owner { get; set; }
@@ -282,6 +291,11 @@ public sealed class BuildSite
         if (Destroyed || Ruined) { h.Add(0x44657374); h.Add(Destroyed); h.Add(Ruined); }
         if (Town != 0) { h.Add(0x546F776E); h.Add(Town); }
         if (ForeignTown is not null) { h.Add(0x466F7265); h.Add(InNoTown); }
+        if (TownBuilt)
+        {
+            h.Add(0x54776E42);
+            h.Add(TownSiteIndex);
+        }
         if (!Public) h.Add(0x50726976);
         if (Upgrading) h.Add(0x55706772);
         if (CustomName is not null) { h.Add(0x4e616d65); h.Add(Rng.StableHash(CustomName)); }
@@ -703,7 +717,7 @@ public sealed partial class BuildingRegistry
             list.Add(new BuildingSnapshot(s.Id, s.Record, s.Position, s.Rotation, s.Floor, s.Parent, s.Owner, s.Progress, s.Target, materials,
                 s.Complete, s.Paused) { Dismantling = s.Dismantling, WallParent = s.WallParent, Public = s.Public, Outside = s.Outside,
                 TownName = TownNameOf(s), TownRecord = TownRoot(s).LevelTown?.Id, LevelPlacement = s.LevelPlacement,
-                Destroyed = s.Destroyed, Name = s.Name, CustomName = s.CustomName,
+                Destroyed = s.Destroyed, Name = s.Name, CustomName = s.CustomName, TownBuilt = s.TownBuilt,
                 Carrier = s.Carried?.Carrier, CarriedAt = s.Carried?.Local ?? default, CarriedTurn = s.Carried?.Turn ?? Quaternion.Identity,
                 Stowed = s.Stowed });
         }

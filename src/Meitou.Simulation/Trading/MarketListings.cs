@@ -112,11 +112,13 @@ internal static class MarketListings
     internal static (int Number, string Name, Vector3 Position, float Radius, OutpostTradeVisibility Visibility) ResolvePlace(World world,
         PopulationData data, BuildSite site)
     {
+        // A counter in a building held in another faction's outpost is that outpost's (docs/simulation.md "Eminent domain").
         PlayerTown? bestTown = null;
         float bestDistSq = float.MaxValue;
+        var standsIn = TownLookup.MemberTown(world, site);
         foreach (var town in world.Buildings.Towns)
         {
-            if (town.Owner != site.Owner) continue;
+            if (town.Owner != site.Owner && town != standsIn) continue;
 
             float dx = town.Position.X - site.Position.X;
             float dz = town.Position.Z - site.Position.Z;

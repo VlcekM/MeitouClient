@@ -1043,7 +1043,15 @@ sealed class WorldMap(PlayerInterface player)
     internal void FocusMarketOutpost(MarketOutpostListing listing)
     {
         _pinnedMarketOutposts.Add(new(listing.OwnerFaction, listing.OutpostNumber, listing.OutpostName));
-        CenterOnWorld(listing.Position);
+        FocusWorldPosition(listing.Position);
+    }
+
+    /// <summary>
+    /// Switches the Overview to the Map tab and centers the map on <paramref name="position"/>.
+    /// </summary>
+    internal void FocusWorldPosition(Vector3 position)
+    {
+        CenterOnWorld(position);
         player.FaithfulScreens.Open("overview");
         player.FaithfulScreens.SetTab("overview", "TabsMain", 0);
     }

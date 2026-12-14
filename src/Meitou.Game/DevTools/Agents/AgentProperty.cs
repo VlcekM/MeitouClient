@@ -21,8 +21,9 @@ sealed class AgentProperty(GameHost host, AgentSeats seats, AgentClans clans)
     /// </summary>
     internal void Register(Action<string, string, string, Action<IReadOnlyList<string>, DevConsole>> add)
     {
-        add("property-offer", "property-offer [<seat>] town:<number>|house:<building key> <faction index>", "the seat offers an outpost of its "
-            + "faction, or a town house it bought, to another human faction played by a seat", ControlOffer);
+        add("property-offer", "property-offer [<seat>] town:<number>|house:<building key>|plot:<number>:<site id> <faction index>", "the seat "
+            + "offers an outpost of its faction, a town house it bought, or a house of an outpost it holds, to another human faction played by a seat",
+            ControlOffer);
         add("property-accept", "property-accept [<seat>] <offer>", "the seat takes an offer made to its faction: the property becomes its faction's "
             + "if nothing in it changed", ControlAccept);
         add("property-decline", "property-decline [<seat>] <offer>", "the seat turns down an offer made to its faction", ControlDecline);
@@ -43,7 +44,7 @@ sealed class AgentProperty(GameHost host, AgentSeats seats, AgentClans clans)
         if (args.Count != next + 2 || ParseProperty(args[next]) is not { } property
             || !int.TryParse(args[next + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int to))
         {
-            con.Error("usage: property-offer [<seat>] town:<number>|house:<building key> <faction index>");
+            con.Error("usage: property-offer [<seat>] town:<number>|house:<building key>|plot:<number>:<site id> <faction index>");
             return;
         }
 
@@ -121,9 +122,7 @@ sealed class AgentProperty(GameHost host, AgentSeats seats, AgentClans clans)
     {
         if (!clans.InWorld) return host.Session.CurrentSnapshot.InspectedProperty?.Property == property;
 
-        var world = host.LocalSession.World;
-        int owner = property.IsOutpost ? world.Buildings.FindTown(property.Town)?.Owner ?? -1 : world.Fixtures.OwnerOf(property.Building);
-        return owner == faction;
+        return property.OwnerIn(host.LocalSession.World) == faction;
     }
 
     /// <summary>
@@ -164,13 +163,17 @@ sealed class AgentProperty(GameHost host, AgentSeats seats, AgentClans clans)
     }
 
     /// <summary>
-    /// The property <paramref name="text"/> names (<c>town:&lt;number&gt;</c> or <c>house:&lt;building key&gt;</c>); null for neither.
+    /// The property <paramref name="text"/> names (<c>town:&lt;number&gt;</c>, <c>house:&lt;building key&gt;</c> or
+    /// <c>plot:&lt;number&gt;:&lt;site id&gt;</c>, <see cref="Text"/>'s forms); null for none.
     /// </summary>
     static PropertyRef? ParseProperty(string text)
     {
         if (text.StartsWith("town:", StringComparison.Ordinal)
             && int.TryParse(text[5..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int town) && town > 0)
             return PropertyRef.Outpost(town);
+        if (text.StartsWith("plot:", StringComparison.Ordinal) && text[5..].Split(':', 2) is [var number, { Length: > 0 } site]
+            && int.TryParse(number, NumberStyles.Integer, CultureInfo.InvariantCulture, out int outpost) && outpost > 0)
+            return PropertyRef.Plot(outpost, site);
 
         return text.StartsWith("house:", StringComparison.Ordinal) && text.Length > 6 ? PropertyRef.House(text[6..]) : null;
     }
@@ -202,9 +205,7 @@ sealed class AgentProperty(GameHost host, AgentSeats seats, AgentClans clans)
         {
             w.WriteStartObject();
             w.WriteNumber("id", offer.Id);
-            w.WriteString("property", offer.Property.IsOutpost
-                ? "town:" + offer.Property.Town.ToString(CultureInfo.InvariantCulture)
-                : "house:" + offer.Property.Building);
+            w.WriteString("property", Text(offer.Property));
             w.WriteString("name", offer.Name);
             w.WriteNumber("from", offer.From);
             w.WriteNumber("to", offer.To);
@@ -215,6 +216,17 @@ sealed class AgentProperty(GameHost host, AgentSeats seats, AgentClans clans)
         }
 
         w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The text the commands name <paramref name="property"/> by (<see cref="ParseProperty"/>'s forms).
+    /// </summary>
+    static string Text(PropertyRef property)
+    {
+        string town = property.Town.ToString(CultureInfo.InvariantCulture);
+        if (property.IsOutpost) return "town:" + town;
+
+        return property.IsPlot ? "plot:" + town + ":" + property.Building : "house:" + property.Building;
     }
 
     /// <summary>

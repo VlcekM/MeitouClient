@@ -1,0 +1,472 @@
+using Meitou.Data.Gameplay.Construction;
+using Meitou.Data.Save;
+using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
+
+namespace Meitou.Simulation.Construction;
+
+/// <summary>
+/// The seat starts reclaiming <paramref name="Building"/> by eminent domain (<see cref="HouseReclaims"/>), quoting the compensation it saw.
+/// </summary>
+/// <param name="Building">The house's building key (a town house's, or the root site of a building sold out of an outpost).</param>
+/// <param name="Cost">The compensation the seat was shown, in cats; refused when it changed.</param>
+public sealed record HouseReclaimCommand(string Building, long Cost) : SimCommand
+{
+    /// <summary>
+    /// Sent by a server admin for a house in a town no human faction owns (the town pays); stripped from a non-admin's command
+    /// (<see cref="Replication.CommandGate"/>).
+    /// </summary>
+    public bool Admin { get; init; }
+}
+
+/// <summary>
+/// The seat calls off the pending reclaim of <paramref name="Building"/> (<see cref="HouseReclaims"/>).
+/// </summary>
+/// <param name="Building">The house's building key.</param>
+public sealed record HouseReclaimCancelCommand(string Building) : SimCommand
+{
+    /// <summary>
+    /// Sent by a server admin for a reclaim the town makes; stripped from a non-admin's command (<see cref="Replication.CommandGate"/>).
+    /// </summary>
+    public bool Admin { get; init; }
+}
+
+/// <summary>
+/// What the panel of an inspected house shows of eminent domain (<see cref="WorldSnapshot.InspectedReclaim"/>).
+/// </summary>
+/// <param name="Building">The house's building key.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Holder">The human faction holding it.</param>
+/// <param name="Landlord">The faction that owns the town around it (the outpost's owner, or the static town's faction).</param>
+/// <param name="ByAdmin">Whether the town is no human faction's: a server admin reclaims it and the town pays.</param>
+/// <param name="Cost">The compensation: the pending reclaim's, else what a reclaim would pay now.</param>
+/// <param name="HoursLeft">Game hours until the pending reclaim completes; below 0 while none is pending.</param>
+/// <param name="NoticeHours">The notice a reclaim gives on this server, in game hours (<see cref="World.ReclaimNoticeHours"/>).</param>
+public sealed record HouseReclaimView(string Building, string Name, int Holder, int Landlord, bool ByAdmin, long Cost, double HoursLeft,
+    float NoticeHours);
+
+/// <summary>
+/// Eminent domain over houses in towns (docs/simulation.md "Eminent domain", <b>Engine</b>, Meitou only): the owner of a town forces a house a human
+/// faction holds in it back. A town house bought from a static town or the house market, an admin-placed town house, or a building sold out of
+/// an outpost. A leader of the human faction owning the town (an outpost's owner) reclaims and pays; a house in a town no human faction owns is
+/// reclaimed by a server admin and the town pays. The holder gets the server's notice (<see cref="World.ReclaimNoticeHours"/>, by default
+/// <see cref="DefaultNoticeHours"/>), then is paid the compensation and the
+/// property (<see cref="PropertyScope"/>, its storages' contents included) goes back to the town's faction. The compensation is the last price the
+/// holder paid on the market (at most <see cref="PaidCapFactor"/> times the house's value), else its value, times <see cref="Premium"/>; nothing
+/// for a dissolved clan's, which goes back at once. Saved with the house market (<see cref="SaveGame.HouseMarketName"/>).
+/// </summary>
+public sealed class HouseReclaims
+{
+    #region State
+
+    /// <summary>
+    /// The notice a holder gets before a reclaim completes, in game hours, unless the server sets another (<c>--reclaim-notice</c>).
+    /// </summary>
+    public const float DefaultNoticeHours = 24;
+
+    /// <summary>
+    /// The compensation over the price paid or the value.
+    /// </summary>
+    public const double Premium = 1.25;
+
+    /// <summary>
+    /// The most times its value a price paid counts for (so a sale between friends at any price cannot make a house too dear to reclaim).
+    /// </summary>
+    public const long PaidCapFactor = 5;
+
+    /// <summary>
+    /// The least a house is valued at, in cats.
+    /// </summary>
+    public const long MinimumValue = 1000;
+
+    /// <summary>
+    /// A house's value per unit of its build target: the static towns' sale price (<see cref="Locks.FixtureRegistry.SalePrice"/>, the faction's
+    /// cost multiplier left out).
+    /// </summary>
+    const float ValuePerTarget = 400;
+
+    /// <summary>
+    /// The last market price each house was bought at, with its buyer, by building key.
+    /// </summary>
+    readonly Dictionary<string, Deed> _deeds = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The reclaims under notice, by building key.
+    /// </summary>
+    readonly Dictionary<string, Pending> _pending = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A market purchase: the buyer's faction id and the price paid.
+    /// </summary>
+    readonly record struct Deed(string HolderId, long Paid);
+
+    /// <summary>
+    /// A reclaim under notice: the house's name, the reclaiming faction (index and id) and whether an admin reclaims for the town, the holder
+    /// (index and id), the compensation and the game hour it completes at.
+    /// </summary>
+    readonly record struct Pending(string Name, int Landlord, string LandlordId, bool ByAdmin, int Holder, string HolderId, long Cost, double Due);
+
+    /// <summary>
+    /// What a reclaim of a house acts on: its key, the holder's property scope, the holder, the faction owning the town, whether an admin
+    /// reclaims, and the house's BUILDING record (null: unknown).
+    /// </summary>
+    readonly record struct Target(string Building, PropertyScope Scope, PlayerFaction Holder, int Landlord, bool ByAdmin, string? Record);
+
+    /// <summary>
+    /// Whether a reclaim of <paramref name="building"/> is under notice (the house market neither lists nor sells it then).
+    /// </summary>
+    public bool IsPending(string building) => _pending.ContainsKey(building);
+
+    /// <summary>
+    /// Whether <paramref name="property"/> may not change hands now: a house or a building of an outpost under a reclaim's notice (it may be given,
+    /// traded or sold only once the reclaim completes or is called off).
+    /// </summary>
+    public bool Locks(PropertyRef property) => !property.IsOutpost && _pending.ContainsKey(property.Building);
+
+    /// <summary>
+    /// Notes a market sale of <paramref name="building"/> to <paramref name="buyer"/> at <paramref name="price"/>, the basis of its compensation.
+    /// </summary>
+    internal void Sold(PopulationData data, string building, int buyer, long price) => _deeds[building] = new Deed(IdOf(data, buyer), price);
+
+    #endregion
+
+    #region Commands
+
+    /// <summary>
+    /// Applies a reclaim command for the seat that gave it.
+    /// </summary>
+    internal void Apply(World world, PopulationData data, SimCommand command)
+    {
+        if (world.Players.SeatOf(command) is not { } seat) return;
+
+        switch (command)
+        {
+            case HouseReclaimCommand reclaim:
+                Start(world, data, seat, reclaim);
+                break;
+            case HouseReclaimCancelCommand cancel:
+                Cancel(world, seat, cancel);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Starts the reclaim: checks the seat may make it for the town, that the compensation is what it saw and can be paid, then gives notice
+    /// (or, for a dissolved clan's house, takes it back at once).
+    /// </summary>
+    void Start(World world, PopulationData data, PlayerSeat seat, HouseReclaimCommand command)
+    {
+        if (_pending.ContainsKey(command.Building)) return;
+        if (!world.Landlords || TargetOf(world, data, command.Building) is not { } target)
+        {
+            world.Post(command, Loc.Tr("Nobody can reclaim that."));
+            return;
+        }
+
+        if (!MayReclaim(seat, target, command.Admin))
+        {
+            world.Post(command, Loc.Tr("Only the leaders of the town's faction can reclaim its houses."));
+            return;
+        }
+
+        long cost = CostOf(data, target);
+        if (cost != command.Cost)
+        {
+            world.Post(command, Loc.Tr("The compensation for {1} changed to c.{2,num}.", target.Scope.Name, cost));
+            return;
+        }
+
+        if (!target.ByAdmin && seat.Faction.Money < cost)
+        {
+            world.Post(command, Loc.Tr("You can't afford that."));
+            return;
+        }
+
+        var pending = new Pending(target.Scope.Name, target.Landlord, IdOf(data, target.Landlord), target.ByAdmin, target.Holder.Index,
+            IdOf(data, target.Holder.Index), cost, world.GameHours + world.ReclaimNoticeHours);
+        if (target.Holder.Dissolved)
+        {
+            Complete(world, data, command.Building, pending);
+            return;
+        }
+
+        _pending[command.Building] = pending;
+        world.Post(target.Holder, Loc.Tr("{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then.",
+            pending.Name, world.ReclaimNoticeHours, cost));
+        float notice = world.ReclaimNoticeHours;
+        if (!target.ByAdmin) world.Post(seat.Faction, Loc.Tr("Reclaiming {1} in {2,num} hours for c.{3,num}.", pending.Name, notice, cost));
+        else world.Post(command, Loc.Tr("Reclaiming {1} for its town in {2,num} hours.", pending.Name, notice));
+    }
+
+    /// <summary>
+    /// Calls off a pending reclaim the seat's faction (or, for the town, an admin) made.
+    /// </summary>
+    void Cancel(World world, PlayerSeat seat, HouseReclaimCancelCommand command)
+    {
+        if (!_pending.TryGetValue(command.Building, out var pending)) return;
+
+        bool may = pending.ByAdmin
+            ? command.Admin
+            : seat.Faction.Index == pending.Landlord && seat.Faction.Roles.Leads(seat.MemberKey);
+        if (!may)
+        {
+            world.Post(command, Loc.Tr("Only the leaders of the town's faction can reclaim its houses."));
+            return;
+        }
+
+        _pending.Remove(command.Building);
+        Tell(world, pending, Loc.Tr("The reclaim of {1} was called off.", pending.Name));
+        if (pending.ByAdmin) world.Post(command, Loc.Tr("The reclaim of {1} was called off.", pending.Name));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="seat"/> may reclaim for the town: an admin for a town no human faction owns, else a leader of the town's faction.
+    /// </summary>
+    static bool MayReclaim(PlayerSeat seat, Target target, bool admin) =>
+        target.ByAdmin ? admin : seat.Faction.Index == target.Landlord && seat.Faction.Roles.Leads(seat.MemberKey);
+
+    #endregion
+
+    #region Stepping
+
+    /// <summary>
+    /// Completes the reclaims whose notice ran out (inputs phase); without landlords (<see cref="World.Landlords"/>) every pending one is called off.
+    /// </summary>
+    internal void Step(World world, PopulationData data)
+    {
+        if (_pending.Count == 0) return;
+        if (!world.Landlords)
+        {
+            CallOffAll(world);
+            return;
+        }
+
+        List<KeyValuePair<string, Pending>>? due = null;
+        foreach (var entry in _pending)
+        {
+            if (entry.Value.Due <= world.GameHours) (due ??= []).Add(entry);
+        }
+
+        if (due is null) return;
+
+        foreach (var (building, pending) in due)
+        {
+            _pending.Remove(building);
+            Complete(world, data, building, pending);
+        }
+    }
+
+    /// <summary>
+    /// Calls off every pending reclaim, telling both sides.
+    /// </summary>
+    void CallOffAll(World world)
+    {
+        foreach (var pending in _pending.Values) Tell(world, pending, Loc.Tr("The reclaim of {1} was called off.", pending.Name));
+        _pending.Clear();
+    }
+
+    /// <summary>
+    /// Completes a reclaim when the house is still the same holder's in the same town and the town's faction can pay: the holder is paid and the
+    /// property goes back to the town's faction; else the reclaim is void.
+    /// </summary>
+    void Complete(World world, PopulationData data, string building, Pending pending)
+    {
+        if (TargetOf(world, data, building) is not { } target || !Same(data, target, pending))
+        {
+            Tell(world, pending, Loc.Tr("The reclaim of {1} is void: the house changed hands.", pending.Name));
+            return;
+        }
+
+        var payer = target.ByAdmin ? null : world.Players.Of(target.Landlord);
+        if (payer is not null && payer.Money < pending.Cost)
+        {
+            Tell(world, pending, Loc.Tr("The reclaim of {1} failed: the compensation of c.{2,num} could not be paid.", pending.Name, pending.Cost));
+            return;
+        }
+
+        if (payer is not null) payer.Money -= pending.Cost;
+        target.Holder.Money += pending.Cost;
+        PropertyTransfers.Give(world, target.Scope, target.Landlord);
+        if (world.Buildings.Find(building) is { TownBuilt: true } site) site.Public = true;
+
+        _deeds.Remove(building);
+        Tell(world, pending, Loc.Tr("{1} was reclaimed by eminent domain for c.{2,num}.", pending.Name, pending.Cost));
+    }
+
+    /// <summary>
+    /// Whether the house is still held and reclaimed as the pending reclaim said (the same factions by index and id).
+    /// </summary>
+    static bool Same(PopulationData data, Target target, Pending pending) =>
+        target.Holder.Index == pending.Holder && IdOf(data, target.Holder.Index) == pending.HolderId
+        && target.Landlord == pending.Landlord && IdOf(data, target.Landlord) == pending.LandlordId && target.ByAdmin == pending.ByAdmin;
+
+    /// <summary>
+    /// Posts <paramref name="text"/> to the holder and to the reclaiming faction when it is a human one.
+    /// </summary>
+    static void Tell(World world, Pending pending, string text)
+    {
+        if (world.Players.Of(pending.Holder) is { } holder) world.Post(holder, text);
+        if (!pending.ByAdmin && world.Players.Of(pending.Landlord) is { } landlord && landlord != world.Players.Of(pending.Holder))
+            world.Post(landlord, text);
+    }
+
+    #endregion
+
+    #region Targets
+
+    /// <summary>
+    /// What a reclaim of <paramref name="building"/> acts on: a house (or a building sold out of an outpost) a human faction holds as its
+    /// property, in a town another faction owns; null otherwise.
+    /// </summary>
+    static Target? TargetOf(World world, PopulationData data, string building)
+    {
+        int owner = world.Buildings.Find(building)?.Owner ?? world.Fixtures.OwnerOf(building);
+        if (world.Players.Of(owner) is not { Exists: true } holder) return null;
+        if (PropertyScope.RefOf(world, building, owner) is not { IsOutpost: false } property || property.Building != building) return null;
+        if (PropertyScope.Of(world, property, owner) is not { } scope) return null;
+        if (TownOf(world, data, building) is not ( >= 0 and var landlord, var record) || landlord == owner) return null;
+
+        return new Target(building, scope, holder, landlord, !world.Players.IsPlayed(landlord), record);
+    }
+
+    /// <summary>
+    /// The faction owning the town <paramref name="building"/> stands in and the building's BUILDING record: an admin-placed town house's static
+    /// town, an outpost's owner for a building in it, else the static town round a town house; (-1, null) for none.
+    /// </summary>
+    static (int Landlord, string? Record) TownOf(World world, PopulationData data, string building)
+    {
+        if (world.Buildings.Find(building) is { LevelPlacement: null } site)
+        {
+            if (site.TownBuilt) return (data.FactionOfSite(site.TownSiteIndex), site.Record);
+
+            return TownLookup.MemberTown(world, site) is { Twin: false } outpost ? (outpost.Owner, site.Record) : (-1, null);
+        }
+
+        if (world.Fixtures.PropertyPosition(building) is not { } at || data.TownAt(at) is not (>= 0 and var town)) return (-1, null);
+
+        var house = data.Sites[town].Buildings.FirstOrDefault(b => b.Key == building);
+        return (data.FactionOfSite(town), house?.BuildingId);
+    }
+
+    /// <summary>
+    /// The compensation for <paramref name="target"/> now: nothing for a dissolved clan's house, else <see cref="Premium"/> times the price its
+    /// holder paid on the market (capped at <see cref="PaidCapFactor"/> times its value), or times its value when it did not buy it there.
+    /// </summary>
+    long CostOf(PopulationData data, Target target)
+    {
+        if (target.Holder.Dissolved) return 0;
+
+        long value = ValueOf(data, target.Record);
+        long basis = _deeds.TryGetValue(target.Building, out var deed) && deed.HolderId == IdOf(data, target.Holder.Index)
+            ? Math.Min(deed.Paid, value * PaidCapFactor)
+            : value;
+        return (long)Math.Ceiling(basis * Premium);
+    }
+
+    /// <summary>
+    /// A house's value: its build target times <see cref="ValuePerTarget"/>, at least <see cref="MinimumValue"/>.
+    /// </summary>
+    static long ValueOf(PopulationData data, string? record)
+    {
+        float target = record is not null && data.Db.Find(record) is { } r ? BuildingBuildData.From(r).Target : 0;
+        return Math.Max(MinimumValue, (long)(target * ValuePerTarget));
+    }
+
+    /// <summary>
+    /// The string id of faction <paramref name="faction"/> (the game data's, or a clan's).
+    /// </summary>
+    static string IdOf(PopulationData data, int faction) => faction >= 0 ? data.FactionRecord(faction).Id : "";
+
+    #endregion
+
+    #region View
+
+    /// <summary>
+    /// The eminent domain line of the inspected <paramref name="building"/> as <paramref name="viewer"/> sees it: while a reclaim is pending, to
+    /// its holder and the town's faction (anyone, for a town's own); else to the town's faction, or anyone when an admin would reclaim it (the
+    /// interface shows the button to admins only). Null otherwise.
+    /// </summary>
+    internal HouseReclaimView? ViewOf(World world, PopulationData? data, string? building, int viewer)
+    {
+        if (!world.Landlords || building is null || data is null || TargetOf(world, data, building) is not { } target) return null;
+
+        bool involved = viewer == target.Holder.Index || viewer == target.Landlord || target.ByAdmin;
+        if (!involved) return null;
+
+        if (_pending.TryGetValue(building, out var pending))
+            return new HouseReclaimView(building, pending.Name, pending.Holder, pending.Landlord, pending.ByAdmin, pending.Cost,
+                Math.Max(0, pending.Due - world.GameHours), world.ReclaimNoticeHours);
+
+        return new HouseReclaimView(building, target.Scope.Name, target.Holder.Index, target.Landlord, target.ByAdmin, CostOf(data, target), -1,
+            world.ReclaimNoticeHours);
+    }
+
+    #endregion
+
+    #region Hashing and saving
+
+    /// <summary>
+    /// Adds the deeds and pending reclaims to <paramref name="hasher"/> in ordinal key order; adds nothing while there are none.
+    /// </summary>
+    internal void Hash(ref StateHasher hasher)
+    {
+        if (_deeds.Count == 0 && _pending.Count == 0) return;
+
+        hasher.Add(_deeds.Count);
+        foreach (var (building, deed) in _deeds.OrderBy(static d => d.Key, StringComparer.Ordinal))
+        {
+            hasher.Add(Rng.StableHash(building));
+            hasher.Add(Rng.StableHash(deed.HolderId));
+            hasher.Add(deed.Paid);
+        }
+
+        hasher.Add(_pending.Count);
+        foreach (var (building, pending) in _pending.OrderBy(static p => p.Key, StringComparer.Ordinal))
+        {
+            hasher.Add(Rng.StableHash(building));
+            hasher.Add(pending.Landlord);
+            hasher.Add(pending.Holder);
+            hasher.Add(pending.Cost);
+            hasher.Add(pending.Due);
+        }
+    }
+
+    /// <summary>
+    /// The deeds and pending reclaims as the save keeps them, by faction id, in ordinal key order.
+    /// </summary>
+    internal (List<SavedHouseDeed> Deeds, List<SavedHouseReclaim> Reclaims) Snapshot()
+    {
+        var deeds = _deeds
+            .OrderBy(static d => d.Key, StringComparer.Ordinal)
+            .Select(static d => new SavedHouseDeed(d.Key, d.Value.HolderId, d.Value.Paid))
+            .ToList();
+        var reclaims = _pending
+            .OrderBy(static p => p.Key, StringComparer.Ordinal)
+            .Select(static p => new SavedHouseReclaim(p.Key, p.Value.Name, p.Value.LandlordId, p.Value.ByAdmin, p.Value.HolderId, p.Value.Cost,
+                p.Value.Due))
+            .ToList();
+        return (deeds, reclaims);
+    }
+
+    /// <summary>
+    /// Restores the saved deeds and pending reclaims; a reclaim whose factions this game lacks is dropped.
+    /// </summary>
+    internal void Restore(PopulationData data, IEnumerable<SavedHouseDeed> deeds, IEnumerable<SavedHouseReclaim> reclaims)
+    {
+        _deeds.Clear();
+        _pending.Clear();
+        foreach (var deed in deeds) _deeds[deed.Building] = new Deed(deed.HolderId, deed.Paid);
+
+        foreach (var saved in reclaims)
+        {
+            int landlord = data.FactionIndex(saved.LandlordId);
+            int holder = data.FactionIndex(saved.HolderId);
+            if (landlord < 0 || holder < 0) continue;
+
+            _pending[saved.Building] = new Pending(saved.Name, landlord, saved.LandlordId, saved.ByAdmin, holder, saved.HolderId, saved.Cost,
+                saved.Due);
+        }
+    }
+
+    #endregion
+}

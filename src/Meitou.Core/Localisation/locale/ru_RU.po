@@ -9316,3 +9316,150 @@ msgstr "Открытие обмена..."
 
 msgid "Hide"
 msgstr "Скрыть"
+
+msgid "Removed {1} from the market."
+msgstr "Объявление о продаже {1} снято с рынка."
+
+msgid "Your faction cannot list that house for sale."
+msgstr "Ваша фракция не может выставить этот дом на продажу."
+
+msgid "Listed {1} for sale at c.{2,num}."
+msgstr "{1} выставлен на продажу за c.{2,num}."
+
+msgid "That house is no longer for sale at that price."
+msgstr "Этот дом больше не продаётся по такой цене."
+
+msgid "The listing for {1} expired: the property changed."
+msgstr "Объявление для {1} истекло: состояние имущества изменилось."
+
+msgid "Bought {1} for c.{2,num}."
+msgstr "Куплен дом {1} за c.{2,num}."
+
+msgid "{1} bought {2} for c.{3,num}."
+msgstr "{1} купила {2} за c.{3,num}."
+
+msgid "Listed by {1}. Click to buy this house."
+msgstr "Продавец: {1}. Нажмите, чтобы купить этот дом."
+
+msgid "Market listing:"
+msgstr "На рынке:"
+
+msgid "Unlist"
+msgstr "Снять"
+
+msgid "Listed for c.{1,num}. Click to remove from the market."
+msgstr "Выставлено за c.{1,num}. Нажмите, чтобы снять с рынка."
+
+msgid "Market:"
+msgstr "Рынок:"
+
+msgid "List this house on the global market so any player faction can buy it."
+msgstr "Выставить этот дом на глобальный рынок, чтобы его могла купить любая фракция игроков."
+
+msgid "Sell house"
+msgstr "Продать дом"
+
+msgid "Enter asking price in cats (1 to 1,000,000,000)."
+msgstr "Введите цену в катах (от 1 до 1 000 000 000)."
+
+msgid "Price in cats"
+msgstr "Цена в катах"
+
+msgid "List"
+msgstr "Выставить"
+
+msgid "Enter a price between 1 and {1,num} cats."
+msgstr "Введите цену от 1 до {1,num} катов."
+
+msgid "Buy {1} from {2} for c.{3,num}?"
+msgstr "Купить {1} у {2} за c.{3,num}?"
+
+msgid "Houses"
+msgstr "Дома"
+
+msgid "{1} houses for sale"
+msgstr "Домов на продаже: {1}"
+
+msgid "{1} orders, {2} houses"
+msgstr "Заказов: {1}, домов: {2}"
+
+msgid "House"
+msgstr "Дом"
+
+msgid "Center the Map on {1}."
+msgstr "Центрировать карту на {1}."
+
+msgid "No houses are currently listed for sale."
+msgstr "Сейчас нет домов на продаже."
+
+msgid "Buy c.{1,num}"
+msgstr "Купить c.{1,num}"
+
+msgid "Nobody can reclaim that."
+msgstr "Это никто не может изъять."
+
+msgid "Only the leaders of the town's faction can reclaim its houses."
+msgstr "Изымать дома города могут только лидеры его фракции."
+
+msgid "The compensation for {1} changed to c.{2,num}."
+msgstr "Компенсация за {1} изменилась: c.{2,num}."
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then."
+msgstr "{1} будет изъят через {2,num} ч., вам заплатят c.{3,num}. Освободите его до этого."
+
+msgid "Reclaiming {1} in {2,num} hours for c.{3,num}."
+msgstr "Изъятие {1} через {2,num} ч. за c.{3,num}."
+
+msgid "Reclaiming {1} for its town in {2,num} hours."
+msgstr "Изъятие {1} в пользу города через {2,num} ч."
+
+msgid "The reclaim of {1} was called off."
+msgstr "Изъятие {1} отменено."
+
+msgid "The reclaim of {1} is void: the house changed hands."
+msgstr "Изъятие {1} недействительно: дом сменил владельца."
+
+msgid "The reclaim of {1} failed: the compensation of c.{2,num} could not be paid."
+msgstr "Изъятие {1} не удалось: компенсацию c.{2,num} не смогли выплатить."
+
+msgid "{1} was reclaimed by eminent domain for c.{2,num}."
+msgstr "{1} изъят за c.{2,num}."
+
+msgid "Your faction holds a building in this outpost, so it may open and close its gates."
+msgstr "Ваша фракция владеет зданием в этом аванпосте, поэтому может открывать и закрывать его ворота."
+
+msgid "Gate:"
+msgstr "Ворота:"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
+msgstr "Будет изъят через {1,num} ч.; ваша фракция получит c.{2,num}. Освободите его до этого."
+
+msgid "Reclaimed in:"
+msgstr "Изъятие через:"
+
+msgid "{1,num} h"
+msgstr "{1,num} ч."
+
+msgid "Reclaiming in {1,num} hours for c.{2,num}. Click to call it off."
+msgstr "Изъятие через {1,num} ч. за c.{2,num}. Нажмите, чтобы отменить."
+
+msgid "Eminent domain:"
+msgstr "Изъятие:"
+
+msgid "Call off"
+msgstr "Отменить"
+
+msgid "Take it back from {1} by eminent domain: c.{2,num} in compensation, after {3,num} hours' notice."
+msgstr "Изъять у {1}: компенсация c.{2,num}, после предупреждения за {3,num} ч."
+
+msgid "Reclaim"
+msgstr "Изъять"
+
+msgid "The town pays it."
+msgstr "Платит город."
+
+msgid "Your faction pays it when the notice runs out."
+msgstr "Ваша фракция платит, когда срок истечёт."
+
+msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
+msgstr "Изъять {1} у {2}? Они получат предупреждение за {3,num} ч. и компенсацию c.{4,num}."

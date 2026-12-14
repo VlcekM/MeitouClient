@@ -1583,6 +1583,16 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlySet<string> PlayedTownBuildings { get; init; } = EmptySet;
     /// <summary>
+    /// Open player-listed town houses for sale on the global multiplayer market (<see cref="Construction.HouseMarket"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Construction.HouseMarketListing> HouseListings { get; init; } = [];
+    /// <summary>
+    /// Monotonically incremented whenever <see cref="HouseListings"/> changes.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long HouseListingsRevision { get; init; }
+    /// <summary>
     /// The doors of the building the HUD shows (<see cref="InspectBuildingCommand"/>); null when none is shown or it has no fixtures.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
@@ -1604,6 +1614,24 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public Construction.PropertyListing? ClaimableProperty { get; init; }
+    /// <summary>
+    /// Eminent domain over the house the HUD shows (docs/simulation.md "Eminent domain"): its compensation and any reclaim under notice, as the
+    /// viewer's faction sees it; null when nobody could reclaim it or the viewer is not involved.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public Construction.HouseReclaimView? InspectedReclaim { get; init; }
+    /// <summary>
+    /// The house of an outpost the building the HUD shows is or stands in, as the viewer's faction may sell it on the house market while it owns the
+    /// whole outpost (<see cref="InspectedProperty"/> is the outpost then; <see cref="Construction.PropertyTransfers.SaleListingOf"/>); null otherwise.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public Construction.PropertyListing? InspectedSale { get; init; }
+    /// <summary>
+    /// Whether the building the HUD shows is a gate of another faction's outpost the viewer's faction holds a building in, which it may open and
+    /// close (<see cref="Construction.TownLookup.HeldGateTown"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public bool InspectedGateOpens { get; init; }
     /// <summary>
     /// The power of the building the HUD shows when it is a level building of a town that draws power; null for others.
     /// </summary>
@@ -1906,6 +1934,9 @@ public sealed record WorldSnapshot(
             InspectedRichness = seat.InspectedRichness,
             InspectedProperty = seat.InspectedProperty,
             ClaimableProperty = seat.ClaimableProperty,
+            InspectedReclaim = seat.InspectedReclaim,
+            InspectedSale = seat.InspectedSale,
+            InspectedGateOpens = seat.InspectedGateOpens,
             InspectedLevelPower = seat.InspectedLevelPower,
             InspectedTownMachine = seat.InspectedTownMachine,
             InspectedOwnMachine = seat.InspectedOwnMachine,

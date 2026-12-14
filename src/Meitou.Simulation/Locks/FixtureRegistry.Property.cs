@@ -401,13 +401,42 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// The purchase price of an admin-placed town-owned house site (<see cref="BuildSite.TownBuilt"/>) for <paramref name="buyer"/>; null when it is
+    /// not for sale to that faction.
+    /// </summary>
+    public long? SalePriceForSite(World world, PopulationData? data, BuildSite site, int buyer)
+    {
+        if (buyer < 0 || !site.TownBuilt || site.LevelPlacement is not null || site.Parent is not null || site.Owner < 0
+            || world.Players.IsPlayed(site.Owner) || data is null || data.Relations.IsHostile(site.Owner, buyer))
+            return null;
+
+        if (data.Db.Find(site.Record) is not { } record || record.GetBool("is wall gate") || record.GetBool("links together")
+            || !IsHouse(data.Db, record, _functions))
+            return null;
+
+        float multiplier = data.FactionId(site.Owner) is { } factionId
+            ? data.Db.Find(factionId)?.GetFloat("building cost mult", 1) ?? 1
+            : 1;
+        float price = (site.Destroyed ? 0.375f : 1f) * BuildingBuildData.From(record).Target * multiplier * 400;
+        return float.IsFinite(price) && price >= 0 && price <= int.MaxValue ? (long)price : null;
+    }
+
+    /// <summary>
     /// Buys a town house at its quoted price (docs/simulation.md "Town house purchases"): it becomes the player's and private, its furniture and
     /// loose items go (<see cref="EmptyInterior"/>, <see cref="Meitou.Simulation.Items.ItemSlots.EmptyBuilding"/>), so does its residents' camp
-    /// (<see cref="ClearCamp"/>), and the squads living in it move out (<see cref="Meitou.Simulation.Ai.AiSystem.Evict"/>).
+    /// (<see cref="ClearCamp"/>), and the squads living in it move out (<see cref="Meitou.Simulation.Ai.AiSystem.Evict"/>). Also handles buying
+    /// admin-placed town-owned house sites (<see cref="BuildSite.TownBuilt"/>).
     /// </summary>
     public void Buy(World world, BuyBuilding order)
     {
         if (world.Players.SeatOf(order)?.Faction is not { } buyer) return;
+
+        if (!_properties.ContainsKey(order.Building))
+        {
+            BuyTownSite(world, order, buyer);
+            return;
+        }
+
         if (SalePrice(order.Building, buyer.Index) is not { } price || price != order.Price) return;
         if (buyer.Money < price)
         {
@@ -417,6 +446,32 @@ public sealed partial class FixtureRegistry
 
         buyer.Money -= price;
         Purchase(world, _properties[order.Building], buyer.Index);
+    }
+
+    /// <summary>
+    /// Buys an admin-placed town-owned house site (<see cref="BuildSite.TownBuilt"/>) at its quoted price.
+    /// </summary>
+    void BuyTownSite(World world, BuyBuilding order, PlayerFaction buyer)
+    {
+        if (world.Buildings.Find(order.Building) is not { } site) return;
+
+        var data = _usableData ?? world.SystemOf<PopulationSystem>()?.Data;
+        if (SalePriceForSite(world, data, site, buyer.Index) is not { } price || price != order.Price) return;
+        if (buyer.Money < price)
+        {
+            world.Post(buyer, Loc.Tr("You can't afford that."));
+            return;
+        }
+
+        buyer.Money -= price;
+        site.Owner = buyer.Index;
+        site.Public = false;
+        GiveFixtures(site.Id, buyer.Index);
+        foreach (var f in OfBuilding(site.Id).ToList()) OpenDoor(f);
+
+        world.Buildings.Changed();
+        string name = site.CustomName ?? world.ShownName("place", site.Record, site.Name);
+        world.Post(buyer, Loc.Tr("Bought {1} for c.{2,num}.", name, price));
     }
 
     /// <summary>

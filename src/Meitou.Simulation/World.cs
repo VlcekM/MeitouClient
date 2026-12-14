@@ -723,6 +723,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float UniqueRespawnHours => Settings.Server?.UniqueRespawnHours ?? 0;
     /// <summary>
+    /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, Meitou; docs/simulation.md "Eminent
+    /// domain"): the server's, else <see cref="Construction.HouseReclaims.DefaultNoticeHours"/>.
+    /// </summary>
+    public float ReclaimNoticeHours => Settings.Server?.ReclaimNoticeHours ?? Construction.HouseReclaims.DefaultNoticeHours;
+    /// <summary>
     /// The server's lost blueprint recovery delay in game days (<c>--blueprint-recovery</c>, Meitou, off by default; docs/game/loot-recovery.md):
     /// <see cref="LootRecovery"/> replaces a lost one-time-loot blueprint this long after its last copy went; 0: never, as in the game.
     /// </summary>
@@ -733,6 +738,12 @@ public sealed partial class World : IDisposable
     /// stays replaced.
     /// </summary>
     public bool NoTakeovers => Settings.Server?.NoTakeovers == true;
+    /// <summary>
+    /// Whether the landlord system is on (Meitou, on unless the server's <c>--no-landlords</c>; docs/simulation.md "Eminent domain"): houses of
+    /// outposts held apart from their outpost (<see cref="Construction.PropertyScope.PlotRefOf"/>) and eminent domain
+    /// (<see cref="Construction.HouseReclaims"/>).
+    /// </summary>
+    public bool Landlords => Settings.Server?.NoLandlords != true;
     /// <summary>
     /// The server's <see cref="ServerScaling.InteractionTime"/> (Meitou, <c>--interaction-time</c>): picking and cutting take this multiple of the
     /// game's time (<see cref="Locks.Lockpicking"/>); 1 without a server.
@@ -1035,6 +1046,10 @@ public sealed partial class World : IDisposable
     /// The player-built buildings and construction sites, in creation order (docs/simulation.md "Buildings").
     /// </summary>
     public Construction.BuildingRegistry Buildings { get; } = new();
+    /// <summary>
+    /// Global multiplayer market for player-owned town houses (<see cref="Construction.HouseMarket"/>).
+    /// </summary>
+    public Construction.HouseMarket HouseMarket { get; } = new();
 
     /// <summary>
     /// The spaces the mods' carriers make (Meitou's, docs/modding.md "Carriers"): their floors and the lanes they sweep.
@@ -2201,6 +2216,12 @@ public sealed partial class World : IDisposable
 
         // only while a code mod's world state has a value
         ("mod states", static (World w, ref StateHasher h) => w.HashModStates(ref h)),
+
+        // only while house listings exist (active or pending)
+        ("house market", static (World w, ref StateHasher h) => w.HouseMarket.Hash(ref h)),
+
+        // only while a house was bought on the market or a reclaim is under notice
+        ("house reclaims", static (World w, ref StateHasher h) => w.Players.Reclaims.Hash(ref h)),
 
         ("systems", static (World w, ref StateHasher h) => w.HashSystems(ref h)),
         ("hook faults", static (World w, ref StateHasher h) => w.HashHookFaults(ref h)),

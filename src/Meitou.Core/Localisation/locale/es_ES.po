@@ -9313,3 +9313,150 @@ msgstr "Abriendo comercio..."
 
 msgid "Hide"
 msgstr "Ocultar"
+
+msgid "Removed {1} from the market."
+msgstr "Se retiró {1} del mercado."
+
+msgid "Your faction cannot list that house for sale."
+msgstr "Tu facción no puede poner esa casa en venta."
+
+msgid "Listed {1} for sale at c.{2,num}."
+msgstr "Se puso {1} en venta por c.{2,num}."
+
+msgid "That house is no longer for sale at that price."
+msgstr "Esa casa ya no está en venta a ese precio."
+
+msgid "The listing for {1} expired: the property changed."
+msgstr "El anuncio de {1} caducó: la propiedad cambió."
+
+msgid "Bought {1} for c.{2,num}."
+msgstr "Se compró {1} por c.{2,num}."
+
+msgid "{1} bought {2} for c.{3,num}."
+msgstr "{1} compró {2} por c.{3,num}."
+
+msgid "Listed by {1}. Click to buy this house."
+msgstr "En venta por {1}. Haz clic para comprar esta casa."
+
+msgid "Market listing:"
+msgstr "En el mercado:"
+
+msgid "Unlist"
+msgstr "Retirar"
+
+msgid "Listed for c.{1,num}. Click to remove from the market."
+msgstr "En venta por c.{1,num}. Haz clic para retirarla del mercado."
+
+msgid "Market:"
+msgstr "Mercado:"
+
+msgid "List this house on the global market so any player faction can buy it."
+msgstr "Pon esta casa en el mercado global para que cualquier facción de jugadores pueda comprarla."
+
+msgid "Sell house"
+msgstr "Vender casa"
+
+msgid "Enter asking price in cats (1 to 1,000,000,000)."
+msgstr "Introduce el precio de venta en cats (de 1 a 1.000.000.000)."
+
+msgid "Price in cats"
+msgstr "Precio en cats"
+
+msgid "List"
+msgstr "Publicar"
+
+msgid "Enter a price between 1 and {1,num} cats."
+msgstr "Introduce un precio entre 1 y {1,num} cats."
+
+msgid "Buy {1} from {2} for c.{3,num}?"
+msgstr "¿Comprar {1} a {2} por c.{3,num}?"
+
+msgid "Houses"
+msgstr "Casas"
+
+msgid "{1} houses for sale"
+msgstr "{1} casas en venta"
+
+msgid "{1} orders, {2} houses"
+msgstr "{1} pedidos, {2} casas"
+
+msgid "House"
+msgstr "Casa"
+
+msgid "Center the Map on {1}."
+msgstr "Centrar el mapa en {1}."
+
+msgid "No houses are currently listed for sale."
+msgstr "No hay casas en venta en este momento."
+
+msgid "Buy c.{1,num}"
+msgstr "Comprar c.{1,num}"
+
+msgid "Nobody can reclaim that."
+msgstr "Nadie puede reclamar eso."
+
+msgid "Only the leaders of the town's faction can reclaim its houses."
+msgstr "Solo los líderes de la facción de la ciudad pueden reclamar sus casas."
+
+msgid "The compensation for {1} changed to c.{2,num}."
+msgstr "La compensación por {1} cambió a c.{2,num}."
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then."
+msgstr "{1} será expropiada en {2,num} horas y recibirás c.{3,num}. Vacíala antes."
+
+msgid "Reclaiming {1} in {2,num} hours for c.{3,num}."
+msgstr "Reclamando {1} en {2,num} horas por c.{3,num}."
+
+msgid "Reclaiming {1} for its town in {2,num} hours."
+msgstr "Reclamando {1} para su ciudad en {2,num} horas."
+
+msgid "The reclaim of {1} was called off."
+msgstr "Se canceló la reclamación de {1}."
+
+msgid "The reclaim of {1} is void: the house changed hands."
+msgstr "La reclamación de {1} es nula: la casa cambió de manos."
+
+msgid "The reclaim of {1} failed: the compensation of c.{2,num} could not be paid."
+msgstr "La reclamación de {1} falló: no se pudo pagar la compensación de c.{2,num}."
+
+msgid "{1} was reclaimed by eminent domain for c.{2,num}."
+msgstr "{1} fue expropiada por c.{2,num}."
+
+msgid "Your faction holds a building in this outpost, so it may open and close its gates."
+msgstr "Tu facción tiene un edificio en este puesto avanzado, así que puede abrir y cerrar sus puertas."
+
+msgid "Gate:"
+msgstr "Puerta:"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
+msgstr "Será expropiada en {1,num} horas; tu facción recibe c.{2,num}. Vacíala antes."
+
+msgid "Reclaimed in:"
+msgstr "Expropiada en:"
+
+msgid "{1,num} h"
+msgstr "{1,num} h"
+
+msgid "Reclaiming in {1,num} hours for c.{2,num}. Click to call it off."
+msgstr "Reclamando en {1,num} horas por c.{2,num}. Haz clic para cancelarlo."
+
+msgid "Eminent domain:"
+msgstr "Expropiación:"
+
+msgid "Call off"
+msgstr "Cancelar"
+
+msgid "Take it back from {1} by eminent domain: c.{2,num} in compensation, after {3,num} hours' notice."
+msgstr "Recuperarla de {1} por expropiación: c.{2,num} de compensación, tras {3,num} horas de aviso."
+
+msgid "Reclaim"
+msgstr "Reclamar"
+
+msgid "The town pays it."
+msgstr "La ciudad la paga."
+
+msgid "Your faction pays it when the notice runs out."
+msgstr "Tu facción la paga cuando venza el aviso."
+
+msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
+msgstr "¿Expropiar {1} a {2}? Recibirán {3,num} horas de aviso y c.{4,num} de compensación."

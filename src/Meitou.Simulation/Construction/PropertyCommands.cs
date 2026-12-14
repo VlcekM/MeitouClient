@@ -1,17 +1,27 @@
 namespace Meitou.Simulation.Construction;
 
 /// <summary>
-/// A property one human faction can give another (docs/simulation.md "Property transfer"): an outpost by its <see cref="PlayerTown.Number"/>, or a
-/// bought town house by its building key.
+/// A property one human faction can give another (docs/simulation.md "Property transfer"): an outpost by its <see cref="PlayerTown.Number"/>, a
+/// bought town house by its building key, or one building of an outpost (a plot: its root site's id, with the outpost's number).
 /// </summary>
 /// <param name="Town">The outpost's number; 0 for a house.</param>
-/// <param name="Building">The house's building key; "" for an outpost.</param>
+/// <param name="Building">The house's building key, or the plot's root site id; "" for an outpost.</param>
 public readonly record struct PropertyRef(int Town, string Building)
 {
     /// <summary>
-    /// Whether it names an outpost (else a house).
+    /// Whether it names a whole outpost.
     /// </summary>
-    public bool IsOutpost => Town > 0;
+    public bool IsOutpost => Town > 0 && string.IsNullOrEmpty(Building);
+
+    /// <summary>
+    /// Whether it names one building of an outpost with what stands in it (docs/simulation.md "Eminent domain").
+    /// </summary>
+    public bool IsPlot => Town > 0 && !string.IsNullOrEmpty(Building);
+
+    /// <summary>
+    /// Whether it names a town house (a level town's, or an admin-placed one).
+    /// </summary>
+    public bool IsHouse => Town <= 0;
 
     /// <summary>
     /// The outpost numbered <paramref name="town"/>.
@@ -22,6 +32,22 @@ public readonly record struct PropertyRef(int Town, string Building)
     /// The town house <paramref name="building"/>.
     /// </summary>
     public static PropertyRef House(string building) => new(0, building);
+
+    /// <summary>
+    /// The building whose root site is <paramref name="building"/> in outpost <paramref name="town"/>.
+    /// </summary>
+    public static PropertyRef Plot(int town, string building) => new(town, building);
+
+    /// <summary>
+    /// The faction that owns it now: an outpost's owner, a plot's root site's, a house's (its property's, else its doors'); -1 for none.
+    /// </summary>
+    public int OwnerIn(World world)
+    {
+        if (IsOutpost) return world.Buildings.FindTown(Town)?.Owner ?? -1;
+        if (IsPlot) return world.Buildings.Find(Building)?.Owner ?? -1;
+
+        return world.Fixtures.OwnerOf(Building);
+    }
 }
 
 /// <summary>

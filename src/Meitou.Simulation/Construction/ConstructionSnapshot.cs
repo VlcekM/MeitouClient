@@ -102,4 +102,9 @@ public sealed record BuildingSnapshot(
     /// The TOWN record of the world town <see cref="TownName"/> names, for showing it through the mods' text sources; null for the player's outpost.
     /// </summary>
     public string? TownRecord { get; init; }
+
+    /// <summary>
+    /// Whether this site was placed as an admin town expansion building (<see cref="BuildSite.TownBuilt"/>).
+    /// </summary>
+    public bool TownBuilt { get; init; }
 }

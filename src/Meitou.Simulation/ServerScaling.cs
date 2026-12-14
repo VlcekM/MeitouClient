@@ -84,6 +84,12 @@ public sealed record ServerScaling
     public float UniqueRespawnHours { get; init; }
 
     /// <summary>
+    /// The notice a reclaim by eminent domain gives the house's holder, in game hours (<c>--reclaim-notice</c>; docs/simulation.md "Eminent
+    /// domain"); <see cref="Construction.HouseReclaims.DefaultNoticeHours"/> by default. From 0 (at once) to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float ReclaimNoticeHours { get; init; } = Construction.HouseReclaims.DefaultNoticeHours;
+
+    /// <summary>
     /// The most the nest, loot and unique respawn hours may be (engine choice: 100 game days, as <see cref="MaxBossRespawnHours"/>).
     /// </summary>
     public const float MaxRespawnHours = 2400;
@@ -100,6 +106,12 @@ public sealed record ServerScaling
     /// takeovers"): a boss's death leaves its town as it is.
     /// </summary>
     public bool NoTakeovers { get; init; }
+
+    /// <summary>
+    /// No landlords (<c>--no-landlords</c>; docs/simulation.md "Eminent domain"): no house of an outpost is a property of its own (sold, given or
+    /// traded apart from its outpost, holding its gates), and nobody reclaims a house by eminent domain. Off by default.
+    /// </summary>
+    public bool NoLandlords { get; init; }
 
     /// <summary>
     /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>; 0.5: half

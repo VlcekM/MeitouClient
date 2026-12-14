@@ -487,6 +487,12 @@ public sealed class PlayerRoster
     public Construction.PropertyOffers Offers { get; } = new();
 
     /// <summary>
+    /// Eminent domain over houses in towns: the market prices paid and the reclaims under notice (docs/simulation.md "Eminent domain"); saved
+    /// with the house market.
+    /// </summary>
+    public Construction.HouseReclaims Reclaims { get; } = new();
+
+    /// <summary>
     /// Session trades and counter orders.
     /// </summary>
     internal Trading.Exchange Exchange { get; } = new();

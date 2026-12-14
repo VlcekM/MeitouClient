@@ -227,16 +227,24 @@ static class ClanBuildingSave
     }
 
     /// <summary>
-    /// Makes the clans' outposts, buildings and rocks again, once the player's are read. A building whose BUILDING record the data lacks is skipped.
+    /// Makes the clans' outposts, buildings and rocks again, once the player's are read. Every clan's outposts come first, so a building a clan holds
+    /// in another faction's outpost (docs/simulation.md "Eminent domain") finds it by instance id, the player's outposts' too. A building whose
+    /// BUILDING record the data lacks is skipped.
     /// </summary>
     internal static void Restore(World world, SaveClans clans, PopulationData data)
     {
+        var restored = new List<(SaveClan Clan, int Index)>();
         foreach (var clan in clans.Clans)
         {
             if (ClanSave.FactionOf(world, data, clan.Id) is not { } faction) continue;
 
-            int index = faction.Index;
-            var townOf = RestoreOutposts(world, clan, index);
+            RestoreOutposts(world, clan, faction.Index);
+            restored.Add((clan, faction.Index));
+        }
+
+        var townOf = OutpostNumbers(world);
+        foreach (var (clan, index) in restored)
+        {
             RestoreSites(world, data, clan, index, townOf);
             RestoreRocks(world, clan, index, townOf);
         }
@@ -247,11 +255,24 @@ static class ClanBuildingSave
     }
 
     /// <summary>
-    /// The clan's outposts; returns each one's number by its instance id.
+    /// Every outpost's number by its save instance id (the player's and the clans').
     /// </summary>
-    static Dictionary<string, int> RestoreOutposts(World world, SaveClan clan, int index)
+    static Dictionary<string, int> OutpostNumbers(World world)
     {
         var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var town in world.Buildings.Towns)
+        {
+            if (town.SaveInstance is { } instance) numbers[instance] = town.Number;
+        }
+
+        return numbers;
+    }
+
+    /// <summary>
+    /// The clan's outposts.
+    /// </summary>
+    static void RestoreOutposts(World world, SaveClan clan, int index)
+    {
         foreach (var outpost in clan.Outposts)
         {
             var town = world.Buildings.AddTown(outpost.Position, index);
@@ -261,10 +282,7 @@ static class ClanBuildingSave
             var state = outpost.State.ToRecord(FcsRecordType.GamestateTown, outpost.Instance);
             BuildingSave.ApplyTownStates(town, outpost.Instance, outpost.Position, [new BuildingSave.AppliedState(state, true, false)]);
             town.PlacedRadius = state.Floats.GetValueOrDefault(PlacedRadiusKey);
-            numbers[outpost.Instance] = town.Number;
         }
-
-        return numbers;
     }
 
     /// <summary>

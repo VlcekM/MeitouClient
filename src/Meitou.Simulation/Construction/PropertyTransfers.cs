@@ -72,6 +72,19 @@ static class PropertyTransfers
     }
 
     /// <summary>
+    /// The house of an outpost <paramref name="building"/> is, or stands in, as <paramref name="faction"/> may sell it on the house market when the
+    /// faction owns the whole outpost (<see cref="ListingOf"/> gives the outpost then; docs/simulation.md "Eminent domain"); null otherwise.
+    /// </summary>
+    internal static PropertyListing? SaleListingOf(World world, string? building, int faction)
+    {
+        if (building is null || world.Players.Factions.Count < 2) return null;
+        if (PropertyScope.RefOf(world, building, faction) is not { IsOutpost: true }) return null;
+        if (PropertyScope.PlotRefOf(world, building, faction) is not { } plot || PropertyScope.Of(world, plot, faction) is not { } scope) return null;
+
+        return new PropertyListing(building, plot, scope.Name, scope.Preview(world));
+    }
+
+    /// <summary>
     /// The property <paramref name="building"/> belongs to as <paramref name="faction"/> may give it, with its preview; null for none, and while
     /// the world has no other human faction to give it to.
     /// </summary>
@@ -94,7 +107,7 @@ static class PropertyTransfers
     static void Offer(World world, PopulationData data, PlayerSeat seat, PropertyOfferCommand command)
     {
         var from = seat.Faction;
-        if (PropertyScope.Of(world, command.Property, from.Index) is not { } scope)
+        if (PropertyScope.Of(world, command.Property, from.Index) is not { } scope || world.Players.Reclaims.Locks(command.Property))
         {
             world.Post(command, Loc.Tr("Your faction cannot give that away."));
             return;
@@ -202,7 +215,7 @@ static class PropertyTransfers
     /// </summary>
     static PropertyScope? AbandonedScope(World world, PropertyRef property)
     {
-        int owner = property.IsOutpost ? world.Buildings.FindTown(property.Town)?.Owner ?? -1 : world.Fixtures.OwnerOf(property.Building);
+        int owner = property.OwnerIn(world);
         return world.Players.Of(owner) is { Dissolved: true } ? PropertyScope.Of(world, property, owner) : null;
     }
 
@@ -213,7 +226,7 @@ static class PropertyTransfers
     static bool Near(World world, int faction, PropertyScope scope)
     {
         var places = scope.Sites.Select(static s => s.Position).ToList();
-        if (!scope.Property.IsOutpost && world.Fixtures.PropertyPosition(scope.Property.Building) is { } house) places.Add(house);
+        if (scope.Property.IsHouse && world.Fixtures.PropertyPosition(scope.Property.Building) is { } house) places.Add(house);
 
         var table = world.Characters;
         for (int i = 0; i < table.HighWater; i++)
@@ -282,10 +295,14 @@ static class PropertyTransfers
         && world.Players.Of(offer.To) is { Exists: true } to && IdOf(data, to) == offer.ToId;
 
     /// <summary>
-    /// The scope of the offer's property while the offering faction still owns it as offered (the same fingerprint); null when not.
+    /// The scope of the offer's property while the offering faction still owns it as offered (the same fingerprint) and no reclaim's notice holds
+    /// it; null when not.
     /// </summary>
     static PropertyScope? Current(World world, PropertyOffer offer) =>
-        PropertyScope.Of(world, offer.Property, offer.From) is { } scope && scope.Fingerprint == offer.Scope ? scope : null;
+        PropertyScope.Of(world, offer.Property, offer.From) is { } scope && scope.Fingerprint == offer.Scope
+        && !world.Players.Reclaims.Locks(offer.Property)
+            ? scope
+            : null;
 
     /// <summary>
     /// Posts <paramref name="text"/> to both factions of the offer.
@@ -317,7 +334,7 @@ static class PropertyTransfers
         }
 
         foreach (var rock in scope.Rocks) rock.Owner = to;
-        if (!scope.Property.IsOutpost) world.Fixtures.GiveHouse(world, scope.Property.Building, to);
+        if (scope.Property.IsHouse) world.Fixtures.GiveHouse(world, scope.Property.Building, to);
         scope.Town?.GiveTo(to);
 
         ForgetHomes(world, ids);

@@ -324,6 +324,9 @@ public static class SaveLoader
         // The clans' outposts, buildings and rocks, which the original's files cannot hold (docs/formats/save.md "Clans").
         if (save.Clans is { } clans) ClanBuildingSave.Restore(world, clans, data);
 
+        // Player-listed town houses on the global multiplayer market.
+        HouseMarketSave.Load(world, data, save);
+
         // The loose items of the zone files (docs/simulation.md "Ground items"); a non-imported saved zone is not loaded fresh (no nest items).
         world.SavedZones.UnionWith(save.Zones.Where(HasSavedBuildingState).Select(entry => entry.Key));
         if (GroundItemSave.Load(save, world, data.Items,

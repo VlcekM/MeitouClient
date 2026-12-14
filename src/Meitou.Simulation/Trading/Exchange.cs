@@ -550,12 +550,28 @@ sealed class Offer(PlayerFaction owner)
 
         var houses = world.Fixtures.OwnedProperties(owner.Index).Select(PropertyRef.House);
         var towns = world.Buildings.Towns.Where(t => t.Owner == owner.Index).Select(t => PropertyRef.Outpost(t.Number));
-        foreach (var key in towns.Concat(houses))
+        foreach (var key in towns.Concat(houses).Concat(Plots(world)))
         {
-            if (_property.ContainsKey(key) || PropertyScope.Of(world, key, owner.Index) is not { } scope) continue;
+            if (_property.ContainsKey(key) || world.Players.Reclaims.Locks(key)) continue;
+            if (PropertyScope.Of(world, key, owner.Index) is not { } scope) continue;
 
             var value = (scope.Name, scope.Fingerprint);
             add(ExchangeRowKind.OfferProperty, scope.Name, Loc.Tr("Offer"), _ => _property[key] = value, "", "", 0);
+        }
+    }
+
+    /// <summary>
+    /// The houses the faction holds as plots in other factions' outposts (docs/simulation.md "Eminent domain"); never one of its own outposts,
+    /// which the outpost's gift already holds (giving both in one deal would give the house twice).
+    /// </summary>
+    IEnumerable<PropertyRef> Plots(World world)
+    {
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Owner != owner.Index || site.Container is not null) continue;
+            if (PropertyScope.PlotRefOf(world, site.Id, owner.Index) is not { } plot) continue;
+
+            if (world.Buildings.FindTown(plot.Town)?.Owner != owner.Index) yield return plot;
         }
     }
 
@@ -571,6 +587,7 @@ sealed class Offer(PlayerFaction owner)
         if (_members.Count > 0 && SquadManagement.FactionHeads(world, owner) <= _members.Count) return false;
         if (ClanMembership.Admitted(world, data, target, [.. _members.Keys]).Count != _members.Count) return false;
         if (_property.Any(p => PropertyScope.Of(world, p.Key, owner.Index)?.Fingerprint != p.Value.Key)) return false;
+        if (_property.Keys.Any(world.Players.Reclaims.Locks)) return false;
         if (_items.Count == 0) return true;
 
         foreach (var (item, id) in _items)

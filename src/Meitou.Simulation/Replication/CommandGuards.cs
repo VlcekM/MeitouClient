@@ -89,6 +89,10 @@ internal static class CommandGuards
         PropertyOfferCommand c => c.Property.Building.Length <= MaxKey ? c : null,
         PropertyAcceptCommand c => c.Property.Building.Length <= MaxKey ? c : null,
         PropertyClaimCommand c => c.Property.Building.Length <= MaxKey ? c : null,
+        ListHouseForSaleCommand c => c.Building.Length <= MaxKey ? c : null,
+        BuyListedHouseCommand c => c.Building.Length <= MaxKey ? c : null,
+        HouseReclaimCommand c => c.Building.Length <= MaxKey && c.Cost >= 0 ? c : null,
+        HouseReclaimCancelCommand c => c.Building.Length <= MaxKey ? c : null,
         _ => GuardSites(world, seat, command)
     };
 

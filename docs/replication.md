@@ -272,6 +272,9 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `InspectedBuilding` | Seat | the seat's inspected building: bed or fixture detail for the viewer's faction | neutral null |
 | `InspectedRichness` | Seat | the seat's inspected building | neutral null |
 | `InspectedProperty` | Seat | `PropertyTransfers.ListingOf`: the property the seat's inspected building belongs to as its faction may give it, with the preview (docs/simulation.md "Property transfer") | neutral null; null while the world has one human faction |
+| `InspectedReclaim` | Seat | `HouseReclaims.ViewOf`: eminent domain over the seat's inspected house, for its holder and the town's faction (anyone, for a town no human faction owns) (docs/simulation.md "Eminent domain") | neutral null |
+| `InspectedSale` | Seat | `PropertyTransfers.SaleListingOf`: the house of an outpost the inspected building is or stands in, as the viewer's faction may sell it while it owns the whole outpost (docs/simulation.md "Eminent domain") | neutral null |
+| `InspectedGateOpens` | Seat | whether the inspected building is a gate of an outpost the viewer's faction holds a house in (`TownLookup.HeldGateTown`) | neutral false |
 | `InspectedLevelPower` | Seat | the seat's inspected building | neutral null |
 | `InspectedTownMachine` | Seat | the seat's inspected building | neutral null |
 | `InspectedOwnMachine` | Seat | the inspected town building's machine when the viewer's faction owns it | neutral null |
@@ -457,6 +460,11 @@ A seat that moves is put on a faction the hub's `Refresh` notices (the client's 
 in the population's inputs, docs/simulation.md "Property transfer" and "Dissolved clans"): the guard refuses a building key over 256 characters. Who may do what is the handler's, scoped by the giving seat's faction and
 answered with a message: only the owning faction offers or withdraws, only the recipient faction accepts or declines, acceptance rechecks the property, and a
 claim needs a dissolved clan's property and a character of the claiming faction near it.
+
+**Eminent domain commands** (`HouseReclaimCommand` 229, `HouseReclaimCancelCommand` 230, both `Seat`, protocol 35; applied by `HouseReclaims` in the
+population's inputs, docs/simulation.md "Eminent domain"): the guard refuses a building key over 256 characters and a negative compensation;
+`CommandGate` clears `Admin` on a non-admin's. The handler checks the giving seat leads the town's faction, or is an admin's for a town no human
+faction owns, and answers a refusal with a message.
 
 **War and peace commands** (`DeclareWarCommand` 204, `OfferPeaceCommand` 205, `WithdrawPeaceCommand` 206, `DeclinePeaceCommand` 207, all `Seat`, each naming the other
 faction's place; applied by `Diplomacy` in the population's inputs, docs/simulation.md "War and peace"): unguarded, the handler acts for the giving seat's faction only.
@@ -1395,6 +1403,10 @@ Whatever the rules, the characters of players who are not there leave the world 
   game days after its last copy went ([recovery](game/loot-recovery.md#recovery)); server only, not in `WorldRules`.
 - `noTakeovers` (`--no-takeovers`) keeps every town the version it is, whatever the world states say
   ([no takeovers](simulation.md#no-takeovers-meitou-only)); server only, not in `WorldRules`.
+- `reclaimNotice` (`--reclaim-notice <hours>`, 0-2400, default 24) is the notice a reclaim by [eminent domain](simulation.md#eminent-domain)
+  gives a house's holder; server only, not in `WorldRules`: clients get it with the reclaim view (`HouseReclaimView.NoticeHours`).
+- `noLandlords` (`--no-landlords`) turns the landlord system off: no house of an outpost is a property of its own and nobody reclaims a house
+  ([eminent domain](simulation.md#eminent-domain)); server only, not in `WorldRules`: clients simply get no plot, sale or reclaim views.
 - `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:
   each update works the lock for its time over x (`ServerScaling.InteractionTime`, `Lockpicking.Worked`). The bar fills at the new pace; a pick
   still rolls and trains once per roll, so a faster pick also trains faster. Server only: clients see the published bar.

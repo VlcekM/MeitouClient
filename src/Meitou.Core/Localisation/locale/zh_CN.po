@@ -10125,3 +10125,150 @@ msgstr "正在打开交易..."
 
 msgid "Hide"
 msgstr "隐藏"
+
+msgid "Removed {1} from the market."
+msgstr "已将{1}从市场下架。"
+
+msgid "Your faction cannot list that house for sale."
+msgstr "你的派系无法将这座房屋挂牌出售。"
+
+msgid "Listed {1} for sale at c.{2,num}."
+msgstr "已将{1}以 c.{2,num} 的价格挂牌出售。"
+
+msgid "That house is no longer for sale at that price."
+msgstr "这座房屋已不再以此价格出售。"
+
+msgid "The listing for {1} expired: the property changed."
+msgstr "{1}的出售信息已失效：房产状态发生了变化。"
+
+msgid "Bought {1} for c.{2,num}."
+msgstr "已花费 c.{2,num} 购买{1}。"
+
+msgid "{1} bought {2} for c.{3,num}."
+msgstr "{1}花费 c.{3,num} 购买了{2}。"
+
+msgid "Listed by {1}. Click to buy this house."
+msgstr "卖家：{1}。点击购买这座房屋。"
+
+msgid "Market listing:"
+msgstr "市场挂牌："
+
+msgid "Unlist"
+msgstr "下架"
+
+msgid "Listed for c.{1,num}. Click to remove from the market."
+msgstr "挂牌价 c.{1,num}。点击从市场下架。"
+
+msgid "Market:"
+msgstr "市场："
+
+msgid "List this house on the global market so any player faction can buy it."
+msgstr "将这座房屋挂牌到全局市场，供任何玩家派系购买。"
+
+msgid "Sell house"
+msgstr "出售房屋"
+
+msgid "Enter asking price in cats (1 to 1,000,000,000)."
+msgstr "输入要价，单位为开币（1 至 1,000,000,000）。"
+
+msgid "Price in cats"
+msgstr "价格（开币）"
+
+msgid "List"
+msgstr "挂牌"
+
+msgid "Enter a price between 1 and {1,num} cats."
+msgstr "请输入 1 至 {1,num} 开币之间的价格。"
+
+msgid "Buy {1} from {2} for c.{3,num}?"
+msgstr "确定要以 c.{3,num} 从{2}处购买{1}吗？"
+
+msgid "Houses"
+msgstr "房屋"
+
+msgid "{1} houses for sale"
+msgstr "{1} 座待售房屋"
+
+msgid "{1} orders, {2} houses"
+msgstr "{1} 笔订单，{2} 座房屋"
+
+msgid "House"
+msgstr "房屋"
+
+msgid "Center the Map on {1}."
+msgstr "将地图居中到{1}。"
+
+msgid "No houses are currently listed for sale."
+msgstr "目前没有待售的房屋。"
+
+msgid "Buy c.{1,num}"
+msgstr "购买 c.{1,num}"
+
+msgid "Nobody can reclaim that."
+msgstr "没有人能征收那个。"
+
+msgid "Only the leaders of the town's faction can reclaim its houses."
+msgstr "只有城镇所属势力的领袖才能征收其房屋。"
+
+msgid "The compensation for {1} changed to c.{2,num}."
+msgstr "{1}的补偿已变为c.{2,num}。"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then."
+msgstr "{1}将在{2,num}小时后被征收，你将获得c.{3,num}。请在此之前清空。"
+
+msgid "Reclaiming {1} in {2,num} hours for c.{3,num}."
+msgstr "{2,num}小时后以c.{3,num}征收{1}。"
+
+msgid "Reclaiming {1} for its town in {2,num} hours."
+msgstr "{2,num}小时后为其城镇征收{1}。"
+
+msgid "The reclaim of {1} was called off."
+msgstr "对{1}的征收已取消。"
+
+msgid "The reclaim of {1} is void: the house changed hands."
+msgstr "对{1}的征收无效：房屋已易主。"
+
+msgid "The reclaim of {1} failed: the compensation of c.{2,num} could not be paid."
+msgstr "对{1}的征收失败：无法支付c.{2,num}的补偿。"
+
+msgid "{1} was reclaimed by eminent domain for c.{2,num}."
+msgstr "{1}已以c.{2,num}被征收。"
+
+msgid "Your faction holds a building in this outpost, so it may open and close its gates."
+msgstr "你的势力在此前哨站拥有建筑，因此可以开关其大门。"
+
+msgid "Gate:"
+msgstr "大门："
+
+msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
+msgstr "{1,num}小时后被征收；你的势力将获得c.{2,num}。请在此之前清空。"
+
+msgid "Reclaimed in:"
+msgstr "征收倒计时："
+
+msgid "{1,num} h"
+msgstr "{1,num}小时"
+
+msgid "Reclaiming in {1,num} hours for c.{2,num}. Click to call it off."
+msgstr "{1,num}小时后以c.{2,num}征收。点击取消。"
+
+msgid "Eminent domain:"
+msgstr "征收："
+
+msgid "Call off"
+msgstr "取消征收"
+
+msgid "Take it back from {1} by eminent domain: c.{2,num} in compensation, after {3,num} hours' notice."
+msgstr "通过征收从{1}手中收回：补偿c.{2,num}，{3,num}小时通知期后。"
+
+msgid "Reclaim"
+msgstr "征收"
+
+msgid "The town pays it."
+msgstr "由城镇支付。"
+
+msgid "Your faction pays it when the notice runs out."
+msgstr "通知期结束时由你的势力支付。"
+
+msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
+msgstr "从{2}手中征收{1}？对方将获得{3,num}小时的通知期和c.{4,num}的补偿。"

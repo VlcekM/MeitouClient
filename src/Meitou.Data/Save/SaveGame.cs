@@ -25,6 +25,12 @@ public sealed class SaveGame
     /// </summary>
     public const int ZoneContainerCount = WorldLayout.ZoneCount * WorldLayout.ZoneCount;
 
+    /// <summary>
+    /// Meitou's house-market sidecar file at the save's root (<see cref="HouseListings"/>, <see cref="HouseDeeds"/>, <see cref="HouseReclaims"/>,
+    /// <see cref="HousePlots"/>; <see cref="HouseMarketFile"/>); the original game ignores it.
+    /// </summary>
+    public const string HouseMarketName = "meitou-house-market.json";
+
     #region Views and loading
 
     /// <summary>
@@ -157,6 +163,28 @@ public sealed class SaveGame
     public byte[]? Screenshot { get; set; }
 
     /// <summary>
+    /// The player-owned town houses listed for sale on the multiplayer market (<see cref="HouseMarketName"/>); empty when the save has none.
+    /// </summary>
+    public List<SavedHouseListing> HouseListings { get; } = [];
+
+    /// <summary>
+    /// The last market price of each house bought on the multiplayer market, the basis of its eminent domain compensation
+    /// (<see cref="HouseMarketName"/>); empty when the save has none.
+    /// </summary>
+    public List<SavedHouseDeed> HouseDeeds { get; } = [];
+
+    /// <summary>
+    /// The reclaims of houses by eminent domain under notice (<see cref="HouseMarketName"/>); empty when the save has none.
+    /// </summary>
+    public List<SavedHouseReclaim> HouseReclaims { get; } = [];
+
+    /// <summary>
+    /// The houses of outposts held by another faction than the outpost's owner, with their outpost (<see cref="HouseMarketName"/>); empty when the
+    /// save has none.
+    /// </summary>
+    public List<SavedHousePlot> HousePlots { get; } = [];
+
+    /// <summary>
     /// What does not fit the format's own rules (a platoon file that is missing, a zone file the CAMERA list does not name...); loading goes on.
     /// </summary>
     public List<string> Problems { get; } = [];
@@ -241,6 +269,7 @@ public sealed class SaveGame
         if (folder.Exists(SaveFolder.TerrainPatchesName)) TerrainPatches = folder.ReadAllBytes(SaveFolder.TerrainPatchesName);
         if (folder.Exists(SaveFolder.MapPatchesName)) MapPatches = folder.ReadAllBytes(SaveFolder.MapPatchesName);
         Clans = SaveClans.Read(folder, Problems);
+        HouseMarketFile.Read(folder, this);
     }
 
     /// <summary>
@@ -421,6 +450,10 @@ public sealed class SaveGame
         copy.TerrainPatches = TerrainPatches?.ToArray();
         copy.MapPatches = MapPatches?.ToArray();
         copy.Clans = Clans?.Clone();
+        copy.HouseListings.AddRange(HouseListings);
+        copy.HouseDeeds.AddRange(HouseDeeds);
+        copy.HouseReclaims.AddRange(HouseReclaims);
+        copy.HousePlots.AddRange(HousePlots);
         foreach (var (name, bytes) in RejectedFiles) copy.RejectedFiles[name] = bytes.ToArray();
         copy.Reindex();
         copy.Problems.AddRange(Problems);

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Meitou.Data.Ui;
+using Meitou.Game.Building;
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Trading;
@@ -30,14 +31,25 @@ sealed class MarketTab(PlayerInterface player)
     const string BuyPanel = "MarketBuyPanel", SalePanel = "MarketSalePanel";
 
     /// <summary>
-    /// Action prefix for faithful Market tab buttons.
+    /// Action prefix for faithful Market tab outpost pin buttons.
     /// </summary>
     const string ActionPrefix = "market:pin:";
 
     /// <summary>
-    /// Whether the overview shows the Market tab: multiplayer with player shops enabled.
+    /// Action prefix for faithful Market tab house buy buttons.
     /// </summary>
-    internal static bool Available(WorldSnapshot snapshot) => ClanTab.Available(snapshot) && !snapshot.Viewer.NoPlayerShops;
+    const string HouseBuyPrefix = "market:house-buy:";
+
+    /// <summary>
+    /// Action prefix for faithful Market tab house unlist buttons.
+    /// </summary>
+    const string HouseUnlistPrefix = "market:house-unlist:";
+
+    /// <summary>
+    /// Whether the overview shows the Market tab: multiplayer with player shops enabled or open house listings.
+    /// </summary>
+    internal static bool Available(WorldSnapshot snapshot) =>
+        ClanTab.Available(snapshot) && (!snapshot.Viewer.NoPlayerShops || snapshot.HouseListings.Count > 0);
 
     /// <summary>
     /// Selects the Faction tab when the Market tab is selected but no longer available.
@@ -120,18 +132,44 @@ sealed class MarketTab(PlayerInterface player)
     }
 
     /// <summary>
-    /// Handles a faithful UI click on a Market tab pin toggle button.
+    /// Handles a faithful UI click on a Market tab pin or house-market button.
     /// </summary>
     internal bool Action(MyGuiEvent e)
     {
-        if (!e.Action.StartsWith(ActionPrefix, StringComparison.Ordinal)) return false;
-        if (!int.TryParse(e.Action[ActionPrefix.Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx)) return false;
+        if (e.Action.StartsWith(ActionPrefix, StringComparison.Ordinal))
+        {
+            if (!int.TryParse(e.Action[ActionPrefix.Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx)) return false;
 
-        var listings = player.Session.CurrentSnapshot.MarketListings;
-        if ((uint)idx >= (uint)listings.Count) return false;
+            var listings = player.Session.CurrentSnapshot.MarketListings;
+            if ((uint)idx >= (uint)listings.Count) return false;
 
-        player.WorldMap.ToggleMarketOutpostPin(listings[idx]);
-        return true;
+            player.WorldMap.ToggleMarketOutpostPin(listings[idx]);
+            return true;
+        }
+
+        if (e.Action.StartsWith(HouseBuyPrefix, StringComparison.Ordinal))
+        {
+            if (!int.TryParse(e.Action[HouseBuyPrefix.Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx)) return false;
+
+            var houses = player.Session.CurrentSnapshot.HouseListings;
+            if ((uint)idx >= (uint)houses.Count) return false;
+
+            PropertyGifts.ConfirmBuyListed(player, houses[idx]);
+            return true;
+        }
+
+        if (e.Action.StartsWith(HouseUnlistPrefix, StringComparison.Ordinal))
+        {
+            if (!int.TryParse(e.Action[HouseUnlistPrefix.Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx)) return false;
+
+            var houses = player.Session.CurrentSnapshot.HouseListings;
+            if ((uint)idx >= (uint)houses.Count) return false;
+
+            PropertyGifts.UnlistHouse(player, houses[idx].Building);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -170,7 +208,38 @@ sealed class MarketTab(PlayerInterface player)
 
         if (!any) lines.Add(new(buyOrders ? Loc.Tr("No buy orders.") : Loc.Tr("Nothing for sale."), "", PlayerInterface.GreyColour));
 
+        if (!buyOrders && snapshot.HouseListings.Count > 0) AddHouseLines(snapshot, lines);
+
         return lines;
+    }
+
+    /// <summary>
+    /// Appends open town house listings to the faithful For Sale panel.
+    /// </summary>
+    static void AddHouseLines(WorldSnapshot snapshot, List<PlayerInterface.HudLine> lines)
+    {
+        lines.Add(new("---" + Loc.Tr("Houses") + "---", "", PlayerInterface.GreyColour));
+        int viewerFaction = snapshot.Viewer.Faction;
+
+        for (int i = 0; i < snapshot.HouseListings.Count; i++)
+        {
+            var house = snapshot.HouseListings[i];
+            string where = house.TownName.Length > 0 ? house.Name + " - " + house.TownName : house.Name;
+            string title = where + " (" + house.SellerName + ")";
+            if (house.SellerFaction == viewerFaction)
+            {
+                string tip = Loc.Tr("Listed for c.{1,num}. Click to remove from the market.", house.Price);
+                lines.Add(new(title, Loc.Tr("Unlist"), PlayerInterface.MainColour, PlayerInterface.BadBrightColour, tip,
+                    HouseUnlistPrefix + i.ToString(CultureInfo.InvariantCulture), ButtonWidth: 0.3f));
+            }
+            else
+            {
+                string tip = Loc.Tr("Listed by {1}. Click to buy this house.", house.SellerName) + "\n\n"
+                    + PropertyGifts.PreviewText(house.Preview);
+                lines.Add(new(title, Loc.Tr("Buy c.{1,num}", house.Price), PlayerInterface.MainColour, PlayerInterface.GoodColour, tip,
+                    HouseBuyPrefix + i.ToString(CultureInfo.InvariantCulture), ButtonWidth: 0.35f));
+            }
+        }
     }
 
     /// <summary>

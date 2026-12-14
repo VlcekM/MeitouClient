@@ -103,7 +103,10 @@ public sealed partial class LockSystem
         {
             case ToggleDoorsOrder toggle:
                 {
+                    // A faction holding a building in another's outpost opens and closes its gates (docs/simulation.md "Eminent domain").
                     var doors = PlayerDoors(world, toggle.Building, faction);
+                    if (doors.Count == 0 && Construction.TownLookup.HeldGateTown(world, toggle.Building, faction) is { } town)
+                        doors = PlayerDoors(world, toggle.Building, town.Owner);
                     if (doors.Count == 0) break;
 
                     // Meitou: a door still moving counts by where it is heading and turns back (the original's open and close act only from closed /

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Building;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
 using Meitou.Simulation;
@@ -10,8 +11,9 @@ using Meitou.Simulation.Trading;
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// Overview Market tab for the Meitou UI (<see cref="MarketTab.Index"/>): lists every visible player outpost's buy orders and items for sale across
-/// the world with item icons, outpost name, owner faction, visibility tag, live search, kind filters, and a toggleable map pin per outpost.
+/// Overview Market tab for the Meitou UI (<see cref="MarketTab.Index"/>): lists every visible player outpost's buy orders, items for sale, and
+/// player-listed town houses across the world with item icons, location, owner faction, visibility tag, live search, kind filters, map focus, and
+/// direct house purchases.
 /// </summary>
 internal sealed class OverviewMarketTab
 {
@@ -23,12 +25,12 @@ internal sealed class OverviewMarketTab
     const uint BaseId = 0x7600u;
 
     /// <summary>
-    /// Current filter mode: 0 = All, 1 = Buy orders only, 2 = For sale only.
+    /// Current filter mode: 0 = All, 1 = Buy orders only, 2 = For sale only, 3 = Houses only.
     /// </summary>
     int _filterMode;
 
     /// <summary>
-    /// Live search query filtering item name, outpost name, or owner faction name.
+    /// Live search query filtering item/house name, outpost/town name, or owner faction name.
     /// </summary>
     string _search = "";
 
@@ -49,10 +51,11 @@ internal sealed class OverviewMarketTab
         var snapshot = player.Session.CurrentSnapshot;
         if (!MarketTab.Available(snapshot)) return;
 
+        var houses = CollectMatchingHouses(snapshot.HouseListings);
         var rows = CollectMatchingRows(snapshot.MarketListings, out int outpostCount);
 
         float barH = 30f * s;
-        DrawTopBar(canvas, new UiRect(r.X, r.Y, r.Width, barH), rows.Count, outpostCount, s);
+        DrawTopBar(canvas, new UiRect(r.X, r.Y, r.Width, barH), rows.Count, outpostCount, houses.Count, s);
 
         var wellR = new UiRect(r.X, r.Y + barH + 10f * s, r.Width, MathF.Max(40f, r.Height - barH - 10f * s));
         MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
@@ -66,15 +69,15 @@ internal sealed class OverviewMarketTab
         canvas.Rule(wellR.X + pad, ruleY, wellR.Width - pad * 2f, soft: true);
 
         var listArea = new UiRect(wellR.X, ruleY + 4f * s, wellR.Width, MathF.Max(20f, wellR.Y + wellR.Height - (ruleY + 4f * s)));
-        DrawOrderList(canvas, player, listArea, rows, s);
+        DrawCombinedList(canvas, player, snapshot.Viewer.Faction, listArea, houses, rows, s);
     }
 
     /// <summary>
-    /// Draws the top toolbar: live search box, All / Buy orders / For sale filter pills, and order count summary.
+    /// Draws the top toolbar: live search box, All / Buy orders / For sale / Houses filter pills, and listing count summary.
     /// </summary>
-    void DrawTopBar(KitCanvas canvas, UiRect r, int orderCount, int outpostCount, float s)
+    void DrawTopBar(KitCanvas canvas, UiRect r, int orderCount, int outpostCount, int houseCount, float s)
     {
-        float searchW = MathF.Min(320f * s, r.Width * 0.34f);
+        float searchW = MathF.Min(300f * s, r.Width * 0.30f);
         var searchR = new UiRect(r.X, r.Y + 2f * s, searchW, r.Height - 4f * s);
         _search = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(BaseId + 1u), KitMotion.Id(BaseId + 2u), searchR, _search,
             Loc.Tr("Search item, outpost, or owner..."), s);
@@ -86,6 +89,7 @@ internal sealed class OverviewMarketTab
             (0, Loc.Tr("All"), 60f * s),
             (1, Loc.Tr("Buy orders"), 98f * s),
             (2, Loc.Tr("For sale"), 84f * s),
+            (3, Loc.Tr("Houses"), 78f * s),
         ];
 
         for (int i = 0; i < filters.Length; i++)
@@ -98,7 +102,11 @@ internal sealed class OverviewMarketTab
             x += w + gap;
         }
 
-        string summary = Loc.Tr("{1} orders across {2} outposts", orderCount, outpostCount);
+        string summary = _filterMode == 3
+            ? Loc.Tr("{1} houses for sale", houseCount)
+            : houseCount > 0
+                ? Loc.Tr("{1} orders, {2} houses", orderCount, houseCount)
+                : Loc.Tr("{1} orders across {2} outposts", orderCount, outpostCount);
         float px = 11.5f * s;
         float sumW = canvas.Renderer.MeasureText(summary, px);
         float sumX = r.X + r.Width - sumW;
@@ -110,57 +118,108 @@ internal sealed class OverviewMarketTab
     }
 
     /// <summary>
-    /// Draws aligned column headers for the market orders table.
+    /// Draws aligned column headers for the market table.
     /// </summary>
-    static void DrawColumnHeaders(KitCanvas canvas, UiRect r, float s)
+    void DrawColumnHeaders(KitCanvas canvas, UiRect r, float s)
     {
         var cols = ComputeColumns(r, s);
         float px = 11f * s;
         float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
         var col = canvas.Tokens.BrassLight;
 
-        canvas.Renderer.DrawText(Loc.Tr("Item"), cols.ItemX, ty, px, col, 0.7f * s, uppercase: true);
+        canvas.Renderer.DrawText(_filterMode == 3 ? Loc.Tr("House") : Loc.Tr("Item"), cols.ItemX, ty, px, col, 0.7f * s, uppercase: true);
         canvas.Renderer.DrawText(Loc.Tr("Type"), cols.TypeX, ty, px, col, 0.7f * s, uppercase: true);
         canvas.Renderer.DrawText(Loc.Tr("Price / Qty"), cols.PriceX, ty, px, col, 0.7f * s, uppercase: true);
-        canvas.Renderer.DrawText(Loc.Tr("Outpost"), cols.OutpostX, ty, px, col, 0.7f * s, uppercase: true);
+        canvas.Renderer.DrawText(_filterMode == 3 ? Loc.Tr("Location") : Loc.Tr("Outpost"), cols.OutpostX, ty, px, col, 0.7f * s, uppercase: true);
         canvas.Renderer.DrawText(Loc.Tr("Owner"), cols.OwnerX, ty, px, col, 0.7f * s, uppercase: true);
         canvas.Renderer.DrawText(Loc.Tr("Map"), cols.PinX, ty, px, col, 0.7f * s, uppercase: true);
     }
 
     /// <summary>
-    /// Draws the scrollable list of matching market orders with icons, outpost/owner info, and toggleable Map pin + Focus buttons.
+    /// Draws the scrollable list of matching house listings and shop orders.
     /// </summary>
-    static void DrawOrderList(KitCanvas canvas, PlayerInterface player, UiRect area, List<FlatRow> rows, float s)
+    void DrawCombinedList(KitCanvas canvas, PlayerInterface player, int viewerFaction, UiRect area, List<HouseMarketListing> houses,
+        List<FlatRow> rows, float s)
     {
         float pad = 10f * s;
         var innerR = new UiRect(area.X + pad, area.Y + 2f * s, area.Width - pad * 2f - 10f * s, MathF.Max(10f, area.Height - pad - 2f * s));
-        if (rows.Count == 0)
+        int total = houses.Count + rows.Count;
+        if (total == 0)
         {
             float px = 12.5f * s;
             float ty = innerR.Y + 12f * s;
-            string empty = Loc.Tr("No visible shop orders or listings right now. Open a Shop Counter at an outpost to list items or post buy orders.");
+            string empty = _filterMode == 3
+                ? Loc.Tr("No houses are currently listed for sale.")
+                : Loc.Tr("No visible shop orders or listings right now. Open a Shop Counter at an outpost to list items or post buy orders.");
             canvas.Renderer.DrawText(canvas.Renderer.FitText(empty, innerR.Width, px), innerR.X, ty, px, canvas.Tokens.GreyedBright);
             return;
         }
 
         float rowH = 38f * s;
-        float contentH = rows.Count * rowH;
+        float contentH = total * rowH;
         ulong scrollId = KitMotion.Id(BaseId + 0x10u);
         float scroll = canvas.Input.Scroll(scrollId, area, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
         var cols = ComputeColumns(innerR, s);
 
         canvas.Renderer.PushClip(innerR);
-        for (int i = 0; i < rows.Count; i++)
+        for (int i = 0; i < total; i++)
         {
             var rowR = new UiRect(innerR.X, innerR.Y - scroll + i * rowH, innerR.Width, rowH);
             if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
 
             if ((i & 1) == 1) canvas.Renderer.Rect(rowR, new Vector4(1f, 1f, 1f, 0.025f), 2f);
-            DrawOrderRow(canvas, player, rows[i], cols, rowR, i, s);
+            if (i < houses.Count) DrawHouseRow(canvas, player, viewerFaction, houses[i], cols, rowR, i, s);
+            else DrawOrderRow(canvas, player, rows[i - houses.Count], cols, rowR, i - houses.Count, s);
         }
 
         canvas.Renderer.PopClip();
         canvas.Scrollbar(scrollId, area, contentH, innerR.Height, insetRight: 4f, padY: 5f);
+    }
+
+    /// <summary>
+    /// Draws a single listed town house row with Buy/Unlist and Map focus buttons.
+    /// </summary>
+    static void DrawHouseRow(KitCanvas canvas, PlayerInterface player, int viewerFaction, HouseMarketListing house, Columns cols, UiRect rowR,
+        int index, float s)
+    {
+        float px = 12f * s;
+        float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+
+        float nameW = MathF.Max(20f, cols.TypeX - cols.ItemX - 8f * s);
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(house.Name, nameW, px), cols.ItemX, ty, px, canvas.Tokens.Main);
+
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(Loc.Tr("House"), cols.PriceX - cols.TypeX - 6f * s, px), cols.TypeX, ty, px,
+            canvas.Tokens.Good);
+
+        string priceText = Loc.Tr("c.{1,num}", house.Price);
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(priceText, cols.OutpostX - cols.PriceX - 6f * s, px), cols.PriceX, ty, px,
+            canvas.Tokens.Main);
+
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(house.TownName, cols.OwnerX - cols.OutpostX - 8f * s, px), cols.OutpostX, ty, px,
+            canvas.Tokens.Main);
+
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(house.SellerName, cols.PinX - cols.OwnerX - 8f * s, px), cols.OwnerX, ty, px,
+            canvas.Tokens.GreyedBright);
+
+        var actR = new UiRect(cols.PinX, rowR.Y + 5f * s, cols.PinBtnW, rowR.Height - 10f * s);
+        if (house.SellerFaction == viewerFaction)
+        {
+            string tip = Loc.Tr("Listed for c.{1,num}. Click to remove from the market.", house.Price);
+            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x500u, index), actR, Loc.Tr("Unlist"), fontSize: 10.5f, uppercase: false, tooltip: tip))
+                PropertyGifts.UnlistHouse(player, house.Building);
+        }
+        else
+        {
+            string tip = Loc.Tr("Listed by {1}. Click to buy this house.", house.SellerName) + "\n\n" + PropertyGifts.PreviewText(house.Preview);
+            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x500u, index), actR, Loc.Tr("Buy"), fontSize: 10.5f, uppercase: false, tooltip: tip))
+                PropertyGifts.ConfirmBuyListed(player, house);
+        }
+
+        var mapR = new UiRect(cols.MapBtnX, rowR.Y + 5f * s, cols.MapBtnW, rowR.Height - 10f * s);
+        string focusName = house.TownName.Length > 0 ? house.TownName : house.Name;
+        string mapTip = Loc.Tr("Center the Map on {1}.", focusName);
+        if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x700u, index), mapR, Loc.Tr("Map"), fontSize: 10.5f, uppercase: false, tooltip: mapTip))
+            player.WorldMap.FocusWorldPosition(house.Position);
     }
 
     /// <summary>
@@ -253,10 +312,37 @@ internal sealed class OverviewMarketTab
     }
 
     /// <summary>
+    /// Filters open house listings by the active kind filter and search text.
+    /// </summary>
+    List<HouseMarketListing> CollectMatchingHouses(IReadOnlyList<HouseMarketListing> listings)
+    {
+        if (_filterMode is 1 or 2 || listings.Count == 0) return [];
+
+        string needle = _search.Trim();
+        var result = new List<HouseMarketListing>(listings.Count);
+        for (int i = 0; i < listings.Count; i++)
+        {
+            var house = listings[i];
+            if (needle.Length > 0
+                && !house.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                && !house.TownName.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                && !house.SellerName.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            result.Add(house);
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Flattens and filters visible outpost listings by the active kind filter and search text.
     /// </summary>
     List<FlatRow> CollectMatchingRows(IReadOnlyList<MarketOutpostListing> listings, out int outpostCount)
     {
+        outpostCount = 0;
+        if (_filterMode == 3) return [];
+
         var result = new List<FlatRow>();
         var matchedOutposts = new HashSet<(int, int, string)>();
         string needle = _search.Trim();

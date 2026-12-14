@@ -84,7 +84,8 @@ public sealed class CommandGate(CommandWire wire)
     /// <summary>
     /// Strips admin-only flags from a command sent by a connection that is no admin's: on <see cref="SetTimeScale"/>, clears
     /// <see cref="SetTimeScale.Forced"/> and (in <see cref="Player.PlayerMode.FreeClans"/>) pause (only an admin pauses a clans server); on
-    /// <see cref="Carrying.PickUpOrder"/>, clears <see cref="Carrying.PickUpOrder.Admin"/>.
+    /// <see cref="Carrying.PickUpOrder"/>, clears <see cref="Carrying.PickUpOrder.Admin"/>; on the eminent domain commands, clears their
+    /// <c>Admin</c> (only an admin reclaims for a town no human faction owns).
     /// </summary>
     static SimCommand StripNonAdmin(World world, SimCommand command, bool admin)
     {
@@ -94,6 +95,8 @@ public sealed class CommandGate(CommandWire wire)
         {
             SetTimeScale time => time with { Forced = false, Paused = time.Paused && world.Players.Mode != Player.PlayerMode.FreeClans },
             Carrying.PickUpOrder { Admin: true } pick => pick with { Admin = false },
+            Construction.HouseReclaimCommand { Admin: true } reclaim => reclaim with { Admin = false },
+            Construction.HouseReclaimCancelCommand { Admin: true } cancel => cancel with { Admin = false },
             _ => command,
         };
     }

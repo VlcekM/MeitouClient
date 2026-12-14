@@ -1357,12 +1357,15 @@ stock and deliveries. The faction treasury pays and receives cats. Orders and of
 #### Property transfer
 
 **Engine** (not in the original). A human faction gives a property to another (`PropertyTransfers`, `PropertyScope`, `PropertyOffers` in `Construction/`;
-keys in docs/replication.md "Commands"). Two kinds (`PropertyRef`), found by membership and parent links, never by distance:
+keys in docs/replication.md "Commands"). Three kinds (`PropertyRef`), found by membership and parent links, never by distance:
 - **A bought house** (`FixtureRegistry.IsGivableHouse`: a town property the faction owns and bought or was given with its contents): the house (its owner,
   its doors', own lock's and interior fixtures', its item slots and what lies in them, its rebuild site) and the sites in or on it, whose `Parent` chain
   (`BuildingRegistry.TownRoot`) ends at the house, or whose top one is mounted on it. Its neighbours and the town around it stay.
 - **An outpost the faction built** (a `PlayerTown`, not a placed town's twin): every site the faction owns whose own `Town`, else its root building's, is the
   outpost (buildings, walls, gates, farms, unfinished sites, furniture and fixtures in them), and the worked rocks that joined it (`ProductionSystem.RocksOf`).
+- **A house of an outpost** (a plot, `PropertyRef.IsPlot`: the outpost's number and the root site's id): a finished house standing on its own (no wall
+  or gate) in an outpost that is not a twin, by membership (`TownLookup.MemberKey`, never by distance), and the sites in or on it. Its holder may be another faction than the outpost's owner, whose outpost
+  then leaves it out. `PropertyScope.RefOf` names a plot only when the faction does not own the outpost (else it gives the outpost).
 
 A gift keeps the town number and every building id and takes storages with their contents, machines and furniture; never characters, squads, research,
 money or another owner's buildings. A seat of the owning faction offers it (`PropertyOfferCommand`) to another human faction that has started and has a
@@ -1388,6 +1391,35 @@ offer, and while it is open the line reads Withdraw. The overview's Clan tab (`C
 offers: Accept and Decline with the preview as tooltip for one made to the viewer's faction, Withdraw for one it made. Control channel:
 docs/agent-playtest.md "Seats". Saved by the writers that split by owner ([save](formats/save.md#clans)); a clan's building contents are not kept, so
 a gift to a clan loses its machines' stock, storages' items and interiors at the next load.
+Only built: no live run and no test covers it.
+
+#### Eminent domain
+
+**Engine** (not in the original; `HouseReclaims` in `Construction/`, on `PlayerRoster.Reclaims`). The faction owning a town forces a house a human
+faction holds in it back: a town house bought from a static town or on the house market, an admin-placed town house (`BuildSite.TownBuilt`), or a
+house of an outpost (a plot) held by another faction than the outpost's owner. The house market lists and sells plots as it does town houses
+(`PropertyScope.SaleRefOf`; the outpost's owner sells one house of its own outpost from the panel's `InspectedSale`), and notes each sale's price
+and buyer (a deed). A live trade (`Exchange`) offers the plots a faction holds in other factions' outposts.
+- **Who.** A leader of the town's faction when that is a human faction (an outpost's owner, a played town's), paying from its money; for a town no
+  human faction owns, a server admin (the command's `Admin`, stripped from a non-admin's by `CommandGate`), and the town pays (nobody's money).
+- **Compensation.** 1.25 x the deed's price when the holder bought it on the market (at most 5 x the house's value), else 1.25 x its value: its
+  BUILDING record's build target x 400, at least 1000. Nothing for a dissolved clan's house, which goes back at once. The command quotes it; a
+  changed compensation, or a reclaiming faction that cannot pay, is refused.
+- **Server options.** `--reclaim-notice <hours>` sets the notice (default 24); `--no-landlords` turns all of this off (no plots, no reclaims,
+  pending ones called off; the town-house market stays) ([launch options](launch-options.md)).
+- **Notice.** 24 game hours by default, posted to the holder ("Empty it before then"). Meanwhile the house is not listed, sold, given or traded
+  (`HouseReclaims.Locks`), and the reclaiming side may call it off. When it runs out, the holder and the town's faction must be the same (index and
+  id) and the payer able to pay; the holder is paid and `PropertyTransfers.Give` hands the scope back, storages and their contents included (a town
+  house to its static town's faction, not for sale again; an admin-placed one public again). Else the reclaim is void, posted to both.
+- **Holders in an outpost.** A faction holding a plot in another's outpost (`TownLookup.HoldsIn`) may open and close the outpost's gates
+  (`ToggleDoorsOrder`, which unlocks a locked one as it opens it; the lock toggle stays the owner's); Unstuck does not move its characters out of
+  that outpost; a shop counter in the house is listed under the outpost. Every outpost is made before the clans' buildings at a load, and the
+  house market's sidecar keeps each plot's outpost (its owner and centre), as neither side's save files can name the other's outposts.
+- **UI, both styles.** The selected building panel (`HouseReclaimLines`, from the snapshot's `InspectedReclaim` and `InspectedGateOpens`):
+  "Eminent domain:" Reclaim (asks with the compensation and notice) or Call off for the reclaiming side, "Reclaimed in:" with the hours left for
+  the holder, "Gate:" Open or Close on a held outpost's gate. Control channel: docs/agent-playtest.md "Seats". Saved in the house market's sidecar
+  ([save](formats/save.md#house-market)).
+
 Only built: no live run and no test covers it.
 
 #### Dissolved clans

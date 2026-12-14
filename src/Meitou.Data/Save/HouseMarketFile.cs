@@ -1,0 +1,291 @@
+using System.Text.Json;
+
+namespace Meitou.Data.Save;
+
+/// <summary>
+/// One player-owned town house listed for sale on the global multiplayer market (<see cref="SaveGame.HouseListings"/>).
+/// </summary>
+/// <param name="Building">The town house's building key.</param>
+/// <param name="SellerFactionId">The selling human faction's string id.</param>
+/// <param name="Price">The asking price in cats.</param>
+public sealed record SavedHouseListing(string Building, string SellerFactionId, long Price);
+
+/// <summary>
+/// The last market price a house was bought at, the basis of its eminent domain compensation (<see cref="SaveGame.HouseDeeds"/>).
+/// </summary>
+/// <param name="Building">The house's building key.</param>
+/// <param name="HolderId">The buying human faction's string id.</param>
+/// <param name="Paid">The price paid in cats.</param>
+public sealed record SavedHouseDeed(string Building, string HolderId, long Paid);
+
+/// <summary>
+/// A reclaim of a house by eminent domain under notice (<see cref="SaveGame.HouseReclaims"/>).
+/// </summary>
+/// <param name="Building">The house's building key.</param>
+/// <param name="Name">The house's name as the notice gave it.</param>
+/// <param name="LandlordId">The string id of the faction owning the town, which takes the house back.</param>
+/// <param name="ByAdmin">Whether a server admin reclaims it for a town no human faction owns (the town pays).</param>
+/// <param name="HolderId">The holding human faction's string id.</param>
+/// <param name="Cost">The compensation in cats.</param>
+/// <param name="Due">The game hour the reclaim completes at.</param>
+public sealed record SavedHouseReclaim(string Building, string Name, string LandlordId, bool ByAdmin, string HolderId, long Cost, double Due);
+
+/// <summary>
+/// A house of an outpost held by another faction than the outpost's owner, and which outpost it belongs to (<see cref="SaveGame.HousePlots"/>): the
+/// outpost is named by its owner and centre, as the two sides' save files cannot name each other's outposts.
+/// </summary>
+/// <param name="Building">The house's site id.</param>
+/// <param name="OutpostOwnerId">The string id of the faction owning the outpost.</param>
+/// <param name="X">The outpost centre's X.</param>
+/// <param name="Z">The outpost centre's Z.</param>
+public sealed record SavedHousePlot(string Building, string OutpostOwnerId, float X, float Z);
+
+/// <summary>
+/// Meitou's house-market sidecar (<see cref="SaveGame.HouseMarketName"/>, docs/formats/save.md "House market"): UTF-8 JSON
+/// <c>{ "format": 1, "listings": [...], "deeds": [...], "reclaims": [...], "plots": [...] }</c>, the last three left out while empty. A malformed file loads as none,
+/// with a console warning.
+/// </summary>
+static class HouseMarketFile
+{
+    #region Reading
+
+    /// <summary>
+    /// The JSON format version.
+    /// </summary>
+    const int Format = 1;
+
+    /// <summary>
+    /// Reads the sidecar into <paramref name="game"/>'s lists when <paramref name="folder"/> has one.
+    /// </summary>
+    public static void Read(SaveFolder folder, SaveGame game)
+    {
+        if (!folder.Exists(SaveGame.HouseMarketName)) return;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(folder.ReadAllBytes(SaveGame.HouseMarketName));
+            ReadRoot(doc.RootElement, game);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or KeyNotFoundException or OverflowException)
+        {
+            Console.Error.WriteLine($"Ignoring malformed {SaveGame.HouseMarketName}: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Reads the root object's three arrays; a root of another format is ignored with a warning.
+    /// </summary>
+    static void ReadRoot(JsonElement root, SaveGame game)
+    {
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("format", out var format)
+            || format.ValueKind != JsonValueKind.Number
+            || format.GetInt32() != Format
+            || !root.TryGetProperty("listings", out var listings)
+            || listings.ValueKind != JsonValueKind.Array)
+        {
+            Console.Error.WriteLine($"Ignoring invalid {SaveGame.HouseMarketName}: unexpected JSON format.");
+            return;
+        }
+
+        foreach (var item in listings.EnumerateArray())
+        {
+            if (ReadListing(item) is { } entry) game.HouseListings.Add(entry);
+        }
+
+        foreach (var item in Items(root, "deeds"))
+        {
+            if (ReadDeed(item) is { } deed) game.HouseDeeds.Add(deed);
+        }
+
+        foreach (var item in Items(root, "reclaims"))
+        {
+            if (ReadReclaim(item) is { } reclaim) game.HouseReclaims.Add(reclaim);
+        }
+
+        foreach (var item in Items(root, "plots"))
+        {
+            if (ReadPlot(item) is { } plot) game.HousePlots.Add(plot);
+        }
+    }
+
+    /// <summary>
+    /// The objects of the array <paramref name="name"/> of <paramref name="root"/>; none when it is missing or no array.
+    /// </summary>
+    static IEnumerable<JsonElement> Items(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var array) && array.ValueKind == JsonValueKind.Array
+            ? array.EnumerateArray().Where(static e => e.ValueKind == JsonValueKind.Object)
+            : Enumerable.Empty<JsonElement>();
+
+    /// <summary>
+    /// One listing; null for an incomplete or non-positive one.
+    /// </summary>
+    static SavedHouseListing? ReadListing(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object) return null;
+        if (Text(item, "building") is not { Length: > 0 } building || Text(item, "sellerFactionId") is not { } seller) return null;
+        if (Number(item, "price") is not { } priceEl) return null;
+
+        long price = priceEl.GetInt64();
+        return price > 0 ? new SavedHouseListing(building, seller, price) : null;
+    }
+
+    /// <summary>
+    /// One deed; null for an incomplete one.
+    /// </summary>
+    static SavedHouseDeed? ReadDeed(JsonElement item)
+    {
+        if (Text(item, "building") is not { Length: > 0 } building || Text(item, "holder") is not { Length: > 0 } holder) return null;
+
+        return Number(item, "paid") is { } paid ? new SavedHouseDeed(building, holder, Math.Max(0, paid.GetInt64())) : null;
+    }
+
+    /// <summary>
+    /// One pending reclaim; null for an incomplete one.
+    /// </summary>
+    static SavedHouseReclaim? ReadReclaim(JsonElement item)
+    {
+        if (Text(item, "building") is not { Length: > 0 } building
+            || Text(item, "landlord") is not { Length: > 0 } landlord
+            || Text(item, "holder") is not { Length: > 0 } holder
+            || Number(item, "cost") is not { } cost
+            || Number(item, "due") is not { } due)
+            return null;
+
+        bool byAdmin = item.TryGetProperty("byAdmin", out var flag) && flag.ValueKind == JsonValueKind.True;
+        return new SavedHouseReclaim(building, Text(item, "name") ?? building, landlord, byAdmin, holder, Math.Max(0, cost.GetInt64()),
+            due.GetDouble());
+    }
+
+    /// <summary>
+    /// One plot's outpost; null for an incomplete one.
+    /// </summary>
+    static SavedHousePlot? ReadPlot(JsonElement item)
+    {
+        if (Text(item, "building") is not { Length: > 0 } building || Text(item, "owner") is not { Length: > 0 } owner) return null;
+        if (Number(item, "x") is not { } x || Number(item, "z") is not { } z) return null;
+
+        return new SavedHousePlot(building, owner, x.GetSingle(), z.GetSingle());
+    }
+
+    /// <summary>
+    /// The string member <paramref name="name"/>; null when missing or no string.
+    /// </summary>
+    static string? Text(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
+
+    /// <summary>
+    /// The number member <paramref name="name"/>; null when missing or no number.
+    /// </summary>
+    static JsonElement? Number(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number ? e : null;
+
+    #endregion
+
+    #region Writing
+
+    /// <summary>
+    /// Whether <paramref name="game"/> has nothing for the sidecar (then no file is written).
+    /// </summary>
+    public static bool IsEmpty(SaveGame game) =>
+        game.HouseListings.Count == 0 && game.HouseDeeds.Count == 0 && game.HouseReclaims.Count == 0 && game.HousePlots.Count == 0;
+
+    /// <summary>
+    /// The sidecar's bytes for <paramref name="game"/>.
+    /// </summary>
+    public static byte[] Write(SaveGame game)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream))
+        {
+            w.WriteStartObject();
+            w.WriteNumber("format", Format);
+            WriteListings(w, game.HouseListings);
+            if (game.HouseDeeds.Count > 0) WriteDeeds(w, game.HouseDeeds);
+            if (game.HouseReclaims.Count > 0) WriteReclaims(w, game.HouseReclaims);
+            if (game.HousePlots.Count > 0) WritePlots(w, game.HousePlots);
+            w.WriteEndObject();
+        }
+
+        return stream.ToArray();
+    }
+
+    /// <summary>
+    /// The listings array.
+    /// </summary>
+    static void WriteListings(Utf8JsonWriter w, List<SavedHouseListing> listings)
+    {
+        w.WriteStartArray("listings");
+        foreach (var listing in listings)
+        {
+            w.WriteStartObject();
+            w.WriteString("building", listing.Building);
+            w.WriteString("sellerFactionId", listing.SellerFactionId);
+            w.WriteNumber("price", listing.Price);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The deeds array.
+    /// </summary>
+    static void WriteDeeds(Utf8JsonWriter w, List<SavedHouseDeed> deeds)
+    {
+        w.WriteStartArray("deeds");
+        foreach (var deed in deeds)
+        {
+            w.WriteStartObject();
+            w.WriteString("building", deed.Building);
+            w.WriteString("holder", deed.HolderId);
+            w.WriteNumber("paid", deed.Paid);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The pending reclaims array.
+    /// </summary>
+    static void WriteReclaims(Utf8JsonWriter w, List<SavedHouseReclaim> reclaims)
+    {
+        w.WriteStartArray("reclaims");
+        foreach (var reclaim in reclaims)
+        {
+            w.WriteStartObject();
+            w.WriteString("building", reclaim.Building);
+            w.WriteString("name", reclaim.Name);
+            w.WriteString("landlord", reclaim.LandlordId);
+            if (reclaim.ByAdmin) w.WriteBoolean("byAdmin", true);
+            w.WriteString("holder", reclaim.HolderId);
+            w.WriteNumber("cost", reclaim.Cost);
+            w.WriteNumber("due", reclaim.Due);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The plots array.
+    /// </summary>
+    static void WritePlots(Utf8JsonWriter w, List<SavedHousePlot> plots)
+    {
+        w.WriteStartArray("plots");
+        foreach (var plot in plots)
+        {
+            w.WriteStartObject();
+            w.WriteString("building", plot.Building);
+            w.WriteString("owner", plot.OutpostOwnerId);
+            w.WriteNumber("x", plot.X);
+            w.WriteNumber("z", plot.Z);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    #endregion
+}

@@ -9310,3 +9310,150 @@ msgstr "取引を開いています..."
 
 msgid "Hide"
 msgstr "隠す"
+
+msgid "Removed {1} from the market."
+msgstr "{1}を市場から取り下げました。"
+
+msgid "Your faction cannot list that house for sale."
+msgstr "あなたの勢力はその建物を出品できません。"
+
+msgid "Listed {1} for sale at c.{2,num}."
+msgstr "{1}を c.{2,num} で出品しました。"
+
+msgid "That house is no longer for sale at that price."
+msgstr "その建物はもうその価格で販売されていません。"
+
+msgid "The listing for {1} expired: the property changed."
+msgstr "{1}の出品は終了しました：所有物の内容が変更されました。"
+
+msgid "Bought {1} for c.{2,num}."
+msgstr "{1}を c.{2,num} で購入しました。"
+
+msgid "{1} bought {2} for c.{3,num}."
+msgstr "{1}が{2}を c.{3,num} で購入しました。"
+
+msgid "Listed by {1}. Click to buy this house."
+msgstr "出品者: {1}。クリックしてこの建物を購入します。"
+
+msgid "Market listing:"
+msgstr "市場出品:"
+
+msgid "Unlist"
+msgstr "取り下げ"
+
+msgid "Listed for c.{1,num}. Click to remove from the market."
+msgstr "c.{1,num} で出品中。クリックして市場から取り下げます。"
+
+msgid "Market:"
+msgstr "市場:"
+
+msgid "List this house on the global market so any player faction can buy it."
+msgstr "この建物を全体市場に出品し、他のプレイヤー勢力が購入できるようにします。"
+
+msgid "Sell house"
+msgstr "建物を売却"
+
+msgid "Enter asking price in cats (1 to 1,000,000,000)."
+msgstr "希望価格をキャットで入力してください（1〜1,000,000,000）。"
+
+msgid "Price in cats"
+msgstr "価格（キャット）"
+
+msgid "List"
+msgstr "出品"
+
+msgid "Enter a price between 1 and {1,num} cats."
+msgstr "1から{1,num}キャットの範囲で価格を入力してください。"
+
+msgid "Buy {1} from {2} for c.{3,num}?"
+msgstr "{2}から{1}を c.{3,num} で購入しますか？"
+
+msgid "Houses"
+msgstr "建物"
+
+msgid "{1} houses for sale"
+msgstr "{1}軒の建物が出品中"
+
+msgid "{1} orders, {2} houses"
+msgstr "{1}件の注文、{2}軒の建物"
+
+msgid "House"
+msgstr "建物"
+
+msgid "Center the Map on {1}."
+msgstr "マップを{1}に合わせます。"
+
+msgid "No houses are currently listed for sale."
+msgstr "現在出品されている建物はありません。"
+
+msgid "Buy c.{1,num}"
+msgstr "購入 c.{1,num}"
+
+msgid "Nobody can reclaim that."
+msgstr "それは誰も収用できません。"
+
+msgid "Only the leaders of the town's faction can reclaim its houses."
+msgstr "町の勢力のリーダーだけがその家を収用できます。"
+
+msgid "The compensation for {1} changed to c.{2,num}."
+msgstr "{1}の補償額がc.{2,num}に変わりました。"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then."
+msgstr "{1}は{2,num}時間後に収用され、c.{3,num}が支払われます。それまでに中を空にしてください。"
+
+msgid "Reclaiming {1} in {2,num} hours for c.{3,num}."
+msgstr "{2,num}時間後にc.{3,num}で{1}を収用します。"
+
+msgid "Reclaiming {1} for its town in {2,num} hours."
+msgstr "{2,num}時間後に町のために{1}を収用します。"
+
+msgid "The reclaim of {1} was called off."
+msgstr "{1}の収用は取り消されました。"
+
+msgid "The reclaim of {1} is void: the house changed hands."
+msgstr "{1}の収用は無効です: 家の持ち主が変わりました。"
+
+msgid "The reclaim of {1} failed: the compensation of c.{2,num} could not be paid."
+msgstr "{1}の収用に失敗しました: 補償額c.{2,num}を支払えませんでした。"
+
+msgid "{1} was reclaimed by eminent domain for c.{2,num}."
+msgstr "{1}はc.{2,num}で収用されました。"
+
+msgid "Your faction holds a building in this outpost, so it may open and close its gates."
+msgstr "あなたの勢力はこの前哨基地に建物を持っているので、その門を開閉できます。"
+
+msgid "Gate:"
+msgstr "門:"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
+msgstr "{1,num}時間後に収用され、あなたの勢力にc.{2,num}が支払われます。それまでに中を空にしてください。"
+
+msgid "Reclaimed in:"
+msgstr "収用まで:"
+
+msgid "{1,num} h"
+msgstr "{1,num}時間"
+
+msgid "Reclaiming in {1,num} hours for c.{2,num}. Click to call it off."
+msgstr "{1,num}時間後にc.{2,num}で収用します。クリックで取り消します。"
+
+msgid "Eminent domain:"
+msgstr "収用:"
+
+msgid "Call off"
+msgstr "取り消す"
+
+msgid "Take it back from {1} by eminent domain: c.{2,num} in compensation, after {3,num} hours' notice."
+msgstr "収用によって{1}から取り戻します: 補償額c.{2,num}、{3,num}時間の猶予の後です。"
+
+msgid "Reclaim"
+msgstr "収用する"
+
+msgid "The town pays it."
+msgstr "町が支払います。"
+
+msgid "Your faction pays it when the notice runs out."
+msgstr "猶予が終わるとあなたの勢力が支払います。"
+
+msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
+msgstr "{2}から{1}を収用しますか? 相手には{3,num}時間の猶予とc.{4,num}の補償が与えられます。"

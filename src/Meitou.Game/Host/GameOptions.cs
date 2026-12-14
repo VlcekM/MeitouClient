@@ -92,6 +92,12 @@ sealed class GameOptions
     public float UniqueRespawn { get; set; }
 
     /// <summary>
+    /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.ReclaimNoticeHours"/>); null: the default.
+    /// </summary>
+    public float? ReclaimNotice { get; set; }
+
+    /// <summary>
     /// A lost one-time-loot blueprint comes back once this many game days after its last copy went (<c>--blueprint-recovery</c>, with
     /// <c>--server</c>; <see cref="Simulation.ServerScaling.BlueprintRecoveryDays"/>); 0: never.
     /// </summary>
@@ -102,6 +108,12 @@ sealed class GameOptions
     /// <see cref="Simulation.ServerScaling.NoTakeovers"/>).
     /// </summary>
     public bool NoTakeovers { get; set; }
+
+    /// <summary>
+    /// No landlords: houses of outposts are not sold or given on their own and nobody reclaims a house by eminent domain (<c>--no-landlords</c>,
+    /// with <c>--server</c>; <see cref="Simulation.ServerScaling.NoLandlords"/>).
+    /// </summary>
+    public bool NoLandlords { get; set; }
 
     /// <summary>
     /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>, with
@@ -511,8 +523,10 @@ sealed class GameOptions
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
           --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
           --unique-respawn <hours>   with --server: a town's artifacts and special items gone from its containers are put back after that many game hours (default 0: never)
+          --reclaim-notice <hours>   with --server: the notice a reclaim by eminent domain gives a house's holder, 0-2400 game hours (default 24)
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
+          --no-landlords             with --server: no selling houses of outposts on their own and no eminent domain (docs/simulation.md)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
@@ -813,8 +827,14 @@ sealed class GameOptions
             case "--unique-respawn":
                 g.UniqueRespawn = ParseRespawnHours(Next(), a);
                 break;
+            case "--reclaim-notice":
+                g.ReclaimNotice = ParseRespawnHours(Next(), a);
+                break;
             case "--blueprint-recovery":
                 g.BlueprintRecovery = ParseBlueprintRecovery(Next());
+                break;
+            case "--no-landlords":
+                g.NoLandlords = true;
                 break;
             case "--no-takeovers":
                 g.NoTakeovers = true;
@@ -987,8 +1007,10 @@ sealed class GameOptions
             NestRespawnHours = NestRespawn,
             LootRespawnHours = LootRespawn,
             UniqueRespawnHours = UniqueRespawn,
+            ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
+            NoLandlords = NoLandlords,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,

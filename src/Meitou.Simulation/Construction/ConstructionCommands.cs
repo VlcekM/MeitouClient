@@ -11,6 +11,16 @@ public sealed record PlannedBuilding(string Record, Vector3 Position, Quaternion
     Vector3 BoundsSize = default, bool Outside = false)
 {
     /// <summary>
+    /// Spawns the building as a destroyed ruin when placed through the level editor (<see cref="DebugPlacePlayerBuildings"/>).
+    /// </summary>
+    public bool Destroyed { get; init; }
+
+    /// <summary>
+    /// Assigns ownership to the nearest static town's faction and skips player outpost creation and refit (<see cref="DebugPlacePlayerBuildings"/>).
+    /// </summary>
+    public bool TownOwned { get; init; }
+
+    /// <summary>
     /// The signature before <c>Outside</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>
     public PlannedBuilding(string record, Vector3 position, Quaternion rotation, int floor, string? parent, Vector3 boundsSize)

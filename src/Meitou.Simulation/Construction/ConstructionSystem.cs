@@ -142,6 +142,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     readonly LevelBuildingIds? _levelIds;
 
     /// <summary>
+    /// The population data used to resolve static towns for admin town-expansion placements (null when constructed without it).
+    /// </summary>
+    readonly PopulationData? _data;
+
+    /// <summary>
     /// The build data of each record, by record id (null: not a BUILDING); derived from the data.
     /// </summary>
     readonly Dictionary<string, BuildingBuildData?> _buildData = new(StringComparer.Ordinal);
@@ -192,6 +197,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         : this(data.Db, data.Bodies.Constants, data.BodyOptions, data.Items, TownsOf(data),
             data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : "", settings)
     {
+        _data = data;
         _levelIds = data.LevelBuildingIds;
     }
 
@@ -388,12 +394,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 OrderDismantle(world, order, faction);
                 break;
             case ConfirmDismantle confirm:
-                if (Root(reg, reg.Find(confirm.Site)) is { LevelPlacement: null } doomed && doomed.Owner == faction)
+                if (Root(reg, reg.Find(confirm.Site)) is { LevelPlacement: null, TownBuilt: false } doomed && doomed.Owner == faction)
                     DismantleAtOnce(world, doomed);
 
                 break;
             case CancelSite cancel:
-                if (Root(reg, reg.Find(cancel.Site)) is not { Complete: false, LevelPlacement: null } cancelled || cancelled.Owner != faction)
+                if (Root(reg, reg.Find(cancel.Site)) is not { Complete: false, LevelPlacement: null, TownBuilt: false } cancelled
+                    || cancelled.Owner != faction)
                     break;
                 if (cancelled.Deliverable > 0) world.Post(command, "Dismantle it to get the materials back.");
                 else Remove(world, cancelled);
@@ -413,7 +420,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 PlaceEditorSites(world, editorPlace, faction);
                 break;
             case DebugRemovePlayerBuilding editorRemove:
-                RemoveEditorSite(world, editorRemove, faction);
+                RemoveEditorSite(world, editorRemove);
                 break;
             default:
                 ApplySetting(world, command, faction);
@@ -558,33 +565,77 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// Level editor placements inside a player outpost or owned building (<see cref="DebugPlacePlayerBuildings"/>): creates each valid plan as a
-    /// standing complete player site with no research, material or town-block gates and no build order, then settles towns and wall joins.
+    /// Level editor placements (<see cref="DebugPlacePlayerBuildings"/>): creates normal plans as player sites settled into outposts, and
+    /// <see cref="PlannedBuilding.TownOwned"/> plans as static-town-owned expansion sites (<see cref="BuildSite.TownBuilt"/>) without creating or
+    /// refitting a player outpost.
     /// </summary>
     void PlaceEditorSites(World world, DebugPlacePlayerBuildings place, int faction)
     {
         if (faction < 0) return;
 
-        var placed = new List<BuildSite>(place.Plans.Count);
+        var normal = new List<BuildSite>();
+        var townPlaced = new List<BuildSite>();
+        var population = _data ?? world.SystemOf<PopulationSystem>()?.Data;
         foreach (var plan in place.Plans)
         {
             if (!float.IsFinite(plan.Position.X) || !float.IsFinite(plan.Position.Y) || !float.IsFinite(plan.Position.Z)) continue;
             if (Data(plan.Record) is not { } data) continue;
 
-            placed.Add(NewSite(world, plan, data, complete: true, faction));
+            if (plan.TownOwned) townPlaced.Add(NewTownSite(world, plan, data, faction, population));
+            else normal.Add(NewSite(world, plan, data, complete: !plan.Destroyed, faction, destroyed: plan.Destroyed));
         }
 
-        Settle(world, placed, faction);
+        if (normal.Count > 0) Settle(world, normal, faction);
+        if (townPlaced.Count > 0) AttachWalls(world.Buildings, Data, townPlaced);
     }
 
     /// <summary>
-    /// Level editor right-click clear on a player-built site (<see cref="DebugRemovePlayerBuilding"/>): removes the site and all nested children
-    /// (furniture, mounted turrets) at once without material refunds or mounted-building refusals.
+    /// Creates an admin-placed town expansion site owned by the nearest static town's faction (falling back to <paramref name="fallbackFaction"/>)
+    /// without assigning it to or creating a player outpost.
     /// </summary>
-    void RemoveEditorSite(World world, DebugRemovePlayerBuilding remove, int faction)
+    BuildSite NewTownSite(World world, PlannedBuilding plan, BuildingBuildData data, int fallbackFaction, PopulationData? population)
+    {
+        int townSiteIndex = NearestStaticTown(population, plan.Position);
+        int owner = population is not null && townSiteIndex >= 0 ? population.FactionOfSite(townSiteIndex) : -1;
+        if (owner < 0) owner = fallbackFaction;
+
+        var levelTown = population is not null && (uint)townSiteIndex < (uint)population.Sites.Count
+            ? population.Sites[townSiteIndex].Town
+            : null;
+        return NewSite(world, plan, data, complete: !plan.Destroyed, owner, assignTown: false, destroyed: plan.Destroyed, townBuilt: true,
+            townSiteIndex: townSiteIndex, levelTown: levelTown);
+    }
+
+    /// <summary>
+    /// The index in <see cref="PopulationData.Sites"/> of the nearest static town (excluding nests, nest markers and null towns) by horizontal
+    /// distance; -1 when there is none.
+    /// </summary>
+    internal static int NearestStaticTown(PopulationData? data, Vector3 position)
+    {
+        if (data is null) return -1;
+
+        int best = -1;
+        float bestD2 = float.MaxValue;
+        for (int i = 0; i < data.Sites.Count; i++)
+        {
+            var site = data.Sites[i];
+            if (site.Town.Type is TownType.Nest or TownType.NestMarker or TownType.Null) continue;
+
+            float d2 = DistanceXzSquared(site.Position, position);
+            if (d2 < bestD2) (best, bestD2) = (site.Index, d2);
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Level editor right-click clear on a non-level site (<see cref="DebugRemovePlayerBuilding"/>): removes the site, all attached wall pieces
+    /// (<see cref="BuildSite.WallParent"/>) and all nested children (furniture, mounted turrets) at once without material refunds.
+    /// </summary>
+    void RemoveEditorSite(World world, DebugRemovePlayerBuilding remove)
     {
         var reg = world.Buildings;
-        if (Root(reg, reg.Find(remove.Site)) is not { LevelPlacement: null } doomed || doomed.Owner != faction) return;
+        if (Root(reg, reg.Find(remove.Site)) is not { LevelPlacement: null } doomed) return;
 
         var pending = new Queue<BuildSite>();
         var toRemove = new List<BuildSite>();
@@ -596,7 +647,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             toRemove.Add(current);
             foreach (var child in reg.All)
             {
-                if (child.Container == current.Id && seen.Add(child.Id)) pending.Enqueue(child);
+                if ((child.Container == current.Id || child.WallParent == current.Id) && seen.Add(child.Id)) pending.Enqueue(child);
             }
         }
 
@@ -640,7 +691,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     void OrderDismantle(World world, DismantleOrder order, int faction)
     {
         var reg = world.Buildings;
-        if (Root(reg, reg.Find(order.Site)) is not { LevelPlacement: null } site || site.Owner != faction) return;
+        if (Root(reg, reg.Find(order.Site)) is not { LevelPlacement: null, TownBuilt: false } site || site.Owner != faction) return;
 
         var table = world.Characters;
         foreach (var id in world.Ordered(order, order.Characters))
@@ -939,21 +990,23 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// Adds the plan's site for <paramref name="faction"/>, in its town (<see cref="TownFor"/>): a ghost, or <paramref name="complete"/> built to its
-    /// target with every material delivered. A record whose target is 0 is complete at once.
+    /// target with every material delivered. A record whose target is 0 is complete at once unless <paramref name="destroyed"/> is set.
     /// </summary>
-    BuildSite NewSite(World world, PlannedBuilding plan, BuildingBuildData data, bool complete, int faction)
+    BuildSite NewSite(World world, PlannedBuilding plan, BuildingBuildData data, bool complete, int faction, bool assignTown = true,
+        bool destroyed = false, bool townBuilt = false, int townSiteIndex = -1, TownData? levelTown = null)
     {
         var reg = world.Buildings;
         var materials = new MaterialSlot[data.Materials.Count];
         for (int i = 0; i < materials.Length; i++)
         {
             float required = data.Materials[i].Required;
-            materials[i] = new MaterialSlot(data.Materials[i].Item, required) { Delivered = complete ? required : 0 };
+            materials[i] = new MaterialSlot(data.Materials[i].Item, required) { Delivered = complete && !destroyed ? required : 0 };
         }
 
         var site = new BuildSite
         {
             Id = reg.NewId(WorldLayout.ZoneOf(plan.Position.X, plan.Position.Z), _levelIds),
+            LevelTown = levelTown,
             Record = data.Id,
             Name = data.Name,
             Position = plan.Position,
@@ -965,10 +1018,15 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             Materials = materials,
             Target = data.Target,
             Rate = data.Rate,
+            Destroyed = destroyed,
+            TownBuilt = townBuilt,
+            TownSiteIndex = townSiteIndex,
         };
-        site.Complete = complete || site.Target <= 0;   // a total of 0 completes at once (Verified)
-        if (complete) site.Progress = site.Target;
-        site.Town = TownFor(world, site, data, plan.BoundsSize, faction);
+        site.Complete = !destroyed && (complete || site.Target <= 0);   // a total of 0 completes at once (Verified)
+        if (complete && !destroyed) site.Progress = site.Target;
+        if (townBuilt) LeaveForNoTown(site);
+        else if (assignTown) site.Town = TownFor(world, site, data, plan.BoundsSize, faction);
+
         reg.Add(site);
         return site;
     }
@@ -1011,9 +1069,23 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// After a Meitou save's buildings are read: the player buildings it left in NO_TOWN join the outposts their placement proposes, which are
-    /// refitted once their navmesh is live (<see cref="NoTownRepair"/>).
+    /// refitted once their navmesh is live (<see cref="NoTownRepair"/>). Admin town-expansion sites (<see cref="BuildSite.TownBuilt"/>) and their
+    /// contents stay out of player outposts.
     /// </summary>
-    internal void RejoinNoTown(World world, int faction) => _noTown.Rejoin(world, this, faction);
+    internal void RejoinNoTown(World world, int faction)
+    {
+        var skipped = new List<BuildSite>();
+        foreach (var site in world.Buildings.All)
+        {
+            if (!site.InNoTown || !world.Buildings.TownRoot(site).TownBuilt) continue;
+
+            site.InNoTown = false;
+            skipped.Add(site);
+        }
+
+        _noTown.Rejoin(world, this, faction);
+        foreach (var site in skipped) site.InNoTown = true;
+    }
 
     /// <summary>
     /// The player town a new site belongs to (docs/game/buildings-production.md "Placement", Outposts): its parent building's (a level building's
@@ -1036,8 +1108,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var town = reg.AddTown(site.Position + boundsSize, faction);   // the ghost's position plus its bounds' size (FUN_1404d6d90)
         foreach (var s in reg.All)
         {
-            if (s.Owner == faction && s.Carried is null && (s.ForeignTown is null || s.InNoTown)
-                && NearestTown(reg, s.Position, AdoptRange) == town.Number)
+            if (s.Owner == faction && s.Carried is null && !s.TownBuilt && !reg.TownRoot(s).TownBuilt
+                && (s.ForeignTown is null || s.InNoTown) && NearestTown(reg, s.Position, AdoptRange) == town.Number)
                 JoinTown(s, town.Number);
         }
 
@@ -1351,7 +1423,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (IsWall(site))
             foreach (var child in reg.All.Where(s => s.WallParent == site.Id).ToList()) reg.Remove(child);
         reg.Remove(site);
-        TownRefit.Reassess(world, TownLookup.PlayerTownOf(world, site), this);
+        if (!site.TownBuilt) TownRefit.Reassess(world, TownLookup.PlayerTownOf(world, site), this);
         _sweep = true;
     }
 
@@ -1400,11 +1472,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             BuildSite? pick = null, fallback = null;
             foreach (var w in reg.All)
             {
-                if (w == child || data(w.Record) is not { LinksTogether: true } wd) continue;
+                if (w == child || w.Owner != child.Owner || data(w.Record) is not { LinksTogether: true } wd) continue;
                 var (w0, w1) = LinkEnds(wd, w);
                 if (!Joined(c0, w0, w1) && !Joined(c1, w0, w1) && !Joined(mid, w0, w1)) continue;
                 var root = Root(reg, w)!;
-                if (root == child || root.Complete != child.Complete || data(root.Record) is not { IsWallGate: false } rd) continue;
+                if (root == child || root.Owner != child.Owner || root.Complete != child.Complete || root.Destroyed != child.Destroyed
+                    || data(root.Record) is not { IsWallGate: false } rd)
+                    continue;
                 if (rd.LinkType is 0 or 3)
                 {
                     pick = root;
@@ -1430,8 +1504,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// A wall's start (its position) and end (position + rotation x (0, 0, link length)), as WallLine.Ends.
     /// </summary>
-    static (Vector3 Start, Vector3 End) LinkEnds(BuildingBuildData wall, BuildSite site) =>
-        (site.Position, site.Position + Vector3.Transform(new Vector3(0, 0, wall.LinkLength), Quaternion.Normalize(site.Rotation)));
+    static (Vector3 Start, Vector3 End) LinkEnds(BuildingBuildData wall, BuildSite site)
+    {
+        var rotation = SoundRotation(site.Rotation) ? Quaternion.Normalize(site.Rotation) : Quaternion.Identity;
+        return (site.Position, site.Position + Vector3.Transform(new Vector3(0, 0, wall.LinkLength), rotation));
+    }
 
     /// <summary>
     /// An attached piece's progress (<b>Verified</b>, parent slot 71): <c>min(parent progress / parent target, 1) x child target</c>.

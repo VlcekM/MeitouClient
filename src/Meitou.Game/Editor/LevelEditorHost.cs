@@ -44,16 +44,18 @@ sealed class LevelEditorHost(GameHost host)
     internal LevelEditorMoves Moves => _moves ??= new(host, this);
 
     /// <summary>
-    /// Opens the level editor's top bar from the F10 menu's Tools, closing the menu.
+    /// Opens the level editor's top bar from the F10 menu's Tools, closing the menu. On a server replica, only admins
+    /// (<see cref="Host.ClientSession.MayCheat"/>) may open it.
     /// </summary>
     internal void OpenLevelEditor()
     {
-        if (host.Replica is not null)
+        if (host.Replica is not null && !host.Session.MayCheat)
         {
             host.Player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
             return;
         }
 
+        host.Player.LevelEditorPanel.LevelHost ??= MakeLevelEditorServices();
         host.DebugMenu.DebugMenuOpen = false;
         host.Player.LevelEditorPanel.OpenLevelEditor();
     }
@@ -74,9 +76,9 @@ sealed class LevelEditorHost(GameHost host)
         ClearPlayerBuilding = LevelClearPlayerBuilding,
         IsCleared = key => _levelEditsWorld == host.Session.Epoch && LevelEdits.IsCleared(key),
         Save = LevelSave,
-        Inspect = Moves.Inspect,
-        Move = Moves.Move,
-        Revert = Moves.Revert,
+        Inspect = key => host.Replica is null ? Moves.Inspect(key) : null,
+        Move = (key, position, rotation) => host.Replica is null ? Moves.Move(key, position, rotation) : null,
+        Revert = key => host.Replica is null ? Moves.Revert(key) : null,
         Ground = (x, z) => host.ActiveGround(x, z),
     };
 
@@ -184,23 +186,35 @@ sealed class LevelEditorHost(GameHost host)
     internal string? PlaceInterior, PlaceExterior;
 
     /// <summary>
-    /// Places the confirmed ghosts: inside a player outpost or player-owned building they become completed player sites (matching original Kenshi's
-    /// level editor, docs/game/level-editor.md); elsewhere they are added as level buildings applied to the level data, world and static town.
+    /// Places the confirmed ghosts: on a server replica, or when the editor's town-owned or ruin toggle is enabled, sends them via
+    /// <see cref="DebugPlacePlayerBuildings"/>; otherwise, inside a player outpost or player-owned building they become completed player sites
+    /// (matching original Kenshi's level editor, docs/game/level-editor.md), and elsewhere they are added as level buildings applied to the level
+    /// data, world and static town.
     /// </summary>
     internal void LevelPlace(IReadOnlyList<QueuedGhost> ghosts)
     {
+        if (ghosts.Count == 0) return;
+
+        bool ruin = host.Player.LevelEditorPanel.PlaceAsRuin;
+        bool townOwned = host.Player.LevelEditorPanel.PlaceTownOwned;
+        bool checkPlayerOutpost = PlaceInterior is null && PlaceExterior is null;
+        if (host.Replica is not null || (checkPlayerOutpost && (townOwned || ruin)))
+        {
+            PlaceAsSites(ghosts, ruin, townOwned);
+            return;
+        }
+
         if (host.Scene.Objects is not { } objects) return;
+
         LevelEditsFollowWorld();
         List<PlannedBuilding>? playerPlans = null;
         TownBuildingBuilder? townBuilder = null;
-        bool checkPlayerOutpost = PlaceInterior is null && PlaceExterior is null;
         foreach (var ghost in ghosts)
         {
             if (checkPlayerOutpost && IsPlayerOutpostTarget(ghost))
             {
                 playerPlans ??= [];
-                playerPlans.Add(new PlannedBuilding(ghost.Building.Id, ghost.Position, ghost.Rotation, ghost.Floor, ghost.Parent,
-                    host.Player.Build.BoundsSizeOf(ghost.Building), ghost.Outside));
+                playerPlans.Add(MakePlannedBuilding(ghost, destroyed: false, townOwned: false));
                 continue;
             }
 
@@ -213,6 +227,33 @@ sealed class LevelEditorHost(GameHost host)
         if (playerPlans is { Count: > 0 })
             host.Session.Enqueue(new DebugPlacePlayerBuildings(playerPlans) { Tick = host.Session.CommandTick });
     }
+
+    /// <summary>
+    /// Sends <paramref name="ghosts"/> via <see cref="DebugPlacePlayerBuildings"/> with the editor's ruin and town-owned toggles applied (ghosts
+    /// targeting a player outpost or player-owned building remain player-owned).
+    /// </summary>
+    void PlaceAsSites(IReadOnlyList<QueuedGhost> ghosts, bool ruin, bool townOwned)
+    {
+        var plans = new List<PlannedBuilding>(ghosts.Count);
+        foreach (var ghost in ghosts)
+        {
+            bool forTown = townOwned && !IsPlayerOutpostTarget(ghost);
+            plans.Add(MakePlannedBuilding(ghost, ruin, forTown));
+        }
+
+        host.Session.Enqueue(new DebugPlacePlayerBuildings(plans) { Tick = host.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Converts a confirmed <see cref="QueuedGhost"/> into a <see cref="PlannedBuilding"/> with the given ruin and town-owned flags.
+    /// </summary>
+    PlannedBuilding MakePlannedBuilding(QueuedGhost ghost, bool destroyed, bool townOwned) =>
+        new(ghost.Building.Id, ghost.Position, ghost.Rotation, ghost.Floor, ghost.Parent,
+            host.Player.Build.BoundsSizeOf(ghost.Building), ghost.Outside)
+        {
+            Destroyed = destroyed,
+            TownOwned = townOwned,
+        };
 
     /// <summary>
     /// Whether <paramref name="instanceId"/> is already used by a live building in the current world snapshot (such as a player site loaded from a
@@ -304,21 +345,32 @@ sealed class LevelEditorHost(GameHost host)
     }
 
     /// <summary>
-    /// Clears a player-built site (non-level placement) right-clicked in the level editor; false if it is not a player-built site.
+    /// Clears a non-level building site right-clicked in the level editor (any non-level site when <see cref="Host.ClientSession.MayCheat"/> is
+    /// true, including town-built and other factions' sites; otherwise only the player faction's own); false if no matching site exists.
     /// </summary>
     internal bool LevelClearPlayerBuilding(string siteId)
     {
-        int playerFaction = host.Session.CurrentSnapshot.Viewer.Faction;
-        foreach (var b in host.Session.CurrentSnapshot.Buildings)
+        var snapshot = host.Session.CurrentSnapshot;
+        int playerFaction = snapshot.Viewer.Faction;
+        bool mayCheat = host.Session.MayCheat;
+        BuildingSnapshot? target = null;
+        foreach (var b in snapshot.Buildings)
         {
-            if (b.Id == siteId && b.LevelPlacement is null && b.Owner == playerFaction)
+            if (b.Id == siteId)
             {
-                host.Session.Enqueue(new DebugRemovePlayerBuilding(siteId) { Tick = host.Session.CommandTick });
-                return true;
+                target = b;
+                break;
             }
         }
 
-        return false;
+        if (target is null) return false;
+
+        target = host.Player.Build.WallOf(target);
+        if (target.LevelPlacement is not null) return false;
+        if (!mayCheat && target.Owner != playerFaction) return false;
+
+        host.Session.Enqueue(new DebugRemovePlayerBuilding(target.Id) { Tick = host.Session.CommandTick });
+        return true;
     }
 
     /// <summary>
@@ -370,7 +422,7 @@ sealed class LevelEditorHost(GameHost host)
     /// </summary>
     internal bool LevelClear(string key, bool town = true)
     {
-        if (host.Scene.Objects is not { } objects) return false;
+        if (host.Replica is not null || host.Scene.Objects is not { } objects) return false;
         LevelEditsFollowWorld();
         var placement = LevelEdits.Added.FirstOrDefault(p => p.Key == key);
         if (placement is null)
@@ -413,6 +465,7 @@ sealed class LevelEditorHost(GameHost host)
     /// </summary>
     string LevelSave()
     {
+        if (host.Replica is not null) return "MP town edits are saved automatically with the server save";
         if (host.Scene.Objects is not { } objects) return "Level editor: no level data loaded";
         LevelEditsFollowWorld();
         if (LevelEdits.IsEmpty) return "Level editor: nothing to save";

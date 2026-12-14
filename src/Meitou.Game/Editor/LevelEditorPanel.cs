@@ -75,6 +75,15 @@ sealed class LevelEditorPanel(PlayerInterface player)
     /// </summary>
     internal bool LevelEditor, LevelBuild;
     /// <summary>
+    /// Whether confirmed editor placements are created as destroyed ruins (rebuildable by players).
+    /// </summary>
+    internal bool PlaceAsRuin;
+    /// <summary>
+    /// Whether confirmed editor placements outside a player outpost belong to the nearest town rather than static level data or the admin's own
+    /// faction; enabled automatically when opening the editor on a server replica.
+    /// </summary>
+    internal bool PlaceTownOwned;
+    /// <summary>
     /// Every BUILDING record id of the build menu's catalog, made on first use: the editor offers them all.
     /// </summary>
     HashSet<string>? _levelEveryBuilding;
@@ -98,7 +107,9 @@ sealed class LevelEditorPanel(PlayerInterface player)
     /// </summary>
     public void OpenLevelEditor()
     {
-        if (Services is null) return;
+        if (Services is null || !player.Session.MayCheat) return;
+
+        if (!LevelEditor) PlaceTownOwned = player.Session is not Host.WorldSession;
         LevelEditor = true;
         player.FaithfulScreens.Open("leveleditor");
     }
@@ -128,7 +139,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
     /// </summary>
     internal void UpdateLevelEditor()
     {
-        if (LevelEditor && !player.FaithfulScreens.IsOpen("leveleditor")) CloseLevelEditor();
+        if (LevelEditor && (!player.FaithfulScreens.IsOpen("leveleditor") || !player.Session.MayCheat)) CloseLevelEditor();
         if (LevelBuild && !player.Build.Active) LevelBuild = false;
         if (LevelEditor) Transform.Update();
     }
@@ -178,7 +189,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
         "fogfeatures", "save", "exit"];
 
     /// <summary>
-    /// Fills the top bar's bindings: its buttons, the mod's name and the exe's "Fix stuff" caption.
+    /// Fills the top bar's bindings: its buttons, the Town Owned and Place as Ruin toggles, the mod's name and the exe's "Fix stuff" caption.
     /// </summary>
     internal void BindLevelEditorScreen(UiBindings b)
     {
@@ -187,17 +198,33 @@ sealed class LevelEditorPanel(PlayerInterface player)
             b.Disabled.Remove(name);
             b.Actions[name] = name;
         }
+
+        b.Text["towns"] = PlaceTownOwned ? "Town: ON" : "Town: OFF";
+        b.Text["features"] = PlaceAsRuin ? "Ruin: ON" : "Ruin: OFF";
         b.Text["snaps"] = "Fix stuff";   // the exe sets this caption over the layout's "Update Snaps"
-        b.Text["mod"] = Services?.ModName ?? "";
+        b.Text["mod"] = player.Session is Host.WorldSession ? Services?.ModName ?? "" : "MP Server";
     }
 
     /// <summary>
-    /// A top bar button: BUILDINGS toggles build mode in the editor's mode, SAVE writes the mod, EXIT closes the bar, the tools not done yet say so.
+    /// A top bar button: BUILDINGS toggles build mode in the editor's mode, Town/Ruin toggle placement flags, SAVE writes the mod, EXIT closes the
+    /// bar, and the tools not done yet say so.
     /// </summary>
     internal void LevelEditorAction(MyGuiEvent e)
     {
         switch (e.Widget)
         {
+            case "towns":
+                PlaceTownOwned = !PlaceTownOwned;
+                player.Notice(PlaceTownOwned
+                    ? "Level editor: Town Owned ON (placements in towns belong to the town)"
+                    : "Level editor: Town Owned OFF");
+                break;
+            case "features":
+                PlaceAsRuin = !PlaceAsRuin;
+                player.Notice(PlaceAsRuin
+                    ? "Level editor: Place as Ruin ON (buildings placed destroyed)"
+                    : "Level editor: Place as Ruin OFF (buildings placed intact)");
+                break;
             case "buildings":
                 if (LevelBuild)
                 {
@@ -232,6 +259,16 @@ sealed class LevelEditorPanel(PlayerInterface player)
         "Undo: Backspace", "Cancel All: Esc",
         "Press [Confirm] when finished",
     ];
+
+    /// <summary>
+    /// The COMMANDS box text in the editor's build window, with the current Town Owned and Place as Ruin toggle states appended.
+    /// </summary>
+    internal string LevelCommandsText() =>
+        string.Join('\n', LevelCommandLines)
+        + "\n"
+        + (PlaceTownOwned ? "Town Owned: ON" : "Town Owned: OFF")
+        + " | "
+        + (PlaceAsRuin ? "Place as Ruin: ON" : "Place as Ruin: OFF");
 
     /// <summary>
     /// CONFIRM in the editor's build mode: places the queued ghosts as level buildings and clears the queue.
@@ -302,15 +339,17 @@ sealed class LevelEditorPanel(PlayerInterface player)
 
         var (ground, terrain) = player.Picking.PickReach(ray.Origin, ray.Direction, 6000);
         var groundPoint = player.Picking.GroundHit(ray.Origin, ray.Direction);
-        if (groundPoint is { } g
-                && player.Build.BuildQueue.FindLastIndex(q => q.Hull is { } hull && Inside(hull, new Vector2(g.X, g.Z))) is >= 0 and var queued)
+        int queued = player.Build.FindQueuedUnderRay(ray);
+        if (queued < 0 && groundPoint is { } g)
+            queued = player.Build.BuildQueue.FindLastIndex(q => q.Hull is { } hull && Inside(hull, new Vector2(g.X, g.Z)));
+        if (queued >= 0)
         {
             player.InterfaceSounds.Sound("Building_Undo");
             player.Build.BuildQueue.RemoveAt(queued);
             return true;
         }
         string? best = PickAddedLevelBuilding(ray, ground, terrain)?.Placement.Key;
-        // Furniture selects itself; the editor clears the house it stands in (or a player-built site directly).
+        // Furniture selects itself; the editor clears the house it stands in (or a player/town-built site directly).
         if (best is null && player.BuildingSelection.PickBuilding(p) is { } picked)
         {
             if (picked.SiteId is { } siteId)
@@ -323,7 +362,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
                     return true;
                 }
             }
-            else if (picked.Record is not null)
+            else if (player.Session is Host.WorldSession && picked.Record is not null)
             {
                 best = BuildingSelection.HouseKeyOf(picked.Instance);
             }

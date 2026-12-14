@@ -1,14 +1,17 @@
+using System.Globalization;
+using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
 
 namespace Meitou.Game.Building;
 
 /// <summary>
-/// The selected building panel's property line (docs/simulation.md "Property transfer", <b>Engine</b>, Meitou only), in both UI modes: on a building of
-/// a property the viewer's faction may give (<see cref="WorldSnapshot.InspectedProperty"/>: a bought house or what stands in it, a building of an
+/// The selected building panel's property lines (docs/simulation.md "Property transfer", <b>Engine</b>, Meitou only), in both UI modes: on a building
+/// of a property the viewer's faction may give (<see cref="WorldSnapshot.InspectedProperty"/>: a bought house or what stands in it, a building of an
 /// outpost the faction built) a Give button, which asks with a preview of what the gift includes and which faction gets it, and sends
-/// <see cref="PropertyOfferCommand"/>; while an offer of it is open, Withdraw. On a building a dissolved clan abandoned
-/// (<see cref="WorldSnapshot.ClaimableProperty"/>, docs/simulation.md "Dissolved clans") a Claim button, which sends
+/// <see cref="PropertyOfferCommand"/>; while an offer of it is open, Withdraw. For owned town houses in multiplayer, Sell / Unlist buttons manage
+/// global market listings (<see cref="HouseMarket"/>), and inspecting another faction's listed house shows a Buy button. On a building a dissolved
+/// clan abandoned (<see cref="WorldSnapshot.ClaimableProperty"/>, docs/simulation.md "Dissolved clans") a Claim button, which sends
 /// <see cref="PropertyClaimCommand"/>. It reads the snapshot, so it works on a replica as in a world.
 /// </summary>
 sealed class PropertyGifts(PlayerInterface player)
@@ -31,8 +34,23 @@ sealed class PropertyGifts(PlayerInterface player)
     internal const string ClaimAction = "building-claim";
 
     /// <summary>
-    /// Adds the property line for the building <paramref name="instance"/>: Claim when a dissolved clan abandoned its property, else the gift line when
-    /// the viewer's faction may give its property and another human faction plays.
+    /// The action of the Sell button that lists an owned town house on the global market.
+    /// </summary>
+    internal const string SellAction = "building-sell";
+
+    /// <summary>
+    /// The action of the Unlist button that removes an owned town house from the global market.
+    /// </summary>
+    internal const string UnlistAction = "building-unlist";
+
+    /// <summary>
+    /// The action of the Buy button on another faction's listed town house.
+    /// </summary>
+    internal const string BuyListedAction = "building-buy-listed";
+
+    /// <summary>
+    /// Adds the property lines for the building <paramref name="instance"/>: Claim when abandoned, Buy when listed by another faction, and Sell /
+    /// Unlist / Give when owned by the viewer's faction.
     /// </summary>
     internal void AddLines(string instance, List<PlayerInterface.HudLine> stats)
     {
@@ -43,7 +61,16 @@ sealed class PropertyGifts(PlayerInterface player)
             return;
         }
 
-        if (Listing(snapshot, instance) is not { } listing || Recipients(snapshot).Count == 0) return;
+        if (FindHouseListing(snapshot, instance) is { } market && market.SellerFaction != snapshot.Viewer.Faction)
+        {
+            AddBuyListedLine(market, stats);
+            return;
+        }
+
+        if (Listing(snapshot, instance) is not { } listing) return;
+
+        if (SaleListing(snapshot, instance) is { } sale && ClanTab.Available(snapshot)) AddMarketLine(snapshot, sale, stats);
+        if (Recipients(snapshot).Count == 0) return;
 
         string label = listing.Property.IsOutpost ? Loc.Tr("Give outpost:") : Loc.Tr("Give house:");
         if (OpenOffer(snapshot, listing.Property) is { } offer)
@@ -59,6 +86,34 @@ sealed class PropertyGifts(PlayerInterface player)
     }
 
     /// <summary>
+    /// Adds the Buy button line for another faction's house listing <paramref name="listing"/> on the global market.
+    /// </summary>
+    static void AddBuyListedLine(HouseMarketListing listing, List<PlayerInterface.HudLine> stats)
+    {
+        string tip = Loc.Tr("Listed by {1}. Click to buy this house.", listing.SellerName) + "\n\n" + PreviewText(listing.Preview);
+        stats.Add(new("For sale:", Loc.Tr("c.{1,num}", listing.Price), PlayerInterface.GoodColour, PlayerInterface.GoodColour, tip,
+            "meitou:" + BuyListedAction, ButtonWidth: 0.4f));
+    }
+
+    /// <summary>
+    /// Adds the Sell or Unlist button line for an owned town house <paramref name="listing"/>.
+    /// </summary>
+    static void AddMarketLine(WorldSnapshot snapshot, PropertyListing listing, List<PlayerInterface.HudLine> stats)
+    {
+        if (FindHouseListing(snapshot, listing.Property.Building) is { } own && own.SellerFaction == snapshot.Viewer.Faction)
+        {
+            string tip = Loc.Tr("Listed for c.{1,num}. Click to remove from the market.", own.Price);
+            stats.Add(new(Loc.Tr("Market listing:"), Loc.Tr("Unlist"), PlayerInterface.MainColour, PlayerInterface.BadBrightColour, tip,
+                "meitou:" + UnlistAction, ButtonWidth: 0.4f));
+            return;
+        }
+
+        string sellTip = Loc.Tr("List this house on the global market so any player faction can buy it.") + "\n\n" + PreviewText(listing.Preview);
+        stats.Add(new(Loc.Tr("Market:"), Loc.Tr("Sell"), PlayerInterface.MainColour, PlayerInterface.GoodColour, sellTip,
+            "meitou:" + SellAction, ButtonWidth: 0.4f));
+    }
+
+    /// <summary>
     /// Adds the Claim line for the abandoned property <paramref name="listing"/>, its tooltip saying what it includes.
     /// </summary>
     static void AddClaimLine(PropertyListing listing, List<PlayerInterface.HudLine> stats)
@@ -67,6 +122,31 @@ sealed class PropertyGifts(PlayerInterface player)
             + "\n\n" + PreviewText(listing.Preview);
         stats.Add(new(Loc.Tr("Abandoned:"), Loc.Tr("Claim"), PlayerInterface.MainColour, PlayerInterface.MainColour, tip, "meitou:" + ClaimAction,
             ButtonWidth: 0.4f));
+    }
+
+    /// <summary>
+    /// What the viewer's faction may sell on the house market from <paramref name="instance"/>: the house it holds (a town house, or a house of
+    /// another faction's outpost), else, while it owns the whole outpost, the house of it the building is or stands in
+    /// (<see cref="WorldSnapshot.InspectedSale"/>); null for none.
+    /// </summary>
+    static PropertyListing? SaleListing(WorldSnapshot snapshot, string instance)
+    {
+        if (Listing(snapshot, instance) is { Property.IsOutpost: false } held) return held;
+
+        return snapshot.InspectedSale is { } sale && sale.Building == instance ? sale : null;
+    }
+
+    /// <summary>
+    /// Finds an active house-market listing for <paramref name="building"/> in <paramref name="snapshot"/>, or null.
+    /// </summary>
+    static HouseMarketListing? FindHouseListing(WorldSnapshot snapshot, string building)
+    {
+        foreach (var listing in snapshot.HouseListings)
+        {
+            if (string.Equals(listing.Building, building, StringComparison.Ordinal)) return listing;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -111,7 +191,7 @@ sealed class PropertyGifts(PlayerInterface player)
     string FactionLabel(int index) => player.ShownFactionName(index) ?? "";
 
     /// <summary>
-    /// What a gift includes, as its preview says it.
+    /// What a gift or house sale includes, as its preview says it.
     /// </summary>
     internal static string PreviewText(PropertyPreview p) =>
         Loc.Tr("Included: {1} buildings, {2} unfinished, {3} furniture, {4} storages holding {5} items, {6} worked rocks. Characters, squads, research and money stay with their faction.",
@@ -122,11 +202,14 @@ sealed class PropertyGifts(PlayerInterface player)
     #region Presses
 
     /// <summary>
-    /// A press of the gift line's button on the building <paramref name="instance"/>; false when the action is not the line's.
+    /// A press of a property line button on the building <paramref name="instance"/>; false when the action is not handled here.
     /// </summary>
     internal bool Press(string action, string instance)
     {
         if (action == ClaimAction) return PressClaim(instance);
+        if (action == SellAction) return PressSell(instance);
+        if (action == UnlistAction) return PressUnlist(instance);
+        if (action == BuyListedAction) return PressBuyListed(instance);
         if (action is not (GiveAction or WithdrawAction)) return false;
 
         var snapshot = player.Session.CurrentSnapshot;
@@ -155,6 +238,80 @@ sealed class PropertyGifts(PlayerInterface player)
         player.Say(new PropertyClaimCommand(listing.Property) { Tick = player.Session.CommandTick });
         return true;
     }
+
+    /// <summary>
+    /// Opens the asking-price prompt to list an owned town house on the global market.
+    /// </summary>
+    bool PressSell(string instance)
+    {
+        if (SaleListing(player.Session.CurrentSnapshot, instance) is not { } listing) return true;
+
+        player.InterfaceSounds.Sound("General_Click");
+        string building = listing.Property.Building;
+        player.PromptText(Loc.Tr("Sell house"), Loc.Tr("Enter asking price in cats (1 to 1,000,000,000)."),
+            Loc.Tr("Price in cats"), "", 12, text => SubmitSell(building, text), Loc.Tr("List"), Loc.Tr("Cancel"));
+        return true;
+    }
+
+    /// <summary>
+    /// Validates the entered asking price and sends <see cref="ListHouseForSaleCommand"/>.
+    /// </summary>
+    void SubmitSell(string building, string raw)
+    {
+        string cleaned = raw.Replace(",", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal).Trim();
+        if (!long.TryParse(cleaned, NumberStyles.Integer, CultureInfo.InvariantCulture, out long price)
+            || price is < 1 or > HouseMarket.MaxPrice)
+        {
+            player.Notice(Loc.Tr("Enter a price between 1 and {1,num} cats.", HouseMarket.MaxPrice));
+            return;
+        }
+
+        player.Say(new ListHouseForSaleCommand(building, price) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Removes the viewer's own listed house from the global market.
+    /// </summary>
+    bool PressUnlist(string instance)
+    {
+        if (SaleListing(player.Session.CurrentSnapshot, instance) is not { } listing) return true;
+
+        player.InterfaceSounds.Sound("General_Click");
+        UnlistHouse(player, listing.Property.Building);
+        return true;
+    }
+
+    /// <summary>
+    /// Opens the purchase confirmation dialog for another faction's listed house.
+    /// </summary>
+    bool PressBuyListed(string instance)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        if (FindHouseListing(snapshot, instance) is not { } market || market.SellerFaction == snapshot.Viewer.Faction) return true;
+
+        player.InterfaceSounds.Sound("General_Click");
+        ConfirmBuyListed(player, market);
+        return true;
+    }
+
+    /// <summary>
+    /// Opens a confirmation dialog to purchase a listed town house and sends <see cref="BuyListedHouseCommand"/> on acceptance.
+    /// </summary>
+    internal static void ConfirmBuyListed(PlayerInterface player, HouseMarketListing listing)
+    {
+        string where = listing.TownName.Length > 0 ? listing.Name + " (" + listing.TownName + ")" : listing.Name;
+        string text = Loc.Tr("Buy {1} from {2} for c.{3,num}?", where, listing.SellerName, listing.Price)
+            + "\n\n" + PreviewText(listing.Preview);
+        player.Confirm(listing.Name, text,
+            () => player.Say(new BuyListedHouseCommand(listing.Building, listing.Price) { Tick = player.Session.CommandTick }),
+            yes: Loc.Tr("Buy"), cancel: Loc.Tr("Cancel"));
+    }
+
+    /// <summary>
+    /// Sends a command to remove <paramref name="building"/> from the global house market.
+    /// </summary>
+    internal static void UnlistHouse(PlayerInterface player, string building) =>
+        player.Say(new ListHouseForSaleCommand(building, 0) { Tick = player.Session.CommandTick });
 
     /// <summary>
     /// Asks whether to offer the property to the recipient at place <paramref name="place"/> (wrapping), with what the gift includes; the middle

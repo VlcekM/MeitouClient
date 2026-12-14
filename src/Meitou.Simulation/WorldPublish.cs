@@ -418,6 +418,8 @@ public sealed partial class World
             LevelBuildings = LevelViews.States(population),
             LevelBuildingsRevision = LevelViews.Revision,
             PlayedTownBuildings = Fixtures.PlayedProperties(this),
+            HouseListings = HouseMarket.Published(this, population),
+            HouseListingsRevision = HouseMarket.Revision,
             Sites = LevelViews.Sites,
             NavShapes = GroundViews.NavShapes,
             NavShapesRevision = GroundViews.NavShapesRevision,
@@ -562,11 +564,13 @@ public sealed partial class World
             Held = viewer.Held is { } held ? Items.HeldItemView.Of(held) : null,
             HeldSerial = viewer.HeldSerial,
             InventoriesClosed = viewer.InventoriesClosed,
-            InspectedBuilding = beds?.DetailOf(this, viewer.InspectedBuilding, viewer.Faction)
-                ?? Fixtures.DetailOf(viewer.InspectedBuilding, viewer.Faction),
+            InspectedBuilding = InspectedBuildingOf(beds, viewer, SystemOf<PopulationSystem>()?.Data),
             InspectedRichness = _production?.RichnessOf(this, viewer.InspectedBuilding),
             InspectedProperty = Construction.PropertyTransfers.ListingOf(this, viewer.InspectedBuilding, viewer.Faction),
             ClaimableProperty = Construction.PropertyTransfers.ClaimListingOf(this, viewer.InspectedBuilding, viewer.Faction),
+            InspectedReclaim = Players.Reclaims.ViewOf(this, SystemOf<PopulationSystem>()?.Data, viewer.InspectedBuilding, viewer.Faction),
+            InspectedGateOpens = Construction.TownLookup.HeldGateTown(this, viewer.InspectedBuilding, viewer.Faction) is not null,
+            InspectedSale = Construction.PropertyTransfers.SaleListingOf(this, viewer.InspectedBuilding, viewer.Faction),
             InspectedLevelPower = _production?.LevelPowerOf(this, viewer.InspectedBuilding),
             InspectedTownMachine = _production?.TownMachineOf(this, viewer.InspectedBuilding),
             InspectedOwnMachine = _production?.OwnTownMachineOf(this, viewer.InspectedBuilding, viewer.Faction),
@@ -585,6 +589,25 @@ public sealed partial class World
     /// </summary>
     Dialogue.ArrivalResultView? ArrivalResultOf() =>
         SystemOf<Dialogue.DialogueSystem>()?.ArrivalResult is var (serial, forget) ? new Dialogue.ArrivalResultView(serial, forget) : null;
+
+    /// <summary>
+    /// The inspected building's detail (<see cref="WorldSnapshot.InspectedBuilding"/>), attaching <see cref="Locks.FixtureRegistry.SalePriceForSite"/>
+    /// when inspecting an unbought town-built <see cref="Construction.BuildSite"/> (including ruins without registered door fixtures).
+    /// </summary>
+    Locks.BuildingDetail? InspectedBuildingOf(Locks.BedSystem? beds, PlayerState viewer, PopulationData? population)
+    {
+        var detail = beds?.DetailOf(this, viewer.InspectedBuilding, viewer.Faction)
+            ?? Fixtures.DetailOf(viewer.InspectedBuilding, viewer.Faction);
+        if (viewer.InspectedBuilding is not { } key) return detail;
+
+        if (detail?.SalePrice is null && Buildings.Find(key) is { TownBuilt: true } site
+            && Fixtures.SalePriceForSite(this, population, site, viewer.Faction) is { } price)
+        {
+            detail = detail is null ? new Locks.BuildingDetail(key, []) { SalePrice = price } : detail with { SalePrice = price };
+        }
+
+        return detail;
+    }
 
     /// <summary>
     /// The dialogue's speech bubbles, then the <see cref="Bark"/>s still due whose speaker has no dialogue line on show; expired barks are dropped.
