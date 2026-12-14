@@ -9741,3 +9741,9 @@ msgstr "Voir le stock"
 
 msgid "Player shop"
 msgstr "Boutique de joueur"
+
+msgid "Access:"
+msgstr "Accès :"
+
+msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
+msgstr "Public : les personnages de toutes les factions peuvent y travailler, y apporter et en retirer des objets, et utiliser son inventaire et sa file de fabrication. Privé : seulement ceux de votre faction."

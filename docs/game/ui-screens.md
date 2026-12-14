@@ -826,6 +826,9 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     titled RENAME with a text box (at most 40 characters) holding the building's name; RENAME sends `RenameSite`, Cancel or Esc changes nothing.
     The name, trimmed and without control characters, replaces the record's name in the panel title, the context menu and inventory titles and
     the job list (`Hauling to: <name>`); an empty one gives back the record's name. Saved as [`meitou custom name`](../formats/save.md).
+  - Meitou's addition, not in the original, both UI styles: a complete production building or storage (a machine with an inventory or an operator,
+    not a turret) of the player's gets an `Access:` button (width 0.3), Public in Good, Private in BadBright; a click flips it (`General_Click`;
+    `SetSitePublicUse`). Another faction's public one shows the line as a caption ([public use](../simulation.md#public-use)).
   - 4 is the medical panel's section (**Observed**: `MedicalDatapanel`'s constructor `FUN_140726a70` passes 4 to `FUN_1406fd7d0`; it finds the
     `LifeBarN` widgets and their `Value`, `Yellow`, `Green`, `White`, `Datapanel`, `Tooltip`, `Robot`, `Crushed` and `Red` children, and `HealthText`). The
     header word is slot 114 (`FUN_1402fe040`: Normal / Broken / Under construction with a tooltip); the rows slot 115 (`FUN_140302380`): `Condition`, or

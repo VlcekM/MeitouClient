@@ -146,6 +146,8 @@ cells and what finds no room is lost, as in the original's loader ([loading a sa
 A player storage's put and take priorities (Meitou's setting) are the GAMESTATE_BUILDING ints `meitou put priority` and `meitou take priority`
 (`StoragePriority` numbers, Forbidden -3 to Critical 4), written only when not Normal (0); a missing or unknown value reads as Normal (`Saving/MachineSave`). A player building's own name (Meitou's
 Rename) is the GAMESTATE_BUILDING string `meitou custom name`, written only when set; `name` keeps the record's name (`Saving/BuildingSave`).
+A player building marked for [public use](../simulation.md#public-use) has the GAMESTATE_BUILDING bool `meitou public use` (true), written only when
+set; a missing key reads as private (`Saving/BuildingSave`).
 **Observed** (headless, that save under the install's load order, which lacks all 68 of its mods): saves 1, 2 and 3 of an unchanged load write
 the same 183 zone files byte for byte; the first keeps every inventory and item record of the buildings it keeps and drops, with their inventories,
 the 166 player buildings whose BUILDING the data lacks, as the original does ([placement](../game/buildings-production.md#placement)).

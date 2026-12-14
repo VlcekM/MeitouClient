@@ -94,6 +94,11 @@ public sealed record BuildingSnapshot(
     public bool Public { get; init; } = true;
 
     /// <summary>
+    /// Marked for public use (<see cref="BuildSite.PublicUse"/>): every faction's characters may use it.
+    /// </summary>
+    public bool PublicUse { get; init; }
+
+    /// <summary>
     /// The name of the town it belongs to: the player's outpost, or a world town's for a building of a town (see <see cref="Public"/>).
     /// </summary>
     public string? TownName { get; init; }

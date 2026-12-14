@@ -94,7 +94,7 @@ internal static class FillDemand
         {
             if (!m.Data.IsStorageBuilding || m.Storage is null || !Candidate(world, m, sourceId, sourceRecord, inTown)) continue;
             if (!ProductionSystem.Stores(m, unit) || world.Buildings.Find(m.Site) is not { } site) continue;
-            if (world.Fixtures.CanUse(world, cold, site.Owner, (Fixture?)null)) return true;
+            if (world.Fixtures.CanUse(world, cold, site)) return true;
         }
 
         return false;

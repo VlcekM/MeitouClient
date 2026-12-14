@@ -10550,3 +10550,9 @@ msgstr "查看库存"
 
 msgid "Player shop"
 msgstr "玩家商店"
+
+msgid "Access:"
+msgstr "使用权限："
+
+msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
+msgstr "公开：任何派系的角色都可以在此工作、搬入搬出物品，并使用其库存和制作队列。私有：仅限你的派系。"

@@ -2977,7 +2977,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         var at = table.Next[slot].Position;
         float centre = Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(site.Position.X, site.Position.Z));
-        bool flagged = !world.Players.SideOwns(c, site.Owner) || c.InSomething == Locks.HeldState.Imprisoned
+        bool flagged = !world.Players.MayUse(c, site) || c.InSomething == Locks.HeldState.Imprisoned
             || ItemMoveReach.Restricts(_towns, world, fromSite ? site.Position : at);
         bool near = flagged ? InTradingReach(site, at) : centre <= ItemMoveReach.Range;
         if (near) return true;

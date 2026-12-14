@@ -9745,3 +9745,9 @@ msgstr "Смотреть товары"
 
 msgid "Player shop"
 msgstr "Лавка игрока"
+
+msgid "Access:"
+msgstr "Доступ:"
+
+msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
+msgstr "Общий: персонажи любой фракции могут здесь работать, приносить и забирать вещи, пользоваться инвентарём и очередью изготовления. Личный: только ваша фракция."

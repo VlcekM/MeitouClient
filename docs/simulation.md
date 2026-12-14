@@ -1369,6 +1369,19 @@ styles (`HudBanners` in the Meitou UI, a MyGUI banner in the faithful one). Hove
 tooltip and outlines their buildings white as a hovered building is (`BuildingSelection.OutlinedBuildings`, Building outline on; the same list
 both backends draw). It replaces the old message-log notice on approaching another faction's priced shops.
 
+#### Public use
+
+**Engine** (not in the original). A complete production building or storage the player built (a site with a machine) is private by default; its
+owner marks it public or private with the building panel's `Access:` toggle, both UI styles (`SetSitePublicUse`, owner only; `BuildSite.PublicUse`,
+saved as [`meitou public use`](formats/save.md)). It is not the original's Open to public flag (`BuildSite.Public`, NPCs walking in). A public one is
+anyone's to use, whatever the faction (`PlayerRoster.MayUse`):
+- Player characters of every human faction find it as their own in the job finders (operating, Hauling to, the haul sources and storages, ditching
+  loads) and move items into and out of it within the owner's reach (`ProductionSystem.Near`).
+- Every seat may queue, cancel, reorder and repeat its crafts and arrange its inventory (`CommandGuards.UsableSite`); its machine is in every
+  faction's machine views and crafting stations. Power, storage priorities, pause, rename, dismantle and the toggle stay the owner's.
+- NPC haulers and builders take it as a storage they may use (`StoresFor`, `FixtureRegistry.CanUse` for a site), even of a hostile faction.
+- Mutual war does not refuse a loot order on it (`ClanShield.SiteHarm`).
+
 #### Property transfer
 
 **Engine** (not in the original). A human faction gives a property to another (`PropertyTransfers`, `PropertyScope`, `PropertyOffers` in `Construction/`;

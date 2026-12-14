@@ -771,6 +771,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
                 break;
 
+            // Only a building with a machine (production or storage) takes it.
+            case SetSitePublicUse use:
+                if (reg.Find(use.Site) is { } shared && shared.Owner == faction && shared.PublicUse != use.PublicUse
+                    && world.Machines.Find(shared.Id) is not null)
+                {
+                    shared.PublicUse = use.PublicUse;
+                    reg.Touch();
+                }
+
+                break;
+
             // The panel enables its name box and tick only for a town of the player's faction (FUN_140722de0).
             case RenameTown rename:
                 if (reg.FindTown(rename.Town) is { } renamed && renamed.Owner == faction

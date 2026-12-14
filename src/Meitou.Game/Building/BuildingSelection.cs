@@ -491,6 +491,7 @@ sealed class BuildingSelection(PlayerInterface player)
         (status, bad) = powerSite ? ProductionWindows.GeneratorWord(unfinished!) ?? (status, bad) : (work, workBad);
 
         AddPublicLines(focus, site, detail, mine, playerSite, stats);
+        AddAccessLine(site, playerSite, stats);
         Gifts.AddLines(focus.Instance, stats);
         Reclaims.AddLines(focus.Instance, stats);
         Leases.AddLines(focus.Instance, stats);
@@ -657,6 +658,34 @@ sealed class BuildingSelection(PlayerInterface player)
                 Action: "meitou:building-buy", ButtonWidth: 0.4f));
         }
     }
+
+    /// <summary>
+    /// The Access line of a complete production building or storage (<see cref="Simulation.Construction.BuildSite.PublicUse"/>, Meitou's, both UI
+    /// styles): a Public / Private toggle on the player's own, a caption on another faction's that is public.
+    /// </summary>
+    void AddAccessLine(Simulation.Construction.BuildingSnapshot? site, bool playerSite, List<PlayerInterface.HudLine> stats)
+    {
+        if (site is not { Complete: true } || !IsWorkplace(player.Production.Machine(site.Id))) return;
+        if (!playerSite && !site.PublicUse) return;
+
+        string value = site.PublicUse ? "Public" : "Private";
+        string colour = site.PublicUse ? PlayerInterface.GoodColour : PlayerInterface.BadBrightColour;
+        stats.Add(playerSite
+            ? new(Loc.Tr("Access:"), value, PlayerInterface.MainColour, colour, AccessTip, "meitou:building-public-use", ButtonWidth: 0.3f)
+            : new(Loc.Tr("Access:"), value, PlayerInterface.MainColour, colour, AccessTip));
+    }
+
+    /// <summary>
+    /// Whether a machine is a production building or storage, which the Access line marks public: one with an inventory or one a worker operates,
+    /// not a turret.
+    /// </summary>
+    static bool IsWorkplace(Simulation.Production.MachineSnapshot? machine) =>
+        machine is not null && machine.Function != Data.World.ObjectRanges.TurretFunction && (machine.Operable || BuildMode.HasInventory(machine));
+
+    /// <summary>
+    /// The Access line's tooltip.
+    /// </summary>
+    static string AccessTip => Loc.Tr("Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's.");
 
     /// <summary>
     /// A complete storage of the player's: its Put priority and Take priority buttons (<see cref="Simulation.Items.StoragePriority"/>), a click
@@ -1324,6 +1353,11 @@ sealed class BuildingSelection(PlayerInterface player)
         {
             player.InterfaceSounds.Sound("General_Click");
             player.Say(new Simulation.Construction.SetBuildingPublic(id, !site.Public) { Tick = player.Session.CommandTick });
+        }
+        else if (action == "building-public-use" && own && site is not null)
+        {
+            player.InterfaceSounds.Sound("General_Click");
+            player.Say(new Simulation.Construction.SetSitePublicUse(id, !site.PublicUse) { Tick = player.Session.CommandTick });
         }
 
         if (action == "building-rename" && own && site is not null)

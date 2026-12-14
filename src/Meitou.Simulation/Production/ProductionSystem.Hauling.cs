@@ -649,10 +649,12 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The storage finder's owner test (<c>FUN_14059acd0</c>, <b>Verified</b>): a storage of the character's own faction, or, for one with a human
-    /// faction (<c>FUN_140856bc0</c>, <see cref="Player.PlayerRoster.WithWhom"/>), of that faction.
+    /// faction (<c>FUN_140856bc0</c>, <see cref="Player.PlayerRoster.WithWhom"/>), of that faction. <b>Engine</b>: also any storage marked for
+    /// public use (<see cref="BuildSite.PublicUse"/>).
     /// </summary>
     static bool StoresFor(World world, CharacterCold by, BuildSite storage) =>
-        storage.Owner == by.Faction
+        storage.PublicUse
+        || storage.Owner == by.Faction
         || world.Players.IsHuman(storage.Owner) && world.Players.WithWhom(world, by)?.Index == storage.Owner;
 
     /// <summary>

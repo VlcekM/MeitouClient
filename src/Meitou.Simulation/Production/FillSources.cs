@@ -82,9 +82,9 @@ internal static class FillSources
     /// <summary>
     /// The nearest storage holding <paramref name="record"/> that the character may use (<c>canIUseThisBuilding</c>,
     /// <see cref="Locks.FixtureRegistry.CanUse(World, CharacterCold, int, Locks.Fixture?)"/>: a storage, holding an inventory, only of its own
-    /// faction) and the storage filters let it take the item from (<see cref="Items.IStorageFilter"/>): a container fixture, then a complete player
-    /// storage machine; null with none. Of those, the one of the highest take priority (<see cref="Items.IStoragePriority"/>, engine API), the
-    /// nearest among equals.
+    /// faction; a player storage marked for public use passes too) and the storage filters let it take the item from
+    /// (<see cref="Items.IStorageFilter"/>): a container fixture, then a complete player storage machine; null with none. Of those, the one of the
+    /// highest take priority (<see cref="Items.IStoragePriority"/>, engine API), the nearest among equals.
     /// </summary>
     static FillSource? Storage(World world, CharacterCold cold, Vector3 at, string record, Func<Vector3, bool>? inTown)
     {
@@ -109,7 +109,7 @@ internal static class FillSources
 
             float d = Vector3.DistanceSquared(site.Position, at);
             if (!Worth(world, d, bestD, bestRank) || inTown is not null && !inTown(site.Position)) continue;
-            if (!world.Fixtures.CanUse(world, cold, site.Owner, (Locks.Fixture?)null)) continue;
+            if (!world.Fixtures.CanUse(world, cold, site)) continue;
             if (Outranks(world.StorageRank(cold, m.Site, Items.StorageUse.Take, record), d, bestRank, bestD) is not { } rank) continue;
 
             (best, bestD, bestRank) = (new FillSource(FillSourceKind.Storage, site.Position, record, m.Site), d, rank);

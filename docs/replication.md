@@ -444,8 +444,9 @@ Game assemblies.
    list, and refuses the command when the list names some and none is the seat's or the command names one. This is for the commands whose handlers do not scope by the seat (found by reading each
    handler): `AttackOrder` (also reset: `Source`, `Row`, `Job`, `Cause`, `Resumes`, the engine's own fields), `StopCommand`, `StandUpCommand`, `InPlayEditorOpened`, `ShowInventoryCommand`,
    `ProspectOrder`, `DismissCommand`, `TakeOffShacklesOrder`, `ReadMapItem`, `ArrangeInventory`, `RotateItem`, `QuickMoveItem` (and its `Into`), `PutInMachine`, `TakeFromMachine`, `LiftItem`, `MoveJob`,
-   `RemoveJob`, `EditCharacter` (also `AnyCharacter` cleared). A site the seat's faction does not own (`world.Buildings`) refuses `CancelSite`, `PauseSite`, `QueueCraft`,
-   `CancelCraft`, `MoveCraft`, `RepeatCrafts`, `SetMachinePower`, and `ArrangeMachine` unless its site is the seat's open container. Positions and rotations must be finite and within 1,000,000 (`MoveOrder` and its points, `FocusCommand`, `NewSquadCommand`,
+   `RemoveJob`, `EditCharacter` (also `AnyCharacter` cleared). A site the seat's faction does not own (`world.Buildings`) refuses `CancelSite`, `PauseSite` and
+   `SetMachinePower`; `QueueCraft`, `CancelCraft`, `MoveCraft`, `RepeatCrafts` and `ArrangeMachine` also pass on a site marked for
+   [public use](simulation.md#public-use), and `ArrangeMachine` on the seat's open container. Positions and rotations must be finite and within 1,000,000 (`MoveOrder` and its points, `FocusCommand`, `NewSquadCommand`,
    `MoveBuilding`, each plan of `PlaceBuildings`); `PlaceBuildings` has at most 64 plans, `ShowContainers` 16 sites, `MoveCraft.Expected` is not null.
 4. **Tick clamp**: the command's tick is clamped to the world's current tick and `MaxTicksAhead` = 10 ticks (a third of a second at 30 ticks a second) after it. A tick at or before the world's is
    due at the next tick (`CommandQueue.TakeDue` takes every command at or before it), and in the paused interface step at once (it takes those at or before the world's tick: clamping up
@@ -471,6 +472,9 @@ faction owns, and answers a refusal with a message.
 **Renting commands** (`ListHouseForRentCommand` 231, `RentListedHouseCommand` 232, `EndLeaseCommand` 233, all `Seat`, protocol 36; applied by
 `HouseMarket` and `HouseLeases` in the population's inputs, docs/simulation.md "Renting"): the guard refuses a building key over 256 characters and a
 rent above the market's highest price (a rent of 0 or less unlists); the handlers act for the giving seat's faction and answer a refusal with a message.
+
+**Public use command** (`SetSitePublicUse` 235, `Seat`; applied by `ConstructionSystem`, docs/simulation.md "Public use"): the handler acts only on a
+site of the giving seat's faction with a machine; the flag reaches every seat as `BuildingSnapshot.PublicUse`.
 
 **War and peace commands** (`DeclareWarCommand` 204, `OfferPeaceCommand` 205, `WithdrawPeaceCommand` 206, `DeclinePeaceCommand` 207, all `Seat`, each naming the other
 faction's place; applied by `Diplomacy` in the population's inputs, docs/simulation.md "War and peace"): unguarded, the handler acts for the giving seat's faction only.

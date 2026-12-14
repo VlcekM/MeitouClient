@@ -9741,3 +9741,9 @@ msgstr "Bestand ansehen"
 
 msgid "Player shop"
 msgstr "Spielerladen"
+
+msgid "Access:"
+msgstr "Zugang:"
+
+msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
+msgstr "Öffentlich: Charaktere jeder Fraktion dürfen hier arbeiten, Dinge hin- und wegtragen und Inventar und Herstellungsliste benutzen. Privat: nur die deiner Fraktion."

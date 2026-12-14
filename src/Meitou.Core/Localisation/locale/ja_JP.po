@@ -9737,3 +9737,9 @@ msgstr "在庫を見る"
 
 msgid "Player shop"
 msgstr "プレイヤー店舗"
+
+msgid "Access:"
+msgstr "利用権限:"
+
+msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
+msgstr "公開：どの勢力のキャラクターもここで働き、物の搬入と搬出を行い、インベントリと製作キューを使えます。非公開：自分の勢力のみ。"

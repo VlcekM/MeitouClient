@@ -294,8 +294,9 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// The machines of the buildings of <paramref name="faction"/> and its allies (<see cref="ProductionSystem.IsFriendlyOwner"/>), neutral views, in
-    /// the order of <see cref="PublicMachines"/>: what the faction's windows list wherever the machines stand.
+    /// The machines of the buildings of <paramref name="faction"/> and its allies (<see cref="ProductionSystem.IsFriendlyOwner"/>) and of those marked
+    /// for public use (<see cref="Construction.BuildSite.PublicUse"/>), neutral views, in the order of <see cref="PublicMachines"/>: what the
+    /// faction's windows list wherever the machines stand.
     /// </summary>
     List<MachineSnapshot> FriendlyMachines(PlayerFaction faction)
     {
@@ -308,7 +309,7 @@ public sealed class ReplicationParts
         for (int i = 0; i < owners.Length; i++)
         {
             if (!known.TryGetValue(owners[i], out bool yes)) known[owners[i]] = yes = production.IsFriendlyOwner(_world, faction, owners[i]);
-            if (yes) friendly.Add(PublicMachines[i]);
+            if (yes || _world.Buildings.Find(PublicMachines[i].Site) is { PublicUse: true }) friendly.Add(PublicMachines[i]);
         }
 
         return friendly;

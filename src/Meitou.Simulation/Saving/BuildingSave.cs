@@ -33,6 +33,12 @@ public static class BuildingSave
     /// </summary>
     public const string CustomNameKey = "meitou custom name";
 
+    /// <summary>
+    /// A player building marked for public use (<see cref="BuildSite.PublicUse"/>), a bool of its GAMESTATE_BUILDING written only when set. Meitou's
+    /// key, not the original's.
+    /// </summary>
+    public const string PublicUseKey = "meitou public use";
+
     #region Shared
 
     /// <summary>
@@ -271,6 +277,7 @@ public static class BuildingSave
             Public = state.Bools.GetValueOrDefault("is public day", true),
             Destroyed = state.Bools.GetValueOrDefault("destroyed"),
             CustomName = Construction.RenameSite.Clean(state.Strings.GetValueOrDefault(CustomNameKey)),
+            PublicUse = state.Bools.GetValueOrDefault(PublicUseKey),
         };
     }
 
@@ -936,6 +943,8 @@ public static class BuildingSave
         state.Strings["name"] = site.Name;
         if (site.CustomName is { } custom) state.Strings[CustomNameKey] = custom;
         else state.Strings.Remove(CustomNameKey);
+        if (site.PublicUse) state.Bools[PublicUseKey] = true;
+        else state.Bools.Remove(PublicUseKey);
         if (site.TownBuilt)
         {
             state.Bools[TownBuiltKey] = true;

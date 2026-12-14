@@ -207,6 +207,12 @@ public sealed class BuildSite
     /// </summary>
     public bool Public { get; set; } = true;
     /// <summary>
+    /// Marked for public use by its owner (<see cref="SetSitePublicUse"/>; save key <c>meitou public use</c>): characters of every faction work it,
+    /// haul to and from it and use its inventory and crafting queue as its owner's do (<see cref="Player.PlayerRoster.MayUse"/>). Engine setting, not
+    /// in the original; private by default.
+    /// </summary>
+    public bool PublicUse { get; set; }
+    /// <summary>
     /// Being built up to a new record by an upgrade or downgrade: its doors stay meanwhile (the original keeps the door objects). Engine state, not
     /// saved; hashed while set.
     /// </summary>
@@ -297,6 +303,7 @@ public sealed class BuildSite
             h.Add(TownSiteIndex);
         }
         if (!Public) h.Add(0x50726976);
+        if (PublicUse) h.Add(0x50557365);
         if (Upgrading) h.Add(0x55706772);
         if (CustomName is not null) { h.Add(0x4e616d65); h.Add(Rng.StableHash(CustomName)); }
         h.Add(Materials.Length);
@@ -717,7 +724,7 @@ public sealed partial class BuildingRegistry
             list.Add(new BuildingSnapshot(s.Id, s.Record, s.Position, s.Rotation, s.Floor, s.Parent, s.Owner, s.Progress, s.Target, materials,
                 s.Complete, s.Paused) { Dismantling = s.Dismantling, WallParent = s.WallParent, Public = s.Public, Outside = s.Outside,
                 TownName = TownNameOf(s), TownRecord = TownRoot(s).LevelTown?.Id, LevelPlacement = s.LevelPlacement,
-                Destroyed = s.Destroyed, Name = s.Name, CustomName = s.CustomName, TownBuilt = s.TownBuilt,
+                Destroyed = s.Destroyed, Name = s.Name, CustomName = s.CustomName, TownBuilt = s.TownBuilt, PublicUse = s.PublicUse,
                 Carrier = s.Carried?.Carrier, CarriedAt = s.Carried?.Local ?? default, CarriedTurn = s.Carried?.Turn ?? Quaternion.Identity,
                 Stowed = s.Stowed });
         }

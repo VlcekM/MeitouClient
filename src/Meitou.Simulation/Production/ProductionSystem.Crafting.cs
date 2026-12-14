@@ -522,12 +522,12 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// A crafting machine's station when its site stands and is the player's faction's or an ally's, named by its site, else its record; null for
-    /// any other.
+    /// A crafting machine's station when its site stands and is the player's faction's or an ally's, or marked for public use
+    /// (<see cref="BuildSite.PublicUse"/>), named by its site, else its record; null for any other.
     /// </summary>
     CraftStationView? CraftStationOf(World world, PlayerFaction faction, Machine m)
     {
-        if (Site(world, m.Site) is not { } site || !PlayerOrAlly(world, faction, site.Owner)) return null;
+        if (Site(world, m.Site) is not { } site || !site.PublicUse && !PlayerOrAlly(world, faction, site.Owner)) return null;
         if (IsTownWork(m.Site) && TownBuildingOf(m.Site[TownWorkPrefix.Length..]) is { } found && world.Fixtures.IsDestroyed(found.Building))
             return null;
 

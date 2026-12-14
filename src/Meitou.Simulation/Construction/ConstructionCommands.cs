@@ -118,6 +118,12 @@ public sealed record DowngradeSite(string Site) : SimCommand;
 public sealed record SetBuildingPublic(string Building, bool Public) : SimCommand;
 
 /// <summary>
+/// The panel's Access toggle on a production building or storage of the player's: its <see cref="BuildSite.PublicUse"/> (Meitou's, not in the
+/// original).
+/// </summary>
+public sealed record SetSitePublicUse(string Site, bool PublicUse) : SimCommand;
+
+/// <summary>
 /// Build mode closed (<c>FUN_1404d1870</c>: Confirm, Esc and the end of a commit): the town of the player's faction nearest the camera's focus has its
 /// level recalculated (<see cref="Population.PopulationSystem"/>).
 /// </summary>

@@ -9737,3 +9737,9 @@ msgstr "재고 보기"
 
 msgid "Player shop"
 msgstr "플레이어 상점"
+
+msgid "Access:"
+msgstr "이용 권한:"
+
+msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
+msgstr "공개: 모든 세력의 캐릭터가 이곳에서 일하고, 물건을 넣고 빼며, 인벤토리와 제작 대기열을 쓸 수 있습니다. 비공개: 자기 세력만."
