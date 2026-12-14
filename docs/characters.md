@@ -239,7 +239,7 @@ Each item instance carries a COLOR_DATA (save key `color sid`). **Observed** (de
 `FUN_1405358a0`, `Character::getUniformColorScheme`, `Faction::getFactionColorScheme` from `Character::createComponents`):
 - A new item takes its record's first `color` reference.
 - Put on (attached) without a colour, it takes the wearer's scheme, CHARACTER `color`, else the faction's `color`, and keeps it. A looted uniform keeps its first wearer's colours.
-- Drawn: an ARMOUR or CONTAINER (the types fcs.def gives the field) whose `dont colorise` is true (default; every base record stores it) shows no colour, but its colour is still stored.
+- Drawn: an ARMOUR or CONTAINER (the types fcs.def gives the field) whose `dont colorise` is true (default; every base record stores it) shows no colour, but its colour is still stored. Under the Fixes setting "Dye all colourable gear" (`UserConfig.FixColouriseAll`, `ItemColours.ColouriseAll`, on by default; [optional-fixes.md](optional-fixes.md)), `dont colorise` is bypassed so all 32 base `ARMOUR` and 3 base `CONTAINER` records (and mod items) whose material has a `color map` show their dye live.
 
 Limbs (**Verified**, decompile: `FUN_1400cfdd0` → `FUN_140535d50` → `FUN_1405358a0`; `FUN_140536210`): a fitted limb's item is attached like clothing, so a
 prosthetic takes and keeps its own colour, else the wearer's scheme. The `dont colorise` reset runs only for types 3, 46 and 6 (ARMOUR, CONTAINER, ATTACHMENT), so a

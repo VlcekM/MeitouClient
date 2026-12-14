@@ -216,9 +216,10 @@ internal sealed class PartMaterial
     public bool Swizzled;
     /// <summary>
     /// <c>ClipOnNormalAlpha</c>: worn clothing with a normal map clips on its alpha (<see cref="CharacterShaders.ClipNormalAlpha"/>); <c>Dyed</c>:
-    /// the colour map is applied with <see cref="Colour1"/> and <see cref="Colour2"/>; <c>DoubleSided</c>: drawn without back-face culling.
+    /// the colour map is applied with <see cref="Colour1"/> and <see cref="Colour2"/>; <c>DyeExempt</c>: the item has <c>dont colorise</c> set, so
+    /// it dyes only when <see cref="ItemColours.ColouriseAll"/> is on; <c>DoubleSided</c>: drawn without back-face culling.
     /// </summary>
-    public bool ClipOnNormalAlpha, Dyed, DoubleSided;
+    public bool ClipOnNormalAlpha, Dyed, DyeExempt, DoubleSided;
     /// <summary>
     /// A see-through item (Meitou; <see cref="OpacityDither"/>): its opacity map is in <see cref="CharacterShaders.SlotOpacity"/>.
     /// </summary>
@@ -264,9 +265,14 @@ internal sealed class PartMaterial
     /// </summary>
     public bool[] VestColoured = new bool[3];
     /// <summary>
-    /// The body's colours: the shirt colour for vest colour masks (white without one), the skin tone and the hair colour.
+    /// Per vest layer: the item's record has <c>dont colorise</c> set, so it dyes only when <see cref="ItemColours.ColouriseAll"/> is on.
     /// </summary>
-    public Vector3 ShirtColour, SkinTone, HairColour;
+    public bool[] VestExempt = new bool[3];
+    /// <summary>
+    /// The body's colours: the shirt colour for vest colour masks (white without one), the shirt colour when <see cref="ItemColours.ColouriseAll"/>
+    /// is on, the skin tone and the hair colour.
+    /// </summary>
+    public Vector3 ShirtColour, AllShirtColour, SkinTone, HairColour;
     /// <summary>
     /// Whether a dyed vest set <see cref="ShirtColour"/>.
     /// </summary>
@@ -2404,7 +2410,8 @@ internal sealed class CharacterContent : IDisposable
 
         // Shirt colour for vest colour masks: the first dyed vest's colour, as its meshes would be (the shader has one; the original's vest
         // colour source is Unknown).
-        var colour = c.BodyLayers.Take(3).Select(l => l.Colour).FirstOrDefault(x => x is not null);
+        var colour = c.BodyLayers.Take(3).Where(l => !ItemColours.HasDontColorise(l.Record)).Select(l => l.Colour).FirstOrDefault(x => x is not null);
+        var allColour = c.BodyLayers.Take(3).Select(l => l.Colour).FirstOrDefault(x => x is not null);
         var m = new PartMaterial
         {
             Shading = CharacterShaders.ShadeBody,
@@ -2415,6 +2422,7 @@ internal sealed class CharacterContent : IDisposable
             HairMult = Channel(c.Hair?.GetInt("head channel" + f) ?? 0),
             BeardAlpha = Channel(c.Beard?.GetInt("head alpha channel" + f, 1) ?? 1),
             ShirtColour = colour is null ? Vector3.One : CharacterAppearance.Rgb(colour.GetInt("color 1")),
+            AllShirtColour = allColour is null ? Vector3.One : CharacterAppearance.Rgb(allColour.GetInt("color 1")),
             HasShirtColour = colour is not null,
             // Animals: fur and hide; a robot race (RACE `is robot`, skeletons) is off by default (docs/character-renderer.md "Skin").
             Skin = c.Animal is null,
@@ -2443,6 +2451,7 @@ internal sealed class CharacterContent : IDisposable
             m.Tex[CharacterShaders.SlotVest + 3 * i + 2] = Texture(layer.ColourMap, true);
             m.VestCount = i + 1;
             m.VestColoured[i] = layer.ColourMap is not null && layer.Colour is not null;
+            m.VestExempt[i] = ItemColours.HasDontColorise(layer.Record);
             m.Sheen[i] = ClothSheen(layer.Record);
         }
         m.Swizzled = true;
@@ -2653,6 +2662,7 @@ internal sealed class CharacterContent : IDisposable
             // Paint factors (the colours' alpha): the item's record, not the material; 0 when unset (docs/characters.md "Clothing colours").
             m.Tex[CharacterShaders.SlotColourMap] = Texture(Tex(spec, "color map"), false);
             m.Dyed = true;
+            m.DyeExempt = ItemColours.HasDontColorise(item);
             m.Colour1 = new Vector4(CharacterAppearance.Rgb(dye!.GetInt("color 1")), item.GetFloat("paint factor 1"));
             m.Colour2 = new Vector4(CharacterAppearance.Rgb(dye.GetInt("color 2")), item.GetFloat("paint factor 2"));
         }

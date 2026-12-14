@@ -230,3 +230,15 @@ original's behaviour), or is to get one.
   or Weapon Display in a General Shop that does not sell weapons, is never cleared, so items the player sold into it remain across restocks.
 - **Fix** (Fixes setting "Shop restock clears all containers", `World.ShopRestockClearFix`, on by default): `TradeSystem.RefillBuilding` clears
   non-unique items from every stock container in the shop on restock (still preserving unique items). Off keeps the original's usable-only clearing.
+
+## Colourable armour and backpacks marked `dont colorise`
+
+- **Original** (**Verified**, merged base data `gamedata.base`, `Newwworld.mod`, `Dialogue.mod`, `rebirth.mod`; [clothing colours](characters.md#clothing-colours)):
+  32 of 142 base `ARMOUR` records and 3 of 16 base `CONTAINER` records have `dont colorise = true` even though their material ships a `color map`
+  texture (including `Samurai Armour`, `Armoured Rags`, `Armoured Rag Skirt`, `Cargopants`, `Halfpants`, `Monk Robe`, `Monk Pants`, `Ninja Rags`,
+  `Small / Medium / Large Backpack` and 13 helmets on `helmets_masks_HI.dds`). Because `dont colorise` suppresses dye display, 34 base `CHARACTER`
+  records carrying a faction or character colour scheme (such as `Holy Priest`, `Ninja Guard`, `Samurai`, `Elite Hunter`, `The Vault Warden`) and
+  player-crafted copies wearing a faction dye show those pieces undyed.
+- **Fix** (Fixes setting "Dye all colourable gear", `UserConfig.FixColouriseAll`, `ItemColours.ColouriseAll`, on by default): bypasses `dont colorise`
+  in `ItemColours.IsExempt`, `ItemIcons.ColourOf`, `CharacterRenderer` and `FactionDyePreviewHost`, so any `ARMOUR` or `CONTAINER` whose material has a
+  `color map` displays its assigned dye live (both singleplayer and multiplayer, on Vulkan and Metal). Off honours `dont colorise` as in the original.

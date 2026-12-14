@@ -106,10 +106,10 @@ public sealed class ItemIcons(GameDatabase database, Func<string, string?> resol
 
     /// <summary>
     /// The COLOR_DATA an icon is dyed with: the instance's colour <paramref name="colourId"/> (empty: the record's own <c>color</c>, what a new item
-    /// has), when the item's <c>dont colorise</c> is false and <paramref name="material"/> has a <c>color map</c> (the game's rule).
+    /// has), when <paramref name="item"/> is not blocked by <see cref="ItemColours.IsExempt"/> and <paramref name="material"/> has a <c>color map</c>.
     /// </summary>
     public static GameRecord? ColourOf(GameDatabase db, GameRecord item, GameRecord? material, string colourId = "") =>
-        material?.GetPath("color map") is { Length: > 0 } && !item.GetBool("dont colorise")
+        material?.GetPath("color map") is { Length: > 0 } && !ItemColours.IsExempt(item)
             ? colourId.Length > 0 ? ItemColours.Find(db, colourId) : ItemColours.Of(db, item)
             : null;
 }

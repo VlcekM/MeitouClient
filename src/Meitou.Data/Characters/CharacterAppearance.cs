@@ -856,18 +856,19 @@ public sealed class CharacterAppearance
     }
 
     /// <summary>
-    /// The colour an item is shown in: its loadout colour, else (a new item) its record's, else the wearer's scheme.
+    /// The dye colour carried by a worn item: its loadout colour, else (a new item) its record's, else the wearer's scheme. Kept on the part even
+    /// when <c>dont colorise</c> is set so the renderer can toggle <see cref="Gameplay.ItemColours.ColouriseAll"/> live and per client.
     /// </summary>
     static GameRecord? DyeOf(
         GameDatabase db, Dictionary<GameRecord, GameRecord?> colours, GameRecord? character, GameRecord? faction, GameRecord item) =>
-        Gameplay.ItemColours.Shown(
-            db, item, colours.TryGetValue(item, out var own) ? own : Gameplay.ItemColours.Of(db, item), character, faction);
+        Gameplay.ItemColours.Assigned(
+            db, colours.TryGetValue(item, out var own) ? own : Gameplay.ItemColours.Of(db, item), character, faction);
 
     /// <summary>
-    /// The colour a limb's item is shown in: its own colour, else the wearer's scheme.
+    /// The dye colour carried by a fitted limb: its own colour, else the wearer's scheme.
     /// </summary>
     static GameRecord? LimbDye(GameDatabase db, GameRecord? character, GameRecord? faction, GameRecord limb, GameRecord? own) =>
-        Gameplay.ItemColours.Shown(db, limb, own ?? Gameplay.ItemColours.Of(db, limb), character, faction);
+        Gameplay.ItemColours.Assigned(db, own ?? Gameplay.ItemColours.Of(db, limb), character, faction);
 
     /// <summary>
     /// The weapons: the loadout's, else the likeliest of the hip pool and the back pool, then the extra weapons and carried items.

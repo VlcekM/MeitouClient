@@ -43,6 +43,11 @@ internal sealed class FactionDyePreviewHost(GameHost host)
     GameDatabase? _database;
 
     /// <summary>
+    /// Value of <see cref="ItemColours.ColouriseAll"/> when the cached pools were built.
+    /// </summary>
+    bool _colouriseAll;
+
+    /// <summary>
     /// Humanoid CHARACTER records eligible for random NPC preview rolls.
     /// </summary>
     readonly List<GameRecord> _characters = [];
@@ -292,9 +297,10 @@ internal sealed class FactionDyePreviewHost(GameHost host)
     void EnsurePools()
     {
         var db = host.Scene.Database;
-        if (db is null || ReferenceEquals(_database, db)) return;
+        if (db is null || (ReferenceEquals(_database, db) && _colouriseAll == ItemColours.ColouriseAll)) return;
 
         _database = db;
+        _colouriseAll = ItemColours.ColouriseAll;
         _characters.Clear();
         _bodyArmours.Clear();
         _legArmours.Clear();
@@ -314,7 +320,7 @@ internal sealed class FactionDyePreviewHost(GameHost host)
         var otherIcons = new List<GameRecord>();
         foreach (var r in db.OfType(FcsRecordType.Armour))
         {
-            if (r.GetBool("dont colorise", true)) continue;
+            if (ItemColours.IsExempt(r)) continue;
             var spec = ItemIcons.MaterialOf(db, r, "");
             if (spec?.GetPath("color map") is not { Length: > 0 }) continue;
             if (r.GetPath("mesh").Length == 0 && r.GetPath("vest texture").Length == 0) continue;

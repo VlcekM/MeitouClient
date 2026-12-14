@@ -57,7 +57,7 @@ internal sealed unsafe partial class CharacterRenderer
             }
 
             if (part.IsBody && (m.VestColoured[0] || m.VestColoured[1] || m.VestColoured[2]))
-                m.ShirtColour = c1;
+                m.ShirtColour = m.AllShirtColour = c1;
         }
     }
 

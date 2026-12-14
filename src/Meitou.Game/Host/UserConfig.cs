@@ -1032,6 +1032,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixArmourClipping { get; set; } = true;
     /// <summary>
+    /// Armour and backpacks whose material has a colour map show faction and character dyes even when their record has <c>dont colorise</c> set
+    /// (Fixes settings; on by default; <see cref="Data.Gameplay.ItemColours.ColouriseAll"/>, docs/optional-fixes.md).
+    /// </summary>
+    public bool FixColouriseAll { get; set; } = true;
+    /// <summary>
     /// The game's own heightmap has its holes filled and its needles lowered (Fixes settings; off: read as the file holds it, as the game does;
     /// read at start; <c>HeightmapRepair</c>, docs/formats/terrain.md "Holes and needles").
     /// </summary>

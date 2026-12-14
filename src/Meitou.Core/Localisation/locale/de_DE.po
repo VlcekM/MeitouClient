@@ -9314,6 +9314,12 @@ msgstr "Handel wird geöffnet..."
 msgid "Hide"
 msgstr "Ausblenden"
 
+msgid "Dye all colourable gear"
+msgstr "Alle färbbare Ausrüstung färben"
+
+msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "Rüstungen und Rucksäcke, deren Material eine Farbkarte hat, übernehmen Fraktions- und Charakterfarben auch dann, wenn ihr Datensatz dont colorise setzt, etwa Samurai-Rüstung, Gepanzerte Lumpen, Cargohose und Standard-Rucksäcke. Aus bleiben als dont colorise markierte Gegenstände wie im Spiel ungefärbt."
+
 msgid "Removed {1} from the market."
 msgstr "{1} wurde vom Markt entfernt."
 

@@ -22,6 +22,12 @@ public static class ItemColours
     static readonly ConcurrentDictionary<ulong, GameRecord> Custom = new();
 
     /// <summary>
+    /// Whether ARMOUR and CONTAINER records whose <c>dont colorise</c> flag is true still show their dye when their material has a colour map
+    /// (Fixes page "Dye all colourable gear", <c>UserConfig.FixColouriseAll</c>; off: honours <c>dont colorise</c> as the original game does).
+    /// </summary>
+    public static bool ColouriseAll { get; set; }
+
+    /// <summary>
     /// Builds a synthetic COLOR_DATA string id for the primary (<paramref name="color1"/>) and secondary (<paramref name="color2"/>) 24-bit RGB
     /// colours (<c>0xRRGGBB</c>).
     /// </summary>
@@ -93,14 +99,28 @@ public static class ItemColours
     public static GameRecord? Scheme(GameDatabase db, GameRecord? character, GameRecord? faction) => Of(db, character) ?? Of(db, faction);
 
     /// <summary>
-    /// The colour a worn item or fitted limb shows: its own when set, else the wearer's scheme; none for an ARMOUR or CONTAINER whose <c>dont
-    /// colorise</c> is true (fcs.def defines it for those two, default true; every base record stores it). A LIMB_REPLACEMENT is never exempt.
+    /// Whether <paramref name="item"/> carries the <c>dont colorise</c> flag (ARMOUR and CONTAINER only; fcs.def default true, every base record
+    /// stores it). A LIMB_REPLACEMENT is never marked exempt.
     /// </summary>
-    public static GameRecord? Shown(GameDatabase db, GameRecord item, GameRecord? own, GameRecord? character, GameRecord? faction)
-    {
-        if (item.Type is FcsRecordType.Armour or FcsRecordType.Container && item.GetBool("dont colorise", true))
-            return null;
+    public static bool HasDontColorise(GameRecord item) =>
+        item.Type is FcsRecordType.Armour or FcsRecordType.Container && item.GetBool("dont colorise", true);
 
-        return own ?? Scheme(db, character, faction);
-    }
+    /// <summary>
+    /// Whether <paramref name="item"/> is currently blocked from showing dye by its <c>dont colorise</c> flag (false when
+    /// <see cref="ColouriseAll"/> is on).
+    /// </summary>
+    public static bool IsExempt(GameRecord item) => !ColouriseAll && HasDontColorise(item);
+
+    /// <summary>
+    /// The dye colour carried by an item (its own when set, else the wearer's scheme), ignoring <c>dont colorise</c>.
+    /// </summary>
+    public static GameRecord? Assigned(GameDatabase db, GameRecord? own, GameRecord? character, GameRecord? faction) =>
+        own ?? Scheme(db, character, faction);
+
+    /// <summary>
+    /// The colour a worn item or fitted limb shows: its own when set, else the wearer's scheme; none for an ARMOUR or CONTAINER blocked by
+    /// <see cref="IsExempt"/>. A LIMB_REPLACEMENT is never exempt.
+    /// </summary>
+    public static GameRecord? Shown(GameDatabase db, GameRecord item, GameRecord? own, GameRecord? character, GameRecord? faction) =>
+        IsExempt(item) ? null : Assigned(db, own, character, faction);
 }

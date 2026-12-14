@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Characters;
+using Meitou.Data.Gameplay;
 using Meitou.Data.Ogre;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
@@ -1007,6 +1008,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// The material records' epoch (see <see cref="_materialInputs"/>); a record written in an older one is written again.
     /// </summary>
     int _materialEpoch = 1;
+    /// <summary>
+    /// Last observed <see cref="ItemColours.ColouriseAll"/>; a change clears cached portraits and starts a new material epoch.
+    /// </summary>
+    bool _colouriseAll = ItemColours.ColouriseAll;
 
     /// <summary>
     /// The check for records drawn with a freed texture index (<c>MEITOU_DIAG_FAULT=1</c>, issue #319); null otherwise.
@@ -1820,6 +1825,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             _budget.Commit(_content.Textures);
         }
 
+        bool colouriseAll = ItemColours.ColouriseAll;
+        if (colouriseAll != _colouriseAll)
+        {
+            _colouriseAll = colouriseAll;
+            _portraitShown.Clear();
+            _materialEpoch++;
+        }
+
         var inputs = (_content.Textures.Version, textureBias: _textureBias, textureStandIn: _textureStandIn, Gpu.Samplers.Generation,
             VisibilityOn);
         if (inputs != _materialInputs) (_materialInputs, _materialEpoch) = (inputs, _materialEpoch + 1);
@@ -2081,7 +2094,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         {
             int s = CharacterShaders.SlotVest + 3 * i;
             if (has[s] && has[s + 1]) vests |= 1u << i;
-            if (m.VestColoured[i] && has[s + 2]) flags |= CharacterShaders.Vest0Coloured << i;
+            if (m.VestColoured[i] && (!m.VestExempt[i] || _colouriseAll) && has[s + 2]) flags |= CharacterShaders.Vest0Coloured << i;
         }
 
         r.Shading = m.Shading;
@@ -2089,7 +2102,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         uint hook = (uint)Math.Clamp(m.SurfaceHook, 0, (int)CharacterSurfaceHooks.HookMask) << (int)CharacterSurfaceHooks.HookShift;
         r.VestCount = vests | hook | (m.Overlay ? CharacterSurfaceHooks.Overlay : 0);
         r.AlphaThreshold = m.AlphaThreshold;
-        r.ShirtColour = new Vector4(m.ShirtColour, m.GlossMult);
+        r.ShirtColour = new Vector4(_colouriseAll ? m.AllShirtColour : m.ShirtColour, m.GlossMult);
         r.SkinTone = new Vector4(m.SkinTone, has[CharacterShaders.SlotBlendNormal] ? m.MuscleBlend : 0);
         r.HairColour = new Vector4(m.HairColour, m.MipmapBias);
         r.HairAlpha = m.HairAlpha;
@@ -2128,7 +2141,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (has[CharacterShaders.SlotBeardOverlay]) flags |= CharacterShaders.HasBeard;
         if (m.Tints.Count > 0) flags |= CharacterLookTints.Flag;
         if (m.ClipOnNormalAlpha && has[CharacterShaders.SlotNormal]) flags |= CharacterShaders.ClipNormalAlpha;
-        if (m.Dyed && has[CharacterShaders.SlotColourMap]) flags |= CharacterShaders.Dyed;
+        if (m.Dyed && (!m.DyeExempt || _colouriseAll) && has[CharacterShaders.SlotColourMap]) flags |= CharacterShaders.Dyed;
         if (m.Worn) flags |= CharacterShaders.Worn;
         if (m.Skin && SkinFor(m)) flags |= CharacterShaders.Skin;
         if (m.VertexColoured) flags |= CharacterShaders.VertexColoured;
