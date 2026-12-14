@@ -675,7 +675,7 @@ internal static class CharacterIk
                 probeWorld = Vector3.Lerp(footWorld, Vector3.Transform(scratch.DerivedPosition[leg.Toe], world), 0.35f);
             probe.ProbeWorld = probeWorld;
 
-            float bindFootY = ikRig.IsHumanoid ? state.ShapedFootY[k] : state.ShapedFootY[k] - ikRig.BindMinY;
+            float bindFootY = state.ShapedFootY[k];
             float ankleHeight = MathF.Max(bindFootY - modelGroundY, 0);
             float liveAnkleHeight = MathF.Max(footModel.Y - modelGroundY, 0);
             float animLift = footModel.Y - bindFootY;
@@ -835,7 +835,9 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// Pole-plane-constrained FABRIK solver for 3-segment (4-bone) digitigrade animal and spider legs.
+    /// Pole-plane-constrained FABRIK solver for 3-segment (4-bone) digitigrade animal, mech and spider legs: breaks straight-leg singularities by
+    /// seeding intermediate joints along their anatomical bend direction before iterating, so columnar legs (Cleanser Units, Leviathans, Beak Things)
+    /// compress and extend smoothly to exact ground targets.
     /// </summary>
     static void SolveMultiBone(PoseScratch scratch, IkLeg leg, Vector3 target)
     {
@@ -857,8 +859,8 @@ internal static class CharacterIk
         float rawDist = toTarget.Length();
         if (rawDist < 1e-4f) return;
 
-        float softStart = 0.93f * totalLen;
-        float maxDist = 0.99f * totalLen;
+        float softStart = 0.975f * totalLen;
+        float maxDist = 0.996f * totalLen;
         float dist = rawDist;
         if (dist > softStart)
         {
@@ -873,7 +875,26 @@ internal static class CharacterIk
         var bendDir = ResolveBendDirection(pts[0], pts[1], pts[count - 1], uAT, scratch.DerivedRotation[leg.Chain[0]], leg.LocalPoleHint);
         var planeNormal = NormalizeOr(Vector3.Cross(uAT, bendDir), Vector3.UnitX);
 
-        for (int iter = 0; iter < 4; iter++)
+        // Break straight/columnar leg singularities when compressing: seed intermediate joints slightly out of line in their existing bend sense
+        // (falls back to +bendDir for joint 1 and -bendDir for joint 2 on a 3-segment Z-leg) so FABRIK converges cleanly instead of stalling.
+        float curDist = Vector3.Distance(origin, pts[count - 1]);
+        if (dist < curDist - 1e-3f)
+        {
+            float minOff = 0.08f * totalLen;
+            for (int i = 1; i < count - 1; i++)
+            {
+                var rel = pts[i] - origin;
+                var perp = rel - uAT * Vector3.Dot(rel, uAT);
+                float perpLen = perp.Length();
+                if (perpLen < minOff)
+                {
+                    var dir = perpLen > 0.01f * totalLen ? perp / perpLen : (i == 1 ? bendDir : -bendDir);
+                    pts[i] += dir * (minOff - perpLen);
+                }
+            }
+        }
+
+        for (int iter = 0; iter < 12; iter++)
         {
             // Backward pass from target to hip.
             pts[count - 1] = clampedTarget;
@@ -883,7 +904,7 @@ internal static class CharacterIk
                 pts[i] = pts[i + 1] + dir * lens[i];
             }
 
-            // Forward pass from hip back to target, projecting intermediate joints gently onto the bend plane.
+            // Forward pass from hip back to target, keeping intermediate joints on the anatomical bend plane.
             pts[0] = origin;
             for (int i = 1; i < count; i++)
             {
@@ -891,7 +912,7 @@ internal static class CharacterIk
                 if (i < count - 1)
                 {
                     float offPlane = Vector3.Dot(d, planeNormal);
-                    d -= planeNormal * (offPlane * 0.5f);
+                    d -= planeNormal * (offPlane * 0.65f);
                 }
                 pts[i] = pts[i - 1] + NormalizeOr(d, uAT) * lens[i - 1];
             }
