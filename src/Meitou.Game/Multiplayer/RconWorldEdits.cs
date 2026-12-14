@@ -48,6 +48,8 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         ("reclaim", "reclaim <house id> | --player <player|clan> [town] [--list]",
             "reclaim town houses for their towns by eminent domain: the town pays the holder after the server's notice; --list only lists them"),
         ("ruin", "ruin <house id>", "make a town house no player holds a ruin again (reclaim it first)"),
+        ("respawnvendor", "respawnvendor <town>",
+            "town shops without their vendor get the new one now instead of after a day (vendorRespawn); a wiped shop at the town's next load"),
         ("build", "build \"<building>\" <x> <z> --player <p> [--yaw <deg>]", "place a finished building owned by a player's faction"),
         ("unbuild", "unbuild <building id>", "remove a player-built building and what is mounted in it, without refund"),
         ("restartclan", "restartclan <player>", "restart a player in a new clan; a clan they were alone in dies and is dissolved"),
@@ -87,6 +89,7 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         "property" => Property(world, data, args),
         "reclaim" => Reclaim(world, data, args),
         "ruin" => Ruin(world, args),
+        "respawnvendor" => RespawnVendor(world, data, args),
         "build" => Build(world, data, args),
         "unbuild" => Unbuild(world, args),
         "restartclan" => RestartClan(world, args),
@@ -440,12 +443,7 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         error = "";
         if (args.Count == 0) return true;
 
-        string typed = string.Join(' ', args);
-        if (TownReport.Find(world, data, typed, out _)?.Placed is not { } town)
-        {
-            error = $"no placed town matches '{typed}'";
-            return false;
-        }
+        if (PlacedTown(world, data, args, out error) is not { } town) return false;
 
         houses.RemoveAll(h => world.Fixtures.TownSiteOf(world, h.Building) != town.Index);
         return true;
@@ -485,6 +483,41 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         string? error = null;
         world.RunOperatorStep(() => error = world.Fixtures.OperatorRuin(world, building));
         return error is null ? $"{world.Fixtures.PropertyName(building) ?? building} is a ruin" : $"error: {error}";
+    }
+
+    /// <summary>
+    /// The <c>respawnvendor</c> command (<see cref="PopulationSystem.HastenVendors"/>): one line per shop of the town that was without its vendor.
+    /// </summary>
+    static string RespawnVendor(World world, PopulationData data, List<string> args)
+    {
+        if (args.Count == 0) return Usage("respawnvendor");
+        if (!world.VendorRespawn) return "error: vendor respawn is off on this server (vendorRespawn)";
+        if (world.SystemOf<PopulationSystem>() is not { } population) return "error: the world has no population";
+        if (PlacedTown(world, data, args, out string error) is not { } town) return $"error: {error}";
+
+        List<(string TemplateId, bool Now)> shops = [];
+        world.RunOperatorStep(() => shops = population.HastenVendors(world, town.Index));
+        if (shops.Count == 0) return $"no shop in {town.Town.Name} is without its vendor";
+
+        var sb = new StringBuilder();
+        foreach (var (template, now) in shops)
+        {
+            string name = data.Db.Find(template)?.Name ?? template;
+            sb.AppendLine(now ? $"{name}: new vendor now" : $"{name}: new vendor once {town.Town.Name} is loaded");
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// The placed town <paramref name="args"/> name (<see cref="TownReport.Find"/>); null, with the error, when none matches.
+    /// </summary>
+    static TownSite? PlacedTown(World world, PopulationData data, List<string> args, out string error)
+    {
+        string typed = string.Join(' ', args);
+        var town = TownReport.Find(world, data, typed, out _)?.Placed;
+        error = town is null ? $"no placed town matches '{typed}'" : "";
+        return town;
     }
 
     /// <summary>

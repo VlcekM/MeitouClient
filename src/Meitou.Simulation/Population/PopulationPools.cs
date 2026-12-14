@@ -646,6 +646,12 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// The operator's early vendor respawn in town site <paramref name="site"/> (<see cref="ShopVendorRespawn.Hasten"/>): each shop that waited for
+    /// a vendor, by squad template, and whether its vendor came now. Operator steps only (<see cref="World.RunOperatorStep"/>).
+    /// </summary>
+    internal List<(string TemplateId, bool Now)> HastenVendors(World world, int site) => _vendors.Hasten(world, site);
+
+    /// <summary>
     /// One new member of the town squad <paramref name="squad"/> (the server's vendor respawn): a character of CHARACTER record
     /// <paramref name="recordId"/> in squad role <paramref name="role"/>, made as a resident of its home is (<see cref="SpawnMember"/>: a look
     /// rolled for its faction and template, body, kit, name) at a node of its home building, else round the squad's spot, leading the squad when it

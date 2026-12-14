@@ -150,6 +150,9 @@ Seats are not saved: after a load a player is found only once they have joined a
   holder the compensation after the server's `reclaimNotice`. `--list` lists them with ids and compensations instead
 - `ruin <house id>`: makes a town house no player holds a ruin again (a reclaimed one: a clan's rebuild site goes, as
   a code mod's `SetRuined` ruins one: fixtures, item slots and their contents with it); refused while a player holds it
+- `respawnvendor <town>` (`vendorRespawn` on): every shop of the town without its vendor skips the rest of its day
+  ([vendor respawn](simulation.md#vendor-respawn-meitou-only)): a shop squad in the world gets its new vendor now, or once its town is loaded and
+  its unique record free; a wiped one kept out of the world is made afresh at the town's next load. A squad already declared dead is not reached
 - `build "<building>" <x> <z> --player <p> [--yaw <deg>]`: a finished building owned by the player's faction, as the level editor places one;
   `unbuild <building id>`: removes a player-built one and what is mounted in it, without refund
 - `restartclan <player>` (free clans): restarts the player in a new clan, as the title menu's restart does; a clan they were alone in dies and is dissolved

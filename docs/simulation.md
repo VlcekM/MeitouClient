@@ -3143,6 +3143,8 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
 - A shop squad with nobody left alive while its shop waits is kept to be made afresh, as a `regenerates` one (`KeptWiped`), but stays out of the
   world until the day is up (`ShopVendorRespawn.Holds`); then its template remakes it, the vendor with it. A save before then loses that mark: the
   load declares the squad dead.
+- RCON `respawnvendor <town>` (`ShopVendorRespawn.Hasten`) makes each waiting shop's wait a full day old (starting it first for a squad whose
+  vendor is off duty) and runs the respawn at once where it can.
 - Saved: the wait on the platoon, the mark on the character ([save keys](formats/save.md#npc-platoons-meitou-mapping)).
 
 ### Daily restock (Meitou only)
