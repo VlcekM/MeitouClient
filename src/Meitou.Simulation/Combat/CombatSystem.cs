@@ -315,6 +315,19 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         id.Slot >= 0 && id.Slot < _read.Length && _read[id.Slot].Generation == id.Generation ? _read[id.Slot] : CombatSlot.Fresh(id.Generation);
 
     /// <summary>
+    /// Whether the character in <paramref name="slot"/> fights one of <paramref name="faction"/>'s player characters as of the last tick (the
+    /// <c>fightsPlayer</c> of <c>CharacterFacts.HostileToPlayer</c>).
+    /// </summary>
+    public bool FightsFaction(World world, int slot, CharacterCold cold, PlayerFaction faction)
+    {
+        var table = world.Characters;
+        if (!cold.InCombat || StateOf(table.IdOf(slot)) is not { TargetSlot: >= 0 and var fought } fight) return false;
+        if (fought >= table.HighWater || !table.Next[fought].Alive || table.Next[fought].Generation != fight.TargetGeneration) return false;
+
+        return table.Cold(fought) is { IsPlayer: true } target && world.Players.OfCharacter(target) == faction;
+    }
+
+    /// <summary>
     /// The clip playback speed of <paramref name="tech"/> in clip seconds per second (<c>anim speed mult</c> x <see cref="PlayRate"/>; the layer's
     /// +0x40 in <c>FUN_1405b7800</c> / <c>FUN_1405b7600</c>).
     /// </summary>

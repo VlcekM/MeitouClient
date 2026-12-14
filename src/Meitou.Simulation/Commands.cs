@@ -42,6 +42,13 @@ public sealed record MoveOrder(IReadOnlyList<CharacterId> Characters, Vector3 Ta
     public IReadOnlyDictionary<CharacterId, float>? Facings { get; init; }
 
     /// <summary>
+    /// An attack move (Advanced setting Attack move, docs/game/ui-input.md "Attack move"): each character that gets to its point attacks the
+    /// conscious character hostile to its player closest to <see cref="Target"/> (<see cref="Combat.AttackMoves"/>). <b>Engine</b>, not in the
+    /// original; not saved.
+    /// </summary>
+    public bool Attack { get; init; }
+
+    /// <summary>
     /// Optional client routes for the server to validate. Only the hub's command message carries them.
     /// </summary>
     [Replication.WireIgnore]

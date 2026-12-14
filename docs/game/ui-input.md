@@ -241,6 +241,14 @@ Meitou (`MarkerRenderer`) draws both passes after the tone map, so the colours s
 the scene depth, multisampled (up to 8×) and resolved over the picture: the mesh's rough band at the cone's widest part
 and the notch on the stem are in `position.mesh` itself; on every ground move, following the cursor each frame while the button steers, gated by `Movement marker` (**Verified** `FUN_1407f2660`, `FUN_140800250` test `DAT_142133511` where they show it; settings.cfg when unset, then the Interface page's "Show movement marker"). The rotation marker is drawn in the visible pass only, while the Orbit binding is held, at the drawn camera's target + (0, 1, 0), scaled max(3, 0.06 x its distance) (the zoom node's z read as the boom), gated by `Rotation marker` (**Verified** `FUN_1406b0f90` tests `DAT_142133510`; "Show rotation marker"). Placed at draw time like the original's child of the pivot node, it keeps with a followed character, whose drawn position moves the pivot every frame; not under the title or the character editor (engine choice).
 
+### Attack move
+
+Meitou only (Advanced → Attack move, `AttackMove`, default on; the original has none): a right click on open ground with the Attack move key held
+(`InputAction.AttackMove`, default X; Shift stays the queued move's) is the ground move with `MoveOrder.Attack` set, a formation drag's too; the
+marker is drawn red instead of green and the button does not steer. Each character that ends its walk within 100 of its point, conscious and
+with nothing ordered after it, attacks the living, conscious character the interface calls hostile (`CharacterFacts.HostileToPlayer`) nearest the
+clicked point within 500, as a picked attack (`Combat.AttackMoves`; none there: it just stands). A stop or a new order drops it; not saved.
+
 ### Quick right click on a character
 
 **Verified** (decompile of the hover and click handler `FUN_1407fb410`, called by the pick `FUN_140800250` for every character hit; helpers by their decompile, names from KenshiLib 1ce4a16). The pick

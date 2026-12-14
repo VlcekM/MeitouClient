@@ -1205,6 +1205,11 @@ sealed class UserConfig
     /// </summary>
     public bool BoxSelectInspects { get; set; } = true;
     /// <summary>
+    /// A right click on the ground with the Attack move key held (default X) is an attack move: the selection walks there and attacks the nearest
+    /// enemy to the spot, the movement marker red (Advanced settings, on by default; Meitou only).
+    /// </summary>
+    public bool AttackMove { get; set; } = true;
+    /// <summary>
     /// A character that takes a fatal hit explodes, covers everything around in blood and sends bones flying (Advanced settings; an easter egg, off
     /// by default, not part of the all Faithful / all Meitou switches; docs/game/luckyren.md).
     /// </summary>

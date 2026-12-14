@@ -15,13 +15,14 @@ sealed class MoveMarker(PlayerInterface player)
     long _markerFrame;
 
     /// <summary>
-    /// Shows the marker at <paramref name="at"/> at full strength (each move order given on the ground).
+    /// Shows the marker at <paramref name="at"/> at full strength (each move order given on the ground), red for an <paramref name="attack"/> move.
     /// </summary>
-    internal void PlaceMarker(Vector3 at)
+    internal void PlaceMarker(Vector3 at, bool attack = false)
     {
         if (!player.MovementMarker || player.Markers is not { } marker) return;
         marker.At = at;
         marker.Strength = 1;
+        marker.Attack = attack;
     }
 
     /// <summary>

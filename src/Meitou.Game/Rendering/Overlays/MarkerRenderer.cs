@@ -27,6 +27,11 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// </summary>
     static readonly Vector4 Visible = new(0.612f, 0.694f, 0.529f, 1), Hidden = new(0.306f, 0.347f, 0.2645f, 0.6f);
     /// <summary>
+    /// The movement marker's two pass colours for an attack move (<see cref="Attack"/>; Meitou's own, the original has no attack move): red, the
+    /// hidden pass half as bright as the visible one, as the green's.
+    /// </summary>
+    static readonly Vector4 AttackVisible = new(0.85f, 0.2f, 0.16f, 1), AttackHidden = new(0.425f, 0.1f, 0.08f, 0.6f);
+    /// <summary>
     /// The blue snap node sphere's colour (<c>showBlueNodes</c> <c>0x14038ce74..0x14038ce8e</c>, <b>Verified</b>: R=0, G=0.8, B=1.0, A=0.5), and
     /// its dimmer pass behind the scene.
     /// </summary>
@@ -205,6 +210,10 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// 1 when the order is given, down to 0 (gone).
     /// </summary>
     public float Strength { get; set; }
+    /// <summary>
+    /// The movement marker is an attack move's: drawn red instead of green.
+    /// </summary>
+    public bool Attack { get; set; }
     /// <summary>
     /// This frame's stealth arrows, replaced whole each frame (empty: none; ignored without <c>arrow.mesh</c>).
     /// </summary>
@@ -396,7 +405,13 @@ public sealed unsafe class MarkerRenderer : IDisposable
         cmd.BindVertexBuffers(0, _bindings);
         if (Strength > 0 && _marker.Count > 0)
         {
-            var c = hidden ? Hidden : Visible;
+            var c = (hidden, Attack) switch
+            {
+                (true, true) => AttackHidden,
+                (true, false) => Hidden,
+                (false, true) => AttackVisible,
+                _ => Visible,
+            };
             Draw(cmd, _marker, At - eye, Matrix4x4.Identity, new Vector4(c.X, c.Y, c.Z, c.W * Strength));
         }
 

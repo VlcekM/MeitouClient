@@ -2153,6 +2153,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.BuildingOutline = true;
         Player.BuildingSelection.DeselectBuildings = Config.DeselectBuildings = true;
         Player.BoxSelectInspects = Config.BoxSelectInspects = true;
+        Player.AttackMove = Config.AttackMove = true;
         Config.LuckyrenMode = false;
         Rendering.Characters.BigHeadMode.Enabled = Config.BigHeadMode = false;
         Rendering.Characters.BigHeadMode.Wobble = Config.BobbleheadWobble = false;

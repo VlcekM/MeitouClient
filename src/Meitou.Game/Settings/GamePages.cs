@@ -1399,6 +1399,11 @@ sealed class GamePages(SettingsMenu menu)
             + "click on it does. In the game the box selects only your own.",
             Toggle: new("Box select inspects", () => menu.Config.BoxSelectInspects,
                 v => menu.Player.BoxSelectInspects = menu.Config.BoxSelectInspects = v, Remaster: true, OnOff: true)));
+        result.Add(new("Attack move",
+            "Hold the Attack move key (X by default) and right click the ground: the selected characters walk there and attack the nearest "
+            + "enemy to that spot. The movement marker shows red. The game has no attack move.",
+            Toggle: new("Attack move", () => menu.Config.AttackMove, v => menu.Player.AttackMove = menu.Config.AttackMove = v, Remaster: true,
+                OnOff: true)));
         result.Add(new("luckyren Mode",
             "A character that takes a fatal hit explodes, covers everything around in blood and sends bones flying everywhere. "
             + "Its gear falls to the ground around the spot.",

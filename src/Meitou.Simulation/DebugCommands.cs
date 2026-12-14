@@ -715,9 +715,7 @@ static class DebugCheats
             if (!DebugKillArea.Hits(false, cold.Faction, faction.Index, animal, cold.Medical is { Dead: true }, faction.GuardAnimals)) continue;
             float dx = table.Next[s].Position.X - centre.X, dz = table.Next[s].Position.Z - centre.Z;
             if (dx * dx + dz * dz > r2) continue;
-            bool fightsUs = cold.InCombat && combat?.StateOf(table.IdOf(s)) is { TargetSlot: >= 0 and var fought } fight
-                && fought < table.HighWater && table.Next[fought].Alive && table.Next[fought].Generation == fight.TargetGeneration
-                && table.Cold(fought) is { IsPlayer: true } target && world.Players.OfCharacter(target) == faction;
+            bool fightsUs = combat?.FightsFaction(world, s, cold, faction) == true;
             if (!CharacterFacts.HostileToPlayer(world, faction.Index, memory, data.Relations, aggro?.SensesOf(s), s, cold, fightsUs)) continue;
             victims.Add(table.IdOf(s));
         }

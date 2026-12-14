@@ -349,6 +349,11 @@ public enum InputAction
     /// Meitou's own: opens or closes the players window on a server (default O; docs/replication.md "Moderation").
     /// </summary>
     TogglePlayers,
+    /// <summary>
+    /// Meitou's own: held, a right click on the ground is an attack move (default X; Advanced setting Attack move, docs/game/ui-input.md
+    /// "Attack move").
+    /// </summary>
+    AttackMove,
 }
 
 /// <summary>
@@ -836,6 +841,7 @@ public sealed class InputBindings
         Set(InputAction.Quit, Key.Escape);
         Set(InputAction.OpenChat, Key.Enter);   // only on a server, with no modal window or focused text box, after a window's own Enter
         Set(InputAction.TogglePlayers, Key.O);   // only on a server, with no other modal window open or text box focused
+        Set(InputAction.AttackMove, Key.X);   // Shift stays the queued move's, and a key holds one action (Highlight has Alt, Orbit the left Ctrl)
     }
 
     /// <summary>

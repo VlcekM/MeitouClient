@@ -276,6 +276,7 @@ static class SettingHints
             + "time of day and composition guides takes pictures.",
         InputAction.OpenChat => "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels).",
         InputAction.TogglePlayers => "On a server: open or close the players window.",
+        InputAction.AttackMove => "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot.",
         _ => $"Choose the control for {SettingsMenu.ActionLabel(action).ToLowerInvariant()}.",
     };
 }
