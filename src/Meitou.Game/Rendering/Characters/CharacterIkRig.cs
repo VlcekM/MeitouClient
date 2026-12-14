@@ -141,6 +141,23 @@ internal sealed class CharacterIkRig
     public readonly int[] NeckDescendants, HeadDescendants;
 
     /// <summary>
+    /// Neck and head bone handles that are NOT ancestors of any discovered leg, for multi-legged creature gravity counter-compensation (e.g. a
+    /// Beak Thing's long neck above its shoulders).
+    /// </summary>
+    public readonly int[] NeckChain;
+
+    /// <summary>
+    /// Topological descendants of each bone in <see cref="NeckChain"/>.
+    /// </summary>
+    public readonly int[][] NeckChainDescendants;
+
+    /// <summary>
+    /// Share of the macro terrain slope (0.18..1) that a multi-legged creature's body adopts before per-leg IK absorbs the rest, derived purely from
+    /// bind-pose footprint span vs. body/leg height (low wide crawlers: ~1.0; tall long-legged creatures like Beak Things and Leviathans: ~0.18..0.42).
+    /// </summary>
+    public readonly float BodyTiltShare;
+
+    /// <summary>
     /// Discovered leg chains (empty when the rig has no suitable legs).
     /// </summary>
     public readonly IkLeg[] Legs;
@@ -215,6 +232,9 @@ internal sealed class CharacterIkRig
 
         PelvisDescendants = Pelvis >= 0 ? DescendantsOf(rig, Pelvis) : [];
         SpineDescendants = [.. Spine.Select(h => DescendantsOf(rig, h))];
+        NeckChain = BuildNeckChain(rig, Legs, Head);
+        NeckChainDescendants = [.. NeckChain.Select(h => DescendantsOf(rig, h))];
+        BodyTiltShare = ComputeBodyTiltShare(rig, Legs, BindHeight);
         BindPelvisY = Pelvis >= 0 ? rig.BindPosition[Pelvis].Y : 0;
         HipWidth = ComputeHipWidth(rig, Legs);
     }
@@ -573,6 +593,61 @@ internal sealed class CharacterIkRig
         var a = rig.BindPosition[legs[0].Chain[0]];
         var b = rig.BindPosition[legs[1].Chain[0]];
         return MathF.Max(MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z)), 1f);
+    }
+
+    /// <summary>
+    /// Computes how much of the macro terrain slope a multi-legged creature's body should adopt (0.18..1) from its bind-pose footprint wheelbase
+    /// relative to its height and leg length: low wide crawlers hug the slope (~1), tall upright/long-legged giants stay upright and let their legs
+    /// absorb the slope (~0.18..0.42).
+    /// </summary>
+    static float ComputeBodyTiltShare(SkeletonRig rig, IkLeg[] legs, float bindHeight)
+    {
+        if (legs.Length < 2 || bindHeight < 1f) return 1f;
+
+        float minX = float.MaxValue, maxX = float.MinValue;
+        float minZ = float.MaxValue, maxZ = float.MinValue;
+        float avgLen = 0;
+        foreach (var leg in legs)
+        {
+            var p = rig.BindPosition[leg.Foot];
+            if (p.X < minX) minX = p.X;
+            if (p.X > maxX) maxX = p.X;
+            if (p.Z < minZ) minZ = p.Z;
+            if (p.Z > maxZ) maxZ = p.Z;
+            avgLen += leg.BindLength;
+        }
+        avgLen /= legs.Length;
+
+        // Fore-aft wheelbase governs pitching stability on slopes; fall back to lateral span for wide side-walking creatures.
+        float spanZ = maxZ - minZ;
+        float spanX = maxX - minX;
+        float span = spanZ > 0.25f * spanX ? spanZ : MathF.Max(spanZ, spanX);
+        float aspect = span / MathF.Max(bindHeight, avgLen * 1.15f);
+        return Math.Clamp((aspect - 0.10f) / 0.95f, 0.18f, 1.0f);
+    }
+
+    /// <summary>
+    /// Collects neck and head bones that are not ancestors of any discovered leg (on 3ds Max Biped quadrupeds, front clavicles parent to
+    /// <c>Bip01 Neck</c>, so counter-tilting starts at <c>Neck1</c>..head to keep tall necks vertical without moving the shoulders).
+    /// </summary>
+    static int[] BuildNeckChain(SkeletonRig rig, IkLeg[] legs, int head)
+    {
+        if (head < 0 || legs.Length < 2) return [];
+
+        var legAncestors = new HashSet<int>();
+        foreach (var leg in legs)
+            for (int cur = leg.Chain[0]; cur >= 0; cur = rig.Parent[cur])
+                legAncestors.Add(cur);
+
+        var chain = new List<int>(8);
+        for (int cur = head; cur >= 0 && !legAncestors.Contains(cur); cur = rig.Parent[cur])
+        {
+            string? name = rig.ByHandle[cur]?.Name;
+            if (cur == head || (name is not null && ContainsWord(name, "neck")))
+                chain.Add(cur);
+        }
+        chain.Reverse();
+        return [.. chain];
     }
 
     /// <summary>

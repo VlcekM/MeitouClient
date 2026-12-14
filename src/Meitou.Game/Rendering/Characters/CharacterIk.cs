@@ -540,6 +540,7 @@ internal static class CharacterIk
         ProbeLegs(scratch, ikRig, world, rootWorld, scale, modelGroundY, dt, snapNow, ground, state, probes);
 
         Span<Vector3> footGroundPts = stackalloc Vector3[legCount];
+        Span<float> animReaches = stackalloc float[legCount];
         int hitCount = 0;
         var avgNormal = Vector3.Zero;
         var avgProbeXZ = Vector2.Zero;
@@ -549,12 +550,14 @@ internal static class CharacterIk
 
         for (int k = 0; k < legCount; k++)
         {
+            var leg = ikRig.Legs[k];
+            animReaches[k] = Vector3.Distance(scratch.DerivedPosition[leg.Chain[0]], scratch.DerivedPosition[leg.Foot]);
             ref readonly var p = ref probes[k];
             if (!p.Active || !p.Hit) continue;
             footGroundPts[hitCount++] = new Vector3(p.ProbeWorld.X, p.GroundY, p.ProbeWorld.Z);
             avgNormal += p.GroundNormal;
             avgProbeXZ += new Vector2(p.ProbeWorld.X, p.ProbeWorld.Z);
-            var fm = scratch.DerivedPosition[ikRig.Legs[k].Foot];
+            var fm = scratch.DerivedPosition[leg.Foot];
             avgFootModelXZ += new Vector2(fm.X, fm.Z);
             avgGroundY += p.GroundY;
             avgLegLen += p.LegLength;
@@ -573,39 +576,64 @@ internal static class CharacterIk
             ? planeNormal
             : NormalizeOr(Vector3.Lerp(state.BodyNormal, planeNormal, ExpBlend(dt, BodyTiltRate)), Vector3.UnitY);
 
-        // 2. Vertical body placement: match the macro plane height at the support centroid, plus gentle drop only for dips below the fitted plane.
-        float bodyDeltaY = (avgGroundY - rootWorld.Y) / scale;
-        float invNy = 1f / MathF.Max(state.BodyNormal.Y, 0.5f);
-        float maxDip = 0;
+        // 2. Apply stability-scaled body tilt around the support centroid: low wide crawlers hug the slope (~1), tall long-legged giants
+        //    (Beak Things, Leviathans, Cleanser Units) tilt gently (~0.18..0.42) so their bodies stay heavy and upright while their legs absorb slope.
+        var upModel = NormalizeOr(Vector3.TransformNormal(Vector3.UnitY, invWorld), Vector3.UnitY);
+        var bodyNormalModel = NormalizeOr(Vector3.TransformNormal(state.BodyNormal, invWorld), upModel);
+        var bodyTilt = Nlerp(Quaternion.Identity, FromTo(upModel, bodyNormalModel), weight * ikRig.BodyTiltShare);
+
+        var pivotModel = new Vector3(avgFootModelXZ.X, modelGroundY, avgFootModelXZ.Y);
+        if (!bodyTilt.IsIdentity)
+        {
+            RotateWholeSkeleton(scratch, pivotModel, bodyTilt);
+
+            // Counter-tilt neck and head bones (above the shoulders) gently back toward vertical so tall necks stay upright against gravity.
+            int neckCount = ikRig.NeckChain.Length;
+            if (neckCount > 0)
+            {
+                var neckCounter = Nlerp(Quaternion.Identity, Quaternion.Inverse(bodyTilt), 0.75f / neckCount);
+                for (int i = 0; i < neckCount; i++)
+                    RotateSubtree(scratch, ikRig.NeckChain[i], ikRig.NeckChainDescendants[i], neckCounter);
+            }
+        }
+
+        // 3. Vertical body placement: match the ground height at the support centroid, then drop only as much as needed so downhill legs on tall
+        //    creatures (where bodyTilt is damped) reach comfortably without floating.
+        bool pinHorizontal = ikRig.BodyTiltShare < 0.70f;
+        float baseDeltaY = (avgGroundY - rootWorld.Y) / scale;
+        float maxReachDrop = 0;
         for (int k = 0; k < legCount; k++)
         {
             ref readonly var p = ref probes[k];
-            if (!p.Active || !p.Hit) continue;
-            float planeY = avgGroundY
-                - (state.BodyNormal.X * (p.ProbeWorld.X - avgProbeXZ.X) + state.BodyNormal.Z * (p.ProbeWorld.Z - avgProbeXZ.Y)) * invNy;
-            float localDip = (p.GroundY - planeY) / scale * p.PlantWeight;
-            if (localDip < maxDip) maxDip = localDip;
+            if (!p.Active || !p.Hit || p.PlantWeight <= 1e-3f) continue;
+
+            var leg = ikRig.Legs[k];
+            var hip = scratch.DerivedPosition[leg.Chain[0]] + new Vector3(0, baseDeltaY, 0);
+            var anchorWorld = pinHorizontal ? p.AnimFootWorld : Vector3.Transform(scratch.DerivedPosition[leg.Foot], world);
+            var targetModel = Vector3.Transform(new Vector3(anchorWorld.X, p.TargetFootWorldY, anchorWorld.Z), invWorld);
+
+            float dx = targetModel.X - hip.X;
+            float dz = targetModel.Z - hip.Z;
+            float comfortReach = MathF.Min(MathF.Max(animReaches[k], 0.96f * p.LegLength), 0.985f * p.LegLength);
+            float maxVert = MathF.Sqrt(MathF.Max(comfortReach * comfortReach - (dx * dx + dz * dz), 0));
+            float neededVert = hip.Y - targetModel.Y;
+            float drop = MathF.Max(neededVert - maxVert, 0) * p.PlantWeight;
+            if (drop > maxReachDrop) maxReachDrop = drop;
         }
-        float targetBodyY = Math.Clamp(bodyDeltaY + maxDip * 0.45f, -0.40f * avgLegLen, 0.35f * avgLegLen) * weight;
+
+        float targetBodyY = Math.Clamp(baseDeltaY - maxReachDrop, -0.38f * avgLegLen, 0.35f * avgLegLen) * weight;
         state.PelvisOffsetY = snapNow ? targetBodyY : state.PelvisOffsetY + (targetBodyY - state.PelvisOffsetY) * ExpBlend(dt, BodyHeightRate);
-
-        // 3. Apply macro pitch/roll around the support-polygon ground centroid and vertical offset to the whole creature.
-        var upModel = NormalizeOr(Vector3.TransformNormal(Vector3.UnitY, invWorld), Vector3.UnitY);
-        var bodyNormalModel = NormalizeOr(Vector3.TransformNormal(state.BodyNormal, invWorld), upModel);
-        var bodyTilt = Nlerp(Quaternion.Identity, FromTo(upModel, bodyNormalModel), weight);
-
-        var pivotModel = new Vector3(avgFootModelXZ.X, modelGroundY, avgFootModelXZ.Y);
-        if (!bodyTilt.IsIdentity) RotateWholeSkeleton(scratch, pivotModel, bodyTilt);
         if (MathF.Abs(state.PelvisOffsetY) > 1e-4f) TranslateWholeSkeleton(scratch, new Vector3(0, state.PelvisOffsetY, 0));
 
         // 4. Per-leg IK on top of the tilted body to absorb local terrain bumps, stairs and rocks.
-        // Pass bodyNormalModel as reference up so feet only take the local normal delta beyond bodyTilt (no double rotation).
+        // Pass the actual post-bodyTilt up vector so feet take the exact remaining slope delta (no double- or under-rotation).
+        var bodyUpModel = NormalizeOr(Vector3.Transform(upModel, bodyTilt), upModel);
         for (int k = 0; k < legCount; k++)
         {
             ref readonly var p = ref probes[k];
             if (!p.Active || !p.Hit) continue;
             var tiltedFootRot = scratch.DerivedRotation[ikRig.Legs[k].Foot];
-            SolveOneLeg(scratch, ikRig.Legs[k], p, tiltedFootRot, world, invWorld, bodyNormalModel, upModel, pinHorizontal: false, weight);
+            SolveOneLeg(scratch, ikRig.Legs[k], p, tiltedFootRot, world, invWorld, bodyUpModel, upModel, pinHorizontal, weight);
         }
     }
 
