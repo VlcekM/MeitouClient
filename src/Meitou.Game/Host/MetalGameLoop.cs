@@ -1013,7 +1013,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // Put the title's camera and staging up before the streamers settle, so the menu's first frame is already the staged view.
         if (_hud is not null) host.TitleScreen.ApplyTitleCamera();
         // The streamer settles the fine heights and biome maps round the camera before the first frame draws (the still's camera does not move).
-        _streamer?.Settle(host.Camera.Eye);
+        if (_streamer is { } startStreamer)
+        {
+            startStreamer.EyeForward = Rendering.Terrain.TerrainStreamer.HorizontalForward(host.Camera.Eye, host.Camera.Target);
+            startStreamer.Settle(host.Camera.Eye);
+        }
         if (_streamer is { } settled) Console.WriteLine($"metal     {settled.Describe()}");
         SettleStartObjects();
         // --fly-to with a still: walk the camera through the intervening windows before the picture, so the map-window
@@ -1029,7 +1033,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 var view = host.Session.Camera.Current;
                 host.Session.Camera.Place(new Vector2(x, z), view.Yaw, view.Pitch, view.Distance);
                 host.CameraSync.ApplyCamera(host.Session.Camera.Current);
-                _streamer?.Settle(host.Camera.Eye);
+                if (_streamer is { } flyStreamer)
+                {
+                    flyStreamer.EyeForward = Rendering.Terrain.TerrainStreamer.HorizontalForward(host.Camera.Eye, host.Camera.Target);
+                    flyStreamer.Settle(host.Camera.Eye);
+                }
                 Console.WriteLine($"metal     fly-to {i}/{steps}: {x:0}, {z:0}");
             }
             if (_streamer is { } flown) Console.WriteLine($"metal     fly-to settled: {flown.Describe()}");

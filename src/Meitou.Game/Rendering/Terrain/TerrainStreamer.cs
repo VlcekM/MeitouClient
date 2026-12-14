@@ -234,6 +234,21 @@ public sealed class TerrainStreamer : IDisposable
     public float GroundUnderEye { get; set; } = float.NegativeInfinity;
 
     /// <summary>
+    /// Unit horizontal camera look direction on XZ (<see cref="TerrainTextures.EyeForward"/>; <see cref="Vector2.Zero"/> when unknown).
+    /// </summary>
+    public Vector2 EyeForward { get; set; }
+
+    /// <summary>
+    /// Unit horizontal direction from <paramref name="eye"/> toward <paramref name="target"/> on XZ, or <see cref="Vector2.Zero"/> when vertical.
+    /// </summary>
+    internal static Vector2 HorizontalForward(Vector3 eye, Vector3 target)
+    {
+        var xz = new Vector2(target.X - eye.X, target.Z - eye.Z);
+        float len = xz.Length();
+        return len > 1e-4f ? xz / len : Vector2.Zero;
+    }
+
+    /// <summary>
     /// Nothing is being read, uploaded or swapped (a standby's read is not waited for: a far squad member does not hold up the loading screen).
     /// </summary>
     public bool Idle => (_job is null || _jobStandby) && _refresh is null && _changed.Count == 0 && !_swapping && _uploads.Count == 0
@@ -320,7 +335,8 @@ public sealed class TerrainStreamer : IDisposable
         ApplyFinishedJob();
         ApplyFinishedRefresh();
         RequestWindow(eye);
-        if (_textures is not null) (_textures.GroundUnderEye, _textures.Guard, _textures.Areas) = (GroundUnderEye, Guard, Areas);
+        if (_textures is not null)
+            (_textures.GroundUnderEye, _textures.EyeForward, _textures.Guard, _textures.Areas) = (GroundUnderEye, EyeForward, Guard, Areas);
 
         _textures?.Update(eye, MaterialDistance, _uploads, Ahead, Kept);
         _uploads.Run(budgetMs);
