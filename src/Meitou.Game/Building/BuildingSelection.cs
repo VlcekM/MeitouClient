@@ -381,7 +381,8 @@ sealed class BuildingSelection(PlayerInterface player)
     internal static string HouseKeyOf(string instance) => instance.IndexOfAny(['/', '@']) is > 0 and var end ? instance[..end] : instance;
 
     /// <summary>
-    /// The house key of an interior or exterior layout fixture (<c>&lt;house key&gt;/&lt;index&gt;</c> or <c>&lt;house key&gt;/exterior/&lt;index&gt;</c>); null for any other.
+    /// The house key of an interior or exterior layout fixture (<c>&lt;house key&gt;/&lt;index&gt;</c> or
+    /// <c>&lt;house key&gt;/exterior/&lt;index&gt;</c>); null for any other.
     /// </summary>
     static string? HouseOf(string fixture) => fixture.IndexOf('/') is > 0 and var end ? fixture[..end] : null;
 

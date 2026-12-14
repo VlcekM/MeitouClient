@@ -157,7 +157,8 @@ public sealed record CageSpot(string Id, string Record, Vector3 Position, int Ow
     /// </summary>
     public FixtureTown Town { get; init; } = FixtureTown.None;
     /// <summary>
-    /// Whether a torture rack is actively stripping armour or stretching its occupant (<see cref="Fixture.RackBusy"/>), driving its ROTATION_OUTPUT parts.
+    /// Whether a torture rack is actively stripping armour or stretching its occupant (<see cref="Fixture.RackBusy"/>), driving its
+    /// ROTATION_OUTPUT parts.
     /// </summary>
     public bool RackBusy { get; init; }
 }

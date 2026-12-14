@@ -2419,7 +2419,8 @@ public static partial class SaveCapture
         state.Ints["flags"] = 1;   // bit 0: outside
 
         // as the level edits write the same placement
-        var levelState = placement.StateId is not null ? levels?.Zones.GetValueOrDefault(placement.StateZone ?? placement.Zone)?.Find(placement.StateId) : null;
+        var stateZone = placement.StateZone ?? placement.Zone;
+        var levelState = placement.StateId is not null ? levels?.Zones.GetValueOrDefault(stateZone)?.Find(placement.StateId) : null;
         string interior = placement.LayoutName(levelState, exterior: false);
         string exterior = placement.LayoutName(levelState, exterior: true);
         if (interior.Length > 0) state.Strings["interior layout name"] = interior;

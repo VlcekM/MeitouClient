@@ -71,8 +71,10 @@ public sealed class TownBuildingBuilder
         // The instance of each building state's own handle, so a turret's mounted handle names the building it stands on, and an isInsideBuilding
         // handle the building a piece stands in.
         foreach (var b in levels.Buildings())
-            if (b.StateId is not null && levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zone) && zone.Find(b.StateId) is { } state && IsBuildingHandle(state))
-                _instances[(state.GetInt("handleC"), state.GetInt("handleI"))] = b.Key;
+        {
+            if (b.StateId is null || !levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zone)) continue;
+            if (zone.Find(b.StateId) is { } state && IsBuildingHandle(state)) _instances[(state.GetInt("handleC"), state.GetInt("handleI"))] = b.Key;
+        }
     }
 
     /// <summary>

@@ -66,7 +66,9 @@ sealed class InteriorEditorHost(GameHost host)
         if (BuildingPlacements.Resolve(placement, objects.Database, objects.Levels,
                 (x, z) => host.ActiveGround((float)x, (float)z)) is not { } resolved)
             return null;
-        var state = placement.StateId is { } id && objects.Levels.Zones.TryGetValue(placement.StateZone ?? placement.Zone, out var zone) ? zone.Find(id) : null;
+
+        var stateZone = placement.StateZone ?? placement.Zone;
+        var state = placement.StateId is { } id && objects.Levels.Zones.TryGetValue(stateZone, out var zone) ? zone.Find(id) : null;
         return (resolved, state);
     }
 

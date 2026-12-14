@@ -196,7 +196,9 @@ sealed class TownChanges(GameHost host)
     /// Whether the level data has the placement as a ruin (its state's <c>destroyed</c>).
     /// </summary>
     internal bool LevelDestroyed(BuildingPlacement placement) =>
-        host.Scene.Objects?.Levels is { } levels && placement.StateId is { } id && levels.Zones.TryGetValue(placement.StateZone ?? placement.Zone, out var zone)
+        host.Scene.Objects?.Levels is { } levels
+            && placement.StateId is { } id
+            && levels.Zones.TryGetValue(placement.StateZone ?? placement.Zone, out var zone)
             && zone.Find(id)?.GetBool("destroyed") == true;
 
     #endregion
