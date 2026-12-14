@@ -198,8 +198,7 @@ sealed class DebugSpawnWindow(PlayerInterface player)
     };
 
     /// <summary>
-    /// The factions list: <see cref="SpecialFactions"/>, then every named faction (including <c>not real</c> ones such as Second Empire, Skeleton
-    /// Legion and Wildlife; only the generation template is left out) whose name holds the faction search, by name.
+    /// The factions list: <see cref="SpecialFactions"/>, then <see cref="FactionRows"/>.
     /// </summary>
     void RebuildFactions()
     {
@@ -209,19 +208,23 @@ sealed class DebugSpawnWindow(PlayerInterface player)
             return;
         }
 
-        string query = _factionSearch.Settled;
-        _factions =
-        [
-            .. SpecialFactions,
-            .. relations.Factions
-                .Where(f => f.Id != "GENERATION_TEMPLATE_FACTION"
-                    && f.Name.Length > 0
-                    && f.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(f => f.Id, StringComparer.Ordinal)
-                .Select(f => new UiListItem(f.Id, f.Name)),
-        ];
+        _factions = [.. SpecialFactions, .. FactionRows(relations, _factionSearch.Settled, player.FactionName)];
     }
+
+    /// <summary>
+    /// Every named faction (including <c>not real</c> ones such as Second Empire, Skeleton Legion and Wildlife; only the generation template is
+    /// left out) whose name holds <paramref name="query"/>, by name. A faction is named by <paramref name="name"/> (the player's as renamed),
+    /// else by its data.
+    /// </summary>
+    internal static IEnumerable<UiListItem> FactionRows(FactionRelations relations, string query, Func<int, string?>? name) =>
+        relations.Factions
+            .Select((f, i) => (f.Id, Name: name?.Invoke(i) ?? f.Name))
+            .Where(f => f.Id != "GENERATION_TEMPLATE_FACTION"
+                && f.Name.Length > 0
+                && f.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(f => f.Id, StringComparer.Ordinal)
+            .Select(f => new UiListItem(f.Id, f.Name));
 
     #endregion
 

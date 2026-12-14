@@ -132,7 +132,7 @@ sealed class DebugRelationsEditor(GameHost host)
     {
         if (Relations is not { } relations) return "no world loaded";
 
-        _subjects = ListedFactions(relations, host.LocalSession.World.Player.Faction);
+        _subjects = ListedFactions(relations, host.LocalSession.World.Player.Faction, f => NameOf(relations, f));
         (_editing, _subjectCursor, _otherCursor, _scroll, _status) = (false, 0, 0, 0, "");
         Open = true;
         return "";
@@ -262,7 +262,7 @@ sealed class DebugRelationsEditor(GameHost host)
     void OpenSubject(FactionRelations relations)
     {
         int subject = _subjects[_subjectCursor];
-        _others = [-1, .. ListedFactions(relations, -1).Where(f => f != subject)];
+        _others = [-1, .. ListedFactions(relations, -1, f => NameOf(relations, f)).Where(f => f != subject)];
         _fields = new string[_others.Length];
         Array.Fill(_fields, "");
         (_editing, _otherCursor, _scroll, _status) = (true, 0, 0, "");
@@ -287,21 +287,28 @@ sealed class DebugRelationsEditor(GameHost host)
         int other = _others[_otherCursor];
         host.Session.Enqueue(new DebugSetRelation(subject, other < 0 ? null : other, value) { Tick = host.Session.CommandTick });
         _fields[_otherCursor] = "";
-        string whom = other < 0 ? "every faction" : relations.Factions[other].Name;
-        _status = $"{relations.Factions[subject].Name} and {whom}: {Format(value)}";
+        string whom = other < 0 ? "every faction" : NameOf(relations, other);
+        _status = $"{NameOf(relations, subject)} and {whom}: {Format(value)}";
         host.DebugMenu.ApplyWhilePaused();
     }
 
     /// <summary>
-    /// The factions worth listing (not <c>not real</c>, not the generation template), <paramref name="first"/> at the head and the rest by name.
+    /// The factions worth listing (not <c>not real</c>, not the generation template), <paramref name="first"/> at the head and the rest by their
+    /// <paramref name="name"/>.
     /// </summary>
-    internal static int[] ListedFactions(FactionRelations relations, int first)
+    internal static int[] ListedFactions(FactionRelations relations, int first, Func<int, string> name)
     {
         return [.. Enumerable.Range(0, relations.Count)
             .Where(i => i == first || (!relations.Factions[i].NotReal && relations.Factions[i].Id != "GENERATION_TEMPLATE_FACTION"))
             .OrderBy(i => i != first)
-            .ThenBy(i => relations.Factions[i].Name, StringComparer.OrdinalIgnoreCase)];
+            .ThenBy(name, StringComparer.OrdinalIgnoreCase)];
     }
+
+    /// <summary>
+    /// Faction <paramref name="faction"/>'s name: a human faction's as its players renamed it, else the data's.
+    /// </summary>
+    string NameOf(FactionRelations relations, int faction) =>
+        host.InterfaceServices.FactionNameOf(faction) ?? relations.Factions[faction].Name;
 
     /// <summary>
     /// A relation as a row shows it.
@@ -362,7 +369,7 @@ sealed class DebugRelationsEditor(GameHost host)
     /// </summary>
     string CrumbLine(FactionRelations relations, int first, int count, int room, int total)
     {
-        string crumb = _editing ? $"Relations > {relations.Factions[_subjects[_subjectCursor]].Name}" : "Relations > pick a faction";
+        string crumb = _editing ? $"Relations > {NameOf(relations, _subjects[_subjectCursor])}" : "Relations > pick a faction";
         string range = total > room ? $"{first + 1}-{first + count} of {total}" : total.ToString(CultureInfo.InvariantCulture);
         return $"{crumb}   ({range})";
     }
@@ -374,7 +381,7 @@ sealed class DebugRelationsEditor(GameHost host)
     {
         int player = host.LocalSession.World.Player.Faction;
         if (!_editing)
-            return [.. _subjects.Select(f => relations.Factions[f].Name + (f == player ? "   (yours)" : ""))];
+            return [.. _subjects.Select(f => NameOf(relations, f) + (f == player ? "   (yours)" : ""))];
 
         int subject = _subjects[_subjectCursor];
         var lines = new List<string>(_others.Length);
@@ -382,7 +389,7 @@ sealed class DebugRelationsEditor(GameHost host)
         {
             int other = _others[i];
             string field = "set " + _fields[i] + (i == _otherCursor ? "_" : "");
-            string name = other < 0 ? "All factions" : relations.Factions[other].Name;
+            string name = other < 0 ? "All factions" : NameOf(relations, other);
             if (name.Length > NameWidth) name = name[..NameWidth];
             string now = other < 0 ? "" : $"{Format(relations.Get(subject, other)),6} / {Format(relations.Get(other, subject)),-6}";
             lines.Add($"{name.PadRight(NameWidth)} {now,-15} {field}");
