@@ -207,6 +207,7 @@ public sealed partial class World
         _publishedAllGrids = viewerFacts.AllSelectedGrids;
         _publishedHighlight = viewerFacts.Highlight;
         _publishedClockMode = ClockMode;
+        _publishedFocusZone = _production?.FocusZone(this);
         Movement.LookTargets.Gather(this, _looks);
 
         // A character the far cadence skipped this tick has not changed: the last publish's object stands for it again (docs/simulation.md "Far

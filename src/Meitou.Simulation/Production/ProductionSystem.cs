@@ -2443,9 +2443,19 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         record.Type == FcsRecordType.Research ? state.IsDone(record.StringId) : state.IsUnlocked(record.StringId);
 
     /// <summary>
-    /// The zone of the camera focus, null while none was told.
+    /// The zone of the camera focus (including any pending <see cref="FocusCommand"/> queued while paused), null while none was told.
     /// </summary>
-    Meitou.Data.World.ZoneCoordinate? FocusZone() => _focus is { } f ? Meitou.Data.World.WorldLayout.ZoneOf(f.X, f.Z) : null;
+    internal Meitou.Data.World.ZoneCoordinate? FocusZone(World world) =>
+        EffectiveFocus(world) is { } f ? Meitou.Data.World.WorldLayout.ZoneOf(f.X, f.Z) : null;
+
+    /// <summary>
+    /// The camera focus to count research benches round: any due <see cref="FocusCommand"/> queued while paused (for singleplayer or seat 0),
+    /// else <see cref="_focus"/>.
+    /// </summary>
+    Vector3? EffectiveFocus(World world) =>
+        world.Commands.LastDue<FocusCommand>(world.Tick) is { } pending && (world.Settings.Server is null || pending.Seat == 0)
+            ? pending.Position
+            : _focus;
 
     /// <summary>
     /// The research benches of <paramref name="faction"/> whose items count toward and pay costs (<b>Verified</b>, <c>FUN_14082e750</c>,
@@ -2454,7 +2464,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     IEnumerable<Machine> Benches(World world, PlayerFaction faction)
     {
-        var near = FocusZone();
+        var near = FocusZone(world);
         foreach (var m in world.Machines.All)
         {
             if (!m.Data.IsResearch || m.Storage is null || BenchOwner(world, m) != faction) continue;
@@ -2613,7 +2623,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     public ResearchSnapshot ResearchView(World world, PlayerFaction faction)
     {
         var state = ResearchViewOf(faction);
-        var zone = FocusZone();
+        var zone = FocusZone(world);
         var machines = (world.Machines.Version, world.Machines.Worked);
         var research = faction.Research;
         var lists = (research.Completed.Count, research.Queue.Count, research.Paid.Count, research.BenchLevel, research.Reorders);
@@ -2654,10 +2664,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         (long Version, long Worked) machines, (int, int, int, int, long) lists)
     {
         if (state.Published is null || state.ShownRevision != ShownText.Revision) return null;
-        if (state.Version == research.Version && state.Machines == machines && state.Zone == zone) return state.Published;
+        if (state.Zone != zone || state.Machines.Version != machines.Version) return null;
+        if (state.Version == research.Version && state.Machines == machines) return state.Published;
 
-        // Progress, bench stock and the focus zone (each zone crossed in a flight) move often: those refresh at most once a second; finishing,
-        // queueing, reordering or paying at once. While paused the tick stands still: a change then shows at once (stock put into a bench, #1722).
+        // Progress and machine work move every tick: those refresh at most once a second; finishing, queueing, reordering, paying, bench stock
+        // changes and camera focus zone changes refresh at once (#1722, #2469, #2470).
         ulong since = (ulong)(world.Tick - state.Built);
 
         // A second of real time: at 5x a second of game time would build it five times as often for the same eyes.

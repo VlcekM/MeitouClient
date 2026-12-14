@@ -34,6 +34,11 @@ public sealed partial class World
     Session.ClockMode? _publishedClockMode;
 
     /// <summary>
+    /// The camera focus zone (<see cref="Production.ProductionSystem.FocusZone"/>) when the last snapshot was published.
+    /// </summary>
+    Data.World.ZoneCoordinate? _publishedFocusZone;
+
+    /// <summary>
     /// The shown machines the last machine views were made for (<see cref="PlayerState.ShownMachines"/>; null: none made yet).
     /// </summary>
     IReadOnlyList<string>? _publishedShownMachines;
@@ -80,7 +85,9 @@ public sealed partial class World
             bool gridsChanged = Player.AllSelectedGrids != _publishedAllGrids;
             bool clockChanged = !ReferenceEquals(ClockMode, _publishedClockMode) || RuleViews.VotesChanged();
             bool highlightChanged = Player.HighlightCentre != _publishedHighlight;
-            if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged) PublishPaused();
+            bool focusChanged = _production?.FocusZone(this) != _publishedFocusZone;
+            if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged || focusChanged)
+                PublishPaused();
             return;
         }
 
