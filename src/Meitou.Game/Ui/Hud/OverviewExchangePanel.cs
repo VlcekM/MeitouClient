@@ -313,8 +313,7 @@ sealed class OverviewExchangePanel
     void DrawBarterRight(KitCanvas canvas, PlayerInterface player, WorldSnapshot snapshot, ExchangeView view, UiRect r, float s)
     {
         float headH = 18f * s;
-        string heading = Loc.Tr("Trade") + " · " + view.Title;
-        MeitouPanelHelpers.DrawSectionHeader(canvas, heading, new UiRect(r.X, r.Y, r.Width, headH), s);
+        MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Offer"), new UiRect(r.X, r.Y, r.Width, headH), s);
 
         var wellR = new UiRect(r.X, r.Y + headH + 5f * s, r.Width, r.Height - headH - 5f * s);
         MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
@@ -396,7 +395,7 @@ sealed class OverviewExchangePanel
     {
         var entries = new List<SummaryEntry>();
 
-        string myStatus = view.Ready ? Loc.Tr("Accepted") + " ✓" : Loc.Tr("Not ready");
+        string myStatus = view.Ready ? Loc.Tr("Accepted") : Loc.Tr("Not ready");
         entries.Add(new(SummaryKind.Section, Loc.Tr("You give"), myStatus, view.Ready, false, -1, 0, "", ""));
 
         bool myEmpty = true;
@@ -422,7 +421,7 @@ sealed class OverviewExchangePanel
 
         entries.Add(new(SummaryKind.Spacer, "", "", false, false, -1, 0, "", ""));
 
-        string otherStatus = view.OtherReady ? Loc.Tr("Accepted") + " ✓" : Loc.Tr("Waiting");
+        string otherStatus = view.OtherReady ? Loc.Tr("Accepted") : Loc.Tr("Waiting");
         entries.Add(new(SummaryKind.Section, Loc.Tr("{1} gives", view.Title), otherStatus, view.OtherReady, false, -1, 0, "", ""));
 
         bool otherEmpty = true;
@@ -503,11 +502,14 @@ sealed class OverviewExchangePanel
             Send(player, view, declineRow);
 
         var acceptR = new UiRect(r.X + btnW + gap, r.Y + 2f * s, r.Width - btnW - gap, r.Height - 4f * s);
-        string acceptLabel = view.Ready ? Loc.Tr("Accepted") + " ✓" : Loc.Tr("Accept");
+        string acceptLabel = view.Ready ? Loc.Tr("Accepted") : Loc.Tr("Accept");
         string tip = Loc.Tr("Both factions must accept to complete the trade. Any change resets approval.");
-        if (canvas.ForgedButton(KitMotion.Id(BaseId + 4u), acceptR, acceptLabel, selected: view.Ready, disabled: acceptRow < 0, fontSize: 12f,
-            uppercase: false, tooltip: tip))
-            Send(player, view, acceptRow);
+        bool acceptClicked = view.Ready
+            ? canvas.ForgedButton(KitMotion.Id(BaseId + 4u), acceptR, acceptLabel, selected: true, disabled: acceptRow < 0, fontSize: 12f,
+                uppercase: false, tooltip: tip)
+            : canvas.PaperButton(KitMotion.Id(BaseId + 4u), acceptR, acceptLabel, disabled: acceptRow < 0, fontSize: 12f,
+                uppercase: false, tooltip: tip);
+        if (acceptClicked) Send(player, view, acceptRow);
     }
 
     #endregion
@@ -1257,7 +1259,7 @@ sealed class OverviewExchangePanel
     static string AssetTag(ExchangeRowKind kind, string detail) => kind switch
     {
         ExchangeRowKind.OfferMember or ExchangeRowKind.RemoveMember => Loc.Tr("Character"),
-        ExchangeRowKind.OfferItem or ExchangeRowKind.RemoveItem => detail.Length > 0 ? Loc.Tr("Item") + " · " + detail : Loc.Tr("Item"),
+        ExchangeRowKind.OfferItem or ExchangeRowKind.RemoveItem => detail.Length > 0 ? Loc.Tr("Item") + ": " + detail : Loc.Tr("Item"),
         ExchangeRowKind.OfferProperty or ExchangeRowKind.RemoveProperty => Loc.Tr("Property"),
         _ => detail,
     };

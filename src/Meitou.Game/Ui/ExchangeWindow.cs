@@ -195,23 +195,23 @@ sealed class ExchangeWindow(PlayerInterface player)
     #region Deal status
 
     /// <summary>
-    /// Computes the live colorful status descriptor for a barter trade deal <paramref name="deal"/>.
+    /// Computes the live status descriptor for a barter trade deal <paramref name="deal"/> in the weathered Meitou/Kenshi palette.
     /// </summary>
     internal static ExchangeDealStatus DescribeDeal(ExchangeView deal)
     {
         if (deal.Ready && deal.OtherReady)
-            return new(ExchangeDealPhase.Completing, Loc.Tr("Accepted"), new(0.30f, 0.86f, 0.44f, 1f), "#4DDB70", false);
+            return new(ExchangeDealPhase.Completing, Loc.Tr("Accepted"), new(0.659f, 0.718f, 0.455f, 1f), "#A8B774", false);
 
         if (!deal.Ready && deal.OtherReady)
-            return new(ExchangeDealPhase.PartnerAccepted, Loc.Tr("{1} accepted", deal.Title), new(0.30f, 0.86f, 0.44f, 1f), "#4DDB70", true);
+            return new(ExchangeDealPhase.PartnerAccepted, Loc.Tr("{1} accepted", deal.Title), new(0.659f, 0.718f, 0.455f, 1f), "#A8B774", true);
 
         if (deal.Ready && !deal.OtherReady)
-            return new(ExchangeDealPhase.WaitingForPartner, Loc.Tr("Waiting for {1}", deal.Title), new(0.95f, 0.74f, 0.24f, 1f), "#F2BD3D", false);
+            return new(ExchangeDealPhase.WaitingForPartner, Loc.Tr("Waiting for {1}", deal.Title), new(0.851f, 0.765f, 0.596f, 1f), "#D9C398", false);
 
         if (HasAnyOffer(deal))
-            return new(ExchangeDealPhase.Negotiating, Loc.Tr("Negotiating"), new(0.36f, 0.78f, 0.96f, 1f), "#5CC7F5", false);
+            return new(ExchangeDealPhase.Negotiating, Loc.Tr("Negotiating"), new(0.812f, 0.769f, 0.682f, 1f), "#CFC4AE", false);
 
-        return new(ExchangeDealPhase.Offered, Loc.Tr("Trade offer"), new(0.94f, 0.58f, 0.24f, 1f), "#F0943D", true);
+        return new(ExchangeDealPhase.Offered, Loc.Tr("Trade offer"), new(0.839f, 0.659f, 0.431f, 1f), "#D6A86E", true);
     }
 
     /// <summary>
@@ -241,7 +241,7 @@ sealed class ExchangeWindow(PlayerInterface player)
 
         string cats = hasMoney ? "c." + deal.OtherMoney.ToString("N0", CultureInfo.InvariantCulture) : "";
         string items = terms > 0 ? terms.ToString(CultureInfo.InvariantCulture) + " " + Loc.Tr("Items") : "";
-        if (hasMoney && terms > 0) return cats + " · " + items;
+        if (hasMoney && terms > 0) return cats + ", " + items;
 
         return hasMoney ? cats : items;
     }
@@ -264,7 +264,7 @@ sealed class ExchangeWindow(PlayerInterface player)
         if (view is { Shop: false })
         {
             var status = DescribeDeal(view);
-            b.Text[TitleLabel] = Loc.Tr("Trade") + " · " + view.Title + "  " + status.HexColour + status.Label;
+            b.Text[TitleLabel] = Loc.Tr("Trade") + ": " + view.Title + "  " + status.HexColour + status.Label;
         }
         else if (view is { Shop: true })
         {
@@ -337,7 +337,7 @@ sealed class ExchangeWindow(PlayerInterface player)
         _bannerLayout ??= MyGuiTemplates.Expand(Multiplayer.MultiplayerLayouts.TradeOfferBanner(), player.UiResources);
         var status = DescribeDeal(deal);
         var b = new UiBindings();
-        b.Text[BannerTitle] = Loc.Tr("Trade") + " · " + deal.Title;
+        b.Text[BannerTitle] = Loc.Tr("Trade") + ": " + deal.Title;
         b.Text[BannerStatus] = status.HexColour + status.Label;
         b.Text[BannerOpenButton] = IsOpen ? Loc.Tr("Hide") : Loc.Tr("Open");
         b.Properties[BannerTitle] = new Dictionary<string, string> { ["NeedMouse"] = "false" };

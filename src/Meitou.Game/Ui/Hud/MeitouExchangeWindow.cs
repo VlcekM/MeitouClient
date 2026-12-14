@@ -8,8 +8,8 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Standalone native Meitou UI floating window for multiplayer faction barter deals and player shop counters (<see cref="ExchangeWindow.ScreenId"/>),
-/// openable from the HUD trade deal notification widget, right-click Trade, or a Shop Counter. Displays a draggable worn-parchment header with a
-/// live colorful deal-state badge for barter deals, and delegates its two-column interior to <see cref="OverviewExchangePanel"/>.
+/// openable from the HUD trade banner, right-click Trade, or a Shop Counter. Displays a draggable worn-parchment header with a live parchment-ink
+/// deal status for barter deals, and delegates its two-column interior to <see cref="OverviewExchangePanel"/>.
 /// </summary>
 internal sealed class MeitouExchangeWindow
 {
@@ -123,7 +123,7 @@ internal sealed class MeitouExchangeWindow
     }
 
     /// <summary>
-    /// Draws the draggable worn-parchment header with title, live colorful deal-state badge (for barter), and close button; returns true if closed.
+    /// Draws the draggable worn-parchment header with title, parchment-ink deal status (for barter), and close button; returns true if closed.
     /// </summary>
     bool DrawHeader(KitCanvas canvas, PlayerInterface player, ExchangeView? view, UiRect headR, float s)
     {
@@ -138,11 +138,11 @@ internal sealed class MeitouExchangeWindow
             return true;
         }
 
-        float titleRight = closeR.X - 10f * s;
+        float titleRight = closeR.X - 12f * s;
         if (view is { Shop: false })
         {
             var status = ExchangeWindow.DescribeDeal(view);
-            titleRight = DrawStatusBadge(canvas, status, titleRight, headR, s) - 10f * s;
+            titleRight = DrawHeaderStatus(canvas, status, titleRight, headR, s) - 12f * s;
         }
 
         var dragArea = new UiRect(headR.X, headR.Y, MathF.Max(20f, closeR.X - headR.X - 6f * s), headR.Height);
@@ -164,7 +164,7 @@ internal sealed class MeitouExchangeWindow
 
         string title = view switch
         {
-            { Shop: false } => Loc.Tr("Trade") + " · " + view.Title,
+            { Shop: false } => Loc.Tr("Trade") + ": " + view.Title,
             { Shop: true } => Loc.Tr("Shop counter"),
             _ => Loc.Tr("Trade"),
         };
@@ -178,30 +178,20 @@ internal sealed class MeitouExchangeWindow
     }
 
     /// <summary>
-    /// Draws a compact colorful status pill right-aligned before <paramref name="rightX"/> in the header; returns the pill's left X.
+    /// Draws the barter deal status in parchment ink right-aligned before <paramref name="rightX"/> in the header; returns the label's left X.
     /// </summary>
-    static float DrawStatusBadge(KitCanvas canvas, ExchangeDealStatus status, float rightX, UiRect headR, float s)
+    static float DrawHeaderStatus(KitCanvas canvas, ExchangeDealStatus status, float rightX, UiRect headR, float s)
     {
         float px = 11.5f * s;
-        float dot = 7f * s;
-        float padX = 10f * s;
-        float textW = canvas.Renderer.MeasureText(status.Label, px);
-        float pillW = padX + dot + 6f * s + textW + padX;
-        float pillH = 22f * s;
-        float pillX = rightX - pillW;
-        float pillY = headR.Y + (headR.Height - pillH) * 0.5f;
-        var pillR = new UiRect(pillX, pillY, pillW, pillH);
-
-        var fill = Vector4.Lerp(new Vector4(0.11f, 0.09f, 0.08f, 0.92f), status.Colour with { W = 0.92f }, 0.20f);
-        var rim = status.Colour with { W = 0.85f };
-        canvas.Renderer.Rect(pillR, fill, pillH * 0.5f, rim, 1.2f);
-
-        var dotR = new UiRect(pillX + padX, pillY + (pillH - dot) * 0.5f, dot, dot);
-        canvas.Renderer.Rect(dotR, status.Colour, dot * 0.5f);
-
-        float ty = pillY + (pillH - canvas.Renderer.LineHeight(px)) * 0.5f;
-        canvas.Renderer.DrawText(status.Label, dotR.X + dot + 6f * s, ty, px, status.Colour);
-        return pillX;
+        float spacing = 0.6f * s;
+        float textW = canvas.Renderer.MeasureText(status.Label, px, spacing, uppercase: true);
+        float textX = rightX - textW;
+        float textY = headR.Y + (headR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        var ink = status.Phase is ExchangeDealPhase.Completing or ExchangeDealPhase.PartnerAccepted
+            ? canvas.Tokens.GoodOnPaper
+            : canvas.Tokens.Title;
+        canvas.Renderer.DrawText(status.Label, textX, textY, px, ink, spacing, uppercase: true);
+        return textX;
     }
 
     /// <summary>
