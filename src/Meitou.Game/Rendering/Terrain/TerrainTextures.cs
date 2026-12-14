@@ -703,9 +703,9 @@ public sealed unsafe class TerrainTextures : IDisposable
 
         /// <summary>
         /// World pairs assigned to this tier, initial slot target, resize step, current allocated capacity, next never-used slot, near
-        /// decodes/uploads in flight for this tier, and last refused growth slot count.
+        /// decodes/uploads in flight for this tier, slots reserved for uploads currently queued, and last refused growth slot count.
         /// </summary>
-        public int PairCount, InitialSlots, Step, Capacity, NextFree, InFlight, Refused = int.MaxValue;
+        public int PairCount, InitialSlots, Step, Capacity, NextFree, InFlight, Uploading, Refused = int.MaxValue;
 
         /// <summary>
         /// Timestamp (<see cref="Environment.TickCount64"/>) when near demand first fell below the shrink threshold, or 0 when not shrinking.
@@ -1247,11 +1247,12 @@ public sealed unsafe class TerrainTextures : IDisposable
         for (int i = 0; i < _tiers.Length; i++)
         {
             var tier = _tiers[i];
-            int r = tier.Capacity - tier.NextFree - tier.InFlight;
+            int decoding = tier.InFlight - tier.Uploading;
+            int r = tier.Capacity - tier.NextFree - decoding;
             for (int s = 0; s < tier.NextFree; s++)
             {
                 var p = tier.Owner[s];
-                if (p is null || p.Needed != _stamp || p.WantedTier < tier.Index) r++;
+                if (p is null || (!p.Loading && p.ActiveTier == tier && p.Slot == s && (p.Needed != _stamp || p.WantedTier < tier.Index))) r++;
             }
             room[i] = r;
         }
@@ -1336,7 +1337,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             return;
         }
 
-        int slot = tier is not null ? AllocateSlot(tier) : EnsureFarSlot(pair);
+        int slot = tier is not null ? AllocateSlot(tier, pair) : EnsureFarSlot(pair);
         if (slot < 0)
         {
             pair.Loading = false;
@@ -1414,13 +1415,10 @@ public sealed unsafe class TerrainTextures : IDisposable
         if (copyCount > 0 && oldDiffuse is not null && oldNormal is not null)
         {
             using var batch = Gpu.Uploads.Begin();
-            for (int i = 0; i < copyCount; i++)
-            {
-                batch.Commands.CopyTextureLayer(oldDiffuse.Texture, i, newDiffuse.Texture, i);
-                batch.Commands.CopyTextureLayer(oldNormal.Texture, i, newNormal.Texture, i);
-                if (oldHeight is not null && newHeight is not null)
-                    batch.Commands.CopyTextureLayer(oldHeight.Texture, i, newHeight.Texture, i);
-            }
+            batch.Commands.CopyTextureLayers(oldDiffuse.Texture, 0, newDiffuse.Texture, 0, copyCount);
+            batch.Commands.CopyTextureLayers(oldNormal.Texture, 0, newNormal.Texture, 0, copyCount);
+            if (oldHeight is not null && newHeight is not null)
+                batch.Commands.CopyTextureLayers(oldHeight.Texture, 0, newHeight.Texture, 0, copyCount);
         }
 
         (_diffuseFar, _normalFar, _heightArray, _farCapacity) = (newDiffuse, newNormal, newHeight ?? _heightArray, newCapacity);
@@ -1569,7 +1567,8 @@ public sealed unsafe class TerrainTextures : IDisposable
                 return;
             }
             tier.InFlight--;
-            if (pair.ActiveTier is { } prev && pair.Slot >= 0 && (prev != tier || pair.Slot != slot))
+            tier.Uploading--;
+            if (pair.ActiveTier is { } prev && pair.Slot >= 0 && (prev != tier || pair.Slot != slot) && prev.Owner[pair.Slot] == pair)
                 prev.Owner[pair.Slot] = null;
             pair.ActiveTier = tier;
             pair.Slot = slot;
@@ -1819,23 +1818,42 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// A free near slot in <paramref name="tier"/> (reusing slots vacated by promotions before evicting), else the least recently needed pair not
-    /// wanting this tier now (its biomes' rows drop it at once before the new pair's levels are written), else -1.
+    /// Reserves a free near slot in <paramref name="tier"/> for <paramref name="pair"/> (reusing slots vacated by promotions before evicting),
+    /// else evicts the least recently needed resident pair not wanting this tier and not currently uploading (its biomes' rows drop it at once
+    /// before the new pair's levels are written), else -1. Marking <see cref="NearTier.Owner"/> immediately prevents concurrent in-flight uploads
+    /// from claiming the same slot.
     /// </summary>
-    int AllocateSlot(NearTier tier)
+    int AllocateSlot(NearTier tier, Pair pair)
     {
-        if (tier.NextFree < tier.Capacity) return tier.NextFree++;
+        if (tier.NextFree < tier.Capacity)
+        {
+            int s = tier.NextFree++;
+            tier.Owner[s] = pair;
+            tier.Uploading++;
+            return s;
+        }
         for (int s = 0; s < tier.Owner.Length; s++)
-            if (tier.Owner[s] is null) return s;
+        {
+            if (tier.Owner[s] is not null) continue;
+            tier.Owner[s] = pair;
+            tier.Uploading++;
+            return s;
+        }
         Pair? victim = null;
-        foreach (var p in tier.Owner)
-            if (p is not null && (p.Needed != _stamp || p.WantedTier < tier.Index) && (victim is null || p.Used < victim.Used)) victim = p;
+        int victimSlot = -1;
+        for (int s = 0; s < tier.Owner.Length; s++)
+        {
+            var p = tier.Owner[s];
+            if (p is null || p.Loading || p.ActiveTier != tier || p.Slot != s) continue;
+            if ((p.Needed != _stamp || p.WantedTier < tier.Index) && (victim is null || p.Used < victim.Used))
+                (victim, victimSlot) = (p, s);
+        }
         if (victim is null) return -1;
-        int slot = victim.Slot;
         (victim.ActiveTier, victim.Slot) = (null, -1);
-        tier.Owner[slot] = null;
+        tier.Owner[victimSlot] = pair;
+        tier.Uploading++;
         foreach (int b in _usedBy[victim]) WriteNear(b);
-        return slot;
+        return victimSlot;
     }
 
     /// <summary>

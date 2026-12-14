@@ -2167,18 +2167,19 @@ public sealed unsafe class VulkanDevice : IDisposable
         try
         {
             nuint size = 0;
-            Vk.GetPipelineCacheData(Device, PipelineCache, &size, null);
-
-            if (size == 0)
+            if (Vk.GetPipelineCacheData(Device, PipelineCache, &size, null) != Result.Success || size == 0 || size > 256u * 1024 * 1024)
             {
                 return;
             }
 
-            var bytes = new byte[size];
+            var bytes = new byte[(int)size];
 
             fixed (byte* p = bytes)
             {
-                Vk.GetPipelineCacheData(Device, PipelineCache, &size, p);
+                if (Vk.GetPipelineCacheData(Device, PipelineCache, &size, p) != Result.Success || size == 0 || size > (nuint)bytes.Length)
+                {
+                    return;
+                }
             }
 
             var dir = Path.GetDirectoryName(Path.GetFullPath(_pipelineCachePath));
@@ -2189,7 +2190,7 @@ public sealed unsafe class VulkanDevice : IDisposable
             }
 
             var tmp = $"{_pipelineCachePath}.{Environment.ProcessId}.tmp";   // processes saving at once each write their own, the last move wins
-            File.WriteAllBytes(tmp, bytes.AsSpan(0, (int)size).ToArray());
+            File.WriteAllBytes(tmp, bytes.AsSpan(0, (int)size));
             File.Move(tmp, _pipelineCachePath, true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
