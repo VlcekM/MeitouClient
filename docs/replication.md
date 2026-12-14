@@ -1549,10 +1549,10 @@ style or on Metal; the control channel's only chat command is `server-say`.
   relation as its tooltip; hidden at the least zoom, as squads are. No identities. A server without the kind leaves it unanswered and the map shows none.
 - **Ping**: the player's ping in the players list is the smoothed round trip its client reports in each `Ping` ("Responsiveness"; every 0.5 s), as the client measured it; `-` until the first.
   A client that sends no pings (the bots) shows `-`.
-- **Join and leave** (`SeatAnnouncer`, **Engine**): a seated client whose seat no other connection held posts "<name> joined the game." to every human faction and
-  writes a `players` line to the server's log; when that client's connection is culled (closed, stalled, idle, kicked) and no other holds its seat, "<name> left the game.".
-  A load re-seats the clients without announcing them again; a connection that replaces another on its seat announces neither. The chat shows the same
-  words as notices (`SeatPresence`, client side): each snapshot's `Players` against the last, a seat newly held (new, or back from away) joined, one no longer
+- **Join and leave** (`SeatAnnouncer`, **Engine**): a seated client whose seat no other connection held writes a `players` joined line to the server's log;
+  when that client's connection is culled (closed, stalled, idle, kicked) and no other holds its seat, it writes a `players` left line.
+  A load re-seats the clients without logging them again; a connection that replaces another on its seat logs neither. No top-center HUD notice banner is
+  posted, because the chat already shows "<name> joined the game." / "<name> left the game." as notices (`SeatPresence`, client side): each snapshot's `Players` against the last, a seat newly held (new, or back from away) joined, one no longer
   held (away, or gone) left; the first snapshot of a server or of a loaded world only sets the comparison, and seat zero is not told. The player's own seat
   joined when it first shows held on a connection (a load does not tell it again) and left when that connection closes or a reconnect replaces it.
   These notices are yellow (`ChatInk.Notice`; other notices are the palette's BadBright). When the last held seat of a faction leaves, its living characters

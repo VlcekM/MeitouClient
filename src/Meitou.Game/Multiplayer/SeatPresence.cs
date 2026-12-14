@@ -9,8 +9,7 @@ namespace Meitou.Game.Multiplayer;
 /// The chat's join and leave notices (docs/replication.md "Join and leave"): each snapshot's seats (<see cref="Simulation.WorldSnapshot.Players"/>) against
 /// the last ones seen. A seat that appears held, or comes back, joined; one that goes away, or is gone, left. The first snapshot of a server or of a world
 /// only sets what is compared with, and seat zero (the server's) is never told. This game's own seat joined when it first shows held on a connection (a
-/// load does not tell it again) and left when that connection closes or another replaces it. The words are the server's message-log notices'
-/// (<see cref="SeatAnnouncer"/>).
+/// load does not tell it again) and left when that connection closes or another replaces it. The words come from <see cref="SeatAnnouncer"/>.
 /// </summary>
 sealed class SeatPresence
 {
