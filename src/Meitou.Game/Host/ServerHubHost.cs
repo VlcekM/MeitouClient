@@ -78,6 +78,7 @@ sealed class ServerHubHost : IDisposable
             AllowlistFile = Multiplayer.ServerFiles.Allowlist,
             ModerationFile = Multiplayer.ServerFiles.Moderation,
             MaxPlayers = options.MaxPlayers,
+            ChatLocalRadius = options.ChatLocalRadius,
         };
         _hub = new ReplicationHub(listener, settings, commands) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
         if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();

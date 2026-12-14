@@ -30,7 +30,7 @@ static class ServerConfigFile
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--vendor-respawn", false),
         ("--daily-restock", false), ("--boss-respawn", true), ("--nest-respawn", true), ("--loot-respawn", true),
         ("--unique-respawn", true), ("--reclaim-notice", true), ("--no-landlords", false), ("--blueprint-recovery", true), ("--no-takeovers", false),
-        ("--no-player-shops", false), ("--max-houses-per-town", true),
+        ("--no-player-shops", false), ("--max-houses-per-town", true), ("--chat-local-radius", true),
         ("--admin-port", true), ("--admin-bind", true),
         ("--rcon-port", true), ("--rcon-bind", true),
     ];

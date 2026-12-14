@@ -1,4 +1,5 @@
 using Meitou.Data.Parity;
+using Meitou.Data.World;
 using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Replication.Hub;
@@ -124,13 +125,19 @@ public sealed record HubSettings
     public string? ModerationFile { get; init; }
 
     /// <summary>
-    /// How far a Local chat message carries (docs/replication.md "Chat"): a player hears it when a living character of their faction stands within
-    /// this horizontal distance of the speaker, in world units.
+    /// How far a Local chat message carries (docs/replication.md "Chat", <c>--chat-local-radius</c>): a player hears it when a living character of
+    /// their faction stands within this horizontal distance of the speaker, in world units; by default the camera leash's
+    /// (<see cref="KenshiCamera.LeashRadius"/>).
     /// </summary>
-    public float ChatLocalRadius { get; init; } = LocalRange;
+    public float ChatLocalRadius { get; init; } = KenshiCamera.LeashRadius;
 
     /// <summary>
-    /// Horizontal distance for nearby clan tags and the default Local chat audience, in world units.
+    /// The longest <see cref="ChatLocalRadius"/> a server is given (<c>--chat-local-radius</c>).
+    /// </summary>
+    public const float MostChatLocalRadius = 100_000;
+
+    /// <summary>
+    /// Horizontal distance for nearby clan tags, in world units.
     /// </summary>
     public const float LocalRange = 1000;
 
