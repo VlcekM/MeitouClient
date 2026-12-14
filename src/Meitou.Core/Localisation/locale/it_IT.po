@@ -3120,6 +3120,12 @@ msgstr "Spalla"
 msgid "Show names"
 msgstr "Mostra nomi"
 
+msgid "Player tag range"
+msgstr "Raggio etichette giocatori"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "Distanza orizzontale dai tuoi personaggi entro cui appaiono i nomi sopra gli altri giocatori in multigiocatore. Disattivato li nasconde."
+
 msgid "Show only the mods whose name or author holds this text"
 msgstr "Mostra solo le mod il cui nome o autore contiene questo testo"
 

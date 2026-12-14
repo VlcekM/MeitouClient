@@ -581,6 +581,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool ShowNames { get; set; } = true;
 
     /// <summary>
+    /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer
+    /// (<see cref="UserConfig.PlayerTagRange"/>; 0 hides them).
+    /// </summary>
+    public float PlayerTagRange { get; set; } = UserConfig.DefaultPlayerTagRange;
+
+    /// <summary>
     /// The <c>font size2</c> option: points added to every GUI font's default height (applied to the painter once it exists).
     /// </summary>
     public float FontSize

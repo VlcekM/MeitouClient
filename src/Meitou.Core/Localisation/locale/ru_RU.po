@@ -3120,6 +3120,12 @@ msgstr "Плечо"
 msgid "Show names"
 msgstr "Показывать имена"
 
+msgid "Player tag range"
+msgstr "Дальность имён игроков"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "На каком расстоянии по горизонтали от ваших персонажей видны имена над головами других игроков в мультиплеере. Выкл скрывает их."
+
 msgid "Show only the mods whose name or author holds this text"
 msgstr "Показывать только моды, в имени или авторе которых есть этот текст"
 

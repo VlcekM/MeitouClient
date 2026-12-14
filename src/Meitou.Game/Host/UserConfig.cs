@@ -181,6 +181,12 @@ sealed class UserConfig
     /// </summary>
     public const float MinCorpseFlyRange = 0.1f, MaxCorpseFlyRange = 2, DefaultCorpseFlyRange = 0.3f;
     /// <summary>
+    /// The range and default of <see cref="PlayerTagRange"/>: horizontal units from the viewer's living characters within which another clan's
+    /// overhead name tags show in multiplayer (0 hides them).
+    /// </summary>
+    public const float MinPlayerTagRange = 0, MaxPlayerTagRange = 3000,
+        DefaultPlayerTagRange = Simulation.Replication.Hub.HubSettings.LocalRange;
+    /// <summary>
     /// The Advanced settings' player squad and faction cap sliders: 1 to 256, with the base game's CONSTANTS values (30, 20, 10) as defaults.
     /// </summary>
     public const int MinSquadLimit = 1, MaxSquadLimit = 256,
@@ -480,6 +486,12 @@ sealed class UserConfig
     /// its stealth and light icons.
     /// </summary>
     public bool ShowNames { get; set; } = true;
+    /// <summary>
+    /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer (Interface settings,
+    /// <see cref="MinPlayerTagRange"/> … <see cref="MaxPlayerTagRange"/>; 0 hides them).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float PlayerTagRange { get; set; } = DefaultPlayerTagRange;
     /// <summary>
     /// Highlights a squad member's portrait while the character is idle (Interface settings, on by default).
     /// </summary>
@@ -1388,6 +1400,13 @@ sealed class UserConfig
         camera.ShiftPanFactor = ShiftPanBoost ? ShiftPanMultiplier : 1;
     }
 
+    /// <summary>
+    /// A multiplayer player tag range inside <see cref="MinPlayerTagRange"/> … <see cref="MaxPlayerTagRange"/>; one that is not finite is the
+    /// default.
+    /// </summary>
+    public static float ClampPlayerTagRange(float range) =>
+        float.IsFinite(range) ? Math.Clamp(range, MinPlayerTagRange, MaxPlayerTagRange) : DefaultPlayerTagRange;
+
     #endregion
 
     #region File
@@ -1758,6 +1777,7 @@ sealed class UserConfig
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;
         HealingRate = float.IsFinite(HealingRate) ? Math.Clamp(HealingRate, MinHealingRate, MaxHealingRate) : 1;
         HighlightReach = Simulation.Player.PlayerSeat.ClampHighlightReach(HighlightReach);
+        PlayerTagRange = ClampPlayerTagRange(PlayerTagRange);
         SquadSkillXp = SkillXp.Kept(SquadSkillXp);
         MaxFactionSize = MaxFactionSize is { } faction ? Math.Clamp(faction, MinSquadLimit, MaxSquadLimit) : null;
         MaxSquadSize = MaxSquadSize is { } squad ? Math.Clamp(squad, MinSquadLimit, MaxSquadLimit) : null;

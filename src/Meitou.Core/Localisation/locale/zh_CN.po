@@ -4308,6 +4308,12 @@ msgstr "整个界面的大小：文字、按钮和窗口（100%：由窗口高�
 msgid "Show names"
 msgstr "显示名字"
 
+msgid "Player tag range"
+msgstr "玩家标签范围"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "多人游戏中，在距你的角色多远的水平距离内显示其他玩家头顶的名称标签。关闭则隐藏。"
+
 msgid "The name over each of your characters (the game's Show names option). Off, only the stealth and light icons stay."
 msgstr "你每个角色头上的名字（游戏的“显示名字”选项）。关闭时只保留潜行和光照图标。"
 

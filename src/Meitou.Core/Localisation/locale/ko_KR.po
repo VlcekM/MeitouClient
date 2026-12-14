@@ -3120,6 +3120,12 @@ msgstr "어깨"
 msgid "Show names"
 msgstr "이름 표시"
 
+msgid "Player tag range"
+msgstr "플레이어 태그 범위"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "멀티플레이에서 내 캐릭터로부터 수평 거리 얼마까지 다른 플레이어의 머리 위 이름표를 표시할지 정합니다. 끄면 숨깁니다."
+
 msgid "Show only the mods whose name or author holds this text"
 msgstr "이름이나 작성자에 이 텍스트가 있는 모드만 표시"
 

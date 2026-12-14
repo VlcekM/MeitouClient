@@ -3120,6 +3120,12 @@ msgstr "肩"
 msgid "Show names"
 msgstr "名前を表示"
 
+msgid "Player tag range"
+msgstr "プレイヤータグ範囲"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "マルチプレイで自分のキャラクターから水平方向にどれだけの距離まで他プレイヤーの頭上ネームタグを表示するか。オフで非表示にします。"
+
 msgid "Show only the mods whose name or author holds this text"
 msgstr "名前か作者にこの文字列を含む MOD だけを表示"
 

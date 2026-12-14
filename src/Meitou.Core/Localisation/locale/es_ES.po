@@ -3120,6 +3120,12 @@ msgstr "Hombro"
 msgid "Show names"
 msgstr "Mostrar nombres"
 
+msgid "Player tag range"
+msgstr "Alcance de etiquetas de jugadores"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "Hasta qué distancia horizontal desde tus personajes se muestran los nombres sobre otros jugadores en multijugador. Desactivado los oculta."
+
 msgid "Show only the mods whose name or author holds this text"
 msgstr "Mostrar solo los mods cuyo nombre o autor contiene este texto"
 

@@ -3490,6 +3490,12 @@ msgstr "O tamanho de toda a interface: textos, botões e janelas (100%: conforme
 msgid "Show names"
 msgstr "Mostrar nomes"
 
+msgid "Player tag range"
+msgstr "Alcance dos nomes de jogadores"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "Até que distância horizontal dos seus personagens os nomes acima de outros jogadores aparecem no multijogador. Desligado os oculta."
+
 msgid "The name over each of your characters (the game's Show names option). Off, only the stealth and light icons stay."
 msgstr "O nome sobre cada um dos seus personagens (a opção Mostrar nomes do jogo). Desligado, ficam só os ícones de furtividade e de luz."
 

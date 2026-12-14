@@ -3,7 +3,6 @@ using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Simulation;
 using Meitou.Simulation.Player;
-using Meitou.Simulation.Replication.Hub;
 
 namespace Meitou.Game.Ui;
 
@@ -131,6 +130,11 @@ sealed class StealthView(PlayerInterface player)
     readonly List<Vector2> _clanPositions = [];
 
     /// <summary>
+    /// Whether <see cref="_clanPositions"/> holds this frame's positions.
+    /// </summary>
+    bool _clanPositionsGathered;
+
+    /// <summary>
     /// The measured width of each name tag text, by font, text, screen height and minimum text pixels, so a tag is not measured every frame.
     /// </summary>
     readonly Dictionary<(string Font, string Text, int Height, float Minimum), float> _textWidths = [];
@@ -168,14 +172,14 @@ sealed class StealthView(PlayerInterface player)
         if (player.CharacterEditor.EditorOpen) return;
 
         _clanPositions.Clear();
-        bool gathered = false;
+        _clanPositionsGathered = false;
         int n = 0;
         foreach (var c in player.Session.CurrentSnapshot.Characters)
         {
             if (!c.IsPlayer || c.Name.Length == 0 || c.Body is { Dead: true } || HiddenBySneak(c)) continue;
 
             bool own = player.IsViewers(c);
-            if (!own && (!player.ShowNames || player.Viewer.Mode != PlayerMode.FreeClans || !IsDrawn(c.Id))) continue;
+            if (!own && (!player.ShowNames || player.Viewer.Mode != PlayerMode.FreeClans || player.PlayerTagRange <= 0 || !IsDrawn(c.Id))) continue;
 
             // FUN_1406e8100: a carried character's position is its carrier's feet (FUN_1405ce680) and its tag is lifted by one text-box height
             // (0x1406e84fa) so it stacks above the carrier's tag (anchored at the carrier's height so incapacitated/animal loads do not drop to waist height).
@@ -184,12 +188,7 @@ sealed class StealthView(PlayerInterface player)
             var feet = player.Where(anchor);
             if (Vector3.DistanceSquared(player.Eye, feet) >= NameTagRangeSquared) continue;
             if (player.Project(TagAnchor(anchor, feet)) is not { } head) continue;
-            if (!own)
-            {
-                if (!gathered) GatherClanPositions();
-                gathered = true;
-                if (!NearClan(feet)) continue;
-            }
+            if (!own && !NearClan(feet)) continue;
 
             AddTag(controls, c, anchor, head, own, n++);
         }
@@ -249,7 +248,8 @@ sealed class StealthView(PlayerInterface player)
     /// </summary>
     internal float TagClearance(CharacterSnapshot c)
     {
-        if (!player.UiVisible || !player.ShowNames || c.Name.Length == 0 || HiddenBySneak(c)) return 0;
+        if (!player.UiVisible || !player.ShowNames || !c.IsPlayer || c.Name.Length == 0 || HiddenBySneak(c)) return 0;
+        if (!player.IsViewers(c) && (player.Viewer.Mode != PlayerMode.FreeClans || !NearClan(player.Where(player.Carrier(c))))) return 0;
 
         return TagHeight + Subtitles(c).Count * SubtitleHeight;
     }
@@ -259,6 +259,7 @@ sealed class StealthView(PlayerInterface player)
     /// </summary>
     void GatherClanPositions()
     {
+        _clanPositionsGathered = true;
         foreach (var member in player.Session.CurrentSnapshot.Characters)
         {
             if (!player.IsViewers(member) || member.Body is { Dead: true }) continue;
@@ -269,14 +270,19 @@ sealed class StealthView(PlayerInterface player)
     }
 
     /// <summary>
-    /// Within Local range of at least one of the viewer's characters, measured on the ground.
+    /// Within <see cref="PlayerInterface.PlayerTagRange"/> of at least one of the viewer's characters, measured on the ground.
     /// </summary>
     bool NearClan(Vector3 feet)
     {
+        float range = player.PlayerTagRange;
+        if (range <= 0) return false;
+        if (!_clanPositionsGathered) GatherClanPositions();
+
+        float limit = range * range;
         var at = new Vector2(feet.X, feet.Z);
         foreach (var position in _clanPositions)
         {
-            if (Vector2.DistanceSquared(at, position) <= HubSettings.LocalRange * HubSettings.LocalRange) return true;
+            if (Vector2.DistanceSquared(at, position) <= limit) return true;
         }
 
         return false;

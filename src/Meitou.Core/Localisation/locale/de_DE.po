@@ -3120,6 +3120,12 @@ msgstr "Schulter"
 msgid "Show names"
 msgstr "Namen anzeigen"
 
+msgid "Player tag range"
+msgstr "Spieler-Namensreichweite"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "Wie weit horizontal von deinen Charakteren entfernt die Namensschilder anderer Spieler im Mehrspielermodus angezeigt werden. Aus blendet sie aus."
+
 msgid "Show only the mods whose name or author holds this text"
 msgstr "Nur die Mods zeigen, deren Name oder Autor diesen Text enthält"
 
