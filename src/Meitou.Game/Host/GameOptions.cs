@@ -30,9 +30,10 @@ sealed class GameOptions
     public bool OfflineCagesOpen { get; set; }
 
     /// <summary>
-    /// Keep each client camera near its own squads.
+    /// Keep each client camera but an admin's near its own squads: on unless <c>--no-camera-leash</c> (<c>--force-camera-leash</c> after it turns it
+    /// back on); <see cref="Simulation.ServerScaling.ForceCameraLeash"/>.
     /// </summary>
-    public bool ForceCameraLeash { get; set; }
+    public bool ForceCameraLeash { get; set; } = true;
 
     /// <summary>
     /// Human factions harm each other only at a war both declared (<c>--mutual-war</c>, with --listen; docs/simulation.md "Mutual war").
@@ -513,7 +514,8 @@ sealed class GameOptions
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
           --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
-          --force-camera-leash       Keep each client camera near its own squads.
+          --no-camera-leash          Let clients' cameras leave their squads (by default only admins' may).
+          --force-camera-leash       Keep each client camera but an admin's near its own squads (the default).
           --no-player-shops          disable multiplayer shop counters
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
@@ -799,6 +801,9 @@ sealed class GameOptions
                 break;
             case "--force-camera-leash":
                 g.ForceCameraLeash = true;
+                break;
+            case "--no-camera-leash":
+                g.ForceCameraLeash = false;
                 break;
             case "--no-player-shops":
                 g.NoPlayerShops = true;

@@ -25,7 +25,7 @@ public sealed record ServerScaling
     public bool OfflineCagesOpen { get; init; }
 
     /// <summary>
-    /// Keep each client camera near its own squads.
+    /// Keep each client camera but an admin's near its own squads (on unless <c>--no-camera-leash</c>; docs/replication.md "Server rules").
     /// </summary>
     public bool ForceCameraLeash { get; init; }
 

@@ -16,7 +16,7 @@ and the world viewer.
 - **Port**: `27015/udp` inside the container; publish it as any host port.
 - **Arguments** after the image name are added to the fixed ones, e.g. `--player-mode clans`, `--transport tcp` (then publish `27015/tcp`), `--nav-prebake`,
   `--max-players 8`, `--pause-when-empty`.
-  [Server rules](replication.md#server-rules) include `--freeze-offline --no-offline-raids --force-camera-leash --motd "Welcome!"`.
+  [Server rules](replication.md#server-rules) include `--freeze-offline --no-offline-raids --no-camera-leash --motd "Welcome!"`.
   Without `--new-game`, `--load` or `--continue` the entrypoint adds `--continue` when `/data/save` holds a save, else `--new-game`.
 - **Environment**: `MEITOU_ADMIN_PASSWORD` (the admin login), `MEITOU_HOST_TOKEN` (a host connection; [host and join](replication.md#host-and-join)), `MEITOU_RCON_PASSWORD` (Source RCON; [below](#rcon)).
 
@@ -48,7 +48,7 @@ a file that is not JSON (comments and trailing commas are allowed) ends the star
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
 
 Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendTicks`, `motd`, `freezeOffline`, `noOfflineRaids`, `offlineCagesOpen`,
-`forceCameraLeash`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
+`forceCameraLeash`, `noCameraLeash`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
 `vendorRespawn`, `dailyRestock`, `bossRespawn`, `nestRespawn`, `lootRespawn`,
 `uniqueRespawn`, `reclaimNotice`, `noLandlords`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
 

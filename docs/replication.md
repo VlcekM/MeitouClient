@@ -1384,7 +1384,9 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
 - `offlineCagesOpen` (`--offline-cages-open`): an offline faction's locked cages, poles and peelers do not hold other factions' player characters
   ([offline cages](simulation.md#server-scaling)); server only: clients see the cage unlocked.
-- `forceCameraLeash` makes clients use the camera leash with their own faction's characters as anchors, overriding the local switch.
+- The camera leash is forced by default: a client that is not an admin (the host is one) keeps the leash with its own faction's characters as
+  anchors, overriding the local switch; an admin follows its own setting. `noCameraLeash` (`--no-camera-leash`) frees every client's camera;
+  `forceCameraLeash` (`--force-camera-leash`), the default, turns it back on after it.
 - `mutualWar` (`--mutual-war`) turns [mutual war](simulation.md#mutual-war) on at each world the server starts (`HubSettings.MutualWar`, a
   `MutualWarCommand` once per world); the host menu's Mutual war (`HostRequestKind.SetMutualWar`, `on` or `off`) switches it while playing.
 - `pvpZone` (`--pvp-zone <names>`, needs `--listen`; default Bast, `off` for none) names the biome groups of the [PvP zone](simulation.md#pvp-zone)

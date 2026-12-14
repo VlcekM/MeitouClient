@@ -26,9 +26,9 @@ public sealed record HostGameRequest(string? SaveFolder, string? StartName, int 
     public bool NoOfflineRaids { get; init; }
 
     /// <summary>
-    /// Keep each client camera near its own squads.
+    /// Let clients' cameras leave their squads (the server's <c>--no-camera-leash</c>); off: only admins' may.
     /// </summary>
-    public bool ForceCameraLeash { get; init; }
+    public bool FreeCamera { get; init; }
 
     /// <summary>
     /// A war needs both factions to declare it; factions not at war cannot attack or rob each other (<c>--mutual-war</c>).
@@ -228,7 +228,7 @@ sealed class HostLauncher
         if (request.MaxPlayers > 0) args.AddRange(["--max-players", request.MaxPlayers.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (request.FreezeOffline) args.Add("--freeze-offline");
         if (request.NoOfflineRaids) args.Add("--no-offline-raids");
-        if (request.ForceCameraLeash) args.Add("--force-camera-leash");
+        if (request.FreeCamera) args.Add("--no-camera-leash");
         if (request.MutualWar) args.Add("--mutual-war");
         if (request.LearnInPlace) args.Add("--learn-in-place");
         if (request.InteractionTime != 1)

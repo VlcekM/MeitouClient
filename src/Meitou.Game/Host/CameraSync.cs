@@ -116,26 +116,35 @@ sealed class CameraSync(GameHost host)
             && !host.GameOptions.Server;
 
     /// <summary>
-    /// Switches the camera leash for the frame: on with its setting, except while <paramref name="held"/> (a flight or the cinematic camera has
-    /// the view), on the title, in photo mode and in the play benchmark (its script pans far from the squad).
+    /// Switches the camera leash for the frame: always while the server forces it (<see cref="LeashForced"/>), else on with its setting, except while
+    /// <paramref name="held"/> (a flight or the cinematic camera has the view), on the title, in photo mode and in the play benchmark (its script pans
+    /// far from the squad).
     /// </summary>
     internal void UpdateCameraLeash(bool held)
     {
         var leash = host.Session.Camera.Leash;
         leash.Anchors ??= LeashAnchors;
-        leash.Enabled = host.Session.CurrentSnapshot.Rules.ForceCameraLeash
+        leash.Enabled = LeashForced
             || host.Config.CameraLeash && !held && !host.TitleScreen.TitleVisible && host.Session.Camera.Free.Photo is null
             && host.GameOptions.PlayBench is null;
     }
 
     /// <summary>
-    /// The camera leash's anchors: every one of the player's characters where the camera would track it (a carried one at its carrier).
+    /// Whether the server holds this client's camera near its own squads (<see cref="Simulation.Session.WorldRules.ForceCameraLeash"/>); an
+    /// admin's (the host's among them) follows its own setting.
+    /// </summary>
+    bool LeashForced => host.Session.CurrentSnapshot.Rules.ForceCameraLeash && !host.Session.MayCheat;
+
+    /// <summary>
+    /// The camera leash's anchors: every one of the player's characters where the camera would track it (a carried one at its carrier); only the
+    /// viewer's own while the server forces the leash.
     /// </summary>
     IReadOnlyList<Vector3> LeashAnchors()
     {
+        bool forced = LeashForced;
         var anchors = new List<Vector3>();
         foreach (var c in host.Session.CurrentSnapshot.Characters)
-            if (c.IsPlayer && (!host.Session.CurrentSnapshot.Rules.ForceCameraLeash || host.Player.IsViewers(c)))
+            if (c.IsPlayer && (!forced || host.Player.IsViewers(c)))
                 anchors.Add(host.Characters.Tracked(c).Position);
 
         return anchors;

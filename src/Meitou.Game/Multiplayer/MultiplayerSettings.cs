@@ -24,9 +24,9 @@ public sealed class MultiplayerSettings
     public bool NoOfflineRaids { get; set; }
 
     /// <summary>
-    /// Keep each client camera near its own squads.
+    /// Let clients' cameras leave their squads (the server's <c>--no-camera-leash</c>); off: only admins' may.
     /// </summary>
-    public bool ForceCameraLeash { get; set; }
+    public bool FreeCamera { get; set; }
 
     /// <summary>
     /// A war needs both factions to declare it; factions not at war cannot attack or rob each other (<c>--mutual-war</c>).

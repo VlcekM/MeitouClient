@@ -10,7 +10,7 @@ namespace Meitou.Simulation.Session;
 public sealed record WorldRules
 {
     /// <summary>
-    /// Keep each client camera near its own squads.
+    /// Keep each client camera but an admin's near its own squads (<see cref="ServerScaling.ForceCameraLeash"/>).
     /// </summary>
     public bool ForceCameraLeash { get; init; }
 

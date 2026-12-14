@@ -531,7 +531,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
             MaxPlayers = Settings.MaxPlayers,
             FreezeOffline = Settings.FreezeOffline,
             NoOfflineRaids = Settings.NoOfflineRaids,
-            ForceCameraLeash = Settings.ForceCameraLeash,
+            FreeCamera = Settings.FreeCamera,
             MutualWar = Settings.MutualWar,
             LearnInPlace = Settings.LearnInPlace,
             InteractionTime = Settings.InteractionTime,
