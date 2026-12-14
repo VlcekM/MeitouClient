@@ -103,10 +103,28 @@ public static class CoveredMods
         ]);
 
     /// <summary>
+    /// Erei's data mod "Copper Ore Drills" (<c>Copper drill</c>, workshop 893422439, its 2021-04-30 update), whose drills Meitou adds under the
+    /// same ids, and its translations, matched by their workshop items: Chinese (1613835046, 2019-01-04; 1814478143, 2019-07-29), Japanese
+    /// (2268318171, 2020-11-11), French (2106790219, 2020-05-23), Ukrainian (2701175909, 2023-02-27), Spanish (3024516624, 2023-08-23) and Russian
+    /// (2488828559, 2021-05-16).
+    /// </summary>
+    public static readonly BuiltInMod CopperDrills = new("Copper drill", null, "Copper drills in the Advanced settings",
+        [
+            new(893422439, 1619768141),
+            new(1613835046, 1546581536),
+            new(1814478143, 1564409851),
+            new(2268318171, 1605097841),
+            new(2106790219, 1590269699),
+            new(2701175909, 1677538428),
+            new(3024516624, 1692790415),
+            new(2488828559, 1621160793),
+        ]);
+
+    /// <summary>
     /// The mods Meitou has built in.
     /// </summary>
     public static IReadOnlyList<BuiltInMod> BuiltIn { get; } =
-        [RekenshiXp, XpPort, SwampTurtleFix, CharacterHighlight, MuteFlies, ImmersiveFlies, SquadLimits];
+        [RekenshiXp, XpPort, SwampTurtleFix, CharacterHighlight, MuteFlies, ImmersiveFlies, SquadLimits, CopperDrills];
 
     /// <summary>
     /// Emkej's "Loot-Scoot-Execute" (workshop 3675700748, matched against its 2026-04-26 update, and its "MCM fork" 3813852124, its 2026-11-13

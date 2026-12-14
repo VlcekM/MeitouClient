@@ -10559,3 +10559,33 @@ msgstr "使用权限："
 
 msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
 msgstr "公开：任何派系的角色都可以在此工作、搬入搬出物品，并使用其库存和制作队列。私有：仅限你的派系。"
+
+msgid "Copper Ore Drill"
+msgstr "铜矿钻机"
+
+msgid "Copper Ore Drill II"
+msgstr "2级铜矿钻机"
+
+msgid "Copper Ore Drill III"
+msgstr "3级铜矿钻机（自动化）"
+
+msgid "A semi-automated mining system for hauling raw copper out of the ground."
+msgstr "一种半自动化的采矿系统，用于从地下开采原始铜。"
+
+msgid "A fully-automated, cutting edge copper mining system."
+msgstr "一个全自动、尖端的铜采矿系统。"
+
+msgid "Copper Mine"
+msgstr "铜矿山"
+
+msgid "Copper drills"
+msgstr "铜矿钻机"
+
+msgid "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working."
+msgstr "1、2、3级铜矿钻机像矿石钻机建在铁矿上一样建在铜矿石上，由同一项研究解锁，无需镐子就能开采铜。游戏里铜只能手工开采。关闭后不再提供建造；已建成的钻机继续工作。"
+
+msgid "Copper drills in the Advanced settings"
+msgstr "高级设置中的铜矿钻机"
+
+msgid "Copper drills in the Advanced settings is on"
+msgstr "高级设置中的铜矿钻机已开启"

@@ -59,6 +59,10 @@ public sealed class ResearchState
     /// </summary>
     public IReadOnlySet<string> Unlocked { get; private set; } = Nothing;
     /// <summary>
+    /// <see cref="Unlocked"/> without the copper drills Meitou added (<see cref="CopperDrills.Without"/>), replaced with it.
+    /// </summary>
+    public IReadOnlySet<string> UnlockedWithoutCopperDrills { get; private set; } = Nothing;
+    /// <summary>
     /// The research queue; the first item is worked.
     /// </summary>
     public IReadOnlyList<ResearchItem> Queue => _queue;
@@ -148,6 +152,7 @@ public sealed class ResearchState
     void Refresh(GameDatabase db)
     {
         Unlocked = ResearchGate.Unlocked(db, _completed);
+        UnlockedWithoutCopperDrills = CopperDrills.Without(db, Unlocked);
         var crafts = new HashSet<(CraftKind, string)>();
         foreach (var id in _completed.Distinct(StringComparer.Ordinal))
         {
@@ -279,6 +284,11 @@ public sealed class ResearchState
     /// Whether a research unlocked <paramref name="building"/>.
     /// </summary>
     public bool IsUnlocked(string building) => Unlocked.Contains(building);
+    /// <summary>
+    /// The buildings the faction may build: <see cref="Unlocked"/>, without the copper drills Meitou added unless <paramref name="copperDrills"/>
+    /// (<see cref="World.CopperDrills"/>).
+    /// </summary>
+    public IReadOnlySet<string> Offered(bool copperDrills) => copperDrills ? Unlocked : UnlockedWithoutCopperDrills;
     /// <summary>
     /// Whether research <paramref name="id"/> was finished at least once.
     /// </summary>

@@ -9746,3 +9746,33 @@ msgstr "이용 권한:"
 
 msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
 msgstr "공개: 모든 세력의 캐릭터가 이곳에서 일하고, 물건을 넣고 빼며, 인벤토리와 제작 대기열을 쓸 수 있습니다. 비공개: 자기 세력만."
+
+msgid "Copper Ore Drill"
+msgstr "구리 드릴"
+
+msgid "Copper Ore Drill II"
+msgstr "구리 드릴 II"
+
+msgid "Copper Ore Drill III"
+msgstr "구리 드릴 III (자동)"
+
+msgid "A semi-automated mining system for hauling raw copper out of the ground."
+msgstr "땅에서 구리 원석을 캐내는 반자동화 시설이다."
+
+msgid "A fully-automated, cutting edge copper mining system."
+msgstr "완전히 자동화된 최첨단 구리 채굴 시스템이다."
+
+msgid "Copper Mine"
+msgstr "구리 광산"
+
+msgid "Copper drills"
+msgstr "구리 드릴"
+
+msgid "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working."
+msgstr "구리 드릴 I, II, III은 광석 드릴이 철 위에 지어지듯 구리 바위 위에 지어지고, 같은 연구로 해금되며, 곡괭이 없이 구리를 캔다. 게임에서는 구리를 손으로만 캔다. 끄면 더 이상 건설 목록에 나오지 않으며, 이미 지은 드릴은 계속 작동한다."
+
+msgid "Copper drills in the Advanced settings"
+msgstr "고급 설정의 구리 드릴"
+
+msgid "Copper drills in the Advanced settings is on"
+msgstr "고급 설정의 구리 드릴 켜짐"

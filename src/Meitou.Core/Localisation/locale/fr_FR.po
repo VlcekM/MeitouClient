@@ -9750,3 +9750,33 @@ msgstr "Accès :"
 
 msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
 msgstr "Public : les personnages de toutes les factions peuvent y travailler, y apporter et en retirer des objets, et utiliser son inventaire et sa file de fabrication. Privé : seulement ceux de votre faction."
+
+msgid "Copper Ore Drill"
+msgstr "Foreuse à cuivre"
+
+msgid "Copper Ore Drill II"
+msgstr "Foreuse à cuivre II"
+
+msgid "Copper Ore Drill III"
+msgstr "Foreuse à cuivre III"
+
+msgid "A semi-automated mining system for hauling raw copper out of the ground."
+msgstr "Un système de forage semi-automatique pour extraire du cuivre brut du sol."
+
+msgid "A fully-automated, cutting edge copper mining system."
+msgstr "Un système de forage de cuivre ultramoderne entièrement automatisé."
+
+msgid "Copper Mine"
+msgstr "Mine de cuivre"
+
+msgid "Copper drills"
+msgstr "Foreuses à cuivre"
+
+msgid "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working."
+msgstr "Les Foreuses à cuivre I, II et III se construisent sur les rochers de cuivre comme les Foreuses sur le fer, se débloquent avec la même recherche et extraient le cuivre sans pioche. Dans le jeu, le cuivre ne s'extrait qu'à la main. Désactivé, elles ne sont plus proposées ; les foreuses déjà construites continuent de fonctionner."
+
+msgid "Copper drills in the Advanced settings"
+msgstr "Foreuses à cuivre dans les réglages Avancés"
+
+msgid "Copper drills in the Advanced settings is on"
+msgstr "Foreuses à cuivre dans les réglages Avancés est activé"

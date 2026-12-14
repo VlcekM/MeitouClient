@@ -1362,6 +1362,11 @@ sealed class GamePages(SettingsMenu menu)
             + "Meitou: it carries the output and keeps working until its inventory is full.",
             Toggle: new("Workers carry what no storage takes", () => menu.Config.CarryUnstoredOutput,
                 v => menu.SetWorldSwitch(WorldSwitch.CarryUnstoredOutput, v), Remaster: true)));
+        result.Add(new("Copper drills",
+            "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper "
+            + "without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working.",
+            Toggle: new("Copper drills", () => menu.Config.CopperDrills,
+                v => menu.SetWorldSwitch(WorldSwitch.CopperDrills, v), Remaster: true, OnOff: true)));
         result.Add(new("Clothes keep blood stains",
             "With Blood on weapons and gear on, blood soaks into worn clothes and armour slowly, stays when the wound heals, and washes out in "
             + "water and rain or fades with time. Off, the clothes show only the blood of the wound under them.",

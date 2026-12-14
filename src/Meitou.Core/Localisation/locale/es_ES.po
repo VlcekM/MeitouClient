@@ -9750,3 +9750,33 @@ msgstr "Acceso:"
 
 msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
 msgstr "Público: los personajes de cualquier facción pueden trabajar aquí, traer y llevarse cosas y usar su inventario y su cola de fabricación. Privado: solo los de tu facción."
+
+msgid "Copper Ore Drill"
+msgstr "Taladro de Cobre"
+
+msgid "Copper Ore Drill II"
+msgstr "Taladro de Cobre II"
+
+msgid "Copper Ore Drill III"
+msgstr "Taladro de Cobre III"
+
+msgid "A semi-automated mining system for hauling raw copper out of the ground."
+msgstr "Un sistema de extracción semi-automático para sacar cobre en bruto del suelo."
+
+msgid "A fully-automated, cutting edge copper mining system."
+msgstr "Un sistema de extracción de cobre de vanguardia, completamente automático."
+
+msgid "Copper Mine"
+msgstr "Mina de Cobre"
+
+msgid "Copper drills"
+msgstr "Taladros de cobre"
+
+msgid "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working."
+msgstr "Los Taladros de Cobre I, II y III se construyen sobre rocas de cobre como los Taladros Mineral sobre hierro, se desbloquean con la misma investigación y extraen cobre sin pico. En el juego el cobre solo se extrae a mano. Desactivado, ya no se ofrecen; los taladros ya construidos siguen funcionando."
+
+msgid "Copper drills in the Advanced settings"
+msgstr "Taladros de cobre en los ajustes Avanzados"
+
+msgid "Copper drills in the Advanced settings is on"
+msgstr "Taladros de cobre en los ajustes Avanzados está activado"

@@ -9746,3 +9746,33 @@ msgstr "利用権限:"
 
 msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
 msgstr "公開：どの勢力のキャラクターもここで働き、物の搬入と搬出を行い、インベントリと製作キューを使えます。非公開：自分の勢力のみ。"
+
+msgid "Copper Ore Drill"
+msgstr "銅鉱石採掘機"
+
+msgid "Copper Ore Drill II"
+msgstr "銅鉱石採掘機II"
+
+msgid "Copper Ore Drill III"
+msgstr "自動銅鉱石採掘機III"
+
+msgid "A semi-automated mining system for hauling raw copper out of the ground."
+msgstr "銅を半自動的に掘り出す鉱石採掘機。"
+
+msgid "A fully-automated, cutting edge copper mining system."
+msgstr "全自動化された最先端の銅採掘機。"
+
+msgid "Copper Mine"
+msgstr "銅鉱山"
+
+msgid "Copper drills"
+msgstr "銅鉱石採掘機"
+
+msgid "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working."
+msgstr "銅鉱石採掘機I・II・IIIは、鉄鉱石採掘機が鉄鉱脈に建つように銅鉱脈に建てられ、同じ研究で解放され、ツルハシなしで銅を掘る。ゲームでは銅は手で掘るしかない。オフにすると建設メニューに出なくなる。建設済みの採掘機は動き続ける。"
+
+msgid "Copper drills in the Advanced settings"
+msgstr "詳細設定の銅鉱石採掘機"
+
+msgid "Copper drills in the Advanced settings is on"
+msgstr "詳細設定の銅鉱石採掘機がオン"

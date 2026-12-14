@@ -1013,6 +1013,11 @@ sealed class UserConfig
     /// </summary>
     public bool CarryUnstoredOutput { get; set; } = true;
     /// <summary>
+    /// The copper drills Meitou adds are offered once the Ore Drill research is done (Advanced settings, a Faithful / Meitou switch; Faithful: not
+    /// offered, as in the game; <c>World.CopperDrills</c>).
+    /// </summary>
+    public bool CopperDrills { get; set; } = true;
+    /// <summary>
     /// Other buildings' parts (the Hub's wall in the Shinobi Thieves tower) are cut inside a building in the interior view (Fixes settings; off:
     /// drawn, as the game does; docs/render-interior-cut.md).
     /// </summary>

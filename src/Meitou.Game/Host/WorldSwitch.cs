@@ -178,6 +178,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.CarryUnstoredOutput, (w, on) => w.CarryUnstoredOutput = on);
 
     /// <summary>
+    /// "Copper drills" (<see cref="UserConfig.CopperDrills"/>, <see cref="World.CopperDrills"/>).
+    /// </summary>
+    internal static readonly WorldSwitch CopperDrills = new(c => c.CopperDrills, (c, on) => c.CopperDrills = on,
+        w => w.CopperDrills, (w, on) => w.CopperDrills = on);
+
+    /// <summary>
     /// "Loot into backpack" (<see cref="UserConfig.TakeIntoBackpack"/>, <see cref="World.TakeIntoBackpack"/>).
     /// </summary>
     internal static readonly WorldSwitch TakeIntoBackpack = new(c => c.TakeIntoBackpack, (c, on) => c.TakeIntoBackpack = on,
@@ -198,7 +204,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
         CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
-        CarryUnstoredOutput,
+        CarryUnstoredOutput, CopperDrills,
     ];
 
     /// <summary>

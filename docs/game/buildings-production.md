@@ -948,6 +948,24 @@ field prefixes by MiningResource: `iron`, `stone`, `copper`, `carbon`, `water`, 
   with `FUN_140298470` = that times the rain strength `FUN_140298400`: the current weather's `wetness` at the building (when the building is outdoors), 0 when the weather's
   `affect type` is WA_ACID. So an automatic collector (`max operators` 0) makes its `produces` only in rain, in proportion to the wetness (Meitou: `Machine.Rain`). Its state text (`FUN_140301410`): "Rain is being collected." / "It is not raining. Nothing to collect."; stat row "Rain strength: {int(wetness x 100)}%" (`FUN_14030b460`); Meitou does not show them.
 
+### Copper drills
+
+The game has no copper drill: the Ore Drills (2096, 2097, 2098-gamedata.base) snap only to `Iron Resource`, and copper rocks are mined by hand
+(**Verified**, gamedata.base and rebirth.mod with `meitou-tools record`). Erei's data mod "Copper Ore Drills" (workshop 893422439, `Copper drill.mod`,
+2019-01-05 file) adds three, which Meitou builds in (`CopperDrills`, run by `GameDatabase.Load` after the code mods' data phase) under the mod's ids
+56977, 56978 and 56979-Copper drill.mod. **Verified** against that file (field diff with the merged base data): each is its tier's Ore Drill with
+`building group` Copper Mine, its own name and description, `functionality` `copper mine` (42251, values 0,0,0), `snaps to` `Copper Resource`
+(42249) and `upgrades to` the next copper tier; Drill II also has `select sound` 7, Drill III construction Iron Plates 20, Electrical Components 15,
+Building Material 10 (the Ore Drill III's 15 and 10 swapped). The mod lists them in the `enable buildings` of Ore Drill (2099), Semi-Automatic Ore
+Drill (64563-rebirth.mod) and Fully Automatic Ore Drill (64562-rebirth.mod), repetition 0. The mod also renames the Ore Drills "Iron Ore Drill" and
+rewords their descriptions; Meitou leaves them as they are.
+
+- Meitou fills in only what the data files did not set, so with the mod loaded its records stand unchanged, and a translation of it loaded without
+  it (which creates the drills from their names alone) gets the rest. A drill whose functionality came from Meitou is in `GameDatabase.BuiltInRecords`.
+- Setting "Copper drills" (Advanced, on by default, `World.CopperDrills`): off, the build menu and placement leave out the drills in
+  `BuiltInRecords` (`ResearchState.Offered`); drills already built keep working, and drills a data mod defines are offered either way.
+- Erei's mod and its seven translations are covered mods (`CoveredMods.CopperDrills`): enabling one turns the setting on, with a notice.
+
 ## Crafting
 
 Function 10, `CraftingBuilding` (**Observed** unless noted).

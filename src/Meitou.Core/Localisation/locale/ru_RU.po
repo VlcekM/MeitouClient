@@ -9754,3 +9754,33 @@ msgstr "Доступ:"
 
 msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
 msgstr "Общий: персонажи любой фракции могут здесь работать, приносить и забирать вещи, пользоваться инвентарём и очередью изготовления. Личный: только ваша фракция."
+
+msgid "Copper Ore Drill"
+msgstr "Медный бур"
+
+msgid "Copper Ore Drill II"
+msgstr "Медный бур II"
+
+msgid "Copper Ore Drill III"
+msgstr "Медный бур III (Авто)"
+
+msgid "A semi-automated mining system for hauling raw copper out of the ground."
+msgstr "Полуавтоматизированная система для извлечения медного сырья из-под земли."
+
+msgid "A fully-automated, cutting edge copper mining system."
+msgstr "Передовая, полностью автоматизированная система добычи меди."
+
+msgid "Copper Mine"
+msgstr "Медный рудник"
+
+msgid "Copper drills"
+msgstr "Медные буры"
+
+msgid "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working."
+msgstr "Медные буры I, II и III ставятся на медные залежи, как рудные буры на железные, открываются тем же исследованием и добывают медь без кирки. В игре медь добывают только вручную. Если выключить, их больше нельзя построить; уже построенные буры продолжают работать."
+
+msgid "Copper drills in the Advanced settings"
+msgstr "Медные буры в расширенных настройках"
+
+msgid "Copper drills in the Advanced settings is on"
+msgstr "Медные буры в расширенных настройках включены"

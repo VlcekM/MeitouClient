@@ -50,6 +50,7 @@ static class BuiltInMods
         new(CoveredMods.ImmersiveFlies, "Quiet corpse flies in the Audio settings is on", (config, _, _) => config.QuietCorpseFlies = true),
         new(CoveredMods.SquadLimits, "its limits are now Max faction size, Max squad size and Max squads in the Advanced settings",
             (config, mod, _) => SquadLimitModSettings.Adopt(config, mod)),
+        new(CoveredMods.CopperDrills, "Copper drills in the Advanced settings is on", (config, _, _) => config.CopperDrills = true),
     ];
 
     /// <summary>

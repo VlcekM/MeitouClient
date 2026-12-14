@@ -9750,3 +9750,33 @@ msgstr "Accesso:"
 
 msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
 msgstr "Pubblico: i personaggi di ogni fazione possono lavorarci, portarvi e prelevarne oggetti e usarne l'inventario e la coda di fabbricazione. Privato: solo quelli della tua fazione."
+
+msgid "Copper Ore Drill"
+msgstr "Trivella per rame"
+
+msgid "Copper Ore Drill II"
+msgstr "Trivella per rame II"
+
+msgid "Copper Ore Drill III"
+msgstr "Trivella per rame III"
+
+msgid "A semi-automated mining system for hauling raw copper out of the ground."
+msgstr "Un sistema di estrazione semiautomatico per portare in superficie il rame grezzo."
+
+msgid "A fully-automated, cutting edge copper mining system."
+msgstr "Un sistema di estrazione del rame all'avanguardia, completamente automatico."
+
+msgid "Copper Mine"
+msgstr "Miniera di rame"
+
+msgid "Copper drills"
+msgstr "Trivelle per rame"
+
+msgid "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working."
+msgstr "Le Trivelle per rame I, II e III si costruiscono sulle rocce di rame come le trivelle per minerale sul ferro, si sbloccano con la stessa ricerca ed estraggono il rame senza piccone. Nel gioco il rame si estrae solo a mano. Disattivato, non vengono più offerte; le trivelle già costruite continuano a funzionare."
+
+msgid "Copper drills in the Advanced settings"
+msgstr "Trivelle per rame nelle impostazioni Avanzate"
+
+msgid "Copper drills in the Advanced settings is on"
+msgstr "Trivelle per rame nelle impostazioni Avanzate è attivo"

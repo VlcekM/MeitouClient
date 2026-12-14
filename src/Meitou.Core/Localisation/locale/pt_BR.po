@@ -10166,3 +10166,33 @@ msgstr "Acesso:"
 
 msgid "Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's."
 msgstr "Público: personagens de qualquer facção podem trabalhar aqui, trazer e levar coisas e usar o inventário e a fila de fabricação. Privado: só os da sua facção."
+
+msgid "Copper Ore Drill"
+msgstr "Perfuratriz de Cobre"
+
+msgid "Copper Ore Drill II"
+msgstr "Perfuratriz de Cobre II"
+
+msgid "Copper Ore Drill III"
+msgstr "Perfuratriz de Cobre III"
+
+msgid "A semi-automated mining system for hauling raw copper out of the ground."
+msgstr "Sistema de mineração semiautomático para extrair cobre bruto do solo."
+
+msgid "A fully-automated, cutting edge copper mining system."
+msgstr "Sistema de mineração de cobre de última geração, totalmente automático."
+
+msgid "Copper Mine"
+msgstr "Mina de Cobre"
+
+msgid "Copper drills"
+msgstr "Perfuratrizes de cobre"
+
+msgid "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working."
+msgstr "As Perfuratrizes de Cobre I, II e III são construídas sobre rochas de cobre como as Perfuratrizes de Minério sobre o ferro, são desbloqueadas pela mesma pesquisa e extraem cobre sem picareta. No jogo o cobre só é extraído à mão. Desativado, deixam de ser oferecidas; as perfuratrizes já construídas continuam funcionando."
+
+msgid "Copper drills in the Advanced settings"
+msgstr "Perfuratrizes de cobre nas configurações Avançadas"
+
+msgid "Copper drills in the Advanced settings is on"
+msgstr "Perfuratrizes de cobre nas configurações Avançadas está ativado"

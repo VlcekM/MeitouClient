@@ -810,6 +810,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool CarryUnstoredOutput { get; set; } = true;
     /// <summary>
+    /// The build menu offers the copper drills Meitou adds once the Ore Drill research is done, and they can be placed (Advanced settings, Meitou,
+    /// on by default; <see cref="Construction.ResearchState.Offered"/>); off, they are not offered, as in the game. Drills already built keep
+    /// working, and drills a data mod defines are offered either way (docs/game/buildings-production.md "Copper drills").
+    /// </summary>
+    public bool CopperDrills { get; set; } = true;
+    /// <summary>
     /// The player: seat 0 of <see cref="Players"/> and its faction (money, selection).
     /// </summary>
     public PlayerState Player { get; } = new();

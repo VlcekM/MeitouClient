@@ -170,6 +170,11 @@ public sealed record WorldRules
     public bool CarryUnstoredOutput { get; init; }
 
     /// <summary>
+    /// <see cref="World.CopperDrills"/>.
+    /// </summary>
+    public bool CopperDrills { get; init; }
+
+    /// <summary>
     /// <see cref="World.TakeIntoBackpack"/>.
     /// </summary>
     public bool TakeIntoBackpack { get; init; }
@@ -246,6 +251,7 @@ public sealed record WorldRules
         AnimalsEatLimbs = world.AnimalsEatLimbs,
         FullHaulLoads = world.FullHaulLoads,
         CarryUnstoredOutput = world.CarryUnstoredOutput,
+        CopperDrills = world.CopperDrills,
         TakeIntoBackpack = world.TakeIntoBackpack,
         DropFromLoot = world.DropFromLoot,
         Luckyren = world.Luckyren,
