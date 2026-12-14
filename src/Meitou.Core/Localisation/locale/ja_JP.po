@@ -8148,6 +8148,9 @@ msgstr "プレイヤーのキック、BAN、ミュート、許可リストへの
 msgid "{1} · muted"
 msgstr "{1} · ミュート中"
 
+msgid "Players ({1} online of {2})"
+msgstr "プレイヤー（{2}人中{1}人がオンライン）"
+
 msgid "Select a player"
 msgstr "プレイヤーを選択"
 

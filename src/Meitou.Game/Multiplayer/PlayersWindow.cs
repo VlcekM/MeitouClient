@@ -91,9 +91,29 @@ sealed class PlayersWindow(PlayerInterface player)
     public bool IsOpen => player.FaithfulScreens.IsOpen(MultiplayerLayouts.PlayersScreen);
 
     /// <summary>
-    /// The moderation list for admins, otherwise the public roster in the current snapshot.
+    /// The moderation list for admins, otherwise the public roster in the current snapshot; connected players first, each group in its
+    /// own order.
     /// </summary>
-    internal IReadOnlyList<HostPlayer> Players => MayModerate ? Connection?.HostPlayers ?? [] : PublicPlayers();
+    internal IReadOnlyList<HostPlayer> Players => [.. ListedPlayers().OrderBy(p => !p.Connected)];
+
+    /// <summary>
+    /// The list's caption: how many of its players are connected, of how many.
+    /// </summary>
+    internal string PlayersCaption
+    {
+        get
+        {
+            var players = Players;
+            int connected = players.Count(p => p.Connected);
+
+            return Loc.Tr("Players ({1} online of {2})", connected, players.Count);
+        }
+    }
+
+    /// <summary>
+    /// The players listed, unsorted.
+    /// </summary>
+    IReadOnlyList<HostPlayer> ListedPlayers() => MayModerate ? Connection?.HostPlayers ?? [] : PublicPlayers();
 
     /// <summary>
     /// Public rows use seat numbers as list keys. Seat zero runs the server and has no connected player.
@@ -101,7 +121,7 @@ sealed class PlayersWindow(PlayerInterface player)
     IReadOnlyList<HostPlayer> PublicPlayers()
     {
         var rows = new List<HostPlayer>();
-        foreach (var seat in player.Session.CurrentSnapshot.Players.OrderBy(p => p.Away))
+        foreach (var seat in player.Session.CurrentSnapshot.Players)
         {
             if (seat.Seat == 0) continue;
 
@@ -221,13 +241,14 @@ sealed class PlayersWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The public list has no moderation controls, private identifiers or ping column.
+    /// The public list has no moderation controls, private identifiers or ping column; the title counts its players.
     /// </summary>
     void BindPublic(UiBindings b)
     {
         b.Hidden.UnionWith(MultiplayerLayouts.PlayersPage);
         b.Hidden.UnionWith(MultiplayerLayouts.BansPage);
         b.Hidden.UnionWith(["PlayersTab", "BansTab", "StatusText"]);
+        b.Text["lbTitle"] = PlayersCaption.ToUpperInvariant();
         b.Columns["PublicPlayers"] =
         [
             new(Loc.Tr("Player"), 150 * player.UiScale, MyGuiResizingPolicy.Fill),
@@ -265,7 +286,7 @@ sealed class PlayersWindow(PlayerInterface player)
     void BindPlayers(UiBindings b)
     {
         float scale = player.UiScale;
-        b.Text["lbPlayers"] = Loc.Tr("Players");
+        b.Text["lbPlayers"] = PlayersCaption;
         b.Columns["PlayersList"] =
         [
             new(Loc.Tr("Player"), 150 * scale, MyGuiResizingPolicy.Fill), new(Loc.Tr("Faction"), 140 * scale), new(Loc.Tr("Ping"), 70 * scale),

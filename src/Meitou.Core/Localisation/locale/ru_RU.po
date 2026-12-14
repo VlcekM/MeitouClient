@@ -8154,6 +8154,9 @@ msgstr "Выгнать, забанить и заглушить игроков, �
 msgid "{1} · muted"
 msgstr "{1} · заглушён"
 
+msgid "Players ({1} online of {2})"
+msgstr "Игроки ({1} в сети из {2})"
+
 msgid "Select a player"
 msgstr "Выберите игрока"
 

@@ -8148,6 +8148,9 @@ msgstr "플레이어를 추방, 차단, 음소거하거나 허용 목록에 추�
 msgid "{1} · muted"
 msgstr "{1} · 음소거됨"
 
+msgid "Players ({1} online of {2})"
+msgstr "플레이어 ({2}명 중 {1}명 접속 중)"
+
 msgid "Select a player"
 msgstr "플레이어를 선택하세요"
 

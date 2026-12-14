@@ -126,7 +126,7 @@ internal sealed class MeitouPlayersWindow
     static void DrawPlayers(KitCanvas canvas, PlayersWindow window, UiRect r, float s)
     {
         var players = window.Players;
-        var listR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Players"), r, s);
+        var listR = MeitouServerPlate.DrawLabel(canvas, window.PlayersCaption, r, s);
         canvas.Well(listR, 6f);
         var selected = window.MayModerate ? window.SelectedPlayer : null;
         var (clicked, _) = MeitouDialogWidgets.DrawRowList(canvas, IdPlayers, PlayerRowScope, listR, players.Count, RowHeight * s,

@@ -8969,6 +8969,9 @@ msgstr "踢出、封禁和禁言玩家，将其加入允许名单，或把势力
 msgid "{1} · muted"
 msgstr "{1} · 已禁言"
 
+msgid "Players ({1} online of {2})"
+msgstr "玩家（{1}/{2} 在线）"
+
 msgid "Select a player"
 msgstr "选择一名玩家"
 

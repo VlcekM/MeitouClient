@@ -8151,6 +8151,9 @@ msgstr "Expulsa, banea y silencia jugadores, añádelos a la lista de permitidos
 msgid "{1} · muted"
 msgstr "{1} · silenciado"
 
+msgid "Players ({1} online of {2})"
+msgstr "Jugadores ({1} conectados de {2})"
+
 msgid "Select a player"
 msgstr "Elige un jugador"
 

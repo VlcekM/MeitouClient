@@ -8151,6 +8151,9 @@ msgstr "Spieler kicken, bannen und stummschalten, auf die Zulassungsliste setzen
 msgid "{1} · muted"
 msgstr "{1} · stumm"
 
+msgid "Players ({1} online of {2})"
+msgstr "Spieler ({1} online von {2})"
+
 msgid "Select a player"
 msgstr "Spieler auswählen"
 

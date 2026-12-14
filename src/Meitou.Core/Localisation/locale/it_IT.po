@@ -8151,6 +8151,9 @@ msgstr "Espelli, banna e silenzia i giocatori, aggiungili alla lista dei consent
 msgid "{1} · muted"
 msgstr "{1} · silenziato"
 
+msgid "Players ({1} online of {2})"
+msgstr "Giocatori ({1} online su {2})"
+
 msgid "Select a player"
 msgstr "Scegli un giocatore"
 
