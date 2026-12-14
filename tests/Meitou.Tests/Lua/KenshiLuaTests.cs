@@ -339,6 +339,8 @@ public sealed class KenshiLuaTests
             bool reloaded = false;
             for (int i = 0; i < 200 && !reloaded; i++)
             {
+                // Re-touch periodically if the initial write raced with FileSystemWatcher arming under load.
+                if (i > 0 && i % 20 == 0) File.SetLastWriteTimeUtc(mainPath, DateTime.UtcNow);
                 Thread.Sleep(25);
                 host.Tick();
                 reloaded = logs.Any(l => l.Contains("VER:2:2"));

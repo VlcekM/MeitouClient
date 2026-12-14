@@ -150,10 +150,12 @@ public class GameDatabaseTests
             .Where(r => r.IsRemoved)
             .Select(r => r.StringId)
             .ToHashSet();
-        // The gear blueprints' research is made at load, one <id>.TECH.1 per ARMOUR, CONTAINER and CROSSBOW (GameDatabase.AddGearBlueprints).
+        // The gear blueprints' research is made at load, one <id>.TECH.1 per ARMOUR, CONTAINER and CROSSBOW (GameDatabase.AddGearBlueprints),
+        // and built-in records (such as the built-in copper drills) are added when no mod defines them (GameDatabase.BuiltInRecords).
         defined.UnionWith(db.Records.Values
             .Where(r => r.Type is FcsRecordType.Armour or FcsRecordType.Container or FcsRecordType.Crossbow)
             .Select(r => r.StringId + ".TECH.1"));
+        defined.UnionWith(db.BuiltInRecords);
 
         // Every surviving record was defined somewhere; every defined record either survives or was removed.
         Assert.All(db.Records.Keys, id => Assert.Contains(id, defined));
