@@ -667,6 +667,54 @@ public static class SquadManagement
     }
 
     /// <summary>
+    /// Admin resuscitation (Meitou only): moves a revived player character out of its faction's squad of the dead back into a living squad of that
+    /// faction (preferring a seat's active squad with room, else the first led or player squad with room, else a new blank squad).
+    /// </summary>
+    internal static void RestoreFromDeadSquad(World world, PopulationData data, CharacterId id, int slot, CharacterCold cold)
+    {
+        if (world.Squads.Find(cold.SquadId) is not { Dead: true } deadSquad) return;
+        if (world.Players.OfCharacter(cold) is not { Exists: true, Dissolved: false } faction) return;
+
+        var table = world.Characters;
+        var target = FindLivingSquad(world, faction, data.Bodies.MaxSquadSize)
+            ?? NewSquad(world, faction, data.Db, table.Next[slot].Position, FactionName(faction, data));
+
+        deadSquad.Members.Remove(id);
+        if (!target.Members.Contains(id)) target.Members.Add(id);
+        Join(table, id, target);
+        Relead(table, target);
+        faction.NobodyLeft = false;
+
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.Faction != faction) continue;
+            if (world.Squads.Find(seat.Squad) is not { Dead: false } active || active.Faction != faction.Index)
+                seat.Squad = target.Id;
+        }
+    }
+
+    /// <summary>
+    /// Finds a living player squad of <paramref name="faction"/> with fewer than <paramref name="maxSize"/> members: first a seat's active led squad,
+    /// then the first led squad, then any player squad of that faction.
+    /// </summary>
+    static Squad? FindLivingSquad(World world, PlayerFaction faction, int maxSize)
+    {
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.Faction != faction) continue;
+            if (world.Squads.Find(seat.Squad) is { Dead: false, Independent: false } active && Mine(faction, active)
+                && active.Members.Count < maxSize)
+            {
+                return active;
+            }
+        }
+
+        var squads = PlayerSquads(world, faction);
+        return squads.FirstOrDefault(s => !s.Independent && s.Members.Count < maxSize)
+            ?? squads.FirstOrDefault(s => s.Members.Count < maxSize);
+    }
+
+    /// <summary>
     /// The death handler's message for a character of the player's faction (<c>FUN_1407a6200</c>, docs/game/factions-squads-towns.md "The
     /// player's dead"), chosen by the body as it died: blood loss, else starvation, else plain death; <paramref name="name"/> is its name as shown.
     /// </summary>

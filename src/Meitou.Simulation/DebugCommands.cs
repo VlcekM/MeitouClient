@@ -46,6 +46,12 @@ public sealed record DebugTeleport(IReadOnlyList<CharacterId> Characters, Vector
 public sealed record DebugHeal(IReadOnlyList<CharacterId> Characters, bool Limbs = false) : DebugCommand;
 
 /// <summary>
+/// Resuscitates dead characters (<see cref="MedicalState.Resuscitate"/>): restores health, blood and hunger, clears corpse decay and flies, returns
+/// buried player characters to a living squad of their own faction, and restores unique and platoon status; living characters are left alone.
+/// </summary>
+public sealed record DebugResuscitate(IReadOnlyList<CharacterId> Characters) : DebugCommand;
+
+/// <summary>
 /// Sets the characters' hunger to <see cref="Value"/> in HUD units and empties their stomachs.
 /// </summary>
 public sealed record DebugSetHunger(IReadOnlyList<CharacterId> Characters, int Value) : DebugCommand;
@@ -910,6 +916,9 @@ static class DebugCheats
             case DebugHeal heal when data is not null:
                 Heal(world, data, assembly, heal);
                 break;
+            case DebugResuscitate resuscitate when data is not null:
+                Resuscitate(world, data, assembly, resuscitate);
+                break;
             case DebugSetHunger hunger:
                 SetHunger(world, hunger);
                 break;
@@ -1069,6 +1078,57 @@ static class DebugCheats
 
                 medical.Heal(ctx);
             }
+        }
+    }
+
+    /// <summary>
+    /// Brings dead characters back to life, clearing corpse state, returning player characters from the dead squad, and reviving squad/unique state.
+    /// </summary>
+    static void Resuscitate(World world, PopulationData data, CharacterAssembly? assembly, DebugResuscitate command)
+    {
+        var table = world.Characters;
+        foreach (var id in command.Characters)
+        {
+            if (Body(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot)) continue;
+            if (table.Cold(slot) is not { } cold) continue;
+
+            bool wasDecapitated = medical.Decapitated;
+            if (!medical.Resuscitate(ctx)) continue;
+
+            cold.DiedTick = -1;
+            cold.DiedEarlierTicks = 0;
+            cold.HasFlies = false;
+            cold.Burst = null;
+
+            if (wasDecapitated) assembly?.RefreshEquipment(cold);
+
+            if (cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None)
+            {
+                TaskStart.Stand(table, slot);
+                table.Next[slot].Velocity = Vector3.Zero;
+            }
+
+            SquadManagement.RestoreFromDeadSquad(world, data, id, slot, cold);
+            RestoreLivingSquad(world, id, cold);
+
+            if (!cold.FormerUnique && world.Uniques.RecordOf(id) is { } uniqueId)
+                world.Uniques.Revive(uniqueId);
+        }
+    }
+
+    /// <summary>
+    /// Restores squad leader and platoon life flags when an NPC or non-buried character is resuscitated.
+    /// </summary>
+    static void RestoreLivingSquad(World world, CharacterId id, CharacterCold cold)
+    {
+        if (world.Squads.Find(cold.SquadId) is not { Dead: false } squad) return;
+
+        if (squad.Leader.IsNone) squad.Leader = id;
+
+        if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { } platoon)
+        {
+            platoon.Dead = false;
+            platoon.Regenerate = false;
         }
     }
 

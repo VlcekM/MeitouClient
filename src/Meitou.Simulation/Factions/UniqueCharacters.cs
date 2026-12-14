@@ -271,6 +271,21 @@ public sealed class UniqueCharacters
     }
 
     /// <summary>
+    /// Admin resuscitation (Meitou only): restores a dead unique back to <see cref="UniqueState.Alive"/> and clears its player flag and boss-respawn
+    /// absence clock so world states see it alive again.
+    /// </summary>
+    public void Revive(string recordId)
+    {
+        if (!_entries.TryGetValue(recordId, out var e)) return;
+
+        e.State = UniqueState.Alive;
+        e.Player = false;
+        e.AwaySince = -1;
+        e.PlayersOwn = false;
+        Version++;
+    }
+
+    /// <summary>
     /// A loaded save's entry (claimed, as the save writes only made ones and re-derives the prisoners).
     /// </summary>
     public void Load(string recordId, UniqueState state, bool player, Hand handle)

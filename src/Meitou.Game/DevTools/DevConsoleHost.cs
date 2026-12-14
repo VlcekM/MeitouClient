@@ -409,6 +409,8 @@ sealed class DevConsoleHost(GameHost host)
 
         Add("heal", "heal", "heal the inspected character (else the first selected)", ConsoleHeal);
 
+        Add("resuscitate", "resuscitate", "bring the inspected or selected dead character back to life", ConsoleResuscitate);
+
         Add("relation", "relation <faction> <other|all> [value]", "the F10 Faction relations: print two factions' relation both ways, or set it "
             + "both ways (-100 to 100, with the game's threshold messages); a faction by name or record id, player for the player's; all (with a "
             + "value) sets it with every other faction", ConsoleRelation);
@@ -704,6 +706,15 @@ sealed class DevConsoleHost(GameHost host)
     {
         if (!Need(args, 0, 0, Self("heal"))) return;
         Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.Heal, ""));
+    }
+
+    /// <summary>
+    /// The <c>resuscitate</c> command (usage and help at its registration in <see cref="RegisterConsoleCommands"/>).
+    /// </summary>
+    void ConsoleResuscitate(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (!Need(args, 0, 0, Self("resuscitate"))) return;
+        Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.Resuscitate, ""));
     }
 
     /// <summary>

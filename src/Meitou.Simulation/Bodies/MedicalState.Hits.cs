@@ -38,6 +38,24 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
+    /// The game's F10 debug resuscitate (Meitou only, not the original's): brings a dead character back to life, restores its head if decapitated,
+    /// heals every part and blood as <see cref="Heal"/> does (stumps and prosthetics stay), and refills hunger so a starved body stays alive. Returns
+    /// false when the character was not dead.
+    /// </summary>
+    public bool Resuscitate(in MedicalContext ctx)
+    {
+        if (!Dead) return false;
+
+        Dead = false;
+        DeathUnreported = false;
+        Decapitated = false;
+        Cause = DeathCause.None;
+        Heal(ctx);
+        Hunger = MaxHunger;
+        return true;
+    }
+
+    /// <summary>
     /// The F10 debug full heal's limbs (Meitou only): every stump and crushed limb is the original again; a fitted prosthetic stays. True when one
     /// changed.
     /// </summary>

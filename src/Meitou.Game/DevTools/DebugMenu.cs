@@ -167,6 +167,11 @@ sealed class DebugMenu(GameHost host)
         /// Removes the picked limb (or every limb) on the targets.
         /// </summary>
         RemoveLimb,
+
+        /// <summary>
+        /// Resuscitates dead targets back to life and restores their squad and unique state.
+        /// </summary>
+        Resuscitate,
     }
 
     /// <summary>
@@ -177,7 +182,7 @@ sealed class DebugMenu(GameHost host)
         "Teleport selected here", "Spawn NPC (hostile)", "Give item (name x5 q80)", "Money (+/- cats)", "Heal", "Heal fully (restore limbs)",
         "Damage (cut)", "Force hits to", "Damage multiplier", "Unlock all research", "Clear bounties", "Gigachad mode (stats 1000)", "Auto heal",
             "Move instantly", "One-punch man mode", "No stumbling", "Guard (kill + heal in radius)", "Explosion level", "Explode at target",
-            "Explode on click", "Recruit", "Faction relations", "Set hunger (1-300)", "Remove limb",
+            "Explode on click", "Recruit", "Faction relations", "Set hunger (1-300)", "Remove limb", "Resuscitate",
     ];
 
     /// <summary>
@@ -220,8 +225,8 @@ sealed class DebugMenu(GameHost host)
             new("Combat", [(int)DebugRow.Damage, (int)DebugRow.RemoveLimb, (int)DebugRow.ForceHits, (int)DebugRow.DamageMultiplier,
                 (int)DebugRow.ExplodeLevel, (int)DebugRow.Explode, (int)DebugRow.ExplodeClick]),
             new("Cheats", [(int)DebugRow.StatsTo1000, (int)DebugRow.OnePunch, (int)DebugRow.AutoHeal, (int)DebugRow.Heal,
-                (int)DebugRow.HealFully, (int)DebugRow.SetHunger, (int)DebugRow.Guard, (int)DebugRow.InstantMove, (int)DebugRow.NoStumble,
-                (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
+                (int)DebugRow.HealFully, (int)DebugRow.Resuscitate, (int)DebugRow.SetHunger, (int)DebugRow.Guard, (int)DebugRow.InstantMove,
+                (int)DebugRow.NoStumble, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
         };
         if (OnServer) return [.. categories.Select(c => c with { Rows = [.. c.Rows.Where(r => !NeedsLocalWorld.Contains(r))] })];
 
@@ -746,10 +751,10 @@ sealed class DebugMenu(GameHost host)
     /// Whether <paramref name="row"/> takes typed text: a mod row with a field, or a cheat row other than the switches and actions without one.
     /// </summary>
     bool DebugHasField(int row) => !DebugIsTool(row) && (row >= DebugLabels.Length ? host.Modding.ModDebugRows[row - DebugLabels.Length].HasField
-        : (DebugRow)row is not (DebugRow.Teleport or DebugRow.Heal or DebugRow.HealFully or DebugRow.RemoveLimb or DebugRow.ForceHits
-            or DebugRow.UnlockResearch or DebugRow.ClearBounties or DebugRow.StatsTo1000 or DebugRow.AutoHeal or DebugRow.InstantMove
-            or DebugRow.OnePunch or DebugRow.NoStumble or DebugRow.Guard or DebugRow.ExplodeLevel or DebugRow.Explode or DebugRow.ExplodeClick
-            or DebugRow.Recruit or DebugRow.FactionRelations));
+        : (DebugRow)row is not (DebugRow.Teleport or DebugRow.Heal or DebugRow.HealFully or DebugRow.Resuscitate or DebugRow.RemoveLimb
+            or DebugRow.ForceHits or DebugRow.UnlockResearch or DebugRow.ClearBounties or DebugRow.StatsTo1000 or DebugRow.AutoHeal
+            or DebugRow.InstantMove or DebugRow.OnePunch or DebugRow.NoStumble or DebugRow.Guard or DebugRow.ExplodeLevel or DebugRow.Explode
+            or DebugRow.ExplodeClick or DebugRow.Recruit or DebugRow.FactionRelations));
 
     /// <summary>
     /// The rows that open the body part list (or the bounties' factions): Damage and Remove limb read the snapshot's health parts on a server's
@@ -1102,14 +1107,16 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
-    /// Hunger and damage: the selected characters, else the inspected one.
+    /// Hunger, damage, limb removal, resuscitation and max stats: the inspected character (when inspecting another faction's character or a corpse
+    /// while the squad stays selected), else the selected characters.
     /// </summary>
     internal static CharacterId[] DebugTargets(GameHost host)
     {
-        // includes a select issued this tick (--setup / --exec run commands in one frame)
-        var selected = host.Player.AgentOrders.ControlOrderers().ToArray();
         var inspected = Inspected(host);
-        return selected.Length > 0 ? selected : inspected.IsNone ? [] : [inspected];
+        if (!inspected.IsNone) return [inspected];
+
+        // includes a select issued this tick (--setup / --exec run commands in one frame)
+        return host.Player.AgentOrders.ControlOrderers().ToArray();
     }
 
     /// <summary>
@@ -1318,6 +1325,8 @@ sealed class DebugMenu(GameHost host)
                 return DebugRecruitApply(tick);
             case DebugRow.Heal or DebugRow.HealFully:
                 return DebugHealApply(tick, row == DebugRow.HealFully);
+            case DebugRow.Resuscitate:
+                return DebugResuscitateApply(tick, targets);
             case DebugRow.SetHunger:
                 return DebugHungerApply(tick, targets, field);
             case DebugRow.Damage:
@@ -1396,6 +1405,31 @@ sealed class DebugMenu(GameHost host)
 
         host.Session.Enqueue(new DebugHeal([target], limbs) { Tick = tick });
         return limbs ? "healed, limbs restored" : "healed";
+    }
+
+    /// <summary>
+    /// The Resuscitate row: revives the dead characters among the inspected or selected targets.
+    /// </summary>
+    string DebugResuscitateApply(long tick, CharacterId[] targets)
+    {
+        if (targets.Length == 0) return DebugFail("select or inspect a character first");
+
+        var dead = targets.Where(id => IsDead(host, id)).ToArray();
+        if (dead.Length == 0) return DebugFail("selected character is not dead");
+
+        host.Session.Enqueue(new DebugResuscitate(dead) { Tick = tick });
+        return dead.Length == 1 ? "resuscitated" : $"resuscitated {dead.Length}";
+    }
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is currently dead in the local world or latest snapshot.
+    /// </summary>
+    static bool IsDead(GameHost host, CharacterId id)
+    {
+        if (host.LocalWorld is { } world)
+            return world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot)?.Medical is { Dead: true };
+
+        return host.Session.CurrentSnapshot.Characters.Any(c => c.Id == id && c.Body is { Dead: true });
     }
 
     /// <summary>
