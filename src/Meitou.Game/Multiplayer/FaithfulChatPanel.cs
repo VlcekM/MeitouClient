@@ -1,3 +1,4 @@
+using System.Text;
 using Meitou.Data.Ui;
 using Meitou.Simulation.Replication.Protocol;
 
@@ -7,8 +8,8 @@ namespace Meitou.Game.Multiplayer;
 /// The chat in the Faithful UI (docs/replication.md "Chat"): <see cref="MultiplayerLayouts.Chat"/> in the game's own panel and text skins, added to the
 /// frame's controls each frame while <see cref="ChatBox.Shown"/>. It shows channel filter buttons along the top (<c>All</c> by default, plus each
 /// channel) and the newest lines, which never fade; while typing it shows the scrollback over the message being typed with its channel. Only the
-/// channel buttons take the mouse; the text is plain (a <c>#</c> never starts a colour). A ping (<see cref="ChatPings"/>) tints the panel and a mention
-/// of this player is drawn in <see cref="ChatInk.Mention"/> (MyGUI text has no bold or underline).
+/// channel buttons take the mouse; the text is plain (a <c>#</c> never starts a colour). A ping (<see cref="ChatPings"/>) tints the panel and each mention is
+/// drawn in its colour (<see cref="ChatInk.Of"/>; MyGUI text has no bold or underline).
 /// </summary>
 sealed class FaithfulChatPanel(PlayerInterface player)
 {
@@ -115,15 +116,22 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// <paramref name="entry"/>'s text, literal, its mention of this player in <see cref="ChatInk.Mention"/> and the rest in <paramref name="ink"/>.
+    /// <paramref name="entry"/>'s text, literal, each mention in its colour (<see cref="ChatInk.Of"/>) and the rest in <paramref name="ink"/>.
     /// </summary>
     static string MentionedText(ChatEntry entry, string ink)
     {
-        var (start, length) = entry.Mention;
-        if (length == 0) return MyGuiColours.Literal(entry.Text);
+        var text = new StringBuilder();
+        int from = 0;
+        foreach (var mention in entry.Mentions)
+        {
+            text.Append(MyGuiColours.Literal(entry.Text[from..mention.Start]));
+            text.Append(PlayerInterface.Tag(ChatInk.Of(mention)));
+            text.Append(MyGuiColours.Literal(entry.Text.Substring(mention.Start, mention.Length)));
+            text.Append(ink);
+            from = mention.Start + mention.Length;
+        }
 
-        string mention = PlayerInterface.Tag(ChatInk.Mention) + MyGuiColours.Literal(entry.Text.Substring(start, length)) + ink;
-        return MyGuiColours.Literal(entry.Text[..start]) + mention + MyGuiColours.Literal(entry.Text[(start + length)..]);
+        return text.Append(MyGuiColours.Literal(entry.Text[from..])).ToString();
     }
 
     /// <summary>

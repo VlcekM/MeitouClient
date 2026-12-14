@@ -10029,8 +10029,6 @@ msgstr "Perto de {1}"
 msgid "Location"
 msgstr "Local"
 
-msgid "Buildings"
-msgstr "Construções"
 
 msgid "Drop item here to add it to your offer."
 msgstr "Solte o item aqui para adicioná-lo à sua oferta."
@@ -10043,3 +10041,30 @@ msgstr "Não há personagens, itens ou propriedades para oferecer neste esquadr�
 
 msgid "Info"
 msgstr "Info"
+
+msgid "Chat: @name pings a player, @location shares where your camera is, /help lists every command."
+msgstr "Chat: @nome menciona um jogador, @location compartilha onde sua câmera está, /help lista todos os comandos."
+
+msgid "Chat commands:"
+msgstr "Comandos do chat:"
+
+msgid "@name pings that player (Tab completes the name)."
+msgstr "@nome menciona esse jogador (Tab completa o nome)."
+
+msgid "@location puts your camera's map position in the message."
+msgstr "@location coloca na mensagem a posição da sua câmera no mapa."
+
+msgid "/players opens the list of players."
+msgstr "/players abre a lista de jogadores."
+
+msgid "/unstuck frees your selected characters when they are stuck."
+msgstr "/unstuck libera seus personagens selecionados quando estão presos."
+
+msgid "/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore."
+msgstr "/ignore nome oculta as mensagens de um jogador, /unignore nome volta a mostrá-las, /ignored lista quem você ignora."
+
+msgid "/help shows this list."
+msgstr "/help mostra esta lista."
+
+msgid "/announce text or /say text announces to every player as the server."
+msgstr "/announce texto ou /say texto anuncia a todos os jogadores como o servidor."

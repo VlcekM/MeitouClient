@@ -3,8 +3,8 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The chat's colours in both UI styles, as MyGUI "r g b" strings: a channel's tag, an admin's tag, the sender's name, the text, a notice (a join or
-/// leave its own) and the typing hint.
+/// The chat's colours in both UI styles, as MyGUI "r g b" strings: a channel's tag, an admin's tag, the sender's name, the text, the mentions, a notice
+/// (a join or leave and the guide their own) and the typing hint.
 /// </summary>
 static class ChatInk
 {
@@ -24,9 +24,19 @@ static class ChatInk
     public const string AdminTag = "0.38 0.62 1";
 
     /// <summary>
-    /// A mention of this player in the Faithful panel (warm gold), which cannot draw it bold.
+    /// A mention of this player in another's line (warm gold; the Meitou UI also draws it bold and underlined).
     /// </summary>
     public const string Mention = "1 0.84 0.45";
+
+    /// <summary>
+    /// A mention of another player, or of this player in its own line (soft teal), as every player sees it.
+    /// </summary>
+    public const string OtherMention = "0.55 0.82 0.86";
+
+    /// <summary>
+    /// The colour of <paramref name="mention"/>: <see cref="Mention"/> when it names this player, else <see cref="OtherMention"/>.
+    /// </summary>
+    public static string Of(ChatMention mention) => mention.Own ? Mention : OtherMention;
 
     /// <summary>
     /// The Faction channel's tag (the dialogue log's system colour).
@@ -39,9 +49,11 @@ static class ChatInk
     const string Presence = "0.95 0.82 0.3";
 
     /// <summary>
-    /// The colour of a notice: yellow for a player joining or leaving, else the palette's BadBright (<see cref="Tag"/>).
+    /// The colour of a notice: yellow for a player joining or leaving, the names' for the guide, else the palette's BadBright (<see cref="Tag"/>).
     /// </summary>
-    public static string Notice(ChatEntry entry) => entry.IsPresence ? Presence : Tag(null);
+    public static string Notice(ChatEntry entry) => entry.IsPresence ? Presence
+        : entry.IsGuide ? Name
+        : Tag(null);
 
     /// <summary>
     /// The colour of a line of <paramref name="channel"/>'s tag: the palette's Main for Global, Good for Local, gold for Faction; a notice's

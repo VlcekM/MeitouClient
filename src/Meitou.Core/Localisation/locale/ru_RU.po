@@ -9628,3 +9628,30 @@ msgstr "В этом отряде нет персонажей, предметов
 
 msgid "Info"
 msgstr "Инфо"
+
+msgid "Chat: @name pings a player, @location shares where your camera is, /help lists every command."
+msgstr "Чат: @имя упоминает игрока, @location делится положением вашей камеры, /help показывает все команды."
+
+msgid "Chat commands:"
+msgstr "Команды чата:"
+
+msgid "@name pings that player (Tab completes the name)."
+msgstr "@имя упоминает этого игрока (Tab дополняет имя)."
+
+msgid "@location puts your camera's map position in the message."
+msgstr "@location вставляет в сообщение положение вашей камеры на карте."
+
+msgid "/players opens the list of players."
+msgstr "/players открывает список игроков."
+
+msgid "/unstuck frees your selected characters when they are stuck."
+msgstr "/unstuck освобождает выбранных персонажей, если они застряли."
+
+msgid "/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore."
+msgstr "/ignore имя скрывает сообщения игрока, /unignore имя снова их показывает, /ignored показывает, кого вы игнорируете."
+
+msgid "/help shows this list."
+msgstr "/help показывает этот список."
+
+msgid "/announce text or /say text announces to every player as the server."
+msgstr "/announce текст или /say текст объявляет его всем игрокам от имени сервера."

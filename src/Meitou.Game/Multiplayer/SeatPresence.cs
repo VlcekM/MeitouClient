@@ -44,6 +44,11 @@ sealed class SeatPresence
     string? _own;
 
     /// <summary>
+    /// Whether the own seat's join was told on the connection compared, and not yet its leave.
+    /// </summary>
+    public bool OwnJoined => _own is not null;
+
+    /// <summary>
     /// Starts over: the next snapshot only sets what is compared with, and the own seat is told again.
     /// </summary>
     public void Forget()

@@ -9622,3 +9622,30 @@ msgstr "이 분대에 제안할 수 있는 캐릭터, 아이템 또는 건물이
 
 msgid "Info"
 msgstr "정보"
+
+msgid "Chat: @name pings a player, @location shares where your camera is, /help lists every command."
+msgstr "채팅: @이름 으로 플레이어를 멘션하고, @location 으로 카메라 위치를 공유하고, /help 로 모든 명령을 봅니다."
+
+msgid "Chat commands:"
+msgstr "채팅 명령:"
+
+msgid "@name pings that player (Tab completes the name)."
+msgstr "@이름 으로 그 플레이어를 멘션합니다(Tab으로 이름 완성)."
+
+msgid "@location puts your camera's map position in the message."
+msgstr "@location 은 카메라의 지도 위치를 메시지에 넣습니다."
+
+msgid "/players opens the list of players."
+msgstr "/players 는 플레이어 목록을 엽니다."
+
+msgid "/unstuck frees your selected characters when they are stuck."
+msgstr "/unstuck 은 끼어서 움직이지 못하는 선택한 캐릭터를 풀어 줍니다."
+
+msgid "/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore."
+msgstr "/ignore 이름 은 플레이어의 메시지를 숨기고, /unignore 이름 은 다시 보이며, /ignored 는 무시 중인 사람을 보여 줍니다."
+
+msgid "/help shows this list."
+msgstr "/help 는 이 목록을 보여 줍니다."
+
+msgid "/announce text or /say text announces to every player as the server."
+msgstr "/announce 텍스트 또는 /say 텍스트 는 서버 이름으로 모든 플레이어에게 알립니다."

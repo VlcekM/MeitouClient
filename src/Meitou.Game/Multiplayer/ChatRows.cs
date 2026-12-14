@@ -15,14 +15,14 @@ namespace Meitou.Game.Multiplayer;
 /// <param name="Admin">The admin's tag (empty: none).</param>
 /// <param name="Name">The sender's name and its colon (empty: none).</param>
 /// <param name="Entry">The index of the entry it is of.</param>
-/// <param name="Mention">Where <paramref name="Text"/> holds (a part of) the entry's mention of this player (<see cref="ChatEntry.Mention"/>), drawn bold
-/// and underlined; length 0: none.</param>
+/// <param name="Mentions">The (parts of) the entry's mentions (<see cref="ChatEntry.Mentions"/>) <paramref name="Text"/> holds, where it holds them, in
+/// order: each drawn in its colour, one of this player also bold and underlined; null: none.</param>
 internal readonly record struct ChatRow(string Text, Vector4 Ink, string Tag, Vector4 TagInk, string Admin, string Name, int Entry,
-    (int Start, int Length) Mention = default);
+    IReadOnlyList<ChatMention>? Mentions = null);
 
 /// <summary>
 /// The chat's lines as the Meitou UI lays them out (docs/replication.md "Chat"): wrapped into <see cref="ChatRow"/>s and drawn with each span in its
-/// colour and a mention of this player bold and underlined, the same in the chat panel (<see cref="MeitouChatPanel"/>) and the Overview's chat history
+/// colour, each mention in its own and one of this player bold and underlined, the same in the chat panel (<see cref="MeitouChatPanel"/>) and the Overview's chat history
 /// (<see cref="MeitouChatHistory"/>).
 /// </summary>
 internal static class ChatRows
@@ -43,26 +43,62 @@ internal static class ChatRows
             at += renderer.MeasureText(row.Admin, px);
             renderer.DrawText(row.Name, at, y, px, Ink(ChatInk.Name));
             at += renderer.MeasureText(row.Name, px);
-            renderer.DrawText(row.Text, at, y, px, row.Ink);
-            if (row.Mention.Length > 0) DrawMention(renderer, row, at, y, px);
+            DrawText(renderer, row, at, y, px);
 
             y += rowH;
         }
     }
 
     /// <summary>
-    /// Draws <paramref name="row"/>'s mention over its text drawn from <paramref name="x"/>: once more a little to the right (bold) and underlined.
+    /// Draws <paramref name="row"/>'s text from <paramref name="x"/>: the plain parts in its colour, each mention in its own.
     /// </summary>
-    static void DrawMention(MeitouUiRenderer renderer, ChatRow row, float x, float y, float px)
+    static void DrawText(MeitouUiRenderer renderer, ChatRow row, float x, float y, float px)
     {
-        var (start, length) = row.Mention;
-        string mention = row.Text.Substring(start, length);
-        float from = x + renderer.MeasureText(row.Text[..start], px);
+        if (row.Mentions is not { Count: > 0 } mentions)
+        {
+            renderer.DrawText(row.Text, x, y, px, row.Ink);
+            return;
+        }
+
+        int from = 0;
+        foreach (var mention in mentions)
+        {
+            DrawPart(renderer, row.Text, from, mention.Start, x, y, px, row.Ink);
+            DrawMention(renderer, row.Text, mention, x, y, px);
+            from = mention.Start + mention.Length;
+        }
+
+        DrawPart(renderer, row.Text, from, row.Text.Length, x, y, px, row.Ink);
+    }
+
+    /// <summary>
+    /// Draws <paramref name="text"/> from <paramref name="start"/> to <paramref name="end"/> where it stands in the whole drawn from <paramref name="x"/>.
+    /// </summary>
+    static void DrawPart(MeitouUiRenderer renderer, string text, int start, int end, float x, float y, float px, Vector4 ink)
+    {
+        if (end <= start) return;
+
+        renderer.DrawText(text[start..end], x + renderer.MeasureText(text[..start], px), y, px, ink);
+    }
+
+    /// <summary>
+    /// Draws <paramref name="mention"/> of <paramref name="text"/> drawn from <paramref name="x"/> in its colour; one of this player once more a little
+    /// to the right (bold) and underlined.
+    /// </summary>
+    static void DrawMention(MeitouUiRenderer renderer, string text, ChatMention mention, float x, float y, float px)
+    {
+        var ink = Ink(ChatInk.Of(mention));
+        int end = mention.Start + mention.Length;
+        DrawPart(renderer, text, mention.Start, end, x, y, px, ink);
+        if (!mention.Own) return;
+
+        string part = text[mention.Start..end];
+        float from = x + renderer.MeasureText(text[..mention.Start], px);
         float thickness = MathF.Max(1f, px / 13f);
-        renderer.DrawText(mention, from + thickness * 0.6f, y, px, row.Ink);
+        renderer.DrawText(part, from + thickness * 0.6f, y, px, ink);
 
         float underlineY = y + renderer.LineHeight(px) - thickness;
-        renderer.Rect(new UiRect(from, underlineY, renderer.MeasureText(mention, px) + thickness * 0.6f, thickness), row.Ink);
+        renderer.Rect(new UiRect(from, underlineY, renderer.MeasureText(part, px) + thickness * 0.6f, thickness), ink);
     }
 
     /// <summary>
@@ -102,44 +138,65 @@ internal static class ChatRows
         string tag = ChatInk.Prefix(channel), admin = ChatInk.AdminPrefix(entry), name = entry.Sender + ": ";
         string head = tag + admin + name;
         string full = head + entry.Text;
-        var mention = entry.Mention.Length > 0 ? (head.Length + entry.Mention.Start, entry.Mention.Length) : default;
+        var mentions = entry.Mentions.Select(m => m with { Start = head.Length + m.Start }).ToList();
         var lines = renderer.WrapText(full, width, px);
         int cursor = 0;
         for (int i = 0; i < lines.Count; i++)
         {
             bool spans = i == 0 && lines[0].StartsWith(head, StringComparison.Ordinal);
             int cut = spans ? head.Length : 0;
-            var (start, length) = Locate(full, ref cursor, lines[i], mention);
-            var rowMention = length > 0 && start >= cut ? (start - cut, length) : default;
+            var rowMentions = Locate(full, ref cursor, lines[i], mentions, cut);
             string text = lines[i][cut..];
             var tagInk = Ink(ChatInk.Tag(channel));
-            rows.Add(new(text, Ink(ChatInk.Text), spans ? tag : "", tagInk, spans ? admin : "", spans ? name : "", index, rowMention));
+            rows.Add(new(text, Ink(ChatInk.Text), spans ? tag : "", tagInk, spans ? admin : "", spans ? name : "", index, rowMentions));
         }
     }
 
     /// <summary>
-    /// Where wrapped <paramref name="line"/> holds the part of <paramref name="full"/>'s <paramref name="span"/> it shows: its characters are matched to
-    /// <paramref name="full"/>'s from <paramref name="cursor"/> on (the spaces wrapping dropped skipped, a cut-off end left), and the cursor moves past
-    /// them. Length 0 when it holds none of the span.
+    /// Where wrapped <paramref name="line"/> holds parts of <paramref name="full"/>'s <paramref name="spans"/>, from its character <paramref name="cut"/>
+    /// on and counted from there: its characters are matched to <paramref name="full"/>'s from <paramref name="cursor"/> on (the spaces wrapping dropped
+    /// skipped, a cut-off end left), and the cursor moves past them. Null when it holds none.
     /// </summary>
-    static (int Start, int Length) Locate(string full, ref int cursor, string line, (int Start, int Length) span)
+    static List<ChatMention>? Locate(string full, ref int cursor, string line, List<ChatMention> spans, int cut)
     {
-        int first = -1, last = -1;
+        List<ChatMention>? found = null;
+        int last = -1;
         for (int i = 0; i < line.Length; i++)
         {
             while (cursor < full.Length && full[cursor] != line[i] && full[cursor] == ' ') cursor++;
             if (cursor >= full.Length || full[cursor] != line[i]) break;
 
-            if (cursor >= span.Start && cursor < span.Start + span.Length)
-            {
-                if (first < 0) first = i;
-                last = i;
-            }
+            int span = SpanAt(spans, cursor);
+            if (span >= 0 && i >= cut) Extend(found ??= [], spans[span], i - cut, span == last);
 
+            last = span;
             cursor++;
         }
 
-        return first < 0 ? default : (first, last - first + 1);
+        return found;
+    }
+
+    /// <summary>
+    /// The index of the one of <paramref name="spans"/> holding the character at <paramref name="at"/>; -1 when none.
+    /// </summary>
+    static int SpanAt(List<ChatMention> spans, int at)
+    {
+        for (int i = 0; i < spans.Count; i++)
+        {
+            if (at >= spans[i].Start && at < spans[i].Start + spans[i].Length) return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Adds the character at <paramref name="at"/> of <paramref name="span"/> to <paramref name="found"/>: it lengthens the last part when it
+    /// <paramref name="continues"/> it, else starts a new one.
+    /// </summary>
+    static void Extend(List<ChatMention> found, ChatMention span, int at, bool continues)
+    {
+        if (continues && found.Count > 0) found[^1] = found[^1] with { Length = at - found[^1].Start + 1 };
+        else found.Add(span with { Start = at, Length = 1 });
     }
 
     #endregion

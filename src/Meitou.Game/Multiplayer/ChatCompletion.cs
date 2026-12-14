@@ -91,12 +91,10 @@ sealed class ChatCompletion
     /// </summary>
     static IEnumerable<string> Names(ReplicaConnection? connection)
     {
-        if (connection?.Latest is not { } frame) return [];
-
-        int own = connection.Welcome?.Seat ?? -1;
-        return frame.Current.Players
-            .Where(s => s.Seat != 0 && s.Seat != own && !s.Away)
-            .Select(s => s.Name)
+        int own = connection?.Welcome?.Seat ?? -1;
+        return ChatPings.HeldSeats(connection)
+            .Where(s => s.Seat != own)
+            .Select(static s => s.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase);
     }

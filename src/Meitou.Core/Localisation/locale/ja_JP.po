@@ -9622,3 +9622,30 @@ msgstr "この部隊に提示できるキャラクター、アイテム、建物
 
 msgid "Info"
 msgstr "詳細"
+
+msgid "Chat: @name pings a player, @location shares where your camera is, /help lists every command."
+msgstr "チャット: @名前 でプレイヤーにメンション、@location でカメラの位置を共有、/help でコマンド一覧を表示。"
+
+msgid "Chat commands:"
+msgstr "チャットコマンド:"
+
+msgid "@name pings that player (Tab completes the name)."
+msgstr "@名前 でそのプレイヤーにメンションします(Tabで名前を補完)。"
+
+msgid "@location puts your camera's map position in the message."
+msgstr "@location はカメラのマップ上の位置をメッセージに入れます。"
+
+msgid "/players opens the list of players."
+msgstr "/players でプレイヤー一覧を開きます。"
+
+msgid "/unstuck frees your selected characters when they are stuck."
+msgstr "/unstuck で動けなくなった選択中のキャラクターを解放します。"
+
+msgid "/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore."
+msgstr "/ignore 名前 でそのプレイヤーのメッセージを非表示、/unignore 名前 で再表示、/ignored で無視中の一覧を表示します。"
+
+msgid "/help shows this list."
+msgstr "/help でこの一覧を表示します。"
+
+msgid "/announce text or /say text announces to every player as the server."
+msgstr "/announce テキスト または /say テキスト でサーバーとして全プレイヤーに告知します。"

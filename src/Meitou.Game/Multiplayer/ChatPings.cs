@@ -1,12 +1,13 @@
 using System.Diagnostics;
 using Meitou.Game.Host.Replica;
 using Meitou.Game.Ui;
+using Meitou.Simulation.Factions;
 
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The chat's pings (docs/replication.md "Chat"): a player's line holding <c>@</c> and this player's seat name rings a sound and flashes the chat panel
-/// once per frame it arrives in. The Interface settings' Chat pings switch (<see cref="Enabled"/>) mutes them, except an admin's (the server's own
+/// The chat's mentions and pings (docs/replication.md "Chat"): every <c>@</c> and held seat's name in a line is a mention, marked for every player; one
+/// of this player's seat name in another's line rings a sound and flashes the chat panel once per frame it arrives in. The Interface settings' Chat pings switch (<see cref="Enabled"/>) mutes them, except an admin's (the server's own
 /// line too), which always ring.
 /// </summary>
 sealed class ChatPings
@@ -62,7 +63,7 @@ sealed class ChatPings
     /// <summary>
     /// Whether <paramref name="entry"/> rings: it names this player and pings are on, or its sender is an admin.
     /// </summary>
-    bool Rings(ChatEntry entry) => entry.Mention.Length > 0 && (Enabled || entry.IsAdmin);
+    bool Rings(ChatEntry entry) => entry.NamesMe && (Enabled || entry.IsAdmin);
 
     #endregion
 
@@ -79,21 +80,75 @@ sealed class ChatPings
     }
 
     /// <summary>
-    /// Where <paramref name="text"/> names <paramref name="name"/>: the first <c>@</c> followed by the name (any case) and then no letter or digit; an empty
-    /// span when it does not (or there is no name).
+    /// The seats held on <paramref name="connection"/>'s server as of its latest snapshot, but the server's own (seat 0); none before a snapshot.
+    /// </summary>
+    public static IEnumerable<SeatListing> HeldSeats(ReplicaConnection? connection)
+    {
+        if (connection?.Latest is not { } frame) return [];
+
+        return frame.Current.Players.Where(static s => s.Seat != 0 && !s.Away);
+    }
+
+    /// <summary>
+    /// Every <c>@</c> in <paramref name="text"/> followed by one of <paramref name="names"/> (any case, the longest that fits) and then no letter or
+    /// digit, in order; a mention of <paramref name="ownName"/> is the player's own (<see cref="ChatMention.Own"/>) unless <paramref name="ownLine"/>.
+    /// </summary>
+    public static IReadOnlyList<ChatMention> FindAll(string text, IReadOnlyCollection<string> names, string? ownName, bool ownLine)
+    {
+        var found = new List<ChatMention>();
+        for (int at = text.IndexOf('@'); at >= 0; at = text.IndexOf('@', at + 1))
+        {
+            if (LongestNamed(text, at, names) is not { } name) continue;
+
+            bool own = !ownLine && string.Equals(name, ownName, StringComparison.OrdinalIgnoreCase);
+            found.Add(new ChatMention(at, name.Length + 1, own));
+            at += name.Length;
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// Where <paramref name="text"/> first names <paramref name="name"/>: an <c>@</c> followed by the name (any case) and then no letter or digit; an
+    /// empty span when it does not (or there is no name).
     /// </summary>
     public static (int Start, int Length) Find(string text, string? name)
     {
         if (string.IsNullOrEmpty(name)) return default;
 
-        int length = name.Length + 1;
-        for (int at = text.IndexOf('@'); at >= 0 && at + length <= text.Length; at = text.IndexOf('@', at + 1))
+        for (int at = text.IndexOf('@'); at >= 0; at = text.IndexOf('@', at + 1))
         {
-            bool named = text.AsSpan(at + 1, name.Length).Equals(name, StringComparison.OrdinalIgnoreCase);
-            if (named && (at + length == text.Length || !char.IsLetterOrDigit(text[at + length]))) return (at, length);
+            if (NamedAt(text, at, name)) return (at, name.Length + 1);
         }
 
         return default;
+    }
+
+    /// <summary>
+    /// The longest of <paramref name="names"/> that the <c>@</c> at <paramref name="at"/> in <paramref name="text"/> names; null when none.
+    /// </summary>
+    static string? LongestNamed(string text, int at, IReadOnlyCollection<string> names)
+    {
+        string? best = null;
+        foreach (string name in names)
+        {
+            if (name.Length > (best?.Length ?? 0) && NamedAt(text, at, name)) best = name;
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Whether the <c>@</c> at <paramref name="at"/> in <paramref name="text"/> is followed by <paramref name="name"/> (any case) and then no letter
+    /// or digit.
+    /// </summary>
+    static bool NamedAt(string text, int at, string name)
+    {
+        int end = at + 1 + name.Length;
+        if (name.Length == 0 || end > text.Length) return false;
+        if (!text.AsSpan(at + 1, name.Length).Equals(name, StringComparison.OrdinalIgnoreCase)) return false;
+
+        return end == text.Length || !char.IsLetterOrDigit(text[end]);
     }
 
     #endregion

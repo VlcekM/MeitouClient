@@ -9625,3 +9625,30 @@ msgstr "Keine anbietbaren Charaktere, Gegenstände oder Gebäude in diesem Trupp
 
 msgid "Info"
 msgstr "Info"
+
+msgid "Chat: @name pings a player, @location shares where your camera is, /help lists every command."
+msgstr "Chat: @Name pingt einen Spieler an, @location teilt, wo deine Kamera ist, /help listet alle Befehle auf."
+
+msgid "Chat commands:"
+msgstr "Chat-Befehle:"
+
+msgid "@name pings that player (Tab completes the name)."
+msgstr "@Name pingt diesen Spieler an (Tab vervollständigt den Namen)."
+
+msgid "@location puts your camera's map position in the message."
+msgstr "@location fügt die Kartenposition deiner Kamera in die Nachricht ein."
+
+msgid "/players opens the list of players."
+msgstr "/players öffnet die Spielerliste."
+
+msgid "/unstuck frees your selected characters when they are stuck."
+msgstr "/unstuck befreit deine ausgewählten Figuren, wenn sie feststecken."
+
+msgid "/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore."
+msgstr "/ignore Name blendet die Nachrichten eines Spielers aus, /unignore Name zeigt sie wieder, /ignored listet auf, wen du ignorierst."
+
+msgid "/help shows this list."
+msgstr "/help zeigt diese Liste."
+
+msgid "/announce text or /say text announces to every player as the server."
+msgstr "/announce Text oder /say Text verkündet allen Spielern als Server."

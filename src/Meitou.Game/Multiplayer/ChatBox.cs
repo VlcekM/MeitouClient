@@ -10,8 +10,8 @@ namespace Meitou.Game.Multiplayer;
 /// The text chat of a game playing on a server (docs/replication.md "Chat"): its lines (<see cref="ChatLog"/>) and the message being typed. The open
 /// chat key (<see cref="InputAction.OpenChat"/>, Enter) starts typing when no modal window or text box has the keys and no window's own key took it; while typing every key is the chat's
 /// (the game's shortcuts wait): Enter sends, Tab and Shift+Tab complete an <c>@</c> name (<see cref="ChatCompletion"/>) or else change the channel, Esc
-/// cancels, the wheel and page keys scroll back. <c>/ignore</c>,
-/// <c>/unignore</c> and <c>/ignored</c> are this player's own ignores and never reach the server. Both UI styles draw it
+/// cancels, the wheel and page keys scroll back. <c>/players</c>, <c>/unstuck</c>, <c>/help</c>, <c>/ignore</c>, <c>/unignore</c> and <c>/ignored</c> are
+/// this player's own and never reach the server as chat; <c>@location</c> is filled in before sending (<see cref="ChatLocation"/>). Both UI styles draw it
 /// (<see cref="FaithfulChatPanel"/>, <see cref="MeitouChatPanel"/>).
 /// </summary>
 sealed class ChatBox(PlayerInterface player)
@@ -319,7 +319,8 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Sends the draft on the channel and ends typing; an empty draft just ends it, and an ignore command is the player's own.
+    /// Sends the draft on the channel, its <c>@location</c>s filled in (<see cref="ChatLocation"/>), and ends typing; an empty draft just ends it, and a
+    /// local command is the player's own.
     /// </summary>
     void Submit()
     {
@@ -327,12 +328,12 @@ sealed class ChatBox(PlayerInterface player)
         Close();
         if (text.Length == 0 || Command(text)) return;
 
-        Connection?.SendChat(Channel, text);
+        Connection?.SendChat(Channel, ChatLocation.Fill(text, player.Session.Camera.Current.Target));
     }
 
     /// <summary>
-    /// Opens the roster for <c>/players</c>, requests character unstuck for <c>/unstuck</c>, or handles an ignore command (<c>/ignore name</c>,
-    /// <c>/unignore name</c>, <c>/ignored</c>); false when it is none (it is sent as a message).
+    /// Opens the roster for <c>/players</c>, requests character unstuck for <c>/unstuck</c>, lists the commands for <c>/help</c>, or handles an ignore
+    /// command (<c>/ignore name</c>, <c>/unignore name</c>, <c>/ignored</c>); false when it is none (it is sent as a message).
     /// </summary>
     bool Command(string text)
     {
@@ -347,6 +348,9 @@ sealed class ChatBox(PlayerInterface player)
                 return true;
             case "/unstuck":
                 player.Frontend.RequestUnstuck();
+                return true;
+            case "/help":
+                foreach (string line in ChatHelp.Lines(Connection?.IsAdmin == true)) Log.Guide(line);
                 return true;
             case "/ignore" when name.Length > 0:
                 Log.Ignore(name);
@@ -418,12 +422,22 @@ sealed class ChatBox(PlayerInterface player)
     /// </summary>
     void Insert(string text)
     {
-        int take = Math.Min(text.Length, HubProtocol.MaxChatChars - _draft.Length);
-        if (take > 0 && take < text.Length && char.IsHighSurrogate(text[take - 1])) take--;
+        int take = Fit(text, HubProtocol.MaxChatChars - _draft.Length);
         if (take <= 0) return;
 
         _draft.Insert(_caret, text.AsSpan(0, take));
         _caret += take;
+    }
+
+    /// <summary>
+    /// How many of <paramref name="text"/>'s first characters fit in <paramref name="room"/> without splitting a surrogate pair.
+    /// </summary>
+    internal static int Fit(string text, int room)
+    {
+        int take = Math.Clamp(room, 0, text.Length);
+        if (take > 0 && take < text.Length && char.IsHighSurrogate(text[take - 1])) take--;
+
+        return take;
     }
 
     /// <summary>

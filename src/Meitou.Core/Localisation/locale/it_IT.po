@@ -9625,3 +9625,30 @@ msgstr "Nessun personaggio, oggetto o proprietà da offrire in questa squadra."
 
 msgid "Info"
 msgstr "Info"
+
+msgid "Chat: @name pings a player, @location shares where your camera is, /help lists every command."
+msgstr "Chat: @nome menziona un giocatore, @location condivide dove si trova la tua telecamera, /help elenca tutti i comandi."
+
+msgid "Chat commands:"
+msgstr "Comandi della chat:"
+
+msgid "@name pings that player (Tab completes the name)."
+msgstr "@nome menziona quel giocatore (Tab completa il nome)."
+
+msgid "@location puts your camera's map position in the message."
+msgstr "@location inserisce nel messaggio la posizione della tua telecamera sulla mappa."
+
+msgid "/players opens the list of players."
+msgstr "/players apre l'elenco dei giocatori."
+
+msgid "/unstuck frees your selected characters when they are stuck."
+msgstr "/unstuck libera i personaggi selezionati quando sono bloccati."
+
+msgid "/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore."
+msgstr "/ignore nome nasconde i messaggi di un giocatore, /unignore nome li mostra di nuovo, /ignored elenca chi ignori."
+
+msgid "/help shows this list."
+msgstr "/help mostra questo elenco."
+
+msgid "/announce text or /say text announces to every player as the server."
+msgstr "/announce testo o /say testo lo annuncia a tutti i giocatori come server."

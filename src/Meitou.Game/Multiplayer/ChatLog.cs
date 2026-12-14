@@ -6,7 +6,8 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// A line of the chat as this game keeps it: a player's message, or a notice of the game's own (a refusal, an ignore, a player joining or leaving).
+/// A line of the chat as this game keeps it: a player's message, or a notice of the game's own (a refusal, an ignore, a player joining or leaving, the
+/// guide).
 /// </summary>
 /// <param name="Channel">Where it was said; null for a notice.</param>
 /// <param name="Sender">The sender's name (empty for a notice).</param>
@@ -31,9 +32,19 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     public bool IsPresence { get; init; }
 
     /// <summary>
-    /// Where <see cref="Text"/> names this player with <c>@</c> (<see cref="ChatPings.Find"/>); length 0 when it does not.
+    /// Whether this is a notice of the chat's guide (<see cref="ChatHelp"/>: the tip on joining, <c>/help</c>), drawn in the names' colour.
     /// </summary>
-    public (int Start, int Length) Mention { get; init; }
+    public bool IsGuide { get; init; }
+
+    /// <summary>
+    /// The mentions in <see cref="Text"/> (<see cref="ChatPings.FindAll"/>), in order; none for a notice.
+    /// </summary>
+    public IReadOnlyList<ChatMention> Mentions { get; init; } = [];
+
+    /// <summary>
+    /// Whether one of <see cref="Mentions"/> names this player in another's line (it pings).
+    /// </summary>
+    public bool NamesMe => Mentions.Any(static m => m.Own);
 }
 
 /// <summary>
@@ -81,6 +92,11 @@ sealed class ChatLog
     readonly SeatPresence _presence = new();
 
     /// <summary>
+    /// Whether the guide's tip was told for the own seat's current join (<see cref="SeatPresence.OwnJoined"/>).
+    /// </summary>
+    bool _guided;
+
+    /// <summary>
     /// The lines, the oldest first.
     /// </summary>
     public IReadOnlyList<ChatEntry> Lines => _lines;
@@ -104,10 +120,10 @@ sealed class ChatLog
         }
 
         _speech.RemoveAll(static item => SpeechAlphaOf(item.Entry) <= 0);
-        string? ownName = ChatPings.OwnName(connection);
-        while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival, ownName);
+        while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival, connection);
 
         _presence.Compare(connection, Presence);
+        GuideOnJoin();
     }
 
     /// <summary>
@@ -119,6 +135,22 @@ sealed class ChatLog
     /// Adds a notice of a player joining or leaving.
     /// </summary>
     void Presence(string text) => Add(new ChatEntry(null, "", "", text, Stopwatch.GetTimestamp()) { IsPresence = true });
+
+    /// <summary>
+    /// Adds a notice of the chat's guide.
+    /// </summary>
+    public void Guide(string text) => Add(new ChatEntry(null, "", "", text, Stopwatch.GetTimestamp()) { IsGuide = true });
+
+    /// <summary>
+    /// Tells the guide's tip (<see cref="ChatHelp.Tip"/>) once each time this game's own seat joins, just after its join notice.
+    /// </summary>
+    void GuideOnJoin()
+    {
+        if (_guided == _presence.OwnJoined) return;
+
+        _guided = _presence.OwnJoined;
+        if (_guided) Guide(ChatHelp.Tip);
+    }
 
     /// <summary>
     /// The name a channel is shown by.
@@ -162,10 +194,10 @@ sealed class ChatLog
     }
 
     /// <summary>
-    /// What the server delivered: a line (unless its sender is ignored), marked where it names <paramref name="ownName"/> unless it is this player's own,
-    /// or a refusal as a notice.
+    /// What <paramref name="connection"/>'s server delivered: a line (unless its sender is ignored), marked where it mentions a held seat, a mention of
+    /// this player's seat as its own unless the line is this player's; or a refusal as a notice.
     /// </summary>
-    void Arrive(ChatArrival arrival, string? ownName)
+    void Arrive(ChatArrival arrival, ReplicaConnection connection)
     {
         if (arrival.Line is not { } line)
         {
@@ -178,13 +210,24 @@ sealed class ChatLog
         if (!server && _ignored.ContainsKey(line.SenderTag)) return;
 
         string sender = server ? Loc.Tr("Server") : line.Sender;
-        var mention = !server && line.Sender == ownName ? default : ChatPings.Find(line.Text, ownName);
-        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin, Mention = mention };
+        var mentions = MentionsOf(line, server, connection);
+        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin, Mentions = mentions };
         Add(entry);
         if (line.Channel != ChatChannel.Local || line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
 
         _speech.RemoveAll(item => item.Bubble.Speaker == line.Speaker);
         _speech.Add((new SpeechBubble(line.Speaker, ChatInk.AdminPrefix(entry) + line.Text, Large: false), entry));
+    }
+
+    /// <summary>
+    /// The mentions of <paramref name="connection"/>'s held seats in <paramref name="line"/>; one of this player's seat is its own unless the line is
+    /// this player's (not the <paramref name="server"/>'s line and sent by that name).
+    /// </summary>
+    static IReadOnlyList<ChatMention> MentionsOf(ChatLine line, bool server, ReplicaConnection connection)
+    {
+        string? ownName = ChatPings.OwnName(connection);
+        string[] names = [.. ChatPings.HeldSeats(connection).Select(static s => s.Name)];
+        return ChatPings.FindAll(line.Text, names, ownName, ownLine: !server && line.Sender == ownName);
     }
 
     /// <summary>
