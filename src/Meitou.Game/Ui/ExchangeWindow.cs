@@ -209,14 +209,14 @@ sealed class ExchangeWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether screen point <paramref name="p"/> lies inside the open barter window (native Meitou or Faithful layout).
+    /// Whether screen point <paramref name="p"/> lies inside the open barter window: the native Meitou window, or one of the Faithful layout's two
+    /// columns (its only widgets named for it; every layout has a <c>Root</c>).
     /// </summary>
     bool ContainsDrop(Vector2 p)
     {
         if (LastDropBounds.Width > 0f && LastDropBounds.Height > 0f && LastDropBounds.Contains(p.X, p.Y)) return true;
 
-        var faithful = player.ArrangeUi().FirstOrDefault(c => c.Screen == ScreenId && c.Name == "Root");
-        return faithful is not null && faithful.Bounds.Contains(p.X, p.Y);
+        return player.ArrangeUi().Any(c => c.Name is "ExchangeLeftPanel" or "ExchangeRightPanel" && c.Bounds.Contains(p.X, p.Y));
     }
 
     #endregion

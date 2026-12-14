@@ -310,7 +310,7 @@ internal sealed class Exchange
         var ownerId = held.From.Holder == ItemHolder.Character ? held.From.Character : CharacterId.None;
         bool eligible = held.From.Holder == ItemHolder.Character
             && Clans.Movable(world.Characters, seat, ownerId)
-            && !item.Locked
+            && !item.LockedOn
             && !item.Death
             && !InventoryCommands.IsLimbSection(held.Section)
             && item.Contents is not { Items.Count: > 0 };
@@ -669,7 +669,7 @@ sealed class Offer(PlayerFaction owner)
     static IEnumerable<CharacterId> OfferCandidates(World world, PlayerSeat seat)
     {
         var seen = new HashSet<CharacterId>();
-        var squad = seat.Faction.Squads.FirstOrDefault(s => s.Id == seat.Squad) ?? seat.Faction.Squads.FirstOrDefault();
+        var squad = world.Squads.Find(seat.Squad);
         if (squad is not null)
         {
             foreach (var id in squad.Members)
@@ -692,13 +692,13 @@ sealed class Offer(PlayerFaction owner)
     {
         foreach (var item in bag.Items)
         {
-            if (item.Quantity <= 0 || item.Locked || item.Death || InventoryCommands.IsLimbSection(item.Section)) continue;
+            if (item.Quantity <= 0 || item.LockedOn || item.Death || InventoryCommands.IsLimbSection(item.Section)) continue;
 
             if (item.Section == "backpack_attach" && item.Contents is { } pack)
             {
                 foreach (var inner in pack.Items)
                 {
-                    if (inner.Quantity > 0 && !inner.Locked && !inner.Death && inner.Contents is null)
+                    if (inner.Quantity > 0 && !inner.LockedOn && !inner.Death && inner.Contents is null)
                         yield return (inner, Loc.Tr("Backpack"));
                 }
 
@@ -739,22 +739,22 @@ sealed class Offer(PlayerFaction owner)
         string race = cold.Race?.Name ?? "";
         if (cold.Stats is not { } stats) return (race, race);
 
-        int str = (int)MathF.Floor(stats.Value(StatsEnumerated.Strength));
-        int tou = (int)MathF.Floor(stats.Value(StatsEnumerated.Toughness));
-        int dex = (int)MathF.Floor(stats.Value(StatsEnumerated.Dexterity));
-        int per = (int)MathF.Floor(stats.Value(StatsEnumerated.Perception));
-        int atk = (int)MathF.Floor(stats.Value(StatsEnumerated.MeleeAttack));
-        int def = (int)MathF.Floor(stats.Value(StatsEnumerated.MeleeDefence));
-        int ma = (int)MathF.Floor(stats.Value(StatsEnumerated.MartialArts));
-        int dodge = (int)MathF.Floor(stats.Value(StatsEnumerated.Dodge));
-        int ath = (int)MathF.Floor(stats.Value(StatsEnumerated.Athletics));
-        int med = (int)MathF.Floor(stats.Value(StatsEnumerated.Medic));
-        int lab = (int)MathF.Floor(stats.Value(StatsEnumerated.Labouring));
-        int stealth = (int)MathF.Floor(stats.Value(StatsEnumerated.Stealth));
-        int xbow = (int)MathF.Floor(stats.Value(StatsEnumerated.Crossbows));
-        int tur = (int)MathF.Floor(stats.Value(StatsEnumerated.Turrets));
-        int wsmith = (int)MathF.Floor(stats.Value(StatsEnumerated.SmithingWeapon));
-        int asmith = (int)MathF.Floor(stats.Value(StatsEnumerated.SmithingArmour));
+        int str = (int)MathF.Floor(stats[StatsEnumerated.Strength]);
+        int tou = (int)MathF.Floor(stats[StatsEnumerated.Toughness]);
+        int dex = (int)MathF.Floor(stats[StatsEnumerated.Dexterity]);
+        int per = (int)MathF.Floor(stats[StatsEnumerated.Perception]);
+        int atk = (int)MathF.Floor(stats[StatsEnumerated.MeleeAttack]);
+        int def = (int)MathF.Floor(stats[StatsEnumerated.MeleeDefence]);
+        int ma = (int)MathF.Floor(stats[StatsEnumerated.MartialArts]);
+        int dodge = (int)MathF.Floor(stats[StatsEnumerated.Dodge]);
+        int ath = (int)MathF.Floor(stats[StatsEnumerated.Athletics]);
+        int med = (int)MathF.Floor(stats[StatsEnumerated.Medic]);
+        int lab = (int)MathF.Floor(stats[StatsEnumerated.Labouring]);
+        int stealth = (int)MathF.Floor(stats[StatsEnumerated.Stealth]);
+        int xbow = (int)MathF.Floor(stats[StatsEnumerated.Crossbows]);
+        int tur = (int)MathF.Floor(stats[StatsEnumerated.Turrets]);
+        int wsmith = (int)MathF.Floor(stats[StatsEnumerated.SmithingWeapon]);
+        int asmith = (int)MathF.Floor(stats[StatsEnumerated.SmithingArmour]);
 
         string brief = race.Length > 0 ? $"{race} | Atk {atk} / Def {def}" : $"Atk {atk} / Def {def}";
         var sb = new StringBuilder();

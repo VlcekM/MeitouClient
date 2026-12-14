@@ -329,7 +329,7 @@ internal sealed class HudBanners
         }
 
         string? fallback = player.FactionName?.Invoke(factionIndex);
-        return !string.IsNullOrEmpty(fallback) ? fallback : $"Faction {factionIndex}";
+        return !string.IsNullOrEmpty(fallback) ? fallback : Loc.Tr("Faction");
     }
 
     /// <summary>
