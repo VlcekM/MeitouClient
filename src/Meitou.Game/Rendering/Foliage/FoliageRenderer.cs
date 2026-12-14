@@ -1959,9 +1959,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     static float TexelScale(Model model, FoliageMaterial? material)
     {
-        if (material is null || material.Triplanar) return float.PositiveInfinity;
+        if (material is null) return float.PositiveInfinity;
         float tile = Math.Min(material.Tile.X, material.Tile.Y);
         if (!(tile > 0)) return float.PositiveInfinity;
+        if (material.Triplanar) return 5000f / tile;
         float uv = 0;
         foreach (var part in model.Parts) if (part.Indices.Length > 0) uv = Math.Max(uv, MeshTexelScale.Of(part));
         return uv > 0 ? uv / tile : float.PositiveInfinity;
@@ -2072,16 +2073,28 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     public double IdleSeconds { get; set; } = 60;
 
     /// <summary>
-    /// Once a second: marks the meshes (and their textures) of every zone group within its range as in use, whatever the camera looks at, and
-    /// unloads the GPU meshes unused for <see cref="IdleSeconds"/>. A mesh needed again is decoded and uploaded afresh (<see cref="Reload"/>).
-    /// The same pass gives the textures their mip streaming need: the group's nearest instance over the texel size at its largest scale, offered
-    /// before the keys are read so a first load already drops what the view cannot sample.
+    /// Normalized horizontal camera forward direction (XZ), set each frame for off-camera 201° pre-warm cone texture streaming.
+    /// </summary>
+    internal Vector2 EyeForward { get; set; }
+
+    /// <summary>
+    /// Horizontal camera forward direction at the last <see cref="TrimResident"/> pass.
+    /// </summary>
+    Vector2 _lastTrimForward;
+
+    /// <summary>
+    /// Once a second (or immediately when the camera rotates &gt; 5°): marks the meshes (and their textures) of every zone group within its range as
+    /// in use, whatever the camera looks at, and unloads the GPU meshes unused for <see cref="IdleSeconds"/>. A mesh needed again is decoded and
+    /// uploaded afresh (<see cref="Reload"/>). The same pass gives the textures their mip streaming need: the group's nearest instance over the
+    /// texel size at its largest scale, offered before the keys are read so a first load already drops what the view cannot sample.
     /// </summary>
     void TrimResident(Vector3 eye, bool force)
     {
         long now = Environment.TickCount64;
-        if (!force && now - _lastTrim < 1000) return;
+        bool turned = MipStreaming.TurnedPastRescan(EyeForward, _lastTrimForward);
+        if (!force && !turned && now - _lastTrim < 1000) return;
         _lastTrim = now;
+        _lastTrimForward = EyeForward;
         foreach (var state in _zones.Values)
         {
             if (!state.Ready) continue;
@@ -2099,6 +2112,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 if (!a.Resident) Reload(a, eyeZone);
                 if (!a.HasBounds) continue;
                 float near = g.BoundsReady ? BoxDistance(g.BoundMin, g.BoundMax, eye) : eyeZone, scale = Math.Max(g.MaxScale, 1e-6f);
+                if (g.BoundsReady && near < 1500f && g.Instances.Length > 0)
+                    near = MathF.Max(near, NearestSphereDistance(g.EnsureSpheres(), eye));
                 if (float.IsFinite(keptZone))
                 {
                     float kept = keptZone;
@@ -2106,8 +2121,12 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                             g.BoundMax, k)); }
                     near = MathF.Min(near, MathF.Max(kept, KeptViewDistance));
                 }
-                Offer(a.MainMaterial, near / (a.MainTexel * scale));
-                Offer(a.LeavesMaterial, near / (a.LeavesTexel * scale));
+                bool behindCone = g.BoundsReady && EyeForward.LengthSquared() >= 0.25f
+                    && !MipStreaming.InPrewarmHemisphere((g.BoundMin + g.BoundMax) * 0.5f,
+                        Vector3.Distance(g.BoundMin, g.BoundMax) * 0.5f, eye, EyeForward);
+                bool impostorOnly = Impostors && a.Impostor?.Textures is not null && near > DistanceFor(a) * 1.25f;
+                Offer(a.MainMaterial, impostorOnly || behindCone ? 1e6f : near / (a.MainTexel * scale));
+                Offer(a.LeavesMaterial, impostorOnly || behindCone ? 1e6f : near / (a.LeavesTexel * scale));
                 foreach (var m in (ReadOnlySpan<FoliageMaterial?>)[a.MainMaterial, a.LeavesMaterial])
                 {
                     // reading a key counts as use (WorldTexture.Key)
@@ -2130,6 +2149,28 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             a.Bytes = 0;
             _meshUnloads++;
         }
+    }
+
+    /// <summary>
+    /// Distance from <paramref name="eye"/> to the nearest sphere surface in <paramref name="spheres"/> (clamped at 0; used when the camera sits
+    /// inside a zone-wide foliage bounding box whose instances only ring the town perimeter).
+    /// </summary>
+    static float NearestSphereDistance(Vector4[] spheres, Vector3 eye)
+    {
+        float best = float.PositiveInfinity;
+        var origin = new Vector4(eye, 0f);
+        for (int i = 0; i < spheres.Length; i++)
+        {
+            var s = spheres[i];
+            var diff = s - origin;
+            float d = MathF.Sqrt(diff.X * diff.X + diff.Y * diff.Y + diff.Z * diff.Z) - s.W;
+            if (d < best)
+            {
+                best = d;
+                if (best <= 0f) return 0f;
+            }
+        }
+        return MathF.Max(best, 0f);
     }
 
     /// <summary>

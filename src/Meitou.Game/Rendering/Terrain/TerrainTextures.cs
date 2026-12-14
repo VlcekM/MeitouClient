@@ -1102,7 +1102,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             {
                 var p = state.Pairs[l];
                 int want = useGpuFeedback
-                    ? WantedTierFromFeedback(p, dAll, state.Tiles[l], reach[0], gpuThresholds)
+                    ? WantedTierFromFeedback(p, dAll, state.Tiles[l], reach, gpuThresholds)
                     : WantedTierFor(p.MaxTier.Index, dAll, dFront, state.Tiles[l], reach);
                 if (want < 0) continue;
                 AssignWantedTier(p, want, limits, demand);
@@ -1134,14 +1134,23 @@ public sealed unsafe class TerrainTextures : IDisposable
 
     /// <summary>
     /// Highest tier index up to <paramref name="p"/>'s <see cref="Pair.MaxTier"/> demanded by GPU visibility feedback (<see cref="_gpuPeak"/>) for
-    /// tiers &gt;= 1, falling back to 360° CPU coverage (or GPU feedback) for tier 0 so fast camera turns never hit 512² far arrays.
+    /// tiers &gt;= 1, keeping biomes within <see cref="BehindCameraBubble"/> 360° around the eye promoted too so an instant 180° camera turn on a
+    /// biome border never shows a coarser ground frame, and falling back to 360° CPU coverage for tier 0.
     /// </summary>
-    int WantedTierFromFeedback(Pair p, double dAll, float tile, double tier0Reach, ReadOnlySpan<uint> gpuThresholds)
+    int WantedTierFromFeedback(Pair p, double dAll, float tile, ReadOnlySpan<double> reach, ReadOnlySpan<uint> gpuThresholds)
     {
         uint raw = (uint)p.Far < MaxFarLayers ? _gpuPeak[p.Far] : 0u;
+        int want = -1;
         for (int t = p.MaxTier.Index; t >= 1; t--)
-            if (raw >= gpuThresholds[t]) return t;
-        return dAll < tier0Reach * tile || raw >= gpuThresholds[0] ? 0 : -1;
+        {
+            if (raw >= gpuThresholds[t] || (dAll <= BehindCameraBubble && dAll < reach[t] * tile))
+            {
+                want = t;
+                break;
+            }
+        }
+        if (want >= 0) return want;
+        return dAll < reach[0] * tile || raw >= gpuThresholds[0] ? 0 : -1;
     }
 
     /// <summary>

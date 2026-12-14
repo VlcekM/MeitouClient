@@ -137,10 +137,12 @@ from disk, falling back to worker reload only when a texture cannot be copied on
 storage buffer at set 2 binding 0, 1-in-256 progressive 16×16 Morton jitter, read back asynchronously over a 4-slot ring and merged with SIMD
 `Vector<uint>` into a 2 s sliding peak). Solid feedback shaders declare `layout(early_fragment_tests) in;`, and after the initial 16 frames of
 4×4 coverage the object renderer duty-cycles feedback recording at ~16 Hz (60 ms interval) so non-sampling frames run plain shaders with zero
-storage-buffer overhead. `MipGovernor` refines when `effLod < 0`, coarsens with a 0.5-mip deadband (`effLod >= 1.5`), and drops textures unseen
-over a full coverage window down to 256 texels via GPU copy. **Observed** (RTX 4090, 2560×1440, vanilla textures, The Hub / Sho-Battai /
-Squin): object textures drop from 569–673 MB to 58–189 MB and foliage textures from 275–667 MB to 32–78 MB at 0.00 ms median GPU overhead and
-MAE ≤ 0.004/255 against the pre-feedback image. Metal implements the same GPU copy and feedback path (untested on macOS).
+storage-buffer overhead. `MipGovernor` refines proactively when `effLod < 0.35`, coarsens with a deadband (`effLod >= 1.65`), and caps off-screen coarsening via
+`MipStreaming.SpinSafeDrop` inside a 201° off-camera pre-warm hemisphere (±100.4° from view forward, rescanned immediately on > 5° turns;
+textures strictly in the rear 159° cone, inside closed building interiors, or on impostor-only distant foliage drop down to 128 texels and
+pre-warm off-camera before reaching the screen edge; under `VramGuard` pressure all unseen textures drop immediately). **Observed** (RTX 4090,
+2560×1440, vanilla textures, The Hub / Sho-Battai / Squin): total allocator VRAM drops by 1.00–1.22 GB (27–29%; 2.26 GB with the 8K terrain
+pack) at 0.00 ms median GPU overhead and MAE ≤ 0.004/255. Metal implements the same GPU copy and feedback path (untested on macOS).
 Under `VramGuard` pressure a texture used in a draw may still load *lean*: top side at most 256
 (`WorldTextureCache.LeanSize`), while the use stays under 94.5% of the budget (`AllowsLean`). It is refined once the pressure ends. Before this, a
 6 GB laptop (3.5 GB budget, never back under 80%) drew characters with no texture at all (**Observed**, issue #135 log).

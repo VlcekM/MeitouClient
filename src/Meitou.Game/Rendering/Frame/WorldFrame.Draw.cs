@@ -438,12 +438,18 @@ static partial class WorldFrame
         // The loading counts the eye's height over the ground beyond the game's cameras (EyeLift): terrain textures, object zones, foliage,
         // characters. In flight the weather fog is off.
         float groundUnderEye = f.GroundUnderEye = gpu.Terrain.HeightAt(eye.X, eye.Z);
+        var eyeForward = Terrain.TerrainStreamer.HorizontalForward(eye, f.Camera.Target);
         if (gpu.Streamer is { } liftedTerrain)
         {
             liftedTerrain.GroundUnderEye = groundUnderEye;
-            liftedTerrain.EyeForward = Terrain.TerrainStreamer.HorizontalForward(eye, f.Camera.Target);
+            liftedTerrain.EyeForward = eyeForward;
         }
-        if (gpu.Objects is { } liftedObjects) liftedObjects.GroundUnderEye = groundUnderEye;
+        if (gpu.Objects is { } liftedObjects)
+        {
+            liftedObjects.GroundUnderEye = groundUnderEye;
+            liftedObjects.EyeForward = eyeForward;
+        }
+        if (gpu.Foliage is { } fwdFoliage) fwdFoliage.EyeForward = eyeForward;
         if (gpu.Characters is { } liftedCharacters) liftedCharacters.GroundUnderEye = groundUnderEye;
         gpu.Sky.SetFlightHeight(eye.Y - groundUnderEye);
 

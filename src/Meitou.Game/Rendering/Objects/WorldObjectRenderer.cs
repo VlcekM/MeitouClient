@@ -1079,16 +1079,29 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// Once a second, before <see cref="ObjectMeshCache.Trim"/>: everything within its draw range counts as in use, whether or not the camera looks
-    /// at it (instances reading the mesh, materials the textures), so only what is out of range gets unloaded, after the idle time.
+    /// Normalized horizontal camera forward direction (XZ), set each frame before <see cref="Update(Vector3)"/> so textures strictly behind the
+    /// 201° off-camera pre-warm hemisphere drop excess top mips and refine off-camera as the camera turns.
+    /// </summary>
+    internal Vector2 EyeForward { get; set; }
+
+    /// <summary>
+    /// Horizontal camera forward direction at the last <see cref="MarkInRange"/> pass.
+    /// </summary>
+    Vector2 _lastMarkForward;
+
+    /// <summary>
+    /// Once a second (or immediately when the camera rotates &gt; 5°), before <see cref="ObjectMeshCache.Trim"/>: everything within its draw range
+    /// counts as in use, whether or not the camera looks at it (instances reading the mesh, materials the textures), so only what is out of range
+    /// gets unloaded, after the idle time.
     /// </summary>
     void MarkInRange(Vector3 eye, bool force)
     {
         long now = Environment.TickCount64;
-        if (!force && now - _lastMark < 1000) return;
+        bool turned = MipStreaming.TurnedPastRescan(EyeForward, _lastMarkForward);
+        if (!force && !turned && now - _lastMark < 1000) return;
 
         UpdateNeedMargin(eye, now, force);
-        (_lastMarkEye, _lastMarkTime) = (eye, now);
+        (_lastMarkEye, _lastMarkTime, _lastMarkForward) = (eye, now, EyeForward);
         _lastMark = now;
         _markStamp++;
         _markedSets.Clear();
@@ -1105,10 +1118,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             foreach (var inst in landmarkZone.Real) MarkInstance(inst, reach, eye, now);
         }
 
-        // Mip streaming: each texture's nearest user, over how large a texel is there.
+        // Mip streaming: each texture's nearest visible exterior/open user, over how large a texel is there; materials used only inside closed
+        // buildings stay resident at a far need so they drop excess top mips until their building is opened.
         foreach (var set in _markedSets)
+        {
+            float near = float.IsFinite(set.Near) ? set.Near : 1e6f;
+            float nearScaled = float.IsFinite(set.NearScaled) ? set.NearScaled : 1e6f;
             foreach (var part in set.Parts)
-                part.Offer(part.Triplanar ? set.Near : set.NearScaled);
+                part.Offer(part.Triplanar ? near : nearScaled);
+        }
         _textureCache.CommitNeeds();
         _textureCache.Rebalance();
 
@@ -1195,9 +1213,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             set.Near = set.NearScaled = float.PositiveInfinity;
             _markedSets.Add(set);
         }
+        if (InteriorHidden(inst.Placed) || StandsAbove(inst) || ClosedAround(inst)) return;
         value = _streamer.DetailNear(eye, inst.Centre) - inst.Radius;
-        float near = Math.Max(value - _needMargin, 0);
-        if (near < set.Near) set.Near = near;
 
         // A mesh is kept ready for where the camera will be by the next pass and the remake (1.5 s of its speed), a texture for half a second
         // (its two levels of margin do the rest).
@@ -1210,6 +1227,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             _markedMeshes.Add(mesh);
         }
         else if (meshNear < mesh.NearPass) mesh.NearPass = meshNear;
+        if (!MipStreaming.InPrewarmHemisphere(inst.Centre, inst.Radius, eye, EyeForward)) return;
+        float near = Math.Max(value - _needMargin, 0);
+        if (near < set.Near) set.Near = near;
         float scaled = near / Math.Max(inst.Radius / Math.Max(inst.Gpu.Radius, 1e-6f), 1e-6f);
         if (scaled < set.NearScaled) set.NearScaled = scaled;
     }

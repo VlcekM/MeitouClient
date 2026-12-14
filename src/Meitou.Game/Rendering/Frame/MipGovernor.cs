@@ -27,12 +27,17 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
     /// <summary>
     /// Safety headroom in mip levels required before GPU feedback drops a top mip (keeps trilinear mip 0 weight at zero).
     /// </summary>
-    const double FeedbackCoarsenMargin = 0.5;
+    const double FeedbackCoarsenMargin = 0.65;
 
     /// <summary>
-    /// Mip level threshold below which GPU feedback requests a finer mip (below 0 means current mip 0 is being magnified).
+    /// Proactive headroom in mip levels below which GPU feedback requests a finer mip before approaching surfaces can magnify mip 0.
     /// </summary>
-    const double FeedbackRefineMargin = 0.0;
+    const double FeedbackRefineMargin = 0.35;
+
+    /// <summary>
+    /// Smallest top-mip dimension kept when GPU feedback confirms a distant texture spans fewer texels on screen.
+    /// </summary>
+    const int FeedbackMinSize = 128;
 
     /// <summary>
     /// Whether <paramref name="fb"/> has new completed readback data or a pending initial post-settle trim for <see cref="Rebalance"/>.
@@ -62,9 +67,9 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
     public double CoarsenAfterSeconds { get; set; } = 10;
 
     /// <summary>
-    /// Finer replacements loading at once (the worker threads are few and shared with the foliage's layouts).
+    /// Finer replacements loading at once (high enough that off-camera pre-warm refines land before entering the screen edge).
     /// </summary>
-    public int MaxRefines { get; set; } = 6;
+    public int MaxRefines { get; set; } = 12;
 
     /// <summary>
     /// Coarser replacements loading at once.
@@ -201,9 +206,9 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
     }
 
     /// <summary>
-    /// Computes the target dropped mip count for <paramref name="t"/> from GPU visibility feedback <paramref name="fb"/> using a hysteresis
-    /// deadband (<see cref="FeedbackRefineMargin"/> to <c>1 + FeedbackCoarsenMargin</c>) to prevent ping-ponging, and coarsens textures unseen
-    /// for a full coverage window down to <see cref="WorldTextureCache.LeanSize"/> (256 px).
+    /// Computes the target dropped mip count for <paramref name="t"/> from GPU visibility feedback <paramref name="fb"/>: visible textures track
+    /// exact screen footprint with proactive refinement (<see cref="FeedbackRefineMargin"/>) and a hysteresis deadband; off-screen textures are
+    /// capped at <see cref="MipStreaming.SpinSafeDrop"/> so an instant 180° camera whip never shows a low-res frame.
     /// </summary>
     int FeedbackTarget(WorldTexture t, TextureFeedback fb, int cpuTarget)
     {
@@ -213,7 +218,7 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
         if (t.HasA) raw = Math.Max(raw, fb.PeakOf(t.IndexA));
         if (t.HasB) raw = Math.Max(raw, fb.PeakOf(t.IndexB));
 
-        int maxDrop = MaxDropTo(t.FileWidth, t.FileHeight, WorldTextureCache.LeanSize);
+        int maxDrop = MaxDropTo(t.FileWidth, t.FileHeight, FeedbackMinSize);
         if (raw > 0 && t.Native is { } native)
         {
             double minUvLod = 1.0 - raw / 15.0;
@@ -226,7 +231,9 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
         }
 
         if (fb.Frames - t.FeedbackFrame < TextureFeedback.InitialTrimFrames) return t.Dropped;
-        return Math.Max(Math.Max(cpuTarget, maxDrop), t.QualityDrop);
+        if (cache.Guard is { Pressure: true }) return Math.Max(Math.Max(cpuTarget, maxDrop), t.QualityDrop);
+        int spinSafe = float.IsFinite(t.Need) ? cache.Mips.SpinSafeDrop(t.FileWidth, t.FileHeight, t.Need) : 0;
+        return Math.Max(Math.Max(cpuTarget, spinSafe), t.QualityDrop);
     }
 
     /// <summary>
