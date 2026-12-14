@@ -194,6 +194,13 @@ public interface IGpuCommandList
     void Resolve(GpuTexture src, GpuTexture dst);
 
     /// <summary>
+    /// Copies a region of one layer of a texture's level 0 onto the same place in a layer of another texture of the same format and size,
+    /// outside any rendering.
+    /// </summary>
+    void CopyTextureRegion(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer, in PixelRect region) =>
+        throw new NotSupportedException("this command list copies no texture regions");
+
+    /// <summary>
     /// Copies a texture into another (a filter says how).
     /// </summary>
     void Blit(GpuTexture src, GpuTexture dst, TextureMinFilter filter);

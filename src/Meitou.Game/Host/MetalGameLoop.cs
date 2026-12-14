@@ -1661,6 +1661,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // Lighting: the same shadow controls the Vulkan settings expose, and the sky switches the Metal sky reads.
         WorldFrame.AddShadowSliders(sliders, _shadow);
         toggles.Add(SwitchToggle("shadows"));
+        toggles.Add(SwitchToggle("movers"));
         WorldFrame.AddSkySliders(sliders, _sky, host.WorldOptions);
         if (_worldGpu.ProbeGi is { } probeGi)
         {

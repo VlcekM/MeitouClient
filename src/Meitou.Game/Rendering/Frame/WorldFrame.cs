@@ -1584,6 +1584,7 @@ static partial class WorldFrame
             ? new ShadowPass.LandmarkCasters(spheres => lo.LandmarkCasters(camera.Eye, spheres),
                 (_, worldToClip, planes, lodEye) => lo.DrawLandmarksDepth(worldToClip, lodEye, planes, render, gpu.Terrain))
             : (ShadowPass.LandmarkCasters?)null;
+        shadow.Movers = ShadowPass.MoverPatch ? new ShadowPass.MoverCasters(casters.CollectMovers, casters.DrawMovers, casters.DrawStill, gpu.Terrain.HeightAt) : null;
         shadow.CameraFlying = gpu.CameraFlying;
         shadow.Traced = gpu.Traced;   // the rays take the sun, characters included (Gi.TracedCharacters)
         shadow.Render(view, light.SunDirection, casters.Draw, sunHeight, landmarks, casters.Prepare);
@@ -1630,7 +1631,40 @@ static partial class WorldFrame
         /// <summary>
         /// One cascade's casters; a far cascade (ShadowLod) takes coarser ones.
         /// </summary>
-        public void Draw(ShadowCascade cascade, Matrix4x4 worldToClip, Vector4[] planes, Vector3 lodEye)
+        public void Draw(ShadowCascade cascade, Matrix4x4 worldToClip, Vector4[] planes, Vector3 lodEye) =>
+            Draw(cascade, worldToClip, planes, lodEye, DepthCasters.All);
+
+        /// <summary>
+        /// <see cref="Draw(ShadowCascade, Matrix4x4, Vector4[], Vector3)"/> without the characters and moved meshes (ShadowPass.MoverCasters).
+        /// </summary>
+        public void DrawStill(ShadowCascade cascade, Matrix4x4 worldToClip, Vector4[] planes, Vector3 lodEye) =>
+            Draw(cascade, worldToClip, planes, lodEye, DepthCasters.Still);
+
+        /// <summary>
+        /// One cascade's characters and moved meshes alone.
+        /// </summary>
+        public void DrawMovers(ShadowCascade cascade, Matrix4x4 worldToClip, Vector4[] planes, Vector3 lodEye)
+        {
+            float coarse = shadow.Meitou && ShadowLod.Applies(cascade.Index) ? (float)cascade.Texel : 0;
+            if (render.Objects) gpu.Objects?.DrawDepth(worldToClip, lodEye, planes, render, gpu.Terrain, coarse, DepthCasters.Movers);
+            var (characterFloor, characterMinRadius) = CharacterCasting(cascade);
+            gpu.Characters?.DrawDepth(worldToClip, lodEye, planes, characterFloor, characterMinRadius, cascade.Index);
+            StageClock.Sub("movers");
+        }
+
+        /// <summary>
+        /// The frame's characters and moved meshes (ShadowPass.MoverCollect).
+        /// </summary>
+        public void CollectMovers(List<Vector4> spheres, List<Vector3> turns)
+        {
+            if (render.Objects) gpu.Objects?.MoverCasters(spheres, turns);
+            gpu.Characters?.MoverCasters(spheres, turns);
+        }
+
+        /// <summary>
+        /// One cascade's casters of <paramref name="casters"/>.
+        /// </summary>
+        void Draw(ShadowCascade cascade, Matrix4x4 worldToClip, Vector4[] planes, Vector3 lodEye, DepthCasters casters)
         {
             var terrain = gpu.Terrain;
             long t0 = Stopwatch.GetTimestamp();
@@ -1643,13 +1677,15 @@ static partial class WorldFrame
             int objectInstances = 0, objectCalls = 0, foliageInstances = 0, foliageCalls = 0;
             if (render.Objects && gpu.Objects is { } o)
             {
-                o.DrawDepth(worldToClip, lodEye, planes, render, terrain, coarse);
+                o.DrawDepth(worldToClip, lodEye, planes, render, terrain, coarse, casters);
                 _objects += o.DrawnInstances;
                 (objectInstances, objectCalls) = (o.DrawnInstances, o.DrawCalls);
             }
             StageClock.Sub("objects");
             var (characterFloor, characterMinRadius) = CharacterCasting(cascade);
-            gpu.Characters?.DrawDepth(worldToClip, lodEye, planes, characterFloor, characterMinRadius, cascade.Index);
+            if (casters != DepthCasters.Still)
+                gpu.Characters?.DrawDepth(worldToClip, lodEye, planes, characterFloor, characterMinRadius, cascade.Index);
+
             StageClock.Sub("characters");
 
             long t2 = Stopwatch.GetTimestamp();

@@ -399,6 +399,9 @@ public static class Enhancements
                 + "resolution, with no noise, on characters too (armour plates, straps, feet on the ground). Off by default: what the screen does "
                 + "not show casts nothing; for the cascades, the Traced sun shadows hold theirs",
             optional: true),
+        new("movers", "Moving shadows", "off", "on",
+            () => Shadows.ShadowPass.MoverPatch, v => Shadows.ShadowPass.MoverPatch = v,
+            "Meitou keeps its far shadow cascades from frame to frame, so a fast character or object stood in the shadow it cast a few frames before and flickered dark; with this, what moves is drawn into them again whenever it moved (docs/render-shadows.md \"Movers\")"),
         new("gihybrid", "Hybrid GI", "off", "on",
             () => post.GiHybrid, v => post.GiHybrid = v,
             "the probes' grid leaves many probes inside walls, where they only go dark; Meitou moves them out of the geometry, lets the clouds "

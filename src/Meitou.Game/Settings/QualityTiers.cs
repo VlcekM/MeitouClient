@@ -129,6 +129,10 @@ sealed class QualityTiers(SettingsMenu menu)
 
         // The contact shadows: 0.4-0.8 ms at High (same machine). From Ultra, where they act only without the traced sun (it replaces them).
         new("Contact shadows", false, false, true, High: false),
+
+        // The cascades' movers drawn again as they move: GPU shadows +0.25 ms, CPU +0.15-0.25 ms at Medium and High (an Apple M-series, a town
+        // and a squad of twenty walking; docs/render-shadows.md "Movers"). Low draws no shadows; with the traced sun it does not run.
+        new("Moving shadows", false, true, true, High: true),
         new("Reflections", false, false, true, High: true),
         new("Ground-truth occlusion", false, false, true, High: true),
 

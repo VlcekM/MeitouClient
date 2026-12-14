@@ -3840,6 +3840,15 @@ msgstr "柔和，受光"
 msgid "Contact shadows"
 msgstr "接触阴影"
 
+msgid "Moving shadows"
+msgstr "移动阴影"
+
+msgid "Meitou keeps its far shadow cascades from frame to frame, so a fast character or object stood in the shadow it cast a few frames before and flickered dark; with this, what moves is drawn into them again whenever it moved (docs/render-shadows.md \"Movers\")"
+msgstr "Meitou 会跨帧保留远处的阴影级联，因此快速移动的角色或物体会落在自己几帧前投下的阴影里并闪烁变暗；开启后，移动的物体每次移动都会重新绘制到级联中 (docs/render-shadows.md \"Movers\")"
+
+msgid "Keep the far shadows of moving characters and objects up to date, so they don't flicker dark. Uses more video memory."
+msgstr "让移动中的角色和物体的远处阴影保持最新，避免闪烁变暗。会占用更多显存。"
+
 msgid "the game's shadows stop at the cascades' resolution, so small objects float; Meitou adds short sun shadows from the depth, at full resolution, with no noise, on characters too (armour plates, straps, feet on the ground). Off by default: what the screen does not show casts nothing; for the cascades, the Traced sun shadows hold theirs"
 msgstr "游戏的阴影受级联分辨率限制，所以小物体看起来像漂浮；Meitou 根据深度添加短的阳光阴影，全分辨率、无噪点，角色也有（护甲片、带子、脚踩地面）。默认关闭：屏幕上看不到的东西不会投射阴影；对于级联，“光线追踪阳光阴影”会保留它们"
 

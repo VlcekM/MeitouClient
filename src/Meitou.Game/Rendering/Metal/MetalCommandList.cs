@@ -1125,6 +1125,15 @@ public sealed class MetalCommandList : IGpuCommandList
         _ctx.Blit(_command, src, dst, filter);
     }
 
+    /// <inheritdoc/>
+    public void CopyTextureRegion(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer, in PixelRect region)
+    {
+        var blit = OpenBlit();
+        var origin = new MTLOrigin { x = (ulong)region.X, y = (ulong)region.Y, z = 0 };
+        blit.CopyFromTexture(_ctx.TextureAt(src), (ulong)srcLayer, 0, origin,
+            new MTLSize { width = (ulong)region.Width, height = (ulong)region.Height, depth = 1 }, _ctx.TextureAt(dst), (ulong)dstLayer, 0, origin);
+    }
+
     /// <summary>
     /// Copies a tightly packed region of a texture's level and layer into a buffer (the impostor bakes' readback).
     /// </summary>

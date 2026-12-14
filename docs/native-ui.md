@@ -73,6 +73,7 @@ rows above its tabs:
   | Advanced materials, ground trails, water contact foam, far grass cover | off | on | on | on | on |
   | Blood on surfaces, water beads, rain drops and puddles (their cost shows in their content: 2.5, 0.6 and 0.6-0.7 ms, **Observed** on a Radeon 8060S at 1080p, High, with fresh blood and in forced rain) | off | off | on | on | on |
   | Contact shadows (0.4-0.8 ms there; with the traced sun they do not run) | off | off | off | on | on |
+  | Moving shadows ([render-shadows](render-shadows.md#movers); with the traced sun they do not run) | off | on | on | on | on |
   | Reflections, GTAO (quality Medium; High from Ultra, on Metal from Extreme: `PresetSlider.MetalUltra`, its full size cost an M6 2.4 ms for a picture as close to Medium's as two frames of High are) | off | off | on | on | on |
   | Rock smoothing | off | off | start default | on | on |
   | Simple terrain shading ([render-terrain](render-terrain.md#simple-material)) | on | off | off | off | off |

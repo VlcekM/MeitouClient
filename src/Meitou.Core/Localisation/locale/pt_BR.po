@@ -2986,6 +2986,15 @@ msgstr "suave, iluminada"
 msgid "Contact shadows"
 msgstr "Sombras de contato"
 
+msgid "Moving shadows"
+msgstr "Sombras em movimento"
+
+msgid "Meitou keeps its far shadow cascades from frame to frame, so a fast character or object stood in the shadow it cast a few frames before and flickered dark; with this, what moves is drawn into them again whenever it moved (docs/render-shadows.md \"Movers\")"
+msgstr "o Meitou mantém suas cascatas de sombras distantes de um quadro para o outro, então um personagem ou objeto rápido ficava dentro da sombra que havia projetado alguns quadros antes e piscava escuro; com isto, o que se move é desenhado nelas de novo sempre que se moveu (docs/render-shadows.md \"Movers\")"
+
+msgid "Keep the far shadows of moving characters and objects up to date, so they don't flicker dark. Uses more video memory."
+msgstr "Mantém atualizadas as sombras distantes de personagens e objetos em movimento, para que não pisquem escuro. Usa mais memória de vídeo."
+
 msgid "the game's shadows stop at the cascades' resolution, so small objects float; Meitou adds short sun shadows from the depth, at full resolution, with no noise, on characters too (armour plates, straps, feet on the ground). Off by default: what the screen does not show casts nothing; for the cascades, the Traced sun shadows hold theirs"
 msgstr "as sombras do jogo param na resolução das cascatas, então objetos pequenos parecem flutuar; o Meitou adiciona sombras curtas do sol a partir da profundidade, em resolução total, sem ruído, também nos personagens (placas de armadura, alças, pés no chão). Desligado por padrão: o que a tela não mostra não projeta nada; para as cascatas, as Sombras do sol traçadas mantêm as suas"
 

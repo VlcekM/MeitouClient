@@ -73,9 +73,10 @@ sealed class ShadowBlockerMap : IDisposable
     /// <summary>
     /// Rebuilds the blocker map's layers of the cascades drawn this frame: one native segment with a rendering per layer (the layers not drawn keep
     /// what they hold), the cascade array (<paramref name="atlas"/>, layers of <paramref name="atlasSize"/>) read raw through a plain sampler (no
-    /// comparison), the fullscreen triangle.
+    /// comparison), the fullscreen triangle. A cascade with a rectangle in <paramref name="parts"/> changed only inside it, and only that is
+    /// rebuilt.
     /// </summary>
-    public bool Update(ReadOnlySpan<bool> drawn, int count, int atlasSize, SampledTexture atlas)
+    public bool Update(ReadOnlySpan<bool> drawn, int count, int atlasSize, SampledTexture atlas, PixelRect?[]? parts = null)
     {
         int size = atlasSize / 2;
         bool fresh = false;   // a new map: every layer
@@ -96,14 +97,14 @@ sealed class ShadowBlockerMap : IDisposable
             (_blockerAtlasSlot, _blockerSizeHandle, _blockerLayerHandle) = (p.Sampler("uAtlas"), p.Uniform("uAtlasSize"), p.Uniform("uLayer"));
         }
 
-        RecordBlockers(drawn, count, fresh, atlasSize, atlas);
+        RecordBlockers(drawn, count, fresh, atlasSize, atlas, parts);
         return true;
     }
 
     /// <summary>
     /// Records the layers of the cascades drawn this frame (all of them in a <paramref name="fresh"/> map).
     /// </summary>
-    void RecordBlockers(ReadOnlySpan<bool> drawn, int count, bool fresh, int atlasSize, SampledTexture atlas)
+    void RecordBlockers(ReadOnlySpan<bool> drawn, int count, bool fresh, int atlasSize, SampledTexture atlas, PixelRect?[]? parts)
     {
         var p = _blockerNative!;
         var map = _blocker!;
@@ -126,11 +127,22 @@ sealed class ShadowBlockerMap : IDisposable
             p.Bind(_blockerAtlasSlot, atlas);
             p.Set(_blockerLayerHandle, i);
             p.Flush(cmd);
+            if (!fresh && parts?[i] is { } part) cmd.SetScissor(MapRect(part, side));
             cmd.Draw(3);
             cmd.EndRendering();
         }
 
         _gpu.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// A rectangle of a cascade layer's texels as the map's, which is half the size: a map texel is in when any of its four is.
+    /// </summary>
+    static PixelRect MapRect(PixelRect r, int side)
+    {
+        int x0 = r.X / 2, y0 = r.Y / 2;
+        int x1 = Math.Min((r.X + (int)r.Width + 1) / 2, side), y1 = Math.Min((r.Y + (int)r.Height + 1) / 2, side);
+        return new PixelRect(x0, y0, (uint)(x1 - x0), (uint)(y1 - y0));
     }
 
     /// <summary>
