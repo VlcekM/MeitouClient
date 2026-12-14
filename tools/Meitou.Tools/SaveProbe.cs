@@ -1080,7 +1080,7 @@ static class SaveProbe
         var cold = probe.Characters.Cold(slot)!;
         var saved = cold.Save is { } link ? world.Saved?.Platoons.FirstOrDefault(sp => sp.Name == link.PlatoonName) : null;
         Console.WriteLine($"recruiting {probe.Who(slot)} from {saved?.Name ?? "no saved platoon"}");
-        world.Systems.OfType<DialogueSystem>().First().JoinPlayer(world, slot, cold);
+        DialogueSystem.JoinPlayer(world, probe.Data, slot);
         if (saved is null) return;
 
         SavedCharacters.Store(world, saved, saved.Anchor);
