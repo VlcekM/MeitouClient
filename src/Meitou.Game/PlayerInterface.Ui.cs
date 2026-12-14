@@ -1230,6 +1230,7 @@ sealed partial class PlayerInterface
         CharactersWindow.Sync();
         ItemsWindow.Sync();
         SpawnWindow.Sync();
+        ResearchWindow.Sync();
         FaithfulScreens.FocusRing = UiMode == UiMode.Meitou;
     }
 

@@ -272,6 +272,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal DebugSpawnWindow SpawnWindow => field ??= new(this);
     /// <summary>
+    /// The debug menu's Research window for unlocking or forgetting technologies per player faction.
+    /// </summary>
+    internal DebugResearchWindow ResearchWindow => field ??= new(this);
+    /// <summary>
     /// The game database loaded by the client scene (available on both host and replica clients), for browsing tradeable items and records.
     /// </summary>
     internal Func<Data.GameDatabase?>? GameDb { get; set; }

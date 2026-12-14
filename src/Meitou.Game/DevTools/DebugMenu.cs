@@ -220,8 +220,8 @@ sealed class DebugMenu(GameHost host)
             new("Characters", [], Open: OpenCharactersWindow),
             new("Items", [], Open: OpenItemsWindow),
             new("Spawn", [], Open: OpenSpawnWindow),
-            new("Squad / Faction", [(int)DebugRow.Recruit, (int)DebugRow.Money, (int)DebugRow.FactionRelations,
-                (int)DebugRow.UnlockResearch]),
+            new("Research", [], Open: OpenResearchWindow),
+            new("Squad / Faction", [(int)DebugRow.Recruit, (int)DebugRow.Money, (int)DebugRow.FactionRelations]),
             new("World / Spawn", [.. worldRows]),
             new("Combat", [(int)DebugRow.Damage, (int)DebugRow.RemoveLimb, (int)DebugRow.ForceHits, (int)DebugRow.DamageMultiplier,
                 (int)DebugRow.ExplodeLevel, (int)DebugRow.Explode, (int)DebugRow.ExplodeClick]),
@@ -1592,6 +1592,15 @@ sealed class DebugMenu(GameHost host)
     {
         DebugMenuOpen = false;
         host.Player.SpawnWindow.Open();
+    }
+
+    /// <summary>
+    /// The Research entry: the menu closes and the Research cheat window opens.
+    /// </summary>
+    void OpenResearchWindow()
+    {
+        DebugMenuOpen = false;
+        host.Player.ResearchWindow.Open();
     }
 
     /// <summary>

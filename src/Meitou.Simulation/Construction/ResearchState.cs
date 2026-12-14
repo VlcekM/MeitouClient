@@ -229,6 +229,53 @@ public sealed class ResearchState
     }
 
     /// <summary>
+    /// Forgets one completed repetition (or every repetition when <paramref name="all"/> is true) of research <paramref name="id"/>, clearing any
+    /// queued or partial progress for it and refreshing unlocked buildings, crafts, upgrades, and tech level. Returns how many completions were
+    /// removed.
+    /// </summary>
+    public int Forget(GameDatabase db, string id, bool all = false)
+    {
+        int removed = 0;
+        for (int i = _completed.Count - 1; i >= 0; i--)
+        {
+            if (!string.Equals(_completed[i], id, StringComparison.Ordinal)) continue;
+
+            _completed.RemoveAt(i);
+            removed++;
+            if (!all) break;
+        }
+
+        bool clearedOther = _queue.RemoveAll(q => string.Equals(q.Id, id, StringComparison.Ordinal)) > 0
+            | _partial.Remove(id);
+        if (Times(id) == 0) clearedOther |= _paid.RemoveAll(p => string.Equals(p, id, StringComparison.Ordinal)) > 0;
+        if (removed == 0 && !clearedOther) return 0;
+
+        Refresh(db);
+        Touch();
+        return removed;
+    }
+
+    /// <summary>
+    /// Forgets every completed research, clears the queue, paid ids, and partial progress, and resets tech level to 1. Returns how many completed
+    /// research entries were removed.
+    /// </summary>
+    public int ResetAll(GameDatabase db)
+    {
+        int removed = _completed.Count;
+        bool hadOther = _queue.Count > 0 || _paid.Count > 0 || _partial.Count > 0 || BenchLevel != 0;
+        if (removed == 0 && !hadOther) return 0;
+
+        _completed.Clear();
+        _queue.Clear();
+        _paid.Clear();
+        _partial.Clear();
+        BenchLevel = 0;
+        Refresh(db);
+        Touch();
+        return removed;
+    }
+
+    /// <summary>
     /// Whether a research unlocked <paramref name="building"/>.
     /// </summary>
     public bool IsUnlocked(string building) => Unlocked.Contains(building);

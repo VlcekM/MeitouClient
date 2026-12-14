@@ -356,6 +356,38 @@ public sealed record DebugSay(CharacterId Speaker, string Text) : DebugCommand;
 public sealed record DebugUnlockResearch : DebugCommand;
 
 /// <summary>
+/// Action performed by <see cref="DebugResearch"/> on a player faction's research state.
+/// </summary>
+public enum DebugResearchAction : byte
+{
+    /// <summary>
+    /// Completes one repetition of <see cref="DebugResearch.ResearchId"/>.
+    /// </summary>
+    Unlock,
+
+    /// <summary>
+    /// Forgets one completed repetition of <see cref="DebugResearch.ResearchId"/>.
+    /// </summary>
+    Forget,
+
+    /// <summary>
+    /// Completes every research and repetition for the target faction.
+    /// </summary>
+    UnlockAll,
+
+    /// <summary>
+    /// Forgets every completed research and clears the queue for the target faction.
+    /// </summary>
+    ResetAll,
+}
+
+/// <summary>
+/// Unlocks or forgets one or all technologies for a player faction (<see cref="Faction"/>, or the giving seat's own faction when null) in the
+/// debug menu's Research window.
+/// </summary>
+public sealed record DebugResearch(DebugResearchAction Action, string? ResearchId = null, int? Faction = null) : DebugCommand;
+
+/// <summary>
 /// Spawns a character of record <see cref="Record"/> (of the RACE <see cref="Race"/> when given: control channel `spawn-at --race`) at
 /// <see cref="At"/>: into the player's active squad (else a led squad with room, else a new blank squad) as a player character when
 /// <see cref="Faction"/> (or the record's own faction) is the player's ("player", its id or its name), else alone in a squad of
@@ -976,6 +1008,9 @@ static class DebugCheats
             case DebugUnlockResearch unlock when data is not null:
                 world.Post(unlock, $"Research unlocked: {FactionOf(world, unlock).Research.CompleteAll(data.Db)} finished.");
                 break;
+            case DebugResearch tech when data is not null:
+                ApplyResearch(world, data, tech);
+                break;
             case DebugStripItems strip:
                 Strip(world, assembly, strip);
                 break;
@@ -1481,6 +1516,73 @@ static class DebugCheats
         for (int i = 0; i < medical.Parts.Count; i++)
             if (medical.Parts[i].Template.StringId == part) return i;
         return -1;
+    }
+
+    /// <summary>
+    /// Applies a <see cref="DebugResearch"/> command to the chosen player faction (or the giving seat's own faction when none is named).
+    /// </summary>
+    static void ApplyResearch(World world, PopulationData data, DebugResearch tech)
+    {
+        var target = ResolveResearchFaction(world, tech);
+        if (target is null)
+        {
+            world.Post(tech, "Research: target player faction not found.");
+            return;
+        }
+
+        string factionName = target.FactionName ?? data.Relations.FactionOf(target.Index)?.Name ?? $"Faction {target.Index}";
+        switch (tech.Action)
+        {
+            case DebugResearchAction.UnlockAll:
+                world.Post(tech, $"Research unlocked for {factionName}: {target.Research.CompleteAll(data.Db)} finished.");
+                return;
+            case DebugResearchAction.ResetAll:
+                world.Post(tech, $"Research reset for {factionName}: {target.Research.ResetAll(data.Db)} forgotten.");
+                return;
+            case DebugResearchAction.Unlock:
+            case DebugResearchAction.Forget:
+                ApplySingleResearch(world, data, tech, target, factionName);
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Unlocks or forgets one repetition of <see cref="DebugResearch.ResearchId"/> for <paramref name="target"/>.
+    /// </summary>
+    static void ApplySingleResearch(World world, PopulationData data, DebugResearch tech, PlayerFaction target, string factionName)
+    {
+        if (string.IsNullOrEmpty(tech.ResearchId) || data.Db.Find(tech.ResearchId) is not { Type: FcsRecordType.Research } record)
+        {
+            world.Post(tech, "Research: unknown technology.");
+            return;
+        }
+
+        string name = string.IsNullOrEmpty(record.Name) ? record.StringId : record.Name;
+        if (tech.Action == DebugResearchAction.Unlock)
+        {
+            bool added = target.Research.Complete(data.Db, record.StringId);
+            world.Post(tech, added ? $"Unlocked {name} for {factionName}." : $"{name} is already unlocked for {factionName}.");
+            return;
+        }
+
+        int removed = target.Research.Forget(data.Db, record.StringId);
+        world.Post(tech, removed > 0 ? $"Forgot {name} for {factionName}." : $"{name} was not unlocked for {factionName}.");
+    }
+
+    /// <summary>
+    /// Resolves the target <see cref="PlayerFaction"/> for <paramref name="tech"/>: the requested human faction index when given (and not
+    /// dissolved), else the giving seat's own faction.
+    /// </summary>
+    static PlayerFaction? ResolveResearchFaction(World world, DebugResearch tech)
+    {
+        if (tech.Faction is not { } index) return FactionOf(world, tech);
+
+        foreach (var faction in world.Players.Factions)
+        {
+            if (!faction.Dissolved && faction.Index == index) return faction;
+        }
+
+        return null;
     }
 
     /// <summary>

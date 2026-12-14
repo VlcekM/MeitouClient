@@ -48,6 +48,7 @@ internal sealed class MeitouMyGuiScreens
         || screenId == DevTools.DebugCharactersLayout.Screen
         || screenId == DevTools.DebugItemsLayout.Screen
         || screenId == DevTools.DebugSpawnLayout.Screen
+        || screenId == DevTools.DebugResearchLayout.Screen
         || screenId == Editor.LevelTransformWindow.Screen;
 
     /// <summary>
