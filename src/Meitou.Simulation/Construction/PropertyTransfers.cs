@@ -319,6 +319,77 @@ static class PropertyTransfers
 
     #endregion
 
+    #region Operator
+
+    /// <summary>
+    /// A server operator gives a property to the human faction <paramref name="to"/> at once, whoever owns it (RCON <c>property</c>,
+    /// docs/dedicated-server.md "RCON"): <paramref name="target"/> is a building's instance id (the house it is or stands in, else its outpost, else
+    /// the outpost building it is), or an outpost's town number or name. Both factions are told as an accepted offer tells them. The property's name, or
+    /// null with <paramref name="error"/> saying why not.
+    /// </summary>
+    internal static string? OperatorGive(World world, PopulationData data, string target, int to, out string error)
+    {
+        if (world.Players.Of(to) is not { Exists: true, Dissolved: false } recipient)
+        {
+            error = "the recipient is no started human faction";
+            return null;
+        }
+
+        if (OperatorScope(world, data, target, out error) is not { } scope) return null;
+        if (scope.Owner == to)
+        {
+            error = $"{scope.Name} already belongs to them";
+            return null;
+        }
+
+        int from = scope.Owner;
+        world.RunOperatorStep(() => Give(world, scope, to));
+
+        string text = Loc.Tr("{1} now belongs to {2}.", scope.Name, ClanMembership.FactionLabel(data, recipient));
+        world.Post(recipient, text);
+        if (world.Players.Of(from) is { } former) world.Post(former, text);
+        world.Events.Line(world, "relations", $"the server gave {scope.Name} from faction {from} to faction {to}");
+        return scope.Name;
+    }
+
+    /// <summary>
+    /// The scope of the property an operator's <paramref name="target"/> names, as its owner holds it; null with <paramref name="error"/> when it
+    /// names none, an offer or sale holds it, or it cannot be given.
+    /// </summary>
+    static PropertyScope? OperatorScope(World world, PopulationData data, string target, out string error)
+    {
+        if (OperatorRef(world, data, target, out error) is not { } property) return null;
+        if (world.Players.Locks(property))
+        {
+            error = "an offer, sale or reclaim holds it";
+            return null;
+        }
+
+        if (PropertyScope.Of(world, property, property.OwnerIn(world)) is { } scope) return scope;
+
+        error = "that property cannot be given";
+        return null;
+    }
+
+    /// <summary>
+    /// The property <paramref name="target"/> names: the one a building instance belongs to as its owner holds it, else an outpost by the town
+    /// number or name <see cref="Towns.TownReport.Find"/> takes (as <c>towns</c> lists them); null with <paramref name="error"/> otherwise.
+    /// </summary>
+    static PropertyRef? OperatorRef(World world, PopulationData data, string target, out string error)
+    {
+        error = "";
+        int owner = world.Buildings.Find(target) is { } site ? site.Owner : world.Fixtures.OwnerOf(target);
+        if (PropertyScope.RefOf(world, target, owner) is { } held) return held;
+
+        var town = Towns.TownReport.Find(world, data, target, out _);
+        if (town?.Outpost is { Twin: false } outpost) return PropertyRef.Outpost(outpost.Number);
+
+        error = town is null ? $"no outpost or building '{target}'" : $"{town.Name} is a placed town, nobody's property";
+        return null;
+    }
+
+    #endregion
+
     #region Giving
 
     /// <summary>

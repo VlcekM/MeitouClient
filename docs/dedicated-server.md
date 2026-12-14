@@ -91,13 +91,14 @@ shutdown. An exhausted queue or repeated database errors can lose events and are
 
 ## RCON
 
-**Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/RconServer.cs`, `src/Meitou.Game/Multiplayer/RconCommands.cs`.
+**Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/RconServer.cs`, `RconCommands.cs`, `RconCheats.cs`, `RconWorldEdits.cs`,
+`RconTargets.cs` in the same folder.
 
 A standard Valve Source RCON TCP listener (`mcrcon`, `rcon-cli`, game-server panels) enabled on `--server --listen` when both `--rcon-port <port>`
 (or `rconPort` in `meitou.server.json`) and `MEITOU_RCON_PASSWORD` are set. Binds to `127.0.0.1` by default (`--rcon-bind` / `rconBind` changes the
 bind IP; Source RCON sends its password in plaintext, so expose it only over loopback, SSH tunnel or VPN). Up to 8 concurrent connections, 5-minute
 idle timeout, and per-IP brute-force lockout (5 wrong passwords lock the IP for 5 minutes, matching the F10 admin login). Commands execute on the
-frame thread and expose only operator actions (no debug cheats):
+frame thread. The web console runs the same commands:
 
 - `help [command]`, `status [--json]`, `players [--json]`, `bans [search] [--json]`, `saves [--json]`
 - `say <text...>`: announces to every player in chat and on screen (admins in game can also type `/announce <text>` or `/say <text>`)
@@ -106,3 +107,28 @@ frame thread and expose only operator actions (no debug cheats):
 - `save [name]`: saves (default: `quicksave`) and waits until written to disk before replying
 - `load [name]`: validates and queues a save load (default: `quicksave`)
 - `stop`: saves the world (as `shutdown`) and exits cleanly
+
+Cheats and world edits (the F10 menu's and the dev console's, always on). They apply at once, also while the server is paused (`World.ApplyOperatorCommands`,
+no time passes), as the seat of the player they name, so a faction cheat reaches that player's faction and never falls back to the first one. A player
+is an identity or a name, as above; `<who>` is `<player>` (their selection), `<player> --char <name>`, `<player> --all`, or `--id <c:slot.gen>` (any
+character, ids from `characters`). A place is `<x> <z>`, a town's number or name (`towns`), or `@<player>` (their lead character). The reply comes from
+the checks before applying; what the cheat itself reports goes to the player's message log. A clan still making its first character is held out of the
+world, so its characters can't be targeted until it is done.
+
+- `characters <player>`: ids, names, state and positions of a player's characters
+- `heal <who> [--limbs]`, `resuscitate <who>`, `kill <who>`, `ko <who> [seconds]`, `wake <who>`, `maxstats <who>`, `hunger <who> <1-300>`,
+  `damage <who> <cut>`, `strip <who> [--backpack]`, `bounties <who>`, `tp <who> <place>`
+- `give <who> "<item>" [qty] [quality] [--equip]`: each target gets the items (quantity 1-1000, quality 0-100)
+- `recruit <player> --id <c:slot.gen>`: the character joins the player's faction (refused with the game's reason, as the F10 Recruit row)
+- `money <player> [delta]`, `research <player> all|reset|"<tech>" [--forget]`, `cheat <player> <switch> <on|off>` (`stats1000`, `autoheal`,
+  `gigachad`, `onepunch`, `nostumble`, `instantmove`, `guard [--radius <m>] [--animals]`): per faction
+- `spawn "<record>" <place> [--count <n>] [--faction <id|name|hostile>]`: a character, animal or squad template; a player gets one by `recruit`
+- `explode <place> [--level <1-5|name>]`: hits everyone around the point, player squads too
+- `relation <faction> <other|all> [value]`, `damagemult <0-100>`: world-wide, as their F10 rows
+- `time <hh:mm>|+<hours>`: moves the clock forward only (to the next hh:mm), so nothing stamped with game hours sees time run back
+- `speed <pause|0.25-10|auto>`: holds the clock over every vote, an admin's forced speed and `--pause-when-empty` until `speed auto`; not saved
+- `towns`; `property <outpost number|name|building id> <player>`: gives an outpost, house or outpost building to the player's faction, as an accepted
+  offer does (refused while an offer, sale or reclaim holds it)
+- `build "<building>" <x> <z> --player <p> [--yaw <deg>]`: a finished building owned by the player's faction, as the level editor places one;
+  `unbuild <building id>`: removes a player-built one and what is mounted in it, without refund
+- `restartclan <player>` (free clans): restarts the player in a new clan, as the title menu's restart does; a clan they were alone in dies and is dissolved

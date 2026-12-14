@@ -15,7 +15,8 @@ namespace Meitou.Game.Host;
 /// in either mode the clock follows it over every vote. A seat that is away or still making its character asks for nothing, so a player who leaves
 /// does not keep the world paused. With <c>--release-normal-speed</c> (on by default), a seat's non-forced 1x vote is withdrawn after
 /// <see cref="NormalSpeedTimeoutSeconds"/> unpaused seconds while its faction is not in combat. With <c>--pause-when-empty</c> the clock stops
-/// while no player is connected, in either mode. Run once per loop frame, before the world's ticks.
+/// while no player is connected, in either mode. An operator's clock (<see cref="Operator"/>) overrides all of it. Run once per loop frame, before
+/// the world's ticks.
 /// </summary>
 sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = true)
 {
@@ -62,16 +63,42 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = tr
     readonly List<int> _staleSeats = [];
 
     /// <summary>
+    /// A server operator's clock (RCON <c>speed</c>, docs/dedicated-server.md "RCON"): followed over every vote, an admin's forced request and the
+    /// empty server's pause until set back to null. Not saved.
+    /// </summary>
+    public PlayerSeat.ClockRequest? Operator { get; set; }
+
+    /// <summary>
     /// Sets <paramref name="clock"/> from the present seats' requests in <paramref name="world"/> when they changed since the last call, first
     /// withdrawing any non-forced 1x vote whose faction has been out of combat for <see cref="NormalSpeedTimeoutSeconds"/> unpaused seconds.
     /// </summary>
     public void Apply(World world, SimulationClock clock, double dt = 0)
     {
+        if (Operator is { } held)
+        {
+            // Forgotten so the empty server's pause applies again once the operator lets go.
+            _emptyPaused = false;
+            Follow(held, clock);
+            return;
+        }
+
         if (PausedEmpty(world, clock)) return;
 
         if (releaseNormalSpeed) ReleaseIdleNormalVotes(world, clock, dt);
 
         var wanted = Forced(world.Players) ?? (world.Players.Mode == PlayerMode.FreeClans ? Agreed(world.Players) : Combined(world.Players));
+        Follow(wanted, clock);
+    }
+
+    #endregion
+
+    #region Steps
+
+    /// <summary>
+    /// Sets <paramref name="clock"/> to <paramref name="wanted"/> when it changed since the last call; null releases what was held.
+    /// </summary>
+    void Follow(PlayerSeat.ClockRequest? wanted, SimulationClock clock)
+    {
         if (Equals(wanted, _applied)) return;
 
         var previous = _applied;
@@ -79,10 +106,6 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = tr
         if (wanted is null) Release(previous, clock);
         else Set(wanted, clock);
     }
-
-    #endregion
-
-    #region Steps
 
     /// <summary>
     /// With <c>--pause-when-empty</c>: stops the clock when the last player has left (a pause, so the paused interface step still seats a joiner) and

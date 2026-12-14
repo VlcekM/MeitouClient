@@ -404,8 +404,8 @@ sealed class DevConsoleHost(GameHost host)
     {
         // Every command that the F10 menu also has runs the menu's own DebugApply / DebugGive (DebugMenu), so there is one implementation; only kill
         // is the console's.
-        Add("money", "money [<delta>]", "add (or with a minus take away) cats; never below 0; without a number, print the purse (also on a replica, from the "
-            + "snapshot)", ConsoleMoney);
+        Add("money", "money [<delta>]", "add (or with a minus take away) cats; never below 0; without a number, print the purse (on a server: an admin's, for "
+            + "their faction)", ConsoleMoney);
 
         Add("heal", "heal", "heal the inspected character (else the first selected)", ConsoleHeal);
 
@@ -615,12 +615,7 @@ sealed class DevConsoleHost(GameHost host)
             return;
         }
 
-        if (host.Session is not Host.WorldSession)
-        {
-            con.Error("money: the cheat is the server's host's; a replica can only read the purse (money)");
-            return;
-        }
-
+        // On a server's client the admin's DebugMoney goes to the server, which pays the faction of the seat it came from.
         Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.Money, args[0]));
     }
 
@@ -688,12 +683,7 @@ sealed class DevConsoleHost(GameHost host)
     int? RelationFaction(FactionRelations relations, string name, DevConsole con)
     {
         if (name.Equals("player", StringComparison.OrdinalIgnoreCase)) return host.Player.Viewer.Faction;
-
-        for (int i = 0; i < relations.Total; i++)
-        {
-            var f = relations.Record(i);
-            if (f.Id.Equals(name, StringComparison.OrdinalIgnoreCase) || f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return i;
-        }
+        if (relations.Find(name) is >= 0 and var found) return found;
 
         con.Error($"relation: no faction '{name}'");
         return null;

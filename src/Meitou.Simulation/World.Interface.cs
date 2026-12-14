@@ -91,6 +91,28 @@ public sealed partial class World
             return;
         }
 
+        ApplyInputsNow(due);
+    }
+
+    /// <summary>
+    /// Applies a server operator's commands (RCON and the web console: the cheats, spawns, buildings, clan restarts) at once between ticks, paused
+    /// or not, as the paused step applies the interface's (<see cref="ApplyPausedInterfaceCommands"/>), without advancing time; each command's
+    /// <see cref="SimCommand.Seat"/> says whose it is. The population takes the session commands and the debug spawns of them.
+    /// </summary>
+    public void ApplyOperatorCommands(IReadOnlyList<SimCommand> commands)
+    {
+        if (Characters.Phase != TablePhase.Outside)
+            throw new InvalidOperationException("operator commands require a tick boundary");
+
+        ApplyInputsNow(commands);
+    }
+
+    /// <summary>
+    /// The paused step's work on <paramref name="due"/>: the inputs phase without a tick, the order queues' replans, the tick-end bookkeeping and a
+    /// publish.
+    /// </summary>
+    void ApplyInputsNow(IReadOnlyList<SimCommand> due)
+    {
         Characters.BeginTick();
         Characters.Phase = TablePhase.Inputs;
         try
@@ -197,7 +219,8 @@ public sealed partial class World
     /// </summary>
     void RunPausedInputs(IReadOnlyList<SimCommand> due)
     {
-        // The population takes only the host's session commands here: the rest of its inputs (towns, roamers, the wild) waits for a tick.
+        // The population takes only the host's session commands and the debug spawns here: the rest of its inputs (towns, roamers, the wild) waits
+        // for a tick.
         foreach (var population in _systems.OfType<Population.PopulationSystem>()) population.ApplySessionCommands(this, due);
 
         // The systems that take these commands: every order's owner, and the others' handlers.

@@ -247,6 +247,21 @@ public sealed record DebugGiveItem(CharacterId Character, string Record, int Qua
     public bool Equip { get; init; }
 
     /// <summary>
+    /// The most items one give makes (the F10 menu, the dev console, RCON); fewer than 1 make 1.
+    /// </summary>
+    public const int MaxQuantity = 1000;
+
+    /// <summary>
+    /// <paramref name="quantity"/> cut to 1 to <see cref="MaxQuantity"/>.
+    /// </summary>
+    public static int ClampQuantity(int quantity) => Math.Clamp(quantity, 1, MaxQuantity);
+
+    /// <summary>
+    /// <paramref name="quality"/> cut to 0 to 100.
+    /// </summary>
+    public static int ClampQuality(int quality) => Math.Clamp(quality, 0, 100);
+
+    /// <summary>
     /// The record types whose items have a quality (grade): armour's is <see cref="Items.ItemInstance.Quality"/>, the others' the
     /// <see cref="Items.ItemInstance.Level"/> their stats read. A weapon gets the model of <see cref="Grade"/> instead, so its name shows the grade.
     /// </summary>
@@ -292,6 +307,43 @@ public sealed record DebugGiveItem(CharacterId Character, string Record, int Qua
     public static readonly FcsRecordType[] ItemTypes =
         [FcsRecordType.Weapon, FcsRecordType.Armour, FcsRecordType.Item, FcsRecordType.Container, FcsRecordType.Blueprint, FcsRecordType.MapItem,
             FcsRecordType.Crossbow, FcsRecordType.LimbReplacement];
+}
+
+/// <summary>
+/// The record a debug command's typed name means (the F10 menu, the dev console, RCON): the record id, else the name in any case, else the shortest
+/// name containing the text (then by name), among the records whose type fits.
+/// </summary>
+public static class DebugRecords
+{
+    /// <summary>
+    /// The character or animal record (<paramref name="character"/>), else the item record (<see cref="DebugGiveItem.ItemTypes"/>), that
+    /// <paramref name="text"/> means; null for none.
+    /// </summary>
+    public static GameRecord? Find(GameDatabase db, string text, bool character) =>
+        Find(db, text, character ? IsCharacter : DebugGiveItem.ItemTypes.Contains);
+
+    /// <summary>
+    /// The record of a type <paramref name="fits"/> takes that <paramref name="text"/> means; null for none.
+    /// </summary>
+    public static GameRecord? Find(GameDatabase db, string text, Func<FcsRecordType, bool> fits)
+    {
+        text = text.Trim();
+        if (text.Length == 0) return null;
+        if (db.Find(text) is { } exact && fits(exact.Type)) return exact;
+
+        var candidates = db.Records.Values.Where(r => fits(r.Type));
+        return candidates.FirstOrDefault(r => string.Equals(r.Name, text, StringComparison.OrdinalIgnoreCase))
+            ?? candidates
+                .Where(r => r.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(r => r.Name.Length)
+                .ThenBy(r => r.Name, StringComparer.Ordinal)
+                .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Whether records of <paramref name="type"/> are characters a debug spawn makes.
+    /// </summary>
+    static bool IsCharacter(FcsRecordType type) => type is FcsRecordType.Character or FcsRecordType.AnimalCharacter;
 }
 
 /// <summary>

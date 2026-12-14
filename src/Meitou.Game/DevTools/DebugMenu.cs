@@ -1690,8 +1690,8 @@ sealed class DebugMenu(GameHost host)
 
         var selected = host.Player.AgentOrders.ControlOrderers().ToArray();
         if (selected.Length == 0) return DebugFail("select a character first");
-        quantity = Math.Clamp(quantity, 1, 1000);
-        quality = Math.Clamp(quality, 0, 100);
+        quantity = DebugGiveItem.ClampQuantity(quantity);
+        quality = DebugGiveItem.ClampQuality(quality);
         if (DebugRecord(name, character: false) is not { } item) return DebugFail($"no item record matches '{name}'");
         host.Session.Enqueue(new DebugGiveItem(selected[0], item.Id, quantity,
             quality) { Tick = host.Session.CommandTick, Equip = equip, Exact = exact });
@@ -1709,8 +1709,8 @@ sealed class DebugMenu(GameHost host)
         for (Match m; (m = Regex.Match(field, @"^(.*?)\s+([x*q])\s*(\d+)$", RegexOptions.IgnoreCase)).Success; field = m.Groups[1].Value)
         {
             int n = int.TryParse(m.Groups[3].Value, CultureInfo.InvariantCulture, out int v) ? v : 0;
-            if (m.Groups[2].Value is "q" or "Q") quality = Math.Clamp(n, 0, 100);
-            else quantity = Math.Clamp(n, 1, 1000);
+            if (m.Groups[2].Value is "q" or "Q") quality = DebugGiveItem.ClampQuality(n);
+            else quantity = DebugGiveItem.ClampQuantity(n);
         }
         return (field, quantity, quality);
     }
@@ -1728,13 +1728,7 @@ sealed class DebugMenu(GameHost host)
         text = text.Trim();
         if (text.Length == 0 || host.Scene.Database is not { } db) return null;
         if (_debugMatches.TryGetValue((character, text), out var cached)) return cached;
-        bool Fits(FcsRecordType t) => character ? t is FcsRecordType.Character or FcsRecordType.AnimalCharacter : DebugGiveItem.ItemTypes.Contains(t);
-        var candidates = db.Records.Values.Where(r => Fits(r.Type));
-        var hit = db.Find(text) is { } exact && Fits(exact.Type) ? exact
-            : candidates.FirstOrDefault(r => string.Equals(r.Name, text, StringComparison.OrdinalIgnoreCase))
-            ?? candidates.Where(r => r.Name.Contains(text, StringComparison.OrdinalIgnoreCase)).OrderBy(r => r.Name.Length)
-            .ThenBy(r => r.Name, StringComparer.Ordinal)
-            .FirstOrDefault();
+        var hit = DebugRecords.Find(db, text, character);
         (string, string)? found = hit is null ? null : (hit.StringId, hit.Name);
         _debugMatches[(character, text)] = found;
         return found;

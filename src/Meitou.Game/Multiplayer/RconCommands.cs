@@ -12,11 +12,15 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// Operator commands executed over Source RCON (<see cref="RconServer"/>, docs/dedicated-server.md "RCON"): a curated server-administration subset
-/// (status, players, bans, moderation with name or identity lookup, announcements, saves, loads and graceful stop) separate from the debug control
-/// channel. Always called on the frame thread.
+/// Operator commands executed over Source RCON (<see cref="RconServer"/>, docs/dedicated-server.md "RCON") and the web console: server
+/// administration (status, players, bans, moderation with name or identity lookup, announcements, saves, loads and graceful stop), the cheats
+/// (<see cref="RconCheats"/>) and the world edits (<see cref="RconWorldEdits"/>), separate from the debug control channel. Always called on the frame
+/// thread.
 /// </summary>
-sealed class RconCommands(GameHost host, ServerHostActions hostActions)
+/// <param name="host">The game.</param>
+/// <param name="hostActions">The server's save, load and moderation actions.</param>
+/// <param name="clockPolicy">The server's clock policy, for <c>speed</c> (null: none).</param>
+sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerClockPolicy? clockPolicy = null)
 {
     #region Dispatch
 
@@ -41,6 +45,16 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions)
         ("load", "load [name]", "load a save (default: quicksave)"),
         ("stop", "stop", "save the world and shut the server down cleanly"),
     ];
+
+    /// <summary>
+    /// The cheats on characters and player factions.
+    /// </summary>
+    readonly RconCheats _cheats = new(() => Scope(host));
+
+    /// <summary>
+    /// The edits of the world as a whole.
+    /// </summary>
+    readonly RconWorldEdits _edits = new(() => Scope(host), () => host.Session.Clock, clockPolicy, host.ActiveGround);
 
     /// <summary>
     /// Whether an operator <c>stop</c> command has finished saving and the server loop should exit.
@@ -88,6 +102,12 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions)
         }
 
         var args = Tokenize(rest);
+        if (_cheats.TryRun(cmd, args, out string cheated) || _edits.TryRun(cmd, args, out cheated))
+        {
+            reply(cheated);
+            return;
+        }
+
         reply(cmd switch
         {
             "status" => Status(args),
@@ -113,15 +133,20 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions)
     /// </summary>
     static string Help(string topic)
     {
+        var entries = HelpEntries
+            .Concat(RconCheats.HelpEntries)
+            .Concat(RconWorldEdits.HelpEntries)
+            .ToArray();
         if (topic.Length > 0)
         {
             string wanted = FirstWord(topic).ToLowerInvariant();
-            var match = Array.Find(HelpEntries, e => e.Name == wanted);
+            var match = Array.Find(entries, e => e.Name == wanted);
             return match.Name is not null ? $"{match.Usage}\n  {match.Summary}" : $"unknown command '{wanted}'";
         }
 
         var sb = new StringBuilder();
-        foreach (var (_, usage, summary) in HelpEntries) sb.AppendLine($"{usage} - {summary}");
+        foreach (var (_, usage, summary) in entries) sb.AppendLine($"{usage} - {summary}");
+        sb.AppendLine("<who> = <player> [--char <name> | --all] (their selection without either) or --id <c:slot.gen> (see 'characters')");
         return sb.ToString().TrimEnd();
     }
 
@@ -358,17 +383,16 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions)
     /// </summary>
     string Unstuck(List<string> args)
     {
-        if (Hub() is not { } hub) return "error: server hub is not running";
         if (args.Count is < 1 or > 2) return "usage: unstuck <player|identity> [character|--all]";
-        if (!ResolvePlayer(hub, args[0], out string identity, out string error)) return $"error: {error}";
 
         var world = host.LocalSession.World;
         if (world.SystemOf<PlayerSystem>() is not { } players) return "error: player system is not available";
-        if (world.Players.Seats.FirstOrDefault(s => string.Equals(s.PlayerId, identity, StringComparison.Ordinal)) is not { } seat)
-            return $"error: no seat for '{identity}'";
+        if (!RconTargets.Seat(world, args[0], out var seat, out string error)) return $"error: {error}";
 
-        if (!ResolveUnstuckTargets(world, seat, args.Count > 1 ? args[1] : null, out var targets, out string targetError))
-            return $"error: {targetError}";
+        string? filter = args.Count > 1 ? args[1] : null;
+        bool all = string.Equals(filter, "--all", StringComparison.OrdinalIgnoreCase);
+        if (!RconTargets.Members(world, seat, all ? null : filter, all, living: filter is null ? null : true, out var targets, out error))
+            return $"error: {error}";
 
         var results = players.UnstuckNow(world, targets);
         var sb = new StringBuilder();
@@ -386,49 +410,6 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions)
         }
 
         return sb.Length > 0 ? sb.ToString().TrimEnd() : "no characters unstuck";
-    }
-
-    /// <summary>
-    /// Picks the target characters for an RCON <c>unstuck</c> command: the seat's selection, all living faction members (<c>--all</c>), or faction
-    /// members matching <paramref name="filter"/> by name.
-    /// </summary>
-    static bool ResolveUnstuckTargets(World world, PlayerSeat seat, string? filter, out List<CharacterId> targets, out string error)
-    {
-        targets = [];
-        error = "";
-        var table = world.Characters;
-        if (filter is null)
-        {
-            foreach (var id in seat.Selection)
-            {
-                if (seat.MayOrder(table, id)) targets.Add(id);
-            }
-
-            if (targets.Count == 0)
-            {
-                error = $"{seat.Name} has no characters selected (specify a character name or --all)";
-                return false;
-            }
-
-            return true;
-        }
-
-        bool all = string.Equals(filter, "--all", StringComparison.OrdinalIgnoreCase);
-        for (int slot = 0; slot < table.HighWater; slot++)
-        {
-            var id = table.IdOf(slot);
-            if (!table.IsAlive(id) || table.Cold(slot) is not { IsPlayer: true } cold || !seat.Faction.Includes(cold)) continue;
-            if (cold.Medical is { Dead: true }) continue;
-            if (all || string.Equals(cold.Name, filter, StringComparison.OrdinalIgnoreCase)) targets.Add(id);
-        }
-
-        if (targets.Count == 0)
-        {
-            error = all ? $"no living characters in {seat.Name}'s faction" : $"no character matching '{filter}' in {seat.Name}'s faction";
-            return false;
-        }
-
-        return true;
     }
 
     /// <summary>
@@ -653,6 +634,12 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions)
     /// The active server hub, or null if not running.
     /// </summary>
     ReplicationHub? Hub() => host.ServerHub?.Hub;
+
+    /// <summary>
+    /// The loaded world and its data, for the cheats and world edits; null while none is (or a load covers it).
+    /// </summary>
+    static (World World, Simulation.Population.PopulationData Data)? Scope(GameHost host) =>
+        !host.Transitions.Covered && host.LocalWorld is { } world && host.PopData is { } data ? (world, data) : null;
 
     /// <summary>
     /// Serializes a JSON payload using <paramref name="write"/>.

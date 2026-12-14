@@ -424,7 +424,7 @@ with the same seat rule. Every built-in codec, and the codecs the hand-written o
 |---|---|---|
 | `Seat` (127) | orders, selection, inspection, squads, inventory, trade, dialogue, building, production, the character editor (including `FinishCreation`, guarded to the creating seat) | sent from a player's interface |
 | `Host` (5) | `SeatJoinCommand`, `PlayerModeCommand`, `MutualWarCommand` (209), `TreatyCommand`, `FoundClanCommand` | the host's session commands: `SessionCommands` refuses another seat's; `FoundClanCommand` names its clan id (no id or count limits), a seat founds its own with `ClanFoundCommand` |
-| `Debug` (39) | every `Debug*` command (also the ones that are `HeldCommand` or plain `SimCommand`) | cheats; their handlers check no seat. Taken from an admin's connection ("Host and join"), unguarded |
+| `Debug` (39) | every `Debug*` command (also the ones that are `HeldCommand` or plain `SimCommand`) | cheats; their handlers check no seat. Taken from an admin's connection ("Host and join"), unguarded; a server's RCON applies them itself ([dedicated server](dedicated-server.md#rcon)) |
 | `Server` (13) | `DialogueEvent`, `OpenTradeNow`, `ChangeAi`, `StartContract`, `EndContract`, `VisitTown`, `SetSquadPackages`, `RepathCommand`, the five `Script*` | deferred by the simulation's own systems; no interface sends them; their handlers check no seat |
 | `Mod` (14) | `SetSquad*` (autonomy, conduct, home, work, uncounted, options, purse, dormant, shop), `SquadFormationSlots`, the four map and terrain patch commands | the code-mod API, sent from the world's own process |
 | `Tool` (1) | `SandboxMovement` | the sandbox's fixed speed |

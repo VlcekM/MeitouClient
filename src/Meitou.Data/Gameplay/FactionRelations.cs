@@ -88,6 +88,20 @@ public sealed class FactionRelations
     }
 
     /// <summary>
+    /// The position of the faction a typed <paramref name="text"/> names: its record id or its name, in any case (a clan's too); -1 for none.
+    /// </summary>
+    public int Find(string text)
+    {
+        for (int i = 0; i < Total; i++)
+        {
+            var f = Record(i);
+            if (f.Id.Equals(text, StringComparison.OrdinalIgnoreCase) || f.Name.Equals(text, StringComparison.OrdinalIgnoreCase)) return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
     /// Whether <paramref name="f"/> is a faction of the game data (<see cref="Factions"/>; a clan is not).
     /// </summary>
     public bool Contains(int f) => (uint)f < (uint)Count;
