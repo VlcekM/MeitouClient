@@ -118,6 +118,11 @@ sealed class ExchangeWindow(PlayerInterface player)
     /// </summary>
     internal bool IsAwaiting => _awaitingExchange && ActiveExchange is null;
 
+    /// <summary>
+    /// Last screen-space bounds of the native Meitou barter window where a dragged inventory item can be dropped to offer it.
+    /// </summary>
+    internal UiRect LastDropBounds { get; set; }
+
     #endregion
 
     #region Opening, closing and sync
@@ -188,6 +193,30 @@ sealed class ExchangeWindow(PlayerInterface player)
         }
 
         if (IsOpen) player.FaithfulScreens.Close(ScreenId);
+    }
+
+    /// <summary>
+    /// If an active barter trade window is open under <paramref name="p"/>, sends an <see cref="ExchangeCommand.OfferHeld"/> command to add the
+    /// player's held inventory item to the offer and returns true.
+    /// </summary>
+    internal bool TryDropHeldAt(Vector2 p)
+    {
+        if (!IsOpen || ActiveDeal is not { } deal) return false;
+        if (!ContainsDrop(p)) return false;
+
+        player.Say(new ExchangeCommand(-1, "", deal.Revision, 0, 0, 0) { Tick = player.Session.CommandTick, OfferHeld = true });
+        return true;
+    }
+
+    /// <summary>
+    /// Whether screen point <paramref name="p"/> lies inside the open barter window (native Meitou or Faithful layout).
+    /// </summary>
+    bool ContainsDrop(Vector2 p)
+    {
+        if (LastDropBounds.Width > 0f && LastDropBounds.Height > 0f && LastDropBounds.Contains(p.X, p.Y)) return true;
+
+        var faithful = player.ArrangeUi().FirstOrDefault(c => c.Screen == ScreenId && c.Name == "Root");
+        return faithful is not null && faithful.Bounds.Contains(p.X, p.Y);
     }
 
     #endregion

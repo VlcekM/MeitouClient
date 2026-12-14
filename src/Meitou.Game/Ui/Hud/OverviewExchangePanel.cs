@@ -91,6 +91,11 @@ sealed class OverviewExchangePanel
     bool _sent;
 
     /// <summary>
+    /// Currently inspected character stats or building info text shown in the barter inspection strip; empty when hidden.
+    /// </summary>
+    string _inspectedInfo = "";
+
+    /// <summary>
     /// One tradeable item in the all-items buy order catalog.
     /// </summary>
     readonly record struct CatalogItem(string Record, string Name, string Category, FcsRecordType Type);
@@ -196,7 +201,19 @@ sealed class OverviewExchangePanel
         float ruleY = moneyBarR.Y + barH + 8f * s;
         canvas.Rule(wellR.X + pad, ruleY, wellR.Width - pad * 2f, soft: true);
 
-        var listWellR = new UiRect(wellR.X, ruleY + 6f * s, wellR.Width, wellR.Y + wellR.Height - (ruleY + 6f * s));
+        float hintH = 20f * s;
+        bool holding = player.InventoryWindows.Held is not null;
+        string hintText = holding
+            ? Loc.Tr("Drop item here to add it to your offer.")
+            : Loc.Tr("Drag and drop items from your inventory here to offer them.");
+        float hintPx = 11f * s;
+        float hintY = ruleY + 5f * s;
+        var hintCol = holding ? canvas.Tokens.BrassLight : canvas.Tokens.GreyedBright;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(hintText, wellR.Width - pad * 2f, hintPx), wellR.X + pad,
+            hintY + (hintH - canvas.Renderer.LineHeight(hintPx)) * 0.5f, hintPx, hintCol);
+
+        float listTop = hintY + hintH + 3f * s;
+        var listWellR = new UiRect(wellR.X, listTop, wellR.Width, MathF.Max(20f, wellR.Y + wellR.Height - listTop));
         DrawOfferableList(canvas, player, view, listWellR, s);
     }
 
@@ -245,7 +262,7 @@ sealed class OverviewExchangePanel
     /// </summary>
     void DrawOfferableList(KitCanvas canvas, PlayerInterface player, ExchangeView view, UiRect area, float s)
     {
-        var items = new List<(bool Header, string Title, string Detail, int RowIndex, string Button, string Record)>();
+        var items = new List<(bool Header, string Title, string Detail, int RowIndex, string Button, string Record, string Info, ExchangeRowKind Kind)>();
         AppendOfferGroup(items, view, ExchangeRowKind.OfferMember, Loc.Tr("Characters"));
         AppendOfferGroup(items, view, ExchangeRowKind.OfferItem, Loc.Tr("Items"));
         AppendOfferGroup(items, view, ExchangeRowKind.OfferProperty, Loc.Tr("Property"));
@@ -254,7 +271,7 @@ sealed class OverviewExchangePanel
         var innerR = new UiRect(area.X + pad, area.Y + 4f * s, area.Width - pad * 2f - 10f * s, MathF.Max(10f, area.Height - pad - 4f * s));
         if (items.Count == 0)
         {
-            DrawMutedHint(canvas, Loc.Tr("Select characters to offer them or their items."), innerR, s);
+            DrawMutedHint(canvas, Loc.Tr("No offerable characters, items, or property in this squad."), innerR, s);
             return;
         }
 
@@ -276,8 +293,7 @@ sealed class OverviewExchangePanel
                 continue;
             }
 
-            if (DrawActionRow(canvas, player, KitMotion.Id(BaseId + 0x20u, i), rowR, entry.Title, entry.Detail, entry.Button, entry.Record,
-                76f * s, s))
+            if (DrawBarterOfferRow(canvas, player, i, rowR, entry.Title, entry.Detail, entry.Button, entry.Record, entry.Info, entry.Kind, s))
                 Send(player, view, entry.RowIndex);
         }
 
@@ -286,9 +302,46 @@ sealed class OverviewExchangePanel
     }
 
     /// <summary>
+    /// Draws one offerable character, item, or property row on the left barter column, with an optional Stats/Info inspection button and tooltip.
+    /// </summary>
+    bool DrawBarterOfferRow(KitCanvas canvas, PlayerInterface player, int index, UiRect rowR, string title, string detail, string button,
+        string record, string info, ExchangeRowKind kind, float s)
+    {
+        float offerBtnW = 68f * s;
+        bool hasInfo = info.Length > 0;
+        float infoBtnW = hasInfo ? 52f * s : 0f;
+        float btnGap = hasInfo ? 5f * s : 0f;
+
+        float x = rowR.X;
+        DrawOptionalIcon(canvas, player, record, rowR, ref x, s);
+
+        float textRight = rowR.X + rowR.Width - offerBtnW - infoBtnW - btnGap - 8f * s;
+        float textW = MathF.Max(20f, textRight - x);
+        if (hasInfo) canvas.Input.Interact(KitMotion.Id(BaseId + 0x500u, index), new UiRect(x, rowR.Y, textW, rowR.Height), info, silent: true);
+
+        float px = 12f * s;
+        float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        MeitouPanelHelpers.DrawLabelValue(canvas, title, detail, canvas.Tokens.Main, canvas.Tokens.GreyedBright, x, textW, ty, px, s);
+
+        if (hasInfo)
+        {
+            var infoR = new UiRect(rowR.X + rowR.Width - offerBtnW - btnGap - infoBtnW, rowR.Y + 3f * s, infoBtnW, rowR.Height - 6f * s);
+            string infoLabel = kind == ExchangeRowKind.OfferMember ? Loc.Tr("Stats") : Loc.Tr("Info");
+            bool selected = _inspectedInfo == info;
+            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x580u, index), infoR, infoLabel, selected: selected, fontSize: 10.5f,
+                uppercase: false, tooltip: info))
+                _inspectedInfo = selected ? "" : info;
+        }
+
+        var btnR = new UiRect(rowR.X + rowR.Width - offerBtnW, rowR.Y + 3f * s, offerBtnW, rowR.Height - 6f * s);
+        return canvas.ForgedButton(KitMotion.Id(BaseId + 0x20u, index), btnR, button, fontSize: 11f, uppercase: false);
+    }
+
+    /// <summary>
     /// Appends a section header and all rows of <paramref name="kind"/> from <paramref name="view"/> if any exist.
     /// </summary>
-    static void AppendOfferGroup(List<(bool Header, string Title, string Detail, int RowIndex, string Button, string Record)> list,
+    static void AppendOfferGroup(
+        List<(bool Header, string Title, string Detail, int RowIndex, string Button, string Record, string Info, ExchangeRowKind Kind)> list,
         ExchangeView view, ExchangeRowKind kind, string heading)
     {
         bool addedHeader = false;
@@ -299,11 +352,11 @@ sealed class OverviewExchangePanel
 
             if (!addedHeader)
             {
-                list.Add((true, heading, "", -1, "", ""));
+                list.Add((true, heading, "", -1, "", "", "", kind));
                 addedHeader = true;
             }
 
-            list.Add((false, row.Label, row.Detail, i, row.Button, row.Record));
+            list.Add((false, row.Label, row.Detail, i, row.Button, row.Record, row.Info, kind));
         }
     }
 
@@ -321,11 +374,58 @@ sealed class OverviewExchangePanel
         float pad = 10f * s;
         float footerH = 38f * s;
         float footerY = wellR.Y + wellR.Height - footerH - pad;
-        var summaryArea = new UiRect(wellR.X, wellR.Y, wellR.Width, MathF.Max(20f, footerY - wellR.Y - 8f * s));
+        float infoH = _inspectedInfo.Length > 0 ? MeasureInfoBoxHeight(canvas, _inspectedInfo, wellR.Width - pad * 2f, s) : 0f;
+        float summaryBottom = infoH > 0f ? footerY - infoH - 14f * s : footerY - 8f * s;
+        var summaryArea = new UiRect(wellR.X, wellR.Y, wellR.Width, MathF.Max(20f, summaryBottom - wellR.Y));
         DrawBarterSummary(canvas, player, snapshot, view, summaryArea, s);
+
+        if (infoH > 0f)
+        {
+            var infoR = new UiRect(wellR.X + pad, footerY - infoH - 10f * s, wellR.Width - pad * 2f, infoH);
+            DrawInspectedInfoCard(canvas, infoR, s);
+        }
 
         canvas.Rule(wellR.X + pad, footerY - 6f * s, wellR.Width - pad * 2f, soft: true);
         DrawBarterFooter(canvas, player, view, new UiRect(wellR.X + pad, footerY, wellR.Width - pad * 2f, footerH), s);
+    }
+
+    /// <summary>
+    /// Measures the height needed for the inline character stats / building info card.
+    /// </summary>
+    static float MeasureInfoBoxHeight(KitCanvas canvas, string info, float width, float s)
+    {
+        string[] lines = info.Split('\n');
+        float lineH = canvas.Renderer.LineHeight(11.5f * s) + 2f * s;
+        return MathF.Min(136f * s, MathF.Max(42f * s, lines.Length * lineH + 16f * s));
+    }
+
+    /// <summary>
+    /// Draws the inline character stats or building info card inside the right barter column with a close button.
+    /// </summary>
+    void DrawInspectedInfoCard(KitCanvas canvas, UiRect r, float s)
+    {
+        canvas.Well(r, 3f);
+        float closeSz = 18f * s;
+        var closeR = new UiRect(r.X + r.Width - closeSz - 5f * s, r.Y + 5f * s, closeSz, closeSz);
+        if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x5FFu), closeR, "x", fontSize: 10f, uppercase: false))
+        {
+            _inspectedInfo = "";
+            return;
+        }
+
+        float pad = 8f * s;
+        float px = 11.5f * s;
+        float lineH = canvas.Renderer.LineHeight(px) + 2f * s;
+        float textW = MathF.Max(20f, closeR.X - r.X - pad - 4f * s);
+        string[] lines = _inspectedInfo.Split('\n');
+        float y = r.Y + pad;
+        for (int i = 0; i < lines.Length && y + lineH <= r.Y + r.Height; i++)
+        {
+            var col = i == 0 ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+            string line = lines[i].TrimEnd('\r');
+            canvas.Renderer.DrawText(canvas.Renderer.FitText(line, i == 0 ? textW : r.Width - pad * 2f, px), r.X + pad, y, px, col);
+            y += lineH;
+        }
     }
 
     /// <summary>
@@ -360,7 +460,7 @@ sealed class OverviewExchangePanel
     /// One row in the barter summary list.
     /// </summary>
     readonly record struct SummaryEntry(SummaryKind Kind, string Left, string Right, bool Highlight, bool Danger, int ActionRow, int ActionPrice,
-        string Button, string Record);
+        string Button, string Record, string Info = "", bool IsCharacter = false);
 
     /// <summary>
     /// Visual style of a <see cref="SummaryEntry"/>.
@@ -414,7 +514,8 @@ sealed class OverviewExchangePanel
 
             myEmpty = false;
             string tag = AssetTag(row.Kind, row.Detail);
-            entries.Add(new(SummaryKind.Row, row.Label, tag, false, false, i, 0, row.Button, row.Record));
+            bool isChar = row.Kind == ExchangeRowKind.RemoveMember;
+            entries.Add(new(SummaryKind.Row, row.Label, tag, false, false, i, 0, row.Button, row.Record, row.Info, isChar));
         }
 
         if (myEmpty) entries.Add(new(SummaryKind.Empty, Loc.Tr("Nothing offered yet."), "", false, false, -1, 0, "", ""));
@@ -435,7 +536,8 @@ sealed class OverviewExchangePanel
         foreach (var term in view.Terms)
         {
             otherEmpty = false;
-            entries.Add(new(SummaryKind.Row, term.Label, AssetTag(term.Kind, term.Detail), false, false, -1, 0, "", term.Record));
+            bool isChar = term.Kind == ExchangeRowKind.OfferMember;
+            entries.Add(new(SummaryKind.Row, term.Label, AssetTag(term.Kind, term.Detail), false, false, -1, 0, "", term.Record, term.Info, isChar));
         }
 
         if (otherEmpty) entries.Add(new(SummaryKind.Empty, Loc.Tr("Nothing offered yet."), "", false, false, -1, 0, "", ""));
@@ -470,14 +572,31 @@ sealed class OverviewExchangePanel
     void DrawSummaryAssetRow(KitCanvas canvas, PlayerInterface player, ExchangeView view, SummaryEntry entry, ulong id, UiRect rowR, float s)
     {
         float x = rowR.X;
-        float btnW = entry.ActionRow >= 0 ? 76f * s : 0f;
-        float textRight = btnW > 0f ? rowR.X + rowR.Width - btnW - 8f * s : rowR.X + rowR.Width;
+        float btnW = entry.ActionRow >= 0 ? 70f * s : 0f;
+        bool hasInfo = entry.Info.Length > 0;
+        float infoBtnW = hasInfo ? 52f * s : 0f;
+        float gap = 5f * s;
+        float rightUsed = btnW + (hasInfo ? infoBtnW + (btnW > 0f ? gap : 0f) : 0f);
+        float textRight = rightUsed > 0f ? rowR.X + rowR.Width - rightUsed - 8f * s : rowR.X + rowR.Width;
         DrawOptionalIcon(canvas, player, entry.Record, rowR, ref x, s);
+
+        float textW = MathF.Max(20f, textRight - x);
+        if (hasInfo) canvas.Input.Interact(id ^ 0x4000u, new UiRect(x, rowR.Y, textW, rowR.Height), entry.Info, silent: true);
 
         float px = 12.5f * s;
         float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
         var valCol = entry.Danger ? canvas.Tokens.BadBright : entry.Highlight ? canvas.Tokens.BrassLight : canvas.Tokens.GreyedBright;
-        MeitouPanelHelpers.DrawLabelValue(canvas, entry.Left, entry.Right, canvas.Tokens.Main, valCol, x, MathF.Max(20f, textRight - x), ty, px, s);
+        MeitouPanelHelpers.DrawLabelValue(canvas, entry.Left, entry.Right, canvas.Tokens.Main, valCol, x, textW, ty, px, s);
+
+        if (hasInfo)
+        {
+            float infoX = rowR.X + rowR.Width - btnW - (btnW > 0f ? gap : 0f) - infoBtnW;
+            var infoR = new UiRect(infoX, rowR.Y + 2f * s, infoBtnW, rowR.Height - 4f * s);
+            string infoLabel = entry.IsCharacter ? Loc.Tr("Stats") : Loc.Tr("Info");
+            bool selected = _inspectedInfo == entry.Info;
+            if (canvas.ForgedButton(id ^ 0x2000u, infoR, infoLabel, selected: selected, fontSize: 10.5f, uppercase: false, tooltip: entry.Info))
+                _inspectedInfo = selected ? "" : entry.Info;
+        }
 
         if (entry.ActionRow < 0) return;
 
@@ -1258,9 +1377,9 @@ sealed class OverviewExchangePanel
     /// </summary>
     static string AssetTag(ExchangeRowKind kind, string detail) => kind switch
     {
-        ExchangeRowKind.OfferMember or ExchangeRowKind.RemoveMember => Loc.Tr("Character"),
+        ExchangeRowKind.OfferMember or ExchangeRowKind.RemoveMember => detail.Length > 0 ? detail : Loc.Tr("Character"),
         ExchangeRowKind.OfferItem or ExchangeRowKind.RemoveItem => detail.Length > 0 ? Loc.Tr("Item") + ": " + detail : Loc.Tr("Item"),
-        ExchangeRowKind.OfferProperty or ExchangeRowKind.RemoveProperty => Loc.Tr("Property"),
+        ExchangeRowKind.OfferProperty or ExchangeRowKind.RemoveProperty => detail.Length > 0 ? detail : Loc.Tr("Property"),
         _ => detail,
     };
 

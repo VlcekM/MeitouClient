@@ -9601,3 +9601,30 @@ msgstr "Аванпост {1}"
 
 msgid "Reset name to original"
 msgstr "Сбросить название"
+
+msgid "Equipped"
+msgstr "Надето"
+
+msgid "Outpost"
+msgstr "Аванпост"
+
+msgid "Near {1}"
+msgstr "Рядом с {1}"
+
+msgid "Location"
+msgstr "Местоположение"
+
+msgid "Buildings"
+msgstr "Постройки"
+
+msgid "Drop item here to add it to your offer."
+msgstr "Перетащите предмет сюда, чтобы добавить его к предложению."
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "Перетаскивайте предметы из инвентаря сюда, чтобы предложить их."
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "В этом отряде нет персонажей, предметов или построек для предложения."
+
+msgid "Info"
+msgstr "Инфо"

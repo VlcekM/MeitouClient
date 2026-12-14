@@ -9595,3 +9595,30 @@ msgstr "{1}の拠点"
 
 msgid "Reset name to original"
 msgstr "元の名前に戻す"
+
+msgid "Equipped"
+msgstr "装備中"
+
+msgid "Outpost"
+msgstr "拠点"
+
+msgid "Near {1}"
+msgstr "{1}の近く"
+
+msgid "Location"
+msgstr "場所"
+
+msgid "Buildings"
+msgstr "建物"
+
+msgid "Drop item here to add it to your offer."
+msgstr "ここにドロップして提示に追加します。"
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "インベントリからアイテムをここにドラッグ＆ドロップして提示できます。"
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "この部隊に提示できるキャラクター、アイテム、建物がありません。"
+
+msgid "Info"
+msgstr "詳細"

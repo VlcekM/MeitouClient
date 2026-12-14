@@ -963,6 +963,14 @@ sealed class InventoryWindows(PlayerInterface player)
             return;
         }
 
+        // Meitou: let go over the multiplayer barter window, it is offered in the trade.
+        if (player.Exchange.TryDropHeldAt(p))
+        {
+            player.InterfaceSounds.Sound("Item_Drop", item: h.Record);
+            Held = null;
+            return;
+        }
+
         if (spot.Kind == DropKind.World && player.OverHud(p)) spot = spot with { Kind = DropKind.Window };
 
         switch (spot.Kind)

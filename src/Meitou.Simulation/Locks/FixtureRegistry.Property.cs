@@ -193,6 +193,12 @@ public sealed partial class FixtureRegistry
         CustomNameOf(building) ?? (_properties.TryGetValue(building, out var p) ? p.Building.Name : null);
 
     /// <summary>
+    /// The underlying building type name (ignoring any player custom name) of property <paramref name="building"/>; null when it is no property.
+    /// </summary>
+    internal string? PropertyTypeName(string building) =>
+        _properties.TryGetValue(building, out var p) ? p.Building.Name : null;
+
+    /// <summary>
     /// The rebuild site of property <paramref name="building"/>; null for none.
     /// </summary>
     internal BuildSite? PropertySite(string building) => _properties.TryGetValue(building, out var p) ? p.Construction : null;

@@ -10410,3 +10410,30 @@ msgstr "{1}的前哨"
 
 msgid "Reset name to original"
 msgstr "恢复原名"
+
+msgid "Equipped"
+msgstr "已装备"
+
+msgid "Outpost"
+msgstr "前哨站"
+
+msgid "Near {1}"
+msgstr "{1}附近"
+
+msgid "Location"
+msgstr "位置"
+
+msgid "Buildings"
+msgstr "建筑"
+
+msgid "Drop item here to add it to your offer."
+msgstr "将物品拖放到此处以添加到报价中。"
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "可从背包拖放物品到此处以进行交易。"
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "该小队中没有可供交易的角色、物品或建筑。"
+
+msgid "Info"
+msgstr "详情"

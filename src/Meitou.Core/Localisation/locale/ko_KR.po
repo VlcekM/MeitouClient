@@ -9595,3 +9595,30 @@ msgstr "{1}의 전초기지"
 
 msgid "Reset name to original"
 msgstr "원래 이름으로 초기화"
+
+msgid "Equipped"
+msgstr "장착됨"
+
+msgid "Outpost"
+msgstr "전초기지"
+
+msgid "Near {1}"
+msgstr "{1} 근처"
+
+msgid "Location"
+msgstr "위치"
+
+msgid "Buildings"
+msgstr "건물"
+
+msgid "Drop item here to add it to your offer."
+msgstr "여기에 놓아 제안에 추가하세요."
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "인벤토리에서 아이템을 여기로 드래그 앤 드롭하여 제안할 수 있습니다."
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "이 분대에 제안할 수 있는 캐릭터, 아이템 또는 건물이 없습니다."
+
+msgid "Info"
+msgstr "정보"

@@ -9598,3 +9598,30 @@ msgstr "Außenposten von {1}"
 
 msgid "Reset name to original"
 msgstr "Namen zurücksetzen"
+
+msgid "Equipped"
+msgstr "Ausgerüstet"
+
+msgid "Outpost"
+msgstr "Außenposten"
+
+msgid "Near {1}"
+msgstr "Nahe {1}"
+
+msgid "Location"
+msgstr "Ort"
+
+msgid "Buildings"
+msgstr "Gebäude"
+
+msgid "Drop item here to add it to your offer."
+msgstr "Gegenstand hier ablegen, um ihn dem Angebot hinzuzufügen."
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "Ziehe Gegenstände aus deinem Inventar hierher, um sie anzubieten."
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "Keine anbietbaren Charaktere, Gegenstände oder Gebäude in diesem Trupp."
+
+msgid "Info"
+msgstr "Info"

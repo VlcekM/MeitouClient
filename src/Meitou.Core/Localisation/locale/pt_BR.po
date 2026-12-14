@@ -10016,3 +10016,30 @@ msgstr "Posto avançado de {1}"
 
 msgid "Reset name to original"
 msgstr "Restaurar nome original"
+
+msgid "Equipped"
+msgstr "Equipado"
+
+msgid "Outpost"
+msgstr "Posto avançado"
+
+msgid "Near {1}"
+msgstr "Perto de {1}"
+
+msgid "Location"
+msgstr "Local"
+
+msgid "Buildings"
+msgstr "Construções"
+
+msgid "Drop item here to add it to your offer."
+msgstr "Solte o item aqui para adicioná-lo à sua oferta."
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "Arraste e solte itens do seu inventário aqui para oferecê-los."
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "Não há personagens, itens ou propriedades para oferecer neste esquadrão."
+
+msgid "Info"
+msgstr "Info"

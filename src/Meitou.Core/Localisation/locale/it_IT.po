@@ -9598,3 +9598,30 @@ msgstr "Avamposto di {1}"
 
 msgid "Reset name to original"
 msgstr "Ripristina nome originale"
+
+msgid "Equipped"
+msgstr "Equipaggiato"
+
+msgid "Outpost"
+msgstr "Avamposto"
+
+msgid "Near {1}"
+msgstr "Vicino a {1}"
+
+msgid "Location"
+msgstr "Posizione"
+
+msgid "Buildings"
+msgstr "Edifici"
+
+msgid "Drop item here to add it to your offer."
+msgstr "Rilascia l'oggetto qui per aggiungerlo alla tua offerta."
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "Trascina e rilascia oggetti dal tuo inventario qui per offrirli."
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "Nessun personaggio, oggetto o proprietà da offrire in questa squadra."
+
+msgid "Info"
+msgstr "Info"

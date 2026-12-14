@@ -1,6 +1,10 @@
+using System.Globalization;
 using System.Numerics;
+using System.Text;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Economy;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
@@ -23,6 +27,11 @@ public sealed record ExchangeCommand(int Other, string Site, int Revision, int R
     /// When true and <see cref="QualityGrade"/> is <c>0..4</c>, only items of that exact grade match; otherwise that grade or higher matches.
     /// </summary>
     public bool ExactQuality { get; init; }
+
+    /// <summary>
+    /// When true on an active barter deal, returns the seat's currently held inventory item to its slot and adds it to the player's offer.
+    /// </summary>
+    public bool OfferHeld { get; init; }
 }
 
 /// <summary>
@@ -39,6 +48,11 @@ public sealed record ShopOrderCommand(string Site, string ItemRecord, int Price,
     /// When true and <see cref="QualityGrade"/> is <c>0..4</c>, only items of that exact grade match; otherwise that grade or higher matches.
     /// </summary>
     public bool ExactQuality { get; init; }
+
+    /// <summary>
+    /// When true on an active barter deal, returns the seat's currently held inventory item to its slot and adds it to the player's offer.
+    /// </summary>
+    public bool OfferHeld { get; init; }
 }
 
 /// <summary>
@@ -146,6 +160,11 @@ public sealed record ExchangeRow(ExchangeRowKind Kind, string Label, string Butt
     /// Item or buy-order quality tier (<c>0..5</c>), or <see cref="ShopQuality.Any"/> when not applicable.
     /// </summary>
     public sbyte QualityGrade { get; init; } = ShopQuality.Any;
+
+    /// <summary>
+    /// Multi-line inspection summary (character stats or building type and location) shown on hover or click; empty when none.
+    /// </summary>
+    public string Info { get; init; } = "";
 }
 
 /// <summary>
@@ -162,6 +181,11 @@ public sealed record ExchangeTerm(ExchangeRowKind Kind, string Label, string Det
     /// Required quality tier (<c>0..5</c>) for shop buy orders, or <see cref="ShopQuality.Any"/> when any quality is accepted.
     /// </summary>
     public sbyte QualityGrade { get; init; } = ShopQuality.Any;
+
+    /// <summary>
+    /// Multi-line inspection summary (character stats or building type and location) shown on hover or click; empty when none.
+    /// </summary>
+    public string Info { get; init; } = "";
 }
 
 /// <summary>
@@ -262,10 +286,51 @@ internal sealed class Exchange
 
         if (!_open.TryGetValue(seat, out var panel) || panel.View.Revision != command.Revision || !panel.Valid(seat)) return;
 
+        if (command.OfferHeld)
+        {
+            if (panel.Deal is { } deal) OfferHeldItem(world, data, seat, deal);
+            return;
+        }
+
         _open.Remove(seat);
         if (command.Row < 0 || command.Row >= panel.Actions.Count) return;
 
         panel.Actions[command.Row](command);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="seat"/>'s currently held item to its inventory slot and adds it to the active barter deal when eligible.
+    /// </summary>
+    void OfferHeldItem(World world, PopulationData data, PlayerSeat seat, Deal deal)
+    {
+        if (!ReferenceEquals(_deals.GetValueOrDefault(deal.A), deal)) return;
+        if (seat.Held is not { } held) return;
+
+        var item = held.Item;
+        var ownerId = held.From.Holder == ItemHolder.Character ? held.From.Character : CharacterId.None;
+        bool eligible = held.From.Holder == ItemHolder.Character
+            && Clans.Movable(world.Characters, seat, ownerId)
+            && !item.Locked
+            && !item.Death
+            && !InventoryCommands.IsLimbSection(held.Section)
+            && item.Contents is not { Items.Count: > 0 };
+
+        world.SystemOf<PlayerSystem>()?.ReturnHeldItem(world, seat);
+        if (!eligible) return;
+
+        var cold = world.Characters.Cold(ownerId.Slot);
+        if (cold?.Inventory is not { } bag) return;
+
+        var offered = Offer.FindMatchingItem(bag, item);
+        if (offered is null) return;
+
+        var faction = seat.Faction;
+        _deals[faction] = deal;
+        var mine = deal.Side(faction);
+        var other = deal.Other(mine);
+        mine.Ready = other.Ready = false;
+        mine.AddItem(offered, ownerId);
+        Show(world, data, deal);
     }
 
     /// <summary>
@@ -324,19 +389,20 @@ internal sealed class Exchange
         var rows = new List<ExchangeRow>();
         var actions = new List<Action<ExchangeCommand>>();
         void Add(ExchangeRowKind kind, string label, string button, Action<ExchangeCommand> action, string detail = "", string record = "",
-            int stock = 0)
+            int stock = 0, string info = "")
         {
-            rows.Add(new(kind, label, button, detail) { Record = record, Stock = stock });
+            rows.Add(new(kind, label, button, detail) { Record = record, Stock = stock, Info = info });
             actions.Add(action);
         }
 
         Add(ExchangeRowKind.Decline, "", Loc.Tr("Decline"), _ => End(deal));
         Add(ExchangeRowKind.SetMoney, "c.", Loc.Tr("Offer"), c => mine.Money = c.Price);
         Add(ExchangeRowKind.Accept, mine.Ready ? "✓" : "", Loc.Tr("Accept"), _ => mine.Ready = !mine.Ready);
-        mine.Options(world, seat, Add);
+        mine.Options(world, data, seat, Add);
 
         string title = ClanMembership.FactionLabel(data, other.Owner);
-        var view = new ExchangeView(++_revision, title, rows, [.. other.Terms()], false, false, mine.Ready, other.Ready, mine.Money, other.Money);
+        var view = new ExchangeView(++_revision, title, rows, [.. other.Terms(world, data)], false, false, mine.Ready, other.Ready, mine.Money,
+            other.Money);
         bool Valid(PlayerSeat s) => world.Players.Mode == PlayerMode.FreeClans && s.Faction == faction && faction.Roles.Leads(s.MemberKey);
         _open[seat] = new(deal, view, Valid, actions.Select((a, i) => Wrap(a, i)).ToList());
 
@@ -516,36 +582,72 @@ sealed class Offer(PlayerFaction owner)
     Inventory? _destination;
 
     /// <summary>
-    /// Presents all non-money offered assets for the opposite side to inspect.
+    /// Adds <paramref name="item"/> held by character <paramref name="holder"/> to this side's offer.
     /// </summary>
-    internal IEnumerable<ExchangeTerm> Terms()
+    internal void AddItem(ItemInstance item, CharacterId holder) => _items[item] = holder;
+
+    /// <summary>
+    /// Presents all non-money offered assets for the opposite side to inspect, including character stats and building type/location.
+    /// </summary>
+    internal IEnumerable<ExchangeTerm> Terms(World world, PopulationData data)
     {
-        foreach (var name in _members.Values) yield return new(ExchangeRowKind.OfferMember, name);
+        foreach (var (id, name) in _members)
+        {
+            var (brief, info) = DescribeCharacter(world, id);
+            yield return new(ExchangeRowKind.OfferMember, name, brief) { Info = info };
+        }
+
         foreach (var item in _items.Keys) yield return new(ExchangeRowKind.OfferItem, item.ShownName()) { Record = item.Record };
-        foreach (var property in _property.Values) yield return new(ExchangeRowKind.OfferProperty, property.Name);
+
+        foreach (var (key, property) in _property)
+        {
+            var (detail, info) = DescribeProperty(world, data, key, owner.Index);
+            yield return new(ExchangeRowKind.OfferProperty, property.Name, detail) { Info = info };
+        }
     }
 
     /// <summary>
-    /// Select assets and remove previously offered ones.
+    /// Select assets from all characters in the active squad (and any selected characters) and remove previously offered ones.
     /// </summary>
-    internal void Options(World world, PlayerSeat seat, Action<ExchangeRowKind, string, string, Action<ExchangeCommand>, string, string, int> add)
+    internal void Options(World world, PopulationData data, PlayerSeat seat,
+        Action<ExchangeRowKind, string, string, Action<ExchangeCommand>, string, string, int, string> add)
     {
-        foreach (var (id, name) in _members) add(ExchangeRowKind.RemoveMember, name, Loc.Tr("Remove"), _ => _members.Remove(id), "", "", 0);
+        foreach (var (id, name) in _members)
+        {
+            var (brief, info) = DescribeCharacter(world, id);
+            add(ExchangeRowKind.RemoveMember, name, Loc.Tr("Remove"), _ => _members.Remove(id), brief, "", 0, info);
+        }
+
         foreach (var (item, id) in _items)
         {
             string holder = world.Characters.Cold(id.Slot)?.Name ?? "";
-            add(ExchangeRowKind.RemoveItem, item.ShownName(), Loc.Tr("Remove"), _ => _items.Remove(item), holder, item.Record, 0);
+            add(ExchangeRowKind.RemoveItem, item.ShownName(), Loc.Tr("Remove"), _ => _items.Remove(item), holder, item.Record, 0, "");
         }
-        foreach (var (key, value) in _property) add(ExchangeRowKind.RemoveProperty, value.Name, Loc.Tr("Remove"), _ => _property.Remove(key), "", "", 0);
 
-        foreach (var id in seat.Selection.Where(id => Clans.Movable(world.Characters, seat, id)))
+        foreach (var (key, value) in _property)
+        {
+            var (detail, info) = DescribeProperty(world, data, key, owner.Index);
+            add(ExchangeRowKind.RemoveProperty, value.Name, Loc.Tr("Remove"), _ => _property.Remove(key), detail, "", 0, info);
+        }
+
+        foreach (var id in OfferCandidates(world, seat))
         {
             var cold = world.Characters.Cold(id.Slot)!;
-            if (!_members.ContainsKey(id)) add(ExchangeRowKind.OfferMember, cold.Name, Loc.Tr("Offer"), _ => _members[id] = cold.Name, "", "", 0);
+            if (!_members.ContainsKey(id))
+            {
+                var (brief, info) = DescribeCharacter(world, id);
+                add(ExchangeRowKind.OfferMember, cold.Name, Loc.Tr("Offer"), _ => _members[id] = cold.Name, brief, "", 0, info);
+            }
+
             if (cold.Inventory is not { } bag) continue;
 
-            foreach (var item in Counter.Goods(bag).Where(i => !_items.ContainsKey(i)))
-                add(ExchangeRowKind.OfferItem, item.ShownName(), Loc.Tr("Offer"), _ => _items[item] = id, cold.Name, item.Record, 0);
+            foreach (var (item, where) in OfferableItems(bag))
+            {
+                if (_items.ContainsKey(item)) continue;
+
+                string detail = where.Length > 0 ? $"{cold.Name} ({where})" : cold.Name;
+                add(ExchangeRowKind.OfferItem, item.ShownName(), Loc.Tr("Offer"), _ => _items[item] = id, detail, item.Record, 0, "");
+            }
         }
 
         var houses = world.Fixtures.OwnedProperties(owner.Index).Select(PropertyRef.House);
@@ -556,8 +658,158 @@ sealed class Offer(PlayerFaction owner)
             if (PropertyScope.Of(world, key, owner.Index) is not { } scope) continue;
 
             var value = (scope.Name, scope.Fingerprint);
-            add(ExchangeRowKind.OfferProperty, scope.Name, Loc.Tr("Offer"), _ => _property[key] = value, "", "", 0);
+            var (detail, info) = DescribeProperty(world, data, key, owner.Index);
+            add(ExchangeRowKind.OfferProperty, scope.Name, Loc.Tr("Offer"), _ => _property[key] = value, detail, "", 0, info);
         }
+    }
+
+    /// <summary>
+    /// All living movable characters in <paramref name="seat"/>'s active squad, plus any currently selected characters outside it, deduplicated.
+    /// </summary>
+    static IEnumerable<CharacterId> OfferCandidates(World world, PlayerSeat seat)
+    {
+        var seen = new HashSet<CharacterId>();
+        var squad = seat.Faction.Squads.FirstOrDefault(s => s.Id == seat.Squad) ?? seat.Faction.Squads.FirstOrDefault();
+        if (squad is not null)
+        {
+            foreach (var id in squad.Members)
+            {
+                if (seen.Add(id) && Clans.Movable(world.Characters, seat, id)) yield return id;
+            }
+        }
+
+        foreach (var id in seat.Selection)
+        {
+            if (seen.Add(id) && Clans.Movable(world.Characters, seat, id)) yield return id;
+        }
+    }
+
+    /// <summary>
+    /// All tradeable items carried by a character: main inventory, worn backpack contents, and equipped gear (excluding prosthetics, locked or
+    /// death items, and non-empty nested containers).
+    /// </summary>
+    internal static IEnumerable<(ItemInstance Item, string Where)> OfferableItems(Inventory bag)
+    {
+        foreach (var item in bag.Items)
+        {
+            if (item.Quantity <= 0 || item.Locked || item.Death || InventoryCommands.IsLimbSection(item.Section)) continue;
+
+            if (item.Section == "backpack_attach" && item.Contents is { } pack)
+            {
+                foreach (var inner in pack.Items)
+                {
+                    if (inner.Quantity > 0 && !inner.Locked && !inner.Death && inner.Contents is null)
+                        yield return (inner, Loc.Tr("Backpack"));
+                }
+
+                if (pack.Items.Count == 0) yield return (item, Loc.Tr("Equipped"));
+                continue;
+            }
+
+            if (item.Contents is { Items.Count: > 0 }) continue;
+
+            string where = item.Section == "main" ? "" : Loc.Tr("Equipped");
+            yield return (item, where);
+        }
+    }
+
+    /// <summary>
+    /// Finds <paramref name="target"/> (by reference first, else matching record and grade after a stack merge) in <paramref name="bag"/>.
+    /// </summary>
+    internal static ItemInstance? FindMatchingItem(Inventory bag, ItemInstance target)
+    {
+        ItemInstance? fallback = null;
+        foreach (var (item, _) in OfferableItems(bag))
+        {
+            if (ReferenceEquals(item, target)) return item;
+            if (fallback is null && item.Record == target.Record && item.GearLevel == target.GearLevel) fallback = item;
+        }
+
+        return fallback;
+    }
+
+    /// <summary>
+    /// Formats a brief one-line summary and a multi-line stats sheet for character <paramref name="id"/>.
+    /// </summary>
+    static (string Brief, string Info) DescribeCharacter(World world, CharacterId id)
+    {
+        if (!world.Characters.TryResolveNext(id, out int slot) || world.Characters.Cold(slot) is not { } cold)
+            return ("", "");
+
+        string race = cold.Race?.Name ?? "";
+        if (cold.Stats is not { } stats) return (race, race);
+
+        int str = (int)MathF.Floor(stats.Value(StatsEnumerated.Strength));
+        int tou = (int)MathF.Floor(stats.Value(StatsEnumerated.Toughness));
+        int dex = (int)MathF.Floor(stats.Value(StatsEnumerated.Dexterity));
+        int per = (int)MathF.Floor(stats.Value(StatsEnumerated.Perception));
+        int atk = (int)MathF.Floor(stats.Value(StatsEnumerated.MeleeAttack));
+        int def = (int)MathF.Floor(stats.Value(StatsEnumerated.MeleeDefence));
+        int ma = (int)MathF.Floor(stats.Value(StatsEnumerated.MartialArts));
+        int dodge = (int)MathF.Floor(stats.Value(StatsEnumerated.Dodge));
+        int ath = (int)MathF.Floor(stats.Value(StatsEnumerated.Athletics));
+        int med = (int)MathF.Floor(stats.Value(StatsEnumerated.Medic));
+        int lab = (int)MathF.Floor(stats.Value(StatsEnumerated.Labouring));
+        int stealth = (int)MathF.Floor(stats.Value(StatsEnumerated.Stealth));
+        int xbow = (int)MathF.Floor(stats.Value(StatsEnumerated.Crossbows));
+        int tur = (int)MathF.Floor(stats.Value(StatsEnumerated.Turrets));
+        int wsmith = (int)MathF.Floor(stats.Value(StatsEnumerated.SmithingWeapon));
+        int asmith = (int)MathF.Floor(stats.Value(StatsEnumerated.SmithingArmour));
+
+        string brief = race.Length > 0 ? $"{race} | Atk {atk} / Def {def}" : $"Atk {atk} / Def {def}";
+        var sb = new StringBuilder();
+        sb.Append(cold.Name);
+        if (race.Length > 0) sb.Append(" (").Append(race).Append(')');
+        sb.AppendLine();
+        sb.AppendLine($"Str {str}   Tou {tou}   Dex {dex}   Per {per}");
+        sb.AppendLine($"Atk {atk}   Def {def}   MA {ma}   Dodge {dodge}");
+        sb.AppendLine($"Ath {ath}   Stealth {stealth}   Xbow {xbow}   Tur {tur}");
+        sb.Append($"Med {med}   Lab {lab}   W.Smith {wsmith}   A.Smith {asmith}");
+        return (brief, sb.ToString());
+    }
+
+    /// <summary>
+    /// Formats a concise <c>Type, Location</c> detail and a multi-line inspection block for property <paramref name="key"/>.
+    /// </summary>
+    static (string Detail, string Info) DescribeProperty(World world, PopulationData data, PropertyRef key, int ownerIndex)
+    {
+        var scope = PropertyScope.Of(world, key, ownerIndex);
+        if (scope is null) return (Loc.Tr("Property"), "");
+
+        string type;
+        string location;
+        Vector3 pos;
+        if (key.IsOutpost)
+        {
+            type = Loc.Tr("Outpost");
+            pos = scope.Town?.Position ?? (scope.Sites.Count > 0 ? scope.Sites[0].Position : Vector3.Zero);
+            string near = HouseMarket.ResolveTownName(data, pos);
+            location = near.Length > 0 ? Loc.Tr("Near {1}", near) : "";
+        }
+        else if (key.IsPlot)
+        {
+            var site = world.Buildings.Find(key.Building);
+            type = site is not null && site.Name.Length > 0 ? site.Name : Loc.Tr("House");
+            pos = site?.Position ?? Vector3.Zero;
+            location = world.Buildings.FindTown(key.Town)?.Name ?? HouseMarket.ResolveTownName(data, pos);
+        }
+        else
+        {
+            type = world.Fixtures.PropertyTypeName(key.Building)
+                ?? world.Buildings.Find(key.Building)?.Name
+                ?? Loc.Tr("House");
+            pos = world.Fixtures.PropertyPosition(key.Building) ?? world.Buildings.Find(key.Building)?.Position ?? Vector3.Zero;
+            location = HouseMarket.ResolveTownName(data, pos);
+        }
+
+        string detail = location.Length > 0 ? $"{type}, {location}" : type;
+        var preview = scope.Preview(world);
+        var sb = new StringBuilder();
+        sb.AppendLine(scope.Name);
+        sb.AppendLine($"{Loc.Tr("Type")}: {type}");
+        if (location.Length > 0) sb.AppendLine($"{Loc.Tr("Location")}: {location}");
+        sb.Append($"{Loc.Tr("Buildings")}: {preview.Buildings}   |   X {(int)MathF.Round(pos.X)}, Z {(int)MathF.Round(pos.Z)}");
+        return (detail, sb.ToString());
     }
 
     /// <summary>
@@ -593,13 +845,14 @@ sealed class Offer(PlayerFaction owner)
         foreach (var (item, id) in _items)
         {
             if (!Clans.Movable(world.Characters, seat, id) || _members.ContainsKey(id)) return false;
-            if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag || !Counter.Goods(bag).Contains(item)) return false;
+            if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag || !OfferableItems(bag).Any(g => ReferenceEquals(g.Item, item)))
+                return false;
         }
 
         var recipient = receiving.Signer;
         if (recipient is null) return false;
 
-        foreach (var id in recipient.Selection.Where(id => Clans.Movable(world.Characters, recipient, id)))
+        foreach (var id in OfferCandidates(world, recipient))
         {
             if (receiving._members.ContainsKey(id) || InventoryCommands.MainClosed(world.Characters.Cold(id.Slot))) continue;
             if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag) continue;

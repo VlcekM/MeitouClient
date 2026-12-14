@@ -9598,3 +9598,30 @@ msgstr "Avant-poste de {1}"
 
 msgid "Reset name to original"
 msgstr "Réinitialiser le nom"
+
+msgid "Equipped"
+msgstr "Équipé"
+
+msgid "Outpost"
+msgstr "Avant-poste"
+
+msgid "Near {1}"
+msgstr "Près de {1}"
+
+msgid "Location"
+msgstr "Emplacement"
+
+msgid "Buildings"
+msgstr "Bâtiments"
+
+msgid "Drop item here to add it to your offer."
+msgstr "Déposez l'objet ici pour l'ajouter à votre offre."
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "Glissez et déposez des objets de votre inventaire ici pour les proposer."
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "Aucun personnage, objet ou bâtiment à proposer dans cette escouade."
+
+msgid "Info"
+msgstr "Infos"

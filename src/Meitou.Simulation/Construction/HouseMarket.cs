@@ -567,7 +567,7 @@ public sealed class HouseMarket
     /// <summary>
     /// Finds the static town name containing <paramref name="position"/>, falling back to the nearest static town in <paramref name="data"/>.
     /// </summary>
-    static string ResolveTownName(PopulationData data, Vector3 position)
+    internal static string ResolveTownName(PopulationData data, Vector3 position)
     {
         int placed = data.TownAt(position);
         if (placed >= 0 && placed < data.Sites.Count) return data.Sites[placed].Town.Name;
