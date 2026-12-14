@@ -34,6 +34,10 @@ Legacy theme keys `selectedFill`, `selectedRim` and `selectedInk` still load for
 
 ## HUD Seams & Anchors
 
+Registrations made in `Initialize` reach the native HUD on both loops, whichever comes first (the Vulkan loop connects the mods before it
+creates the HUD, Metal after), and each HUD made later gets them again (`PlayerInterface.ConnectModHud`). **Observed** (Vulkan,
+`--headless --ui meitou --new-game`, a code mod with one `AddUtilityPill`): the pill shows above the Command Dock.
+
 - `AddHudDock(id, MeitouDockOptions, draw)`: registers a floating HUD card (`<modId>:<id>`), automatically enrolled in HUD Edit Mode (movable with 4-corner/edge snap, scalable `75%..150%`, show/hide, optional `Resizable = true` with `MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight`, persisted in `meitou.user.json` and `MH1:` share codes).
 - `AddHudDockOption(dockId, MeitouDockOption)` (or `MeitouDockOptions.EditOptions`): attaches modular toggle or cycling controls with hover tooltips directly near the dock in HUD Edit Mode (`MeitouDockOption.Toggle(...)`, `MeitouDockOption.Cycle(...)`). Works on both mod-registered docks and built-in dock IDs (`left-inspector`, `squad`, `right-command`, `outpost`, `banners`, `paused-banner`, `chat`).
 - `AddInspectorDrawer(id, caption, draw)` / `AddInspectorSection(target, order, draw)`: adds drawers or inline sections to Character or Building inspector modes.
