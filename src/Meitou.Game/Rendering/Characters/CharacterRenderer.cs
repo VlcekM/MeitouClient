@@ -536,9 +536,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public float HeadPitch;
         /// <summary>
-        /// The clips' translations at scale 1 (<see cref="CharacterInstance.UnitMovement"/>).
+        /// The clips' translations at scale 1 (<see cref="CharacterInstance.UnitMovement"/>) and whether the character is in a player faction
+        /// (<see cref="CharacterInstance.IsPlayer"/>).
         /// </summary>
-        public bool UnitMovement;
+        public bool UnitMovement, IsPlayer;
         /// <summary>
         /// The blood of its first 8 body parts, a byte each (<see cref="CharacterInstance.Blood"/>).
         /// </summary>
@@ -1396,7 +1397,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         l.World = WorldOf(in inst, asset, scale);
         (l.Anchor, l.Scale) = (inst.World is null ? inst.Anchor : null, scale);
         (l.WeaponDrawn, l.RangedDrawn, l.BackDrawn, l.Shots, l.Bolts) = (inst.WeaponDrawn, inst.RangedDrawn, inst.BackDrawn, inst.Shots, inst.Bolts);
-        (l.WeaponsHidden, l.HeadPitch, l.UnitMovement) = (inst.WeaponsHidden, inst.HeadPitch, inst.UnitMovement);
+        (l.WeaponsHidden, l.HeadPitch, l.UnitMovement, l.IsPlayer) = (inst.WeaponsHidden, inst.HeadPitch, inst.UnitMovement, inst.IsPlayer);
         (l.Mouth, l.BoneMeshes) = (inst.Mouth, inst.BoneMeshes);
         l.Centre = centre;
         l.Radius = asset.Radius * scale;
@@ -1878,6 +1879,11 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
                 bool shown = ShowsNow(part, in l)
                     || still && ShowsInPortrait(part, in l);
                 if (!shown) continue;
+                if (part.Material.IsPlayer != l.IsPlayer)
+                {
+                    part.Material.IsPlayer = l.IsPlayer;
+                    part.Material.RecordEpoch = 0;
+                }
                 if (part.MaterialFrame != _updateStamp)
                 {
                     part.MaterialFrame = _updateStamp;
@@ -2088,13 +2094,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         Span<bool> has = stackalloc bool[CharacterShaders.Slots];
         for (int i = 0; i < CharacterShaders.Slots; i++) r.Tex[i] = Index(m.Tex[i], out has[i]);
         for (int i = CharacterShaders.Slots; i < CharacterShaders.TextureSlotCount; i++) r.Tex[i] = _textureStandIn;
-        uint flags = MaterialFlags(m, has);
+        bool colouriseAll = _colouriseAll && m.IsPlayer;
+        uint flags = MaterialFlags(m, has, colouriseAll);
         uint vests = 0;
         for (int i = 0; i < 3; i++)
         {
             int s = CharacterShaders.SlotVest + 3 * i;
             if (has[s] && has[s + 1]) vests |= 1u << i;
-            if (m.VestColoured[i] && (!m.VestExempt[i] || _colouriseAll) && has[s + 2]) flags |= CharacterShaders.Vest0Coloured << i;
+            if (m.VestColoured[i] && (!m.VestExempt[i] || colouriseAll) && has[s + 2]) flags |= CharacterShaders.Vest0Coloured << i;
         }
 
         r.Shading = m.Shading;
@@ -2102,7 +2109,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         uint hook = (uint)Math.Clamp(m.SurfaceHook, 0, (int)CharacterSurfaceHooks.HookMask) << (int)CharacterSurfaceHooks.HookShift;
         r.VestCount = vests | hook | (m.Overlay ? CharacterSurfaceHooks.Overlay : 0);
         r.AlphaThreshold = m.AlphaThreshold;
-        r.ShirtColour = new Vector4(_colouriseAll ? m.AllShirtColour : m.ShirtColour, m.GlossMult);
+        r.ShirtColour = new Vector4(colouriseAll ? m.AllShirtColour : m.ShirtColour, m.GlossMult);
         r.SkinTone = new Vector4(m.SkinTone, has[CharacterShaders.SlotBlendNormal] ? m.MuscleBlend : 0);
         r.HairColour = new Vector4(m.HairColour, m.MipmapBias);
         r.HairAlpha = m.HairAlpha;
@@ -2126,7 +2133,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// A material record's flags (<see cref="Write"/>) but the vest layers' colour maps: the textures present (<paramref name="has"/>), the
     /// swizzle and cut-out, worn, dyed, skinned, bloody, wounded and the metal hints, and the textures still pending.
     /// </summary>
-    uint MaterialFlags(PartMaterial m, ReadOnlySpan<bool> has)
+    uint MaterialFlags(PartMaterial m, ReadOnlySpan<bool> has, bool colouriseAll)
     {
         uint flags = 0;
         if (has[CharacterShaders.SlotDiffuse]) flags |= CharacterShaders.HasDiffuse;
@@ -2141,7 +2148,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (has[CharacterShaders.SlotBeardOverlay]) flags |= CharacterShaders.HasBeard;
         if (m.Tints.Count > 0) flags |= CharacterLookTints.Flag;
         if (m.ClipOnNormalAlpha && has[CharacterShaders.SlotNormal]) flags |= CharacterShaders.ClipNormalAlpha;
-        if (m.Dyed && (!m.DyeExempt || _colouriseAll) && has[CharacterShaders.SlotColourMap]) flags |= CharacterShaders.Dyed;
+        if (m.Dyed && (!m.DyeExempt || colouriseAll) && has[CharacterShaders.SlotColourMap]) flags |= CharacterShaders.Dyed;
         if (m.Worn) flags |= CharacterShaders.Worn;
         if (m.Skin && SkinFor(m)) flags |= CharacterShaders.Skin;
         if (m.VertexColoured) flags |= CharacterShaders.VertexColoured;

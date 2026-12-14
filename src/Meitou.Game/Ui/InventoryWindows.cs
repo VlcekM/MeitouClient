@@ -1032,7 +1032,7 @@ sealed class InventoryWindows(PlayerInterface player)
                 h.Width * cell, h.Height * player.InventoryCellHeight);
             player.ItemCells.AddItemCell(controls, "held-item", bounds,
                 h.Record, h.Material, h.Name, h.Quantity, null, "HeldItem", 0, null, pickable: false, charge: h.Charge, colour: h.Colour,
-                rotated: h.Rotated, tags: h.Tags);
+                rotated: h.Rotated, tags: h.Tags, playerFaction: IsPlayerItem(h));
         }
 
         AddPlacedItem(controls);
@@ -1048,8 +1048,15 @@ sealed class InventoryWindows(PlayerInterface player)
 
         var h = placed.View;
         player.ItemCells.AddItemCell(controls, "placed-item", placed.Area, h.Record, h.Material, h.Name, h.Quantity, null, "PlacedItem", 0, placed.Clip,
-            pickable: false, charge: h.Charge, colour: h.Colour, rotated: h.Rotated, tags: h.Tags);
+            pickable: false, charge: h.Charge, colour: h.Colour, rotated: h.Rotated, tags: h.Tags, playerFaction: IsPlayerItem(h));
     }
+
+    /// <summary>
+    /// Whether <paramref name="item"/> was lifted from a player faction character.
+    /// </summary>
+    bool IsPlayerItem(HeldItemView item) =>
+        item.From.Holder == ItemHolder.Character
+        && player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == item.From.Character)?.IsPlayer == true;
 
     /// <summary>
     /// Right click or Escape: the held item goes back (and a scrollbar drag ends); true when there was one.

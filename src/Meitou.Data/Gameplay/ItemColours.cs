@@ -22,8 +22,9 @@ public static class ItemColours
     static readonly ConcurrentDictionary<ulong, GameRecord> Custom = new();
 
     /// <summary>
-    /// Whether ARMOUR and CONTAINER records whose <c>dont colorise</c> flag is true still show their dye when their material has a colour map
-    /// (Fixes page "Dye all colourable gear", <c>UserConfig.FixColouriseAll</c>; off: honours <c>dont colorise</c> as the original game does).
+    /// Whether player faction ARMOUR and CONTAINER records whose <c>dont colorise</c> flag is true still show their dye when their material has a
+    /// colour map (Advanced page "Dye all colourable player gear", <c>UserConfig.DyeAllPlayerGear</c>; off by default: honours <c>dont colorise</c>
+    /// as the original game does).
     /// </summary>
     public static bool ColouriseAll { get; set; }
 
@@ -106,10 +107,10 @@ public static class ItemColours
         item.Type is FcsRecordType.Armour or FcsRecordType.Container && item.GetBool("dont colorise", true);
 
     /// <summary>
-    /// Whether <paramref name="item"/> is currently blocked from showing dye by its <c>dont colorise</c> flag (false when
-    /// <see cref="ColouriseAll"/> is on).
+    /// Whether <paramref name="item"/> is currently blocked from showing dye by its <c>dont colorise</c> flag for the given
+    /// <paramref name="playerFaction"/> context (false when <see cref="ColouriseAll"/> and <paramref name="playerFaction"/> are both true).
     /// </summary>
-    public static bool IsExempt(GameRecord item) => !ColouriseAll && HasDontColorise(item);
+    public static bool IsExempt(GameRecord item, bool playerFaction = false) => !(ColouriseAll && playerFaction) && HasDontColorise(item);
 
     /// <summary>
     /// The dye colour carried by an item (its own when set, else the wearer's scheme), ignoring <c>dont colorise</c>.

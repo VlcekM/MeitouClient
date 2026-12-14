@@ -10117,11 +10117,11 @@ msgstr "正在打开交易..."
 msgid "Hide"
 msgstr "隐藏"
 
-msgid "Dye all colourable gear"
-msgstr "为所有可染色装备上色"
+msgid "Dye all colourable player gear"
+msgstr "为玩家派系所有可染色装备上色"
 
-msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
-msgstr "材质带有颜色贴图的护甲和背包即使在记录中设置了 dont colorise，也会应用派系和角色染色，例如武士甲、护甲破布、工装裤和标准背包。关闭时，标记为 dont colorise 的物品将与原版游戏一样保持未染色状态。"
+msgid "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "玩家派系中材质带有颜色贴图的护甲和背包即使在记录中设置了 dont colorise，也会应用派系和角色染色，例如武士甲、护甲破布、工装裤和标准背包。关闭时，标记为 dont colorise 的物品将与原版游戏一样保持未染色状态。"
 
 msgid "Removed {1} from the market."
 msgstr "已将{1}从市场下架。"

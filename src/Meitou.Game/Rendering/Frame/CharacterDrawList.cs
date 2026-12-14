@@ -112,6 +112,11 @@ public readonly record struct CharacterInstance(long Key, CharacterAppearance Ap
     public bool FullRateAnimation { get; init; }
 
     /// <summary>
+    /// Whether the character belongs to a player faction (scopes <see cref="Data.Gameplay.ItemColours.ColouriseAll"/> to player faction gear).
+    /// </summary>
+    public bool IsPlayer { get; init; }
+
+    /// <summary>
     /// The ragdoll's bones in model space, set over the animation (null: none); the host interpolates them between ticks.
     /// </summary>
     public BonePose? Bones { get; init; }

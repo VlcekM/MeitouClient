@@ -1091,11 +1091,6 @@ sealed class GamePages(SettingsMenu menu)
             + "mesh is supplied. Applies to newly loaded or re-equipped characters.",
             Toggle: new("Armour clipping", () => menu.Config.FixArmourClipping,
                 v => menu.Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = v, Remaster: true, OnOff: true)));
-        result.Add(new("Dye all colourable gear",
-            "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, "
-            + "such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game.",
-            Toggle: new("Dye all colourable gear", () => menu.Config.FixColouriseAll,
-                v => menu.Config.FixColouriseAll = Data.Gameplay.ItemColours.ColouriseAll = v, Remaster: true, OnOff: true)));
         result.Add(new("Information panel stays open",
             "The character information panel at the bottom left stays extended or collapsed as you last left it, also after restarting the game. "
             + "The game starts it collapsed every time.",
@@ -1447,6 +1442,12 @@ sealed class GamePages(SettingsMenu menu)
             + "distance limit.",
             Toggle: new("Limit building move distance", () => menu.Config.LimitBuildMoveDistance, SetLimitBuildMoveDistance, OnOff: true)));
         AddHideHatsRows(result);
+        result.Add(new("Dye all colourable player gear",
+            "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has "
+            + "dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay "
+            + "undyed as in the game.",
+            Toggle: new("Dye all colourable player gear", () => menu.Config.DyeAllPlayerGear,
+                v => menu.Config.DyeAllPlayerGear = Data.Gameplay.ItemColours.ColouriseAll = v, OnOff: true)));
     }
 
     /// <summary>
@@ -1503,6 +1504,7 @@ sealed class GamePages(SettingsMenu menu)
         (menu.Config.FollowCameraOffset, menu.Config.FollowCameraHeadLock) = (false, false);
         (menu.Config.FollowCameraRaise, menu.Config.FollowCameraSide) = (FollowFocus.DefaultRaise, 0);
         (menu.Config.HideHats, menu.Config.HideHatsOfOthers) = (HideHats.Off, false);
+        menu.Config.DyeAllPlayerGear = Data.Gameplay.ItemColours.ColouriseAll = false;
     }
 
     /// <summary>

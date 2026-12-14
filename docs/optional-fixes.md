@@ -239,6 +239,8 @@ original's behaviour), or is to get one.
   `Small / Medium / Large Backpack` and 13 helmets on `helmets_masks_HI.dds`). Because `dont colorise` suppresses dye display, 34 base `CHARACTER`
   records carrying a faction or character colour scheme (such as `Holy Priest`, `Ninja Guard`, `Samurai`, `Elite Hunter`, `The Vault Warden`) and
   player-crafted copies wearing a faction dye show those pieces undyed.
-- **Fix** (Fixes setting "Dye all colourable gear", `UserConfig.FixColouriseAll`, `ItemColours.ColouriseAll`, on by default): bypasses `dont colorise`
-  in `ItemColours.IsExempt`, `ItemIcons.ColourOf`, `CharacterRenderer` and `FactionDyePreviewHost`, so any `ARMOUR` or `CONTAINER` whose material has a
-  `color map` displays its assigned dye live (both singleplayer and multiplayer, on Vulkan and Metal). Off honours `dont colorise` as in the original.
+- **Tweak** (Advanced optional setting "Dye all colourable player gear", `UserConfig.DyeAllPlayerGear`, `ItemColours.ColouriseAll`, off by default):
+  bypasses `dont colorise` for player faction characters and their inventory icons in `ItemColours.IsExempt`, `ItemIcons.ColourOf`,
+  `CharacterRenderer` and `FactionDyePreviewHost`, so player faction `ARMOUR` and `CONTAINER` items whose material has a `color map` display their
+  assigned dye live (both singleplayer and multiplayer, on Vulkan and Metal), while NPC factions stay untouched. Off honours `dont colorise` as in
+  the original.

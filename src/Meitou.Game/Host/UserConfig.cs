@@ -1032,11 +1032,6 @@ sealed class UserConfig
     /// </summary>
     public bool FixArmourClipping { get; set; } = true;
     /// <summary>
-    /// Armour and backpacks whose material has a colour map show faction and character dyes even when their record has <c>dont colorise</c> set
-    /// (Fixes settings; on by default; <see cref="Data.Gameplay.ItemColours.ColouriseAll"/>, docs/optional-fixes.md).
-    /// </summary>
-    public bool FixColouriseAll { get; set; } = true;
-    /// <summary>
     /// The game's own heightmap has its holes filled and its needles lowered (Fixes settings; off: read as the file holds it, as the game does;
     /// read at start; <c>HeightmapRepair</c>, docs/formats/terrain.md "Holes and needles").
     /// </summary>
@@ -1249,6 +1244,12 @@ sealed class UserConfig
     /// With <see cref="HideHats"/> on (not portraits only): the other factions' characters lose their hats the same way.
     /// </summary>
     public bool HideHatsOfOthers { get; set; }
+    /// <summary>
+    /// Player faction armour and backpacks whose material has a colour map show faction and character dyes even when their record has
+    /// <c>dont colorise</c> set (Advanced settings; optional, off by default; <see cref="Data.Gameplay.ItemColours.ColouriseAll"/>,
+    /// docs/optional-fixes.md).
+    /// </summary>
+    public bool DyeAllPlayerGear { get; set; }
     /// <summary>
     /// The second and third speed buttons' (and keys') game speeds (Advanced settings; the game's 2 and 5 by default; <see
     /// cref="Meitou.Simulation.Session.SimulationClock.SetFastSpeeds"/>).

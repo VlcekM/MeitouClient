@@ -9302,11 +9302,11 @@ msgstr "取引を開いています..."
 msgid "Hide"
 msgstr "隠す"
 
-msgid "Dye all colourable gear"
-msgstr "着色可能な装備をすべて染める"
+msgid "Dye all colourable player gear"
+msgstr "プレイヤー勢力の着色可能な装備をすべて染める"
 
-msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
-msgstr "マテリアルにカラーマップを持つ防具やバックパックは、レコードに dont colorise が設定されていても勢力色やキャラクター色を反映します（侍の鎧、装甲ボロ服、カーゴパンツ、通常のバックパックなど）。オフにすると、dont colorise が付いたアイテムは原作どおり無着色のままになります。"
+msgid "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "プレイヤー勢力の防具やバックパックのうち、マテリアルにカラーマップを持つものは、レコードに dont colorise が設定されていても勢力色やキャラクター色を反映します（侍の鎧、装甲ボロ服、カーゴパンツ、通常のバックパックなど）。オフにすると、dont colorise が付いたアイテムは原作どおり無着色のままになります。"
 
 msgid "Removed {1} from the market."
 msgstr "{1}を市場から取り下げました。"

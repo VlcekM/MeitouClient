@@ -9723,11 +9723,11 @@ msgstr "Abrindo troca..."
 msgid "Hide"
 msgstr "Ocultar"
 
-msgid "Dye all colourable gear"
-msgstr "Tingir todo equipamento colorível"
+msgid "Dye all colourable player gear"
+msgstr "Tingir todo equipamento colorível do jogador"
 
-msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
-msgstr "Armaduras e mochilas cujo material possui mapa de cor recebem as tinturas de facção e personagem mesmo quando o registro marca dont colorise, como Armadura Samurai, Trapos Blindados, Calças Cargo e mochilas padrão. Desativado, itens marcados com dont colorise permanecem sem tingimento como no jogo."
+msgid "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "Armaduras e mochilas da facção do jogador cujo material possui mapa de cor recebem as tinturas de facção e personagem mesmo quando o registro marca dont colorise, como Armadura Samurai, Trapos Blindados, Calças Cargo e mochilas padrão. Desativado, itens marcados com dont colorise permanecem sem tingimento como no jogo."
 
 msgid "Removed {1} from the market."
 msgstr "{1} removida do mercado."

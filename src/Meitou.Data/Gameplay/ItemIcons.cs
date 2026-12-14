@@ -61,13 +61,21 @@ public sealed class ItemIcons(GameDatabase database, Func<string, string?> resol
     /// picture when there is one, else <see cref="ItemIconSource.Render"/> (when the record has a mesh to draw); the others their <c>icon</c> file,
     /// else <c>default_icon.png</c>.
     /// </summary>
-    public ItemIconChoice Choose(string record, string material, string colour = "")
+    public ItemIconChoice Choose(string record, string material, string colour = "") =>
+        Choose(record, material, colour, playerFaction: false);
+
+    /// <summary>
+    /// The icon of an item of record <paramref name="record"/> made of <paramref name="material"/> (the instance's <c>material sid</c>, "" for none)
+    /// dyed with <paramref name="colour"/> (its <c>color sid</c>; "" for none, or no instance: the record's own), with <paramref name="playerFaction"/>
+    /// enabling <see cref="ItemColours.ColouriseAll"/> for player faction items.
+    /// </summary>
+    public ItemIconChoice Choose(string record, string material, string colour, bool playerFaction)
     {
         if (database.Find(record) is not { } r) return default;
         if (Renders(r))
         {
             var spec = MaterialOf(database, r, material);
-            string dye = ColourOf(database, r, spec, colour)?.StringId ?? "";
+            string dye = ColourOf(database, r, spec, colour, playerFaction)?.StringId ?? "";
             if (WornWeaponPicture(r, dye) is { } worn) return new(ItemIconSource.File, worn);
 
             // An item with no material of its own is drawn with its first; Meitou's saved pictures are named by that one.
@@ -109,7 +117,15 @@ public sealed class ItemIcons(GameDatabase database, Func<string, string?> resol
     /// has), when <paramref name="item"/> is not blocked by <see cref="ItemColours.IsExempt"/> and <paramref name="material"/> has a <c>color map</c>.
     /// </summary>
     public static GameRecord? ColourOf(GameDatabase db, GameRecord item, GameRecord? material, string colourId = "") =>
-        material?.GetPath("color map") is { Length: > 0 } && !ItemColours.IsExempt(item)
+        ColourOf(db, item, material, colourId, playerFaction: false);
+
+    /// <summary>
+    /// The COLOR_DATA an icon is dyed with: the instance's colour <paramref name="colourId"/> (empty: the record's own <c>color</c>, what a new item
+    /// has), when <paramref name="item"/> is not blocked by <see cref="ItemColours.IsExempt"/> for <paramref name="playerFaction"/> and
+    /// <paramref name="material"/> has a <c>color map</c>.
+    /// </summary>
+    public static GameRecord? ColourOf(GameDatabase db, GameRecord item, GameRecord? material, string colourId, bool playerFaction) =>
+        material?.GetPath("color map") is { Length: > 0 } && !ItemColours.IsExempt(item, playerFaction)
             ? colourId.Length > 0 ? ItemColours.Find(db, colourId) : ItemColours.Of(db, item)
             : null;
 }

@@ -224,6 +224,7 @@ internal sealed class FactionDyePreviewHost(GameHost host)
         {
             Hidden = true,
             FullRateAnimation = true,
+            IsPlayer = true,
         });
     }
 
@@ -320,7 +321,7 @@ internal sealed class FactionDyePreviewHost(GameHost host)
         var otherIcons = new List<GameRecord>();
         foreach (var r in db.OfType(FcsRecordType.Armour))
         {
-            if (ItemColours.IsExempt(r)) continue;
+            if (ItemColours.IsExempt(r, playerFaction: true)) continue;
             var spec = ItemIcons.MaterialOf(db, r, "");
             if (spec?.GetPath("color map") is not { Length: > 0 }) continue;
             if (r.GetPath("mesh").Length == 0 && r.GetPath("vest texture").Length == 0) continue;

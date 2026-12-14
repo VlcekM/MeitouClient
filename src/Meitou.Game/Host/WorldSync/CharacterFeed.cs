@@ -339,6 +339,7 @@ sealed class CharacterFeed(GameHost host)
             DrawDistanceScale = c.DrawDistanceScale,
             Hidden = hidden,
             FullRateAnimation = fullRate,
+            IsPlayer = c.IsPlayer,
             Bones = bones,
             Build = c.Build,
             Rotation = rotation,
@@ -392,12 +393,12 @@ sealed class CharacterFeed(GameHost host)
         host.Decapitation.CutHead(c, look);
         bool hidden = host.Interiors.HiddenIndoors.Contains(c.Id);
         var instance = new CharacterInstance(DrawKey(c.Id), look, c.Position, CharacterPoseBlending.DrawnYaw(c), [])
-            { Scale = c.Scale, Hidden = hidden, Build = c.Build };
+            { Scale = c.Scale, Hidden = hidden, Build = c.Build, IsPlayer = c.IsPlayer };
         list.Distant.Add(instance);
         if (hatless is not null) HatLooks.ListHidden(list.Distant, in instance, hatless);
         if (heldPending is not null)
             list.Distant.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), heldPending, c.Position, CharacterPoseBlending.DrawnYaw(c), [])
-                { Hidden = true });
+                { Hidden = true, IsPlayer = c.IsPlayer });
     }
 
     /// <summary>
@@ -443,7 +444,7 @@ sealed class CharacterFeed(GameHost host)
         else if (host.Player.UiVisible && !host.Player.TitleOpen)
         {
             foreach (var slot in host.Player.CharacterEditor.Previews.GridPreviewSlots)
-                list.Add(new CharacterInstance(slot.Key, slot.Look, eye, 0, []) { Hidden = true });
+                list.Add(new CharacterInstance(slot.Key, slot.Look, eye, 0, []) { Hidden = true, IsPlayer = true });
         }
         else
         {
@@ -531,9 +532,9 @@ sealed class CharacterFeed(GameHost host)
         if (hatless is not null) HatLooks.ListHidden(list.Items, in instance, hatless);
         // The editor's next preview look, listed hidden so the renderer prepares it while the last one is still shown.
         if (host.Player.CharacterEditor.Previews.EditorPending(c.Id) is { } pending)
-            list.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), pending, position, yaw, poses) { Hidden = true });
+            list.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), pending, position, yaw, poses) { Hidden = true, IsPlayer = c.IsPlayer });
         else if (heldPending is not null)
-            list.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), heldPending, position, yaw, poses) { Hidden = true });
+            list.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), heldPending, position, yaw, poses) { Hidden = true, IsPlayer = c.IsPlayer });
     }
 
     /// <summary>

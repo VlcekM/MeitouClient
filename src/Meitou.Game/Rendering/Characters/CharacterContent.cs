@@ -217,9 +217,10 @@ internal sealed class PartMaterial
     /// <summary>
     /// <c>ClipOnNormalAlpha</c>: worn clothing with a normal map clips on its alpha (<see cref="CharacterShaders.ClipNormalAlpha"/>); <c>Dyed</c>:
     /// the colour map is applied with <see cref="Colour1"/> and <see cref="Colour2"/>; <c>DyeExempt</c>: the item has <c>dont colorise</c> set, so
-    /// it dyes only when <see cref="ItemColours.ColouriseAll"/> is on; <c>DoubleSided</c>: drawn without back-face culling.
+    /// it dyes only for player faction characters when <see cref="ItemColours.ColouriseAll"/> is on; <c>IsPlayer</c>: the wearer belongs to a player
+    /// faction; <c>DoubleSided</c>: drawn without back-face culling.
     /// </summary>
-    public bool ClipOnNormalAlpha, Dyed, DyeExempt, DoubleSided;
+    public bool ClipOnNormalAlpha, Dyed, DyeExempt, IsPlayer, DoubleSided;
     /// <summary>
     /// A see-through item (Meitou; <see cref="OpacityDither"/>): its opacity map is in <see cref="CharacterShaders.SlotOpacity"/>.
     /// </summary>
@@ -265,12 +266,13 @@ internal sealed class PartMaterial
     /// </summary>
     public bool[] VestColoured = new bool[3];
     /// <summary>
-    /// Per vest layer: the item's record has <c>dont colorise</c> set, so it dyes only when <see cref="ItemColours.ColouriseAll"/> is on.
+    /// Per vest layer: the item's record has <c>dont colorise</c> set, so it dyes only for player faction characters when
+    /// <see cref="ItemColours.ColouriseAll"/> is on.
     /// </summary>
     public bool[] VestExempt = new bool[3];
     /// <summary>
     /// The body's colours: the shirt colour for vest colour masks (white without one), the shirt colour when <see cref="ItemColours.ColouriseAll"/>
-    /// is on, the skin tone and the hair colour.
+    /// applies to this character, the skin tone and the hair colour.
     /// </summary>
     public Vector3 ShirtColour, AllShirtColour, SkinTone, HairColour;
     /// <summary>
