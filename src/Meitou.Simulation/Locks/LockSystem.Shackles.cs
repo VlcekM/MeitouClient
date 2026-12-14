@@ -340,7 +340,7 @@ public sealed partial class LockSystem
                     break;
                 }
 
-                StampCutWork(world, c, c.IsImprisoned ? c.CageClips.Lockpick : null);
+                StampCutWork(world, c);
                 if (Picking.CutShackles(world, s, job.Wearer, item, world.TickSeconds, Crimes))
                 {
                     c.Shackles = null;
@@ -363,7 +363,7 @@ public sealed partial class LockSystem
     /// </summary>
     PickOutcome PickShackles(World world, int s, CharacterCold c, CharacterId wearer, Items.ItemInstance item)
     {
-        var work = PickWorkOf(world, c, c.IsImprisoned ? c.CageClips.Lockpick : null);
+        var work = PickWorkOf(world, c);
         var outcome = Picking.StepShackles(world, s, wearer, item, world.TickSeconds, Crimes);
         if (outcome != PickOutcome.Sheathing) c.PickWork = work;
         return outcome;

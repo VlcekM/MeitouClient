@@ -223,20 +223,27 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     internal static float PickPlayRate(float skill) => 0.55f + (2.0f - 0.55f) * (skill * 0.01f);
 
     /// <summary>
-    /// This update's picking work (<see cref="CharacterCold.PickWork"/>): <paramref name="clip"/> (null: the animation system's medic clip) at the
-    /// picker's <see cref="PickPlayRate"/>.
+    /// The clip a picker or cutter plays (<b>Verified</b>: <c>FUN_140359160</c> and <c>FUN_140359f80</c> ask <c>FUN_140520bc0</c> with the worker's
+    /// own held-in building, its <c>+0x300</c>): the <c>animation lockpick</c> of the cage the worker itself is held in, else null (the animation
+    /// system's medic clip). Never the target's: a free picker at a prisoner post kneels, it does not stand as one tied to it (#2532).
     /// </summary>
-    static (long Tick, string? Clip, float Rate) PickWorkOf(World world, CharacterCold c, string? clip) =>
-        (world.Tick, clip, PickPlayRate(Lockpicking.Skill(c)));
+    static string? PickClipOf(CharacterCold c) => c.IsImprisoned ? c.CageClips.Lockpick : null;
+
+    /// <summary>
+    /// This update's picking work (<see cref="CharacterCold.PickWork"/>): the picker's clip (<see cref="PickClipOf"/>) at its
+    /// <see cref="PickPlayRate"/>.
+    /// </summary>
+    static (long Tick, string? Clip, float Rate) PickWorkOf(World world, CharacterCold c) =>
+        (world.Tick, PickClipOf(c), PickPlayRate(Lockpicking.Skill(c)));
 
     /// <summary>
     /// Stamps the picking clip on a cutter (Task_CutShackles' update, also Task_CutLock's, plays Task_PickLock's clip at its rate every update,
     /// <b>Verified</b> <c>FUN_140359f80</c>; #2090), unless this update goes to putting a weapon away (<see cref="Lockpicking.CutLock"/>), which
     /// plays none, as for a pick. Call it before the cut.
     /// </summary>
-    static void StampCutWork(World world, CharacterCold c, string? clip)
+    static void StampCutWork(World world, CharacterCold c)
     {
-        if (c.DrawnWeapon == WeaponKinds.None) c.PickWork = PickWorkOf(world, c, clip);
+        if (c.DrawnWeapon == WeaponKinds.None) c.PickWork = PickWorkOf(world, c);
     }
 
     /// <summary>
@@ -294,7 +301,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
 
             if (c.StaggeredUntil > world.Tick) continue;   // a stagger interrupts the picking
 
-            var work = PickWorkOf(world, c, f.Clips.Lockpick);
+            var work = PickWorkOf(world, c);
             var outcome = Picking.Step(world, s, f, world.TickSeconds, Crimes);
             if (outcome == PickOutcome.Sheathing) continue;
 
