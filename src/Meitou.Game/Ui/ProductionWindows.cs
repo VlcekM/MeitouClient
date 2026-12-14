@@ -2289,11 +2289,15 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// A tooltip row as a description panel line, in the tooltip's colours on the parchment.
+    /// A tooltip row as a description panel line, translated for display and in the tooltip's colours on the parchment.
     /// </summary>
-    static PlayerInterface.HudLine PanelLine(TooltipLine line) => new(line.Key, line.Whole,
-        line.KeyTone == TooltipTone.Default ? null : TooltipRuntime.TipColour(line.KeyTone, false),
-        line.ValueTone == TooltipTone.Default ? null : TooltipRuntime.TipColour(line.ValueTone, false));
+    static PlayerInterface.HudLine PanelLine(TooltipLine line)
+    {
+        line = TooltipRuntime.Translate(line);
+        return new(line.Key, line.Whole,
+            line.KeyTone == TooltipTone.Default ? null : TooltipRuntime.TipColour(line.KeyTone, false),
+            line.ValueTone == TooltipTone.Default ? null : TooltipRuntime.TipColour(line.ValueTone, false));
+    }
 
     /// <summary>
     /// <c>Estimated Craft Time:</c> and the material rows of <c>FUN_1402b79b0</c>.
