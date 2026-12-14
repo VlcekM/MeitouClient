@@ -161,9 +161,10 @@ public sealed unsafe class DebugOverlay : IDisposable
     /// </summary>
     int _cacheGeneration;
     /// <summary>
-    /// Where, in <see cref="_batch"/>, the quads of each atlas texture begin (a UI font's atlas can be replaced while quads are queued).
+    /// Where, in <see cref="_batch"/>, the quads of each atlas texture begin (a UI font's atlas can be replaced while quads are queued), and
+    /// whether the texture is drawn as an image (a UI font's colour glyphs) rather than as coverage.
     /// </summary>
-    readonly List<(int Start, SampledTexture Texture)> _atlasRuns = [];
+    readonly List<(int Start, SampledTexture Texture, bool Image)> _atlasRuns = [];
 
     /// <summary>
     /// The line height in pixels: a row of text.
@@ -605,7 +606,7 @@ public sealed unsafe class DebugOverlay : IDisposable
             if (ui.Generation != _cacheGeneration) DropCachedGeometry(ui.Generation);
             if (_textGeometry.TryGetValue(key, out var hit))
             {
-                NoteAtlas(ui);
+                NoteAtlas(ui.Sampled, false);
                 _batch.AddRange(hit.Vertices.AsSpan());
                 return hit.Width;
             }
@@ -663,12 +664,12 @@ public sealed unsafe class DebugOverlay : IDisposable
     }
 
     /// <summary>
-    /// Starts a run of quads for the UI font's current atlas texture when the last quads were queued against another one.
+    /// Starts a run of quads for atlas <paramref name="texture"/> (an <paramref name="image"/>: a UI font's colour glyphs) when the last quads
+    /// were queued against another one.
     /// </summary>
-    void NoteAtlas(UiFont ui)
+    void NoteAtlas(SampledTexture texture, bool image)
     {
-        var texture = ui.Sampled;
-        if (_atlasRuns.Count == 0 || _atlasRuns[^1].Texture != texture) _atlasRuns.Add((_batch.Count, texture));
+        if (_atlasRuns.Count == 0 || _atlasRuns[^1].Texture != texture || _atlasRuns[^1].Image != image) _atlasRuns.Add((_batch.Count, texture, image));
     }
 
     /// <summary>
@@ -683,9 +684,10 @@ public sealed unsafe class DebugOverlay : IDisposable
         // sends the glyphs of a line starting on a half pixel alternately left and right (to the even pixel), a pixel more or less per gap.
         if (ui.Snapped && ui.Phases == 1) x = MathF.Ceiling(x - 0.5f);
 
-        float start = x, baseline = top + ui.Baseline * scale, side = ui.Side;
+        float start = x, baseline = top + ui.Baseline * scale;
         float gy = ui.Snapped ? MathF.Round(baseline) : baseline;
         int previous = -1;
+        bool colourGlyphs = false;
         foreach (var rune in MyGuiText.Runes(s))
         {
             int codePoint = rune.Value;
@@ -695,20 +697,32 @@ public sealed unsafe class DebugOverlay : IDisposable
             var g = ui.Lookup(codePoint, phase);
             if (g.PixelWidth > 0)
             {
-                NoteAtlas(ui);
-
-                // The atlas can have been replaced by the lookup of a glyph the line needed after all (it was too full): the side is read again.
-                side = ui.Side;
-                Quad(gx + g.OffsetX * scale, gy + g.OffsetY * scale, gx + (g.OffsetX + g.Width) * scale, gy + (g.OffsetY + g.Height) * scale,
-                    g.X / side, g.Y / side, (g.X + g.PixelWidth) / side, (g.Y + g.PixelHeight) / side, colour);
+                GlyphQuad(ui, g, gx, gy, scale, colour);
+                colourGlyphs |= g.Colour;
             }
             x += g.Advance * scale;
         }
         float width = x - start;
 
-        // A line that moved the atlas partway holds quads for two textures: not worth remembering.
-        if (ui.Generation == generation) Remember(key, first, width);
+        // A line that moved the atlas partway holds quads for two textures, as does one with colour glyphs: not worth remembering.
+        if (ui.Generation == generation && !colourGlyphs) Remember(key, first, width);
         return width;
+    }
+
+    /// <summary>
+    /// Queues the quad of UI-font glyph <paramref name="g"/> drawn from (<paramref name="x"/>, <paramref name="baseline"/>): a colour glyph (an
+    /// emoji) as an image of the font's colour atlas, keeping its colours (<see cref="UiFont.ColourGlyphTint"/>).
+    /// </summary>
+    void GlyphQuad(UiFont ui, in UiFont.Glyph g, float x, float baseline, float scale, Vector4 colour)
+    {
+        // The atlas can have been replaced by the lookup of a glyph the line needed after all (it was too full): it is read for each glyph.
+        var (texture, side) = ui.AtlasOf(g);
+        NoteAtlas(texture, g.Colour);
+
+        var uv = g.Uv(side);
+        var tint = g.Colour ? UiFont.ColourGlyphTint(colour) : colour;
+        Quad(x + g.OffsetX * scale, baseline + g.OffsetY * scale, x + (g.OffsetX + g.Width) * scale, baseline + (g.OffsetY + g.Height) * scale,
+            uv.X, uv.Y, uv.Z, uv.W, tint);
     }
 
     /// <summary>
@@ -769,9 +783,9 @@ public sealed unsafe class DebugOverlay : IDisposable
     }
 
     /// <summary>
-    /// The atlas texture of run <paramref name="run"/> of the batch: a UI font's (it can change within a batch), else the baked one.
+    /// The atlas texture of a batch without atlas runs: the UI font's coverage atlas, else the baked one.
     /// </summary>
-    SampledTexture AtlasAt(int run) => _atlasRuns.Count > 0 ? _atlasRuns[run].Texture : _uiFont is { } ui ? ui.Sampled : _atlasSampled;
+    SampledTexture Atlas => _uiFont is { } ui ? ui.Sampled : _atlasSampled;
 
     /// <summary>
     /// Empties the batch, its image and its atlas runs.
@@ -790,17 +804,17 @@ public sealed unsafe class DebugOverlay : IDisposable
     {
         // Only the scissor goes to the pass (the whole target without a clip, as PassTargets.At gives).
         var all = CollectionsMarshal.AsSpan(_batch);
-        if (_atlasRuns.Count <= 1)
+        if (_atlasRuns.Count == 0)
         {
-            pass.Add(this, all, _imageBatch, scissor, _imageBatch is null ? AtlasAt(0) : null);
+            pass.Add(this, all, _imageBatch, scissor, _imageBatch is null ? Atlas : null);
         }
         else
         {
             for (int run = 0; run < _atlasRuns.Count; run++)
             {
-                int from = run == 0 ? 0 : _atlasRuns[run].Start;
-                int to = run + 1 < _atlasRuns.Count ? _atlasRuns[run + 1].Start : all.Length;
-                pass.Add(this, all[from..to], null, scissor, _atlasRuns[run].Texture);
+                var (from, to) = RunRange(run, all.Length);
+                var (_, texture, image) = _atlasRuns[run];
+                pass.Add(this, all[from..to], image ? texture : null, scissor, image ? null : texture);
             }
         }
 
@@ -819,7 +833,6 @@ public sealed unsafe class DebugOverlay : IDisposable
         var cmd = Gpu.BeginNative("debug overlay");
         cmd.BeginRendering(t.Rendering);
         _program.Set(_uScreen, (float)width, height);
-        _program.Set(_uImage, _imageBatch is null ? 0 : 1);
         var floats = CollectionsMarshal.AsSpan(_batch);
         var vertices = Gpu.Frame.AllocateConstants((ulong)(floats.Length * 4), 16);
         MemoryMarshal.AsBytes(floats).CopyTo(new Span<byte>(vertices.Pointer, floats.Length * 4));
@@ -852,9 +865,10 @@ public sealed unsafe class DebugOverlay : IDisposable
     /// </summary>
     void DrawAtlasRuns(IGpuCommandList cmd, int count)
     {
-        if (_imageBatch is not null || _atlasRuns.Count <= 1)
+        if (_imageBatch is not null || _atlasRuns.Count == 0)
         {
-            _program.Bind(_samplerAtlas, _imageBatch ?? AtlasAt(0));
+            _program.Set(_uImage, _imageBatch is null ? 0 : 1);
+            _program.Bind(_samplerAtlas, _imageBatch ?? Atlas);
             _program.Flush(cmd);
             cmd.Draw((uint)(count / Stride));
             return;
@@ -862,13 +876,20 @@ public sealed unsafe class DebugOverlay : IDisposable
 
         for (int run = 0; run < _atlasRuns.Count; run++)
         {
-            int from = run == 0 ? 0 : _atlasRuns[run].Start;
-            int to = run + 1 < _atlasRuns.Count ? _atlasRuns[run + 1].Start : count;
+            var (from, to) = RunRange(run, count);
+            _program.Set(_uImage, _atlasRuns[run].Image ? 1 : 0);
             _program.Bind(_samplerAtlas, _atlasRuns[run].Texture);
             _program.Flush(cmd);
             cmd.Draw((uint)((to - from) / Stride), firstVertex: (uint)(from / Stride));
         }
     }
+
+    /// <summary>
+    /// The floats of the batch (of <paramref name="count"/> in all) that atlas run <paramref name="run"/> covers: from its start, the first
+    /// run's from the batch's, to the next run's.
+    /// </summary>
+    (int From, int To) RunRange(int run, int count) =>
+        (run == 0 ? 0 : _atlasRuns[run].Start, run + 1 < _atlasRuns.Count ? _atlasRuns[run + 1].Start : count);
 
     #endregion
 

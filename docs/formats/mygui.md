@@ -166,6 +166,14 @@ Sources: the configured Kenshi install's `data/gui/`, the existing
   Korean mod text draws in an English game; a language folder that is missing is left out. Faithful mode asks only the mods' and otherwise
   draws the `.notdef` box, as the original. **Observed** (scratch program, Exo2-Medium 20 px, Meitou mode): `无限翼王`, a mod race's name,
   drew '?' for each character before and 20 px glyphs from `TTZhongYuanJ.ttf` after. Meitou's, not in the original.
+  Emoji (`UiEmoji`, both modes, Meitou's): an emoji the font lacks (U+1F000-1FAFF, U+2300-23FF, U+2600-27BF, U+2B00-2BFF) is asked of
+  Windows' `Fonts\seguiemj.ttf` before the mods' fallbacks. A face with colour glyphs loads them unhinted with `FT_LOAD_COLOR` at phase 0
+  into a second, RGBA8 atlas per font (straight alpha), drawn as an image quad in the text's opacity, or as a silhouette in a dark text colour
+  (a shadow). ZWJ, U+FE0E/FE0F, skin tones and tag characters draw nothing; without shaping, a ZWJ sequence draws its parts side by side
+  and a flag its two letter symbols. **Verified** (scratch program, the package's FreeType 2.13.2): Segoe UI Emoji's 😅 😎 😀 ❤ ☺ load as
+  `FT_PIXEL_MODE_BGRA`, 'A' as grey. **Observed** (2026-12-14, Windows 11, headless client seated on a local server, a new game's start,
+  chat lines sent from the client): 😅 😎 😀 ❤️ 👍 🔥 🍺 ⚔️ draw in colour in the chat of both UI modes. macOS's and most Linux emoji fonts hold
+  only colour bitmaps (sbix, CBDT), which no UI font scales: no emoji font is used there.
 - Main in-game UI applies a user-requested minimum of 16 em pixels at 1080 lines,
   scaled with viewport height, including resource fonts and explicit pixel sizes.
   Larger headings retain their sizes. Short captions centre the line box and clip

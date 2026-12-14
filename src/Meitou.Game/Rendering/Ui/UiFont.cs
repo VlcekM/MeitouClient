@@ -1,3 +1,4 @@
+using System.Numerics;
 using FreeTypeSharp;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Gpu;
@@ -23,22 +24,30 @@ namespace Meitou.Game.Rendering.Ui;
 internal sealed record UiFontOptions(string Path, long Size64, uint Dpi, bool Faithful, bool Snapped, MyGuiTrueTypeFont? Resource);
 
 /// <summary>
-/// A UI font at one size: FreeType glyphs rasterised on demand into one R8 atlas that grows (to 2048 square) and, when that is full, starts over.
-/// Layout metrics come from the same glyph records the atlas is drawn with, so measuring and drawing agree for every script. Render thread
-/// only. <see cref="Generation"/> changes whenever glyph rectangles move (growth, restart): anything holding atlas coordinates must drop them.
+/// A UI font at one size: FreeType glyphs rasterised on demand into an R8 atlas, and colour glyphs (emoji) into an RGBA8 one, each growing (to
+/// 2048 square); when one is full at that size, both start over. Layout metrics come from the same glyph records the atlases are drawn with, so
+/// measuring and drawing agree for every script. Render thread only. <see cref="Generation"/> changes whenever glyph rectangles move (growth,
+/// restart): anything holding atlas coordinates must drop them.
 /// </summary>
 internal sealed unsafe class UiFont : IDisposable
 {
     /// <summary>
-    /// One glyph: layout in output pixels (offsets from the pen and the baseline, quad size), and its rectangle in the atlas in texels.
+    /// One glyph: layout in output pixels (offsets from the pen and the baseline, quad size), and its rectangle in texels in the coverage atlas,
+    /// or in the colour atlas when <paramref name="Colour"/> (<see cref="AtlasOf"/>).
     /// </summary>
     internal readonly record struct Glyph(float Advance, float OffsetX, float OffsetY, float Width, float Height, ushort X, ushort Y, ushort PixelWidth,
-        ushort PixelHeight);
+        ushort PixelHeight, bool Colour = false)
+    {
+        /// <summary>
+        /// The glyph's rectangle as texture coordinates (left, top, right, bottom) in its atlas of side <paramref name="side"/>.
+        /// </summary>
+        public Vector4 Uv(float side) => new(X / side, Y / side, (X + PixelWidth) / side, (Y + PixelHeight) / side);
+    }
 
     /// <summary>
-    /// The largest atlas side in texels; a full atlas of this size starts over.
+    /// The side the colour atlas starts at: most fonts never draw a colour glyph, and those that do draw few.
     /// </summary>
-    const int MaxSide = 2048;
+    const int ColourSide = 256;
 
     /// <summary>
     /// The positions across a pixel a Meitou hinted glyph is rasterised at: its pen stands on quarter pixels.
@@ -160,39 +169,19 @@ internal sealed unsafe class UiFont : IDisposable
     readonly Dictionary<ulong, Glyph> _byIndex = [];
 
     /// <summary>
-    /// The atlas's coverage texels, <see cref="Side"/> x <see cref="Side"/>.
+    /// The coverage atlas of the ordinary glyphs.
     /// </summary>
-    byte[] _pixels;
+    readonly UiGlyphAtlas _coverage;
 
     /// <summary>
-    /// The buffers a glyph's bitmap and an atlas upload are copied through (grown as needed).
+    /// The colour atlas of the colour glyphs (<see cref="FreeTypeFace.HasColour"/>); null until the first.
     /// </summary>
-    byte[] _scratch = new byte[1024], _uploadScratch = new byte[1024];
+    UiGlyphAtlas? _colour;
 
     /// <summary>
-    /// Where the next glyph is packed in the atlas, and the height of the row being filled.
+    /// The buffer a glyph's bitmap is copied through (grown as needed): a coverage byte, or RGBA8, per texel.
     /// </summary>
-    int _cursorX, _cursorY, _rowHeight;
-
-    /// <summary>
-    /// The atlas rectangle changed since the last upload.
-    /// </summary>
-    int _dirtyX0, _dirtyY0, _dirtyX1, _dirtyY1;
-
-    /// <summary>
-    /// Whether the atlas has changes not uploaded yet.
-    /// </summary>
-    bool _dirty;
-
-    /// <summary>
-    /// The atlas on the GPU (null until <see cref="Prepare"/> and after it is retired).
-    /// </summary>
-    GpuTexture? _texture;
-
-    /// <summary>
-    /// The atlas with the sampler it is drawn with.
-    /// </summary>
-    SampledTexture _sampled;
+    byte[] _scratch = new byte[1024];
 
     /// <summary>
     /// The tab's advance, measured on first use (-1: not yet).
@@ -205,9 +194,9 @@ internal sealed unsafe class UiFont : IDisposable
     bool _disposed;
 
     /// <summary>
-    /// The atlas side in texels.
+    /// The coverage atlas's side in texels.
     /// </summary>
-    public int Side { get; private set; }
+    public int Side => _coverage.Side;
 
     /// <summary>
     /// Raised whenever glyph rectangles move (the atlas grew or started over).
@@ -314,9 +303,8 @@ internal sealed unsafe class UiFont : IDisposable
             }
             _kerningScale = WholePixels ? 0 : ppem / Math.Max(1, _face.UnitsPerEm);
         }
-        Side = ppem * _oversample <= 48 ? 512 : ppem * _oversample <= 96 ? 1024 : MaxSide;
-        _pixels = new byte[Side * Side];
-        (_cursorX, _cursorY) = (_pad, _pad);
+        int side = ppem * _oversample <= 48 ? 512 : ppem * _oversample <= 96 ? 1024 : UiGlyphAtlas.MaxSide;
+        _coverage = new UiGlyphAtlas(gpu, InternalFormat.R8, 1, side, _pad, "UI font");
         PrimeGlyphs();
         CharWidth = Lookup('M').Advance;
     }
@@ -442,8 +430,10 @@ internal sealed unsafe class UiFont : IDisposable
             return new Glyph(_tab, 0, 0, 0, 0, 0, 0, 0, 0);
         }
 
-        // Line breaks are the text layout's; other C0 controls and (Meitou) zero-width marks have no glyph.
+        // Line breaks are the text layout's; other C0 controls, (Meitou) zero-width marks and (both) the parts of an emoji sequence that only
+        // join or restyle its emoji have no glyph.
         if (codePoint < 0x20 || !_faithful && codePoint is >= 0x200B and <= 0x200F or 0xFEFF or >= 0xFE00 and <= 0xFE0F) return default;
+        if (UiEmoji.IsSequencePart(codePoint)) return default;
         uint index;
         lock (FreeTypeFace.Gate) index = Index(codePoint);
         if (index != 0) return ForIndex(index, phase);
@@ -572,7 +562,9 @@ internal sealed unsafe class UiFont : IDisposable
                 return new FallbackFace(null, null, _loadFlags);
             }
 
-            return new FallbackFace(face, created, _loadFlags);
+            // A colour font (emoji) is drawn in its colours, unhinted: hinting fits only the outline of a colour glyph's base, not its layers.
+            var flags = face.HasColour ? FT_LOAD.FT_LOAD_NO_HINTING | FT_LOAD.FT_LOAD_COLOR : _loadFlags;
+            return new FallbackFace(face, created, flags);
         }
     }
 
@@ -619,7 +611,7 @@ internal sealed unsafe class UiFont : IDisposable
     Glyph? Rasterise(FreeTypeFace face, FT_SizeRec_* size, uint index, int phase, ref FT_LOAD loadFlags, ref int hintingFailures)
     {
         float advance, offsetX, offsetY;
-        int width, height;
+        int width, height, texelBytes;
         lock (FreeTypeFace.Gate)
         {
             Check(FT_Activate_Size(size), "FT_Activate_Size");
@@ -638,24 +630,33 @@ internal sealed unsafe class UiFont : IDisposable
             ref var bitmap = ref slot->bitmap;
             width = (int)bitmap.width;
             height = (int)bitmap.rows;
-            if (width <= 0 || height <= 0 || bitmap.buffer == null || bitmap.pitch <= 0 || width > MaxSide - 2 * _pad || height > MaxSide - 2 * _pad)
+            int largest = UiGlyphAtlas.MaxSide - 2 * _pad;
+            if (width <= 0 || height <= 0 || bitmap.buffer == null || bitmap.pitch <= 0 || width > largest || height > largest)
             {
                 return new Glyph(advance, 0, 0, 0, 0, 0, 0, 0, 0);
             }
 
-            if (!CopyBitmap(bitmap, width, height)) return new Glyph(advance, 0, 0, 0, 0, 0, 0, 0, 0);
+            texelBytes = CopyBitmap(bitmap, width, height);
+            if (texelBytes == 0) return new Glyph(advance, 0, 0, 0, 0, 0, 0, 0, 0);
 
             // MyGUI places the bitmap at the metrics' bearing (floor(ascent - horiBearingY) from the line top, less OffsetHeight); for
             // hinted glyphs that is bitmap_left / bitmap_top, which are used here.
             offsetX = slot->bitmap_left / (float)_oversample;
             offsetY = (-slot->bitmap_top - _offsetHeight) / (float)_oversample;
         }
-        if (!Pack(width, height, out int x0, out int y0)) return new Glyph(advance, 0, 0, 0, 0, 0, 0, 0, 0);
-        for (int row = 0; row < height; row++) System.Buffer.BlockCopy(_scratch, row * width, _pixels, (y0 + row) * Side + x0, width);
-        MarkDirty(x0, y0, x0 + width, y0 + height);
+        bool colour = texelBytes == 4;
+        var atlas = colour ? ColourAtlas() : _coverage;
+        if (!Pack(atlas, width, height, out int x0, out int y0)) return new Glyph(advance, 0, 0, 0, 0, 0, 0, 0, 0);
+
+        atlas.Write(x0, y0, width, height, _scratch.AsSpan(0, width * height * texelBytes));
         return new Glyph(advance, offsetX, offsetY, width / (float)_oversample, height / (float)_oversample, (ushort)x0, (ushort)y0, (ushort)width,
-            (ushort)height);
+            (ushort)height, colour);
     }
+
+    /// <summary>
+    /// The colour atlas, made on the first colour glyph.
+    /// </summary>
+    UiGlyphAtlas ColourAtlas() => _colour ??= new UiGlyphAtlas(_gpu, InternalFormat.Rgba8, 4, ColourSide, _pad, "UI font colour");
 
     /// <summary>
     /// Renders the outline just loaded into <paramref name="slot"/> moved right by <paramref name="phase"/> of the <see cref="Phases"/> steps of
@@ -668,14 +669,15 @@ internal sealed unsafe class UiFont : IDisposable
     }
 
     /// <summary>
-    /// Loads a glyph with the hinting it is asked for, rendered unless the font has <see cref="Phases"/> (<see cref="RenderShifted"/> renders
-    /// it). A font whose bytecode this FreeType rejects (ume-pgs5.ttf: Invalid_Opcode at every size) is tried with the auto-hinter, then with no
-    /// hinting, for the glyph; and for the font from the third failure on (a font whose hinting fails once is not tried at every glyph). Called
-    /// with the FreeType lock held.
+    /// Loads a glyph with the hinting it is asked for, rendered unless the font has <see cref="Phases"/> and it is not a colour glyph
+    /// (<see cref="RenderShifted"/> renders it). A font whose bytecode this FreeType rejects (ume-pgs5.ttf: Invalid_Opcode at every size) is tried
+    /// with the auto-hinter, then with no hinting, for the glyph; and for the font from the third failure on (a font whose hinting fails once is
+    /// not tried at every glyph). Called with the FreeType lock held.
     /// </summary>
     FT_Error LoadGlyph(FreeTypeFace face, uint index, ref FT_LOAD loadFlags, ref int hintingFailures)
     {
-        var render = Phases > 1 ? default : FT_LOAD.FT_LOAD_RENDER;
+        // A colour glyph is rendered as it loads: its layers cannot be moved within the pixel, so it is drawn as phase 0's.
+        var render = Phases > 1 && (loadFlags & FT_LOAD.FT_LOAD_COLOR) == 0 ? default : FT_LOAD.FT_LOAD_RENDER;
         var error = FT_Load_Glyph(face.Face, index, loadFlags | render);
         if (error != FT_Error.FT_Err_Ok && (loadFlags & (FT_LOAD.FT_LOAD_NO_HINTING | FT_LOAD.FT_LOAD_FORCE_AUTOHINT)) == 0)
         {
@@ -693,22 +695,24 @@ internal sealed unsafe class UiFont : IDisposable
     }
 
     /// <summary>
-    /// Copies the rendered bitmap of the current glyph into the scratch buffer as 8-bit coverage; false for a pixel mode this does not take.
+    /// Copies the rendered bitmap of the current glyph into the scratch buffer: 8-bit coverage (returns 1), or a colour glyph as RGBA8 with
+    /// straight alpha (returns 4); 0 for a pixel mode this does not take.
     /// </summary>
-    bool CopyBitmap(FT_Bitmap_ bitmap, int width, int height)
+    int CopyBitmap(FT_Bitmap_ bitmap, int width, int height)
     {
-        if (_scratch.Length < width * height) _scratch = new byte[width * height];
         switch (bitmap.pixel_mode)
         {
             case FT_Pixel_Mode_.FT_PIXEL_MODE_GRAY:
+                EnsureScratch(width * height);
                 for (int row = 0; row < height; row++)
                 {
                     new ReadOnlySpan<byte>(bitmap.buffer + (long)row * bitmap.pitch, width).CopyTo(_scratch.AsSpan(row * width, width));
                 }
 
-                return true;
+                return 1;
             case FT_Pixel_Mode_.FT_PIXEL_MODE_MONO:
                 // An embedded bitmap strike: one bit per texel, most significant first.
+                EnsureScratch(width * height);
                 for (int row = 0; row < height; row++)
                 {
                     byte* source = bitmap.buffer + (long)row * bitmap.pitch;
@@ -718,39 +722,63 @@ internal sealed unsafe class UiFont : IDisposable
                     }
                 }
 
-                return true;
+                return 1;
+            case FT_Pixel_Mode_.FT_PIXEL_MODE_BGRA:
+                CopyColour(bitmap, width, height);
+                return 4;
             default:
-                return false;
+                return 0;
         }
     }
 
     /// <summary>
-    /// A free rectangle of <paramref name="width"/> x <paramref name="height"/> texels (with the spacing around it): growing the atlas, then starting
-    /// it over, when it is full.
+    /// Copies a colour glyph's bitmap into the scratch buffer as RGBA8. FreeType's BGRA is premultiplied; the UI blends straight alpha, so the
+    /// colour is divided back out (else the emoji's edges darken).
     /// </summary>
-    bool Pack(int width, int height, out int x, out int y)
+    void CopyColour(FT_Bitmap_ bitmap, int width, int height)
+    {
+        EnsureScratch(width * height * 4);
+        for (int row = 0; row < height; row++)
+        {
+            byte* source = bitmap.buffer + (long)row * bitmap.pitch;
+            int to = row * width * 4;
+            for (int x = 0; x < width; x++, source += 4, to += 4)
+            {
+                int alpha = source[3];
+                _scratch[to + 0] = Unpremultiply(source[2], alpha);
+                _scratch[to + 1] = Unpremultiply(source[1], alpha);
+                _scratch[to + 2] = Unpremultiply(source[0], alpha);
+                _scratch[to + 3] = (byte)alpha;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A premultiplied channel <paramref name="value"/> of a texel with <paramref name="alpha"/> as straight colour.
+    /// </summary>
+    static byte Unpremultiply(int value, int alpha) => alpha == 0 ? (byte)0 : (byte)Math.Min(255, (value * 255 + alpha / 2) / alpha);
+
+    /// <summary>
+    /// Grows the scratch buffer to hold <paramref name="bytes"/>.
+    /// </summary>
+    void EnsureScratch(int bytes)
+    {
+        if (_scratch.Length < bytes) _scratch = new byte[bytes];
+    }
+
+    /// <summary>
+    /// A free rectangle of <paramref name="width"/> x <paramref name="height"/> texels in <paramref name="atlas"/>: growing it, then starting both
+    /// atlases over, when it is full.
+    /// </summary>
+    bool Pack(UiGlyphAtlas atlas, int width, int height, out int x, out int y)
     {
         bool restarted = false;
-        while (true)
+        while (!atlas.TryPlace(width, height, out x, out y))
         {
-            if (_cursorX > _pad && _cursorX + width + _pad > Side)
+            if (atlas.Grow())
             {
-                _cursorY += _rowHeight + _pad;
-                _cursorX = _pad;
-                _rowHeight = 0;
-            }
-
-            if (width + 2 * _pad <= Side && _cursorY + height + _pad <= Side)
-            {
-                (x, y) = (_cursorX, _cursorY);
-                _cursorX += width + _pad;
-                _rowHeight = Math.Max(_rowHeight, height);
-                return true;
-            }
-
-            if (Side < MaxSide)
-            {
-                Grow();
+                Generation++;
+                Changes++;
             }
             else if (!restarted)
             {
@@ -759,47 +787,20 @@ internal sealed unsafe class UiFont : IDisposable
             }
             else
             {
-                (x, y) = (0, 0);
                 return false;
             }
         }
+
+        return true;
     }
 
     /// <summary>
-    /// Grows the atlas rectangle waiting for upload to hold the one given.
-    /// </summary>
-    void MarkDirty(int x0, int y0, int x1, int y1)
-    {
-        if (!_dirty)
-        {
-            (_dirtyX0, _dirtyY0, _dirtyX1, _dirtyY1, _dirty) = (x0, y0, x1, y1, true);
-            return;
-        }
-
-        (_dirtyX0, _dirtyY0, _dirtyX1, _dirtyY1) = (Math.Min(_dirtyX0, x0), Math.Min(_dirtyY0, y0), Math.Max(_dirtyX1, x1), Math.Max(_dirtyY1, y1));
-    }
-
-    /// <summary>
-    /// The atlas twice as large: glyph rectangles keep their place, texture coordinates change (and the GPU texture is made anew).
-    /// </summary>
-    void Grow()
-    {
-        Retire();
-        int side = Side * 2;
-        var larger = new byte[side * side];
-        for (int row = 0; row < Side; row++) System.Buffer.BlockCopy(_pixels, row * Side, larger, row * side, Side);
-        _pixels = larger;
-        Side = side;
-        Generation++;
-        Changes++;
-    }
-
-    /// <summary>
-    /// Forgets every glyph and empties the atlas (it is full at its largest size).
+    /// Forgets every glyph and empties both atlases (one is full at its largest size).
     /// </summary>
     void Restart()
     {
-        Retire();
+        _coverage.Clear();
+        _colour?.Clear();
         _glyphs.Clear();
         _byIndex.Clear();
         if (_fallbacks is not null)
@@ -808,85 +809,41 @@ internal sealed unsafe class UiFont : IDisposable
         }
 
         _tab = -1;
-        Array.Clear(_pixels);
-        (_cursorX, _cursorY, _rowHeight) = (_pad, _pad, 0);
         Generation++;
         Changes++;
     }
 
     /// <summary>
-    /// Drops the GPU texture after sending it what is pending (quads already queued sample it). It is freed once the frames that use it
-    /// have finished (<see cref="GpuTexture.Dispose"/>), so the atlas can be replaced in the middle of a frame.
-    /// </summary>
-    void Retire()
-    {
-        if (_texture is null)
-        {
-            _dirty = false;
-            return;
-        }
-
-        UploadDirty();
-        _texture.Dispose();
-        _texture = null;
-    }
-
-    /// <summary>
-    /// Uploads the glyphs rasterised since the last call, creating the GPU texture first when there is none.
+    /// Uploads the glyphs rasterised since the last call, creating the GPU textures first when there are none.
     /// </summary>
     public void Prepare()
     {
-        if (_texture is null) Create();
-        else if (_dirty) UploadDirty();
+        _coverage.Prepare();
+        _colour?.Prepare();
     }
 
     /// <summary>
-    /// The atlas as a draw samples it (uploads first).
+    /// The coverage atlas as a draw samples it (uploads first).
     /// </summary>
-    public SampledTexture Sampled
-    {
-        get
-        {
-            Prepare();
-            return _sampled;
-        }
-    }
+    public SampledTexture Sampled => _coverage.Sampled;
 
     /// <summary>
-    /// Makes the GPU texture from the whole atlas.
+    /// The atlas glyph <paramref name="glyph"/> is drawn from, as a draw samples it (uploads first), and its side in texels.
     /// </summary>
-    void Create()
+    public (SampledTexture Texture, float Side) AtlasOf(in Glyph glyph)
     {
-        using var upload = _gpu.Uploads.Begin();
-        var created = upload.Create(new TextureDesc(InternalFormat.R8, Side, Side, Use: TextureUse.Sampled | TextureUse.TransferDst, Name: "UI font"));
-        upload.Write(created, 0, 0, new PixelRect(0, 0, (uint)Side, (uint)Side), _pixels);
-        _texture = created;
-        _sampled = new SampledTexture(_gpu.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Linear, TextureMagFilter.Linear)),
-            created.View());
-        _dirty = false;
+        var atlas = glyph.Colour ? ColourAtlas() : _coverage;
+        return (atlas.Sampled, atlas.Side);
     }
 
     /// <summary>
-    /// Uploads the atlas rectangle changed since the last upload.
+    /// The colour a colour glyph (<see cref="Glyph.Colour"/>) is drawn with in text of <paramref name="text"/>: its own colours at the text's
+    /// opacity, except under a dark text colour (a shadow or an outline drawn behind the text), whose silhouette it is drawn as.
     /// </summary>
-    void UploadDirty()
-    {
-        if (!_dirty || _texture is null)
-        {
-            _dirty = false;
-            return;
-        }
-
-        int width = _dirtyX1 - _dirtyX0, height = _dirtyY1 - _dirtyY0;
-        if (_uploadScratch.Length < width * height) _uploadScratch = new byte[width * height];
-        for (int row = 0; row < height; row++) System.Buffer.BlockCopy(_pixels, (_dirtyY0 + row) * Side + _dirtyX0, _uploadScratch, row * width, width);
-        using var upload = _gpu.Uploads.Begin();
-        upload.Write(_texture, 0, 0, new PixelRect(_dirtyX0, _dirtyY0, (uint)width, (uint)height), _uploadScratch.AsSpan(0, width * height));
-        _dirty = false;
-    }
+    public static Vector4 ColourGlyphTint(Vector4 text) => MathF.Max(text.X, MathF.Max(text.Y, text.Z)) < 0.25f ? text : new(1, 1, 1, text.W);
 
     /// <summary>
-    /// Frees the FreeType size and the GPU texture.
+    /// Frees the FreeType sizes and the GPU textures.
     /// </summary>
     public void Dispose()
     {
@@ -904,7 +861,7 @@ internal sealed unsafe class UiFont : IDisposable
             }
         }
 
-        _texture?.Dispose();
-        _texture = null;
+        _coverage.Dispose();
+        _colour?.Dispose();
     }
 }

@@ -132,6 +132,11 @@ internal sealed unsafe class FreeTypeFace
     public bool Scalable => ((int)Face->face_flags & (int)FT_FACE_FLAG.FT_FACE_FLAG_SCALABLE) != 0;
 
     /// <summary>
+    /// Whether the face has colour glyphs (an emoji font's colour layers or colour bitmaps), which load in colour with <c>FT_LOAD_COLOR</c>.
+    /// </summary>
+    public bool HasColour => ((int)Face->face_flags & (int)FT_FACE_FLAG.FT_FACE_FLAG_COLOR) != 0;
+
+    /// <summary>
     /// The font units per em.
     /// </summary>
     public int UnitsPerEm => Face->units_per_EM;

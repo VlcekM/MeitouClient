@@ -953,15 +953,14 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
                 sampled = font.Sampled;
             }
 
-            if (g.PixelWidth > 0)
+            if (g.PixelWidth > 0 && g.Colour)
             {
-                float invSide = 1f / side;
-                float x0 = gx + g.OffsetX * scale;
-                float y0 = gy + g.OffsetY * scale;
-                float w = g.Width * scale;
-                float h = g.Height * scale;
-                EmitGlyphQuad(sampled, x0, y0, w, h,
-                    g.X * invSide, g.Y * invSide, (g.X + g.PixelWidth) * invSide, (g.Y + g.PixelHeight) * invSide, colour);
+                EmitColourGlyph(font, g, gx, gy, scale, colour);
+            }
+            else if (g.PixelWidth > 0)
+            {
+                var uv = g.Uv(side);
+                EmitGlyphQuad(sampled, gx + g.OffsetX * scale, gy + g.OffsetY * scale, g.Width * scale, g.Height * scale, uv.X, uv.Y, uv.Z, uv.W, colour);
             }
 
             x += g.Advance * scale;
@@ -1299,16 +1298,31 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
             prev = cp;
 
             var g = font.Lookup(cp, 0);
-            if (g.PixelWidth > 0)
+            if (g.PixelWidth > 0 && g.Colour)
             {
-                float side = font.Side;
-                EmitGlyphQuad(font.Sampled, x + g.OffsetX * scale, baseline + g.OffsetY * scale,
-                    g.Width * scale, g.Height * scale,
-                    g.X / side, g.Y / side, (g.X + g.PixelWidth) / side, (g.Y + g.PixelHeight) / side, colour);
+                EmitColourGlyph(font, g, x, baseline, scale, colour);
+            }
+            else if (g.PixelWidth > 0)
+            {
+                var uv = g.Uv(font.Side);
+                EmitGlyphQuad(font.Sampled, x + g.OffsetX * scale, baseline + g.OffsetY * scale, g.Width * scale, g.Height * scale,
+                    uv.X, uv.Y, uv.Z, uv.W, colour);
             }
 
             x += g.Advance * scale;
         }
+    }
+
+    /// <summary>
+    /// Draws colour glyph <paramref name="g"/> (an emoji) of <paramref name="font"/> with its pen at <paramref name="x"/> on
+    /// <paramref name="baseline"/>, from the font's colour atlas as a sprite, so it keeps its colours in text of <paramref name="colour"/>.
+    /// </summary>
+    void EmitColourGlyph(UiFont font, in UiFont.Glyph g, float x, float baseline, float scale, Vector4 colour)
+    {
+        var (texture, side) = font.AtlasOf(g);
+        var uv = g.Uv(side);
+        var rect = new UiRect(x + g.OffsetX * scale, baseline + g.OffsetY * scale, g.Width * scale, g.Height * scale);
+        EmitSpriteQuad(texture, rect, uv.X, uv.Y, uv.Z, uv.W, UiFont.ColourGlyphTint(colour), 0f, null, 0f);
     }
 
     /// <summary>

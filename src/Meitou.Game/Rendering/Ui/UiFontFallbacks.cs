@@ -8,7 +8,8 @@ namespace Meitou.Game.Rendering.Ui;
 /// The font files the interface draws a character from when a text's own font lacks it (docs/formats/mygui.md "Fonts"; Meitou's, not in the
 /// original): every <see cref="UiFont"/> asks them, in the order they were added, before its substitute glyph. Mods add them
 /// (<see cref="Ui.UiRegistration.AddFallbackFont"/>); in Meitou mode the Kenshi folder's Chinese, Japanese and Korean fonts follow
-/// (<see cref="UseInstall"/>), in Faithful mode only the mods' are asked. Files are only ever added, for the life of the process.
+/// (<see cref="UseInstall"/>), in Faithful mode only the mods' are asked. Emoji and the Mac key symbols are asked of their own font first, in
+/// both modes (<see cref="For(bool, int)"/>). Files are only ever added, for the life of the process.
 /// </summary>
 internal static class UiFontFallbacks
 {
@@ -83,11 +84,16 @@ internal static class UiFontFallbacks
     static bool IsKeySymbol(int codePoint) => codePoint is 0x21E7 or 0x2303 or 0x2318 or 0x2325;
 
     /// <summary>
-    /// <see cref="For(bool)"/> for one character: a key symbol (<see cref="IsKeySymbol"/>) is asked of <see cref="KeySymbolFont"/> first, in
-    /// both modes, so the four come from one font; every other character, and every character where that font is missing, as before.
+    /// <see cref="For(bool)"/> for one character, in both modes: a key symbol (<see cref="IsKeySymbol"/>) is asked of <see cref="KeySymbolFont"/>
+    /// first, so the four come from one font, and an emoji (<see cref="UiEmoji.IsEmoji"/>) of <see cref="UiEmoji.Font"/>, so it is drawn in
+    /// colour; every other character, and every character where that font is missing, as before.
     /// </summary>
-    public static string[] For(bool faithful, int codePoint) =>
-        KeySymbolFont is { } symbols && IsKeySymbol(codePoint) ? [symbols, .. For(faithful)] : For(faithful);
+    public static string[] For(bool faithful, int codePoint)
+    {
+        if (KeySymbolFont is { } symbols && IsKeySymbol(codePoint)) return [symbols, .. For(faithful)];
+        if (UiEmoji.Font is { } emoji && UiEmoji.IsEmoji(codePoint)) return [emoji, .. For(faithful)];
+        return For(faithful);
+    }
 
     /// <summary>
     /// Adds the standard font of each of <see cref="InstallLanguages"/> under the Kenshi folder <paramref name="installRoot"/>
