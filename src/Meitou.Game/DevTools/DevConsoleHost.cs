@@ -109,11 +109,12 @@ sealed class DevConsoleHost(GameHost host)
     }
 
     /// <summary>
-    /// A key pressed while the console is open (the toggle key is handled by the caller).
+    /// A key pressed while the console is open (the toggle key is handled by the caller). <paramref name="editModifier"/>: the host's own
+    /// editing modifier is held (macOS: Command), which counts as Ctrl here.
     /// </summary>
-    internal void ConsoleKey(Silk.NET.Input.IKeyboard keyboard, SilkKey key)
+    internal void ConsoleKey(Silk.NET.Input.IKeyboard keyboard, SilkKey key, bool editModifier = false)
     {
-        bool ctrl = keyboard.IsKeyPressed(SilkKey.ControlLeft) || keyboard.IsKeyPressed(SilkKey.ControlRight);
+        bool ctrl = editModifier || keyboard.IsKeyPressed(SilkKey.ControlLeft) || keyboard.IsKeyPressed(SilkKey.ControlRight);
         switch (key)
         {
             case SilkKey.Escape:

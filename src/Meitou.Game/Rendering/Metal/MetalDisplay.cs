@@ -264,6 +264,7 @@ public sealed unsafe class MetalDisplay : IDisposable
     /// </summary>
     public void Show(bool behind, bool fullScreen)
     {
+        _bounceWhenLoaded = !behind;
         if (behind)
         {
             MsgSendPtr(_nsWindow, OrderBackSelector.SelPtr, IntPtr.Zero);
@@ -504,6 +505,7 @@ public sealed unsafe class MetalDisplay : IDisposable
         Window.DoEvents();
         _eventsStamp = Stopwatch.GetTimestamp();
         ComeForward();
+        ShowLoadProgress();
     }
 
     /// <summary>
@@ -514,6 +516,56 @@ public sealed unsafe class MetalDisplay : IDisposable
     public void KeepAlive()
     {
         if (Stopwatch.GetElapsedTime(_eventsStamp) >= KeepAlivePeriod) HandleEvents("a wait");
+    }
+
+    #endregion
+
+    #region Dock
+
+    /// <summary>
+    /// NSInformationalRequest: the Dock icon bounces once.
+    /// </summary>
+    const ulong InformationalRequest = 10;
+
+    /// <summary>
+    /// The <c>requestUserAttention:</c> selector.
+    /// </summary>
+    static readonly Selector RequestAttentionSelector = new("requestUserAttention:");
+
+    /// <summary>
+    /// A load ended while the user was elsewhere: the Dock icon bounces. Not for a run shown behind the others (--background), which asked
+    /// not to draw attention.
+    /// </summary>
+    bool _bounceWhenLoaded;
+
+    /// <summary>
+    /// The Dock icon shows a load's progress now.
+    /// </summary>
+    bool _loadShown;
+
+    /// <summary>
+    /// The fraction (0..1) of the load running, null when none is: asked whenever the events are handled and shown on the Dock icon
+    /// (<see cref="DockProgress"/>), so a load can be followed from another app or Space. Null (the default) shows nothing.
+    /// </summary>
+    public Func<double?>? LoadProgress { get; set; }
+
+    /// <summary>
+    /// The running load's progress on the Dock icon; once it ends the plain icon again, with one bounce when the game is not the active app
+    /// (AppKit ignores the request for an active one).
+    /// </summary>
+    void ShowLoadProgress()
+    {
+        if (LoadProgress?.Invoke() is { } fraction)
+        {
+            DockProgress.Show(fraction);
+            _loadShown = true;
+            return;
+        }
+        if (!_loadShown) return;
+
+        _loadShown = false;
+        DockProgress.Hide();
+        if (_bounceWhenLoaded && !AppActive && !Window.IsClosing) SendUInteger(SharedApplication, RequestAttentionSelector.SelPtr, InformationalRequest);
     }
 
     #endregion

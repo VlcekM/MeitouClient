@@ -4,6 +4,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ui;
 using Meitou.Game.Building;
+using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
@@ -1064,10 +1065,11 @@ internal sealed class MeitouBuildWindow
         float histW = (innerW - closeW - secGap * 2f) * 0.5f;
         bool canUndo = player.Build.CanUndo;
         bool canRedo = player.Build.CanRedo;
-        if (DrawShortcutButton(canvas, IdUndo, new UiRect(x, y, histW, secH), Loc.Tr("Undo"), "Ctrl+Z", !canUndo, Loc.Tr("Undo (Ctrl+Z)"), s))
+        if (DrawShortcutButton(canvas, IdUndo, new UiRect(x, y, histW, secH), Loc.Tr("Undo"), Binding.EditChord("Z"), !canUndo,
+            Loc.Tr("Undo (Ctrl+Z)"), s))
             player.Build.BuildUndo();
-        if (DrawShortcutButton(canvas, IdRedo, new UiRect(x + histW + secGap, y, histW, secH), Loc.Tr("Redo"), "Ctrl+Y", !canRedo,
-            Loc.Tr("Redo (Ctrl+Y)"), s))
+        if (DrawShortcutButton(canvas, IdRedo, new UiRect(x + histW + secGap, y, histW, secH), Loc.Tr("Redo"), Binding.EditChord("Y"),
+            !canRedo, Loc.Tr("Redo (Ctrl+Y)"), s))
         {
             player.Build.BuildRedo();
         }

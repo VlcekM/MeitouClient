@@ -1027,6 +1027,12 @@ How the Metal path's window must behave, and why. Code: `MetalDisplay` ("Window 
 7. **`--windowed` and `--background` are the run's alone**: the Full screen setting is saved only when the player changed the state the run
    started in (`MetalDisplay.FullScreenChosen`).
 
+**The Dock icon** shows a load's progress (`DockProgress`: the icon with a bar, as the Dock tile's content view, fed the loading bar's
+fraction from `MetalDisplay.HandleEvents` at most four times a second), for the start and for a load between scenes, so it can be followed
+from another app or Space. When the load ends while the game is not the active app the icon bounces once (`requestUserAttention:`); never for
+a run started with `--background`, which asked not to draw attention. Not for a still or the launcher benchmark. **Observed** (2026-12-14,
+macOS 27.2, a `--background` run): the bar drawn by a stock `NSProgressIndicator` shows on the icon and goes when the world is up.
+
 **Log lines:** `window    on screen after N ms`, `window    entering native full screen` and `full-screen transition over after N ms` belong at the top of the log, before
 `game data`. `window    events not handled for N ms during <what>` reports every gap over 1 s between two `HandleEvents` calls: a new one, or
 one near 2000 ms, is a regression to fix by rule 5. `loading   no frame for N ms in the step <step>` is the loading frames' own gap (over 250 ms).

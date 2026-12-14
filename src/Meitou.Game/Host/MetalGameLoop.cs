@@ -249,6 +249,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _runFullScreen = StartsFullScreen();
         _display.Show(host.WorldOptions.Background, _runFullScreen);
         WindowKeepAlive.Use(KeepWindowAlive);
+        if (host.WorldOptions.Screenshot is null && host.GameOptions.Benchmark is null) _display.LoadProgress = LoadFraction;
         return _display;
     }
 
@@ -606,6 +607,17 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _startCovered;
 
     /// <summary>
+    /// The start is still loading: from the window's opening until the loading screen begins to leave.
+    /// </summary>
+    bool _startLoading = true;
+
+    /// <summary>
+    /// The loading bar's fraction while the start or a scene loads, for the Dock icon (<see cref="MetalDisplay.LoadProgress"/>); null otherwise.
+    /// </summary>
+    double? LoadFraction() =>
+        (_startLoading || host.Transitions.ActiveSceneLoad is not null) && host.Loader.Screen is { } screen ? screen.Progress : null;
+
+    /// <summary>
     /// The start has loaded: no more loading frames (Metal measures no warm-up). The first game frame builds what it shows (characters,
     /// effects, lamps, the terrain's material cache) and takes seconds, so the loading screen stays over it and slides away from the second
     /// (<see cref="RevealStart"/>): leaving at once, its exit would be over before that frame is shown, and the world would pop in.
@@ -614,7 +626,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         _startCovered = host.Loader.DrawsLoadingFrames;
         host.Loader.EndLoadingFrames();
-        if (!_startCovered) host.Transitions.BeginWarm();
+        if (_startCovered) return;
+
+        _startLoading = false;
+        host.Transitions.BeginWarm();
     }
 
     /// <summary>
@@ -624,7 +639,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         if (!_startCovered) return;
 
-        _startCovered = false;
+        (_startCovered, _startLoading) = (false, false);
         host.Transitions.BeginWarm();
     }
 
@@ -1877,6 +1892,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void HookKeyboard(Silk.NET.Input.IKeyboard keyboard)
     {
+        Binding.CommandEdits = true;   // OnKeyDown takes Command as the editing modifier
         keyboard.KeyDown += (keyboard, key, _) =>
         {
             _heldMenuKey = Repeats(key) ? (keyboard, key, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2) : null;
@@ -1953,7 +1969,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             if (key is SilkKey.Escape or SilkKey.Space) host.Transitions.SkyArrival?.Skip();
             return;
         }
-        bool ctrl = Ctrl();
+        // Command is the Mac's editing modifier: in a text field it is Ctrl to everything below, and elsewhere its chords are the system's.
+        bool command = Command();
+        if (command && !TextHasKeys() && !CommandUndo(key)) return;
+        if (command && CommandLineJump(key) is { } jump) (key, command) = (jump, false);
+        bool ctrl = Ctrl() || command;
         if (_hud is not null) _hud.HeldModifiers = InputBindings.Modifiers(ctrl, _shiftDown, Alt());
         // Ctrl+/ records one frame for Xcode's Metal debugger; it works over the settings dialog too.
         if (ctrl && (key is SilkKey.Slash or SilkKey.KeypadDivide))
@@ -1999,7 +2019,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
 
         if (!host.DevConsoleHost.ConsoleOpen) return false;
-        host.DevConsoleHost.ConsoleKey(keyboard, key);
+        host.DevConsoleHost.ConsoleKey(keyboard, key, editModifier: ctrl);
         return true;
     }
 
@@ -2384,6 +2404,38 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// A Ctrl key is held.
     /// </summary>
     bool Ctrl() => Held(SilkKey.ControlLeft, SilkKey.ControlRight);
+
+    /// <summary>
+    /// A Command key is held.
+    /// </summary>
+    bool Command() => Held(SilkKey.SuperLeft, SilkKey.SuperRight);
+
+    /// <summary>
+    /// A text field or a window with text fields has the keyboard: the dev console, the settings dialog (its search and number fields), an
+    /// edit box or the chat, the debug menu's text or the sandbox picker. There Command edits as in every Mac app (Cmd+C, X, V, A, Z, and
+    /// Cmd+F for the settings' search): the key goes on as with Ctrl, which keeps working too. Anywhere else a key pressed with Command is
+    /// dropped, but for undo and redo (<see cref="CommandUndo"/>): it is a system chord or none, never the plain key's binding (Cmd+C must
+    /// not act as C).
+    /// </summary>
+    bool TextHasKeys() => host.DevConsoleHost.ConsoleOpen || _settings?.Modal == true || _hud?.UiEditing == true
+        || host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText || host.Sandbox.SandboxPicker is { Open: true };
+
+    /// <summary>
+    /// Cmd+Z and Cmd+Y (and Cmd+Shift+Z): undo and redo outside a text field too, where they go on as Ctrl+Z and Ctrl+Y, build mode's undo
+    /// and redo.
+    /// </summary>
+    static bool CommandUndo(SilkKey key) => key is SilkKey.Z or SilkKey.Y;
+
+    /// <summary>
+    /// The key Command turns an arrow into in a text field: Cmd+Left and Cmd+Right are the line's start and end (Home, End), as in every Mac
+    /// app; null for any other key.
+    /// </summary>
+    static SilkKey? CommandLineJump(SilkKey key) => key switch
+    {
+        SilkKey.Left => SilkKey.Home,
+        SilkKey.Right => SilkKey.End,
+        _ => null,
+    };
 
     /// <summary>
     /// An Alt key is held.
