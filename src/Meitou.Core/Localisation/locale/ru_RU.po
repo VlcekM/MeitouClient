@@ -9661,3 +9661,6 @@ msgstr "Приглашение во фракцию"
 
 msgid "Invited by {1}"
 msgstr "Приглашение от {1}"
+
+msgid "{1} brought {2,num} cats."
+msgstr "{1} принёс {2,num} катов."

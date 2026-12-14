@@ -10074,3 +10074,6 @@ msgstr "Convite de facção"
 
 msgid "Invited by {1}"
 msgstr "Convidado por {1}"
+
+msgid "{1} brought {2,num} cats."
+msgstr "{1} trouxe {2,num} cats."

@@ -1190,7 +1190,8 @@ numbered when taken), as does a clan founded on joining or a restart; a clan's n
 left keeps its characters and sleeps once no present seat plays it. `ClanInviteCommand(seat | player id)` asks another seat (not seat 0, not one of the faction) to play the inviting seat's faction:
 the invitation lives on the roster (`PlayerRoster.Invites`), lapses after 180 game seconds, is not saved or hashed, and a repeat replaces it. `ClanAcceptCommand(from, characters)` moves the invited seat
 to the inviting faction (refused without an invitation, or once the inviter has moved), bringing the named characters (none named: none) into a new squad there, as many as the faction's character cap
-(`SquadManagement.HeadCap`), the squad limit and a squad's size take; a seat that came without characters can leave only with ones it is given or the faction shares. `ClanDeclineCommand` closes one.
+(`SquadManagement.HeadCap`), the squad limit and a squad's size take; a seat that came without characters can leave only with ones it is given or the faction shares.
+When no seat plays the faction left any more, its money moves to the new faction (`ClanMembership.BringMoney`, posted as "{1} brought {2} cats."). `ClanDeclineCommand` closes one.
 Founding, leaving and accepting never take a character another played seat of the faction has selected (a remote seat not away; seat 0 unless the world is a
 server's): it stays with that player, and the seat's faction is told so (in coop every seat selects from the one squad).
 `ClanLeaveCommand(characters)` (with optional `Name`) is founding for a seat that shares its faction (alone in it there is nothing to leave). The host's seat (0) keeps faction 0: it may invite, never

@@ -9655,3 +9655,6 @@ msgstr "세력 초대"
 
 msgid "Invited by {1}"
 msgstr "{1}의 초대"
+
+msgid "{1} brought {2,num} cats."
+msgstr "{1}님이 {2,num} 캣을 가져왔습니다."

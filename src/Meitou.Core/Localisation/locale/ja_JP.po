@@ -9655,3 +9655,6 @@ msgstr "派閥への招待"
 
 msgid "Invited by {1}"
 msgstr "{1}からの招待"
+
+msgid "{1} brought {2,num} cats."
+msgstr "{1}が{2,num}キャットを持ち込みました。"

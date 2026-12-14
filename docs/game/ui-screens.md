@@ -1289,7 +1289,9 @@ decompile unless marked; Meitou's adapter is `WorldMap`. Zoomed out, the origina
   player, then the faction's relation. **Verified** by reading the decompile. Meitou (`MapSquads`, `WorldSnapshot.MapSquads`): every platoon
   with a campaign, at its leader or its stand-in's place, in its faction's colour, and every squad under a contract whose mission target is a
   player character, as Ally. Downed or dead get nothing special (**Observed**). On a server the host's and the admins' maps also show the other clans' characters
-  (**Engine**, [replication](../replication.md#host-and-join) "Host's map").
+  (**Engine**, [replication](../replication.md#host-and-join) "Host's map"). **Engine** in multiplayer: another human faction's characters the snapshot
+  holds take the viewer's standing to that faction (Enemy at war); the viewer's faction's characters another seat selected, or in a squad delegated
+  to other players without the viewer, take Meitou's Member colour `#f2cc3d` (the legend's `Member`, multiplayer only).
 - **Movement marker:** only after a map right click: at the order point, bottom-centre anchored, colour Movement, for 3 s of real time; opening the map
   hides it.
 - **Towns** (`140491700`, `14048e230`): every placed TOWN except type 8 (NestMarker) and 10, only when its state is `discovered`. Group by type: Outpost

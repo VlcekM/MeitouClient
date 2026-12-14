@@ -10468,3 +10468,6 @@ msgstr "派系邀请"
 
 msgid "Invited by {1}"
 msgstr "来自 {1} 的邀请"
+
+msgid "{1} brought {2,num} cats."
+msgstr "{1} 带来了 {2,num} 开币。"

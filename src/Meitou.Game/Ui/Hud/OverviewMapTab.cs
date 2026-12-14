@@ -723,6 +723,7 @@ internal sealed class OverviewMapTab
         float px = 11.5f * s;
         float ty = legendR.Y + (legendR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
         DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.PlayerColour, Loc.Tr("Player"), s);
+        if (map.IsMultiplayer(snapshot)) DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.MemberColour, Loc.Tr("Member"), s);
         DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.AllyColour, Loc.Tr("Ally"), s);
         DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.NeutralColour, Loc.Tr("Neutral"), s);
         DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.EnemyColour, Loc.Tr("Enemy"), s);

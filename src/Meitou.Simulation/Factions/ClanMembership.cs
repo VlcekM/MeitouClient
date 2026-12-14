@@ -232,6 +232,7 @@ static class ClanMembership
         Release(world, seat);
         world.Players.MoveSeat(seat, target);
         world.Players.Invites.RemoveHeldBy(seat.Id);
+        BringMoney(world, seat, from, target);
 
         var brought = Admitted(world, data, target, movers);
         if (brought.Count < movers.Count) world.Post(target, Loc.Tr("Not every character could join {1}.", FactionLabel(data, target)));
@@ -240,6 +241,20 @@ static class ClanMembership
         seat.Selection.AddRange(brought);
         seat.Squad = squad?.Id ?? -1;
         SquadManagement.KeepActive(world);
+    }
+
+    /// <summary>
+    /// Moves the money of <paramref name="from"/> into <paramref name="target"/> when <paramref name="seat"/>, which just joined it, was the last player
+    /// of <paramref name="from"/>: nobody is left there to spend it. With players left behind it stays theirs.
+    /// </summary>
+    static void BringMoney(World world, PlayerSeat seat, PlayerFaction from, PlayerFaction target)
+    {
+        if (from == target || from.Money <= 0 || world.Players.SeatsOf(from) > 0) return;
+
+        long money = from.Money;
+        from.Money = 0;
+        target.Money += money;
+        world.Post(target, Loc.Tr("{1} brought {2,num} cats.", seat.Name, money));
     }
 
     /// <summary>

@@ -523,10 +523,10 @@ sealed class WorldMap(PlayerInterface player)
 
     /// <summary>
     /// MarkerAlly, MarkerNeutral, MarkerEnemy, MarkerPlayer and MarkerMovement of data/gui/colours/kenshi_colours.xml; PlayerSelected is the game's
-    /// built-in one (not in the file).
+    /// built-in one (not in the file); MemberColour, another player's characters of the viewer's faction in multiplayer, is Meitou's.
     /// </summary>
     internal static readonly Vector4 AllyColour = Rgb(0x5cb473), NeutralColour = Rgb(0xdfdfdf), EnemyColour = Rgb(0xe65139), PlayerColour = Rgb(0x8dcdff),
-        MovementColour = Rgb(0x79b44b), SelectedColour = new(0.652f, 0.903f, 1, 1);
+        MovementColour = Rgb(0x79b44b), SelectedColour = new(0.652f, 0.903f, 1, 1), MemberColour = Rgb(0xf2cc3d);
 
     /// <summary>
     /// A <c>0xrrggbb</c> colour as an opaque RGBA vector.
@@ -874,22 +874,62 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// The player's characters, the selected ones in their own colour.
+    /// The player characters the snapshot holds: the viewer's faction's (<see cref="CharacterColour"/>), and another human faction's (in
+    /// multiplayer, those near the viewer) in the viewer's standing to it.
     /// </summary>
     void AddCharacterMarkers(ref MapFrame frame)
     {
         var size = GroupSize("Character") * frame.Ui;
+        var others = OthersCharacters();
 
         foreach (var character in frame.Players)
         {
             string name = "map-character-" + character.Id;
             var where = player.Where(character);
-            var colour = character.Selected ? SelectedColour : PlayerColour;
+            bool viewers = player.IsViewers(character);
+            var colour = viewers ? CharacterColour(character, others) : OtherFactionColour(character.Faction);
             if (!Shown(UiMapMarkerKind.Character, name, where, "Character", ref colour, character.Id, character.Selected)) continue;
 
             var at = MapScreen(ref frame, where);
             AddMarker(ref frame, name, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour);
         }
+    }
+
+    /// <summary>
+    /// The colour of one of the viewer's faction's characters: selected, another player's of the faction (<see cref="MemberColour"/>), or the
+    /// player's own.
+    /// </summary>
+    static Vector4 CharacterColour(CharacterSnapshot character, HashSet<CharacterId> others) =>
+        character.Selected ? SelectedColour
+        : others.Contains(character.Id) ? MemberColour
+        : PlayerColour;
+
+    /// <summary>
+    /// The colour of another human faction's character: the viewer's standing to that faction (red at war).
+    /// </summary>
+    Vector4 OtherFactionColour(int faction) => StandingColour(MapFactionOf?.Invoke(MapFactionId?.Invoke(faction))?.Standing);
+
+    /// <summary>
+    /// The characters of the viewer's faction that are another player's: selected by another seat of the faction
+    /// (<see cref="WorldSnapshot.SeatSelections"/>), or in a squad the faction delegated to other players without the viewer
+    /// (<see cref="SquadView.Controllers"/>). Empty in a single player's game.
+    /// </summary>
+    HashSet<CharacterId> OthersCharacters()
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        int seat = snapshot.Viewer.SeatId;
+        var others = new HashSet<CharacterId>();
+        foreach (var selection in snapshot.SeatSelections)
+        {
+            if (selection.Seat != seat) others.UnionWith(selection.Selected);
+        }
+
+        foreach (var squad in snapshot.PlayerSquads)
+        {
+            if (squad.Controllers is { } controllers && !controllers.Contains(seat)) others.UnionWith(squad.Members);
+        }
+
+        return others;
     }
 
     /// <summary>
