@@ -77,6 +77,29 @@ terrain sweep under 0.1, shafts 0.6 (a Metal System Trace with named encoders). 
 return; skipping the lookup where the sun is under 0.5 % of the surface's light; compiling out the probe GI branch of `kenshiLight`. Kept: no lookup where the sun's terms
 are 0 (`kenshiLight`: no diffuse N.L and no glint, no sun, or a self shadow of 0), the plane's derivatives taken before that branch (`msPlane`): about 0.2 ms in orbit, 0 idle.
 
+## Movers
+
+The `movers` switch ("Moving shadows", `ShadowPass.MoverPatch`; on from the Medium tier, in the Meitou look). A kept cascade is up to its
+cadence old, so a moving caster stood in the shadow it cast frames before and flickered dark. **Observed** (cascades, Metal): a squad
+walking away from the sun in open desert, seen from high above, flickers visibly without the switch and not at all with it. With the traced
+sun no cascade is drawn and the switch does nothing.
+
+- **Base and copy.** Cascades 1 and up draw what stands still (terrain, objects, foliage: `DepthCasters.Still`) into a second depth array
+  of the cascade array's size (`shadow still base`, 81 MB with five 2048 x 2048 layers), which is copied to the cascade's layer, and the
+  movers (characters, moved meshes: `ShadowPass.MoverCasters`) are drawn over the copy. Cascade 0 is drawn whole every frame.
+- **Between redraws** (`ShadowPass.PlanMoverPatches`, `ShadowMovers.MovedArea`): a mover that went over half the cascade's texel since it
+  was last drawn there (`ShadowMovers.MoverStep`; a moved mesh also when it turned that far at its rim) has the rectangle round its old and
+  new place restored from the base (`CopyTextureRegion`), and the movers in it are drawn again, cut and culled to it (`AreaPlanes`); the
+  blocker map is rebuilt in that rectangle only. A mover that came or went redraws every mover's place.
+- **Seen only.** A cascade is not drawn again for a mover whose shadow no receiver reads from it (`ShadowMovers.Seen`): the receivers take
+  a cascade by view depth, so the mover's depth, widened by its shadow's run along the ground (its height and its height above the terrain times
+  the sun's cotangent), must meet the cascade's `NearDepth` to `FarDepth`. **Observed**: without the rule every kept cascade was drawn
+  again on every frame it was not redrawn (a squad of twenty walking near the camera lies inside all of them).
+- **Cost. Observed** (an Apple M-series, Metal, 2560 x 1920 at half render scale, High; three runs of 900 frames a setting, off to on):
+  a town with about 390 characters within 2 km, GPU shadows 4.04 to 4.28 ms, the render thread's 2.00 to 2.20; twenty walking away from
+  the sun on open ground, the camera low behind them, 0.93 to 1.17 and 0.73 to 0.88. At Medium 1.81 to 2.08 and 1.41 to 1.65 in the town,
+  0.71 to 0.95 and 0.61 to 0.73 with the twenty.
+
 ## Traced sun
 
 Enhancement `traced`, off by default (on from the Ultra tier); what a character wears casts as cloth (`CasterCutout`: its cut-out read at mip 4, kept from a quarter of the threshold: hole by hole a hood's weave let single rays through, a stipple of sun on the face under it, **Observed**); its grass shadows have their own switch (`PostOptions.TracedGrass`, "Traced grass shadows", on at Extreme only: **Observed**, RTX 4090 1440p native, a grass plain, the scene's traced pass 4.4-6.5 ms with them and 1.7-1.8 ms without; a limit on their range down to 600 units and a larger least caster size measured no gain); the sun-shadow setting's `Traced` (`SunShadowMode` Off | Cascades | Traced, `SunShadows.Get/Set`). Off draws no maps and traces

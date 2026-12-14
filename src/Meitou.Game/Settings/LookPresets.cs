@@ -401,6 +401,7 @@ sealed class LookPresets(SettingsMenu menu)
         "Ambient occlusion" or "Ground-truth occlusion" or WorldFrame.GtaoQualitySlider or "Light shafts" or "Water" or "Clouds" or "Cloud shadows"
             or "Ground trails" or "Ground displacement (tessellation)" or "Ground parallax distance (m)"
             or WorldFrame.ShadowDistanceSlider or WorldFrame.ShadowMapSlider or "Shadow filter 0-2 (Meitou; 0 low-end)" or "Blood on surfaces"
+            or "Moving shadows"
             or "Bloody footprints" or "Blood on weapons and gear" or "Water beads" or "Metal on buildings" or "Metal on characters"
             or "Skin sheen and glow" or "Eye catchlights" or "Anti-aliasing: 0 off 1 FXAA 2 SMAA 3 TAA 4 FSR 5 DLSS" or "Draw distances"
             or WorldFrame.DepthOfFieldSwitch => "Medium impact",

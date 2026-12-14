@@ -304,10 +304,11 @@ public sealed unsafe partial class ShadowPass
         string landmarks = $"landmark shadow map drawn {_landmarks.Draws} times ({_landmarks.Count} landmarks, {_landmarks.Texel()})";
         string frames = $"drawn {draws} times in {MeitouFrames} frames " +
             $"(because the view left the box / the sun turned / the cadence / all at once: {reasons}); ";
+        string movers = MoverPatch ? $"; movers drawn again {MoverPatches} times over {MoverTexels} texels ({_movers.Count} movers)" : "";
         return frames +
             $"all at once: splits changed {AllReasons[0]}, sun jumped {AllReasons[1]}; " +
             $"far cascades skipped for the camera's flight in {FlightFrames} frames; " +
-            $"{terrain}; {landmarks}";
+            $"{terrain}; {landmarks}{movers}";
     }
 
     #endregion
@@ -352,6 +353,119 @@ public sealed unsafe partial class ShadowPass
     /// How often the grid anchor moved (Meitou), for the log.
     /// </summary>
     public int AnchorMoves { get; private set; }
+
+    #endregion
+
+    #region Movers
+
+    /// <summary>
+    /// Collects a frame's movers, an entry each in both lists: its bounding sphere (xyz centre, w radius), and a point that goes with it when it
+    /// turns on the spot (its centre where that is not told).
+    /// </summary>
+    public delegate void MoverCollect(List<Vector4> spheres, List<Vector3> turns);
+
+    /// <summary>
+    /// The casters that move (characters, moved meshes) for <see cref="Render"/> (docs/render-shadows.md "Movers"): how to collect them, how to
+    /// draw their depth alone, how to draw a cascade's casters without them, and the ground's height at (x, z).
+    /// </summary>
+    public readonly record struct MoverCasters(MoverCollect Collect, CasterDraw Draw, CasterDraw Still, Func<float, float, float> Ground);
+
+    /// <summary>
+    /// Meitou switch (<c>movers</c>, "Moving shadows"; docs/render-shadows.md "Movers"): a cascade kept between its redraws holds what stands
+    /// still in a base of its own, and what moves is drawn over a copy of it whenever it moved, so a mover's shadow is never older than the
+    /// frame.
+    /// </summary>
+    public static bool MoverPatch { get; set; } = true;
+
+    /// <summary>
+    /// This frame's movers (null: none are told apart, and every caster is drawn with its cascade).
+    /// </summary>
+    public MoverCasters? Movers { get; set; }
+
+    /// <summary>
+    /// How often a kept cascade's movers were drawn again between its redraws (the log's line).
+    /// </summary>
+    public int MoverPatches => _movers.Patches;
+
+    /// <summary>
+    /// The texels restored for <see cref="MoverPatches"/>.
+    /// </summary>
+    public long MoverTexels => _movers.Texels;
+
+    /// <summary>
+    /// Whether cascade <paramref name="i"/> keeps its still casters apart: the switch is on, the frame tells its movers apart, and the cascade
+    /// is not redrawn every frame anyway.
+    /// </summary>
+    bool PatchesMovers(int i) => MoverPatch && Movers is not null && i > 0;
+
+    /// <summary>
+    /// The kept cascades not drawn this frame in which a mover moved since it was last drawn into them, added to <see cref="_casterViews"/> after
+    /// the <paramref name="drawn"/> ones (so their characters are gathered with the others'), each culled to the rectangle that changes
+    /// (<see cref="ShadowMovers.Touched"/>). Returns how many.
+    /// </summary>
+    int PlanMoverPatches(ShadowView view, ReadOnlySpan<bool> drawNow, int count, int drawn)
+    {
+        if (!MoverPatch || Movers is not { } movers) return 0;
+
+        int patched = 0;
+        for (int i = 1; i < count; i++)
+        {
+            if (drawNow[i] || _stale[i] || !_movers.IsBased(i) || _stored[i] is not { } c) continue;
+
+            _movers.Collect(movers.Collect);
+            var worldToClip = c.WorldToClip();
+            if (_movers.MovedArea(i, worldToClip, c, _storedSunDir[i], view, movers.Ground, _atlasSize) is not { } area) continue;
+
+            _movers.Touched[i] = area;
+            _casterViews[drawn + patched++] = new CasterView(c, worldToClip, _movers.AreaPlanes(worldToClip, area, _atlasSize), view.Eye);
+        }
+        return patched;
+    }
+
+    /// <summary>
+    /// Draws the movers of the <paramref name="patched"/> cascades planned after the <paramref name="drawn"/> ones: the changed rectangle
+    /// restored from the base, the movers in it drawn where they are now. <paramref name="drawNow"/> takes each (the blocker map follows).
+    /// </summary>
+    void PatchMovers(int drawn, int patched, Span<bool> drawNow)
+    {
+        for (int k = drawn; k < drawn + patched; k++)
+        {
+            int i = _casterViews[k].Cascade.Index;
+            var area = _movers.Touched[i]!.Value;
+            DrawMoversOver(_casterViews[k], area);
+            drawNow[i] = true;
+            _movers.CountPatch(area);
+        }
+    }
+
+    /// <summary>
+    /// A cascade just redrawn into the base: the whole base copied to its layer and every mover drawn over it.
+    /// </summary>
+    void DrawMoversWhole(in CasterView v)
+    {
+        _movers.Collect(Movers!.Value.Collect);
+        _movers.KeepAll(v.Cascade.Index);
+        DrawMoversOver(v, new PixelRect(0, 0, (uint)_atlasSize, (uint)_atlasSize));
+    }
+
+    /// <summary>
+    /// <paramref name="area"/> of cascade <paramref name="v"/>'s layer made of its base and this frame's movers: the base copied over it, then
+    /// the movers' depth drawn into it, cut to it.
+    /// </summary>
+    void DrawMoversOver(in CasterView v, PixelRect area)
+    {
+        int i = v.Cascade.Index;
+        var copy = Gpu.BeginNative("shadow movers restore");
+        copy.CopyTextureRegion(_movers.Base!, i, _atlas!, i, area);
+        Gpu.EndNative(copy);
+        if (_movers.Count == 0) return;
+
+        var host = BeginHost("shadow movers", clear: false, layer: i, biasFree: v.Cascade.FixedBias == 0);
+        Gpu.SetPassViewport(new PixelViewport(0, 0, _atlasSize, _atlasSize, 0, 1), area);
+        SetCasterBias(new Vector4(v.Cascade.FixedBias, 0, 0, 1f));
+        Movers!.Value.Draw(v.Cascade, v.WorldToClip, v.Planes, v.LodEye);
+        EndHost(host);
+    }
 
     #endregion
 
@@ -423,6 +537,7 @@ public sealed unsafe partial class ShadowPass
         int count = MeitouCascades;
         if (_atlas is not null && _atlasLayers != count) ForgetCascades();
         Resize(Settings.TileSize, count);
+        _movers.Begin(MoverPatch && Movers is not null, _atlasSize, _atlasLayers);
         if (_phases.Length != count) _phases = Phases(count);
         var splits = CascadeSplits(view, count);
         bool all = RedrawAll(splits, toSun);
@@ -450,10 +565,12 @@ public sealed unsafe partial class ShadowPass
 
         _timer.Begin();
         int drawn = FitCascades(view, toSun, splits, gridAnchor, drawNow, count);
-        prepare?.Invoke(_casterViews.AsSpan(0, drawn));
+        int patched = PlanMoverPatches(view, drawNow, count, drawn);
+        prepare?.Invoke(_casterViews.AsSpan(0, drawn + patched));
         DrawCascades(drawn, draw, toSun);
+        PatchMovers(drawn, patched, drawNow);
         Array.Clear(_casterViews);
-        bool blockers = ContactHardening && _filterQuality > 0 && _blockers.Update(drawNow, count, _atlasSize, _atlasPlain);
+        bool blockers = ContactHardening && _filterQuality > 0 && _blockers.Update(drawNow, count, _atlasSize, _atlasPlain, _movers.Touched);
         if (!blockers) _blockers.Release();
         if (_coarse is not null)
         {
@@ -484,6 +601,7 @@ public sealed unsafe partial class ShadowPass
     {
         _meitouValid = false;
         Array.Clear(_stored);
+        _movers.Forget();
     }
 
     /// <summary>
@@ -580,11 +698,16 @@ public sealed unsafe partial class ShadowPass
         {
             var (c, worldToClip, planes, lodEye) = _casterViews[k];
             int i = c.Index;
-            var host = BeginHost("shadow cascade", clear: true, layer: i, biasFree: c.FixedBias == 0);
+
+            // A kept cascade's still casters go into the base, which is copied to the cascade's layer before the movers are drawn over it.
+            bool patched = PatchesMovers(i);
+            var host = BeginHost("shadow cascade", clear: true, target: patched ? _movers.Base : null, layer: i, biasFree: c.FixedBias == 0);
             SetTile(0, 0, _atlasSize);
             SetCasterBias(new Vector4(c.FixedBias, 0, 0, 1f));   // none: the receiver's own (msCascade)
-            draw(c, worldToClip, planes, lodEye);
+            (patched ? Movers!.Value.Still : draw)(c, worldToClip, planes, lodEye);
             EndHost(host);
+            _movers.Drawn(i, patched);
+            if (patched) DrawMoversWhole(_casterViews[k]);
             _stored[i] = c;
             _storedSunDir[i] = toSun;
             _stale[i] = false;
@@ -666,6 +789,11 @@ public sealed unsafe partial class ShadowPass
     /// The blocker map of the contact-hardening search.
     /// </summary>
     readonly ShadowBlockerMap _blockers;
+
+    /// <summary>
+    /// The movers' base and bookkeeping (<see cref="MoverPatch"/>).
+    /// </summary>
+    readonly ShadowMovers _movers;
 
     /// <summary>
     /// The half-resolution blocker map (native; null until the first frame with contact hardening).
@@ -756,6 +884,7 @@ public sealed unsafe partial class ShadowPass
         _terrainMap?.Dispose();
         _boundTerrain = null;
         _blockers.Dispose();
+        _movers.Dispose();
         _landmarks.Dispose();
     }
 

@@ -686,6 +686,20 @@ public sealed unsafe class CommandList : IGpuCommandList
     }
 
     /// <inheritdoc/>
+    public unsafe void CopyTextureRegion(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer, in PixelRect region)
+    {
+        var copy = new ImageCopy
+        {
+            SrcSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(src.Desc), 0, (uint)srcLayer, 1),
+            DstSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(dst.Desc), 0, (uint)dstLayer, 1),
+            SrcOffset = new Offset3D(region.X, region.Y, 0),
+            DstOffset = new Offset3D(region.X, region.Y, 0),
+            Extent = new Extent3D(region.Width, region.Height, 1),
+        };
+        _vk.CmdCopyImage(Handle, _device.NativeImage(src), ImageLayout.General, _device.NativeImage(dst), ImageLayout.General, 1, &copy);
+    }
+
+    /// <inheritdoc/>
     public void CopyBufferToImage(GpuBuffer src, ulong offset, GpuTexture dst, int level, int layer)
     {
         var copy = new BufferImageCopy

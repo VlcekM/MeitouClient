@@ -499,6 +499,22 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
+    /// The update's characters a shadow cascade may hold, added to the lists: their bounding spheres (xyz centre, w radius) and, where a
+    /// turning point is asked, their centres.
+    /// </summary>
+    public void MoverCasters(List<Vector4> spheres, List<Vector3> turns)
+    {
+        for (int i = 0; i < _liveCount; i++)
+        {
+            ref var l = ref _live[i];
+            if (l.PortraitOnly) continue;
+
+            spheres.Add(new Vector4(l.Centre, l.Radius));
+            turns.Add(l.Centre);
+        }
+    }
+
+    /// <summary>
     /// The shadow cascades about to be drawn this frame, gathered together from the update's placed parts (<paramref name="lodEye"/> is its eye;
     /// another eye gathers in each <see cref="DrawDepth"/>): one walk over the characters in parallel chunks, each character and part tested against
     /// every cascade, then each cascade's batches and instance rows filled in parallel. <see cref="DrawDepth"/> with a cascade's index then only

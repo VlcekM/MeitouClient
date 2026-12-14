@@ -864,7 +864,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         {
             "Interior lamps" or "Lamp warmth" => "Advanced",
             "Anti-aliasing" or "Weather particles" => "Hidden",
-            "Shadows" or "Traced sun shadows" or "Contact shadows" or "Lamp shadows" or "Soft grazing sun"
+            "Shadows" or "Traced sun shadows" or "Contact shadows" or "Moving shadows" or "Lamp shadows" or "Soft grazing sun"
                 or WorldFrame.TracedGrassSwitch => "Lighting",
             "Indirect light" or "Indoor GI" or "Hybrid GI" or "Ambient occlusion" or "Ground-truth occlusion" or "Light shafts" or "Planetshine"
                 or WorldFrame.GiRelocateSwitch or WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch
@@ -1066,6 +1066,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             WorldFrame.ShadowFilterSlider => sun is -1 or 2 or 4,
             WorldFrame.ShadowCascadesSlider => sun is -1 or 2,
             "Contact shadows" => sun is not (3 or 4),
+            "Moving shadows" => sun is -1 or 2,
             WorldFrame.TracedGrassSwitch => sun is -1 or 3 or 4,
             "Indoor GI" or WorldFrame.GiRaysSwitch => gi != 0,
             WorldFrame.GiCharactersSwitch => gi != 0 && occlusion is -1 or 2,

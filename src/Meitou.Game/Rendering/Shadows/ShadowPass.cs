@@ -89,6 +89,7 @@ public sealed unsafe partial class ShadowPass : IDisposable
         _casterBias = new FrameBlock(gpu, 16);
         _meitouBlock = new FrameBlock(gpu, MeitouShadowShaders.BlockBytes);
         _blockers = new ShadowBlockerMap(gpu);
+        _movers = new ShadowMovers(gpu);
         _landmarks = new LandmarkShadowMap(gpu);
         _timer = new PassTimer(gpu);
         LoadNoise(assets);
@@ -255,7 +256,7 @@ public sealed unsafe partial class ShadowPass : IDisposable
         FreeAtlas();
         (_atlasSize, _atlasLayers) = (size, layers);
         _atlas = Gpu.CreateTexture(new TextureDesc(InternalFormat.DepthComponent24, size, size, Layers: layers, Kind: TextureKind.Texture2DArray,
-            Use: TextureUse.Sampled | TextureUse.DepthTarget, Name: "shadow atlas"));
+            Use: TextureUse.Sampled | TextureUse.DepthTarget | TextureUse.TransferDst, Name: "shadow atlas"));
 
         // Linear comparison: the faithful receiver reads texel centres, where the weights are 1, 0, 0, 0 (the game's point sampling);
         // other receivers may use the bilinear weights. The plain sampler (no comparison) is the blocker pass's and the debug view's.
@@ -271,6 +272,7 @@ public sealed unsafe partial class ShadowPass : IDisposable
         if (_atlas is null) return;
 
         _atlas.Dispose();
+        _movers.Release();
         (_atlas, _atlasPublished) = (null, false);
         (_atlasSize, _atlasLayers) = (0, 0);
         (_atlasShadow, _atlasPlain) = (default, default);

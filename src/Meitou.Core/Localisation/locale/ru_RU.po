@@ -786,6 +786,15 @@ msgstr "В сознании"
 msgid "Contact shadows"
 msgstr "Контактные тени"
 
+msgid "Moving shadows"
+msgstr "Движущиеся тени"
+
+msgid "Meitou keeps its far shadow cascades from frame to frame, so a fast character or object stood in the shadow it cast a few frames before and flickered dark; with this, what moves is drawn into them again whenever it moved (docs/render-shadows.md \"Movers\")"
+msgstr "Meitou хранит дальние каскады теней от кадра к кадру, поэтому быстрый персонаж или объект оказывался в тени, которую сам отбросил несколько кадров назад, и мерцал, темнея; с этой настройкой всё, что движется, перерисовывается в них каждый раз, когда сдвинулось (docs/render-shadows.md \"Movers\")"
+
+msgid "Keep the far shadows of moving characters and objects up to date, so they don't flicker dark. Uses more video memory."
+msgstr "Поддерживает дальние тени движущихся персонажей и объектов актуальными, чтобы они не мерцали, темнея. Требует больше видеопамяти."
+
 msgid "Contrast"
 msgstr "Контраст"
 

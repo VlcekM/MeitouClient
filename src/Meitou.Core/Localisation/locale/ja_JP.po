@@ -786,6 +786,15 @@ msgstr "意識あり"
 msgid "Contact shadows"
 msgstr "接触影"
 
+msgid "Moving shadows"
+msgstr "動くものの影"
+
+msgid "Meitou keeps its far shadow cascades from frame to frame, so a fast character or object stood in the shadow it cast a few frames before and flickered dark; with this, what moves is drawn into them again whenever it moved (docs/render-shadows.md \"Movers\")"
+msgstr "Meitou は遠方のシャドウカスケードをフレームをまたいで保持するため、速く動くキャラクターや物体が数フレーム前に自分が落とした影の中に入り、暗くちらついていました。これを有効にすると、動くものは動くたびにカスケードへ描き直されます (docs/render-shadows.md \"Movers\")"
+
+msgid "Keep the far shadows of moving characters and objects up to date, so they don't flicker dark. Uses more video memory."
+msgstr "動いているキャラクターや物体の遠方の影を最新に保ち、暗くちらつかないようにします。ビデオメモリを多く使います。"
+
 msgid "Contrast"
 msgstr "コントラスト"
 

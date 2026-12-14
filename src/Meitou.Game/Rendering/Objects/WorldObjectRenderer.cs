@@ -2219,7 +2219,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         float standIn = StandInRange;
         float standInBand = Math.Clamp(standIn * 0.1f, 50, 1500);
         float distantBand = Math.Clamp(DistantReach * 0.15f, 500, 4000);
-        foreach (var zone in _landmarksOnly ? [] : _streamer.ZonesNear(eye, Math.Max(real, NoDistant ? 0 : DistantReach), frustum))
+        bool still = _casters != DepthCasters.Movers;
+        foreach (var zone in _landmarksOnly || !still ? [] : _streamer.ZonesNear(eye, Math.Max(real, NoDistant ? 0 : DistantReach), frustum))
         {
             if (ObjectStreamer.ZoneDistance(zone.X0, zone.Z0, eye) <= real)
                 foreach (var inst in zone.Real) DrawReal(zone, inst, real, eye, frustum, options, now);
@@ -2228,21 +2229,21 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         }
 
         // The landmarks (a few hundred, kept apart from the zones): the same test with their own reach, the part distance still applying.
-        if (_streamer.LandmarkZone is { } landmarkZone)
+        if (still && _streamer.LandmarkZone is { } landmarkZone)
         {
             float reach = LandmarkReach;
             foreach (var inst in landmarkZone.Real) DrawReal(landmarkZone, inst, reach, eye, frustum, options, now);
         }
 
         // The crops of the player's farms: drawn as real objects, in the shadow passes too.
-        if (Farms.Count > 0 && !_landmarksOnly) DrawFarms(real, eye, frustum, options, now);
+        if (Farms.Count > 0 && !_landmarksOnly && still) DrawFarms(real, eye, frustum, options, now);
 
         // The meshes the host moves (the code mods'): real objects too, in the shadow passes as well.
-        if (Moving.Count > 0 && !_landmarksOnly) DrawMoving(real, eye, frustum, options, now);
+        if (Moving.Count > 0 && !_landmarksOnly && _casters != DepthCasters.Still) DrawMoving(real, eye, frustum, options, now);
 
         // The placement ghost (Build mode): its parts at the cursor, dithered and tinted green or red; not in a shadow or the landmarks-only pass.
         if (_ghostsDrawn && !_depthPass && !_landmarksOnly) DrawGhosts(eye, frustum, now);
-        if (!NoDistant && !_landmarksOnly) DrawTowns(eye, frustum, now);
+        if (!NoDistant && !_landmarksOnly && still) DrawTowns(eye, frustum, now);
 
         // Nearest first: what a nearer batch covers fails the early depth test of the farther ones (the colour pass only; the depth passes have no
         // shading to save).
@@ -3615,22 +3616,56 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     bool _landmarksOnly;
 
     /// <summary>
+    /// Which casters a depth pass draws
+    /// (<see cref="DrawDepth(Matrix4x4, Vector3, Vector4[], WorldRenderOptions, TerrainRenderer, float, DepthCasters)"/>).
+    /// </summary>
+    DepthCasters _casters;
+
+    /// <summary>
     /// Draws the objects' depth for a shadow cascade: <see cref="Draw"/>'s culling, levels and batches (chosen by the camera's
     /// <paramref name="eye"/>) with <see cref="ShadowShaders.MeshDepthFragment"/> (the materials' cut-outs and the caster bias), and the TERRAIN-mode
     /// meshes through the terrain's depth path. <paramref name="coarseTexel"/>: the texel of a far cascade (0: not coarsened), which sets the finest
     /// level an instance takes (<see cref="ShadowLod"/>). Leaves the draw counters describing this call.
     /// </summary>
     public void DrawDepth(Matrix4x4 viewProjection, Vector3 eye, Vector4[] frustum, WorldRenderOptions options, TerrainRenderer terrain,
-        float coarseTexel = 0)
+        float coarseTexel = 0) => DrawDepth(viewProjection, eye, frustum, options, terrain, coarseTexel, DepthCasters.All);
+
+    /// <summary>
+    /// <see cref="DrawDepth(Matrix4x4, Vector3, Vector4[], WorldRenderOptions, TerrainRenderer, float)"/> for <paramref name="casters"/> alone: a
+    /// cascade kept between its redraws holds what stands still, and the moved meshes are drawn into it each frame (docs/render-shadows.md
+    /// "Movers").
+    /// </summary>
+    public void DrawDepth(Matrix4x4 viewProjection, Vector3 eye, Vector4[] frustum, WorldRenderOptions options, TerrainRenderer terrain,
+        float coarseTexel, DepthCasters casters)
     {
         _depthPass = true;
+        _casters = casters;
         _shadowLodFloor = ShadowLod.ObjectLodFloor(coarseTexel, options.TerrainPixelScale);
         try { Draw(viewProjection, eye, frustum, options, Vector3.UnitY, Vector3.Zero, 0, terrain); }
         finally
         {
             _depthPass = false;
+            _casters = DepthCasters.All;
             _shadowLodFloor = 0;
         }
+    }
+
+    /// <summary>
+    /// The moved meshes (<see cref="Moving"/>) a shadow cascade may hold, added to the lists: their bounding spheres (xyz centre, w radius) and,
+    /// to tell that one turned, a point on each one's sphere that turns with it.
+    /// </summary>
+    public void MoverCasters(List<Vector4> spheres, List<Vector3> turns)
+    {
+        foreach (var slot in Moving.Slots)
+            foreach (var inst in slot.Instances)
+            {
+                if (inst.Gpu is null) continue;
+
+                var t = inst.Transform;
+                var axis = new Vector3(t.M11, t.M12, t.M13);
+                spheres.Add(new Vector4(inst.Centre, inst.Radius));
+                turns.Add(inst.Centre + axis * (inst.Radius / MathF.Max(axis.Length(), 1e-6f)));
+            }
     }
 
     /// <summary>

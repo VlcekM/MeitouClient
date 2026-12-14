@@ -786,6 +786,15 @@ msgstr "Conscient"
 msgid "Contact shadows"
 msgstr "Ombres de contact"
 
+msgid "Moving shadows"
+msgstr "Ombres en mouvement"
+
+msgid "Meitou keeps its far shadow cascades from frame to frame, so a fast character or object stood in the shadow it cast a few frames before and flickered dark; with this, what moves is drawn into them again whenever it moved (docs/render-shadows.md \"Movers\")"
+msgstr "Meitou conserve ses cascades d'ombres lointaines d'une image à l'autre, si bien qu'un personnage ou un objet rapide se trouvait dans l'ombre qu'il avait projetée quelques images plus tôt et clignotait en sombre ; avec ceci, ce qui bouge y est redessiné chaque fois qu'il a bougé (docs/render-shadows.md \"Movers\")"
+
+msgid "Keep the far shadows of moving characters and objects up to date, so they don't flicker dark. Uses more video memory."
+msgstr "Garde à jour les ombres lointaines des personnages et objets en mouvement, pour qu'ils ne clignotent pas en sombre. Utilise plus de mémoire vidéo."
+
 msgid "Contrast"
 msgstr "Contraste"
 
