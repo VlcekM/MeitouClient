@@ -68,7 +68,7 @@ internal sealed class MeitouMessageBox
         float prevScale = canvas.Scale;
         bool prevBlocked = canvas.Input.BlockedByWindow;
         float boxWidth = confirm.Large ? LargeWidth : DefaultWidth;
-        float s = Math.Clamp(MathF.Min(baseScale, (viewportW - 32f) / boxWidth), 0.70f, 1.40f);
+        float s = HudComposer.WindowScale(baseScale, (viewportW - 32f) / boxWidth, 0.70f);
         canvas.Scale = s;
         canvas.Input.BlockedByWindow = false;
 

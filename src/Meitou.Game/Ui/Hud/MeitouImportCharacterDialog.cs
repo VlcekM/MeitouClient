@@ -74,7 +74,7 @@ internal sealed class MeitouImportCharacterDialog
 
         float prevScale = canvas.Scale;
         bool prevBlocked = canvas.Input.BlockedByWindow;
-        float s = Math.Clamp(MathF.Min(baseScale, (viewportW - 32f) / DefaultWidth), 0.72f, 1.35f);
+        float s = HudComposer.WindowScale(baseScale, (viewportW - 32f) / DefaultWidth, 0.72f);
         canvas.Scale = s;
         canvas.Input.BlockedByWindow = player.FaithfulScreens.IsOpen("message");
 

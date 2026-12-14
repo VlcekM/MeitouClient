@@ -9,12 +9,15 @@ namespace Meitou.Game.Host;
 
 /// <summary>
 /// The Metal window's loading frames: the context's frame (the layer's next drawable), its backbuffer the overlay's target, copied into the
-/// drawable at the present.
+/// drawable at the present. <paramref name="step"/> names the loading step running, for the display's report of a held main thread.
 /// </summary>
-sealed class MetalLoadingCanvas(MetalContext context, IWindow window, DebugOverlay overlay) : ILoadingCanvas
+sealed class MetalLoadingCanvas(MetalContext context, MetalDisplay display, DebugOverlay overlay, Func<string> step) : ILoadingCanvas
 {
     /// <inheritdoc/>
-    public IWindow Window => window;
+    public IWindow Window => display.Window;
+
+    /// <inheritdoc/>
+    public void HandleEvents() => display.HandleEvents($"the loading step {step()}");
 
     /// <inheritdoc/>
     public bool BeginLoadingFrame(int width, int height)

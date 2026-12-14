@@ -275,6 +275,7 @@ public sealed class TerrainStreamer : IDisposable
             Update(eye, 1e9);
             if (++rounds > 1 && Idle) return;
 
+            Display.WindowKeepAlive.Tick();
             Thread.Sleep(2);
         }
 

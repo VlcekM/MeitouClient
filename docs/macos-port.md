@@ -5,6 +5,7 @@
 through OpenAL Soft, quicksave/load, original UI). All engine changes are `OperatingSystem.IsMacOS()`-guarded.
 
 A native Metal path next to Vulkan: [metal-backend](metal-backend.md).
+How its window starts, goes full screen and stays responsive: [The window on macOS](metal-backend.md#the-window-on-macos).
 
 ## Running
 

@@ -60,6 +60,11 @@ sealed class LoadingHost(GameHost host)
     string _currentStep = "", _lastFrameStep = "";
 
     /// <summary>
+    /// The step running now ("" before the first).
+    /// </summary>
+    internal string CurrentStep => _currentStep;
+
+    /// <summary>
     /// The longest time without a loading frame since the last report, and its step.
     /// </summary>
     (double Ms, string Step) _longestGap;
@@ -196,7 +201,7 @@ sealed class LoadingHost(GameHost host)
             Console.WriteLine($"loading   no frame for {held:0} ms in the step {_lastFrameStep}");
         (_lastLoadingFrame, _lastFrameStep) = (now, _currentStep);
         _loadingFrames++;
-        canvas.Window.DoEvents();
+        canvas.HandleEvents();
         if (canvas.Window.IsClosing) return false;
         var size = canvas.Window.FramebufferSize;
         if (canvas.BeginLoadingFrame(size.X, size.Y))
