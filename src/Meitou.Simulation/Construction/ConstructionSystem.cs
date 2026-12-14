@@ -2476,12 +2476,14 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// The squared distance from <paramref name="at"/> to a complete building of the builder's faction within <see cref="SourceRangeSquared"/>
-    /// and in its town (<paramref name="inTown"/>, null: no limit); null for any other.
+    /// The squared distance from <paramref name="at"/> to a complete building of the builder's faction, or one marked for public use
+    /// (<see cref="BuildSite.PublicUse"/>), within <see cref="SourceRangeSquared"/> and in its town (<paramref name="inTown"/>, null: no limit);
+    /// null for any other.
     /// </summary>
     static float? OwnSource(World world, CharacterCold cold, Production.Machine m, Vector3 at, Func<Vector3, bool>? inTown)
     {
-        if (world.Buildings.Find(m.Site) is not { Complete: true } building || building.Owner != cold.Faction) return null;
+        if (world.Buildings.Find(m.Site) is not { Complete: true } building || !building.PublicUse && building.Owner != cold.Faction)
+            return null;
 
         float d = Vector3.DistanceSquared(building.Position, at);
         if (d > SourceRangeSquared || inTown is not null && !inTown(building.Position)) return null;

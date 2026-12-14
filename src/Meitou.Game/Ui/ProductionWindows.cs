@@ -408,10 +408,16 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether selecting site <paramref name="site"/> opens its window: a rock's natural site, or a building site of the viewer's faction. Another
-    /// clan's opens only through its Inventory order, which mutual war may refuse (the original's owner test, <c>FUN_1405504a0</c>; #2438).
+    /// Whether selecting site <paramref name="site"/> opens its window: a rock's natural site, a building site of the viewer's faction, or one marked
+    /// for public use (Meitou's, docs/simulation.md "Public use"). Another clan's private one opens only through its Inventory order, which mutual war
+    /// may refuse (the original's owner test, <c>FUN_1405504a0</c>; #2438).
     /// </summary>
-    bool OpensOnSelection(string site) => ProductionSystem.IsNatural(site) || IsPlayerSite(site);
+    bool OpensOnSelection(string site) => ProductionSystem.IsNatural(site) || IsPlayerSite(site) || IsPublicUse(site);
+
+    /// <summary>
+    /// Whether site <paramref name="site"/> is a building marked for public use (<see cref="Simulation.Construction.BuildSite.PublicUse"/>).
+    /// </summary>
+    bool IsPublicUse(string site) => player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == site) is { PublicUse: true };
 
     /// <summary>
     /// The machine of a focused site: a natural site's (a rock's, once mined, is no registry building), a town building's or a complete building's;
@@ -1977,7 +1983,8 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The crafting benches the tab lists (<see cref="Simulation.WorldSnapshot.CraftStations"/>: the player's faction's and its allies').
+    /// The crafting benches the tab lists (<see cref="Simulation.WorldSnapshot.CraftStations"/>: the player's faction's, its allies' and those marked
+    /// for public use).
     /// </summary>
     internal List<MachineSnapshot> CraftStations()
     {

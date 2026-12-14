@@ -1379,7 +1379,8 @@ anyone's to use, whatever the faction (`PlayerRoster.MayUse`):
   loads) and move items into and out of it within the owner's reach (`ProductionSystem.Near`).
 - Every seat may queue, cancel, reorder and repeat its crafts and arrange its inventory (`CommandGuards.UsableSite`); its machine is in every
   faction's machine views and crafting stations. Power, storage priorities, pause, rename, dismantle and the toggle stay the owner's.
-- NPC haulers and builders take it as a storage they may use (`StoresFor`, `FixtureRegistry.CanUse` for a site), even of a hostile faction.
+- NPC haulers and builders, and every builder's material search, take it as a storage they may use (`StoresFor`, `FixtureRegistry.CanUse` for a
+  site, `ConstructionSystem.OwnSource`), even of a hostile faction. Selecting it opens its window for every viewer.
 - Mutual war does not refuse a loot order on it (`ClanShield.SiteHarm`).
 
 #### Property transfer
