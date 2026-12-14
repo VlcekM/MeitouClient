@@ -26,18 +26,25 @@ internal readonly record struct ChatRow(string Text, Vector4 Ink, string Tag, Ve
 
 /// <summary>
 /// The chat's lines as the Meitou UI lays them out (docs/replication.md "Chat"): wrapped into <see cref="ChatRow"/>s and drawn with each span in its
-/// colour, each mention in its own and one of this player bold and underlined, the same in the chat panel (<see cref="MeitouChatPanel"/>) and the Overview's chat history
-/// (<see cref="MeitouChatHistory"/>).
+/// colour, each mention in its own and one of this player bold and underlined, each shared place underlined as a link to the map, the same in the
+/// chat panel (<see cref="MeitouChatPanel"/>) and the Overview's chat history (<see cref="MeitouChatHistory"/>).
 /// </summary>
 internal static class ChatRows
 {
     #region Drawing
 
     /// <summary>
-    /// Draws <paramref name="rows"/> from (<paramref name="x"/>, <paramref name="y"/>) down, each span in its colour; a channel letter under the
-    /// pointer within <paramref name="view"/> (the rows' clip) names its channel in a tooltip.
+    /// The widget id scope of the shared places' links.
     /// </summary>
-    public static void Draw(KitCanvas canvas, ReadOnlySpan<ChatRow> rows, float x, float y, float rowH, float px, UiRect view)
+    const uint PlaceLinkId = 0xC4D0u;
+
+    /// <summary>
+    /// Draws <paramref name="rows"/> from (<paramref name="x"/>, <paramref name="y"/>) down, each span in its colour; a channel letter under the
+    /// pointer within <paramref name="view"/> (the rows' clip) names its channel in a tooltip, and a click on a shared place there hands it to
+    /// <paramref name="showPlace"/> (null: the places are no links).
+    /// </summary>
+    public static void Draw(KitCanvas canvas, ReadOnlySpan<ChatRow> rows, float x, float y, float rowH, float px, UiRect view,
+        Action<Vector2>? showPlace)
     {
         var renderer = canvas.Renderer;
         foreach (var row in rows)
@@ -46,8 +53,33 @@ internal static class ChatRows
             renderer.DrawText(row.Name, at, y, px, row.NameInk);
             at += renderer.MeasureText(row.Name, px);
             DrawText(renderer, row, at, y, px);
+            if (showPlace is not null) LinkPlaces(canvas, row, at, y, rowH, px, view, showPlace);
 
             y += rowH;
+        }
+    }
+
+    /// <summary>
+    /// Makes each shared place of <paramref name="row"/>, its text drawn from <paramref name="x"/>, a link within <paramref name="view"/>: it takes the
+    /// mouse, says so in a tooltip and on a click hands its position to <paramref name="showPlace"/>.
+    /// </summary>
+    static void LinkPlaces(KitCanvas canvas, ChatRow row, float x, float y, float rowH, float px, UiRect view, Action<Vector2> showPlace)
+    {
+        if (row.Mentions is not { Count: > 0 } spans) return;
+
+        var renderer = canvas.Renderer;
+        foreach (var span in spans)
+        {
+            if (span.Place is not { } place) continue;
+
+            float from = x + renderer.MeasureText(row.Text[..span.Start], px);
+            var link = new UiRect(from, y, renderer.MeasureText(row.Text.Substring(span.Start, span.Length), px), rowH).Intersect(view);
+            if (link.Width <= 0f || link.Height <= 0f) continue;
+
+            canvas.Input.RegisterHitArea(link);
+            var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(PlaceLinkId, (int)link.Y, (int)link.X), link);
+            if (hovered) canvas.Input.SetTooltip(link, Loc.Tr("Show on the map"));
+            if (clicked) showPlace(place);
         }
     }
 
@@ -102,22 +134,23 @@ internal static class ChatRows
 
     /// <summary>
     /// Draws <paramref name="mention"/> of <paramref name="text"/> drawn from <paramref name="x"/> in its colour; one of this player once more a little
-    /// to the right (bold) and underlined.
+    /// to the right (bold) and underlined, a shared place underlined.
     /// </summary>
     static void DrawMention(MeitouUiRenderer renderer, string text, ChatMention mention, float x, float y, float px)
     {
         var ink = Ink(ChatInk.Of(mention));
         int end = mention.Start + mention.Length;
         DrawPart(renderer, text, mention.Start, end, x, y, px, ink);
-        if (!mention.Own) return;
+        if (!mention.Own && mention.Place is null) return;
 
         string part = text[mention.Start..end];
         float from = x + renderer.MeasureText(text[..mention.Start], px);
         float thickness = MathF.Max(1f, px / 13f);
-        renderer.DrawText(part, from + thickness * 0.6f, y, px, ink);
+        float bold = mention.Own ? thickness * 0.6f : 0f;
+        if (mention.Own) renderer.DrawText(part, from + bold, y, px, ink);
 
         float underlineY = y + renderer.LineHeight(px) - thickness;
-        renderer.Rect(new UiRect(from, underlineY, renderer.MeasureText(part, px) + thickness * 0.6f, thickness), ink);
+        renderer.Rect(new UiRect(from, underlineY, renderer.MeasureText(part, px) + bold, thickness), ink);
     }
 
     /// <summary>

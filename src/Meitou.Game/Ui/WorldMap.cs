@@ -4,6 +4,7 @@ using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
+using Meitou.Game.Multiplayer;
 using Meitou.Simulation;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Items;
@@ -112,6 +113,11 @@ sealed class WorldMap(PlayerInterface player)
     /// Whether <see cref="MapPick"/> stays armed after a click and while the map is closed (set by <see cref="ArmMapPick"/>).
     /// </summary>
     public bool MapPickSticky { get; private set; }
+
+    /// <summary>
+    /// Whether the world position (x, z) <paramref name="world"/> lies within the map image (<see cref="MapPoint"/>).
+    /// </summary>
+    internal static bool OnMap(Vector2 world) => MathF.Abs(world.X) <= MapExtent && MathF.Abs(world.Y) <= MapExtent;
 
     /// <summary>
     /// The map image spans the world's 294912 units with world (0, 0) at its centre, +X right and +Z down (Verified: GUI_Map.dds against the placed
@@ -453,6 +459,7 @@ sealed class WorldMap(PlayerInterface player)
         AddModMarkers(ref frame, snapshot);
         AddMarketPins(ref frame, snapshot);
         AddUserPins(ref frame, snapshot);
+        AddChatPlaces(ref frame);
 
         if (level > 0)
         {
@@ -606,6 +613,7 @@ sealed class WorldMap(PlayerInterface player)
         AddModMarkers(ref frame, snapshot);
         AddMarketPins(ref frame, snapshot);
         AddUserPins(ref frame, snapshot);
+        AddChatPlaces(ref frame);
 
         // The tracked squads, the other clans' characters on the host's or an admin's map and, over them, the player's characters; all hidden at the least
         // zoom level.
@@ -1059,6 +1067,26 @@ sealed class WorldMap(PlayerInterface player)
     readonly List<(UiRect Bounds, MapPin Pin)> _userPinHits = [];
 
     /// <summary>
+    /// The most places shared in chat (<see cref="ChatLocation"/>) the map marks at once: the newest.
+    /// </summary>
+    const int MaxChatPlaces = 8;
+
+    /// <summary>
+    /// The least zoom the map opens at on a place shared in chat (<see cref="FocusPlace"/>): near enough to tell the places around it apart.
+    /// </summary>
+    const float PlaceZoom = 6;
+
+    /// <summary>
+    /// Marker tint for places shared in chat: the colour the chat draws them in (<see cref="ChatInk.OtherMention"/>).
+    /// </summary>
+    internal static readonly Vector4 ChatPlaceColour = ChatRows.Ink(ChatInk.OtherMention);
+
+    /// <summary>
+    /// Screen hit rectangles for the visible places shared in chat from the most recent map frame, each with the pin name it offers.
+    /// </summary>
+    readonly List<(UiRect Bounds, string Name, Vector2 Place)> _chatPlaceHits = [];
+
+    /// <summary>
     /// Returns the colour for custom pin palette index <paramref name="index"/>.
     /// </summary>
     internal static Vector4 PinColourOf(int index) => PinColours[Math.Clamp(index, 0, PinColours.Length - 1)];
@@ -1098,6 +1126,16 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
+    /// Switches the Overview to the Map tab, zoomed in to at least <see cref="PlaceZoom"/> and centred on a place shared in chat,
+    /// <paramref name="position"/>.
+    /// </summary>
+    internal void FocusPlace(Vector3 position)
+    {
+        _mapView.ZoomTo(Math.Max(_mapView.Zoom, PlaceZoom));
+        FocusWorldPosition(position);
+    }
+
+    /// <summary>
     /// Returns the currently visible market listings that the player has pinned on the map.
     /// </summary>
     internal List<MarketOutpostListing> PinnedMarketOutposts(WorldSnapshot snapshot)
@@ -1122,6 +1160,21 @@ sealed class WorldMap(PlayerInterface player)
         for (int i = _userPinHits.Count - 1; i >= 0; i--)
         {
             if (_userPinHits[i].Bounds.Contains(screenPoint.X, screenPoint.Y)) return _userPinHits[i].Pin;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The place shared in chat whose map icon contains <paramref name="screenPoint"/>, with the pin name it offers (<c>{sender}'s location</c>);
+    /// null if none.
+    /// </summary>
+    internal (string Name, Vector2 Place)? HitTestChatPlace(Vector2 screenPoint)
+    {
+        for (int i = _chatPlaceHits.Count - 1; i >= 0; i--)
+        {
+            var (bounds, name, place) = _chatPlaceHits[i];
+            if (bounds.Contains(screenPoint.X, screenPoint.Y)) return (name, place);
         }
 
         return null;
@@ -1189,8 +1242,7 @@ sealed class WorldMap(PlayerInterface player)
         if (pins.Count == 0) return;
 
         bool multiplayer = IsMultiplayer(snapshot);
-        float factor = frame.Level == 0 ? 0.72f : 0.92f;
-        var size = GroupSize("SmallPlace") * frame.Ui * factor;
+        var size = PinSize(ref frame);
         for (int i = 0; i < pins.Count; i++)
         {
             var pin = pins[i];
@@ -1202,6 +1254,57 @@ sealed class WorldMap(PlayerInterface player)
             AddLabel(ref frame, id + "-label", pin.Name, new(centre.X, box.Y + box.Height + MathF.Round(3.2f * frame.Ui)), colour);
             _userPinHits.Add((box, pin));
         }
+    }
+
+    /// <summary>
+    /// The size of a pin's marker (<c>SmallPlace</c>), smaller at the least zoom level.
+    /// </summary>
+    Vector2 PinSize(ref MapFrame frame) => GroupSize("SmallPlace") * frame.Ui * (frame.Level == 0 ? 0.72f : 0.92f);
+
+    /// <summary>
+    /// Adds map markers, labelled with their senders, for the newest places shared in the chat's lines (<see cref="ChatLocation"/>).
+    /// </summary>
+    void AddChatPlaces(ref MapFrame frame)
+    {
+        _chatPlaceHits.Clear();
+        var size = PinSize(ref frame);
+        foreach (var (sender, place) in SharedPlaces(player.Chat.Log.Lines))
+        {
+            var centre = MapScreen(ref frame, new(place.X, 0f, place.Y));
+            var box = new UiRect(centre.X - size.X / 2, centre.Y - size.Y / 2, size.X, size.Y);
+            string name = Loc.Tr("{1}'s location", sender);
+            string id = "map-chat-place-" + _chatPlaceHits.Count.ToString(CultureInfo.InvariantCulture);
+            AddMarker(ref frame, id, "SmallPlace", box, ChatPlaceColour, tooltip: ChatPlaceTooltip(name, place));
+            AddLabel(ref frame, id + "-label", sender, new(centre.X, box.Y + box.Height + MathF.Round(3.2f * frame.Ui)), ChatPlaceColour);
+            _chatPlaceHits.Add((box, name, place));
+        }
+    }
+
+    /// <summary>
+    /// The newest <see cref="MaxChatPlaces"/> different places shared in <paramref name="lines"/>, newest first, each with its sender.
+    /// </summary>
+    static List<(string Sender, Vector2 Place)> SharedPlaces(IReadOnlyList<ChatEntry> lines)
+    {
+        var found = new List<(string Sender, Vector2 Place)>();
+        for (int i = lines.Count - 1; i >= 0 && found.Count < MaxChatPlaces; i--)
+        {
+            foreach (var span in lines[i].Mentions)
+            {
+                if (span.Place is { } place && found.Count < MaxChatPlaces && !found.Exists(f => f.Place == place))
+                    found.Add((lines[i].Sender, place));
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The tooltip of a place shared in chat: its name and coordinates and, on the Meitou map where a click adds it as a pin, so.
+    /// </summary>
+    string ChatPlaceTooltip(string name, Vector2 place)
+    {
+        string text = name + "\n" + Loc.Tr("Coords:") + "\t" + FormatCoords(place.X, place.Y);
+        return player.NativeMeitouHud ? text + "\n" + Loc.Tr("Click to add it as a pin.") : text;
     }
 
     /// <summary>

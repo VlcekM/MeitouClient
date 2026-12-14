@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Host.Replica;
@@ -171,6 +172,11 @@ sealed class ChatBox(PlayerInterface player)
         _scroll = 0;
         _scrollLimit = null;
     }
+
+    /// <summary>
+    /// Opens the Overview's map centred on the shared place (x, z) <paramref name="place"/> (a chat line's link, <see cref="ChatLocation"/>).
+    /// </summary>
+    public void ShowPlace(Vector2 place) => player.WorldMap.FocusPlace(new Vector3(place.X, 0f, place.Y));
 
     /// <summary>
     /// Counts how many of the newest <paramref name="arrived"/> entries in <see cref="Log"/> match <paramref name="channel"/>.

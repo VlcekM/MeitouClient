@@ -10092,5 +10092,14 @@ msgid_plural "{1}: {2,num} player shops"
 msgstr[0] "{1}: {2,num} loja de jogador"
 msgstr[1] "{1}: {2,num} lojas de jogadores"
 
+msgid "Show on the map"
+msgstr "Mostrar no mapa"
+
+msgid "{1}'s location"
+msgstr "Localização de {1}"
+
+msgid "Click to add it as a pin."
+msgstr "Clique para adicioná-la como marcador."
+
 msgid "Also controlled by {1}"
 msgstr "Controle compartilhado com {1}"

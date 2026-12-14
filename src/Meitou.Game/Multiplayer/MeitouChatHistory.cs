@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Hud;
@@ -44,9 +45,10 @@ internal sealed class MeitouChatHistory
     float _end;
 
     /// <summary>
-    /// Draws the search box, the channel filter buttons, the match count while searching, and the lines that match in <paramref name="r"/>.
+    /// Draws the search box, the channel filter buttons, the match count while searching, and the lines that match in <paramref name="r"/>; a click
+    /// on a shared place hands it to <paramref name="showPlace"/>.
     /// </summary>
-    public void Draw(KitCanvas canvas, ChatLog log, UiRect r, float s)
+    public void Draw(KitCanvas canvas, ChatLog log, UiRect r, float s, Action<Vector2>? showPlace)
     {
         var searchR = new UiRect(r.X, r.Y, MathF.Min(280f * s, r.Width), SearchHeight * s);
         _query = MeitouPanelHelpers.DrawSearchBox(canvas, IdSearch, IdSearchClear, searchR, _query, Loc.Tr("Search chat..."), s);
@@ -66,7 +68,7 @@ internal sealed class MeitouChatHistory
 
         float listY = searchR.Y + searchR.Height + Gap * s;
         DrawList(canvas, matches, query.Length > 0 || _viewChannel is not null,
-            new UiRect(r.X, listY, r.Width, MathF.Max(0f, r.Y + r.Height - listY)), s);
+            new UiRect(r.X, listY, r.Width, MathF.Max(0f, r.Y + r.Height - listY)), s, showPlace);
     }
 
     /// <summary>
@@ -83,7 +85,7 @@ internal sealed class MeitouChatHistory
     /// <summary>
     /// The lines in a well filling <paramref name="r"/>, wrapped, scrolled and with a scrollbar when they overflow; a note when there are none.
     /// </summary>
-    void DrawList(KitCanvas canvas, List<ChatEntry> entries, bool searching, UiRect r, float s)
+    void DrawList(KitCanvas canvas, List<ChatEntry> entries, bool searching, UiRect r, float s, Action<Vector2>? showPlace)
     {
         MeitouPanelHelpers.DrawWarmWell(canvas, r, 4f);
         float padX = 16f * s, padY = 12f * s;
@@ -107,7 +109,7 @@ internal sealed class MeitouChatHistory
         int shown = Math.Min(rows.Count - first, (int)(inner.Height / rowH) + 2);
         renderer.PushClip(inner);
         var shownRows = CollectionsMarshal.AsSpan(rows).Slice(first, shown);
-        ChatRows.Draw(canvas, shownRows, inner.X, inner.Y - scroll + first * rowH, rowH, px, inner);
+        ChatRows.Draw(canvas, shownRows, inner.X, inner.Y - scroll + first * rowH, rowH, px, inner, showPlace);
         renderer.PopClip();
 
         canvas.Scrollbar(IdScroll, r, contentH, inner.Height, insetRight: 4f, padY: 8f);

@@ -34,6 +34,11 @@ public sealed class UiMapView
     public void CentreOn(Vector2 normalized) => Centre = normalized;
 
     /// <summary>
+    /// Sets the zoom to <paramref name="zoom"/> (within 1 and <see cref="MaxZoom"/>), keeping the centre.
+    /// </summary>
+    public void ZoomTo(float zoom) => Zoom = Math.Clamp(zoom, 1, Math.Max(1, MaxZoom));
+
+    /// <summary>
     /// The image's on-screen width and height in pixels.
     /// </summary>
     public float Size(UiRect viewport) => (FitWhole ? Math.Min(viewport.Width, viewport.Height) : Math.Max(viewport.Width, viewport.Height)) * Zoom;

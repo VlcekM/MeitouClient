@@ -1471,7 +1471,11 @@ Whatever the rules, the characters of players who are not there leave the world 
   goes. Any Unicode text, at most 300 characters.
 - **`@location`** (`ChatLocation`, client side): on sending, each `@location` (any case, the next character no letter or digit) becomes the sender's
   camera pivot as the world map's cursor readout writes a position (`WorldMap.FormatCoords`: `X: <x>, Z: <z>`, whole world units); the message is then cut
-  to 300 characters.
+  to 300 characters. A received line's positions written so (on the map) are shared places (`ChatLocation.FindAll`, kept with its mentions as
+  `ChatMention.Place`): drawn in the other mentions' teal, in the Meitou UI underlined as a link that opens the Overview's map centred on the place
+  (`ChatBox.ShowPlace`; the chat panel and the Overview's chat history). The world map of both styles marks the newest 8 different ones in the log
+  (`WorldMap.AddChatPlaces`), labelled with the sender; on the Meitou map a click on one opens the pin editor with it as a new pin named
+  "<sender>'s location". They go with their line.
 - **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
   A message reads `[G] [hh:mm:ss] Name: text`: the first letter of its channel's name in brackets in the channel's colour (`ChatInk.Letter`; the Meitou
@@ -1497,7 +1501,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   the HUD's dock pass (hidden with the docks, so also in build mode), the text drawn as it is, in the `chat` dock's box that HUD Edit Mode places, scales,
   resizes, fades (its opacity, 20-100%, whole while typing) and hides (a hidden chat still shows while typing); the same code on Metal. While typing, the Meitou panel holds the whole scrollback
   (as far back as puts the oldest line at its top), glides to each scroll (Kit's scroll easing, `ChatScrollback`) and shows Kit's scrollbar in its right padding when the
-  lines overflow; only the channel buttons take the mouse. The Faithful panel pages the 8 lines without a bar.
+  lines overflow; only the channel buttons and the shared places' links take the mouse. The Faithful panel pages the 8 lines without a bar.
 - **Mentions and pings** (`ChatPings`, **Observed**): every `@` followed by a held seat's name (the latest snapshot's seats but the server's; any case,
   the longest name that fits, the next character no letter or digit) is a mention, drawn soft teal (`ChatInk.OtherMention`) for every player. One of
   this player's seat name (`Welcome.Seat`) in a player's or the server's line is drawn gold (`ChatInk.Mention`), in the Meitou panel and history also
@@ -1510,8 +1514,11 @@ Whatever the rules, the characters of players who are not there leave the world 
 
 **Verified** for the server's line (2026-12-13, a `--server --no-gpu --new-game` run and a `--connect --headless` client, Faithful UI): `server-say`
 with a text was delivered to the one seated client, whose chat showed the line from `Server` in Global and whose message box showed the text; with
-no text it was refused as `BadText`. The rest is only built (Release, and the `MeitouMetal` build): it has not run against a live server, in either UI
-style or on Metal; the control channel's only chat command is `server-say`.
+no text it was refused as `BadText`. **Observed** (2026-12-14, the same setup with four `--bots` and a `--headless` client in the Meitou UI, typed into
+by a local control command; and a `--low-end` client for the Faithful UI): the `@name` drop-down in both styles, the `[G]`/`[F]` letters and time
+(in Consolas in the Meitou UI) and the mentions drew as described; an `@location` line's link opened the map zoomed in on the place, marked with the
+sender's name, and a click on the mark opened the pin editor prefilled. The rest is only built (Release, and the `MeitouMetal` build): an admin's blue
+name, the channel tooltip and Metal have not run against a live server; the control channel's only chat command is `server-say`.
 
 ## Unstuck
 

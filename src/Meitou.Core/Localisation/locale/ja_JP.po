@@ -9672,5 +9672,14 @@ msgid "{1}: {2,num} player shop"
 msgid_plural "{1}: {2,num} player shops"
 msgstr[0] "{1}: プレイヤーの店 {2,num} 軒"
 
+msgid "Show on the map"
+msgstr "マップで表示"
+
+msgid "{1}'s location"
+msgstr "{1}の位置"
+
+msgid "Click to add it as a pin."
+msgstr "クリックでピンとして追加。"
+
 msgid "Also controlled by {1}"
 msgstr "共同操作: {1}"

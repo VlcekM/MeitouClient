@@ -42,7 +42,8 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     public bool IsGuide { get; init; }
 
     /// <summary>
-    /// The mentions in <see cref="Text"/> (<see cref="ChatPings.FindAll"/>), in order; none for a notice.
+    /// The mentions (<see cref="ChatPings.FindAll"/>) and shared places (<see cref="ChatLocation.FindAll"/>) in <see cref="Text"/>, in order; none for a
+    /// notice.
     /// </summary>
     public IReadOnlyList<ChatMention> Mentions { get; init; } = [];
 
@@ -226,14 +227,15 @@ sealed class ChatLog
     }
 
     /// <summary>
-    /// The mentions of <paramref name="connection"/>'s held seats in <paramref name="line"/>; one of this player's seat is its own unless the line is
-    /// this player's (not the <paramref name="server"/>'s line and sent by that name).
+    /// The mentions of <paramref name="connection"/>'s held seats in <paramref name="line"/>, one of this player's seat its own unless the line is this
+    /// player's (not the <paramref name="server"/>'s line and sent by that name), and the shared places in it, in order.
     /// </summary>
     static IReadOnlyList<ChatMention> MentionsOf(ChatLine line, bool server, ReplicaConnection connection)
     {
         string? ownName = ChatPings.OwnName(connection);
         string[] names = [.. ChatPings.HeldSeats(connection).Select(static s => s.Name)];
-        return ChatPings.FindAll(line.Text, names, ownName, ownLine: !server && line.Sender == ownName);
+        var mentions = ChatPings.FindAll(line.Text, names, ownName, ownLine: !server && line.Sender == ownName);
+        return [.. mentions.Concat(ChatLocation.FindAll(line.Text)).OrderBy(static m => m.Start)];
     }
 
     /// <summary>

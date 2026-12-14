@@ -331,7 +331,8 @@ internal sealed class OverviewMapTab
     }
 
     /// <summary>
-    /// Handles a short left click on the map: places a new pin (when armed or Shift-clicked), opens an existing custom pin, or runs debug pick.
+    /// Handles a short left click on the map: places a new pin (when armed or Shift-clicked), opens an existing custom pin, offers a place shared in
+    /// chat as a new pin, or runs debug pick.
     /// </summary>
     void HandleMapClick(KitInput input, WorldMap map, Vector2 ptr)
     {
@@ -349,6 +350,12 @@ internal sealed class OverviewMapTab
         if (map.HitTestUserPin(ptr) is { } hitPin)
         {
             OpenEditDraft(hitPin);
+            return;
+        }
+
+        if (map.HitTestChatPlace(ptr) is { } shared)
+        {
+            _draft = new PinDraft { EditId = -1, X = shared.Place.X, Z = shared.Place.Y, Name = shared.Name };
             return;
         }
 

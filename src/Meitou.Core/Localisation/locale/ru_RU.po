@@ -9680,5 +9680,14 @@ msgstr[0] "{1}: {2,num} магазин игроков"
 msgstr[1] "{1}: {2,num} магазина игроков"
 msgstr[2] "{1}: {2,num} магазинов игроков"
 
+msgid "Show on the map"
+msgstr "Показать на карте"
+
+msgid "{1}'s location"
+msgstr "Местоположение: {1}"
+
+msgid "Click to add it as a pin."
+msgstr "Щёлкните, чтобы добавить метку."
+
 msgid "Also controlled by {1}"
 msgstr "Совместное управление: {1}"

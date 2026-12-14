@@ -14,7 +14,8 @@ namespace Meitou.Game.Multiplayer;
 /// edge (its top when the dock is anchored to the screen's top, else its bottom), as tall as its lines and capped by the box, with little channel
 /// filter buttons along the top (<c>All</c> by default, plus each channel) and the newest lines that fit (they never fade); while typing it shows the
 /// whole scrollback over a well with the channel and the draft, the caret blinking, gliding to where the wheel and page keys move it, with a scrollbar
-/// when it overflows. Only the channel buttons take the mouse (the message area and scrollbar pass clicks through); the text is drawn as it is. A ping
+/// when it overflows. Only the channel buttons and the shared places' links (<see cref="ChatLocation"/>) take the mouse (the rest of the message
+/// area and the scrollbar pass clicks through); the text is drawn as it is. A ping
 /// (<see cref="ChatPings"/>) flashes the plate.
 /// </summary>
 internal sealed class MeitouChatPanel
@@ -132,7 +133,8 @@ internal sealed class MeitouChatPanel
         if (rows.Count > 0)
         {
             renderer.PushClip(view);
-            ChatRows.Draw(canvas, CollectionsMarshal.AsSpan(rows), panel.X + pad, view.Y + view.Height - contentH + back, rowH, px, view);
+            var shownRows = CollectionsMarshal.AsSpan(rows);
+            ChatRows.Draw(canvas, shownRows, panel.X + pad, view.Y + view.Height - contentH + back, rowH, px, view, fill ? null : chat.ShowPlace);
             renderer.PopClip();
         }
 

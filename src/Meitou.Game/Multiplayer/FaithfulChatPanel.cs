@@ -22,9 +22,10 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         SuggestionsRoot = "ChatSuggestions", SuggestionsBox = "ChatSuggestionsText";
 
     /// <summary>
-    /// The drop-down panel's place on screen as fractions of it (its left, top and width) and the height of its frame and of a name in it.
+    /// The drop-down panel's place on screen as fractions of it (its left, top and width), the height of its frame and of a name in it (the skin's
+    /// standard text, 17 pixels at 1080) and its text's inset from the frame's sides as a fraction of its width.
     /// </summary>
-    const float DropX = 0.015f, DropY = 0.292f, DropWidth = 0.14f, DropFrame = 0.026f, DropLine = 0.021f;
+    const float DropX = 0.015f, DropY = 0.292f, DropWidth = 0.14f, DropFrame = 0.02f, DropLine = 0.016f, DropInset = 0.06f;
 
     /// <summary>
     /// The channel tab buttons in display order.
@@ -88,7 +89,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         if (chat.Typing) b.Text[InputBox] = TypingCaption(chat);
         else b.Hidden.Add(InputBox);
 
-        BindSuggestions(b, chat.Suggestions);
+        BindSuggestions(b, chat.Suggestions, player.Width, player.Height);
 
         foreach (var (name, channel) in Tabs)
         {
@@ -105,11 +106,12 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The drop-down: hidden while closed, else a name a line, the selected one in <see cref="ChatInk.Mention"/>, its panel as tall as its lines.
+    /// The drop-down on a <paramref name="width"/> by <paramref name="height"/> screen: hidden while closed, else a name a line, the selected one in
+    /// <see cref="ChatInk.Mention"/>, its panel as tall as its lines.
     /// </summary>
-    void BindSuggestions(UiBindings b, ChatSuggestions suggestions)
+    static void BindSuggestions(UiBindings b, ChatSuggestions suggestions, float width, float height)
     {
-        if (suggestions.Names.Count == 0 || _layout?.Find(SuggestionsRoot) is not { } root)
+        if (suggestions.Names.Count == 0)
         {
             b.Hidden.Add(SuggestionsRoot);
             return;
@@ -117,7 +119,11 @@ sealed class FaithfulChatPanel(PlayerInterface player)
 
         var lines = suggestions.Names.Select((name, i) => SuggestionLine(name, i == suggestions.Selected));
         b.Text[SuggestionsBox] = string.Join('\n', lines);
-        b.RelativePositions[root] = new UiRect(DropX, DropY, DropWidth, DropFrame + DropLine * suggestions.Names.Count);
+
+        var panel = new UiRect(DropX * width, DropY * height, DropWidth * width, (DropFrame + DropLine * suggestions.Names.Count) * height);
+        float inset = DropInset * panel.Width, frame = DropFrame * height / 2;
+        b.Positions[SuggestionsRoot] = panel;
+        b.Positions[SuggestionsBox] = new UiRect(panel.X + inset, panel.Y + frame, panel.Width - inset * 2, panel.Height - frame * 2);
     }
 
     /// <summary>
