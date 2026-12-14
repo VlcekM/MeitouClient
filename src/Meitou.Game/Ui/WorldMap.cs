@@ -975,7 +975,8 @@ sealed class WorldMap(PlayerInterface player)
     #region Market and user pins
 
     /// <summary>
-    /// True while the pointer is hovering the map viewport in custom pin placement mode (drives crosshair cursor on Vulkan and Metal).
+    /// True while the pointer is hovering the map viewport in custom pin placement mode (drives vanilla <c>green</c> pointer, or system crosshair
+    /// with Enhanced hardware mouse, on Vulkan and Metal).
     /// </summary>
     internal bool PlacingPinCursor { get; set; }
 

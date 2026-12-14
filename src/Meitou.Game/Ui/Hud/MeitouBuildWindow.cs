@@ -1905,21 +1905,8 @@ internal sealed class MeitouBuildWindow
     /// <summary>
     /// Draws a compact non-blocking floating tooltip pill offset cleanly below-right of <paramref name="pointer"/>.
     /// </summary>
-    static void DrawCursorHintPill(KitCanvas canvas, string text, Vector2 pointer, float viewportW, float viewportH, float s, bool highlight)
-    {
-        var t = canvas.Tokens;
-        float px = 10.5f * s;
-        float pw = canvas.Renderer.MeasureText(text, px) + 18f * s;
-        float ph = 22f * s;
-        float x = Math.Clamp(pointer.X + 18f * s, 10f, viewportW - pw - 10f);
-        float y = Math.Clamp(pointer.Y + 22f * s, 10f, viewportH - ph - 10f);
-        var pillR = new UiRect(x, y, pw, ph);
-
-        canvas.Plate(pillR, 5f, dropShadow: true);
-        var rim = highlight ? t.BrassLight with { W = 0.72f } : t.PlateRim with { W = 0.50f };
-        canvas.Renderer.Rect(pillR, Vector4.Zero, 5f * s, rim, 1f * s);
-        canvas.DrawCenteredText(text, pillR, px, highlight ? t.PaperLight : t.Main);
-    }
+    static void DrawCursorHintPill(KitCanvas canvas, string text, Vector2 pointer, float viewportW, float viewportH, float s, bool highlight) =>
+        MeitouPanelHelpers.DrawCursorHintPill(canvas, text, pointer, new(0f, 0f, viewportW, viewportH), s, highlight);
 
     /// <summary>
     /// Returns the projected gizmo handle closest to <paramref name="mouse"/> (Move mode: center white XZ handle, 3 axis arrows, then Yaw ring;

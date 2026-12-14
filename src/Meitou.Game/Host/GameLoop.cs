@@ -2157,15 +2157,14 @@ sealed class GameLoop(GameHost host)
             && (pointer.OverWorld ? host.Player.PointerPanel.PointsAtClickable(pointerName) : _panel?.OverClickable(pointer.At) == true);
         if (byWindow)
         {
-            if (crosshair) _systemPointer.Standard(pointerMouse.Cursor, Silk.NET.Input.StandardCursor.Crosshair);
-            else _systemPointer.Show(pointerMouse.Cursor, host.Player, pointerName);
+            _systemPointer.Show(pointerMouse.Cursor, host.Player, pointerName);
             return;
         }
-        var standard = crosshair ? Silk.NET.Input.StandardCursor.Crosshair
+        var standard = enhanced && crosshair ? Silk.NET.Input.StandardCursor.Crosshair
             : hand ? Silk.NET.Input.StandardCursor.Hand
             : Silk.NET.Input.StandardCursor.Default;
         _systemPointer.Standard(pointerMouse.Cursor, standard);
-        if (!host.Config.HardwareMouse && !freeLook && !crosshair) host.Player.PointerPanel.DrawPointer(pointerName, pointer.At, size.X, size.Y);
+        if (!host.Config.HardwareMouse && !freeLook) host.Player.PointerPanel.DrawPointer(pointerName, pointer.At, size.X, size.Y);
         else if (enhanced && !crosshair) host.Player.PointerPanel.DrawPointerBeside(pointerName, LivePointer(pointer.At), size.X, size.Y);
     }
 

@@ -141,13 +141,16 @@ sealed class PointerView(PlayerInterface player)
     };
 
     /// <summary>
-    /// The pointer, its character and building: the map's hand while it pans, the arrow over the interface and the windows, the build pointer, else
-    /// the last pick while it holds, or a new one (a standing hostile shows attk with nobody selected).
+    /// The pointer, its character and building: the map's hand while it pans, the green arrow while placing a map pin, the arrow over the interface
+    /// and the windows, the build pointer, else the last pick while it holds, or a new one (a standing hostile shows attk with nobody selected).
     /// </summary>
     (long Tick, Vector2 Mouse, bool Ctrl, bool Alt, string Name, CharacterId? Target,
         (BuildingSelection.SelectedBuilding Building, float T)? Building) Point()
     {
         if (player.WorldMap.MapDrag is not null) return (-1, player.Mouse, player.CtrlHeld, player.AltHeld, "hand", null, null);   // the map's pan
+        if (player.WorldMap.PlacingPinCursor && !player.ContextMenuWindow.ContextMenuOpen && !player.ModalOpen
+            && !player.SettingsOpen && !player.TitleOpen)
+            return (-1, player.Mouse, player.CtrlHeld, player.AltHeld, "green", null, null);
         if (player.UiVisible && PointerOverUi || player.UiCapturesPointer || player.ContextMenuWindow.ContextMenuOpen || player.ModalOpen
             || player.Dragging || player.SettingsOpen || player.TitleOpen)
             return (-1, player.Mouse, player.CtrlHeld, player.AltHeld, "arrow", null, null);

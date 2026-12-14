@@ -129,7 +129,7 @@ internal sealed class OverviewMapTab
         DrawMarkers(canvas, player, markers, viewport, drawerR, editorR, s);
         DrawCursorCoordsBadge(canvas, map, viewport, drawerR, editorR, s);
         if (_placingPin) DrawPlacingBanner(canvas, viewport, s);
-        if (showPlacingCursor) DrawPlacingCursor(canvas, ptr, viewport, s);
+        if (showPlacingCursor) MeitouPanelHelpers.DrawCursorHintPill(canvas, Loc.Tr("+ Pin"), ptr, viewport, s);
         if (drawerR is { } dr) DrawPinsDrawer(canvas, player, map, snapshot, multiplayer, dr, s);
         if (editorR is { } er && _draft is not null) DrawPinEditorCard(canvas, player, multiplayer, er, s);
         canvas.Renderer.PopClip();
@@ -250,61 +250,12 @@ internal sealed class OverviewMapTab
         float padY = 6f * s;
         float w = canvas.Renderer.MeasureText(text, px) + padX * 2f;
         float h = canvas.Renderer.LineHeight(px) + padY * 2f;
-        var pill = new UiRect(viewport.X + (viewport.Width - w) * 0.5f, viewport.Y + 10f * s, w, h);
+        var pill = new UiRect(MathF.Round(viewport.X + (viewport.Width - w) * 0.5f), MathF.Round(viewport.Y + 10f * s),
+            MathF.Round(w), MathF.Round(h));
 
-        canvas.Renderer.Rect(pill, new Vector4(0.11f, 0.08f, 0.06f, 0.92f), 4f, canvas.Tokens.BrassLight with { W = 0.75f }, 1f);
-        canvas.Renderer.DrawText(text, pill.X + padX, pill.Y + padY, px, canvas.Tokens.Main);
-    }
-
-    /// <summary>
-    /// Draws a pin-placement crosshair reticle, gold pin preview dot, and compact <c>+ Pin</c> tag at <paramref name="ptr"/> over the map.
-    /// </summary>
-    static void DrawPlacingCursor(KitCanvas canvas, Vector2 ptr, UiRect viewport, float s)
-    {
-        var r = canvas.Renderer;
-        var gold = WorldMap.PinColours[0];
-        var shadow = new Vector4(0f, 0f, 0f, 0.85f);
-
-        float ring = 18f * s;
-        float arm = 7f * s;
-        float gap = 5f * s;
-        float thick = MathF.Max(1.5f, 1.8f * s);
-        float back = thick + 2f;
-
-        // Dark backing for high contrast over any map terrain
-        r.Rect(new UiRect(ptr.X - ring * 0.5f - 1f, ptr.Y - ring * 0.5f - 1f, ring + 2f, ring + 2f), Vector4.Zero, (ring + 2f) * 0.5f,
-            shadow, 2f);
-        r.Rect(new UiRect(ptr.X - gap - arm - 1f, ptr.Y - back * 0.5f, arm + 2f, back), shadow);
-        r.Rect(new UiRect(ptr.X + gap - 1f, ptr.Y - back * 0.5f, arm + 2f, back), shadow);
-        r.Rect(new UiRect(ptr.X - back * 0.5f, ptr.Y - gap - arm - 1f, back, arm + 2f), shadow);
-        r.Rect(new UiRect(ptr.X - back * 0.5f, ptr.Y + gap - 1f, back, arm + 2f), shadow);
-
-        // Gold crosshair ring, ticks, and centre dot
-        r.Rect(new UiRect(ptr.X - ring * 0.5f, ptr.Y - ring * 0.5f, ring, ring), new Vector4(gold.X, gold.Y, gold.Z, 0.14f), ring * 0.5f,
-            gold, 1.5f);
-        r.Rect(new UiRect(ptr.X - gap - arm, ptr.Y - thick * 0.5f, arm, thick), gold);
-        r.Rect(new UiRect(ptr.X + gap, ptr.Y - thick * 0.5f, arm, thick), gold);
-        r.Rect(new UiRect(ptr.X - thick * 0.5f, ptr.Y - gap - arm, thick, arm), gold);
-        r.Rect(new UiRect(ptr.X - thick * 0.5f, ptr.Y + gap, thick, arm), gold);
-
-        float dot = 4.5f * s;
-        r.Rect(new UiRect(ptr.X - dot * 0.5f, ptr.Y - dot * 0.5f, dot, dot), gold, dot * 0.5f);
-
-        // Compact floating tag beside the reticle
-        string tag = Loc.Tr("+ Pin");
-        float px = 10.5f * s;
-        float padX = 6f * s;
-        float padY = 2.5f * s;
-        float tagW = r.MeasureText(tag, px) + padX * 2f;
-        float tagH = r.LineHeight(px) + padY * 2f;
-        float tx = ptr.X + ring * 0.5f + 8f * s;
-        float ty = ptr.Y - tagH * 0.5f;
-        if (tx + tagW > viewport.X + viewport.Width - 6f * s) tx = ptr.X - ring * 0.5f - 8f * s - tagW;
-        ty = Math.Clamp(ty, viewport.Y + 4f * s, viewport.Y + viewport.Height - tagH - 4f * s);
-
-        var pill = new UiRect(tx, ty, tagW, tagH);
-        r.Rect(pill, new Vector4(0.10f, 0.07f, 0.05f, 0.90f), 3f, gold with { W = 0.85f }, 1f);
-        r.DrawText(tag, pill.X + padX, pill.Y + padY, px, gold);
+        canvas.Plate(pill, 5f, dropShadow: true);
+        canvas.Renderer.Rect(pill, Vector4.Zero, 5f * s, canvas.Tokens.BrassLight with { W = 0.45f }, 1f * s);
+        canvas.DrawCenteredText(text, pill, px, canvas.Tokens.PaperLight);
     }
 
     #endregion

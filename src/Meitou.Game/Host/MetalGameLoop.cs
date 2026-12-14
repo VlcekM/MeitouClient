@@ -3479,11 +3479,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             bool enhanced = host.Config.HardwareMouse && host.Config.EnhancedHardwareMouse && !freeLook;
             bool hand = enhanced && !crosshair
                 && (pointerWorld ? _hud.PointerPanel.PointsAtClickable(pointerName) : _settings?.OverClickable(pointerAt) == true);
-            var standard = crosshair ? Silk.NET.Input.StandardCursor.Crosshair
+            var standard = enhanced && crosshair ? Silk.NET.Input.StandardCursor.Crosshair
                 : hand ? Silk.NET.Input.StandardCursor.Hand
                 : Silk.NET.Input.StandardCursor.Default;
             _systemPointer.Standard(pointerMouse.Cursor, standard);
-            if (!host.Config.HardwareMouse && !freeLook && !crosshair)
+            if (!host.Config.HardwareMouse && !freeLook)
             {
                 _hud.PointerPanel.DrawPointer(pointerName, pointerAt, size.X, size.Y, overlayPass);
                 wrote = true;

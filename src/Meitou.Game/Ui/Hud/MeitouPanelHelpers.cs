@@ -414,6 +414,31 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
+    /// Draws a compact non-blocking Meitou rust-plate tooltip pill offset cleanly below-right of <paramref name="pointer"/>, clamped inside
+    /// <paramref name="bounds"/> (flipping left or above near the edges).
+    /// </summary>
+    public static void DrawCursorHintPill(KitCanvas canvas, string text, Vector2 pointer, UiRect bounds, float s, bool highlight = false)
+    {
+        var t = canvas.Tokens;
+        float px = 10.5f * s;
+        float pw = canvas.Renderer.MeasureText(text, px) + 18f * s;
+        float ph = 22f * s;
+        float margin = 10f * s;
+        float x = pointer.X + 18f * s;
+        if (x + pw > bounds.X + bounds.Width - margin) x = pointer.X - pw - 14f * s;
+        x = Math.Clamp(x, bounds.X + margin, MathF.Max(bounds.X + margin, bounds.X + bounds.Width - pw - margin));
+        float y = pointer.Y + 20f * s;
+        if (y + ph > bounds.Y + bounds.Height - margin) y = pointer.Y - ph - 12f * s;
+        y = Math.Clamp(y, bounds.Y + margin, MathF.Max(bounds.Y + margin, bounds.Y + bounds.Height - ph - margin));
+        var pillR = new UiRect(MathF.Round(x), MathF.Round(y), MathF.Round(pw), MathF.Round(ph));
+
+        canvas.Plate(pillR, 5f, dropShadow: true);
+        var rim = highlight ? t.BrassLight with { W = 0.72f } : t.PlateRim with { W = 0.50f };
+        canvas.Renderer.Rect(pillR, Vector4.Zero, 5f * s, rim, 1f * s);
+        canvas.DrawCenteredText(text, pillR, px, highlight ? t.PaperLight : t.Main);
+    }
+
+    /// <summary>
     /// Formats a whole integer using invariant culture.
     /// </summary>
     public static string Whole(int v) => v.ToString(CultureInfo.InvariantCulture);

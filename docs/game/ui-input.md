@@ -308,7 +308,7 @@ the [quick right click's table](#quick-right-click-on-a-character) (pointer give
 not read) shows the Windows cursor instead, applied at once. Under it, shown only while Hardware mouse is on, Enhanced hardware mouse
 (`EnhancedHardwareMouse`, default on; Meitou only) draws the pointer for the order beside the Windows cursor, its left edge 14 px at 1080 right of the
 mouse and its middle 14 px below it, by the arrow's lower half (none for `arrow`: the walk, the interface, no order), and turns the cursor into the system hand over an enabled button
-(`Button` or a control with an action), a settings-panel widget, or an order pointer other than `hand` and `invalidmove`. With frame generation the
+(`Button` or a control with an action), a settings-panel widget, or an order pointer other than `hand` and `invalidmove`, and into the system crosshair while placing a map pin (which uses the vanilla `green` pointer otherwise). With frame generation the
 beside icon is part of the interface, so it trails the cursor by a held-back frame.
 
 ### Pointer chance label
