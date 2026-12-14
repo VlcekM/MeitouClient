@@ -855,8 +855,8 @@ internal sealed class MeitouCharacterEditor
 
         var filtered = FilterGridItems(items, _gridSearch);
 
-        // A narrow area (the left panel) keeps two columns, so names and portraits stay readable.
-        int cols = w < 420f * s ? 2 : 3;
+        // The race picker sits in the narrower left panel: two columns, so names and portraits stay readable.
+        int cols = RacePickerOpen ? 2 : 3;
         float cellH = supports3dPreview ? 156f * s : 42f * s;
         float cellGap = 6f * s;
         int rows = Math.Max(1, (filtered.Count + cols - 1) / cols);
@@ -866,7 +866,9 @@ internal sealed class MeitouCharacterEditor
         float tipH = 18f * s;
         float footerH = 32f * s;
         float chromeH = pad * 2f + headerH + 8f * s + searchH + 6f * s + tipH + 6f * s + footerH;
-        float desiredWellH = Math.Clamp(gridContentH + 8f * s, 140f * s, MathF.Max(140f * s, maxH - chromeH));
+        // The well shrinks below its usual minimum rather than run the dialog past its area (over the left panel's Tools and Confirm).
+        float minWellH = MathF.Min(140f * s, MathF.Max(60f * s, maxH - chromeH));
+        float desiredWellH = Math.Clamp(gridContentH + 8f * s, minWellH, MathF.Max(minWellH, maxH - chromeH));
         float totalH = chromeH + desiredWellH;
 
         float x = areaR.X;
