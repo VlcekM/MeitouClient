@@ -90,6 +90,16 @@ internal sealed class MeitouCharacterEditor
     string _gridSearch = "";
 
     /// <summary>
+    /// Left-panel area under the race card, where the Race / Subrace Grid Picker opens (set each frame by the left panel).
+    /// </summary>
+    UiRect _racePickerArea;
+
+    /// <summary>
+    /// Whether the open Grid Picker picks a race or subrace, so it opens under the race card instead of in the right panel.
+    /// </summary>
+    bool RacePickerOpen => _gridPickerKind is GridPickerKind.Race or GridPickerKind.Subrace;
+
+    /// <summary>
     /// Last character shown (resets open grid picker when switching characters).
     /// </summary>
     Simulation.CharacterId _lastChar;
@@ -167,7 +177,7 @@ internal sealed class MeitouCharacterEditor
         // Right panel (Body / Face / Hair) slides in from right edge for non-animal characters.
         var rightR = new UiRect(viewportW - margin - rightW + (1f - ease) * 34f * s, margin, rightW, panelH);
         LastRightPanelLeft = !isAnimal && draft is not null ? viewportW - margin - rightW : 0f;
-        bool pickerOpen = HasGridPicker && draft is not null && !isAnimal;
+        bool pickerOpen = HasGridPicker && !RacePickerOpen && draft is not null && !isAnimal;
         if (!isAnimal && draft is not null)
         {
             canvas.Input.RegisterOverlayHitArea(rightR);
@@ -176,11 +186,12 @@ internal sealed class MeitouCharacterEditor
             canvas.Renderer.PopOpacity();
         }
 
-        // Optional Race / Subrace / Face / Hair / Beard Grid Picker dialog docked inside the right panel so the 3D character stays visible.
+        // Optional Grid Picker: a race or subrace one under the race card, the others docked in the right panel, so the 3D character stays visible.
         if (HasGridPicker && draft is not null && !isAnimal)
         {
             _gridProgress = canvas.Motion.Advance(_gridProgress, GridDuration);
-            DrawGridPickerDialog(canvas, player, panel, session, draft, rightR,
+            var areaR = RacePickerOpen ? _racePickerArea : RightPickerArea(rightR, s);
+            DrawGridPickerDialog(canvas, player, panel, session, draft, areaR,
                 portraitAtlas, portraitAtlasW, portraitAtlasH, s);
         }
 
@@ -239,24 +250,10 @@ internal sealed class MeitouCharacterEditor
             DrawRaceCard(canvas, player, panel, session, draft, data.Db, raceCardR, s);
             y += raceCardH + 8f * s;
 
-            // Split remaining vertical space between Race Stats (dark well) and Race Description (dark well).
-            float availH = MathF.Max(0f, bottomY - y);
-            float gapH = 8f * s;
-            float minStatsH = MathF.Min(96f * s, MathF.Max(0f, availH - gapH) * 0.5f);
-            float maxStatsH = MathF.Max(minStatsH, MathF.Min(188f * s, MathF.Max(0f, availH - gapH)));
-            float statsH = Math.Clamp(availH * 0.44f, minStatsH, maxStatsH);
-            var statsCardR = new UiRect(x, y, innerW, statsH);
-            MeitouPanelHelpers.DrawWarmWell(canvas, statsCardR, 4f);
-            DrawRaceStatsCard(canvas, player, panel, session, draft.Race, statsCardR, s);
-            y += statsH + gapH;
-
-            float descH = MathF.Max(0f, bottomY - y);
-            if (descH > 24f * s)
-            {
-                var descCardR = new UiRect(x, y, innerW, descH);
-                MeitouPanelHelpers.DrawWarmWell(canvas, descCardR, 4f);
-                DrawRaceDescriptionCard(canvas, draft.Race, descCardR, s);
-            }
+            // The race picker covers the stats and description cards.
+            var infoR = new UiRect(x, y, innerW, MathF.Max(0f, bottomY - y));
+            _racePickerArea = new UiRect(x, y, innerW, MathF.Max(0f, infoR.Height - 8f * s));
+            if (!RacePickerOpen) DrawRaceInfoCards(canvas, player, panel, session, draft.Race, infoR, s);
         }
 
         // Bottom Tools row (Clothes, Import, Export) + Confirm.
@@ -292,6 +289,29 @@ internal sealed class MeitouCharacterEditor
             player.InterfaceSounds.Sound("Create_Character");
             panel.ConfirmEditor();
         }
+    }
+
+    /// <summary>
+    /// Splits <paramref name="areaR"/> between the Race Stats and Race Description dark wells.
+    /// </summary>
+    static void DrawRaceInfoCards(KitCanvas canvas, PlayerInterface player, CharacterEditorPanel panel, CharacterEditorPanel.EditorSession session,
+        GameRecord race, UiRect areaR, float s)
+    {
+        float availH = areaR.Height;
+        float gapH = 8f * s;
+        float minStatsH = MathF.Min(96f * s, MathF.Max(0f, availH - gapH) * 0.5f);
+        float maxStatsH = MathF.Max(minStatsH, MathF.Min(188f * s, MathF.Max(0f, availH - gapH)));
+        float statsH = Math.Clamp(availH * 0.44f, minStatsH, maxStatsH);
+        var statsCardR = new UiRect(areaR.X, areaR.Y, areaR.Width, statsH);
+        MeitouPanelHelpers.DrawWarmWell(canvas, statsCardR, 4f);
+        DrawRaceStatsCard(canvas, player, panel, session, race, statsCardR, s);
+
+        float descH = availH - statsH - gapH;
+        if (descH <= 24f * s) return;
+
+        var descCardR = new UiRect(areaR.X, areaR.Y + statsH + gapH, areaR.Width, descH);
+        MeitouPanelHelpers.DrawWarmWell(canvas, descCardR, 4f);
+        DrawRaceDescriptionCard(canvas, race, descCardR, s);
     }
 
     /// <summary>
@@ -789,11 +809,22 @@ internal sealed class MeitouCharacterEditor
     }
 
     /// <summary>
-    /// Draws the interactive Race / Subrace / Face / Hair / Beard / ModChoice Grid Picker dialog docked inside the right panel with live 3D
+    /// The right panel's controls area, under its tab row, where the Face / Hair / Beard / ModChoice Grid Picker docks.
+    /// </summary>
+    static UiRect RightPickerArea(UiRect rightPanelR, float s)
+    {
+        float pad = Pad * s;
+        float topY = rightPanelR.Y + pad + 34f * s + 8f * s;
+        float h = MathF.Max(260f * s, rightPanelR.Y + rightPanelR.Height - pad - topY);
+        return new UiRect(rightPanelR.X + pad, topY, rightPanelR.Width - pad * 2f, h);
+    }
+
+    /// <summary>
+    /// Draws the interactive Race / Subrace / Face / Hair / Beard / ModChoice Grid Picker dialog inside <paramref name="areaR"/> with live 3D
     /// portrait preview icons so the player can visually browse every style while watching the 3D character update live.
     /// </summary>
     void DrawGridPickerDialog(KitCanvas canvas, PlayerInterface player, CharacterEditorPanel panel, CharacterEditorPanel.EditorSession session,
-        CharacterDraft draft, UiRect rightPanelR, SampledTexture? portraitAtlas, int portraitAtlasW, int portraitAtlasH, float s)
+        CharacterDraft draft, UiRect areaR, SampledTexture? portraitAtlas, int portraitAtlasW, int portraitAtlasH, float s)
     {
         // A mod's row is made again when the look changes (a pick kept open with Shift): follow it, so its choices are the current ones.
         if (_gridPickerKind == GridPickerKind.Control && _gridPickerControl is { Row: not null } open)
@@ -814,9 +845,8 @@ internal sealed class MeitouCharacterEditor
 
         float ease = 1f - MathF.Pow(1f - _gridProgress, 3f);
         float pad = Pad * s;
-        float w = rightPanelR.Width - pad * 2f;
-        float topY = rightPanelR.Y + pad + 34f * s + 8f * s;
-        float maxH = MathF.Max(260f * s, rightPanelR.Y + rightPanelR.Height - pad - topY);
+        float w = areaR.Width;
+        float maxH = areaR.Height;
 
         bool showSearch = items.Count > 9;
         var ownAppearance = supports3dPreview
@@ -825,7 +855,8 @@ internal sealed class MeitouCharacterEditor
 
         var filtered = FilterGridItems(items, _gridSearch);
 
-        const int cols = 3;
+        // A narrow area (the left panel) keeps two columns, so names and portraits stay readable.
+        int cols = w < 420f * s ? 2 : 3;
         float cellH = supports3dPreview ? 156f * s : 42f * s;
         float cellGap = 6f * s;
         int rows = Math.Max(1, (filtered.Count + cols - 1) / cols);
@@ -838,9 +869,8 @@ internal sealed class MeitouCharacterEditor
         float desiredWellH = Math.Clamp(gridContentH + 8f * s, 140f * s, MathF.Max(140f * s, maxH - chromeH));
         float totalH = chromeH + desiredWellH;
 
-        // Docked cleanly inside the right panel's controls area so the live 3D character stays 100% unobstructed.
-        float x = rightPanelR.X + pad;
-        float y = topY + (1f - ease) * 16f * s;
+        float x = areaR.X;
+        float y = areaR.Y + (1f - ease) * 16f * s;
         var dlgR = new UiRect(x, y, w, totalH);
         canvas.Input.RegisterOverlayHitArea(dlgR);
 
