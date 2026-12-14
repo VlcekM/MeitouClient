@@ -501,7 +501,7 @@ sealed class LoadingScreen : IDisposable
         // Bottom row: [running step] [progress bar] [percentage], vertically centred in the body band.
         float rowCy = box.Y + headH + (box.Height - headH) * 0.5f;
         float textScale = 14 * s / baseDiv;
-        float textY = rowCy - face.LineHeight * textScale * 0.5f;
+        float textY = rowCy - face.CapMiddle * textScale;   // the letters' middle on the bar's, not the line box's
 
         float barX0 = x0;
         if (_label.Length > 0)

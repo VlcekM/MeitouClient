@@ -171,6 +171,13 @@ public sealed unsafe class DebugOverlay : IDisposable
     public float LineHeight { get; }
 
     /// <summary>
+    /// From a line's top down to the middle of its capitals and digits, in pixels at scale 1. A text beside a bar or an icon is centred with
+    /// this (its top at the centre minus this, scaled): half the line height puts the letters low, as the line's box holds the descenders
+    /// and the spacing too.
+    /// </summary>
+    public float CapMiddle { get; }
+
+    /// <summary>
     /// The width of a character in pixels (monospace).
     /// </summary>
     public float CharWidth { get; }
@@ -207,6 +214,7 @@ public sealed unsafe class DebugOverlay : IDisposable
         }
         LineHeight = _pixelHeight * 1.25f;
         CharWidth = _glyphs['M' - FirstChar].xadvance;
+        CapMiddle = _pixelHeight + _glyphs['H' - FirstChar].yoff * 0.5f;   // the baseline is _pixelHeight below the top; yoff is the H's top above it
 
         // The glyphs (R8), sampled as the GL texture was: linear, repeating, no mips.
         using (var upload = gpu.Uploads.Begin())
@@ -235,6 +243,7 @@ public sealed unsafe class DebugOverlay : IDisposable
         _cacheGeneration = font.Generation;
         LineHeight = font.LineHeight;
         CharWidth = font.CharWidth;
+        CapMiddle = font.Baseline - font.Lookup('H').Height * 0.5f;
         _program = LegacyProgram.Create(gpu, Vertex, Fragment, "debug overlay");
         _uScreen = _program.Uniform("uScreen");
         _uImage = _program.Uniform("uImage");
