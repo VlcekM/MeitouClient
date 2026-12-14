@@ -79,15 +79,24 @@ sealed unsafe class CharacterVisibility : IDisposable
     public static bool LosesDevice(IGpuContext gpu) => gpu is GpuContext { Device.IsIntel: true };
 
     /// <summary>
+    /// Shared GPU texture mip feedback buffer bound at set 2 during resolve (null when disabled).
+    /// </summary>
+    readonly TextureFeedback? _feedback;
+
+    /// <summary>
     /// Compiles the resolve (the id programs follow when first drawn).
     /// </summary>
-    public CharacterVisibility(GpuContext gpu, NativeFrame colourFrame)
+    public CharacterVisibility(GpuContext gpu, NativeFrame colourFrame, TextureFeedback? feedback = null)
     {
         _gpu = gpu;
         _colourFrame = colourFrame;
+        _feedback = feedback is { Enabled: true } ? feedback : null;
         _frame = new NativeFrame(gpu, extraStorage: 6);
         string fragment = Gi.GiResolveShaders.WithAlbedo(CharacterVisibilityShaders.ResolveFragment(), inShader: true);
-        _resolve = _frame.Program(CharacterVisibilityShaders.ResolveVertex(), fragment, "characters resolve");
+        if (_feedback is not null) fragment = TextureFeedback.EnableShader(fragment, earlyDepth: false);
+        _resolve = _feedback is not null
+            ? _frame.Program(CharacterVisibilityShaders.ResolveVertex(), fragment, "characters resolve", _feedback.SetLayout)
+            : _frame.Program(CharacterVisibilityShaders.ResolveVertex(), fragment, "characters resolve");
         _host = new SceneHost(gpu);
     }
 
@@ -271,6 +280,7 @@ sealed unsafe class CharacterVisibility : IDisposable
         state.Record(cmd, targets);
         cmd.BindPipeline(pipeline);
         NativeFrame.Record(cmd, _resolve, in binding);
+        if (_feedback is not null) cmd.BindSets(_resolve, 2, [_feedback.Set], []);
         var push = _push;
         cmd.PushConstants(_resolve, GpuStage.Vertex | GpuStage.Fragment, in push);
         cmd.SetViewport(new PixelViewport(0, 0, targets.Width, targets.Height));

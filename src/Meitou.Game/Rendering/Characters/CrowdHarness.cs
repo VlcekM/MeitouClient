@@ -77,7 +77,7 @@ internal sealed class CrowdHarness
     /// The renderer with a crowd attached (settled when not interactive, so a still shows every character).
     /// </summary>
     public static CharacterRenderer Create(IGpuContext context, GameInstall install, WorldScene scene, AssetLocator assets, WorldOptions o,
-        bool interactive)
+        bool interactive, TextureFeedback? feedback = null)
     {
         var db = scene.Database ?? throw new InvalidOperationException("--crowd needs the game data");
         var watch = Stopwatch.StartNew();
@@ -135,7 +135,7 @@ internal sealed class CrowdHarness
         const float fixedTime = 0.35f;   // the pose time of stills
         var harness = new CrowdHarness(chosen, positions, yaws, phases, poseLists,
                 interactive ? () => (float)clock.Elapsed.TotalSeconds : () => fixedTime);
-        var renderer = new CharacterRenderer(context, install, db, assets) { Source = harness.Fill, LoadBudget = interactive ? 4 : 0 };
+        var renderer = new CharacterRenderer(context, install, db, assets, feedback: feedback) { Source = harness.Fill, LoadBudget = interactive ? 4 : 0 };
 
         // A still waits for everything at its first frame, once the camera is known (the textures' mip streaming needs it).
         renderer.SettleFirst = !interactive;

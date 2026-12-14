@@ -188,6 +188,9 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
     public bool HasTessellation => Device.HasTessellation;
 
     /// <inheritdoc/>
+    public bool HasFragmentStoresAndAtomics => Device.HasFragmentStoresAndAtomics;
+
+    /// <inheritdoc/>
     public int MaxSampleCount
     {
         get
@@ -294,7 +297,18 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
         for (int i = 0; i < bindings.Length; i++)
         {
             var b = bindings[i];
-            var slot = layout.Slots.First(s => s.Binding == b.Slot);
+            GpuSlot slot = default;
+            bool found = false;
+            var slots = layout.Slots;
+            for (int s = 0; s < slots.Length; s++)
+            {
+                if (slots[s].Binding != b.Slot) continue;
+
+                slot = slots[s];
+                found = true;
+                break;
+            }
+            if (!found) throw new InvalidOperationException($"No descriptor slot at binding {b.Slot}.");
             writes[i] = new WriteDescriptorSet { SType = StructureType.WriteDescriptorSet, DstSet = vkSet, DstBinding = b.Slot, DescriptorCount = 1 };
             var at = slot.OffsetAtBind ? 0UL : b.Buffer.Offset;
             switch (slot.Kind)
@@ -337,6 +351,7 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
         {
             new(DescriptorType.UniformBufferDynamic, 2048),
             new(DescriptorType.StorageBufferDynamic, 512),
+            new(DescriptorType.StorageBuffer, 512),
         };
         for (int attempt = 0; attempt < 2; attempt++)
         {
@@ -355,7 +370,7 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
 
             var pi = new DescriptorPoolCreateInfo
             {
-                SType = StructureType.DescriptorPoolCreateInfo, MaxSets = 1024, PoolSizeCount = 2, PPoolSizes = sizes,
+                SType = StructureType.DescriptorPoolCreateInfo, MaxSets = 1024, PoolSizeCount = 3, PPoolSizes = sizes,
             };
             VulkanException.Check(Device.Vk.CreateDescriptorPool(Device.Device, &pi, null, out var fresh), "vkCreateDescriptorPool");
             _persistentPools.Add(fresh);

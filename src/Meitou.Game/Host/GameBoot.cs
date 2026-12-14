@@ -614,7 +614,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     {
         if (host.Scene.Database is not { } characterDb || host.GameOptions.NoPopulation || host.Gpu.Characters is not null) return;
 
-        host.Gpu.Characters = new CharacterRenderer(context, host.Install, characterDb, host.Assets, host.CharacterRigs)
+        host.Gpu.Characters = new CharacterRenderer(context, host.Install, characterDb, host.Assets, host.CharacterRigs, host.Gpu.TexFeedback)
         {
             DrawDistance = GameplaySettings.NpcRange(host.Install),
             Source = host.Characters.FillDrawList,

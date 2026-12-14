@@ -170,6 +170,8 @@ a test scene, paused, 5 views from 20° to 88° pitch with water in view, rings 
 **Observed** (RTX 4090, 2560x1440): the whole grid (1.46 M vertices) cost 0.33 ms whatever the view; a town view with no water in
 sight draws 25 to 33 % of the indices, 0.14 to 0.16 ms; about 0.1 ms of the pass is not the grid.
 
+Inland lazy allocation (`WaterRenderer.UpdateResidency`, `OceanWaves.ReleaseGpu`, `ShoreField.ReleaseGpu`): water maps, biome scum arrays, polar grid vertex/index buffers, ocean FFT buffers and shore field textures allocate lazily on the first frame water enters view (`NearestWater` finite, underwater, or reflections disabled) and release after 60 s (`WaterIdleMs`) with no visible water while retaining compiled pipelines and CPU `Source` buffers; when approaching distant water beyond `WaveFadeEnd` (5500 units, where wave displacement is zero), the polar grid builds asynchronously off the render thread while the flat quad draws identically. **Observed** (RTX 4090, 2560x1440, 0 Vulkan validation errors): The Hub / Sho-Battai / Squin water VRAM 189 -> 0 MB; coastal Shark allocates 189 MB cleanly on entry.
+
 ## Verification and limitations
 
 **Verified** MeitouWaterTests.Refraction_slice_keeps_transparent_floor_and_shore_runup checks

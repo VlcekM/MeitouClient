@@ -68,6 +68,14 @@ public enum TransientPhase
     /// Post-upscale chain (depth of field, late fog output, LDR, FXAA, SMAA) in <c>PostProcess.End</c>.
     /// </summary>
     PostUpscale = 11,
+
+    /// <summary>
+    /// Shadow-stage scratch targets (the terrain shadow map sweep's ping-pong buffer in <c>ShadowPass</c>): runs at the
+    /// start of the frame before <see cref="Reflection"/>, dead once the final sweep writes the persistent shadow map.
+    /// Appended after <see cref="PostUpscale"/> so existing enum values remain binary-compatible; disjoint from all
+    /// other phases when used as a <see cref="TransientLifetime.Single"/> lifetime.
+    /// </summary>
+    Shadows = 12,
 }
 
 /// <summary>

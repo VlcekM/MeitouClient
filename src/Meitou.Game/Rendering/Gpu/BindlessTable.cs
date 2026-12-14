@@ -408,6 +408,16 @@ public sealed unsafe class BindlessTable : IDisposable, IGpuBindlessTable
     readonly List<(BindlessKind Kind, uint Index, SampledTexture Texture)> _writes = [];
 
     /// <summary>
+    /// Reusable descriptor write buffers for <see cref="Write"/>, grown on demand to avoid per-frame allocations.
+    /// </summary>
+    WriteDescriptorSet[] _writeBuffer = [];
+
+    /// <summary>
+    /// See <see cref="_writeBuffer"/>.
+    /// </summary>
+    DescriptorImageInfo[] _infoBuffer = [];
+
+    /// <summary>
     /// Per array: what a freed index reads from the next begin of each slot on (<see cref="SetStandIn"/>; none: the old descriptor stays).
     /// </summary>
     readonly SampledTexture[] _standIns = new SampledTexture[ArrayCount];
@@ -518,10 +528,15 @@ public sealed unsafe class BindlessTable : IDisposable, IGpuBindlessTable
     {
         int count = _writes.Count;
         if (count == 0) return;
-        var writes = new WriteDescriptorSet[count];
-        var infos = new DescriptorImageInfo[count];
-        fixed (DescriptorImageInfo* pi = infos)
-        fixed (WriteDescriptorSet* pw = writes)
+
+        if (_writeBuffer.Length < count)
+        {
+            _writeBuffer = new WriteDescriptorSet[count];
+            _infoBuffer = new DescriptorImageInfo[count];
+        }
+
+        fixed (DescriptorImageInfo* pi = _infoBuffer)
+        fixed (WriteDescriptorSet* pw = _writeBuffer)
         {
             for (int i = 0; i < count; i++)
             {

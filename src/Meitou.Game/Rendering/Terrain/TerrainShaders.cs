@@ -1243,11 +1243,16 @@ static partial class TerrainShaders
         uniform bool uHasWorldColour;  // whole-world colour map available
         uniform float uCliffEps;       // the cliff weights up to this are dropped, the next as much ramp in (0: every nonzero weight counts)
 
-        uniform sampler2DArray uDiffuse;     // near arrays: the pairs near the eye at full size, by near slot (params texels 13 and 14; -1 none)
-        uniform sampler2DArray uNormal;
-        uniform sampler2DArray uDiffuseFar;  // far arrays: every resident pair, FarShift levels smaller, by far index (params texels 0 and 1)
-        uniform sampler2DArray uNormalFar;
-        uniform float uFarLod;         // the near level from which a sample reads the far arrays (the same texels; TerrainTextures.FarShift less the bias)
+        uniform uint uDiffuseIdx;      // bindless indices of near diffuse/normal tier 0..2 and far arrays (params texels 13..14: tier*256+slot, -1 none)
+        uniform uint uNormalIdx;
+        uniform uint uDiffuseMidIdx;
+        uniform uint uNormalMidIdx;
+        uniform uint uDiffuseHighIdx;
+        uniform uint uNormalHighIdx;
+        uniform uint uDiffuseFarIdx;
+        uniform uint uNormalFarIdx;
+        uniform sampler2DArray uDiffuseFar;  // far diffuse array (for textureSize in gradCoord)
+        uniform float uFarLod;         // far-array level threshold (-LodBias): below it a sample reads its near tier, else the far arrays
         uniform sampler2DArray uHeight;   // the layers' heights (GroundRelief): R from their normal maps, G from their diffuse; 1 the top, flat 1 without one
         uniform float uParallax;       // ground parallax: the depth of the height range in world units (1 unit = 10 cm); 0 off
         uniform float uBroadCut;       // GroundRelief.BroadCut: the relief's shapes wider than this are not hollows for the puddles (world units; 0 keeps all)
@@ -1375,7 +1380,7 @@ static partial class TerrainShaders
         GradCoord gradCoord(vec2 p, vec2 dx, vec2 dy)
         {
             GradCoord c; c.p = p; c.dx = dx; c.dy = dy;
-            float size = float(textureSize(uDiffuse, 0).x), a = length(dx) * size, b = length(dy) * size;
+            float size = float(textureSize(uDiffuseFar, 0).x), a = length(dx) * size, b = length(dy) * size;
             float hi = max(a, b), lo = max(min(a, b), 1e-6);
             c.lod = log2(max(hi / min(ceil(hi / lo), 16.0), 1e-6));
             return c;
@@ -1387,16 +1392,56 @@ static partial class TerrainShaders
         GradCoord cliffCoordZ(float vert, vec2 vd, vec2 s) { return gradCoord(vec2(texWorld.x / 5000.0, vert) * s, vec2(texDx.x / 5000.0, vd.x) * s, vec2(texDy.x / 5000.0, vd.y) * s); }
         vec4 tex(sampler2DArray s, GradCoord c, float layer) { return textureGrad(s, vec3(c.p, layer), c.dx, c.dy); }
 
-        // A layer from the near arrays where its pair has a slot there and the sample's level is under uFarLod, else from the far arrays: at uFarLod and
-        // beyond the far arrays' levels are the near arrays' (docs/render-terrain.md, "Layer arrays").
-        vec4 layerDiffuse(GradCoord c, float near, float far) { return near >= 0.0 && c.lod < uFarLod ? tex(uDiffuse, c, near) : tex(uDiffuseFar, c, far); }
-        // A layer's normal: both tiers hold BC5 (x and y of the unit vector, decoded at load: TerrainTextures.LoadNearNormal; the far arrays the same
-        // levels from FarShift down: LoadFarNormal), z is rebuilt here.
-        vec4 layerNormal(GradCoord c, float near, float far)
+        #ifdef TERRAIN_FEEDBACK
+        // Records the finest screen-space far-array LOD needed by pair `far` on 1 in 256 pixels (progressively jittered by uCliffExtra.w).
+        // Quantises (8.0 - lod) * 16 into 1..255 so atomicMax yields the minimum visible LOD across the frame; skips the atomic once already met.
+        void recordPairFeedback(float lod, float far)
         {
-            vec4 n = near >= 0.0 && c.lod < uFarLod ? tex(uNormal, c, near) : tex(uNormalFar, c, far);
-            vec2 xy = n.rg * 2.0 - 1.0;
-            return vec4(n.rg, sqrt(max(1.0 - dot(xy, xy), 0.0)) * 0.5 + 0.5, 1.0);
+            if (uCliffExtra.w <= 0.5) return;
+            int seed = int(uCliffExtra.w) - 1;
+            if ((((int(gl_FragCoord.x) + (seed & 15)) | (int(gl_FragCoord.y) + (seed >> 4))) & 15) != 0) return;
+            int idx = int(far + 0.5);
+            if (idx < 0 || idx >= 256) return;
+            uint req = uint(clamp(floor((8.0 - lod) * 16.0), 1.0, 255.0));
+            if (terrainFeedback.need[idx] < req) atomicMax(terrainFeedback.need[idx], req);
+        }
+        #endif
+
+        // Selects the bindless array index and slice for a layer: its near tier (encoded as tier * 256 + slot in params texels 13 and 14) when
+        // resident and the far-array level is under uFarLod, else the far array. One bindless textureGrad replaces four per-tier sampler branches.
+        vec4 sampleLayer(GradCoord c, float near, float far, uint i0, uint i1, uint i2, uint iFar)
+        {
+            #ifdef TERRAIN_FEEDBACK
+            recordPairFeedback(c.lod, far);
+            #endif
+            bool useNear = near >= 0.0 && c.lod < uFarLod;
+            uint arr = !useNear ? iFar : (near >= 512.0 ? i2 : (near >= 256.0 ? i1 : i0));
+            float slice = !useNear ? far : (near >= 512.0 ? near - 512.0 : (near >= 256.0 ? near - 256.0 : near));
+            return textureGrad(textures2DArray[nonuniformEXT(arr)], vec3(c.p, slice), c.dx, c.dy);
+        }
+        vec4 layerDiffuse(GradCoord c, float near, float far)
+        {
+            return sampleLayer(c, near, far, uDiffuseIdx, uDiffuseMidIdx, uDiffuseHighIdx, uDiffuseFarIdx);
+        }
+        // Samples a layer's diffuse and (when TERRAIN_NORMAL_MAPS) BC5 normal in one pass, decoding useNear, tier and slice once for both lookups.
+        void sampleLayerPair(GradCoord c, float near, float far, out vec4 alb, out vec4 nrm)
+        {
+            #ifdef TERRAIN_FEEDBACK
+            recordPairFeedback(c.lod, far);
+            #endif
+            bool useNear = near >= 0.0 && c.lod < uFarLod;
+            int tier = !useNear ? -1 : (near >= 512.0 ? 2 : (near >= 256.0 ? 1 : 0));
+            float slice = !useNear ? far : (tier == 2 ? near - 512.0 : (tier == 1 ? near - 256.0 : near));
+            uint diffArr = tier < 0 ? uDiffuseFarIdx : (tier == 2 ? uDiffuseHighIdx : (tier == 1 ? uDiffuseMidIdx : uDiffuseIdx));
+            alb = textureGrad(textures2DArray[nonuniformEXT(diffArr)], vec3(c.p, slice), c.dx, c.dy);
+            if (TERRAIN_NORMAL_MAPS)
+            {
+                uint normArr = tier < 0 ? uNormalFarIdx : (tier == 2 ? uNormalHighIdx : (tier == 1 ? uNormalMidIdx : uNormalIdx));
+                vec4 n = textureGrad(textures2DArray[nonuniformEXT(normArr)], vec3(c.p, slice), c.dx, c.dy);
+                vec2 xy = n.rg * 2.0 - 1.0;
+                nrm = vec4(n.rg, sqrt(max(1.0 - dot(xy, xy), 0.0)) * 0.5 + 0.5, 1.0);
+            }
+            else nrm = vec4(0.5, 0.5, 1.0, 1.0);
         }
 
         // A layer weight with its small values dropped: 0 up to eps, rising smoothly to the weight itself at twice eps (continuous, so no seam where a
@@ -1865,26 +1910,44 @@ static partial class TerrainShaders
         }
 
         // Biome b's cliff layer: its two projections blended by the facing, tinted (omult.x), moved by the march (relief.cliffX, cliffZ), its normal turned
-        // into the surface frame; biome() mixes it over the ground by the cliff weight.
+        // into the surface frame; biome() mixes it over the ground by the cliff weight. Projections with zero facing weight are skipped.
         void cliffLayer(int b, vec3 n, vec4 colour, ReliefOut relief, out vec4 albedo, out vec4 normal)
         {
             vec4 layersA = P(b, 0), nearA = P(b, 13), sA = P(b, 2), omult = P(b, 8);
             vec2 vd;
             float vert = cliffVert(b, vd);
             vec2 cb = cliffBlend(n);
-            GradCoord cliffX = cliffCoordX(vert, vd, sA.zw), cliffZ = cliffCoordZ(vert, vd, sA.zw);
-            cliffX.p += relief.cliffX * sA.zw; cliffZ.p += relief.cliffZ * sA.zw;
-            albedo = (layerDiffuse(cliffX, nearA.z, layersA.z) * cb.x + layerDiffuse(cliffZ, nearA.z, layersA.z) * cb.y) * mix(vec4(1.0), colour, omult.x);
-            normal = vec4(0.5, 0.5, 1.0, 1.0);
-            if (TERRAIN_NORMAL_MAPS)
+            vec4 aSum = vec4(0.0), nSum = vec4(0.0);
+            if (cb.x != 0.0)
             {
-                // The cliff projections' normals are turned into the surface frame: red flipped on both, green flipped on
-                // the (z, height) one where the surface faces -X and on the (x, height) one where it faces +Z (terrain.md).
-                vec4 nCliffX = layerNormal(cliffX, nearA.z, layersA.z), nCliffZ = layerNormal(cliffZ, nearA.z, layersA.z);
-                nCliffX.rg = vec2(1.0 - nCliffX.r, n.x > 0.0 ? nCliffX.g : 1.0 - nCliffX.g);
-                nCliffZ.rg = vec2(1.0 - nCliffZ.r, n.z < 0.0 ? nCliffZ.g : 1.0 - nCliffZ.g);
-                normal = nCliffX * cb.x + nCliffZ * cb.y;
+                GradCoord cliffX = cliffCoordX(vert, vd, sA.zw);
+                cliffX.p += relief.cliffX * sA.zw;
+                vec4 ax, nx;
+                sampleLayerPair(cliffX, nearA.z, layersA.z, ax, nx);
+                aSum += ax * cb.x;
+                if (TERRAIN_NORMAL_MAPS)
+                {
+                    // The cliff projections' normals are turned into the surface frame: red flipped on both, green flipped on
+                    // the (z, height) one where the surface faces -X and on the (x, height) one where it faces +Z (terrain.md).
+                    nx.rg = vec2(1.0 - nx.r, n.x > 0.0 ? nx.g : 1.0 - nx.g);
+                    nSum += nx * cb.x;
+                }
             }
+            if (cb.y != 0.0)
+            {
+                GradCoord cliffZ = cliffCoordZ(vert, vd, sA.zw);
+                cliffZ.p += relief.cliffZ * sA.zw;
+                vec4 az, nz;
+                sampleLayerPair(cliffZ, nearA.z, layersA.z, az, nz);
+                aSum += az * cb.y;
+                if (TERRAIN_NORMAL_MAPS)
+                {
+                    nz.rg = vec2(1.0 - nz.r, n.z < 0.0 ? nz.g : 1.0 - nz.g);
+                    nSum += nz * cb.y;
+                }
+            }
+            albedo = aSum * mix(vec4(1.0), colour, omult.x);
+            normal = TERRAIN_NORMAL_MAPS ? nSum : vec4(0.5, 0.5, 1.0, 1.0);
         }
 
         // One biome's surface (the layer model of docs/formats/terrain.md), its coordinates moved by the march's result (pixelRelief).
@@ -1897,41 +1960,62 @@ static partial class TerrainShaders
             vec4 w = layerWeights(b, slope, map);
             vec4 white = vec4(1.0);
             bool cliff = w.y != 0.0;
-
-            // A layer whose weight is exactly 0 at this pixel is not sampled: mixing in a weight of 0 leaves the value as it was
-            // (x + 0 * (y - x) and x * 1 + y * 0 are both x). On the swamp the dirt weight is exactly 0 on 57 % of the ground, but the slope and
-            // cliff weights almost never are, so this skips only some of the 14 layer samples per biome (docs/render-terrain.md, "Where the terrain's 0.99 ms goes").
-            GradCoord base = groundCoord(sB.xy), grass = groundCoord(sB.zw), slopeUv = groundCoord(sA.xy), dirt = groundCoord(sC.xy), road = groundCoord(sC.zw);
             float far = clamp(distance * fade.a - 0.3, 0.0, 1.0);
 
-            // The march's moves (pixelRelief; none without it, and adding 0 leaves a coordinate as it was).
-            base.p += relief.ground * sB.xy; grass.p += relief.ground * sB.zw; slopeUv.p += relief.ground * sA.xy; dirt.p += relief.ground * sC.xy; road.p += relief.ground * sC.zw;
-
-            vec4 cliffAlbedo = vec4(0.0), cliffNormal = vec4(0.5, 0.5, 1.0, 1.0);
-            if (cliff) cliffLayer(b, n, colour, relief, cliffAlbedo, cliffNormal);
-
+            // A layer whose weight is exactly 0 at this pixel is not sampled (and its groundCoord/LOD is never computed, keeping only one GradCoord
+            // live at a time and fusing diffuse + normal tier decoding per layer).
             Surface s;
-            s.albedo = layerDiffuse(base, nearA.x, layersA.x) * colour;
-            if (map.r != 0.0) s.albedo = mix(s.albedo, layerDiffuse(grass, nearA.w, layersA.w) * mix(white, colour, omult.y), map.r);
-            if (w.x != 0.0) s.albedo = mix(s.albedo, layerDiffuse(slopeUv, nearA.y, layersA.y) * colour, w.x);
-            if (map.b != 0.0) s.albedo = mix(s.albedo, layerDiffuse(dirt, nearB.x, layersB.x) * mix(white, colour, omult.z), map.b);
+            GradCoord c = groundCoord(sB.xy);
+            c.p += relief.ground * sB.xy;
+            sampleLayerPair(c, nearA.x, layersA.x, s.albedo, s.normal);
+            s.albedo *= colour;
+            if (map.r != 0.0)
+            {
+                GradCoord g = groundCoord(sB.zw);
+                g.p += relief.ground * sB.zw;
+                vec4 ga, gn;
+                sampleLayerPair(g, nearA.w, layersA.w, ga, gn);
+                s.albedo = mix(s.albedo, ga * mix(white, colour, omult.y), map.r);
+                if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, gn, map.r);
+            }
+            if (w.x != 0.0)
+            {
+                GradCoord sc = groundCoord(sA.xy);
+                sc.p += relief.ground * sA.xy;
+                vec4 sa, sn;
+                sampleLayerPair(sc, nearA.y, layersA.y, sa, sn);
+                s.albedo = mix(s.albedo, sa * colour, w.x);
+                if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, sn, w.x);
+            }
+            if (map.b != 0.0)
+            {
+                GradCoord d = groundCoord(sC.xy);
+                d.p += relief.ground * sC.xy;
+                vec4 da, dn;
+                sampleLayerPair(d, nearB.x, layersB.x, da, dn);
+                s.albedo = mix(s.albedo, da * mix(white, colour, omult.z), map.b);
+                if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, dn, map.b);
+            }
             s.albedo.rgb = mix(s.albedo.rgb, fade.rgb * colour.rgb, far);
-            if (map.a != 0.0) s.albedo.rgb = mix(s.albedo.rgb, (layerDiffuse(road, nearB.y, layersB.y) * mix(white, colour, omult.w)).rgb, map.a);
-            if (cliff) s.albedo = mix(s.albedo, cliffAlbedo, w.y);
+            if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, vec4(0.5, 0.5, 1.0, 1.0), far);
+            if (map.a != 0.0)
+            {
+                GradCoord r = groundCoord(sC.zw);
+                r.p += relief.ground * sC.zw;
+                vec4 ra, rn;
+                sampleLayerPair(r, nearB.y, layersB.y, ra, rn);
+                s.albedo.rgb = mix(s.albedo.rgb, (ra * mix(white, colour, omult.w)).rgb, map.a);
+                if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, rn, map.a);
+            }
+            if (cliff)
+            {
+                vec4 cliffAlbedo, cliffNormal;
+                cliffLayer(b, n, colour, relief, cliffAlbedo, cliffNormal);
+                s.albedo = mix(s.albedo, cliffAlbedo, w.y);
+                if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, cliffNormal, w.y);
+            }
             s.albedo.rgb *= layersB.z;
             s.shade = relief.shade;
-
-            if (TERRAIN_NORMAL_MAPS)
-            {
-                s.normal = layerNormal(base, nearA.x, layersA.x);
-                if (map.r != 0.0) s.normal = mix(s.normal, layerNormal(grass, nearA.w, layersA.w), map.r);
-                if (w.x != 0.0) s.normal = mix(s.normal, layerNormal(slopeUv, nearA.y, layersA.y), w.x);
-                if (map.b != 0.0) s.normal = mix(s.normal, layerNormal(dirt, nearB.x, layersB.x), map.b);
-                s.normal = mix(s.normal, vec4(0.5, 0.5, 1.0, 1.0), far);
-                if (map.a != 0.0) s.normal = mix(s.normal, layerNormal(road, nearB.y, layersB.y), map.a);
-                if (cliff) s.normal = mix(s.normal, cliffNormal, w.y);
-            }
-            else s.normal = vec4(0.5, 0.5, 1.0, 1.0);
             if (uDebug == 2) { s.albedo = vec4(w.y, w.x, map.r, 1.0); }
             // The rain absorbance of the layers, blended like the textures (terrainfp4.hlsl computeBiome).
             vec4 ab0 = P(b, 11), ab1 = P(b, 12);
@@ -2594,7 +2678,17 @@ static partial class TerrainShaders
             vec4 rockDisplace;
             vec4 cliffDisplace;
             vec4 cliffExtra;
+            uint diffuseMid;
+            uint normalMid;
+            uint diffuseHigh;
+            uint normalHigh;
         } terrain;
+        #ifdef TERRAIN_FEEDBACK
+        layout(std430, set = 2, binding = 1) buffer TerrainFeedbackBuffer
+        {
+            uint need[256];
+        } terrainFeedback;
+        #endif
 
         """;
 
@@ -2645,10 +2739,15 @@ static partial class TerrainShaders
         ["uCliffEps"] = "terrain.cliffEps",
         ["uHasGround"] = "terrain.hasGround",
         ["uHasWorldColour"] = "terrain.hasWorldColour",
-        ["uDiffuse"] = "textures2DArray[terrain.diffuse]",
-        ["uNormal"] = "textures2DArray[terrain.normal]",
+        ["uDiffuseIdx"] = "terrain.diffuse",
+        ["uNormalIdx"] = "terrain.normal",
+        ["uDiffuseMidIdx"] = "terrain.diffuseMid",
+        ["uNormalMidIdx"] = "terrain.normalMid",
+        ["uDiffuseHighIdx"] = "terrain.diffuseHigh",
+        ["uNormalHighIdx"] = "terrain.normalHigh",
+        ["uDiffuseFarIdx"] = "terrain.diffuseFar",
+        ["uNormalFarIdx"] = "terrain.normalFar",
         ["uDiffuseFar"] = "textures2DArray[terrain.diffuseFar]",
-        ["uNormalFar"] = "textures2DArray[terrain.normalFar]",
         ["uFarLod"] = "terrain.farLod",
         ["uParams"] = "textures2D[terrain.params]",
         ["uCells"] = "utextures2D[terrain.cells]",
@@ -2963,7 +3062,7 @@ static partial class TerrainShaders
     /// <see cref="IGpuContext.RenderTargetsBottomUp"/> false), so a pixel's clip y is turned round.
     /// </summary>
     internal static string ResolveFragmentNative(bool march, bool? normalMaps, int? reliefQuality, bool trails, ResolvePart part, bool simple,
-        bool lean, bool reliefRead, bool rowsDown)
+        bool lean, bool reliefRead, bool rowsDown, bool feedback = false)
     {
         bool far = part == ResolvePart.Far;
         string f = ResolvedFragment(simple, lean);
@@ -2971,6 +3070,7 @@ static partial class TerrainShaders
         string native = Variant(Native(Trailed(Baked(Marched(f, march && !far)), trails)), normalMaps, reliefQuality);
         if (reliefRead && march && !far) native = Defined(native, "RELIEF_READ");
         if (rowsDown) native = Defined(native, "RESOLVE_ROWS_DOWN");
+        if (feedback) native = Defined(native, "TERRAIN_FEEDBACK");
 
         return Gi.GiResolveShaders.WithAlbedo(native);
     }
@@ -3347,7 +3447,7 @@ static partial class TerrainShaders
 /// The C# side of <see cref="TerrainShaders.ConstantsBlock"/> (std140; offsets checked against the reflection by a test). GLSL bools are 32-bit (0 /
 /// 1).
 /// </summary>
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 1200)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 1216)]
 struct TerrainConstants
 {
     /// <summary>
@@ -3719,6 +3819,22 @@ struct TerrainConstants
     /// <c>uCliffExtra</c>: steep ridge refine pixels (x) and cliff POM skip switch (y &gt; 0.5 skips redundant cliff POM where tessellated).
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(1184)] public System.Numerics.Vector4 CliffExtra;
+    /// <summary>
+    /// Bindless index of <c>uDiffuseMid</c> (tier 1 near diffuse array, 2× base size).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1200)] public uint DiffuseMid;
+    /// <summary>
+    /// Bindless index of <c>uNormalMid</c> (tier 1 near normal array, 2× base size).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1204)] public uint NormalMid;
+    /// <summary>
+    /// Bindless index of <c>uDiffuseHigh</c> (tier 2 near diffuse array, 4× base size).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1208)] public uint DiffuseHigh;
+    /// <summary>
+    /// Bindless index of <c>uNormalHigh</c> (tier 2 near normal array, 4× base size).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1212)] public uint NormalHigh;
 }
 
 /// <summary>

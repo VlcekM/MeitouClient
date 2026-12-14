@@ -56,6 +56,18 @@ sealed class BindlessTexture : IDisposable
     public uint IndexOr(in SampledTexture texture, uint fallback) => texture.IsNull ? fallback : Index(texture);
 
     /// <summary>
+    /// Releases the current bindless entry (deferred until frames in flight finish) so a subsequent <see cref="Index"/> registers a fresh slot.
+    /// </summary>
+    public void Clear()
+    {
+        if (!_has) return;
+
+        _gpu.Bindless.Free(_handle);
+        _has = false;
+        _registered = default;
+    }
+
+    /// <summary>
     /// Frees the entry.
     /// </summary>
     public void Dispose()

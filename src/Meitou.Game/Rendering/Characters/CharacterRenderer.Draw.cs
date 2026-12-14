@@ -453,7 +453,7 @@ internal sealed unsafe partial class CharacterRenderer
     public void DrawVisible(IWorldPostChain post, int stage, Matrix4x4 viewProjection, Vector3 eye, Vector4[] frustum, Vector3 light,
         Vector3 fogColour, float fogDistance, Matrix4x4 relative)
     {
-        _visibility ??= new CharacterVisibility((GpuContext)Gpu, _nativeFrame);
+        _visibility ??= new CharacterVisibility((GpuContext)Gpu, _nativeFrame, _feedback);
         _visibility.Open(post, stage);
         _visibilityPass = true;
         try
@@ -570,10 +570,11 @@ internal sealed unsafe partial class CharacterRenderer
     {
         var targets = Gpu.CurrentTargets();
         bool prepass = PrepassWanted;
+        bool wantFeedback = !_motionPass && !_depthPass && !_visibilityPass && _portraitLive < 0 && _feedback is { ActiveThisFrame: true };
         var prog = _motionPass ? _motionProg
             : _depthPass ? _depthProg
             : _visibilityPass ? _visibility!.Ids(targets.Formats.ShadingRate)
-            : ColourProg(prepass);
+            : ColourProg(prepass, wantFeedback);
         string label = _motionPass ? "characters motion" : _depthPass ? "characters depth" : _visibilityPass ? "characters ids" : "characters";
         var state = Gpu.CurrentState() with { Cull = CullMode.None };
 
@@ -594,7 +595,7 @@ internal sealed unsafe partial class CharacterRenderer
             state = ShadedState(state);
         }
 
-        var job = Job(vb, prog, state, targets, frame, push, label, count: true);
+        var job = Job(vb, prog, state, targets, frame, push, label, count: true, feedbackSet: wantFeedback ? _feedback!.Set : default);
         if (_visibilityPass) _visibility!.Keep(in view, in job.Push, storage, vb.Instances, vb.Active);
         if (_seeThroughMode == 1) HoldSeeThrough(job, vb, in view, storage);
         Gpu.Record(label, job);
@@ -606,12 +607,13 @@ internal sealed unsafe partial class CharacterRenderer
     /// the colour pass's (its prepass's too: the same vertex program). <paramref name="count"/>: the draws go into the view's statistics.
     /// </summary>
     DrawJob Job(ViewBatches vb, ReflectedProgram prog, DrawState state, PassTargets targets, FrameBinding frame, CharacterPush push, string label,
-        bool count)
+        bool count, GpuSet feedbackSet = default)
     {
         var active = vb.Active;
         var instances = vb.Instances;
         var job = _drawJobs.Rent();
-        (job.Owner, job.Targets, job.State, job.Program, job.Count, job.Frame, job.Push) = (this, targets, state, prog.P, 0, frame, push);
+        (job.Owner, job.Targets, job.State, job.Program, job.Count, job.Frame, job.Push, job.FeedbackSet) =
+            (this, targets, state, prog.P, 0, frame, push, feedbackSet);
         job.Cull = _depthPass ? CullMode.None : CullMode.Back;
         for (int a = 0; a < 9; a++) job.Rows[a] = new GpuBufferBinding(instances.Handle, instances.Offset + (ulong)(16 * a));
         job.RowCount = _motionPass ? 9 : 5;
@@ -644,9 +646,17 @@ internal sealed unsafe partial class CharacterRenderer
     /// The world colour pass's program for this frame's lighting: the lean one while <see cref="LeanLighting.Active"/> (not for a portrait, lit by
     /// its studio); <paramref name="afterPrepass"/>: the one without the late depth (<see cref="PrepassWanted"/>).
     /// </summary>
-    ReflectedProgram ColourProg(bool afterPrepass)
+    ReflectedProgram ColourProg(bool afterPrepass, bool feedback = false)
     {
         bool lean = LeanLighting.Active && _portraitLive < 0;
+        if (feedback)
+        {
+            if (afterPrepass && lean) return _colourEarlyLeanFb ??= MakeColour(lean: true, lateDepth: false, feedback: true);
+            if (afterPrepass) return _colourEarlyFb ??= MakeColour(lean: false, lateDepth: false, feedback: true);
+            if (!lean) return _colourFb ??= MakeColour(lean: false, Gpu.Shaders.DiscardNeedsLateDepth, feedback: true);
+            return _colourLeanFb ??= MakeColour(lean: true, Gpu.Shaders.DiscardNeedsLateDepth, feedback: true);
+        }
+
         if (afterPrepass && lean) return _colourEarlyLean ??= MakeColour(lean: true, lateDepth: false);
         if (afterPrepass) return _colourEarly ??= MakeColour(lean: false, lateDepth: false);
         if (!lean) return _colourProg;
@@ -655,14 +665,18 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// A colour program: lit lean (<see cref="LeanLighting"/>) or in full, with or without <see cref="CharacterShaders.Fragment"/>'s late depth.
+    /// A colour program: lit lean (<see cref="LeanLighting"/>) or in full, with or without <see cref="CharacterShaders.Fragment"/>'s late depth
+    /// and GPU texture mip feedback.
     /// </summary>
-    ReflectedProgram MakeColour(bool lean, bool lateDepth)
+    ReflectedProgram MakeColour(bool lean, bool lateDepth, bool feedback = false)
     {
         string text = CharacterShaders.Fragment(lateDepth);
         string fragment = Gi.GiResolveShaders.WithAlbedo(lean ? LeanLighting.Define(text) : text, inShader: true);
-        string name = (lean ? "characters lean" : "characters") + (lateDepth ? "" : " after prepass");
-        return new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, name, CharacterShaders.InstanceLocation);
+        if (feedback) fragment = TextureFeedback.EnableShader(fragment, earlyDepth: false);
+        string name = (lean ? "characters lean" : "characters") + (lateDepth ? "" : " after prepass") + (feedback ? " feedback" : "");
+        return feedback
+            ? new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, name, CharacterShaders.InstanceLocation, [_feedback!.SetLayout])
+            : new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, name, CharacterShaders.InstanceLocation);
     }
 
     #region Depth prepass
@@ -1389,6 +1403,10 @@ internal sealed unsafe partial class CharacterRenderer
         /// </summary>
         public FrameBinding Frame;
         /// <summary>
+        /// Set-2 GPU texture mip feedback descriptor set when recording with a feedback colour program (default/null otherwise).
+        /// </summary>
+        public GpuSet FeedbackSet;
+        /// <summary>
         /// The face culling of single-sided draws (none for the depth passes).
         /// </summary>
         public CullMode Cull;
@@ -1423,6 +1441,7 @@ internal sealed unsafe partial class CharacterRenderer
             cmd.SetDepth(state.DepthTest, state.DepthWrite, state.Compare);
             cmd.SetDepthBias(state.BiasEnable, state.BiasConstant, state.BiasSlope);
             NativeFrame.Record(cmd, Program, in Frame);
+            if (!FeedbackSet.IsNull) cmd.BindSets(Program, 2, [FeedbackSet], []);
             cmd.BindVertexBuffers(CharacterShaders.InstanceLocation, Rows.AsSpan(0, RowCount));
             var push = Push;
             cmd.PushConstants(Program, GpuStage.Vertex | GpuStage.Fragment, in push);
@@ -1446,6 +1465,7 @@ internal sealed unsafe partial class CharacterRenderer
         {
             Array.Clear(Draws, 0, Count);
             Count = 0;
+            FeedbackSet = default;
             Owner._drawJobs.Return(this);
         }
     }

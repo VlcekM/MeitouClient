@@ -54,9 +54,20 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     ReflectedProgram? _colourLean, _solidLean;
 
     /// <summary>
+    /// Feedback-recording variants of the colour, solid, blended and lean programs (used only on feedback-sampling frames; plain variants run with
+    /// zero storage-buffer overhead on all other frames).
+    /// </summary>
+    ReflectedProgram? _colourFb, _solidFb, _blendedFb, _colourLeanFb, _solidLeanFb;
+
+    /// <summary>
     /// The objects' texture cache (decoded on workers, mip-streamed; <see cref="Textures"/>).
     /// </summary>
     readonly WorldTextureCache _textureCache;
+
+    /// <summary>
+    /// Optional GPU visibility and mip feedback buffer shared with foliage (null or disabled when fragment storage atomics are unavailable).
+    /// </summary>
+    readonly TextureFeedback? _feedback;
 
     /// <summary>
     /// Finds the textures of a mesh's parts (<see cref="Resolver"/>).
@@ -114,11 +125,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     /// <param name="landmarks">Collect the world's landmarks (<see cref="LandmarkClass"/>) and keep them apart from the zones, to be drawn to
     /// <see cref="LandmarkDistance"/>. Without it (Faithful) every placement stays in its zone and the object distance rules all.</param>
-    internal WorldObjectRenderer(IGpuContext gpu, AssetLocator assets, WorldObjects objects, bool landmarks = false)
+    internal WorldObjectRenderer(IGpuContext gpu, AssetLocator assets, WorldObjects objects, bool landmarks = false,
+        TextureFeedback? feedback = null)
     {
         Gpu = gpu;
         this._assets = assets;
         this._objects = objects;
+        _feedback = feedback is { Enabled: true } ? feedback : null;
 
         // Both native programs are made here with every handle resolved, never inside a draw (the GL programs they replace are not made).
         _nativeFrame = new NativeFrame(gpu);
@@ -130,8 +143,18 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             "objects depth", RowLocation);
         _blendedProg = new ReflectedProgram(gpu, _nativeFrame, BuildingLodShaders.VertexNative(), BuildingLodShaders.BlendedNative(),
             "objects see-through", RowLocation);
+        if (_feedback is not null)
+        {
+            GpuSetLayout[] fbOwn = [_feedback.SetLayout];
+            _colourFb = new ReflectedProgram(gpu, _nativeFrame, BuildingLodShaders.VertexNative(), BuildingLodShaders.FragmentNative(feedback: true),
+                "objects feedback", RowLocation, fbOwn);
+            _solidFb = new ReflectedProgram(gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                BuildingLodShaders.FragmentNative(solid: true, feedback: true), "objects solid feedback", RowLocation, fbOwn);
+            _blendedFb = new ReflectedProgram(gpu, _nativeFrame, BuildingLodShaders.VertexNative(), BuildingLodShaders.BlendedNative(feedback: true),
+                "objects see-through feedback", RowLocation, fbOwn);
+        }
         _glassScene = new GlassScene(gpu);
-        _textureCache = new WorldTextureCache(gpu, assets, "object textures") { Share = TextureShare.For(gpu) };
+        _textureCache = new WorldTextureCache(gpu, assets, "object textures") { Share = TextureShare.For(gpu), Feedback = _feedback };
         var library = assets.Materials;
         _resolver = new MaterialResolver(objects.Database, library, assets);
         _meshes = new ObjectMeshCache(gpu, assets, _uploads);
@@ -216,6 +239,11 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         _solidProg.Dispose();
         _colourLean?.Dispose();
         _solidLean?.Dispose();
+        _colourFb?.Dispose();
+        _solidFb?.Dispose();
+        _blendedFb?.Dispose();
+        _colourLeanFb?.Dispose();
+        _solidLeanFb?.Dispose();
         _depthProg.Dispose();
         _blendedProg.Dispose();
         _glassScene.Dispose();
@@ -1051,16 +1079,29 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// Once a second, before <see cref="ObjectMeshCache.Trim"/>: everything within its draw range counts as in use, whether or not the camera looks
-    /// at it (instances reading the mesh, materials the textures), so only what is out of range gets unloaded, after the idle time.
+    /// Normalized horizontal camera forward direction (XZ), set each frame before <see cref="Update(Vector3)"/> so textures strictly behind the
+    /// 201° off-camera pre-warm hemisphere drop excess top mips and refine off-camera as the camera turns.
+    /// </summary>
+    internal Vector2 EyeForward { get; set; }
+
+    /// <summary>
+    /// Horizontal camera forward direction at the last <see cref="MarkInRange"/> pass.
+    /// </summary>
+    Vector2 _lastMarkForward;
+
+    /// <summary>
+    /// Once a second (or immediately when the camera rotates &gt; 5°), before <see cref="ObjectMeshCache.Trim"/>: everything within its draw range
+    /// counts as in use, whether or not the camera looks at it (instances reading the mesh, materials the textures), so only what is out of range
+    /// gets unloaded, after the idle time.
     /// </summary>
     void MarkInRange(Vector3 eye, bool force)
     {
         long now = Environment.TickCount64;
-        if (!force && now - _lastMark < 1000) return;
+        bool turned = MipStreaming.TurnedPastRescan(EyeForward, _lastMarkForward);
+        if (!force && !turned && now - _lastMark < 1000) return;
 
         UpdateNeedMargin(eye, now, force);
-        (_lastMarkEye, _lastMarkTime) = (eye, now);
+        (_lastMarkEye, _lastMarkTime, _lastMarkForward) = (eye, now, EyeForward);
         _lastMark = now;
         _markStamp++;
         _markedSets.Clear();
@@ -1077,10 +1118,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             foreach (var inst in landmarkZone.Real) MarkInstance(inst, reach, eye, now);
         }
 
-        // Mip streaming: each texture's nearest user, over how large a texel is there.
+        // Mip streaming: each texture's nearest visible exterior/open user, over how large a texel is there; materials used only inside closed
+        // buildings stay resident at a far need so they drop excess top mips until their building is opened.
         foreach (var set in _markedSets)
+        {
+            float near = float.IsFinite(set.Near) ? set.Near : 1e6f;
+            float nearScaled = float.IsFinite(set.NearScaled) ? set.NearScaled : 1e6f;
             foreach (var part in set.Parts)
-                part.Offer(part.Triplanar ? set.Near : set.NearScaled);
+                part.Offer(part.Triplanar ? near : nearScaled);
+        }
         _textureCache.CommitNeeds();
         _textureCache.Rebalance();
 
@@ -1167,9 +1213,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             set.Near = set.NearScaled = float.PositiveInfinity;
             _markedSets.Add(set);
         }
+        if (InteriorHidden(inst.Placed) || StandsAbove(inst) || ClosedAround(inst)) return;
         value = _streamer.DetailNear(eye, inst.Centre) - inst.Radius;
-        float near = Math.Max(value - _needMargin, 0);
-        if (near < set.Near) set.Near = near;
 
         // A mesh is kept ready for where the camera will be by the next pass and the remake (1.5 s of its speed), a texture for half a second
         // (its two levels of margin do the rest).
@@ -1182,6 +1227,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             _markedMeshes.Add(mesh);
         }
         else if (meshNear < mesh.NearPass) mesh.NearPass = meshNear;
+        if (!MipStreaming.InPrewarmHemisphere(inst.Centre, inst.Radius, eye, EyeForward)) return;
+        float near = Math.Max(value - _needMargin, 0);
+        if (near < set.Near) set.Near = near;
         float scaled = near / Math.Max(inst.Radius / Math.Max(inst.Gpu.Radius, 1e-6f), 1e-6f);
         if (scaled < set.NearScaled) set.NearScaled = scaled;
     }
@@ -2810,12 +2858,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// The last state per segment kind (0 colour, 1 depth, 2 colour wireframe, 3 depth wireframe, 4 solid colour, 5 see-through), for the quick
     /// compare.
     /// </summary>
-    readonly SegmentPipeline[] _lastSegment = new SegmentPipeline[6];
+    readonly SegmentPipeline[] _lastSegment = new SegmentPipeline[9];
 
     /// <summary>
     /// The id of <see cref="_lastSegment"/> per kind (0: none yet).
     /// </summary>
-    readonly int[] _segmentIds = new int[6];
+    readonly int[] _segmentIds = new int[9];
 
     /// <summary>
     /// The segment ids handed out so far.
@@ -2988,7 +3036,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     {
         if (_drawCount == 0) return;
         string label = _depthPass ? "objects depth" : wire ? "objects wire" : "objects";
-        int kind = (_depthPass ? 1 : 0) + (wire ? 2 : 0);
+        bool fbActive = !_depthPass && !wire && _feedback is { ActiveThisFrame: true };
+        if (fbActive) prog = ColourProg(feedback: true);
+        int kind = fbActive ? 6 : (_depthPass ? 1 : 0) + (wire ? 2 : 0);
 
         // Prepare (wave 4, docs/renderer-native.md 6.2): the pass state, the sets, and per draw everything resolved (pipeline, buffers, the push
         // block with its bindless indices), into a job that only records.
@@ -3005,10 +3055,11 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         int segment = SegmentId(kind, prog.P, targets, state);
 
         // The fully visible draws of a colour pass use the program without a discard (own segment, own pipelines per part).
-        var solidProg = SolidProg();
-        int solidSegment = !_depthPass && !wire ? SegmentId(4, solidProg.P, targets, state) : 0;
+        var solidProg = SolidProg(fbActive);
+        int solidSegment = !_depthPass && !wire ? SegmentId(fbActive ? 7 : 4, solidProg.P, targets, state) : 0;
         var job = _drawJobs.Rent();
         (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, prog.P, 0);
+        job.FeedbackSet = fbActive ? _feedback!.Set : default;
         job.Frame = _nativeFrame.Prepare(in view);
         for (int a = 0; a < 4; a++) job.Rows[a] = new GpuBufferBinding(_instances.Handle, _instances.Offset + (ulong)(16 * a));
         NewTextureSegment();
@@ -3048,18 +3099,38 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// The main colour program for this frame's lighting: the lean one while <see cref="LeanLighting.Active"/>.
+    /// The main colour program for this frame's lighting: the lean one while <see cref="LeanLighting.Active"/>, and the feedback-recording variant
+    /// when <paramref name="feedback"/> is true.
     /// </summary>
-    ReflectedProgram ColourProg() => !LeanLighting.Active ? _colourProg
-        : _colourLean ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(), BuildingLodShaders.FragmentNative(lean: true),
-            "objects lean", RowLocation);
+    ReflectedProgram ColourProg(bool feedback = false)
+    {
+        if (feedback && _colourFb is not null)
+        {
+            return !LeanLighting.Active ? _colourFb
+                : _colourLeanFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                    BuildingLodShaders.FragmentNative(lean: true, feedback: true), "objects lean feedback", RowLocation, [_feedback!.SetLayout]);
+        }
+        return !LeanLighting.Active ? _colourProg
+            : _colourLean ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                BuildingLodShaders.FragmentNative(lean: true), "objects lean", RowLocation);
+    }
 
     /// <summary>
     /// The solid colour program for this frame's lighting (<see cref="ColourProg"/>).
     /// </summary>
-    ReflectedProgram SolidProg() => !LeanLighting.Active ? _solidProg
-        : _solidLean ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-            BuildingLodShaders.FragmentNative(solid: true, lean: true), "objects solid lean", RowLocation);
+    ReflectedProgram SolidProg(bool feedback = false)
+    {
+        if (feedback && _solidFb is not null)
+        {
+            return !LeanLighting.Active ? _solidFb
+                : _solidLeanFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                    BuildingLodShaders.FragmentNative(solid: true, lean: true, feedback: true), "objects solid lean feedback", RowLocation,
+                    [_feedback!.SetLayout]);
+        }
+        return !LeanLighting.Active ? _solidProg
+            : _solidLean ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                BuildingLodShaders.FragmentNative(solid: true, lean: true), "objects solid lean", RowLocation);
+    }
 
     /// <summary>
     /// A stable number for a segment's pipeline state, so a part compares one int per draw.
@@ -3246,6 +3317,11 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         public FrameBinding Frame;
 
         /// <summary>
+        /// Optional set-2 texture feedback descriptor set bound on colour and blended passes.
+        /// </summary>
+        public GpuSet FeedbackSet;
+
+        /// <summary>
         /// The four instance-row bindings: the batch matrices' rows, 16 bytes apart.
         /// </summary>
         public readonly GpuBufferBinding[] Rows = new GpuBufferBinding[4];
@@ -3271,6 +3347,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             cmd.SetDepth(state.DepthTest, state.DepthWrite, state.Compare);
             cmd.SetDepthBias(state.BiasEnable, state.BiasConstant, state.BiasSlope);
             NativeFrame.Record(cmd, Program, in Frame);
+            if (!FeedbackSet.IsNull) cmd.BindSets(Program, 2, [FeedbackSet], []);
             cmd.BindVertexBuffers(RowLocation, Rows);
             ObjectPush last = default;
             bool pushed = false;
@@ -3435,12 +3512,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     void RecordBlended(PassTargets targets, DrawState state, bool glass, string label)
     {
-        int segment = SegmentId(5, _blendedProg.P, targets, state);
-        var job = BlendedJob(targets, state);
+        bool fb = _feedback is { ActiveThisFrame: true } && _blendedFb is not null;
+        var prog = fb ? _blendedFb! : _blendedProg;
+        int segment = SegmentId(fb ? 8 : 5, prog.P, targets, state);
+        var job = BlendedJob(targets, state, prog, fb);
         for (int i = _blended.Count - 1; i >= 0; i--)
         {
             var d = _blended[i];
-            if (DrawnAsGlass(d) == glass) job.Draws[job.Count++] = BlendedDraw(d, segment, state, targets.Formats);
+            if (DrawnAsGlass(d) == glass) job.Draws[job.Count++] = BlendedDraw(d, prog, segment, state, targets.Formats);
         }
 
         if (job.Count > 0) Gpu.Record(label, job);
@@ -3450,10 +3529,11 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// <summary>
     /// A draw job for the held draws: the pass state, the view and the instance rows.
     /// </summary>
-    DrawJob BlendedJob(PassTargets targets, DrawState state)
+    DrawJob BlendedJob(PassTargets targets, DrawState state, ReflectedProgram prog, bool fb)
     {
         var job = _drawJobs.Rent();
-        (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, _blendedProg.P, 0);
+        (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, prog.P, 0);
+        job.FeedbackSet = fb ? _feedback!.Set : default;
         job.Frame = _nativeFrame.Prepare(in _blendedView);
         for (int a = 0; a < 4; a++) job.Rows[a] = new GpuBufferBinding(_blendedRows.Buffer, _blendedRows.Offset + (ulong)(16 * a));
         NewTextureSegment();
@@ -3486,7 +3566,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// the second normal slot (a see-through item is never dual) carries the scene's copy and only the front faces are drawn, else the glass
     /// flag is dropped.
     /// </summary>
-    DrawJob.Draw BlendedDraw(ObjDraw d, int segment, DrawState state, AttachmentFormats formats)
+    DrawJob.Draw BlendedDraw(ObjDraw d, ReflectedProgram prog, int segment, DrawState state, AttachmentFormats formats)
     {
         bool glass = DrawnAsGlass(d);
         ref var pc = ref d.Push;
@@ -3500,10 +3580,10 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
         var part = d.Part;
         ref var n = ref part.BlendedNative;
-        Current(ref n, part, _blendedProg);
+        Current(ref n, part, prog);
         return new DrawJob.Draw
         {
-            Pipeline = n.SegA == segment ? n.PipeA!.Value : PipelineFor(ref n, _blendedProg, segment, state, formats, "objects see-through"),
+            Pipeline = n.SegA == segment ? n.PipeA!.Value : PipelineFor(ref n, prog, segment, state, formats, "objects see-through"),
             Vertices = n.Vertices,
             Elements = new GpuBufferBinding(n.Elements.Buffer, n.Elements.Offset + (ulong)part.Offset[d.Level] * 4),
             Push = pc,

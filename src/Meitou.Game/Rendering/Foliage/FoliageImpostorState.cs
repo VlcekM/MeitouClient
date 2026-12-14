@@ -121,9 +121,19 @@ sealed class FoliageImpostorState
     public int Extra;
 
     /// <summary>
+    /// Extra top albedo levels taken off because every instance of this atlas lies strictly behind the 201° off-camera pre-warm cone.
+    /// </summary>
+    public int BehindExtra;
+
+    /// <summary>
     /// Top albedo levels left out of the resident textures (<see cref="ImpostorTextures.SkipOf"/>), and what the plan wants.
     /// </summary>
     public int Skip, WantSkip;
+
+    /// <summary>
+    /// CPU distance-based skip at which GPU feedback last confirmed <see cref="Skip"/> was sufficient (<c>-1</c> when not feedback-coarsened).
+    /// </summary>
+    public int FeedbackCpuSkip = -1;
 
     /// <summary>
     /// Since when the atlas has held a finer level than the plan wants (tick; 0 when it does not).

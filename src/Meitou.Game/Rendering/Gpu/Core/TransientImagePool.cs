@@ -103,7 +103,7 @@ internal sealed unsafe class TransientImagePool : IDisposable
     /// <summary>
     /// Number of phases in <see cref="TransientPhase"/>.
     /// </summary>
-    const int PhaseCount = 12;
+    const int PhaseCount = 13;
 
     /// <summary>
     /// Minimum size of a transient aliasing block (64 MB, matching <see cref="GpuAllocator.DefaultBlockSize"/>).

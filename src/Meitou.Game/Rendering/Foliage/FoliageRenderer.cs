@@ -102,6 +102,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly WorldTextureCache _textures;
 
     /// <summary>
+    /// Optional GPU visibility and mip feedback buffer shared with objects (null when disabled or unavailable).
+    /// </summary>
+    readonly TextureFeedback? _feedback;
+
+    /// <summary>
     /// The layout workers' worlds not in use (one per layout in flight).
     /// </summary>
     readonly ConcurrentBag<FoliageWorld> _worlds = [];
@@ -319,12 +324,25 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// level jobs, the GPU cull (Vulkan; Metal unless <see cref="MetalGpuCull"/> turns it off) and the grass store.
     /// </summary>
     public FoliageRenderer(IGpuContext gpu, GameInstall install, GameDatabase db, WorldLevelData levels, AssetLocator assets)
+        : this(gpu, install, db, levels, assets, null)
+    {
+    }
+
+    /// <summary>
+    /// Loads the catalog and the layout cache, compiles the mesh, prepass and grass programs with optional GPU texture mip feedback
+    /// (<paramref name="feedback"/>), and makes the texture cache, the traced scene, the level jobs, the GPU cull and the grass store.
+    /// </summary>
+    internal FoliageRenderer(IGpuContext gpu, GameInstall install, GameDatabase db, WorldLevelData levels, AssetLocator assets,
+        TextureFeedback? feedback)
     {
         Gpu = gpu;
         this._install = install;
         this._db = db;
         this._levels = levels;
         this._assets = assets;
+        _feedback = feedback is { Enabled: true } ? feedback : null;
+        bool fb = _feedback is not null;
+        GpuSetLayout[] fbOwn = fb ? [_feedback!.SetLayout] : [];
         var watch = Stopwatch.StartNew();
         _catalog = FoliageCatalog.Load(db);
         if (!LoadCaches.Disabled)
@@ -333,10 +351,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LayoutCache = null; }
         }
         _nativeFrame = new NativeFrame(gpu);
-        _colourMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(),
-            "foliage meshes", FoliageShaders.InstanceLocation);
-        _colourSolidMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(solid: true),
-            "foliage meshes solid", FoliageShaders.InstanceLocation);
+        _colourMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(feedback: fb),
+            "foliage meshes", FoliageShaders.InstanceLocation, fbOwn);
+        _colourSolidMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(),
+            FoliageShaders.MeshFragmentNative(solid: true, feedback: fb), "foliage meshes solid", FoliageShaders.InstanceLocation, fbOwn);
         _depthMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshDepthNative(),
             "foliage mesh depth", FoliageShaders.InstanceLocation);
         _prepassMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(),
@@ -347,7 +365,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             "foliage grass", FoliageShaders.InstanceLocation);
         _grassMotionProgram = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.GrassMotionVertexNative(),
             FoliageShaders.GrassMotionFragmentNative(), "foliage grass motion", FoliageShaders.InstanceLocation);
-        _textures = new WorldTextureCache(gpu, assets, "foliage textures") { Share = TextureShare.For(gpu) };
+        _textures = new WorldTextureCache(gpu, assets, "foliage textures") { Share = TextureShare.For(gpu), Feedback = _feedback };
         _rays = new FoliageRayScene(gpu, _textures, _zones);
         NearFade = new FoliageNearFade(gpu);
         _lodJobs = new FoliageLodJobs(assets, Messages, Decode);
@@ -1941,9 +1959,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     static float TexelScale(Model model, FoliageMaterial? material)
     {
-        if (material is null || material.Triplanar) return float.PositiveInfinity;
+        if (material is null) return float.PositiveInfinity;
         float tile = Math.Min(material.Tile.X, material.Tile.Y);
         if (!(tile > 0)) return float.PositiveInfinity;
+        if (material.Triplanar) return 5000f / tile;
         float uv = 0;
         foreach (var part in model.Parts) if (part.Indices.Length > 0) uv = Math.Max(uv, MeshTexelScale.Of(part));
         return uv > 0 ? uv / tile : float.PositiveInfinity;
@@ -2054,16 +2073,28 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     public double IdleSeconds { get; set; } = 60;
 
     /// <summary>
-    /// Once a second: marks the meshes (and their textures) of every zone group within its range as in use, whatever the camera looks at, and
-    /// unloads the GPU meshes unused for <see cref="IdleSeconds"/>. A mesh needed again is decoded and uploaded afresh (<see cref="Reload"/>).
-    /// The same pass gives the textures their mip streaming need: the group's nearest instance over the texel size at its largest scale, offered
-    /// before the keys are read so a first load already drops what the view cannot sample.
+    /// Normalized horizontal camera forward direction (XZ), set each frame for off-camera 201° pre-warm cone texture streaming.
+    /// </summary>
+    internal Vector2 EyeForward { get; set; }
+
+    /// <summary>
+    /// Horizontal camera forward direction at the last <see cref="TrimResident"/> pass.
+    /// </summary>
+    Vector2 _lastTrimForward;
+
+    /// <summary>
+    /// Once a second (or immediately when the camera rotates &gt; 5°): marks the meshes (and their textures) of every zone group within its range as
+    /// in use, whatever the camera looks at, and unloads the GPU meshes unused for <see cref="IdleSeconds"/>. A mesh needed again is decoded and
+    /// uploaded afresh (<see cref="Reload"/>). The same pass gives the textures their mip streaming need: the group's nearest instance over the
+    /// texel size at its largest scale, offered before the keys are read so a first load already drops what the view cannot sample.
     /// </summary>
     void TrimResident(Vector3 eye, bool force)
     {
         long now = Environment.TickCount64;
-        if (!force && now - _lastTrim < 1000) return;
+        bool turned = MipStreaming.TurnedPastRescan(EyeForward, _lastTrimForward);
+        if (!force && !turned && now - _lastTrim < 1000) return;
         _lastTrim = now;
+        _lastTrimForward = EyeForward;
         foreach (var state in _zones.Values)
         {
             if (!state.Ready) continue;
@@ -2081,6 +2112,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 if (!a.Resident) Reload(a, eyeZone);
                 if (!a.HasBounds) continue;
                 float near = g.BoundsReady ? BoxDistance(g.BoundMin, g.BoundMax, eye) : eyeZone, scale = Math.Max(g.MaxScale, 1e-6f);
+                if (g.BoundsReady && g.SpheresReady && near < 1500f && g.Instances.Length > 0)
+                    near = MathF.Max(near, NearestSphereDistance(g.Instances, eye));
                 if (float.IsFinite(keptZone))
                 {
                     float kept = keptZone;
@@ -2088,8 +2121,12 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                             g.BoundMax, k)); }
                     near = MathF.Min(near, MathF.Max(kept, KeptViewDistance));
                 }
-                Offer(a.MainMaterial, near / (a.MainTexel * scale));
-                Offer(a.LeavesMaterial, near / (a.LeavesTexel * scale));
+                bool behindCone = g.BoundsReady && EyeForward.LengthSquared() >= 0.25f
+                    && !MipStreaming.InPrewarmHemisphere((g.BoundMin + g.BoundMax) * 0.5f,
+                        Vector3.Distance(g.BoundMin, g.BoundMax) * 0.5f, eye, EyeForward);
+                bool impostorOnly = Impostors && a.Impostor?.Textures is not null && near > DistanceFor(a) * 1.25f;
+                Offer(a.MainMaterial, impostorOnly || behindCone ? 1e6f : near / (a.MainTexel * scale));
+                Offer(a.LeavesMaterial, impostorOnly || behindCone ? 1e6f : near / (a.LeavesTexel * scale));
                 foreach (var m in (ReadOnlySpan<FoliageMaterial?>)[a.MainMaterial, a.LeavesMaterial])
                 {
                     // reading a key counts as use (WorldTexture.Key)
@@ -2112,6 +2149,28 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             a.Bytes = 0;
             _meshUnloads++;
         }
+    }
+
+    /// <summary>
+    /// Distance from <paramref name="eye"/> to the nearest instance sphere surface in <paramref name="instances"/> (clamped at 0; used when the
+    /// camera sits inside a zone-wide foliage bounding box whose instances only ring the town perimeter).
+    /// </summary>
+    static float NearestSphereDistance(FoliageInstanceRecord[] instances, Vector3 eye)
+    {
+        float best = float.PositiveInfinity;
+        var origin = new Vector4(eye, 0f);
+        for (int i = 0; i < instances.Length; i++)
+        {
+            var s = instances[i].Sphere;
+            var diff = s - origin;
+            float d = MathF.Sqrt(diff.X * diff.X + diff.Y * diff.Y + diff.Z * diff.Z) - s.W;
+            if (d < best)
+            {
+                best = d;
+                if (best <= 0f) return 0f;
+            }
+        }
+        return MathF.Max(best, 0f);
     }
 
     /// <summary>
@@ -3663,6 +3722,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         int segment = SegmentId(depth ? DepthKind : prepass ? PrepassKind : equal ? EqualKind : ColourKind, p, targets, state);
         var job = _meshJobs.Rent();
         (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, p, 0);
+        if (!depth && !prepass && _feedback is not null)
+            (job.FeedbackSet, job.FeedbackProgA, job.FeedbackProgB) = (_feedback.Set, _colourMesh.P.Index, _colourSolidMesh.P.Index);
+        else
+            (job.FeedbackSet, job.FeedbackProgA, job.FeedbackProgB) = (default, -1, -1);
         var view = new ViewConstants { ViewProjection = Projected(viewProjection, eye), Eye = eye, LightDir = light, FogColour = fogColour,
             FogDistance = fogDistance };
         if (!depth) InteriorMaskRenderer.Apply(ref view, InteriorCut);
@@ -3844,6 +3907,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             // the scene's depth test and write.
             var billboards = _meshJobs.Rent();
             (billboards.Owner, billboards.Targets, billboards.State, billboards.Program, billboards.Count) = (this, targets, sceneState, p, 0);
+            (billboards.FeedbackSet, billboards.FeedbackProgA, billboards.FeedbackProgB) = (default, -1, -1);
             billboards.Frame = job.Frame;
             for (int a = 0; a < 4; a++) billboards.Rows[a] = job.Rows[a];
             AddImpostorDraws(billboards, false, viewProjection, targets, sceneState, coverage, indirect, _meshDraws.Count + _rockDraws.Count,
@@ -3895,6 +3959,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             /// </summary>
             public ulong ArgsOffset;
             /// <summary>
+            /// Whether the draw's program declares set 2 (<see cref="FeedbackSet"/>).
+            /// </summary>
+            public bool BindFeedback;
+            /// <summary>
             /// A plain draw's index count, first index, instance count and first instance.
             /// </summary>
             public uint IndexCount, FirstIndex, Instances, FirstInstance;
@@ -3920,6 +3988,14 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         /// The native frame sets of the segment.
         /// </summary>
         public FrameBinding Frame;
+        /// <summary>
+        /// Optional set-2 texture feedback descriptor set and the two colour program indices that declare it.
+        /// </summary>
+        public GpuSet FeedbackSet;
+        /// <summary>
+        /// Program indices of the colour and solid foliage mesh programs that bind <see cref="FeedbackSet"/>.
+        /// </summary>
+        public int FeedbackProgA, FeedbackProgB;
         /// <summary>
         /// The instance row bindings (locations 7 to 10).
         /// </summary>
@@ -3967,6 +4043,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 if (!frameBound || drawProgram.Index != boundProgram.Index)
                 {
                     NativeFrame.Record(cmd, drawProgram, in Frame);
+                    if (!FeedbackSet.IsNull && (d.BindFeedback || drawProgram.Index == FeedbackProgA || drawProgram.Index == FeedbackProgB))
+                        cmd.BindSets(drawProgram, 2, [FeedbackSet], []);
                     boundProgram = drawProgram;
                     frameBound = true;
                 }

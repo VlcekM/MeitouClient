@@ -71,8 +71,8 @@ sealed unsafe class TerrainShadowMap : IDisposable
     readonly SampledTexture _targetSampled;
 
     /// <summary>
-    /// The sweep's other RG32F target, made at the first build and kept: making and freeing its 32 MB at every build stalled the render thread
-    /// (11-21 ms a build on an RTX 4070, once a second while the sun turns).
+    /// The sweep's other RG32F target, made at the first build and aliased in <see cref="TransientPhase.Shadows"/> (reuses the transient
+    /// render-target pool on Vulkan instead of holding a permanent 34 MB allocation or stalling on <c>vkAllocateMemory</c> at every sun rebuild).
     /// </summary>
     GpuTexture? _scratch;
 
@@ -218,6 +218,7 @@ sealed unsafe class TerrainShadowMap : IDisposable
         while ((1 << (passes - 1)) < _size) passes++;
 
         var scratch = Scratch();
+        Gpu.BeginTransientPhase(TransientPhase.Shadows);
 
         // Start on _target (0) for an odd pass count or scratch (1) for an even one so the final pass always lands in _target.
         int write = (passes - 1) & 1;
@@ -236,7 +237,7 @@ sealed unsafe class TerrainShadowMap : IDisposable
             _sweep.Set(_uDistance, step * _spacing);
             _sweep.Bind(_sourceSlot, pass == 0 ? _heightsSampled : write == 0 ? _scratchSampled : _targetSampled);
             var target = write == 0 ? _target : scratch;
-            cmd.BeginRendering(new RenderingDesc(new RenderTarget(target.Attachment(), LoadOp.Load, default), default, _size, _size));
+            cmd.BeginRendering(new RenderingDesc(new RenderTarget(target.Attachment(), LoadOp.DontCare, default), default, _size, _size));
             cmd.SetViewport(viewport);
             cmd.SetScissor(scissor);
             cmd.SetRaster(_state.Cull, _state.Front);
@@ -266,7 +267,10 @@ sealed unsafe class TerrainShadowMap : IDisposable
         if (_scratch is not null) return _scratch;
 
         _scratch = Gpu.CreateTexture(new TextureDesc(InternalFormat.Rg32F, _size, _size,
-            Use: TextureUse.Sampled | TextureUse.ColourTarget, Name: "terrain shadow map scratch"));
+            Use: TextureUse.Sampled | TextureUse.ColourTarget, Name: "terrain shadow map scratch")
+        {
+            Transient = TransientLifetime.Single(TransientPhase.Shadows),
+        });
         _scratchSampled = new SampledTexture(_linear, _scratch.View());
         return _scratch;
     }

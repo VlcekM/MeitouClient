@@ -657,6 +657,10 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public bool HasTessellation { get; private set; }
     /// <summary>
+    /// Fragment-stage storage buffer writes and atomics are on (the core <c>fragmentStoresAndAtomics</c> feature; terrain visibility feedback).
+    /// </summary>
+    public bool HasFragmentStoresAndAtomics { get; private set; }
+    /// <summary>
     /// Pipeline statistics queries are on (<see cref="VulkanDeviceOptions.TriangleMeasurements"/> and the device has them).
     /// </summary>
     public bool HasPipelineStatistics { get; private set; }
@@ -1669,6 +1673,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         DepthClamp = core.DepthClamp;
         SamplerAnisotropy = core.SamplerAnisotropy;
         HasTessellation = core.TessellationShader;
+        HasFragmentStoresAndAtomics = core.FragmentStoresAndAtomics;
         HasGeometryShader = core.GeometryShader;
         TextureCompressionBc = core.TextureCompressionBC;
         IndependentBlend = core.IndependentBlend;
@@ -1857,6 +1862,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         DepthClamp = DepthClamp,
         SamplerAnisotropy = SamplerAnisotropy,
         TessellationShader = HasTessellation,
+        FragmentStoresAndAtomics = HasFragmentStoresAndAtomics,
         GeometryShader = HasGeometryShader,
         TextureCompressionBC = TextureCompressionBc,
         IndependentBlend = IndependentBlend,
@@ -2161,18 +2167,19 @@ public sealed unsafe class VulkanDevice : IDisposable
         try
         {
             nuint size = 0;
-            Vk.GetPipelineCacheData(Device, PipelineCache, &size, null);
-
-            if (size == 0)
+            if (Vk.GetPipelineCacheData(Device, PipelineCache, &size, null) != Result.Success || size == 0 || size > 256u * 1024 * 1024)
             {
                 return;
             }
 
-            var bytes = new byte[size];
+            var bytes = new byte[(int)size];
 
             fixed (byte* p = bytes)
             {
-                Vk.GetPipelineCacheData(Device, PipelineCache, &size, p);
+                if (Vk.GetPipelineCacheData(Device, PipelineCache, &size, p) != Result.Success || size == 0 || size > (nuint)bytes.Length)
+                {
+                    return;
+                }
             }
 
             var dir = Path.GetDirectoryName(Path.GetFullPath(_pipelineCachePath));
@@ -2183,7 +2190,7 @@ public sealed unsafe class VulkanDevice : IDisposable
             }
 
             var tmp = $"{_pipelineCachePath}.{Environment.ProcessId}.tmp";   // processes saving at once each write their own, the last move wins
-            File.WriteAllBytes(tmp, bytes.AsSpan(0, (int)size).ToArray());
+            File.WriteAllBytes(tmp, bytes.AsSpan(0, (int)size));
             File.Move(tmp, _pipelineCachePath, true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

@@ -182,7 +182,7 @@ The chain mail's clip cut-outs show the skin under them as without it (the disca
 
 `CharacterContent` owns buffers/textures/morph arena; worker fetching/preparation precedes render
 uploads. Reuse appearances/content; replace only after ready and retire after GPU consumers.
-`CharacterTextureBudget` shares mip/VRAM pressure policy; unavailable content uses a stand-in. Over 90% of the cache's mark it coarsens from
+`CharacterTextureBudget` shares mip/VRAM pressure policy and `TextureFeedback` GPU mip feedback (recorded in `CharacterVisibility.Resolve` and on ~16 Hz duty-cycled forward colour frames at set 2 binding 0; unavailable content uses a stand-in). Characters strictly behind the 201° off-camera pre-warm cone (`MipStreaming.InPrewarmHemisphere`, 8 m 360° close bubble, 5° turn rescan) or inside closed building interiors beyond 8 m keep textures resident at coarse need (`1e6f`) and refine off-camera before entering view or on doorway visibility (**Observed** RTX 4090, The Hub `--crowd 50`: 344 -> 264 MB with 0 pop-in and 0 Vulkan validation errors). Over 90% of the cache's mark it coarsens from
 the far end (engine choice): a part used farther than the `Pivot` distance offers its need (distance over texel size) times distance / pivot (a
 level per doubling past it, at most x512); the pivot starts at the farthest user, comes in by 1.6 every 500 ms but never nearer than the nearest, holds
 between half and 90% of the mark and goes out by 1.2 under half, off once past the farthest. In distance, not need, so every part of the nearest

@@ -261,6 +261,7 @@ static partial class WorldApp
         if (gpu.Streamer is { } streamer)
         {
             var streamWatch = Stopwatch.StartNew();
+            streamer.EyeForward = TerrainStreamer.HorizontalForward(camera.Eye, camera.Target);
             streamer.Settle(camera.Eye);
             Console.WriteLine($"streamed  {streamer.Describe()} ({streamWatch.ElapsedMilliseconds} ms)");
         }

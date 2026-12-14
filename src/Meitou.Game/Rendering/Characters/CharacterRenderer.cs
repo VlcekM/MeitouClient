@@ -63,6 +63,15 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// </summary>
     ReflectedProgram? _colourEarly, _colourEarlyLean, _prepassProg;
     /// <summary>
+    /// Forward colour program variants with GPU texture mip feedback (set 2 binding 0), used only on feedback-sampling frames when the visibility
+    /// buffer is off.
+    /// </summary>
+    ReflectedProgram? _colourFb, _colourLeanFb, _colourEarlyFb, _colourEarlyLeanFb;
+    /// <summary>
+    /// Shared GPU texture mip feedback buffer (null when disabled or not wired).
+    /// </summary>
+    readonly TextureFeedback? _feedback;
+    /// <summary>
     /// The meshes, textures, rigs, morphs and material table the assets are built from.
     /// </summary>
     readonly CharacterContent _content;
@@ -602,6 +611,11 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public bool Interior;
         /// <summary>
+        /// In a building interior whose roof is currently closed (not in <see cref="WorldObjectRenderer.InteriorView"/>): its textures are not
+        /// forced to full resolution beyond the 8 m close bubble unless GPU feedback sees them through a doorway.
+        /// </summary>
+        public bool ClosedInterior;
+        /// <summary>
         /// Holds bones taken from another character (<see cref="CharacterInstance.FreezeFrom"/>): never posed.
         /// </summary>
         public bool Frozen;
@@ -965,6 +979,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// The character textures' memory governor.
     /// </summary>
     readonly CharacterTextureBudget _budget = new();
+    /// <summary>
+    /// Unit horizontal camera look direction on XZ for the 201° off-camera texture pre-warm cone (<see cref="Vector2.Zero"/> when unknown).
+    /// </summary>
+    internal Vector2 EyeForward { get; set; }
+    /// <summary>
+    /// Camera XZ forward at the last texture-budget commit, to trigger an immediate rescan when turning past <see cref="MipStreaming.TurnedPastRescan"/>.
+    /// </summary>
+    Vector2 _lastBudgetForward;
 
     /// <summary>
     /// Tells the character textures' mip streaming the camera: the render size in pixels and the vertical field of view (the upscaler's LOD bias is
@@ -1022,9 +1044,11 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// <summary>
     /// Compiles the colour, depth and motion programs and makes the content, the skin table and the pass timers.
     /// </summary>
-    public CharacterRenderer(IGpuContext gpu, GameInstall install, GameDatabase db, AssetLocator assetLocator, CharacterRigs? rigs = null)
+    public CharacterRenderer(IGpuContext gpu, GameInstall install, GameDatabase db, AssetLocator assetLocator, CharacterRigs? rigs = null,
+        TextureFeedback? feedback = null)
     {
         Gpu = gpu;
+        _feedback = feedback is { Enabled: true } ? feedback : null;
         _nativeFrame = new NativeFrame(gpu, extraStorage: 4);
         var colourFragment = CharacterShaders.Fragment(gpu.Shaders.DiscardNeedsLateDepth);
         _colourProg = new ReflectedProgram(gpu, _nativeFrame, CharacterShaders.Vertex(),
@@ -1033,7 +1057,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             CharacterShaders.InstanceLocation);
         _motionProg = new ReflectedProgram(gpu, _nativeFrame, CharacterShaders.MotionVertex(), CharacterShaders.MotionFragment(), "characters motion",
             CharacterShaders.InstanceLocation);
-        _content = new CharacterContent(gpu, install, db, assetLocator, rigs);
+        _content = new CharacterContent(gpu, install, db, assetLocator, rigs, _feedback);
         _skinScattering = new SkinScattering(gpu);
         if (gpu.Bindless is BindlessTable { Freed: { } freed }) _staleCheck = new StaleMaterialCheck(freed);
         _colourTimer = new PassTimer(gpu);
@@ -1455,7 +1479,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (!_states.TryGetValue(inst.Key, out var state)) _states[inst.Key] = state = new CharState();
         state.Seen = _updateStamp;
         l.State = state;
-        l.Interior = !far && InteriorObjects?.InteriorAt(l.Centre, ref state.Interior) is not null;
+        var room = !far ? InteriorObjects?.InteriorAt(l.Centre, ref state.Interior) : null;
+        l.Interior = room is not null;
+        l.ClosedInterior = room is not null && InteriorObjects is { AllFloors: false } io && !io.InteriorView.ContainsKey(room.PlacementId);
 
         bool newAsset = !ReferenceEquals(state.Asset, asset);
         (state.Asset, state.WeaponDrawn, state.RangedDrawn, state.BackDrawn) = (asset, inst.WeaponDrawn, inst.RangedDrawn, inst.BackDrawn);
@@ -1492,7 +1518,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     }
 
     /// <summary>
-    /// The animation layers the character plays (its poses' clips on its rig), then its asset's fixed ones.
+    /// The character's fixed posture layers (enabled at body creation in the original, so first in Ogre's enabled state list), then the animation
+    /// layers the character plays this frame.
     /// </summary>
     void AddLayers(ref Live l, in CharacterInstance inst)
     {
@@ -1820,8 +1847,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     void WriteMaterials(Vector3 eye)
     {
         CollectSlotParts(eye);
-        if (_budget.Due)
+        bool turned = MipStreaming.TurnedPastRescan(EyeForward, _lastBudgetForward);
+        if (_budget.Due || turned)
         {
+            _lastBudgetForward = EyeForward;
             OfferTextureNeeds();
             _budget.Commit(_content.Textures);
         }
@@ -1866,14 +1895,18 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     void CollectSlotParts(Vector3 eye)
     {
         _slotParts.Clear();
+        bool hasForward = EyeForward.LengthSquared() >= 0.25f;
         for (int i = 0; i < _liveCount; i++)
         {
             ref var l = ref _live[i];
             float distance = Vector3.Distance(eye, l.Centre);
+            bool portrait = _portraitKeys.Contains(l.Key);
+            bool inPrewarm = portrait || !hasForward || MipStreaming.InPrewarmHemisphere(l.Centre, l.Radius, eye, EyeForward);
+            bool closedFar = !portrait && l.ClosedInterior && distance > MipStreaming.CloseBubble;
 
             // A portrait shows the weapon stowed whatever is in the hands (ShowsInPortrait): a part drawn without being listed here has a stale
             // record, or none (slot -1). The stage's character is listed too, though drawn as in the world.
-            bool still = l.WeaponDrawn && _portraitKeys.Contains(l.Key);
+            bool still = l.WeaponDrawn && portrait;
             foreach (var part in l.Asset.Parts)
             {
                 bool shown = ShowsNow(part, in l)
@@ -1890,20 +1923,21 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
                     part.Near = float.PositiveInfinity;
                     _slotParts.Add(part);
                 }
-                part.Near = Math.Min(part.Near, Math.Max(distance - l.Radius * 0.5f, 0.5f));
+                if (inPrewarm && !closedFar) part.Near = Math.Min(part.Near, Math.Max(distance - l.Radius * 0.5f, 0.5f));
             }
         }
     }
 
     /// <summary>
     /// Mip streaming: each texture's nearest user over how large a texel of its part is there; textures load at the size that need allows. Offered on
-    /// the frame the budget commits them (every 500 ms), which also marks the textures used (reading the key), long before the cache's idle limits;
-    /// the kept points' looks too.
+    /// the frame the budget commits them (every 500 ms or on a camera turn past 5°), which also marks the textures used (reading the key), long before
+    /// the cache's idle limits; the kept points' looks too. Parts only used strictly behind the 201° pre-warm cone or inside shut buildings offer a
+    /// coarse need so they stay resident without holding full-res mips.
     /// </summary>
     void OfferTextureNeeds()
     {
         foreach (var part in _slotParts)
-            Offer(part, _budget.Scaled(part.Near, part.UvScale));
+            Offer(part, float.IsFinite(part.Near) ? _budget.Scaled(part.Near, part.UvScale) : 1e6f);
         foreach (var (asset, distance) in _keptLooks)
         {
             float near = Math.Max(Math.Max(distance, KeptViewDistance) - asset.Radius * 0.5f, 0.5f);
@@ -2222,6 +2256,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         _colourLean?.Dispose();
         _colourEarly?.Dispose();
         _colourEarlyLean?.Dispose();
+        _colourFb?.Dispose();
+        _colourLeanFb?.Dispose();
+        _colourEarlyFb?.Dispose();
+        _colourEarlyLeanFb?.Dispose();
         _prepassProg?.Dispose();
         _depthProg.Dispose();
         _motionProg.Dispose();
