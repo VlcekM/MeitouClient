@@ -1946,6 +1946,12 @@ public sealed unsafe class TerrainRenderer : IDisposable
             HeightFine = Index(_fineTexture, BindlessKind.Texture2D, _standIn2D),
             Diffuse = _standInArray,
             Normal = _standInArray,
+            DiffuseMid = _standInArray,
+            NormalMid = _standInArray,
+            DiffuseHigh = _standInArray,
+            NormalHigh = _standInArray,
+            DiffuseFar = _standInArray,
+            NormalFar = _standInArray,
             Height = _standInArray,
             Relief = _standIn2D,
             Blood = _standInArray,
@@ -2018,6 +2024,10 @@ public sealed unsafe class TerrainRenderer : IDisposable
         var set = t.Textures;
         c.Diffuse = Index(set.Diffuse, BindlessKind.Texture2DArray, _standInArray);
         c.Normal = Index(set.Normal, BindlessKind.Texture2DArray, _standInArray);
+        c.DiffuseMid = Index(set.DiffuseMid, BindlessKind.Texture2DArray, _standInArray);
+        c.NormalMid = Index(set.NormalMid, BindlessKind.Texture2DArray, _standInArray);
+        c.DiffuseHigh = Index(set.DiffuseHigh, BindlessKind.Texture2DArray, _standInArray);
+        c.NormalHigh = Index(set.NormalHigh, BindlessKind.Texture2DArray, _standInArray);
         c.DiffuseFar = Index(set.DiffuseFar, BindlessKind.Texture2DArray, _standInArray);
         c.NormalFar = Index(set.NormalFar, BindlessKind.Texture2DArray, _standInArray);
         c.FarLod = set.FarLod;
@@ -2686,6 +2696,10 @@ public sealed unsafe class TerrainRenderer : IDisposable
             var set = t.Textures;
             c.Diffuse = Index(set.Diffuse, BindlessKind.Texture2DArray, _standInArray);
             c.Normal = Index(set.Normal, BindlessKind.Texture2DArray, _standInArray);
+            c.DiffuseMid = Index(set.DiffuseMid, BindlessKind.Texture2DArray, _standInArray);
+            c.NormalMid = Index(set.NormalMid, BindlessKind.Texture2DArray, _standInArray);
+            c.DiffuseHigh = Index(set.DiffuseHigh, BindlessKind.Texture2DArray, _standInArray);
+            c.NormalHigh = Index(set.NormalHigh, BindlessKind.Texture2DArray, _standInArray);
             c.DiffuseFar = Index(set.DiffuseFar, BindlessKind.Texture2DArray, _standInArray);
             c.NormalFar = Index(set.NormalFar, BindlessKind.Texture2DArray, _standInArray);
             c.FarLod = set.FarLod;
@@ -2713,6 +2727,10 @@ public sealed unsafe class TerrainRenderer : IDisposable
             HeightFine = Index(_fineTexture, BindlessKind.Texture2D, _standIn2D),
             Diffuse = _standInArray,
             Normal = _standInArray,
+            DiffuseMid = _standInArray,
+            NormalMid = _standInArray,
+            DiffuseHigh = _standInArray,
+            NormalHigh = _standInArray,
             DiffuseFar = _standInArray,
             NormalFar = _standInArray,
             Height = _standInArray,

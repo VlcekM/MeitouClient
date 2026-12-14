@@ -795,6 +795,10 @@ sealed class MaterialCache : IDisposable
         h.Add(c.Region);
         h.Add(c.Diffuse);
         h.Add(c.Normal);
+        h.Add(c.DiffuseMid);
+        h.Add(c.NormalMid);
+        h.Add(c.DiffuseHigh);
+        h.Add(c.NormalHigh);
         h.Add(c.DiffuseFar);
         h.Add(c.NormalFar);
         h.Add(c.FarLod);

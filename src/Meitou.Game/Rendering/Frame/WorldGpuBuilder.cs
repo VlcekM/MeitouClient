@@ -149,24 +149,25 @@ static class WorldGpuBuilder
     };
 
     /// <summary>
-    /// The terrain layers' array side: detects the largest square power-of-two layer texture in <paramref name="biomes"/> up to the device cap
-    /// (base 2048², up to 8192² for high-res packs), then applies the Landscape texture quality drop.
+    /// The terrain layers' maximum and base array sides: detects the largest square power-of-two layer texture in <paramref name="biomes"/> up to
+    /// the device cap (base 2048², up to 8192² for high-res packs), then applies the Landscape texture quality drop to both bounds.
     /// </summary>
-    static int TerrainLayerSize(GpuBuild b, IEnumerable<BiomeTerrain> biomes)
+    static (int MaxSize, int BaseSize) TerrainLayerSize(GpuBuild b, IEnumerable<BiomeTerrain> biomes)
     {
         int cap = MaxTerrainLayerSize(b.Context.VideoMemoryBudget);
         int detected = TerrainTextures.DetectLayerSize(b.Assets, biomes, cap);
         int terrainLevel = b.Options.TerrainTextureQuality ?? b.Options.TextureQuality;
         int drop = Data.Textures.TextureQuality.LevelsToDrop("terrain.dds", "Landscape", terrainLevel);
         int layerSize = Math.Max(detected >> drop, 16);
+        int baseSize = Math.Max(TerrainTextures.BaseLayerSize >> drop, 16);
         if (drop > 0)
         {
             string label = Data.Textures.TextureQuality.Labels[terrainLevel];
             Console.WriteLine($"textures  terrain quality {terrainLevel} ({label}): terrain layers {layerSize}² instead of {detected}²");
         }
         else if (detected > TerrainTextures.BaseLayerSize)
-            Console.WriteLine($"textures  high-res terrain layers detected: {layerSize}²");
-        return layerSize;
+            Console.WriteLine($"textures  high-res terrain layers detected: up to {layerSize}² (multi-tier)");
+        return (layerSize, baseSize);
     }
 
     /// <summary>
@@ -202,11 +203,11 @@ static class WorldGpuBuilder
         if (source is null || scene.Database is null) return (terrain, null);
         b.Step("biomes");
         var ready = b.Ready(source);
-        int layerSize = TerrainLayerSize(b, ready.All.Values);
-        var textures = TerrainTextures.Create(b.Context, b.Install, scene.Database, b.Assets, layerSize, source: ready);
+        var (layerSize, baseSize) = TerrainLayerSize(b, ready.All.Values);
+        var textures = TerrainTextures.Create(b.Context, b.Install, scene.Database, b.Assets, layerSize, baseSize, source: ready);
         foreach (var m in textures.Messages.Take(20)) Console.WriteLine($"warning   {m}");
         Console.WriteLine($"biomes    {textures.TotalBiomes} in the world, {textures.TotalPairs} texture pairs, "
-            + $"{textures.Capacity} near slots of {layerSize}² and "
+            + $"{textures.DescribeNear()} and "
             + $"{textures.FarSlots} far of {textures.FarSize}², BC3+BC5, {textures.ArrayBytes / 1048576} MB "
             + $"({b.Watch.ElapsedMilliseconds} ms)");
         terrain.SetTextures(textures);

@@ -1243,11 +1243,15 @@ static partial class TerrainShaders
         uniform bool uHasWorldColour;  // whole-world colour map available
         uniform float uCliffEps;       // the cliff weights up to this are dropped, the next as much ramp in (0: every nonzero weight counts)
 
-        uniform sampler2DArray uDiffuse;     // near arrays: the pairs near the eye at full size, by near slot (params texels 13 and 14; -1 none)
+        uniform sampler2DArray uDiffuse;     // near arrays (tier 0: base size), by near slot (params texels 13 and 14; -1 none, tier*256+slot)
         uniform sampler2DArray uNormal;
-        uniform sampler2DArray uDiffuseFar;  // far arrays: every resident pair, FarShift levels smaller, by far index (params texels 0 and 1)
+        uniform sampler2DArray uDiffuseMid;  // near arrays (tier 1: 2x base size, e.g. 4096)
+        uniform sampler2DArray uNormalMid;
+        uniform sampler2DArray uDiffuseHigh; // near arrays (tier 2: 4x base size, e.g. 8192)
+        uniform sampler2DArray uNormalHigh;
+        uniform sampler2DArray uDiffuseFar;  // far arrays: every resident pair, at FarSize (512), by far index (params texels 0 and 1)
         uniform sampler2DArray uNormalFar;
-        uniform float uFarLod;         // the near level from which a sample reads the far arrays (the same texels; TerrainTextures.FarShift less the bias)
+        uniform float uFarLod;         // far-array level threshold (-LodBias): below it a sample reads its near tier, else the far arrays
         uniform sampler2DArray uHeight;   // the layers' heights (GroundRelief): R from their normal maps, G from their diffuse; 1 the top, flat 1 without one
         uniform float uParallax;       // ground parallax: the depth of the height range in world units (1 unit = 10 cm); 0 off
         uniform float uBroadCut;       // GroundRelief.BroadCut: the relief's shapes wider than this are not hollows for the puddles (world units; 0 keeps all)
@@ -1375,7 +1379,7 @@ static partial class TerrainShaders
         GradCoord gradCoord(vec2 p, vec2 dx, vec2 dy)
         {
             GradCoord c; c.p = p; c.dx = dx; c.dy = dy;
-            float size = float(textureSize(uDiffuse, 0).x), a = length(dx) * size, b = length(dy) * size;
+            float size = float(textureSize(uDiffuseFar, 0).x), a = length(dx) * size, b = length(dy) * size;
             float hi = max(a, b), lo = max(min(a, b), 1e-6);
             c.lod = log2(max(hi / min(ceil(hi / lo), 16.0), 1e-6));
             return c;
@@ -1387,14 +1391,24 @@ static partial class TerrainShaders
         GradCoord cliffCoordZ(float vert, vec2 vd, vec2 s) { return gradCoord(vec2(texWorld.x / 5000.0, vert) * s, vec2(texDx.x / 5000.0, vd.x) * s, vec2(texDy.x / 5000.0, vd.y) * s); }
         vec4 tex(sampler2DArray s, GradCoord c, float layer) { return textureGrad(s, vec3(c.p, layer), c.dx, c.dy); }
 
-        // A layer from the near arrays where its pair has a slot there and the sample's level is under uFarLod, else from the far arrays: at uFarLod and
-        // beyond the far arrays' levels are the near arrays' (docs/render-terrain.md, "Layer arrays").
-        vec4 layerDiffuse(GradCoord c, float near, float far) { return near >= 0.0 && c.lod < uFarLod ? tex(uDiffuse, c, near) : tex(uDiffuseFar, c, far); }
-        // A layer's normal: both tiers hold BC5 (x and y of the unit vector, decoded at load: TerrainTextures.LoadNearNormal; the far arrays the same
-        // levels from FarShift down: LoadFarNormal), z is rebuilt here.
+        // A layer from its near tier (encoded as tier * 256 + slot in params texels 13 and 14) where its pair has a slot and the far-array level is
+        // under uFarLod, else from the far arrays: at uFarLod and beyond the far arrays hold the same texels (docs/render-terrain.md, "Layer arrays").
+        vec4 layerDiffuse(GradCoord c, float near, float far)
+        {
+            if (near < 0.0 || c.lod >= uFarLod) return tex(uDiffuseFar, c, far);
+            if (near >= 512.0) return tex(uDiffuseHigh, c, near - 512.0);
+            if (near >= 256.0) return tex(uDiffuseMid, c, near - 256.0);
+            return tex(uDiffuse, c, near);
+        }
+        // A layer's normal: all tiers hold BC5 (x and y of the unit vector, decoded at load: TerrainTextures.LoadNearNormal; the far arrays the same
+        // levels from FarSize down: LoadFarNormal), z is rebuilt here.
         vec4 layerNormal(GradCoord c, float near, float far)
         {
-            vec4 n = near >= 0.0 && c.lod < uFarLod ? tex(uNormal, c, near) : tex(uNormalFar, c, far);
+            vec4 n;
+            if (near < 0.0 || c.lod >= uFarLod) n = tex(uNormalFar, c, far);
+            else if (near >= 512.0) n = tex(uNormalHigh, c, near - 512.0);
+            else if (near >= 256.0) n = tex(uNormalMid, c, near - 256.0);
+            else n = tex(uNormal, c, near);
             vec2 xy = n.rg * 2.0 - 1.0;
             return vec4(n.rg, sqrt(max(1.0 - dot(xy, xy), 0.0)) * 0.5 + 0.5, 1.0);
         }
@@ -2594,6 +2608,10 @@ static partial class TerrainShaders
             vec4 rockDisplace;
             vec4 cliffDisplace;
             vec4 cliffExtra;
+            uint diffuseMid;
+            uint normalMid;
+            uint diffuseHigh;
+            uint normalHigh;
         } terrain;
 
         """;
@@ -2647,6 +2665,10 @@ static partial class TerrainShaders
         ["uHasWorldColour"] = "terrain.hasWorldColour",
         ["uDiffuse"] = "textures2DArray[terrain.diffuse]",
         ["uNormal"] = "textures2DArray[terrain.normal]",
+        ["uDiffuseMid"] = "textures2DArray[terrain.diffuseMid]",
+        ["uNormalMid"] = "textures2DArray[terrain.normalMid]",
+        ["uDiffuseHigh"] = "textures2DArray[terrain.diffuseHigh]",
+        ["uNormalHigh"] = "textures2DArray[terrain.normalHigh]",
         ["uDiffuseFar"] = "textures2DArray[terrain.diffuseFar]",
         ["uNormalFar"] = "textures2DArray[terrain.normalFar]",
         ["uFarLod"] = "terrain.farLod",
@@ -3347,7 +3369,7 @@ static partial class TerrainShaders
 /// The C# side of <see cref="TerrainShaders.ConstantsBlock"/> (std140; offsets checked against the reflection by a test). GLSL bools are 32-bit (0 /
 /// 1).
 /// </summary>
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 1200)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 1216)]
 struct TerrainConstants
 {
     /// <summary>
@@ -3719,6 +3741,22 @@ struct TerrainConstants
     /// <c>uCliffExtra</c>: steep ridge refine pixels (x) and cliff POM skip switch (y &gt; 0.5 skips redundant cliff POM where tessellated).
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(1184)] public System.Numerics.Vector4 CliffExtra;
+    /// <summary>
+    /// Bindless index of <c>uDiffuseMid</c> (tier 1 near diffuse array, 2× base size).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1200)] public uint DiffuseMid;
+    /// <summary>
+    /// Bindless index of <c>uNormalMid</c> (tier 1 near normal array, 2× base size).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1204)] public uint NormalMid;
+    /// <summary>
+    /// Bindless index of <c>uDiffuseHigh</c> (tier 2 near diffuse array, 4× base size).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1208)] public uint DiffuseHigh;
+    /// <summary>
+    /// Bindless index of <c>uNormalHigh</c> (tier 2 near normal array, 4× base size).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1212)] public uint NormalHigh;
 }
 
 /// <summary>

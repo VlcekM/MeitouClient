@@ -1,5 +1,8 @@
 using System.Collections.Concurrent;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Ogre;
@@ -51,9 +54,20 @@ public sealed unsafe class TerrainTextures : IDisposable
     readonly AssetLocator _assets;
 
     /// <summary>
-    /// The near layers' side and mip levels, the far layers' side, shift and mip levels, and the near arrays' initial slot count and resize step.
+    /// The base and maximum near layer sides, the far layers' side and mip levels, and the active per-size near array tiers (at most
+    /// <see cref="MaxNearTiers"/>: base, 2× base and 4× base).
     /// </summary>
-    readonly int _layerSize, _levelCount, _farSize, _farShift, _farLevels, _initialNear, _nearStep;
+    readonly int _baseLayerSize, _layerSize, _farSize, _farLevels;
+
+    /// <summary>
+    /// Per-size near array tiers, ordered from smallest (<see cref="_baseLayerSize"/>) to largest (<see cref="_layerSize"/>).
+    /// </summary>
+    readonly NearTier[] _tiers;
+
+    /// <summary>
+    /// True when world pairs span more than one native near tier (enables lazy allocation and per-tier budgets for larger tiers).
+    /// </summary>
+    readonly bool _multiTier;
 
     /// <summary>
     /// The blend information: the cells and their biome slots.
@@ -61,11 +75,16 @@ public sealed unsafe class TerrainTextures : IDisposable
     readonly BlendInfoFile _info;
 
     /// <summary>
-    /// The textures: the near and far layer arrays, the heights, the relief, the parameters, the cell table, the blend map, the overlay and colour
-    /// windows, the ground colour and the world colour (null until made, or when they could not be).
+    /// The textures: the far layer arrays, the heights, the relief, the parameters, the cell table, the blend map, the overlay and colour
+    /// windows, the ground colour and the world colour (null until made, or when they could not be). Near layer arrays live on <see cref="_tiers"/>.
     /// </summary>
+<<<<<<< HEAD
     TerrainTexture? _diffuseArray, _normalArray, _diffuseFar, _normalFar, _heightArray, _reliefTexture, _paramTexture, _cellTexture, _blendTexture,
         _overlayTexture, _colourTexture, _groundTexture, _worldColourTexture;
+=======
+    TerrainTexture? _diffuseFar, _normalFar, _heightArray, _reliefTexture, _paramTexture, _cellTexture, _blendTexture,
+        _overlayTexture, _colourTexture, _groundTexture, _giGroundTexture, _worldColourTexture;
+>>>>>>> c0c5c8023 (TerrainTextures: multi-tier near arrays with lazy 4K/8K tiers and SIMD pixel loops)
 
     /// <summary>
     /// How soft each ground texture is, for the marks feet and bodies leave (the ground trails).
@@ -81,7 +100,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// Pairs the biomes' layers and sizes the arrays; the textures are made by <see cref="Create"/>.
     /// </summary>
     TerrainTextures(IGpuContext gpu, GameInstall install, IReadOnlyDictionary<string, uint> biomeColours, AssetLocator assets, BlendInfoFile info,
-        BiomeTerrain[] all, int layerSize, MapWindows? maps)
+        BiomeTerrain[] all, int layerSize, int baseLayerSize, MapWindows? maps)
     {
         Gpu = gpu;
         this._install = install;
@@ -89,22 +108,38 @@ public sealed unsafe class TerrainTextures : IDisposable
         _softness = new GroundSoftness(install, Meitou.Data.LoadOrder.FromInstall(install).Entries.Select(e => e.Name));
         this._assets = assets;
         this._info = info;
-        this._layerSize = layerSize;
+        this._layerSize = Math.Max(layerSize, 16);
+        this._baseLayerSize = Math.Clamp(baseLayerSize, 16, _layerSize);
         _mapWindows = maps;
-        _levelCount = (int)Math.Log2(layerSize) + 1;
-        _farSize = Math.Min(Math.Max(layerSize >> FarShift, 4), MaxFarSize);
-        _farShift = (int)Math.Log2(Math.Max(layerSize / _farSize, 1));
+        _farSize = Math.Min(Math.Max(_baseLayerSize >> FarShift, 4), MaxFarSize);
         _farLevels = (int)Math.Log2(_farSize) + 1;
-        _initialNear = InitialNearFor(layerSize);
-        _nearStep = Math.Min(8, _initialNear);
+        _tiers = BuildNearTiers(_baseLayerSize, _layerSize);
         CellsX = info.CellsX;
         CellsZ = info.CellsZ;
         AddBiomes(all);
         _state = new BiomeState[_biomes.Count];
         PairBiomeLayers();
+        _multiTier = _tiers.Count(t => t.PairCount > 0) > 1;
         FarSlots = Math.Min(_pairs.Count, MaxFarLayers);
-        Capacity = Math.Min(_pairs.Count, Math.Min(_initialNear, NearSlotLimit()));
-        _owner = new Pair?[Capacity];
+        foreach (var tier in _tiers)
+        {
+            tier.InitialSlots = InitialNearFor(tier.Size, _multiTier);
+            tier.Step = StepFor(tier.Size, _multiTier);
+            bool eager = tier.PairCount > 0 && (!_multiTier || tier.Index == 0);
+            tier.Capacity = eager ? Math.Min(tier.PairCount, Math.Min(tier.InitialSlots, NearSlotLimit(tier))) : 0;
+            tier.Owner = new Pair?[tier.Capacity];
+        }
+    }
+
+    /// <summary>
+    /// Builds the per-size near tiers from <paramref name="baseSize"/> up to <paramref name="maxSize"/> by doubling (at most <see cref="MaxNearTiers"/>).
+    /// </summary>
+    static NearTier[] BuildNearTiers(int baseSize, int maxSize)
+    {
+        var list = new List<NearTier>(MaxNearTiers);
+        for (int size = baseSize; size <= maxSize && list.Count < MaxNearTiers; size <<= 1)
+            list.Add(new NearTier(list.Count, size));
+        return [.. list];
     }
 
     /// <summary>
@@ -122,10 +157,12 @@ public sealed unsafe class TerrainTextures : IDisposable
 
     /// <summary>
     /// Each biome's six layers as texture pairs, a pair shared by every layer with the same two textures (its far index in order of first use, its
-    /// tile the largest of its uses), and which biomes use each pair.
+    /// tile the largest of its uses, its near tier from the larger of its diffuse and normal headers), and which biomes use each pair.
     /// </summary>
     void PairBiomeLayers()
     {
+        int drop = _baseLayerSize < BaseLayerSize ? (int)Math.Log2(BaseLayerSize / _baseLayerSize) : 0;
+        var sideCache = _tiers.Length > 1 ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) : null;
         for (int b = 0; b < _biomes.Count; b++)
         {
             var layers = new Pair[6];
@@ -133,7 +170,11 @@ public sealed unsafe class TerrainTextures : IDisposable
             {
                 var key = (_biomes[b].Diffuse[l]?.ToLowerInvariant(), _biomes[b].Normal[l]?.ToLowerInvariant());
                 if (!_pairs.TryGetValue(key, out var pair))
-                    _pairs[key] = pair = new Pair { Diffuse = _biomes[b].Diffuse[l], Normal = _biomes[b].Normal[l], Far = _pairs.Count };
+                {
+                    var tier = ResolvePairTier(_biomes[b].Diffuse[l], _biomes[b].Normal[l], drop, sideCache);
+                    tier.PairCount++;
+                    _pairs[key] = pair = new Pair { Diffuse = _biomes[b].Diffuse[l], Normal = _biomes[b].Normal[l], Far = _pairs.Count, Tier = tier };
+                }
                 pair.Tile = Math.Max(pair.Tile, 5000 / Math.Max((_biomes[b].Tiling[l].X + _biomes[b].Tiling[l].Y) / 2, 1e-3f));
                 if (pair.Far >= MaxFarLayers) pair.Failed = true;
                 layers[l] = pair;
@@ -145,15 +186,51 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
+    /// Chooses the near array tier for a texture pair from the larger square power-of-two header of its diffuse and normal files, after applying
+    /// <paramref name="drop"/>.
+    /// </summary>
+    NearTier ResolvePairTier(string? diffuse, string? normal, int drop, Dictionary<string, int>? sideCache)
+    {
+        if (sideCache is null) return _tiers[0];
+
+        int nativeSide = Math.Max(CachedLayerSide(diffuse, sideCache), CachedLayerSide(normal, sideCache));
+        int target = Math.Clamp(Math.Max(nativeSide >> drop, 16), _baseLayerSize, _layerSize);
+        for (int i = _tiers.Length - 1; i > 0; i--)
+            if (target >= _tiers[i].Size) return _tiers[i];
+        return _tiers[0];
+    }
+
+    /// <summary>
+    /// Cached square power-of-two side length for <paramref name="name"/>, defaulting to <see cref="BaseLayerSize"/> when smaller or unreadable.
+    /// </summary>
+    int CachedLayerSide(string? name, Dictionary<string, int> cache)
+    {
+        if (string.IsNullOrEmpty(name)) return BaseLayerSize;
+        if (cache.TryGetValue(name, out int cached)) return cached;
+
+        string? path = FindLayerFile(_assets, name);
+        int side = path is null ? BaseLayerSize : Math.Max(ReadLayerSide(path), BaseLayerSize);
+        cache[name] = side;
+        return side;
+    }
+
+    /// <summary>
     /// Makes the terrain's textures from <paramref name="source"/> (made here when null): the biome layer arrays, the map windows and the
     /// whole-world maps.
     /// </summary>
-    /// <param name="layerSize">Edge length every layer texture is brought to (the arrays need one size).</param>
+    /// <param name="layerSize">Largest near-array edge length (when above <see cref="BaseLayerSize"/>, each pair uses its own native tier up to this).</param>
     public static TerrainTextures Create(IGpuContext gpu, GameInstall install, GameDatabase db, AssetLocator assets, int layerSize = 512,
+        int worldColourSize = 2048, Source? source = null) =>
+        Create(gpu, install, db, assets, layerSize, Math.Min(layerSize, BaseLayerSize), worldColourSize, source);
+
+    /// <summary>
+    /// Makes the terrain's textures with explicit <paramref name="baseLayerSize"/> and <paramref name="layerSize"/> bounds for multi-tier near arrays.
+    /// </summary>
+    internal static TerrainTextures Create(IGpuContext gpu, GameInstall install, GameDatabase db, AssetLocator assets, int layerSize, int baseLayerSize,
         int worldColourSize = 2048, Source? source = null)
     {
         source ??= Prepare(install, db, worldColourSize);
-        var t = new TerrainTextures(gpu, install, BiomeLand.ColoursOf(db), assets, source.Info, [.. source.All.Values], layerSize, source.Maps);
+        var t = new TerrainTextures(gpu, install, BiomeLand.ColoursOf(db), assets, source.Info, [.. source.All.Values], layerSize, baseLayerSize, source.Maps);
         t.Messages.AddRange(source.Messages);
         if (source.Maps is null) t.MapState = 0;
         else
@@ -277,8 +354,18 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// </summary>
     public void Dispose()
     {
+<<<<<<< HEAD
         foreach (var t in new[] { _diffuseArray, _normalArray, _diffuseFar, _normalFar, _heightArray, _reliefTexture, _paramTexture, _cellTexture,
             _blendTexture, _overlayTexture, _colourTexture, _groundTexture, _worldColourTexture, _fieldTexture })
+=======
+        foreach (var tier in _tiers)
+        {
+            tier.Diffuse?.Dispose();
+            tier.Normal?.Dispose();
+        }
+        foreach (var t in new[] { _diffuseFar, _normalFar, _heightArray, _reliefTexture, _paramTexture, _cellTexture,
+            _blendTexture, _overlayTexture, _colourTexture, _groundTexture, _giGroundTexture, _worldColourTexture, _fieldTexture })
+>>>>>>> c0c5c8023 (TerrainTextures: multi-tier near arrays with lazy 4K/8K tiers and SIMD pixel loops)
             t?.Dispose();
         foreach (var m in _mapStandbys)
         {
@@ -298,10 +385,22 @@ public sealed unsafe class TerrainTextures : IDisposable
             TextureWrapMode.ClampToEdge, "terrain cells");
         UploadCells();
 
-        // Layers are written as texture pairs arrive; the arrays are allocated whole, with every mip level: the near ones' slots handed out per pair
-        // near the eye, the far ones (and the heights) at each pair's fixed index.
-        _diffuseArray = AllocateArray(true, Capacity, _layerSize, _levelCount, "terrain textures diffuse");
-        _normalArray = AllocateArray(false, Capacity, _layerSize, _levelCount, "terrain textures normal");
+        // Layers are written as texture pairs arrive; eager tiers allocate upfront, while larger tiers in multi-tier mode allocate lazily on first
+        // near demand so biomes without 4K/8K textures spend zero VRAM on them.
+        foreach (var tier in _tiers)
+        {
+            if (tier.Capacity <= 0) continue;
+            tier.Diffuse = AllocateArray(true, tier.Capacity, tier.Size, tier.LevelCount, $"terrain textures diffuse {tier.Size}");
+            tier.Normal = AllocateArray(false, tier.Capacity, tier.Size, tier.LevelCount, $"terrain textures normal {tier.Size}");
+            if (tier.Diffuse is null || tier.Normal is null)
+            {
+                tier.Diffuse?.Dispose();
+                tier.Normal?.Dispose();
+                tier.Diffuse = tier.Normal = null;
+                tier.Capacity = 0;
+                tier.Owner = [];
+            }
+        }
         _diffuseFar = AllocateArray(true, FarSlots, _farSize, _farLevels, "terrain textures diffuse far");
         _normalFar = AllocateArray(false, FarSlots, _farSize, _farLevels, "terrain textures normal far");
         if (GroundRelief.Enabled)
@@ -455,6 +554,16 @@ public sealed unsafe class TerrainTextures : IDisposable
     const byte Pending = 254, Unused = 255;
 
     /// <summary>
+    /// Maximum number of per-size near array tiers (base, 2× base, 4× base: e.g. 2048², 4096², 8192²).
+    /// </summary>
+    const int MaxNearTiers = 3;
+
+    /// <summary>
+    /// Stride encoding a near tier index alongside its slot in biome parameter texels 13 and 14 (<c>tier * 256 + slot</c>).
+    /// </summary>
+    internal const int NearTierStride = 256;
+
+    /// <summary>
     /// The near slot ceiling at <see cref="BaseLayerSize"/> on devices with more than 8 GB available.
     /// </summary>
     const int MaxNearSlots = 96;
@@ -485,11 +594,6 @@ public sealed unsafe class TerrainTextures : IDisposable
     readonly Dictionary<Pair, List<int>> _usedBy = [];
 
     /// <summary>
-    /// The pair in each near slot (null: free).
-    /// </summary>
-    Pair?[] _owner;
-
-    /// <summary>
     /// Decodes the workers finished, for <see cref="Update"/> to upload.
     /// </summary>
     readonly ConcurrentQueue<Decoded> _decoded = new();
@@ -510,10 +614,10 @@ public sealed unsafe class TerrainTextures : IDisposable
     readonly List<int> _needed = [];
 
     /// <summary>
-    /// Decodes in flight, near decodes in flight, near pairs waiting for a slot or a decode, the next never-used near slot, warnings printed (at most
-    /// 20) and the stamp of the last <see cref="UpdateBiomes"/>.
+    /// Decodes/uploads in flight, near pairs waiting for a slot or a decode, warnings printed (at most 20) and the stamp of the last
+    /// <see cref="UpdateBiomes"/>.
     /// </summary>
-    int _inFlight, _nearLoading, _nearPending, _nextFree, _printed, _stamp;
+    int _inFlight, _nearPending, _printed, _stamp;
 
     /// <summary>
     /// Frames counted by <see cref="Update"/>.
@@ -526,19 +630,56 @@ public sealed unsafe class TerrainTextures : IDisposable
     bool _cellsDirty = true;
 
     /// <summary>
-    /// The slot count the guard last refused (not asked again for as many or more).
-    /// </summary>
-    int _nearRefused = int.MaxValue;
-
-    /// <summary>
-    /// Milliseconds near demand must stay below the shrink threshold before shrinking the near arrays without memory pressure.
+    /// Milliseconds near demand must stay below the shrink threshold before shrinking a near tier without memory pressure.
     /// </summary>
     const long ShrinkHoldMs = 30_000;
 
     /// <summary>
-    /// Timestamp (<see cref="Environment.TickCount64"/>) when near demand first fell below the shrink threshold, or 0 when not shrinking.
+    /// One size tier of the near layer arrays (e.g. 2048², 4096² or 8192²) with its own slot pool, GPU arrays, growth/shrink state and in-flight count.
     /// </summary>
-    long _shrinkSince;
+    sealed class NearTier
+    {
+        /// <summary>
+        /// Zero-based tier index (0 base, 1 mid, 2 high).
+        /// </summary>
+        public readonly int Index;
+
+        /// <summary>
+        /// Layer edge length in texels and mip level count.
+        /// </summary>
+        public readonly int Size, LevelCount;
+
+        /// <summary>
+        /// World pairs assigned to this tier, initial slot target, resize step, current allocated capacity, next never-used slot, near
+        /// decodes/uploads in flight for this tier, and last refused growth slot count.
+        /// </summary>
+        public int PairCount, InitialSlots, Step, Capacity, NextFree, InFlight, Refused = int.MaxValue;
+
+        /// <summary>
+        /// Timestamp (<see cref="Environment.TickCount64"/>) when near demand first fell below the shrink threshold, or 0 when not shrinking.
+        /// </summary>
+        public long ShrinkSince;
+
+        /// <summary>
+        /// The pair occupying each allocated slot of this tier (null: free).
+        /// </summary>
+        public Pair?[] Owner = [];
+
+        /// <summary>
+        /// Allocated BC3 diffuse and BC5 normal arrays for this tier (null when <see cref="Capacity"/> is 0).
+        /// </summary>
+        public TerrainTexture? Diffuse, Normal;
+
+        /// <summary>
+        /// Creates a tier descriptor for <paramref name="index"/> and <paramref name="size"/>².
+        /// </summary>
+        public NearTier(int index, int size)
+        {
+            Index = index;
+            Size = size;
+            LevelCount = (int)Math.Log2(size) + 1;
+        }
+    }
 
     /// <summary>
     /// One diffuse and normal map pair of a layer, with where it lives in the arrays.
@@ -549,6 +690,11 @@ public sealed unsafe class TerrainTextures : IDisposable
         /// The diffuse and normal maps' names.
         /// </summary>
         public string? Diffuse, Normal;
+
+        /// <summary>
+        /// The near array tier this pair belongs to.
+        /// </summary>
+        public required NearTier Tier;
 
         /// <summary>
         /// Its index in the far arrays, the height array and the relief texture (every pair has one).
@@ -623,9 +769,37 @@ public sealed unsafe class TerrainTextures : IDisposable
     public int CellsZ { get; }
 
     /// <summary>
-    /// Slots of the near arrays (<see cref="NearLayers"/>, fewer when the world has fewer pairs), and of the far arrays (one per pair).
+    /// Total allocated slots across all near array tiers.
     /// </summary>
-    public int Capacity { get; private set; }
+    public int Capacity
+    {
+        get
+        {
+            int total = 0;
+            foreach (var tier in _tiers) total += tier.Capacity;
+            return total;
+        }
+    }
+
+    /// <summary>
+    /// Human-readable summary of near array allocations for startup and diagnostic logs.
+    /// </summary>
+    internal string DescribeNear()
+    {
+        if (!_multiTier)
+        {
+            var only = _tiers.FirstOrDefault(t => t.PairCount > 0) ?? _tiers[0];
+            return $"{only.Capacity} near slots of {only.Size}²";
+        }
+
+        var parts = new List<string>(_tiers.Length);
+        foreach (var tier in _tiers)
+        {
+            if (tier.PairCount <= 0) continue;
+            parts.Add(tier.Capacity > 0 ? $"{tier.Capacity}×{tier.Size}²" : $"0×{tier.Size}² on demand");
+        }
+        return $"near slots {string.Join(" + ", parts)}";
+    }
 
     /// <summary>
     /// Slots of the far arrays: one per pair, at most <see cref="MaxFarLayers"/>.
@@ -720,9 +894,8 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Ranks the biomes wanted round <paramref name="eye"/> (<see cref="_needed"/>, nearest first), marks the pairs wanted at full size, and starts
-    /// the loads they need: the biomes of the cells near <paramref name="eye"/> and, during a character flight, near its arrival eye <paramref
-    /// name="ahead"/> (kept and loaded alike).
+    /// Ranks the biomes wanted round <paramref name="eye"/> (<see cref="_needed"/>, nearest first), marks the pairs wanted at full size per tier,
+    /// resizes each near tier to match demand, and starts the loads they need.
     /// </summary>
     void UpdateBiomes(Vector3 eye, float materialDistance, Vector3? ahead, IReadOnlyList<Vector3>? kept)
     {
@@ -730,13 +903,24 @@ public sealed unsafe class TerrainTextures : IDisposable
         _needed.Clear();
         var (nearest, keptNear) = GatherBiomes(eye, materialDistance, ahead, kept);
         _needed.AddRange(nearest.OrderBy(p => p.Value).Select(p => p.Key));
-        int limit = NearSlotLimit();
-        int demand = WantNearPairs(nearest, keptNear, limit);
-        ResizeNear(demand, limit);
-        if (Capacity < demand)
+
+        Span<int> limits = stackalloc int[_tiers.Length];
+        Span<int> demand = stackalloc int[_tiers.Length];
+        for (int i = 0; i < _tiers.Length; i++) limits[i] = NearSlotLimit(_tiers[i]);
+        WantNearPairs(nearest, keptNear, limits, demand);
+
+        bool clamped = false;
+        for (int i = 0; i < _tiers.Length; i++)
+        {
+            ResizeNear(_tiers[i], demand[i], limits[i]);
+            if (_tiers[i].Capacity < demand[i]) clamped = true;
+        }
+        if (clamped)
         {
             _stamp++;
-            WantNearPairs(nearest, keptNear, Capacity);
+            for (int i = 0; i < _tiers.Length; i++) limits[i] = _tiers[i].Capacity;
+            demand.Clear();
+            WantNearPairs(nearest, keptNear, limits, demand);
         }
 
         StartPairs();
@@ -785,75 +969,93 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Marks the pairs wanted at full size this frame (<see cref="Pair.Needed"/>): the eye's near ones, then the kept points' while slots last.
+    /// Marks the pairs wanted at full size this frame (<see cref="Pair.Needed"/>) within each tier's <paramref name="limits"/>: the eye's near ones,
+    /// then the kept points' while slots last. Writes each tier's wanted count into <paramref name="demand"/>.
     /// </summary>
-    int WantNearPairs(Dictionary<int, double> nearest, Dictionary<int, double> keptNear, int limit)
+    void WantNearPairs(Dictionary<int, double> nearest, Dictionary<int, double> keptNear, ReadOnlySpan<int> limits, Span<int> demand)
     {
-        // A pair within its near range of the eye (the arrival's, the field's) is wanted at full size: where a pixel covers fewer than 2^_farShift
-        // near texels (with half a level of margin, doubled for the screen's corners and derivative estimate; widened by an upscaler's negative bias).
-        double reach = PixelScale * Math.Pow(2, -Gpu.LodBias) / _layerSize * (2 * Math.Pow(2, _farShift + 0.5));
-        int wantedNear = 0;
+        // A pair within its near range of the eye (the arrival's, the field's) is wanted at full size: where a pixel covers fewer than 1 far texel
+        // (widened by an upscaler's negative bias). Because every tier shares _farSize, baseReach = PixelScale * 2^(-LodBias) / _farSize is exact for
+        // the shader's far-to-near crossover; larger tiers use a tighter safety margin so biomes hundreds of metres away (still read from the 512²
+        // far array) do not pre-allocate 179 MB 8K slots.
+        double baseReach = PixelScale * Math.Pow(2, -Gpu.LodBias) / _farSize;
+        Span<double> reach = stackalloc double[_tiers.Length];
+        for (int i = 0; i < _tiers.Length; i++) reach[i] = baseReach * NearMarginFor(_tiers[i].Size, _multiTier);
         foreach (int b in _needed)
             foreach (var p in _state[b].Pairs)
             {
-                if (wantedNear == limit) return wantedNear;
-
-                if (p.Needed != _stamp && nearest[b] < reach * p.Tile)
+                int t = p.Tier.Index;
+                if (demand[t] < limits[t] && p.Needed != _stamp && nearest[b] < reach[t] * p.Tile)
                 {
                     (p.Needed, p.Used) = (_stamp, _frame);
-                    wantedNear++;
+                    demand[t]++;
                 }
             }
-        // Then a pair within its near range of a kept point, measured from the point, while slots are left over (the eye's come first), so a jump
-        // to that character lands on full-size ground textures. Without the cap the kept pairs would hold slots the eye's need.
+        // Then a pair within its near range of a kept point, measured from the point, while its tier has slots left (the eye's come first), so a jump
+        // to that character lands on full-size ground textures.
         if (keptNear.Count > 0)
             foreach (int b in _needed)
                 if (keptNear.TryGetValue(b, out double own))
                     foreach (var p in _state[b].Pairs)
                     {
-                        if (wantedNear < limit && p.Needed != _stamp && own < reach * p.Tile)
+                        int t = p.Tier.Index;
+                        if (demand[t] < limits[t] && p.Needed != _stamp && own < reach[t] * p.Tile)
                         {
                             (p.Needed, p.Used) = (_stamp, _frame);
-                            wantedNear++;
+                            demand[t]++;
                         }
                     }
-
-        return wantedNear;
     }
 
     /// <summary>
-    /// Starts the loads the needed pairs lack, nearest biome first: a far decode, or a near one while near slots are free and decodes in flight
-    /// fewer than the most.
+    /// Near-range margin beyond the exact far-to-near crossover for <paramref name="size"/>: keeps the full 2√2 prefetch margin at 2048² and in
+    /// single-tier mode, and trims the prefetch halo on 4K/8K tiers in multi-tier mode so distant biomes stay on the far array.
+    /// </summary>
+    static double NearMarginFor(int size, bool multiTier) => multiTier
+        ? size switch { <= BaseLayerSize => 2 * Math.Sqrt(2), <= 4096 => 1.6, _ => 1.25 }
+        : 2 * Math.Sqrt(2);
+
+    /// <summary>
+    /// Starts the loads the needed pairs lack, nearest biome first: a far decode, or a near one while its tier has free/evictable slots and total
+    /// decodes in flight are below the limit.
     /// </summary>
     void StartPairs()
     {
-        // Near slots free or held by a pair not wanted now, less the near decodes that will take one.
-        int room = Capacity - _nextFree - _nearLoading;
-        foreach (var p in _owner) if (p is not null && p.Needed != _stamp) room++;
+        Span<int> room = stackalloc int[_tiers.Length];
+        for (int i = 0; i < _tiers.Length; i++)
+        {
+            var tier = _tiers[i];
+            int r = tier.Capacity - tier.NextFree - tier.InFlight;
+            foreach (var p in tier.Owner) if (p is not null && p.Needed != _stamp) r++;
+            room[i] = r;
+        }
         _nearPending = 0;
         foreach (int b in _needed)
             foreach (var p in _state[b].Pairs)
             {
                 if (p.Loading || p.Failed) continue;
                 bool near = p.FarReady;
+                int t = p.Tier.Index;
                 if (near && (p.Needed != _stamp || p.Slot >= 0)) continue;
-                if (near && room <= 0) continue;
+                if (near && room[t] <= 0) continue;
                 if (near) _nearPending++;
                 if (_inFlight >= _maxInFlight) continue;
-                if (near) room--;
+                if (near) room[t]--;
                 Start(p, near);
             }
     }
 
     /// <summary>
-    /// Decodes <paramref name="pair"/> on a worker: its near layers (<paramref name="near"/>), or its far layers with its height.
+    /// Decodes <paramref name="pair"/> on a worker: its near layers at <see cref="NearTier.Size"/> (<paramref name="near"/>), or its far layers with
+    /// its height.
     /// </summary>
     void Start(Pair pair, bool near)
     {
         pair.Loading = true;
         _inFlight++;
-        if (near) _nearLoading++;
-        int size = near ? _layerSize : _farSize;
+        if (near) pair.Tier.InFlight++;
+        int nearSize = pair.Tier.Size;
+        int size = near ? nearSize : _farSize;
         BackgroundWork.Run(() =>
         {
             Decoded result;
@@ -863,7 +1065,12 @@ public sealed unsafe class TerrainTextures : IDisposable
                 var d = LoadLayer(_assets, pair.Diffuse, size, true, [128, 128, 128, 60], local);
                 var n = near
                     ? LoadNearNormal(_assets, pair.Normal, size, local)
+<<<<<<< HEAD
                     : LoadFarNormal(_assets, pair.Normal, _layerSize, size, local);
+=======
+                    : LoadFarNormal(_assets, pair.Normal, nearSize, size, local);
+                bool mirror = !near && LoadNormalFrame(_assets, pair.Normal);
+>>>>>>> c0c5c8023 (TerrainTextures: multi-tier near arrays with lazy 4K/8K tiers and SIMD pixel loops)
                 float steep = 0;
                 var h = !near && GroundRelief.Enabled
                     ? LoadHeight(_assets, pair.Normal, HeightSize, _softness.Relief(pair.Diffuse), out steep)
@@ -883,42 +1090,44 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// <summary>
     /// Upload steps of a decoded pair: each large mip level of each array is one step, and the last makes it resident there. A far one is written at
     /// the pair's index (and its height, and its biomes' rows once all their pairs are in); a near one takes a free (or the least recently needed)
-    /// near slot, or is dropped when none is left (the pair stays far). (The pair stays "loading" until the last step.)
+    /// slot in its tier, or is dropped when none is left (the pair stays far). (The pair stays "loading" until the last step.)
     /// </summary>
     void Install(Decoded d, UploadQueue uploads)
     {
         var pair = d.Pair;
-        if (d.Near) _nearLoading--;
+        var tier = pair.Tier;
         if (d.Diffuse is null || d.Normal is null)
         {
             pair.Loading = false;
             _inFlight--;
+            if (d.Near) tier.InFlight--;
             pair.Failed = !d.Near;
             return;
         }
 
-        int slot = d.Near ? AllocateSlot() : pair.Far;
+        int slot = d.Near ? AllocateSlot(tier) : pair.Far;
         if (slot < 0)
         {
             pair.Loading = false;
             _inFlight--;
+            if (d.Near) tier.InFlight--;
             return;
         }
 
         if (!d.Near) pair.Steep = d.Height is null ? 0 : d.Steep;
         bool far = !d.Near;
-        QueueLayers(far, slot, d.Diffuse, d.Normal, uploads);
+        QueueLayers(far ? null : tier, slot, d.Diffuse, d.Normal, uploads);
         if (far && _heightArray is not null) QueueHeight(d, slot, uploads);
         QueueResident(pair, far, slot, uploads);
     }
 
     /// <summary>
     /// The upload steps of a pair's <paramref name="diffuseLevels"/> and <paramref name="normalLevels"/> into its <paramref name="slot"/> of the
-    /// far or the near arrays.
+    /// far arrays (<paramref name="tier"/> null) or <paramref name="tier"/>'s near arrays.
     /// </summary>
-    void QueueLayers(bool far, int slot, byte[][] diffuseLevels, byte[][] normalLevels, UploadQueue uploads)
+    void QueueLayers(NearTier? tier, int slot, byte[][] diffuseLevels, byte[][] normalLevels, UploadQueue uploads)
     {
-        int size = far ? _farSize : _layerSize;
+        int size = tier is null ? _farSize : tier.Size;
         foreach (var (diffuse, levels) in new[] { (true, diffuseLevels), (false, normalLevels) })
         {
             int from = 0;
@@ -929,9 +1138,9 @@ public sealed unsafe class TerrainTextures : IDisposable
                     if (from < level)
                     {
                         int a = from, b = level - 1;
-                        uploads.Add(() => UploadLevels(far, diffuse, levels, slot, a, b), "layer upload");
+                        uploads.Add(() => UploadLevels(tier, diffuse, levels, slot, a, b), "layer upload");
                     }
-                    QueueLevelBands(far, diffuse, levels[level], slot, level, Math.Max(size >> level, 1), uploads);
+                    QueueLevelBands(tier, diffuse, levels[level], slot, level, Math.Max(size >> level, 1), uploads);
                     from = level + 1;
                     continue;
                 }
@@ -941,7 +1150,7 @@ public sealed unsafe class TerrainTextures : IDisposable
                 if (levels[level].Length < 256 << 10 && !last) continue;
                 int first = from, end = level;
                 from = level + 1;
-                uploads.Add(() => UploadLevels(far, diffuse, levels, slot, first, end), "layer upload");
+                uploads.Add(() => UploadLevels(tier, diffuse, levels, slot, first, end), "layer upload");
             }
         }
     }
@@ -950,7 +1159,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// Splits a large compressed mip level (above <see cref="MaxLayerUploadBytes"/>, e.g. 4K or 8K mip 0) into horizontal 4-texel block-row bands so
     /// each upload step stays around <see cref="MaxLayerUploadBytes"/>.
     /// </summary>
-    void QueueLevelBands(bool far, bool diffuse, byte[] data, int slot, int level, int side, UploadQueue uploads)
+    void QueueLevelBands(NearTier? tier, bool diffuse, byte[] data, int slot, int level, int side, UploadQueue uploads)
     {
         int blockRows = (side + 3) / 4;
         int rowBytes = blockRows * 16;
@@ -962,7 +1171,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             int height = Math.Min(rows * 4, side - y);
             int offset = br * rowBytes;
             int length = rows * rowBytes;
-            uploads.Add(() => UploadBand(far, diffuse, data, offset, length, slot, level, side, y, height), "layer upload");
+            uploads.Add(() => UploadBand(tier, diffuse, data, offset, length, slot, level, side, y, height), "layer upload");
         }
     }
 
@@ -987,7 +1196,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// The last upload step of a pair: resident in the far arrays (its biomes' rows refreshed) or in its near <paramref name="slot"/>.
+    /// The last upload step of a pair: resident in the far arrays (its biomes' rows refreshed) or in its tier's near <paramref name="slot"/>.
     /// </summary>
     void QueueResident(Pair pair, bool far, int slot, UploadQueue uploads)
     {
@@ -1001,20 +1210,22 @@ public sealed unsafe class TerrainTextures : IDisposable
                 foreach (int b in _usedBy[pair]) Refresh(b);
                 return;
             }
+            var tier = pair.Tier;
+            tier.InFlight--;
             pair.Slot = slot;
-            _owner[slot] = pair;
+            tier.Owner[slot] = pair;
             foreach (int b in _usedBy[pair]) WriteNear(b);
         }, "pair resident");
     }
 
     /// <summary>
-    /// Writes mip levels <paramref name="from"/> to <paramref name="to"/> of a pair's diffuse or normal into slot <paramref name="slot"/> of the near
-    /// or far array.
+    /// Writes mip levels <paramref name="from"/> to <paramref name="to"/> of a pair's diffuse or normal into slot <paramref name="slot"/> of
+    /// <paramref name="tier"/>'s near array or the far array (<paramref name="tier"/> null).
     /// </summary>
-    void UploadLevels(bool far, bool diffuse, byte[][] levels, int slot, int from, int to)
+    void UploadLevels(NearTier? tier, bool diffuse, byte[][] levels, int slot, int from, int to)
     {
-        if ((far ? diffuse ? _diffuseFar : _normalFar : diffuse ? _diffuseArray : _normalArray) is not { } array) return;
-        int size = far ? _farSize : _layerSize;
+        if ((tier is null ? diffuse ? _diffuseFar : _normalFar : diffuse ? tier.Diffuse : tier.Normal) is not { } array) return;
+        int size = tier is null ? _farSize : tier.Size;
         using var batch = Gpu.Uploads.Begin();
         for (int level = from; level <= to; level++)
         {
@@ -1024,140 +1235,212 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Writes one horizontal band of a large compressed mip level into slot <paramref name="slot"/> of the near or far array.
+    /// Writes one horizontal band of a large compressed mip level into slot <paramref name="slot"/> of <paramref name="tier"/>'s near array or the
+    /// far array (<paramref name="tier"/> null).
     /// </summary>
-    void UploadBand(bool far, bool diffuse, byte[] data, int offset, int length, int slot, int level, int width, int y, int height)
+    void UploadBand(NearTier? tier, bool diffuse, byte[] data, int offset, int length, int slot, int level, int width, int y, int height)
     {
-        if ((far ? diffuse ? _diffuseFar : _normalFar : diffuse ? _diffuseArray : _normalArray) is not { } array) return;
+        if ((tier is null ? diffuse ? _diffuseFar : _normalFar : diffuse ? tier.Diffuse : tier.Normal) is not { } array) return;
         using var batch = Gpu.Uploads.Begin();
         batch.Write(array.Texture, level, slot, Rect(0, y, width, height), data.AsSpan(offset, length));
     }
 
     /// <summary>
-    /// Initial near-array slot count for <paramref name="layerSize"/>: 32 at 2048² and below (~358 MB), 16 at 4096² (~715 MB), 8 at 8192² (~1.43 GB).
+    /// Initial near-array slot count for <paramref name="size"/>: keeps the full 32-slot baseline in single-tier mode, and uses smaller per-tier
+    /// floors when pairs are split across multiple native size tiers.
     /// </summary>
-    static int InitialNearFor(int layerSize) => layerSize switch
-    {
-        <= BaseLayerSize => NearLayers,
-        <= 4096 => 16,
-        _ => 8,
-    };
+    static int InitialNearFor(int size, bool multiTier) => multiTier
+        ? size switch { <= BaseLayerSize => 16, <= 4096 => 4, _ => 2 }
+        : size switch { <= BaseLayerSize => NearLayers, <= 4096 => 16, _ => 8 };
 
     /// <summary>
-    /// Caps full-size terrain layers by layer size and device budget, and protects space for the eye while under pressure.
+    /// Resize step for <paramref name="size"/>: smaller steps for 4K and 8K tiers in multi-tier mode avoid large VRAM jumps.
     /// </summary>
-    int NearSlotLimit()
-    {
-        ulong budget = Gpu.VideoMemoryBudget;
-        (int tier, int pressure) = _layerSize switch
-        {
-            <= BaseLayerSize => (budget switch
-            {
-                > 0 and <= (6ul << 30) => 32,
-                > (6ul << 30) and <= (8ul << 30) => 48,
-                _ => MaxNearSlots,
-            }, 16),
-            <= 4096 => (budget switch
-            {
-                > 0 and <= (6ul << 30) => 12,
-                > (6ul << 30) and <= (8ul << 30) => 16,
-                > (8ul << 30) and <= (12ul << 30) => 24,
-                _ => 32,
-            }, 8),
-            _ => (budget switch
-            {
-                > 0 and <= (12ul << 30) => 8,
-                > (12ul << 30) and <= (16ul << 30) => 12,
-                _ => 16,
-            }, 4),
-        };
+    static int StepFor(int size, bool multiTier) => multiTier
+        ? size switch { <= BaseLayerSize => 8, <= 4096 => 4, _ => 2 }
+        : Math.Min(8, InitialNearFor(size, false));
 
-        return Math.Min(_pairs.Count, Guard?.Pressure == true ? Math.Min(tier, pressure) : tier);
+    /// <summary>
+    /// Caps full-size terrain layers for <paramref name="tier"/> by its layer size, single- vs multi-tier mode, and device video memory budget.
+    /// </summary>
+    int NearSlotLimit(NearTier tier)
+    {
+        if (tier.PairCount <= 0) return 0;
+
+        ulong budget = Gpu.VideoMemoryBudget;
+        (int cap, int pressure) = _multiTier
+            ? tier.Size switch
+            {
+                <= BaseLayerSize => (budget switch
+                {
+                    > 0 and <= (6ul << 30) => 24,
+                    > (6ul << 30) and <= (8ul << 30) => 32,
+                    _ => 64,
+                }, 12),
+                <= 4096 => (budget switch
+                {
+                    > 0 and <= (6ul << 30) => 8,
+                    > (6ul << 30) and <= (8ul << 30) => 12,
+                    > (8ul << 30) and <= (12ul << 30) => 16,
+                    _ => 24,
+                }, 4),
+                _ => (budget switch
+                {
+                    > 0 and <= (12ul << 30) => 4,
+                    > (12ul << 30) and <= (16ul << 30) => 4,
+                    _ => 6,
+                }, 2),
+            }
+            : tier.Size switch
+            {
+                <= BaseLayerSize => (budget switch
+                {
+                    > 0 and <= (6ul << 30) => 32,
+                    > (6ul << 30) and <= (8ul << 30) => 48,
+                    _ => MaxNearSlots,
+                }, 16),
+                <= 4096 => (budget switch
+                {
+                    > 0 and <= (6ul << 30) => 12,
+                    > (6ul << 30) and <= (8ul << 30) => 16,
+                    > (8ul << 30) and <= (12ul << 30) => 24,
+                    _ => 32,
+                }, 8),
+                _ => (budget switch
+                {
+                    > 0 and <= (12ul << 30) => 8,
+                    > (12ul << 30) and <= (16ul << 30) => 12,
+                    _ => 16,
+                }, 4),
+            };
+
+        return Math.Min(tier.PairCount, Guard?.Pressure == true ? Math.Min(cap, pressure) : cap);
     }
 
     /// <summary>
-    /// Changes the near arrays in steps of <see cref="_nearStep"/>, only when their writes have been queued. Pairs use the far arrays while their near
-    /// slots reload.
+    /// Resizes <paramref name="tier"/>'s near arrays in steps of <see cref="NearTier.Step"/> when no near decodes or uploads are in flight for it.
+    /// Larger tiers in multi-tier mode allocate lazily on first demand and release back to 0 slots after <see cref="ShrinkHoldMs"/> without demand.
     /// </summary>
-    void ResizeNear(int demand, int limit)
+    void ResizeNear(NearTier tier, int demand, int limit)
     {
-        if (_inFlight > 0 || _nearLoading > 0 || _diffuseArray is null || _normalArray is null) return;
+        if (tier.PairCount <= 0 || tier.InFlight > 0) return;
 
-        int step = _nearStep;
-        int want = Math.Min(limit, Math.Max(Math.Min(_initialNear, limit), (demand + step - 1) / step * step));
-        bool grow = want > Capacity;
-        if (want == Capacity || !grow && want >= Capacity - step && Capacity <= limit)
+        bool lazy = _multiTier && tier.Index > 0;
+        int step = tier.Step;
+        int floor = lazy ? 0 : Math.Min(tier.InitialSlots, limit);
+        int rounded = demand > 0 ? (demand + step - 1) / step * step : 0;
+        int want = Math.Min(limit, Math.Max(floor, rounded));
+        bool grow = want > tier.Capacity;
+        if (want == tier.Capacity || !grow && want >= tier.Capacity - step && tier.Capacity <= limit && want > 0)
         {
-            _shrinkSince = 0;
+            tier.ShrinkSince = 0;
             return;
         }
 
         if (grow)
         {
-            _shrinkSince = 0;
-            if (GpuContext.DiagNoGrow || want >= _nearRefused || Guard is { Active: true }) return;
+            tier.ShrinkSince = 0;
+            if (GpuContext.DiagNoGrow || want >= tier.Refused || Guard is { Active: true }) return;
         }
         else if (Guard?.Pressure != true)
         {
             long now = Environment.TickCount64;
-            if (_shrinkSince == 0) _shrinkSince = now;
-            if (now - _shrinkSince < ShrinkHoldMs) return;
+            if (tier.ShrinkSince == 0) tier.ShrinkSince = now;
+            if (now - tier.ShrinkSince < ShrinkHoldMs) return;
         }
 
-        ulong bytes = (ulong)Bytes(_layerSize, _levelCount, want, 32);
-        if (grow && Guard is { } guard && !guard.AllowsGrowth(bytes))
+        if (want == 0)
         {
-            _nearRefused = want;
+            ReleaseNearTier(tier);
             return;
         }
 
-        var diffuse = AllocateArray(true, want, _layerSize, _levelCount, "terrain textures diffuse");
-        var normal = AllocateArray(false, want, _layerSize, _levelCount, "terrain textures normal");
+        ulong bytes = (ulong)Bytes(tier.Size, tier.LevelCount, want, 32);
+        if (grow && Guard is { } guard && !guard.AllowsGrowth(bytes))
+        {
+            tier.Refused = want;
+            return;
+        }
+
+        var diffuse = AllocateArray(true, want, tier.Size, tier.LevelCount, $"terrain textures diffuse {tier.Size}");
+        var normal = AllocateArray(false, want, tier.Size, tier.LevelCount, $"terrain textures normal {tier.Size}");
         if (diffuse is null || normal is null)
         {
             diffuse?.Dispose();
             normal?.Dispose();
-            _nearRefused = want;
+            tier.Refused = want;
             return;
         }
-        var (oldDiffuse, oldNormal) = (_diffuseArray, _normalArray);
-        (_diffuseArray, _normalArray) = (diffuse, normal);
-        Gpu.DeferDelete(() =>
+        var (oldDiffuse, oldNormal) = (tier.Diffuse, tier.Normal);
+        (tier.Diffuse, tier.Normal) = (diffuse, normal);
+        if (oldDiffuse is not null || oldNormal is not null)
         {
-            oldDiffuse.Dispose();
-            oldNormal.Dispose();
-        });
-        foreach (var p in _owner) if (p is not null) p.Slot = -1;
-        _owner = new Pair?[want];
-        _nextFree = 0;
-        _shrinkSince = 0;
-        Capacity = want;
+            Gpu.DeferDelete(() =>
+            {
+                oldDiffuse?.Dispose();
+                oldNormal?.Dispose();
+            });
+        }
+        foreach (var p in tier.Owner) if (p is not null) p.Slot = -1;
+        tier.Owner = new Pair?[want];
+        tier.NextFree = 0;
+        tier.ShrinkSince = 0;
+        tier.Capacity = want;
         for (int b = 0; b < _state.Length; b++) WriteNear(b);
-        long megabytes = Bytes(_layerSize, _levelCount, want, 32) >> 20;
-        Console.WriteLine($"terrain   near layer slots resized to {want} for {Areas} kept places ({megabytes} MB)");
+        long megabytes = Bytes(tier.Size, tier.LevelCount, want, 32) >> 20;
+        Console.WriteLine($"terrain   near layer {tier.Size}² slots resized to {want} for {Areas} kept places ({megabytes} MB)");
     }
 
     /// <summary>
-    /// A free near slot, else the least recently needed one's of a pair not wanted near now (its biomes' rows drop it at once: they read the far
-    /// arrays before the new pair's levels are written), else -1.
+    /// Releases all GPU arrays of an idle lazy <paramref name="tier"/> back to 0 slots; pairs fall back to the far arrays.
     /// </summary>
-    int AllocateSlot()
+    void ReleaseNearTier(NearTier tier)
     {
-        if (_nextFree < Capacity) return _nextFree++;
+        var (oldDiffuse, oldNormal) = (tier.Diffuse, tier.Normal);
+        tier.Diffuse = tier.Normal = null;
+        if (oldDiffuse is not null || oldNormal is not null)
+        {
+            Gpu.DeferDelete(() =>
+            {
+                oldDiffuse?.Dispose();
+                oldNormal?.Dispose();
+            });
+        }
+        foreach (var p in tier.Owner) if (p is not null) p.Slot = -1;
+        tier.Owner = [];
+        tier.NextFree = 0;
+        tier.ShrinkSince = 0;
+        tier.Capacity = 0;
+        for (int b = 0; b < _state.Length; b++) WriteNear(b);
+        Console.WriteLine($"terrain   near layer {tier.Size}² slots released (0 MB)");
+    }
+
+    /// <summary>
+    /// A free near slot in <paramref name="tier"/>, else the least recently needed one of a pair not wanted near now (its biomes' rows drop it at
+    /// once so they read the far arrays before the new pair's levels are written), else -1.
+    /// </summary>
+    int AllocateSlot(NearTier tier)
+    {
+        if (tier.NextFree < tier.Capacity) return tier.NextFree++;
         Pair? victim = null;
-        foreach (var p in _owner)
+        foreach (var p in tier.Owner)
             if (p is not null && p.Needed != _stamp && (victim is null || p.Used < victim.Used)) victim = p;
         if (victim is null) return -1;
         int slot = victim.Slot;
         victim.Slot = -1;
-        _owner[slot] = null;
+        tier.Owner[slot] = null;
         foreach (int b in _usedBy[victim]) WriteNear(b);
         return slot;
     }
 
     /// <summary>
+    /// Encodes a pair's near tier and slot into one biome-parameter float (-1 when absent, else <c>tier * NearTierStride + slot</c>).
+    /// </summary>
+    static float EncodeNearSlot(Pair pair) => pair.Slot < 0 ? -1f : pair.Tier.Index * NearTierStride + pair.Slot;
+
+    /// <summary>
     /// A biome becomes resident once all its texture pairs are in the far arrays: its parameter row is written then (texels 0 and 1 the far
-    /// indices, 1's W the relief factor GroundRelief.BiomeFactor, 13 and 14 the near slots, -1 for none).
+    /// indices, 1's W the relief factor GroundRelief.BiomeFactor, 13 and 14 the encoded near tier/slots, -1 for none).
     /// </summary>
     void Refresh(int b)
     {
@@ -1166,7 +1449,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         var bt = _biomes[b];
         var tl = bt.Tiling;
         var l = s.Pairs.Select(p => (float)p.Far).ToArray();
-        var n = s.Pairs.Select(p => (float)p.Slot).ToArray();
+        var n = s.Pairs.Select(EncodeNearSlot).ToArray();
         float k = bt.DistortWavelength > 0 ? 1 / bt.DistortWavelength : 0;
         Vector4[] row =
         [
@@ -1195,7 +1478,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     {
         var s = _state[b];
         if (!s.Resident) return;
-        var n = s.Pairs.Select(p => (float)p.Slot).ToArray();
+        var n = s.Pairs.Select(EncodeNearSlot).ToArray();
         WriteRow(b, 13, [new(n[0], n[1], n[2], n[3]), new(n[4], n[5], 0, 0)]);
     }
 
@@ -1235,9 +1518,18 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// GPU memory of the near and far layer arrays (all slots, all mip levels; a BC3 and a BC5 block are 32 bytes).
+    /// GPU memory of all allocated near tiers and the far layer arrays (all slots, all mip levels; a BC3 and a BC5 block are 32 bytes).
     /// </summary>
-    public long ArrayBytes => Bytes(_layerSize, _levelCount, Capacity, 32) + Bytes(_farSize, _farLevels, FarSlots, 32);
+    public long ArrayBytes
+    {
+        get
+        {
+            long total = Bytes(_farSize, _farLevels, FarSlots, 32);
+            foreach (var tier in _tiers)
+                if (tier.Capacity > 0) total += Bytes(tier.Size, tier.LevelCount, tier.Capacity, 32);
+            return total;
+        }
+    }
 
     /// <summary>
     /// The bytes of a pair of block-compressed arrays (<paramref name="blockPair"/> bytes for a block of each) of <paramref name="slots"/> layers
@@ -2029,12 +2321,43 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Rebuilds the blue channel (Z = sqrt(max(1 - x² - y², 0))) of an RGBA8 image decoded from <see cref="DdsFormat.Bc5"/>.
+    /// Rebuilds the blue channel (Z = sqrt(max(1 - x² - y², 0))) of an RGBA8 image decoded from <see cref="DdsFormat.Bc5"/> using SIMD.
     /// </summary>
     static void ReconstructBc5Z(byte[] rgba)
     {
-        for (int i = 0; i < rgba.Length; i += 4)
+        int pixels = rgba.Length / 4;
+        int lanes = Vector<float>.Count;
+        int p = 0;
+        if (Vector.IsHardwareAccelerated && pixels >= lanes)
         {
+            Span<float> rBuf = stackalloc float[lanes];
+            Span<float> gBuf = stackalloc float[lanes];
+            Span<int> bBuf = stackalloc int[lanes];
+            var scaleIn = new Vector<float>(2f / 255f);
+            var one = Vector<float>.One;
+            var zero = Vector<float>.Zero;
+            var half = new Vector<float>(0.5f);
+            var scaleOut = new Vector<float>(255f);
+            var maxOut = new Vector<float>(255f);
+            for (; p <= pixels - lanes; p += lanes)
+            {
+                for (int k = 0; k < lanes; k++)
+                {
+                    int o = (p + k) * 4;
+                    rBuf[k] = rgba[o];
+                    gBuf[k] = rgba[o + 1];
+                }
+                var x = new Vector<float>(rBuf) * scaleIn - one;
+                var y = new Vector<float>(gBuf) * scaleIn - one;
+                var z = Vector.SquareRoot(Vector.Max(one - x * x - y * y, zero));
+                var b = Vector.ConvertToInt32(Vector.Min(Vector.Max((z * half + half) * scaleOut + half, zero), maxOut));
+                b.CopyTo(bBuf);
+                for (int k = 0; k < lanes; k++) rgba[(p + k) * 4 + 2] = (byte)bBuf[k];
+            }
+        }
+        for (; p < pixels; p++)
+        {
+            int i = p * 4;
             float x = rgba[i] / 255f * 2 - 1, y = rgba[i + 1] / 255f * 2 - 1;
             float z = MathF.Sqrt(MathF.Max(1 - x * x - y * y, 0));
             rgba[i + 2] = (byte)Math.Clamp((int)((z * 0.5f + 0.5f) * 255 + 0.5f), 0, 255);
@@ -2084,11 +2407,58 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Normalises pixels [<paramref name="from"/>, <paramref name="to"/>) of an RGBA8 normal map in place.
+    /// Normalises pixels [<paramref name="from"/>, <paramref name="to"/>) of an RGBA8 normal map in place using SIMD.
     /// </summary>
     static void NormaliseRange(byte[] rgba, int from, int to)
     {
-        for (int p = from; p < to; p++)
+        int lanes = Vector<float>.Count;
+        int p = from;
+        if (Vector.IsHardwareAccelerated && to - from >= lanes)
+        {
+            Span<float> rBuf = stackalloc float[lanes];
+            Span<float> gBuf = stackalloc float[lanes];
+            Span<float> bBuf = stackalloc float[lanes];
+            Span<int> rOut = stackalloc int[lanes];
+            Span<int> gOut = stackalloc int[lanes];
+            Span<int> bOut = stackalloc int[lanes];
+            var scaleIn = new Vector<float>(2f / 255f);
+            var one = Vector<float>.One;
+            var zero = Vector<float>.Zero;
+            var eps = new Vector<float>(1e-4f);
+            var scaleOut = new Vector<float>(127.5f);
+            var biasOut = new Vector<float>(128f);
+            var maxOut = new Vector<float>(255f);
+            for (; p <= to - lanes; p += lanes)
+            {
+                for (int k = 0; k < lanes; k++)
+                {
+                    int o = (p + k) * 4;
+                    rBuf[k] = rgba[o];
+                    gBuf[k] = rgba[o + 1];
+                    bBuf[k] = rgba[o + 2];
+                }
+                var x = new Vector<float>(rBuf) * scaleIn - one;
+                var y = new Vector<float>(gBuf) * scaleIn - one;
+                var z = new Vector<float>(bBuf) * scaleIn - one;
+                var len = Vector.SquareRoot(x * x + y * y + z * z);
+                var small = Vector.LessThan(len, eps);
+                var inv = one / Vector.ConditionalSelect(small, one, len);
+                x = Vector.ConditionalSelect(small, zero, x * inv);
+                y = Vector.ConditionalSelect(small, zero, y * inv);
+                z = Vector.ConditionalSelect(small, one, z * inv);
+                Vector.ConvertToInt32(Vector.Min(Vector.Max(x * scaleOut + biasOut, zero), maxOut)).CopyTo(rOut);
+                Vector.ConvertToInt32(Vector.Min(Vector.Max(y * scaleOut + biasOut, zero), maxOut)).CopyTo(gOut);
+                Vector.ConvertToInt32(Vector.Min(Vector.Max(z * scaleOut + biasOut, zero), maxOut)).CopyTo(bOut);
+                for (int k = 0; k < lanes; k++)
+                {
+                    int o = (p + k) * 4;
+                    rgba[o] = (byte)rOut[k];
+                    rgba[o + 1] = (byte)gOut[k];
+                    rgba[o + 2] = (byte)bOut[k];
+                }
+            }
+        }
+        for (; p < to; p++)
         {
             int i = p * 4;
             float x = rgba[i] / 255f * 2 - 1, y = rgba[i + 1] / 255f * 2 - 1, z = rgba[i + 2] / 255f * 2 - 1;
@@ -2233,7 +2603,8 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Periodic bilinear upscale of <paramref name="image"/> to <paramref name="size"/>² (half-texel aligned, wrapping across tile edges).
+    /// Periodic bilinear upscale of <paramref name="image"/> to <paramref name="size"/>² (half-texel aligned, wrapping across tile edges) using SIMD
+    /// across all four RGBA channels per pixel.
     /// </summary>
     static byte[] ResizeBilinear(RgbaImage image, int size)
     {
@@ -2241,6 +2612,9 @@ public sealed unsafe class TerrainTextures : IDisposable
         int sw = image.Width, sh = image.Height;
         var src = image.Pixels;
         float scaleX = (float)sw / size, scaleY = (float)sh / size;
+        var zero = Vector128<float>.Zero;
+        var half = Vector128.Create(0.5f);
+        var max = Vector128.Create(255f);
         Parallel.For(0, size, y =>
         {
             float fy = (y + 0.5f) * scaleY - 0.5f;
@@ -2257,16 +2631,24 @@ public sealed unsafe class TerrainTextures : IDisposable
                 int ix0 = (x0 % sw + sw) % sw, ix1 = (ix0 + 1) % sw;
                 float w00 = (1 - tx) * wy0, w10 = tx * wy0, w01 = (1 - tx) * wy1, w11 = tx * wy1;
                 int o00 = (row0 + ix0) * 4, o10 = (row0 + ix1) * 4, o01 = (row1 + ix0) * 4, o11 = (row1 + ix1) * 4;
+                var v = LoadRgba(src, o00) * w00 + LoadRgba(src, o10) * w10 + LoadRgba(src, o01) * w01 + LoadRgba(src, o11) * w11;
+                var q = Vector128.ConvertToInt32(Vector128.Min(Vector128.Max(v + half, zero), max));
                 int d = (dstRow + x) * 4;
-                for (int c = 0; c < 4; c++)
-                {
-                    float v = src[o00 + c] * w00 + src[o10 + c] * w10 + src[o01 + c] * w01 + src[o11 + c] * w11;
-                    result[d + c] = (byte)Math.Clamp((int)(v + 0.5f), 0, 255);
-                }
+                result[d] = (byte)q.GetElement(0);
+                result[d + 1] = (byte)q.GetElement(1);
+                result[d + 2] = (byte)q.GetElement(2);
+                result[d + 3] = (byte)q.GetElement(3);
             }
         });
         return result;
     }
+
+    /// <summary>
+    /// Loads four RGBA bytes at <paramref name="offset"/> into a 4-lane float vector.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static Vector128<float> LoadRgba(byte[] src, int offset) =>
+        Vector128.Create((float)src[offset], src[offset + 1], src[offset + 2], src[offset + 3]);
 
     /// <summary>
     /// Converts a stored BC1/BC3 DDS level smaller than <paramref name="size"/>² into a full chain of <paramref name="levelCount"/> levels:
@@ -2360,8 +2742,14 @@ public sealed unsafe class TerrainTextures : IDisposable
             int w = Math.Max(width >> l, 1), h = Math.Max(height >> l, 1), pw = Math.Max(width >> (l - 1), 1), ph = Math.Max(height >> (l - 1), 1);
             var src = levels[l - 1];
             var dst = pooled ? BoundedBytePool.Streaming.Rent(w * h * 4) : new byte[w * h * 4];
+            bool fast = pw == w * 2 && ph == h * 2 && w >= 2 && Vector128.IsHardwareAccelerated;
             Parallel.For(0, h, y =>
             {
+                if (fast)
+                {
+                    BoxDownRowRgba(src, dst, y, w, pw);
+                    return;
+                }
                 int y1 = Math.Min(2 * y + 1, ph - 1);
                 for (int x = 0; x < w; x++)
                 {
@@ -2376,6 +2764,38 @@ public sealed unsafe class TerrainTextures : IDisposable
             levels[l] = dst;
         }
         return levels;
+    }
+
+    /// <summary>
+    /// 2 × 2 box-filters one RGBA8 row using portable 128-bit SIMD (two output pixels / four source pixels per iteration).
+    /// </summary>
+    static void BoxDownRowRgba(byte[] src, byte[] dst, int y, int w, int pw)
+    {
+        int r0 = 2 * y * pw * 4, r1 = (2 * y + 1) * pw * 4, d = y * w * 4;
+        var two = Vector64.Create((ushort)2);
+        ref byte srcRef = ref MemoryMarshal.GetArrayDataReference(src);
+        ref byte dstRef = ref MemoryMarshal.GetArrayDataReference(dst);
+        int x = 0;
+        for (; x <= w - 2; x += 2)
+        {
+            int so = x * 8;
+            var a = Vector128.LoadUnsafe(ref srcRef, (nuint)(r0 + so));
+            var b = Vector128.LoadUnsafe(ref srcRef, (nuint)(r1 + so));
+            var (aLo, aHi) = Vector128.Widen(a);
+            var (bLo, bHi) = Vector128.Widen(b);
+            var s0 = aLo + bLo;
+            var s1 = aHi + bHi;
+            var p0 = (s0.GetLower() + s0.GetUpper() + two) >>> 2;
+            var p1 = (s1.GetLower() + s1.GetUpper() + two) >>> 2;
+            var packed = Vector128.Narrow(Vector128.Create(p0, p1), Vector128<ushort>.Zero);
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref dstRef, d + x * 4), packed.AsUInt64().GetElement(0));
+        }
+        for (; x < w; x++)
+        {
+            int so = x * 8, doff = d + x * 4;
+            for (int c = 0; c < 4; c++)
+                dst[doff + c] = (byte)((src[r0 + so + c] + src[r0 + so + 4 + c] + src[r1 + so + c] + src[r1 + so + 4 + c] + 2) >> 2);
+        }
     }
 
     /// <summary>
@@ -2889,20 +3309,22 @@ public sealed unsafe class TerrainTextures : IDisposable
     #region Texture set
 
     /// <summary>
-    /// The terrain material's textures (null where one does not exist yet), for the native draws that read them by bindless index; <c>FarLod</c> the
-    /// near arrays' level from which a sample reads the far arrays (<see cref="FarShift"/> less the sampler's bias, which the far arrays' sampler
-    /// adds too).
+    /// The terrain material's textures (null where one does not exist yet), for the native draws that read them by bindless index; <c>FarLod</c> is
+    /// the far-array level threshold (<c>-LodBias</c>, tier-independent because every near tier shares <see cref="FarSize"/>).
     /// </summary>
-    internal readonly record struct TextureSet(TerrainTexture? Diffuse, TerrainTexture? Normal, TerrainTexture? Params, TerrainTexture? Cells,
-        TerrainTexture? BlendMap, TerrainTexture? Overlay, TerrainTexture? Colour, TerrainTexture? Ground, TerrainTexture? WorldColour,
-        TerrainTexture? Height, TerrainTexture? Relief, TerrainTexture? Field, TerrainTexture? DiffuseFar, TerrainTexture? NormalFar, float FarLod);
+    internal readonly record struct TextureSet(TerrainTexture? Diffuse, TerrainTexture? Normal, TerrainTexture? DiffuseMid, TerrainTexture? NormalMid,
+        TerrainTexture? DiffuseHigh, TerrainTexture? NormalHigh, TerrainTexture? Params, TerrainTexture? Cells, TerrainTexture? BlendMap,
+        TerrainTexture? Overlay, TerrainTexture? Colour, TerrainTexture? Ground, TerrainTexture? WorldColour, TerrainTexture? Height,
+        TerrainTexture? Relief, TerrainTexture? Field, TerrainTexture? DiffuseFar, TerrainTexture? NormalFar, float FarLod);
 
     /// <summary>
-    /// The current textures, with the far arrays' level offset.
+    /// The current textures, with the tier-independent far-array level threshold.
     /// </summary>
-    internal TextureSet Textures => new(_diffuseArray, _normalArray, _paramTexture, _cellTexture, _blendTexture, _overlayTexture, _colourTexture,
-        _groundTexture, _worldColourTexture, _heightArray,
-        _reliefTexture, _fieldTexture, _diffuseFar, _normalFar, _farShift - Gpu.LodBias);
+    internal TextureSet Textures => new(_tiers[0].Diffuse, _tiers[0].Normal,
+        _tiers.Length > 1 ? _tiers[1].Diffuse : null, _tiers.Length > 1 ? _tiers[1].Normal : null,
+        _tiers.Length > 2 ? _tiers[2].Diffuse : null, _tiers.Length > 2 ? _tiers[2].Normal : null,
+        _paramTexture, _cellTexture, _blendTexture, _overlayTexture, _colourTexture, _groundTexture, _worldColourTexture, _heightArray,
+        _reliefTexture, _fieldTexture, _diffuseFar, _normalFar, -Gpu.LodBias);
 
     #endregion
 
