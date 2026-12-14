@@ -976,12 +976,13 @@ sealed unsafe class TracedGrass : IDisposable
         int cards = patch.Cross ? 2 : 1, quads = blades * cards;
         var vertices = DeviceBuffer.Create(_ctx, (ulong)quads * VerticesPerQuad * 12, BufferUse.Storage | BufferUse.RayInput, "traced grass vertices");
         var cmd = (CommandList)open();
-        RecordExpand(cmd, foliage.RayGrassBlades, vertices, patch, blades, cards, default);
+        bool updatable = Sways(patch);
+        var sway = updatable ? new Vector4(patch.Sway, foliage.RayGrassPhase, FoliageRenderer.RayGrassFrequency, 0) : default;
+        RecordExpand(cmd, foliage.RayGrassBlades, vertices, patch, blades, cards, sway);
         cmd.Barrier(BarrierBatch.Full);
 
         ulong vertexAddress = _ctx.Device.Address(vertices.Handle), indexAddress = _ctx.Device.Address(_indices.Handle);
         var geometry = new TriangleGeometry(vertexAddress, 12, (uint)(quads * VerticesPerQuad), indexAddress, (uint)(quads * 2), false);
-        bool updatable = Sways(patch);
         var blas = AccelerationStructure.BuildBottom(_ctx.Device, cmd, [geometry], "traced grass", _scratch, updatable);
         if (!updatable) blas.ReleaseScratch();
 

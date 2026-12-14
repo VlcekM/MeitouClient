@@ -4240,6 +4240,16 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     int _grassSpriteVersion;
 
     /// <summary>
+    /// Frame number and latched sway phase so traced grass, rasterized grass and grass motion all evaluate the exact same sway angle per frame.
+    /// </summary>
+    long _frameSwayFrame = -1;
+
+    /// <summary>
+    /// See <see cref="_frameSwayFrame"/>.
+    /// </summary>
+    float _frameSwayPhase;
+
+    /// <summary>
     /// Grass keeps its cover at a distance (docs/render-foliage.md "Far grass"): its sprites are loaded with mips that keep the share of texels the
     /// top level keeps at the cut (WorldTextureCache's alpha cover); off, the files' own mips, with which thin grass fades out a short way from the
     /// eye, as in the game. A change takes every patch's sprite again.
@@ -4519,9 +4529,22 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// The grass sway's phase now: <see cref="SwaySeconds"/> (else the clock) × 0.3 π, wrapped to [0, 2π).
+    /// The grass sway's phase for this frame: <see cref="SwaySeconds"/> (else the clock, latched once per frame so traced and drawn blades match
+    /// identically) × 0.3 π, wrapped to [0, 2π).
     /// </summary>
-    float SwayPhase() => (float)((SwaySeconds ?? _clock.Elapsed.TotalSeconds) * 0.3 * Math.PI % (2 * Math.PI));
+    float SwayPhase()
+    {
+        if (SwaySeconds is { } fixedSeconds) return (float)(fixedSeconds * 0.3 * Math.PI % (2 * Math.PI));
+
+        long frame = Gpu.Frame.Number;
+        if (frame != _frameSwayFrame)
+        {
+            _frameSwayFrame = frame;
+            _frameSwayPhase = (float)(_clock.Elapsed.TotalSeconds * 0.3 * Math.PI % (2 * Math.PI));
+        }
+
+        return _frameSwayPhase;
+    }
 
     #endregion
 

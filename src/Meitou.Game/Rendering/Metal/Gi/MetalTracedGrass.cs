@@ -209,7 +209,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         {
             if (_shown.Count >= TracedGrass.MaxInstances) break;
 
-            var entry = Current(patch, cuts, ref builds, ref triangles);
+            var entry = Current(patch, cuts, phase, ref builds, ref triangles);
             if (entry is null) continue;
 
             entry.LastUsed = _frame;
@@ -232,7 +232,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     /// The patch's entry: its own when its blades and masks are those it was built over, else a new one queued to be built when the frame's budget
     /// allows (the old one, or none, until then).
     /// </summary>
-    Entry? Current(in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts, ref int builds, ref int triangles)
+    Entry? Current(in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts, float phase, ref int builds, ref int triangles)
     {
         int blades = Math.Min(patch.Blades, TracedGrass.MaxBlades);
         int hash = TracedGrass.CollectCuts(patch, cuts, _pageCuts);
@@ -252,7 +252,8 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
 
         var made = NewEntry(patch, blades, cards, hash);
         _entries[patch.Key] = made;
-        _jobs.Add((patch, made, blades, cards, default, true, [.. _pageCuts]));
+        var sway = made.Updatable ? new Vector4(patch.Sway, phase, FoliageRenderer.RayGrassFrequency, 0) : default;
+        _jobs.Add((patch, made, blades, cards, sway, true, [.. _pageCuts]));
         return made;
     }
 
