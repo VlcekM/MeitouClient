@@ -1,12 +1,12 @@
-using System.Globalization;
 using System.Numerics;
+using Meitou.Game.Ui;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
 /// The chat's <c>@location</c> (docs/replication.md "Chat"): before a message is sent, each <c>@location</c> in it (any case, the next character no letter
-/// or digit) is replaced by the sender's camera position on the map, its world X and Z as whole units, "(x, y)".
+/// or digit) is replaced by the sender's camera position as the world map's cursor readout gives a position (<see cref="WorldMap.FormatCoords"/>).
 /// </summary>
 static class ChatLocation
 {
@@ -20,20 +20,10 @@ static class ChatLocation
     /// </summary>
     public static string Fill(string text, Vector3 target)
     {
-        string position = Position(target);
+        string position = WorldMap.FormatCoords(target.X, target.Z);
         for (var (start, length) = ChatPings.Find(text, Word); length > 0; (start, length) = ChatPings.Find(text, Word))
             text = string.Concat(text.AsSpan(0, start), position, text.AsSpan(start + length));
 
         return text[..ChatBox.Fit(text, HubProtocol.MaxChatChars)];
-    }
-
-    /// <summary>
-    /// <paramref name="target"/>'s map position as "(x, y)": its world X and Z rounded to whole units.
-    /// </summary>
-    static string Position(Vector3 target)
-    {
-        string x = MathF.Round(target.X).ToString("0", CultureInfo.InvariantCulture);
-        string y = MathF.Round(target.Z).ToString("0", CultureInfo.InvariantCulture);
-        return "(" + x + ", " + y + ")";
     }
 }

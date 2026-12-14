@@ -1,7 +1,7 @@
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The chat's guide (docs/replication.md "Chat"): the tip told each time this game's seat joins a server, and the list <c>/help</c> tells.
+/// The chat's guide (docs/replication.md "Chat"): the tip told when this game's seat first joins a server, and the list <c>/help</c> tells.
 /// </summary>
 static class ChatHelp
 {

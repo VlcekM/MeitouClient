@@ -1427,7 +1427,8 @@ Whatever the rules, the characters of players who are not there leave the world 
 ## Chat
 
 **Engine** (not in the original). Code: `Replication/Hub/HubChat.cs`, `Replication/Protocol/HubProtocol.cs` (`ChatChannel`, `ChatRefusal`, `ChatLine`),
-`ReplicaLink.SendChat`, `src/Meitou.Game/Multiplayer/ChatBox.cs`, `ChatLog.cs`, `FaithfulChatPanel.cs`, `MeitouChatPanel.cs`.
+`ReplicaLink.SendChat`, `src/Meitou.Game/Multiplayer/ChatBox.cs`, `ChatLog.cs`, `ChatPings.cs`, `ChatLocation.cs`, `ChatHelp.cs`, `FaithfulChatPanel.cs`,
+`MeitouChatPanel.cs`.
 
 - **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction) and the text. The hub sends `ServerMessage.Chat` (7: channel,
   sender's name, sender's tag, text, an admin byte, then the speaker's `CharacterId` for Local only) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
@@ -1460,14 +1461,19 @@ Whatever the rules, the characters of players who are not there leave the world 
   sends (empty: just closes), Esc cancels, Tab / Shift+Tab cycles Global, Local, Faction (kept between messages), except with the caret at the end of a word that starts with `@` (the `@` opening the draft or after a space): then it completes the word to the first held seat's name (`ChatCompletion`: the latest snapshot's seats but the server's and the own, alphabetical, any case) that starts with what was typed, plus a space, and each further Tab (Shift+Tab back) swaps in the next match until another key is pressed; no match, nothing happens, the wheel scrolls three lines per step and Page Up / Page Down seven (the Faithful panel's page, with one line of overlap). New messages keep the current page in place. Left,
   Right, Home, End, Backspace and Delete edit (a surrogate pair is one character), Ctrl+V pastes on one line. Typing ends when a modal window opens or the link
   goes. Any Unicode text, at most 300 characters.
+- **`@location`** (`ChatLocation`, client side): on sending, each `@location` (any case, the next character no letter or digit) becomes the sender's
+  camera pivot as the world map's cursor readout writes a position (`WorldMap.FormatCoords`: `X: <x>, Z: <z>`, whole world units); the message is then cut
+  to 300 characters.
 - **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
-- **Joins and leaves** show as notices ("Host and join", "Join and leave").
+- **Joins and leaves** show as notices ("Host and join", "Join and leave"). When this game's seat first joins a server (not again on a reconnect to it),
+  a tip follows its join notice: `@name`, `@location` and `/help` (`ChatHelp.Tip`). The tip and `/help`'s lines are drawn in the names' colour.
 - **The server's line** (`HubChat.Announce`, `ReplicationHub.Announce`): the web console, `server-say <text>` ([Moderation](#moderation)), RCON `say <text>` ([RCON](dedicated-server.md#rcon)), or an F10-authenticated admin's `/announce <text>` or `/say <text>` in chat sends the text, one
   line of at most 300 characters, to every seated client as a Global line with the sender `Server`, an empty tag and the admin byte, and posts it to every
   human faction's messages (the on-screen feed, shown where the chat panel is hidden). It has no rate. No player's line has an empty tag: a client names
   such a line itself ("Server", translated), shows it whatever the player ignores, and `/ignore` does not collect it.
-- **Ignores and local commands** (this player's own, never sent as chat): `/players` opens the roster, `/unstuck` triggers [Unstuck](#unstuck) for the
+- **Ignores and local commands** (this player's own, never sent as chat): `/help` lists the `@` words and commands (`ChatHelp`; `/announce` and `/say`
+  only for an admin, `ReplicaConnection.IsAdmin`), `/players` opens the roster, `/unstuck` triggers [Unstuck](#unstuck) for the
   selected character(s), `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
   lines; `/unignore <name>`; `/ignored` lists them. Any other text starting with `/` is sent as a message. A server restart gives new tags.
 - **Drawing**: in the screen's top-left corner by default, with compact channel filter buttons along the top (`All` by default, plus `Global`, `Local`,
@@ -1480,10 +1486,11 @@ Whatever the rules, the characters of players who are not there leave the world 
   resizes and hides (a hidden chat still shows while typing); the same code on Metal. While typing, the Meitou panel holds the whole scrollback
   (as far back as puts the oldest line at its top), glides to each scroll (Kit's scroll easing, `ChatScrollback`) and shows Kit's scrollbar in its right padding when the
   lines overflow; only the channel buttons take the mouse. The Faithful panel pages the 8 lines without a bar.
-- **Pings** (`ChatPings`, **Observed**): a player's or the server's line holding `@` and this player's seat name (any case, the next character no
-  letter or digit; the name from the own seat, `Welcome.Seat`, in the latest snapshot's seats) plays `Notifications`/`Thing_Complete` once per frame
-  and flashes the chat for 1.5 s (Meitou: the plate warms toward paper in three pulses; Faithful: the panel is tinted gold). The player's own lines
-  never ping. The mention is drawn bold and underlined in the Meitou panel and history, gold in the Faithful panel. Interface settings' Chat pings
+- **Mentions and pings** (`ChatPings`, **Observed**): every `@` followed by a held seat's name (the latest snapshot's seats but the server's; any case,
+  the longest name that fits, the next character no letter or digit) is a mention, drawn soft teal (`ChatInk.OtherMention`) for every player. One of
+  this player's seat name (`Welcome.Seat`) in a player's or the server's line is drawn gold (`ChatInk.Mention`), in the Meitou panel and history also
+  bold and underlined, and plays `Notifications`/`Thing_Complete` once per frame and flashes the chat for 1.5 s (Meitou: the plate warms toward paper
+  in three pulses; Faithful: the panel is tinted gold). The player's own lines never ping (their mentions stay teal). Interface settings' Chat pings
   (`UserConfig.ChatPings`, default on) mutes them; an admin's line (`ChatLine.IsAdmin`, so also the server's) pings anyway. Client-side only.
 - **History** (Meitou UI, `MeitouChatHistory`): while the game plays on a server the Overview's DIALOGUE tab has a Dialogue / Chat switch; Chat lists
   every line kept, laid out as in the panel (`ChatRows`), under a search box (keeping lines whose sender or text holds the query, any case) and the same

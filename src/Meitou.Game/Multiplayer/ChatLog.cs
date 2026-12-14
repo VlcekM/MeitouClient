@@ -92,7 +92,7 @@ sealed class ChatLog
     readonly SeatPresence _presence = new();
 
     /// <summary>
-    /// Whether the guide's tip was told for the own seat's current join (<see cref="SeatPresence.OwnJoined"/>).
+    /// Whether the guide's tip was told on this server (a reconnect to it does not tell it again).
     /// </summary>
     bool _guided;
 
@@ -142,14 +142,14 @@ sealed class ChatLog
     public void Guide(string text) => Add(new ChatEntry(null, "", "", text, Stopwatch.GetTimestamp()) { IsGuide = true });
 
     /// <summary>
-    /// Tells the guide's tip (<see cref="ChatHelp.Tip"/>) once each time this game's own seat joins, just after its join notice.
+    /// Tells the guide's tip (<see cref="ChatHelp.Tip"/>) when this game's own seat first joins the server, just after its join notice.
     /// </summary>
     void GuideOnJoin()
     {
-        if (_guided == _presence.OwnJoined) return;
+        if (_guided || !_presence.OwnJoined) return;
 
-        _guided = _presence.OwnJoined;
-        if (_guided) Guide(ChatHelp.Tip);
+        _guided = true;
+        Guide(ChatHelp.Tip);
     }
 
     /// <summary>
@@ -181,7 +181,7 @@ sealed class ChatLog
         channel is null ? _lines : [.. _lines.Where(e => MatchesChannel(e, channel))];
 
     /// <summary>
-    /// Forgets the lines, the ignores and the players seen when the server is another than <paramref name="remote"/>'s.
+    /// Forgets the lines, the ignores, the players seen and the tip told when the server is another than <paramref name="remote"/>'s.
     /// </summary>
     void Follow(string? remote)
     {
@@ -191,6 +191,7 @@ sealed class ChatLog
         _lines.Clear();
         _ignored.Clear();
         _presence.Forget();
+        _guided = false;
     }
 
     /// <summary>
