@@ -7668,9 +7668,6 @@ msgstr "이 저장 파일을 모든 플레이어에게 불러올까요? 저장�
 msgid "Debug: admin login"
 msgstr "디버그: 관리자 로그인"
 
-msgid "Admin"
-msgstr "관리자"
-
 msgid "Admin password"
 msgstr "관리자 비밀번호"
 
@@ -9683,3 +9680,18 @@ msgstr "클릭하면 핀으로 추가합니다."
 
 msgid "Also controlled by {1}"
 msgstr "공동 조종: {1}"
+
+msgid "Box select inspects"
+msgstr "드래그 선택으로 다른 캐릭터 보기"
+
+msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
+msgstr "내 캐릭터는 없고 다른 세력의 캐릭터가 있는 드래그 선택 상자는, 그 캐릭터를 클릭했을 때처럼 왼쪽 아래 패널에 보여 줍니다. 게임에서는 선택 상자가 내 캐릭터만 선택합니다."
+
+msgid "Attack move"
+msgstr "공격 이동"
+
+msgid "Hold the Attack move key (X by default) and right click the ground: the selected characters walk there and attack the nearest enemy to that spot. The movement marker shows red. The game has no attack move."
+msgstr "공격 이동 키(기본값 X)를 누른 채 땅을 우클릭: 선택한 캐릭터들이 그곳으로 가서 그 지점에 가장 가까운 적을 공격합니다. 이동 표시가 빨간색으로 보입니다. 게임에는 공격 이동이 없습니다."
+
+msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
+msgstr "누른 채 땅을 우클릭: 선택한 캐릭터들이 그곳으로 가서 그 지점에 가장 가까운 적을 공격합니다."

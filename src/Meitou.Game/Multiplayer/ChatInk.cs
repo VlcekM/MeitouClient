@@ -25,7 +25,7 @@ static class ChatInk
     public const string Time = Hint;
 
     /// <summary>
-    /// An admin's name in a chat line and the tag before an admin's speech bubble (blue).
+    /// An admin's name in a chat line (blue).
     /// </summary>
     public const string AdminTag = "0.38 0.62 1";
 
@@ -100,9 +100,4 @@ static class ChatInk
     /// The tag that opens the typing line on <paramref name="channel"/>: its name in brackets.
     /// </summary>
     public static string Prefix(ChatChannel channel) => "[" + ChatLog.ChannelName(channel) + "] ";
-
-    /// <summary>
-    /// The tag before an admin's speech bubble text (<paramref name="entry"/>'s sender's): "[Admin] " for an admin, else empty.
-    /// </summary>
-    public static string AdminPrefix(ChatEntry entry) => entry.IsAdmin ? "[" + Loc.Tr("Admin") + "] " : "";
 }

@@ -7671,9 +7671,6 @@ msgstr "Charger cette sauvegarde pour tous les joueurs ? La progression non sauv
 msgid "Debug: admin login"
 msgstr "Débogage : connexion administrateur"
 
-msgid "Admin"
-msgstr "Admin"
-
 msgid "Admin password"
 msgstr "Mot de passe administrateur"
 
@@ -9687,3 +9684,18 @@ msgstr "Cliquez pour l'ajouter comme repère."
 
 msgid "Also controlled by {1}"
 msgstr "Contrôle partagé avec {1}"
+
+msgid "Box select inspects"
+msgstr "La sélection par cadre inspecte"
+
+msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
+msgstr "Un cadre qui n'englobe aucun de vos personnages mais un personnage d'une autre faction affiche celui-ci dans les panneaux en bas à gauche, comme un clic dessus. Dans le jeu, le cadre ne sélectionne que les vôtres."
+
+msgid "Attack move"
+msgstr "Attaque en mouvement"
+
+msgid "Hold the Attack move key (X by default) and right click the ground: the selected characters walk there and attack the nearest enemy to that spot. The movement marker shows red. The game has no attack move."
+msgstr "Maintenez la touche d'attaque en mouvement (X par défaut) et faites un clic droit sur le sol : les personnages sélectionnés s'y rendent et attaquent l'ennemi le plus proche de cet endroit. Le marqueur de déplacement s'affiche en rouge. Le jeu n'a pas d'attaque en mouvement."
+
+msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
+msgstr "Maintenir et faire un clic droit sur le sol : les personnages sélectionnés s'y rendent et attaquent l'ennemi le plus proche de cet endroit."

@@ -139,19 +139,9 @@ sealed class SpeechBubbles(PlayerInterface player)
 
     /// <summary>
     /// The text box's caption: the fitted lines. A Local chat line is a player's text, drawn literally (each <c>#</c> doubled, so it never starts a
-    /// colour tag); an admin's starts with its [Admin] tag in the chat's admin blue.
+    /// colour tag).
     /// </summary>
-    static string Caption(PlacedSpeech placed)
-    {
-        string lines = placed.Text.Lines;
-        if (placed.Entry is not { } entry) return lines;
-
-        string admin = ChatInk.AdminPrefix(entry);
-        if (admin.Length == 0 || !lines.StartsWith(admin, StringComparison.Ordinal)) return MyGuiColours.Literal(lines);
-
-        string tag = PlayerInterface.Tag(ChatInk.AdminTag) + MyGuiColours.Literal(admin);
-        return tag + PlayerInterface.Tag(TextColour) + MyGuiColours.Literal(lines[admin.Length..]);
-    }
+    static string Caption(PlacedSpeech placed) => placed.Entry is null ? placed.Text.Lines : MyGuiColours.Literal(placed.Text.Lines);
 
     /// <summary>
     /// Overlapping bubbles push each other apart (<c>FUN_140671f50</c>, once a frame): for every pair whose integer pixel rectangles intersect (edges

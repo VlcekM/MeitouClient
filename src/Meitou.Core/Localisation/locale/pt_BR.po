@@ -8095,9 +8095,6 @@ msgstr "Carregar este jogo salvo para todos os jogadores? O progresso não salvo
 msgid "Debug: admin login"
 msgstr "Depuração: login de administrador"
 
-msgid "Admin"
-msgstr "Admin"
-
 msgid "Admin password"
 msgstr "Senha de administrador"
 
@@ -10103,3 +10100,18 @@ msgstr "Clique para adicioná-la como marcador."
 
 msgid "Also controlled by {1}"
 msgstr "Controle compartilhado com {1}"
+
+msgid "Box select inspects"
+msgstr "Seleção em caixa inspeciona"
+
+msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
+msgstr "Uma caixa que não pega nenhum dos seus personagens, mas pega um de outra facção, mostra esse personagem nos painéis no canto inferior esquerdo, como um clique nele. No jogo a caixa seleciona só os seus."
+
+msgid "Attack move"
+msgstr "Ataque em movimento"
+
+msgid "Hold the Attack move key (X by default) and right click the ground: the selected characters walk there and attack the nearest enemy to that spot. The movement marker shows red. The game has no attack move."
+msgstr "Segure a tecla de ataque em movimento (X por padrão) e clique com o botão direito no chão: os personagens selecionados vão até lá e atacam o inimigo mais próximo desse ponto. O marcador de movimento fica vermelho. O jogo não tem ataque em movimento."
+
+msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
+msgstr "Segure e clique com o botão direito no chão: os personagens selecionados vão até lá e atacam o inimigo mais próximo desse ponto."

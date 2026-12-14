@@ -223,7 +223,7 @@ sealed class ChatLog
         if (line.Channel != ChatChannel.Local || line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
 
         _speech.RemoveAll(item => item.Bubble.Speaker == line.Speaker);
-        _speech.Add((new SpeechBubble(line.Speaker, ChatInk.AdminPrefix(entry) + line.Text, Large: false), entry));
+        _speech.Add((new SpeechBubble(line.Speaker, line.Text, Large: false), entry));
     }
 
     /// <summary>

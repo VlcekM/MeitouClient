@@ -1456,8 +1456,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   gets no payload. In `SharedCoop` every seat plays the player faction and the speaker is one of its characters, so Local reaches every seated player and
   differs from Global only in needing a speaker; it separates players in `FreeClans`.
 - **Local bubbles** (**Observed** in `HubChat`, `ChatLog` and `SpeechBubbles`): the server uses the same speaker for range and display. Each recipient
-  sees the latest Local line above that visible character, full for 12 s, then fading over 3 s; its text is drawn literally (`#` doubled, never a colour tag), and an
-  admin's starts with the chat's blue `[Admin]` tag. Ignoring the sender or loading a world clears the bubble.
+  sees the latest Local line above that visible character, full for 12 s, then fading over 3 s; its text is drawn literally (`#` doubled, never a colour tag), an
+  admin's like anyone's. Ignoring the sender or loading a world clears the bubble.
   Global and Faction messages stay in the chat panel.
 - **Kept**: nothing on the server; a player sees what was said while seated. The server's log prints each delivered message with its channel, sender and
   audience size.
