@@ -9680,24 +9680,3 @@ msgstr "クリックでピンとして追加。"
 
 msgid "Also controlled by {1}"
 msgstr "共同操作: {1}"
-
-msgid "Box select inspects"
-msgstr "範囲選択で他者を表示"
-
-msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
-msgstr "自分のキャラクターを含まず、他の勢力のキャラクターを含む範囲選択は、そのキャラクターをクリックした時と同じく左下のパネルに表示します。ゲームでは範囲選択は自分のキャラクターしか選びません。"
-
-msgid "Attack move"
-msgstr "攻撃移動"
-
-msgid "Hold the Attack move key (X by default) and right click the ground: the selected characters walk there and attack the nearest enemy to that spot. The movement marker shows red. The game has no attack move."
-msgstr "攻撃移動キー（既定はX）を押しながら地面を右クリック：選択中のキャラクターがそこへ向かい、その地点に最も近い敵を攻撃します。移動マーカーは赤で表示されます。ゲームには攻撃移動はありません。"
-
-msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
-msgstr "押しながら地面を右クリック：選択中のキャラクターがそこへ向かい、その地点に最も近い敵を攻撃します。"
-
-msgid "Box select inspects"
-msgstr "範囲選択で他者を表示"
-
-msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
-msgstr "自分のキャラクターを含まず、他の勢力のキャラクターを含む範囲選択は、そのキャラクターをクリックした時と同じく左下のパネルに表示します。ゲームでは範囲選択は自分のキャラクターしか選びません。"

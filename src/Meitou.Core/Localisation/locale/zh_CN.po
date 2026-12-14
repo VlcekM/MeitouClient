@@ -10493,24 +10493,3 @@ msgstr "点击将其添加为标记。"
 
 msgid "Also controlled by {1}"
 msgstr "共同控制：{1}"
-
-msgid "Box select inspects"
-msgstr "框选查看他人"
-
-msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
-msgstr "框选中没有你的角色、但有其他势力的角色时，会像点击该角色一样在左下角的面板中显示它。游戏中框选只会选中你自己的角色。"
-
-msgid "Attack move"
-msgstr "攻击移动"
-
-msgid "Hold the Attack move key (X by default) and right click the ground: the selected characters walk there and attack the nearest enemy to that spot. The movement marker shows red. The game has no attack move."
-msgstr "按住攻击移动键（默认 X）并右键点击地面：选中的角色走到那里，并攻击离该处最近的敌人。移动标记显示为红色。游戏本身没有攻击移动。"
-
-msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
-msgstr "按住并右键点击地面：选中的角色走到那里，并攻击离该处最近的敌人。"
-
-msgid "Box select inspects"
-msgstr "框选查看他人"
-
-msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
-msgstr "框选中没有你的角色、但有其他势力的角色时，会像点击该角色一样在左下角的面板中显示它。游戏中框选只会选中你自己的角色。"

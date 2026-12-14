@@ -9688,24 +9688,3 @@ msgstr "Щёлкните, чтобы добавить метку."
 
 msgid "Also controlled by {1}"
 msgstr "Совместное управление: {1}"
-
-msgid "Box select inspects"
-msgstr "Рамка показывает чужих"
-
-msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
-msgstr "Рамка выделения, в которую не попал ни один ваш персонаж, но попал персонаж другой фракции, показывает его на панелях слева внизу, как щелчок по нему. В игре рамка выделяет только ваших."
-
-msgid "Attack move"
-msgstr "Атака с движением"
-
-msgid "Hold the Attack move key (X by default) and right click the ground: the selected characters walk there and attack the nearest enemy to that spot. The movement marker shows red. The game has no attack move."
-msgstr "Удерживайте клавишу атаки с движением (по умолчанию X) и щёлкните правой кнопкой по земле: выбранные персонажи идут туда и атакуют врага, ближайшего к этому месту. Маркер движения становится красным. В игре нет атаки с движением."
-
-msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
-msgstr "Удерживайте и щёлкните правой кнопкой по земле: выбранные персонажи идут туда и атакуют врага, ближайшего к этому месту."
-
-msgid "Box select inspects"
-msgstr "Рамка показывает чужих"
-
-msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
-msgstr "Рамка выделения, в которую не попал ни один ваш персонаж, но попал персонаж другой фракции, показывает его на панелях слева внизу, как щелчок по нему. В игре рамка выделяет только ваших."
