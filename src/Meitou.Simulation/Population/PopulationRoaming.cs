@@ -1441,7 +1441,7 @@ public sealed partial class PopulationSystem
     /// The repair right after a squad's characters are made (<c>FUN_1404ffad0</c>, <b>Verified</b>): a squad of a faction that is not the player's
     /// whose place is in a player town but in the open (gate code 0 there) has each member that is alive, up, not in a bed or cage and inside walls
     /// (its own code above 0) moved to the place, with a red message "Character &lt;name&gt; of &lt;squad&gt; tried to spawn inside walls!" (the
-    /// message is not coloured here). Nothing where the codes are unknown.
+    /// message is not coloured here), told only to the town's player (the original's one player). Nothing where the codes are unknown.
     /// </summary>
     void MoveOutOfPlayerWalls(World world, Squad squad)
     {
@@ -1449,9 +1449,10 @@ public sealed partial class PopulationSystem
         if (world.SystemOf<Locks.LockSystem>()?.Regions is not { } regions) return;
 
         var place = squad.Position;
-        if (AiSystem.TownAt(_data, world, place) is not { IsNone: false } town || !_data.IsPlayerFaction(world, town.Owner(world, _data))
-            || regions.CodeAt(place) != 0)
-            return;
+        if (AiSystem.TownAt(_data, world, place) is not { IsNone: false } town) return;
+
+        int owner = town.Owner(world, _data);
+        if (!_data.IsPlayerFaction(world, owner) || regions.CodeAt(place) != 0) return;
 
         var table = world.Characters;
         foreach (var id in squad.Members)
@@ -1462,7 +1463,7 @@ public sealed partial class PopulationSystem
                 continue;
 
             table.Next[slot].Position = place;
-            world.PostAbout(c,
+            world.PostAbout(owner,
                 Loc.Tr("Character {1} of {2} tried to spawn inside walls!", world.ShownName(c, ShownPlace.Notice), world.ShownName(squad)));
         }
     }
