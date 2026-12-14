@@ -165,6 +165,11 @@ public readonly record struct CharacterInstance(long Key, CharacterAppearance Ap
     /// head keeps the pose of the moment it was cut); <see cref="Poses"/> are then ignored.
     /// </summary>
     public long? FreezeFrom { get; init; }
+
+    /// <summary>
+    /// How procedural full-body IK and terrain alignment treats this instance (<see cref="Characters.CharacterIkMode.Full"/> by default).
+    /// </summary>
+    internal Characters.CharacterIkMode Ik { get; init; }
 }
 
 /// <summary>

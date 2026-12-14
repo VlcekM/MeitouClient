@@ -32,6 +32,43 @@ public sealed partial class FloorSurfaces
     }
 
     /// <summary>
+    /// The height and upward unit normal of the highest walkable floor or stairs triangle straight below (<paramref name="x"/>,
+    /// <paramref name="z"/>) at or under <paramref name="top"/>, or null when there is none (vertical wall faces are skipped). Thread-safe.
+    /// </summary>
+    public (float Height, Vector3 Normal)? SurfaceBelow(float x, float z, float top)
+    {
+        float best = float.NegativeInfinity;
+        var bestNormal = Vector3.UnitY;
+        var q = new Vector2(x, z);
+
+        foreach (var s in _surfaces)
+        {
+            if (q.X < s.Min.X || q.Y < s.Min.Y || q.X > s.Max.X || q.Y > s.Max.Y || s.YMin > top) continue;
+
+            foreach (int i in s.Grid.At(q))
+            {
+                var a = s.Corners[i];
+                var b = s.Corners[i + 1];
+                var c = s.Corners[i + 2];
+                if (HeightAt(a, b, c, q) is not { } y || y > top || y <= best) continue;
+
+                var n = Vector3.Cross(b - a, c - a);
+                float lenSq = n.LengthSquared();
+                if (lenSq < 1e-12f) continue;
+
+                if (n.Y < 0) n = -n;
+                n /= MathF.Sqrt(lenSq);
+                if (n.Y < 0.35f) continue;
+
+                best = y;
+                bestNormal = n;
+            }
+        }
+
+        return float.IsNegativeInfinity(best) ? null : (best, bestNormal);
+    }
+
+    /// <summary>
     /// The height of the highest ordinary part's triangle (no stairs) at (<paramref name="x"/>, <paramref name="z"/>) on floors up to
     /// <paramref name="floor"/>, or null: the building's ground for the strategy camera (docs/formats/camera.md "Height").
     /// </summary>

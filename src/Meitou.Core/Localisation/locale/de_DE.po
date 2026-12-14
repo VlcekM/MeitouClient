@@ -4711,6 +4711,18 @@ msgstr "das Blut des Spiels bleibt auf der Haut: eine Klinge, die gerade einen M
 msgid "the game fixes a sheathed weapon, its scabbard and a crossbow on the back to their bone, and a backpack to the spine, so they move as one block with the hip or the back; Meitou lets them swing a little behind the body's motion (a damped spring on each hanging point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")"
 msgstr "das Spiel befestigt eine Waffe in der Scheide, ihre Scheide und eine Armbrust auf dem Rücken starr an ihrem Knochen und einen Rucksack an der Wirbelsäule, sodass sie sich als ein Block mit Hüfte oder Rücken bewegen; Meitou lässt sie der Bewegung des Körpers ein wenig nachschwingen (eine gedämpfte Feder an jedem Aufhängepunkt, in Spielzeit berechnet: höchstens 22 Grad für eine Waffe, 7 für einen Rucksack, der nie in den Rücken schwingt und dessen Riemen auf der Brust bleiben), bei Leuten, die nah genug sind, um es zu sehen (docs/character-renderer.md \"Gear sway\")"
 
+msgid "Full-body IK"
+msgstr "Ganzkörper-IK"
+
+msgid "terrain alignment"
+msgstr "Geländeanpassung"
+
+msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgstr "Passt Füße, Beine, Becken und Oberkörper prozedural an Geländeneigungen, Treppen und Böden an."
+
+msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+msgstr "das Spiel spielt Animationen unabhängig von der Bodenneigung flach ab, sodass Füße in Hänge einsinken und über Treppen schweben; Meitou passt Füße, Beine, Becken, Oberkörper und Tierkörper prozedural an Geländeneigungen, Treppen und Böden für jede Animation an (nur visuell; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+
 msgid "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number and the distance, for the free and cinematic cameras (the cinema's keys can set focus and aperture; docs/render-post.md \"Depth of field\")"
 msgstr "das Spiel hält alles scharf; Meitou zeichnet, was abseits des Fokus liegt, unscharf, wie es ein echtes Objektiv tut, nach Sichtfeld, Blendenzahl und Entfernung, für die freie und die Kinokamera (die Schlüsselbilder der Kinokamera können Fokus und Blende setzen; docs/render-post.md \"Depth of field\")"
 

@@ -1,0 +1,1033 @@
+using System.Numerics;
+using Meitou.Data.Characters;
+using Meitou.Data.World;
+
+namespace Meitou.Game.Rendering.Characters;
+
+/// <summary>
+/// Procedural full-body IK and terrain alignment for characters (the <c>ik</c> Meitou switch, on by default; visual only, never affects simulation):
+/// adapts feet, legs, pelvis, spine and head (or quadruped/multi-legged creature bodies and limbs) to terrain slopes, building floors, stairs and
+/// map-feature surfaces for any animation without clip metadata or slope lag.
+/// </summary>
+internal static class CharacterIk
+{
+    #region Settings and state
+
+    /// <summary>
+    /// Whether procedural full-body IK and terrain alignment is enabled (Meitou: on; Faithful: off).
+    /// </summary>
+    public static bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Projected screen height (pixels) below which IK is skipped, and where it reaches full strength (smooth fade, no popping).
+    /// </summary>
+    public const float MinPixels = 18f, FadePixels = 32f;
+
+    /// <summary>
+    /// Maximum distance from the eye (world units) for capturing nearby building/feature collision surfaces into <see cref="IkGround"/>.
+    /// </summary>
+    public const float GroundCaptureRadius = 1400f;
+
+    /// <summary>
+    /// Maximum terrain tilt angles (radians): 40 deg for feet/ankles, 35 deg for quadruped/crawler body alignment.
+    /// </summary>
+    const float MaxFootTilt = 0.698f, MaxBodyTilt = 0.611f;
+
+    /// <summary>
+    /// Fast local-frame smoothing rates (1/s): zero lag on continuous slopes, smooth transitions across discrete stair risers and ledges.
+    /// </summary>
+    const float FootDownRate = 35f, FootNormalRate = 25f, PelvisRate = 28f, BodyTiltRate = 18f, BodyHeightRate = 22f;
+
+    /// <summary>
+    /// Maximum game-time step before snapping state (returning on screen, load, long pause jump).
+    /// </summary>
+    const float LongGap = 0.25f;
+
+    /// <summary>
+    /// Per-character persistent IK state kept in <c>CharacterRenderer.CharState</c> (reused across frames, zero per-frame allocations).
+    /// </summary>
+    public sealed class State
+    {
+        /// <summary>
+        /// Motion clock timestamp of the last IK solve (NaN: uninitialised).
+        /// </summary>
+        public double At = double.NaN;
+
+        /// <summary>
+        /// Character world root position and forward direction at the last solve (detects teleports and paused photo-mode adjustments).
+        /// </summary>
+        public Vector3 LastRootPos, LastForward;
+
+        /// <summary>
+        /// Smoothed model-space vertical pelvis/root offset.
+        /// </summary>
+        public float PelvisOffsetY;
+
+        /// <summary>
+        /// Smoothed model-space lateral pelvis weight-shift offset.
+        /// </summary>
+        public float PelvisShiftX;
+
+        /// <summary>
+        /// Smoothed world-space macro ground normal for quadruped/crawler body alignment.
+        /// </summary>
+        public Vector3 BodyNormal = Vector3.UnitY;
+
+        /// <summary>
+        /// Per-leg smoothed ground-relative height delta (<c>groundY - rootWorld.Y</c>).
+        /// </summary>
+        public float[] LegDeltaY = [];
+
+        /// <summary>
+        /// Per-leg smoothed world-space ground normal.
+        /// </summary>
+        public Vector3[] LegNormals = [];
+
+        /// <summary>
+        /// Whether per-leg smoothed state has been initialised.
+        /// </summary>
+        public bool[] LegValid = [];
+
+        /// <summary>
+        /// Cached shaped bind-pose foot Y per leg, refreshed only when <see cref="ShapedFor"/> changes.
+        /// </summary>
+        public float[] ShapedFootY = [];
+
+        /// <summary>
+        /// Cached shaped bind-pose pelvis Y.
+        /// </summary>
+        public float ShapedPelvisY;
+
+        /// <summary>
+        /// The <see cref="SkeletonRig"/> and <see cref="BodyShapeData"/> that <see cref="ShapedFootY"/> was measured on.
+        /// </summary>
+        public SkeletonRig? ShapedRig;
+
+        /// <summary>
+        /// The body shape that <see cref="ShapedFootY"/> was measured on (null: neutral/unshaped).
+        /// </summary>
+        public BodyShapeData? ShapedFor;
+
+        /// <summary>
+        /// Resets temporal smoothing so the next active solve snaps cleanly.
+        /// </summary>
+        public void Reset()
+        {
+            At = double.NaN;
+            PelvisOffsetY = 0;
+            PelvisShiftX = 0;
+            BodyNormal = Vector3.UnitY;
+            Array.Clear(LegValid);
+        }
+    }
+
+    /// <summary>
+    /// Per-leg ground probe and weighting result for the current frame (kept on the stack).
+    /// </summary>
+    struct LegProbe
+    {
+        public bool Active, Hit;
+        public Vector3 ProbeWorld, AnimFootWorld, GroundNormal;
+        public float GroundY, TargetFootWorldY, FootDeltaY, PlantWeight, StrideWeight, LegLength, SoleClearance;
+    }
+
+    #endregion
+
+    #region Entry point
+
+    /// <summary>
+    /// Applies procedural full-body IK and terrain alignment directly onto <paramref name="scratch"/>'s derived bone transforms in model space,
+    /// before skinning matrices and attachment transforms are written. Safe to run in parallel across characters.
+    /// </summary>
+    public static void Solve(
+        PoseScratch scratch, SkeletonRig rig, BodyShapeData? shape, in Matrix4x4 world, float scale, float lowering, float bodyHeight,
+        float pixels, CharacterIkMode mode, BonePose? ragdoll, bool snap, double clock, IkGround ground, State state)
+    {
+        if (!Enabled || mode == CharacterIkMode.None || !ground.Ready || pixels < MinPixels)
+        {
+            state.Reset();
+            return;
+        }
+
+        float weight = ComputeOverallWeight(bodyHeight, scale, world, lowering, pixels, ragdoll);
+        if (weight <= 1e-3f || !Matrix4x4.Invert(world, out var invWorld))
+        {
+            state.Reset();
+            return;
+        }
+
+        var ikRig = CharacterIkRig.For(rig);
+        if (ikRig.Roots.Length == 0 || ikRig.BindHeight < 1f) return;
+
+        float safeScale = scale > 1e-4f ? scale : 1f;
+        float modelGroundY = lowering / safeScale;
+        var rootWorld = Vector3.Transform(new Vector3(0, modelGroundY, 0), world);
+        var forwardWorld = NormalizeOr(Vector3.TransformNormal(Vector3.UnitZ, world), Vector3.UnitZ);
+
+        float dt = StepClock(state, rootWorld, forwardWorld, safeScale, snap, clock, out bool snapNow);
+        if (mode == CharacterIkMode.GroundAlign)
+        {
+            SolveGroundAlign(scratch, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, dt, snapNow, ground, state);
+            return;
+        }
+
+        if (!ikRig.CanRunLegIk) return;
+
+        EnsureState(state, rig, ikRig, shape);
+        if (ikRig.IsBiped)
+            SolveBiped(scratch, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, dt, snapNow, ground, state);
+        else
+            SolveMultiLeg(scratch, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, dt, snapNow, ground, state);
+    }
+
+    /// <summary>
+    /// Combines screen-size fade, ragdoll get-up blend and deep-water swim fade into a single 0..1 IK weight.
+    /// </summary>
+    static float ComputeOverallWeight(float bodyHeight, float scale, in Matrix4x4 world, float lowering, float pixels, BonePose? ragdoll)
+    {
+        float weight = SmoothStep(MinPixels, FadePixels, pixels);
+        if (ragdoll is not null)
+        {
+            float ragdollFade = 1f - Math.Clamp(ragdoll.Weight, 0f, 1f);
+            weight *= ragdollFade;
+            if (weight <= 1e-3f) return 0;
+        }
+
+        float rootY = world.Translation.Y + lowering;
+        float worldHeight = MathF.Max(bodyHeight * MathF.Max(scale, 0.1f), 4f);
+        float waterDepth = WorldWater.Height - rootY;
+        if (waterDepth > 0.45f * worldHeight)
+            weight *= 1f - SmoothStep(0.45f * worldHeight, 0.65f * worldHeight, waterDepth);
+
+        return weight;
+    }
+
+    /// <summary>
+    /// Computes the game-time step and detects snaps (first frame, off-screen return, teleport, or paused photo-mode relocation).
+    /// </summary>
+    static float StepClock(State state, Vector3 rootWorld, Vector3 forwardWorld, float scale, bool snap, double clock, out bool snapNow)
+    {
+        float dt = double.IsNaN(state.At) || snap ? -1f : (float)(clock - state.At);
+        if (dt is < 0 and > -0.05f) dt = 0;
+
+        float jumpLimit = 15f * scale;
+        bool jumped = !double.IsNaN(state.At) && Vector3.DistanceSquared(rootWorld, state.LastRootPos) > jumpLimit * jumpLimit;
+        bool movedWhilePaused = dt == 0 && !double.IsNaN(state.At)
+            && (Vector3.DistanceSquared(rootWorld, state.LastRootPos) > 1e-4f || Vector3.Dot(forwardWorld, state.LastForward) < 0.9995f);
+
+        snapNow = dt < 0 || dt > LongGap || jumped || movedWhilePaused;
+        state.At = clock;
+        state.LastRootPos = rootWorld;
+        state.LastForward = forwardWorld;
+        return snapNow ? 0f : dt;
+    }
+
+    /// <summary>
+    /// Sizes per-leg arrays and caches shaped bind-pose foot/pelvis heights whenever the rig or body shape changes.
+    /// </summary>
+    static void EnsureState(State state, SkeletonRig rig, CharacterIkRig ikRig, BodyShapeData? shape)
+    {
+        int n = ikRig.Legs.Length;
+        if (state.LegDeltaY.Length != n)
+        {
+            state.LegDeltaY = new float[n];
+            state.LegNormals = new Vector3[n];
+            state.LegValid = new bool[n];
+            Array.Fill(state.LegNormals, Vector3.UnitY);
+        }
+
+        if (ReferenceEquals(state.ShapedRig, rig) && ReferenceEquals(state.ShapedFor, shape) && state.ShapedFootY.Length == n) return;
+
+        state.ShapedRig = rig;
+        state.ShapedFor = shape;
+        state.ShapedFootY = new float[n];
+
+        if (shape is null)
+        {
+            for (int k = 0; k < n; k++) state.ShapedFootY[k] = ikRig.Legs[k].BindFootY;
+            state.ShapedPelvisY = ikRig.BindPelvisY;
+            return;
+        }
+
+        var bind = rig.Rent();
+        try
+        {
+            bind.PoseDerived(shape, []);
+            for (int k = 0; k < n; k++) state.ShapedFootY[k] = bind.DerivedPosition[ikRig.Legs[k].Foot].Y;
+            state.ShapedPelvisY = ikRig.Pelvis >= 0 ? bind.DerivedPosition[ikRig.Pelvis].Y : 0;
+        }
+        finally
+        {
+            rig.Return(bind);
+        }
+    }
+
+    #endregion
+
+    #region Ground alignment (crawlers and grounded sleepers)
+
+    /// <summary>
+    /// Aligns a crawling or grounded lying character's root orientation to the macro terrain slope across its footprint.
+    /// </summary>
+    static void SolveGroundAlign(
+        PoseScratch scratch, CharacterIkRig ikRig, in Matrix4x4 world, in Matrix4x4 invWorld, Vector3 rootWorld, float scale, float modelGroundY,
+        float weight, float dt, bool snapNow, IkGround ground, State state)
+    {
+        float span = MathF.Max(ikRig.BindHeight * 0.25f * scale, 2.5f);
+        float maxStep = span * 1.2f;
+        var fwd = NormalizeOr(new Vector3(world.M31, 0, world.M33), Vector3.UnitZ);
+        var right = new Vector3(-fwd.Z, 0, fwd.X);
+
+        Span<Vector3> pts = stackalloc Vector3[4];
+        int count = 0;
+        var avgNormal = Vector3.Zero;
+        ReadOnlySpan<Vector3> offsets = [fwd * span, -fwd * span, right * span, -right * span];
+        for (int i = 0; i < 4; i++)
+        {
+            var p = rootWorld + offsets[i];
+            if (!ground.Sample(p.X, p.Z, rootWorld.Y, maxStep, maxStep, out float h, out var n)) continue;
+            pts[count++] = new Vector3(p.X, h, p.Z);
+            avgNormal += n;
+        }
+
+        var targetNormal = count >= 3
+            ? FitGroundPlane(pts[..count], avgNormal)
+            : count > 0
+                ? NormalizeOr(avgNormal, Vector3.UnitY)
+                : Vector3.UnitY;
+        targetNormal = ClampNormal(targetNormal, MaxBodyTilt);
+
+        state.BodyNormal = snapNow ? targetNormal : NormalizeOr(Vector3.Lerp(state.BodyNormal, targetNormal, ExpBlend(dt, BodyTiltRate)), Vector3.UnitY);
+
+        var upModel = NormalizeOr(Vector3.TransformNormal(Vector3.UnitY, invWorld), Vector3.UnitY);
+        var normalModel = NormalizeOr(Vector3.TransformNormal(state.BodyNormal, invWorld), upModel);
+        var tilt = Nlerp(Quaternion.Identity, FromTo(upModel, normalModel), weight);
+        if (tilt.IsIdentity) return;
+
+        var pivot = new Vector3(0, modelGroundY, 0);
+        RotateWholeSkeleton(scratch, pivot, tilt);
+    }
+
+    #endregion
+
+    #region Biped full-body IK
+
+    /// <summary>
+    /// Full-body procedural IK for bipeds: ground probes, pelvis drop and lateral weight shift, hip roll, uphill/downhill torso lean, distributed
+    /// spine and head counter-compensation, twist-free leg IK and terrain-aligned foot orientation.
+    /// </summary>
+    static void SolveBiped(
+        PoseScratch scratch, CharacterIkRig ikRig, in Matrix4x4 world, in Matrix4x4 invWorld, Vector3 rootWorld, float scale, float modelGroundY,
+        float weight, float dt, bool snapNow, IkGround ground, State state)
+    {
+        int legCount = ikRig.Legs.Length;
+        Span<LegProbe> probes = stackalloc LegProbe[legCount];
+        ProbeLegs(scratch, ikRig, world, rootWorld, scale, modelGroundY, dt, snapNow, ground, state, probes);
+
+        float avgLegLen = 0;
+        int activeCount = 0;
+        for (int k = 0; k < legCount; k++)
+        {
+            if (!probes[k].Active) continue;
+            avgLegLen += probes[k].LegLength;
+            activeCount++;
+        }
+        if (activeCount == 0) return;
+        avgLegLen /= activeCount;
+
+        // 1. Pelvis vertical drop (so the lower foot reaches comfortably) and subtle lateral weight shift.
+        ComputeBipedPelvisTargets(scratch, ikRig, probes, scale, avgLegLen, weight, state, out float targetPelvisY, out float targetShiftX);
+        if (snapNow)
+        {
+            state.PelvisOffsetY = targetPelvisY;
+            state.PelvisShiftX = targetShiftX;
+        }
+        else if (dt > 0)
+        {
+            float f = ExpBlend(dt, PelvisRate);
+            state.PelvisOffsetY += (targetPelvisY - state.PelvisOffsetY) * f;
+            state.PelvisShiftX += (targetShiftX - state.PelvisShiftX) * f;
+        }
+
+        if (MathF.Abs(state.PelvisOffsetY) > 1e-4f || MathF.Abs(state.PelvisShiftX) > 1e-4f)
+            TranslateWholeSkeleton(scratch, new Vector3(state.PelvisShiftX, state.PelvisOffsetY, 0));
+
+        // 2. Save pre-balance animated foot rotations so foot slope alignment never double-counts pelvis roll/pitch.
+        Span<Quaternion> animFootRots = stackalloc Quaternion[legCount];
+        for (int k = 0; k < legCount; k++) animFootRots[k] = scratch.DerivedRotation[ikRig.Legs[k].Foot];
+
+        // 3. Full-body balance: gentle hip roll + uphill/downhill torso lean + spine and neck/head horizon compensation.
+        ApplyBipedBalance(scratch, ikRig, probes, invWorld, scale, weight);
+
+        // 4. Per-leg IK and ankle/foot slope matching (solved from the adjusted hip sockets so feet stay locked to ground).
+        var upModel = NormalizeOr(Vector3.TransformNormal(Vector3.UnitY, invWorld), Vector3.UnitY);
+        for (int k = 0; k < legCount; k++)
+        {
+            ref readonly var probe = ref probes[k];
+            if (!probe.Active || !probe.Hit) continue;
+            SolveOneLeg(scratch, ikRig.Legs[k], probe, animFootRots[k], world, invWorld, upModel, upModel, pinHorizontal: true, weight);
+        }
+    }
+
+    /// <summary>
+    /// Computes desired biped pelvis vertical offset and lateral weight shift from active foot probes.
+    /// </summary>
+    static void ComputeBipedPelvisTargets(
+        PoseScratch scratch, CharacterIkRig ikRig, ReadOnlySpan<LegProbe> probes, float scale, float avgLegLen, float weight, State state,
+        out float pelvisY, out float shiftX)
+    {
+        float minDelta = 0, maxDelta = float.MinValue;
+        float minPlant = 1f, maxPlant = 0;
+        int hitCount = 0;
+
+        for (int k = 0; k < probes.Length; k++)
+        {
+            ref readonly var p = ref probes[k];
+            if (!p.Active || !p.Hit) continue;
+            hitCount++;
+            float weightedDelta = p.FootDeltaY * p.PlantWeight;
+            if (weightedDelta < minDelta) minDelta = weightedDelta;
+            if (p.FootDeltaY > maxDelta) maxDelta = p.FootDeltaY;
+            if (p.PlantWeight < minPlant) minPlant = p.PlantWeight;
+            if (p.PlantWeight > maxPlant) maxPlant = p.PlantWeight;
+        }
+
+        if (hitCount == 0 || maxPlant <= 1e-3f)
+        {
+            pelvisY = 0;
+            shiftX = 0;
+            return;
+        }
+
+        // Convert world delta to model space; lower pelvis to reach the lowest planted foot, or lift slightly on a convex crest when both feet rise.
+        float raw = minDelta / scale;
+        if (raw >= 0 && hitCount >= 2 && minPlant > 0.25f)
+        {
+            float bothUp = MathF.Min(probes[0].FootDeltaY, probes[1].FootDeltaY) / scale;
+            if (bothUp > 0) raw = MathF.Min(bothUp * minPlant, 0.14f * avgLegLen);
+        }
+
+        // Guard against forcing an impossible crouch when the other foot is very high, and protect seated/deep-crouch poses from dropping into seats.
+        float maxDrop = 0.42f * avgLegLen;
+        if (state.ShapedPelvisY > 1f)
+        {
+            float pelvisRatio = scratch.DerivedPosition[ikRig.Pelvis].Y / state.ShapedPelvisY;
+            if (pelvisRatio < 0.72f) maxDrop *= SmoothStep(0.45f, 0.72f, pelvisRatio);
+        }
+        if (maxDelta > 0)
+        {
+            float headRoom = MathF.Max(0.28f * avgLegLen - maxDelta / scale, 0);
+            maxDrop = MathF.Min(maxDrop, MathF.Max(headRoom, 0.22f * avgLegLen));
+        }
+
+        pelvisY = Math.Clamp(raw, -maxDrop, 0.14f * avgLegLen) * weight;
+
+        // Subtle lateral hip shift toward the lower supporting leg when both feet are planted at different heights.
+        shiftX = 0;
+        if (probes.Length >= 2 && probes[0].Hit && probes[1].Hit)
+        {
+            float hDiff = (probes[0].TargetFootWorldY - probes[1].TargetFootWorldY) / scale;
+            float bothPlanted = MathF.Min(probes[0].PlantWeight, probes[1].PlantWeight);
+            float sideSign = ikRig.Legs[0].Side != 0 ? ikRig.Legs[0].Side : 1f;
+            shiftX = Math.Clamp(-hDiff * sideSign * 0.10f * bothPlanted, -0.35f, 0.35f) * weight;
+        }
+    }
+
+    /// <summary>
+    /// Applies natural biped hip roll, uphill/downhill slope lean and distributed spine/neck/head counter-rotation so the upper body stays balanced.
+    /// </summary>
+    static void ApplyBipedBalance(
+        PoseScratch scratch, CharacterIkRig ikRig, ReadOnlySpan<LegProbe> probes, in Matrix4x4 invWorld, float scale, float weight)
+    {
+        if (ikRig.Pelvis < 0 || probes.Length < 2) return;
+
+        float bothPlanted = probes[0].Hit && probes[1].Hit ? MathF.Min(probes[0].PlantWeight, probes[1].PlantWeight) : 0;
+        float anyPlanted = MathF.Max(probes[0].Hit ? probes[0].PlantWeight : 0, probes[1].Hit ? probes[1].PlantWeight : 0);
+        if (anyPlanted <= 1e-3f) return;
+
+        // Lateral hip roll (+Z axis in model space lifts +X left hip and lowers -X right hip).
+        float hipRoll = 0;
+        if (bothPlanted > 1e-3f)
+        {
+            float sideSign = ikRig.Legs[0].Side != 0 ? ikRig.Legs[0].Side : 1f;
+            float hDiff = (probes[0].TargetFootWorldY - probes[1].TargetFootWorldY) * sideSign / scale;
+            hipRoll = Math.Clamp(MathF.Atan2(hDiff, ikRig.HipWidth) * 0.26f, -0.16f, 0.16f) * bothPlanted * weight;
+        }
+
+        // Uphill / downhill slope lean (+X axis pitches +Y forward into +Z uphill).
+        var avgWorldNormal = Vector3.Zero;
+        if (probes[0].Hit) avgWorldNormal += probes[0].GroundNormal * (0.2f + probes[0].PlantWeight);
+        if (probes[1].Hit) avgWorldNormal += probes[1].GroundNormal * (0.2f + probes[1].PlantWeight);
+        var slopeModel = NormalizeOr(Vector3.TransformNormal(NormalizeOr(avgWorldNormal, Vector3.UnitY), invWorld), Vector3.UnitY);
+        float slopePitch = Math.Clamp(-slopeModel.Z * 0.24f, -0.12f, 0.16f) * anyPlanted * weight;
+
+        if (MathF.Abs(hipRoll) < 1e-4f && MathF.Abs(slopePitch) < 1e-4f) return;
+
+        // Pelvis takes the full hip roll and a small share of the slope lean.
+        var pelvisDelta = Quaternion.Normalize(
+            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, hipRoll)
+            * Quaternion.CreateFromAxisAngle(Vector3.UnitX, slopePitch * 0.35f));
+        RotateSubtree(scratch, ikRig.Pelvis, ikRig.PelvisDescendants, pelvisDelta);
+
+        // Spine counter-rolls to level the shoulders and carries the main uphill/downhill balance lean.
+        int spineCount = ikRig.Spine.Length;
+        if (spineCount > 0)
+        {
+            float rollShare = -hipRoll * 0.78f / spineCount;
+            float pitchShare = slopePitch * 0.65f / spineCount;
+            var spineDelta = Quaternion.Normalize(
+                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, rollShare)
+                * Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitchShare));
+            for (int i = 0; i < spineCount; i++)
+                RotateSubtree(scratch, ikRig.Spine[i], ikRig.SpineDescendants[i], spineDelta);
+        }
+
+        // Neck and head counter-tilt gently to stay level with the horizon.
+        float headRoll = -hipRoll * 0.22f;
+        float headPitch = -slopePitch * 0.45f;
+        if (ikRig.Neck >= 0)
+        {
+            var neckDelta = Quaternion.Normalize(
+                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, headRoll * 0.45f)
+                * Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.45f));
+            RotateSubtree(scratch, ikRig.Neck, ikRig.NeckDescendants, neckDelta);
+        }
+        if (ikRig.Head >= 0)
+        {
+            var headDelta = Quaternion.Normalize(
+                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, headRoll * 0.55f)
+                * Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.55f));
+            RotateSubtree(scratch, ikRig.Head, ikRig.HeadDescendants, headDelta);
+        }
+    }
+
+    #endregion
+
+    #region Quadruped and multi-legged full-body IK
+
+    /// <summary>
+    /// Full-body procedural IK for quadrupeds, spiders, crabs and other multi-legged creatures: fits a macro terrain plane across all active feet to
+    /// pitch and roll the body naturally, then runs per-leg 2- or 3-bone IK and paw/hoof slope alignment for local terrain bumps.
+    /// </summary>
+    static void SolveMultiLeg(
+        PoseScratch scratch, CharacterIkRig ikRig, in Matrix4x4 world, in Matrix4x4 invWorld, Vector3 rootWorld, float scale, float modelGroundY,
+        float weight, float dt, bool snapNow, IkGround ground, State state)
+    {
+        int legCount = ikRig.Legs.Length;
+        Span<LegProbe> probes = stackalloc LegProbe[legCount];
+        ProbeLegs(scratch, ikRig, world, rootWorld, scale, modelGroundY, dt, snapNow, ground, state, probes);
+
+        Span<Vector3> footGroundPts = stackalloc Vector3[legCount];
+        int hitCount = 0;
+        var avgNormal = Vector3.Zero;
+        float avgGroundY = 0;
+        float avgLegLen = 0;
+
+        for (int k = 0; k < legCount; k++)
+        {
+            ref readonly var p = ref probes[k];
+            if (!p.Active || !p.Hit) continue;
+            footGroundPts[hitCount++] = new Vector3(p.ProbeWorld.X, p.GroundY, p.ProbeWorld.Z);
+            avgNormal += p.GroundNormal;
+            avgGroundY += p.GroundY;
+            avgLegLen += p.LegLength;
+        }
+        if (hitCount < 2) return;
+
+        avgGroundY /= hitCount;
+        avgLegLen /= hitCount;
+
+        // 1. Best-fit macro slope plane across all active paws/hooves/claws.
+        var planeNormal = hitCount >= 3 ? FitGroundPlane(footGroundPts[..hitCount], avgNormal) : NormalizeOr(avgNormal, Vector3.UnitY);
+        planeNormal = ClampNormal(planeNormal, MaxBodyTilt);
+        state.BodyNormal = snapNow
+            ? planeNormal
+            : NormalizeOr(Vector3.Lerp(state.BodyNormal, planeNormal, ExpBlend(dt, BodyTiltRate)), Vector3.UnitY);
+
+        // 2. Vertical body placement: match the macro plane height, plus gentle drop if an individual leg sits in a local dip.
+        float bodyDeltaY = (avgGroundY - rootWorld.Y) / scale;
+        float maxDip = 0;
+        for (int k = 0; k < legCount; k++)
+        {
+            ref readonly var p = ref probes[k];
+            if (!p.Active || !p.Hit) continue;
+            float localDip = (p.GroundY - avgGroundY) / scale * p.PlantWeight;
+            if (localDip < maxDip) maxDip = localDip;
+        }
+        float targetBodyY = Math.Clamp(bodyDeltaY + maxDip * 0.45f, -0.40f * avgLegLen, 0.30f * avgLegLen) * weight;
+        state.PelvisOffsetY = snapNow ? targetBodyY : state.PelvisOffsetY + (targetBodyY - state.PelvisOffsetY) * ExpBlend(dt, BodyHeightRate);
+
+        // 3. Apply macro pitch/roll and vertical offset to the whole creature around its ground pivot.
+        var upModel = NormalizeOr(Vector3.TransformNormal(Vector3.UnitY, invWorld), Vector3.UnitY);
+        var bodyNormalModel = NormalizeOr(Vector3.TransformNormal(state.BodyNormal, invWorld), upModel);
+        var bodyTilt = Nlerp(Quaternion.Identity, FromTo(upModel, bodyNormalModel), weight);
+
+        if (!bodyTilt.IsIdentity) RotateWholeSkeleton(scratch, new Vector3(0, modelGroundY, 0), bodyTilt);
+        if (MathF.Abs(state.PelvisOffsetY) > 1e-4f) TranslateWholeSkeleton(scratch, new Vector3(0, state.PelvisOffsetY, 0));
+
+        // 4. Per-leg IK on top of the tilted body to absorb local terrain bumps, stairs and rocks.
+        // Pass bodyNormalModel as reference up so feet only take the local normal delta beyond bodyTilt (no double rotation).
+        for (int k = 0; k < legCount; k++)
+        {
+            ref readonly var p = ref probes[k];
+            if (!p.Active || !p.Hit) continue;
+            var tiltedFootRot = scratch.DerivedRotation[ikRig.Legs[k].Foot];
+            SolveOneLeg(scratch, ikRig.Legs[k], p, tiltedFootRot, world, invWorld, bodyNormalModel, upModel, pinHorizontal: false, weight);
+        }
+    }
+
+    #endregion
+
+    #region Foot probing and per-leg solving
+
+    /// <summary>
+    /// Probes the ground under every active (non-amputated) leg, computes height-above-ground animation weights and applies zero-lag upward /
+    /// fast-release downward step tracking.
+    /// </summary>
+    static void ProbeLegs(
+        PoseScratch scratch, CharacterIkRig ikRig, in Matrix4x4 world, Vector3 rootWorld, float scale, float modelGroundY, float dt, bool snapNow,
+        IkGround ground, State state, Span<LegProbe> probes)
+    {
+        for (int k = 0; k < ikRig.Legs.Length; k++)
+        {
+            var leg = ikRig.Legs[k];
+            ref var probe = ref probes[k];
+            probe = default;
+
+            // Detect amputated/collapsed limbs directly from live posed segment lengths and foot scale.
+            if (!MeasureActiveLeg(scratch, leg, out float legLen))
+            {
+                state.LegValid[k] = false;
+                continue;
+            }
+
+            probe.Active = true;
+            probe.LegLength = legLen;
+
+            var footModel = scratch.DerivedPosition[leg.Foot];
+            var footWorld = Vector3.Transform(footModel, world);
+            probe.AnimFootWorld = footWorld;
+
+            // Sample slightly toward the toe (ball/arch of the foot) when a toe exists for natural stair/bump contact.
+            var probeWorld = footWorld;
+            if (leg.Toe >= 0 && scratch.DerivedScale[leg.Toe].LengthSquared() > 1e-3f)
+                probeWorld = Vector3.Lerp(footWorld, Vector3.Transform(scratch.DerivedPosition[leg.Toe], world), 0.35f);
+            probe.ProbeWorld = probeWorld;
+
+            float bindFootY = state.ShapedFootY[k];
+            float ankleHeight = MathF.Max(bindFootY - modelGroundY, 0);
+            float animLift = footModel.Y - bindFootY;
+
+            // Height-above-ground weights: planted feet lock fully, swinging strides arc smoothly over slopes, high kicks stay untouched.
+            probe.PlantWeight = 1f - SmoothStep(0.08f * legLen, 0.36f * legLen, animLift);
+            probe.StrideWeight = 1f - SmoothStep(0.30f * legLen, 0.56f * legLen, animLift);
+
+            float maxUp = MathF.Max(0.45f * legLen * scale, 2.5f);
+            float maxDown = MathF.Max(0.55f * legLen * scale, 3.0f);
+            if (!ground.Sample(probeWorld.X, probeWorld.Z, rootWorld.Y, maxUp, maxDown, out float groundY, out var groundNormal))
+            {
+                state.LegValid[k] = false;
+                continue;
+            }
+
+            groundNormal = ClampNormal(groundNormal, MaxFootTilt);
+            float rawDelta = groundY - rootWorld.Y;
+
+            // Zero-lag upward tracking (never clip into uphill slopes/stairs) + fast downward release on step-offs.
+            if (snapNow || !state.LegValid[k])
+            {
+                state.LegDeltaY[k] = rawDelta;
+                state.LegNormals[k] = groundNormal;
+                state.LegValid[k] = true;
+            }
+            else if (dt > 0)
+            {
+                state.LegDeltaY[k] = rawDelta >= state.LegDeltaY[k]
+                    ? rawDelta
+                    : state.LegDeltaY[k] + (rawDelta - state.LegDeltaY[k]) * ExpBlend(dt, FootDownRate);
+                state.LegNormals[k] = NormalizeOr(Vector3.Lerp(state.LegNormals[k], groundNormal, ExpBlend(dt, FootNormalRate)), Vector3.UnitY);
+            }
+
+            float smoothGroundY = rootWorld.Y + state.LegDeltaY[k];
+            var smoothNormal = state.LegNormals[k];
+
+            // Exact sole clearance for a tilted foot: ankle sits at ankleHeight / cos(slope) vertically above the slope point.
+            float soleClearance = ankleHeight * scale / MathF.Max(smoothNormal.Y, 0.72f);
+            float plantedY = smoothGroundY + soleClearance;
+            float strideY = plantedY + MathF.Max(animLift, 0) * scale;
+            float targetY = footWorld.Y + (strideY - footWorld.Y) * probe.StrideWeight;
+
+            // Terrain penetration guard: a low swinging foot never clips through an uphill slope or stair riser.
+            if (animLift < 0.45f * legLen && targetY < plantedY) targetY = plantedY;
+
+            probe.Hit = true;
+            probe.GroundY = smoothGroundY;
+            probe.GroundNormal = smoothNormal;
+            probe.SoleClearance = soleClearance;
+            probe.TargetFootWorldY = targetY;
+            probe.FootDeltaY = targetY - footWorld.Y;
+        }
+    }
+
+    /// <summary>
+    /// Verifies that a leg is not amputated/collapsed and returns its live posed total segment length in model space.
+    /// </summary>
+    static bool MeasureActiveLeg(PoseScratch scratch, IkLeg leg, out float totalLen)
+    {
+        totalLen = 0;
+        if (scratch.DerivedScale[leg.Foot].LengthSquared() < 1e-3f) return false;
+
+        for (int i = 0; i + 1 < leg.Chain.Length; i++)
+        {
+            float seg = Vector3.Distance(scratch.DerivedPosition[leg.Chain[i]], scratch.DerivedPosition[leg.Chain[i + 1]]);
+            if (seg < 0.35f) return false;
+            totalLen += seg;
+        }
+        return totalLen > 1f;
+    }
+
+    /// <summary>
+    /// Solves one leg's chain (2-bone analytic or 3-bone pole-constrained FABRIK) and aligns its foot/ankle orientation to the terrain slope.
+    /// </summary>
+    static void SolveOneLeg(
+        PoseScratch scratch, IkLeg leg, in LegProbe probe, Quaternion baseFootRot, in Matrix4x4 world, in Matrix4x4 invWorld,
+        Vector3 refUpModel, Vector3 worldUpModel, bool pinHorizontal, float weight)
+    {
+        var curFootModel = scratch.DerivedPosition[leg.Foot];
+        var anchorWorld = pinHorizontal ? probe.AnimFootWorld : Vector3.Transform(curFootModel, world);
+        var targetWorld = new Vector3(anchorWorld.X, probe.TargetFootWorldY, anchorWorld.Z);
+        var targetModel = Vector3.Transform(targetWorld, invWorld);
+        var blendedTarget = Vector3.Lerp(curFootModel, targetModel, weight);
+
+        if (Vector3.DistanceSquared(curFootModel, blendedTarget) > 1e-6f)
+        {
+            if (leg.Chain.Length == 3) SolveTwoBone(scratch, leg, blendedTarget);
+            else SolveMultiBone(scratch, leg, blendedTarget);
+        }
+
+        // Align foot orientation to terrain slope while preserving the animation's yaw, roll, heel-strike and toe-off.
+        float rotWeight = probe.PlantWeight * weight;
+        if (rotWeight <= 1e-3f) return;
+
+        var normalModel = NormalizeOr(Vector3.TransformNormal(probe.GroundNormal, invWorld), worldUpModel);
+        var slopeRot = FromTo(refUpModel, normalModel);
+        var desiredFootRot = Quaternion.Normalize(slopeRot * baseFootRot);
+        var currentFootRot = scratch.DerivedRotation[leg.Foot];
+        var finalFootRot = Nlerp(currentFootRot, desiredFootRot, rotWeight);
+        var footDelta = Quaternion.Normalize(finalFootRot * Quaternion.Inverse(currentFootRot));
+        RotateSubtree(scratch, leg.Foot, leg.Descendants[^1], footDelta);
+    }
+
+    #endregion
+
+    #region IK solvers and math
+
+    /// <summary>
+    /// Twist-free 2-bone analytic IK with a smooth C1 soft-extension knee cushion (prevents knee popping/hyperextension) and animation-faithful
+    /// bend-plane preservation (with smooth bind-pose fallback when the animated leg is nearly straight).
+    /// </summary>
+    static void SolveTwoBone(PoseScratch scratch, IkLeg leg, Vector3 target)
+    {
+        int upper = leg.Chain[0], mid = leg.Chain[1], foot = leg.Chain[2];
+        var a = scratch.DerivedPosition[upper];
+        var b = scratch.DerivedPosition[mid];
+        var c = scratch.DerivedPosition[foot];
+
+        var v1 = b - a;
+        var v2 = c - b;
+        float len1 = v1.Length();
+        float len2 = v2.Length();
+        if (len1 < 1e-3f || len2 < 1e-3f) return;
+
+        var toTarget = target - a;
+        float rawDist = toTarget.Length();
+        if (rawDist < 1e-4f) return;
+
+        float dist = SoftClampReach(rawDist, len1, len2);
+        var uAT = toTarget / rawDist;
+
+        // Bend direction: follow the animated knee plane when bent, smoothly blending to the anatomical local pole hint when nearly straight.
+        var bendDir = ResolveBendDirection(a, b, c, uAT, scratch.DerivedRotation[upper], leg.LocalPoleHint);
+
+        // Law of cosines for the hip angle between A->T and A->B_new.
+        float cosAlpha = Math.Clamp((len1 * len1 + dist * dist - len2 * len2) / (2f * len1 * dist), -1f, 1f);
+        float sinAlpha = MathF.Sqrt(MathF.Max(1f - cosAlpha * cosAlpha, 0));
+
+        var bNew = a + (uAT * cosAlpha + bendDir * sinAlpha) * len1;
+        var cNew = a + uAT * dist;
+
+        // Apply minimal-twist swing delta to upper bone (moves mid to bNew), then pure hinge delta to mid bone (moves foot to cNew).
+        var qUpper = FromTo(v1 / len1, (bNew - a) / len1);
+        RotateSubtree(scratch, upper, leg.Descendants[0], qUpper);
+
+        var v2After = scratch.DerivedPosition[foot] - scratch.DerivedPosition[mid];
+        float len2After = v2After.Length();
+        if (len2After < 1e-4f) return;
+
+        var qMid = FromTo(v2After / len2After, NormalizeOr(cNew - scratch.DerivedPosition[mid], v2After / len2After));
+        RotateSubtree(scratch, mid, leg.Descendants[1], qMid);
+    }
+
+    /// <summary>
+    /// Pole-plane-constrained FABRIK solver for 3-segment (4-bone) digitigrade animal and spider legs.
+    /// </summary>
+    static void SolveMultiBone(PoseScratch scratch, IkLeg leg, Vector3 target)
+    {
+        int count = leg.Chain.Length;
+        Span<Vector3> pts = stackalloc Vector3[count];
+        Span<float> lens = stackalloc float[count - 1];
+        float totalLen = 0;
+
+        for (int i = 0; i < count; i++) pts[i] = scratch.DerivedPosition[leg.Chain[i]];
+        for (int i = 0; i < count - 1; i++)
+        {
+            lens[i] = Vector3.Distance(pts[i], pts[i + 1]);
+            if (lens[i] < 1e-4f) return;
+            totalLen += lens[i];
+        }
+
+        var origin = pts[0];
+        var toTarget = target - origin;
+        float rawDist = toTarget.Length();
+        if (rawDist < 1e-4f) return;
+
+        float softStart = 0.93f * totalLen;
+        float maxDist = 0.99f * totalLen;
+        float dist = rawDist;
+        if (dist > softStart)
+        {
+            float excess = (dist - softStart) / (maxDist - softStart);
+            dist = softStart + (maxDist - softStart) * (1f - MathF.Exp(-excess));
+        }
+        dist = Math.Clamp(dist, 0.08f * totalLen, maxDist);
+        var clampedTarget = origin + toTarget * (dist / rawDist);
+
+        // Preserve the limb's animated bend plane so multi-joint animal/spider legs never flip sideways.
+        var uAT = toTarget / rawDist;
+        var bendDir = ResolveBendDirection(pts[0], pts[1], pts[count - 1], uAT, scratch.DerivedRotation[leg.Chain[0]], leg.LocalPoleHint);
+        var planeNormal = NormalizeOr(Vector3.Cross(uAT, bendDir), Vector3.UnitX);
+
+        for (int iter = 0; iter < 4; iter++)
+        {
+            // Backward pass from target to hip.
+            pts[count - 1] = clampedTarget;
+            for (int i = count - 2; i >= 0; i--)
+            {
+                var dir = NormalizeOr(pts[i] - pts[i + 1], -uAT);
+                pts[i] = pts[i + 1] + dir * lens[i];
+            }
+
+            // Forward pass from hip back to target, projecting intermediate joints gently onto the bend plane.
+            pts[0] = origin;
+            for (int i = 1; i < count; i++)
+            {
+                var d = pts[i] - pts[i - 1];
+                if (i < count - 1)
+                {
+                    float offPlane = Vector3.Dot(d, planeNormal);
+                    d -= planeNormal * (offPlane * 0.5f);
+                }
+                pts[i] = pts[i - 1] + NormalizeOr(d, uAT) * lens[i - 1];
+            }
+
+            if (Vector3.DistanceSquared(pts[count - 1], clampedTarget) < 1e-4f) break;
+        }
+
+        // Convert solved joint positions to sequential minimal-twist bone rotations.
+        for (int i = 0; i < count - 1; i++)
+        {
+            int bone = leg.Chain[i], next = leg.Chain[i + 1];
+            var curDir = scratch.DerivedPosition[next] - scratch.DerivedPosition[bone];
+            var newDir = pts[i + 1] - scratch.DerivedPosition[bone];
+            if (curDir.LengthSquared() < 1e-8f || newDir.LengthSquared() < 1e-8f) continue;
+
+            var q = FromTo(Vector3.Normalize(curDir), Vector3.Normalize(newDir));
+            RotateSubtree(scratch, bone, leg.Descendants[i], q);
+        }
+    }
+
+    /// <summary>
+    /// Smooth C1 reach clamp for a 2-bone leg: exact below 94% extension, smoothly asymptoting toward 99.2% so knees never pop or hyperextend.
+    /// </summary>
+    static float SoftClampReach(float dist, float len1, float len2)
+    {
+        float sum = len1 + len2;
+        float minDist = MathF.Abs(len1 - len2) + 0.02f * sum;
+        float softStart = 0.94f * sum;
+        float maxDist = 0.992f * sum;
+        if (dist > softStart)
+        {
+            float excess = (dist - softStart) / (maxDist - softStart);
+            dist = softStart + (maxDist - softStart) * (1f - MathF.Exp(-excess));
+        }
+        return Math.Clamp(dist, minDist, maxDist);
+    }
+
+    /// <summary>
+    /// Unit vector perpendicular to <paramref name="uAT"/> pointing toward the knee/joint bend side: follows the live animated bend when clear,
+    /// blending smoothly to the anatomical local pole hint when the animated leg is nearly straight.
+    /// </summary>
+    static Vector3 ResolveBendDirection(Vector3 a, Vector3 b, Vector3 c, Vector3 uAT, Quaternion upperRot, Vector3 localPoleHint)
+    {
+        var fallback = Vector3.Transform(localPoleHint, upperRot);
+        fallback -= uAT * Vector3.Dot(fallback, uAT);
+        fallback = fallback.LengthSquared() > 1e-6f ? Vector3.Normalize(fallback) : OrthogonalTo(uAT);
+
+        var ac = c - a;
+        float acLenSq = ac.LengthSquared();
+        if (acLenSq < 1e-6f) return fallback;
+
+        var rawBend = b - (a + ac * (Vector3.Dot(b - a, ac) / acLenSq));
+        float bendRatio = rawBend.Length() / MathF.Sqrt(acLenSq);
+        float animBlend = SmoothStep(0.02f, 0.12f, bendRatio);
+        if (animBlend <= 1e-4f) return fallback;
+
+        var animBend = rawBend - uAT * Vector3.Dot(rawBend, uAT);
+        if (animBend.LengthSquared() < 1e-6f) return fallback;
+
+        animBend = Vector3.Normalize(animBend);
+        var mixed = Vector3.Lerp(fallback, animBend, animBlend);
+        mixed -= uAT * Vector3.Dot(mixed, uAT);
+        return mixed.LengthSquared() > 1e-6f ? Vector3.Normalize(mixed) : fallback;
+    }
+
+    /// <summary>
+    /// Rotates <paramref name="bone"/> and all its precomputed <paramref name="descendants"/> by <paramref name="delta"/> around
+    /// <paramref name="bone"/>'s current derived position (exact even with Kenshi's non-inherited bone scales).
+    /// </summary>
+    static void RotateSubtree(PoseScratch scratch, int bone, int[] descendants, Quaternion delta)
+    {
+        if (delta.IsIdentity) return;
+
+        var pivot = scratch.DerivedPosition[bone];
+        scratch.DerivedRotation[bone] = Quaternion.Normalize(delta * scratch.DerivedRotation[bone]);
+        for (int i = 0; i < descendants.Length; i++)
+        {
+            int d = descendants[i];
+            scratch.DerivedPosition[d] = pivot + Vector3.Transform(scratch.DerivedPosition[d] - pivot, delta);
+            scratch.DerivedRotation[d] = Quaternion.Normalize(delta * scratch.DerivedRotation[d]);
+        }
+    }
+
+    /// <summary>
+    /// Translates every bone in <paramref name="scratch"/> by <paramref name="offset"/> in model space.
+    /// </summary>
+    static void TranslateWholeSkeleton(PoseScratch scratch, Vector3 offset)
+    {
+        var pos = scratch.DerivedPosition;
+        for (int h = 0; h < pos.Length; h++) pos[h] += offset;
+    }
+
+    /// <summary>
+    /// Rotates every bone in <paramref name="scratch"/> around <paramref name="pivot"/> by <paramref name="delta"/> in model space.
+    /// </summary>
+    static void RotateWholeSkeleton(PoseScratch scratch, Vector3 pivot, Quaternion delta)
+    {
+        var pos = scratch.DerivedPosition;
+        var rot = scratch.DerivedRotation;
+        for (int h = 0; h < pos.Length; h++)
+        {
+            pos[h] = pivot + Vector3.Transform(pos[h] - pivot, delta);
+            rot[h] = Quaternion.Normalize(delta * rot[h]);
+        }
+    }
+
+    /// <summary>
+    /// Fits a height plane <c>y = a*x + b*z + c</c> through 3+ world ground points by 2x2 least squares and returns its upward unit normal (falling
+    /// back to <paramref name="fallbackNormal"/> if points are collinear).
+    /// </summary>
+    static Vector3 FitGroundPlane(ReadOnlySpan<Vector3> pts, Vector3 fallbackNormal)
+    {
+        var mean = Vector3.Zero;
+        for (int i = 0; i < pts.Length; i++) mean += pts[i];
+        mean /= pts.Length;
+
+        float sXX = 0, sXZ = 0, sZZ = 0, sXY = 0, sZY = 0;
+        for (int i = 0; i < pts.Length; i++)
+        {
+            float dx = pts[i].X - mean.X, dy = pts[i].Y - mean.Y, dz = pts[i].Z - mean.Z;
+            sXX += dx * dx;
+            sXZ += dx * dz;
+            sZZ += dz * dz;
+            sXY += dx * dy;
+            sZY += dz * dy;
+        }
+
+        float det = sXX * sZZ - sXZ * sXZ;
+        if (det < 1e-2f) return NormalizeOr(fallbackNormal, Vector3.UnitY);
+
+        float a = (sZZ * sXY - sXZ * sZY) / det;
+        float b = (sXX * sZY - sXZ * sXY) / det;
+        return NormalizeOr(new Vector3(-a, 1f, -b), Vector3.UnitY);
+    }
+
+    /// <summary>
+    /// Clamps an upward unit normal so its angle from <see cref="Vector3.UnitY"/> never exceeds <paramref name="maxAngle"/> radians.
+    /// </summary>
+    static Vector3 ClampNormal(Vector3 normal, float maxAngle)
+    {
+        if (normal.Y < 0) normal = -normal;
+        float minCos = MathF.Cos(maxAngle);
+        if (normal.Y >= minCos) return normal;
+
+        var horiz = new Vector3(normal.X, 0, normal.Z);
+        float hLenSq = horiz.LengthSquared();
+        if (hLenSq < 1e-8f) return Vector3.UnitY;
+
+        return horiz * (MathF.Sin(maxAngle) / MathF.Sqrt(hLenSq)) + new Vector3(0, minCos, 0);
+    }
+
+    /// <summary>
+    /// Shortest-arc quaternion rotating unit vector <paramref name="from"/> onto unit vector <paramref name="to"/>.
+    /// </summary>
+    static Quaternion FromTo(Vector3 from, Vector3 to)
+    {
+        float d = Vector3.Dot(from, to);
+        if (d > 0.999999f) return Quaternion.Identity;
+        if (d < -0.999999f) return Quaternion.CreateFromAxisAngle(OrthogonalTo(from), MathF.PI);
+
+        var axis = Vector3.Cross(from, to);
+        if (axis.LengthSquared() < 1e-12f) return Quaternion.Identity;
+        return Quaternion.Normalize(new Quaternion(axis, 1f + d));
+    }
+
+    /// <summary>
+    /// Normalised linear interpolation on the shorter arc.
+    /// </summary>
+    static Quaternion Nlerp(Quaternion a, Quaternion b, float t)
+    {
+        if (Quaternion.Dot(a, b) < 0) b = -b;
+        return Quaternion.Normalize(new Quaternion(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Z + (b.Z - a.Z) * t, a.W + (b.W - a.W) * t));
+    }
+
+    /// <summary>
+    /// Any unit vector orthogonal to unit vector <paramref name="v"/>.
+    /// </summary>
+    static Vector3 OrthogonalTo(Vector3 v) =>
+        Vector3.Normalize(Vector3.Cross(v, MathF.Abs(v.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY));
+
+    /// <summary>
+    /// Normalises <paramref name="v"/> when non-zero, else returns <paramref name="fallback"/>.
+    /// </summary>
+    static Vector3 NormalizeOr(Vector3 v, Vector3 fallback)
+    {
+        float lenSq = v.LengthSquared();
+        return lenSq > 1e-10f ? v / MathF.Sqrt(lenSq) : fallback;
+    }
+
+    /// <summary>
+    /// Frame-rate-independent exponential smoothing factor <c>1 - exp(-dt * rate)</c>.
+    /// </summary>
+    static float ExpBlend(float dt, float rate) => 1f - MathF.Exp(-MathF.Max(dt, 0) * rate);
+
+    /// <summary>
+    /// Hermite smoothstep 0..1 over [<paramref name="edge0"/>, <paramref name="edge1"/>].
+    /// </summary>
+    static float SmoothStep(float edge0, float edge1, float x)
+    {
+        float t = Math.Clamp((x - edge0) / MathF.Max(edge1 - edge0, 1e-5f), 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    #endregion
+}

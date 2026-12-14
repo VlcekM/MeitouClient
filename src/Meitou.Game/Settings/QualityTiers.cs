@@ -206,7 +206,7 @@ sealed class QualityTiers(SettingsMenu menu)
 
         // A matter of taste or content, not of cost.
         WorldFrame.NearTreeFadeDistanceSlider,
-        .. SwitchKeys("Gear sway", "Bolt tracers", "Glass bottles", "Polished armour", WorldFrame.NearTreeFadeSwitch, "Soft grazing sun",
+        .. SwitchKeys("Gear sway", "Full-body IK", "Bolt tracers", "Glass bottles", "Polished armour", WorldFrame.NearTreeFadeSwitch, "Soft grazing sun",
             "Item icons", "Portrait and editor sun", "Character editor bar",
             "Physical water shading", "Clouds in water reflections", "Water algae and scum"),
 

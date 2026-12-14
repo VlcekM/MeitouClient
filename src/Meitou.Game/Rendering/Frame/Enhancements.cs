@@ -547,6 +547,11 @@ public static class Enhancements
                 + "shape over time, bend down to a real horizon, glow at sunset after the land is dark and hide the stars at night; "
                 + "the lower clouds pass in front of them (Vulkan; docs/render-clouds.md \"High clouds\")",
             optional: true),
+        new("ik", "Full-body IK", "off", "terrain alignment",
+            () => Characters.CharacterIk.Enabled, v => Characters.CharacterIk.Enabled = v,
+            "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, "
+                + "legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; "
+                + "docs/character-renderer.md \"Full-body IK and terrain alignment\")"),
     ];
 
     #endregion

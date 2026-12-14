@@ -200,6 +200,7 @@ static class SettingHints
         "Traced sun shadows" => "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing.",
         "Portrait and editor sun" => "Light portraits and the character editor with a fixed warm sun and its shadows.",
         "Character editor bar" => "Edit characters in a bar at night instead of on the platform.",
+        "Full-body IK" => "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors.",
         _ => $"Enable {SettingsMenu.Label(label).ToLowerInvariant()}.",
     };
 

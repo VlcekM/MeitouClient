@@ -913,7 +913,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             "Heat haze" or WorldFrame.BloomSwitch or WorldFrame.DepthOfFieldSwitch or WorldFrame.CameraEffectsSwitch or WorldFrame.VignetteSwitch
                 or WorldFrame.FilmGrainSwitch or WorldFrame.LetterboxSwitch => "Post FX",
             "Skin" or "Character levels" or "Advanced materials" or "Blood on weapons and gear" or "Blood cells" or "Blood on surfaces"
-                or "Bolt tracers" or WorldFrame.MaterialHairSwitch or WorldFrame.MaterialClothSwitch or WorldFrame.MaterialSkinSwitch
+                or "Bolt tracers" or "Full-body IK" or WorldFrame.MaterialHairSwitch or WorldFrame.MaterialClothSwitch or WorldFrame.MaterialSkinSwitch
                 or WorldFrame.MaterialEyesSwitch or WorldFrame.MaterialMetalSwitch or WorldFrame.MaterialPolishSwitch
                 or WorldFrame.MaterialBeadsSwitch => "Characters",
             "Item icons" or "Portrait and editor sun" or "Character editor bar" => "Interface",

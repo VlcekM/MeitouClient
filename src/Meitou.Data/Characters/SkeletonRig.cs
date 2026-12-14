@@ -656,6 +656,15 @@ public sealed class PoseScratch
         (float Neck, float Head) pitch = default, bool unitMovement = false)
     {
         PoseDerived(shape, layers, overrides, pitch, unitMovement);
+        WriteSkin(skin);
+    }
+
+    /// <summary>
+    /// Writes each bone's skinning matrix from the current derived transforms (<see cref="DerivedPosition"/>, <see cref="DerivedRotation"/>,
+    /// <see cref="DerivedScale"/>) into <paramref name="skin"/> (<see cref="SkeletonRig.BoneCount"/> entries).
+    /// </summary>
+    public void WriteSkin(Span<Matrix4x4> skin)
+    {
         for (int h = 0; h < _rig.BoneCount; h++) skin[h] = Offset(h);
     }
 

@@ -123,6 +123,18 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
+    /// How procedural full-body IK treats <paramref name="c"/>: disabled in beds, cages, carried/held/anchored states and the editor; root slope
+    /// alignment only while crawling or lying down; full leg and body IK otherwise.
+    /// </summary>
+    static CharacterIkMode IkModeOf(CharacterSnapshot c, CharacterAnchor? anchor, bool inEditor)
+    {
+        if (inEditor || c.InBed || c.Imprisoned || !c.CarriedBy.IsNone || c.Carry is not null || !c.HeldBy.IsNone || anchor is not null)
+            return CharacterIkMode.None;
+        if (c.Down || c.Asleep || c.StayingLow || c.Body is { Crawling: true }) return CharacterIkMode.GroundAlign;
+        return CharacterIkMode.Full;
+    }
+
+    /// <summary>
     /// The bone <paramref name="c"/> is drawn on (<see cref="CharacterInstance.Anchor"/>): a carried body's carrier's attach bone as the renderer
     /// poses it, so the body follows the drawn shoulder between the ticks (none when the simulation had no skeleton for the carrier); else the one a
     /// code mod gave it (<see cref="CharacterSnapshot.Anchor"/>). Null: none.
@@ -307,8 +319,9 @@ sealed class CharacterFeed(GameHost host)
                 c.Ragdoll, alpha, ref CharacterPoseBlending.Slot(ref _ragdollsBySlot, c.Id.Slot),
                 ref CharacterPoseBlending.Slot(ref _spareRagdollsBySlot, c.Id.Slot));
             var look = HatLooks.WorldLook(c, out var hatless);
+            var anchor = AnchorOf(before, c, alpha);
             var instance = Drawn(c, look, position, yaw, poses, rotation, bones, host.Interiors.HiddenIndoors.Contains(c.Id), c.IsPlayer)
-                with { Anchor = AnchorOf(before, c, alpha) };
+                with { Anchor = anchor, Ik = IkModeOf(c, anchor, inEditor: false) };
             list.Add(instance);
             if (hatless is not null) HatLooks.ListHidden(list.Items, in instance, hatless);
         }
@@ -542,8 +555,9 @@ sealed class CharacterFeed(GameHost host)
                 ref CharacterPoseBlending.Slot(ref _spareRagdollsBySlot, c.Id.Slot));
         bool fullRated = editing is not null || _fullRate.Contains(c.Id) || photoPosed && !hidden
             || c.Id == host.Sandbox.SandboxHero && host.Sandbox.SandboxPicker?.Current is not null;
+        var anchor = AnchorOf(before, c, alpha);
         var instance = Drawn(c, look, position, yaw, poses, rotation, bones, hidden, fullRated)
-            with { Anchor = AnchorOf(before, c, alpha), UnitMovement = c.InBed };
+            with { Anchor = anchor, UnitMovement = c.InBed, Ik = IkModeOf(c, anchor, editing is not null || inBar is not null) };
         if (photoLook.Weapon is { } weaponDrawn) instance = instance with { WeaponDrawn = weaponDrawn };
         if (photoLook.NoWeapon || photoLook.HeadPitch != 0)
             instance = instance with { WeaponsHidden = photoLook.NoWeapon, HeadPitch = photoLook.HeadPitch };

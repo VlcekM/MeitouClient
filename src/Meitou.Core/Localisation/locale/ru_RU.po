@@ -4713,6 +4713,18 @@ msgstr "кровь в игре остаётся на коже: клинок, т�
 msgid "the game fixes a sheathed weapon, its scabbard and a crossbow on the back to their bone, and a backpack to the spine, so they move as one block with the hip or the back; Meitou lets them swing a little behind the body's motion (a damped spring on each hanging point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")"
 msgstr "игра жёстко крепит оружие в ножнах, его ножны и арбалет на спине к их кости, а рюкзак к позвоночнику, поэтому они двигаются одним блоком с бедром или спиной; Meitou позволяет им слегка покачиваться вслед за движением тела (демпфированная пружина в каждой точке подвеса, шаг в игровом времени: не более 22 градусов для оружия, 7 для рюкзака, который никогда не входит в спину и чьи лямки остаются на груди) у людей, достаточно близких, чтобы это видеть (docs/character-renderer.md \"Gear sway\")"
 
+msgid "Full-body IK"
+msgstr "Полная ИК тела"
+
+msgid "terrain alignment"
+msgstr "подстройка под рельеф"
+
+msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgstr "Процедурно подстраивает ступни, ноги, таз и торс под уклоны рельефа, лестницы и полы."
+
+msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+msgstr "игра воспроизводит анимации горизонтально независимо от уклона земли, из-за чего ступни уходят в склоны и висят над лестницами; Meitou процедурно подстраивает ступни, ноги, таз, торс и тела животных под уклоны, лестницы и полы для любой анимации (только визуально; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+
 msgid "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number and the distance, for the free and cinematic cameras (the cinema's keys can set focus and aperture; docs/render-post.md \"Depth of field\")"
 msgstr "игра держит всё в фокусе; Meitou размывает то, что вне фокуса, как настоящий объектив, по полю зрения, диафрагменному числу и расстоянию, для свободной и кинокамеры (ключи кинокамеры могут задавать фокус и диафрагму; docs/render-post.md \"Depth of field\")"
 

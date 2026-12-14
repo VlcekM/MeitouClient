@@ -5569,6 +5569,18 @@ msgstr "原版游戏的血只留在皮肤上：刚砍过人的刀刃是干净的
 msgid "the game fixes a sheathed weapon, its scabbard and a crossbow on the back to their bone, and a backpack to the spine, so they move as one block with the hip or the back; Meitou lets them swing a little behind the body's motion (a damped spring on each hanging point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")"
 msgstr "原版游戏把入鞘的武器、它的鞘和背上的弩固定在各自的骨骼上，把背包固定在脊柱上，因此它们与臀部或背部作为一个整体移动；Meitou 让它们在身体动作之后略微摆动（每个悬挂点一个阻尼弹簧，按游戏时间步进：武器最多 22 度，背包 7 度，背包绝不会摆进背里，背带留在胸前），适用于离得够近能看到的人 (docs/character-renderer.md \"Gear sway\")"
 
+msgid "Full-body IK"
+msgstr "全身逆向运动学"
+
+msgid "terrain alignment"
+msgstr "地形贴合"
+
+msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgstr "以程序化方式使双脚、双腿、骨盆与躯干贴合地形坡度、楼梯与地板。"
+
+msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+msgstr "原版游戏无论地面坡度如何都水平播放动画，导致双脚在斜坡穿模或在楼梯悬空；Meitou 会对任意动画以程序化方式调整双脚、双腿、骨盆、躯干及动物身体，使其贴合地形坡度、楼梯与地板（仅视觉效果；docs/character-renderer.md \"Full-body IK and terrain alignment\"）"
+
 msgid "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number and the distance, for the free and cinematic cameras (the cinema's keys can set focus and aperture; docs/render-post.md \"Depth of field\")"
 msgstr "原版游戏让一切都保持清晰；Meitou 像真实镜头那样按视野、光圈值和距离模糊焦点以外的物体，适用于自由相机和电影相机（电影的关键帧可设置焦点和光圈；docs/render-post.md \"Depth of field\"）"
 
