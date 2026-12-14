@@ -762,6 +762,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
+    /// Unregisters an externally owned UI texture so UI passes stop sampling it before its owner disposes it.
+    /// </summary>
+    public void ClearUiTexture(string name) => UiTextures?.ClearTexture(name);
+
+    /// <summary>
     /// The HUD and the drag box, over the finished picture.
     /// </summary>
     public void Draw(DebugOverlay o, int width, int height, DebugOverlay.OverlayPass? pass = null)

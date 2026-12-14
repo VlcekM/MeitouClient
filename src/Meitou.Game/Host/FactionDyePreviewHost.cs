@@ -241,7 +241,12 @@ internal sealed class FactionDyePreviewHost(GameHost host)
         var characters = host.ActiveCharacters;
         if (characters is null)
         {
-            _wasActive = false;
+            if (_wasActive)
+            {
+                host.Player.ClearUiTexture(NpcTextureName);
+                host.Player.ClearUiTexture(ItemTextureName);
+                _wasActive = false;
+            }
             return;
         }
 
@@ -252,6 +257,8 @@ internal sealed class FactionDyePreviewHost(GameHost host)
                 if (characters.StageRequest is { } sr && (sr.Key & DrawKeyBit) != 0) characters.StageRequest = null;
                 characters.StageDyeOverride = null;
                 characters.LiveIcon = null;
+                host.Player.ClearUiTexture(NpcTextureName);
+                host.Player.ClearUiTexture(ItemTextureName);
                 _wasActive = false;
             }
             return;
@@ -259,22 +266,31 @@ internal sealed class FactionDyePreviewHost(GameHost host)
 
         _wasActive = true;
 
+        bool stageResized = false;
         if (_look is not null && _width > 0 && _height > 0)
         {
             long key = DrawKeyBit | _generation;
+            stageResized = characters.StageTexture is { } curStage
+                && (curStage.Texture.Desc.Width != _width || curStage.Texture.Desc.Height != _height);
             characters.StageRequest = new EditorStageRequest(key, _width, _height, _yaw, Elevation: 0.08f, Distance: 25f,
                 Head: false, FieldOfView: NpcFieldOfView, ShiftX: 0f);
             characters.StageDyeOverride = (key, _color1, _color2);
         }
 
+        bool iconReplaced = false;
         if (_iconArmours.Count > 0)
         {
             var item = _iconArmours[_itemIndex % _iconArmours.Count];
-            characters.LiveIcon = new LiveIconRequest(item.StringId, "", _color1, _color2);
+            var next = new LiveIconRequest(item.StringId, "", _color1, _color2);
+            iconReplaced = characters.LiveIcon is { } prev && (prev.Record != next.Record || prev.Material != next.Material);
+            characters.LiveIcon = next;
         }
 
-        if (characters.StageTexture is { } stage) host.Player.SetUiTexture(NpcTextureName, stage.Texture, stage.Sampled);
-        if (characters.LiveIconTexture is { } icon) host.Player.SetUiTexture(ItemTextureName, icon.Texture, icon.Sampled);
+        if (_look is not null && !stageResized && characters.StageTexture is { } stage) host.Player.SetUiTexture(NpcTextureName, stage.Texture, stage.Sampled);
+        else host.Player.ClearUiTexture(NpcTextureName);
+
+        if (!iconReplaced && characters.LiveIconTexture is { } icon) host.Player.SetUiTexture(ItemTextureName, icon.Texture, icon.Sampled);
+        else host.Player.ClearUiTexture(ItemTextureName);
     }
 
     #endregion

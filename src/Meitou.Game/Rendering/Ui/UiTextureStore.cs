@@ -214,9 +214,37 @@ public sealed class UiTextureStore : IDisposable
     /// </summary>
     public void SetTexture(string name, GpuTexture texture, SampledTexture sampled)
     {
+        if (texture.IsDisposed)
+        {
+            ClearTexture(name);
+            return;
+        }
         if (_external.TryGetValue(name, out var given) && given.Texture == texture && given.Sampled == sampled) return;
         _external[name] = (texture, sampled);
         TextureVersion++;
+    }
+
+    /// <summary>
+    /// Removes an externally owned GPU texture registered under <paramref name="name"/> so UI passes no longer sample it.
+    /// </summary>
+    public void ClearTexture(string name)
+    {
+        if (_external.Remove(name)) TextureVersion++;
+    }
+
+    /// <summary>
+    /// Returns a live externally owned texture for <paramref name="name"/>, evicting any entry whose owner has already disposed it.
+    /// </summary>
+    bool TryGetExternal(string name, out (GpuTexture Texture, SampledTexture Sampled) given)
+    {
+        if (_external.TryGetValue(name, out given))
+        {
+            if (!given.Texture.IsDisposed) return true;
+            _external.Remove(name);
+            TextureVersion++;
+        }
+        given = default;
+        return false;
     }
 
     /// <summary>
@@ -227,7 +255,7 @@ public sealed class UiTextureStore : IDisposable
     /// <summary>
     /// Whether <paramref name="name"/> is resident in the store.
     /// </summary>
-    public bool HasTexture(string name) => _textures.ContainsKey(name) || _external.ContainsKey(name);
+    public bool HasTexture(string name) => _textures.ContainsKey(name) || TryGetExternal(name, out _);
 
     /// <summary>
     /// Whether <paramref name="name"/> is currently resident as an owned texture (used by async icon loading).
@@ -282,7 +310,7 @@ public sealed class UiTextureStore : IDisposable
     /// </summary>
     internal (GpuTexture Texture, SampledTexture Sampled) LoadTexture(string name)
     {
-        if (_external.TryGetValue(name, out var given) || _textures.TryGetValue(name, out given)) return given;
+        if (TryGetExternal(name, out var given) || _textures.TryGetValue(name, out given)) return given;
 
         bool icon = name.StartsWith(UiPainter.RenderedIconPrefix, StringComparison.Ordinal)
             || name.StartsWith(UiPainter.RenderedBuildingIconPrefix, StringComparison.Ordinal);
@@ -302,7 +330,7 @@ public sealed class UiTextureStore : IDisposable
         foreach (string name in names.Distinct(StringComparer.Ordinal))
         {
             if (!name.EndsWith("GUI_Map.dds", StringComparison.OrdinalIgnoreCase)
-                && !_textures.ContainsKey(name) && !_external.ContainsKey(name) && !_stored.ContainsKey(name)
+                && !_textures.ContainsKey(name) && !TryGetExternal(name, out _) && !_stored.ContainsKey(name)
                 && _resolve(name) is { } path
                 && path.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
             {
