@@ -5,7 +5,7 @@ using Meitou.Game.Rendering.Ui;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// One wrapped line of a chat entry in the Meitou UI: its text and the coloured spans it starts with (the channel's tag, an
+/// One wrapped line of a chat entry in the Meitou UI: its text and the coloured spans it starts with (the time, the channel's tag, an
 /// admin's tag and the sender's name, on an entry's first line).
 /// </summary>
 /// <param name="Text">The line's text after the spans.</param>
@@ -17,8 +17,9 @@ namespace Meitou.Game.Multiplayer;
 /// <param name="Entry">The index of the entry it is of.</param>
 /// <param name="Mentions">The (parts of) the entry's mentions (<see cref="ChatEntry.Mentions"/>) <paramref name="Text"/> holds, where it holds them, in
 /// order: each drawn in its colour, one of this player also bold and underlined; null: none.</param>
+/// <param name="Time">The entry's time (<see cref="ChatInk.TimePrefix"/>; empty: none), before the tag.</param>
 internal readonly record struct ChatRow(string Text, Vector4 Ink, string Tag, Vector4 TagInk, string Admin, string Name, int Entry,
-    IReadOnlyList<ChatMention>? Mentions = null);
+    IReadOnlyList<ChatMention>? Mentions = null, string Time = "");
 
 /// <summary>
 /// The chat's lines as the Meitou UI lays them out (docs/replication.md "Chat"): wrapped into <see cref="ChatRow"/>s and drawn with each span in its
@@ -37,6 +38,8 @@ internal static class ChatRows
         foreach (var row in rows)
         {
             float at = x;
+            renderer.DrawText(row.Time, at, y, px, Ink(ChatInk.Time));
+            at += renderer.MeasureText(row.Time, px);
             renderer.DrawText(row.Tag, at, y, px, row.TagInk);
             at += renderer.MeasureText(row.Tag, px);
             renderer.DrawText(row.Admin, at, y, px, Ink(ChatInk.AdminTag));
@@ -122,21 +125,20 @@ internal static class ChatRows
     }
 
     /// <summary>
-    /// Adds <paramref name="entry"/>'s wrapped lines: the first starts with the channel's tag, an admin's tag and the sender's name when they fit on it.
+    /// Adds <paramref name="entry"/>'s wrapped lines: the first starts with the time, the channel's tag, an admin's tag and the sender's name when they
+    /// fit on it.
     /// </summary>
     static void Add(MeitouUiRenderer renderer, List<ChatRow> rows, ChatEntry entry, int index, float width, float px)
     {
+        string time = ChatInk.TimePrefix(entry);
         if (entry.Channel is not { } channel)
         {
-            var noticeInk = Ink(ChatInk.Notice(entry));
-            foreach (string line in renderer.WrapText(entry.Text, width, px))
-                rows.Add(new(line, noticeInk, "", noticeInk, "", "", index));
-
+            AddNotice(renderer, rows, entry, time, index, width, px);
             return;
         }
 
         string tag = ChatInk.Prefix(channel), admin = ChatInk.AdminPrefix(entry), name = entry.Sender + ": ";
-        string head = tag + admin + name;
+        string head = time + tag + admin + name;
         string full = head + entry.Text;
         var mentions = entry.Mentions.Select(m => m with { Start = head.Length + m.Start }).ToList();
         var lines = renderer.WrapText(full, width, px);
@@ -148,7 +150,23 @@ internal static class ChatRows
             var rowMentions = Locate(full, ref cursor, lines[i], mentions, cut);
             string text = lines[i][cut..];
             var tagInk = Ink(ChatInk.Tag(channel));
-            rows.Add(new(text, Ink(ChatInk.Text), spans ? tag : "", tagInk, spans ? admin : "", spans ? name : "", index, rowMentions));
+            string rowTime = spans ? time : "";
+            rows.Add(new(text, Ink(ChatInk.Text), spans ? tag : "", tagInk, spans ? admin : "", spans ? name : "", index, rowMentions, rowTime));
+        }
+    }
+
+    /// <summary>
+    /// Adds the wrapped lines of <paramref name="entry"/>, a notice, in its colour: the first starts with <paramref name="time"/> when it fits on it.
+    /// </summary>
+    static void AddNotice(MeitouUiRenderer renderer, List<ChatRow> rows, ChatEntry entry, string time, int index, float width, float px)
+    {
+        var ink = Ink(ChatInk.Notice(entry));
+        var lines = renderer.WrapText(time + entry.Text, width, px);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            bool timed = i == 0 && lines[0].StartsWith(time, StringComparison.Ordinal);
+            int cut = timed ? time.Length : 0;
+            rows.Add(new(lines[i][cut..], ink, "", ink, "", "", index, Time: timed ? time : ""));
         }
     }
 

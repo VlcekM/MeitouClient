@@ -1,10 +1,11 @@
+using System.Globalization;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The chat's colours in both UI styles, as MyGUI "r g b" strings: a channel's tag, an admin's tag, the sender's name, the text, the mentions, a notice
-/// (a join or leave and the guide their own) and the typing hint.
+/// The chat's colours in both UI styles, as MyGUI "r g b" strings: a line's time, a channel's tag, an admin's tag, the sender's name, the text, the
+/// mentions, a notice (a join or leave and the guide their own) and the typing hint.
 /// </summary>
 static class ChatInk
 {
@@ -17,6 +18,11 @@ static class ChatInk
     /// The typing hint shown while the draft is empty.
     /// </summary>
     public const string Hint = "0.62 0.584 0.522";
+
+    /// <summary>
+    /// The time that opens a line (the hint's muted colour, so it stands back from the line).
+    /// </summary>
+    public const string Time = Hint;
 
     /// <summary>
     /// The tag before an admin's name (blue).
@@ -71,6 +77,12 @@ static class ChatInk
     /// The text of a message.
     /// </summary>
     public static string Text => PlayerInterface.MainColour;
+
+    /// <summary>
+    /// The time that opens <paramref name="entry"/>'s line: its arrival as "hh:mm:ss " on the 24-hour clock; empty for the guide's lines (the tip and
+    /// <c>/help</c>'s list, which are no event).
+    /// </summary>
+    public static string TimePrefix(ChatEntry entry) => entry.IsGuide ? "" : entry.Time.ToString("HH:mm:ss ", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The tag that opens a line of <paramref name="channel"/>: its name in brackets.

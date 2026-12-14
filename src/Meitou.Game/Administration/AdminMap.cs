@@ -31,13 +31,13 @@ sealed class AdminMap(string? path)
     long _next;
 
     /// <summary>
-    /// Sample at most once per second after the first map request.
+    /// Sample at most four times a second (the page asks twice a second) after the first map request.
     /// </summary>
     internal void Update(ReplicationHub hub)
     {
         if (!_png.IsValueCreated || Environment.TickCount64 < _next) return;
 
-        _next = Environment.TickCount64 + 1000;
+        _next = Environment.TickCount64 + 250;
         var markers = new List<Marker>();
         foreach (var (name, position, camera) in hub.PlayerLocations())
         {

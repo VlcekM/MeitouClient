@@ -102,17 +102,18 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         FormattableString.Invariant($"1 {1f - 0.2f * flash:0.###} {1f - 0.55f * flash:0.###}");
 
     /// <summary>
-    /// A line as a caption: a notice in its colour, else the channel's tag, an admin's tag, the sender's name and the text.
+    /// A line as a caption: its time, then a notice in its colour, else the channel's tag, an admin's tag, the sender's name and the text.
     /// </summary>
     static string Caption(ChatEntry entry)
     {
+        string time = PlayerInterface.Tag(ChatInk.Time) + ChatInk.TimePrefix(entry);
         string ink = PlayerInterface.Tag(entry.IsNotice ? ChatInk.Notice(entry) : ChatInk.Text);
         string text = ink + MentionedText(entry, ink);
-        if (entry.Channel is not { } channel) return text;
+        if (entry.Channel is not { } channel) return time + text;
 
         string tag = PlayerInterface.Tag(ChatInk.Tag(channel)) + MyGuiColours.Literal(ChatInk.Prefix(channel));
         string admin = entry.IsAdmin ? PlayerInterface.Tag(ChatInk.AdminTag) + MyGuiColours.Literal(ChatInk.AdminPrefix(entry)) : "";
-        return tag + admin + PlayerInterface.Tag(ChatInk.Name) + MyGuiColours.Literal(entry.Sender) + ": " + text;
+        return time + tag + admin + PlayerInterface.Tag(ChatInk.Name) + MyGuiColours.Literal(entry.Sender) + ": " + text;
     }
 
     /// <summary>

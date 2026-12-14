@@ -125,9 +125,9 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Cha
         Channel.CreateBounded<(string, TaskCompletionSource<string>)>(32);
 
     /// <summary>
-    /// Recent accepted lines, newest last.
+    /// Recent accepted lines with the time (UTC) each was accepted at, newest last.
     /// </summary>
-    readonly Queue<ChatLine> _chat = new();
+    readonly Queue<(ChatLine Line, DateTime At)> _chat = new();
 
     /// <summary>
     /// Serves only the embedded dashboard, independent of the working directory.
@@ -135,19 +135,20 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Cha
     static IResult Page() => Results.Stream(typeof(AdminSite).Assembly.GetManifestResourceStream("AdminPage")!, "text/html; charset=utf-8");
 
     /// <summary>
-    /// Copy accepted lines under the same lock used by the hub callback.
+    /// Copy accepted lines under the same lock used by the hub callback. The page shows each line's time in the browser's time zone.
     /// </summary>
     IResult Chat()
     {
-        ChatLine[] lines;
+        (ChatLine Line, DateTime At)[] lines;
         lock (_chat) lines = [.. _chat.Reverse()];
 
-        return Results.Json(lines.Select(line => new
+        return Results.Json(lines.Select(static entry => new
         {
-            channel = line.Channel.ToString(),
-            line.Sender,
-            line.Text,
-            line.IsAdmin,
+            channel = entry.Line.Channel.ToString(),
+            entry.Line.Sender,
+            entry.Line.Text,
+            entry.Line.IsAdmin,
+            time = entry.At,
         }));
     }
 
@@ -190,7 +191,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Cha
         {
             if (_chat.Count == 100) _chat.Dequeue();
 
-            _chat.Enqueue(line);
+            _chat.Enqueue((line, DateTime.UtcNow));
         }
     }
 

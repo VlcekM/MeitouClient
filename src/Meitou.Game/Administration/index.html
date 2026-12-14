@@ -62,6 +62,7 @@ dialog{background:#191412}
 #confirmText{margin:12px 0;overflow-wrap:anywhere}
 .pin span{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#100d0bee;padding:1px 5px;
     color:#f3f1ee;font-size:12px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;border-radius:3px}
+.feed time{color:#afa68b;font-variant-numeric:tabular-nums}
 .pin:hover,.pin:focus{z-index:2}
 .pin:hover span,.pin:focus span{background:#59231a}
 #legend{display:block;margin-top:8px}
@@ -88,7 +89,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <div id="viewport">
         <div id="atlas"><img draggable="false" src="/api/map.png" alt="World map"><div id="markers"></div></div>
     </div>
-    <small id="legend">Click to center, drag to pan. Green = selected character / Brass = camera</small>
+    <small id="legend">Click to center, drag to pan, scroll to zoom. Green = selected character / Brass = camera</small>
 </section>
 <section>
     <h2>Chat</h2>
@@ -324,10 +325,16 @@ function banRow(ban) {
     return article;
 }
 
+// hh:mm:ss on the 24-hour clock, in the browser's time zone.
+const clock = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"});
+
 function message(line) {
     const p = document.createElement("p");
+    const when = element("time", clock.format(new Date(line.time)));
+    when.dateTime = line.time;
+    when.title = new Date(line.time).toLocaleString();
     const label = line.channel + (line.isAdmin ? " · Admin" : "");
-    p.append(element("small", label), " ", element("strong", line.sender), document.createElement("br"), line.text);
+    p.append(when, " ", element("small", label), " ", element("strong", line.sender), document.createElement("br"), line.text);
     return p;
 }
 
@@ -344,14 +351,27 @@ function render(selector, items, makeRow, empty) {
 const viewport = find("#viewport");
 const atlas = find("#atlas");
 let zoom = 1;
-function scale(factor, x, y) {
-    const centreX = x ?? (viewport.scrollLeft + viewport.clientWidth / 2) / atlas.offsetWidth;
-    const centreY = y ?? (viewport.scrollTop + viewport.clientHeight / 2) / atlas.offsetHeight;
+
+// Zooms to factor, keeping the map's point (x, y), 0 to 1, at (left, top) pixels of the viewport: its centre by default.
+function scale(factor, x, y, left = viewport.clientWidth / 2, top = viewport.clientHeight / 2) {
+    const pointX = x ?? (viewport.scrollLeft + left) / atlas.offsetWidth;
+    const pointY = y ?? (viewport.scrollTop + top) / atlas.offsetHeight;
     zoom = Math.min(8, Math.max(1, factor));
     atlas.style.width = zoom * 100 + "%";
-    viewport.scrollLeft = centreX * atlas.offsetWidth - viewport.clientWidth / 2;
-    viewport.scrollTop = centreY * atlas.offsetHeight - viewport.clientHeight / 2;
+    viewport.scrollLeft = pointX * atlas.offsetWidth - left;
+    viewport.scrollTop = pointY * atlas.offsetHeight - top;
 }
+
+// The wheel zooms about the pointer; at the whole map a wheel out scrolls the page as elsewhere.
+viewport.addEventListener("wheel", event => {
+    if (event.ctrlKey || !event.deltaY || (event.deltaY > 0 && zoom <= 1)) return;
+
+    event.preventDefault();
+    const bounds = viewport.getBoundingClientRect();
+    const left = event.clientX - bounds.left - viewport.clientLeft;
+    const top = event.clientY - bounds.top - viewport.clientTop;
+    scale(zoom * (event.deltaY < 0 ? 1.25 : 0.8), undefined, undefined, left, top);
+}, {passive: false});
 
 let pan = null;
 atlas.onpointerdown = event => {
@@ -527,13 +547,24 @@ async function refresh() {
     } catch {
         find("#online").textContent = "Disconnected · retrying";
     }
-    try {
-        plot(JSON.parse(await request("/api/locations")));
-    } catch {
-        plot([]);
-    }
-    setTimeout(refresh, 1500);
+    setTimeout(refresh, 1000);
 }
 refresh();
+
+// The markers move on their own, faster clock (the server samples them four times a second); drawn again only when they or the zoom changed.
+let plotted = "";
+async function track() {
+    try {
+        const text = await request("/api/locations");
+        const state = atlas.clientWidth + text;
+        if (state !== plotted) plot(JSON.parse(text));
+        plotted = state;
+    } catch {
+        plot([]);
+        plotted = "";
+    }
+    setTimeout(track, 500);
+}
+track();
 </script>
 </html>

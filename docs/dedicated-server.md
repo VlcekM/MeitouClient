@@ -69,8 +69,11 @@ with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependen
 
 The Meitou Rust dashboard reads the installed `GUI_Map.dds`. A green marker follows each connected player's first living selected
 character in their faction. Brass shows their camera centre when no such character is selected. Players without either position have no marker.
+The server samples the markers at most four times a second and the page asks for them twice a second; players, bans and chat refresh every second.
+The mouse wheel zooms the map about the pointer (1x to 8x).
 
-Chat shows the last 100 accepted lines across Global, Faction and Local chat in memory.
+Chat shows the last 100 accepted lines across Global, Faction and Local chat in memory, each with the time the server accepted it
+(`hh:mm:ss` in the browser's time zone).
 Send announces to everyone as the server. Moderate by player identity or use any [RCON command](#rcon) in Console.
 The page posts each line as a JSON string to `/api/rcon` with `X-Meitou: admin` and reads `/api/chat`.
 Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the file control channel. Host-game sessions and client playtests retain it.

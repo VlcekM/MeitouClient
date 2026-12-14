@@ -1466,6 +1466,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   to 300 characters.
 - **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
+  Each line opens with the time it arrived on this computer's clock, `hh:mm:ss ` on the 24-hour clock in a muted colour (`ChatEntry.Time`,
+  `ChatInk.TimePrefix`; the wire carries no time), in both UI styles; the tip and `/help`'s lines have none.
 - **Joins and leaves** show as notices ("Host and join", "Join and leave"). When this game's seat first joins a server (not again on a reconnect to it),
   a tip follows its join notice: `@name`, `@location` and `/help` (`ChatHelp.Tip`). The tip and `/help`'s lines are drawn in the names' colour.
 - **The server's line** (`HubChat.Announce`, `ReplicationHub.Announce`): the web console, `server-say <text>` ([Moderation](#moderation)), RCON `say <text>` ([RCON](dedicated-server.md#rcon)), or an F10-authenticated admin's `/announce <text>` or `/say <text>` in chat sends the text, one

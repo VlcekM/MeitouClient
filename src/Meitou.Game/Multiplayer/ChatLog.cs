@@ -22,6 +22,11 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     public bool IsAdmin { get; init; }
 
     /// <summary>
+    /// This computer's time of day when the line arrived (the wire carries none), shown before it (<see cref="ChatInk.TimePrefix"/>).
+    /// </summary>
+    public DateTime Time { get; init; } = DateTime.Now;
+
+    /// <summary>
     /// Whether this is a notice of the game's own.
     /// </summary>
     public bool IsNotice => Channel is null;
