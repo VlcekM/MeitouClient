@@ -184,8 +184,7 @@ sealed class UserConfig
     /// The range and default of <see cref="PlayerTagRange"/>: horizontal units from the viewer's living characters within which another clan's
     /// overhead name tags show in multiplayer (0 hides them).
     /// </summary>
-    public const float MinPlayerTagRange = 0, MaxPlayerTagRange = 3000,
-        DefaultPlayerTagRange = Simulation.Replication.Hub.HubSettings.LocalRange;
+    public const float MinPlayerTagRange = 0, MaxPlayerTagRange = 3000, DefaultPlayerTagRange = 3000;
     /// <summary>
     /// The Advanced settings' player squad and faction cap sliders: 1 to 256, with the base game's CONSTANTS values (30, 20, 10) as defaults.
     /// </summary>
