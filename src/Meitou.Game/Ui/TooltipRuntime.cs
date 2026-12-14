@@ -321,6 +321,28 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
+    /// A tooltip key in the active language: tries an exact lookup first (for catalog entries that include their leading <c>-</c>, such as
+    /// <c>-Max HP</c>), otherwise keeps any leading <c>-</c> indent mark and translates the rest through <see cref="TipTr"/>.
+    /// </summary>
+    static string TipKeyTr(string key)
+    {
+        if (!key.StartsWith('-')) return TipTr(key);
+
+        string whole = Loc.Tr(key);
+        return whole != key ? whole : "-" + TipTr(key[1..]);
+    }
+
+    /// <summary>
+    /// The one way to translate a <see cref="TooltipLine"/> for display (used by both tooltips and panels that show <see cref="ItemLines"/> such as
+    /// the Crafting tab); never translate <see cref="TooltipLine.Key"/> or <see cref="TooltipLine.Value"/> inline.
+    /// </summary>
+    internal static TooltipLine Translate(TooltipLine line) => !Loc.Translating ? line : line with
+    {
+        Key = TipKeyTr(line.Key),
+        Value = TipTr(line.Value),
+    };
+
+    /// <summary>
     /// Lays the tooltip out with the painter's measuring and adds its panel and text to <paramref name="controls"/>.
     /// </summary>
     internal void PlaceTooltip(List<UiControl> controls, IReadOnlyList<TooltipLine> lines, TooltipKind kind, UiRect? given,
@@ -341,7 +363,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         // The tooltip texts the code sets are messages of the game's catalog: shown in the active language (a row's "-" mark of an indented key
         // stays).
         if (Loc.Translating)
-            lines = [.. lines.Select(l => l with { Key = l.Key.StartsWith('-') ? "-" + TipTr(l.Key[1..]) : TipTr(l.Key), Value = TipTr(l.Value) })];
+            lines = [.. lines.Select(Translate)];
 
         bool meitou = kind != TooltipKind.Static && player.UiMode == UiMode.Meitou && TooltipPlateReady();
         var layout = UiTooltips.Arrange(lines, kind, player.Width, player.Height, point ?? player.Mouse, anchor, Measure, player.InterfaceScale,
