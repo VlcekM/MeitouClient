@@ -106,6 +106,42 @@ public static class Deaths
     }
 
     /// <summary>
+    /// A server operator's removal (RCON <c>remove</c>, docs/dedicated-server.md "RCON"): each character, living or dead, is killed in place and
+    /// its body taken out of the world at once with what it carries, as a decayed corpse goes; no removal veto is asked (it is no engine removal).
+    /// Between ticks only. How many were removed.
+    /// </summary>
+    internal static int Remove(World world, IReadOnlyList<CharacterId> characters)
+    {
+        int removed = 0;
+        world.RunOperatorStep(() =>
+        {
+            Kill(world, characters);
+
+            // The table takes removals in the commit only, when no phase reads them as alive any more.
+            world.Characters.Phase = TablePhase.Commit;
+            foreach (var id in characters)
+            {
+                if (!world.Characters.TryResolveNext(id, out _)) continue;
+
+                RemoveBody(world, id);
+                removed++;
+            }
+        });
+        return removed;
+    }
+
+    /// <summary>
+    /// Takes the body <paramref name="corpse"/> out of the world: it leaves the unique characters and the loot recovery, then the table (a decayed
+    /// or unloaded corpse, <see cref="BodySystem"/>; an operator's removal).
+    /// </summary>
+    internal static void RemoveBody(World world, CharacterId corpse)
+    {
+        world.Uniques.Left(corpse);
+        world.LootRecovery.NoteGone(world, corpse);
+        world.Characters.Remove(corpse);
+    }
+
+    /// <summary>
     /// Reports the death of <paramref name="victim"/> to the death observers at once, naming <paramref name="killer"/> (none: nobody) and
     /// <paramref name="site"/>, when the character is in the world, dead and its death not reported yet; otherwise nothing (a death is told once,
     /// and the world's sweep tells an unreported one with no killer). Serial phases or between ticks; throws in a parallel phase.

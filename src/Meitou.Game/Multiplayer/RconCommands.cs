@@ -113,7 +113,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         }
 
         var args = Tokenize(rest);
-        if (_cheats.TryRun(cmd, args, out string cheated) || _edits.TryRun(cmd, args, out cheated))
+        if (TryCheat(cmd, args, out string cheated))
         {
             bool failed = cheated.StartsWith("error", StringComparison.Ordinal) || cheated.StartsWith("usage", StringComparison.Ordinal);
             if (!failed && !Queries.Contains(cmd) && host.LocalWorld is { } world) Audit?.Invoke(world, trimmed);
@@ -135,6 +135,25 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             "unstuck" => Unstuck(args),
             _ => $"unknown command '{cmd}' (try 'help')",
         });
+    }
+
+    /// <summary>
+    /// Runs <paramref name="cmd"/> when it is a cheat or world edit: false for any other. A cheat that throws replies with the error and leaves the
+    /// server running (its operator step has put the table back between ticks).
+    /// </summary>
+    bool TryCheat(string cmd, List<string> args, out string reply)
+    {
+        try
+        {
+            return _cheats.TryRun(cmd, args, out reply) || _edits.TryRun(cmd, args, out reply);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or KeyNotFoundException or NullReferenceException
+            or IndexOutOfRangeException)
+        {
+            Console.WriteLine($"rcon      {cmd} failed: {e}");
+            reply = $"error: {cmd} failed: {e.Message}";
+            return true;
+        }
     }
 
     #endregion

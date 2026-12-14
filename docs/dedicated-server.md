@@ -123,12 +123,19 @@ Seats are not saved: after a load a player is found only once they have joined a
   (a `StatsEnumerated` name), `hunger <who> <1-300>`, `damage <who> <cut>`, `removelimb <who> [part id]`, `strip <who> [--backpack]`,
   `bounties <who>`, `tp <who> <place>`
 - `kill --radius <m> <place> [--animals]`: everyone living within the radius (at most 2000 m) but player characters; animals only when asked
-- `give <who> "<item>" [qty] [quality] [--equip]`: each target gets the items (quantity 1-1000, quality 0-100)
+- `give <who> "<item>" [qty] [quality] [--equip]`: each target gets the items (quantity 1-1000, quality 0-100); `--equip` wears one and fits a
+  robotic limb onto the stump of its slot (`removelimb` first; the dev console's `give --equip` does the same)
+- `remove <who>`: takes characters out of the world at once, living or dead, with what they carry, as a decayed corpse goes (no removal veto
+  is asked: it is no engine removal)
 - `recruit <player> --id <c:slot.gen>`: the character joins the player's faction (refused with the game's reason, as the F10 Recruit row)
 - `money <player> [delta]`, `research <player> all|reset|"<tech>" [--forget]`, `cheat <player> <switch> <on|off>` (`stats1000`, `autoheal`,
   `gigachad`, `onepunch`, `nostumble`, `guard [--radius <m>] [--animals]`): per faction. Not Move instantly: a client takes it only in an admin's
   session
-- `spawn "<record>" <place> [--count <n>] [--faction <id|name|hostile>]`: a character, animal or squad template; a player gets one by `recruit`
+- `spawn "<record>" <place> [--count <n>] [--faction <id|name|hostile> | --player <p>]`: a character, animal or squad template; with `--player`
+  they join that player's squads (`DebugSpawn`'s `player` faction is the giving seat's, so a server admin's F10 spawns in the player faction join
+  their own clan)
+- `drop "<item>" <place> [--qty <n>] [--quality <n>]`: items on the ground (on the floor a character stands on for `@<player>`);
+  `containers <place> [--radius <m>]`: up to 50 containers (id, name, owner, distance; default 50 m); `put <container id> "<item>" [--qty <n>]`
 - `explode <place> [--level <1-5|name>]`: hits everyone around the point, player squads too
 - `relation <faction> <other|all> [value]`, `damagemult <0-100>`, `weather-sim <none|dust|acid|off>`: world-wide, as their F10 rows and
   console commands

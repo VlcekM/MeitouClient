@@ -924,9 +924,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
                 var corpse = new CharacterId(i, table.Next[i].Generation);
                 if (world.RemovalVetoes.Keeps(world, corpse, unloaded ? RemovalKind.CorpseUnloaded : RemovalKind.CorpseDecayed)) continue;
 
-                world.Uniques.Left(corpse);
-                world.LootRecovery.NoteGone(world, corpse);
-                table.Remove(corpse);
+                Deaths.RemoveBody(world, corpse);
             }
         }
     }

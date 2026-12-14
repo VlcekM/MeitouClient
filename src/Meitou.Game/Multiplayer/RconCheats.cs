@@ -31,6 +31,7 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         ("resuscitate", "resuscitate <who>", "bring dead characters back to life"),
         ("kill", "kill <who> | kill --radius <m> <place> [--animals]", "kill characters, or everyone within the radius (at most 2000 m) but "
             + "player characters and the dead; animals only with --animals"),
+        ("remove", "remove <who>", "take characters out of the world at once, living or dead, with what they carry"),
         ("ko", "ko <who> [seconds]", "knock characters out (default 30 s)"),
         ("wake", "wake <who>", "wake knocked-out characters"),
         ("maxstats", "maxstats <who>", "set every stat of characters to 100"),
@@ -40,7 +41,8 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         ("removelimb", "removelimb <who> [part id]", "sever characters' limbs (every limb without a part id); prosthetics are dropped"),
         ("strip", "strip <who> [--backpack]", "take characters' items away (--backpack: only the backpack's)"),
         ("tp", "tp <who> <x> <z> | <town> | @<player>", "teleport characters"),
-        ("give", "give <who> \"<item>\" [qty] [quality] [--equip]", "give each character items (quality 0-100; --equip wears them)"),
+        ("give", "give <who> \"<item>\" [qty] [quality] [--equip]", "give each character items (quality 0-100; --equip wears them and fits a "
+            + "robotic limb onto its stump: removelimb first)"),
         ("bounties", "bounties <who>", "clear characters' bounties"),
         ("recruit", "recruit <player> --id <c:slot.gen>", "the character joins the player's faction and squad"),
         ("money", "money <player> [delta]", "add (or with a minus take) cats; without a delta show the purse"),
@@ -70,6 +72,7 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         "heal" => Heal(world, args),
         "resuscitate" => Resuscitate(world, args),
         "kill" => Kill(world, data, args),
+        "remove" => Remove(world, args),
         "ko" => KnockOut(world, args),
         "wake" => Wake(world, args),
         "maxstats" => MaxStats(world, args),
@@ -191,6 +194,19 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         }
 
         return ids;
+    }
+
+    /// <summary>
+    /// The <c>remove</c> command (<see cref="Simulation.Bodies.Deaths.Remove"/>).
+    /// </summary>
+    static string Remove(World world, List<string> args)
+    {
+        if (!RconTargets.Characters(world, args, living: null, out _, out var ids, out string error)) return $"error: {error}";
+        if (args.Count > 0) return Usage("remove");
+
+        string who = Who(world, ids);
+        int removed = Simulation.Bodies.Deaths.Remove(world, ids);
+        return removed == ids.Count ? $"removed {who}" : $"removed {removed} of {ids.Count}";
     }
 
     /// <summary>
@@ -335,7 +351,9 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         Apply(world, seat, [.. ids.Select(id => new DebugGiveItem(id, item.StringId, quantity, quality) { Tick = world.Tick, Equip = equip })]);
 
         int given = Units(world, ids, item.StringId) - before;
-        return given > 0 ? $"gave {given} x {item.Name} to {Who(world, ids)}" : $"error: no {item.Name} fit (the player's faction log says why)";
+        if (given <= 0) return $"error: no {item.Name} went into the inventory (the faction log says why: dropped, or no room)";
+
+        return $"gave {given} x {item.Name} to {Who(world, ids)}";
     }
 
     /// <summary>

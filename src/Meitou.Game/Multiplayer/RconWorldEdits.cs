@@ -32,8 +32,11 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     /// </summary>
     public static readonly (string Name, string Usage, string Summary)[] HelpEntries =
     [
-        ("spawn", "spawn \"<record>\" <x> <z> | <town> | @<player> [--count <n>] [--faction <id|name|hostile>]",
-            "spawn a character, animal or squad template (in the record's own faction by default; hostile: attacks); recruit gives one to a player"),
+        ("spawn", "spawn \"<record>\" <place> [--count <n>] [--faction <id|name|hostile> | --player <p>]",
+            "spawn a character, animal or squad template: in the record's own faction by default, hostile ones attack, --player's join that player"),
+        ("drop", "drop \"<item>\" <place> [--qty <n>] [--quality <n>]", "lay items on the ground (quantity 1-1000, quality 0-100)"),
+        ("containers", "containers <place> [--radius <m>]", "list up to 50 containers within the radius (default 50 m): id, name, owner, distance"),
+        ("put", "put <container id> \"<item>\" [--qty <n>]", "put items into a container (ids from 'containers')"),
         ("explode", "explode <x> <z> | <town> | @<player> [--level <1-5|name>]", "a debug blast hitting everyone around the point"),
         ("relation", "relation <faction> <other|all> [value]", "show two factions' relation, or set it both ways (-100 to 100)"),
         ("damagemult", "damagemult <0-100>", "the global damage multiplier"),
@@ -71,6 +74,9 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     string Run(World world, PopulationData data, string cmd, List<string> args) => cmd switch
     {
         "spawn" => Spawn(world, data, args),
+        "drop" => Drop(world, data, args),
+        "containers" => Containers(world, data, args),
+        "put" => Put(world, data, args),
         "explode" => Explode(world, data, args),
         "relation" => Relation(world, data, args),
         "damagemult" => DamageMultiplier(world, args),
@@ -87,19 +93,24 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     #region World
 
     /// <summary>
-    /// The <c>spawn</c> command: one character, or <c>--count</c> of them (a squad template makes that many squads). A spawn's <c>player</c> faction
-    /// is the host's (<see cref="DebugSpawn.Faction"/>), so a player's character comes by <c>recruit</c> instead.
+    /// The <c>spawn</c> command: one character, or <c>--count</c> of them (a squad template makes that many squads); with <c>--player</c> they join
+    /// that player's squads, given as their seat with the <c>player</c> faction (<see cref="DebugSpawn.Faction"/>).
     /// </summary>
     static string Spawn(World world, PopulationData data, List<string> args)
     {
         if (!RconTargets.TakeOption(args, "--count", out string? countText, out string error)
-            || !RconTargets.TakeOption(args, "--faction", out string? faction, out error))
+            || !RconTargets.TakeOption(args, "--faction", out string? faction, out error)
+            || !RconTargets.TakeOption(args, "--player", out string? player, out error))
             return $"error: {error}";
 
         int count = 1;
         if (countText is not null && (!int.TryParse(countText, NumberStyles.None, CultureInfo.InvariantCulture, out count) || count < 1))
             return Usage("spawn");
-        if (args.Count < 2) return Usage("spawn");
+        if (args.Count < 2 || (player is not null && faction is not null)) return Usage("spawn");
+
+        PlayerSeat? seat = null;
+        if (player is not null && !RconTargets.Seat(world, player, out seat, out error)) return $"error: {error}";
+        if (seat is not null) faction = "player";
         if (DebugRecords.Find(data.Db, args[0], IsSpawnable) is not { } record) return $"error: no character or squad record matches '{args[0]}'";
 
         args.RemoveAt(0);
@@ -110,8 +121,111 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         SimCommand spawn = count == 1 && record.Type != FcsRecordType.SquadTemplate
             ? new DebugSpawn(record.StringId, point, faction) { Tick = world.Tick, Aggro = hostile }
             : new DebugSpawnSquad(record.StringId, point, faction, count) { Tick = world.Tick, Aggro = hostile };
-        RconCheats.Apply(world, null, spawn);
-        return $"spawned {Math.Min(count, DebugSpawnSquad.MaxCount)} x {record.Name} at {place}";
+        RconCheats.Apply(world, seat, spawn);
+        string whose = seat is null ? "" : $" for {seat.Name}'s faction";
+        return $"spawned {Math.Min(count, DebugSpawnSquad.MaxCount)} x {record.Name} at {place}{whose}";
+    }
+
+    /// <summary>
+    /// The <c>drop</c> command (<see cref="DebugPlaceItem"/>): on the ground at the place, or on the floor a character stands on.
+    /// </summary>
+    string Drop(World world, PopulationData data, List<string> args)
+    {
+        if (!Counts(args, out int quantity, out int? quality, out string error)) return $"error: {error}";
+        if (args.Count < 2) return Usage("drop");
+        if (DebugRecords.Find(data.Db, args[0], character: false) is not { } item) return $"error: no item record matches '{args[0]}'";
+
+        args.RemoveAt(0);
+        if (!RconTargets.Position(world, data, args, out var at, out string place, out error)) return $"error: {error}";
+
+        var spot = at with { Y = MathF.Max(at.Y, ground(at.X, at.Z)) };
+        RconCheats.Apply(world, null, new DebugPlaceItem(item.StringId, quantity, spot, 0) { Tick = world.Tick, Quality = quality });
+        return $"dropped {quantity} x {item.Name} at {place}";
+    }
+
+    /// <summary>
+    /// Takes <c>--qty &lt;n&gt;</c> (1 without it, cut to 1-1000) and <c>--quality &lt;n&gt;</c> (null without it, cut to 0-100) out of
+    /// <paramref name="args"/>.
+    /// </summary>
+    static bool Counts(List<string> args, out int quantity, out int? quality, out string error)
+    {
+        quantity = 1;
+        quality = null;
+        if (!RconTargets.TakeOption(args, "--qty", out string? qtyText, out error)
+            || !RconTargets.TakeOption(args, "--quality", out string? qualityText, out error))
+            return false;
+
+        if (qtyText is not null && !int.TryParse(qtyText, NumberStyles.None, CultureInfo.InvariantCulture, out quantity))
+        {
+            error = "--qty needs a whole number";
+            return false;
+        }
+
+        if (qualityText is not null)
+        {
+            if (!int.TryParse(qualityText, NumberStyles.None, CultureInfo.InvariantCulture, out int graded))
+            {
+                error = "--quality needs a whole number";
+                return false;
+            }
+
+            quality = DebugGiveItem.ClampQuality(graded);
+        }
+
+        quantity = DebugGiveItem.ClampQuantity(quantity);
+        return true;
+    }
+
+    /// <summary>
+    /// The <c>containers</c> command: the container fixtures round a place, nearest first.
+    /// </summary>
+    static string Containers(World world, PopulationData data, List<string> args)
+    {
+        if (!RconTargets.TakeOption(args, "--radius", out string? radiusText, out string error)) return $"error: {error}";
+
+        float radius = 50;
+        if (radiusText is not null && (!RconTargets.Number(radiusText, out radius) || radius <= 0)) return Usage("containers");
+        if (!RconTargets.Position(world, data, args, out var at, out string place, out error)) return $"error: {error}";
+
+        var near = world.Fixtures.All
+            .Where(f => f.Contents is not null)
+            .Select(f => (Fixture: f, Distance: Vector2.Distance(new Vector2(f.Position.X, f.Position.Z), new Vector2(at.X, at.Z))))
+            .Where(f => f.Distance <= radius)
+            .OrderBy(f => f.Distance)
+            .Take(50)
+            .ToList();
+        if (near.Count == 0) return string.Create(CultureInfo.InvariantCulture, $"no containers within {radius:0} m of {place}");
+
+        var sb = new StringBuilder();
+        foreach (var (fixture, distance) in near) sb.AppendLine(ContainerLine(world, data, fixture, distance));
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// One <c>containers</c> line: id, record name, owner and distance.
+    /// </summary>
+    static string ContainerLine(World world, PopulationData data, Simulation.Locks.Fixture fixture, float distance)
+    {
+        string name = data.Db.Find(fixture.RecordId)?.Name ?? fixture.RecordId;
+        string owner = fixture.Owner >= 0 && fixture.Owner < data.Relations.Total ? data.Relations.Record(fixture.Owner).Name : "nobody";
+        return string.Create(CultureInfo.InvariantCulture, $"{fixture.Id}  {name}  {owner}  {distance:0} m");
+    }
+
+    /// <summary>
+    /// The <c>put</c> command (<see cref="DebugPutItem"/>): the reply counts the units that went in.
+    /// </summary>
+    static string Put(World world, PopulationData data, List<string> args)
+    {
+        if (!Counts(args, out int quantity, out _, out string error)) return $"error: {error}";
+        if (args.Count != 2) return Usage("put");
+        if (world.Fixtures.Find(args[0]) is not { Contents: { } box }) return $"error: no container '{args[0]}'";
+        if (DebugRecords.Find(data.Db, args[1], character: false) is not { } item) return $"error: no item record matches '{args[1]}'";
+
+        int before = box.Items.Where(i => i.Record == item.StringId).Sum(i => i.Quantity);
+        RconCheats.Apply(world, null, new DebugPutItem(args[0], item.StringId, quantity) { Tick = world.Tick });
+
+        int put = box.Items.Where(i => i.Record == item.StringId).Sum(i => i.Quantity) - before;
+        return put > 0 ? $"put {put} x {item.Name} into {args[0]}" : $"error: no {item.Name} fit into {args[0]}";
     }
 
     /// <summary>

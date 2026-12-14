@@ -442,9 +442,10 @@ public sealed record DebugResearch(DebugResearchAction Action, string? ResearchI
 /// <summary>
 /// Spawns a character of record <see cref="Record"/> (of the RACE <see cref="Race"/> when given: control channel `spawn-at --race`) at
 /// <see cref="At"/>: into the player's active squad (else a led squad with room, else a new blank squad) as a player character when
-/// <see cref="Faction"/> (or the record's own faction) is the player's ("player", its id or its name), else alone in a squad of
-/// <see cref="Faction"/> (<see cref="HostileFaction"/>: the first faction hostile to the player's; else a faction id or name), else of the
-/// faction its record lists (the first hostile one for a record that lists none). <see cref="PopulationSystem"/> applies it.
+/// <see cref="Faction"/> (or the record's own faction) is the player's ("player", its id or its name; "player" from another seat than the first:
+/// that seat's faction and squads, a server admin's or an RCON target's clan), else alone in a squad of <see cref="Faction"/>
+/// (<see cref="HostileFaction"/>: the first faction hostile to the player's; else a faction id or name), else of the faction its record lists (the
+/// first hostile one for a record that lists none). <see cref="PopulationSystem"/> applies it.
 /// </summary>
 public sealed record DebugSpawn(string Record, Vector2 At, string? Faction = null, string? Race = null) : DebugCommand
 {
@@ -1401,7 +1402,9 @@ static class DebugCheats
             return;
         }
 
-        bool worn = Items.InventoryCommands.TryEquip(inventory, item.WithQuantity(1), wearer);
+        // With equip a prosthetic is fitted onto its stump (a limb still there stays: remove it first).
+        bool fitted = give.Equip && Items.InventoryCommands.TryFitLimb(inventory, item.WithQuantity(1), wearer!, data.Items) == true;
+        bool worn = fitted || Items.InventoryCommands.TryEquip(inventory, item.WithQuantity(1), wearer);
         if (!worn && give.Equip && item.Type is FcsRecordType.Armour or FcsRecordType.Item
             && Items.InventoryCommands.IsEquipmentSection(item.EquipmentSection)
             && item.EquipmentSection is not ("back" or "hip" or "backpack_attach")

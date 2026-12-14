@@ -151,18 +151,7 @@ sealed class QuickMoves(PopulationData? data)
         }
         if (InventoryCommands.TryEquip(root, unit, cold)) return true;
         if (from == "main" && InventoryCommands.TryWearBag(root, unit, cold)) return true;
-        if (unit.Type == FcsRecordType.LimbReplacement && data?.Items.Limb(unit.Record) is { LimbSlot: >= 0 and <= 3 } limb
-            && cold.Medical?.LimbPart(limb.LimbSlot) is { Limb: Bodies.LimbState.Stump })
-        {
-            string section = limb.LimbSlot switch { 0 => "left_arm_replace", 1 => "right_arm_replace", 2 => "left_leg_replace",
-                    _ => "right_leg_replace" };
-            if (root.Items.Exists(i => i.Section == section)) return false;
-            (unit.Section, unit.X, unit.Y) = (section, 0, 0);
-            root.Items.Add(unit);
-            cold.Medical.FitReplacement(limb, unit, unit.LimbDamage, unit.LimbWear, unit.LimbStun);
-            (unit.LimbDamage, unit.LimbWear, unit.LimbStun) = (0, 0, 0);
-            return true;
-        }
+        if (data is not null && InventoryCommands.TryFitLimb(root, unit, cold, data.Items) is { } fitted) return fitted;
         if (from == "backpack_content") return !shut && root.AddTo("main", unit);   // out of the open bag into the main grid
 
         return from == "main" && bag is not null && InventoryCommands.FitsInBag(unit) && bag.AddTo("backpack_content", unit);

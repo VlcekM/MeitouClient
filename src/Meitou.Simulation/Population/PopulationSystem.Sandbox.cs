@@ -3,6 +3,7 @@ using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Population;
 
@@ -79,7 +80,7 @@ public sealed partial class PopulationSystem
         int faction = DebugSpawnFaction(world, spawn.Faction, spawn.Record);
         if (faction >= 0 && faction == _data.PlayerFaction)
         {
-            SpawnPlayerDebug(world, spawn.Record, spawn.At, spawn.Race, variant);
+            SpawnPlayerDebug(world, spawn.Record, spawn.At, spawn.Race, variant, SpawnSeat(world, spawn, spawn.Faction));
             return;
         }
 
@@ -121,11 +122,24 @@ public sealed partial class PopulationSystem
     /// A debug spawn of <paramref name="record"/> in the player's faction at <paramref name="at"/> (of the RACE <paramref name="race"/> when given):
     /// joins the active led squad (else a led squad with room, else a new blank squad) as a player character with its own rolled look.
     /// </summary>
-    void SpawnPlayerDebug(World world, string record, Vector2 at, string? race, int variant)
+    void SpawnPlayerDebug(World world, string record, Vector2 at, string? race, int variant, PlayerSeat seat)
     {
-        EnsurePlayerExists(world);
-        var look = SandboxLook(world.Seed, record, player: true, variant, world.Player.Faction, race);
-        AddPlayerDebugMember(world, record, at, look);
+        bool host = seat == world.Player.Seat;
+        if (host) EnsurePlayerExists(world);
+
+        // A clan has no faction record of the game data: its look is rolled as the player faction's.
+        var look = SandboxLook(world.Seed, record, player: true, variant, host ? world.Player.Faction : _data.PlayerFaction, race);
+        AddPlayerDebugMember(world, record, at, look, seat);
+    }
+
+    /// <summary>
+    /// The seat whose faction a debug spawn in the player's faction joins: the giving seat's when the spawn names <c>player</c> (a server admin's
+    /// own clan, a joined player's for RCON), else the first seat's (a faction named by id or name, or the record's own).
+    /// </summary>
+    static PlayerSeat SpawnSeat(World world, SimCommand spawn, string? faction)
+    {
+        bool own = string.Equals(faction, "player", StringComparison.OrdinalIgnoreCase);
+        return own && world.Players.SeatOf(spawn) is { Faction.Exists: true } seat ? seat : world.Player.Seat;
     }
 
     /// <summary>
@@ -142,12 +156,12 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Adds one debug-spawned <paramref name="record"/> with <paramref name="look"/> at <paramref name="at"/> to the player's active led squad
-    /// (else a led squad with room, else a new blank squad).
+    /// Adds one debug-spawned <paramref name="record"/> with <paramref name="look"/> at <paramref name="at"/> to <paramref name="seat"/>'s active
+    /// led squad (else a led squad of its faction with room, else a new blank squad), in the seat's faction.
     /// </summary>
-    void AddPlayerDebugMember(World world, string record, Vector2 at, CharacterAppearance? look)
+    void AddPlayerDebugMember(World world, string record, Vector2 at, CharacterAppearance? look, PlayerSeat seat)
     {
-        var squad = PlayerSpawnSquad(world, at);
+        var squad = PlayerSpawnSquad(world, at, seat);
         bool animal = _data.Db.Find(record) is { Type: FcsRecordType.AnimalCharacter };
         var role = squad.Leader.IsNone ? SquadRole.Leader : SquadRole.Squad1;
         var next = world.Characters.PeekNextId();
@@ -156,7 +170,7 @@ public sealed partial class PopulationSystem
             ? SquadTemplate.From(t)
             : new SquadTemplate { Id = squad.TemplateId, Name = squad.Name };
         var plan = new SquadPlan(template, [member], [], []);
-        var built = new BuiltSquad(plan, at, world.Player.Faction, [new BuiltMember(member, look)]);
+        var built = new BuiltSquad(plan, at, seat.Faction.Index, [new BuiltMember(member, look)]);
         using var setup = world.BeginCharacterSetup();
         var id = SpawnMember(world, built, squad, built.Members[0], !squad.Leader.IsNone, player: true, idle: true, yaw: 0, site: null);
         squad.Members.Add(id);
@@ -168,15 +182,15 @@ public sealed partial class PopulationSystem
     /// The led player squad a debug spawn joins: the active one while it has room (fewer than <c>max squad size</c> members), else the first led one
     /// with room, else a new blank squad. The active squad is only changed when it is not a led player squad.
     /// </summary>
-    Squad PlayerSpawnSquad(World world, Vector2 at)
+    Squad PlayerSpawnSquad(World world, Vector2 at, PlayerSeat seat)
     {
-        var current = world.Squads.Find(world.Player.Squad);
-        bool led = current is { Independent: false, Dead: false, PlatoonId: < 0 } && current.Faction == world.Player.Faction;
+        var current = world.Squads.Find(seat.Squad);
+        bool led = current is { Independent: false, Dead: false, PlatoonId: < 0 } && current.Faction == seat.Faction.Index;
         var room = led && HasRoom(current!)
             ? current
-            : SquadManagement.LedSquads(world).FirstOrDefault(HasRoom);
-        var squad = room ?? NewPlayerSpawnSquad(world, at);
-        if (!led) world.Player.Squad = squad.Id;
+            : SquadManagement.LedSquads(world, seat.Faction).FirstOrDefault(HasRoom);
+        var squad = room ?? NewPlayerSpawnSquad(world, at, seat);
+        if (!led) seat.Squad = squad.Id;
 
         return squad;
     }
@@ -187,15 +201,15 @@ public sealed partial class PopulationSystem
     bool HasRoom(Squad squad) => squad.Members.Count < _data.Bodies.MaxSquadSize;
 
     /// <summary>
-    /// A new blank player squad at <paramref name="at"/>, named for the player's faction.
+    /// A new blank squad of <paramref name="seat"/>'s faction at <paramref name="at"/>, named for it (the first seat's: for the player faction).
     /// </summary>
-    Squad NewPlayerSpawnSquad(World world, Vector2 at)
+    Squad NewPlayerSpawnSquad(World world, Vector2 at, PlayerSeat seat)
     {
-        string faction = _data.PlayerFaction < _data.Factions.Count && _data.FactionRecord(_data.PlayerFaction).Name is { Length: > 0 } name
-            ? name
+        string faction = seat != world.Player.Seat ? SquadManagement.FactionName(seat.Faction, _data)
+            : _data.PlayerFaction < _data.Factions.Count && _data.FactionRecord(_data.PlayerFaction).Name is { Length: > 0 } name ? name
             : "Nameless";
         var spot = new Vector3(at.X, world.Walkability.GroundHeight(at.X, at.Y), at.Y);
-        return SquadManagement.NewSquad(world, _data.Db, spot, faction);
+        return SquadManagement.NewSquad(world, seat.Faction, _data.Db, spot, faction);
     }
 
     /// <summary>
@@ -300,11 +314,12 @@ public sealed partial class PopulationSystem
     /// </summary>
     void SpawnDebugTemplates(World world, DebugSpawnSquad spawn, SquadTemplate template, int faction, int count)
     {
+        var seat = SpawnSeat(world, spawn, spawn.Faction);
         for (int k = 0; k < count; k++)
         {
             var at = spawn.At + SquadFactory.Offset(k, DebugSquadSpacing);
             ulong key = Rng.Mix(SeedSalts.DebugSquad ^ (ulong)++_debugSpawns);
-            if (faction >= 0 && faction == _data.PlayerFaction) SpawnDebugTemplateForPlayer(world, template, key, at);
+            if (faction >= 0 && faction == _data.PlayerFaction) SpawnDebugTemplateForPlayer(world, template, key, at, seat);
             else SpawnDebugTemplate(world, template, faction >= 0 ? faction : SandboxFaction(false, null), key, at, spawn.Aggro);
         }
     }
@@ -327,12 +342,13 @@ public sealed partial class PopulationSystem
     /// The members <paramref name="template"/> plans, built with the template's own faction and race overrides (<see cref="BuildOne"/>), each made a
     /// player character at its planned spot (<see cref="AddPlayerDebugMember"/>).
     /// </summary>
-    void SpawnDebugTemplateForPlayer(World world, SquadTemplate template, ulong key, Vector2 at)
+    void SpawnDebugTemplateForPlayer(World world, SquadTemplate template, ulong key, Vector2 at, PlayerSeat seat)
     {
-        EnsurePlayerExists(world);
+        if (seat == world.Player.Seat) EnsurePlayerExists(world);
         if (BuildOne(template, _data.PlayerFaction, _data.FactionRecord(_data.PlayerFaction), key, world.Seed, at) is not { } built) return;
 
-        foreach (var member in built.Members) AddPlayerDebugMember(world, member.Plan.RecordId, at + member.Plan.Offset, member.Appearance);
+        foreach (var member in built.Members)
+            AddPlayerDebugMember(world, member.Plan.RecordId, at + member.Plan.Offset, member.Appearance, seat);
     }
 
     /// <summary>
@@ -346,7 +362,8 @@ public sealed partial class PopulationSystem
             .ToArray();
         if (faction >= 0 && faction == _data.PlayerFaction)
         {
-            foreach (var offset in offsets) SpawnPlayerDebug(world, spawn.Record, spawn.At + offset, null, ++_debugSpawns);
+            var seat = SpawnSeat(world, spawn, spawn.Faction);
+            foreach (var offset in offsets) SpawnPlayerDebug(world, spawn.Record, spawn.At + offset, null, ++_debugSpawns, seat);
             return;
         }
 
