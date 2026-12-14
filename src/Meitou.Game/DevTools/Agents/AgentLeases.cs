@@ -82,7 +82,7 @@ sealed class AgentLeases(GameHost host, AgentSeats seats, AgentClans clans)
     /// </summary>
     bool TryArgs(IReadOnlyList<string> args, DevConsole con, string name, int count, out int seat, out List<string> rest)
     {
-        rest = [];
+        (seat, rest) = (-1, []);
         if (!host.AgentWorld.Loaded(con) || !clans.TrySeat(args, con, out seat, out int next)) return false;
 
         rest = [.. args.Skip(next)];

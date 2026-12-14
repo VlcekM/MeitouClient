@@ -146,9 +146,15 @@ sealed class HouseReclaimLines(PlayerInterface player)
         string payer = view.ByAdmin ? Loc.Tr("The town pays it.") : Loc.Tr("Your faction pays it when the notice runs out.");
         string text = Loc.Tr("Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation.", view.Name,
             Holder(view), view.NoticeHours, view.Cost) + " " + payer;
-        var command = new HouseReclaimCommand(view.Building, view.Cost) { Admin = view.ByAdmin };
-        player.Confirm(view.Name, text, () => player.Say(command with { Tick = player.Session.CommandTick }), yes: Loc.Tr("Reclaim"),
-            cancel: Loc.Tr("Cancel"));
+        player.Confirm(view.Name, text, () => Reclaim(view), yes: Loc.Tr("Reclaim"), cancel: Loc.Tr("Cancel"));
+    }
+
+    /// <summary>
+    /// Sends the reclaim of the house <paramref name="view"/> shows, at the compensation it quoted.
+    /// </summary>
+    void Reclaim(HouseReclaimView view)
+    {
+        player.Say(new HouseReclaimCommand(view.Building, view.Cost) { Tick = player.Session.CommandTick, Admin = view.ByAdmin });
     }
 
     #endregion
