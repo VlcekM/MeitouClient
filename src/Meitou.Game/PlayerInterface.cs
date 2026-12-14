@@ -648,6 +648,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     public bool RotationMarker { get; set; } = true;
 
+    /// <summary>
+    /// The `Box select inspects` option (<see cref="UserConfig.BoxSelectInspects"/>, Meitou only): a box with none of the player's characters in it
+    /// shows another faction's character in it in the HUD panels, as a click on it does.
+    /// </summary>
+    public bool BoxSelectInspects { get; set; } = true;
+
     #endregion
 
     #region Messages
@@ -1739,9 +1745,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (Dragging)
         {
             Dragging = false;
-            var boxed = Picking.InBox(from, p);
-            Select(boxed, shift);
-            if (boxed.Count > 0) Inspect(CharacterId.None);
+            BoxRelease(from, p, shift);
         }
         else
         {
@@ -1778,12 +1782,42 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             }
             if (hit is null && other is null && BuildingSelection.DeselectBuildings)
                 BuildingSelection.SetBuilding(null);
-            if (other is null || Viewer.Mode != Simulation.Player.PlayerMode.FreeClans)
-                Select(hit is { } id ? new[] { id } : [], shift, toggle: true);
+            if (other is { } stranger)
+            {
+                InspectStranger(stranger, shift);
+                return;
+            }
 
-            if (other is { } stranger) Inspect(stranger);
-            else if (!shift || hit is not null) Inspect(CharacterId.None);
+            Select(hit is { } id ? new[] { id } : [], shift, toggle: true);
+            if (!shift || hit is not null) Inspect(CharacterId.None);
         }
+    }
+
+    /// <summary>
+    /// The end of a box select: the player's characters in the box are selected (Shift: added). A box with none of them but with another faction's
+    /// character shows the one nearest its centre in the HUD panels, as a click on it does, when Box select inspects is on.
+    /// </summary>
+    void BoxRelease(Vector2 from, Vector2 to, bool shift)
+    {
+        var boxed = Picking.InBox(from, to);
+        if (boxed.Count == 0 && BoxSelectInspects && Picking.StrangerInBox(from, to) is { } stranger)
+        {
+            InspectStranger(stranger, shift);
+            return;
+        }
+
+        Select(boxed, shift);
+        if (boxed.Count > 0) Inspect(CharacterId.None);
+    }
+
+    /// <summary>
+    /// Shows another faction's character in the HUD panels and keeps the squad's selection (a click or a box on it, docs/game/ui-screens.md
+    /// section 4).
+    /// </summary>
+    void InspectStranger(CharacterId stranger, bool shift)
+    {
+        if (Viewer.Mode != Simulation.Player.PlayerMode.FreeClans) Select([], shift, toggle: true);
+        Inspect(stranger);
     }
 
     /// <summary>

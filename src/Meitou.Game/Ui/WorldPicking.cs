@@ -634,18 +634,48 @@ sealed class WorldPicking(PlayerInterface player)
     /// </summary>
     internal IReadOnlyList<CharacterId> InBox(Vector2 a, Vector2 b)
     {
-        float x0 = MathF.Min(a.X, b.X), x1 = MathF.Max(a.X, b.X), y0 = MathF.Min(a.Y, b.Y), y1 = MathF.Max(a.Y, b.Y);
         var list = new List<CharacterId>();
         foreach (var c in player.Session.CurrentSnapshot.Characters)
-        {
-            if (!player.IsViewers(c)) continue;
-
-            var p = player.Where(c) + new Vector3(0, PlayerInterface.CharacterHeight / 2, 0);
-            if (Vector3.Distance(player.Eye, p) > PlayerInterface.BoxSelectRange) continue;
-            if (player.Project(p) is { } s && s.X >= x0 && s.X <= x1 && s.Y >= y0 && s.Y <= y1) list.Add(c.Id);
-        }
+            if (player.IsViewers(c) && BoxedAt(c, a, b) is not null) list.Add(c.Id);
 
         return list;
+    }
+
+    /// <summary>
+    /// Of the characters not the player's that are drawn and whose middle projects into the screen box from <paramref name="a"/> to
+    /// <paramref name="b"/> within the box-select range, the one nearest the box's centre on the screen; null for none (Advanced setting Box select
+    /// inspects, docs/game/ui-input.md "Selection").
+    /// </summary>
+    internal CharacterId? StrangerInBox(Vector2 a, Vector2 b)
+    {
+        var centre = (a + b) / 2;
+        CharacterId? best = null;
+        float bestDistance = float.MaxValue;
+        foreach (var c in player.Session.CurrentSnapshot.Characters)
+        {
+            // not drawn: not picked, as a click needs a visible character
+            if (player.IsViewers(c) || player.StealthView.HiddenInWorld?.Invoke(c.Id) == true) continue;
+            if (BoxedAt(c, a, b) is not { } s || Vector2.Distance(s, centre) >= bestDistance) continue;
+
+            (best, bestDistance) = (c.Id, Vector2.Distance(s, centre));
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Where the character's middle projects on the screen when it lies inside the box from <paramref name="a"/> to <paramref name="b"/> within the
+    /// box-select range; null otherwise.
+    /// </summary>
+    Vector2? BoxedAt(CharacterSnapshot c, Vector2 a, Vector2 b)
+    {
+        var p = player.Where(c) + new Vector3(0, PlayerInterface.CharacterHeight / 2, 0);
+        if (Vector3.Distance(player.Eye, p) > PlayerInterface.BoxSelectRange) return null;
+        if (player.Project(p) is not { } s) return null;
+
+        var min = Vector2.Min(a, b);
+        var max = Vector2.Max(a, b);
+        return s.X >= min.X && s.X <= max.X && s.Y >= min.Y && s.Y <= max.Y ? s : null;
     }
 
     #endregion

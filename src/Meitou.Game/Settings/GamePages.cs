@@ -1394,6 +1394,11 @@ sealed class GamePages(SettingsMenu menu)
             "A left click on the ground ends the selection of the selected building and closes its panels. In the game the building stays selected.",
             Toggle: new("Click away deselects", () => menu.Config.DeselectBuildings,
                 v => menu.Player.BuildingSelection.DeselectBuildings = menu.Config.DeselectBuildings = v, Remaster: true, OnOff: true)));
+        result.Add(new("Box select inspects",
+            "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a "
+            + "click on it does. In the game the box selects only your own.",
+            Toggle: new("Box select inspects", () => menu.Config.BoxSelectInspects,
+                v => menu.Player.BoxSelectInspects = menu.Config.BoxSelectInspects = v, Remaster: true, OnOff: true)));
         result.Add(new("luckyren Mode",
             "A character that takes a fatal hit explodes, covers everything around in blood and sends bones flying everywhere. "
             + "Its gear falls to the ground around the spot.",

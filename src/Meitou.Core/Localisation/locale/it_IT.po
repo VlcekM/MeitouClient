@@ -9699,3 +9699,9 @@ msgstr "Tieni premuto il tasto dell'attacco in movimento (X di default) e fai cl
 
 msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
 msgstr "Tieni premuto e fai clic destro sul terreno: i personaggi selezionati vanno lì e attaccano il nemico più vicino a quel punto."
+
+msgid "Box select inspects"
+msgstr "La selezione a riquadro ispeziona"
+
+msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
+msgstr "Un riquadro che non comprende nessuno dei tuoi personaggi ma uno di un'altra fazione mostra quel personaggio nei pannelli in basso a sinistra, come un clic su di esso. Nel gioco il riquadro seleziona solo i tuoi."

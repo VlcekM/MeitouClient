@@ -578,6 +578,10 @@ Shift toggles (**Verified**): on a single player character a Shift-click in the 
 (`FUN_140413cd0`) or Shift with a number key (`FUN_140788100` -> `FUN_1407f90b0` -> `FUN_1407f8f60`) takes it out of the selection when it is in it and the selection holds two or more
 (`FUN_1407f7f20`'s removal branch); alone it stays; one not in it joins. Box select and select_all only add. Meitou: `SelectCommand.Toggle`.
 
+Meitou (Advanced → Box select inspects, `BoxSelectInspects`, default on; engine choice, the original's box takes the player's characters alone): a
+drag box with none of the player's characters in it but with another faction's drawn character shows the one whose middle projects nearest the box's
+centre in the HUD panels, as a click on it does: the squad's selection stays (`PlayerInterface.BoxRelease`, `WorldPicking.StrangerInBox`).
+
 Meitou (`BuildingSelection`, engine choices): a left click with no character under the cursor selects the nearest building the ray
 meets before the ground, among the player's sites and the level data's buildings (not `is node` / `is foliage`). Picking is a ray against a vertical
 prism over the convex hull of the record's collision shapes (`BuildingFootprints`) as the first test, then, for a record with collision files, against its collision
