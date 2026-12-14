@@ -58,10 +58,16 @@ sealed class FarmCrops(GameHost host)
         /// </summary>
         public readonly Vector3[] Tints = new Vector3[meshes.Length];
         /// <summary>
-        /// The growth, death and harvest count the transforms were made for; null until first shown.
+        /// The growth and death steps (<see cref="StepOf"/>) and the harvest count the transforms were made for; null until first shown.
         /// </summary>
-        public (float Growth, float Death, int Harvested)? Shown;
+        public (int Growth, int Death, int Harvested)? Shown;
     }
+
+    /// <summary>
+    /// How many steps a crop's growth or death is shown in per unit: a growing crop's values move every tick by less than can be seen, and making
+    /// every plant's transform again each frame for them cost 13 MB/s on a base with farms (#2528).
+    /// </summary>
+    const float ShownSteps = 256;
 
     /// <summary>
     /// The farms laid out, by site id.
@@ -87,6 +93,10 @@ sealed class FarmCrops(GameHost host)
     /// The snapshot's machines version and buildings revision last laid out; (-1, -1) lays out the next snapshot.
     /// </summary>
     (long Machines, long Buildings) _farmsVersion = (-1, -1);
+    /// <summary>
+    /// The sites of the farms the snapshot being laid out has (<see cref="UpdateFarms"/>'s, kept between calls).
+    /// </summary>
+    readonly HashSet<string> _seen = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Once a frame after <see cref="BuildingSync.UpdateBuildings"/>.
@@ -97,7 +107,7 @@ sealed class FarmCrops(GameHost host)
         var version = (snapshot.MachinesVersion, snapshot.BuildingsRevision);
         if (version == _farmsVersion) return;
         _farmsVersion = version;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        _seen.Clear();
         foreach (var machine in snapshot.Machines)
         {
             if (machine.Farm is not { } view) continue;
@@ -115,20 +125,46 @@ sealed class FarmCrops(GameHost host)
                 if (MakeFarm(db, objects, site) is not { } made) continue;
                 _farms[site.Id] = look = made;
             }
-            seen.Add(site.Id);
-            if (look.Shown == (view.Growth, view.Death, view.Harvested)) continue;
-            look.Shown = (view.Growth, view.Death, view.Harvested);
-            for (int i = 0; i < look.Meshes.Length; i++)
-            {
-                var sub = look.Plants.Meshes[i];
-                float growth = sub.Plant < view.PlantGrowth.Count ? view.PlantGrowth[sub.Plant] : 0;
-                look.Transforms[i] = FarmLayout.Transform(look.Data.Parts[sub.Part], look.Plants.Positions[sub.Plant], sub.Random,
-                    growth, view.Death, look.Height);
-                look.Tints[i] = FarmLayout.Tint(look.Data, look.Data.Parts[sub.Part], sub.Random, view.Death);
-            }
-            objects.Farms.Set(site.Id, look.Meshes, look.Transforms, look.Tints);
+            _seen.Add(site.Id);
+            ShowFarm(objects, look, view);
         }
-        foreach (string id in _farms.Keys.Where(id => !seen.Contains(id)).ToArray())
+
+        if (_seen.Count < _farms.Count) DropUnseen(objects);
+    }
+
+    /// <summary>
+    /// A growth or death value as the step it is shown at (<see cref="ShownSteps"/>).
+    /// </summary>
+    static int StepOf(float value) => (int)MathF.Floor(value * ShownSteps);
+
+    /// <summary>
+    /// Hands the farm's plants to the renderer as <paramref name="view"/> has them, when its growth or death moved a step or a plant was harvested
+    /// since they were last handed.
+    /// </summary>
+    static void ShowFarm(Rendering.Objects.WorldObjectRenderer objects, FarmLook look, FarmView view)
+    {
+        var shown = (StepOf(view.Growth), StepOf(view.Death), view.Harvested);
+        if (look.Shown == shown) return;
+
+        look.Shown = shown;
+        for (int i = 0; i < look.Meshes.Length; i++)
+        {
+            var sub = look.Plants.Meshes[i];
+            float growth = sub.Plant < view.PlantGrowth.Count ? view.PlantGrowth[sub.Plant] : 0;
+            look.Transforms[i] = FarmLayout.Transform(look.Data.Parts[sub.Part], look.Plants.Positions[sub.Plant], sub.Random,
+                growth, view.Death, look.Height);
+            look.Tints[i] = FarmLayout.Tint(look.Data, look.Data.Parts[sub.Part], sub.Random, view.Death);
+        }
+
+        objects.Farms.Set(look.Site.Id, look.Meshes, look.Transforms, look.Tints);
+    }
+
+    /// <summary>
+    /// Drops the crops of the farms the snapshot no longer has (not in <see cref="_seen"/>).
+    /// </summary>
+    void DropUnseen(Rendering.Objects.WorldObjectRenderer objects)
+    {
+        foreach (string id in _farms.Keys.Where(id => !_seen.Contains(id)).ToArray())
         {
             objects.Farms.Remove(id);
             _farms.Remove(id);

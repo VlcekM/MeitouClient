@@ -2688,18 +2688,41 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var state = ResearchViewOf(faction);
         int focusKey = FocusKeyOf(FactionFocusZones(world, faction));
+        int stock = BenchStockKey(world, faction);
         var machines = (world.Machines.Version, world.Machines.Worked);
         var research = faction.Research;
         var lists = (research.Completed.Count, research.Queue.Count, research.Paid.Count, research.BenchLevel, research.Reorders);
-        if (CurrentResearchView(world, state, research, focusKey, machines, lists) is { } current) return current;
+        if (CurrentResearchView(world, state, research, (focusKey, stock), machines, lists) is { } current) return current;
 
         state.Lists = lists;
         state.Built = state.Published is null ? FirstBuiltAt(world, faction) : world.Tick;
         state.FocusKey = focusKey;
+        state.Stock = stock;
         state.Version = research.Version;
         state.Machines = machines;
         state.ShownRevision = ShownText.Revision;
         return state.Published = BuildResearchView(world, faction);
+    }
+
+    /// <summary>
+    /// A hash of what <paramref name="faction"/>'s research benches hold (<see cref="Benches"/>: each bench's site, then its items' records and
+    /// quantities), so <see cref="CurrentResearchView"/> rebuilds at once when a bench or its stock changes and not on the other machines' changes:
+    /// <see cref="MachineRegistry.Version"/> moves nearly every tick in a working base (wind, power, growing crops), which built the view every tick (#2528).
+    /// </summary>
+    int BenchStockKey(World world, PlayerFaction faction)
+    {
+        var hash = new HashCode();
+        foreach (var m in Benches(world, faction))
+        {
+            hash.Add(m.Site);
+            foreach (var i in m.Storage!.Items)
+            {
+                hash.Add(i.Record);
+                hash.Add(i.Quantity);
+            }
+        }
+
+        return hash.ToHashCode();
     }
 
     /// <summary>
@@ -2722,17 +2745,18 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// The research view last published when it is still good for <paramref name="world"/>, else null: nothing changed in the research state, the
-    /// machines, the focus zone key <paramref name="focusKey"/> or the shown text, or only what moves often did within a second.
+    /// machines, the benches (<paramref name="benches"/>: the focus zone key and <see cref="BenchStockKey"/>) or the shown text, or only what moves
+    /// often did within a second.
     /// </summary>
-    ResearchSnapshot? CurrentResearchView(World world, ResearchViewState state, ResearchState research, int focusKey,
+    ResearchSnapshot? CurrentResearchView(World world, ResearchViewState state, ResearchState research, (int Focus, int Stock) benches,
         (long Version, long Worked) machines, (int, int, int, int, long) lists)
     {
         if (state.Published is null || state.ShownRevision != ShownText.Revision) return null;
-        if (state.FocusKey != focusKey || state.Machines.Version != machines.Version) return null;
+        if (state.FocusKey != benches.Focus || state.Stock != benches.Stock) return null;
         if (state.Version == research.Version && state.Machines == machines) return state.Published;
 
-        // Progress and machine work move every tick: those refresh at most once a second; finishing, queueing, reordering, paying, bench stock
-        // changes and camera focus zone changes refresh at once (#1722, #2469, #2470).
+        // Progress, machine work and the machines' other changes move every tick: those refresh at most once a second; finishing, queueing,
+        // reordering, paying, bench stock changes and camera focus zone changes refresh at once (#1722, #2469, #2470).
         ulong since = (ulong)(world.Tick - state.Built);
 
         // A second of real time: at 5x a second of game time would build it five times as often for the same eyes.

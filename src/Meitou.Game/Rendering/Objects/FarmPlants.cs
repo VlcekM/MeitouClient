@@ -67,7 +67,7 @@ sealed class FarmPlants(ObjectStreamer streamer)
             if (transforms[i] is not { } t) continue;
 
             var inst = slot.Instances[i];
-            inst.Placed = inst.Placed with { Transform = t };
+            if (inst.Placed.Transform != t) inst.Placed = inst.Placed with { Transform = t };   // a record: a copy per changed plant only
             inst.Transform = t;
             inst.Tint = PackTint(tints[i]);
 

@@ -32,6 +32,11 @@ sealed class ResearchViewState
     public int FocusKey { get; set; }
 
     /// <summary>
+    /// Hash of the research benches' stock <see cref="Published"/> was built for (<see cref="ProductionSystem.BenchStockKey"/>).
+    /// </summary>
+    public int Stock { get; set; }
+
+    /// <summary>
     /// The research lists' sizes and queue reorders <see cref="Published"/> was built with.
     /// </summary>
     public (int, int, int, int, long) Lists { get; set; }

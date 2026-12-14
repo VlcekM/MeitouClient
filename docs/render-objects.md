@@ -296,7 +296,7 @@ materials): green valid, red invalid, blue queued. Not drawn in shadow or landma
 ([usage node markers](game/buildings-production.md#usage-node-markers)).
 
 **Farm plants.** The host lays out each farm machine of the snapshot once (`FarmLayout.Plant`, seeded by the building id) and
-recomputes its plants' transforms (`FarmLayout.Transform`) when the farm's growth, death or harvest count changes
+recomputes its plants' transforms (`FarmLayout.Transform`) when the farm's growth or death moves a 1/256 step (`FarmCrops.ShownSteps`) or its harvest count changes
 ([farm plants](game/buildings-production.md#farm-plants)). `FarmPlants.Set` keeps one `Loose` instance per
 plant mesh (a `BuildingPart` of the farm building flagged `PlacedMesh.FarmPlant`, `Contained` in a player's building it was placed in)
 and draws the shown ones through `DrawReal`, shadows included; an unresolved plant's centre is its spot, where the loose scan measures it. Every plant takes the farm's one material (the first plant's first part's),
