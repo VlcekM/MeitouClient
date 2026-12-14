@@ -91,6 +91,11 @@ internal sealed class HudComposer : IDisposable
     readonly MeitouProspectWindow _prospectWindow = new();
 
     /// <summary>
+    /// Native Meitou standalone floating Multiplayer Trade / Shop Counter window.
+    /// </summary>
+    readonly MeitouExchangeWindow _exchangeWindow = new();
+
+    /// <summary>
     /// Native Meitou Build Mode selector, details plate, actions plate, and 3D translation gizmo.
     /// </summary>
     readonly MeitouBuildWindow _buildWindow = new();
@@ -597,6 +602,7 @@ internal sealed class HudComposer : IDisposable
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewOverview = _overviewWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
         bool drewProspect = _prospectWindow.Draw(_canvas, player, width, height, baseScale);
+        bool drewExchange = _exchangeWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewMyGuiScreens = _myGuiScreens.DrawScreens(_canvas, player, modalPass: false, baseScale);
         bool drewMyGuiOverlays = _myGuiScreens.DrawOverlays(_canvas, player, controls, baseScale);
         bool drewBuild = _buildWindow.Draw(_canvas, player, Layout, width, height, baseScale, buildVis, BuildSlidePx, editBuildPreview);
@@ -659,7 +665,7 @@ internal sealed class HudComposer : IDisposable
             drewEdit = true;
         }
 
-        if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewMyGuiScreens || drewMyGuiOverlays
+        if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewMyGuiScreens || drewMyGuiOverlays
             || drewBuild || drewPanels || drewEdit))
             _renderer.Flush(target);
     }

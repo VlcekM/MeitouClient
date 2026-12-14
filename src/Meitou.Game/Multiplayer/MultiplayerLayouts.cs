@@ -191,6 +191,45 @@ static class MultiplayerLayouts
             """);
     }
 
+    /// <summary>
+    /// The standalone Faithful trade window (<see cref="Ui.ExchangeWindow"/>): title, close button, and two side-by-side framed columns.
+    /// </summary>
+    public static MyGuiLayout Exchange() => MyGuiReader.ParseLayout("""
+        <MyGUI type="Layout">
+          <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.18 0.14 0.64 0.70" layer="Window" name="Root">
+            <Property key="Depth" value="1"/>
+            <Widget type="TextBox" skin="Kenshi_TextboxPaintedText" position_real="0.02 0.014 0.86 0.065" align="HStretch Top" name="lbTitle">
+              <Property key="TextAlign" value="Left VCenter"/>
+              <Property key="FontName" value="Kenshi_PaintedTextFont_Large"/>
+            </Widget>
+            <Widget type="Button" skin="Kenshi_Button1" position_real="0.89 0.018 0.09 0.055" align="Right Top" name="CloseButton"/>
+            <Widget type="Widget" skin="Kenshi_GenericTextBoxSkin" position_real="0.02 0.095 0.47 0.88" align="Stretch" name="LeftFrame">
+              <Widget type="Widget" skin="PanelEmpty" position_real="0.02 0.015 0.96 0.97" align="Stretch" name="ExchangeLeftPanel"/>
+            </Widget>
+            <Widget type="Widget" skin="Kenshi_GenericTextBoxSkin" position_real="0.51 0.095 0.47 0.88" align="Stretch" name="RightFrame">
+              <Widget type="Widget" skin="PanelEmpty" position_real="0.02 0.015 0.96 0.97" align="Stretch" name="ExchangeRightPanel"/>
+            </Widget>
+          </Widget>
+        </MyGUI>
+        """);
+
+    /// <summary>
+    /// The Faithful HUD trade deal notification widget (<see cref="Ui.ExchangeWindow"/>) at top-center.
+    /// </summary>
+    public static MyGuiLayout TradeOfferBanner() => MyGuiReader.ParseLayout("""
+        <MyGUI type="Layout">
+          <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.33 0.012 0.34 0.068" layer="Middle" name="TradeOfferBanner">
+            <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 0.08 0.68 0.42" name="TradeOfferTitle">
+              <Property key="TextAlign" value="Left VCenter"/>
+            </Widget>
+            <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 0.50 0.68 0.42" name="TradeOfferStatus">
+              <Property key="TextAlign" value="Left VCenter"/>
+            </Widget>
+            <Widget type="Button" skin="Kenshi_Button1" position_real="0.74 0.16 0.23 0.68" name="TradeOfferOpenButton"/>
+          </Widget>
+        </MyGUI>
+        """);
+
     #endregion
 
     #region Added buttons

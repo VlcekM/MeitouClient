@@ -321,6 +321,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal Multiplayer.FaithfulChatPanel ChatPanel => field ??= new(this);
     /// <summary>
+    /// The standalone multiplayer trade window and Faithful HUD trade deal notification widget (docs/simulation.md "Multiplayer trade").
+    /// </summary>
+    internal Ui.ExchangeWindow Exchange => field ??= new(this);
+    /// <summary>
     /// The level editor (docs/game/level-editor.md).
     /// </summary>
     internal LevelEditorPanel LevelEditorPanel => field ??= new(this);

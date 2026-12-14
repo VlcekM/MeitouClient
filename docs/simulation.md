@@ -1338,7 +1338,11 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
 #### Multiplayer trade
 
 **Engine** (`Trading.Exchange`, protocol 29). In free clans an owner or leader right-clicks another faction's character and picks Trade.
-Both factions review the offer in the Clan tab (`OverviewExchangePanel` in the Meitou UI, `ExchangePanel` in the faithful UI). The left
+Whenever a barter deal is active, both factions see a top-center HUD trade notification widget showing the partner faction, colorful live
+deal state (offered, negotiating, waiting for partner, partner accepted), and an Open/Hide button (`HudBanners` in the Meitou UI,
+`ExchangeWindow` in the faithful UI). Opening it shows a standalone floating trade window (`MeitouExchangeWindow` / `OverviewExchangePanel`
+in the Meitou UI, `ExchangeWindow` / `ExchangePanel` in the faithful UI), keeping the Clan tab free. Closing the window hides it locally
+without cancelling the deal so the notification widget can reopen it. The left
 column sets offered cats and groups available characters, main-inventory items (one unit per click) and owned town houses or outposts;
 the right column lists what each faction gives with readiness status, inline Remove buttons and pinned Decline / Accept controls. Clicking
 Accept toggles readiness; each change clears both approvals. Acceptance checks both leaders, balances, property fingerprints, faction

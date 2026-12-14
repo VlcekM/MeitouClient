@@ -53,6 +53,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (e.Screen == Editor.LevelTransformWindow.Screen) player.LevelEditorPanel.Transform.Action(e);
         else if (e.Screen == "dialogue") player.DialogueWindow.DialogueAction(e);
         else if (e.Screen == TradeWindows.CharacterTradeScreen) player.TradeWindows.CharacterTradeAction(e);
+        else if (e.Screen == ExchangeWindow.ScreenId) player.Exchange.ScreenAction(e);
         else if (e.Screen == "prospect") player.Prospecting.ProspectScreenAction(e);
         else if (e.Screen == "tutorials") player.TutorialWindow.TutorialsWindowAction(e);
         else if (e.Screen == TownPanel.TownScreen) player.TownPanel.TownAction(e);
@@ -184,6 +185,7 @@ sealed class ScreenRouter(PlayerInterface player)
         if (id == "trader") player.TradeWindows.BindTraderScreen(b);
         else if (id == "dialogue") player.DialogueWindow.BindDialogueScreen(b);
         else if (id == TradeWindows.CharacterTradeScreen) player.TradeWindows.BindCharacterTradeScreen(b);
+        else if (id == ExchangeWindow.ScreenId) player.Exchange.BindScreen(b);
         else if (id == "prospect") player.Prospecting.BindProspectScreen(b);
         else if (id == "tutorials") player.TutorialWindow.BindTutorialsWindow(b);
         else if (id == TownPanel.TownScreen) player.TownPanel.BindTownScreen(b);
@@ -432,6 +434,12 @@ sealed class ScreenRouter(PlayerInterface player)
         if (id == TradeWindows.CharacterTradeScreen)
         {
             player.TradeWindows.AddCharacterTradeRows(controls);
+            return true;
+        }
+
+        if (id == ExchangeWindow.ScreenId)
+        {
+            player.Exchange.AddScreenContent(controls);
             return true;
         }
 

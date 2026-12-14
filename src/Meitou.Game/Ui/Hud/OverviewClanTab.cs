@@ -18,11 +18,6 @@ sealed class OverviewClanTab
     string _draft = "";
 
     /// <summary>
-    /// Dedicated panel drawn in place of the clan columns while a multiplayer barter or shop counter is open.
-    /// </summary>
-    readonly OverviewExchangePanel _exchange = new();
-
-    /// <summary>
     /// A column's search box: the text it shows, where a typed text goes, its empty-box hint and its widget ids.
     /// </summary>
     readonly record struct SearchField(string Text, Action<string> Set, string Hint, ulong BoxId, ulong TextId);
@@ -40,11 +35,6 @@ sealed class OverviewClanTab
     {
         var snapshot = player.Session.CurrentSnapshot;
         if (!ClanTab.Available(snapshot)) return;
-        if (snapshot.Viewer.Exchange is { } exchange)
-        {
-            _exchange.Draw(canvas, player, snapshot, exchange, r, s);
-            return;
-        }
 
         var clans = player.FactionWindow.Clans;
         var clanLines = clans.Lines(snapshot, out var boxes);

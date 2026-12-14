@@ -9286,3 +9286,21 @@ msgstr "Mettre en évidence les portraits inactifs"
 
 msgid "Highlights a squad member's portrait when the character is idle with no active task."
 msgstr "Met en évidence le portrait d'un membre de l'escouade lorsque le personnage est inactif sans tâche en cours."
+
+msgid "Trade offer"
+msgstr "Offre d'échange"
+
+msgid "Negotiating"
+msgstr "Négociation en cours"
+
+msgid "Waiting for {1}"
+msgstr "En attente de {1}"
+
+msgid "{1} accepted"
+msgstr "{1} a accepté"
+
+msgid "Opening trade..."
+msgstr "Ouverture de l'échange..."
+
+msgid "Hide"
+msgstr "Masquer"

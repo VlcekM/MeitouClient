@@ -9286,3 +9286,21 @@ msgstr "Untätige Porträts hervorheben"
 
 msgid "Highlights a squad member's portrait when the character is idle with no active task."
 msgstr "Hebt das Porträt eines Truppmitglieds hervor, wenn der Charakter untätig ist und keine aktive Aufgabe hat."
+
+msgid "Trade offer"
+msgstr "Handelsangebot"
+
+msgid "Negotiating"
+msgstr "Verhandlung läuft"
+
+msgid "Waiting for {1}"
+msgstr "Warte auf {1}"
+
+msgid "{1} accepted"
+msgstr "{1} hat akzeptiert"
+
+msgid "Opening trade..."
+msgstr "Handel wird geöffnet..."
+
+msgid "Hide"
+msgstr "Ausblenden"

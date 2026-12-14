@@ -9289,3 +9289,21 @@ msgstr "Подсвечивать портреты бездействующих"
 
 msgid "Highlights a squad member's portrait when the character is idle with no active task."
 msgstr "Подсвечивает портрет бойца отряда, когда персонаж бездействует и не занят задачей."
+
+msgid "Trade offer"
+msgstr "Предложение обмена"
+
+msgid "Negotiating"
+msgstr "Идут переговоры"
+
+msgid "Waiting for {1}"
+msgstr "Ожидание: {1}"
+
+msgid "{1} accepted"
+msgstr "{1} подтвердил(а)"
+
+msgid "Opening trade..."
+msgstr "Открытие обмена..."
+
+msgid "Hide"
+msgstr "Скрыть"

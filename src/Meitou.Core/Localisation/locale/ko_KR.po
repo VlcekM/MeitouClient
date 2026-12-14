@@ -9283,3 +9283,21 @@ msgstr "대기 중인 초상화 강조"
 
 msgid "Highlights a squad member's portrait when the character is idle with no active task."
 msgstr "캐릭터가 진행 중인 작업 없이 대기 상태일 때 분대원의 초상화를 강조 표시합니다."
+
+msgid "Trade offer"
+msgstr "거래 제안"
+
+msgid "Negotiating"
+msgstr "협상 중"
+
+msgid "Waiting for {1}"
+msgstr "{1} 대기 중"
+
+msgid "{1} accepted"
+msgstr "{1} 수락함"
+
+msgid "Opening trade..."
+msgstr "거래 여는 중..."
+
+msgid "Hide"
+msgstr "숨기기"

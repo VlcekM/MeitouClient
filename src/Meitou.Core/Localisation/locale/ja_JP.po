@@ -9283,3 +9283,21 @@ msgstr "待機中のポートレートを強調表示"
 
 msgid "Highlights a squad member's portrait when the character is idle with no active task."
 msgstr "キャラクターに作業がなく待機している間、部隊メンバーのポートレートを強調表示します。"
+
+msgid "Trade offer"
+msgstr "取引の提案"
+
+msgid "Negotiating"
+msgstr "交渉中"
+
+msgid "Waiting for {1}"
+msgstr "{1}の応答待ち"
+
+msgid "{1} accepted"
+msgstr "{1}が承諾しました"
+
+msgid "Opening trade..."
+msgstr "取引を開いています..."
+
+msgid "Hide"
+msgstr "隠す"

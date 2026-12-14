@@ -293,7 +293,6 @@ internal sealed class Exchange
                 if (_deals.ContainsKey(target)) return;
 
                 deal = new Deal(own, target);
-                world.Post(target, Loc.Tr("Trade") + " · " + ClanMembership.FactionLabel(data, own));
             }
             _deals[own] = deal;
         }

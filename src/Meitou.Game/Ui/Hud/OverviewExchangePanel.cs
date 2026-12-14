@@ -13,9 +13,8 @@ using Meitou.Simulation.Trading;
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// Dedicated Meitou UI panel for multiplayer faction barter and player shop counters (<see cref="ExchangeView"/>), drawn in place of the
-/// Clan tab's normal columns while an exchange is open. Includes item icons, a searchable all-items buy-order catalog, and quick price/quantity
-/// controls.
+/// Dedicated Meitou UI panel for multiplayer faction barter and player shop counters (<see cref="ExchangeView"/>), drawn inside the standalone
+/// <see cref="MeitouExchangeWindow"/>. Includes item icons, a searchable all-items buy-order catalog, and quick price/quantity controls.
 /// </summary>
 sealed class OverviewExchangePanel
 {

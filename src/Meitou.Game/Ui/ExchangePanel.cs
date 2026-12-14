@@ -4,8 +4,8 @@ using Meitou.Simulation.Trading;
 namespace Meitou.Game.Ui;
 
 /// <summary>
-/// Two-column trading panel for the faithful overview (<see cref="ClanTab"/>); the Meitou UI renders <see cref="ExchangeView"/> directly in
-/// <c>OverviewExchangePanel</c>.
+/// Two-column trading panel for the Faithful standalone trade window (<see cref="ExchangeWindow"/>); the Meitou UI renders
+/// <see cref="ExchangeView"/> directly in <c>OverviewExchangePanel</c> inside <c>MeitouExchangeWindow</c>.
 /// </summary>
 sealed class ExchangePanel(PlayerInterface player)
 {
@@ -42,9 +42,14 @@ sealed class ExchangePanel(PlayerInterface player)
     int _terms;
 
     /// <summary>
-    /// Opens the overview directly on trade.
+    /// Action prefix currently used when building Faithful button rows.
     /// </summary>
-    internal void Open(int other, string site)
+    string _actionPrefix = "exchange:";
+
+    /// <summary>
+    /// Resets local staged inputs and paging before opening a new trade or shop counter.
+    /// </summary>
+    internal void Reset()
     {
         _price = 0;
         _page = 0;
@@ -52,9 +57,6 @@ sealed class ExchangePanel(PlayerInterface player)
         _count = 1;
         _qualityGrade = ShopQuality.Any;
         _exactQuality = false;
-        player.Say(new ExchangeCommand(other, site, 0, 0, 0, 0) { Tick = player.Session.CommandTick });
-        player.FaithfulScreens.Open("overview");
-        player.FaithfulScreens.SetTab("overview", "TabsMain", ClanTab.Index);
     }
 
     #endregion
@@ -64,7 +66,11 @@ sealed class ExchangePanel(PlayerInterface player)
     /// <summary>
     /// Left-column controls: actions, staged cats/price controls, and offerable assets or shop items.
     /// </summary>
-    internal List<PlayerInterface.HudLine> Rows(ExchangeView view) => view.Shop ? ShopRows(view) : BarterRows(view);
+    internal List<PlayerInterface.HudLine> Rows(ExchangeView view, string actionPrefix)
+    {
+        _actionPrefix = actionPrefix;
+        return view.Shop ? ShopRows(view) : BarterRows(view);
+    }
 
     /// <summary>
     /// Left-column lines for player-to-player barter: Accept/Decline, cats controls, and grouped offerable assets.
@@ -99,7 +105,7 @@ sealed class ExchangePanel(PlayerInterface player)
     /// <summary>
     /// Builds grouped offerable asset rows (characters, items, property) for the barter left column.
     /// </summary>
-    static List<PlayerInterface.HudLine> BuildOfferableLines(ExchangeView view)
+    List<PlayerInterface.HudLine> BuildOfferableLines(ExchangeView view)
     {
         var list = new List<PlayerInterface.HudLine>();
         AppendGroup(list, view, ExchangeRowKind.OfferMember, Loc.Tr("Characters"));
@@ -154,7 +160,7 @@ sealed class ExchangePanel(PlayerInterface player)
     /// <summary>
     /// Builds the actionable item rows for a shop counter's left column.
     /// </summary>
-    static List<PlayerInterface.HudLine> BuildShopActionLines(ExchangeView view)
+    List<PlayerInterface.HudLine> BuildShopActionLines(ExchangeView view)
     {
         var list = new List<PlayerInterface.HudLine>();
         if (view.Manager)
@@ -194,7 +200,11 @@ sealed class ExchangePanel(PlayerInterface player)
     /// <summary>
     /// Right-column summary: live outgoing/incoming offers in barter, or active listings and buy orders in shop mode.
     /// </summary>
-    internal List<PlayerInterface.HudLine> Terms(ExchangeView view) => view.Shop ? ShopTerms(view) : BarterTerms(view);
+    internal List<PlayerInterface.HudLine> Terms(ExchangeView view, string actionPrefix)
+    {
+        _actionPrefix = actionPrefix;
+        return view.Shop ? ShopTerms(view) : BarterTerms(view);
+    }
 
     /// <summary>
     /// Right-column summary for player-to-player barter: You give (with Remove buttons) and what the other faction gives.
@@ -295,7 +305,7 @@ sealed class ExchangePanel(PlayerInterface player)
     /// <summary>
     /// Appends decimal increment buttons and a Clear button for the faithful UI.
     /// </summary>
-    static void AddSteps(List<PlayerInterface.HudLine> lines, string key)
+    void AddSteps(List<PlayerInterface.HudLine> lines, string key)
     {
         lines.Add(Button("", Loc.Tr("Clear"), key + ":0"));
         foreach (int step in new[] { 10, 100, 1000, 10000 }) lines.Add(Button("", "+" + step, key + ":" + step));
@@ -304,7 +314,7 @@ sealed class ExchangePanel(PlayerInterface player)
     /// <summary>
     /// Appends a heading and every row of <paramref name="kind"/> from <paramref name="view"/> if any exist.
     /// </summary>
-    static void AppendGroup(List<PlayerInterface.HudLine> list, ExchangeView view, ExchangeRowKind kind, string heading)
+    void AppendGroup(List<PlayerInterface.HudLine> list, ExchangeView view, ExchangeRowKind kind, string heading)
     {
         bool added = false;
         for (int i = 0; i < view.Rows.Count; i++)
@@ -339,7 +349,7 @@ sealed class ExchangePanel(PlayerInterface player)
     /// <summary>
     /// Cycle through bounded pages.
     /// </summary>
-    static int Page(List<PlayerInterface.HudLine> lines, ref int page, int count, string key)
+    int Page(List<PlayerInterface.HudLine> lines, ref int page, int count, string key)
     {
         int pages = Math.Max(1, (count + 9) / 10);
         page %= pages;
@@ -349,25 +359,25 @@ sealed class ExchangePanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// Clan tab action binding.
+    /// Standalone exchange window action binding.
     /// </summary>
-    static PlayerInterface.HudLine Button(string label, string caption, string key) =>
-        new(label, caption, Action: "clan:exchange:" + key, ButtonWidth: 0.36f);
+    PlayerInterface.HudLine Button(string label, string caption, string key) =>
+        new(label, caption, Action: _actionPrefix + key, ButtonWidth: 0.36f);
 
     /// <summary>
     /// Local edits or a revision-bound server command.
     /// </summary>
     internal void Press(string[] parts)
     {
-        if (parts.Length == 4 && parts[1] == "zero" && int.TryParse(parts[2], out int zeroRev) && int.TryParse(parts[3], out int zeroRow))
+        if (parts.Length == 3 && parts[0] == "zero" && int.TryParse(parts[1], out int zeroRev) && int.TryParse(parts[2], out int zeroRow))
         {
             player.Say(new ExchangeCommand(-1, "", zeroRev, zeroRow, 0, 0) { Tick = player.Session.CommandTick });
             return;
         }
 
-        if (parts.Length != 3 || !int.TryParse(parts[2], out int n)) return;
+        if (parts.Length != 2 || !int.TryParse(parts[1], out int n)) return;
 
-        switch (parts[1])
+        switch (parts[0])
         {
             case "page":
                 _page++;
@@ -387,7 +397,7 @@ sealed class ExchangePanel(PlayerInterface player)
                 else _qualityGrade = (sbyte)Math.Clamp(_qualityGrade + n, ShopQuality.Any, ShopQuality.MaxGrade);
                 break;
             default:
-                if (!int.TryParse(parts[1], out int revision)) return;
+                if (!int.TryParse(parts[0], out int revision)) return;
 
                 player.Say(new ExchangeCommand(-1, "", revision, n, _price, _count)
                 {

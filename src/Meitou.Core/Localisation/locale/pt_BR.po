@@ -9704,3 +9704,21 @@ msgstr "Destacar retratos ociosos"
 
 msgid "Highlights a squad member's portrait when the character is idle with no active task."
 msgstr "Destaca o retrato de um membro do esquadrão quando o personagem está ocioso sem nenhuma tarefa ativa."
+
+msgid "Trade offer"
+msgstr "Proposta de troca"
+
+msgid "Negotiating"
+msgstr "Negociando"
+
+msgid "Waiting for {1}"
+msgstr "Aguardando {1}"
+
+msgid "{1} accepted"
+msgstr "{1} aceitou"
+
+msgid "Opening trade..."
+msgstr "Abrindo troca..."
+
+msgid "Hide"
+msgstr "Ocultar"

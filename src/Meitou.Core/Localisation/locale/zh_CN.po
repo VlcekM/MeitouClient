@@ -10098,3 +10098,21 @@ msgstr "高亮空闲角色头像"
 
 msgid "Highlights a squad member's portrait when the character is idle with no active task."
 msgstr "当小队成员处于空闲且没有进行中的任务时，高亮显示其头像。"
+
+msgid "Trade offer"
+msgstr "交易提议"
+
+msgid "Negotiating"
+msgstr "协商中"
+
+msgid "Waiting for {1}"
+msgstr "等待{1}"
+
+msgid "{1} accepted"
+msgstr "{1}已接受"
+
+msgid "Opening trade..."
+msgstr "正在打开交易..."
+
+msgid "Hide"
+msgstr "隐藏"
