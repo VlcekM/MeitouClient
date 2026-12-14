@@ -10462,3 +10462,9 @@ msgstr "/help 显示此列表。"
 
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce 文本 或 /say 文本 以服务器身份向所有玩家公告。"
+
+msgid "Faction invite"
+msgstr "派系邀请"
+
+msgid "Invited by {1}"
+msgstr "来自 {1} 的邀请"

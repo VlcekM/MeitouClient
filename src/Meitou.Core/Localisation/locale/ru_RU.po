@@ -9655,3 +9655,9 @@ msgstr "/help показывает этот список."
 
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce текст или /say текст объявляет его всем игрокам от имени сервера."
+
+msgid "Faction invite"
+msgstr "Приглашение во фракцию"
+
+msgid "Invited by {1}"
+msgstr "Приглашение от {1}"

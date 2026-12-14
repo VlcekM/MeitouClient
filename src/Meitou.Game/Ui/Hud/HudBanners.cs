@@ -2,6 +2,8 @@ using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
+using Meitou.Simulation;
+using Meitou.Simulation.Factions;
 
 namespace Meitou.Game.Ui.Hud;
 
@@ -15,6 +17,11 @@ internal sealed class HudBanners
     /// Live screen-space bounding rectangle of the top banner anchor area.
     /// </summary>
     public UiRect LastBounds { get; private set; }
+
+    /// <summary>
+    /// Faction invitations locally dismissed with the close button (keyed by sender seat and expiry tick so a fresh invite shows again).
+    /// </summary>
+    readonly HashSet<(int From, long Expires)> _dismissedInvites = [];
 
     /// <summary>
     /// Draws all active top banners anchored at <paramref name="placement"/>, shifting below <paramref name="pausedBounds"/> when they overlap.
@@ -60,6 +67,9 @@ internal sealed class HudBanners
 
         // 3. Active multiplayer trade deal banner with live status and Open/Hide button
         if (player.Exchange.ActiveDeal is { } deal) cursorY = DrawTradeOffer(canvas, player, deal, centerX, cursorY, viewportW, s);
+
+        // 4. Incoming faction invitations (closeable without declining)
+        cursorY = DrawFactionInvites(canvas, player, centerX, cursorY, viewportW, s);
 
         // 4. BiomeBanner fade plate, in the Paused banner's stamp font and size
         if (player.BiomeBanner.BiomeShown && player.BiomeBanner.BiomeAlpha > 0.01f && !string.IsNullOrEmpty(player.BiomeBanner.BiomeName))
@@ -225,5 +235,110 @@ internal sealed class HudBanners
         }
 
         return cursorY + h + 8f * s;
+    }
+
+    /// <summary>
+    /// Draws a closeable Meitou rust-plate banner for each active incoming faction invitation not dismissed by the player; returns the stack's next
+    /// top.
+    /// </summary>
+    float DrawFactionInvites(KitCanvas canvas, PlayerInterface player, float centerX, float cursorY, float viewportW, float s)
+    {
+        var snap = player.Session.CurrentSnapshot;
+        var viewer = snap.Viewer;
+        if (_dismissedInvites.Count > 0) _dismissedInvites.RemoveWhere(k => k.Expires <= snap.Tick);
+
+        int shown = 0;
+        for (int i = 0; i < viewer.Invites.Count && shown < 3; i++)
+        {
+            var invite = viewer.Invites[i];
+            if (invite.To != viewer.SeatId || invite.Expires <= snap.Tick) continue;
+            if (_dismissedInvites.Contains((invite.From, invite.Expires))) continue;
+
+            cursorY = DrawFactionInviteBanner(canvas, player, snap, invite, shown, centerX, cursorY, viewportW, s);
+            shown++;
+        }
+
+        return cursorY;
+    }
+
+    /// <summary>
+    /// Draws a single closeable faction invitation banner with Accept, Decline, and Close buttons.
+    /// </summary>
+    float DrawFactionInviteBanner(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, Simulation.Player.ClanInvite invite, int index,
+        float centerX, float cursorY, float viewportW, float s)
+    {
+        float w = MathF.Min(viewportW * 0.78f, 460f * s);
+        float h = 46f * s;
+        var r = new UiRect(centerX - w * 0.5f, cursorY, w, h);
+        canvas.Input.RegisterHitArea(r);
+
+        canvas.Plate(r, 4f, tileOffset: new Vector2(-24f, 18f));
+        var innerRimR = new UiRect(r.X + 3f * s, r.Y + 3f * s, r.Width - 6f * s, r.Height - 6f * s);
+        canvas.Renderer.Rect(innerRimR, Vector4.Zero, 3f * s, canvas.Tokens.BrassLight with { W = 0.24f }, 1f);
+
+        float padX = 12f * s;
+        float gap = 6f * s;
+        float closeSz = 24f * s;
+        float btnW = 72f * s;
+        float btnH = 28f * s;
+        var closeR = new UiRect(r.X + r.Width - padX - closeSz, r.Y + (r.Height - closeSz) * 0.5f, closeSz, closeSz);
+        var declineR = new UiRect(closeR.X - gap - btnW, r.Y + (r.Height - btnH) * 0.5f, btnW, btnH);
+        var acceptR = new UiRect(declineR.X - gap - btnW, r.Y + (r.Height - btnH) * 0.5f, btnW, btnH);
+
+        if (canvas.ForgedButton(KitMotion.Id(0xC4E0u, index), closeR, "x", fontSize: 11f, uppercase: false, tooltip: Loc.Tr("Close")))
+            _dismissedInvites.Add((invite.From, invite.Expires));
+
+        if (canvas.ForgedButton(KitMotion.Id(0xC4E8u, index), declineR, Loc.Tr("Decline"), danger: true, fontSize: 11f, uppercase: false))
+            player.Say(new ClanDeclineCommand(invite.From) { Tick = player.Session.CommandTick });
+
+        if (canvas.PaperButton(KitMotion.Id(0xC4F0u, index), acceptR, Loc.Tr("Accept"), fontSize: 11f, uppercase: false))
+            player.Say(new ClanAcceptCommand(invite.From, []) { Tick = player.Session.CommandTick });
+
+        float textX = r.X + padX;
+        float textMaxW = MathF.Max(40f, acceptR.X - textX - 10f * s);
+        float titlePx = 12.5f * s;
+        float subPx = 11f * s;
+        float titleH = canvas.Renderer.LineHeight(titlePx);
+        float subH = canvas.Renderer.LineHeight(subPx);
+        float lineGap = 2f * s;
+        float blockTop = r.Y + (r.Height - (titleH + lineGap + subH)) * 0.5f;
+
+        string factionName = ResolveInviteFactionName(player, snap, invite.Faction);
+        string senderName = ResolveInviteSenderName(snap, invite.From);
+
+        string titleText = canvas.Renderer.FitText(Loc.Tr("Faction invite") + ": " + factionName, textMaxW, titlePx);
+        canvas.Renderer.DrawText(titleText, textX, blockTop, titlePx, canvas.Tokens.PaperLight);
+
+        string subText = canvas.Renderer.FitText(Loc.Tr("Invited by {1}", senderName), textMaxW, subPx);
+        canvas.Renderer.DrawText(subText, textX, blockTop + titleH + lineGap, subPx, canvas.Tokens.BrassLight);
+
+        return cursorY + h + 8f * s;
+    }
+
+    /// <summary>
+    /// Resolves the display name of the inviting faction.
+    /// </summary>
+    static string ResolveInviteFactionName(PlayerInterface player, WorldSnapshot snap, int factionIndex)
+    {
+        foreach (var hf in snap.HumanFactions)
+        {
+            if (hf.Index == factionIndex && !string.IsNullOrEmpty(hf.Name)) return hf.Name;
+        }
+
+        string? fallback = player.FactionName?.Invoke(factionIndex);
+        return !string.IsNullOrEmpty(fallback) ? fallback : $"Faction {factionIndex}";
+    }
+
+    /// <summary>
+    /// Resolves the display name of the player who sent the faction invitation.
+    /// </summary>
+    static string ResolveInviteSenderName(WorldSnapshot snap, int fromSeat)
+    {
+        foreach (var seat in snap.Players)
+        {
+            if (seat.Seat == fromSeat) return seat.Name;
+        }
+
+        return Simulation.Player.PlayerSeat.NameOf(null, fromSeat);
     }
 }

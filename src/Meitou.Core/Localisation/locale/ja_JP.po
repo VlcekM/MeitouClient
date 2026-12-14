@@ -9649,3 +9649,9 @@ msgstr "/help でこの一覧を表示します。"
 
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce テキスト または /say テキスト でサーバーとして全プレイヤーに告知します。"
+
+msgid "Faction invite"
+msgstr "派閥への招待"
+
+msgid "Invited by {1}"
+msgstr "{1}からの招待"
