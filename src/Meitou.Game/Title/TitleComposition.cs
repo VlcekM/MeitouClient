@@ -194,12 +194,6 @@ sealed class TitleComposition
     public IReadOnlyList<PlacedMesh> Staged { get; }
 
     /// <summary>
-    /// Triangle surface of the staged plateau rock the wanderer stands on, for procedural IK (<see cref="Characters.CharacterRenderer.ExtraGround"/>);
-    /// null when the plateau mesh is missing.
-    /// </summary>
-    public FloorSurfaces? PlateauSurface { get; }
-
-    /// <summary>
     /// Where the Beak Thing easter egg's Beak Thing waits as drawn (<see cref="TitleAmbush"/>): off the right of the frame.
     /// </summary>
     readonly Vector3 _ambushEntry;
@@ -227,10 +221,9 @@ sealed class TitleComposition
     {
         var view = new WorldCamera();
         Place(view);
-        var (pieces, plateau, top, plateauTriangles) = Ridge(install, database, view, ground);
+        var (pieces, plateau, top) = Ridge(install, database, view, ground);
         Staged = pieces;
         Wanderer = OnPlateau(view, top, plateau, WandererOnScreen) ?? GroundUnder(view, WandererOnScreen, ground);
-        PlateauSurface = BuildPlateauSurface(plateauTriangles, Wanderer);
         Fights =
         [GroundUnder(view, new(0.70f, 0.85f), ground), GroundUnder(view, new(0.755f, 0.89f), ground), GroundUnder(view, new(0.81f, 0.93f), ground),];
 
@@ -268,9 +261,9 @@ sealed class TitleComposition
     }
 
     /// <summary>
-    /// The foreground's pieces, the plateau's vertices in the world, the height of its top and its world-space triangles for IK.
+    /// The foreground's pieces, the plateau's vertices in the world and the height of its top.
     /// </summary>
-    static (IReadOnlyList<PlacedMesh> Staged, IReadOnlyList<Vector3> Plateau, float? Top, List<Vector3> PlateauTriangles) Ridge(
+    static (IReadOnlyList<PlacedMesh> Staged, IReadOnlyList<Vector3> Plateau, float? Top) Ridge(
         GameInstall install, GameDatabase database, WorldCamera view, Func<float, float, float> ground)
     {
         var fallbackLook = RidgeRecord(database)
@@ -279,7 +272,6 @@ sealed class TitleComposition
         string folder = FolderOf(fallbackLook);
         var placed = new List<PlacedMesh>();
         var surface = new List<Vector3>();
-        var plateauTriangles = new List<Vector3>();
         float? plateauTop = null;
         foreach (var (name, part, screen, yaw, ahead, scale, sink) in RidgePieces)
         {
@@ -308,13 +300,11 @@ sealed class TitleComposition
             if (pieceLook is null) continue;
             string meshPath = ownLook is not null ? ownLook.GetPath("mesh") : folder + name;
             Vector3[] points;
-            Vector3[]? corners = null;
             try
             {
                 string file = Data.Physics.CollisionPaths.Resolve(install, meshPath) ?? throw new FileNotFoundException(meshPath);
                 var mesh = Data.Ogre.OgreMeshReader.ReadFile(file);
                 points = [.. (mesh.SharedVertexData?.ReadPositions() ?? []), .. mesh.SubMeshes.SelectMany(s => s.VertexData?.ReadPositions() ?? [])];
-                if (part == Part.Plateau) corners = mesh.TriangleCorners();
             }
             catch (IOException)
             {
@@ -347,34 +337,9 @@ sealed class TitleComposition
             var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, view.Yaw + yaw * MathF.PI / 180);
             var transform = WorldObjectLayout.InstanceTransform(at, rotation, new Vector3(scale));
             placed.Add(new PlacedMesh(meshPath, transform, pieceLook, pieceLook, $"meitou title ridge {placed.Count}", PlacedKind.MapFeature));
-            if (part == Part.Plateau)
-            {
-                surface.AddRange(points.Select(p => Vector3.Transform(p, transform)));
-                if (corners is { Length: > 0 })
-                    plateauTriangles.AddRange(corners.Select(p => Vector3.Transform(p, transform)));
-            }
+            if (part == Part.Plateau) surface.AddRange(points.Select(p => Vector3.Transform(p, transform)));
         }
-        return (placed, surface, plateauTop, plateauTriangles);
-    }
-
-    /// <summary>
-    /// Builds the plateau's IK ground surface aligned vertically to <paramref name="wanderer"/> (the staged plateau's right-hand edge slopes below
-    /// its highest peak, so <see cref="OnPlateau"/> places the wanderer at the peak height for poster framing while the slope underneath matches the
-    /// rock angle he visually stands on).
-    /// </summary>
-    static FloorSurfaces? BuildPlateauSurface(List<Vector3> triangles, Vector3 wanderer)
-    {
-        if (triangles.Count == 0) return null;
-
-        var surface = FloorSurfaces.FromTriangles(triangles);
-        if (surface.SurfaceBelow(wanderer.X, wanderer.Z, float.PositiveInfinity) is not { } hit) return surface;
-
-        float shift = wanderer.Y - hit.Height;
-        if (MathF.Abs(shift) < 1e-2f) return surface;
-
-        var shifted = new List<Vector3>(triangles.Count);
-        for (int i = 0; i < triangles.Count; i++) shifted.Add(triangles[i] + new Vector3(0, shift, 0));
-        return FloorSurfaces.FromTriangles(shifted);
+        return (placed, surface, plateauTop);
     }
 
     /// <summary>
@@ -518,6 +483,7 @@ sealed class TitleComposition
         {
             Build = SavedBuild,
             FullRateAnimation = fleeing is not null,
+            Ik = Rendering.Characters.CharacterIkMode.None,
         });
     }
 
