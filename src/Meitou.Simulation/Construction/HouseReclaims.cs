@@ -179,26 +179,39 @@ public sealed class HouseReclaims
             return;
         }
 
+        if (!Begin(world, data, target, cost)) return;
+
+        float notice = world.ReclaimNoticeHours;
+        string name = target.Scope.Name;
+        if (!target.ByAdmin) world.Post(seat.Faction, Loc.Tr("Reclaiming {1} in {2,num} hours for c.{3,num}.", name, notice, cost));
+        else world.Post(command, Loc.Tr("Reclaiming {1} for its town in {2,num} hours.", name, notice));
+    }
+
+    /// <summary>
+    /// Gives the holder (and a tenant) of <paramref name="target"/> the server's notice of its reclaim for <paramref name="cost"/>, or takes a
+    /// dissolved clan's house back at once; whether the reclaim is under notice now.
+    /// </summary>
+    bool Begin(World world, PopulationData data, Target target, long cost)
+    {
         var pending = new Pending(target.Scope.Name, target.Landlord, IdOf(data, target.Landlord), target.ByAdmin, target.Holder.Index,
             IdOf(data, target.Holder.Index), cost, world.GameHours + world.ReclaimNoticeHours);
         if (target.Holder.Dissolved)
         {
-            Complete(world, data, command.Building, pending);
-            return;
+            Complete(world, data, target.Building, pending);
+            return false;
         }
 
-        _pending[command.Building] = pending;
+        _pending[target.Building] = pending;
         float notice = world.ReclaimNoticeHours;
         world.Post(target.Holder, Loc.Tr("{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then.",
             pending.Name, notice, cost));
-        if (world.Players.Of(world.Players.Leases.TenantOf(command.Building)) is { } tenant)
+        if (world.Players.Of(world.Players.Leases.TenantOf(target.Building)) is { } tenant)
         {
             world.Post(tenant, Loc.Tr("{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is "
                 + "refunded. Empty it before then.", pending.Name, notice));
         }
 
-        if (!target.ByAdmin) world.Post(seat.Faction, Loc.Tr("Reclaiming {1} in {2,num} hours for c.{3,num}.", pending.Name, notice, cost));
-        else world.Post(command, Loc.Tr("Reclaiming {1} for its town in {2,num} hours.", pending.Name, notice));
+        return true;
     }
 
     /// <summary>
@@ -231,6 +244,53 @@ public sealed class HouseReclaims
         if (seat.Faction.Index == target.Holder.Index) return false;
 
         return target.ByAdmin ? admin : seat.Faction.Index == target.Landlord && seat.Faction.Roles.Leads(seat.MemberKey);
+    }
+
+    #endregion
+
+    #region Operator
+
+    /// <summary>
+    /// A server operator reclaims house <paramref name="building"/> for its town (RCON <c>reclaim</c>, docs/dedicated-server.md "RCON") as an admin
+    /// does from its panel: a house in a town no human faction owns, paid by the town after the server's notice. The house's name and compensation,
+    /// or null with <paramref name="error"/> saying why not.
+    /// </summary>
+    internal (string Name, long Cost)? OperatorReclaim(World world, PopulationData data, string building, out string error)
+    {
+        error = "";
+        if (_pending.ContainsKey(building))
+        {
+            error = "its reclaim is already under notice";
+            return null;
+        }
+
+        if (!world.Landlords || TargetOf(world, data, building) is not { ByAdmin: true } target)
+        {
+            error = "no house a human faction holds in a town no human faction owns";
+            return null;
+        }
+
+        long cost = CostOf(data, target);
+        world.RunOperatorStep(() => Begin(world, data, target, cost));
+        return (target.Scope.Name, cost);
+    }
+
+    /// <summary>
+    /// The houses <paramref name="faction"/> holds (owns or rents out) that an operator may reclaim now (<see cref="OperatorReclaim"/>), with their
+    /// names and compensations, in registration order.
+    /// </summary>
+    internal List<(string Building, string Name, long Cost)> OperatorReclaimable(World world, PopulationData data, int faction)
+    {
+        var houses = new List<(string Building, string Name, long Cost)>();
+        if (!world.Landlords) return houses;
+
+        foreach (string building in world.Fixtures.TownHouses(world))
+        {
+            if (_pending.ContainsKey(building) || TargetOf(world, data, building) is not { ByAdmin: true } target) continue;
+            if (target.Holder.Index == faction) houses.Add((building, target.Scope.Name, CostOf(data, target)));
+        }
+
+        return houses;
     }
 
     #endregion
@@ -301,6 +361,7 @@ public sealed class HouseReclaims
         world.Players.Leases.Reclaimed(world, building);
         PropertyTransfers.Give(world, target.Scope, target.Landlord);
         if (world.Buildings.Find(building) is { TownBuilt: true } site) site.Public = true;
+        if (pending.ByAdmin) world.Fixtures.ForSaleAgain(building);
 
         _deeds.Remove(building);
     }
@@ -345,8 +406,10 @@ public sealed class HouseReclaims
     }
 
     /// <summary>
-    /// The faction owning the town <paramref name="building"/> stands in and the building's BUILDING record: an admin-placed town house's static
-    /// town, an outpost's owner for a building in it, else the static town round a town house; (-1, null) for none.
+    /// The faction a reclaim gives <paramref name="building"/> back to and the building's BUILDING record: an admin-placed town house's static
+    /// town, an outpost's owner for a building in it, else for a town house the static town's faction when a human faction plays it, otherwise the
+    /// faction that owned the house before its sale (<see cref="PopulationData.LevelOwnerOf"/>, so a town of no faction, as the Hub, reclaims too);
+    /// (-1, null) for none.
     /// </summary>
     static (int Landlord, string? Record) TownOf(World world, PopulationData data, string building)
     {
@@ -360,7 +423,9 @@ public sealed class HouseReclaims
         if (world.Fixtures.PropertyPosition(building) is not { } at || data.TownAt(at) is not (>= 0 and var town)) return (-1, null);
 
         var house = data.Sites[town].Buildings.FirstOrDefault(b => b.Key == building);
-        return (data.FactionOfSite(town), house?.BuildingId);
+        int townFaction = data.FactionOfSite(town);
+        int landlord = world.Players.IsPlayed(townFaction) || house is null ? townFaction : data.LevelOwnerOf(house, townFaction);
+        return (landlord, house?.BuildingId);
     }
 
     /// <summary>

@@ -10471,3 +10471,6 @@ msgstr "来自 {1} 的邀请"
 
 msgid "{1} brought {2,num} cats."
 msgstr "{1} 带来了 {2,num} 开币。"
+
+msgid "Your faction already holds {1,num} houses in this town, the most this server allows."
+msgstr "你的派系在这座城镇已拥有 {1,num} 座房屋，已达本服务器允许的上限。"

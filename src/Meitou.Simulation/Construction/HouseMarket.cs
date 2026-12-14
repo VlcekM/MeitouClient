@@ -255,6 +255,7 @@ public sealed class HouseMarket
             return null;
         }
 
+        if (HouseCap.Refuses(world, building, buyer.Index, cmd)) return null;
         if (buyer.Money < entry.Price)
         {
             world.Post(cmd, Loc.Tr("You can't afford that."));

@@ -101,6 +101,25 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// A server operator makes town house <paramref name="building"/> a ruin again (RCON <c>ruin</c>, docs/dedicated-server.md "RCON"): a house no
+    /// human faction holds, its rebuild site (one a clan rebuilt it with before a reclaim) gone, ruined as <see cref="SetRuined"/> does. Null when
+    /// done, else why not. Serial phases only.
+    /// </summary>
+    internal string? OperatorRuin(World world, string building)
+    {
+        if (OwnedByHuman(world, building) || world.Players.Locked(building)) return "a human faction holds it (reclaim it first)";
+        if (Ruinable(world, building) is null) return "no town building that has a ruin";
+
+        if (_properties.TryGetValue(building, out var p) && p.Construction is { } site)
+        {
+            world.Buildings.Remove(site);
+            p.Construction = null;
+        }
+
+        return SetRuined(world, building, true) ? null : "it is a ruin already";
+    }
+
+    /// <summary>
     /// Lowers town building <paramref name="building"/>'s condition by <paramref name="amount"/> (of whole, clamped at 0) on behalf of faction
     /// <paramref name="attacker"/> (-1: none named), and the observers hear of it (<see cref="ITownBuildingObserver.BuildingDamaged"/>); at 0 it
     /// becomes a ruin right after (<see cref="SetRuined"/>). Engine API, not in the original. False, changing nothing, in the parallel phase, for

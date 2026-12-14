@@ -1410,11 +1410,13 @@ and buyer (a deed). A live trade (`Exchange`) offers the plots a faction holds i
   changed compensation, or a reclaiming faction that cannot pay, is refused.
 - **Server options.** `--reclaim-notice <hours>` sets the notice (default 24; a landlord's notice to a tenant too); `--no-landlords` turns all
   of this and renting off (no plots, no reclaims, pending ones called off, every lease ended as on notice; the town-house market's sales stay)
-  ([launch options](launch-options.md)).
+  ([launch options](launch-options.md)); `--max-houses-per-town` caps the houses a faction holds in a town ([house cap](#house-cap)).
 - **Notice.** 24 game hours by default, posted to the holder ("Empty it before then"). Meanwhile the house is not listed, sold, given or traded
   (`PlayerRoster.Locked`), and the reclaiming side may call it off. When it runs out, the holder and the town's faction must be the same (index and
   id) and the payer able to pay; the holder is paid and `PropertyTransfers.Give` hands the scope back, storages and their contents included (a town
-  house to its static town's faction, not for sale again; an admin-placed one public again). Else the reclaim is void, posted to both.
+  house to its static town's faction when a human faction plays the town, not for sale again; else an admin's reclaim gives it to the faction that
+  owned it before its sale (`PopulationData.LevelOwnerOf`, so a town of no faction such as the Hub reclaims too) and puts it up for sale again;
+  an admin-placed one public again). Else the reclaim is void, posted to both.
 - **Rented houses.** Reclaimed from the landlord (the deed and compensation are its), and told to the tenant too; at completion the lease ends
   with the landlord refunding the tenant the unused part of the day. A town's faction renting out its own house ends the lease instead.
 - **Holders in an outpost.** A faction holding a plot in another's outpost (`TownLookup.HoldsIn`) may open and close the outpost's gates
@@ -1425,8 +1427,18 @@ and buyer (a deed). A live trade (`Exchange`) offers the plots a faction holds i
   "Eminent domain:" Reclaim (asks with the compensation and notice) or Call off for the reclaiming side, "Reclaimed in:" with the hours left for
   the holder, "Gate:" Open or Close on a held outpost's gate. Control channel: docs/agent-playtest.md "Seats". Saved in the house market's sidecar
   ([save](formats/save.md#house-market)).
+- **Operator.** RCON `reclaim` starts the same admin reclaim for one house, or for every house a player's or clan's faction holds in towns no
+  human faction owns (`HouseReclaims.OperatorReclaim`, [RCON](dedicated-server.md#rcon)).
 
 Only built: no live run and no test covers it.
+
+#### House cap
+
+**Engine** (not in the original; `HouseCap` in `Construction/`). With `--max-houses-per-town <n>` (server only, off by default) a human faction
+holding n houses of one town takes no other house there: buying it from the town (a static town's or an admin-placed one), buying or renting it
+on the house market, accepting it as an offer or claiming it from a dissolved clan is refused with a message, and the offer stays open. A house
+counts for the faction that owns it (a tenant too) and for the landlord renting it out; plots of outposts do not count. An operator's `property`
+does not ask, and houses held over the cap stay. Only built: no live run and no test covers it.
 
 #### Renting
 

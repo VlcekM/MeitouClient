@@ -198,6 +198,8 @@ static class PropertyTransfers
             return;
         }
 
+        if (HouseCap.Refuses(world, scope.Property.Building, claimer.Index, command)) return;
+
         Give(world, scope, claimer.Index);
         world.Post(claimer, Loc.Tr("{1} claimed {2}.", seat.Name, scope.Name));
         world.Events.Line(world, "relations", $"{seat.Name} claimed {scope.Name} for faction {claimer.Index} from dissolved faction {scope.Owner}");
@@ -279,6 +281,8 @@ static class PropertyTransfers
             world.Post(command, Loc.Tr("The offer is no longer open."));
             return;
         }
+
+        if (HouseCap.Refuses(world, offer.Property.Building, offer.To, command)) return;
 
         offers.Remove(offer.Id);
         if (!SameFactions(world, data, offer) || Current(world, offer) is not { } scope)

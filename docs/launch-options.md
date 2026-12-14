@@ -53,6 +53,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--blueprint-recovery <days>` | 0, 1-60 | `0` (never) | With `--server`: an ordinary blueprint from a one-time loot site comes back once in its container that many game days after its last copy anywhere was destroyed ([recovery](game/loot-recovery.md#recovery)). |
 | `--no-takeovers` | | off | With `--server`: no town changes to one of its override versions, whatever the world states say ([no takeovers](simulation.md#no-takeovers-meitou-only)). |
 | `--reclaim-notice <hours>` | 0-2400 | `24` | With `--server`: the notice a reclaim by [eminent domain](simulation.md#eminent-domain) gives a house's holder, and a landlord a tenant, in game hours (0: at once). |
+| `--max-houses-per-town <n>` | 0-1000 | `0` | With `--server`: the most houses one human faction may own or rent in one town ([house cap](simulation.md#house-cap)); 0: no cap. |
 | `--no-landlords` | | off | With `--server`: no landlords: houses of outposts are not sold, given or traded on their own and nobody reclaims a house by [eminent domain](simulation.md#eminent-domain) (pending reclaims are called off), and nothing is [rented out](simulation.md#renting) (leases end). Town-house sales stay. |
 | `--interaction-time <x>` | 0.01-100 | `1` | With `--server`: picking a lock and cutting a lock or shackles with a tool take x times the game's time (0.5: half as long; [server rules](replication.md#server-rules)). |
 | `--motd <text>` | text | empty | Greet the joining player in a message box they close with Ok. |

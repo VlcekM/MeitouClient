@@ -82,6 +82,42 @@ static class RconTargets
     }
 
     /// <summary>
+    /// The human faction <paramref name="query"/> names: a seated player's (<see cref="Seat"/>), else a faction by its id (<c>clan_9</c>), record
+    /// name or faction name, in any case; false with <paramref name="error"/> for none.
+    /// </summary>
+    public static bool Faction(World world, PopulationData data, string query, out PlayerFaction faction, out string error)
+    {
+        if (Seat(world, query, out var seat, out error))
+        {
+            faction = seat.Faction;
+            return true;
+        }
+
+        faction = null!;
+        foreach (var human in world.Players.Factions)
+        {
+            if (human is not { Exists: true, Dissolved: false } || !Names(data, human, query)) continue;
+
+            faction = human;
+            error = "";
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="query"/> is the id, record name or faction name of <paramref name="faction"/>, in any case.
+    /// </summary>
+    static bool Names(PopulationData data, PlayerFaction faction, string query)
+    {
+        var record = data.FactionRecord(faction.Index);
+        return string.Equals(record.Id, query, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(record.Name, query, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(faction.FactionName, query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// Why no seat matches <paramref name="query"/>: seats are not saved, so after a load a player's faction (kept in the roster's bindings) has no
     /// seat until they join again.
     /// </summary>

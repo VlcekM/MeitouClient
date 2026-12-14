@@ -115,6 +115,17 @@ public sealed record ServerScaling
     public bool NoLandlords { get; init; }
 
     /// <summary>
+    /// The most houses one human faction may own or rent in one town (<c>--max-houses-per-town</c>; docs/simulation.md "House cap"); 0, the
+    /// default: no cap. From 0 to <see cref="MaxHouseCap"/>.
+    /// </summary>
+    public int MaxHousesPerTown { get; init; }
+
+    /// <summary>
+    /// The highest house cap a server may set.
+    /// </summary>
+    public const int MaxHouseCap = 1000;
+
+    /// <summary>
     /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>; 0.5: half
     /// as long, 2: twice). From <see cref="MinInteractionTime"/> to <see cref="MaxInteractionTime"/>.
     /// </summary>

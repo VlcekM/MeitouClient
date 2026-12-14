@@ -9661,3 +9661,6 @@ msgstr "Invitato da {1}"
 
 msgid "{1} brought {2,num} cats."
 msgstr "{1} ha portato {2,num} cat."
+
+msgid "Your faction already holds {1,num} houses in this town, the most this server allows."
+msgstr "La tua fazione ha già {1,num} case in questa città, il massimo consentito da questo server."

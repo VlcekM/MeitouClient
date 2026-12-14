@@ -229,6 +229,15 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Puts town house <paramref name="building"/> up for sale again, as before its purchase (an admin's reclaim by eminent domain,
+    /// docs/simulation.md "Eminent domain").
+    /// </summary>
+    internal void ForSaleAgain(string building)
+    {
+        if (_properties.TryGetValue(building, out var p)) p.Purchased = false;
+    }
+
+    /// <summary>
     /// Whether a code mod gave the building to the player with its contents (<see cref="TakeOverBuilding"/>).
     /// </summary>
     public bool IsTakenOver(string building) => _properties.TryGetValue(building, out var p) && p.TakenOver;
@@ -274,6 +283,30 @@ public sealed partial class FixtureRegistry
         foreach (var p in _properties.Values)
             if (p.Site == site && humans.Of(p.Owner) is not null) return true;
         return false;
+    }
+
+    /// <summary>
+    /// The town site house <paramref name="building"/> stands in: a static town house's, else an admin-placed town house's
+    /// (<see cref="BuildSite.TownBuilt"/>); null for any other building.
+    /// </summary>
+    internal int? TownSiteOf(World world, string building)
+    {
+        if (_properties.TryGetValue(building, out var p)) return p.Site;
+
+        return world.Buildings.Find(building) is { TownBuilt: true } site ? site.TownSiteIndex : null;
+    }
+
+    /// <summary>
+    /// The town houses: the static towns' properties, then the admin-placed ones (<see cref="BuildSite.TownBuilt"/>), in registration order.
+    /// </summary>
+    internal IEnumerable<string> TownHouses(World world)
+    {
+        foreach (string key in _properties.Keys) yield return key;
+
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.TownBuilt && !_properties.ContainsKey(site.Id)) yield return site.Id;
+        }
     }
 
     /// <summary>
@@ -526,6 +559,7 @@ public sealed partial class FixtureRegistry
         }
 
         if (SalePrice(order.Building, buyer.Index) is not { } price || price != order.Price) return;
+        if (HouseCap.Refuses(world, order.Building, buyer.Index, order)) return;
         if (buyer.Money < price)
         {
             world.Post(buyer, Loc.Tr("You can't afford that."));
@@ -545,6 +579,7 @@ public sealed partial class FixtureRegistry
 
         var data = _usableData ?? world.SystemOf<PopulationSystem>()?.Data;
         if (SalePriceForSite(world, data, site, buyer.Index) is not { } price || price != order.Price) return;
+        if (HouseCap.Refuses(world, order.Building, buyer.Index, order)) return;
         if (buyer.Money < price)
         {
             world.Post(buyer, Loc.Tr("You can't afford that."));

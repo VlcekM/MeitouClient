@@ -744,6 +744,13 @@ public sealed partial class World : IDisposable
     /// (<see cref="Construction.HouseReclaims"/>) and renting (<see cref="Construction.HouseLeases"/>).
     /// </summary>
     public bool Landlords => Settings.Server?.NoLandlords != true;
+
+    /// <summary>
+    /// The server's house cap (Meitou, <c>--max-houses-per-town</c>; docs/simulation.md "House cap"): the most houses one human faction may own or
+    /// rent in one town (<see cref="Construction.HouseCap"/>); 0 without a server or a cap.
+    /// </summary>
+    public int MaxHousesPerTown => Settings.Server?.MaxHousesPerTown ?? 0;
+
     /// <summary>
     /// The server's <see cref="ServerScaling.InteractionTime"/> (Meitou, <c>--interaction-time</c>): picking and cutting take this multiple of the
     /// game's time (<see cref="Locks.Lockpicking"/>); 1 without a server.

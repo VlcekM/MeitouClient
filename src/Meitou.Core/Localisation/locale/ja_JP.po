@@ -9658,3 +9658,6 @@ msgstr "{1}からの招待"
 
 msgid "{1} brought {2,num} cats."
 msgstr "{1}が{2,num}キャットを持ち込みました。"
+
+msgid "Your faction already holds {1,num} houses in this town, the most this server allows."
+msgstr "あなたの勢力はこの町にすでに {1,num} 軒の家を持っています。このサーバーで持てる上限です。"

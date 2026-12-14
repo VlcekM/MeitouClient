@@ -9664,3 +9664,6 @@ msgstr "Приглашение от {1}"
 
 msgid "{1} brought {2,num} cats."
 msgstr "{1} принёс {2,num} катов."
+
+msgid "Your faction already holds {1,num} houses in this town, the most this server allows."
+msgstr "Домов вашей фракции в этом городе: {1,num}. Больше этот сервер не разрешает."
