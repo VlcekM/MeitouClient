@@ -1577,6 +1577,12 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlySet<string> OwnedTownBuildings { get; init; } = EmptySet;
     /// <summary>
+    /// The beds the player's faction would pay rent to sleep in (<see cref="Locks.BedRents"/>: a public inn's or bar's bed of a faction that is no
+    /// ally), by bed fixture id (<see cref="Beds"/>), with the rent. Display only.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyDictionary<string, int> RentableBeds { get; init; } = Locks.BedRents.None;
+    /// <summary>
     /// The town houses any player's faction owns (<see cref="Locks.FixtureRegistry.PlayedProperties"/>): indoor placement refuses those of another
     /// player's faction.
     /// </summary>
@@ -1875,6 +1881,7 @@ public sealed record WorldSnapshot(
             CappedHeads = faction.CappedHeads,
             UnlockedBuildings = faction.UnlockedBuildings,
             OwnedTownBuildings = faction.OwnedTownBuildings,
+            RentableBeds = faction.RentableBeds,
             Research = faction.Research,
             OwnedTowns = faction.OwnedTowns,
             CraftStations = faction.CraftStations,

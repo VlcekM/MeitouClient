@@ -582,6 +582,9 @@ Meitou registers them as outdoor fixtures using their level placement and bed ma
   first squad to take it as home: `FUN_140553210`, `FUN_14057f1f0`) is 3 BD_BAR (the house record below); else the template's `bed usage cost`,
   x4 for a BF_SKELETON_BED (25), negative read as 0. Data (**Verified**): 928 templates `public beds` false, 31 true (bars and shops, 0 to 750 cats);
   40 have designation 3, 20 of them with `public beds` false (Shop bar holy / old / black desert, Smugglers Bar, bakeries, bounty hunters, 100 cats).
+  Meitou publishes the beds the player's faction would pay for (cost above 0) with their rent as `WorldSnapshot.RentableBeds` (`BedRents`, worked
+  out again at most every 30 ticks, engine choice; display only), and each bed's drawn object as `BedSpot.Piece` (an indoor town bed's interior
+  layout object `<house key>/<index>`, else its building) for code mods ([object outlines](../modding.md#object-outlines)).
 - **Payment** (`FUN_1403576c0`, player faction only): -1 → the character says "This isn't mine", refused; > 0 → free when this bed was paid less than
   24 game hours ago (**Verified**: the GOG 1.0.68 build's copy, `FUN_140357060`, compares the game time less the stored one with a double constant 24.0) (a global map keyed by the name string at `+0x58` of the third argument, the empty string when null, storing the game time as a float; never saved, **Verified** by references, [save](../formats/save.md#faction-trust-war-flags-bed-rent-and-turrets)), else "Can't afford c.{1} for bed rental." and refused, or paid with
   "Paid c.{1} for bed rental.".

@@ -132,6 +132,11 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     public IReadOnlyList<BedTrip> Trips => _trips;
 
     /// <summary>
+    /// The beds each faction would pay rent for (<see cref="WorldSnapshot.RentableBeds"/>).
+    /// </summary>
+    public BedRents Rents => field ??= new BedRents(this);
+
+    /// <summary>
     /// The beds whose rent was paid, with the game hour of the payment, in id order (a save keeps them: <see cref="Saving.BedSave"/>).
     /// </summary>
     public IReadOnlyCollection<KeyValuePair<string, double>> RentPaid => _paid;

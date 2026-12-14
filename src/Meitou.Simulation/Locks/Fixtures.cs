@@ -65,6 +65,12 @@ public sealed record BedSpot(string Id, string Record, Vector3 Position, int Own
     /// Its town (<see cref="Fixture.Site"/>, -1: none) and its camp's wild site (<see cref="Fixture.Wild"/>), for the owner its name bar shows.
     /// </summary>
     public FixtureTown Town { get; init; } = FixtureTown.None;
+
+    /// <summary>
+    /// The placed object the bed is drawn as, which a code mod outlines it by (<c>ModFrame.Outline</c>): an indoor town bed's interior layout
+    /// object (<c>&lt;house key&gt;/&lt;index&gt;</c>), else its building. Empty when not known.
+    /// </summary>
+    public string Piece { get; init; } = "";
 }
 
 /// <summary>
@@ -328,6 +334,11 @@ public sealed class Fixture
     /// a bed or cage is on it (docs/formats/collision.md "Floor number"). Derived from the level data or the site, so not saved or hashed.
     /// </summary>
     public FixtureFloor? Floor { get; internal set; }
+    /// <summary>
+    /// The interior layout object an indoor town bed is (<c>&lt;house key&gt;/&lt;index&gt;</c>, <see cref="Data.World.HomeSpot.Piece"/>); null for
+    /// other fixtures and a bed that is its building.
+    /// </summary>
+    public string? Piece { get; init; }
     /// <summary>
     /// What kind of fixture it is.
     /// </summary>

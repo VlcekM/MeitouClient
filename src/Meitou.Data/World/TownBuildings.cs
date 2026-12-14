@@ -110,7 +110,7 @@ public readonly record struct HomeSpot(HomeSpotKind Kind, Vector3 Position, floa
     public int Floor { get; init; }
     /// <summary>
     /// The <see cref="TownLayoutBuilding.Id"/> of the interior layout object a throne, dummy or workstation of <see cref="TownBuilding.Furniture"/>
-    /// is; null for any other spot and for a building standing alone as one.
+    /// or a bed spot is; null for any other spot and for a building standing alone as one.
     /// </summary>
     public string? Piece { get; init; }
     /// <summary>

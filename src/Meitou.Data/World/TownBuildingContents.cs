@@ -178,6 +178,7 @@ sealed class TownBuildingContents
                 Marker = k == HomeSpotKind.Bed ? WorldObjectLayout.PositionMarker(db, item.Building, at, rotation) : null,
                 Rotation = k == HomeSpotKind.Bed ? rotation : null,
                 Floor = floor,
+                Piece = k == HomeSpotKind.Bed ? id : null,
             });
             return true;
         }
