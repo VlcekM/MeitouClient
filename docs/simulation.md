@@ -3099,16 +3099,21 @@ after the unique states are refreshed):
 
 - Away: the unique's state is not alive (dead or imprisoned), the test the campaigns make of a `special leader` (`UniqueEntry.Away`). Its clock
   (`UniqueEntry.AwaySince`) starts at the look that first finds it away and ends when it is alive again; a death while imprisoned does not
-  restart it.
-- Never timed: a unique that was a human player's character when found away (`PlayersOwn`: the body in the world is a played faction's), the
-  uniques of the templates' `prisoners` (imprisoned by the data), an ANIMAL_CHARACTER, and a unique whose `unique replacement spawn` is itself.
+  restart an NPC's clock, while a player's imprisoned recruit starts its clock only once dead.
+- Never timed while imprisoned: a unique belonging to a human player (`PlayersOwn`: the body in the world is a played faction's) and the uniques
+  of the templates' `prisoners` (imprisoned by the data); once dead, both are timed too (including recruited uniques). Never timed at all: an
+  ANIMAL_CHARACTER, and a unique whose `unique replacement spawn` is itself.
 - Due (away for the option's hours), in this order:
   - a town's own NPC squad in the world whose template names it (`leader` as leader, `choosefrom` as leader when it names none, else as member,
     `squad`, `squad2`; not a campaign's, a mod's guest or a captive's split-off squad): it is made there as the vendor respawn makes a vendor
     (`AdoptSaved`, `SpawnResident` at a node of the home), leading the squad when its post is the leader's;
-  - else such a squad out of the world (an unloaded pinned platoon): it waits for the squad to come in, as a loose-item slot waits for its zone;
-  - else (roaming and campaign squads only, or a town taken over): its entry is erased, so the next squad made from a template naming it
-    makes it through the create gate.
+  - else such a squad out of the world (an unloaded pinned platoon): it waits for the squad to come in, as a loose-item slot waits for its zone
+    (a regenerating platoon releases its due uniques before rebuilding, `BeforeRegenerate`);
+  - else a started non-player town whose current resident (including housemates) or bar templates name it (`TownHome`, covering solo recruit
+    squads dropped after recruitment or a save): made in a fresh pinned squad there once that town is loaded (`SpawnTownUnique`), waiting while
+    only unloaded started towns match;
+  - else (roaming and campaign squads only, unvisited towns, or a town taken over): its entry is erased, so the next squad made from a template
+    naming it makes it through the create gate.
 - It counts as alive from its return (made, or its entry erased), not from the hour it is due: while it waits for its squad it is still dead
   or held for world states, campaigns and dialogue. A town replaced meanwhile stays replaced, and a town's load checks its `override town`
   list before its residents come in, so a unique whose absence replaces its own town loses its home unless the server also runs
@@ -3117,10 +3122,12 @@ after the unique states are refreshed):
   its cage, a corpse where it lies), the unique table neither binds nor releases it, and it never rejoins its squad; a living one still in the
   home squad is split off as a captive is (`SplitOffMember`). So a held unique exists twice from its return. A `unique replacement spawn`
   stand-in made meanwhile stays a member.
-- While a unique of its template is away and timed, a town squad with no one alive is kept to be made afresh as a `regenerates` one is
-  (`KeptWiped`: the unload's drop, `declareDead`, a save's platoon of only dead), so the unique has a squad to come back to.
-- Saved: the clock and the player mark in CAMERA, the old body's mark on the character ([save keys](formats/save.md)). A save without a clock
-  starts an away unique's at the first look after the load.
+- While a unique of its template is away and timed, or held alive/imprisoned by a human player, a town squad with no one alive is kept to be made
+  afresh as a `regenerates` one is (`KeptWiped`: the unload's drop, `declareDead`, a save's platoon of only dead, `HoldsAwaited`), so the unique
+  has a squad to come back to.
+- Saved: the clock and the player mark in CAMERA, the old body's mark on the character ([save keys](formats/save.md)), and non-`FormerUnique`
+  player uniques are bound back to `world.Uniques` on load (`SaveLoader.LoadPlayerPlatoon`). A save without a clock starts an away unique's at
+  the first look after the load.
 
 ### Nest respawn (Meitou only)
 

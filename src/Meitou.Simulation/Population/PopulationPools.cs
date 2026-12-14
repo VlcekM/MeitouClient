@@ -4,6 +4,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Population;
 
@@ -418,12 +419,12 @@ public sealed partial class PopulationSystem
     /// (<see cref="Regenerates(Platoon)"/>, the original's rule), or (Meitou, the server's boss respawn) names a unique that is away and due to
     /// come back (<see cref="BossRespawn.Awaits"/>), which then has a squad to come back to.
     /// </summary>
-    internal bool KeptWiped(Platoon p) => Regenerates(p) || p.Pinned && TownAlive(p.Origin) && _bosses.Awaits(p.TemplateId);
+    internal bool KeptWiped(Platoon p) => Regenerates(p) || p.Pinned && _bosses.Awaits(p.TemplateId);
 
     /// <summary>
     /// <see cref="KeptWiped(Platoon)"/> for a squad of <paramref name="templateId"/> of the town at <paramref name="site"/>.
     /// </summary>
-    internal bool KeptWiped(string templateId, int site) => Regenerates(templateId, site) || TownAlive(site) && _bosses.Awaits(templateId);
+    internal bool KeptWiped(string templateId, int site) => Regenerates(templateId, site) || _bosses.Awaits(templateId);
 
     /// <summary>
     /// <see cref="KeptWiped(Platoon)"/> for the platoon of a town squad <paramref name="squad"/> with no one alive: also kept (Meitou, the server's
@@ -663,6 +664,89 @@ public sealed partial class PopulationSystem
 
         Log($"{site?.Town.Name}: {squad.Name} gets a new {world.Characters.Cold(id.Slot)?.Name}");
         return id;
+    }
+
+    /// <summary>
+    /// Whether the town at <paramref name="site"/> has already been populated once (<see cref="SitePools.Started"/>) or holds saved/pinned squads.
+    /// </summary>
+    internal bool SiteStarted(World world, int site) =>
+        HoldsSquads(world, site) || PoolsOf(site) is { Started: true };
+
+    /// <summary>
+    /// One new pinned town squad in the loaded town at <paramref name="site"/> holding unique <paramref name="recordId"/> in
+    /// <paramref name="role"/> (the server's boss respawn, when the unique's solo squad was dropped after recruitment or a save). Placed at a
+    /// matching unowned home building when <paramref name="resident"/>, else at a guard node or the town's centre.
+    /// </summary>
+    internal CharacterId SpawnTownUnique(World world, TownSite site, string templateId, string recordId, SquadRole role, bool resident)
+    {
+        if (_data.Db.Find(templateId) is not { } record || !SquadFactory.IsTemplate(record)) return CharacterId.None;
+
+        var template = SquadTemplate.From(record);
+        int townFaction = site.Town.Faction is { } fid ? _data.FactionIndex(fid) : -1;
+        var townFactionRecord = townFaction >= 0 ? _data.FactionRecord(townFaction) : null;
+        var (home, houseFaction) = resident ? TownUniqueHome(world, site, townFactionRecord, templateId) : (null, null);
+        string? wantedFaction = houseFaction ?? template.Faction;
+        int faction = wantedFaction is not null && _data.FactionIndex(wantedFaction) is >= 0 and var f ? f : townFaction;
+        if (faction < 0 || _data.IsPlayerFaction(world, faction)) return CharacterId.None;
+
+        var next = world.Characters.PeekNextId();
+        ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
+        var member = new MemberPlan(recordId, role, next.Slot, default, false, 1);
+        int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
+        var look = _data.Appearances?.Create(recordId, _data.FactionRecord(faction).Id, lookSeed, templateId);
+        var plan = new SquadPlan(template, [member], [], []);
+        var members = new List<BuiltMember> { new(member, look) };
+        var built = TownUniqueBuilt(world, site, faction, plan, members, home, key);
+
+        using var setup = world.BeginCharacterSetup();
+        float radius = site.Town.SizeRadius * site.Town.TownRadiusMult;
+        var squad = SpawnSquad(world, built, site, radius, pinned: true);
+        setup.Complete();
+        if (squad.Members.Count == 0) return CharacterId.None;
+
+        _states[site.Index].Squads.Add(squad.Id);
+        if (PoolsOf(site.Index) is { Ded: true } pools) pools.Ded = false;
+
+        var id = squad.Members[0];
+        Log($"{site.Town.Name}: {squad.Name} gets a new {world.Characters.Cold(id.Slot)?.Name}");
+        return id;
+    }
+
+    /// <summary>
+    /// The home building (and host template faction for a housemate) assigned to resident template <paramref name="templateId"/> in
+    /// <paramref name="site"/>; null when the town has no matching unowned building.
+    /// </summary>
+    (TownBuilding? Building, string? HostFaction) TownUniqueHome(World world, TownSite site, FactionData? faction, string templateId)
+    {
+        if (!site.Buildings.Any(b => b.CanHouse)) return (null, null);
+
+        string? player = _data.PlayerFaction >= 0 ? _data.FactionRecord(_data.PlayerFaction).Id : null;
+        var owned = _data.PlayerOwnedIn(world, site.Index);
+        foreach (var (building, t) in ResidentHomes.Assign(_data.Db, site.Town, faction, site.Buildings, player, owned))
+        {
+            if (t.Id == templateId) return (building, null);
+            if (t.Housemates.Any(m => m.Id == templateId)) return (building, t.Faction);
+        }
+
+        return (null, null);
+    }
+
+    /// <summary>
+    /// The placement of a single-unique town squad (<see cref="SpawnTownUnique"/>): in its home building, else at a guard node, else at the town's
+    /// centre.
+    /// </summary>
+    BuiltSquad TownUniqueBuilt(World world, TownSite site, int faction, SquadPlan plan, List<BuiltMember> members, TownBuilding? home, ulong key)
+    {
+        if (home is not null)
+        {
+            var (at, nearY) = SpotIn(home, world.Seed, key);
+            return new BuiltSquad(plan, at, faction, members, nearY, home);
+        }
+
+        if (GuardSpot(TownGuardNodes.Of(_data.Db, site.Buildings, world.Walkability), world.Seed, key) is { } node)
+            return new BuiltSquad(plan, new Vector2(node.X, node.Z), faction, members, node.Y + SpotLift);
+
+        return new BuiltSquad(plan, new Vector2(site.Position.X, site.Position.Z), faction, members);
     }
 
     /// <summary>

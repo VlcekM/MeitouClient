@@ -742,6 +742,8 @@ public static class SaveLoader
             var id = SavedCharacters.Make(world, p, platoon.Name, squad, playerIndex, playerIndex, true, sc.Position, SaveRotation.YawOf(sc.Rotation),
                 CharacterTask.Idle, SpeedMode.Free,
                 data, assembly, context, null, loaded.Notes);
+            bool formerUnique = world.Characters.Cold(id.Slot) is { FormerUnique: true };
+            if (!formerUnique && UniqueCharacters.IsUnique(data.Db.Find(p.Source.RecordId))) world.Uniques.Bind(p.Source.RecordId, id);
             squad.Members.Add(id);
             bySource[sc] = id;
             context.Spawned[(sc.Handle.C, sc.Handle.I)] = id;

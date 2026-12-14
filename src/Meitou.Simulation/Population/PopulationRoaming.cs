@@ -1228,6 +1228,7 @@ public sealed partial class PopulationSystem
         // squad loads with its saved characters (#1744).
         if (p.Regenerate && !_preparingLoad)
         {
+            _bosses.BeforeRegenerate(world, p);
             p.Regenerate = false;
             using var setup = world.BeginCharacterSetup();
             var remade = p.Origin < 0 ? RegenerateWild(world, p)
@@ -1349,7 +1350,7 @@ public sealed partial class PopulationSystem
 
         if (squad is null)
         {
-            if (HoldsDead(p)) return;
+            if (HoldsDead(p) || HoldsAwaited(p)) return;
 
             // Nobody to spawn: the pool is free to make another (a saved platoon whose members are all dead lies as corpses with no squad; a save
             // keeps it by the declared-dead rule, SaveCapture.DropsDead).
@@ -1388,6 +1389,20 @@ public sealed partial class PopulationSystem
 
         bool regenerates = p.Origin >= 0 ? KeptWiped(p.TemplateId, p.Origin) : saved.WildSite >= 0 && NestRegenerates(p.TemplateId, saved.WildSite);
         if (!regenerates) return false;
+
+        p.Regenerate = true;
+        p.AwaitsLeave = true;
+        p.State = PlatoonState.Unloaded;
+        return true;
+    }
+
+    /// <summary>
+    /// A wiped pinned town platoon kept for boss respawn whose template cannot make anyone yet (its unique is still alive with a player or waiting
+    /// on its respawn clock): stays unloaded and regenerating instead of being deleted with no members.
+    /// </summary>
+    bool HoldsAwaited(Platoon p)
+    {
+        if (!p.Pinned || p.Origin < 0 || !KeptWiped(p)) return false;
 
         p.Regenerate = true;
         p.AwaitsLeave = true;
