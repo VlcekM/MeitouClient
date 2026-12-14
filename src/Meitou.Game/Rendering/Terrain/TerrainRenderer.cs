@@ -2028,8 +2028,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
             ? GroundRelief.Depth : 0;
         (c.DisplaceEnd, c.ParallaxEnd) = (GroundRelief.DisplaceDistance, GroundRelief.ParallaxDistance);
         (c.OverlayRelief, c.SelfShadow, c.TargetSlope) = (GroundRelief.OverlayRelief, GroundRelief.SelfShadow, GroundRelief.TargetSlope);
-        (c.MaxDepth, c.ScaleFollow,
-            c.CliffScale) = (GroundRelief.MaxDepth / GroundRelief.ReferenceDepth, GroundRelief.ScaleFollow, GroundRelief.CliffScale);
+        (c.MaxDepth, c.ScaleFollow) = (GroundRelief.MaxDepth / GroundRelief.ReferenceDepth, GroundRelief.ScaleFollow);
         (c.PixelScale, c.BroadCut) = (options.TerrainPixelScale, GroundRelief.BroadCut);
         bool cliffTess = patches && textured && GroundRelief.DisplaceActive && _programs.PatchColourTess is not null && set.Height is not null;
         c.CliffDisplace = cliffTess && GroundRelief.CliffDisplaceDepth > 0
@@ -2040,6 +2039,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
         c.RockDisplace = rockTess
             ? new Vector4(RockSmoothing.ReliefDepth, RockSmoothing.ReliefDistance, RockSmoothing.ReliefDetail, RockSmoothing.ReliefMaxLevel)
             : Vector4.Zero;
+
+        // The patches' cliff layer keeps its whole depth only where their displaced mesh carries it: marched alone it tears
+        // (GroundRelief.CliffMarchAlone). The meshes' is left as it was.
+        bool cliffCarried = !patches || c.CliffDisplace.X > 0;
+        c.CliffScale = GroundRelief.CliffScale * (cliffCarried ? 1 : GroundRelief.CliffMarchAlone);
         c.CliffExtra = new Vector4(cliffTess ? GroundRelief.CliffRidgeRefinePixels : 0,
             (cliffTess && GroundRelief.CliffDisplaceDepth > 0) || rockTess ? 1 : 0, 0, 0);
         c.FieldTiles = Index(set.Field, BindlessKind.UintTexture2D, _standInUInt);

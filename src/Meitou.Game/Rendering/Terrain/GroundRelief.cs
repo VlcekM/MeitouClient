@@ -93,6 +93,14 @@ public static class GroundRelief
     public static float CliffScale { get; set; } = 1;
 
     /// <summary>
+    /// The patches' cliff layer's depth, as a share of <see cref="CliffScale"/>'s, where no displaced mesh carries its relief (no tessellation
+    /// shaders, as on Metal, or the displacement off) and the march would show all of it; 0: not marched there, as on the displaced cliffsides.
+    /// A cliff tile is over 100 m wide, so its texels are about 5 cm and its depth is at the cap: marched whole, the view ray moves the
+    /// texture by metres, by a different amount on each triangle.
+    /// </summary>
+    public static float CliffMarchAlone { get; set; } = 0;
+
+    /// <summary>
     /// Steep mountain and cliffside displacement depth in world units (1 unit = 10 cm; 0 disables extended steep-cliff relief). Active when
     /// <see cref="DisplaceActive"/> is on (<c>--relief CliffDisplaceDepth=</c>).
     /// </summary>
