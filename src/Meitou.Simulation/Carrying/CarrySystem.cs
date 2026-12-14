@@ -594,9 +594,23 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             else
             {
                 // the button: one look for a body
+                if (!job.Queued) EndRest(world, slot, cold);
                 PlayerOrders.Give(world, slot, new OrderEntry(TaskType.None, this) { Detail = RescueButton }, job.Queued);
             }
         }
+    }
+
+    /// <summary>
+    /// The Rescue button's order takes the place of the bed order a sleeper lies on (the giver empties the queue first), so the sleeper's rest ends
+    /// with it and it gets up (<see cref="Locks.BedSystem"/> takes a character off the Sleep task out of its bed), a body to rescue or not. Left
+    /// lying, it could lift nobody (state 26, <see cref="CanCarry"/>), so the order waited blocked on the very bed it had replaced and the squad
+    /// stayed in bed (#2526). One out cold stays in, and an animal has no row out of a bed.
+    /// </summary>
+    static void EndRest(World world, int slot, CharacterCold cold)
+    {
+        if (cold.InSomething != Locks.HeldState.Bed || cold.Medical is { Incapacitated: true } || Repertoire.StuckInBed(world, cold)) return;
+
+        if (world.Characters.Next[slot].Task == (byte)CharacterTask.Sleep) TaskStart.End(world, slot, TaskEnd.Stopped);
     }
 
     /// <summary>
