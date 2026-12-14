@@ -9583,3 +9583,9 @@ msgstr "クリックしてこの派閥との戦争と和平を表示。"
 
 msgid "Click to view players in this faction and war and peace with it"
 msgstr "クリックしてこの派閥のプレイヤーと、この派閥との戦争と和平を表示"
+
+msgid "{1}'s outpost"
+msgstr "{1}の拠点"
+
+msgid "Reset name to original"
+msgstr "元の名前に戻す"

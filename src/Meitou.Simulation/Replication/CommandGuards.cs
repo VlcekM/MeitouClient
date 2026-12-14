@@ -106,6 +106,7 @@ internal static class CommandGuards
     {
         CancelSite c => OwnSite(world, seat, c.Site) ? c : null,
         PauseSite c => OwnSite(world, seat, c.Site) ? c : null,
+        RenameSite c => c.Site.Length <= MaxKey && (c.Name is null || c.Name.Length <= RenameSite.MaxLength * 4) ? c : null,
         QueueCraft c => OwnSite(world, seat, c.Site) ? c : null,
         CancelCraft c => OwnSite(world, seat, c.Site) ? c : null,
         MoveCraft c => OwnSite(world, seat, c.Site) && c.Expected is not null ? c : null,

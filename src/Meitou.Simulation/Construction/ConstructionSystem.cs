@@ -375,16 +375,16 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     void Apply(World world, SimCommand command)
     {
-        if (world.Players.SeatOf(command)?.Faction is not { } player) return;
+        if (world.Players.SeatOf(command) is not { } seat) return;
 
-        int faction = player.Index;
+        int faction = seat.Faction.Index;
         var reg = world.Buildings;
         if (RentedOut(world, command)) return;
 
         switch (command)
         {
             case PlaceBuildings place:
-                PlaceAll(world, place, faction);
+                PlaceAll(world, place, faction, seat);
                 break;
             case BuildOrder order when world.Fixtures.Find(order.Site) is { Kind: Locks.FixtureKind.Door } door:
                 RepairDoor(world, order, door, faction);
@@ -419,7 +419,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 RelocateSite(world, move, faction);
                 break;
             case DebugPlacePlayerBuildings editorPlace:
-                PlaceEditorSites(world, editorPlace, faction);
+                PlaceEditorSites(world, editorPlace, faction, seat);
                 break;
             case DebugRemovePlayerBuilding editorRemove:
                 RemoveEditorSite(world, editorRemove);
@@ -434,14 +434,14 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// Places the plans, gives the walls their town and attaches them, reassesses once with the last placed building's town, then orders the selection to build the last
     /// building placed. The sites are <paramref name="faction"/>'s, the placing seat's.
     /// </summary>
-    void PlaceAll(World world, PlaceBuildings place, int faction)
+    void PlaceAll(World world, PlaceBuildings place, int faction, PlayerSeat? seat)
     {
         var reg = world.Buildings;
         var placed = new List<BuildSite>(place.Plans.Count);
         foreach (var plan in place.Plans)
-            if (Place(world, plan, faction) is { } site) placed.Add(site);
+            if (Place(world, plan, faction, seat) is { } site) placed.Add(site);
 
-        Settle(world, placed, faction);
+        Settle(world, placed, faction, seat);
 
         // Confirm ends by sending the selection to build the last building created (FUN_1404d72a0: order 2 through FUN_1407f9e20, Shift ignored).
         if (placed.Count > 0) OrderBuild(world, world.Ordered(place, []), Root(reg, placed[^1]), queued: false, faction);
@@ -571,7 +571,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <see cref="PlannedBuilding.TownOwned"/> plans as static-town-owned expansion sites (<see cref="BuildSite.TownBuilt"/>) without creating or
     /// refitting a player outpost.
     /// </summary>
-    void PlaceEditorSites(World world, DebugPlacePlayerBuildings place, int faction)
+    void PlaceEditorSites(World world, DebugPlacePlayerBuildings place, int faction, PlayerSeat? seat)
     {
         if (faction < 0) return;
 
@@ -584,10 +584,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             if (Data(plan.Record) is not { } data) continue;
 
             if (plan.TownOwned) townPlaced.Add(NewTownSite(world, plan, data, faction, population));
-            else normal.Add(NewSite(world, plan, data, complete: !plan.Destroyed, faction, destroyed: plan.Destroyed));
+            else normal.Add(NewSite(world, plan, data, complete: !plan.Destroyed, faction, destroyed: plan.Destroyed, seat: seat));
         }
 
-        if (normal.Count > 0) Settle(world, normal, faction);
+        if (normal.Count > 0) Settle(world, normal, faction, seat);
         if (townPlaced.Count > 0) AttachWalls(world.Buildings, Data, townPlaced);
     }
 
@@ -661,9 +661,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// Settles a batch of new sites into towns: queued walls take their town, every site its final town, walls are joined, and the last site's town
     /// is reassessed once (FUN_1404d72a0), not once per town the batch touched. The sites are <paramref name="faction"/>'s.
     /// </summary>
-    void Settle(World world, List<BuildSite> placed, int faction)
+    void Settle(World world, List<BuildSite> placed, int faction, PlayerSeat? seat = null)
     {
-        TownForWalls(world, placed, faction);
+        TownForWalls(world, placed, faction, seat);
         AssignFinalTowns(world, placed, faction);
         AttachWalls(world.Buildings, Data, placed);
         if (placed.Count > 0 && !placed[^1].InNoTown)
@@ -744,11 +744,21 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
                 break;
             case RenameSite rename:
-                if (reg.Find(rename.Site) is { LevelPlacement: null } named && named.Owner == faction
-                    && RenameSite.Clean(rename.Name) is var name && named.CustomName != name)
+                if (reg.Find(rename.Site) is { LevelPlacement: null } named && named.Owner == faction)
                 {
-                    named.CustomName = name;
-                    reg.Touch();
+                    if (RenameSite.Clean(rename.Name) is var name && named.CustomName != name)
+                    {
+                        named.CustomName = name;
+                        reg.Touch();
+                    }
+                }
+                else if (reg.Find(rename.Site) is { LevelPlacement: not null } rebuild && rebuild.Owner == faction)
+                {
+                    world.Fixtures.RenameOwned(world, rebuild.Id, faction, rename.Name);
+                }
+                else
+                {
+                    world.Fixtures.RenameOwned(world, rename.Site, faction, rename.Name);
                 }
 
                 break;
@@ -952,7 +962,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// Places a planned building as a new site of <paramref name="faction"/> (null, with the reason posted, when it is not available or the town
     /// blocks it).
     /// </summary>
-    BuildSite? Place(World world, PlannedBuilding plan, int faction)
+    BuildSite? Place(World world, PlannedBuilding plan, int faction, PlayerSeat? seat = null)
     {
         var data = Data(plan.Record);
         if (data is null || !Unlocked(world.Players.ResearchOf(faction), plan.Record))
@@ -968,7 +978,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             return null;
         }
 
-        return NewSite(world, plan, data, complete: false, faction);
+        return NewSite(world, plan, data, complete: false, faction, seat: seat);
     }
 
     /// <summary>
@@ -1019,7 +1029,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// target with every material delivered. A record whose target is 0 is complete at once unless <paramref name="destroyed"/> is set.
     /// </summary>
     BuildSite NewSite(World world, PlannedBuilding plan, BuildingBuildData data, bool complete, int faction, bool assignTown = true,
-        bool destroyed = false, bool townBuilt = false, int townSiteIndex = -1, TownData? levelTown = null)
+        bool destroyed = false, bool townBuilt = false, int townSiteIndex = -1, TownData? levelTown = null, PlayerSeat? seat = null)
     {
         var reg = world.Buildings;
         var materials = new MaterialSlot[data.Materials.Count];
@@ -1051,7 +1061,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         site.Complete = !destroyed && (complete || site.Target <= 0);   // a total of 0 completes at once (Verified)
         if (complete && !destroyed) site.Progress = site.Target;
         if (townBuilt) LeaveForNoTown(site);
-        else if (assignTown) site.Town = TownFor(world, site, data, plan.BoundsSize, faction);
+        else if (assignTown) site.Town = TownFor(world, site, data, plan.BoundsSize, faction, seat);
 
         reg.Add(site);
         return site;
@@ -1120,7 +1130,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// wall, a new outpost at its position plus the size of the ghost's bounds box (<b>Verified</b>, <c>FUN_1404d6d90</c>: <c>Aabb::getSize</c>, the
     /// full X, Y and Z extent), which also takes in the player buildings whose nearest town within <see cref="AdoptRange"/> it is. 0 when none.
     /// </summary>
-    int TownFor(World world, BuildSite site, BuildingBuildData data, Vector3 boundsSize, int faction)
+    int TownFor(World world, BuildSite site, BuildingBuildData data, Vector3 boundsSize, int faction, PlayerSeat? seat = null)
     {
         var reg = world.Buildings;
         if (OnCarrier(world, site)) return 0;
@@ -1131,7 +1141,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (existing > 0) return existing;
 
         if (data.LinksTogether || !data.CreatesPlayerTown) return 0;
-        var town = reg.AddTown(site.Position + boundsSize, faction);   // the ghost's position plus its bounds' size (FUN_1404d6d90)
+        string name = OutpostNaming.DefaultName(world, faction, seat);
+        var town = reg.AddTown(site.Position + boundsSize, faction, name);   // the ghost's position plus its bounds' size (FUN_1404d6d90)
         foreach (var s in reg.All)
         {
             if (s.Owner == faction && s.Carried is null && !s.TownBuilt && !reg.TownRoot(s).TownBuilt
@@ -1326,7 +1337,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// the nearest town within <see cref="WallTownRange"/> of their mean position, else a new outpost there. A nearest town of another faction leaves
     /// them without one (engine: <see cref="BuildSite.Town"/> names player towns only).
     /// </summary>
-    void TownForWalls(World world, List<BuildSite> placed, int faction)
+    void TownForWalls(World world, List<BuildSite> placed, int faction, PlayerSeat? seat = null)
     {
         int count = 0, last = 0;
         var sum = Vector3.Zero;
@@ -1346,7 +1357,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         {
             var mean = sum / count;
             town = NearestTown(world.Buildings, mean, WallTownRange);
-            if (town == 0) town = world.Buildings.AddTown(mean, faction).Number;
+            if (town == 0) town = world.Buildings.AddTown(mean, faction, OutpostNaming.DefaultName(world, faction, seat)).Number;
             else if (town < 0) return;
         }
 

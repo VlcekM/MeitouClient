@@ -720,6 +720,11 @@ public sealed record BuildingDetail(string Instance, IReadOnlyList<DoorDetail> D
     /// The selected container's or cage's own lock (the panel's <c>Lock state:</c> and <c>Lock complexity:</c>); null for one without a lock.
     /// </summary>
     public LockDetail? Lock { get; init; }
+
+    /// <summary>
+    /// The custom name the owner gave this town building (<see cref="Construction.RenameSite"/>; null: none, default name shown).
+    /// </summary>
+    public string? CustomName { get; init; }
 }
 
 /// <summary>

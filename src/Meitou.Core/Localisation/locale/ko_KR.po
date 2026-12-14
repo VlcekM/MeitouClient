@@ -9583,3 +9583,9 @@ msgstr "클릭하여 이 세력과의 전쟁과 평화 보기."
 
 msgid "Click to view players in this faction and war and peace with it"
 msgstr "클릭하여 이 세력의 플레이어와 이 세력과의 전쟁과 평화 보기"
+
+msgid "{1}'s outpost"
+msgstr "{1}의 전초기지"
+
+msgid "Reset name to original"
+msgstr "원래 이름으로 초기화"

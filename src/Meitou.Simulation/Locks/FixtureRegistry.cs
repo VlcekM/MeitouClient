@@ -491,8 +491,21 @@ public sealed partial class FixtureRegistry
             }
             : null;
 
+        string? customName = CustomNameOf(instance);
         if (!_byBuilding.TryGetValue(instance, out var list))
-            return empty || lockDetail is not null ? new BuildingDetail(instance, []) { Empty = empty, Lock = lockDetail } : null;
+        {
+            bool owned = OwnsBuilding(instance, faction);
+            if (!empty && lockDetail is null && !owned && customName is null) return null;
+
+            return new BuildingDetail(instance, [], owned, owned ? PublicOf(instance) : null)
+            {
+                SalePrice = SalePrice(instance, faction),
+                ResidentsPublic = PublicDayOf(instance),
+                Empty = empty,
+                Lock = lockDetail,
+                CustomName = customName,
+            };
+        }
 
         var doorList = list.Where(f => f.Kind == FixtureKind.Door).OrderBy(f => f.DoorIndex)
             .Select(f
@@ -504,6 +517,7 @@ public sealed partial class FixtureRegistry
             ResidentsPublic = PublicDayOf(instance),
             Empty = empty,
             Lock = lockDetail,
+            CustomName = customName,
         };
     }
 
@@ -649,6 +663,7 @@ public sealed partial class FixtureRegistry
 
         Unregister(building);
         _properties.Remove(building);
+        if (_customNames.Remove(building)) CustomNamesRevision++;
         _resetBuildings.Remove(building);
         _rebuilt.Remove(building);
         _publicFlags.Remove(building);
@@ -3197,12 +3212,13 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Hashes the properties, the fixtures, the count of initial door states applied, the records, the town buildings' conditions, the public flags
-    /// and the unreachable cages.
+    /// Hashes the properties, the custom names, the fixtures, the count of initial door states applied, the records, the town buildings'
+    /// conditions, the public flags and the unreachable cages.
     /// </summary>
     internal void Hash(ref StateHasher h)
     {
         HashProperties(ref h);
+        HashCustomNames(ref h);
         h.Add(0x4C6F636B);
         h.Add(_all.Count);
         foreach (var f in _all) f.Hash(ref h);

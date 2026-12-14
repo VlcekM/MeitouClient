@@ -769,9 +769,11 @@ sealed class BuildingSync(GameHost host)
             var building = info is { } at && host.PopData is { } live && at.Site < live.Sites.Count
                 && at.Index < live.Sites[at.Site].Buildings.Count
                 ? live.Sites[at.Site].Buildings[at.Index] : null;
-            var saved = (host.Session as WorldSession)?.World.Fixtures.Saved?.GetValueOrDefault(placement.Key);
+            var fixtures = (host.Session as WorldSession)?.World.Fixtures;
+            var saved = fixtures?.Saved?.GetValueOrDefault(placement.Key);
+            var customName = fixtures?.CustomNameOf(placement.Key);
             var own = building?.Key == placement.Key ? building : null;
-            var (name, type) = WorldBuildingName(db, placement, state, saved, own, published);
+            var (name, type) = WorldBuildingName(db, placement, state, saved, own, published, customName);
             var (town, owner) = info is { } t ? (ShownTown(t.Town, t.Site), OwnerName(t.Owner, new FixtureTown(t.Site, -1))) : (null, null);
             bool destroyed = host.TownChanges.ShownRuins.TryGetValue(placement.Key, out var ruin) ? ruin.Destroyed
                 : placement.DestroyedOverride ?? state?.GetBool("destroyed") ?? false;
@@ -891,18 +893,25 @@ sealed class BuildingSync(GameHost host)
     }
 
     /// <summary>
-    /// A world building's name and its <c>Type:</c> (the record's name when that differs), as the game names it in both UI modes: read from the
-    /// naming a town override's housing gave <paramref name="building"/>, else <paramref name="saved"/>, a loaded save's state, else <paramref
-    /// name="state"/>, the level state the boot's housing named (ResidentRuins). Both as the mods' text sources show them: display only.
+    /// A world building's name and its <c>Type:</c> (the record's name when that differs), as the game names it in both UI modes: an owner's
+    /// custom name (<paramref name="customName"/>) first, else the naming a town override's housing gave <paramref name="building"/>, else
+    /// <paramref name="saved"/>, a loaded save's state, else <paramref name="state"/>, the level state the boot's housing named (ResidentRuins).
+    /// Record and level names are returned as the mods' text sources show them; an owner's custom name is shown verbatim.
     /// </summary>
     static (string Name, string? Type) WorldBuildingName(Data.GameDatabase db, BuildingPlacement placement,
-        Data.GameRecord? state, Data.Fcs.FcsRecord? saved, TownBuilding? building, LevelBuildingState? published = null)
+        Data.GameRecord? state, Data.Fcs.FcsRecord? saved, TownBuilding? building, LevelBuildingState? published = null, string? customName = null)
     {
+        var record = db.Find(placement.BuildingId);
+        string recordName = record?.Name ?? placement.BuildingId;
+        if (customName is { Length: > 0 })
+        {
+            string buildingType = ShownText.Any ? ShownText.Record(placement.BuildingId, recordName) : recordName;
+            return (customName, customName != buildingType ? buildingType : null);
+        }
+
         string StateText(string key) => building?.Naming is { } naming && key is ResidentRuins.NameKey or ResidentRuins.SquadTemplateKey
             ? key == ResidentRuins.NameKey ? naming.Name : naming.SquadTemplate
             : saved is not null && saved.Strings.TryGetValue(key, out var text) ? text : PublishedText(published, key) ?? state?.GetString(key) ?? "";
-        var record = db.Find(placement.BuildingId);
-        string recordName = record?.Name ?? placement.BuildingId;
 
         // The squad template that runs it names a special building ("The Dancing Skeleton"). A name that is its record's untranslated one (a save
         // written in English, or one holding the level file's names) names it by its record, in the player's language

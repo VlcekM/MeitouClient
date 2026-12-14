@@ -32,9 +32,10 @@ public readonly record struct SiteView(string Id, string Name, System.Numerics.V
 internal sealed class LevelViews(World world)
 {
     /// <summary>
-    /// What the list was made from: the population's building revision, the saved states, a hash of the towns' factions.
+    /// What the list was made from: the population's building revision, the saved states, a hash of the towns' factions, and the town buildings'
+    /// custom-names revision.
     /// </summary>
-    (PopulationData? Data, int Buildings, object? Saved, int SiteFactions) _made = (null, -1, null, 0);
+    (PopulationData? Data, int Buildings, object? Saved, int SiteFactions, long CustomNames) _made = (null, -1, null, 0, -1);
 
     /// <summary>
     /// The list as last made.
@@ -63,7 +64,7 @@ internal sealed class LevelViews(World world)
     {
         if (data is null) return _states;
 
-        var made = (data, data.BuildingsRevision, (object?)world.Fixtures.Saved, SiteFactionsHash(data));
+        var made = (data, data.BuildingsRevision, (object?)world.Fixtures.Saved, SiteFactionsHash(data), world.Fixtures.CustomNamesRevision);
         if (made == _made) return _states;
 
         _made = made;
@@ -105,7 +106,7 @@ internal sealed class LevelViews(World world)
     LevelBuildingState StateOf(PopulationData data, int site, int townFaction, TownBuilding b)
     {
         var saved = world.Fixtures.Saved?.GetValueOrDefault(b.Key);
-        string name = b.Naming?.Name ?? saved?.Strings.GetValueOrDefault(ResidentRuins.NameKey) ?? "";
+        string name = world.Fixtures.CustomNameOf(b.Key) ?? b.Naming?.Name ?? saved?.Strings.GetValueOrDefault(ResidentRuins.NameKey) ?? "";
         string template = b.Naming?.SquadTemplate ?? saved?.Strings.GetValueOrDefault(ResidentRuins.SquadTemplateKey) ?? "";
 
         return new LevelBuildingState(b.Key, site, data.LevelOwnerOf(b, townFaction), world.Fixtures.SavedDestroyed(b), name, template);

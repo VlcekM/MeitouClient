@@ -9589,3 +9589,9 @@ msgstr "Нажмите, чтобы открыть войну и мир с это
 
 msgid "Click to view players in this faction and war and peace with it"
 msgstr "Нажмите, чтобы увидеть игроков этой фракции и войну и мир с ней"
+
+msgid "{1}'s outpost"
+msgstr "Аванпост {1}"
+
+msgid "Reset name to original"
+msgstr "Сбросить название"

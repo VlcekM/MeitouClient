@@ -694,13 +694,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
 
     /// <summary>
     /// A message box with a text input (<see cref="Title.MessageTextInput"/>): <paramref name="confirm"/> runs with the typed text on
-    /// <paramref name="ok"/>; <paramref name="cancel"/> or Esc closes it without calling <paramref name="confirm"/>.
+    /// <paramref name="ok"/>; an optional <paramref name="middle"/> button runs its own action; <paramref name="cancel"/> or Esc closes it without
+    /// calling <paramref name="confirm"/>.
     /// </summary>
     internal void PromptText(string title, string hint, string placeholder, string initial, int maxLength, Action<string> confirm,
-        string ok, string cancel)
+        string ok, string cancel, (string Caption, Action Act)? middle = null)
     {
         var input = new Title.MessageTextInput(hint, placeholder, initial, maxLength);
-        Frontend.PendingConfirmation = new(title, "", () => confirm(input.Text), ok, Cancel: cancel) { TextInput = input };
+        Frontend.PendingConfirmation = new(title, "", () => confirm(input.Text), ok, middle, cancel) { TextInput = input };
         FaithfulScreens.Open("message");
         FaithfulScreens.SetText("message", Title.MessageTextInput.Box, initial);
         UpdateMenuPause();

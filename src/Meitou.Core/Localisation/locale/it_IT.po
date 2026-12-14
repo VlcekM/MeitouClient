@@ -9586,3 +9586,9 @@ msgstr "Clicca per guerra e pace con questa fazione."
 
 msgid "Click to view players in this faction and war and peace with it"
 msgstr "Clicca per vedere i giocatori di questa fazione e guerra e pace con essa"
+
+msgid "{1}'s outpost"
+msgstr "Avamposto di {1}"
+
+msgid "Reset name to original"
+msgstr "Ripristina nome originale"

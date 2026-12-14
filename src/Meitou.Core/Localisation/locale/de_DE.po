@@ -9586,3 +9586,9 @@ msgstr "Klicken für Krieg und Frieden mit dieser Fraktion."
 
 msgid "Click to view players in this faction and war and peace with it"
 msgstr "Klicken, um die Spieler dieser Fraktion sowie Krieg und Frieden mit ihr anzuzeigen"
+
+msgid "{1}'s outpost"
+msgstr "Außenposten von {1}"
+
+msgid "Reset name to original"
+msgstr "Namen zurücksetzen"

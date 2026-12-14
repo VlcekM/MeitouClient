@@ -949,7 +949,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (inst.Men <= inst.Required)
         {
             if (inst.Enemy >= 0 && _data.IsPlayerFaction(world, inst.Enemy))
-                world.PostAbout(inst.Enemy, Loc.Tr("Assault to {1} canceled due to faction weakness", Shown(c)));
+                PostCampaign(world, inst, Loc.Tr("Assault to {1} canceled due to faction weakness", Shown(c)));
             _drafting.Clear();
             Disband(world, inst);
             Log($"{_data.FactionRecord(m.Faction).Name}: {c.Name} against {NameOf(world, target)} canceled ({inst.Men} of {inst.Required} men)");
@@ -961,7 +961,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (inst.Enemy >= 0 && _data.IsPlayerFaction(world, inst.Enemy))
         {
             string targetName = ShownNameOf(world, target);
-            world.PostAbout(inst.Enemy, c.IsHostile
+            PostCampaign(world, inst, c.IsHostile
                 ? Loc.Tr("Warning: {1} moving towards {2}", Shown(c), targetName)
                 : Loc.Tr("{1} on the way to {2}", Shown(c), targetName));
         }
@@ -1639,7 +1639,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (FindTarget(world, inst.Faction, c, inst.Enemy, out var target, out _) && target != inst.Target)
         {
             inst.Target = target;
-            world.PostAbout(inst.Enemy, Loc.Tr("{1} has redirected to {2}", Shown(c), ShownNameOf(world, target)));
+            PostCampaign(world, inst, Loc.Tr("{1} has redirected to {2}", Shown(c), ShownNameOf(world, target)));
         }
 
         inst.RedirectStart = now;
@@ -1737,7 +1737,7 @@ public sealed partial class PopulationSystem : IStateHashed
         {
             if (!LeaderDelivered(world, leader)) return false;
         }
-        else world.PostAbout(inst.Enemy, Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
+        else PostCampaign(world, inst, Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
 
         if (!c.HasPt2) EndRaid(world, c, inst, now, RaidOutcome.NoAssault);
         else
@@ -1920,7 +1920,7 @@ public sealed partial class PopulationSystem : IStateHashed
     void Victory(World world, WarManager m, CampaignData c, CampaignInstance inst, double now, RaidOutcome outcome)
     {
         EndRaid(world, c, inst, now, outcome);
-        if (c.IsHostile) world.PostAbout(inst.Enemy, Loc.Tr("{1} against {2} has ended", Shown(c), ShownNameOf(world, inst.Target)));
+        if (c.IsHostile) PostCampaign(world, inst, Loc.Tr("{1} against {2} has ended", Shown(c), ShownNameOf(world, inst.Target)));
 
         Log($"{_data.FactionRecord(m.Faction).Name}: {c.Name} against {NameOf(world, inst.Target)} won");
         FollowUp(world, m, c.VictoryTriggers, inst, now, 1);
@@ -1937,7 +1937,7 @@ public sealed partial class PopulationSystem : IStateHashed
         string message = !c.IsHostile ? Loc.Tr("{1} was defeated on their way to {2}", Shown(c), shown)
             : inst.FoughtPlayer ? Loc.Tr("{1} against {2} has been defeated", Shown(c), shown)
             : Loc.Tr("{1} to {2} has failed", Shown(c), shown);
-        world.PostAbout(inst.Enemy, message);
+        PostCampaign(world, inst, message);
         Log($"{_data.FactionRecord(m.Faction).Name}: {c.Name} against {target} lost");
         if (c.IsHostile && inst.Reached || inst.FoughtPlayer) FollowUp(world, m, c.LossTriggers, inst, now, 2);
         else if (c.IsHostile)
@@ -1968,6 +1968,54 @@ public sealed partial class PopulationSystem : IStateHashed
             Queue(world, m, next, inst.Target, CampaignTown.None, inst.Enemy, delay, delay, now, callerFlag: true);
             return;
         }
+    }
+
+    /// <summary>
+    /// Posts a campaign notice for <paramref name="inst"/>: for a player outpost, only to its current owner's human faction (never broadcast to
+    /// other players even if the outpost is gone or <see cref="CampaignInstance.Enemy"/> is stale); otherwise to the target town's or
+    /// <see cref="CampaignInstance.Enemy"/>'s human faction, falling back to <see cref="World.PostAbout(int, string)"/> for NPC targets.
+    /// </summary>
+    void PostCampaign(World world, CampaignInstance inst, string message)
+    {
+        if (inst.Target.PlayerTown > 0)
+        {
+            if (world.Buildings.FindTown(inst.Target.PlayerTown) is { } outpost)
+            {
+                if (PlayedOwner(world, outpost.Owner) is { } owner) world.Post(owner, message);
+                return;
+            }
+
+            if (PlayedOwner(world, inst.Enemy) is { } fallback) world.Post(fallback, message);
+            return;
+        }
+
+        if (inst.Target.Site >= 0 && PlayedOwner(world, _data.FactionOfSite(inst.Target.Site)) is { } siteOwner)
+        {
+            world.Post(siteOwner, message);
+            return;
+        }
+
+        if (PlayedOwner(world, inst.Enemy) is { } enemyFaction)
+        {
+            world.Post(enemyFaction, message);
+            return;
+        }
+
+        world.PostAbout(inst.Enemy, message);
+    }
+
+    /// <summary>
+    /// The human faction for <paramref name="faction"/>, or the sole player faction in a single-player world whose player index has not been set
+    /// yet; null for an NPC or unplayed faction.
+    /// </summary>
+    PlayerFaction? PlayedOwner(World world, int faction)
+    {
+        if (faction < 0) return null;
+        if (world.Players.Of(faction) is { } played) return played;
+
+        return !world.Player.Exists && world.Players.Factions.Count == 1 && faction == _data.PlayerFaction
+            ? world.Players.Factions[0]
+            : null;
     }
 
     #endregion
@@ -2270,7 +2318,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (world.Platoons.Find(squad.PlatoonId) is not { Campaign: { } inst } || CampaignOf(inst.CampaignId) is not { } c) return false;
 
         if (arrival && inst.Target is { IsNone: false, Nest: 0 })
-            world.PostAbout(inst.Enemy, Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
+            PostCampaign(world, inst, Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
 
         return TryAnnounce(world, inst, c, speaker, table.Next[s].Position);
     }

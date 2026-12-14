@@ -461,8 +461,9 @@ public static class HubProtocol
     /// <see cref="Construction.ListHouseForRentCommand"/>, <see cref="Construction.RentListedHouseCommand"/>,
     /// <see cref="Construction.EndLeaseCommand"/>, <see cref="Construction.HouseReclaimView.Occupant"/>,
     /// <see cref="Meitou.Simulation.Session.WorldRules.Landlords"/>).
+    /// Version 37: custom names on owned town buildings (<see cref="Locks.BuildingDetail.CustomName"/>).
     /// </summary>
-    public const int Version = 36;
+    public const int Version = 37;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

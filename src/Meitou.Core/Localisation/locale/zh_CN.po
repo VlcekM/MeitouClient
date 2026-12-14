@@ -10398,3 +10398,9 @@ msgstr "点击查看与此派系的战争与和平。"
 
 msgid "Click to view players in this faction and war and peace with it"
 msgstr "点击查看此派系中的玩家以及与其的战争与和平"
+
+msgid "{1}'s outpost"
+msgstr "{1}的前哨"
+
+msgid "Reset name to original"
+msgstr "恢复原名"

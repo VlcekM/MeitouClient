@@ -19,7 +19,7 @@ internal sealed class MeitouMessageBox
     /// <summary>
     /// Logical dimensions of the confirmation dialog.
     /// </summary>
-    const float DefaultWidth = 440f, Pad = 12f, HeaderHeight = 36f, ButtonHeight = 34f, ButtonGap = 8f;
+    const float DefaultWidth = 440f, Pad = 12f, HeaderHeight = 36f, ButtonHeight = 34f, ButtonGap = 8f, MinButtonWidth = 110f, ButtonPadX = 24f;
 
     /// <summary>
     /// A large box's (<see cref="FrontendScreens.Confirmation.Large"/>) width, header height and title and body text sizes; the normal box's are
@@ -75,13 +75,14 @@ internal sealed class MeitouMessageBox
         // Subtle scrim dimming everything beneath the confirmation box.
         canvas.Renderer.Rect(new UiRect(0f, 0f, viewportW, viewportH), UiTokens.Rgba(8, 6, 5, 0.52f * ease));
 
-        // Measure buttons & wrapped body height so long messages never clip.
+        // Measure buttons & wrapped body height so long messages and captions never clip.
         var buttons = CollectButtons(confirm);
         float pad = Pad * s;
         float headH = (confirm.Large ? LargeHeaderHeight : HeaderHeight) * s;
         float btnH = ButtonHeight * s;
         float btnGap = ButtonGap * s;
-        float minBtnRowW = buttons.Count * 110f * s + (buttons.Count - 1) * btnGap + pad * 2f;
+        var minBtnWidths = MeasureButtonWidths(canvas, buttons, s);
+        float minBtnRowW = SumWidths(minBtnWidths) + Math.Max(0, buttons.Count - 1) * btnGap + pad * 2f;
         float w = MathF.Min(viewportW - 32f, MathF.Max(boxWidth * s, minBtnRowW));
         float innerW = w - pad * 2f;
 
@@ -122,7 +123,8 @@ internal sealed class MeitouMessageBox
 
         // Bottom buttons row.
         var btnRowR = new UiRect(winR.X + pad, wellR.Y + bodyH + 12f * s, innerW, btnH);
-        DrawButtonsRow(canvas, player, buttons, btnRowR, btnGap, s);
+        var btnWidths = ResolveButtonWidths(minBtnWidths, btnRowR.Width, btnGap);
+        DrawButtonsRow(canvas, player, buttons, btnWidths, btnRowR, btnGap, s);
 
         canvas.Renderer.PopOpacity();
         canvas.Input.BlockedByWindow = prevBlocked;
@@ -230,28 +232,102 @@ internal sealed class MeitouMessageBox
     }
 
     /// <summary>
+    /// Minimum pixel width for each button so its uppercase caption fits with horizontal padding.
+    /// </summary>
+    static float[] MeasureButtonWidths(KitCanvas canvas, List<(string Widget, string Label, bool Primary)> buttons, float s)
+    {
+        var widths = new float[buttons.Count];
+        float minW = MinButtonWidth * s;
+        float padX = ButtonPadX * s;
+        float fontPx = 13f * s;
+        for (int i = 0; i < buttons.Count; i++)
+        {
+            var (_, label, primary) = buttons[i];
+            float tracking = (primary ? 0.7f : 0.6f) * s;
+            float textW = canvas.Renderer.MeasureText(label, fontPx, tracking, uppercase: true);
+            widths[i] = MathF.Max(minW, textW + padX);
+        }
+
+        return widths;
+    }
+
+    /// <summary>
+    /// Sum of <paramref name="widths"/>.
+    /// </summary>
+    static float SumWidths(float[] widths)
+    {
+        float sum = 0f;
+        for (int i = 0; i < widths.Length; i++) sum += widths[i];
+
+        return sum;
+    }
+
+    /// <summary>
+    /// Resolves final button widths inside <paramref name="rowWidth"/>: equal widths when every caption fits in an equal share, otherwise minimum
+    /// widths with remaining space distributed evenly (or scaled proportionally if the viewport is too narrow).
+    /// </summary>
+    static float[] ResolveButtonWidths(float[] minWidths, float rowWidth, float gap)
+    {
+        int count = minWidths.Length;
+        var resolved = new float[count];
+        if (count == 0) return resolved;
+
+        float avail = MathF.Max(1f, rowWidth - gap * Math.Max(0, count - 1));
+        float equal = avail / count;
+        float maxMin = 0f, sumMin = 0f;
+        for (int i = 0; i < count; i++)
+        {
+            maxMin = MathF.Max(maxMin, minWidths[i]);
+            sumMin += minWidths[i];
+        }
+
+        if (maxMin <= equal)
+        {
+            for (int i = 0; i < count; i++) resolved[i] = equal;
+        }
+        else if (sumMin <= avail)
+        {
+            float extra = (avail - sumMin) / count;
+            for (int i = 0; i < count; i++) resolved[i] = minWidths[i] + extra;
+        }
+        else
+        {
+            float scale = avail / sumMin;
+            for (int i = 0; i < count; i++) resolved[i] = minWidths[i] * scale;
+        }
+
+        return resolved;
+    }
+
+    /// <summary>
     /// Draws the bottom button row (<c>ButtonA</c> as worn parchment primary action; secondary choices as forged buttons).
     /// </summary>
     static void DrawButtonsRow(KitCanvas canvas, PlayerInterface player, List<(string Widget, string Label, bool Primary)> buttons,
-        UiRect rowR, float gap, float s)
+        float[] widths, UiRect rowR, float gap, float s)
     {
-        float btnW = (rowR.Width - gap * Math.Max(0, buttons.Count - 1)) / Math.Max(1, buttons.Count);
+        float x = rowR.X;
+        float fontPx = 13f * s;
         for (int i = 0; i < buttons.Count; i++)
         {
             var (widget, label, primary) = buttons[i];
-            var btnR = new UiRect(rowR.X + i * (btnW + gap), rowR.Y, btnW, rowR.Height);
+            float btnW = widths[i];
+            var btnR = new UiRect(x, rowR.Y, btnW, rowR.Height);
+            x += btnW + gap;
+
+            float tracking = (primary ? 0.7f : 0.6f) * s;
+            string fitted = canvas.Renderer.FitText(label, MathF.Max(12f * s, btnW - 12f * s), fontPx, tracking, uppercase: true);
             bool clicked;
             if (primary)
             {
                 var (hov, pressed, c, _, _) = canvas.Input.Interact(KitMotion.Id(0x7D30u, i), btnR, focusable: true);
                 var drawR = pressed ? btnR with { Y = btnR.Y + 1f } : btnR;
                 canvas.PaperCard(drawR, 4f, brightness: pressed ? 0.94f : hov ? 1.08f : 1.00f, dropShadow: false);
-                canvas.DrawCenteredText(label, drawR, 13f * s, canvas.Tokens.Secondary, 0.7f * s, uppercase: true);
+                canvas.DrawCenteredText(fitted, drawR, fontPx, canvas.Tokens.Secondary, tracking, uppercase: true);
                 clicked = c;
             }
             else
             {
-                clicked = canvas.ForgedButton(KitMotion.Id(0x7D30u, i), btnR, label, fontSize: 13f);
+                clicked = canvas.ForgedButton(KitMotion.Id(0x7D30u, i), btnR, fitted, fontSize: 13f);
             }
 
             if (clicked)

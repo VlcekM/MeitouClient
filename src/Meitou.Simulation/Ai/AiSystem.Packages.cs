@@ -1021,24 +1021,36 @@ public sealed partial class AiSystem
 
     /// <summary>
     /// The occupation gives way (vtable +0x38, <c>FUN_140296150</c>): "{1} squad has been removed from {2}" (its faction, the town) while the
-    /// town stands.
+    /// town stands, posted to the town's owner (every player when it is an NPC town).
     /// </summary>
     void OccupyEnded(World world, Squad squad, Blackboard board)
     {
-        if (OccupiedTownName(world, board.Destination) is not { } town) return;
+        if (OccupiedTown(world, board.Destination) is not { } town) return;
 
         string faction = squad.Faction >= 0 && squad.Faction < data.Factions.Count ? World.ShownName(data.FactionRecord(squad.Faction)) : "";
-        world.PostAbout(squad.Faction, Loc.Tr("{1} squad has been removed from {2}", faction, town));
+        string message = Loc.Tr("{1} squad has been removed from {2}", faction, town.Name);
+        if (board.Destination.PlayerTown > 0)
+        {
+            if (world.Players.Of(town.Owner) is { } played) world.Post(played, message);
+            else if (!world.Player.Exists && world.Players.Factions.Count == 1) world.Post(message);
+            return;
+        }
+
+        world.PostAbout(town.Owner, message);
     }
 
     /// <summary>
-    /// The shown name of the occupied town while it stands: a placed town's, an outpost's; null for none or an outpost that is gone.
+    /// The shown name and owning faction of the occupied town while it stands: a placed town's, an outpost's; null for none or an outpost that is
+    /// gone.
     /// </summary>
-    string? OccupiedTownName(World world, CampaignTown town)
+    (string Name, int Owner)? OccupiedTown(World world, CampaignTown town)
     {
-        if (town.Site >= 0) return town.Site < data.Sites.Count ? data.Sites[town.Site].Town.ShownName() : null;
+        if (town.Site >= 0)
+            return town.Site < data.Sites.Count ? (data.Sites[town.Site].Town.ShownName(), data.FactionOfSite(town.Site)) : null;
 
-        return town.PlayerTown > 0 && world.Buildings.FindTown(town.PlayerTown) is { } outpost ? world.ShownName(outpost) : null;
+        return town.PlayerTown > 0 && world.Buildings.FindTown(town.PlayerTown) is { } outpost
+            ? (world.ShownName(outpost), outpost.Owner)
+            : null;
     }
 
     /// <summary>

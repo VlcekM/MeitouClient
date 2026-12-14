@@ -21,7 +21,14 @@ sealed class BuildingSelection(PlayerInterface player)
     /// A building selected by a click: what it is, where it stands (hull in the world, for the outline) and what the panels say of it.
     /// </summary>
     internal sealed record SelectedBuilding(string Name, string? Type, string? Owner, string? Town, string? SiteId, string Instance,
-        Vector3 Position, Vector2[]? Hull, bool PublicDay = false, bool PublicNight = false, string? Record = null, bool Destroyed = false);
+        Vector3 Position, Vector2[]? Hull, bool PublicDay = false, bool PublicNight = false, string? Record = null, bool Destroyed = false)
+    {
+        /// <summary>
+        /// The level placement this selection came from (null for sites, furniture, rocks and camp buildings), so live renames and resets
+        /// re-read the building's name and type without reselecting.
+        /// </summary>
+        public Data.World.BuildingPlacement? Placement { get; init; }
+    }
 
     /// <summary>
     /// The building selected by a click; null when none is.
@@ -197,7 +204,7 @@ sealed class BuildingSelection(PlayerInterface player)
                 var info = host.WorldInfo(b);
                 var position = new Vector3(b.Position.X, y, b.Position.Z);
                 best = new(info.Name, info.Type, info.Owner, info.Town, null, b.Key, position, hull,
-                    info.PublicDay, info.PublicNight, b.BuildingId, info.Destroyed);
+                    info.PublicDay, info.PublicNight, b.BuildingId, info.Destroyed) { Placement = b };
             }
         }
 
@@ -466,7 +473,8 @@ sealed class BuildingSelection(PlayerInterface player)
         // (the original's slot 79: the owner is the player's faction).
         var detail = player.Session.CurrentSnapshot.InspectedBuilding is { } d && d.Instance == focus.Instance ? d : null;
         bool mine = playerSite || detail is { Owned: true };
-        var inspected = AddStateLines(focus, site, detail, playerSite, state, stats);
+        var worldName = site is null && detail?.Bed is null ? LiveWorldName(focus, detail) : (focus.Name, focus.Type);
+        var inspected = AddStateLines(focus, site, detail, playerSite, worldName.Type, state, stats);
 
         // Slot 114 asks slot 97 (broken, +0x3b6) before completion: a machine being dismantled reads Broken, not Under construction.
         var unfinished = site is { Complete: false } && isSite ? player.Production.Machine(focus.SiteId) : null;
@@ -488,18 +496,19 @@ sealed class BuildingSelection(PlayerInterface player)
             && player.Production.Machine(focus.Instance) is { Function: Data.World.TownBuildings.ShopFunction })
             stats.Add(new("", Loc.Tr("Trade"), Action: "meitou:building-shop", ButtonWidth: 0.5f));
         if (playerSite && site is { Complete: true } && player.UiMode == Data.Ui.UiMode.Meitou) AddPriorityLines(focus, stats);
-        var header = HeaderLine(focus, site, detail, rock, mine, inspected);
+        var header = HeaderLine(focus, site, detail, rock, mine, inspected, worldName.Name);
         return (header, [.. state], [.. stats], status, bad, [.. extended]);
     }
 
     /// <summary>
-    /// The building's state lines (Type, Town, a turret's heights, a bed's cost, the upgrades and construction buttons of the player's site) and a
-    /// bed's healing line; returns the inspected richness of the building, if any.
+    /// The building's state lines (Type, Town, a turret's heights, a bed's cost, the upgrades, rename and construction buttons of the player's
+    /// building) and a bed's healing line; returns the inspected richness of the building, if any.
     /// </summary>
     Simulation.Production.RichnessView? AddStateLines(SelectedBuilding focus, Simulation.Construction.BuildingSnapshot? site,
-        Simulation.Locks.BuildingDetail? detail, bool playerSite, List<PlayerInterface.HudLine> state, List<PlayerInterface.HudLine> stats)
+        Simulation.Locks.BuildingDetail? detail, bool playerSite, string? buildingType, List<PlayerInterface.HudLine> state,
+        List<PlayerInterface.HudLine> stats)
     {
-        if (focus.Type is { Length: > 0 } type) state.Add(new("Type:", type));
+        if (buildingType is { Length: > 0 } type) state.Add(new("Type:", type));
         var inspected = player.Session.CurrentSnapshot.InspectedRichness is { } ir && ir.Instance == focus.Instance
             ? ir : (Simulation.Production.RichnessView?)null;
 
@@ -524,9 +533,12 @@ sealed class BuildingSelection(PlayerInterface player)
         if (playerSite && site is { LevelPlacement: null, TownBuilt: false }) AddUpgradeLines(site, state);
 
         // The construction buttons (Building slot 117, FUN_1402fea10): Dismantle in BadBright, and while unfinished PAUSE CONSTRUCTION,
-        // captioned [PAUSED] in #777777 while paused. Another clan's site or an admin town-built house has none.
+        // captioned [PAUSED] in #777777 while paused. Another clan's site or an admin town-built house has none. Owned town houses, rebuild sites
+        // and bought town-built houses still get Meitou's Rename button.
         if (playerSite && site is { LevelPlacement: null, TownBuilt: false })
             AddConstructionButtons(site, state);
+        else if (playerSite && site is not null || focus.SiteId is null && detail is { Owned: true, Bed: null, Lock: null })
+            state.Add(RenameButton());
         return inspected;
     }
 
@@ -710,7 +722,7 @@ sealed class BuildingSelection(PlayerInterface player)
     /// building's (<see cref="WorldBuildingInfo.Owner"/>).
     /// </summary>
     PlayerInterface.HudLine HeaderLine(SelectedBuilding focus, Simulation.Construction.BuildingSnapshot? site, Simulation.Locks.BuildingDetail? detail,
-        bool rock, bool mine, Simulation.Production.RichnessView? inspected)
+        bool rock, bool mine, Simulation.Production.RichnessView? inspected, string worldName)
     {
         // A rock (slot 113): the player's faction once a player character has worked it, else its owner nofac's name ("No Faction"; its town
         // NO_TOWN is explored, not secret).
@@ -721,10 +733,31 @@ sealed class BuildingSelection(PlayerInterface player)
                 : player.RecordName?.Invoke(Simulation.Factions.SquadManagement.DismissFallbackFaction);
         }
 
-        // A site's name is read each frame, so a rename shows at once.
-        var name = detail?.Bed?.Name ?? (site is not null ? player.Build.ShownSiteName(site) : focus.Name);
+        // A site's or level building's name is read each frame, so a rename or reset shows at once.
+        var name = detail?.Bed?.Name ?? (site is not null ? player.Build.ShownSiteName(site) : worldName);
         var value = mine ? player.ShownFactionName(player.Viewer.Faction) ?? "" : owner ?? "";
         return new PlayerInterface.HudLine(name, value, PlayerInterface.TitleColour, PlayerInterface.TitleColour);
+    }
+
+    /// <summary>
+    /// The current display name and type of a selected level building, re-read from <see cref="PlacementServices.WorldInfo"/> so renames and
+    /// resets show on the panel at once without reselecting.
+    /// </summary>
+    (string Name, string? Type) LiveWorldName(SelectedBuilding focus, Simulation.Locks.BuildingDetail? detail)
+    {
+        if (focus.Placement is { } placement && player.Build.Services is { } host)
+        {
+            var info = host.WorldInfo(placement);
+            if (detail?.CustomName is { Length: > 0 } custom)
+                return (custom, info.Type ?? (custom != info.Name ? info.Name : null));
+
+            return (info.Name, info.Type);
+        }
+
+        if (detail?.CustomName is { Length: > 0 } customName)
+            return (customName, focus.Type ?? (customName != focus.Name ? focus.Name : null));
+
+        return (focus.Name, focus.Type);
     }
 
     /// <summary>
@@ -738,13 +771,19 @@ sealed class BuildingSelection(PlayerInterface player)
     static string RenameTip => Loc.Tr("Give the building a name of your own, shown on its panel, its inventory and the jobs that use it.");
 
     /// <summary>
+    /// The panel's Rename button line.
+    /// </summary>
+    static PlayerInterface.HudLine RenameButton() =>
+        new("", Loc.Tr("Rename"), ValueColour: PlayerInterface.MainColour, Tooltip: RenameTip, Action: RenameAction);
+
+    /// <summary>
     /// The construction buttons of a site of the player's faction without a level placement: Dismantle, Rename (Meitou), and while unfinished PAUSE
     /// CONSTRUCTION (or its [PAUSED] caption).
     /// </summary>
     static void AddConstructionButtons(Simulation.Construction.BuildingSnapshot site, List<PlayerInterface.HudLine> state)
     {
         state.Add(new("", Loc.Tr("Dismantle"), ValueColour: PlayerInterface.BadBrightColour, Action: "meitou:building-dismantle"));
-        state.Add(new("", Loc.Tr("Rename"), ValueColour: PlayerInterface.MainColour, Tooltip: RenameTip, Action: RenameAction));
+        state.Add(RenameButton());
         if (site.Complete) return;
 
         state.Add(site.Paused
@@ -1242,7 +1281,7 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The doors, their locks and the public toggle of a town building the player owns.
+    /// The doors, their locks, public toggle and rename action of a town building the player owns.
     /// </summary>
     void TownBuildingAction(SelectedBuilding focus, Simulation.Locks.BuildingDetail detail, string action)
     {
@@ -1260,10 +1299,15 @@ sealed class BuildingSelection(PlayerInterface player)
             var nowPublic = !PublicOf(focus, null, detail);
             player.Say(new Simulation.Construction.SetBuildingPublic(focus.Instance, nowPublic) { Tick = player.Session.CommandTick });
         }
+        else if (action == "building-rename" && detail is { Bed: null, Lock: null })
+        {
+            player.InterfaceSounds.Sound("General_Click");
+            player.RenameBuildingDialog.Ask(focus.Instance, LiveWorldName(focus, detail).Name);
+        }
     }
 
     /// <summary>
-    /// The buttons of a site of the player's: upgrade, downgrade, public, dismantle, the machines, pause and doors.
+    /// The buttons of a site of the player's: upgrade, downgrade, public, rename, dismantle, the machines, pause and doors.
     /// </summary>
     void SiteAction(string id, string action)
     {
@@ -1279,12 +1323,13 @@ sealed class BuildingSelection(PlayerInterface player)
             player.Say(new Simulation.Construction.SetBuildingPublic(id, !site.Public) { Tick = player.Session.CommandTick });
         }
 
-        if (action == "building-rename" && own && site is { LevelPlacement: null })
+        if (action == "building-rename" && own && site is not null)
         {
             player.InterfaceSounds.Sound("General_Click");
-            player.RenameBuildingDialog.Ask(id, site.CustomName ?? player.Build.ShownSiteName(site));
+            var detail = player.Session.CurrentSnapshot.InspectedBuilding is { } d && d.Instance == id ? d : null;
+            player.RenameBuildingDialog.Ask(id, site.CustomName ?? detail?.CustomName ?? player.Build.ShownSiteName(site));
         }
-        else if (action == "building-dismantle" && own && site is { LevelPlacement: null })
+        else if (action == "building-dismantle" && own && site is { LevelPlacement: null, TownBuilt: false })
         {
             // Slot 84 (FUN_14054db30): with furniture in it the furniture warning, else "Are you sure?"; Yes dismantles it at once
             // (Building::confirmDismantle).

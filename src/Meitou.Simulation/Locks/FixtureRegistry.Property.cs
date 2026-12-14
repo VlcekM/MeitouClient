@@ -72,11 +72,19 @@ public sealed partial class FixtureRegistry
     /// the player's property and keeps its interior, where a player owner alone would count as a bought, emptied house.
     /// </summary>
     const string TakenOverKey = "meitou taken over";
+    /// <summary>
+    /// The Meitou key of a town building's custom name (matching <see cref="Saving.BuildingSave.CustomNameKey"/>), written only when set.
+    /// </summary>
+    const string CustomNameKey = "meitou custom name";
 
     /// <summary>
     /// The town properties by building key.
     /// </summary>
     readonly Dictionary<string, Property> _properties = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The custom names owners gave to level town buildings, by building key (<see cref="RenameOwned"/>).
+    /// </summary>
+    readonly Dictionary<string, string> _customNames = new(StringComparer.Ordinal);
     /// <summary>
     /// The cache of <see cref="OwnedProperties"/>, by faction (cleared: made again).
     /// </summary>
@@ -87,6 +95,11 @@ public sealed partial class FixtureRegistry
     (IReadOnlySet<string> Keys, int Roster)? _playedProperties;
 
     /// <summary>
+    /// Bumped whenever a town building's custom name changes so <see cref="Publishing.LevelViews"/> republishes level building names.
+    /// </summary>
+    public long CustomNamesRevision { get; private set; }
+
+    /// <summary>
     /// Registers a town building as a property when it is a house (function 19, or no function and an interior), or any building taken over
     /// (<paramref name="takenOver"/>), that is not a gate or linked wall.
     /// </summary>
@@ -95,6 +108,12 @@ public sealed partial class FixtureRegistry
         var record = data.Db.Find(building.BuildingId);
         if (record is null || record.GetBool("is wall gate") || record.GetBool("links together")) return;
         if (!takenOver && !IsHouse(data, record)) return;
+
+        if (!_customNames.ContainsKey(building.Key)
+            && RenameSite.Clean(Saved?.GetValueOrDefault(building.Key)?.Strings.GetValueOrDefault(CustomNameKey)) is { } customName)
+        {
+            _customNames[building.Key] = customName;
+        }
 
         _properties[building.Key] = new(data, site, building, owner) { Purchased = purchased, TakenOver = takenOver };
         DropOwnedLists();
@@ -123,9 +142,55 @@ public sealed partial class FixtureRegistry
         faction >= 0 && _properties.TryGetValue(building, out var p) && p.Owner == faction && p.Taken;
 
     /// <summary>
-    /// The name of property <paramref name="building"/>'s building; null when it is no property.
+    /// The custom name the owner gave town building <paramref name="building"/> (<see cref="RenameSite"/>); null when none is set.
     /// </summary>
-    internal string? PropertyName(string building) => _properties.TryGetValue(building, out var p) ? p.Building.Name : null;
+    public string? CustomNameOf(string building)
+    {
+        if (_customNames.TryGetValue(building, out string? name)) return name;
+        if (_properties.ContainsKey(building)) return null;
+
+        return RenameSite.Clean(Saved?.GetValueOrDefault(building)?.Strings.GetValueOrDefault(CustomNameKey));
+    }
+
+    /// <summary>
+    /// Sets or clears the custom name of an owned town property <paramref name="building"/> (<see cref="RenameSite"/>), syncing its rebuild site
+    /// when one exists. Returns true when <paramref name="building"/> is an owned property of <paramref name="faction"/>.
+    /// </summary>
+    internal bool RenameOwned(World world, string building, int faction, string? name)
+    {
+        if (faction < 0 || PropertyOwner(building) != faction) return false;
+
+        string? cleaned = RenameSite.Clean(name);
+        string? previous = _customNames.GetValueOrDefault(building);
+        bool changed = !string.Equals(previous, cleaned, StringComparison.Ordinal);
+
+        if (cleaned is null)
+        {
+            _customNames.Remove(building);
+            Saved?.GetValueOrDefault(building)?.Strings.Remove(CustomNameKey);
+        }
+        else
+        {
+            _customNames[building] = cleaned;
+        }
+
+        if (changed) CustomNamesRevision++;
+
+        if (_properties.TryGetValue(building, out var p) && p.Construction is { } site
+            && !string.Equals(site.CustomName, cleaned, StringComparison.Ordinal))
+        {
+            site.CustomName = cleaned;
+            world.Buildings.Touch();
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The name of property <paramref name="building"/>'s building (its custom name first); null when it is no property.
+    /// </summary>
+    internal string? PropertyName(string building) =>
+        CustomNameOf(building) ?? (_properties.TryGetValue(building, out var p) ? p.Building.Name : null);
 
     /// <summary>
     /// The rebuild site of property <paramref name="building"/>; null for none.
@@ -372,6 +437,23 @@ public sealed partial class FixtureRegistry
                 int owner = OwnerNow(data, b, townFaction);
                 if ((uint)owner < (uint)data.Factions.Count && owner != data.PlayerFaction) state.Strings[OwnerKey] = data.FactionRecord(owner).Id;
             }
+        }
+    }
+
+    /// <summary>
+    /// Writes every renamed town building's custom name into its saved record (<see cref="CustomNameKey"/>), and drops the key from registered
+    /// properties whose custom name was cleared.
+    /// </summary>
+    public void WriteCustomNames(IReadOnlyDictionary<string, FcsRecord> states)
+    {
+        foreach (var (key, name) in _customNames)
+        {
+            if (states.TryGetValue(key, out var state)) state.Strings[CustomNameKey] = name;
+        }
+
+        foreach (string key in _properties.Keys)
+        {
+            if (!_customNames.ContainsKey(key) && states.TryGetValue(key, out var state)) state.Strings.Remove(CustomNameKey);
         }
     }
 
@@ -658,6 +740,7 @@ public sealed partial class FixtureRegistry
         {
             _residentStamps.Remove(key);
             _conditions.Forget(key);
+            if (_customNames.Remove(key)) CustomNamesRevision++;
         }
 
         foreach (var b in town.Buildings)
@@ -907,6 +990,9 @@ public sealed partial class FixtureRegistry
         if (p.TakenOver) state.Bools[TakenOverKey] = true;
         else state.Bools.Remove(TakenOverKey);
 
+        if (_customNames.TryGetValue(building, out string? customName)) state.Strings[CustomNameKey] = customName;
+        else state.Strings.Remove(CustomNameKey);
+
         if (p.Construction is { } site)
         {
             state.Bools["meitou town construction"] = true;
@@ -970,6 +1056,7 @@ public sealed partial class FixtureRegistry
             Destroyed = destroyed,
             Progress = progress,
             Paused = Bool("pause", false),
+            CustomName = CustomNameOf(b.Key),
             Public = _publicFlags.GetValueOrDefault(b.Key, Bool("is public day", true)),
             Materials = data.Materials.Select((m, i) => new MaterialSlot(m.Item, m.Required)
             { Delivered = Math.Clamp(Float($"{i}construction mats", complete ? m.Required : 0), 0, m.Required) }).ToArray(),
@@ -1021,6 +1108,22 @@ public sealed partial class FixtureRegistry
         {
             h.Add(Rng.StableHash(key));
             h.Add(p.Owner);
+        }
+    }
+
+    /// <summary>
+    /// Adds the town buildings' custom names to the world's state hash, in key order, when any are set.
+    /// </summary>
+    void HashCustomNames(ref StateHasher h)
+    {
+        if (_customNames.Count == 0) return;
+
+        h.Add(0x434E616D);
+        h.Add(_customNames.Count);
+        foreach (var (key, name) in _customNames.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            h.Add(Rng.StableHash(key));
+            h.Add(Rng.StableHash(name));
         }
     }
 }
