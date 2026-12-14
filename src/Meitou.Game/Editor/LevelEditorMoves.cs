@@ -272,7 +272,7 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     static (string? Interior, string? Exterior) Layouts(WorldLevelData levels, BuildingPlacement placement)
     {
         if (placement.InteriorLayout is not null || placement.ExteriorLayout is not null) return (placement.InteriorLayout, placement.ExteriorLayout);
-        if (placement.StateId is not { } stateId || !levels.Zones.TryGetValue(placement.Zone, out var db) || db.Find(stateId) is not { } state)
+        if (placement.StateId is not { } stateId || !levels.Zones.TryGetValue(placement.StateZone ?? placement.Zone, out var db) || db.Find(stateId) is not { } state)
             return (null, null);
 
         return (Named(state.Strings.GetValueOrDefault("interior layout name")), Named(state.Strings.GetValueOrDefault("exterior layout name")));

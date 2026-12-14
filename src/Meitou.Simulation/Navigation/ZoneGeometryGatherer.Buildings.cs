@@ -257,7 +257,7 @@ internal sealed partial class ZoneGeometryGatherer
     /// <summary>
     /// The state record of a placement in its zone file (null when it has none).
     /// </summary>
-    GameRecord? StateOf(BuildingPlacement b) => b.StateId is not null && _levels.Zones.TryGetValue(b.Zone,
+    GameRecord? StateOf(BuildingPlacement b) => b.StateId is not null && _levels.Zones.TryGetValue(b.StateZone ?? b.Zone,
             out var zoneDb) ? zoneDb.Find(b.StateId) : null;
 
     /// <summary>

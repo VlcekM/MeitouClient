@@ -507,8 +507,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
     /// <summary>
     /// Takes a camera's focus in. A single player's world has one camera. A server's keeps each seat's own (<see cref="SeatCameras"/>), and
-    /// <see cref="Focus"/> is seat 0's alone, so a seat's camera never moves what only the host's does (build levels, announcements); a seat's talks are
-    /// measured against its own camera (<see cref="FocusOf"/>).
+    /// <see cref="Focus"/> is seat 0's alone, so a seat's camera never moves what only the host's does (build levels); a seat's talks and campaign
+    /// announcements are measured against its own camera (<see cref="FocusOf"/>).
     /// </summary>
     void NoteFocus(World world, FocusCommand focus)
     {

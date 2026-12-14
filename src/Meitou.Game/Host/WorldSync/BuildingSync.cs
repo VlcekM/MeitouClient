@@ -761,7 +761,7 @@ sealed class BuildingSync(GameHost host)
                 townOf = TownBuildings(d);
             }
             var levels = host.Scene.Objects?.Levels;
-            var state = levels is not null && placement.StateId is { } stateId && levels.Zones.TryGetValue(zone, out var zoneDb)
+            var state = levels is not null && placement.StateId is { } stateId && levels.Zones.TryGetValue(placement.StateZone ?? zone, out var zoneDb)
                 ? zoneDb.Find(stateId) : null;
             var info = townOf is not null && townOf.TryGetValue((zone, instance), out var found) ? found
                 : host.PopData is null ? ReplicaTownOf(placement.Key) : default((string Town, int Owner, int Site, int Index)?);
