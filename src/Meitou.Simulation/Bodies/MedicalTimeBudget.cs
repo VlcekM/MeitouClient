@@ -28,6 +28,13 @@ public sealed class MedicalTimeBudget
     public const int PeriodicTurns = 8;
 
     /// <summary>
+    /// Target length of one periodic round on a multiplayer server (ticks): keeps movement speed updates (Sneak, encumbrance, gear, injuries)
+    /// responsive when multiple players' loaded zones raise the alive count (#2394), while staying wide enough that movement XP does not round away
+    /// (#1968).
+    /// </summary>
+    public const int ServerPeriodicRoundTicks = 12;
+
+    /// <summary>
     /// The settings' <c>npc range</c> default (settings.cfg, docs/formats/settings.md): without a camera view, within it of the camera an NPC counts
     /// as in view and so flagged. Meitou flags every NPC within this distance of <see cref="World.ViewPosition"/>.
     /// </summary>
@@ -70,6 +77,13 @@ public sealed class MedicalTimeBudget
     }
 
     /// <summary>
+    /// The periodic updates this frame: <see cref="PeriodicTurns"/> in single-player (vanilla parity), scaled on a server so a full round finishes
+    /// within <see cref="ServerPeriodicRoundTicks"/> ticks regardless of world population (#2394).
+    /// </summary>
+    public static int PeriodicTurnsFor(World world, int listed) =>
+        world.Settings.Server is null ? PeriodicTurns : Math.Max(PeriodicTurns, (listed + ServerPeriodicRoundTicks - 1) / ServerPeriodicRoundTicks);
+
+    /// <summary>
     /// Whether the character in <paramref name="slot"/> had a medical turn this frame.
     /// </summary>
     public bool HadTurn(int slot) => (uint)slot < (uint)_turns.Length && _turns[slot];
@@ -91,7 +105,7 @@ public sealed class MedicalTimeBudget
         int listed = table.Count;
         var unflaggedRound = new Round(_unflaggedCursor, UnflaggedTurns);
         var flaggedRound = new Round(_flaggedCursor, FlaggedTurns(_flaggedLastFrame));
-        var periodicRound = new Round(_periodicCursor, PeriodicTurns);
+        var periodicRound = new Round(_periodicCursor, PeriodicTurnsFor(world, listed));
         int flagged = 0;
         int position = 0;
         if (_turns.Length < table.HighWater) _turns = new bool[Math.Max(table.HighWater, 2 * _turns.Length)];
