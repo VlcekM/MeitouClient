@@ -502,7 +502,7 @@ public sealed unsafe class MarkerRenderer : IDisposable
     }
 
     /// <summary>
-    /// Releases the vertices and the targets.
+    /// Releases the vertices, the targets and the two programs.
     /// </summary>
     public void Dispose()
     {
@@ -510,5 +510,7 @@ public sealed unsafe class MarkerRenderer : IDisposable
         if (_resolved != _msColour) _resolved?.Dispose();
         _msColour?.Dispose();
         _msDepth?.Dispose();
+        _program.Dispose();
+        _composite.Dispose();
     }
 }

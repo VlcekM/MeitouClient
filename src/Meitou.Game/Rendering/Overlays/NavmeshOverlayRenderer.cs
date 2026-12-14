@@ -203,11 +203,12 @@ public sealed unsafe class NavmeshOverlayRenderer : IDisposable
     }
 
     /// <summary>
-    /// Frees the geometry.
+    /// Frees the geometry and the program.
     /// </summary>
     public void Dispose()
     {
         _fill?.Dispose();
         _edges?.Dispose();
+        _program.Dispose();
     }
 }

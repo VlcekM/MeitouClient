@@ -434,6 +434,7 @@ internal sealed class WorldGpu : IDisposable
         NavmeshOverlay?.Dispose();
         InspectorOverlay?.Dispose();
         TownRangeOverlay?.Dispose();
+        HoverOutline?.Dispose();
         Water?.Dispose();
         Surfaces?.Dispose();
         Reflection?.Dispose();

@@ -627,12 +627,13 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     #endregion
 
     /// <summary>
-    /// Frees the target's bindless entry, the target and the mask meshes.
+    /// Frees the target's bindless entry, the target, the mask meshes and the program.
     /// </summary>
     public void Dispose()
     {
         if (_bindless is { } b) _gpu.Bindless.Free(BindlessKind.Texture2D, b.Index);
         _target?.Dispose();
         foreach (var m in _meshes.Values) m.Vertices?.Dispose();
+        _program.Dispose();
     }
 }
