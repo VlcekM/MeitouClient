@@ -686,6 +686,9 @@ sealed class FrontendScreens(PlayerInterface player)
         var confirm = PendingConfirmation;
         PendingConfirmation = null;
         player.FaithfulScreens.Close("message");
+
+        // A box that paused the world (a text prompt) lets it run again; a box its choice opens pauses it anew.
+        player.UpdateMenuPause();
         if (e.Widget == "ButtonA") confirm?.Confirm();
         else if (e.Widget == "ButtonB" && confirm?.Middle is { } middle) middle.Act();
     }

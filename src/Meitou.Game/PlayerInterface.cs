@@ -679,6 +679,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
 
         Frontend.PendingConfirmation = null;
         FaithfulScreens.Close("message");
+        UpdateMenuPause();
     }
 
     /// <summary>
