@@ -128,6 +128,12 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     readonly string? _bannerFontPath;
 
     /// <summary>
+    /// Resolved path to a monospace system font (<see cref="Overlays.DebugOverlay.SystemMonoFont"/>, a <c>.ttf</c>) for <see cref="DrawMonoText"/>;
+    /// null when none is installed (the primary font draws it then).
+    /// </summary>
+    readonly string? _monoFontPath;
+
+    /// <summary>
     /// Cached <see cref="UiFont"/> instances by integer pixel height.
     /// </summary>
     readonly Dictionary<int, UiFont> _fonts = [];
@@ -136,6 +142,11 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// Cached display banner <see cref="UiFont"/> instances (<c>MailartRubberstamp-Regular.ttf</c>) by integer pixel height.
     /// </summary>
     readonly Dictionary<int, UiFont> _bannerFonts = [];
+
+    /// <summary>
+    /// Cached monospace <see cref="UiFont"/> instances (<see cref="_monoFontPath"/>) by integer pixel height.
+    /// </summary>
+    readonly Dictionary<int, UiFont> _monoFonts = [];
 
     /// <summary>
     /// Pooled frame SDF shape vertex buffer (grows on demand, never reallocated on steady-state frames).
@@ -295,6 +306,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         Atlas = new MeitouAtlas(gpu, resources, resolve, preloadedAtlas);
         _fontPath = resolve(UiPainter.StandardFontFile);
         _bannerFontPath = resolve("MailartRubberstamp-Regular.ttf");
+        _monoFontPath = Overlays.DebugOverlay.SystemMonoFont(".ttf");
     }
 
     /// <summary>
@@ -878,6 +890,43 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         var (font, scale) = ResolveFont(pixelSize);
         if (font is null) return 0f;
 
+        return DrawGlyphs(font, scale, text, x, y + font.Baseline * scale, colour, letterSpacing, uppercase);
+    }
+
+    /// <summary>
+    /// Draws single-line <paramref name="text"/> in the monospace system font, on the baseline <see cref="DrawText"/> gives text at
+    /// <paramref name="y"/>; in the primary font when no monospace font is installed.
+    /// </summary>
+    public float DrawMonoText(string text, float x, float y, float pixelSize, Vector4 colour)
+    {
+        if (string.IsNullOrEmpty(text) || colour.W <= 0.001f || _opacity <= 0.001f) return 0f;
+        var (font, scale) = ResolveMonoFont(pixelSize);
+        if (font is null) return DrawText(text, x, y, pixelSize, colour);
+
+        var (primary, primaryScale) = ResolveFont(pixelSize);
+        float baseline = y + (primary is null ? font.Baseline * scale : primary.Baseline * primaryScale);
+        return DrawGlyphs(font, scale, text, x, baseline, colour, 0f, false);
+    }
+
+    /// <summary>
+    /// The width <see cref="DrawMonoText"/> gives <paramref name="text"/> at <paramref name="pixelSize"/>.
+    /// </summary>
+    public float MeasureMonoText(string text, float pixelSize)
+    {
+        if (string.IsNullOrEmpty(text)) return 0f;
+        var (font, scale) = ResolveMonoFont(pixelSize);
+        if (font is null) return MeasureText(text, pixelSize);
+
+        font.CheckFallbacks();
+        return RunWidth(font, scale, text, 0f, false);
+    }
+
+    /// <summary>
+    /// Draws <paramref name="text"/> in <paramref name="font"/> drawn at <paramref name="scale"/> from <paramref name="x"/> on
+    /// <paramref name="baseline"/>; returns its advance.
+    /// </summary>
+    float DrawGlyphs(UiFont font, float scale, string text, float x, float baseline, Vector4 colour, float letterSpacing, bool uppercase)
+    {
         font.CheckFallbacks();
         font.Prepare();
         int side = font.Side;
@@ -885,7 +934,6 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         bool snapped = font.Snapped && (font.Phases == 1 || MathF.Abs(scale - 1f) < 0.01f);
 
         float startX = x;
-        float baseline = y + font.Baseline * scale;
         float gy = font.Snapped ? MathF.Round(baseline) : baseline;
         int prev = -1;
         int savedChanges = UiFont.Changes;
@@ -1002,6 +1050,14 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         if (font is null) return text.Length * pixelSize * _fontScale * 0.55f;
 
         font.CheckFallbacks();
+        return RunWidth(font, scale, text, letterSpacing, uppercase);
+    }
+
+    /// <summary>
+    /// The advance of <paramref name="text"/> in <paramref name="font"/> drawn at <paramref name="scale"/>, kerned and letter-spaced.
+    /// </summary>
+    static float RunWidth(UiFont font, float scale, string text, float letterSpacing, bool uppercase)
+    {
         float w = 0f;
         int prev = -1;
         foreach (var rune in MyGuiText.Runes(text))
@@ -1153,20 +1209,30 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// rasterised at the requested integer size (keeping 1:1 texel-to-pixel snapping and subpixel phases crisp), scaling only outside the
     /// clamped range or on cache fallback.
     /// </summary>
-    (UiFont? Font, float Scale) ResolveFont(float pixelSize)
+    (UiFont? Font, float Scale) ResolveFont(float pixelSize) => ResolveFont(pixelSize, _fontPath, _fonts);
+
+    /// <summary>
+    /// <see cref="ResolveFont(float)"/> for the monospace system font; no font when none is installed.
+    /// </summary>
+    (UiFont? Font, float Scale) ResolveMonoFont(float pixelSize) => ResolveFont(pixelSize, _monoFontPath, _monoFonts);
+
+    /// <summary>
+    /// <see cref="ResolveFont(float)"/> for the font file at <paramref name="path"/>, cached in <paramref name="fonts"/>.
+    /// </summary>
+    (UiFont? Font, float Scale) ResolveFont(float pixelSize, string? path, Dictionary<int, UiFont> fonts)
     {
-        if (_fontPath is null) return (null, 1f);
+        if (path is null) return (null, 1f);
         float scaledPx = pixelSize * _fontScale;
         int key = FontKey(scaledPx);
         float exactScale = scaledPx is >= 9f and <= 48f ? 1f : scaledPx / Math.Max(key, 1);
-        if (_fonts.TryGetValue(key, out var existing)) return (existing, exactScale);
+        if (fonts.TryGetValue(key, out var existing)) return (existing, exactScale);
 
-        if (_fonts.Count >= MaxFonts)
+        if (fonts.Count >= MaxFonts)
         {
             UiFont? nearest = null;
             int bestKey = key;
             int bestDiff = int.MaxValue;
-            foreach (var (k, v) in _fonts)
+            foreach (var (k, v) in fonts)
             {
                 int diff = Math.Abs(k - key);
                 if (diff < bestDiff)
@@ -1180,8 +1246,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
             if (nearest is not null) return (nearest, scaledPx / Math.Max(bestKey, 1));
         }
 
-        var font = new UiFont(_gpu, new UiFontOptions(_fontPath, key * 64L, 72, Faithful: false, Snapped: true, Resource: null));
-        _fonts[key] = font;
+        var font = new UiFont(_gpu, new UiFontOptions(path, key * 64L, 72, Faithful: false, Snapped: true, Resource: null));
+        fonts[key] = font;
         return (font, exactScale);
     }
 
@@ -1586,6 +1652,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         _fonts.Clear();
         foreach (var font in _bannerFonts.Values) font.Dispose();
         _bannerFonts.Clear();
+        foreach (var font in _monoFonts.Values) font.Dispose();
+        _monoFonts.Clear();
         Atlas.Dispose();
         _shader.Dispose();
     }

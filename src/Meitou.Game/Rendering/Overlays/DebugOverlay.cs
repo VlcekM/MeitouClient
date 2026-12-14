@@ -262,9 +262,16 @@ public sealed unsafe class DebugOverlay : IDisposable
     /// </summary>
     public static DebugOverlay? TryCreate(IGpuContext gpu, Func<string, string?>? resolve = null, float pixelHeight = 16)
     {
-        var path = FontCandidates.FirstOrDefault(File.Exists) ?? resolve?.Invoke(UiPainter.StandardFontFile);
+        var path = SystemMonoFont() ?? resolve?.Invoke(UiPainter.StandardFontFile);
         return path is null ? null : new DebugOverlay(gpu, File.ReadAllBytes(path), pixelHeight);
     }
+
+    /// <summary>
+    /// The first installed monospace system font of <see cref="FontCandidates"/> whose file ends in <paramref name="extension"/> (any, when null); null
+    /// when none is. The Meitou UI's chat draws its time and channel letters in it too.
+    /// </summary>
+    internal static string? SystemMonoFont(string? extension = null) =>
+        FontCandidates.FirstOrDefault(p => (extension is null || p.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) && File.Exists(p));
 
     /// <summary>
     /// An overlay drawing in the TrueType font file <paramref name="path"/>, its glyphs baked with stb_truetype.

@@ -9,7 +9,8 @@ namespace Meitou.Game.Multiplayer;
 /// frame's controls each frame while <see cref="ChatBox.Shown"/>. It shows channel filter buttons along the top (<c>All</c> by default, plus each
 /// channel) and the newest lines, which never fade; while typing it shows the scrollback over the message being typed with its channel. Only the
 /// channel buttons take the mouse; the text is plain (a <c>#</c> never starts a colour). A ping (<see cref="ChatPings"/>) tints the panel and each mention is
-/// drawn in its colour (<see cref="ChatInk.Of"/>; MyGUI text has no bold or underline).
+/// drawn in its colour (<see cref="ChatInk.Of"/>; MyGUI text has no bold or underline). Under the panel a second one lists the <c>@</c> name drop-down
+/// (<see cref="ChatBox.Suggestions"/>), the selected name in the mention colour.
 /// </summary>
 sealed class FaithfulChatPanel(PlayerInterface player)
 {
@@ -17,7 +18,13 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// The panel's, the lines', the typing line's and the channel tab buttons' widget names.
     /// </summary>
     internal const string RootName = "ChatPanel", LinesBox = "ChatLines", InputBox = "ChatInput",
-        TabAll = "ChatTabAll", TabGlobal = "ChatTabGlobal", TabLocal = "ChatTabLocal", TabFaction = "ChatTabFaction";
+        TabAll = "ChatTabAll", TabGlobal = "ChatTabGlobal", TabLocal = "ChatTabLocal", TabFaction = "ChatTabFaction",
+        SuggestionsRoot = "ChatSuggestions", SuggestionsBox = "ChatSuggestionsText";
+
+    /// <summary>
+    /// The drop-down panel's place on screen as fractions of it (its left, top and width) and the height of its frame and of a name in it.
+    /// </summary>
+    const float DropX = 0.015f, DropY = 0.292f, DropWidth = 0.14f, DropFrame = 0.026f, DropLine = 0.021f;
 
     /// <summary>
     /// The channel tab buttons in display order.
@@ -81,13 +88,15 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         if (chat.Typing) b.Text[InputBox] = TypingCaption(chat);
         else b.Hidden.Add(InputBox);
 
+        BindSuggestions(b, chat.Suggestions);
+
         foreach (var (name, channel) in Tabs)
         {
             b.Text[name] = ChatLog.ViewName(channel);
             b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = chat.ViewChannel == channel ? "true" : "false" };
         }
 
-        foreach (string name in new[] { LinesBox, InputBox })
+        foreach (string name in new[] { LinesBox, InputBox, SuggestionsBox })
             b.Properties[name] = new Dictionary<string, string> { ["NeedMouse"] = "false" };
 
         if (chat.Pings.Flash() is > 0f and float flash) b.Properties[RootName] = new Dictionary<string, string> { ["Colour"] = FlashTint(flash) };
@@ -96,13 +105,36 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     }
 
     /// <summary>
+    /// The drop-down: hidden while closed, else a name a line, the selected one in <see cref="ChatInk.Mention"/>, its panel as tall as its lines.
+    /// </summary>
+    void BindSuggestions(UiBindings b, ChatSuggestions suggestions)
+    {
+        if (suggestions.Names.Count == 0 || _layout?.Find(SuggestionsRoot) is not { } root)
+        {
+            b.Hidden.Add(SuggestionsRoot);
+            return;
+        }
+
+        var lines = suggestions.Names.Select((name, i) => SuggestionLine(name, i == suggestions.Selected));
+        b.Text[SuggestionsBox] = string.Join('\n', lines);
+        b.RelativePositions[root] = new UiRect(DropX, DropY, DropWidth, DropFrame + DropLine * suggestions.Names.Count);
+    }
+
+    /// <summary>
+    /// A line of the drop-down: <c>@</c> and <paramref name="name"/>, literal, in <see cref="ChatInk.Mention"/> when <paramref name="selected"/>.
+    /// </summary>
+    static string SuggestionLine(string name, bool selected) =>
+        PlayerInterface.Tag(selected ? ChatInk.Mention : ChatInk.Name) + MyGuiColours.Literal("@" + name);
+
+    /// <summary>
     /// The panel's tint at a ping's <paramref name="flash"/>: from white toward a warm gold, as MyGUI "r g b".
     /// </summary>
     static string FlashTint(float flash) =>
         FormattableString.Invariant($"1 {1f - 0.2f * flash:0.###} {1f - 0.55f * flash:0.###}");
 
     /// <summary>
-    /// A line as a caption: its time, then a notice in its colour, else the channel's tag, an admin's tag, the sender's name and the text.
+    /// A line as a caption: a message's channel letter, the time, then a notice in its colour, else the sender's name (blue for an admin) and the
+    /// text.
     /// </summary>
     static string Caption(ChatEntry entry)
     {
@@ -111,9 +143,8 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         string text = ink + MentionedText(entry, ink);
         if (entry.Channel is not { } channel) return time + text;
 
-        string tag = PlayerInterface.Tag(ChatInk.Tag(channel)) + MyGuiColours.Literal(ChatInk.Prefix(channel));
-        string admin = entry.IsAdmin ? PlayerInterface.Tag(ChatInk.AdminTag) + MyGuiColours.Literal(ChatInk.AdminPrefix(entry)) : "";
-        return time + tag + admin + PlayerInterface.Tag(ChatInk.Name) + MyGuiColours.Literal(entry.Sender) + ": " + text;
+        string tag = PlayerInterface.Tag(ChatInk.Tag(channel)) + MyGuiColours.Literal(ChatInk.Letter(channel));
+        return tag + time + PlayerInterface.Tag(ChatInk.NameOf(entry)) + MyGuiColours.Literal(entry.Sender) + ": " + text;
     }
 
     /// <summary>

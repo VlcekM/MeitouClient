@@ -132,7 +132,7 @@ internal sealed class MeitouChatPanel
         if (rows.Count > 0)
         {
             renderer.PushClip(view);
-            ChatRows.Draw(renderer, CollectionsMarshal.AsSpan(rows), panel.X + pad, view.Y + view.Height - contentH + back, rowH, px);
+            ChatRows.Draw(canvas, CollectionsMarshal.AsSpan(rows), panel.X + pad, view.Y + view.Height - contentH + back, rowH, px, view);
             renderer.PopClip();
         }
 
@@ -141,6 +141,7 @@ internal sealed class MeitouChatPanel
         var well = new UiRect(panel.X + pad, panel.Y + height - pad - InputHeight * s, box.Width - pad * 2f, InputHeight * s);
         _scrollback.DrawBar(canvas, view, contentH, pad);
         DrawTyping(canvas, chat, well, px);
+        DrawSuggestions(canvas, chat.Suggestions, well, px, s, below: fromTop);
     }
 
     /// <summary>
@@ -249,6 +250,11 @@ internal sealed class MeitouChatPanel
     #region Typing
 
     /// <summary>
+    /// The <c>@</c> name drop-down's layout in logical pixels: its inner padding, a row's height and its least width.
+    /// </summary>
+    const float DropPad = 4f, DropRowHeight = 20f, DropMinWidth = 120f;
+
+    /// <summary>
     /// The typing well: the channel's tag, then the draft (scrolled to keep the caret in view) and the blinking caret, or the hint while it is empty.
     /// </summary>
     static void DrawTyping(KitCanvas canvas, ChatBox chat, UiRect r, float px)
@@ -274,6 +280,46 @@ internal sealed class MeitouChatPanel
         if (CaretOn()) renderer.Rect(new UiRect(x - shift + caretX, y, 1.5f * canvas.Scale, renderer.LineHeight(px)), ink);
 
         renderer.PopClip();
+    }
+
+    /// <summary>
+    /// The <c>@</c> name drop-down (<see cref="ChatBox.Suggestions"/>) under the panel's bottom edge (<paramref name="below"/>: a dock anchored to the
+    /// screen's top) or rising from the typing well's top over the scrollback: a plate with a row a name, the selected one (the name Tab puts next, or
+    /// put last) filled and bright.
+    /// </summary>
+    static void DrawSuggestions(KitCanvas canvas, ChatSuggestions suggestions, UiRect well, float px, float s, bool below)
+    {
+        if (suggestions.Names.Count == 0) return;
+
+        var renderer = canvas.Renderer;
+        float pad = DropPad * s, rowH = DropRowHeight * s;
+        float widest = suggestions.Names.Max(n => renderer.MeasureText("@" + n, px));
+        float width = MathF.Min(well.Width, MathF.Max(DropMinWidth * s, widest + pad * 4f));
+        float height = suggestions.Names.Count * rowH + pad * 2f;
+        float top = below ? well.Y + well.Height + Pad * s + 2f * s : well.Y - height - 2f * s;
+        var plate = new UiRect(well.X, top, width, height);
+        renderer.Rect(plate, canvas.Tokens.Plate with { W = 0.96f }, 4f * s, canvas.Tokens.PlateRim);
+
+        for (int i = 0; i < suggestions.Names.Count; i++)
+        {
+            var row = new UiRect(plate.X + pad, plate.Y + pad + i * rowH, plate.Width - pad * 2f, rowH);
+            DrawSuggestion(canvas, suggestions.Names[i], i == suggestions.Selected, row, px);
+        }
+    }
+
+    /// <summary>
+    /// One name of the drop-down in <paramref name="r"/>: <c>@</c> and the name, on a filled and rimmed row when <paramref name="selected"/>.
+    /// </summary>
+    static void DrawSuggestion(KitCanvas canvas, string name, bool selected, UiRect r, float px)
+    {
+        var renderer = canvas.Renderer;
+        var tokens = canvas.Tokens;
+        float inset = 4f * canvas.Scale;
+        if (selected) renderer.Rect(r, Vector4.Lerp(tokens.Plate, tokens.Paper, 0.3f) with { W = 0.92f }, 3f * canvas.Scale, tokens.BrassLight);
+
+        float y = r.Y + (r.Height - renderer.LineHeight(px)) * 0.5f;
+        string text = renderer.FitText("@" + name, r.Width - inset * 2f, px);
+        renderer.DrawText(text, r.X + inset, y, px, selected ? tokens.PaperLight : tokens.GreyedBright);
     }
 
     /// <summary>

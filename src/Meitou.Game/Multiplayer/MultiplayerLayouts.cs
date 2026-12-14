@@ -168,7 +168,7 @@ static class MultiplayerLayouts
 
     /// <summary>
     /// The chat panel (<see cref="FaithfulChatPanel"/>): a floating panel in the top-left corner of the screen with channel filter buttons along the
-    /// top and the lines over the message being typed. Only the channel buttons take the mouse.
+    /// top and the lines over the message being typed, and under it the <c>@</c> name drop-down. Only the channel buttons take the mouse.
     /// </summary>
     public static MyGuiLayout Chat()
     {
@@ -180,12 +180,16 @@ static class MultiplayerLayouts
             Button(FaithfulChatPanel.TabFaction, 0.75, 0.03, 0.22, 0.11));
         string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.16, 0.94, 0.64, "TextAlign", "Left Bottom", "WordWrap", "true");
         string input = Widget("TextBox", text, FaithfulChatPanel.InputBox, 0.03, 0.82, 0.94, 0.14, "TextAlign", "Left VCenter");
+        string suggestions = Widget("TextBox", text, FaithfulChatPanel.SuggestionsBox, 0.06, 0.04, 0.88, 0.92, "TextAlign", "Left Top");
         return MyGuiReader.ParseLayout($"""
             <MyGUI type="Layout">
               <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.006 0.01 0.30 0.28" layer="Middle" name="{FaithfulChatPanel.RootName}">
                 {tabs}
                 {lines}
                 {input}
+              </Widget>
+              <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.015 0.292 0.14 0.15" layer="Middle" name="{FaithfulChatPanel.SuggestionsRoot}">
+                {suggestions}
               </Widget>
             </MyGUI>
             """);

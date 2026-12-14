@@ -1464,7 +1464,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   while the HUD's docks are (`HudComposer.DocksHidden`: not in build mode). `OpenChat` (Meitou's
   own input action, default Enter, rebindable) starts typing while shown and seated, with no modal window open and no text box focused, after the windows'
   own keys (`PlayerInterface.UiKey`: a window's focused or default button still takes Enter); the open key's own character is dropped. While typing every key is the chat's and `UiEditing` is true, so the game's shortcuts, camera keys and mods' chords wait: Enter
-  sends (empty: just closes), Esc cancels, Tab / Shift+Tab cycles Global, Local, Faction (kept between messages), except with the caret at the end of a word that starts with `@` (the `@` opening the draft or after a space): then it completes the word to the first held seat's name (`ChatCompletion`: the latest snapshot's seats but the server's and the own, alphabetical, any case) that starts with what was typed, plus a space, and each further Tab (Shift+Tab back) swaps in the next match until another key is pressed; no match, nothing happens, the wheel scrolls three lines per step and Page Up / Page Down seven (the Faithful panel's page, with one line of overlap). New messages keep the current page in place. Left,
+  sends (empty: just closes), Esc cancels, Tab / Shift+Tab cycles Global, Local, Faction (kept between messages), except with the caret at the end of a word that starts with `@` (the `@` opening the draft or after a space): then it completes the word to the first held seat's name (`ChatCompletion`: the latest snapshot's seats but the server's and the own, alphabetical, any case) that starts with what was typed, plus a space, and each further Tab (Shift+Tab back; Down and Up the same) swaps in the next match until another key is pressed; no match, nothing happens. While the caret ends such a word, or a cycle runs among several names, a drop-down under the panel (in the Meitou UI over the typing line when its dock is anchored to the bottom) lists up to six matches, the one Tab puts next (or put last) highlighted; the wheel scrolls three lines per step and Page Up / Page Down seven (the Faithful panel's page, with one line of overlap). New messages keep the current page in place. Left,
   Right, Home, End, Backspace and Delete edit (a surrogate pair is one character), Ctrl+V pastes on one line. Typing ends when a modal window opens or the link
   goes. Any Unicode text, at most 300 characters.
 - **`@location`** (`ChatLocation`, client side): on sending, each `@location` (any case, the next character no letter or digit) becomes the sender's
@@ -1472,8 +1472,11 @@ Whatever the rules, the characters of players who are not there leave the world 
   to 300 characters.
 - **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
-  Each line opens with the time it arrived on this computer's clock, `hh:mm:ss ` on the 24-hour clock in a muted colour (`ChatEntry.Time`,
-  `ChatInk.TimePrefix`; the wire carries no time), in both UI styles; the tip and `/help`'s lines have none.
+  A message reads `[G] [hh:mm:ss] Name: text`: the first letter of its channel's name in brackets in the channel's colour (`ChatInk.Letter`; the Meitou
+  UI names the channel in a tooltip on it), the time it arrived on this computer's clock on the 24-hour clock in a muted colour (`ChatEntry.Time`,
+  `ChatInk.TimePrefix`; the wire carries no time), the sender's name (an admin's blue, `ChatInk.NameOf`) and the text; a notice has no letter. The
+  Meitou UI draws the letter and the time in a monospace system font (`DebugOverlay.SystemMonoFont`: Consolas, DejaVu or Liberation Mono; the UI
+  font when none is installed); the Faithful UI in its own. The tip and `/help`'s lines have no time.
 - **Joins and leaves** show as notices ("Host and join", "Join and leave"). When this game's seat first joins a server (not again on a reconnect to it),
   a tip follows its join notice: `@name`, `@location` and `/help` (`ChatHelp.Tip`). The tip and `/help`'s lines are drawn in the names' colour.
 - **The server's line** (`HubChat.Announce`, `ReplicationHub.Announce`): the web console, `server-say <text>` ([Moderation](#moderation)), RCON `say <text>` ([RCON](dedicated-server.md#rcon)), or an F10-authenticated admin's `/announce <text>` or `/say <text>` in chat sends the text, one
@@ -1487,8 +1490,7 @@ Whatever the rules, the characters of players who are not there leave the world 
 - **Drawing**: in the screen's top-left corner by default, with compact channel filter buttons along the top (`All` by default, plus `Global`, `Local`,
   `Faction`; clicking a channel also switches the active sending channel, and non-presence system notices stay visible in filtered views) over the newest
   lines, which never fade (Faithful 8, Meitou as many as fit the box); while
-  typing it shows the scrollback over the typing line (the channel, the draft and its caret, or a hint). An admin's line shows a blue `[Admin]` tag (`ChatInk.AdminTag`)
-  between the channel's tag and the name. Faithful: `MultiplayerLayouts.Chat` (`Kenshi_FloatingPanelSkin`,
+  typing it shows the scrollback over the typing line (the channel, the draft and its caret, or a hint). Faithful: `MultiplayerLayouts.Chat` (`Kenshi_FloatingPanelSkin`,
   `Kenshi_TextboxStandardText`, four `Kenshi_Button1` tabs) added to the frame's controls, only the channel buttons taking the mouse, `#` doubled (`MyGuiColours.Literal`). Meitou: `MeitouChatPanel` in
   the HUD's dock pass (hidden with the docks, so also in build mode), the text drawn as it is, in the `chat` dock's box that HUD Edit Mode places, scales,
   resizes, fades (its opacity, 20-100%, whole while typing) and hides (a hidden chat still shows while typing); the same code on Metal. While typing, the Meitou panel holds the whole scrollback
@@ -1505,7 +1507,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   channel filter buttons (`All` by default), with the match count. It follows the newest line while scrolled to the end. The Faithful UI's DIALOGUE tab has no chat view.
 
 **Verified** for the server's line (2026-12-13, a `--server --no-gpu --new-game` run and a `--connect --headless` client, Faithful UI): `server-say`
-with a text was delivered to the one seated client, whose chat showed `[Global] [Admin] Server: <text>` and whose message box showed the text; with
+with a text was delivered to the one seated client, whose chat showed the line from `Server` in Global and whose message box showed the text; with
 no text it was refused as `BadText`. The rest is only built (Release, and the `MeitouMetal` build): it has not run against a live server, in either UI
 style or on Metal; the control channel's only chat command is `server-say`.
 

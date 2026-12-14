@@ -4,8 +4,8 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The chat's colours in both UI styles, as MyGUI "r g b" strings: a line's time, a channel's tag, an admin's tag, the sender's name, the text, the
-/// mentions, a notice (a join or leave and the guide their own) and the typing hint.
+/// The chat's colours in both UI styles, as MyGUI "r g b" strings: a line's time, a channel's tag, an admin's name, the sender's name, the text, the
+/// mentions, a notice (a join or leave and the guide their own) and the typing hint; and the heads that open a line (<c>[G] [hh:mm:ss] Name: </c>).
 /// </summary>
 static class ChatInk
 {
@@ -25,9 +25,14 @@ static class ChatInk
     public const string Time = Hint;
 
     /// <summary>
-    /// The tag before an admin's name (blue).
+    /// An admin's name in a chat line and the tag before an admin's speech bubble (blue).
     /// </summary>
     public const string AdminTag = "0.38 0.62 1";
+
+    /// <summary>
+    /// The colour of the name of <paramref name="entry"/>'s sender: <see cref="AdminTag"/> for an admin, else <see cref="Name"/>.
+    /// </summary>
+    public static string NameOf(ChatEntry entry) => entry.IsAdmin ? AdminTag : Name;
 
     /// <summary>
     /// A mention of this player in another's line (warm gold; the Meitou UI also draws it bold and underlined).
@@ -79,18 +84,25 @@ static class ChatInk
     public static string Text => PlayerInterface.MainColour;
 
     /// <summary>
-    /// The time that opens <paramref name="entry"/>'s line: its arrival as "hh:mm:ss " on the 24-hour clock; empty for the guide's lines (the tip and
-    /// <c>/help</c>'s list, which are no event).
+    /// The time after a line's channel letter (<see cref="Letter"/>): its arrival as "[hh:mm:ss] " on the 24-hour clock; empty for the guide's lines
+    /// (the tip and <c>/help</c>'s list, which are no event).
     /// </summary>
-    public static string TimePrefix(ChatEntry entry) => entry.IsGuide ? "" : entry.Time.ToString("HH:mm:ss ", CultureInfo.InvariantCulture);
+    public static string TimePrefix(ChatEntry entry) => entry.IsGuide ? "" : entry.Time.ToString("[HH:mm:ss] ", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// The tag that opens a line of <paramref name="channel"/>: its name in brackets.
+    /// The tag that opens a message of <paramref name="channel"/>: the first letter of its name in brackets ("[G] ", "[L] ", "[F] " in English);
+    /// hovering it names the channel in the Meitou UI.
+    /// </summary>
+    public static string Letter(ChatChannel channel) =>
+        "[" + StringInfo.GetNextTextElement(ChatLog.ChannelName(channel)).ToUpper(CultureInfo.CurrentCulture) + "] ";
+
+    /// <summary>
+    /// The tag that opens the typing line on <paramref name="channel"/>: its name in brackets.
     /// </summary>
     public static string Prefix(ChatChannel channel) => "[" + ChatLog.ChannelName(channel) + "] ";
 
     /// <summary>
-    /// The tag before the name of <paramref name="entry"/>'s sender: "[Admin] " for an admin, else empty.
+    /// The tag before an admin's speech bubble text (<paramref name="entry"/>'s sender's): "[Admin] " for an admin, else empty.
     /// </summary>
     public static string AdminPrefix(ChatEntry entry) => entry.IsAdmin ? "[" + Loc.Tr("Admin") + "] " : "";
 }

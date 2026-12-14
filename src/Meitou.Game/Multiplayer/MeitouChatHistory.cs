@@ -106,7 +106,8 @@ internal sealed class MeitouChatHistory
         int first = Math.Clamp((int)(scroll / rowH), 0, rows.Count);
         int shown = Math.Min(rows.Count - first, (int)(inner.Height / rowH) + 2);
         renderer.PushClip(inner);
-        ChatRows.Draw(renderer, CollectionsMarshal.AsSpan(rows).Slice(first, shown), inner.X, inner.Y - scroll + first * rowH, rowH, px);
+        var shownRows = CollectionsMarshal.AsSpan(rows).Slice(first, shown);
+        ChatRows.Draw(canvas, shownRows, inner.X, inner.Y - scroll + first * rowH, rowH, px, inner);
         renderer.PopClip();
 
         canvas.Scrollbar(IdScroll, r, contentH, inner.Height, insetRight: 4f, padY: 8f);

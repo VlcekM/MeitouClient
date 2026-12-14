@@ -7,10 +7,16 @@ namespace Meitou.Game.Multiplayer;
 /// <summary>
 /// Tab completion of <c>@</c> names in the chat's draft (docs/replication.md "Chat"): with the caret at the end of a word starting with <c>@</c>, Tab
 /// puts the first held seat's name (not this game's own, alphabetical, any case) that starts with what follows the <c>@</c> and a space; Tab again
-/// (Shift+Tab back) puts the next one in its place. Any other key ends the cycle.
+/// (Shift+Tab back) puts the next one in its place; Down and Up do the same. Any other key ends the cycle. While the caret ends such a word, or a cycle runs
+/// among more than one name, the chat shows the names as a drop-down (<see cref="Suggest"/>).
 /// </summary>
 sealed class ChatCompletion
 {
+    /// <summary>
+    /// The most names the drop-down shows at once.
+    /// </summary>
+    const int Shown = 6;
+
     /// <summary>
     /// The names the cycle goes through; empty while no cycle runs.
     /// </summary>
@@ -47,13 +53,36 @@ sealed class ChatCompletion
 
         if (WordStart(draft, caret) is not { } start) return false;
 
-        string typed = draft.ToString(start, caret - start);
-        var names = Names(connection).Where(n => n.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).ToList();
+        var names = Matches(draft.ToString(start, caret - start), connection);
         if (names.Count == 0) return true;
 
         (_names, _index, _start, _end) = (names, backwards ? names.Count - 1 : 0, start, caret);
         caret = Put(draft, _names[_index]);
         return true;
+    }
+
+    /// <summary>
+    /// The drop-down's names now: the running cycle's (more than one) with the name put last selected, else those the <c>@</c> word ending at
+    /// <paramref name="caret"/> would complete to with the first (the next Tab's) selected; none otherwise. At most <see cref="Shown"/>, scrolled to
+    /// the selected one.
+    /// </summary>
+    public ChatSuggestions Suggest(StringBuilder draft, int caret, ReplicaConnection? connection)
+    {
+        if (_names.Count > 0 && caret == _end) return _names.Count > 1 ? Window(_names, _index) : ChatSuggestions.None;
+        if (WordStart(draft, caret) is not { } start) return ChatSuggestions.None;
+
+        return Window(Matches(draft.ToString(start, caret - start), connection), 0);
+    }
+
+    /// <summary>
+    /// At most <see cref="Shown"/> of <paramref name="names"/>, the first of them as early as still shows <paramref name="selected"/>.
+    /// </summary>
+    static ChatSuggestions Window(List<string> names, int selected)
+    {
+        if (names.Count == 0) return ChatSuggestions.None;
+
+        int first = Math.Clamp(selected - Shown + 1, 0, Math.Max(0, names.Count - Shown));
+        return new(names.GetRange(first, Math.Min(Shown, names.Count - first)), selected - first);
     }
 
     /// <summary>
@@ -86,6 +115,12 @@ sealed class ChatCompletion
     }
 
     /// <summary>
+    /// The held seats' names (<see cref="Names"/>) that start with <paramref name="typed"/>, any case.
+    /// </summary>
+    static List<string> Matches(string typed, ReplicaConnection? connection) =>
+        [.. Names(connection).Where(n => n.StartsWith(typed, StringComparison.OrdinalIgnoreCase))];
+
+    /// <summary>
     /// The names of the seats held on <paramref name="connection"/>'s server as of its latest snapshot, but the server's and this game's own, each once,
     /// alphabetical (any case).
     /// </summary>
@@ -98,4 +133,18 @@ sealed class ChatCompletion
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase);
     }
+}
+
+/// <summary>
+/// The chat's <c>@</c> name drop-down (<see cref="ChatCompletion.Suggest"/>): the names shown, the top one first, and which of them Tab puts next or
+/// put last.
+/// </summary>
+/// <param name="Names">The names shown; empty when the drop-down is closed.</param>
+/// <param name="Selected">The index in <paramref name="Names"/> of the selected name.</param>
+readonly record struct ChatSuggestions(IReadOnlyList<string> Names, int Selected)
+{
+    /// <summary>
+    /// The closed drop-down.
+    /// </summary>
+    public static ChatSuggestions None { get; } = new([], -1);
 }
