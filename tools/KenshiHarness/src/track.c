@@ -5,6 +5,7 @@
 // `track dump` hands the lines over.
 #include "harness.h"
 #include "game.h"
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +22,13 @@
 #define CHARACTER_SENSES_SLOT (0x68 / 8)
 #define SENSES_THREATS 0x50
 #define SENSES_THREAT_SUM 0x88
+// SensoryData::totalThreatLevelAllies and numEnemies, from the same sense pass.
+#define SENSES_THREAT_ALLIES 0x8C
+#define SENSES_ENEMIES 0x94
+// CombatClass (combat/CombatClass.h): combatModeActive, currentTargetHandle (the fight's target); CombatClassAI::focusedTarget.
+#define COMBAT_MODE_ACTIVE 0x130
+#define COMBAT_TARGET 0x298
+#define COMBAT_AI_FOCUSED 0x2C8
 #define HAND_SIZE 0x20
 // Character's AI status, what others' sense passes read of it: the intended target (a hand), the running task's intended
 // aggression and the current goal's (written by the AI's state broadcast).
@@ -70,7 +78,7 @@ typedef struct
 {
     void* character;
     char name[64];
-    char last[512];
+    char last[768];
 } Tracked;
 
 static Tracked s_tracked[MAX_TRACKED];
@@ -88,6 +96,9 @@ static float (*getSpeed)(const void* movement);
 static void* (*handCharacter)(const void* hand);
 static double (*getStamp)(void* world);
 static GameString* (*getGoalString)(void* taskSystem, GameString* out);
+static void* (*getCombatClass)(const void* character);
+static bool (*isInCombatMode)(const void* character, bool melee, bool ranged);
+static int (*getNumOpponents)(const void* combat);
 
 int track_init(void)
 {
@@ -104,8 +115,12 @@ int track_init(void)
     getStamp = sym(lib, "?getTimeStamp@GameWorld@@QEAANXZ");
     getGoalString = sym(lib, "?getCurrentGoalString@AITaskSytem@@QEAA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
 
+    getCombatClass = sym(lib, "?getCombatClass@Character@@QEBAPEAVCombatClass@@XZ");
+    isInCombatMode = sym(lib, "?isInCombatMode@Character@@QEBA_N_N0@Z");
+    getNumOpponents = sym(lib, "?getNumOpponents@CombatClass@@QEBAHXZ");
+
     return getAI && getBody && getMovement && getAnimation && getCurrentAction && getStumble && getSpeed && handCharacter && getStamp
-        && getGoalString;
+        && getGoalString && getCombatClass && isInCombatMode && getNumOpponents;
 }
 
 // ---- Reading a character ------------------------------------------------------------------------------------------------
@@ -203,12 +218,31 @@ static void read_character(void* character, char* out, size_t size)
     char aim[64];
     hand_name(status + STATUS_TARGET, aim, sizeof aim);
 
+    // Combat: in combat mode (Character::isInCombatMode, melee or ranged / CombatClass::combatModeActive), the fight's target,
+    // the AI's focused target and the number of opponents attacking.
+    const char* combat = getCombatClass(character);
+    char fight[64] = "-";
+    char focus[64] = "-";
+    int combatActive = -1;
+    int opponents = -1;
+    if (combat)
+    {
+        combatActive = combat[COMBAT_MODE_ACTIVE];
+        opponents = getNumOpponents(combat);
+        hand_name(combat + COMBAT_TARGET, fight, sizeof fight);
+
+        const char* kind = rtti_name(combat);
+        if (kind && strstr(kind, "CombatClassAI")) hand_name(combat + COMBAT_AI_FOCUSED, focus, sizeof focus);
+    }
+
     snprintf(out, size, "goal=%d \"%s\" act=%d front=%d/%d default=%d:%s mode=%d centre=%.0f,%.0f:%s stumble=%s moving=%d damage=%.0f%s%s"
-             " aim=%s aggr=%.2f/%.2f threats=%u:%s/%.2f",
+             " aim=%s aggr=%.2f/%.2f threats=%u:%s/%.2f allies=%.2f enemies=%d combat=%d/%d fight=%s focus=%s opp=%d",
              goal, goalText, action, front, length, task_type(standing), standingTarget, *(const int*)(ai + AI_MANOEUVRE), centre->x,
              centre->z, centreTarget, clip, speed > 5, damage_taken(medical), medical[MEDICAL_UNCONSCIOUS] ? " KO" : "",
              medical[MEDICAL_DEAD] ? " DEAD" : "", aim, *(const float*)(status + STATUS_TASK_AGGRESSION),
-             *(const float*)(status + STATUS_GOAL_AGGRESSION), threats->count, threat, *(const float*)(senses + SENSES_THREAT_SUM));
+             *(const float*)(status + STATUS_GOAL_AGGRESSION), threats->count, threat, *(const float*)(senses + SENSES_THREAT_SUM),
+             *(const float*)(senses + SENSES_THREAT_ALLIES), *(const int*)(senses + SENSES_ENEMIES), isInCombatMode(character, true, true),
+             combatActive, fight, focus, opponents);
 }
 
 // One frame's line of a character's movement and nav agent (--motion): world units, the agent's vectors as they are.
@@ -241,7 +275,7 @@ static void sample(Tracked* t, double stamp)
 {
     if (s_motion && s_log.length < MAX_LOG) motion_line(t, stamp);
 
-    char now[512];
+    char now[768];
     read_character(t->character, now, sizeof now);
     if (strcmp(now, t->last) == 0) return;
 
