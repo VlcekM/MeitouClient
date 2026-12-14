@@ -519,8 +519,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     }
                     break;
                 case FocusCommand look:
-                    // A server's world has many cameras; research costs follow the host's (seat 0's) alone.
-                    if (look.Seat == 0 || world.Settings.Server is null) _focus = look.Position;
+                    if (world.Settings.Server is null || look.Seat == 0) _focus = look.Position;
+                    if (world.Settings.Server is not null) _seatFocus[look.Seat] = look.Position;
                     break;
                 case QueueResearch queue when world.Players.SeatOf(queue)?.Faction is { } faction: Queue(world, faction, queue.Research); break;
                 case CancelResearch cancel when world.Players.SeatOf(cancel)?.Faction is { } faction:
@@ -2134,10 +2134,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     readonly List<ResearchViewState> _researchViews = [];
 
     /// <summary>
-    /// Where the camera looks (the last <see cref="FocusCommand"/>; null: not told, as in headless runs): research costs are counted round it.
-    /// Derived from the commands, not saved or hashed.
+    /// Where the camera looks in singleplayer (the last <see cref="FocusCommand"/>; null: not told, as in headless runs): research costs are
+    /// counted round it. Derived from the commands, not saved or hashed.
     /// </summary>
     Vector3? _focus;
+
+    /// <summary>
+    /// Where each connected seat's camera last looked on a multiplayer server (<see cref="FocusCommand"/>), by <see cref="PlayerSeat.Id"/>:
+    /// each faction's research costs are counted round its own present seats' cameras (#2475). Derived from the commands, not saved or hashed.
+    /// </summary>
+    readonly Dictionary<int, Vector3> _seatFocus = [];
 
     /// <summary>
     /// How often the research view is built again while nothing changed, in ticks.
@@ -2443,28 +2449,96 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         record.Type == FcsRecordType.Research ? state.IsDone(record.StringId) : state.IsUnlocked(record.StringId);
 
     /// <summary>
-    /// The zone of the camera focus, null while none was told.
+    /// The zone of the camera focus (including any pending <see cref="FocusCommand"/> queued while paused), null while none was told.
     /// </summary>
-    Meitou.Data.World.ZoneCoordinate? FocusZone() => _focus is { } f ? Meitou.Data.World.WorldLayout.ZoneOf(f.X, f.Z) : null;
+    internal Meitou.Data.World.ZoneCoordinate? FocusZone(World world) =>
+        EffectiveFocus(world) is { } f ? Meitou.Data.World.WorldLayout.ZoneOf(f.X, f.Z) : null;
+
+    /// <summary>
+    /// The camera focus to count research benches round: any due <see cref="FocusCommand"/> queued while paused (for singleplayer or seat 0),
+    /// else <see cref="_focus"/>.
+    /// </summary>
+    Vector3? EffectiveFocus(World world) =>
+        world.Commands.LastDue<FocusCommand>(world.Tick) is { } pending && (world.Settings.Server is null || pending.Seat == 0)
+            ? pending.Position
+            : _focus;
 
     /// <summary>
     /// The research benches of <paramref name="faction"/> whose items count toward and pay costs (<b>Verified</b>, <c>FUN_14082e750</c>,
-    /// <c>FUN_14082e810</c>, <c>FUN_14082e900</c>, <c>FUN_1409fc450</c>): only the benches (function 3, the player's) in the 3 x 3 zones round the
-    /// camera focus; without a focus (headless runs) every bench.
+    /// <c>FUN_14082e810</c>, <c>FUN_14082e900</c>, <c>FUN_1409fc450</c>): in singleplayer, benches in the 3 x 3 zones round the camera focus; on a
+    /// multiplayer server, benches in the 3 x 3 zones round any present seat of <paramref name="faction"/> (#2475); without a focus, every bench.
     /// </summary>
     IEnumerable<Machine> Benches(World world, PlayerFaction faction)
     {
-        var near = FocusZone();
+        List<Meitou.Data.World.ZoneCoordinate>? near = FactionFocusZones(world, faction);
         foreach (var m in world.Machines.All)
         {
             if (!m.Data.IsResearch || m.Storage is null || BenchOwner(world, m) != faction) continue;
 
-            if (near is { } z && Meitou.Data.World.WorldLayout.ZoneOf(m.Position.X, m.Position.Z) is var at
-                && (Math.Abs(at.X - z.X) > 1 || Math.Abs(at.Y - z.Y) > 1))
-                continue;
+            if (near is not null && !NearAnyZone(m.Position, near)) continue;
 
             yield return m;
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="position"/> lies in the 3 x 3 zone block round any zone in <paramref name="zones"/>.
+    /// </summary>
+    static bool NearAnyZone(Vector3 position, List<Meitou.Data.World.ZoneCoordinate> zones)
+    {
+        var at = Meitou.Data.World.WorldLayout.ZoneOf(position.X, position.Z);
+        for (int i = 0; i < zones.Count; i++)
+        {
+            var z = zones[i];
+            if (Math.Abs(at.X - z.X) <= 1 && Math.Abs(at.Y - z.Y) <= 1) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The camera focus zone(s) that govern <paramref name="faction"/>'s research benches: in singleplayer, <see cref="FocusZone"/>; on a
+    /// multiplayer server, every present seat of <paramref name="faction"/> that has sent a <see cref="FocusCommand"/>. Null when no focus is
+    /// known (headless runs or before the first focus), meaning every bench counts.
+    /// </summary>
+    List<Meitou.Data.World.ZoneCoordinate>? FactionFocusZones(World world, PlayerFaction faction)
+    {
+        if (world.Settings.Server is null)
+            return FocusZone(world) is { } single ? [single] : null;
+
+        List<Meitou.Data.World.ZoneCoordinate>? zones = null;
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.Id == 0 || seat.Away || seat.Faction != faction) continue;
+            if (!_seatFocus.TryGetValue(seat.Id, out var pos)) continue;
+
+            var z = Meitou.Data.World.WorldLayout.ZoneOf(pos.X, pos.Z);
+            zones ??= [];
+            if (!zones.Contains(z)) zones.Add(z);
+        }
+
+        return zones;
+    }
+
+    /// <summary>
+    /// Compact cache key for <paramref name="zones"/> (0 for none) so <see cref="CurrentResearchView"/> rebuilds whenever any seat of the
+    /// faction crosses a zone boundary.
+    /// </summary>
+    static int FocusKeyOf(List<Meitou.Data.World.ZoneCoordinate>? zones)
+    {
+        if (zones is null || zones.Count == 0) return 0;
+
+        zones.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
+        var hash = new HashCode();
+        hash.Add(zones.Count);
+        for (int i = 0; i < zones.Count; i++)
+        {
+            hash.Add(zones[i].X);
+            hash.Add(zones[i].Y);
+        }
+
+        int code = hash.ToHashCode();
+        return code == 0 ? 1 : code;
     }
 
     /// <summary>
@@ -2613,15 +2687,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     public ResearchSnapshot ResearchView(World world, PlayerFaction faction)
     {
         var state = ResearchViewOf(faction);
-        var zone = FocusZone();
+        int focusKey = FocusKeyOf(FactionFocusZones(world, faction));
         var machines = (world.Machines.Version, world.Machines.Worked);
         var research = faction.Research;
         var lists = (research.Completed.Count, research.Queue.Count, research.Paid.Count, research.BenchLevel, research.Reorders);
-        if (CurrentResearchView(world, state, research, zone, machines, lists) is { } current) return current;
+        if (CurrentResearchView(world, state, research, focusKey, machines, lists) is { } current) return current;
 
         state.Lists = lists;
         state.Built = state.Published is null ? FirstBuiltAt(world, faction) : world.Tick;
-        state.Zone = zone;
+        state.FocusKey = focusKey;
         state.Version = research.Version;
         state.Machines = machines;
         state.ShownRevision = ShownText.Revision;
@@ -2648,16 +2722,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// The research view last published when it is still good for <paramref name="world"/>, else null: nothing changed in the research state, the
-    /// machines, the focus zone <paramref name="zone"/> or the shown text, or only what moves often did within a second.
+    /// machines, the focus zone key <paramref name="focusKey"/> or the shown text, or only what moves often did within a second.
     /// </summary>
-    ResearchSnapshot? CurrentResearchView(World world, ResearchViewState state, ResearchState research, Meitou.Data.World.ZoneCoordinate? zone,
+    ResearchSnapshot? CurrentResearchView(World world, ResearchViewState state, ResearchState research, int focusKey,
         (long Version, long Worked) machines, (int, int, int, int, long) lists)
     {
         if (state.Published is null || state.ShownRevision != ShownText.Revision) return null;
-        if (state.Version == research.Version && state.Machines == machines && state.Zone == zone) return state.Published;
+        if (state.FocusKey != focusKey || state.Machines.Version != machines.Version) return null;
+        if (state.Version == research.Version && state.Machines == machines) return state.Published;
 
-        // Progress, bench stock and the focus zone (each zone crossed in a flight) move often: those refresh at most once a second; finishing,
-        // queueing, reordering or paying at once. While paused the tick stands still: a change then shows at once (stock put into a bench, #1722).
+        // Progress and machine work move every tick: those refresh at most once a second; finishing, queueing, reordering, paying, bench stock
+        // changes and camera focus zone changes refresh at once (#1722, #2469, #2470).
         ulong since = (ulong)(world.Tick - state.Built);
 
         // A second of real time: at 5x a second of game time would build it five times as often for the same eyes.
