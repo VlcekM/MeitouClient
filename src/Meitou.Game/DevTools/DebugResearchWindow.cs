@@ -383,6 +383,11 @@ sealed class DebugResearchWindow(PlayerInterface player)
 
         if (factionIndex == snap.Viewer.Faction)
         {
+            // The tree leaves out hidden techs (an underscore name no other tech requires, such as _Default Start): Known has every finished
+            // one, the tree adds the repetitions of the ones it shows.
+            foreach (string id in snap.Research.Known)
+                counts[id] = 1;
+
             foreach (var node in snap.Research.Tree)
             {
                 if (node.TimesDone > 0) counts[node.Id] = node.TimesDone;
