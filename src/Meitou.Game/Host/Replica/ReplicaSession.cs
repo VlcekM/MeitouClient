@@ -141,6 +141,11 @@ public sealed class ReplicaSession : ClientSession
     readonly SeatEcho _echo = new();
 
     /// <summary>
+    /// The panels the seat's own characters last came with, which the echo shows on one it selects ahead of the server (<see cref="SeatDetailMemory"/>).
+    /// </summary>
+    readonly SeatDetailMemory _details = new();
+
+    /// <summary>
     /// <see cref="_frame"/> with the echo played over it; null when it has to be made again (a new frame, a command, a settled command).
     /// </summary>
     ReplicaFrame? _shown;
@@ -160,7 +165,7 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     ReplicaFrame ShowFrame()
     {
-        var frame = _echo.Apply(_frame);
+        var frame = _echo.Apply(_frame, _details);
         if (_prediction is not { } prediction) return frame;
 
         return frame with { Current = prediction.Move.Show(frame.Current) };
@@ -294,6 +299,7 @@ public sealed class ReplicaSession : ClientSession
         else if (latest.Current.Viewer.Faction != _cameraFaction) FollowNewFaction(latest.Current);
 
         TakeClock(latest.Current.Clock);
+        _details.Remember(latest.Current);
         SettleVote(latest.Current);
         _ground.Take(latest.Current, latest.Epoch);
         _derived?.Derive(latest.Current, latest.Epoch);
@@ -308,6 +314,7 @@ public sealed class ReplicaSession : ClientSession
         _cameraEpoch = latest.Epoch;
         _cameraFaction = -1;
         _echo.Clear();
+        _details.Clear();
         _prediction = null;
         (_asked, _withdrawn) = (null, false);
         FollowNewFaction(latest.Current);

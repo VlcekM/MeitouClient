@@ -111,8 +111,9 @@ sealed class SeatEcho
 
     /// <summary>
     /// <paramref name="frame"/> with its current snapshot showing the pending commands, or the frame itself when none is pending or they change nothing.
+    /// A character selected or inspected ahead of the server shows the panels <paramref name="details"/> holds for it.
     /// </summary>
-    public ReplicaFrame Apply(ReplicaFrame frame)
+    public ReplicaFrame Apply(ReplicaFrame frame, SeatDetailMemory details)
     {
         if (_pending.Count == 0) return frame;
 
@@ -121,7 +122,7 @@ sealed class SeatEcho
         var own = snapshot.Characters.Where(c => c.IsPlayer && c.Faction == snapshot.Viewer.Faction).ToDictionary(c => c.Id);
         foreach (var echoed in _pending) Fold(facts, echoed.Command, own);
 
-        var shown = Patched(snapshot, facts);
+        var shown = Patched(snapshot, facts, details);
         return ReferenceEquals(shown, snapshot) ? frame : frame with { Current = shown };
     }
 
@@ -159,10 +160,10 @@ sealed class SeatEcho
     }
 
     /// <summary>
-    /// <paramref name="snapshot"/> with its characters' selection flags as <paramref name="facts"/> say; characters that already agree are the same
-    /// objects, and the snapshot itself when all do.
+    /// <paramref name="snapshot"/> with its characters' selection flags as <paramref name="facts"/> say, and the panels <paramref name="details"/> holds
+    /// on those selected or inspected ahead of the server; characters that already agree are the same objects, and the snapshot itself when all do.
     /// </summary>
-    static WorldSnapshot Patched(WorldSnapshot snapshot, Facts facts)
+    static WorldSnapshot Patched(WorldSnapshot snapshot, Facts facts, SeatDetailMemory details)
     {
         var selected = facts.Selection.ToHashSet();
         var first = facts.Selection.Count > 0 ? facts.Selection[0] : CharacterId.None;
@@ -177,6 +178,8 @@ sealed class SeatEcho
             shown ??= [.. snapshot.Characters];
             var copy = c.Copy();
             (copy.Selected, copy.FirstSelected, copy.Inspected) = (isSelected, isFirst, isInspected);
+            if (isSelected || isInspected) details.Fill(c, copy);
+
             shown[i] = copy;
         }
 
