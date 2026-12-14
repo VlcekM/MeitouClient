@@ -71,7 +71,7 @@ public sealed class TownBuildingBuilder
         // The instance of each building state's own handle, so a turret's mounted handle names the building it stands on, and an isInsideBuilding
         // handle the building a piece stands in.
         foreach (var b in levels.Buildings())
-            if (b.StateId is not null && levels.Zones.TryGetValue(b.Zone, out var zone) && zone.Find(b.StateId) is { } state && IsBuildingHandle(state))
+            if (b.StateId is not null && levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zone) && zone.Find(b.StateId) is { } state && IsBuildingHandle(state))
                 _instances[(state.GetInt("handleC"), state.GetInt("handleI"))] = b.Key;
     }
 
@@ -84,7 +84,7 @@ public sealed class TownBuildingBuilder
         if (BuildingPlacements.Resolve(b, _db, _levels, _terrainHeight) is not { } resolved) return null;
         var record = resolved.Record;
         if (record.GetBool("is node") || record.GetBool("is foliage")) return null;
-        var state = b.StateId is not null && _levels.Zones.TryGetValue(b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+        var state = b.StateId is not null && _levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
         if (MemberOf(_towns, resolved.Position, record) is not { } town) return null;
 
         var functionality = FunctionOf(_db, record, _functions);
@@ -112,7 +112,7 @@ public sealed class TownBuildingBuilder
         var record = resolved.Record;
         if (record.GetBool("is node") || record.GetBool("is foliage") || MemberOf(_towns, resolved.Position, record) is not null) return null;
 
-        var state = b.StateId is not null && _levels.Zones.TryGetValue(b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+        var state = b.StateId is not null && _levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
         return new TownlessBuilding(b.Key, record.StringId, resolved.Position, resolved.Destroyed, b.Zone, state);
     }
 

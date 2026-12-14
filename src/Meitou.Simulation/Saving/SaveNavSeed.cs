@@ -483,7 +483,7 @@ public static class SaveNavSeed
     /// Whether the level data has <paramref name="placement"/> as a ruin (matching <c>TownChanges.LevelDestroyed</c>).
     /// </summary>
     static bool LevelDestroyed(WorldLevelData? levels, BuildingPlacement placement) =>
-        levels is not null && placement.StateId is { } id && levels.Zones.TryGetValue(placement.Zone, out var zone)
+        levels is not null && placement.StateId is { } id && levels.Zones.TryGetValue(placement.StateZone ?? placement.Zone, out var zone)
         && zone.Find(id)?.GetBool("destroyed") == true;
 
     /// <summary>
