@@ -894,7 +894,7 @@ refused, `StalledFor` grows, and once it reads the queue drains with the byte co
 
 **Messages** (`HubProtocol`; the first byte is the kind; fields are `WireWriter` values). Client to server: `Hello` (a magic, the protocol version, `CommandWire.SchemaHash`, the player's name: at
 most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or null, and its public key; "Identity"), `Proof` (10: the signed challenge), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs,
-"Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, and `AdminAuth` (35; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
+"Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, `AdminAuth` (35) and `AdminLogout` (36; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `Challenge`
 (6: 32 random bytes; "Identity"), `ModManifest`
 (kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 18
@@ -1567,6 +1567,8 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   and the connection's challenge, after its `Proof`); the hub makes the connection an admin's when the answer is right and answers `AdminGrant` with an `AdminAnswer` (`Granted`,
   `Wrong`, `NoPassword`, `LockedOut`); the server logs each login's name, short identity, address and answer. Five wrong passwords from one address (the remote end without
   its port, so a new connection or key does not start over) lock it out for 5 minutes. The host's connection is an admin's too. The flag is the connection's.
+  The admin menu's Tools > Log out of admin (offered to a logged-in admin, not the host) sends `AdminLogout`: the hub clears the flag (the host's stays), withdraws the seat's
+  clock request when only an admin could make it (a forced speed, a pause on a clans server), logs the logout and answers `AdminGrant` `LoggedOut`, after which F10 shows the login again with "Logged out of admin.".
 - **Cheats on a server** (`DebugMenu`, `ReplicaSession.Enqueue`): an admin's client sends the debug menu's `Debug` commands with its seat; a non-admin's are not sent. The menu
   reads its switches from the seat's view (`SeatView`), and leaves out what needs the world in hand: Force hits and the body part list (Damage cuts as a blow
   does), the bounties' faction list (Clear bounties clears all), Faction relations, the mods' rows and the tools; Recruit opens no editor, and its answer, as the others' results, is

@@ -7686,6 +7686,9 @@ msgstr "Anmeldung läuft..."
 msgid "The connection to the server is down."
 msgstr "Die Verbindung zum Server ist unterbrochen."
 
+msgid "Logged out of admin."
+msgstr "Als Admin abgemeldet."
+
 msgid "Wrong password."
 msgstr "Falsches Passwort."
 

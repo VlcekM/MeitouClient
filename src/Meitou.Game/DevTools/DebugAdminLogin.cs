@@ -11,7 +11,7 @@ namespace Meitou.Game.DevTools;
 /// <summary>
 /// What the F10 menu shows on a server's client that is not an admin (docs/replication.md "Host and join"): a field for the server's admin password,
 /// shown as stars, which Enter sends. Once the server takes it the menu shows its cheats; a wrong password, a server without one or a lockout is said
-/// on the status line. The typed password is dropped once sent; the login logs nothing of it.
+/// on the status line, as is a logout (the menu's "Log out of admin"). The typed password is dropped once sent; the login logs nothing of it.
 /// </summary>
 sealed class DebugAdminLogin(GameHost host)
 {
@@ -122,6 +122,7 @@ sealed class DebugAdminLogin(GameHost host)
             AdminAnswer.Wrong => Tr("Wrong password."),
             AdminAnswer.NoPassword => Tr("This server has no admin password: nobody can log in."),
             AdminAnswer.LockedOut => Tr("Too many wrong passwords: try again in a few minutes."),
+            AdminAnswer.LoggedOut => Tr("Logged out of admin."),
             _ => "",
         };
     }

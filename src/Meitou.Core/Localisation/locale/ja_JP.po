@@ -7683,6 +7683,9 @@ msgstr "ログイン中..."
 msgid "The connection to the server is down."
 msgstr "サーバーとの接続が切れています。"
 
+msgid "Logged out of admin."
+msgstr "管理者からログアウトしました。"
+
 msgid "Wrong password."
 msgstr "パスワードが違います。"
 

@@ -525,11 +525,17 @@ public sealed class ReplicaLink : IDisposable
     }
 
     /// <summary>
-    /// The server answered an admin login (pumping thread).
+    /// Asks the server to take the admin's flag from this connection (the server answers <see cref="AdminAnswer.LoggedOut"/> to
+    /// <see cref="AdminAnswered"/>; the host's connection stays an admin's).
+    /// </summary>
+    public bool SendAdminLogout() => SendBare(ClientMessage.AdminLogout);
+
+    /// <summary>
+    /// The server answered an admin login or logout (pumping thread).
     /// </summary>
     void AdminGranted(AdminAnswer answer)
     {
-        if (answer == AdminAnswer.Granted) Volatile.Write(ref _adminGranted, true);
+        if (answer is AdminAnswer.Granted or AdminAnswer.LoggedOut) Volatile.Write(ref _adminGranted, answer == AdminAnswer.Granted);
 
         AdminAnswered?.Invoke(answer);
     }

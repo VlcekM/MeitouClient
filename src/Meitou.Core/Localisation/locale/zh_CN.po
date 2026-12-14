@@ -8504,6 +8504,9 @@ msgstr "正在登录..."
 msgid "The connection to the server is down."
 msgstr "与服务器的连接已断开。"
 
+msgid "Logged out of admin."
+msgstr "已退出管理员登录。"
+
 msgid "Wrong password."
 msgstr "密码错误。"
 

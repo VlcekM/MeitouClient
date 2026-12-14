@@ -86,10 +86,17 @@ public enum ClientMessage : byte
     /// connection may send the debug commands (cheats).
     /// </summary>
     AdminAuth = 35,
+
+    /// <summary>
+    /// The admin logout (no fields): the hub takes the admin's flag from the connection (the host's keeps it) and answers with a
+    /// <see cref="ServerMessage.AdminGrant"/> of <see cref="AdminAnswer.LoggedOut"/>.
+    /// </summary>
+    AdminLogout = 36,
 }
 
 /// <summary>
-/// How a <see cref="ClientMessage.AdminAuth"/> ended (<see cref="ServerMessage.AdminGrant"/>). Keys are append-only.
+/// How a <see cref="ClientMessage.AdminAuth"/> or <see cref="ClientMessage.AdminLogout"/> ended (<see cref="ServerMessage.AdminGrant"/>). Keys are
+/// append-only.
 /// </summary>
 public enum AdminAnswer : byte
 {
@@ -112,6 +119,11 @@ public enum AdminAnswer : byte
     /// Too many wrong passwords came from the connection's address: its logins are refused for a while.
     /// </summary>
     LockedOut = 3,
+
+    /// <summary>
+    /// The connection logged out: it is no admin's any more.
+    /// </summary>
+    LoggedOut = 4,
 }
 
 /// <summary>
@@ -336,7 +348,7 @@ public enum ServerMessage : byte
     HostResult = 34,
 
     /// <summary>
-    /// The answer to a <see cref="ClientMessage.AdminAuth"/>: an <see cref="AdminAnswer"/>.
+    /// The answer to a <see cref="ClientMessage.AdminAuth"/> or <see cref="ClientMessage.AdminLogout"/>: an <see cref="AdminAnswer"/>.
     /// </summary>
     AdminGrant = 35,
 }

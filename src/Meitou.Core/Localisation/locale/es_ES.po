@@ -7686,6 +7686,9 @@ msgstr "Iniciando sesión..."
 msgid "The connection to the server is down."
 msgstr "La conexión con el servidor está caída."
 
+msgid "Logged out of admin."
+msgstr "Sesión de administrador cerrada."
+
 msgid "Wrong password."
 msgstr "Contraseña incorrecta."
 

@@ -8110,6 +8110,9 @@ msgstr "Entrando..."
 msgid "The connection to the server is down."
 msgstr "A conexão com o servidor caiu."
 
+msgid "Logged out of admin."
+msgstr "Sessão de administrador encerrada."
+
 msgid "Wrong password."
 msgstr "Senha incorreta."
 

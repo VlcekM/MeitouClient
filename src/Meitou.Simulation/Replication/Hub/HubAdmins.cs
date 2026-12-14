@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Simulation.Replication.Hub;
@@ -45,6 +46,34 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
 
         if (answer is AdminAnswer.Granted or AdminAnswer.Wrong) Console.WriteLine($"hub       admin login by {client.LogName}: {answer}");
         replies.AdminGrant(client, answer);
+    }
+
+    /// <summary>
+    /// A logout: the connection is no admin's any more (the host's stays one, as it owns the server) and is told so; the seat's clock request is
+    /// withdrawn when only an admin could make it. The server's log says who logged out; a connection that was no admin's is answered alone.
+    /// </summary>
+    public void LogOut(World world, HubClient client)
+    {
+        if (client.IsAdmin && !client.IsHost)
+        {
+            Console.WriteLine($"hub       admin logout by {client.LogName}");
+            client.IsAdmin = false;
+            if (client.Seat is { } seat) DropAdminClock(world, seat);
+        }
+
+        replies.AdminGrant(client, AdminAnswer.LoggedOut);
+    }
+
+    /// <summary>
+    /// Withdraws <paramref name="seat"/>'s clock request when it is one only an admin makes (<c>CommandGate.StripNonAdmin</c>): a forced speed, or a
+    /// pause on a clans server.
+    /// </summary>
+    static void DropAdminClock(World world, PlayerSeat seat)
+    {
+        if (seat.TimeRequest is not { } request) return;
+
+        bool clansPause = request.Paused && world.Players.Mode == PlayerMode.FreeClans;
+        if (request.Forced || clansPause) seat.TimeRequest = null;
     }
 
     /// <summary>

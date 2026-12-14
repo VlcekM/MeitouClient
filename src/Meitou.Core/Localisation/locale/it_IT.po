@@ -7686,6 +7686,9 @@ msgstr "Accesso in corso..."
 msgid "The connection to the server is down."
 msgstr "La connessione al server è interrotta."
 
+msgid "Logged out of admin."
+msgstr "Disconnesso da amministratore."
+
 msgid "Wrong password."
 msgstr "Password errata."
 

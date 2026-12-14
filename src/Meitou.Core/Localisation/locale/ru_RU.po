@@ -7689,6 +7689,9 @@ msgstr "Вход..."
 msgid "The connection to the server is down."
 msgstr "Соединение с сервером прервано."
 
+msgid "Logged out of admin."
+msgstr "Вы вышли из режима администратора."
+
 msgid "Wrong password."
 msgstr "Неверный пароль."
 

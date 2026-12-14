@@ -488,12 +488,12 @@ public sealed class ReplicaConnection : IDisposable
     void OnHostAnswered(HostRequestKind kind, HostResult result) => LastHostReply = new(kind, result, Interlocked.Increment(ref _hostReplies));
 
     /// <summary>
-    /// How the last admin login ended (null before one was answered).
+    /// How the last admin login or logout ended (null before one was answered).
     /// </summary>
     public AdminReply? LastAdminAnswer { get; private set; }
 
     /// <summary>
-    /// The admin logins answered so far.
+    /// The admin logins and logouts answered so far.
     /// </summary>
     int _adminAnswers;
 
@@ -503,7 +503,12 @@ public sealed class ReplicaConnection : IDisposable
     public bool SendAdminLogin(string password) => _link.SendAdminLogin(password);
 
     /// <summary>
-    /// An admin login was answered (receive thread).
+    /// Logs out of admin (the host's connection stays an admin's); the answer lands in <see cref="LastAdminAnswer"/>.
+    /// </summary>
+    public bool SendAdminLogout() => _link.SendAdminLogout();
+
+    /// <summary>
+    /// An admin login or logout was answered (receive thread).
     /// </summary>
     void OnAdminAnswered(AdminAnswer answer) => LastAdminAnswer = new(answer, Interlocked.Increment(ref _adminAnswers));
 

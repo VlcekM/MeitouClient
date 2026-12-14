@@ -205,6 +205,8 @@ sealed class DebugMenu(GameHost host)
         {
             for (int t = 0; t < DebugTools.Length; t++)
             {
+                if (DebugTools[t].LoggedInOnly) continue;
+
                 int row = host.Modding.DebugRowCount + t;
                 switch (DebugTools[t].Section)
                 {
@@ -252,13 +254,28 @@ sealed class DebugMenu(GameHost host)
             var adminTools = new List<int>();
             for (int t = 0; t < DebugTools.Length; t++)
             {
-                if (DebugTools[t].ServerAdmin) adminTools.Add(host.Modding.DebugRowCount + t);
+                if (OffersServerTool(DebugTools[t])) adminTools.Add(host.Modding.DebugRowCount + t);
             }
 
             if (adminTools.Count > 0) server.Add(new("Tools", [.. adminTools]));
         }
 
         return [.. server];
+    }
+
+    /// <summary>
+    /// Whether a server admin's menu offers <paramref name="tool"/>: a <see cref="DebugTool.ServerAdmin"/> one, a
+    /// <see cref="DebugTool.LoggedInOnly"/> one not to the host's connection.
+    /// </summary>
+    bool OffersServerTool(DebugTool tool) => tool.ServerAdmin && (!tool.LoggedInOnly || host.Replica is { IsHost: false });
+
+    /// <summary>
+    /// Asks the server to take the admin's flag from this connection; once it answers, F10 shows the login again, which says so.
+    /// </summary>
+    void LogOutAdmin()
+    {
+        bool sent = host.Replica?.SendAdminLogout() == true;
+        _debugStatus = sent ? "" : Tr("The connection to the server is down.");
     }
 
     /// <summary>
@@ -439,6 +456,12 @@ sealed class DebugMenu(GameHost host)
         /// Whether a server admin may use this tool on a replica client.
         /// </summary>
         public bool ServerAdmin { get; init; }
+
+        /// <summary>
+        /// Whether the tool is offered only on a replica client that logged in with the admin password: never in a game of its own world, nor to the
+        /// host's connection, which is an admin's without a login.
+        /// </summary>
+        public bool LoggedInOnly { get; init; }
     }
 
     /// <summary>
@@ -470,6 +493,7 @@ sealed class DebugMenu(GameHost host)
         new("Tools", "Action log (log_actions.txt)", "", () => host.ActionLogs.Scope.ToString().ToLowerInvariant(), host.ActionLogs.Cycle),
         new("Tools", "Teleport on map...", "", () => OnOff(host.Player.WorldMap.MapPickSticky), ToggleMapTeleport) { IsSwitch = true },
         new("Tools", "Rebuild navmesh zone", "", () => "", RebuildNavZone),
+        new("Tools", "Log out of admin", "", () => "", LogOutAdmin) { ServerAdmin = true, LoggedInOnly = true },
         new("Overlays", "Navmesh view", "Shift+F11", () => host.DebugOverlays.NavViewMode.ToString().ToLowerInvariant(),
             host.DebugOverlays.ToggleNavOverlay),
         new("Overlays", "Frame statistics", "F11", () => OnOff(StatsVisible),

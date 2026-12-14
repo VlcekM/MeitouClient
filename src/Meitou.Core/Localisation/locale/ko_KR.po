@@ -7683,6 +7683,9 @@ msgstr "로그인 중..."
 msgid "The connection to the server is down."
 msgstr "서버와의 연결이 끊겼습니다."
 
+msgid "Logged out of admin."
+msgstr "관리자에서 로그아웃했습니다."
+
 msgid "Wrong password."
 msgstr "비밀번호가 틀렸습니다."
 

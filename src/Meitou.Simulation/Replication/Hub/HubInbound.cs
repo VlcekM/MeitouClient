@@ -212,6 +212,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.AdminAuth:
                 AdminAuth(client);
                 break;
+            case ClientMessage.AdminLogout:
+                admins.LogOut(world, client);
+                break;
             case ClientMessage.Bye:
                 host.SaidBye(client);
                 client.Connection.Close("left");
