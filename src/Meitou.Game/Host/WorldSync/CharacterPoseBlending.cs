@@ -61,7 +61,12 @@ static class CharacterPoseBlending
         int count = c.Animations.Count;
         if (before is null || before.Animations.Count == 0)
         {
-            for (int i = 0; i < count; i++) into[i] = new CharacterPose(c.Animations[i].Name, c.Animations[i].Time, c.Animations[i].Weight);
+            for (int i = 0; i < count; i++)
+            {
+                var layer = c.Animations[i];
+                into[i] = new CharacterPose(layer.Name, layer.Time, layer.Weight) { RecordId = layer.RecordId, Loops = layer.Loops };
+            }
+
             return;
         }
 
@@ -79,11 +84,19 @@ static class CharacterPoseBlending
             {
                 var old = before.Animations[current[i]];
                 float time = LayerTime(old, layer, alpha, elapsed);
-                into[put++] = new CharacterPose(layer.Name, time, old.Weight + (layer.Weight - old.Weight) * alpha);
+                into[put++] = new CharacterPose(layer.Name, time, old.Weight + (layer.Weight - old.Weight) * alpha)
+                {
+                    RecordId = layer.RecordId,
+                    Loops = layer.Loops,
+                };
             }
             else
             {
-                into[put++] = new CharacterPose(layer.Name, layer.Time, layer.Weight * alpha);
+                into[put++] = new CharacterPose(layer.Name, layer.Time, layer.Weight * alpha)
+                {
+                    RecordId = layer.RecordId,
+                    Loops = layer.Loops,
+                };
             }
 
             PutGone(before, used, anchors, i, alpha, into, ref put);
@@ -178,7 +191,7 @@ static class CharacterPoseBlending
         {
             if ((used >> index & 1) != 0) continue;
             var old = before.Animations[index];
-            if (old.Name != layer.Name) continue;
+            if (old.Name != layer.Name || old.RecordId != layer.RecordId) continue;
             if (!layer.Loops && layer.Time < old.Time && layer.Weight >= old.Weight) continue;
 
             return true;
@@ -225,7 +238,11 @@ static class CharacterPoseBlending
             var old = before.Animations[k];
             if ((used >> k & 1) != 0 || anchors[k] != anchor || old.Weight <= 0) continue;
 
-            into[put++] = new CharacterPose(old.Name, old.Time, old.Weight * (1 - alpha));
+            into[put++] = new CharacterPose(old.Name, old.Time, old.Weight * (1 - alpha))
+            {
+                RecordId = old.RecordId,
+                Loops = old.Loops,
+            };
         }
     }
 

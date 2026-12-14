@@ -58,7 +58,7 @@ computes that value; that it lands in +0x5c rests on a reading of the stack argu
   (the combat shuffles) takes the 0.5 floor going forward and its true rate backing off; Meitou `BlendStep`. What the play rate (`+0x40`) of a synched movement clip is was not traced: Meitou uses
   F × play speed × speed;
 - before stepping, when active weights are positive and under `total - fading`, they scale up to `total - fading`; after stepping, active weights are clamped down to `total`, and when both active and fading layers exist on Manager 0 or 1, **fading weights** scale in-place to `total - active` (split evenly across fading layers if their stepped sum hit 0 while `active < total`, `@ 1405b5c30` lines 243-280, **Verified**; Meitou `AnimationSystem.NormaliseWeights`, `Fill`). Thus a newly started combat clip ramps smoothly from 0 instead of snapping to `total - fading`, and a cross-fade always sums to `total`.
-- times: a synched layer's is its clip length × frac(phase + `synch offset`), others advance by dt × play rate, wrapping or clamped (`@ 1405b1700`).
+- times: a synched layer's (`+0x5e`, checked alone without testing `move speed`, `@ 1405b173e`) is its clip length × frac(phase + `synch offset`), others advance by dt × play rate, wrapping or clamped (`@ 1405b1700`).
 - the phase rate `+0xcc` is written only by the lower movement pick (`@ 14051d8e0` through `@ 14051d000`) as S × F × Σ(`play speed` × normalised weight) over **all** its candidates, synched or not
   (**Verified**), and kept otherwise: standing out of combat or under a whole-body technique nothing rewrites it, so a walk fading out goes on stepping at its last rate; the combat stance runs the pick every frame, so
   standing in it the rate is 0. F = `@ 14052bad0` = appearance `+0x188` divided by the race scale (vtable 0x390); `@ 14052e6c0` writes `+0x188` = 2 − H (H = Height × g + Leg length − 1, **Verified**), so a
@@ -157,11 +157,8 @@ replaces the body skeleton's clip of the same name (Immersive non-combat animati
 The base game uses none (one ANIMATION_FILE, `base animations`, that no race names); mods add theirs to every race: in a
 large modded install 355 of 573 ANIMATION clips exist only in linked files (**Observed**). Meitou: `AnimationFiles`,
 `CharacterRigs.Rig(name, appearance)` (`SkeletonRig.Clip`: linked files, then the own skeleton's animations, then the skeletons its file's
-animation links name, depth first: [animation links](formats/ogre-skeleton.md#animation-links)); `AnimationLengths.ForPerson` gives a
-body's clip lengths and root tracks the same way (its race's and record's found files, then the base skeletons), so a synched clip wraps
-where the drawn clip ends; the name-only table (`Of` on the loaded table) keeps the base skeletons' clips and adds the files' others.
-Tie order: list order (engine choice). With `preprocess` set, the startup preprocessing (below) also runs over the file's skeletons
-(`@ 140871f00`).
+animation links name, depth first: [animation links](formats/ogre-skeleton.md#animation-links)); `AnimationLengths.ForPerson` gives a body's clip lengths and root tracks the same way (its race's and record's found files, then its sex's base skeleton — `guard5`, `stance3`, `ma 2strike` and `badpunch` differ in length between male and female — then the shared table), so a synched clip wraps where the drawn clip ends; the name-only table (`Of` on the loaded table) keeps the base skeletons' clips and adds the files' others.
+Tie order: list order (engine choice). With `preprocess` set (default `true` in `fcs.def`, checked at `@ 1408725d3`), the startup preprocessing (below) also runs over the file's skeletons (`@ 140871f00`); clips from `preprocess = false` files skip track deletion and override marking while keeping runtime `relocates`. Meitou's `AnimationMask.Find` resolves by exact record `StringId` when supplied and prefers enabled records over `disabled` ones, matching startup duplicate-record handling (`@ 140872120`).
 
 **Observed** (workshop items 3148075501 `Many_Races_Animation_Patch.mod` and 3380056396 `CBT Many Animations to Multiple Species.mod`,
 read with `FcsReader`): multi-race animation patches hold stub records under other mods' string ids, flagged new, every field at the
@@ -394,6 +391,7 @@ applied when a value moves by more than 0.01, the normal maps once both are resi
 `postures` lasts about 0.166672 s; its 0.0333405 s key is neutral, corresponding to slider 20.
 The renderer samples at `clip length × slider / 100`; generated NPC posture follows the
 [appearance template](characters.md#random-appearance), rather than the editor range midpoint.
+**Verified** (`@ 14052d000`): the three posture states are enabled at body creation, so they precede runtime gait and action layers in Ogre's enabled state list (Meitou `CharacterRenderer.AddLayers`, `RagdollSystem.PoseDerived`).
 
 ### The formulas (Verified, decompilation and disassembly of `@ 14052e6c0`; implemented in `CharacterShape`)
 

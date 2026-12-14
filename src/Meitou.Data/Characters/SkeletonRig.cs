@@ -83,12 +83,38 @@ public sealed class LayerDef(AnimationClip clip, bool[]? excluded, int[] overrid
     /// the rest.
     /// </summary>
     public readonly int RootMotionBone = rootMotionBone;
+
+    /// <summary>
+    /// By bone handle: whether the layer overrides that bone (null: none), for O(1) lookup per active track in <see cref="PoseScratch"/>.
+    /// </summary>
+    internal readonly bool[]? OverrideMask = BuildOverrideMask(overrides, clip.Tracks.Length);
+
+    /// <summary>
+    /// Builds a per-handle mask for <paramref name="overrides"/> sized to <paramref name="boneCount"/>, or null when there are no overrides.
+    /// </summary>
+    static bool[]? BuildOverrideMask(int[] overrides, int boneCount)
+    {
+        if (overrides.Length == 0 || boneCount == 0) return null;
+
+        var mask = new bool[boneCount];
+        foreach (int h in overrides)
+            if ((uint)h < (uint)boneCount) mask[h] = true;
+
+        return mask;
+    }
 }
 
 /// <summary>
-/// One animation of a pose: its definition, the time in seconds (looped over the length) and the blend weight.
+/// One animation of a pose: its definition, the time in seconds and the blend weight.
 /// </summary>
-public readonly record struct ActiveLayer(LayerDef Def, float Time, float Weight);
+public readonly record struct ActiveLayer(LayerDef Def, float Time, float Weight)
+{
+    /// <summary>
+    /// Whether <see cref="Time"/> wraps modulo the clip length (true, looping) or clamps to <c>0..length</c> (false, one-shot), matching Ogre's
+    /// <c>AnimationState::setTimePosition</c>.
+    /// </summary>
+    public bool Loops { get; init; } = true;
+}
 
 /// <summary>
 /// Bone transforms in model space (the skeleton's own space, before the character's placement) that replace the animated ones when posing
@@ -184,9 +210,15 @@ public sealed class SkeletonRig
     readonly Dictionary<string, int> _handles = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// A compiled clip together with whether Kenshi's startup preprocessing applies to its source skeleton (<c>ANIMATION_FILE.preprocess</c>, true
+    /// for base skeletons).
+    /// </summary>
+    readonly record struct ResolvedClip(AnimationClip Clip, bool Preprocess);
+
+    /// <summary>
     /// The compiled clips by name (case-insensitive), null for a name no source has.
     /// </summary>
-    readonly ConcurrentDictionary<string, AnimationClip?> _clips = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, ResolvedClip?> _clips = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The layer definitions by name (animal layers under a <c>\u0001</c> prefix), null for a name without a clip.
@@ -221,6 +253,12 @@ public sealed class SkeletonRig
     readonly IReadOnlyList<Lazy<OgreSkeleton?>> _linked;
 
     /// <summary>
+    /// Per entry of <see cref="_linked"/>: whether startup track preprocessing runs on that skeleton (<c>ANIMATION_FILE.preprocess</c>); null means
+    /// true for all entries.
+    /// </summary>
+    readonly bool[]? _linkedPreprocess;
+
+    /// <summary>
     /// Reads the skeleton a skeleton file's own animation link names (null: not in the install), for the clips the skeleton lacks.
     /// </summary>
     readonly Func<string, OgreSkeleton?>? _linkSource;
@@ -248,9 +286,19 @@ public sealed class SkeletonRig
     /// handle, and from the skeleton itself only when none does.</param>
     /// <param name="linkSource">Reads a skeleton that a skeleton file's own animation link names; null follows no such link.</param>
     public SkeletonRig(OgreSkeleton skeleton, IReadOnlyList<Lazy<OgreSkeleton?>>? linked = null, Func<string, OgreSkeleton?>? linkSource = null)
+        : this(skeleton, linked, null, linkSource)
+    {
+    }
+
+    /// <summary>
+    /// A rig of <paramref name="skeleton"/> with per-source <c>preprocess</c> flags for <paramref name="linked"/>.
+    /// </summary>
+    internal SkeletonRig(OgreSkeleton skeleton, IReadOnlyList<Lazy<OgreSkeleton?>>? linked, bool[]? linkedPreprocess,
+        Func<string, OgreSkeleton?>? linkSource = null)
     {
         Skeleton = skeleton;
         this._linked = linked ?? [];
+        _linkedPreprocess = linkedPreprocess;
         _linkSource = linkSource;
         BoneCount = skeleton.Bones.Count == 0 ? 0 : skeleton.Bones.Max(b => b.Handle) + 1;
         ByHandle = new OgreBone?[BoneCount];
@@ -321,7 +369,7 @@ public sealed class SkeletonRig
         skeleton.Animations.AddRange(Skeleton.Animations);
         skeleton.AnimationLinks.AddRange(Skeleton.AnimationLinks);
 
-        return new SkeletonRig(skeleton, _linked, _linkSource);
+        return new SkeletonRig(skeleton, _linked, _linkedPreprocess, _linkSource);
     }
 
     /// <summary>
@@ -380,12 +428,17 @@ public sealed class SkeletonRig
     /// file's animation links reach (null: none has it). A mod's animation file so replaces a base clip of the same name (docs/animation.md,
     /// "Animation files").
     /// </summary>
-    public AnimationClip? Clip(string name)
+    public AnimationClip? Clip(string name) => ResolveClip(name)?.Clip;
+
+    /// <summary>
+    /// Resolves and caches <paramref name="name"/> together with whether its source skeleton is preprocessed.
+    /// </summary>
+    ResolvedClip? ResolveClip(string name)
     {
         if (_clips.TryGetValue(name, out var cached)) return cached;
 
-        var animation = FindLinked(name) ?? FindOwn(Skeleton, name, 0);
-        return _clips[name] = animation is null ? null : Compile(animation);
+        var found = FindLinked(name) ?? (FindOwn(Skeleton, name, 0) is { } own ? (own, true) : ((OgreAnimation, bool)?)null);
+        return _clips[name] = found is { } f ? new ResolvedClip(Compile(f.Item1), f.Item2) : null;
     }
 
     /// <summary>
@@ -404,12 +457,15 @@ public sealed class SkeletonRig
     }
 
     /// <summary>
-    /// The animation called <paramref name="name"/> of the first linked source that has it, or null.
+    /// The animation called <paramref name="name"/> of the first linked source that has it, with that source's <c>preprocess</c> flag, or null.
     /// </summary>
-    OgreAnimation? FindLinked(string name)
+    (OgreAnimation Animation, bool Preprocess)? FindLinked(string name)
     {
-        foreach (var linked in _linked)
-            if (linked.Value is { } source && Find(source, name) is { } animation) return animation;
+        for (int i = 0; i < _linked.Count; i++)
+        {
+            if (_linked[i].Value is { } source && Find(source, name) is { } animation)
+                return (animation, _linkedPreprocess is null || i >= _linkedPreprocess.Length || _linkedPreprocess[i]);
+        }
 
         return null;
     }
@@ -438,41 +494,54 @@ public sealed class SkeletonRig
 
     /// <summary>
     /// The layer for an ANIMATION record name or an Ogre animation name, with that record's deleted tracks and override bones
-    /// (<see cref="AnimationMask.Find"/>), cached; null when the skeleton has no such animation.
+    /// (<see cref="AnimationMask.Find(GameDatabase?, string)"/>), cached; null when the skeleton has no such animation.
     /// </summary>
     /// <param name="animal">The rig of an animal: <paramref name="name"/> is a creature technique's record name or a clip of its own skeleton, never
     /// a humanoid ANIMATION (whose masks, <c>delete tail</c> above all, would hit the animal's like-named bones); ANIMAL_ANIMATION records are not
     /// preprocessed, so a clip plays whole.</param>
-    public LayerDef? Layer(GameDatabase? db, string name, bool animal = false)
+    public LayerDef? Layer(GameDatabase? db, string name, bool animal = false) => Layer(db, name, null, animal);
+
+    /// <summary>
+    /// The layer for an ANIMATION or COMBAT_TECHNIQUE record, preferring the exact record identified by <paramref name="recordId"/> when supplied.
+    /// </summary>
+    public LayerDef? Layer(GameDatabase? db, string name, string? recordId, bool animal = false)
     {
-        if (_layers.TryGetValue(animal ? "\u0001" + name : name, out var cached)) return cached;
-        var def = Build(db, name, animal);
-        _layers[animal ? "\u0001" + name : name] = def;
+        string key = animal ? "\u0001" + name : string.IsNullOrEmpty(recordId) ? name : "\u0002" + recordId;
+        if (_layers.TryGetValue(key, out var cached)) return cached;
+
+        var def = Build(db, name, recordId, animal);
+        _layers[key] = def;
         return def;
     }
 
     /// <summary>
     /// The layer of <paramref name="name"/>: the record's mask (a creature technique's or a plain one for an animal), its clip, deleted tracks,
-    /// override bones and root-motion bone; null when no clip is found.
+    /// override bones and root-motion bone; null when no clip is found. Clips from an ANIMATION_FILE with <c>preprocess</c> false skip track
+    /// deletion and override marking, matching Kenshi's startup pass (<c>kenshi_x64.exe @ 0x1408725d3</c>).
     /// </summary>
-    LayerDef? Build(GameDatabase? db, string name, bool animal)
+    LayerDef? Build(GameDatabase? db, string name, string? recordId, bool animal)
     {
-        var mask = !animal ? AnimationMask.Find(db, name)
+        var mask = !animal ? AnimationMask.Find(db, name, recordId)
             : db?.OfType(Fcs.FcsRecordType.CombatTechnique).FirstOrDefault(r => r.BaseName == name) is { } technique
                     ? AnimationMask.FromTechnique(technique)
             : AnimationMask.Plain(name);
-        var clip = Clip(mask.AnimationName) ?? Clip(name);
-        LayerDef? def = null;
-        if (clip is not null)
+        var resolved = ResolveClip(mask.AnimationName) ?? ResolveClip(name);
+        if (resolved is not { } entry) return null;
+
+        var clip = entry.Clip;
+        bool[]? excluded = null;
+        int[] overrides = [];
+        if (entry.Preprocess)
         {
-            bool[]? excluded = null;
             foreach (var bone in mask.DeletedBones)
                 if (Handle(bone) is { } h) (excluded ??= new bool[BoneCount])[h] = true;
-            int[] overrides = [.. mask.OverrideBones.Select(Handle).OfType<int>()];
-            def = new LayerDef(clip, excluded, overrides, mask.RecordName is { } r && r != clip.Name ? $"{r} ({clip.Name})" : clip.Name,
-                mask.Relocates && Handle("Bip01") is { } root ? root : -1);
+
+            overrides = [.. mask.OverrideBones.Select(Handle).OfType<int>()];
         }
-        return def;
+
+        string label = mask.RecordName is { } r && r != clip.Name ? $"{r} ({clip.Name})" : clip.Name;
+        int rootMotion = mask.Relocates && Handle("Bip01") is { } root ? root : -1;
+        return new LayerDef(clip, excluded, overrides, label, rootMotion);
     }
 
     /// <summary>
@@ -631,34 +700,24 @@ public sealed class PoseScratch
                 if ((layer.Def.Override.Length > 0) != overridePass) continue;
                 float w = Math.Max(layer.Weight, 0);
                 if (w <= 0) continue;
-                if (overridePass) PullOverrideBones(layer.Def, w, count);
                 AddLayer(layer, w, count, movement);
             }
         }
     }
 
     /// <summary>
-    /// Pulls the accumulated rotations of the layer's override bones back toward their binding ones by <paramref name="w"/>.
-    /// </summary>
-    void PullOverrideBones(LayerDef def, float w, int count)
-    {
-        foreach (int h in def.Override)
-        {
-            // Kenshi's override bones: pull the accumulated rotation back toward the binding one by the weight
-            // (fully at 0.99 and above) before adding this animation's rotation.
-            if (h >= count || _rig.ByHandle[h] is not { } b) continue;
-            _rot[h] = w >= 0.99f ? b.Orientation : Nlerp(_rot[h], b.Orientation, w);
-        }
-    }
-
-    /// <summary>
-    /// Adds one layer's keys at its time, weighted by <paramref name="w"/>, to the local transforms of the bones it does not exclude.
+    /// Adds one layer's keys at its time, weighted by <paramref name="w"/>, to the local transforms of the bones it does not exclude. For an
+    /// override bone with an active track, pulls its accumulated rotation toward the binding orientation by <paramref name="w"/> first (snapping at
+    /// 0.99 and above, slerping below; <c>OgreMain_x64.dll</c> <c>OldNodeAnimationTrack::applyToNode</c>).
     /// </summary>
     void AddLayer(in ActiveLayer layer, float w, int count, float movement)
     {
         var clip = layer.Def.Clip;
         var excluded = layer.Def.Excluded;
-        float time = clip.Length > 0 ? ((layer.Time % clip.Length) + clip.Length) % clip.Length : 0;
+        var overrideMask = layer.Def.OverrideMask;
+        float time = clip.Length <= 0 ? 0
+            : layer.Loops ? ((layer.Time % clip.Length) + clip.Length) % clip.Length
+            : Math.Clamp(layer.Time, 0, clip.Length);
         for (int h = 0; h < count; h++)
         {
             var track = clip.Tracks[h];
@@ -666,6 +725,8 @@ public sealed class PoseScratch
             Sample(track, time, out var t, out var r, out var s);
             if (h == layer.Def.RootMotionBone) t = new Vector3(0, t.Y, 0);
             _pos[h] += t * (w * movement);
+            if (overrideMask is not null && overrideMask[h] && _rig.ByHandle[h] is { } b)
+                _rot[h] = w >= 0.99f ? b.Orientation : Quaternion.Slerp(_rot[h], b.Orientation, w);
             _rot[h] = Quaternion.Normalize(_rot[h] * Nlerp(Quaternion.Identity, r, w));   // Node::rotate, local space
             if (s != Vector3.One) _scale[h] *= Vector3.One + (s - Vector3.One) * w;
         }
