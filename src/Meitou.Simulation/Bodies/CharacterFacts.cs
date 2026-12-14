@@ -296,6 +296,37 @@ public static class CharacterFacts
         relations.Knows(mine) && relations.Knows(theirs) && relations.IsHostile(mine, theirs);
 
     /// <summary>
+    /// The one way to ask "A regards B as friendly" (Character slot 126, <c>FUN_1407923d0</c>, <b>Verified</b>): the same faction; never when A's
+    /// squad holds TEMP_ENEMY on B (or, for a player-faction A, B's squad on A); always when B's squad holds TEMP_ALLY on a player-faction A, A's
+    /// squad TEMP_ALLY on B, or A loves B (DC 52); else A's faction is allied to B's, with <paramref name="disguise"/> the faction B's working
+    /// disguise passes for (the third argument, <c>FUN_1407c0520</c>, <see cref="Crime.ArrestSystem.SeenFaction"/>). The same-faction test reads
+    /// the real factions. Never test <c>c.Faction == s.Faction || IsAlly</c> in place of this when a character's senses or dialogue ask whether
+    /// another is an ally.
+    /// </summary>
+    public static bool RegardsFriendly(
+        World world, SquadMemory? memory, FactionRelations? relations,
+        CharacterId a, CharacterCold ac, CharacterId b, CharacterCold bc, bool disguise = false)
+    {
+        if (ac.Faction == bc.Faction) return true;
+        if (memory is not null)
+        {
+            var (ab, abEntry) = memory.Read(world, ac.SquadId, b);
+            if ((ab >> MemoryTag.TempEnemy & 1) != 0) return false;
+            if (world.Players.IsHumanSide(ac))
+            {
+                var (ba, _) = memory.Read(world, bc.SquadId, a);
+                if ((ba >> MemoryTag.TempEnemy & 1) != 0) return false;
+                if ((ba >> MemoryTag.TempAlly & 1) != 0) return true;
+            }
+            if ((ab >> MemoryTag.TempAlly & 1) != 0 || (abEntry?.Long & MemoryTag.LoveMask) is > 0) return true;
+        }
+
+        if (relations is null) return false;
+        int seen = disguise ? Crime.ArrestSystem.SeenFaction(bc) : bc.Faction;
+        return relations.Knows(ac.Faction) && relations.Knows(seen) && relations.IsAlly(ac.Faction, seen);
+    }
+
+    /// <summary>
     /// The faction of the town <paramref name="cold"/>'s squad occupies (<c>FUN_1407956a0</c> then <c>FUN_140621390</c>, <b>Verified</b>: the
     /// Ownerships' occupied town <c>+0x80</c> when set, not its home and not of its own faction), -1 for none. Meitou's occupied town is the
     /// running occupation's destination (<see cref="OccupiedTown"/>).

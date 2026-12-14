@@ -1902,8 +1902,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// <summary>
     /// The tags of a sensed character (<c>FUN_1408580d0</c>, docs/game/perception.md "Sense tags"): KO when down or dead
     /// (<see cref="CharacterFacts.Down"/>), imprisoned, and ENEMY when the looker regards it an enemy (<see cref="Regards"/>; one with diplomatic
-    /// status NEUTRAL instead; the looker's own slave NEUTRAL too, <see cref="EnemyUnlessOwnSlave"/>), else ALLY for its own or an allied faction,
-    /// else NEUTRAL.
+    /// status NEUTRAL instead; the looker's own slave NEUTRAL too, <see cref="EnemyUnlessOwnSlave"/>), else ALLY when slot 126
+    /// (<see cref="CharacterFacts.RegardsFriendly"/>) holds, else NEUTRAL.
     /// </summary>
     static SenseTag TagOf(ref Scan s, ref SenseEntry e, int slot, CharacterCold c, Vector3 at)
     {
@@ -1917,13 +1917,23 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.FullTags || e.Base == SenseTag.None || e.Base == SenseTag.Enemy && OwnChained(ref s, c))
         {
             e.Base = Regards(ref s, slot, c, at, out bool diplomat) ? diplomat ? SenseTag.Neutral : EnemyUnlessOwnSlave(ref s, slot, c)
-                : c.Faction == s.Faction || s.Relations.Knows(c.Faction) && s.Relations.IsAlly(s.Faction, c.Faction)
+                : Friendly(ref s, slot, c)
                     ? SenseTag.Ally
                     : SenseTag.Neutral;
         }
 
         return tags | e.Base;
     }
+
+    /// <summary>
+    /// Slot 126 as the perception update asks it (<c>FUN_1408580d0</c> calls <c>vfunc_126</c> with disguise true, <b>Verified</b>):
+    /// <see cref="CharacterFacts.RegardsFriendly"/>.
+    /// </summary>
+    static bool Friendly(ref Scan s, int slot, CharacterCold c) =>
+        s.Cold is { } me && CharacterFacts.RegardsFriendly(
+            s.World, s.Memory, s.Relations,
+            new CharacterId(s.Self, s.Table.Previous[s.Self].Generation), me,
+            new CharacterId(slot, s.Table.Previous[slot].Generation), c, disguise: true);
 
     /// <summary>
     /// The tag of a character the looker regards as an enemy (<c>FUN_1408580d0</c>, <b>Verified</b>): ENEMY, but NEUTRAL for a chained slave its
@@ -1999,7 +2009,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// Slot 126 of the master squad on <paramref name="who"/> (<paramref name="c"/>; <c>FUN_1407923d0</c>, the rule of
-    /// <see cref="Dialogue.DialogueSystem"/>'s <c>RegardsFriendly</c> for an NPC owner): never when the master squad holds TEMP_ENEMY on the
+    /// <see cref="CharacterFacts.RegardsFriendly"/> for an NPC owner): never when the master squad holds TEMP_ENEMY on the
     /// character, always with TEMP_ALLY or a love tag, else the master's faction is allied to the faction the character passes for:
     /// <c>FUN_1408569a0</c> asks with the disguise flag set, so a working uniform's faction stands in for its own in this last test
     /// (<c>FUN_1407c0520</c>, <see cref="Crime.ArrestSystem.SeenFaction"/>, <b>Verified</b>). Read by slot 125's obedient-slave rule

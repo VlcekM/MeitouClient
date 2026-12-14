@@ -46,23 +46,8 @@ public sealed partial class DialogueSystem
     /// 52); else A's faction is allied to B's, with <paramref name="disguise"/> the faction B's working disguise passes for (the third argument,
     /// <c>FUN_1407c0520</c>, <see cref="Crime.ArrestSystem.SeenFaction"/>; <b>Verified</b>). The same-faction test reads the real factions.
     /// </summary>
-    internal bool RegardsFriendly(World world, CharacterId a, CharacterCold ac, CharacterId b, CharacterCold bc, bool disguise = false)
-    {
-        if (ac.Faction == bc.Faction) return true;
-        // One memory lookup each way (A's squad on B, B's on A) for all the tag tests.
-        var (ab, abEntry) = Memory.Read(world, ac.SquadId, b);
-        if (Has(ab, MemoryTag.TempEnemy)) return false;
-        if (world.Players.IsHumanSide(ac))
-        {
-            var (ba, _) = Memory.Read(world, bc.SquadId, a);
-            if (Has(ba, MemoryTag.TempEnemy)) return false;
-            if (Has(ba, MemoryTag.TempAlly)) return true;
-        }
-        if (Has(ab, MemoryTag.TempAlly) || (abEntry?.Long & MemoryTag.LoveMask) is > 0) return true;
-
-        int seen = disguise ? Crime.ArrestSystem.SeenFaction(bc) : bc.Faction;
-        return _data.Relations.Knows(ac.Faction) && _data.Relations.Knows(seen) && _data.Relations.IsAlly(ac.Faction, seen);
-    }
+    internal bool RegardsFriendly(World world, CharacterId a, CharacterCold ac, CharacterId b, CharacterCold bc, bool disguise = false) =>
+        Bodies.CharacterFacts.RegardsFriendly(world, Memory, _data.Relations, a, ac, b, bc, disguise);
 
     /// <summary>
     /// A character put <paramref name="captive"/> in a cage (<c>Task_PutInSomething</c> for the cage, <c>FUN_140358670</c>, <b>Observed</b>): the
