@@ -27,9 +27,9 @@ sealed class ResearchViewState
     public (long Version, long Worked) Machines { get; set; } = (-1, -1);
 
     /// <summary>
-    /// The focus zone <see cref="Published"/> was built for.
+    /// Hash of the focus zone(s) <see cref="Published"/> was built for (0: none).
     /// </summary>
-    public Meitou.Data.World.ZoneCoordinate? Zone { get; set; }
+    public int FocusKey { get; set; }
 
     /// <summary>
     /// The research lists' sizes and queue reorders <see cref="Published"/> was built with.
