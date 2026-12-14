@@ -335,8 +335,23 @@ internal static class CharacterIk
         if (activeCount == 0) return;
         avgLegLen /= activeCount;
 
-        // 1. Pelvis vertical drop (so the lower foot reaches comfortably) and subtle lateral weight shift.
-        ComputeBipedPelvisTargets(scratch, ikRig, probes, scale, avgLegLen, weight, state, out float targetPelvisY, out float targetShiftX);
+        // 1. Measure each leg's pre-balance animated hip-to-foot extension so upright straight-legged stances are never forced to crouch.
+        Span<float> animReaches = stackalloc float[legCount];
+        for (int k = 0; k < legCount; k++)
+            animReaches[k] = Vector3.Distance(scratch.DerivedPosition[ikRig.Legs[k].Chain[0]], scratch.DerivedPosition[ikRig.Legs[k].Foot]);
+
+        // 2. Save pre-balance animated foot rotations so foot slope alignment never double-counts pelvis roll/pitch.
+        Span<Quaternion> animFootRots = stackalloc Quaternion[legCount];
+        for (int k = 0; k < legCount; k++) animFootRots[k] = scratch.DerivedRotation[ikRig.Legs[k].Foot];
+
+        // 3. Full-body balance first: natural hip roll raises the uphill socket and lowers the downhill socket while the spine counter-rolls to
+        //    keep the upper torso and shoulders upright (no slouching).
+        ApplyBipedBalance(scratch, ikRig, probes, invWorld, scale, weight);
+
+        // 4. Reach-based pelvis height (drops only for genuine reach deficit beyond the leg's straight standing extension, or lifts gently within
+        //    spare reach to minimise uphill knee bend) + subtle lateral weight shift.
+        ComputeBipedPelvisTargets(scratch, ikRig, probes, animReaches, invWorld, scale, avgLegLen, weight, state, out float targetPelvisY,
+            out float targetShiftX);
         if (snapNow)
         {
             state.PelvisOffsetY = targetPelvisY;
@@ -352,14 +367,7 @@ internal static class CharacterIk
         if (MathF.Abs(state.PelvisOffsetY) > 1e-4f || MathF.Abs(state.PelvisShiftX) > 1e-4f)
             TranslateWholeSkeleton(scratch, new Vector3(state.PelvisShiftX, state.PelvisOffsetY, 0));
 
-        // 2. Save pre-balance animated foot rotations so foot slope alignment never double-counts pelvis roll/pitch.
-        Span<Quaternion> animFootRots = stackalloc Quaternion[legCount];
-        for (int k = 0; k < legCount; k++) animFootRots[k] = scratch.DerivedRotation[ikRig.Legs[k].Foot];
-
-        // 3. Full-body balance: gentle hip roll + uphill/downhill torso lean + spine and neck/head horizon compensation.
-        ApplyBipedBalance(scratch, ikRig, probes, invWorld, scale, weight);
-
-        // 4. Per-leg IK and ankle/foot slope matching (solved from the adjusted hip sockets so feet stay locked to ground).
+        // 5. Per-leg IK and ankle/foot slope matching (solved from the adjusted hip sockets so feet stay locked to ground).
         var upModel = NormalizeOr(Vector3.TransformNormal(Vector3.UnitY, invWorld), Vector3.UnitY);
         for (int k = 0; k < legCount; k++)
         {
@@ -370,13 +378,18 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// Computes desired biped pelvis vertical offset and lateral weight shift from active foot probes.
+    /// Computes desired biped pelvis vertical offset and lateral weight shift from post-roll hip sockets and active foot probes: preserves straight
+    /// supporting legs without forcing a crouch, dropping the pelvis only for genuine reach deficit and lifting gently within spare reach when an
+    /// uphill foot rises.
     /// </summary>
     static void ComputeBipedPelvisTargets(
-        PoseScratch scratch, CharacterIkRig ikRig, ReadOnlySpan<LegProbe> probes, float scale, float avgLegLen, float weight, State state,
-        out float pelvisY, out float shiftX)
+        PoseScratch scratch, CharacterIkRig ikRig, ReadOnlySpan<LegProbe> probes, ReadOnlySpan<float> animReaches, in Matrix4x4 invWorld,
+        float scale, float avgLegLen, float weight, State state, out float pelvisY, out float shiftX)
     {
-        float minDelta = 0, maxDelta = float.MinValue;
+        float maxDropNeeded = 0;
+        float minSpareReach = float.MaxValue;
+        float maxDelta = float.MinValue;
+        float sumDelta = 0;
         float minPlant = 1f, maxPlant = 0;
         int hitCount = 0;
 
@@ -385,9 +398,27 @@ internal static class CharacterIk
             ref readonly var p = ref probes[k];
             if (!p.Active || !p.Hit) continue;
             hitCount++;
-            float weightedDelta = p.FootDeltaY * p.PlantWeight;
-            if (weightedDelta < minDelta) minDelta = weightedDelta;
+
+            var hip = scratch.DerivedPosition[ikRig.Legs[k].Chain[0]];
+            var targetWorld = new Vector3(p.AnimFootWorld.X, p.TargetFootWorldY, p.AnimFootWorld.Z);
+            var targetModel = Vector3.Transform(targetWorld, invWorld);
+
+            float dx = targetModel.X - hip.X;
+            float dz = targetModel.Z - hip.Z;
+            // Allow at least the animation's own straight-leg extension (up to 99.4%) so upright standing poses never slouch on flat or gentle slopes.
+            float comfortReach = MathF.Min(MathF.Max(animReaches[k], 0.988f * p.LegLength), 0.994f * p.LegLength);
+            float maxVert = MathF.Sqrt(MathF.Max(comfortReach * comfortReach - (dx * dx + dz * dz), 0));
+            float neededVert = hip.Y - targetModel.Y;
+
+            // Only drop the pelvis when the leg genuinely cannot reach its target at natural straight-leg extension.
+            float dropNeeded = MathF.Max(neededVert - maxVert, 0) * p.PlantWeight;
+            if (dropNeeded > maxDropNeeded) maxDropNeeded = dropNeeded;
+
+            float spare = MathF.Max(maxVert - neededVert, 0);
+            if (p.PlantWeight > 0.25f && spare < minSpareReach) minSpareReach = spare;
+
             if (p.FootDeltaY > maxDelta) maxDelta = p.FootDeltaY;
+            sumDelta += p.FootDeltaY;
             if (p.PlantWeight < minPlant) minPlant = p.PlantWeight;
             if (p.PlantWeight > maxPlant) maxPlant = p.PlantWeight;
         }
@@ -399,16 +430,17 @@ internal static class CharacterIk
             return;
         }
 
-        // Convert world delta to model space; lower pelvis to reach the lowest planted foot, or lift slightly on a convex crest when both feet rise.
-        float raw = minDelta / scale;
-        if (raw >= 0 && hitCount >= 2 && minPlant > 0.25f)
+        float raw = -maxDropNeeded;
+        if (maxDropNeeded <= 1e-4f && hitCount >= 2 && minPlant > 0.25f && minSpareReach < float.MaxValue)
         {
-            float bothUp = MathF.Min(probes[0].FootDeltaY, probes[1].FootDeltaY) / scale;
-            if (bothUp > 0) raw = MathF.Min(bothUp * minPlant, 0.14f * avgLegLen);
+            // When both feet are planted and the downhill leg still has spare straight-leg reach, lift the hips slightly so the character stands
+            // tall and avoids deep uphill knee bending.
+            float desiredLift = MathF.Max(maxDelta / scale * 0.45f, sumDelta / (hitCount * scale));
+            if (desiredLift > 0) raw = MathF.Min(MathF.Min(desiredLift * minPlant, minSpareReach), 0.16f * avgLegLen);
         }
 
         // Guard against forcing an impossible crouch when the other foot is very high, and protect seated/deep-crouch poses from dropping into seats.
-        float maxDrop = 0.42f * avgLegLen;
+        float maxDrop = 0.40f * avgLegLen;
         if (state.ShapedPelvisY > 1f)
         {
             float pelvisRatio = scratch.DerivedPosition[ikRig.Pelvis].Y / state.ShapedPelvisY;
@@ -416,11 +448,11 @@ internal static class CharacterIk
         }
         if (maxDelta > 0)
         {
-            float headRoom = MathF.Max(0.28f * avgLegLen - maxDelta / scale, 0);
-            maxDrop = MathF.Min(maxDrop, MathF.Max(headRoom, 0.22f * avgLegLen));
+            float headRoom = MathF.Max(0.26f * avgLegLen - maxDelta / scale, 0);
+            maxDrop = MathF.Min(maxDrop, MathF.Max(headRoom, 0.20f * avgLegLen));
         }
 
-        pelvisY = Math.Clamp(raw, -maxDrop, 0.14f * avgLegLen) * weight;
+        pelvisY = Math.Clamp(raw, -maxDrop, 0.16f * avgLegLen) * weight;
 
         // Subtle lateral hip shift toward the lower supporting leg when both feet are planted at different heights.
         shiftX = 0;
@@ -429,12 +461,13 @@ internal static class CharacterIk
             float hDiff = (probes[0].TargetFootWorldY - probes[1].TargetFootWorldY) / scale;
             float bothPlanted = MathF.Min(probes[0].PlantWeight, probes[1].PlantWeight);
             float sideSign = ikRig.Legs[0].Side != 0 ? ikRig.Legs[0].Side : 1f;
-            shiftX = Math.Clamp(-hDiff * sideSign * 0.10f * bothPlanted, -0.35f, 0.35f) * weight;
+            shiftX = Math.Clamp(-hDiff * sideSign * 0.05f * bothPlanted, -0.18f, 0.18f) * weight;
         }
     }
 
     /// <summary>
-    /// Applies natural biped hip roll, uphill/downhill slope lean and distributed spine/neck/head counter-rotation so the upper body stays balanced.
+    /// Applies natural biped hip roll (raising the uphill hip socket and lowering the downhill socket to minimise knee crouch), with full spine
+    /// counter-roll so the shoulders and upper body stay tall and level (no slouching).
     /// </summary>
     static void ApplyBipedBalance(
         PoseScratch scratch, CharacterIkRig ikRig, ReadOnlySpan<LegProbe> probes, in Matrix4x4 invWorld, float scale, float weight)
@@ -445,35 +478,35 @@ internal static class CharacterIk
         float anyPlanted = MathF.Max(probes[0].Hit ? probes[0].PlantWeight : 0, probes[1].Hit ? probes[1].PlantWeight : 0);
         if (anyPlanted <= 1e-3f) return;
 
-        // Lateral hip roll (+Z axis in model space lifts +X left hip and lowers -X right hip).
+        // Lateral hip roll (+Z axis in model space lifts +X left hip and lowers -X right hip, sharing the height difference so the torso stays tall).
         float hipRoll = 0;
         if (bothPlanted > 1e-3f)
         {
             float sideSign = ikRig.Legs[0].Side != 0 ? ikRig.Legs[0].Side : 1f;
             float hDiff = (probes[0].TargetFootWorldY - probes[1].TargetFootWorldY) * sideSign / scale;
-            hipRoll = Math.Clamp(MathF.Atan2(hDiff, ikRig.HipWidth) * 0.26f, -0.16f, 0.16f) * bothPlanted * weight;
+            hipRoll = Math.Clamp(MathF.Atan2(hDiff, ikRig.HipWidth) * 0.42f, -0.22f, 0.22f) * bothPlanted * weight;
         }
 
-        // Uphill / downhill slope lean (+X axis pitches +Y forward into +Z uphill).
+        // Subtle uphill/downhill balance pitch (kept gentle so standing poses stay tall and confident rather than slouched).
         var avgWorldNormal = Vector3.Zero;
         if (probes[0].Hit) avgWorldNormal += probes[0].GroundNormal * (0.2f + probes[0].PlantWeight);
         if (probes[1].Hit) avgWorldNormal += probes[1].GroundNormal * (0.2f + probes[1].PlantWeight);
         var slopeModel = NormalizeOr(Vector3.TransformNormal(NormalizeOr(avgWorldNormal, Vector3.UnitY), invWorld), Vector3.UnitY);
-        float slopePitch = Math.Clamp(-slopeModel.Z * 0.24f, -0.12f, 0.16f) * anyPlanted * weight;
+        float slopePitch = Math.Clamp(-slopeModel.Z * 0.09f, -0.05f, 0.07f) * anyPlanted * weight;
 
         if (MathF.Abs(hipRoll) < 1e-4f && MathF.Abs(slopePitch) < 1e-4f) return;
 
-        // Pelvis takes the full hip roll and a small share of the slope lean.
+        // Pelvis takes the hip roll (lowering the downhill hip socket and lifting the uphill one) and a small share of the slope balance.
         var pelvisDelta = Quaternion.Normalize(
             Quaternion.CreateFromAxisAngle(Vector3.UnitZ, hipRoll)
             * Quaternion.CreateFromAxisAngle(Vector3.UnitX, slopePitch * 0.35f));
         RotateSubtree(scratch, ikRig.Pelvis, ikRig.PelvisDescendants, pelvisDelta);
 
-        // Spine counter-rolls to level the shoulders and carries the main uphill/downhill balance lean.
+        // Spine counter-rolls completely so shoulders and upper torso remain upright and level.
         int spineCount = ikRig.Spine.Length;
         if (spineCount > 0)
         {
-            float rollShare = -hipRoll * 0.78f / spineCount;
+            float rollShare = -hipRoll / spineCount;
             float pitchShare = slopePitch * 0.65f / spineCount;
             var spineDelta = Quaternion.Normalize(
                 Quaternion.CreateFromAxisAngle(Vector3.UnitZ, rollShare)
@@ -482,23 +515,12 @@ internal static class CharacterIk
                 RotateSubtree(scratch, ikRig.Spine[i], ikRig.SpineDescendants[i], spineDelta);
         }
 
-        // Neck and head counter-tilt gently to stay level with the horizon.
-        float headRoll = -hipRoll * 0.22f;
-        float headPitch = -slopePitch * 0.45f;
+        // Neck and head counter-pitch gently to keep the gaze level with the horizon.
+        float headPitch = -slopePitch * 0.65f;
         if (ikRig.Neck >= 0)
-        {
-            var neckDelta = Quaternion.Normalize(
-                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, headRoll * 0.45f)
-                * Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.45f));
-            RotateSubtree(scratch, ikRig.Neck, ikRig.NeckDescendants, neckDelta);
-        }
+            RotateSubtree(scratch, ikRig.Neck, ikRig.NeckDescendants, Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.45f));
         if (ikRig.Head >= 0)
-        {
-            var headDelta = Quaternion.Normalize(
-                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, headRoll * 0.55f)
-                * Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.55f));
-            RotateSubtree(scratch, ikRig.Head, ikRig.HeadDescendants, headDelta);
-        }
+            RotateSubtree(scratch, ikRig.Head, ikRig.HeadDescendants, Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.55f));
     }
 
     #endregion
@@ -863,14 +885,15 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// Smooth C1 reach clamp for a 2-bone leg: exact below 94% extension, smoothly asymptoting toward 99.2% so knees never pop or hyperextend.
+    /// Smooth C1 reach clamp for a 2-bone leg: exact below 98.6% extension (so upright standing legs stay straight and tall without slouching),
+    /// smoothly asymptoting toward 99.8% so knees never pop or hyperextend.
     /// </summary>
     static float SoftClampReach(float dist, float len1, float len2)
     {
         float sum = len1 + len2;
         float minDist = MathF.Abs(len1 - len2) + 0.02f * sum;
-        float softStart = 0.94f * sum;
-        float maxDist = 0.992f * sum;
+        float softStart = 0.986f * sum;
+        float maxDist = 0.998f * sum;
         if (dist > softStart)
         {
             float excess = (dist - softStart) / (maxDist - softStart);
