@@ -317,7 +317,7 @@ internal sealed class MeitouLoadModals
 
         float prevScale = canvas.Scale;
         canvas.Scale = scale;
-        _openProgress = Math.Clamp(_openProgress + canvas.Motion.DeltaTime / 0.16f, 0f, 1f);
+        _openProgress = canvas.Motion.Advance(_openProgress, 0.16f);
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
         MeitouDialogWidgets.DrawBackdrop(canvas, viewportW, viewportH, 0.54f * ease);
 

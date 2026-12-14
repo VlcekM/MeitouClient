@@ -69,16 +69,16 @@ internal sealed class SpeedButtonTag
 
     /// <summary>
     /// The button to tag at <paramref name="time"/> and the tag's <paramref name="opacity"/>: the hovered one fully shown, else the one just
-    /// chosen while it shows or fades; -1 for none.
+    /// chosen while it shows or fades (gone at once after showing when <paramref name="instant"/>); -1 for none.
     /// </summary>
-    public int Shown(float time, out float opacity)
+    public int Shown(float time, bool instant, out float opacity)
     {
         opacity = 1f;
         if (_hoveredButton > 0) return _hoveredButton;
         if (_chosenButton <= 0) return -1;
 
         float age = time - _chosenAt;
-        opacity = age <= ShowSeconds ? 1f : 1f - (age - ShowSeconds) / FadeSeconds;
+        opacity = age <= ShowSeconds ? 1f : KitMotion.Advance(1f, age - ShowSeconds, -FadeSeconds, instant);
         if (opacity > 0f) return _chosenButton;
 
         _chosenButton = -1;

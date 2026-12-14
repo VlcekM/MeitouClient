@@ -82,7 +82,7 @@ internal sealed class MeitouMultiplayerWindow
         if (!isOpen && Boxes.Any(b => b.Id == canvas.Input.EditingId)) canvas.Input.CancelEdit();
         if (isOpen) dialog.Step();
 
-        _openProgress = Math.Clamp(_openProgress + canvas.Motion.DeltaTime / (isOpen ? OpenDuration : -CloseDuration), 0f, 1f);
+        _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? OpenDuration : -CloseDuration);
         if (_openProgress <= 0.001f) return false;
 
         float prevScale = canvas.Scale;
@@ -182,7 +182,7 @@ internal sealed class MeitouMultiplayerWindow
     void DrawPage(KitCanvas canvas, PlayerInterface player, MultiplayerDialog dialog, UiRect bodyR, float s)
     {
         if (dialog.HostPage != _shownHostPage) (_shownHostPage, _pageProgress) = (dialog.HostPage, 0f);
-        _pageProgress = MathF.Min(1f, _pageProgress + canvas.Motion.DeltaTime / PageDuration);
+        _pageProgress = canvas.Motion.Advance(_pageProgress, PageDuration);
 
         float ease = 1f - MathF.Pow(1f - _pageProgress, 3f);
         float slide = (1f - ease) * PageSlidePx * s * (dialog.HostPage ? -1f : 1f);

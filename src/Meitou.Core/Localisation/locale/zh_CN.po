@@ -10093,6 +10093,12 @@ msgstr "你是该派系中唯一的玩家。"
 msgid "Search squad or character..."
 msgstr "搜索小队或角色..."
 
+msgid "No animations"
+msgstr "无动画"
+
+msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgstr "窗口、菜单和 HUD 打开和关闭时不再滑动或淡入淡出，悬停高亮和进度条即时变化，列表滚动不再平滑，警报不再闪烁。"
+
 msgid "Highlight idle portraits"
 msgstr "高亮空闲角色头像"
 

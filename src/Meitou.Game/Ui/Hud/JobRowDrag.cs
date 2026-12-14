@@ -146,7 +146,7 @@ internal sealed class JobRowDrag
         float goal = Slot(i) * pitch;
         if (!_ys.TryGetValue(job, out float y)) y = goal;
 
-        y += (goal - y) * (1f - MathF.Exp(-motion.DeltaTime / SlideTau));
+        y += (goal - y) * motion.Smoothing(SlideTau);
         if (MathF.Abs(goal - y) < 0.5f) y = goal;
         else _gliding = true;
 

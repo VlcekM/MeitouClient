@@ -1008,7 +1008,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             _choiceProgress = 0;
         }
 
-        _choiceProgress = Math.Min(1, _choiceProgress + menu.Motion.FrameDelta / 0.1f);
+        _choiceProgress = menu.Motion.Advance(_choiceProgress, 0.1f);
         int first = menu.Controls.Count;
         menu.Hits.Clear();
         var options = choice.Options();

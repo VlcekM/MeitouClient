@@ -9281,6 +9281,12 @@ msgstr "Du bist der einzige Spieler deiner Fraktion."
 msgid "Search squad or character..."
 msgstr "Trupp oder Charakter suchen..."
 
+msgid "No animations"
+msgstr "Keine Animationen"
+
+msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgstr "Fenster, Menüs und das HUD öffnen und schließen sich ohne Gleiten und Überblenden, Hervorhebungen und Balken ändern sich sofort, Listen scrollen ohne Auslaufen und Warnungen pulsieren nicht mehr."
+
 msgid "Highlight idle portraits"
 msgstr "Untätige Porträts hervorheben"
 

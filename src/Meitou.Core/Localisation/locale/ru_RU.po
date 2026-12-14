@@ -9284,6 +9284,12 @@ msgstr "Вы единственный игрок в этой фракции."
 msgid "Search squad or character..."
 msgstr "Поиск отряда или персонажа..."
 
+msgid "No animations"
+msgstr "Без анимаций"
+
+msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgstr "Окна, меню и HUD открываются и закрываются без скольжения и затухания, подсветка и полосы меняются сразу, списки прокручиваются без сглаживания, а предупреждения перестают пульсировать."
+
 msgid "Highlight idle portraits"
 msgstr "Подсвечивать портреты бездействующих"
 

@@ -135,8 +135,7 @@ internal sealed class MeitouCharacterEditor
             CloseGridPicker();
         }
 
-        float dt = canvas.Motion.DeltaTime;
-        _openProgress = Math.Clamp(_openProgress + dt / OpenDuration, 0f, 1f);
+        _openProgress = canvas.Motion.Advance(_openProgress, OpenDuration);
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
 
         float prevScale = canvas.Scale;
@@ -180,7 +179,7 @@ internal sealed class MeitouCharacterEditor
         // Optional Race / Subrace / Face / Hair / Beard Grid Picker dialog docked inside the right panel so the 3D character stays visible.
         if (HasGridPicker && draft is not null && !isAnimal)
         {
-            _gridProgress = Math.Clamp(_gridProgress + dt / GridDuration, 0f, 1f);
+            _gridProgress = canvas.Motion.Advance(_gridProgress, GridDuration);
             DrawGridPickerDialog(canvas, player, panel, session, draft, rightR,
                 portraitAtlas, portraitAtlasW, portraitAtlasH, s);
         }

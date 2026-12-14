@@ -157,6 +157,9 @@ button artwork. Pressed buttons, toggled HUD buttons and selected settings use t
 A group (a feature’s header or a row with settings under it, and those settings) is one box with a faint warm tint inside
 one rim (`main` at 30%), a hairline under the header; a standalone setting is a darker card with a fainter rim.
 Motion changes opacity/position, keeping type size fixed and input aligned.
+Interface > No animations (`UserConfig.NoAnimations`) makes every Meitou UI transition land at once: opens and closes, slides,
+fades, hover glows, bars and damage trails, scroll easing (`KitMotion.Instant`, the settings window's `MenuMotion`, the title hovers);
+pulses hold steady, text cursors still blink. The original's own fades (biome banner, squad tab alerts, combo lists, move marker) stay.
 Window art is a continuous surface baked at 2x the logical size;
 only buttons use nine-slice scaling. The dialog is 1120×720 logical pixels; no yellow focus rings/underlines.
 Weather/time previews are omitted.

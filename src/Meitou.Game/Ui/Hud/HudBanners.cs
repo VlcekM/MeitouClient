@@ -179,7 +179,7 @@ internal sealed class HudBanners
 
         canvas.Plate(r, 4f, tileOffset: new Vector2(-24f, 18f));
 
-        float rimAlpha = status.Pulse ? 0.22f + 0.14f * (0.5f + 0.5f * MathF.Sin((float)canvas.Motion.Time * 3.0f)) : 0.22f;
+        float rimAlpha = status.Pulse ? 0.22f + 0.14f * canvas.Motion.Pulse(3f / MathF.Tau) : 0.22f;
         var innerRimR = new UiRect(r.X + 3f * s, r.Y + 3f * s, r.Width - 6f * s, r.Height - 6f * s);
         var accentCol = status.Phase is ExchangeDealPhase.Completing or ExchangeDealPhase.PartnerAccepted
             ? canvas.Tokens.Good

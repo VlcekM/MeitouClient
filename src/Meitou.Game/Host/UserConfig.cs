@@ -492,10 +492,16 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public float PlayerTagRange { get; set; } = DefaultPlayerTagRange;
     /// <summary>
-    /// Highlights a squad member's portrait while the character is idle (Interface settings, on by default).
+    /// Highlights a squad member's portrait while the character is idle (Interface settings, off by default).
     /// </summary>
     [BenchmarkNeutral]
-    public bool HighlightIdlePortraits { get; set; } = true;
+    public bool HighlightIdlePortraits { get; set; }
+    /// <summary>
+    /// The Meitou UI's windows, HUD and settings window open, close, slide, fade, glow and scroll at once and pulses hold steady (Interface
+    /// settings, No animations; off by default; <see cref="Ui.Kit.KitMotion.Instant"/>).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool NoAnimations { get; set; }
     /// <summary>
     /// The FEEDBACK button at the top right during play (Interface settings, default on); off, it shows only on the title and with the game menu
     /// open.

@@ -479,7 +479,7 @@ sealed class GamePages(SettingsMenu menu)
         menu.Player.PlayerTagRange = menu.Config.PlayerTagRange = UserConfig.ClampPlayerTagRange(MathF.Round(v / 100) * 100);
 
     /// <summary>
-    /// The Interface page: UI style, units, floaters, font size, interface scale, names, markers and the mouse.
+    /// The Interface page: UI style, units, floaters, font size, interface scale, animations, names, markers and the mouse.
     /// </summary>
     internal void InterfaceRows(List<SettingsMenu.Entry> result)
     {
@@ -513,6 +513,10 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Interface scale", "The size of the whole interface: text, buttons and windows (100%: as the window's height makes it).",
             Slider: new("Interface scale", UserConfig.MinInterfaceScale, UserConfig.MaxInterfaceScale, () => menu.Config.InterfaceScale,
                 SetInterfaceScale, "0.00", Text: v => $"{v * 100:0}%", Faithful: 1, Scale: 100, Step: 0.05f)));
+        result.Add(new("No animations",
+            "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without "
+            + "easing and alert pulses hold steady.",
+            Toggle: new("No animations", () => menu.Config.NoAnimations, v => menu.Player.NoAnimations = menu.Config.NoAnimations = v, OnOff: true)));
         result.Add(new("Settings window opacity", "How opaque the in-game settings window is (lower to see the world behind it while adjusting settings).",
             Slider: menu.Window.OpacitySlider));
         result.Add(new("Show names",

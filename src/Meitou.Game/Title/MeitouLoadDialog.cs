@@ -337,10 +337,9 @@ internal sealed class MeitouLoadDialog : IDisposable
             OnClosed(canvas.Input);
         _lastOpenMode = openMode;
 
-        float dt = canvas.Motion.DeltaTime;
-        _openProgress = Math.Clamp(_openProgress + dt / (isOpen ? OpenDuration : -CloseDuration), 0f, 1f);
+        _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? OpenDuration : -CloseDuration);
         if (_openProgress <= 0.001f) return false;
-        if (_folderAnimProgress < 1f) _folderAnimProgress = Math.Clamp(_folderAnimProgress + dt / FolderDuration, 0f, 1f);
+        if (_folderAnimProgress < 1f) _folderAnimProgress = canvas.Motion.Advance(_folderAnimProgress, FolderDuration);
 
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
         bool blockedByMessage = player.FaithfulScreens.IsOpen("message");

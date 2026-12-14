@@ -71,7 +71,7 @@ sealed class ChatScrollback
         if (chat.Scroll > 0) _back += RowsFrom(rows, Math.Max(0, entries - _arrived)) * rowH;
 
         float target = MathF.Min(RowsFrom(rows, entries - chat.Scroll) * rowH, most);
-        _back = Math.Clamp(KitInput.EaseScroll(_back, target, canvas.Motion.DeltaTime), 0f, most);
+        _back = Math.Clamp(KitInput.EaseScroll(_back, target, canvas.Motion.DeltaTime, canvas.Motion.Instant), 0f, most);
         return _back;
     }
 

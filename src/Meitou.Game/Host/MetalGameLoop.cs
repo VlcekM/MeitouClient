@@ -1140,6 +1140,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             SpeedUnit = host.Config.SpeedUnit,
             Floaters = host.Config.Floaters,
             GreyUnavailableVerbs = host.Config.GreyUnavailableVerbs,
+            NoAnimations = host.Config.NoAnimations,
             FixLockpickLabel = host.Config.FixLockpickLabel,
             FixDyingLabel = host.Config.FixDyingLabel,
             FormationDrag = host.Config.FormationDrag,

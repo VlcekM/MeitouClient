@@ -3,7 +3,8 @@ namespace Meitou.Game.Ui.Kit;
 /// <summary>
 /// Frame-rate-independent UI animation smoother keyed by stable <see cref="ulong"/> widget IDs (zero string allocations per frame).
 /// Drives button hover brightening (150 ms), medical/progress bar easing (220 ms) + damage trail flashes, drawer slide/opacity,
-/// portrait hover/selection lift, and paused/combat alert pulses.
+/// portrait hover/selection lift, and paused/combat alert pulses. With <see cref="Instant"/> (the No animations setting) every one of them lands at
+/// once and pulses hold steady.
 /// </summary>
 internal sealed class KitMotion
 {
@@ -41,6 +42,12 @@ internal sealed class KitMotion
     /// Whether the bars drawn now take their figures at once (<see cref="SnapBars"/>).
     /// </summary>
     bool _snapBars;
+
+    /// <summary>
+    /// Whether animations land at once (Interface settings, No animations): eased values, bars and fades take their targets and pulses hold
+    /// steady. The clock still runs for text cursors and timed tags. Set before each frame's <see cref="Step"/>.
+    /// </summary>
+    public bool Instant { get; set; }
 
     /// <summary>
     /// Accumulated animation clock in seconds (for pulses and glow oscillations).
@@ -84,8 +91,7 @@ internal sealed class KitMotion
             return target;
         }
 
-        float alpha = tau <= 0.0001f ? 1f : 1f - MathF.Exp(-DeltaTime / tau);
-        cur += (target - cur) * alpha;
+        cur += (target - cur) * Smoothing(tau);
         _values[id] = cur;
         AnyActive = true;
         return cur;
@@ -99,7 +105,7 @@ internal sealed class KitMotion
         target = Math.Clamp(target, 0f, 1f);
         float fill = Bar(id, target);
 
-        if (_snapBars || !_trails.TryGetValue(id, out float trail))
+        if (_snapBars || Instant || !_trails.TryGetValue(id, out float trail))
         {
             _trails[id] = target;
             return (fill, target);
@@ -111,8 +117,7 @@ internal sealed class KitMotion
         }
         else
         {
-            float alpha = 1f - MathF.Exp(-DeltaTime / TrailTau);
-            trail += (target - trail) * alpha;
+            trail += (target - trail) * Smoothing(TrailTau);
             if (trail - target < 0.002f) trail = target;
             else AnyActive = true;
         }
@@ -124,7 +129,7 @@ internal sealed class KitMotion
     /// <summary>
     /// Smooths a bar fill fraction as <see cref="Approach"/> does with <see cref="BarTau"/>, or takes it at once inside <see cref="SnapBars"/>.
     /// </summary>
-    public float Bar(ulong id, float target) => _snapBars ? _values[id] = target : Approach(id, target, BarTau);
+    public float Bar(ulong id, float target) => _snapBars || Instant ? _values[id] = target : Approach(id, target, BarTau);
 
     /// <summary>
     /// The bars drawn inside the returned scope take their figures at once when <paramref name="fresh"/> (a character, building or outpost newly
@@ -184,9 +189,37 @@ internal sealed class KitMotion
     }
 
     /// <summary>
-    /// Returns a smooth <c>0..1</c> sine pulse at <paramref name="hz"/> cycles per second.
+    /// The share of the way to its target an eased value covers this frame with time constant <paramref name="tau"/> (1 with <see cref="Instant"/>).
     /// </summary>
-    public float Pulse(float hz = 1.4f) => 0.5f + 0.5f * MathF.Sin(Time * MathF.Tau * hz);
+    public float Smoothing(float tau) => Smoothing(DeltaTime, tau, Instant);
+
+    /// <summary>
+    /// The share of the way to its target an eased value covers in <paramref name="dt"/> seconds with time constant <paramref name="tau"/>:
+    /// <c>1 - exp(-dt / tau)</c>, or all of it when <paramref name="instant"/>. The one easing rule of the Meitou UI and the settings window.
+    /// </summary>
+    public static float Smoothing(float dt, float tau, bool instant) => instant || tau <= 0.0001f ? 1f : 1f - MathF.Exp(-dt / tau);
+
+    /// <summary>
+    /// A transition's progress (<c>0..1</c>) advanced by this frame over <paramref name="duration"/> seconds, backwards for a negative one
+    /// (<see cref="Advance(float, float, float, bool)"/>).
+    /// </summary>
+    public float Advance(float progress, float duration) => Advance(progress, DeltaTime, duration, Instant);
+
+    /// <summary>
+    /// A transition's progress (<c>0..1</c>, an open, slide or fade) advanced by <paramref name="dt"/> seconds over <paramref name="duration"/>
+    /// seconds, backwards for a negative one; with <paramref name="instant"/> it lands at its end (1, or 0 backwards) at once.
+    /// </summary>
+    public static float Advance(float progress, float dt, float duration, bool instant)
+    {
+        if (instant) return duration > 0 ? 1f : 0f;
+
+        return Math.Clamp(progress + dt / duration, 0f, 1f);
+    }
+
+    /// <summary>
+    /// Returns a smooth <c>0..1</c> sine pulse at <paramref name="hz"/> cycles per second; a steady 1 with <see cref="Instant"/>.
+    /// </summary>
+    public float Pulse(float hz = 1.4f) => Instant ? 1f : 0.5f + 0.5f * MathF.Sin(Time * MathF.Tau * hz);
 
     /// <summary>
     /// Clears all tracked animation state (e.g. on save load or character switch).

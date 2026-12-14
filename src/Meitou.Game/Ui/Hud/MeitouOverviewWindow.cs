@@ -123,8 +123,7 @@ internal sealed class MeitouOverviewWindow
         bool isOpen = player.FaithfulScreens.IsOpen("overview");
         if (!isOpen) _dragging = false;
 
-        float dt = canvas.Motion.DeltaTime;
-        _openProgress = Math.Clamp(_openProgress + dt / (isOpen ? OpenDuration : -CloseDuration), 0f, 1f);
+        _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? OpenDuration : -CloseDuration);
         if (_openProgress <= 0.001f) return false;
 
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);

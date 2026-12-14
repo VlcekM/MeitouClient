@@ -371,7 +371,7 @@ internal sealed class CommandDock
     /// </summary>
     void DrawSpeedTag(KitCanvas canvas, PlayerInterface player, UiRect bounds, float s)
     {
-        int button = _speedTag.Shown(canvas.Motion.Time, out float opacity);
+        int button = _speedTag.Shown(canvas.Motion.Time, canvas.Motion.Instant, out float opacity);
         if (button <= 0) return;
 
         var buttonR = SpeedButtonRect(SpeedPlateRect(StripRect(bounds, s), s), button, s);

@@ -149,7 +149,7 @@ sealed class TitleMenu(PlayerInterface player)
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         states.TryGetValue(name, out var previous);
         float dt = previous.At == 0 ? 0 : Math.Clamp((float)System.Diagnostics.Stopwatch.GetElapsedTime(previous.At, now).TotalSeconds, 0, 0.05f);
-        float progress = Math.Clamp(previous.Progress + dt / (hovered ? 0.16f : -0.16f), 0, 1);
+        float progress = Ui.Kit.KitMotion.Advance(previous.Progress, dt, hovered ? 0.16f : -0.16f, player.NoAnimations);
         states[name] = (progress, now);
         return progress * progress * (3 - 2 * progress);
     }

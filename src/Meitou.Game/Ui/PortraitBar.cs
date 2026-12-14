@@ -52,7 +52,7 @@ sealed class PortraitBar(PlayerInterface player)
     /// <summary>
     /// Highlights a squad member's portrait while the character is idle (<see cref="Host.UserConfig.HighlightIdlePortraits"/>).
     /// </summary>
-    public bool HighlightIdlePortraits { get; set; } = true;
+    public bool HighlightIdlePortraits { get; set; }
 
     /// <summary>
     /// Subtle warm amber wash drawn behind an idle member's portrait in the classic squad bar.

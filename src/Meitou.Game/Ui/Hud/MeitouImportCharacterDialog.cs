@@ -69,7 +69,7 @@ internal sealed class MeitouImportCharacterDialog
             _search = "";
         }
 
-        _openProgress = Math.Clamp(_openProgress + canvas.Motion.DeltaTime / OpenDuration, 0f, 1f);
+        _openProgress = canvas.Motion.Advance(_openProgress, OpenDuration);
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
 
         float prevScale = canvas.Scale;

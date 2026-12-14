@@ -454,11 +454,12 @@ internal sealed class HudComposer : IDisposable
         long now = Stopwatch.GetTimestamp();
         float dt = (float)(now - _lastTimestamp) / Stopwatch.Frequency;
         _lastTimestamp = now;
+        _motion.Instant = player.NoAnimations;
         _motion.Step(dt);
 
         bool blockedByWindow = EditOverlay.Active || player.ModalOpen || _input.ContainsOverlay(player.Mouse)
             || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
-        _input.BeginFrame(player.Mouse, _motion.Time, blockedByWindow);
+        _input.BeginFrame(player.Mouse, _motion.Time, blockedByWindow, player.NoAnimations);
         _input.PlayClick = () => player.InterfaceSounds.Sound("General_Click");
         _input.ClipboardRead = player.ClipboardRead;
         _input.ClipboardWrite = player.ClipboardWrite;
@@ -482,7 +483,7 @@ internal sealed class HudComposer : IDisposable
         if (EditOverlay.Active)
             _buildTransition = 0f;
         else
-            _buildTransition = Math.Clamp(_buildTransition + dt / (player.Build.Active ? BuildOpenDuration : -BuildCloseDuration), 0f, 1f);
+            _buildTransition = _motion.Advance(_buildTransition, player.Build.Active ? BuildOpenDuration : -BuildCloseDuration);
 
         float hudVis = EditOverlay.Active ? 1f : EaseOutCubic(Math.Clamp(1f - _buildTransition / 0.55f, 0f, 1f));
         if (hudVis <= 0.001f) return;

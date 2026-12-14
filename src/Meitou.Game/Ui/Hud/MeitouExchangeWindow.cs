@@ -60,14 +60,18 @@ internal sealed class MeitouExchangeWindow
         {
             _dragging = false;
             _openProgress = 0f;
+            player.Exchange.LastDropBounds = default;
             return false;
         }
 
         bool isOpen = player.Exchange.IsOpen && (player.Exchange.ActiveExchange is not null || player.Exchange.IsAwaiting);
-        if (!isOpen) _dragging = false;
+        if (!isOpen)
+        {
+            _dragging = false;
+            player.Exchange.LastDropBounds = default;
+        }
 
-        float dt = canvas.Motion.DeltaTime;
-        _openProgress = Math.Clamp(_openProgress + dt / (isOpen ? OpenDuration : -CloseDuration), 0f, 1f);
+        _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? OpenDuration : -CloseDuration);
         if (_openProgress <= 0.001f) return false;
 
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
@@ -79,12 +83,16 @@ internal sealed class MeitouExchangeWindow
 
         float slideY = (1f - ease) * OpenSlidePx * s;
         var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY);
+        var view = player.Exchange.ActiveExchange;
+        player.Exchange.LastDropBounds = isOpen && view is { Shop: false } ? winR : default;
         if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
 
         canvas.Renderer.PushOpacity(ease);
         canvas.Plate(winR, canvas.Tokens.RadiusWindow, tileOffset: new Vector2(-40f, 50f));
 
-        var view = player.Exchange.ActiveExchange;
+        if (isOpen && view is { Shop: false } && player.InventoryWindows.Held is not null && winR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+            canvas.Renderer.Rect(winR, Vector4.Zero, canvas.Tokens.RadiusWindow * s, canvas.Tokens.BrassLight with { W = 0.85f }, 2f * s);
+
         if (DrawHeader(canvas, player, view, headR, s))
         {
             canvas.Renderer.PopOpacity();

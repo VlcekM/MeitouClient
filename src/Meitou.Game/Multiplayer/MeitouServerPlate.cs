@@ -46,7 +46,7 @@ internal sealed class MeitouServerPlate(float logicalWidth, float logicalHeight,
     public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, bool isOpen, string title, (string Text, bool Error) status,
         Action close, Action<UiRect, float> drawBody)
     {
-        _openProgress = Math.Clamp(_openProgress + canvas.Motion.DeltaTime / (isOpen ? OpenDuration : -CloseDuration), 0f, 1f);
+        _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? OpenDuration : -CloseDuration);
         if (_openProgress <= 0.001f) return false;
 
         float prevScale = canvas.Scale;
@@ -118,7 +118,7 @@ internal sealed class MeitouServerPlate(float logicalWidth, float logicalHeight,
     {
         var (text, error) = status;
         if (text != _shownStatus) (_shownStatus, _statusProgress) = (text, 0f);
-        _statusProgress = MathF.Min(1f, _statusProgress + canvas.Motion.DeltaTime / StatusFade);
+        _statusProgress = canvas.Motion.Advance(_statusProgress, StatusFade);
         if (text.Length == 0) return;
 
         canvas.Renderer.PushOpacity(_statusProgress);

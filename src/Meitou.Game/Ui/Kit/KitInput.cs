@@ -64,6 +64,11 @@ internal sealed class KitInput
     float _deltaTime = 1f / 60f;
 
     /// <summary>
+    /// Whether scroll views jump to their targets instead of easing (the No animations setting, <see cref="KitMotion.Instant"/>).
+    /// </summary>
+    bool _instant;
+
+    /// <summary>
     /// Focusable widget IDs collected in draw order for Tab / Shift+Tab navigation.
     /// </summary>
     readonly List<ulong> _focusOrder = new(64);
@@ -308,13 +313,14 @@ internal sealed class KitInput
     #region Frame Lifecycle
 
     /// <summary>
-    /// Begins a new frame of hit-testing and focus collection.
+    /// Begins a new frame of hit-testing and focus collection; with <paramref name="instant"/> scroll views jump to their targets.
     /// </summary>
-    public void BeginFrame(Vector2 pointer, float time, bool blockedByWindow)
+    public void BeginFrame(Vector2 pointer, float time, bool blockedByWindow, bool instant = false)
     {
         Pointer = pointer;
         _deltaTime = _time < 0f ? 1f / 60f : Math.Clamp(time - _time, 0f, 0.1f);
         _time = time;
+        _instant = instant;
         BlockedByWindow = blockedByWindow;
         _hitRects.Clear();
         _overlayHitRects.Clear();
@@ -768,7 +774,7 @@ internal sealed class KitInput
             if (ActiveId == id) ActiveId = 0;
         }
 
-        if (_scrollDragId != id) current = Math.Clamp(EaseScroll(current, target, _deltaTime), 0f, maxScroll);
+        if (_scrollDragId != id) current = Math.Clamp(EaseScroll(current, target, _deltaTime, _instant), 0f, maxScroll);
 
         _scrollTargets[id] = target;
         _scrollOffsets[id] = current;
@@ -776,11 +782,12 @@ internal sealed class KitInput
     }
 
     /// <summary>
-    /// A shown scroll offset eased <paramref name="dt"/> seconds toward <paramref name="target"/>, landing on it within 0.15 px.
+    /// A shown scroll offset eased <paramref name="dt"/> seconds toward <paramref name="target"/>, landing on it within 0.15 px, or at once when
+    /// <paramref name="instant"/>.
     /// </summary>
-    internal static float EaseScroll(float current, float target, float dt)
+    internal static float EaseScroll(float current, float target, float dt, bool instant)
     {
-        current += (target - current) * (1f - MathF.Exp(-dt * 20f));
+        current += (target - current) * KitMotion.Smoothing(dt, 0.05f, instant);
         return MathF.Abs(target - current) < 0.15f ? target : current;
     }
 

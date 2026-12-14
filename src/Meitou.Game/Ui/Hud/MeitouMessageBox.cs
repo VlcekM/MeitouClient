@@ -62,7 +62,7 @@ internal sealed class MeitouMessageBox
             _openProgress = 0f;
         }
 
-        _openProgress = Math.Clamp(_openProgress + canvas.Motion.DeltaTime / 0.14f, 0f, 1f);
+        _openProgress = canvas.Motion.Advance(_openProgress, 0.14f);
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
 
         float prevScale = canvas.Scale;

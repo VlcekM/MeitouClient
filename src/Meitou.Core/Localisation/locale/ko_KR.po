@@ -9278,6 +9278,12 @@ msgstr "이 세력의 유일한 플레이어입니다."
 msgid "Search squad or character..."
 msgstr "분대 또는 캐릭터 검색..."
 
+msgid "No animations"
+msgstr "애니메이션 없음"
+
+msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgstr "창, 메뉴, HUD가 슬라이드나 페이드 없이 열리고 닫히며, 마우스 오버 강조와 막대가 즉시 바뀌고, 목록은 부드러운 효과 없이 스크롤되며, 경고가 더 이상 깜빡이지 않습니다."
+
 msgid "Highlight idle portraits"
 msgstr "대기 중인 초상화 강조"
 

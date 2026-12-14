@@ -505,6 +505,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool GreyUnavailableVerbs { get; set; } = true;
 
     /// <summary>
+    /// The "No animations" option (<see cref="UserConfig.NoAnimations"/>): the Meitou UI's transitions, eased values and pulses land at once
+    /// (<see cref="Ui.Kit.KitMotion.Instant"/>, the settings window's <see cref="Settings.MenuMotion"/>, the title menu's hovers).
+    /// </summary>
+    public bool NoAnimations { get; set; }
+
+    /// <summary>
     /// The lockpick pointer's chance label shows 0 below the minimum pick chance, as the Pick Lock row does (<see cref="UserConfig.FixLockpickLabel"/>);
     /// off, it shows the bare chance as in the original.
     /// </summary>

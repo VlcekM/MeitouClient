@@ -287,11 +287,10 @@ internal sealed class MeitouBuildWindow
         var previewBuilding = editPreview
             ? activeBuilding ?? _lastBuilding ?? player.Build.BuildGroups().FirstOrDefault()?.Members.FirstOrDefault()
             : null;
-        float dt = canvas.Motion.DeltaTime;
         bool wantsDetails = editPreview ? previewBuilding is not null : (interactive ? activeBuilding is not null : _lastBuilding is not null);
         _detailsProgress = editPreview
             ? 1f
-            : Math.Clamp(_detailsProgress + dt / (wantsDetails ? DetailsDuration : -DetailsDuration * 0.75f), 0f, 1f);
+            : canvas.Motion.Advance(_detailsProgress, wantsDetails ? DetailsDuration : -DetailsDuration * 0.75f);
         if (!wantsDetails && _detailsProgress <= 0.001f) _lastBuilding = null;
 
         // Resolve plate rectangles from HudLayoutConfig so HUD Edit Mode can reposition & scale each Build Mode plate.

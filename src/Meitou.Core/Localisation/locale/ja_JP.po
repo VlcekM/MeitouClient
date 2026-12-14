@@ -9278,6 +9278,12 @@ msgstr "この派閥にいるプレイヤーはあなただけです。"
 msgid "Search squad or character..."
 msgstr "部隊またはキャラクターを検索..."
 
+msgid "No animations"
+msgstr "アニメーションなし"
+
+msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgstr "ウィンドウ、メニュー、HUDはスライドやフェードなしで開閉し、ホバーの強調やバーは即座に変化し、リストは滑らかにならずにスクロールし、警告の点滅も止まります。"
+
 msgid "Highlight idle portraits"
 msgstr "待機中のポートレートを強調表示"
 

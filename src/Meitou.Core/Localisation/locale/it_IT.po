@@ -9281,6 +9281,12 @@ msgstr "Sei l'unico giocatore della tua fazione."
 msgid "Search squad or character..."
 msgstr "Cerca squadra o personaggio..."
 
+msgid "No animations"
+msgstr "Nessuna animazione"
+
+msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgstr "Finestre, menu e HUD si aprono e si chiudono senza scorrimenti né dissolvenze, evidenziazioni e barre cambiano all'istante, gli elenchi scorrono senza ammorbidimento e gli avvisi smettono di pulsare."
+
 msgid "Highlight idle portraits"
 msgstr "Evidenzia ritratti inattivi"
 

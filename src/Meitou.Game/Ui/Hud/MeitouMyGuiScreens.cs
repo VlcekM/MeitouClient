@@ -77,7 +77,6 @@ internal sealed class MeitouMyGuiScreens
             return false;
         }
 
-        float dt = canvas.Motion.DeltaTime;
         float prevScale = canvas.Scale;
         canvas.Scale = baseScale;
         var ptr = player.Mouse;
@@ -115,7 +114,7 @@ internal sealed class MeitouMyGuiScreens
             {
                 string pillKey = PillKeyOf(c.Name);
                 _seen.Add(pillKey);
-                float pVis = Math.Clamp(_pillVis.GetValueOrDefault(pillKey) + dt / 0.18f, 0f, 1f);
+                float pVis = canvas.Motion.Advance(_pillVis.GetValueOrDefault(pillKey), 0.18f);
                 _pillVis[pillKey] = pVis;
                 float pEase = 1f - MathF.Pow(1f - pVis, 3f);
 
@@ -147,7 +146,7 @@ internal sealed class MeitouMyGuiScreens
         {
             bool justOpened = !_screenVis.ContainsKey("tutorial-popup");
             if (justOpened) player.InterfaceSounds.Sound("General_Click");
-            float tVis = Math.Clamp(_screenVis.GetValueOrDefault("tutorial-popup") + dt / 0.16f, 0f, 1f);
+            float tVis = canvas.Motion.Advance(_screenVis.GetValueOrDefault("tutorial-popup"), 0.16f);
             _screenVis["tutorial-popup"] = tVis;
             float tEase = 1f - MathF.Pow(1f - tVis, 3f);
 
@@ -176,7 +175,6 @@ internal sealed class MeitouMyGuiScreens
         if (!player.UiVisible || player.HideHudForSettings) return false;
 
         var frames = player.FaithfulScreens.LastFrame;
-        float dt = canvas.Motion.DeltaTime;
         float prevScale = canvas.Scale;
         canvas.Scale = baseScale;
         var ptr = player.Mouse;
@@ -192,7 +190,7 @@ internal sealed class MeitouMyGuiScreens
             if (isModal != modalPass) continue;
 
             _seen.Add(frame.Id);
-            float vis = Math.Clamp(_screenVis.GetValueOrDefault(frame.Id) + dt / 0.16f, 0f, 1f);
+            float vis = canvas.Motion.Advance(_screenVis.GetValueOrDefault(frame.Id), 0.16f);
             _screenVis[frame.Id] = vis;
             float ease = 1f - MathF.Pow(1f - vis, 3f);
 

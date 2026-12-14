@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.Globalization;
+using Meitou.Game.Ui.Kit;
 
 namespace Meitou.Game.Settings;
 
 /// <summary>
-/// The settings window's motion: its open and close fade, the page fade, hover fades and smooth scrolling.
+/// The settings window's motion: its open and close fade, the page fade, hover fades and smooth scrolling; all land at once with the No animations
+/// setting (<see cref="Instant"/>).
 /// </summary>
 sealed class MenuMotion(SettingsMenu menu)
 {
@@ -35,6 +37,17 @@ sealed class MenuMotion(SettingsMenu menu)
     internal static float Ease(float t) => t * t * (3 - 2 * t);
 
     /// <summary>
+    /// Whether the window's motion lands at once (<see cref="PlayerInterface.NoAnimations"/>).
+    /// </summary>
+    internal bool Instant => menu.Player.NoAnimations;
+
+    /// <summary>
+    /// <paramref name="progress"/> advanced by this frame over <paramref name="duration"/> seconds, backwards for a negative one
+    /// (<see cref="KitMotion.Advance(float, float, float, bool)"/>).
+    /// </summary>
+    internal float Advance(float progress, float duration) => KitMotion.Advance(progress, FrameDelta, duration, Instant);
+
+    /// <summary>
     /// Advances the frame time and the window's and page's fades; the window closes when its fade-out ends.
     /// </summary>
     internal void AdvanceMotion()
@@ -43,29 +56,10 @@ sealed class MenuMotion(SettingsMenu menu)
         FrameDelta = LastFrameAt == 0 ? 1 / 60f : Math.Clamp((float)Stopwatch.GetElapsedTime(LastFrameAt, now).TotalSeconds, 0, 0.05f);
         LastFrameAt = now;
 
-        MenuProgress = Math.Clamp(MenuProgress + FrameDelta / (menu.MenuOpen ? 0.14f : -0.1f), 0, 1);
-        ContentProgress = Math.Min(1, ContentProgress + FrameDelta / 0.12f);
-
-        float dockTarget = menu.GraphicsDocked ? 1f : 0f;
-        if (DockProgress != dockTarget)
-        {
-            float step = FrameDelta / 0.22f;
-            DockProgress = dockTarget > DockProgress
-                ? Math.Min(1f, DockProgress + step)
-                : Math.Max(0f, DockProgress - step);
-        }
-
-        if (menu.GraphicsDocked)
-        {
-            float sideTarget = menu.Window.DockRight ? 1f : 0f;
-            if (DockSideProgress != sideTarget)
-            {
-                float step = FrameDelta / 0.22f;
-                DockSideProgress = sideTarget > DockSideProgress
-                    ? Math.Min(1f, DockSideProgress + step)
-                    : Math.Max(0f, DockSideProgress - step);
-            }
-        }
+        MenuProgress = Advance(MenuProgress, menu.MenuOpen ? 0.14f : -0.1f);
+        ContentProgress = Advance(ContentProgress, 0.12f);
+        DockProgress = Advance(DockProgress, menu.GraphicsDocked ? 0.22f : -0.22f);
+        if (menu.GraphicsDocked) DockSideProgress = Advance(DockSideProgress, menu.Window.DockRight ? 0.22f : -0.22f);
 
         if (!menu.MenuOpen && MenuProgress == 0)
         {
@@ -83,7 +77,7 @@ sealed class MenuMotion(SettingsMenu menu)
         string key = $"{menu.Page}:{menu.GraphicsPage}:{AnimationScope}:{label}";
 
         states.TryGetValue(key, out float progress);
-        progress = Math.Clamp(progress + FrameDelta / (hovered ? 0.16f : -0.16f), 0, 1);
+        progress = Advance(progress, hovered ? 0.16f : -0.16f);
         states[key] = progress;
         return Ease(progress);
     }
@@ -114,7 +108,7 @@ sealed class MenuMotion(SettingsMenu menu)
     internal void AdvanceScroll()
     {
         menu.ScrollTarget = Math.Clamp(menu.ScrollTarget, 0, menu.MaxScroll);
-        menu.ScrollOffset += (menu.ScrollTarget - menu.ScrollOffset) * (1 - MathF.Exp(-FrameDelta * 20));
+        menu.ScrollOffset += (menu.ScrollTarget - menu.ScrollOffset) * KitMotion.Smoothing(FrameDelta, 0.05f, Instant);
 
         if (MathF.Abs(menu.ScrollTarget - menu.ScrollOffset) < 0.1f) menu.ScrollOffset = menu.ScrollTarget;
         menu.ScrollOffset = Math.Clamp(menu.ScrollOffset, 0, menu.MaxScroll);

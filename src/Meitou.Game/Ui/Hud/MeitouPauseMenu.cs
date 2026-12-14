@@ -153,8 +153,7 @@ internal sealed class MeitouPauseMenu
         bool isOpen = player.UiVisible && !player.TitleOpen && !player.HideHudForSettings
             && player.FaithfulScreens.IsOpen("menu") && !childDialogOpen;
 
-        float dt = canvas.Motion.DeltaTime;
-        _openProgress = Math.Clamp(_openProgress + dt / (isOpen ? 0.14f : -0.10f), 0f, 1f);
+        _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? 0.14f : -0.10f);
         if (_openProgress <= 0.001f) return false;
 
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
