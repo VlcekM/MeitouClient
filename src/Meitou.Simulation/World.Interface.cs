@@ -228,7 +228,7 @@ public sealed partial class World
         {
             var system = _systems[k];
             bool takesCommands = system is IOrderOwner or PlayerSystem or Trading.TradeSystem or Dialogue.DialogueSystem or Combat.CombatSystem
-                or IPausedCommandHandler;
+                or Combat.AttackMoves or IPausedCommandHandler;
             if (!takesCommands) continue;
 
             if (GuardSerial(k))

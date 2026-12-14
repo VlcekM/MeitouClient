@@ -246,8 +246,9 @@ and the notch on the stem are in `position.mesh` itself; on every ground move, f
 Meitou only (Advanced → Attack move, `AttackMove`, default on; the original has none): a right click on open ground with the Attack move key held
 (`InputAction.AttackMove`, default X; Shift stays the queued move's) is the ground move with `MoveOrder.Attack` set, a formation drag's too; the
 marker is drawn red instead of green and the button does not steer. Each character that ends its walk within 100 of its point, conscious and
-with nothing ordered after it, attacks the living, conscious character the interface calls hostile (`CharacterFacts.HostileToPlayer`) nearest the
-clicked point within 500, as a picked attack (`Combat.AttackMoves`; none there: it just stands). A stop or a new order drops it; not saved.
+with nothing ordered after it, attacks the living character the interface calls hostile (`CharacterFacts.HostileToPlayer`) and not down
+(`CharacterFacts.TargetDown`) nearest the clicked point within 500, as a picked attack (`Combat.AttackMoves`; none there: it just stands). Given
+while paused too. A stop or a new order drops it; in a Shift chain only the last point's attack move fires (the chain's moves end together). Not saved.
 
 ### Quick right click on a character
 

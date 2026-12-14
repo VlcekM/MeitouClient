@@ -655,12 +655,24 @@ sealed class WorldPicking(PlayerInterface player)
         {
             // not drawn: not picked, as a click needs a visible character
             if (player.IsViewers(c) || player.StealthView.HiddenInWorld?.Invoke(c.Id) == true) continue;
-            if (BoxedAt(c, a, b) is not { } s || Vector2.Distance(s, centre) >= bestDistance) continue;
+            if (BoxedAt(c, a, b) is not { } s || Vector2.Distance(s, centre) >= bestDistance || BoxObscured(c, s)) continue;
 
             (best, bestDistance) = (c.Id, Vector2.Distance(s, centre));
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// Whether the character's middle, seen through its screen point <paramref name="s"/>, is hidden behind a building, as a click's pick tests it
+    /// (<see cref="PlayerInterface.Obscured"/>): a box shows nobody a click could not reach.
+    /// </summary>
+    bool BoxObscured(CharacterSnapshot c, Vector2 s)
+    {
+        if (player.Ray(s) is not { } ray) return true;
+
+        var middle = player.Where(c) + new Vector3(0, PlayerInterface.CharacterHeight / 2, 0);
+        return player.Obscured(ray, Vector3.Dot(middle - ray.Origin, ray.Direction), drawn: true);
     }
 
     /// <summary>
