@@ -3,6 +3,28 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.29.0
+
+- Multiplayer inns: rent beds, chests and bed+chest combos from other players
+- Multiplayer shops: pick shop signs with live wall previews (`Alt` lights them), and browse Market tab icon previews and stock dialogs
+- Multiplayer shops: town player-shops banner with shop count, hover list and building outlines in towns and outposts; shop windows show the shop name
+- Multiplayer public use: mark production buildings and storages public (`Access` toggle) so any faction can use, inspect and build from them
+- Multiplayer trade: barter includes equipped gear and backpacks, groups stackable items, filters to characters in range and fixes initiator edge cases
+- Multiplayer chat: `@name` player drop-down (sized to fit in Faithful UI), monospace `[G] [hh:mm:ss] Name` lines, channel tooltips and blue admin names
+- Multiplayer chat: `@location` links open and mark the map (click to pin), and Global/Faction chat bubbles use channel and mention colours without `[Admin]` tags
+- Server options: `--per-player-vendor-cats` (per-faction trader purse), `--max-houses-per-town` and `--chat-local-radius` (default 2250)
+- Server RCON and admin: `respawnvendor <town>`, `reclaim` (by player/town), `ruin`, factionless-town admin reclaims and F10 `Log out of admin`
+- Server fixes: "tried to spawn inside walls" goes only to the town's owner; wiped shop squads survive clear-up and save/load for vendor respawn
+- Multiplayer fixes: recruits join an orderable squad, selection keeps last known panels without stale walk paths and dissolved clans leave the Faction tab
+- Multiplayer fixes: `--learn-in-place` reads maps where they lie (including from trader stock for their price); F10 Research shows unlocked hidden techs
+- Combat: Attack move (hold `X` + right-click ground, works while paused, red marker, skips caged or downed targets)
+- Built-in mods: Erei's Copper Ore Drills I-III built in under the original mod IDs (`Advanced` toggle, on by default)
+- UI: colour emoji in chat and UI text (both UI modes), HUD Edit Mode bar dodges the pointer and the chat dock gets its own opacity stepper
+- Character editor: two-column race and subrace grid picker opens under the race card and shrinks to fit above the buttons
+- Fixes: order-opened town and other-clan machines open their window (#2510); Crafting tab item descriptions are translated (#2513)
+- Fixes: box-select inspect skips characters behind buildings, centered loading screen text and limited cliff layer depth where no mesh carries it
+- macOS: window and UI fixes, macOS key symbols, improved loading indicator and dock load progress
+
 ## v0.28.2
 
 - Server RCON: cheats for players and their characters (stats, skills, limbs, health, money, research, kill, remove, teleport, give items)
