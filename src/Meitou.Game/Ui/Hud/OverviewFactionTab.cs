@@ -94,6 +94,11 @@ internal sealed class OverviewFactionTab
     #region Drawing
 
     /// <summary>
+    /// The height of a war and peace line under the member list.
+    /// </summary>
+    const float DiplomacyRowH = 28f;
+
+    /// <summary>
     /// Draws the Faction tab inside <paramref name="r"/>.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
@@ -120,7 +125,7 @@ internal sealed class OverviewFactionTab
         MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
 
         var snapshot = player.Session.CurrentSnapshot;
-        bool multiplayer = snapshot.Players.Count >= 2 || snapshot.HumanFactions.Count >= 2;
+        bool multiplayer = FactionWindow.Multiplayer(snapshot);
         if (!multiplayer)
         {
             _onlyPlayerFactions = false;
@@ -140,7 +145,8 @@ internal sealed class OverviewFactionTab
         float rowH = 28f * s, rowGap = 4f * s;
 
         List<SeatListing>? expandedMembers = _expandedFaction >= 0 ? MembersOf(snapshot, _expandedFaction) : null;
-        float expandedH = expandedMembers is not null ? MemberCardHeight(expandedMembers.Count, s) + rowGap : 0f;
+        var diplomacy = _expandedFaction >= 0 ? player.FactionWindow.Diplomacy.Lines(snapshot, _expandedFaction) : [];
+        float expandedH = expandedMembers is not null ? CardHeight(expandedMembers.Count, diplomacy.Count, s) + rowGap : 0f;
         float contentH = factions.Count * (rowH + rowGap) + expandedH;
 
         ulong scrollId = KitMotion.Id(0x7300u);
@@ -168,18 +174,23 @@ internal sealed class OverviewFactionTab
                 {
                     int memberCount = isHuman ? CountMembers(snapshot, row.Faction) : 0;
                     bool own = row.Faction == snapshot.Viewer.Faction;
-                    if (DrawRelationRow(canvas, row, rowR, (i & 1) == 1, isHuman, expanded, own, memberCount, s))
-                        _expandedFaction = expanded ? -1 : row.Faction;
+                    var look = new RowLook(isHuman, expanded, own, memberCount, DiplomacySection.Tag(snapshot, row.Faction),
+                        DiplomacySection.Shown(snapshot, row.Faction));
+                    if (DrawRelationRow(canvas, row, rowR, (i & 1) == 1, look, s)) _expandedFaction = expanded ? -1 : row.Faction;
                 }
 
                 y += rowH + rowGap;
 
                 if (expanded && expandedMembers is not null)
                 {
-                    float cardH = MemberCardHeight(expandedMembers.Count, s);
+                    float cardH = CardHeight(expandedMembers.Count, diplomacy.Count, s);
                     var cardR = new UiRect(innerR.X + 10f * s, y, MathF.Max(40f, innerR.Width - 10f * s), cardH);
                     if (cardR.Y + cardR.Height >= innerR.Y && cardR.Y <= innerR.Y + innerR.Height)
+                    {
                         DrawMembersCard(canvas, expandedMembers, cardR, s);
+                        DrawDiplomacy(canvas, player, diplomacy, cardR with { Y = cardR.Y + MemberCardHeight(expandedMembers.Count, s) }, s);
+                    }
+
                     y += cardH + rowGap;
                 }
             }
@@ -234,20 +245,8 @@ internal sealed class OverviewFactionTab
     /// </summary>
     List<FactionListRow> BuildFactionRows(PlayerInterface player, WorldSnapshot snapshot, bool multiplayer, HashSet<int>? humanIds)
     {
-        var baseRows = new List<FactionListRow>(player.FactionWindow.FactionRelations?.Invoke() ?? []);
-        if (multiplayer && humanIds is not null)
-        {
-            var present = new HashSet<int>(baseRows.Select(r => r.Faction));
-            foreach (var human in snapshot.HumanFactions)
-            {
-                if (present.Contains(human.Index)) continue;
-                if (!_onlyPlayerFactions && human.Index == snapshot.Viewer.Faction) continue;
-
-                string name = player.ShownFactionName(human.Index) ?? human.Name ?? human.Id;
-                float rel = human.Index == snapshot.Viewer.Faction ? 100f : player.StandingTo(human.Index).Value;
-                baseRows.Add(new(human.Index, name, rel));
-            }
-        }
+        IReadOnlyList<FactionListRow> baseRows = player.FactionWindow.FactionRelations?.Invoke() ?? [];
+        if (multiplayer) baseRows = player.FactionWindow.WithPlayerFactions(baseRows, snapshot, includeOwn: _onlyPlayerFactions);
 
         IReadOnlyList<FactionListRow> sorted = [.. baseRows.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)];
         var arranged = player.FactionWindow.ArrangeList?.Invoke(sorted) ?? sorted;
@@ -330,6 +329,29 @@ internal sealed class OverviewFactionTab
     static float MemberCardHeight(int memberCount, float s) => Math.Max(1, memberCount) * 22f * s + 12f * s;
 
     /// <summary>
+    /// The height of the card under an expanded player faction: its <paramref name="memberCount"/> players, then its
+    /// <paramref name="diplomacyCount"/> war and peace lines.
+    /// </summary>
+    static float CardHeight(int memberCount, int diplomacyCount, float s) =>
+        MemberCardHeight(memberCount, s) + (diplomacyCount > 0 ? diplomacyCount * DiplomacyRowH * s + 6f * s : 0f);
+
+    /// <summary>
+    /// Draws an expanded player faction's war and peace lines (<see cref="DiplomacySection.Lines"/>) from the top of <paramref name="r"/>, a press
+    /// of their buttons handed to <see cref="DiplomacySection.Press"/>.
+    /// </summary>
+    static void DrawDiplomacy(KitCanvas canvas, PlayerInterface player, List<PlayerInterface.HudLine> lines, UiRect r, float s)
+    {
+        float padX = 10f * s;
+        float rowH = DiplomacyRowH * s;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var rowR = new UiRect(r.X + padX, r.Y + i * rowH, r.Width - padX * 2f, rowH);
+            if (OverviewClanTab.DrawLine(canvas, lines[i], KitMotion.Id(0x73A0u, i), rowR, s) && lines[i].Action is { } action)
+                player.FactionWindow.Diplomacy.Press(action);
+        }
+    }
+
+    /// <summary>
     /// Draws the inline member list card beneath an expanded player faction row.
     /// </summary>
     static void DrawMembersCard(KitCanvas canvas, List<SeatListing> members, UiRect r, float s)
@@ -343,7 +365,7 @@ internal sealed class OverviewFactionTab
 
         if (members.Count == 0)
         {
-            float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+            float ty = r.Y + (MemberCardHeight(0, s) - canvas.Renderer.LineHeight(px)) * 0.5f;
             canvas.Renderer.DrawText(Loc.Tr("No players currently seated."), r.X + padX, ty, px, canvas.Tokens.GreyedBright);
             return;
         }
@@ -374,12 +396,20 @@ internal sealed class OverviewFactionTab
     }
 
     /// <summary>
-    /// Draws a single faction relation row (or a mod heading row when <see cref="FactionListRow.Faction"/> &lt; 0). For multiplayer player factions,
-    /// renders clickable hover/selected styling with a disclosure indicator and player count, returning true when clicked.
+    /// How a relation row is drawn: whether it is a player faction's (<paramref name="IsPlayerFaction"/>), expanded, the viewer's own, its players'
+    /// count, its war and peace tag (<see cref="DiplomacySection.Tag"/>) and whether opening it shows war and peace (<paramref name="Diplomacy"/>).
     /// </summary>
-    static bool DrawRelationRow(KitCanvas canvas, FactionListRow row, UiRect r, bool alt, bool isPlayerFaction, bool expanded, bool own,
-        int memberCount, float s)
+    readonly record struct RowLook(bool IsPlayerFaction, bool Expanded, bool Own, int MemberCount, DiplomacySection.RowTag? Tag, bool Diplomacy);
+
+    /// <summary>
+    /// Draws a single faction relation row (or a mod heading row when <see cref="FactionListRow.Faction"/> &lt; 0). For multiplayer player factions,
+    /// renders clickable hover/selected styling with a disclosure indicator, its war and peace tag and player count, returning true when clicked.
+    /// </summary>
+    static bool DrawRelationRow(KitCanvas canvas, FactionListRow row, UiRect r, bool alt, RowLook look, float s)
     {
+        bool isPlayerFaction = look.IsPlayerFaction;
+        bool expanded = look.Expanded;
+
         if (row.Faction < 0)
         {
             MeitouPanelHelpers.DrawSectionHeader(canvas, row.Name ?? "", r, s);
@@ -390,7 +420,9 @@ internal sealed class OverviewFactionTab
         bool clicked = false;
         if (isPlayerFaction)
         {
-            string tip = Loc.Tr("Click to view players in this faction");
+            string tip = look.Diplomacy
+                ? Loc.Tr("Click to view players in this faction and war and peace with it")
+                : Loc.Tr("Click to view players in this faction");
             (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(0x7350u, row.Faction), r, tip);
         }
 
@@ -432,16 +464,13 @@ internal sealed class OverviewFactionTab
         float nameRight = barX - 8f * s;
         if (isPlayerFaction)
         {
-            string countTag = "(" + memberCount.ToString(CultureInfo.InvariantCulture) + ")";
-            float tagPx = 11f * s;
-            float tagW = canvas.Renderer.MeasureText(countTag, tagPx);
-            float tagTy = r.Y + (r.Height - canvas.Renderer.LineHeight(tagPx)) * 0.5f;
-            canvas.Renderer.DrawText(countTag, nameRight - tagW, tagTy, tagPx, canvas.Tokens.BrassLight);
-            nameRight -= tagW + 6f * s;
+            string countTag = "(" + look.MemberCount.ToString(CultureInfo.InvariantCulture) + ")";
+            nameRight = DrawRowTag(canvas, countTag, canvas.Tokens.BrassLight, r, nameRight, s);
+            if (look.Tag is { } tag) nameRight = DrawRowTag(canvas, tag.Text, TagColour(canvas, tag), r, nameRight, s);
         }
 
         float nameMaxW = MathF.Max(20f, nameRight - nameX);
-        string rawName = own ? (row.Name ?? "") + " (" + Loc.Tr("You") + ")" : (row.Name ?? "");
+        string rawName = look.Own ? (row.Name ?? "") + " (" + Loc.Tr("You") + ")" : (row.Name ?? "");
         string name = canvas.Renderer.FitText(rawName, nameMaxW, px);
         var nameCol = expanded || hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
         canvas.Renderer.DrawText(name, nameX, ty, px, nameCol);
@@ -476,6 +505,26 @@ internal sealed class OverviewFactionTab
         canvas.DrawRightText(valText, new UiRect(numX, r.Y, numW, r.Height), px, valCol);
         return clicked;
     }
+
+    /// <summary>
+    /// Draws a small tag <paramref name="text"/> right-aligned to <paramref name="right"/> in row <paramref name="r"/>; returns the space left of it.
+    /// </summary>
+    static float DrawRowTag(KitCanvas canvas, string text, Vector4 colour, UiRect r, float right, float s)
+    {
+        float tagPx = 11f * s;
+        float tagW = canvas.Renderer.MeasureText(text, tagPx);
+        float tagTy = r.Y + (r.Height - canvas.Renderer.LineHeight(tagPx)) * 0.5f;
+        canvas.Renderer.DrawText(text, right - tagW, tagTy, tagPx, colour);
+        return right - tagW - 6f * s;
+    }
+
+    /// <summary>
+    /// The colour of a row's war and peace tag: an offer light, war bad, an alliance good.
+    /// </summary>
+    static Vector4 TagColour(KitCanvas canvas, DiplomacySection.RowTag tag) =>
+        tag.Offer ? canvas.Tokens.PaperLight
+        : tag.Treaty == FactionTreaty.War ? canvas.Tokens.BadBright
+        : canvas.Tokens.Good;
 
     /// <summary>
     /// Draws the right pane: editable Faction Name card, Faction Colour picker with live previews, and the Information ledger.

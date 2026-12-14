@@ -1197,7 +1197,7 @@ server's): it stays with that player, and the seat's faction is told so (in coop
 found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`) and, in `Viewer`, the mode and the seat's invitations, so a replica's Clan tab (`ClanSection`, shown while the
 session has more than one seat) works from it. **Verified** live (docs/replication.md "Replica session"); the clan commands are not covered by a test. The Clan tab
 (**Engine**) follows the overview's seven: the faithful window's layout gains it in code (`ClanTab`), the Meitou UI draws it in `OverviewClanTab`;
-with one seat it is hidden. Its left column holds the clan's lines, its right one War and peace. The players to invite are those whose player or faction name contains the
+with one seat it is hidden. Its left column holds the clan's lines, its right one the Leave faction picker while leaving. The players to invite are those whose player or faction name contains the
 search box's text, five at most with a count of the rest (**Engine**); a right click on another player's character offers Invite to Faction
 (one row per player when its faction has several; `ClanSection.InviteVerbs`, **Engine**). **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
 character of another clan shows its name within the Player tag range setting (Interface settings, 0 to 3,000 horizontal units, default 3,000; 0 hides them; `UserConfig.PlayerTagRange`) of a living member of the viewer's faction, and under it "[Faction] players" (the
@@ -1270,9 +1270,10 @@ offers it (`OfferPeaceCommand`), and a seat of the other faction accepts by offe
 withdraw (`WithdrawPeaceCommand`). One offer per direction, lapsing after 300 game seconds, closed when the two are no longer at war; runtime only, not
 saved or hashed. Peace makes them neutral (`FactionRelations.SetTreaty`) and takes out of its fight every character of either whose target is of the
 other (`CombatSystem.EndFightsBetween`); what the characters remember of the fight stays. Every outcome is posted to both factions. The treaty itself is
-saved with the clans ([save](formats/save.md#clans)). UI, both styles: the Clan tab's "War and peace" column (`DiplomacySection`): a search box (faction or player name), then each other
-human faction it matches, those at war with the viewer's first, then by name, eight at most with a count of the rest (**Engine**), with its treaty
-and Declare war (pressed twice), Offer peace, Withdraw offer, or Accept peace and Decline.
+saved with the clans ([save](formats/save.md#clans)). UI, both styles, in clans mode: the Faction tab lists every other human faction, met or not; its
+row is tagged New offer while it has an offer open to the viewer's faction, else At war or Allied. Opening the row (the Meitou UI's expanded row under
+its players; the faithful list's line selects it and the information panel shows it) gives its lines (`DiplomacySection`): its treaty and Declare war
+(pressed twice), Offer peace, Withdraw offer, or Accept peace and Decline, and alliance offers between neutral factions (**Engine**).
 
 #### Mutual war
 
@@ -1289,7 +1290,7 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
   loots, picks, cuts, brute-forces or bashes the other's container or door (owner of the fixture or site; torture racks/peelers may still be picked, cut or brute-forced), or feeds its corpse to a machine. Allies are
   kept apart too. The way into the other's locked building plans no bash, cut or pick (`LockSystem.WayIn`). Picking a downed character up and healing it stay open; a stray bolt still hurts.
 - **Get dropped** (`ReleaseCarriedCommand`, seat key 210): a seat of a character's faction has its carrier let go of it (`CarrySystem.LetGo`) when
-  the carrier is of a human faction the option keeps from it. UI: the War and peace rows list each such carried character with Get dropped.
+  the carrier is of a human faction the option keeps from it. UI: the carrier faction's war and peace lines list each such character with Get dropped.
 
 #### PvP zone
 
@@ -1303,7 +1304,7 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
   An attack order from outside on a character inside still waits blocked.
 - **No war started.** Clans mode without mutual war: an Attack Unprovoked between two characters both in the zone declares no war
   (`Diplomacy.Provoke`), and a member may give it (`Diplomacy.WouldProvoke`).
-- **Shown.** `WorldRules.PvpZone` carries the groups' names (protocol 25); the Clan tab's War and peace column shows "PvP zone: {1}" under its heading.
+- **Shown.** `WorldRules.PvpZone` carries the groups' names (protocol 25); each player faction's war and peace lines on the Faction tab end with "PvP zone: {1}".
   Its Get dropped rows do not know the zone: one for a body carried in it does nothing.
 
 #### Ownership and leadership
@@ -1328,7 +1329,7 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
 - **Saved and hashed.** Owners and leaders are in the clans' sidecar's `roles` and a squad's list on its PLATOON record ([save](formats/save.md#clans)); the
   state hash adds a faction's roles only when they say more than a single player's game (the host's seat owning the first faction, no leader, no list).
 - **UI, both styles.** The Clan tab lists the faction's players with their role, the owner seeing Promote and Demote
-  (`ClanSection`); a member's War and peace rows show "Leaders only" instead of Declare war. In a shared faction, Leave faction opens the two-column
+  (`ClanSection`); a member's war and peace lines show "Leaders only" instead of Declare war. In a shared faction, Leave faction opens the two-column
   leave picker (`ClanLeavePanel`) with an optional new clan name on the left and controllable squads and characters on the right (pre-picking squads
   delegated to the viewer, falling back to selected characters; characters selected by another present player are shown as in use; at most a squad's
   size, one staying behind); Found clan is merged into Leave faction and hidden when solo.

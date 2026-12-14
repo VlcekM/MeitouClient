@@ -7389,9 +7389,6 @@ msgstr "クラン"
 msgid "CLAN"
 msgstr "クラン"
 
-msgid "No faction matches the search."
-msgstr "検索に一致する勢力はありません。"
-
 msgid "Search faction or player..."
 msgstr "勢力やプレイヤーを検索..."
 
@@ -8427,14 +8424,11 @@ msgstr "{1} が {2} に宣戦布告しました。"
 msgid "{1} declined peace with {2}."
 msgstr "{1} は {2} との和平を拒否しました。"
 
-msgid "{1} offers peace. Accept or decline on the Clan tab."
-msgstr "{1} が和平を申し出ています。クランタブで受諾か拒否を選んでください。"
+msgid "{1} offers peace. Accept or decline on the Faction tab."
+msgstr "{1} が和平を申し出ています。派閥タブで受諾か拒否を選んでください。"
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} は {2} への和平の申し出を取り下げました。"
-
-msgid "---War and peace---"
-msgstr "---戦争と和平---"
 
 msgid "Confirm war"
 msgstr "戦争を確定"
@@ -8484,8 +8478,8 @@ msgstr "{1} と {2} は戦争状態になりました。"
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "{1} に宣戦布告しました。相手も宣戦布告すると戦争が始まります。"
 
-msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
-msgstr "{1} があなたに宣戦布告しています。戦争を始めるにはクランタブで宣戦布告を返すか、拒否してください。"
+msgid "{1} declares war on you. Declare war back on the Faction tab to start it, or decline."
+msgstr "{1} があなたに宣戦布告しています。戦争を始めるには派閥タブで宣戦布告を返すか、拒否してください。"
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} は {2} への宣戦布告を取り下げました。"
@@ -8852,8 +8846,8 @@ msgstr "{1} は {2} との同盟を解消しました。"
 msgid "{1} more items: type to filter."
 msgstr "他 {1} 件: 入力して絞り込み。"
 
-msgid "{1} offers an alliance. Accept or decline on the Clan tab."
-msgstr "{1} が同盟を提案しています。クランタブで承認または拒否してください。"
+msgid "{1} offers an alliance. Accept or decline on the Faction tab."
+msgstr "{1} が同盟を提案しています。派閥タブで承認または拒否してください。"
 
 msgid "{1} orders across {2} outposts"
 msgstr "{2} 拠点に {1} 件の注文"
@@ -9115,9 +9109,6 @@ msgstr "チャットのメンション"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "マルチプレイのチャットで @ とあなたの名前を含むメッセージが届くと、音が鳴りチャットが点滅します。オフにすると、管理者のメッセージだけが通知されます。"
-
-msgid "PvP and stealing are always on there."
-msgstr "そこではPvPと窃盗が常に有効です。"
 
 msgid "No matching factions"
 msgstr "一致する派閥がありません"
@@ -9583,3 +9574,12 @@ msgstr "{1} の借り手に退去を通知しますか？"
 
 msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
 msgstr "{1} は {2,num} 時間後に収用されます。その時点で賃貸契約は終了し、未使用分の家賃は返金されます。それまでに中を空にしてください。"
+
+msgid "New offer"
+msgstr "新しい申し出"
+
+msgid "Click for war and peace with this faction."
+msgstr "クリックしてこの派閥との戦争と和平を表示。"
+
+msgid "Click to view players in this faction and war and peace with it"
+msgstr "クリックしてこの派閥のプレイヤーと、この派閥との戦争と和平を表示"

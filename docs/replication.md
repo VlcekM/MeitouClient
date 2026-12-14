@@ -625,7 +625,8 @@ server's `seats`): in `SharedCoop` `clan-found` is refused (no seat moved); afte
 are its), invites bob by player id, bob accepts bringing one character and plays alice's clan, then leaves with that character for a clan of his own; the bindings follow each move. A save, a restart of the
 server on that save and a rejoin of both ids seats each on the faction it was bound to. A headless replica's Clan tab shows its faction and players, the name box, the invitations with Accept,
 Decline and the tick, the players to invite, and pressing Accept moves the seat.
-The faction window lists a clan another seat founded once it is in the viewer's `KnownFactions`, as a single player's lists the factions it has met.
+The faction window lists the factions in the viewer's `KnownFactions`, as a single player's lists the factions it has met, and with several players every
+human faction too (`FactionWindow.WithPlayerFactions`).
 
 ### Derived effects (replica)
 

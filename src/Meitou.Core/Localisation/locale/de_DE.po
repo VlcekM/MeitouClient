@@ -7392,9 +7392,6 @@ msgstr "Clan"
 msgid "CLAN"
 msgstr "CLAN"
 
-msgid "No faction matches the search."
-msgstr "Keine Fraktion passt zur Suche."
-
 msgid "Search faction or player..."
 msgstr "Fraktion oder Spieler suchen..."
 
@@ -8430,14 +8427,11 @@ msgstr "{1} hat {2} den Krieg erklärt."
 msgid "{1} declined peace with {2}."
 msgstr "{1} hat den Frieden mit {2} abgelehnt."
 
-msgid "{1} offers peace. Accept or decline on the Clan tab."
-msgstr "{1} bietet Frieden an. Nimm im Clan-Reiter an oder lehne ab."
+msgid "{1} offers peace. Accept or decline on the Faction tab."
+msgstr "{1} bietet Frieden an. Nimm im Fraktions-Reiter an oder lehne ab."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} hat das Friedensangebot an {2} zurückgezogen."
-
-msgid "---War and peace---"
-msgstr "---Krieg und Frieden---"
 
 msgid "Confirm war"
 msgstr "Krieg bestätigen"
@@ -8487,8 +8481,8 @@ msgstr "{1} und {2} befinden sich jetzt im Krieg."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "Du hast {1} den Krieg erklärt. Er beginnt, sobald sie ebenfalls den Krieg erklären."
 
-msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
-msgstr "{1} erklärt dir den Krieg. Erkläre im Clan-Reiter ebenfalls den Krieg, um ihn zu beginnen, oder lehne ab."
+msgid "{1} declares war on you. Declare war back on the Faction tab to start it, or decline."
+msgstr "{1} erklärt dir den Krieg. Erkläre im Fraktions-Reiter ebenfalls den Krieg, um ihn zu beginnen, oder lehne ab."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} hat die Kriegserklärung an {2} zurückgezogen."
@@ -8855,8 +8849,8 @@ msgstr "{1} hat das Bündnis mit {2} beendet."
 msgid "{1} more items: type to filter."
 msgstr "{1} weitere Gegenstände: zum Filtern tippen."
 
-msgid "{1} offers an alliance. Accept or decline on the Clan tab."
-msgstr "{1} bietet ein Bündnis an. Auf dem Clan-Reiter annehmen oder ablehnen."
+msgid "{1} offers an alliance. Accept or decline on the Faction tab."
+msgstr "{1} bietet ein Bündnis an. Auf dem Fraktions-Reiter annehmen oder ablehnen."
 
 msgid "{1} orders across {2} outposts"
 msgstr "{1} Aufträge in {2} Außenposten"
@@ -9118,9 +9112,6 @@ msgstr "Chat-Pings"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Eine Chatnachricht im Mehrspieler mit @ und deinem Namen spielt einen Ton ab und lässt den Chat aufblinken. Aus: nur noch bei Admins."
-
-msgid "PvP and stealing are always on there."
-msgstr "PvP und Stehlen sind dort immer aktiv."
 
 msgid "No matching factions"
 msgstr "Keine passenden Fraktionen"
@@ -9586,3 +9577,12 @@ msgstr "Dem Mieter von {1} kündigen?"
 
 msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
 msgstr "{1} wird in {2,num} Stunden enteignet; dann endet der Mietvertrag und die ungenutzte Miete wird erstattet. Räume es vorher."
+
+msgid "New offer"
+msgstr "Neues Angebot"
+
+msgid "Click for war and peace with this faction."
+msgstr "Klicken für Krieg und Frieden mit dieser Fraktion."
+
+msgid "Click to view players in this faction and war and peace with it"
+msgstr "Klicken, um die Spieler dieser Fraktion sowie Krieg und Frieden mit ihr anzuzeigen"

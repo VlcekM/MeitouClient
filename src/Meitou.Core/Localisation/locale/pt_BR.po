@@ -7816,9 +7816,6 @@ msgstr "Clã"
 msgid "CLAN"
 msgstr "CLÃ"
 
-msgid "No faction matches the search."
-msgstr "Nenhuma facção corresponde à pesquisa."
-
 msgid "Search faction or player..."
 msgstr "Pesquisar facção ou jogador..."
 
@@ -8854,14 +8851,11 @@ msgstr "{1} declarou guerra a {2}."
 msgid "{1} declined peace with {2}."
 msgstr "{1} recusou a paz com {2}."
 
-msgid "{1} offers peace. Accept or decline on the Clan tab."
-msgstr "{1} oferece a paz. Aceite ou recuse na aba Clã."
+msgid "{1} offers peace. Accept or decline on the Faction tab."
+msgstr "{1} oferece a paz. Aceite ou recuse na aba Facção."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} retirou a oferta de paz a {2}."
-
-msgid "---War and peace---"
-msgstr "---Guerra e paz---"
 
 msgid "Confirm war"
 msgstr "Confirmar guerra"
@@ -8911,8 +8905,8 @@ msgstr "{1} e {2} agora estão em guerra."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "Guerra declarada a {1}. Ela começa quando eles também declararem guerra."
 
-msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
-msgstr "{1} declara guerra a você. Declare guerra de volta na aba Clã para começá-la, ou recuse."
+msgid "{1} declares war on you. Declare war back on the Faction tab to start it, or decline."
+msgstr "{1} declara guerra a você. Declare guerra de volta na aba Facção para começá-la, ou recuse."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} retirou a declaração de guerra a {2}."
@@ -9273,8 +9267,8 @@ msgstr "{1} encerrou a aliança com {2}."
 msgid "{1} more items: type to filter."
 msgstr "Mais {1} itens: digite para filtrar."
 
-msgid "{1} offers an alliance. Accept or decline on the Clan tab."
-msgstr "{1} oferece uma aliança. Aceite ou recuse na aba Clã."
+msgid "{1} offers an alliance. Accept or decline on the Faction tab."
+msgstr "{1} oferece uma aliança. Aceite ou recuse na aba Facção."
 
 msgid "{1} orders across {2} outposts"
 msgstr "{1} ordens em {2} postos avançados"
@@ -9536,9 +9530,6 @@ msgstr "Menções no chat"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Uma mensagem do chat multijogador com @ e o seu nome toca um som e faz o chat piscar. Desligado, só as de um administrador ainda fazem isso."
-
-msgid "PvP and stealing are always on there."
-msgstr "PvP e roubo estão sempre ativos lá."
 
 msgid "No matching factions"
 msgstr "Nenhuma facção correspondente"
@@ -10004,3 +9995,12 @@ msgstr "Avisar o inquilino de {1} para sair?"
 
 msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
 msgstr "{1} será desapropriada em {2,num} horas; então o aluguel termina e a parte não usada é reembolsada. Esvazie-a antes disso."
+
+msgid "New offer"
+msgstr "Nova oferta"
+
+msgid "Click for war and peace with this faction."
+msgstr "Clique para guerra e paz com esta facção."
+
+msgid "Click to view players in this faction and war and peace with it"
+msgstr "Clique para ver os jogadores desta facção e a guerra e paz com ela"

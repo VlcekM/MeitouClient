@@ -8210,9 +8210,6 @@ msgstr "氏族"
 msgid "CLAN"
 msgstr "氏族"
 
-msgid "No faction matches the search."
-msgstr "没有符合搜索的势力。"
-
 msgid "Search faction or player..."
 msgstr "搜索势力或玩家..."
 
@@ -9248,14 +9245,11 @@ msgstr "{1} 向 {2} 宣战。"
 msgid "{1} declined peace with {2}."
 msgstr "{1} 拒绝了与 {2} 的和平。"
 
-msgid "{1} offers peace. Accept or decline on the Clan tab."
-msgstr "{1} 提议和平。请在氏族标签页中接受或拒绝。"
+msgid "{1} offers peace. Accept or decline on the Faction tab."
+msgstr "{1} 提议和平。请在派系标签页中接受或拒绝。"
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} 撤回了对 {2} 的和平提议。"
-
-msgid "---War and peace---"
-msgstr "---战争与和平---"
 
 msgid "Confirm war"
 msgstr "确认宣战"
@@ -9305,8 +9299,8 @@ msgstr "{1} 与 {2} 现已处于战争状态。"
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "已向 {1} 宣战。对方也宣战后战争才会开始。"
 
-msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
-msgstr "{1} 向你宣战。在氏族标签页中回应宣战以开始战争，或拒绝。"
+msgid "{1} declares war on you. Declare war back on the Faction tab to start it, or decline."
+msgstr "{1} 向你宣战。在派系标签页中回应宣战以开始战争，或拒绝。"
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} 撤回了对 {2} 的宣战。"
@@ -9667,8 +9661,8 @@ msgstr "{1} 结束了与 {2} 的同盟关系。"
 msgid "{1} more items: type to filter."
 msgstr "还有 {1} 件物品：输入关键词筛选。"
 
-msgid "{1} offers an alliance. Accept or decline on the Clan tab."
-msgstr "{1} 提出结盟。请在氏族标签页接受或拒绝。"
+msgid "{1} offers an alliance. Accept or decline on the Faction tab."
+msgstr "{1} 提出结盟。请在派系标签页接受或拒绝。"
 
 msgid "{1} orders across {2} outposts"
 msgstr "{2} 个据点共 {1} 条订单"
@@ -9930,9 +9924,6 @@ msgstr "聊天提及提醒"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "多人聊天中带有 @ 和你名字的消息会播放提示音并使聊天框闪烁。关闭后，只有管理员的消息仍会提醒。"
-
-msgid "PvP and stealing are always on there."
-msgstr "该区域始终开启 PvP 和偷窃。"
 
 msgid "No matching factions"
 msgstr "没有匹配的派系"
@@ -10398,3 +10389,12 @@ msgstr "通知 {1} 的租户搬离？"
 
 msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
 msgstr "{1} 将在 {2,num} 小时后被征收；届时租约结束，未用的租金将退还。请在此之前清空。"
+
+msgid "New offer"
+msgstr "新提议"
+
+msgid "Click for war and peace with this faction."
+msgstr "点击查看与此派系的战争与和平。"
+
+msgid "Click to view players in this faction and war and peace with it"
+msgstr "点击查看此派系中的玩家以及与其的战争与和平"

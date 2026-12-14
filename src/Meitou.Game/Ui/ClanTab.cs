@@ -7,8 +7,8 @@ namespace Meitou.Game.Ui;
 /// <summary>
 /// The overview's Clan tab in the faithful UI (docs/simulation.md "Players", <b>Engine</b>, Meitou only): a tab after AI that the overview layout
 /// gains in code, shown while the session has more than one player (<see cref="ClanSection.Shown"/>). Its left panel holds the clan's lines
-/// (<see cref="ClanSection.Lines"/>), its right panel the war and peace lines (<see cref="ClanSection.DiplomacyLines"/>), each edit box put over its
-/// line. The Meitou UI draws the same lines itself (<c>OverviewClanTab</c>).
+/// (<see cref="ClanSection.Lines"/>), its right panel the Leave faction character picker while leaving (<see cref="ClanSection.LeaveLines"/>), each
+/// edit box put over its line. The Meitou UI draws the same lines itself (<c>OverviewClanTab</c>); war and peace are on the Faction tab.
 /// </summary>
 sealed class ClanTab(PlayerInterface player)
 {
@@ -25,9 +25,9 @@ sealed class ClanTab(PlayerInterface player)
     const string TabName = "ClanTab";
 
     /// <summary>
-    /// The panels the clan's and the war and peace lines go on.
+    /// The panels the clan's and the Leave faction picker's lines go on.
     /// </summary>
-    const string ClanPanel = "ClanPanel", DiplomacyPanel = "DiplomacyPanel";
+    const string ClanPanel = "ClanPanel", LeavePanel = "ClanLeavePanel";
 
     /// <summary>
     /// Whether the overview shows the Clan tab: the session has more than one player.
@@ -82,7 +82,7 @@ sealed class ClanTab(PlayerInterface player)
         var properties = new Dictionary<string, string> { ["Caption"] = "CLAN" };
         var place = new UiRect(0, 0.0501433f, 1, 0.948424f);
 
-        return Widget("TabItem", TabName, "", "Stretch", place, properties, [Frame(ClanPanel, 0), Frame(DiplomacyPanel, 0.51f)]);
+        return Widget("TabItem", TabName, "", "Stretch", place, properties, [Frame(ClanPanel, 0), Frame(LeavePanel, 0.51f)]);
     }
 
     /// <summary>
@@ -106,7 +106,7 @@ sealed class ClanTab(PlayerInterface player)
     #region Content
 
     /// <summary>
-    /// The tab's content while it is selected: the clan's lines on the left panel, the war and peace lines on the right, and the edit boxes over
+    /// The tab's content while it is selected: the clan's lines on the left panel, the Leave faction picker's on the right, and the edit boxes over
     /// their lines.
     /// </summary>
     internal void AddContent(List<UiControl> controls)
@@ -117,7 +117,7 @@ sealed class ClanTab(PlayerInterface player)
         var clans = player.FactionWindow.Clans;
         float row = 26 * player.UiScale;
         var clanPanel = AddLines(controls, ClanPanel, clans.Lines(snapshot, out var boxes), row);
-        var diplomacyPanel = AddLines(controls, DiplomacyPanel, clans.DiplomacyLines(snapshot, out int search), row);
+        var leavePanel = AddLines(controls, LeavePanel, clans.LeaveLines(snapshot, out int search), row);
 
         var placed = new List<BoxPlace>();
         if (clanPanel is { } left)
@@ -126,8 +126,8 @@ sealed class ClanTab(PlayerInterface player)
             if (boxes.Search >= 0) placed.Add(new(ClanPanel, left, ClanSection.SearchBox, Top(left, row, boxes.Search), SearchBoxWidth));
         }
 
-        if (diplomacyPanel is { } right && search >= 0)
-            placed.Add(new(DiplomacyPanel, right, ClanSection.DiplomacySearchBox, Top(right, row, search), SearchBoxWidth));
+        if (leavePanel is { } right && search >= 0)
+            placed.Add(new(LeavePanel, right, ClanSection.LeaveSearchBox, Top(right, row, search), SearchBoxWidth));
         PutBoxes(placed, row);
     }
 
@@ -169,7 +169,7 @@ sealed class ClanTab(PlayerInterface player)
     /// <summary>
     /// The edit boxes' widget names.
     /// </summary>
-    static readonly string[] BoxNames = [ClanSection.NameBox, ClanSection.SearchBox, ClanSection.DiplomacySearchBox];
+    static readonly string[] BoxNames = [ClanSection.NameBox, ClanSection.SearchBox, ClanSection.LeaveSearchBox];
 
     /// <summary>
     /// Where the edit boxes were put into the overview layout (fractions of their panels); put there again when the panels move them.
@@ -196,7 +196,7 @@ sealed class ClanTab(PlayerInterface player)
         var widgets = placed.Count == 0 ? [] : MyGuiTemplates.Expand(new MyGuiLayout(layout.Version, [.. placed.Select(b => Box(b, row))]),
             player.UiResources).Roots;
 
-        MyGuiWidget Put(MyGuiWidget w) => w.Name is ClanPanel or DiplomacyPanel
+        MyGuiWidget Put(MyGuiWidget w) => w.Name is ClanPanel or LeavePanel
             ? w with { Children = [.. w.Children.Where(c => !BoxNames.Contains(c.Name)), .. PanelBoxes(w.Name, placed, widgets)] }
             : w with { Children = [.. w.Children.Select(Put)] };
 

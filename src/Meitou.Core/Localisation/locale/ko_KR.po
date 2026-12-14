@@ -7389,9 +7389,6 @@ msgstr "클랜"
 msgid "CLAN"
 msgstr "클랜"
 
-msgid "No faction matches the search."
-msgstr "검색과 일치하는 세력이 없습니다."
-
 msgid "Search faction or player..."
 msgstr "세력 또는 플레이어 검색..."
 
@@ -8427,14 +8424,11 @@ msgstr "{1}이(가) {2}에 전쟁을 선포했습니다."
 msgid "{1} declined peace with {2}."
 msgstr "{1}이(가) {2}와(과)의 평화를 거절했습니다."
 
-msgid "{1} offers peace. Accept or decline on the Clan tab."
-msgstr "{1}이(가) 평화를 제안합니다. 클랜 탭에서 수락하거나 거절하세요."
+msgid "{1} offers peace. Accept or decline on the Faction tab."
+msgstr "{1}이(가) 평화를 제안합니다. 세력 탭에서 수락하거나 거절하세요."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1}이(가) {2}에 대한 평화 제안을 철회했습니다."
-
-msgid "---War and peace---"
-msgstr "---전쟁과 평화---"
 
 msgid "Confirm war"
 msgstr "전쟁 확인"
@@ -8484,8 +8478,8 @@ msgstr "{1}와(과) {2}이(가) 이제 전쟁 중입니다."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "{1}에 전쟁을 선포했습니다. 상대도 전쟁을 선포하면 시작됩니다."
 
-msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
-msgstr "{1}이(가) 당신에게 전쟁을 선포합니다. 전쟁을 시작하려면 클랜 탭에서 맞선포하고, 원하지 않으면 거절하세요."
+msgid "{1} declares war on you. Declare war back on the Faction tab to start it, or decline."
+msgstr "{1}이(가) 당신에게 전쟁을 선포합니다. 전쟁을 시작하려면 세력 탭에서 맞선포하고, 원하지 않으면 거절하세요."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1}이(가) {2}에 대한 전쟁 선포를 철회했습니다."
@@ -8852,8 +8846,8 @@ msgstr "{1}이(가) {2}과의 동맹을 종료했습니다."
 msgid "{1} more items: type to filter."
 msgstr "{1}개 더 있음: 입력하여 필터링하세요."
 
-msgid "{1} offers an alliance. Accept or decline on the Clan tab."
-msgstr "{1}이(가) 동맹을 제안합니다. 클랜 탭에서 수락하거나 거절하세요."
+msgid "{1} offers an alliance. Accept or decline on the Faction tab."
+msgstr "{1}이(가) 동맹을 제안합니다. 세력 탭에서 수락하거나 거절하세요."
 
 msgid "{1} orders across {2} outposts"
 msgstr "{2}개 전초기지에 {1}개 주문"
@@ -9115,9 +9109,6 @@ msgstr "채팅 멘션 알림"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "멀티플레이 채팅에서 @와 당신의 이름이 들어간 메시지가 오면 소리가 나고 채팅창이 깜박입니다. 끄면 관리자의 메시지만 알립니다."
-
-msgid "PvP and stealing are always on there."
-msgstr "그곳에서는 PvP와 절도가 항상 활성화되어 있습니다."
 
 msgid "No matching factions"
 msgstr "일치하는 세력이 없습니다"
@@ -9583,3 +9574,12 @@ msgstr "{1}의 세입자에게 퇴거를 통지하시겠습니까?"
 
 msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
 msgstr "{1}은(는) {2,num}시간 후 수용됩니다. 그때 임대 계약이 끝나고 사용하지 않은 임대료는 환불됩니다. 그 전에 비워 주세요."
+
+msgid "New offer"
+msgstr "새 제안"
+
+msgid "Click for war and peace with this faction."
+msgstr "클릭하여 이 세력과의 전쟁과 평화 보기."
+
+msgid "Click to view players in this faction and war and peace with it"
+msgstr "클릭하여 이 세력의 플레이어와 이 세력과의 전쟁과 평화 보기"

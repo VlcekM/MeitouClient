@@ -170,7 +170,7 @@ static class Diplomacy
 
         world.Players.Peace.Add(new PeaceOffer(own.Index, other.Index, Expiry(world)) { War = true });
         world.Post(own, Loc.Tr("Declared war on {1}. It starts when they declare war too.", Label(data, other)));
-        world.Post(other, Loc.Tr("{1} declares war on you. Declare war back on the Clan tab to start it, or decline.", Label(data, own)));
+        world.Post(other, Loc.Tr("{1} declares war on you. Declare war back on the Faction tab to start it, or decline.", Label(data, own)));
     }
 
     /// <summary>
@@ -202,7 +202,7 @@ static class Diplomacy
 
         world.Players.Peace.Add(new PeaceOffer(own.Index, other.Index, Expiry(world)));
         world.Post(own, Loc.Tr("Offered peace to {1}.", Label(data, other)));
-        world.Post(other, Loc.Tr("{1} offers peace. Accept or decline on the Clan tab.", Label(data, own)));
+        world.Post(other, Loc.Tr("{1} offers peace. Accept or decline on the Faction tab.", Label(data, own)));
     }
 
     /// <summary>
@@ -264,7 +264,7 @@ static class Diplomacy
 
         world.Players.Peace.Add(new PeaceOffer(own.Index, other.Index, Expiry(world)) { Alliance = true });
         world.Post(own, Loc.Tr("Offered an alliance to {1}.", Label(data, other)));
-        world.Post(other, Loc.Tr("{1} offers an alliance. Accept or decline on the Clan tab.", Label(data, own)));
+        world.Post(other, Loc.Tr("{1} offers an alliance. Accept or decline on the Faction tab.", Label(data, own)));
     }
 
     /// <summary>

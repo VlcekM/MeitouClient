@@ -9,11 +9,11 @@ namespace Meitou.Game.Ui;
 
 /// <summary>
 /// The content of the overview's Clan tab (docs/simulation.md "Players", <b>Engine</b>, Meitou only), in both UI modes (the faithful tab,
-/// <see cref="ClanTab"/>, and the Meitou UI draw its <see cref="Lines"/> and <see cref="DiplomacyLines"/> and hand their presses to
+/// <see cref="ClanTab"/>, and the Meitou UI draw its <see cref="Lines"/> and <see cref="LeaveLines"/> and hand their presses to
 /// <see cref="Press"/>), shown while the session has more than one seat: the faction the viewer plays and its players, the Leave faction flow
 /// (<see cref="ClanLeavePanel"/>) for a faction shared with others, the invitations the viewer holds (Accept, Decline, bringing the selected
 /// characters when ticked), the other players to invite (found through a search box by player or faction name; also invited from another player's
-/// character's menu, <see cref="InviteVerbs"/>), war and peace with the other clans (<see cref="DiplomacySection"/>); and in any mode the property
+/// character's menu, <see cref="InviteVerbs"/>); and in any mode the property
 /// offers made to or by the viewer's faction (Accept, Decline, Withdraw; docs/simulation.md "Property transfer"). It reads the snapshot
 /// (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>, <see cref="SeatView.PropertyOffers"/>), so it
 /// works on a replica as in a world, and its buttons send <see cref="ClanCommand"/>s and <see cref="PropertyCommand"/>s; the server's world decides
@@ -34,9 +34,9 @@ sealed class ClanSection(PlayerInterface player)
     internal const string SearchBox = "ClanSearchText";
 
     /// <summary>
-    /// The war and peace search box's widget name in the overview layout.
+    /// The Leave faction picker's search box's widget name in the overview layout.
     /// </summary>
-    internal const string DiplomacySearchBox = "ClanWarSearchText";
+    internal const string LeaveSearchBox = "ClanLeaveSearchText";
 
     /// <summary>
     /// The prefix of the buttons' actions; the verb and the seat follow ("clan:invite:3").
@@ -77,11 +77,6 @@ sealed class ClanSection(PlayerInterface player)
     /// What the search box holds: the players to invite are those whose name or faction's name contains it.
     /// </summary>
     internal string Search { get; set; } = "";
-
-    /// <summary>
-    /// The war and peace rows.
-    /// </summary>
-    readonly DiplomacySection _diplomacy = new(player);
 
     #endregion
 
@@ -147,30 +142,22 @@ sealed class ClanSection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The war and peace lines (<see cref="DiplomacySection"/>) in the free clans mode (or the Leave faction character picker while leaving), none
-    /// otherwise; <paramref name="searchLine"/> is the one their search box stands on, -1 for none. A line with an action is a button pressed
-    /// through <see cref="Press"/>.
+    /// The Leave faction character picker's lines while leaving, none otherwise; <paramref name="searchLine"/> is the one their search box stands on,
+    /// -1 for none. A line with an action is a button pressed through <see cref="Press"/>.
     /// </summary>
-    internal List<PlayerInterface.HudLine> DiplomacyLines(WorldSnapshot snapshot, out int searchLine)
+    internal List<PlayerInterface.HudLine> LeaveLines(WorldSnapshot snapshot, out int searchLine)
     {
         searchLine = -1;
-        if (_leave.IsActive(snapshot)) return _leave.RightLines(snapshot, ActionPrefix, out searchLine);
-        if (snapshot.Viewer.Mode != PlayerMode.FreeClans) return [];
-
-        return _diplomacy.Lines(snapshot, ActionPrefix, BoxLabel, out searchLine);
+        return _leave.IsActive(snapshot) ? _leave.RightLines(snapshot, ActionPrefix, out searchLine) : [];
     }
 
     /// <summary>
-    /// What the right-column search box holds: the Leave faction picker's search while leaving, else war and peace's.
+    /// What the Leave faction picker's search box holds.
     /// </summary>
-    internal string DiplomacySearch
+    internal string LeaveSearch
     {
-        get => IsLeaving ? _leave.Search : _diplomacy.Search;
-        set
-        {
-            if (IsLeaving) _leave.Search = value;
-            else _diplomacy.Search = value;
-        }
+        get => _leave.Search;
+        set => _leave.Search = value;
     }
 
     /// <summary>
@@ -417,12 +404,12 @@ sealed class ClanSection(PlayerInterface player)
 
     /// <summary>
     /// A press of one of the section's buttons in the overview layout: sends the command it stands for; founding empties the name box. Typing in
-    /// the search boxes changes <see cref="Search"/> and <see cref="DiplomacySearch"/>.
+    /// the search boxes changes <see cref="Search"/> and <see cref="LeaveSearch"/>.
     /// </summary>
     internal void Action(MyGuiEvent e)
     {
         if (e.Widget == SearchBox && e.Action == "text") Search = e.Text;
-        if (e.Widget == DiplomacySearchBox && e.Action == "text") DiplomacySearch = e.Text;
+        if (e.Widget == LeaveSearchBox && e.Action == "text") LeaveSearch = e.Text;
         if (!e.Action.StartsWith(ActionPrefix, StringComparison.Ordinal)) return;
 
         if (Press(e.Action, player.FaithfulScreens.GetText("overview", NameBox))) player.FaithfulScreens.SetText("overview", NameBox, "");
@@ -446,11 +433,11 @@ sealed class ClanSection(PlayerInterface player)
         {
             case "leave" when parts.Length > 1:
                 bool done = _leave.Press(parts, clanName, tick);
-                if (done) player.FaithfulScreens.SetText("overview", DiplomacySearchBox, _diplomacy.Search);
+                if (done) player.FaithfulScreens.SetText("overview", LeaveSearchBox, "");
                 return done;
             case "leave":
                 _leave.Open(player.Session.CurrentSnapshot);
-                player.FaithfulScreens.SetText("overview", DiplomacySearchBox, "");
+                player.FaithfulScreens.SetText("overview", LeaveSearchBox, "");
                 break;
             case "promote" when number >= 0:
                 player.Say(new FactionRoleCommand(number, true) { Tick = tick });
@@ -478,9 +465,6 @@ sealed class ClanSection(PlayerInterface player)
                 break;
             case "property-cancel" when number >= 0:
                 player.Say(new PropertyCancelCommand(number) { Tick = tick });
-                break;
-            default:
-                _diplomacy.Press(parts[0], number, tick);
                 break;
         }
 

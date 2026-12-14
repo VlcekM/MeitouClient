@@ -143,13 +143,14 @@ sealed class FactionWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The faction tab's info panel: the contracts, then the upcoming events.
+    /// The faction tab's info panel: the selected player faction's war and peace lines (Meitou), the contracts, then the upcoming events.
     /// </summary>
     void AddFactionInfo(List<UiControl> controls, UiControl info, float scale)
     {
         // The contracts clear the panel before their rows (FUN_1404927f0), so the Active Contracts heading written before them never shows.
         var (contracts, events) = FactionInfo?.Invoke() ?? ([], []);
-        var lines = contracts.Select(InfoLine).ToList();
+        var lines = SelectedLines();
+        lines.AddRange(contracts.Select(InfoLine));
         lines.Add(new(Loc.Tr("---Upcoming Events---"), "", PlayerInterface.GreyColour));
         lines.AddRange(events.Select(InfoLine));
         // A DatapanelGUI's rows start 0.03 of its height down (AddDatapanel).
@@ -157,8 +158,12 @@ sealed class FactionWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The Clan tab's content: the viewer's faction and players, founding, inviting, accepting and leaving, war and peace (a session of several players
-    /// only).
+    /// War and peace with the other player factions, on their rows of the list.
+    /// </summary>
+    internal DiplomacySection Diplomacy { get; } = new(player);
+
+    /// <summary>
+    /// The Clan tab's content: the viewer's faction and players, founding, inviting, accepting and leaving (a session of several players only).
     /// </summary>
     internal ClanSection Clans { get; } = new(player);
 
@@ -173,12 +178,12 @@ sealed class FactionWindow(PlayerInterface player)
     internal MarketTab MarketTab { get; } = new(player);
 
     /// <summary>
-    /// The relations list: a line per faction, by name (or as the mods arrange it), on the scroll view's client.
+    /// The relations list: a line per faction, by name (or as the mods arrange it), on the scroll view's client; a player faction with war and
+    /// peace (<see cref="DiplomacySection.Shown"/>) is a button that selects it.
     /// </summary>
     void AddRelationsLines(List<UiControl> controls, UiControl panel, MyGuiLayout layout, float scale)
     {
-        IReadOnlyList<FactionListRow> sorted = [.. (FactionRelations?.Invoke() ?? []).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)];
-        var factions = ArrangeList?.Invoke(sorted) ?? sorted;
+        var factions = ListRows();
         // The lines go on the scroll view's client (Kenshi_ScrollView: 10 px inside the frame at the template's scale), not on its frame.
         var client = controls.FirstOrDefault(c => c.Properties.GetValueOrDefault("TemplateOwner") == panel.Name
             && c.Properties.GetValueOrDefault("TemplatePart") == "Client");
@@ -194,23 +199,66 @@ sealed class FactionWindow(PlayerInterface player)
             var line = new UiRect(area.X, area.Y + i * step - _relationsScroll, lineWidth, lineHeight);
             if (line.Intersect(clip).Height <= 0) continue;
 
-            var b = new UiBindings { TemplateScale = scale };
-            if (root is not null) b.Positions[root.Name] = new(0, 0, lineWidth, lineHeight);
-            BindRow(b, layout, factions[i], lineWidth, lineHeight);
-            int shownWidth = (int)MathF.Round(lineWidth);
-            int shownHeight = (int)MathF.Round(lineHeight);
-            foreach (var c in MyGuiPresentation.Arrange(layout, shownWidth, shownHeight, b, player.UiResources.Layers))
-            {
-                var own = c.Clip is { } inner ? (inner with { X = inner.X + line.X, Y = inner.Y + line.Y }).Intersect(clip) : clip;
-                controls.Add(c with
-                {
-                    Name = c.Name.Length > 0 ? $"faction-{i}-{c.Name}" : c.Name,
-                    Bounds = c.Bounds with { X = c.Bounds.X + line.X, Y = c.Bounds.Y + line.Y },
-                    Clip = own,
-                    Properties = new Dictionary<string, string>(c.Properties, StringComparer.Ordinal) { ["FactionLine"] = "1" }
-                });
-            }
+            AddRelationsLine(controls, layout, root, factions[i], i, line, clip, scale);
         }
+    }
+
+    /// <summary>
+    /// The list's rows: the met factions with, in a session of several players, every other player faction (<see cref="WithPlayerFactions"/>), by
+    /// name or as the mods arrange them.
+    /// </summary>
+    IReadOnlyList<FactionListRow> ListRows()
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        var rows = FactionRelations?.Invoke() ?? [];
+        if (Multiplayer(snapshot)) rows = WithPlayerFactions(rows, snapshot, includeOwn: false);
+
+        IReadOnlyList<FactionListRow> sorted = [.. rows.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)];
+        return ArrangeList?.Invoke(sorted) ?? sorted;
+    }
+
+    /// <summary>
+    /// Line <paramref name="i"/> of the list, <paramref name="row"/>, at <paramref name="line"/>: the relations line's widgets and, for a player
+    /// faction with war and peace, the button over it that selects it.
+    /// </summary>
+    void AddRelationsLine(List<UiControl> controls, MyGuiLayout layout, MyGuiWidget? root, FactionListRow row, int i, UiRect line, UiRect clip,
+        float scale)
+    {
+        var b = new UiBindings { TemplateScale = scale };
+        if (root is not null) b.Positions[root.Name] = new(0, 0, line.Width, line.Height);
+        BindRow(b, layout, row with { Name = LineName(row) }, line.Width, line.Height);
+        int shownWidth = (int)MathF.Round(line.Width);
+        int shownHeight = (int)MathF.Round(line.Height);
+        foreach (var c in MyGuiPresentation.Arrange(layout, shownWidth, shownHeight, b, player.UiResources.Layers))
+        {
+            var own = c.Clip is { } inner ? (inner with { X = inner.X + line.X, Y = inner.Y + line.Y }).Intersect(clip) : clip;
+            controls.Add(c with
+            {
+                Name = c.Name.Length > 0 ? $"faction-{i}-{c.Name}" : c.Name,
+                Bounds = c.Bounds with { X = c.Bounds.X + line.X, Y = c.Bounds.Y + line.Y },
+                Clip = own,
+                Properties = new Dictionary<string, string>(c.Properties, StringComparer.Ordinal) { ["FactionLine"] = "1" }
+            });
+        }
+
+        if (row.Faction < 0 || !DiplomacySection.Shown(player.Session.CurrentSnapshot, row.Faction)) return;
+
+        // A button without a face over the line, its tooltip the click's; it keeps the wheel scrolling the list.
+        var properties = UiTooltips.TextProperties(Loc.Tr("Click for war and peace with this faction."), "fixed");
+        properties["FactionLine"] = "1";
+        controls.Add(new($"faction-{i}-select", "Button", line, "", SelectAction + row.Faction.ToString(CultureInfo.InvariantCulture), "", true,
+            properties, Vector4.Zero, Pickable: true, Clip: clip));
+    }
+
+    /// <summary>
+    /// The name a line shows: a selected player faction's marked, and a player faction's tag (<see cref="DiplomacySection.Tag"/>) after it.
+    /// </summary>
+    string LineName(FactionListRow row)
+    {
+        if (row.Faction < 0) return row.Name;
+
+        string name = row.Faction == _selected ? "> " + row.Name : row.Name;
+        return DiplomacySection.Tag(player.Session.CurrentSnapshot, row.Faction) is { } tag ? name + " | " + tag.Text : name;
     }
 
     /// <summary>
@@ -262,6 +310,77 @@ sealed class FactionWindow(PlayerInterface player)
 
     #endregion
 
+    #region War and peace
+
+    /// <summary>
+    /// The prefix of a player faction line's select action; the faction follows.
+    /// </summary>
+    const string SelectAction = "faction-select:";
+
+    /// <summary>
+    /// The player faction selected in the faithful list, whose war and peace lines the info panel shows; -1 for none.
+    /// </summary>
+    int _selected = -1;
+
+    /// <summary>
+    /// Whether the session has several players or player factions: the faction tab then lists every player faction.
+    /// </summary>
+    internal static bool Multiplayer(WorldSnapshot snapshot) => snapshot.Players.Count >= 2 || snapshot.HumanFactions.Count >= 2;
+
+    /// <summary>
+    /// <paramref name="rows"/> with a row added for each player faction they lack (the viewer's own with <paramref name="includeOwn"/>, at 100), so
+    /// a player faction not met yet is listed too.
+    /// </summary>
+    internal List<FactionListRow> WithPlayerFactions(IReadOnlyList<FactionListRow> rows, WorldSnapshot snapshot, bool includeOwn)
+    {
+        var all = new List<FactionListRow>(rows);
+        var present = new HashSet<int>(rows.Select(r => r.Faction));
+        int own = snapshot.Viewer.Faction;
+        foreach (var human in snapshot.HumanFactions)
+        {
+            if (present.Contains(human.Index) || !includeOwn && human.Index == own) continue;
+
+            string name = player.ShownFactionName(human.Index) ?? human.Name ?? human.Id;
+            float relation = human.Index == own ? 100f : player.StandingTo(human.Index).Value;
+            all.Add(new(human.Index, name, relation));
+        }
+
+        return all;
+    }
+
+    /// <summary>
+    /// The info panel's lines of the selected player faction: its name as a heading, then its war and peace lines; none without one.
+    /// </summary>
+    List<PlayerInterface.HudLine> SelectedLines()
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        if (!DiplomacySection.Shown(snapshot, _selected))
+        {
+            _selected = -1;
+            return [];
+        }
+
+        string heading = "---" + (player.ShownFactionName(_selected) ?? "") + "---";
+        var lines = new List<PlayerInterface.HudLine> { new(heading, "", PlayerInterface.GreyColour) };
+        lines.AddRange(Diplomacy.Lines(snapshot, _selected));
+        return lines;
+    }
+
+    /// <summary>
+    /// A click on a player faction's line selects it (again: clears the selection); true when <paramref name="e"/> was one.
+    /// </summary>
+    bool Select(MyGuiEvent e)
+    {
+        if (!e.Action.StartsWith(SelectAction, StringComparison.Ordinal)) return false;
+        if (!int.TryParse(e.Action[SelectAction.Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int faction)) return true;
+
+        player.InterfaceSounds.Sound("General_Click");
+        _selected = _selected == faction ? -1 : faction;
+        return true;
+    }
+
+    #endregion
+
     #region Faction name
 
     /// <summary>
@@ -298,7 +417,7 @@ sealed class FactionWindow(PlayerInterface player)
     internal void FactionAction(MyGuiEvent e)
     {
         if (e.Widget == FactionNameBox && e.Action == "text") _factionDraft = e.Text;
-        else if (!MarketTab.Action(e)) Clans.Action(e);
+        else if (!Select(e) && !Diplomacy.Press(e.Action) && !MarketTab.Action(e)) Clans.Action(e);
     }
 
     /// <summary>

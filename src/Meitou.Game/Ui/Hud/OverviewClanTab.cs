@@ -5,9 +5,9 @@ using Meitou.Localisation;
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// The Meitou UI's Clan tab (<see cref="ClanTab"/> in the faithful window): the clan's lines of <see cref="ClanSection"/> on the left and its war and
-/// peace lines on the right (the clan's across the tab while there are none), each column drawn with the kit under its heading in a scrolling well,
-/// the buttons as forged buttons pressed through <see cref="ClanSection.Press"/>, the name box as an editable field and the search boxes as live
+/// The Meitou UI's Clan tab (<see cref="ClanTab"/> in the faithful window): the clan's lines of <see cref="ClanSection"/> on the left and, while
+/// leaving, the Leave faction picker's on the right (the clan's across the tab otherwise), each column drawn with the kit under its heading in a
+/// scrolling well, the buttons as forged buttons pressed through <see cref="ClanSection.Press"/>, the name box as an editable field and the search boxes as live
 /// search boxes. Shown while the session has more than one player.
 /// </summary>
 sealed class OverviewClanTab
@@ -42,13 +42,12 @@ sealed class OverviewClanTab
             KitMotion.Id(0x7361u));
         var clanColumn = new Column(clanLines, boxes.Name, boxes.Search, clanSearch, 0x7330u);
 
-        var warLines = clans.DiplomacyLines(snapshot, out int warSearchLine);
-        string rightHint = clans.IsLeaving ? Loc.Tr("Search squad or character...") : Loc.Tr("Search faction or player...");
-        var warSearch = new SearchField(clans.DiplomacySearch, t => clans.DiplomacySearch = t, rightHint,
+        var leaveLines = clans.LeaveLines(snapshot, out int leaveSearchLine);
+        var leaveSearch = new SearchField(clans.LeaveSearch, t => clans.LeaveSearch = t, Loc.Tr("Search squad or character..."),
             KitMotion.Id(0x7362u), KitMotion.Id(0x7363u));
-        var warColumn = new Column(warLines, -1, warSearchLine, warSearch, 0x7370u);
+        var leaveColumn = new Column(leaveLines, -1, leaveSearchLine, leaveSearch, 0x7370u);
 
-        if (warLines.Count == 0)
+        if (leaveLines.Count == 0)
         {
             DrawColumn(canvas, clans, clanColumn, r, s);
             return;
@@ -57,7 +56,7 @@ sealed class OverviewClanTab
         float gap = 14f * s;
         float leftW = MathF.Round((r.Width - gap) * 0.5f);
         DrawColumn(canvas, clans, clanColumn, new UiRect(r.X, r.Y, leftW, r.Height), s);
-        DrawColumn(canvas, clans, warColumn, new UiRect(r.X + leftW + gap, r.Y, r.Width - leftW - gap, r.Height), s);
+        DrawColumn(canvas, clans, leaveColumn, new UiRect(r.X + leftW + gap, r.Y, r.Width - leftW - gap, r.Height), s);
     }
 
     /// <summary>
@@ -111,32 +110,40 @@ sealed class OverviewClanTab
     }
 
     /// <summary>
-    /// Draws a line: a heading, a text line, or a button line (its id <paramref name="buttonId"/>) with its label (the name box on
-    /// <paramref name="nameBox"/>'s).
+    /// Draws a line of the clan's (the name box on <paramref name="nameBox"/>'s) and hands a press of its button to <see cref="ClanSection.Press"/>.
     /// </summary>
     void DrawRow(KitCanvas canvas, ClanSection clans, PlayerInterface.HudLine line, ulong buttonId, bool nameBox, UiRect rowR, float s)
+    {
+        Action<UiRect>? label = nameBox ? r => DrawNameBox(canvas, r, s) : null;
+        if (DrawLine(canvas, line, buttonId, rowR, s, label) && clans.Press(line.Action!, _draft)) _draft = "";
+    }
+
+    /// <summary>
+    /// Draws a line: a heading, a text line, or a button line (its id <paramref name="buttonId"/>) with its label, or what
+    /// <paramref name="label"/> draws in the label's place; true when its button was pressed. The Faction tab's war and peace lines are drawn so too.
+    /// </summary>
+    internal static bool DrawLine(KitCanvas canvas, PlayerInterface.HudLine line, ulong buttonId, UiRect rowR, float s, Action<UiRect>? label = null)
     {
         if (IsHeading(line))
         {
             MeitouPanelHelpers.DrawSectionHeader(canvas, Heading(line), rowR, s);
-            return;
+            return false;
         }
 
-        if (line.Action is not { } action)
+        if (line.Action is null)
         {
             DrawText(canvas, line, rowR, s);
-            return;
+            return false;
         }
 
         float buttonW = rowR.Width * line.ButtonWidth;
         var buttonR = new UiRect(rowR.X + rowR.Width - buttonW, rowR.Y + 2f * s, buttonW, rowR.Height - 4f * s);
         var labelR = new UiRect(rowR.X, rowR.Y, rowR.Width - buttonW - 8f * s, rowR.Height);
-        if (nameBox) DrawNameBox(canvas, labelR, s);
+        if (label is not null) label(labelR);
         else DrawText(canvas, line with { Value = "" }, labelR, s);
 
-        bool pressed = canvas.ForgedButton(buttonId, buttonR, line.Value, selected: line.Switched == true, fontSize: 11.5f, uppercase: false,
+        return canvas.ForgedButton(buttonId, buttonR, line.Value, selected: line.Switched == true, fontSize: 11.5f, uppercase: false,
             tooltip: line.Tooltip);
-        if (pressed && clans.Press(action, _draft)) _draft = "";
     }
 
     /// <summary>

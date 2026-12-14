@@ -7395,9 +7395,6 @@ msgstr "Клан"
 msgid "CLAN"
 msgstr "КЛАН"
 
-msgid "No faction matches the search."
-msgstr "Ни одна фракция не подходит под поиск."
-
 msgid "Search faction or player..."
 msgstr "Поиск фракции или игрока..."
 
@@ -8433,14 +8430,11 @@ msgstr "{1} объявляет войну: {2}."
 msgid "{1} declined peace with {2}."
 msgstr "{1} отклоняет мир с {2}."
 
-msgid "{1} offers peace. Accept or decline on the Clan tab."
-msgstr "{1} предлагает мир. Примите или отклоните на вкладке «Клан»."
+msgid "{1} offers peace. Accept or decline on the Faction tab."
+msgstr "{1} предлагает мир. Примите или отклоните на вкладке «Фракция»."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} отзывает предложение мира для {2}."
-
-msgid "---War and peace---"
-msgstr "---Война и мир---"
 
 msgid "Confirm war"
 msgstr "Подтвердить войну"
@@ -8490,8 +8484,8 @@ msgstr "{1} и {2} теперь воюют."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "Война объявлена: {1}. Она начнётся, когда они тоже объявят войну."
 
-msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
-msgstr "{1} объявляет вам войну. Объявите войну в ответ на вкладке «Клан», чтобы начать её, или отклоните."
+msgid "{1} declares war on you. Declare war back on the Faction tab to start it, or decline."
+msgstr "{1} объявляет вам войну. Объявите войну в ответ на вкладке «Фракция», чтобы начать её, или отклоните."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} отзывает объявление войны для {2}."
@@ -8858,8 +8852,8 @@ msgstr "{1} расторгает союз с {2}."
 msgid "{1} more items: type to filter."
 msgstr "Ещё {1} предметов: введите текст для фильтра."
 
-msgid "{1} offers an alliance. Accept or decline on the Clan tab."
-msgstr "{1} предлагает союз. Примите или отклоните во вкладке Клан."
+msgid "{1} offers an alliance. Accept or decline on the Faction tab."
+msgstr "{1} предлагает союз. Примите или отклоните на вкладке «Фракция»."
 
 msgid "{1} orders across {2} outposts"
 msgstr "{1} предложений в {2} аванпостах"
@@ -9121,9 +9115,6 @@ msgstr "Упоминания в чате"
 
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Сообщение в сетевом чате с @ и вашим именем издаёт звук и заставляет чат мигать. Если выключено, так делают только сообщения администратора."
-
-msgid "PvP and stealing are always on there."
-msgstr "Там PvP и кражи всегда включены."
 
 msgid "No matching factions"
 msgstr "Подходящих фракций не найдено"
@@ -9589,3 +9580,12 @@ msgstr "Уведомить арендатора {1} о выселении?"
 
 msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
 msgstr "{1} будет изъят через {2,num} ч; тогда аренда закончится, а неиспользованная плата вернётся. Освободите его заранее."
+
+msgid "New offer"
+msgstr "Новое предложение"
+
+msgid "Click for war and peace with this faction."
+msgstr "Нажмите, чтобы открыть войну и мир с этой фракцией."
+
+msgid "Click to view players in this faction and war and peace with it"
+msgstr "Нажмите, чтобы увидеть игроков этой фракции и войну и мир с ней"
