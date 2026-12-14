@@ -1046,7 +1046,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             return;
         }
 
-        var buttonProperties = LineProperties(face, "Center", line.ValueColour ?? MyGuiColours.InkText, tipProperties);
+        // Let Kenshi_Button1Skin supply its own light/hover text colours unless the line explicitly asks for one.
+        var buttonProperties = LineProperties(face, "Center", line.ValueColour, tipProperties);
 
         // Kenshi_Button2 is a template (kenshi_templates.xml) whose root widget has the Kenshi_Button1Skin skin.
         controls.Add(new(name, "Button", button, Loc.Tr(line.Value), action, "Kenshi_Button1Skin", true, buttonProperties, Vector4.Zero,
