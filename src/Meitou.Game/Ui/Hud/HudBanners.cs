@@ -158,6 +158,7 @@ internal sealed class HudBanners
         float w = 140f * s;
         float h = 30f * s;
         var r = new UiRect(centerX - w * 0.5f, cursorY, w, h);
+        canvas.Input.RegisterHitArea(r);
         if (canvas.ForgedButton(KitMotion.Id(0xC4C0u), r, Loc.Tr("Restart"), danger: true, fontSize: 12f))
             player.Frontend.HandleFrontendAction(new("menu", "RestartButton", "restart"));
 
