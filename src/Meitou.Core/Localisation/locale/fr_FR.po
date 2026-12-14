@@ -9577,3 +9577,6 @@ msgstr "Résilier le bail de {1} et la rendre maintenant, avec son contenu ? Le 
 
 msgid "Give the tenant of {1} notice to leave?"
 msgstr "Donner congé au locataire de {1} ?"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1} sera expropriée dans {2,num} heures ; le bail prend alors fin et le loyer non utilisé est remboursé. Videz-la avant."

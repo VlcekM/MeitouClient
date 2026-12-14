@@ -9574,3 +9574,6 @@ msgstr "{1} の賃貸契約を終了し、今すぐ中身ごと返しますか�
 
 msgid "Give the tenant of {1} notice to leave?"
 msgstr "{1} の借り手に退去を通知しますか？"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1} は {2,num} 時間後に収用されます。その時点で賃貸契約は終了し、未使用分の家賃は返金されます。それまでに中を空にしてください。"

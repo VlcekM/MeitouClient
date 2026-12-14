@@ -188,9 +188,15 @@ public sealed class HouseReclaims
         }
 
         _pending[command.Building] = pending;
-        world.Post(target.Holder, Loc.Tr("{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then.",
-            pending.Name, world.ReclaimNoticeHours, cost));
         float notice = world.ReclaimNoticeHours;
+        world.Post(target.Holder, Loc.Tr("{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then.",
+            pending.Name, notice, cost));
+        if (world.Players.Of(world.Players.Leases.TenantOf(command.Building)) is { } tenant)
+        {
+            world.Post(tenant, Loc.Tr("{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is "
+                + "refunded. Empty it before then.", pending.Name, notice));
+        }
+
         if (!target.ByAdmin) world.Post(seat.Faction, Loc.Tr("Reclaiming {1} in {2,num} hours for c.{3,num}.", pending.Name, notice, cost));
         else world.Post(command, Loc.Tr("Reclaiming {1} for its town in {2,num} hours.", pending.Name, notice));
     }

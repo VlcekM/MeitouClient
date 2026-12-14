@@ -10389,3 +10389,6 @@ msgstr "终止 {1} 的租约并立即连同其中物品归还？已付租金不�
 
 msgid "Give the tenant of {1} notice to leave?"
 msgstr "通知 {1} 的租户搬离？"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1} 将在 {2,num} 小时后被征收；届时租约结束，未用的租金将退还。请在此之前清空。"

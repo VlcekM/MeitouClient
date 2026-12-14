@@ -107,14 +107,21 @@ internal sealed class PropertyScope
 
     /// <summary>
     /// The scope a lease of <paramref name="building"/> hands back from <paramref name="tenant"/> (docs/simulation.md "Renting"): the town house of
-    /// that key, else the building of an outpost it is the root of. Found without landlords too, since turning them off ends every lease.
+    /// that key, else the root site of that id the tenant owns and what stands in or on it. Found without landlords too, since turning them off ends
+    /// every lease, and whether or not the site is still a plot (its outpost may be gone).
     /// </summary>
     public static PropertyScope? OfLease(World world, string building, int tenant)
     {
         if (tenant < 0) return null;
         if (OfHouse(world, PropertyRef.House(building), tenant) is { } house) return house;
 
-        return PlotOf(world, building, tenant) is { } plot && plot.Building == building ? PlotScope(world, plot, tenant) : null;
+        var reg = world.Buildings;
+        if (reg.Find(building) is not { LevelPlacement: null } root || root.Owner != tenant || reg.TownRoot(root) != root) return null;
+
+        var property = PlotOf(world, building, tenant) ?? PropertyRef.House(building);
+        var scope = new PropertyScope { Property = property, Owner = tenant, Name = SiteName(world, root) };
+        AddSubtree(reg, scope, building, tenant);
+        return scope;
     }
 
     /// <summary>
@@ -163,11 +170,15 @@ internal sealed class PropertyScope
         if (reg.Find(property.Building) is not { } root || !IsPlot(world, root, owner)) return null;
         if (TownLookup.MemberTown(world, root) is not { Twin: false } town || town.Number != property.Town) return null;
 
-        string name = root.CustomName ?? world.ShownName("place", root.Record, root.Name);
-        var scope = new PropertyScope { Property = property, Owner = owner, Name = name };
+        var scope = new PropertyScope { Property = property, Owner = owner, Name = SiteName(world, root) };
         AddSubtree(reg, scope, property.Building, owner);
         return scope;
     }
+
+    /// <summary>
+    /// The name of the root site <paramref name="root"/> as a property: the player's, else the shown place name.
+    /// </summary>
+    static string SiteName(World world, BuildSite root) => root.CustomName ?? world.ShownName("place", root.Record, root.Name);
 
     /// <summary>
     /// The house's scope.

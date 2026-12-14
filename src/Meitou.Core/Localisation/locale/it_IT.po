@@ -9577,3 +9577,6 @@ msgstr "Chiudere l'affitto di {1} e restituirla ora, con ciò che contiene? L'af
 
 msgid "Give the tenant of {1} notice to leave?"
 msgstr "Dare la disdetta all'inquilino di {1}?"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1} verrà espropriata tra {2,num} ore; allora l'affitto finisce e la parte non usata viene rimborsata. Svuotala prima."

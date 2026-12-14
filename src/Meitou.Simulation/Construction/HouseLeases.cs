@@ -103,6 +103,19 @@ public sealed class HouseLeases
     }
 
     /// <summary>
+    /// Ends the leases of clan <paramref name="faction"/> as it dissolves, before its buildings are ruined (<see cref="Factions.ClanDissolution"/>):
+    /// the houses it rents go back to their landlords, the ones it rents out stay with their tenants.
+    /// </summary>
+    internal void Dissolving(World world, PopulationData data, int faction)
+    {
+        foreach (var (building, lease) in _leases.ToList())
+        {
+            if (lease.Tenant == faction) TenantGone(world, data, building, lease);
+            else if (lease.Landlord == faction) LandlordGone(world, building, lease);
+        }
+    }
+
+    /// <summary>
     /// Applies <see cref="EndLeaseCommand"/> for the seat that gave it: the tenant hands the house back now, the landlord gives notice.
     /// </summary>
     internal void Apply(World world, PopulationData data, EndLeaseCommand command)
@@ -143,20 +156,30 @@ public sealed class HouseLeases
     void Step(World world, PopulationData data, string building, Lease lease)
     {
         if (!Holds(world, data, lease.Landlord, lease.LandlordId))
-        {
-            _leases.Remove(building);
-            if (world.Players.Of(lease.Tenant) is { } tenant)
-                world.Post(tenant, Loc.Tr("The lease of {1} ended: its landlord is gone. It is yours now.", lease.Name));
-            return;
-        }
-
-        if (!Holds(world, data, lease.Tenant, lease.TenantId))
-            HandBack(world, data, building, lease, refund: false, Loc.Tr("The lease of {1} ended: its tenant is gone.", lease.Name));
+            LandlordGone(world, building, lease);
+        else if (!Holds(world, data, lease.Tenant, lease.TenantId))
+            TenantGone(world, data, building, lease);
         else if (!world.Landlords || lease.EndsAt >= 0 && world.GameHours >= lease.EndsAt)
             HandBack(world, data, building, lease, refund: true, Loc.Tr("The lease of {1} ended.", lease.Name));
         else if (world.GameHours >= lease.Due)
             Charge(world, data, building, lease);
     }
+
+    /// <summary>
+    /// Ends a lease whose landlord is gone: the house stays with the tenant.
+    /// </summary>
+    void LandlordGone(World world, string building, Lease lease)
+    {
+        _leases.Remove(building);
+        if (world.Players.Of(lease.Tenant) is { } tenant)
+            world.Post(tenant, Loc.Tr("The lease of {1} ended: its landlord is gone. It is yours now.", lease.Name));
+    }
+
+    /// <summary>
+    /// Ends a lease whose tenant is gone: the house goes back to the landlord, unrefunded.
+    /// </summary>
+    void TenantGone(World world, PopulationData data, string building, Lease lease) =>
+        HandBack(world, data, building, lease, refund: false, Loc.Tr("The lease of {1} ended: its tenant is gone.", lease.Name));
 
     /// <summary>
     /// Takes the due rent from the tenant for the landlord; when the tenant cannot pay, tells both sides once and, after <see cref="GraceHours"/>,

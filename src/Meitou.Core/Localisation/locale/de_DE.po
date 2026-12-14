@@ -9577,3 +9577,6 @@ msgstr "Den Mietvertrag für {1} beenden und es jetzt mit seinem Inhalt zurückg
 
 msgid "Give the tenant of {1} notice to leave?"
 msgstr "Dem Mieter von {1} kündigen?"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1} wird in {2,num} Stunden enteignet; dann endet der Mietvertrag und die ungenutzte Miete wird erstattet. Räume es vorher."

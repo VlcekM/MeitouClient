@@ -9574,3 +9574,6 @@ msgstr "{1}의 임대 계약을 끝내고 지금 안의 물건과 함께 돌려�
 
 msgid "Give the tenant of {1} notice to leave?"
 msgstr "{1}의 세입자에게 퇴거를 통지하시겠습니까?"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1}은(는) {2,num}시간 후 수용됩니다. 그때 임대 계약이 끝나고 사용하지 않은 임대료는 환불됩니다. 그 전에 비워 주세요."

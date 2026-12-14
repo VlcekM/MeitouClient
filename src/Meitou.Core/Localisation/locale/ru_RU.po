@@ -9580,3 +9580,6 @@ msgstr "Прекратить аренду {1} и вернуть дом сейч�
 
 msgid "Give the tenant of {1} notice to leave?"
 msgstr "Уведомить арендатора {1} о выселении?"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1} будет изъят через {2,num} ч; тогда аренда закончится, а неиспользованная плата вернётся. Освободите его заранее."
