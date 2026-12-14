@@ -1081,6 +1081,11 @@ public sealed partial class World : IDisposable
     internal Trading.PlayerShopListings ShopListings { get; } = new();
 
     /// <summary>
+    /// The shop buildings' sign spots and signs published to every viewer (<see cref="Trading.ShopSigns"/>).
+    /// </summary>
+    internal Trading.ShopSigns ShopSignList { get; } = new();
+
+    /// <summary>
     /// The spaces the mods' carriers make (Meitou's, docs/modding.md "Carriers"): their floors and the lanes they sweep.
     /// </summary>
     public Carriers.CarrierSpaces CarrierSpaces { get; } = new();

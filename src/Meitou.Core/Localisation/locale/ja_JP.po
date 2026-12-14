@@ -9711,6 +9711,18 @@ msgstr "一致するアイテムがありません。"
 msgid "Search shop, town, item, or owner..."
 msgstr "店舗、町、アイテム、または所有者を検索..."
 
+msgid "Shop sign"
+msgstr "店の看板"
+
+msgid "Sign"
+msgstr "看板"
+
+msgid "No sign"
+msgstr "看板なし"
+
+msgid "Choose the sign that hangs outside this shop's building."
+msgstr "この店の建物の外に掛ける看板を選びます。"
+
 msgid "Player shops"
 msgstr "プレイヤー店舗"
 

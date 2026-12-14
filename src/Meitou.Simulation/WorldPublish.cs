@@ -421,6 +421,7 @@ public sealed partial class World
             PlayedTownBuildings = Fixtures.PlayedProperties(this),
             HouseListings = HouseMarket.Published(this, population),
             PlayerShops = ShopListings.Published(this, population),
+            ShopSigns = ShopSignList.Published(this, population),
             HouseListingsRevision = HouseMarket.Revision,
             Sites = LevelViews.Sites,
             NavShapes = GroundViews.NavShapes,

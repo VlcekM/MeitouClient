@@ -480,8 +480,10 @@ public static class HubProtocol
     /// Version 39: per-bed, per-chest and bed+chest combo inn rentals (<see cref="WorldSnapshot.InspectedInnRental"/>,
     /// <see cref="Construction.SetInnRentCommand"/>, <see cref="Construction.LinkInnChestCommand"/>, <see cref="Construction.RentInnUnitCommand"/>,
     /// <see cref="Construction.EndInnLeaseCommand"/>).
+    /// Version 40: the player shops of the towns and their signs (<see cref="WorldSnapshot.PlayerShops"/>, <see cref="WorldSnapshot.ShopSigns"/>,
+    /// <see cref="Trading.SetShopSign"/>).
     /// </summary>
-    public const int Version = 39;
+    public const int Version = 40;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

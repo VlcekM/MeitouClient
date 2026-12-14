@@ -9715,6 +9715,18 @@ msgstr "No hay objetos coincidentes."
 msgid "Search shop, town, item, or owner..."
 msgstr "Buscar tienda, ciudad, objeto o propietario..."
 
+msgid "Shop sign"
+msgstr "Letrero de la tienda"
+
+msgid "Sign"
+msgstr "Letrero"
+
+msgid "No sign"
+msgstr "Sin letrero"
+
+msgid "Choose the sign that hangs outside this shop's building."
+msgstr "Elige el letrero que cuelga fuera del edificio de esta tienda."
+
 msgid "Player shops"
 msgstr "Tiendas de jugadores"
 

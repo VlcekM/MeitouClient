@@ -9711,6 +9711,18 @@ msgstr "일치하는 아이템이 없습니다."
 msgid "Search shop, town, item, or owner..."
 msgstr "상점, 마을, 아이템 또는 소유자 검색..."
 
+msgid "Shop sign"
+msgstr "상점 간판"
+
+msgid "Sign"
+msgstr "간판"
+
+msgid "No sign"
+msgstr "간판 없음"
+
+msgid "Choose the sign that hangs outside this shop's building."
+msgstr "이 상점 건물 밖에 걸 간판을 고릅니다."
+
 msgid "Player shops"
 msgstr "플레이어 상점"
 

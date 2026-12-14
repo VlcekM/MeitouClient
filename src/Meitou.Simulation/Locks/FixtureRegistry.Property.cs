@@ -199,6 +199,11 @@ public sealed partial class FixtureRegistry
         _properties.TryGetValue(building, out var p) ? p.Building.Name : null;
 
     /// <summary>
+    /// The town building of property <paramref name="building"/>; null when it is no property.
+    /// </summary>
+    internal TownBuilding? PropertyBuilding(string building) => _properties.TryGetValue(building, out var p) ? p.Building : null;
+
+    /// <summary>
     /// The rebuild site of property <paramref name="building"/>; null for none.
     /// </summary>
     internal BuildSite? PropertySite(string building) => _properties.TryGetValue(building, out var p) ? p.Construction : null;

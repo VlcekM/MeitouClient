@@ -268,6 +268,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `UnlockedBuildings` | Faction | `faction.Research.Unlocked` |  |
 | `Doors` | Public | fixtures |  |
 | `OwnedTownBuildings` | Faction | `FixtureRegistry.OwnedProperties` of the faction |  |
+| `ShopSigns` | Public | `ShopSigns`: each shop building's sign spot and the sign its owner chose (`ShopSignPlacement`: key, sign record or "", a position and rotation per sign family) | the same list until the buildings, roster or ruins change |
 | `PlayerShops` | Public | `PlayerShopListings`: every building with a shop counter its human owner built inside (`PlayerShopListing`: key, shown name, owner, position, town) | the same list until the buildings, town building names or roster change; empty with `--no-player-shops` |
 | `PlayedTownBuildings` | Public | `FixtureRegistry.PlayedProperties`: the town houses any human faction owns (a ghost refuses another's) | the same set while unchanged |
 | `InspectedBuilding` | Seat | the seat's inspected building: bed or fixture detail for the viewer's faction | neutral null |
@@ -476,6 +477,10 @@ rent above the market's highest price (a rent of 0 or less unlists); the handler
 
 **Public use command** (`SetSitePublicUse` 235, `Seat`; applied by `ConstructionSystem`, docs/simulation.md "Public use"): the handler acts only on a
 site of the giving seat's faction with a machine; the flag reaches every seat as `BuildingSnapshot.PublicUse`.
+
+**Shop sign command** (`SetShopSign` 240, `Seat`, protocol 40; applied by `PopulationSystem`, docs/simulation.md "Shop
+signs"): the guard refuses a counter the seat's faction does not own and a sign id over 256 characters; the handler takes only a complete shop counter
+of the faction and a BUILDING with `is sign` whose family the building has a spot for.
 
 **War and peace commands** (`DeclareWarCommand` 204, `OfferPeaceCommand` 205, `WithdrawPeaceCommand` 206, `DeclinePeaceCommand` 207, all `Seat`, each naming the other
 faction's place; applied by `Diplomacy` in the population's inputs, docs/simulation.md "War and peace"): unguarded, the handler acts for the giving seat's faction only.
@@ -903,7 +908,8 @@ most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or nu
 a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers; version 14: the war and peace commands and the seats' peace offers).
 Version 15 adds the forced camera leash to `WorldRules`. Version 16 adds `SeatView.Starter` for [first-join creation](simulation.md#players).
 Version 17 adds the speaker to Local chat deliveries and the admin byte to every one. Version 18 adds mutual war (`WorldRules.MutualWar`, `PeaceOffer.War`,
-`MutualWarCommand`, `ReleaseCarriedCommand`, `HostRequestKind.SetMutualWar`). Version 38 sends the speaker with every chat delivery, not only Local.
+`MutualWarCommand`, `ReleaseCarriedCommand`, `HostRequestKind.SetMutualWar`). Version 38 sends the speaker with every chat delivery, not only Local. Version 40 publishes
+the towns' player shops and their signs (`PlayerShops`, `ShopSigns`, `SetShopSign`).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

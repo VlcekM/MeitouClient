@@ -241,6 +241,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal TownShopsNotice TownShops => field ??= new(this);
     /// <summary>
+    /// The shop sign picker of a shop counter's panel.
+    /// </summary>
+    internal Building.ShopSignPicker ShopSignPicker => field ??= new(this);
+    /// <summary>
     /// The low video memory warning at the screen's top left edge.
     /// </summary>
     internal MemoryWarning MemoryWarning => field ??= new(this);

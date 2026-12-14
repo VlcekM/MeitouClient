@@ -247,6 +247,27 @@ static class MultiplayerLayouts
         </MyGUI>
         """);
 
+    /// <summary>
+    /// The Faithful shop sign picker (<see cref="Building.ShopSignPicker"/>): a floating panel at the top right, clear of the building panel and its
+    /// storage window, with its title, the search box, the list of signs (No sign first) and Close; not modal, so the camera can be turned to the
+    /// shop meanwhile.
+    /// </summary>
+    public static MyGuiLayout ShopSignPicker() => MyGuiReader.ParseLayout($"""
+        <MyGUI type="Layout">
+          <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.74 0.1 0.24 0.38" layer="Window" name="Root">
+            <Widget type="TextBox" skin="Kenshi_TextboxPaintedText" position_real="0.02 0.012 0.96 0.07" name="lbTitle">
+              <Property key="TextAlign" value="Center"/>
+              <Property key="FontName" value="Kenshi_PaintedTextFont_Large"/>
+            </Widget>
+            <Widget type="EditBox" skin="Kenshi_EditBox" position_real="0.05 0.1 0.9 0.06" name="{Building.ShopSignPicker.SearchName}">
+              <Property key="MaxTextLength" value="40"/>
+            </Widget>
+            <Widget type="MultiListBox" skin="Kenshi_MultiListBox" position_real="0.05 0.18 0.9 0.68" name="{Building.ShopSignPicker.ListName}"/>
+            <Widget type="Button" skin="Kenshi_Button1" position_real="0.55 0.89 0.4 0.08" name="CancelButton"/>
+          </Widget>
+        </MyGUI>
+        """);
+
     #endregion
 
     #region Added buttons

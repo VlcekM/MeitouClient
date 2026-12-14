@@ -368,8 +368,9 @@ bed or a cage, an item in a container) does not hide it (engine choice, after th
 ### Building sign highlight
 
 **Observed** (owner's original-game report): holding Alt highlights building signs in yellow.
-**Observed** (merged installed game data, reader survey): BUILDING `is sign` is true on `993-gamedata.base`
-(Sign Medic) and `3436-otto.mod` (sign3_bar); category `sign` alone is insufficient (`972-gamedata.base`, Weapon Sign, has the flag false).
+**Verified** (merged installed game data, listing every BUILDING): `is sign` is true on the shop signs and banners, e.g. `993-gamedata.base`
+(Sign Medic) and `3436-otto.mod` (sign3_bar), 30 in the base game data; a name or category alone is insufficient (`972-gamedata.base`,
+Weapon Sign, has the flag false). A player's shop sign ([shop signs](../simulation.md#shop-signs)) is one of them and lights the same way.
 Meitou's rebindable `Highlight` action defaults to either Alt key; it is also the steal and pick-lock modifier, as in the original, and Meitou's loot one. While held in the focused gameplay view,
 real parts whose owning BUILDING has `is sign` receive a yellow tint, including layout objects and both LODs
 during a transition. Release restores their materials. Loading, menus, hidden UI, free camera and cinema suppress it.

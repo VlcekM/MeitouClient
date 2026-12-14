@@ -97,6 +97,7 @@ sealed class BuildingSync(GameHost host)
         var snapshot = host.Session.CurrentSnapshot;
         host.TownChanges.UpdateRuins(snapshot);
         host.TownChanges.UpdateEmptiedHouses(snapshot);
+        host.ShopSigns.Update(snapshot);
         UpdateFoliageTowns(snapshot);
         if (snapshot.BuildingsRevision != _buildingsRevision || snapshot.NestBuildingsRevision != _nestBuildingsRevision)
         {
@@ -413,6 +414,7 @@ sealed class BuildingSync(GameHost host)
         host.GroundItemSync.ForgetGroundItems();
         host.TownChanges.ForgetRuins(keepNav);
         host.TownChanges.ForgetEmptiedHouses(keepNav);
+        host.ShopSigns.Forget();
         host.FarmCrops.ForgetFarms();
         if (!keepNav && _navBuildings.Count > 0) host.Nav?.UpdateRuntimeBuildings(_navBuildings, []);
         _navBuildings.Clear();

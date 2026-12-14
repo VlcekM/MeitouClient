@@ -10131,6 +10131,18 @@ msgstr "Nenhum item correspondente."
 msgid "Search shop, town, item, or owner..."
 msgstr "Pesquisar loja, cidade, item ou dono..."
 
+msgid "Shop sign"
+msgstr "Placa da loja"
+
+msgid "Sign"
+msgstr "Placa"
+
+msgid "No sign"
+msgstr "Sem placa"
+
+msgid "Choose the sign that hangs outside this shop's building."
+msgstr "Escolha a placa pendurada do lado de fora do prédio desta loja."
+
 msgid "Player shops"
 msgstr "Lojas de jogadores"
 

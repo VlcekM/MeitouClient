@@ -192,6 +192,10 @@ sealed partial class GameHost(
     /// </summary>
     internal TownChanges TownChanges = null!;
     /// <summary>
+    /// The shop signs under the renderer.
+    /// </summary>
+    internal ShopSignSync ShopSigns = null!;
+    /// <summary>
     /// The loose items on the ground.
     /// </summary>
     internal GroundItemSync GroundItemSync = null!;
@@ -372,6 +376,7 @@ sealed partial class GameHost(
         BuildingSync = new(this);
         FarmCrops = new(this);
         TownChanges = new(this);
+        ShopSigns = new(this);
         GroundItemSync = new(this);
         Interiors = new(this);
         WeatherFeed = new(this);

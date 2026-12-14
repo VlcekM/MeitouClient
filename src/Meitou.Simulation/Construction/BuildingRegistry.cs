@@ -203,6 +203,11 @@ public sealed class BuildSite
     /// </summary>
     public string? CustomName { get; set; }
     /// <summary>
+    /// On a shop counter: the sign its building shows (<see cref="Trading.SetShopSign"/>, a BUILDING with <c>is sign</c>; save key
+    /// <c>meitou shop sign</c>); null for none. Engine setting, not in the original.
+    /// </summary>
+    public string? ShopSign { get; set; }
+    /// <summary>
     /// Open to the public (the original's Building+0xc8, saved as <c>is public day</c>; the stats panel's toggle).
     /// </summary>
     public bool Public { get; set; } = true;

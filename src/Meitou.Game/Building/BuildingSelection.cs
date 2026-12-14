@@ -505,6 +505,8 @@ sealed class BuildingSelection(PlayerInterface player)
         if (!snapshot.Viewer.NoPlayerShops && snapshot.Players.Count >= 2
             && player.Production.Machine(focus.Instance) is { Function: Data.World.TownBuildings.ShopFunction })
             stats.Add(new("", Loc.Tr("Trade"), Action: "meitou:building-shop", ButtonWidth: 0.5f));
+        if (playerSite && ShopSignPicker.SpotOf(snapshot, focus.Instance) is not null)
+            stats.Add(new("", Loc.Tr("Shop sign"), Tooltip: SignTip, Action: "meitou:building-sign", ButtonWidth: 0.5f));
         if (playerSite && site is { Complete: true } && player.UiMode == Data.Ui.UiMode.Meitou) AddPriorityLines(focus, stats);
         var header = HeaderLine(focus, site, detail, rock, mine, inspected, worldName.Name);
         return (header, [.. state], [.. stats], status, bad, [.. extended]);
@@ -807,6 +809,11 @@ sealed class BuildingSelection(PlayerInterface player)
     /// The Rename button's tooltip.
     /// </summary>
     static string RenameTip => Loc.Tr("Give the building a name of your own, shown on its panel, its inventory and the jobs that use it.");
+
+    /// <summary>
+    /// The Shop sign button's tooltip.
+    /// </summary>
+    static string SignTip => Loc.Tr("Choose the sign that hangs outside this shop's building.");
 
     /// <summary>
     /// The panel's Rename button line.
@@ -1289,6 +1296,13 @@ sealed class BuildingSelection(PlayerInterface player)
         if (action == "building-shop")
         {
             player.FactionWindow.Clans.Shop(focus.Instance);
+            return;
+        }
+
+        if (action == "building-sign")
+        {
+            player.InterfaceSounds.Sound("General_Click");
+            player.ShopSignPicker.Open(focus.Instance);
             return;
         }
 

@@ -9715,6 +9715,18 @@ msgstr "Nessun oggetto corrispondente."
 msgid "Search shop, town, item, or owner..."
 msgstr "Cerca negozio, città, oggetto o proprietario..."
 
+msgid "Shop sign"
+msgstr "Insegna del negozio"
+
+msgid "Sign"
+msgstr "Insegna"
+
+msgid "No sign"
+msgstr "Nessuna insegna"
+
+msgid "Choose the sign that hangs outside this shop's building."
+msgstr "Scegli l'insegna appesa fuori dall'edificio di questo negozio."
+
 msgid "Player shops"
 msgstr "Negozi dei giocatori"
 

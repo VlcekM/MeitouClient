@@ -39,6 +39,12 @@ public static class BuildingSave
     /// </summary>
     public const string PublicUseKey = "meitou public use";
 
+    /// <summary>
+    /// A shop counter's sign (<see cref="BuildSite.ShopSign"/>), a string of its GAMESTATE_BUILDING written only when set. Meitou's key, not the
+    /// original's.
+    /// </summary>
+    public const string ShopSignKey = "meitou shop sign";
+
     #region Shared
 
     /// <summary>
@@ -278,6 +284,7 @@ public static class BuildingSave
             Destroyed = state.Bools.GetValueOrDefault("destroyed"),
             CustomName = Construction.RenameSite.Clean(state.Strings.GetValueOrDefault(CustomNameKey)),
             PublicUse = state.Bools.GetValueOrDefault(PublicUseKey),
+            ShopSign = state.Strings.GetValueOrDefault(ShopSignKey) is { Length: > 0 } sign ? sign : null,
         };
     }
 
@@ -945,6 +952,8 @@ public static class BuildingSave
         else state.Strings.Remove(CustomNameKey);
         if (site.PublicUse) state.Bools[PublicUseKey] = true;
         else state.Bools.Remove(PublicUseKey);
+        if (site.ShopSign is { } sign) state.Strings[ShopSignKey] = sign;
+        else state.Strings.Remove(ShopSignKey);
         if (site.TownBuilt)
         {
             state.Bools[TownBuiltKey] = true;

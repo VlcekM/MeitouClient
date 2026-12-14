@@ -9719,6 +9719,18 @@ msgstr "Нет подходящих предметов."
 msgid "Search shop, town, item, or owner..."
 msgstr "Поиск лавки, города, предмета или владельца..."
 
+msgid "Shop sign"
+msgstr "Вывеска лавки"
+
+msgid "Sign"
+msgstr "Вывеска"
+
+msgid "No sign"
+msgstr "Без вывески"
+
+msgid "Choose the sign that hangs outside this shop's building."
+msgstr "Выберите вывеску, которая висит снаружи здания этой лавки."
+
 msgid "Player shops"
 msgstr "Лавки игроков"
 

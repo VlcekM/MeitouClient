@@ -10524,6 +10524,18 @@ msgstr "没有匹配的物品。"
 msgid "Search shop, town, item, or owner..."
 msgstr "搜索商店、城镇、物品或所有者..."
 
+msgid "Shop sign"
+msgstr "店铺招牌"
+
+msgid "Sign"
+msgstr "招牌"
+
+msgid "No sign"
+msgstr "无招牌"
+
+msgid "Choose the sign that hangs outside this shop's building."
+msgstr "选择挂在这家店铺建筑外的招牌。"
+
 msgid "Player shops"
 msgstr "玩家商店"
 
