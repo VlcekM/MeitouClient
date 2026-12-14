@@ -6801,6 +6801,12 @@ msgstr "Уменьшить масштаб элемента."
 msgid "Increase element scale."
 msgstr "Увеличить масштаб элемента."
 
+msgid "Decrease element opacity."
+msgstr "Уменьшить непрозрачность элемента."
+
+msgid "Increase element opacity."
+msgstr "Увеличить непрозрачность элемента."
+
 msgid "Align top"
 msgstr "По верхнему краю"
 

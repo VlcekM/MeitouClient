@@ -63,7 +63,8 @@ internal sealed class MeitouChatPanel
 
     /// <summary>
     /// Draws the panel in <paramref name="placement"/>'s box when there is something to show; in HUD Edit Mode
-    /// (<paramref name="editPreview"/>) the whole box is drawn while the game plays on a server. A hidden dock still shows while typing.
+    /// (<paramref name="editPreview"/>) the whole box is drawn while the game plays on a server. A hidden dock still shows while typing. Drawn at the
+    /// dock's <see cref="HudDockPlacement.Opacity"/>, but whole while typing.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH, float baseScale,
         bool editPreview)
@@ -79,7 +80,11 @@ internal sealed class MeitouChatPanel
         if (chat.Log.Lines.Count == 0 && chat.ViewChannel is null && !chat.Typing && !editPreview) return;
 
         bool fromTop = placement.Anchor is HudAnchor.TopLeft or HudAnchor.TopCenter or HudAnchor.TopRight;
+
+        // The dock's opacity, but whole while typing so the draft and the scrollback read.
+        canvas.Renderer.PushOpacity(chat.Typing ? 1f : placement.Opacity);
         DrawPanel(canvas, chat, chat.VisibleLines, box, baseScale * placement.Scale, editPreview, fromTop);
+        canvas.Renderer.PopOpacity();
     }
 
     /// <summary>

@@ -6795,6 +6795,12 @@ msgstr "요소 크기를 줄입니다."
 msgid "Increase element scale."
 msgstr "요소 크기를 키웁니다."
 
+msgid "Decrease element opacity."
+msgstr "요소 불투명도를 낮춥니다."
+
+msgid "Increase element opacity."
+msgstr "요소 불투명도를 높입니다."
+
 msgid "Align top"
 msgstr "위쪽 정렬"
 

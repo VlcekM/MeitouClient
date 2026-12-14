@@ -7625,6 +7625,12 @@ msgstr "缩小元素比例。"
 msgid "Increase element scale."
 msgstr "放大元素比例。"
 
+msgid "Decrease element opacity."
+msgstr "降低元素不透明度。"
+
+msgid "Increase element opacity."
+msgstr "提高元素不透明度。"
+
 msgid "Align top"
 msgstr "顶部对齐"
 

@@ -6795,6 +6795,12 @@ msgstr "要素の拡大率を下げます。"
 msgid "Increase element scale."
 msgstr "要素の拡大率を上げます。"
 
+msgid "Decrease element opacity."
+msgstr "要素の不透明度を下げます。"
+
+msgid "Increase element opacity."
+msgstr "要素の不透明度を上げます。"
+
 msgid "Align top"
 msgstr "上揃え"
 

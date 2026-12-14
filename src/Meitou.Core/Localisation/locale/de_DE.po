@@ -6798,6 +6798,12 @@ msgstr "Elementgröße verringern."
 msgid "Increase element scale."
 msgstr "Elementgröße erhöhen."
 
+msgid "Decrease element opacity."
+msgstr "Deckkraft des Elements verringern."
+
+msgid "Increase element opacity."
+msgstr "Deckkraft des Elements erhöhen."
+
 msgid "Align top"
 msgstr "Oben ausrichten"
 

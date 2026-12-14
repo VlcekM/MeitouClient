@@ -55,6 +55,16 @@ public enum HudAnchor
 public sealed class HudDockPlacement
 {
     /// <summary>
+    /// The range of <see cref="Scale"/>.
+    /// </summary>
+    public const float MinScale = 0.75f, MaxScale = 1.50f;
+
+    /// <summary>
+    /// The range of <see cref="Opacity"/>: never fully transparent, hiding is <see cref="Visible"/>'s.
+    /// </summary>
+    public const float MinOpacity = 0.20f, MaxOpacity = 1.00f;
+
+    /// <summary>
     /// Viewport anchor edge/corner.
     /// </summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -71,9 +81,14 @@ public sealed class HudDockPlacement
     public float OffsetY { get; set; }
 
     /// <summary>
-    /// Per-dock scale multiplier (<c>0.75..1.50</c>).
+    /// Per-dock scale multiplier (<c>0.75..1.50</c>, <see cref="MinScale"/>..<see cref="MaxScale"/>).
     /// </summary>
     public float Scale { get; set; } = 1f;
+
+    /// <summary>
+    /// Opacity multiplier (<c>0.20..1.00</c>) of a dock whose HUD Edit Mode handle offers one (<c>chat</c>).
+    /// </summary>
+    public float Opacity { get; set; } = 1f;
 
     /// <summary>
     /// Whether this dock is visible in gameplay.
@@ -105,7 +120,8 @@ public sealed class HudDockPlacement
     /// </summary>
     public void Normalize()
     {
-        Scale = Math.Clamp(float.IsFinite(Scale) ? Scale : 1f, 0.75f, 1.50f);
+        Scale = Math.Clamp(float.IsFinite(Scale) ? Scale : 1f, MinScale, MaxScale);
+        Opacity = Math.Clamp(float.IsFinite(Opacity) ? Opacity : 1f, MinOpacity, MaxOpacity);
         OffsetX = Math.Clamp(float.IsFinite(OffsetX) ? OffsetX : 0f, -2400f, 2400f);
         OffsetY = Math.Clamp(float.IsFinite(OffsetY) ? OffsetY : 0f, -1600f, 1600f);
         if (Width is { } w) Width = float.IsFinite(w) ? Math.Clamp(w, 120f, 1600f) : null;

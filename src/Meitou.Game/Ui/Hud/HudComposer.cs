@@ -647,7 +647,8 @@ internal sealed class HudComposer : IDisposable
                         layout.GetOrCreate(HudLayoutConfig.ChatId), _chatOptions,
                         Resizable: true,
                         MinWidth: Multiplayer.MeitouChatPanel.MinLogicalWidth, MaxWidth: Multiplayer.MeitouChatPanel.MaxLogicalWidth,
-                        MinHeight: Multiplayer.MeitouChatPanel.MinLogicalHeight, MaxHeight: Multiplayer.MeitouChatPanel.MaxLogicalHeight));
+                        MinHeight: Multiplayer.MeitouChatPanel.MinLogicalHeight, MaxHeight: Multiplayer.MeitouChatPanel.MaxLogicalHeight,
+                        HasOpacity: true));
                 }
 
                 for (int i = 0; i < ModHost.Docks.Count; i++)

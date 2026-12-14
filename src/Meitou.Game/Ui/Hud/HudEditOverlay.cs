@@ -11,7 +11,8 @@ namespace Meitou.Game.Ui.Hud;
 /// Interactive In-Game HUD Edit Mode overlay.
 /// Renders brass snap guides (16px margins on all 4 edges, screen center, sibling dock alignment), draggable dock frames for every
 /// built-in and mod-registered dock, window-style edge/corner resizing for resizable docks, modular per-dock customization option chips
-/// with hover tooltips, Show/Hide and Scale (<c>75%..150%</c>) controls, and a top floating action bar.
+/// with hover tooltips, Show/Hide and Scale (<c>75%..150%</c>) controls (and Opacity where a dock has one), and a floating action bar that
+/// moves between the top and the bottom out of the pointer's way.
 /// </summary>
 internal sealed class HudEditOverlay
 {
@@ -30,7 +31,8 @@ internal sealed class HudEditOverlay
         float MinWidth = 120f,
         float MaxWidth = 1280f,
         float MinHeight = 72f,
-        float MaxHeight = 420f);
+        float MaxHeight = 420f,
+        bool HasOpacity = false);
 
     /// <summary>
     /// Active resize handle edges for window-like resizing.
@@ -64,6 +66,11 @@ internal sealed class HudEditOverlay
     /// Whether magnetic snapping to margins, screen center, and sibling docks is enabled.
     /// </summary>
     public bool SnapEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Whether the control bar has dodged the pointer to the screen's bottom (<see cref="PlaceControlBar"/>).
+    /// </summary>
+    bool _barAtBottom;
 
     /// <summary>
     /// Snapshot of the layout before editing started (restored on Cancel).
@@ -150,6 +157,7 @@ internal sealed class HudEditOverlay
         _draggingDockId = null;
         _resizingDockId = null;
         _resizeEdge = ResizeEdge.None;
+        _barAtBottom = false;
         EditBuildMode = initialBuildMode;
         _selectedDockId = initialBuildMode ? HudLayoutConfig.BuildSelectorId : HudLayoutConfig.LeftInspectorId;
         Active = true;
@@ -194,7 +202,22 @@ internal sealed class HudEditOverlay
     #region Drawing & Interaction
 
     /// <summary>
-    /// Draws the interactive HUD Edit Mode overlay, guides, dock frames, modular dock option bars, top control bar, and live tooltip.
+    /// How near (logical px) the pointer comes to the control bar before it moves to the other edge (<see cref="PlaceControlBar"/>).
+    /// </summary>
+    const float BarDodgeMargin = 24f;
+
+    /// <summary>
+    /// A header pill row's height and the second (opacity) row's offset below the first, in logical px.
+    /// </summary>
+    const float PillRowHeight = 26f, PillSecondRowOffset = 22f;
+
+    /// <summary>
+    /// The logical width of a percentage stepper (<c>-</c>, readout, <c>+</c>) with its trailing gap (<see cref="DrawPercentStepper"/>).
+    /// </summary>
+    const float StepperWidth = 80f;
+
+    /// <summary>
+    /// Draws the interactive HUD Edit Mode overlay, guides, dock frames, modular dock option bars, control bar, and live tooltip.
     /// </summary>
     public void Draw(KitCanvas canvas, HudLayoutConfig layout, IReadOnlyList<EditableDock> docks,
         float viewportW, float viewportH, float baseScale)
@@ -212,7 +235,7 @@ internal sealed class HudEditOverlay
         // Brass snap guides (16px margins on all 4 edges, screen center, flush horizon)
         if (SnapEnabled) DrawSnapGuides(canvas, docks, viewportW, viewportH, baseScale);
 
-        var topBarR = ComputeControlBarRect(viewportW, baseScale);
+        var barR = PlaceControlBar(canvas, viewportW, viewportH, baseScale);
 
         // Draw non-selected docks first, then selected dock on top so its options bar stays unobstructed
         for (int pass = 0; pass < 2; pass++)
@@ -221,21 +244,39 @@ internal sealed class HudEditOverlay
             {
                 bool isSel = _selectedDockId == docks[i].Id;
                 if ((pass == 0 && isSel) || (pass == 1 && !isSel)) continue;
-                DrawDockHandle(canvas, docks, docks[i], topBarR, viewportW, viewportH, baseScale, i);
+                DrawDockHandle(canvas, docks, docks[i], barR, viewportW, viewportH, baseScale, i);
             }
         }
 
         // Bright active snap lines while dragging or resizing
         DrawActiveSnapLines(canvas, viewportW, viewportH);
 
-        // Top floating control bar
-        DrawControlBar(canvas, layout, topBarR, baseScale);
+        // Floating control bar
+        DrawControlBar(canvas, layout, barR, baseScale);
 
         // Live crisp tooltip on top of everything in edit mode
         if (canvas.Input.HoveredTooltip is { Length: > 0 } tip)
             DrawEditTooltip(canvas, tip, canvas.Input.Pointer, viewportW, viewportH, baseScale);
 
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// The control bar's rectangle this frame. At the top it moves to the bottom once the pointer comes near, out of the way of the docks under it;
+    /// at the bottom it holds still to be clicked and goes back up only when the pointer nears it dragging or resizing a dock.
+    /// </summary>
+    UiRect PlaceControlBar(KitCanvas canvas, float viewportW, float viewportH, float s)
+    {
+        var barR = ComputeControlBarRect(viewportW, viewportH, s, _barAtBottom);
+        bool editingDock = _draggingDockId is not null || _resizingDockId is not null;
+        if (_barAtBottom && !editingDock) return barR;
+
+        float margin = BarDodgeMargin * s;
+        var near = new UiRect(barR.X - margin, barR.Y - margin, barR.Width + margin * 2f, barR.Height + margin * 2f);
+        if (!near.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)) return barR;
+
+        _barAtBottom = !_barAtBottom;
+        return ComputeControlBarRect(viewportW, viewportH, s, _barAtBottom);
     }
 
     /// <summary>
@@ -274,7 +315,7 @@ internal sealed class HudEditOverlay
     /// <summary>
     /// Draws one dock's frame, resize handles, drag logic, header pill, and modular customization option bar.
     /// </summary>
-    void DrawDockHandle(KitCanvas canvas, IReadOnlyList<EditableDock> allDocks, EditableDock dock, UiRect topBarR,
+    void DrawDockHandle(KitCanvas canvas, IReadOnlyList<EditableDock> allDocks, EditableDock dock, UiRect barR,
         float viewportW, float viewportH, float baseScale, int idx)
     {
         var r = dock.Bounds.Width > 0 && dock.Bounds.Height > 0
@@ -300,7 +341,7 @@ internal sealed class HudEditOverlay
             UpdateDrag(canvas, allDocks, dock, r, viewportW, viewportH, baseScale);
 
         // Header pill + per-dock modular customization options strip
-        DrawDockToolbarAndOptions(canvas, dock, r, topBarR, viewportW, viewportH, baseScale, idx);
+        DrawDockToolbarAndOptions(canvas, dock, r, barR, viewportW, viewportH, baseScale, idx);
     }
 
     /// <summary>
@@ -570,62 +611,31 @@ internal sealed class HudEditOverlay
     }
 
     /// <summary>
-    /// Draws the dock's header pill (Label, On/Off, Scale -/+) and its modular per-dock customization options strip right next to it,
-    /// flipping cleanly below the dock when near the top of the screen and clamping horizontally inside the viewport.
+    /// Draws the dock's header pill (Label, On/Off, Scale -/+, and an Opacity -/+ row where the dock has one) and its modular per-dock customization
+    /// options strip right next to it, flipping cleanly below the dock when near the top of the screen or the control bar and clamping horizontally
+    /// inside the viewport.
     /// </summary>
-    void DrawDockToolbarAndOptions(KitCanvas canvas, EditableDock dock, UiRect r, UiRect topBarR,
+    void DrawDockToolbarAndOptions(KitCanvas canvas, EditableDock dock, UiRect r, UiRect barR,
         float viewportW, float viewportH, float s, int idx)
     {
-        _visibleOptions.Clear();
-        if (dock.Options is { Count: > 0 } opts)
-        {
-            for (int i = 0; i < opts.Count; i++)
-            {
-                if (opts[i].IsVisible is null || opts[i].IsVisible!()) _visibleOptions.Add(opts[i]);
-            }
-        }
+        CollectVisibleOptions(dock);
 
-        float pillH = 26f * s;
+        float pillH = (dock.HasOpacity ? PillRowHeight + PillSecondRowOffset : PillRowHeight) * s;
         float pillW = MathF.Max(204f * s, MathF.Min(r.Width, 256f * s));
         float optGap = 4f * s;
         float optPad = 5f * s;
         float optRowH = 22f * s;
         float optMaxW = MathF.Min(viewportW - 16f * s, MathF.Max(pillW, 440f * s));
+        var (optBarW, optBarH) = MeasureOptionsStrip(canvas, optMaxW, optPad, optGap, optRowH, s);
 
-        // Measure modular option bar layout (1 or 2 compact rows)
-        float optBarW = 0f, optBarH = 0f;
-        int optRows = 0;
-        if (_visibleOptions.Count > 0)
-        {
-            float rowW = 0f;
-            float maxRowW = 0f;
-            optRows = 1;
-            for (int i = 0; i < _visibleOptions.Count; i++)
-            {
-                float cw = MeasureOptionChipWidth(canvas, _visibleOptions[i].GetDisplay(), s);
-                if (rowW > 0f && rowW + optGap + cw > optMaxW - optPad * 2f)
-                {
-                    maxRowW = MathF.Max(maxRowW, rowW);
-                    rowW = cw;
-                    optRows++;
-                }
-                else
-                {
-                    rowW = rowW > 0f ? rowW + optGap + cw : cw;
-                }
-            }
-
-            maxRowW = MathF.Max(maxRowW, rowW);
-            optBarW = MathF.Min(optMaxW, maxRowW + optPad * 2f);
-            optBarH = optPad * 2f + optRows * optRowH + Math.Max(0, optRows - 1) * optGap;
-        }
-
+        // Keep the stack off the control bar: below it while it is at the top, above it while it is at the bottom
         float stackGap = 4f * s;
         float totalStackH = pillH + (optBarH > 0f ? stackGap + optBarH : 0f);
         float anchorX = Math.Clamp(r.X, 8f * s, MathF.Max(8f * s, viewportW - pillW - 8f * s));
-        bool overlapsTopBar = anchorX < topBarR.X + topBarR.Width + 8f * s && anchorX + MathF.Max(pillW, optBarW) > topBarR.X - 8f * s;
-        float minTopY = overlapsTopBar ? topBarR.Y + topBarR.Height + 6f * s : 8f * s;
-        bool placeBelow = r.Y - totalStackH - 6f * s < minTopY && (r.Y + r.Height + totalStackH + 6f * s) <= viewportH - 6f * s;
+        bool overlapsBar = anchorX < barR.X + barR.Width + 8f * s && anchorX + MathF.Max(pillW, optBarW) > barR.X - 8f * s;
+        float minTopY = overlapsBar && !_barAtBottom ? barR.Y + barR.Height + 6f * s : 8f * s;
+        float maxBottomY = overlapsBar && _barAtBottom ? barR.Y - 6f * s : viewportH - 6f * s;
+        bool placeBelow = r.Y - totalStackH - 6f * s < minTopY && (r.Y + r.Height + totalStackH + 6f * s) <= maxBottomY;
 
         float pillY = placeBelow
             ? r.Y + r.Height + 5f * s
@@ -634,62 +644,87 @@ internal sealed class HudEditOverlay
 
         DrawHeaderPill(canvas, dock, r, pillR, s, idx);
 
-        if (_visibleOptions.Count > 0)
+        if (_visibleOptions.Count == 0) return;
+
+        float optX = Math.Clamp(r.X, 8f * s, MathF.Max(8f * s, viewportW - optBarW - 8f * s));
+        float optY = placeBelow
+            ? pillR.Y + pillR.Height + stackGap
+            : MathF.Max(minTopY, pillR.Y - optBarH - stackGap);
+        var optBarR = new UiRect(optX, optY, optBarW, optBarH);
+        DrawOptionsStrip(canvas, dock, optBarR, optPad, optGap, optRowH, s, idx);
+    }
+
+    /// <summary>
+    /// Fills <see cref="_visibleOptions"/> with the options of <paramref name="dock"/> that show now.
+    /// </summary>
+    void CollectVisibleOptions(EditableDock dock)
+    {
+        _visibleOptions.Clear();
+        if (dock.Options is not { Count: > 0 } opts) return;
+
+        for (int i = 0; i < opts.Count; i++)
         {
-            float optX = Math.Clamp(r.X, 8f * s, MathF.Max(8f * s, viewportW - optBarW - 8f * s));
-            float optY = placeBelow
-                ? pillR.Y + pillR.Height + stackGap
-                : MathF.Max(minTopY, pillR.Y - optBarH - stackGap);
-            var optBarR = new UiRect(optX, optY, optBarW, optBarH);
-            DrawOptionsStrip(canvas, dock, optBarR, optPad, optGap, optRowH, s, idx);
+            if (opts[i].IsVisible is null || opts[i].IsVisible!()) _visibleOptions.Add(opts[i]);
         }
     }
 
     /// <summary>
-    /// Draws a dock's header pill with drag handle label, On/Off toggle, and Scale -/+ controls.
+    /// The size of the options strip for <see cref="_visibleOptions"/> (zero when there are none): its chips wrapped into 1 or more compact rows no
+    /// wider than <paramref name="maxW"/>.
+    /// </summary>
+    (float Width, float Height) MeasureOptionsStrip(KitCanvas canvas, float maxW, float pad, float gap, float rowH, float s)
+    {
+        if (_visibleOptions.Count == 0) return (0f, 0f);
+
+        float rowW = 0f;
+        float maxRowW = 0f;
+        int rows = 1;
+        for (int i = 0; i < _visibleOptions.Count; i++)
+        {
+            float cw = MeasureOptionChipWidth(canvas, _visibleOptions[i].GetDisplay(), s);
+            if (rowW > 0f && rowW + gap + cw > maxW - pad * 2f)
+            {
+                maxRowW = MathF.Max(maxRowW, rowW);
+                rowW = cw;
+                rows++;
+            }
+            else
+            {
+                rowW = rowW > 0f ? rowW + gap + cw : cw;
+            }
+        }
+
+        maxRowW = MathF.Max(maxRowW, rowW);
+        float width = MathF.Min(maxW, maxRowW + pad * 2f);
+        float height = pad * 2f + rows * rowH + Math.Max(0, rows - 1) * gap;
+        return (width, height);
+    }
+
+    /// <summary>
+    /// Draws a dock's header pill with drag handle label, On/Off toggle, and Scale -/+ controls, and under them the Opacity row where the dock has
+    /// one.
     /// </summary>
     void DrawHeaderPill(KitCanvas canvas, EditableDock dock, UiRect dockR, UiRect pillR, float s, int idx)
     {
         canvas.Input.RegisterHitArea(pillR);
         canvas.Plate(pillR, 4f, dropShadow: true);
 
-        float x = pillR.X + 8f * s;
+        float rowH = PillRowHeight * s;
         float fontPx = 11.5f * s;
+        float labelY = pillR.Y + (rowH - canvas.Renderer.LineHeight(fontPx)) * 0.5f;
         string lbl = canvas.Renderer.FitText(dock.Label, pillR.Width - 118f * s, fontPx);
-        canvas.Renderer.DrawText(lbl, x, pillR.Y + (pillR.Height - canvas.Renderer.LineHeight(fontPx)) * 0.5f, fontPx, canvas.Tokens.PaperLight);
+        canvas.Renderer.DrawText(lbl, pillR.X + 8f * s, labelY, fontPx, canvas.Tokens.PaperLight);
 
         float btnH = 20f * s;
-        float by = pillR.Y + (pillR.Height - btnH) * 0.5f;
+        float by = pillR.Y + (rowH - btnH) * 0.5f;
         float rx = pillR.X + pillR.Width - 5f * s;
 
-        // Scale +
-        var plusR = new UiRect(rx - 19f * s, by, 19f * s, btnH);
-        if (canvas.ForgedButton(KitMotion.Id(0x620u, idx, 1), plusR, "+", fontSize: 11f, uppercase: false,
-            tooltip: Loc.Tr("Increase element scale.")))
-        {
-            _selectedDockId = dock.Id;
-            dock.Placement.Scale = Math.Clamp(MathF.Round((dock.Placement.Scale + 0.05f) * 20f) / 20f, 0.75f, 1.50f);
-        }
-        rx -= 21f * s;
-
-        // Scale readout
-        string pct = string.Format(CultureInfo.InvariantCulture, "{0}%", (int)MathF.Round(dock.Placement.Scale * 100f));
-        var pctR = new UiRect(rx - 34f * s, by, 34f * s, btnH);
-        canvas.DrawCenteredText(pct, pctR, 10.5f * s, canvas.Tokens.BrassLight);
-        rx -= 36f * s;
-
-        // Scale -
-        var minusR = new UiRect(rx - 19f * s, by, 19f * s, btnH);
-        if (canvas.ForgedButton(KitMotion.Id(0x620u, idx, 2), minusR, "-", fontSize: 11f, uppercase: false,
-            tooltip: Loc.Tr("Decrease element scale.")))
-        {
-            _selectedDockId = dock.Id;
-            dock.Placement.Scale = Math.Clamp(MathF.Round((dock.Placement.Scale - 0.05f) * 20f) / 20f, 0.75f, 1.50f);
-        }
-        rx -= 23f * s;
+        // Scale -/+
+        dock.Placement.Scale = DrawPercentStepper(canvas, dock, dock.Placement.Scale, HudDockPlacement.MinScale, HudDockPlacement.MaxScale,
+            rx, by, btnH, s, idx, 1, Loc.Tr("Decrease element scale."), Loc.Tr("Increase element scale."));
 
         // Show / Hide toggle
-        var visR = new UiRect(rx - 34f * s, by, 34f * s, btnH);
+        var visR = new UiRect(rx - StepperWidth * s - 34f * s, by, 34f * s, btnH);
         if (canvas.ForgedButton(KitMotion.Id(0x620u, idx, 3), visR, dock.Placement.Visible ? Loc.Tr("On") : Loc.Tr("Off"),
             selected: dock.Placement.Visible, fontSize: 10.5f, tooltip: Loc.Tr("Show or hide this HUD element.")))
         {
@@ -697,11 +732,57 @@ internal sealed class HudEditOverlay
             dock.Placement.Visible = !dock.Placement.Visible;
         }
 
+        if (dock.HasOpacity) DrawOpacityRow(canvas, dock, pillR, rx, s, idx);
+
         // Draggable label portion of the header pill
         var pillDragR = new UiRect(pillR.X, pillR.Y, MathF.Max(20f, visR.X - pillR.X - 4f * s), pillR.Height);
         var (_, pillPressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x615u, idx), pillDragR, silent: true);
         if (pillPressed && _draggingDockId is null && _resizingDockId is null)
             StartDrag(dock.Id, canvas.Input.Pointer, dockR);
+    }
+
+    /// <summary>
+    /// Draws the header pill's second row: the <c>Opacity</c> caption and its -/+ stepper under the scale one, ending at <paramref name="right"/>.
+    /// </summary>
+    void DrawOpacityRow(KitCanvas canvas, EditableDock dock, UiRect pillR, float right, float s, int idx)
+    {
+        float rowH = PillRowHeight * s;
+        float rowY = pillR.Y + PillSecondRowOffset * s;
+        float fontPx = 10.5f * s;
+        float captionY = rowY + (rowH - canvas.Renderer.LineHeight(fontPx)) * 0.5f;
+        string caption = canvas.Renderer.FitText(Loc.Tr("Opacity"), right - StepperWidth * s - pillR.X - 8f * s, fontPx);
+        canvas.Renderer.DrawText(caption, pillR.X + 8f * s, captionY, fontPx, canvas.Tokens.GreyedBright);
+
+        float btnH = 20f * s;
+        float by = rowY + (rowH - btnH) * 0.5f;
+        dock.Placement.Opacity = DrawPercentStepper(canvas, dock, dock.Placement.Opacity, HudDockPlacement.MinOpacity, HudDockPlacement.MaxOpacity,
+            right, by, btnH, s, idx, 4, Loc.Tr("Decrease element opacity."), Loc.Tr("Increase element opacity."));
+    }
+
+    /// <summary>
+    /// Draws a <c>-</c>, percentage readout, <c>+</c> stepper ending at <paramref name="right"/> (<see cref="StepperWidth"/> with its gap) and
+    /// returns <paramref name="value"/> stepped by 5% within <paramref name="min"/>..<paramref name="max"/> when one is clicked, which also selects
+    /// the dock. The <c>+</c> button takes the sub-ID <paramref name="subId"/>, the <c>-</c> the next.
+    /// </summary>
+    float DrawPercentStepper(KitCanvas canvas, EditableDock dock, float value, float min, float max, float right, float y, float h, float s,
+        int idx, int subId, string lessTip, string moreTip)
+    {
+        int step = 0;
+        var plusR = new UiRect(right - 19f * s, y, 19f * s, h);
+        if (canvas.ForgedButton(KitMotion.Id(0x620u, idx, subId), plusR, "+", fontSize: 11f, uppercase: false, tooltip: moreTip))
+            step = 1;
+
+        string pct = string.Format(CultureInfo.InvariantCulture, "{0}%", (int)MathF.Round(value * 100f));
+        canvas.DrawCenteredText(pct, new UiRect(right - 55f * s, y, 34f * s, h), 10.5f * s, canvas.Tokens.BrassLight);
+
+        var minusR = new UiRect(right - 76f * s, y, 19f * s, h);
+        if (canvas.ForgedButton(KitMotion.Id(0x620u, idx, subId + 1), minusR, "-", fontSize: 11f, uppercase: false, tooltip: lessTip))
+            step = -1;
+
+        if (step == 0) return value;
+
+        _selectedDockId = dock.Id;
+        return Math.Clamp(MathF.Round((value + step * 0.05f) * 20f) / 20f, min, max);
     }
 
     /// <summary>
@@ -741,7 +822,7 @@ internal sealed class HudEditOverlay
     }
 
     /// <summary>
-    /// Draws the top floating HUD Edit Mode control bar (<c>Game</c>/<c>Build</c> mode toggle, <c>Snap</c>, <c>Preset</c>, <c>Reset all</c>,
+    /// Draws the floating HUD Edit Mode control bar (<c>Game</c>/<c>Build</c> mode toggle, <c>Snap</c>, <c>Preset</c>, <c>Reset all</c>,
     /// <c>Cancel</c>, paper <c>Save</c>).
     /// </summary>
     void DrawControlBar(KitCanvas canvas, HudLayoutConfig layout, UiRect barR, float s)
@@ -844,13 +925,14 @@ internal sealed class HudEditOverlay
     #region Helpers
 
     /// <summary>
-    /// Computes the top-center floating control bar rectangle.
+    /// Computes the floating control bar rectangle, centred at the top or at the <paramref name="bottom"/>.
     /// </summary>
-    static UiRect ComputeControlBarRect(float viewportW, float s)
+    static UiRect ComputeControlBarRect(float viewportW, float viewportH, float s, bool bottom)
     {
         float barW = 660f * s;
         float barH = 40f * s;
-        return new UiRect((viewportW - barW) * 0.5f, 14f * s, barW, barH);
+        float y = bottom ? viewportH - 14f * s - barH : 14f * s;
+        return new UiRect((viewportW - barW) * 0.5f, y, barW, barH);
     }
 
     /// <summary>
