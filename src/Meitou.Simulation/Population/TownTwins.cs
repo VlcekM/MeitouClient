@@ -62,7 +62,7 @@ internal static class TownTwins
     /// </summary>
     public static bool PublicOf(IEnumerable<PlayerTown> towns, PopulationData data, TownSite site)
     {
-        bool players = data.PlayerFaction >= 0 && site.Index < data.SiteFactions.Count && data.SiteFactions[site.Index] == data.PlayerFaction;
+        bool players = data.PlayerFaction >= 0 && data.FactionOfSite(site.Index) == data.PlayerFaction;
         return PublicOf(towns, site, players);
     }
 
@@ -71,8 +71,8 @@ internal static class TownTwins
     /// </summary>
     public static bool PublicOf(World world, PopulationData data, TownSite site)
     {
-        bool players = data.PlayerFaction >= 0 && site.Index < data.SiteFactions.Count && data.SiteFactions[site.Index] == data.PlayerFaction
-            || site.Index < data.SiteFactions.Count && world.Players.Of(data.SiteFactions[site.Index]) is not null;
+        int owner = data.FactionOfSite(site.Index);
+        bool players = data.PlayerFaction >= 0 && owner == data.PlayerFaction || world.Players.Of(owner) is not null;
         return PublicOf(world.Buildings.Towns, site, players);
     }
 
@@ -93,7 +93,7 @@ internal static class TownTwins
 
         foreach (var site in data.Sites)
         {
-            if (site.Index >= data.SiteFactions.Count || world.Players.Of(data.SiteFactions[site.Index]) is not { } owner) continue;
+            if (world.Players.Of(data.FactionOfSite(site.Index)) is not { } owner) continue;
             if (site.Town.Type is TownType.NestMarker or TownType.Null || site.InstanceId.Length == 0) continue;
 
             var twin = Of(world.Buildings.Towns, site);

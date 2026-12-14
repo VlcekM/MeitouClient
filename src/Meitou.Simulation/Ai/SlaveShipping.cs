@@ -85,7 +85,7 @@ internal static class SlaveShipping
         float bestD = float.MaxValue;
         foreach (var site in data.Sites)
         {
-            if (site.Town.Type != type || site.Index >= data.SiteFactions.Count || IsHostileTo(data, data.SiteFactions[site.Index], faction)) continue;
+            if (site.Town.Type != type || site.Index >= data.SiteFactions.Count || IsHostileTo(data, data.FactionOfSite(site.Index), faction)) continue;
 
             float d = Vector2.DistanceSquared(at, new Vector2(site.Position.X, site.Position.Z));
             if (d > within || d >= bestD || pens && !HousesPens(data, site)) continue;

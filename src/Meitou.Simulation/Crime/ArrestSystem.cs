@@ -1188,7 +1188,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
 
         int site = town.Site;
         if (site < 0) return false;
-        if (site < towns.SiteFactions.Count && towns.SiteFactions[site] == c.Faction) return true;
+        if (c.Faction >= 0 && towns.FactionOfSite(site) == c.Faction) return true;
 
         foreach (var squad in world.Squads.All)
             if (squad.Faction == c.Faction && squad.Town == site && squad.TownOwn) return true;

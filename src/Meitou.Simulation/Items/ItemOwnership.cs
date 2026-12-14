@@ -33,7 +33,7 @@ internal static class ItemOwnership
     static bool InPlayerTown(World world, PopulationData data, Vector3 at, CharacterCold cold)
     {
         var town = Ai.AiSystem.StatusTownAt(data, world, at, cold.StatusTown);
-        if (town.Site >= 0) return town.Site < data.SiteFactions.Count && world.Players.Of(data.SiteFactions[town.Site]) is not null;
+        if (town.Site >= 0) return world.Players.Of(data.FactionOfSite(town.Site)) is not null;
 
         return town.PlayerTown > 0 && world.Buildings.FindTown(town.PlayerTown) is { } built && world.Players.Of(built.Owner) is not null;
     }

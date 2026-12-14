@@ -645,7 +645,7 @@ public sealed partial class PopulationSystem
         foreach (var site in _data.Sites)
         {
             if (site.Index == p.Origin || !IsSettlement(site.Town.Type)) continue;
-            int theirs = _data.SiteFactions[site.Index];
+            int theirs = _data.FactionOfSite(site.Index);
             if (p.Faction >= 0 && theirs >= 0 && _data.Relations.IsHostile(p.Faction, theirs)) continue;
             candidates.Add((Vector2.Distance(p.Position, SiteCentre(site.Index)), site.Index));
         }
@@ -1481,7 +1481,7 @@ public sealed partial class PopulationSystem
         foreach (var site in _data.Sites)
         {
             if (_states[site.Index].Status != SiteStatus.Loaded || site.Town.RoamingSquads.Count == 0) continue;
-            int factionIndex = _data.SiteFactions[site.Index];
+            int factionIndex = _data.FactionOfSite(site.Index);
             if (factionIndex < 0) continue;
             int cap = (int)MathF.Floor(_settings.RoamingShare * _data.FactionRecord(factionIndex).RoamingPopulation * _settings.PopulationMultiplier);
             int members = PoolMembers(world, site.Index);

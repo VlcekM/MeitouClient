@@ -468,7 +468,7 @@ public sealed partial class FixtureRegistry
 
         var data = p.Data;
         if (data.Sites[p.Site].Town.Type is not (TownType.Outpost or TownType.Town or TownType.Village)
-            || data.SiteFactions[p.Site] == player || data.Relations.IsHostile(p.Owner, player)) return null;
+            || data.FactionOfSite(p.Site) == player || data.Relations.IsHostile(p.Owner, player)) return null;
         var saved = Saved?.GetValueOrDefault(building);
         var state = p.Building.LevelState;
 

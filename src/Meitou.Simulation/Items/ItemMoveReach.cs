@@ -56,7 +56,7 @@ static class ItemMoveReach
         if (towns is not { } data || AiSystem.TownAt(data, world, at) is not { Site: >= 0 } town || town.Site >= data.SiteFactions.Count)
             return false;
 
-        int faction = data.SiteFactions[town.Site];
+        int faction = data.FactionOfSite(town.Site);
         if (faction < 0 || player < 0) return true;
         if (faction == player) return false;
 

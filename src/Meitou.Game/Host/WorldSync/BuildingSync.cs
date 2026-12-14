@@ -983,7 +983,7 @@ sealed class BuildingSync(GameHost host)
         _levelOwners = new(StringComparer.Ordinal);
         foreach (var site in d.Sites)
         {
-            string? townOwner = site.Index < d.SiteFactions.Count && d.SiteFactions[site.Index] is >= 0 and var f && f < d.Factions.Count
+            string? townOwner = d.FactionOfSite(site.Index) is >= 0 and var f && f < d.Factions.Count
                 ? d.Factions[f].Id : null;
             foreach (var b in site.Buildings) _levelOwners[b.Key] = (b.InstanceId, b.OwnerFactionId ?? townOwner, b.Destroyed);
         }

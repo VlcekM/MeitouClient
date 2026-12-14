@@ -1741,7 +1741,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// shopper's town has no player flag (<c>+0x250</c> clear, <c>FUN_1409997f0</c>, <b>Verified</b>), i.e. the town is not the player's faction's.
     /// </summary>
     bool RandomShopping(World world, int town) =>
-        !(town >= 0 && town < data.SiteFactions.Count && data.SiteFactions[town] is >= 0 and var owner
+        !(data.FactionOfSite(town) is >= 0 and var owner
             && data.IsPlayerFaction(world, owner));
 
     #endregion
@@ -3579,7 +3579,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// (here the <paramref name="housed"/> sites of its town squads). Any town for no faction (<c>FUN_1409279a0</c> skips the test).
     /// </summary>
     bool Hosts(int site, int faction, HashSet<int> housed) =>
-        faction < 0 || site < data.SiteFactions.Count && data.SiteFactions[site] == faction || housed.Contains(site);
+        faction < 0 || data.FactionOfSite(site) == faction || housed.Contains(site);
 
     /// <summary>
     /// The goals that stand at a node of the home building by its type: 20 shopkeeper, 47 general and the guard posts (<c>FUN_14099ec70</c>,
