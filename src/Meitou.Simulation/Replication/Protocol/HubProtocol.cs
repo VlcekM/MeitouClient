@@ -701,7 +701,7 @@ public static class HubProtocol
     }
 
     /// <summary>
-    /// Writes the answer to an admin login.
+    /// Writes the answer to an admin login or logout.
     /// </summary>
     public static void WriteAdminGrant(WireWriter writer, AdminAnswer answer)
     {
