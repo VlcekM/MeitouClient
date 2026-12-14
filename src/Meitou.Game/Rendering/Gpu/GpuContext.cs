@@ -188,6 +188,9 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
     public bool HasTessellation => Device.HasTessellation;
 
     /// <inheritdoc/>
+    public bool HasFragmentStoresAndAtomics => Device.HasFragmentStoresAndAtomics;
+
+    /// <inheritdoc/>
     public int MaxSampleCount
     {
         get
@@ -337,6 +340,7 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
         {
             new(DescriptorType.UniformBufferDynamic, 2048),
             new(DescriptorType.StorageBufferDynamic, 512),
+            new(DescriptorType.StorageBuffer, 512),
         };
         for (int attempt = 0; attempt < 2; attempt++)
         {
@@ -355,7 +359,7 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
 
             var pi = new DescriptorPoolCreateInfo
             {
-                SType = StructureType.DescriptorPoolCreateInfo, MaxSets = 1024, PoolSizeCount = 2, PPoolSizes = sizes,
+                SType = StructureType.DescriptorPoolCreateInfo, MaxSets = 1024, PoolSizeCount = 3, PPoolSizes = sizes,
             };
             VulkanException.Check(Device.Vk.CreateDescriptorPool(Device.Device, &pi, null, out var fresh), "vkCreateDescriptorPool");
             _persistentPools.Add(fresh);

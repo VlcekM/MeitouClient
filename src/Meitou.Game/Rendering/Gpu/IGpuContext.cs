@@ -142,6 +142,11 @@ public interface IGpuContext
     bool HasTessellation { get; }
 
     /// <summary>
+    /// The device supports fragment-stage storage buffer writes and atomics (terrain visibility feedback).
+    /// </summary>
+    bool HasFragmentStoresAndAtomics => false;
+
+    /// <summary>
     /// The largest multisample count a colour and depth target may use together (1: no MSAA).
     /// </summary>
     int MaxSampleCount { get; }

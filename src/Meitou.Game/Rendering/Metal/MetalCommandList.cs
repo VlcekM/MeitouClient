@@ -790,12 +790,12 @@ public sealed class MetalCommandList : IGpuCommandList
     }
 
     /// <summary>
-    /// How the encoder is told a buffer of an argument buffer is used. A compute pass's storage buffers may be written (the engine's compute shaders
-    /// declare which are <c>readonly</c>, but the argument buffer hides that from Metal): declared read-only, a buffer one dispatch writes and the next
-    /// reads (the foliage cull's counts, offsets, fades and rows) gets no ordering between the encoders, and the reader runs on stale data.
+    /// How the encoder is told a buffer of an argument buffer is used. Storage buffers in compute and fragment passes (such as the foliage cull and
+    /// terrain visibility feedback) may be written (the argument buffer hides <c>readonly</c> from Metal): declaring read-write guarantees hazard
+    /// tracking between encoders so subsequent blits or passes never read stale data.
     /// </summary>
     static MTLResourceUsage BufferUsage(GpuBindingKind kind, bool computePass) =>
-        computePass && kind == GpuBindingKind.StorageBuffer ? MTLResourceUsage.Read | MTLResourceUsage.Write : MTLResourceUsage.Read;
+        kind == GpuBindingKind.StorageBuffer ? MTLResourceUsage.Read | MTLResourceUsage.Write : MTLResourceUsage.Read;
 
     /// <summary>
     /// Tells the current encoder a resource the argument buffer holds; the compute encoder needs it for its writes too.
@@ -1136,6 +1136,25 @@ public sealed class MetalCommandList : IGpuCommandList
             new MTLOrigin { x = (ulong)region.X, y = (ulong)region.Y, z = 0 },
             new MTLSize { width = (ulong)region.Width, height = (ulong)region.Height, depth = 1 },
             _ctx.BufferAt(dst), offset, bytesPerRow, bytesPerRow * region.Height);
+    }
+
+    /// <summary>
+    /// Copies every mip level of array slice <paramref name="srcLayer"/> into slice <paramref name="dstLayer"/> (the blit encoder's
+    /// <c>copyFromTexture</c>).
+    /// </summary>
+    public void CopyTextureLayer(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer)
+    {
+        int levels = Math.Min(src.Desc.Levels, dst.Desc.Levels);
+        var blit = OpenBlit();
+        var srcTex = _ctx.TextureAt(src);
+        var dstTex = _ctx.TextureAt(dst);
+        for (int level = 0; level < levels; level++)
+        {
+            ulong w = (ulong)Math.Max(src.Desc.Width >> level, 1);
+            ulong h = (ulong)Math.Max(src.Desc.Height >> level, 1);
+            blit.CopyFromTexture(srcTex, (ulong)srcLayer, (ulong)level, new MTLOrigin(), new MTLSize { width = w, height = h, depth = 1 },
+                dstTex, (ulong)dstLayer, (ulong)level, new MTLOrigin());
+        }
     }
 
     /// <summary>

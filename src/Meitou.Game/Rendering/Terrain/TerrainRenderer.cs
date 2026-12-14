@@ -169,9 +169,14 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly NativeFrame _nativeFrame;
 
     /// <summary>
-    /// The terrain constants set's layout (set 2: one uniform buffer, its offset given at bind).
+    /// The terrain constants set's layout (set 2: uniform buffer with dynamic offset at binding 0, visibility feedback storage buffer at binding 1).
     /// </summary>
     readonly GpuSetLayout _constantsLayout;
+
+    /// <summary>
+    /// GPU visibility feedback buffer and async readback ring driving dynamic near-tier promotion (<see cref="TerrainFeedback"/>).
+    /// </summary>
+    readonly TerrainFeedback _feedback;
 
     /// <summary>
     /// The native programs the patches and meshes draw with.
@@ -203,7 +208,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
         // The native programs (docs/renderer-native.md 7.1, step O), all made here so a draw never compiles.
         _nativeFrame = new NativeFrame(gpu);
         _uniformAlign = Math.Max(gpu.UniformBufferAlign, 16);
-        _constantsLayout = GpuSetLayout.Fixed([new GpuSlot(0, GpuSlotKind.UniformBuffer, GpuStage.All, 1, OffsetAtBind: true)]);
+        _constantsLayout = GpuSetLayout.Fixed([
+            new GpuSlot(0, GpuSlotKind.UniformBuffer, GpuStage.All, 1, OffsetAtBind: true),
+            new GpuSlot(1, GpuSlotKind.StorageBuffer, GpuStage.Fragment, 1),
+        ]);
+        _feedback = new TerrainFeedback(gpu);
         GpuSetLayout[] sets = [_nativeFrame.SetLayout, GpuSetLayout.Bindless, _constantsLayout];
         _programs = new TerrainPrograms(gpu, sets);
         _meshGroups = new TerrainMeshGroups(gpu);
@@ -244,6 +253,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         if (_ownsTextures) _textures?.Dispose();
         _programs.Dispose();
         _rockBake.Dispose();
+        _feedback.Dispose();
         _gpu.Bindless.Free(BindlessKind.Texture2D, _standIn2D);
         _gpu.Bindless.Free(BindlessKind.Texture2DArray, _standInArray);
         _gpu.Bindless.Free(BindlessKind.UintTexture2D, _standInUInt);
@@ -373,6 +383,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
     {
         (DrawnChunks, DrawnTriangles) = (0, 0);
         _frameNumber++;
+        _feedback.Poll(_textures);
         // A replaced window is let go a few frames after the swap (its image and bindless entry are freed after the frames in flight).
         for (int i = _retired.Count - 1; i >= 0; i--)
             if (_frameNumber - _retired[i].Frame >= 4)
@@ -1068,6 +1079,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         (_latePending, _lateResolve) = (false, false);
         _frame = _lateFrame;
         PrepareConstants(material: true, patches: true);
+        _constants.CliffExtra.W = _feedback.NextSeed();
 
         // With the march in the program, the pixels it cannot reach are shaded by a program without it (ResolvePart), first; then the others by
         // the full one, within the picture's rectangle that holds them (none: not drawn).
@@ -1083,6 +1095,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
 
         var cmd = _gpu.BeginNative("terrain resolve");
         cmd.Order();   // the scene's passes wrote the depth and the targets
+        _feedback.RecordClear(cmd);
         var view = View();
         var binding = _nativeFrame.Prepare(in view);
         var constants = PrepareConstantsBinding();
@@ -1108,6 +1121,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         }
         cmd.EndRendering();
         cmd.Order();
+        _feedback.RecordCopy(cmd);
         _gpu.EndNative(cmd);
     }
 
@@ -2113,9 +2127,12 @@ public sealed unsafe class TerrainRenderer : IDisposable
     }
 
     /// <summary>
-    /// A terrain set over <paramref name="buffer"/> (one <see cref="TerrainConstants"/>, its offset given at bind).
+    /// A terrain set over <paramref name="buffer"/> (dynamic <see cref="TerrainConstants"/> at binding 0 and visibility feedback buffer at binding 1).
     /// </summary>
-    GpuSet ConstantSet(GpuBuffer buffer) => _gpu.AllocateConstantSet(_constantsLayout, buffer, (ulong)sizeof(TerrainConstants));
+    GpuSet ConstantSet(GpuBuffer buffer) => _gpu.CreateSet(_constantsLayout, [
+        new GpuBinding(0, GpuBindingKind.UniformBuffer, Buffer: new GpuBufferBinding(buffer, 0, (ulong)sizeof(TerrainConstants))),
+        new GpuBinding(1, GpuBindingKind.StorageBuffer, Buffer: new GpuBufferBinding(_feedback.Buffer, 0, TerrainFeedback.Bytes)),
+    ]);
 
     #endregion
 

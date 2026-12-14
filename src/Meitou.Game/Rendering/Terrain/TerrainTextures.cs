@@ -490,7 +490,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     {
         using var batch = Gpu.Uploads.Begin();
         var t = batch.Create(new TextureDesc(format, size, size, levels, Math.Max(slots, 1), Kind: TextureKind.Texture2DArray,
-            Use: TextureUse.Sampled | TextureUse.TransferDst, Name: name, Private: PrivateStatics));
+            Use: TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst, Name: name, Private: PrivateStatics));
         return new TerrainTexture(Gpu, t, TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear, TextureWrapMode.Repeat, anisotropy);
     }
 
@@ -624,6 +624,41 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// Milliseconds near demand must stay below the shrink threshold before shrinking a near tier without memory pressure.
     /// </summary>
     const long ShrinkHoldMs = 30_000;
+
+    /// <summary>
+    /// Half-window duration (ms) of the two-bucket sliding peak holding GPU visibility feedback per pair (1–2 s total retention).
+    /// </summary>
+    const long FeedbackWindowMs = 1_000;
+
+    /// <summary>
+    /// Progressive 16×16 jitter frames required to reach uniform 4×4 full-screen coverage before the one-shot post-settle trim or window flip.
+    /// </summary>
+    const int InitialTrimFrames = 16;
+
+    /// <summary>
+    /// Mip safety margin above the exact coarser-tier crossover (<c>lod &lt; -log2(prevSize / farSize) + margin</c>) for GPU feedback promotion.
+    /// </summary>
+    const double FeedbackLodMargin = 0.45;
+
+    /// <summary>
+    /// Two-bucket sliding peak of GPU visibility feedback per far pair (<c>floor((8 - minLod) * 16)</c>, 0 when unseen).
+    /// </summary>
+    readonly uint[] _gpuPeak = new uint[MaxFarLayers], _gpuNext = new uint[MaxFarLayers];
+
+    /// <summary>
+    /// Timestamp (<see cref="Environment.TickCount64"/>) when the current GPU feedback bucket started.
+    /// </summary>
+    long _gpuWindowStart;
+
+    /// <summary>
+    /// Completed GPU feedback frames received in total and at the start of the current bucket.
+    /// </summary>
+    int _feedbackFrames, _gpuWindowFrame;
+
+    /// <summary>
+    /// Triggers one immediate trim of lazy higher tiers after initial GPU feedback completes 4×4 screen coverage following pre-frame-1 settle.
+    /// </summary>
+    bool _initialTrimPending;
 
     /// <summary>
     /// One size tier of the near layer arrays (e.g. 2048², 4096² or 8192²) with its own slot pool, GPU arrays, growth/shrink state and in-flight count.
@@ -908,6 +943,44 @@ public sealed unsafe class TerrainTextures : IDisposable
     const double BehindCameraBubble = 350.0;
 
     /// <summary>
+    /// Merges one completed frame of GPU visibility feedback (<c>uint[256]</c>, quantized <c>(8 - minLod) * 16</c>) into the two-bucket sliding peak
+    /// using portable SIMD <see cref="Vector{T}"/> max operations.
+    /// </summary>
+    internal void ApplyGpuFeedback(ReadOnlySpan<uint> frameNeed)
+    {
+        int count = Math.Min(frameNeed.Length, MaxFarLayers);
+        int i = 0;
+        if (Vector.IsHardwareAccelerated && count >= Vector<uint>.Count)
+        {
+            int width = Vector<uint>.Count;
+            int limit = count - width;
+            for (; i <= limit; i += width)
+            {
+                var incoming = new Vector<uint>(frameNeed.Slice(i, width));
+                Vector.Max(new Vector<uint>(_gpuPeak, i), incoming).CopyTo(_gpuPeak, i);
+                Vector.Max(new Vector<uint>(_gpuNext, i), incoming).CopyTo(_gpuNext, i);
+            }
+        }
+        for (; i < count; i++)
+        {
+            uint v = frameNeed[i];
+            if (v > _gpuPeak[i]) _gpuPeak[i] = v;
+            if (v > _gpuNext[i]) _gpuNext[i] = v;
+        }
+
+        _feedbackFrames++;
+        long now = Environment.TickCount64;
+        if (_gpuWindowStart == 0) (_gpuWindowStart, _gpuWindowFrame) = (now, 0);
+        if (_feedbackFrames == InitialTrimFrames) _initialTrimPending = true;
+        if (now - _gpuWindowStart >= FeedbackWindowMs && _feedbackFrames - _gpuWindowFrame >= InitialTrimFrames)
+        {
+            Array.Copy(_gpuNext, _gpuPeak, MaxFarLayers);
+            Array.Clear(_gpuNext);
+            (_gpuWindowStart, _gpuWindowFrame) = (now, _feedbackFrames);
+        }
+    }
+
+    /// <summary>
     /// Ranks the biomes wanted round <paramref name="eye"/> (<see cref="_needed"/>, nearest first), marks each pair's dynamically promoted near tier,
     /// resizes each near tier to match demand, and starts the loads they need.
     /// </summary>
@@ -924,11 +997,15 @@ public sealed unsafe class TerrainTextures : IDisposable
         WantNearPairs(nearest, frontNearest, keptNear, limits, demand);
 
         bool clamped = false;
+        bool trimWait = false;
         for (int i = 0; i < _tiers.Length; i++)
         {
-            ResizeNear(_tiers[i], demand[i], limits[i]);
+            bool forceTrim = _initialTrimPending && i > 0;
+            if (forceTrim && _tiers[i].InFlight > 0) trimWait = true;
+            ResizeNear(_tiers[i], demand[i], limits[i], forceTrim);
             if (_tiers[i].Capacity < demand[i]) clamped = true;
         }
+        if (_initialTrimPending && !trimWait) _initialTrimPending = false;
         if (clamped)
         {
             _stamp++;
@@ -996,21 +1073,26 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Marks each pair's dynamically promoted near tier (<see cref="Pair.WantedTier"/>) within <paramref name="limits"/>: uses each biome layer's
-    /// exact world tile and screen-space texel crossover so distant pairs sit in smaller near tiers and only close visible layers promote to higher
-    /// tiers. Writes each tier's demand into <paramref name="demand"/>.
+    /// Marks each pair's dynamically promoted near tier (<see cref="Pair.WantedTier"/>) within <paramref name="limits"/>: once GPU visibility
+    /// feedback is active (<see cref="_feedbackFrames"/> &gt; 0), higher tiers promote solely from exact on-screen mip demand while tier 0 stays
+    /// 360° CPU-driven for instant camera spins; before frame 1 draws, falls back to per-layer world-tile frustum estimation. Writes each tier's
+    /// demand into <paramref name="demand"/>.
     /// </summary>
     void WantNearPairs(Dictionary<int, double> nearest, Dictionary<int, double> frontNearest, Dictionary<int, double> keptNear,
         ReadOnlySpan<int> limits, Span<int> demand)
     {
         double pixelScale = PixelScale * Math.Pow(2, -Gpu.LodBias);
         Span<double> reach = stackalloc double[_tiers.Length];
+        Span<uint> gpuThresholds = stackalloc uint[_tiers.Length];
         for (int i = 0; i < _tiers.Length; i++)
         {
             int prevSize = i == 0 ? _farSize : _tiers[i - 1].Size;
             reach[i] = pixelScale / prevSize * TierMarginFor(_tiers[i].Size);
+            double shift = Math.Log2(Math.Max(prevSize / (double)_farSize, 1.0));
+            gpuThresholds[i] = (uint)Math.Clamp(Math.Ceiling((8.0 + shift - FeedbackLodMargin + Gpu.LodBias) * 16.0), 1.0, 255.0);
         }
 
+        bool useGpuFeedback = _feedbackFrames >= InitialTrimFrames;
         foreach (int b in _needed)
         {
             double dAll = nearest[b];
@@ -1019,18 +1101,21 @@ public sealed unsafe class TerrainTextures : IDisposable
             for (int l = 0; l < state.Pairs.Length; l++)
             {
                 var p = state.Pairs[l];
-                int want = WantedTierFor(p.MaxTier.Index, dAll, dFront, state.Tiles[l], reach);
+                int want = useGpuFeedback
+                    ? WantedTierFromFeedback(p, dAll, state.Tiles[l], reach[0], gpuThresholds)
+                    : WantedTierFor(p.MaxTier.Index, dAll, dFront, state.Tiles[l], reach);
                 if (want < 0) continue;
                 AssignWantedTier(p, want, limits, demand);
             }
         }
 
-        // Kept points (distant squads): cap at tier <= 2048² (never hoard 4K/8K slots for off-camera squads; jumping promotes in ~30 ms).
+        // Kept points (distant squads): cap at tier 0 when GPU feedback is active (else <= 2048²), never hoarding 4K/8K slots off-camera.
         if (keptNear.Count > 0)
         {
             int keptMaxTier = 0;
-            for (int i = 0; i < _tiers.Length; i++)
-                if (_tiers[i].Size <= BaseLayerSize) keptMaxTier = i;
+            if (!useGpuFeedback)
+                for (int i = 0; i < _tiers.Length; i++)
+                    if (_tiers[i].Size <= BaseLayerSize) keptMaxTier = i;
             foreach (int b in _needed)
             {
                 if (!keptNear.TryGetValue(b, out double own)) continue;
@@ -1045,6 +1130,18 @@ public sealed unsafe class TerrainTextures : IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Highest tier index up to <paramref name="p"/>'s <see cref="Pair.MaxTier"/> demanded by GPU visibility feedback (<see cref="_gpuPeak"/>) for
+    /// tiers &gt;= 1, falling back to 360° CPU coverage (or GPU feedback) for tier 0 so fast camera turns never hit 512² far arrays.
+    /// </summary>
+    int WantedTierFromFeedback(Pair p, double dAll, float tile, double tier0Reach, ReadOnlySpan<uint> gpuThresholds)
+    {
+        uint raw = (uint)p.Far < MaxFarLayers ? _gpuPeak[p.Far] : 0u;
+        for (int t = p.MaxTier.Index; t >= 1; t--)
+            if (raw >= gpuThresholds[t]) return t;
+        return dAll < tier0Reach * tile || raw >= gpuThresholds[0] ? 0 : -1;
     }
 
     /// <summary>
@@ -1400,9 +1497,10 @@ public sealed unsafe class TerrainTextures : IDisposable
 
     /// <summary>
     /// Resizes <paramref name="tier"/>'s near arrays in steps of <see cref="NearTier.Step"/> when no near decodes or uploads are in flight for it.
-    /// Higher tiers (<c>Index &gt; 0</c>) allocate lazily on first demand and release back to 0 slots after <see cref="ShrinkHoldMs"/> without demand.
+    /// Higher tiers (<c>Index &gt; 0</c>) allocate lazily on first demand and release back to 0 slots after <see cref="ShrinkHoldMs"/> without demand
+    /// (or immediately when <paramref name="forceTrim"/> trims initial pre-feedback over-allocation).
     /// </summary>
-    void ResizeNear(NearTier tier, int demand, int limit)
+    void ResizeNear(NearTier tier, int demand, int limit, bool forceTrim = false)
     {
         if (tier.PairCount <= 0 || tier.InFlight > 0) return;
 
@@ -1412,7 +1510,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         int rounded = demand > 0 ? (demand + step - 1) / step * step : 0;
         int want = Math.Min(limit, Math.Max(floor, rounded));
         bool grow = want > tier.Capacity;
-        if (want == tier.Capacity || !grow && want >= tier.Capacity - step && tier.Capacity <= limit && want > 0)
+        if (want == tier.Capacity || !grow && !forceTrim && want >= tier.Capacity - step && tier.Capacity <= limit && want > 0)
         {
             tier.ShrinkSince = 0;
             return;
@@ -1423,7 +1521,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             tier.ShrinkSince = 0;
             if (GpuContext.DiagNoGrow || want >= tier.Refused || Guard is { Active: true }) return;
         }
-        else if (Guard?.Pressure != true)
+        else if (!forceTrim && Guard?.Pressure != true)
         {
             long now = Environment.TickCount64;
             if (tier.ShrinkSince == 0) tier.ShrinkSince = now;
@@ -1453,6 +1551,8 @@ public sealed unsafe class TerrainTextures : IDisposable
             return;
         }
         var (oldDiffuse, oldNormal) = (tier.Diffuse, tier.Normal);
+        var newOwner = new Pair?[want];
+        int kept = PreserveNearSlots(tier, oldDiffuse, oldNormal, diffuse, normal, newOwner);
         (tier.Diffuse, tier.Normal) = (diffuse, normal);
         if (oldDiffuse is not null || oldNormal is not null)
         {
@@ -1462,15 +1562,62 @@ public sealed unsafe class TerrainTextures : IDisposable
                 oldNormal?.Dispose();
             });
         }
-        foreach (var p in tier.Owner)
-            if (p is not null && p.ActiveTier == tier) (p.ActiveTier, p.Slot) = (null, -1);
-        tier.Owner = new Pair?[want];
-        tier.NextFree = 0;
+        tier.Owner = newOwner;
+        tier.NextFree = kept;
         tier.ShrinkSince = 0;
         tier.Capacity = want;
         for (int b = 0; b < _state.Length; b++) WriteNear(b);
         long megabytes = Bytes(tier.Size, tier.LevelCount, want, 32) >> 20;
         Console.WriteLine($"terrain   near layer {tier.Size}² slots resized to {want} for {Areas} kept places ({megabytes} MB)");
+    }
+
+    /// <summary>
+    /// Copies still-wanted (and most recently used) resident slots of <paramref name="tier"/> GPU-to-GPU into <paramref name="newDiffuse"/> and
+    /// <paramref name="newNormal"/> so growing or shrinking a near array never drops resident layers back to 512² or re-decodes from disk. Returns
+    /// the number of preserved slots written into <paramref name="newOwner"/>[0..kept].
+    /// </summary>
+    int PreserveNearSlots(NearTier tier, TerrainTexture? oldDiffuse, TerrainTexture? oldNormal, TerrainTexture newDiffuse, TerrainTexture newNormal,
+        Pair?[] newOwner)
+    {
+        int capacity = newOwner.Length;
+        if (oldDiffuse is null || oldNormal is null || tier.Owner.Length == 0 || capacity == 0)
+        {
+            foreach (var p in tier.Owner)
+                if (p is not null && p.ActiveTier == tier) (p.ActiveTier, p.Slot) = (null, -1);
+            return 0;
+        }
+
+        // Keep actively wanted pairs first, then fill any remaining slots by most recent use so resizing never evicts a visible layer.
+        var candidates = new List<(Pair Pair, int OldSlot, bool Wanted)>(tier.Owner.Length);
+        for (int s = 0; s < tier.Owner.Length; s++)
+        {
+            var p = tier.Owner[s];
+            if (p is null || p.ActiveTier != tier) continue;
+            candidates.Add((p, s, p.Needed == _stamp && p.WantedTier == tier.Index));
+        }
+        if (candidates.Count == 0) return 0;
+
+        candidates.Sort(static (a, b) =>
+        {
+            int w = b.Wanted.CompareTo(a.Wanted);
+            return w != 0 ? w : b.Pair.Used.CompareTo(a.Pair.Used);
+        });
+
+        int keep = Math.Min(candidates.Count, capacity);
+        using (var batch = Gpu.Uploads.Begin())
+        {
+            for (int i = 0; i < keep; i++)
+            {
+                var (p, oldSlot, _) = candidates[i];
+                batch.Commands.CopyTextureLayer(oldDiffuse.Texture, oldSlot, newDiffuse.Texture, i);
+                batch.Commands.CopyTextureLayer(oldNormal.Texture, oldSlot, newNormal.Texture, i);
+                p.Slot = i;
+                newOwner[i] = p;
+            }
+        }
+        for (int i = keep; i < candidates.Count; i++)
+            (candidates[i].Pair.ActiveTier, candidates[i].Pair.Slot) = (null, -1);
+        return keep;
     }
 
     /// <summary>

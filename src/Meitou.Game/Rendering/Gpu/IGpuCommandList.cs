@@ -189,6 +189,13 @@ public interface IGpuCommandList
     void CopyTextureToBuffer(GpuTexture src, int level, int layer, in PixelRect region, GpuBuffer dst, ulong offset);
 
     /// <summary>
+    /// Copies every mip level of array slice <paramref name="srcLayer"/> of <paramref name="src"/> into slice <paramref name="dstLayer"/> of
+    /// <paramref name="dst"/> (same format, dimensions and mip count; preserves block-compressed layers across array resizes).
+    /// </summary>
+    void CopyTextureLayer(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer) =>
+        throw new NotSupportedException("CopyTextureLayer is not implemented by this backend.");
+
+    /// <summary>
     /// Resolves a multisample texture into a single-sample one.
     /// </summary>
     void Resolve(GpuTexture src, GpuTexture dst);

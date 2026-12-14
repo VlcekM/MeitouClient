@@ -298,7 +298,7 @@ sealed class TerrainPrograms : IDisposable
 
         bool? normal = normalMaps ? null : false;
         var fragment = TerrainShaders.ResolveFragmentNative(key.March, normal, key.Quality, key.Trails, part, key.Simple, key.Lean, reliefRead,
-            rowsDown: !_gpu.RenderTargetsBottomUp);
+            rowsDown: !_gpu.RenderTargetsBottomUp, feedback: _gpu.HasFragmentStoresAndAtomics);
         string name = part switch
         {
             TerrainShaders.ResolvePart.Near => "terrain resolve near",

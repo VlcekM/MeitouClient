@@ -657,6 +657,10 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public bool HasTessellation { get; private set; }
     /// <summary>
+    /// Fragment-stage storage buffer writes and atomics are on (the core <c>fragmentStoresAndAtomics</c> feature; terrain visibility feedback).
+    /// </summary>
+    public bool HasFragmentStoresAndAtomics { get; private set; }
+    /// <summary>
     /// Pipeline statistics queries are on (<see cref="VulkanDeviceOptions.TriangleMeasurements"/> and the device has them).
     /// </summary>
     public bool HasPipelineStatistics { get; private set; }
@@ -1669,6 +1673,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         DepthClamp = core.DepthClamp;
         SamplerAnisotropy = core.SamplerAnisotropy;
         HasTessellation = core.TessellationShader;
+        HasFragmentStoresAndAtomics = core.FragmentStoresAndAtomics;
         HasGeometryShader = core.GeometryShader;
         TextureCompressionBc = core.TextureCompressionBC;
         IndependentBlend = core.IndependentBlend;
@@ -1857,6 +1862,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         DepthClamp = DepthClamp,
         SamplerAnisotropy = SamplerAnisotropy,
         TessellationShader = HasTessellation,
+        FragmentStoresAndAtomics = HasFragmentStoresAndAtomics,
         GeometryShader = HasGeometryShader,
         TextureCompressionBC = TextureCompressionBc,
         IndependentBlend = IndependentBlend,

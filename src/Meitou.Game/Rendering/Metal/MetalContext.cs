@@ -1805,6 +1805,8 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     /// </summary>
     public bool HasTessellation => false;
     /// <inheritdoc/>
+    public bool HasFragmentStoresAndAtomics => true;
+    /// <inheritdoc/>
     public int MaxSampleCount => _maxSampleCount;
 
     /// <inheritdoc/>

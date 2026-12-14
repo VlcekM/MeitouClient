@@ -697,6 +697,25 @@ public sealed unsafe class CommandList : IGpuCommandList
         _vk.CmdCopyBufferToImage(Handle, _device.BufferAt(src.Index), _device.NativeImage(dst), ImageLayout.General, 1, &copy);
     }
 
+    /// <inheritdoc/>
+    public unsafe void CopyTextureLayer(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer)
+    {
+        int levels = Math.Min(src.Desc.Levels, dst.Desc.Levels);
+        var aspect = GlConventions.VkAspect(src.Desc);
+        var regions = stackalloc ImageCopy[levels];
+        for (int level = 0; level < levels; level++)
+        {
+            regions[level] = new ImageCopy
+            {
+                SrcSubresource = new ImageSubresourceLayers(aspect, (uint)level, (uint)srcLayer, 1),
+                DstSubresource = new ImageSubresourceLayers(aspect, (uint)level, (uint)dstLayer, 1),
+                Extent = new Extent3D((uint)Math.Max(src.Desc.Width >> level, 1), (uint)Math.Max(src.Desc.Height >> level, 1), 1),
+            };
+        }
+        _vk.CmdCopyImage(Handle, _device.NativeImage(src), ImageLayout.General, _device.NativeImage(dst), ImageLayout.General, (uint)levels,
+            regions);
+    }
+
     /// <summary>
     /// Resolves level 0 / layer 0 of a multisampled colour texture into a single-sampled one (the reflection's 4× target).
     /// </summary>
