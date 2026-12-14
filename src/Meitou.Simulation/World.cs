@@ -820,6 +820,11 @@ public sealed partial class World : IDisposable
     public PlayerRoster Players { get; }
 
     /// <summary>
+    /// Whether the world is a multiplayer session: a dedicated server's, or one with more than one seat.
+    /// </summary>
+    internal bool IsMultiplayer => Settings.Server is not null || Players.Seats.Count > 1;
+
+    /// <summary>
     /// The characters <paramref name="command"/> orders: the ones it names (<paramref name="named"/>), else the selection of the seat that gave it
     /// (<see cref="PlayerRoster.Ordered"/>). In the inputs phase.
     /// </summary>

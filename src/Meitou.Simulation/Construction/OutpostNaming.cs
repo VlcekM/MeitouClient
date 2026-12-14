@@ -15,17 +15,12 @@ internal static class OutpostNaming
     /// </summary>
     internal static string DefaultName(World world, int faction, PlayerSeat? seat = null)
     {
-        if (!IsMultiplayer(world)) return PlayerTown.DefaultName;
+        if (!world.IsMultiplayer) return PlayerTown.DefaultName;
         if (ResolveOwnerName(world, faction, seat) is not { } owner) return PlayerTown.DefaultName;
 
         string formatted = RenameTown.Clean(Loc.Tr("{1}'s outpost", owner));
         return formatted.Length > 0 ? formatted : PlayerTown.DefaultName;
     }
-
-    /// <summary>
-    /// Whether <paramref name="world"/> is a multiplayer session (a dedicated server or more than one seat).
-    /// </summary>
-    static bool IsMultiplayer(World world) => world.Settings.Server is not null || world.Players.Seats.Count > 1;
 
     /// <summary>
     /// Resolves the best non-empty display name for the founder of an outpost belonging to <paramref name="faction"/>:

@@ -477,7 +477,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
             return;
         }
 
-        if (!table.TryResolveNext(t.Player, out int p) || table.Cold(p) is not { IsPlayer: true }) return;
+        if (!table.TryResolveNext(t.Player, out int p) || table.Cold(p) is not { IsPlayer: true } buyer) return;
 
         var sellerSquad = world.Squads.Find(table.Cold(seller)!.SquadId);
         var buyerSeat = seat.Faction == customerFaction ? seat : world.Players.SeatOrFirst(customerFaction);
@@ -491,7 +491,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
             var packed = c.Inventory?.Backpack?.Contents is { } bag ? bag.All().ToList() : [];
             foreach (var item in packed) c.Inventory!.Remove(item);
 
-            if (!DialogueSystem.JoinPlayer(world, data, slot, buyerSeat)) continue;
+            if (!DialogueSystem.JoinPlayer(world, data, slot, buyerSeat, buyer)) continue;
 
             foreach (var item in packed) GiveBack(world, sellerSquad, item);
             bought.Add(table.IdOf(slot));
