@@ -515,7 +515,8 @@ sealed class OverviewExchangePanel
             myEmpty = false;
             string tag = AssetTag(row.Kind, row.Detail);
             bool isChar = row.Kind == ExchangeRowKind.RemoveMember;
-            entries.Add(new(SummaryKind.Row, row.Label, tag, false, false, i, 0, row.Button, row.Record, row.Info, isChar));
+            int actionRow = row.Button.Length > 0 ? i : -1;
+            entries.Add(new(SummaryKind.Row, row.Label, tag, false, false, actionRow, 0, row.Button, row.Record, row.Info, isChar));
         }
 
         if (myEmpty) entries.Add(new(SummaryKind.Empty, Loc.Tr("Nothing offered yet."), "", false, false, -1, 0, "", ""));

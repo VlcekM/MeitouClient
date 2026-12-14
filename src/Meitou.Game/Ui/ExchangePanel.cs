@@ -232,7 +232,8 @@ sealed class ExchangePanel(PlayerInterface player)
             if (row.Kind is not (ExchangeRowKind.RemoveMember or ExchangeRowKind.RemoveItem or ExchangeRowKind.RemoveProperty)) continue;
 
             myEmpty = false;
-            body.Add(Button(row.Label, row.Button, view.Revision + ":" + i));
+            if (row.Button.Length > 0) body.Add(Button(row.Label, row.Button, view.Revision + ":" + i));
+            else body.Add(new("  " + row.Label, row.Detail, PlayerInterface.GreyColour));
         }
 
         if (myEmpty) body.Add(new(Loc.Tr("Nothing offered yet."), "", PlayerInterface.GreyColour));
