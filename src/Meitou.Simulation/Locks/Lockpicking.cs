@@ -110,7 +110,7 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
     public PickOutcome Step(World world, int picker, Fixture target, float dt, CrimeSystem? crimes = null)
     {
         var c = world.Characters.Cold(picker);
-        if (target.Lock is not { EffectivelyLocked: true } l) return PickOutcome.Open;
+        if (target.Kind == FixtureKind.Door && target.DoorBroken || target.Lock is not { EffectivelyLocked: true } l) return PickOutcome.Open;
         if (c is null || !Allowed(c, l.Level)) return PickOutcome.NotAllowed;
         if (Sheathe(c)) return PickOutcome.Sheathing;
 

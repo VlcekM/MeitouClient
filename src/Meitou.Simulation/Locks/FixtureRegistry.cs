@@ -358,7 +358,8 @@ public sealed partial class FixtureRegistry
             var held = IsFree(table, f) ? CharacterId.None : f.Occupant;
             key = Rng.Mix(key ^ (ulong)i) ^ (uint)held.Slot ^ ((ulong)(uint)held.Generation << 32) ^ ((ulong)(uint)(f.Lock?.Level ?? 0) << 16)
                     ^ ((ulong)(uint)f.Owner << 40)
-                ^ (ShownLocked(table, offline, f, held) ? 1UL << 62 : 0) ^ (f.OccupantSelection ? 1UL << 63 : 0);
+                ^ (ShownLocked(table, offline, f, held) ? 1UL << 62 : 0) ^ (f.OccupantSelection ? 1UL << 63 : 0)
+                ^ (f.RackBusy ? 1UL << 61 : 0);
         }
 
         if (_publishedCages is not null && key == _publishedCagesKey) return _publishedCages;
@@ -377,6 +378,7 @@ public sealed partial class FixtureRegistry
         return new CageSpot(f.Id, f.RecordId, f.Position, f.Owner, locked, held, f.Lock?.Level ?? 0, f.Yaw, f.OccupantSelection)
         {
             Town = FixtureTown.Of(f),
+            RackBusy = f.RackBusy,
         };
     }
 
