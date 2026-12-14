@@ -88,6 +88,11 @@ internal static class ShopSave
     }
 
     /// <summary>
+    /// Whether a PLATOON was saved with its shop waiting for a new vendor (<see cref="VendorGoneKey"/>).
+    /// </summary>
+    public static bool WaitsForVendor(FcsRecord platoon) => platoon.Floats.ContainsKey(VendorGoneKey);
+
+    /// <summary>
     /// Reads the shop's wait for a new vendor from the platoon's keys (<see cref="WriteVendorWait"/>); none without <see cref="VendorGoneKey"/>.
     /// </summary>
     static void ReadVendorWait(FcsRecord platoon, Shop shop)

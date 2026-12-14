@@ -220,7 +220,7 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     /// (<see cref="Remade"/>).
     /// </summary>
     internal bool Holds(World world, Platoon p) =>
-        p.Regenerate && world.VendorRespawn && (p.Stored?.Shop ?? p.Saved?.Shop) is { VendorAway: true } shop
+        p.Regenerate && world.VendorRespawn && population.KeptShop(world, p) is { VendorAway: true } shop
         && world.GameHours - shop.VendorGoneHours < GoneHours;
 
     #endregion
@@ -273,7 +273,7 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
         {
             if (p.Origin != site || p.State != PlatoonState.Unloaded || !Holds(world, p)) continue;
 
-            (p.Stored?.Shop ?? p.Saved?.Shop)!.VendorGoneHours = world.GameHours - GoneHours;
+            population.KeptShop(world, p)!.VendorGoneHours = world.GameHours - GoneHours;
             hastened.Add((p.TemplateId, false));
         }
     }

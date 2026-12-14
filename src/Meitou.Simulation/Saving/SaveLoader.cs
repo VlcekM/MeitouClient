@@ -816,9 +816,10 @@ public static class SaveLoader
         // stand-in whose members the template makes, as for the population's own.
         bool hasCharacters = platoon.IsLoaded && platoon.Characters.Count > 0;
         bool unmade = !hasCharacters && !travels && Unmade(platoon);
-        if (!hasCharacters && !travels && !unmade) return;
+        bool awaitsVendor = !hasCharacters && !travels && !unmade && AwaitsVendor(world, platoon);
+        if (!hasCharacters && !travels && !unmade && !awaitsVendor) return;
 
-        var sp = SavedOf(platoon, context, unmade, hasCharacters, travels);
+        var sp = SavedOf(platoon, context, unmade || awaitsVendor, hasCharacters, travels);
 
         var (key, size) = SquadOf(world, platoon, data, campaign || modSpawn);
 
@@ -839,6 +840,7 @@ public static class SaveLoader
             Unmade = unmade,
             Target = MissionTownOf(platoon.Record, data),
             Guest = platoon.Record.Bools.GetValueOrDefault(SavedPlatoon.GuestKey),
+            Regenerate = awaitsVendor,
         };
         ReadSavedState(p, platoon);
         Register(world, platoon, loaded, context, p, sp, unmade, travels);
@@ -937,13 +939,14 @@ public static class SaveLoader
     }
 
     /// <summary>
-    /// The saved characters a platoon carries: none for a town's platoon never made (made from its template), else its saved ones.
+    /// The saved characters a platoon carries: none for a town's platoon made from its template (never made, or kept for its new vendor), else its
+    /// saved ones.
     /// </summary>
-    static SavedPlatoon? SavedOf(SavePlatoon platoon, SavedPopulation context, bool unmade, bool hasCharacters, bool travels)
+    static SavedPlatoon? SavedOf(SavePlatoon platoon, SavedPopulation context, bool fromTemplate, bool hasCharacters, bool travels)
     {
         SavedPlatoon? sp = null;
 
-        if (unmade)
+        if (fromTemplate)
         {
             sp = new SavedPlatoon { Source = platoon, Pinned = true, LegacyBaseTown = context.MeitouWritten
                 && !platoon.Record.Bools.ContainsKey(SavedPlatoon.BaseTownKey), Anchor = AnchorOf(platoon) };
@@ -994,6 +997,13 @@ public static class SaveLoader
 
         return -1;
     }
+
+    /// <summary>
+    /// Whether a saved town platoon with no characters is a shop squad kept to be made afresh for its new vendor (Meitou, the server's vendor respawn:
+    /// a wiped one whose dead were gone, <c>ShopVendorRespawn.KeepsEmptied</c>): the option on and its shop waiting
+    /// (<see cref="ShopSave.WaitsForVendor"/>). It loads as a stand-in marked to be made afresh (<see cref="Platoon.Regenerate"/>), not left in the save.
+    /// </summary>
+    static bool AwaitsVendor(World world, SavePlatoon platoon) => world.VendorRespawn && ShopSave.WaitsForVendor(platoon.Record);
 
     /// <summary>
     /// Whether a saved town platoon with no file is one the game never made: the original builds a <c>never been activated</c> platoon from its
