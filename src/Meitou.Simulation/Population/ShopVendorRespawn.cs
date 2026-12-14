@@ -207,6 +207,14 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     }
 
     /// <summary>
+    /// Whether a wiped town shop squad marked to be made afresh for its new vendor (<see cref="Awaits"/>) stays a stand-in once its last dead have
+    /// left it (their bodies gone), rather than being dropped as an emptied platoon is (<c>PopulationSystem.RemoveWiped</c>), which lost its shop
+    /// for good: the option on, the platoon pinned and marked, its shop waiting.
+    /// </summary>
+    internal static bool KeepsEmptied(World world, Platoon p, Squad squad) =>
+        world.VendorRespawn && p is { Regenerate: true, Pinned: true } && squad.Shop is { VendorAway: true };
+
+    /// <summary>
     /// Whether a platoon marked to be made afresh stays out of the world for now: its shop (as it left the world) has waited for a new vendor less
     /// than <see cref="GoneHours"/>. Made afresh from its template once the day is up, its new vendor with it, and the old one retired
     /// (<see cref="Remade"/>).
