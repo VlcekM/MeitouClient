@@ -198,7 +198,11 @@ sealed class ProductionWindows(PlayerInterface player)
             else if (_machineLinked != linked)
             {
                 // The looter's window closed, a storage still selected keeps its window as its own: the order's window is gone, and its stand ends.
-                if (!linked) CloseOpenedMachine(m.Site);
+                if (!linked)
+                {
+                    CloseOpenedMachine(m.Site);
+                    player.Build.StorageWithInventory = null;
+                }
                 PositionMachine(MachineScreen(m), m.Site, linked);
             }
 
@@ -230,15 +234,16 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The player's storage shown beside the looter's inventory after a storage order, whatever is selected now; null for none.
+    /// The machine opened by a loot or inventory order (<see cref="BuildMode.StorageWithInventory"/>) beside the looter's inventory, whatever is
+    /// selected now; null for none.
     /// </summary>
     MachineSnapshot? OrderedStorage() =>
-        _machineLinked && ShownMachine is not null && player.Build.StorageWithInventory == ShownMachine ? Machine(ShownMachine) : null;
+        player.Build.StorageWithInventory is { } site && player.Session.CurrentSnapshot.OpenContainer == site ? Machine(site) : null;
 
     /// <summary>
-    /// Whether the shown window is an order's target (an open container, or a window linked beside the looter's inventory).
+    /// Whether the shown window is an order's target (an open container, a window linked beside the looter's inventory, or a machine opened by order).
     /// </summary>
-    bool ShownIsTarget() => Machine(ShownMachine) is { } m && (m.IsContainer || _machineLinked);
+    bool ShownIsTarget() => Machine(ShownMachine) is { } m && (m.IsContainer || _machineLinked || player.Build.StorageWithInventory == ShownMachine);
 
     /// <summary>
     /// The selected building's own window beside an order's target (<c>DAT_1421337b0</c> keeps it apart from the target, <b>Verified</b>:
@@ -296,7 +301,7 @@ sealed class ProductionWindows(PlayerInterface player)
     /// </summary>
     void HideShownMachine()
     {
-        // A linked window that is not the player's storage opened by order is a container.
+        // A linked window whose world opening ended (a container, or a machine whose opener went down or moved on) takes the inventory with it.
         bool container = _machineLinked && player.Build.StorageWithInventory != ShownMachine;
         player.FaithfulScreens.Close("building");
         player.FaithfulScreens.Close("bench");
@@ -304,8 +309,8 @@ sealed class ProductionWindows(PlayerInterface player)
         if (container) player.InventoryWindows.CloseInventory();
         CloseOpenedMachine(ShownMachine);
 
+        if (player.Build.StorageWithInventory == ShownMachine) player.Build.StorageWithInventory = null;
         ShownMachine = null;
-        player.Build.StorageWithInventory = null;
     }
 
     /// <summary>
@@ -331,8 +336,8 @@ sealed class ProductionWindows(PlayerInterface player)
         if (_machineLinked) player.InventoryWindows.CloseInventory();
 
         ClosedMachine = ShownMachine;
+        if (player.Build.StorageWithInventory == ShownMachine) player.Build.StorageWithInventory = null;
         ShownMachine = null;
-        player.Build.StorageWithInventory = null;
     }
 
     /// <summary>
