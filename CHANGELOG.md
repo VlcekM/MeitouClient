@@ -3,6 +3,89 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.28.0
+
+- Multiplayer (experimental): Co-op and Clans over UDP, TCP or Steam P2P with Steam lobbies, Rich Presence, friends' invites and `meitou://join` links
+- Multiplayer: in-process join, host and leave back to title, auto-rejoin on drops, first-open username prompt, signed key identity and allowlists
+- Multiplayer: SHA-256 mod parity handshake with automatic Workshop sync, native Host/Join and Host menus, and local save/load disabled while connected
+- Multiplayer clans: separate player factions with Clan tab, invites (right-click or search), squad control delegation and leave-faction squad picker
+- Multiplayer clans: Restart and auto-dissolve empty clans into claimable ruins; player alliances, war/peace treaties and war announcements
+- Multiplayer PvP: optional Mutual War (`--mutual-war`), configurable PvP zones (`--pvp-zone`, Bast default) with notices, and peeler exit / war lockpicking
+- Multiplayer trade: player-to-player barter with colorful HUD offer alerts and standalone trade window
+- Multiplayer shops: configurable player shop counters with icons, catalog buy orders, quality filters (min or exact grade) and Market tab
+- Multiplayer real estate: house market, admin town houses, outpost house sales, clan renting (daily rent, notice, eminent domain) and property gifting
+- Multiplayer chat: Global/Local/Faction chat dock with speech bubbles, `@name` pings with Tab completion, channel filters and Overview chat history
+- Multiplayer map and HUD: map pins with visibility and cursor coords, Players window (`O`), `Player tag range` slider and hidden sneaking rival tags
+- Multiplayer clock: speed voting with voter counts and tooltips, auto-unrequest 1x out of combat, and admin pause or Shift+click forced speed (#2335, #2446)
+- Dedicated server: `--server`, `meitou.server.json`, GHCR Docker image (`meitou-server`) and Source RCON (`--rcon-port`, `--rcon-bind`)
+- Server admin dashboard: password-protected HTML panel with live player map, searchable character history, confirmed save/load and `/announce`
+- Server moderation: kick, ban (file-backed), mute, personal ignores, F10 admin login (`[Admin]` tags) and `/unstuck` with foreign town protection
+- Server admin tools: remote Edit characters, Heal/Damage/Remove limb/Resuscitate cheats, admin-only Pick Up and all-clan world map visibility
+- Server rules: `--max-players`, `--pause-when-empty`, `--motd`, `--freeze-offline`, `--no-offline-raids`, `--offline-cages-open` and `--force-camera-leash`
+- Server options: `--interaction-time`, `--learn-in-place`, `--no-takeovers`, `--no-player-shops`, `--reclaim-notice` and `--no-landlords`
+- Server respawns: `--daily-restock` (trader countdown), `--vendor-respawn`, `--boss-respawn`, `--nest-respawn`, `--loot-respawn`, `--unique-respawn`
+- Server blueprints: lost one-time blueprint recovery option (`--blueprint-recovery`)
+- Multiplayer scaling: near/middle/far cadence, background navmesh pre-bake (`--nav-prebake`), client move planning and offline logout when safe
+- Multiplayer visuals: articulated client ragdolls, interpolated door openings and stable character looks across pause keyframes (#2396)
+- Multiplayer per-seat: per-seat trade, dialogue, animal/slave trading, research books, tutorials and scoped finish sounds (#2337, #2459, #2466, #2467, #2475)
+- Multiplayer fixes: coop first editor, join camera, follow jobs, pinned bags, rival building panels and clan saves (#2336, #2339, #2400, #2438, #2453)
+- Multiplayer stability: wrapped looping clip times, guarded replica reads, hidden Faithful chat in modals and client feedback (#2448, #2450, #2461, #2462)
+- Meitou UI: GPU-rendered Meitou HUD and modular HUD Edit Mode (`Edit HUD` key) to drag, snap, scale and hide docks with saved layouts (#2239, #2308, #2468)
+- Meitou screens: rebuilt Main menu, Loading screen, Pause, Settings (with docked Graphics), Overview with node Tech Tree, Inventory and Prospecting (#2239)
+- New game: Custom Start squad builder (per-character race, stats, skills, gear and tech) and reusable World Settings profiles in New Game and Import
+- Load and Save: merged Load/Save/Import dialogs with save screenshots, playthrough folders, folder rename, sortable Days and play time info
+- Character editor: Meitou bar scene as default, native Import Character dialog, color picker and faction dye with live item and NPC previews (#2299, #2303)
+- Character editor fixes: vanilla idle-stance order, fixed race arrows, race stats scrolling and translated hair labels (#2304, #2320, #2330)
+- Stats and HUD: native Stats window (XP hairlines, deltas, race badges, scrolling panes) and skill level progress fills in the inspector (#2177, #2220)
+- HUD polish: `Highlight idle portraits`, job drag-reorder, red stuck-job markers, collapsible outpost card with tier tooltips and Rename restored (#2164)
+- HUD controls: drop items on Meitou portraits, right-hold portrait menus, Paper/Colour health bars and missing-limb X (#2180, #2193, #2375)
+- HUD polish: clickable floor/speed readouts, live hotkey tooltips, sticky portrait cells and formation chips (#2209, #2216, #2219, #2420, #2421)
+- UI fixes: pixel-snapped edges, CJK wrapping, top-surface tooltips, immediate Faithful tooltips and click-release buttons (#2150, #2163, #2208, #2217, #2381)
+- UI fixes: edit carets, modded rib-cage bars, pointer capture release, progress fills and squad-drop crash (#2210, #2259, #2302, #2346, #2377, #2387)
+- UI fixes: centered squad dock, Faction preview FOV and clickable Faithful clan name box (#2413, #2414, #2463)
+- Build mode: native Meitou build menu (Grid/List), 3D gizmo with rotation ring, flip and Grid Snap, `Ctrl+Z`/`Ctrl+Y` undo/redo and furniture moving
+- Build controls: `Ctrl`/`Alt` height and slope preview adjustment, forgiving right-click ghost pickup and cached build search/grouping (#2268)
+- Build fixes: indoor ghosts match floor slope, building in ruins works, gate-top light builders and door repairs (#2148, #2200, #2307, #2406)
+- Build fixes: outdoor machines require outdoor access (no through-wall reach) and upgraded buildings refresh ground shapes (#2137, #2156)
+- Level editor: Transform window and 3D gizmo to move and rotate buildings (keeping container contents across zones), player outpost assignment and key fix
+- Combat: crossbow shooters drop melee defence while shooting and roll template grades; chest-before-stomach hit/heal order and ally skips (#2354, #2360, #2401)
+- Combat and health: vanilla starvation KOs, coma recovery, off-screen KO timers, hungry-bandit aid, Attack All guard and `Healing rate` slider (#2141, #2440)
+- Stealth: sight-based stealth KO with spot-meter fallback, sneaking quick-click KO on standing slaves and escaped/ex-slave spotting (#2212, #2229, #2464)
+- Crime: player crime witnesses, Terrorism for carried slaves, NPC culprit callouts, raiser-town alarms, fixed theft rules and Shoo events (#2143, #2147, #2352)
+- Slavery: lockpick while carrying, Lock/Unlock on empty cages puts bodies in, usable first-capture and locked copied shackles (#2111, #2201, #2327, #2365)
+- Slavery fixes: character/renamed-faction owners, immediate escaped status when freed, cage floor hiding and escape fixes (#2144, #2146, #2264, #2305, #2460)
+- Raids and towns: raids draft homeless squads first, town homes fill once, shoppers buy from counters and patrols avoid empty sea sectors (#2161, #2213)
+- Town AI: NPCs bash blocking locked gates, home guards claim posts, town doors keep squad locks and hired squads split `Owns` (#2135, #2170, #2222, #2353)
+- Medics and beds: medics skip town carried patients and bad prisoners, L-rest counts as idle and threatened sleepers free beds (#2132, #2174, #2187, #2404)
+- Jobs: clean corpse disposal, restored intruder jobs and job order, and machines holding their opener while open (#2116, #2166, #2237, #2238, #2265, #2371)
+- Seating and tasks: seated NPCs hold seat tools and clear stale poses, campfire crouching, home-seat walks and Training goal text (#2182, #2196, #2349)
+- Fixes: `Kick with an arm out`, `Sleepers lie along mod beds`, `Animals get out of bed to fight` and `Squads relax with their leader` (#2129, #2189, #2203)
+- Fixes: `Shop restock clears all containers`, `Dye all colourable gear` and `Floating text only nearby` (#2192, #2262)
+- Production: `Workers carry what no storage takes` lets operators at full output keep working without matching storage (#2428)
+- Fun options: optional `Big head mode` and `Bobblehead wobble` (Settings > Advanced > luckyren Mode) (#2223, #2228)
+- Movement: cleaner walker contact, pop-point stops, stair corners, immediate follower repathing and caravan slopes (#2115, #2149, #2151, #2166, #2202, #2386)
+- Ragdolls and navmesh: woken bodies land on ground, calm carried animal ragdolls and carved interior furniture holes (#2118, #2240, #2274)
+- Navmesh: wide wall-ramp portals, walkable mesh upward faces, matching border seams and loaded long routes past 8000 units (#2202, #2362, #2382)
+- Crafting: research-unlocked weapon types at smiths, `Crafted by` smith names, paused crafting queue drags and stale repeat guards (#2117, #2139, #2389)
+- Trade: bought and unique items stack cleanly, expanding trader grids and 10 s restock block after leaving (#2211, #2294, #2314)
+- Inventory and tooltips: map known-location lines, shackle lock-state tooltips, loot after character switch and resized bags (#2173, #2269, #2291, #2369)
+- World: vanilla off-screen immunity, preserved fallen/wounded squads, off-map racial healing and live research stock (#2145, #2175, #2469, #2470)
+- Saves: resilient save/platoon loading, tick-1 towns, loading-squad fight skip and living save counts (#2277, #2284, #2292, #2390, #2434, #2441, #2445)
+- Localisation: Eyegore same-race fix, 0-weight race fallback, gendered endings (RU/DE/ES/FR/PT_BR) and translated building names (#2157, #2199, #2281, #2437)
+- Graphics performance: sharper terrain normals (no deblock, file mips), SIMD `WorldLamps`, render-job posing and cheaper modded ticks (#2332, #2442, #2443)
+- Graphics visuals: `Near tree fade` slider/photo toggle, carried lanterns at rest, rooftop floor hiding and fixed interior masks (#2114, #2160, #2343, #2358)
+- Graphics stability: grass store resize and zeroed freed slots, AMD culling/mask flicker fixes, sky fallback and HDR save previews (#2094, #2142, #2215, #2218)
+- Camera and input: modifier key chords on bindings, `Highlight range` slider, Continue-save menu scene and sunken interior camera (#2331, #2342, #2350)
+- Debug tools: new Spawn window (search squads, characters, animals and non-real factions) and held-item placement/deletion in Debug Items (#2162)
+- Platform: `--no-gpu`, `--utf8-names`, Windows ShadowPlay `RT_VERSION` patch, Vulkan startup diagnostics and macOS/Metal fixes (#2154, #2159, #2168)
+- Code mods (API v9): UI-free contract in `Meitou.Simulation`, `ModContext.RegisterCommand<T>` and replica snapshot extras for multiplayer (#2403)
+- Code mods rendering and carriers: `PostTexture` on `PostPass`, `ModFrame.HiddenCarriers` floor-cutting and carrier system fixes (#2110, #2120, #2368)
+- Code mods simulation: `IProductionHold`, town building damage/ruin hooks, speed/job hooks and animal part-multiplier healing (#2133, #2167, #2424, #2430)
+- Code mods observers and status: character-loaded and placed-town lifecycle observers, status effect tags and HUD state priority (#2122)
+- Code mods UI: mod window tabs, custom item slots and rich Character Editor rows (#2158, #2373, #2383)
+- Code mods UI hooks: clickable `UiBuildingRow`, `UiBuildingAction.Priority`, popup overlay and Meitou map tab input routing (#2184, #2186, #2194, #2456)
+- KenshiLua: tick-stepped Lua execution with script commands, thread-safe settings, main-grid reach, `BaseName` lookups and unified enemy checks
+
 ## v0.27.0
 
 - Combat: vanilla combat animation cancelling, MA dodge hold, combo stop frames, disengage dead-time and layer cross-fades
