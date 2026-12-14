@@ -115,7 +115,7 @@ public sealed class InteriorSave
     {
         var keys = ids
             .Where(id => id.Contains('/'))
-            .Select(id => id[..id.LastIndexOf('/')])
+            .Select(id => id[..id.IndexOf('/')])
             .ToHashSet(StringComparer.Ordinal);
         var cages = new List<(TownBuilding, TownLayoutBuilding)>();
         foreach (var b in data.Sites.SelectMany(s => s.Buildings).Where(b => keys.Contains(b.Key)))
@@ -318,7 +318,7 @@ public sealed class InteriorSave
     {
         if (world.Fixtures.Find(pieceId)?.Lock is { } l) return (l.Level, l.Locked && !l.Broken, l.Hardness);
 
-        string key = FixtureRegistry.InteriorLockPrefix + pieceId[(pieceId.LastIndexOf('/') + 1)..];
+        string key = FixtureRegistry.InteriorLockPrefix + pieceId[(pieceId.IndexOf('/') + 1)..];
         return house.Ints.TryGetValue(key, out int packed) ? (Math.Clamp(packed >> 2, 0, 100), (packed & 3) == 1, null) : null;
     }
 

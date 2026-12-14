@@ -1135,6 +1135,8 @@ sealed class BuildingSync(GameHost host)
         _rotorOutputs.Clear();
         foreach (var m in snapshot.Machines)
             if (!m.IsContainer) _rotorOutputs[m.Site] = m.Rotation;
+        foreach (var cage in snapshot.Cages)
+            if (cage.RackBusy && !_rotorOutputs.ContainsKey(cage.Id)) _rotorOutputs[cage.Id] = LevelRackOutputOf(cage.Record);
         _unbuiltSites.Clear();
         foreach (var site in snapshot.Buildings)
             if (!site.Complete) _unbuiltSites.Add(site.Id);
@@ -1155,17 +1157,25 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     float RotorOutputOf(PlacedMesh placed)
     {
-        if (_rotorOutputs.TryGetValue(placed.PlacementId, out float share)) return share;
+        if (placed.PieceId is { } piece && _rotorOutputs.TryGetValue(piece, out float share)) return share;
+        if (_rotorOutputs.TryGetValue(placed.PlacementId, out share)) return share;
         string id = placed.Owner.StringId;
         if (_levelRotorOutputs.TryGetValue(id, out share)) return share;
         var data = host.Scene.Database is { } db ? MachineData.From(db, placed.Owner) : null;
         share = data is null ? 1
+            : data.Function == global::Meitou.Data.World.TownBuildings.CageFunction ? 0
             : data.IsGenerator ? data.PowerOutput * 0.01f
             : data.IsBattery || (data.PowerOperators == 0 && data.PowerOutput == 0) ? data.OutputRate
             : 0;
         _levelRotorOutputs[id] = share;
         return share;
     }
+
+    /// <summary>
+    /// A busy level-placed torture rack's ROTATION_OUTPUT share: its <c>output rate</c> (default 1), matching player-built racks.
+    /// </summary>
+    float LevelRackOutputOf(string recordId) =>
+        host.Scene.Database is { } db && db.Find(recordId) is { } rec && MachineData.From(db, rec) is { } data ? data.OutputRate : 1;
 
     #endregion
 

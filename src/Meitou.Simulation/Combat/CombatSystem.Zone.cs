@@ -179,7 +179,8 @@ public sealed partial class CombatSystem
             if (c == z.Self || z.Count == ZoneCapacity) return;
 
             var state = z.Table.Previous;
-            if (!state[c].Alive || z.Read[c].Down || z.Table.Cold(c) is not { Medical.Incapacitated: false } tc) return;
+            if (!state[c].Alive || z.Read[c].Down
+                || z.Table.Cold(c) is not { Medical.Incapacitated: false, CarriedBy.IsNone: true, IsImprisoned: false } tc) return;
 
             if (c != z.Target)
             {
