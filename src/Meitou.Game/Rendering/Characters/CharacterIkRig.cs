@@ -88,14 +88,17 @@ internal sealed class CharacterIkRig
     /// </summary>
     static readonly string[] ExcludedBoneTokens =
     [
-        "tail", "head", "neck", "jaw", "ear", "horn", "mouth", "prop", "weapon",
-        "wing", "eye", "hair", "boob", "spine", "chest", "beak", "mandible", "antenna", "pincer",
+        "tail", "head", "jaw", "ear", "horn", "mouth", "prop", "weapon", "wing", "eye", "hair",
+        "boob", "beak", "mandible", "antenna", "pincer", "probe", "griparm", "ponytail", "chin_drape", "jowl", "shell",
     ];
 
     /// <summary>
     /// Substrings identifying trunk/body bones where upward leg chain discovery stops.
     /// </summary>
-    static readonly string[] TrunkBoneTokens = ["pelvis", "spine", "torso", "body", "chest", "root", "waist", "hip_root"];
+    static readonly string[] TrunkBoneTokens =
+    [
+        "pelvis", "spine", "torso", "body", "chest", "root", "waist", "hip_root", "neck", "clavicle",
+    ];
 
     /// <summary>
     /// Maximum number of legs discovered on any creature (covers bipeds, quadrupeds, hexapods and spiders/crabs).
@@ -149,9 +152,19 @@ internal sealed class CharacterIkRig
     public readonly bool IsBiped;
 
     /// <summary>
+    /// Neutral bind-pose minimum Y of the skeleton in model space.
+    /// </summary>
+    public readonly float BindMinY;
+
+    /// <summary>
     /// Neutral bind-pose height of the skeleton (max Y - min Y), in model units.
     /// </summary>
     public readonly float BindHeight;
+
+    /// <summary>
+    /// True when this rig matched an upright humanoid <c>Bip01</c> skeleton (as opposed to a procedurally discovered creature rig).
+    /// </summary>
+    public readonly bool IsHumanoid;
 
     /// <summary>
     /// Neutral bind-pose horizontal distance between the hips (for biped lateral hip roll scaling).
@@ -184,14 +197,16 @@ internal sealed class CharacterIkRig
         HeadDescendants = Head >= 0 ? DescendantsOf(rig, Head) : [];
 
         ComputeBounds(rig, out float minY, out float maxY);
+        BindMinY = minY;
         BindHeight = MathF.Max(maxY - minY, 0);
 
-        if (TryBuildBip01(rig, out int pelvis, out int[] spine, out IkLeg[] legs))
+        if (TryBuildBip01(rig, minY, BindHeight, out int pelvis, out int[] spine, out IkLeg[] legs))
         {
             Pelvis = pelvis;
             Spine = spine;
             Legs = legs;
             IsBiped = true;
+            IsHumanoid = true;
         }
         else
         {
@@ -221,14 +236,15 @@ internal sealed class CharacterIkRig
     }
 
     /// <summary>
-    /// Attempts to build the standard Kenshi humanoid <c>Bip01</c> rig (also matches modded finger/extended humanoid skeletons).
+    /// Attempts to build the standard Kenshi upright humanoid <c>Bip01</c> rig (also matches modded finger/extended humanoid skeletons). Rejects
+    /// quadruped/animal skeletons built on 3ds Max Biped (where front hands/fingers reach the ground or <c>Foot</c> is an elevated digitigrade hock).
     /// </summary>
-    static bool TryBuildBip01(SkeletonRig rig, out int pelvis, out int[] spine, out IkLeg[] legs)
+    static bool TryBuildBip01(SkeletonRig rig, float minY, float height, out int pelvis, out int[] spine, out IkLeg[] legs)
     {
         pelvis = rig.Handle("Bip01 Pelvis") ?? -1;
         spine = [];
         legs = [];
-        if (pelvis < 0) return false;
+        if (pelvis < 0 || height < 1f) return false;
 
         int lThigh = rig.Handle("Bip01 L Thigh") ?? -1;
         int lCalf = rig.Handle("Bip01 L Calf") ?? -1;
@@ -237,6 +253,15 @@ internal sealed class CharacterIkRig
         int rCalf = rig.Handle("Bip01 R Calf") ?? -1;
         int rFoot = rig.Handle("Bip01 R Foot") ?? -1;
         if (lThigh < 0 || lCalf < 0 || lFoot < 0 || rThigh < 0 || rCalf < 0 || rFoot < 0) return false;
+
+        // Quadruped/digitigrade animals built on Bip01 have elevated hocks (Foot) or ground-contact front limbs (Hand/Finger).
+        float footBand = minY + 0.14f * height;
+        if (rig.BindPosition[lFoot].Y > footBand || rig.BindPosition[rFoot].Y > footBand) return false;
+
+        float handGroundBand = minY + 0.22f * height;
+        if (SubtreeReachesBelow(rig, rig.Handle("Bip01 L Hand") ?? -1, handGroundBand)
+            || SubtreeReachesBelow(rig, rig.Handle("Bip01 R Hand") ?? -1, handGroundBand))
+            return false;
 
         int lToe = rig.Handle("Bip01 L Toe0") ?? FirstChild(rig, lFoot);
         int rToe = rig.Handle("Bip01 R Toe0") ?? FirstChild(rig, rFoot);
@@ -255,6 +280,18 @@ internal sealed class CharacterIkRig
     }
 
     /// <summary>
+    /// True when <paramref name="root"/> or any of its descendants has a bind-pose Y at or below <paramref name="threshold"/>.
+    /// </summary>
+    static bool SubtreeReachesBelow(SkeletonRig rig, int root, float threshold)
+    {
+        if (root < 0) return false;
+        if (rig.BindPosition[root].Y <= threshold) return true;
+        foreach (int d in DescendantsOf(rig, root))
+            if (rig.BindPosition[d].Y <= threshold) return true;
+        return false;
+    }
+
+    /// <summary>
     /// Procedurally discovers root, spine and leg chains for animals and custom skeletons from bind-pose geometry.
     /// </summary>
     static void BuildProcedural(SkeletonRig rig, int[] roots, float minY, float height, out int pelvis, out int[] spine, out IkLeg[] legs,
@@ -270,7 +307,7 @@ internal sealed class CharacterIkRig
         var tips = FindGroundTips(rig, children, minY, height);
         if (tips.Count < 2) return;
 
-        var footGroups = GroupFootTips(rig, tips, height);
+        var footGroups = GroupFootTips(rig, tips, minY, height);
         var discovered = new List<IkLeg>(MaxLegs);
         var usedUpper = new HashSet<int>();
 
@@ -278,7 +315,7 @@ internal sealed class CharacterIkRig
         {
             int foot = AscendToAnkle(rig, tip, minY, height);
             int toe = foot != tip ? tip : -1;
-            var chain = BuildLegChain(rig, foot, footGroups, height);
+            var chain = BuildLegChain(rig, foot, tip, footGroups, height);
             if (chain is null || !usedUpper.Add(chain[0])) continue;
 
             float side = MathF.Abs(rig.BindPosition[foot].X) < 0.05f * height ? 0 : MathF.Sign(rig.BindPosition[foot].X);
@@ -317,14 +354,10 @@ internal sealed class CharacterIkRig
 
         foreach (int h in rig.Order)
         {
+            if (children[h].Count != 0) continue;
             if (rig.BindPosition[h].Y > groundBand) continue;
             if (IsExcludedBranch(rig, h)) continue;
-
-            // Keep leaf bones or bones whose children are all also within the ground band.
-            bool allChildrenLow = true;
-            foreach (int c in children[h])
-                if (rig.BindPosition[c].Y > groundBand) allChildrenLow = false;
-            if (children[h].Count == 0 || !allChildrenLow) tips.Add(h);
+            tips.Add(h);
         }
 
         // Prefer true leaves first, sorted lowest first.
@@ -333,11 +366,12 @@ internal sealed class CharacterIkRig
     }
 
     /// <summary>
-    /// Merges ground tips belonging to the same foot/paw (sharing a nearby ancestor or within 14% of body height).
+    /// Merges ground tips belonging to the same foot/paw (within 14% of body height or sharing a low foot/hand ancestor within 3 hops).
     /// </summary>
-    static List<int> GroupFootTips(SkeletonRig rig, List<int> tips, float height)
+    static List<int> GroupFootTips(SkeletonRig rig, List<int> tips, float minY, float height)
     {
         float mergeDistSq = (0.14f * height) * (0.14f * height);
+        float footBand = minY + 0.28f * height;
         var kept = new List<int>();
         foreach (int tip in tips)
         {
@@ -345,7 +379,7 @@ internal sealed class CharacterIkRig
             bool duplicate = false;
             foreach (int existing in kept)
             {
-                if (Vector3.DistanceSquared(p, rig.BindPosition[existing]) < mergeDistSq)
+                if (Vector3.DistanceSquared(p, rig.BindPosition[existing]) < mergeDistSq || ShareLowFootAncestor(rig, tip, existing, footBand))
                 {
                     duplicate = true;
                     break;
@@ -357,7 +391,28 @@ internal sealed class CharacterIkRig
     }
 
     /// <summary>
-    /// Walks up from a toe/claw tip to the ankle/foot joint (stops once the parent rises steeply or leaves the ground band).
+    /// True when two ground tips share a non-trunk ancestor within 3 hops whose bind-pose Y is within the foot/hand band (multi-toe/multi-finger
+    /// feet such as Swamp Raptors and Gorillos).
+    /// </summary>
+    static bool ShareLowFootAncestor(SkeletonRig rig, int a, int b, float footBand)
+    {
+        int ca = a;
+        for (int i = 0; i < 4 && ca >= 0; i++, ca = rig.Parent[ca])
+        {
+            if (IsTrunkName(rig.ByHandle[ca]?.Name) || rig.BindPosition[ca].Y > footBand) break;
+            int cb = b;
+            for (int j = 0; j < 4 && cb >= 0; j++, cb = rig.Parent[cb])
+            {
+                if (IsTrunkName(rig.ByHandle[cb]?.Name) || rig.BindPosition[cb].Y > footBand) break;
+                if (ca == cb) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Walks up from a toe/claw tip to the ankle/foot joint (skips <c>Nub</c> end-effectors and stops once the parent rises steeply or leaves the
+    /// ground band).
     /// </summary>
     static int AscendToAnkle(SkeletonRig rig, int tip, float minY, float height)
     {
@@ -368,9 +423,10 @@ internal sealed class CharacterIkRig
             int p = rig.Parent[cur];
             if (p < 0 || rig.BindPosition[p].Y > ankleBand || IsTrunkName(rig.ByHandle[p]?.Name)) break;
 
+            bool isNub = rig.ByHandle[cur]?.Name.EndsWith("Nub", StringComparison.OrdinalIgnoreCase) == true;
             var seg = rig.BindPosition[cur] - rig.BindPosition[p];
             float len = seg.Length();
-            if (len > 1e-4f && MathF.Abs(seg.Y) > 0.65f * len) break;
+            if (!isNub && len > 1e-4f && MathF.Abs(seg.Y) > 0.78f * len) break;
 
             cur = p;
         }
@@ -380,14 +436,14 @@ internal sealed class CharacterIkRig
     /// <summary>
     /// Walks up from <paramref name="foot"/> to build a 2- or 3-segment leg chain, stopping before shared trunk/pelvis bones.
     /// </summary>
-    static int[]? BuildLegChain(SkeletonRig rig, int foot, List<int> allFeet, float height)
+    static int[]? BuildLegChain(SkeletonRig rig, int foot, int selfTip, List<int> allTips, float height)
     {
         var chain = new List<int>(4) { foot };
         int cur = foot;
         while (chain.Count < 4)
         {
             int p = rig.Parent[cur];
-            if (p < 0 || IsTrunkName(rig.ByHandle[p]?.Name) || IsSharedAncestor(rig, p, allFeet, foot)) break;
+            if (p < 0 || IsTrunkName(rig.ByHandle[p]?.Name) || IsSharedAncestor(rig, p, allTips, selfTip)) break;
             chain.Add(p);
             cur = p;
         }
@@ -415,13 +471,13 @@ internal sealed class CharacterIkRig
     }
 
     /// <summary>
-    /// True if <paramref name="bone"/> is an ancestor of another discovered foot tip besides <paramref name="selfFoot"/>.
+    /// True if <paramref name="bone"/> is an ancestor of another discovered foot tip besides <paramref name="selfTip"/>.
     /// </summary>
-    static bool IsSharedAncestor(SkeletonRig rig, int bone, List<int> allFeet, int selfFoot)
+    static bool IsSharedAncestor(SkeletonRig rig, int bone, List<int> allTips, int selfTip)
     {
-        foreach (int other in allFeet)
+        foreach (int other in allTips)
         {
-            if (other == selfFoot) continue;
+            if (other == selfTip) continue;
             for (int cur = rig.Parent[other]; cur >= 0; cur = rig.Parent[cur])
                 if (cur == bone) return true;
         }
@@ -559,7 +615,7 @@ internal sealed class CharacterIkRig
             string? name = rig.ByHandle[cur]?.Name;
             if (string.IsNullOrEmpty(name)) continue;
             foreach (string token in ExcludedBoneTokens)
-                if (name.Contains(token, StringComparison.OrdinalIgnoreCase)) return true;
+                if (ContainsWord(name, token)) return true;
         }
         return false;
     }
@@ -571,7 +627,25 @@ internal sealed class CharacterIkRig
     {
         if (string.IsNullOrEmpty(name)) return false;
         foreach (string token in TrunkBoneTokens)
-            if (name.Contains(token, StringComparison.OrdinalIgnoreCase)) return true;
+            if (ContainsWord(name, token)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Case-insensitive word-boundary token match on a bone name (splits on non-letters and camelCase, so <c>"ear"</c> matches <c>"Bip01 L Ear"</c>
+    /// and <c>"ear_left1"</c> without falsely matching <c>"Forearm"</c>).
+    /// </summary>
+    static bool ContainsWord(string name, string token)
+    {
+        int start = 0;
+        while ((start = name.IndexOf(token, start, StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            bool leftOk = start == 0 || !char.IsLetter(name[start - 1]) || (char.IsLower(name[start - 1]) && char.IsUpper(name[start]));
+            int end = start + token.Length;
+            bool rightOk = end == name.Length || !char.IsLetter(name[end]) || char.IsUpper(name[end]);
+            if (leftOk && rightOk) return true;
+            start++;
+        }
         return false;
     }
 }

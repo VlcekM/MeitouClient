@@ -227,10 +227,10 @@ sealed class TitleComposition
     {
         var view = new WorldCamera();
         Place(view);
-        var (pieces, plateau, top, plateauSurface) = Ridge(install, database, view, ground);
+        var (pieces, plateau, top, plateauTriangles) = Ridge(install, database, view, ground);
         Staged = pieces;
-        PlateauSurface = plateauSurface;
         Wanderer = OnPlateau(view, top, plateau, WandererOnScreen) ?? GroundUnder(view, WandererOnScreen, ground);
+        PlateauSurface = BuildPlateauSurface(plateauTriangles, Wanderer);
         Fights =
         [GroundUnder(view, new(0.70f, 0.85f), ground), GroundUnder(view, new(0.755f, 0.89f), ground), GroundUnder(view, new(0.81f, 0.93f), ground),];
 
@@ -268,9 +268,9 @@ sealed class TitleComposition
     }
 
     /// <summary>
-    /// The foreground's pieces, the plateau's vertices in the world, the height of its top and its triangle surface for IK.
+    /// The foreground's pieces, the plateau's vertices in the world, the height of its top and its world-space triangles for IK.
     /// </summary>
-    static (IReadOnlyList<PlacedMesh> Staged, IReadOnlyList<Vector3> Plateau, float? Top, FloorSurfaces? PlateauSurface) Ridge(
+    static (IReadOnlyList<PlacedMesh> Staged, IReadOnlyList<Vector3> Plateau, float? Top, List<Vector3> PlateauTriangles) Ridge(
         GameInstall install, GameDatabase database, WorldCamera view, Func<float, float, float> ground)
     {
         var fallbackLook = RidgeRecord(database)
@@ -354,7 +354,27 @@ sealed class TitleComposition
                     plateauTriangles.AddRange(corners.Select(p => Vector3.Transform(p, transform)));
             }
         }
-        return (placed, surface, plateauTop, plateauTriangles.Count > 0 ? FloorSurfaces.FromTriangles(plateauTriangles) : null);
+        return (placed, surface, plateauTop, plateauTriangles);
+    }
+
+    /// <summary>
+    /// Builds the plateau's IK ground surface aligned vertically to <paramref name="wanderer"/> (the staged plateau's right-hand edge slopes below
+    /// its highest peak, so <see cref="OnPlateau"/> places the wanderer at the peak height for poster framing while the slope underneath matches the
+    /// rock angle he visually stands on).
+    /// </summary>
+    static FloorSurfaces? BuildPlateauSurface(List<Vector3> triangles, Vector3 wanderer)
+    {
+        if (triangles.Count == 0) return null;
+
+        var surface = FloorSurfaces.FromTriangles(triangles);
+        if (surface.SurfaceBelow(wanderer.X, wanderer.Z, float.PositiveInfinity) is not { } hit) return surface;
+
+        float shift = wanderer.Y - hit.Height;
+        if (MathF.Abs(shift) < 1e-2f) return surface;
+
+        var shifted = new List<Vector3>(triangles.Count);
+        for (int i = 0; i < triangles.Count; i++) shifted.Add(triangles[i] + new Vector3(0, shift, 0));
+        return FloorSurfaces.FromTriangles(shifted);
     }
 
     /// <summary>

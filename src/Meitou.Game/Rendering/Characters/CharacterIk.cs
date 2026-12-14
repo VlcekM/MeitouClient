@@ -520,6 +520,8 @@ internal static class CharacterIk
         Span<Vector3> footGroundPts = stackalloc Vector3[legCount];
         int hitCount = 0;
         var avgNormal = Vector3.Zero;
+        var avgProbeXZ = Vector2.Zero;
+        var avgFootModelXZ = Vector2.Zero;
         float avgGroundY = 0;
         float avgLegLen = 0;
 
@@ -529,11 +531,16 @@ internal static class CharacterIk
             if (!p.Active || !p.Hit) continue;
             footGroundPts[hitCount++] = new Vector3(p.ProbeWorld.X, p.GroundY, p.ProbeWorld.Z);
             avgNormal += p.GroundNormal;
+            avgProbeXZ += new Vector2(p.ProbeWorld.X, p.ProbeWorld.Z);
+            var fm = scratch.DerivedPosition[ikRig.Legs[k].Foot];
+            avgFootModelXZ += new Vector2(fm.X, fm.Z);
             avgGroundY += p.GroundY;
             avgLegLen += p.LegLength;
         }
         if (hitCount < 2) return;
 
+        avgProbeXZ /= hitCount;
+        avgFootModelXZ /= hitCount;
         avgGroundY /= hitCount;
         avgLegLen /= hitCount;
 
@@ -544,25 +551,29 @@ internal static class CharacterIk
             ? planeNormal
             : NormalizeOr(Vector3.Lerp(state.BodyNormal, planeNormal, ExpBlend(dt, BodyTiltRate)), Vector3.UnitY);
 
-        // 2. Vertical body placement: match the macro plane height, plus gentle drop if an individual leg sits in a local dip.
+        // 2. Vertical body placement: match the macro plane height at the support centroid, plus gentle drop only for dips below the fitted plane.
         float bodyDeltaY = (avgGroundY - rootWorld.Y) / scale;
+        float invNy = 1f / MathF.Max(state.BodyNormal.Y, 0.5f);
         float maxDip = 0;
         for (int k = 0; k < legCount; k++)
         {
             ref readonly var p = ref probes[k];
             if (!p.Active || !p.Hit) continue;
-            float localDip = (p.GroundY - avgGroundY) / scale * p.PlantWeight;
+            float planeY = avgGroundY
+                - (state.BodyNormal.X * (p.ProbeWorld.X - avgProbeXZ.X) + state.BodyNormal.Z * (p.ProbeWorld.Z - avgProbeXZ.Y)) * invNy;
+            float localDip = (p.GroundY - planeY) / scale * p.PlantWeight;
             if (localDip < maxDip) maxDip = localDip;
         }
-        float targetBodyY = Math.Clamp(bodyDeltaY + maxDip * 0.45f, -0.40f * avgLegLen, 0.30f * avgLegLen) * weight;
+        float targetBodyY = Math.Clamp(bodyDeltaY + maxDip * 0.45f, -0.40f * avgLegLen, 0.35f * avgLegLen) * weight;
         state.PelvisOffsetY = snapNow ? targetBodyY : state.PelvisOffsetY + (targetBodyY - state.PelvisOffsetY) * ExpBlend(dt, BodyHeightRate);
 
-        // 3. Apply macro pitch/roll and vertical offset to the whole creature around its ground pivot.
+        // 3. Apply macro pitch/roll around the support-polygon ground centroid and vertical offset to the whole creature.
         var upModel = NormalizeOr(Vector3.TransformNormal(Vector3.UnitY, invWorld), Vector3.UnitY);
         var bodyNormalModel = NormalizeOr(Vector3.TransformNormal(state.BodyNormal, invWorld), upModel);
         var bodyTilt = Nlerp(Quaternion.Identity, FromTo(upModel, bodyNormalModel), weight);
 
-        if (!bodyTilt.IsIdentity) RotateWholeSkeleton(scratch, new Vector3(0, modelGroundY, 0), bodyTilt);
+        var pivotModel = new Vector3(avgFootModelXZ.X, modelGroundY, avgFootModelXZ.Y);
+        if (!bodyTilt.IsIdentity) RotateWholeSkeleton(scratch, pivotModel, bodyTilt);
         if (MathF.Abs(state.PelvisOffsetY) > 1e-4f) TranslateWholeSkeleton(scratch, new Vector3(0, state.PelvisOffsetY, 0));
 
         // 4. Per-leg IK on top of the tilted body to absorb local terrain bumps, stairs and rocks.
@@ -614,16 +625,17 @@ internal static class CharacterIk
                 probeWorld = Vector3.Lerp(footWorld, Vector3.Transform(scratch.DerivedPosition[leg.Toe], world), 0.35f);
             probe.ProbeWorld = probeWorld;
 
-            float bindFootY = state.ShapedFootY[k];
+            float bindFootY = ikRig.IsHumanoid ? state.ShapedFootY[k] : state.ShapedFootY[k] - ikRig.BindMinY;
             float ankleHeight = MathF.Max(bindFootY - modelGroundY, 0);
+            float liveAnkleHeight = MathF.Max(footModel.Y - modelGroundY, 0);
             float animLift = footModel.Y - bindFootY;
 
             // Height-above-ground weights: planted feet lock fully, swinging strides arc smoothly over slopes, high kicks stay untouched.
             probe.PlantWeight = 1f - SmoothStep(0.08f * legLen, 0.36f * legLen, animLift);
             probe.StrideWeight = 1f - SmoothStep(0.30f * legLen, 0.56f * legLen, animLift);
 
-            float maxUp = MathF.Max(0.45f * legLen * scale, 2.5f);
-            float maxDown = MathF.Max(0.55f * legLen * scale, 3.0f);
+            float maxUp = MathF.Max(0.55f * legLen * scale, 2.5f);
+            float maxDown = MathF.Max(0.65f * legLen * scale, 3.0f);
             if (!ground.Sample(probeWorld.X, probeWorld.Z, rootWorld.Y, maxUp, maxDown, out float groundY, out var groundNormal))
             {
                 state.LegValid[k] = false;
@@ -651,14 +663,18 @@ internal static class CharacterIk
             float smoothGroundY = rootWorld.Y + state.LegDeltaY[k];
             var smoothNormal = state.LegNormals[k];
 
-            // Exact sole clearance for a tilted foot: ankle sits at ankleHeight / cos(slope) vertically above the slope point.
-            float soleClearance = ankleHeight * scale / MathF.Max(smoothNormal.Y, 0.72f);
-            float plantedY = smoothGroundY + soleClearance;
-            float strideY = plantedY + MathF.Max(animLift, 0) * scale;
-            float targetY = footWorld.Y + (strideY - footWorld.Y) * probe.StrideWeight;
+            // Shift the animated foot by the local ground height delta plus exact geometric sole-tilt lift (zero displacement on flat ground,
+            // exact for any boot lift, body shape, scale or creature skeleton).
+            float effAnkle = MathF.Min(ankleHeight, liveAnkleHeight);
+            float invCos = 1f / MathF.Max(smoothNormal.Y, 0.72f);
+            float soleClearance = effAnkle * scale * invCos;
+            float tiltLift = effAnkle * scale * (invCos - 1f);
+            float groundShift = state.LegDeltaY[k];
+            float targetY = footWorld.Y + (groundShift + tiltLift) * probe.StrideWeight;
 
             // Terrain penetration guard: a low swinging foot never clips through an uphill slope or stair riser.
-            if (animLift < 0.45f * legLen && targetY < plantedY) targetY = plantedY;
+            float plantedFloor = smoothGroundY + soleClearance;
+            if (animLift < 0.45f * legLen && targetY < plantedFloor) targetY = plantedFloor;
 
             probe.Hit = true;
             probe.GroundY = smoothGroundY;
