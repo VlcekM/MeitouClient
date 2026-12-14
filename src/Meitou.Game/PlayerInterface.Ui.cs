@@ -1264,7 +1264,10 @@ sealed partial class PlayerInterface
 
         PortraitBar.SquadBarRow = 0;
         if (faithfulHud && FindControl(controls, "SquadPanel") is { } squadPanel)
+        {
             PortraitBar.AddSquadPortraits(controls, squadPanel.Bounds);
+            PortraitBar.AddOtherSelectorsNote(controls, squadPanel.Bounds);
+        }
         if (faithfulHud) SquadTabAlerts.AddTabImages(controls);
         if (faithfulHud) HudPanels.AddHudText(controls);
         if (faithfulHud) AddSpeedVoteCounts(controls);

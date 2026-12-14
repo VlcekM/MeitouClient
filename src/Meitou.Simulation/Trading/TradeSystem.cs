@@ -844,6 +844,39 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     bool PlayersSquad(World world, Squad squad) => PlayersFaction(world, squad.Faction);
 
     /// <summary>
+    /// The cats <paramref name="shop"/> of <paramref name="squad"/> has for the trades of <paramref name="purse"/>: with the server's per-player
+    /// vendor cats its share (<see cref="Shop.PurseFor"/>), else the squad's <see cref="Squad.Money"/>.
+    /// </summary>
+    long ShopMoney(World world, Squad squad, Shop shop, PlayerFaction purse) =>
+        PerPlayerPurse(world, squad) ? shop.PurseFor(purse.Index, squad.Money) : squad.Money;
+
+    /// <summary>
+    /// Pays <paramref name="amount"/> cats of a trade of <paramref name="purse"/> into <paramref name="shop"/> of <paramref name="squad"/>
+    /// (negative: out of it): into its share with the server's per-player vendor cats, else into the squad's <see cref="Squad.Money"/>.
+    /// </summary>
+    void PayShop(World world, Squad squad, Shop shop, PlayerFaction purse, long amount)
+    {
+        if (PerPlayerPurse(world, squad)) shop.AddToPurse(purse.Index, amount);
+        else squad.Money += amount;
+    }
+
+    /// <summary>
+    /// Whether the shop of <paramref name="squad"/> keeps a purse per player faction (<see cref="World.PerPlayerVendorCats"/>): never a shop of the
+    /// player's faction, whose purse is that faction's own money.
+    /// </summary>
+    bool PerPlayerPurse(World world, Squad squad) => world.PerPlayerVendorCats && !PlayersSquad(world, squad);
+
+    /// <summary>
+    /// Sets the purse of <paramref name="shop"/> of <paramref name="squad"/> by a fill: the squad's <see cref="Squad.Money"/>, every player faction's
+    /// share dropped.
+    /// </summary>
+    static void SetPurse(Squad squad, Shop shop, long money)
+    {
+        squad.Money = money;
+        shop.ClearPlayerPurses();
+    }
+
+    /// <summary>
     /// Whether <paramref name="faction"/> is the player's (the world's or the data's).
     /// </summary>
     internal bool PlayersFaction(World world, int faction) => faction >= 0 && (world.Players.Of(faction) is not null || faction == _data.PlayerFaction);
@@ -1256,7 +1289,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         // A faction shop's purse holds only what trades and its mod put in (Meitou: no fill makes money for the player's faction), and the money
         // stacks a fill places (never shown in the window) are taken out, so none reaches a player character when the shop ends.
-        if (purse is { } set && !PlayersSquad(world, squad)) squad.Money = set;
+        if (purse is { } set && !PlayersSquad(world, squad)) SetPurse(squad, shop, set);
         if (PlayersSquad(world, squad)) shop.Stock.Items.RemoveAll(i => i.ItemFunction == PlayerSystem.MoneyFunction);
 
         ReopenView(world, shop);
@@ -1292,7 +1325,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
         ReportFill(world, fill, squad.Id);
-        if (PlaceFill(world, usable, fill, shop.Terms, (ulong)squad.Id, shop.Fills) is { } value) squad.Money = ShopFiller.Purse(fill, value);
+        if (PlaceFill(world, usable, fill, shop.Terms, (ulong)squad.Id, shop.Fills) is { } value)
+            SetPurse(squad, shop, ShopFiller.Purse(fill, value));
 
         LockFilled(usable);
         ReopenView(world, shop);
@@ -1881,9 +1915,10 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!Resolve(world, w, out int c, out int t, out var shop)) return 0;
 
         var squad = world.Squads.Find(world.Characters.Cold(t)!.SquadId)!;
+        var purse = PurseOf(world, w, world.Characters.Cold(c));
         int n = Affordable(world, w, Market(world), item, Math.Clamp(units, 0, item.Quantity), sell, shop!.Terms,
             sell ? world.Characters.Cold(c)!.Faction : squad.Faction,
-            sell ? squad.Money : PurseOf(world, w, world.Characters.Cold(c)).Money);
+            sell ? ShopMoney(world, squad, shop, purse) : purse.Money);
         if (n == 0) world.Post(w.Seat.Faction, sell ? "The shopkeeper can't afford that." : "You can't afford that.");
 
         return n;
@@ -1964,16 +1999,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         long price = Price(world, w, m, item, units, sell, shop.Terms, holder);
 
         var purse = PurseOf(world, w, cold);
-        if (sell)
-        {
-            squad.Money -= price;
-            purse.Money += price;
-        }
-        else
-        {
-            purse.Money -= price;
-            squad.Money += price;
-        }
+        long paid = sell ? -price : price;
+        purse.Money -= paid;
+        PayShop(world, squad, shop, purse, paid);
 
         _heldDeal = world.TradeObservers.Active ? new HeldDeal(c, t, sell, item.Record, units, price, back) : null;
         return receipt;
@@ -2052,8 +2080,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (item.Contents is null) Take(shop.Window, item, placed);
 
-        PurseOf(world, w, cold).Money -= price;
-        squad.Money += price;
+        var purse = PurseOf(world, w, cold);
+        purse.Money -= price;
+        PayShop(world, squad, shop, purse, price);
         ReportDeal(world, c, t, false, item.Record, placed, price, back);
     }
 
@@ -2079,7 +2108,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!BlueprintReading.Learn(world, purse, item)) return;
 
         purse.Money -= price;
-        squad.Money += price;
+        PayShop(world, squad, shop, purse, price);
     }
 
     /// <summary>
@@ -2168,7 +2197,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         }
 
         var m = Market(world);
-        int units = Affordable(world, w, m, item, Math.Clamp(sell.Quantity, 1, item.Quantity), true, shop!.Terms, cold.Faction, squad.Money);
+        var purse = PurseOf(world, w, cold);
+        long shopMoney = ShopMoney(world, squad, shop!, purse);
+        int units = Affordable(world, w, m, item, Math.Clamp(sell.Quantity, 1, item.Quantity), true, shop!.Terms, cold.Faction, shopMoney);
 
         if (units == 0)
         {
@@ -2217,8 +2248,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (item.Contents is null) Take(cold.Inventory!, item, placed);
         if (equipped) _assembly.RefreshEquipment(cold);
 
-        squad.Money -= price;
-        PurseOf(world, w, cold).Money += price;
+        PayShop(world, squad, shop, purse, -price);
+        purse.Money += price;
         ReportDeal(world, c, t, true, item.Record, placed, price, back);
         world.LootRecovery.NoteSold(item);
     }
@@ -2602,8 +2633,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         var held = HeldView(w, world, goodsOf, (item, sell, seller) => View(item, -1, sell, seller), c);
         string name = world.ShownName(world.Characters.Cold(t)!, ShownPlace.Window);
-        long purse = PurseOf(world, w, world.Characters.Cold(c)).Money;
-        return new TradeView(w.Customer, w.Trader, name, squad.Money, purse, shop.Window.Width, shop.Window.Height, stock,
+        var purse = PurseOf(world, w, world.Characters.Cold(c));
+        long shopMoney = ShopMoney(world, squad, shop, purse);
+        return new TradeView(w.Customer, w.Trader, name, shopMoney, purse.Money, shop.Window.Width, shop.Window.Height, stock,
             goodsOf[w.Customer], shop.Terms.BuysStolen, shop.Terms.BuysIllegal)
         {
             Held = held,

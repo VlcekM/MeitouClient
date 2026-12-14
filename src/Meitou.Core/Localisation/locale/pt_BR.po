@@ -10091,3 +10091,6 @@ msgid "{1}: {2,num} player shop"
 msgid_plural "{1}: {2,num} player shops"
 msgstr[0] "{1}: {2,num} loja de jogador"
 msgstr[1] "{1}: {2,num} lojas de jogadores"
+
+msgid "Also controlled by {1}"
+msgstr "Controle compartilhado com {1}"

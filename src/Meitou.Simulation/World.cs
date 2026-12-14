@@ -700,6 +700,12 @@ public sealed partial class World : IDisposable
     /// game day after the first trade opened with it since its last fill (<see cref="Trading.TradeSystem"/>); off, from each fill, as in the game.
     /// </summary>
     public bool DailyRestock => Settings.Server?.DailyRestock == true;
+
+    /// <summary>
+    /// The server's per-player vendor cats (on unless <c>--shared-vendor-cats</c>, Meitou; docs/simulation.md "Per-player vendor cats"): each player
+    /// faction trades with its own share of an NPC trader's purse (<see cref="Trading.Shop.PurseFor"/>); off, all share one purse, as in the game.
+    /// </summary>
+    public bool PerPlayerVendorCats => Settings.Server?.PerPlayerVendorCats == true;
     /// <summary>
     /// The server's boss respawn (<c>--boss-respawn</c>, Meitou, off by default; docs/simulation.md "Boss respawn"): a unique character dead or
     /// imprisoned for this many game hours is made again (<see cref="Population.BossRespawn"/>); 0: never, as in the game.

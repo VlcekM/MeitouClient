@@ -1207,7 +1207,9 @@ the pointer when none of them is connected, a grey "[disconnected]" (a character
 Sneak hides both labels until the viewer's clan spots the character ([stealth masking](replication.md#zone-chunks-and-overlays)).
 The camera alone cannot reveal a tag. Other clans' task bars appear only while drawn.
 Under a name tag, a pale-blue line names the faction's other present players who select that character (`WorldSnapshot.SeatSelections`, `StealthView.Subtitles`;
-**Engine**); the tag is lifted by its lines (each 0.62 of the tag's height), and a carried character's also by its carrier's.
+**Engine**); the tag is lifted by its lines (each 0.62 of the tag's height), and a carried character's also by its carrier's. The same players,
+for any of the viewer's selected characters, are named in pale blue just above the squad bar in both UI modes ("Also controlled by ...",
+`OtherSelectors`; **Engine**).
 A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Record(f)`, clans included; `Knows(f)` is `Contains` with the clans
 (the aggro census is sized by `Total`); the crime type arrays (booking, hunters, bandit) stay the game data's, so a clan is lawless there. A load drops
 the previous game's clans, then restores the saved game's (`ClanSave`, below). The original's files never name a clan (the factions met are written for
@@ -3175,6 +3177,20 @@ A dedicated server's rule, off by default (`--daily-restock`, `dailyRestock` in 
   (`TotalTime`); a building shop's restock still waits while a player is inside, the line then at 0.
 - Shops of a human faction (a code mod's) restock as without the rule. Saved: the wait on the platoon
   ([save keys](formats/save.md#npc-platoons-meitou-mapping)); a loaded restock is at most 24 hours or the template's time away, whichever is longer.
+
+### Per-player vendor cats (Meitou only)
+
+A dedicated server's rule, on by default (`--shared-vendor-cats` turns it off, `sharedVendorCats` in
+[`meitou.server.json`](dedicated-server.md#server-config); `ServerScaling.PerPlayerVendorCats`). The original has one player and one purse per
+trader ([economy](game/economy.md)); with the rule one player's sales no longer empty a trader for everyone:
+
+- Each player faction (a clan's members share it, as they share their cats) trades with its own share of an NPC trader's purse: the squad's money
+  plus what that faction's trades put in or took out since the last fill, never below 0 (`Shop.PurseFor`, `TradeSystem.ShopMoney`, `PayShop`).
+  Every trade path pays through it: drops and drags, buy and sell, learn in place; the trader window shows that faction's amount.
+- A fill sets the squad's money and drops every share (`TradeSystem.SetPurse`), so each player starts from the fill's purse again.
+- Wages, NPC trades and dialogue still move the squad's money, which every faction's amount follows.
+- Shops of a human faction (a code mod's) keep one purse, that faction's money. Saved: the shares on the platoon
+  ([save keys](formats/save.md#npc-platoons-meitou-mapping)); hashed with the shop.
 
 ### Boss respawn (Meitou only)
 

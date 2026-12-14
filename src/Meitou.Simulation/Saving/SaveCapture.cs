@@ -1444,7 +1444,7 @@ public static partial class SaveCapture
             if (p is not null && (p.Imprisoned || platoon.Record.Bools.ContainsKey("imprisoned"))) platoon.Record.Bools["imprisoned"] = p.Imprisoned;
             if (p is not null && (p.Dead || platoon.Record.Bools.ContainsKey("dead"))) platoon.Record.Bools["dead"] = p.Dead;   // +0x1f0
             if (p is not null) platoon.Record.Bools["intact"] = p.IntactFlag;   // +0x100
-            ShopSave.Write(platoon.Record, squad is not null ? squad.Shop : sp.Shop, world);
+            ShopSave.Write(platoon.Record, squad is not null ? squad.Shop : sp.Shop, world, data);
             WriteAi(platoon.Record, squad is not null ? AiSave.Of(squad.Ai) ?? squad.SavedAi : sp.Ai);
             bool made = sp.Wild is not null && !(p is not null && PackageSave.OwnPersistent(p));
             if (squad is not null) PackageSave.Write(platoon.Record, squad.Ai, data, made);
@@ -2121,7 +2121,7 @@ public static partial class SaveCapture
             if (missionTown >= 0 && missionTown != town && missionTown < _data.Sites.Count)
                 record.Strings[MissionTownKey] = _data.Sites[missionTown].Town.Id;
             else record.Strings.Remove(MissionTownKey);
-            ShopSave.Write(record, shop, _world);
+            ShopSave.Write(record, shop, _world, _data);
             WriteAi(record, ai);
             NoteMemory(record, memory);
 

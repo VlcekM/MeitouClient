@@ -1401,6 +1401,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   server only: clients see the new character.
 - `dailyRestock` (`--daily-restock`) restocks a trader 24 game hours after the first trade with it since its last restock
   ([daily restock](simulation.md#daily-restock-meitou-only)); server only: clients get the time left in the trade view (protocol 30).
+- `sharedVendorCats` (`--shared-vendor-cats`) gives all players one purse per trader, as in the game; by default each player faction has its own
+  ([per-player vendor cats](simulation.md#per-player-vendor-cats-meitou-only)); server only: the trade view carries the seat's amount.
 - `bossRespawn` (`--boss-respawn <hours>`, 0-2400, default 0 = never) makes a unique character again once it has been dead or imprisoned that
   many game hours ([boss respawn](simulation.md#boss-respawn-meitou-only)); server only, not in `WorldRules`: clients see the new character.
 - `nestRespawn` (`--nest-respawn <hours>`, 0-2400, default 0 = never) makes a wiped-out nest stand again as a new one after that many game

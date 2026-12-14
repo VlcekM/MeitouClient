@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Bodies;
@@ -14,7 +16,8 @@ namespace Meitou.Simulation.Saving;
 /// A trader squad's shop on its PLATOON (docs/game/economy.md "Shops and transactions"): the original's <c>inventory refresh time</c>
 /// (absolute game hours of the next restock) and Meitou's own <c>meitou shop</c> (a squad shop's stock, as <see cref="ContainerSave"/>'s JSON;
 /// <c>[]</c> when sold out, and always for a building shop, whose goods are saved with its containers) and <c>meitou shop fills</c>
-/// (<see cref="Shop.Fills"/>, the next fill's roll key). The purse is the platoon's <c>money</c>. A save without <c>meitou shop</c> (the original's)
+/// (<see cref="Shop.Fills"/>, the next fill's roll key). The purse is the platoon's <c>money</c>, the player factions' shares
+/// of it <c>meitou player purses</c>. A save without <c>meitou shop</c> (the original's)
 /// keeps a building shop as filled, its goods in its containers, until its <c>inventory refresh time</c>; a squad shop there gets a fresh fill. An older Meitou save kept a building shop's stock under the key with its containers empty: read, it goes to the containers
 /// (<see cref="ShopView.Adopt"/>). A player squad's shop a code mod gave it (<see cref="SetSquadShop"/>) is saved on its player platoon under
 /// Meitou keys only (<see cref="WritePlayer"/>); its purse is the squad's own (<see cref="ModSquadSave"/>).
@@ -41,6 +44,11 @@ internal static class ShopSave
     /// </summary>
     public const string RestockWaitsKey = "meitou restock waits";
     /// <summary>
+    /// The PLATOON key of the player factions' shares of the purse (<see cref="Shop.PlayerPurses"/>, the server's per-player vendor cats): a JSON
+    /// object of faction string ids and cats, written only while a faction has a share.
+    /// </summary>
+    public const string PlayerPursesKey = "meitou player purses";
+    /// <summary>
     /// The rows of the grid an older save's building shop stock is read into (its packed stock was at most a few hundred rows high).
     /// </summary>
     const int OldStockRows = 4096;
@@ -48,7 +56,7 @@ internal static class ShopSave
     /// <summary>
     /// Writes the shop over the platoon's keys; a squad with no shop keeps what was read.
     /// </summary>
-    public static void Write(FcsRecord platoon, Shop? shop, World world)
+    public static void Write(FcsRecord platoon, Shop? shop, World world, PopulationData data)
     {
         if (shop is null) return;
         platoon.Floats[RefreshKey] = (float)(world.GameHours + (shop.NextRestockTick - world.Tick) * BodySystem.HoursPerTick);
@@ -56,6 +64,7 @@ internal static class ShopSave
         bool own = shop.Building is null || shop.View.Pending;   // a building shop's goods are its containers', unless not handed over yet
         platoon.Strings[StockKey] = own ? ContainerSave.Write(shop.Stock) ?? "[]" : "[]";
         WriteRestockWait(platoon, shop);
+        WritePlayerPurses(platoon, shop, data);
         WriteVendorWait(platoon, shop);
     }
 
@@ -66,6 +75,46 @@ internal static class ShopSave
     {
         if (shop.RestockWaits) platoon.Bools[RestockWaitsKey] = true;
         else platoon.Bools.Remove(RestockWaitsKey);
+    }
+
+    /// <summary>
+    /// Writes <see cref="PlayerPursesKey"/> while a player faction has a share of the shop's purse, or removes it.
+    /// </summary>
+    static void WritePlayerPurses(FcsRecord platoon, Shop shop, PopulationData data)
+    {
+        var shares = new JsonObject();
+        foreach (var (faction, share) in shop.PlayerPurses)
+        {
+            if (data.Relations.Contains(faction)) shares[data.Relations.Record(faction).Id] = share;
+        }
+
+        WriteName(platoon, PlayerPursesKey, shares.Count > 0 ? shares.ToJsonString() : null);
+    }
+
+    /// <summary>
+    /// Reads the player factions' shares of the shop's purse (<see cref="WritePlayerPurses"/>); a faction the data does not have is skipped, and
+    /// a value that is not a JSON object reads none.
+    /// </summary>
+    static void ReadPlayerPurses(FcsRecord platoon, Shop shop, PopulationData data)
+    {
+        if (platoon.Strings.GetValueOrDefault(PlayerPursesKey) is not { Length: > 0 } text) return;
+
+        JsonNode? json;
+        try
+        {
+            json = JsonNode.Parse(text);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (json is not JsonObject shares) return;
+        foreach (var (id, value) in shares)
+        {
+            if (data.FactionIndex(id) is var faction and >= 0 && value is JsonValue v && v.TryGetValue(out long share))
+                shop.AddToPurse(faction, share);
+        }
     }
 
     /// <summary>
@@ -131,6 +180,7 @@ internal static class ShopSave
         shop.Fills = platoon.Ints.GetValueOrDefault(FillsKey);
         SetRestock(world, platoon, shop, template);
         shop.RestockWaits = platoon.Bools.GetValueOrDefault(RestockWaitsKey);
+        ReadPlayerPurses(platoon, shop, data);
         ReadVendorWait(platoon, shop);
         return shop;
     }

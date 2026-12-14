@@ -11,9 +11,9 @@ namespace Meitou.Simulation.Trading;
 
 /// <summary>
 /// A trader squad's shop: the stock it sells, its trade terms and when it restocks (docs/game/economy.md section 9). The purse is the squad's
-/// <see cref="Squad.Money"/>, the game's <c>Platoon+0x88</c>. A squad shop's goods are one inventory of <see cref="Width"/> x <see cref="Height"/>
-/// cells held by the squad (<b>Engine choice</b>: in the original they lie in its members' inventories); a building shop's lie in the shop
-/// building's stock containers (<see cref="Containers"/>), as in the original. Either way the trader window is a copy of the goods
+/// <see cref="Squad.Money"/>, the game's <c>Platoon+0x88</c>, with each player faction's share (<see cref="PurseFor"/>) on a server. A squad
+/// shop's goods are one inventory of <see cref="Width"/> x <see cref="Height"/> cells held by the squad (<b>Engine choice</b>: in the original
+/// they lie in its members' inventories); a building shop's lie in the shop building's stock containers (<see cref="Containers"/>), as in the original. Either way the trader window is a copy of the goods
 /// (<see cref="Window"/>, <see cref="ShopView"/>), as the original's shop wrapper <c>FUN_140953850</c> is for both.
 /// </summary>
 public sealed class Shop
@@ -108,6 +108,39 @@ public sealed class Shop
     public string? MissingVendorRecord { get; set; }
 
     /// <summary>
+    /// Each player faction's share of the purse with the server's per-player vendor cats (<see cref="World.PerPlayerVendorCats"/>): what its trades
+    /// put in (more than 0) or took out (less) since the last fill, by <see cref="Player.PlayerFaction.Index"/>, in key order (hash and save).
+    /// Saved as <c>meitou player purses</c>.
+    /// </summary>
+    readonly SortedDictionary<int, long> _playerPurses = new();
+
+    /// <summary>
+    /// <see cref="_playerPurses"/>, for the save.
+    /// </summary>
+    internal IReadOnlyDictionary<int, long> PlayerPurses => _playerPurses;
+
+    /// <summary>
+    /// The cats the shop has for the trades of player faction <paramref name="faction"/>: the squad's purse <paramref name="shared"/> with its
+    /// share, never below 0.
+    /// </summary>
+    internal long PurseFor(int faction, long shared) => Math.Max(0, shared + _playerPurses.GetValueOrDefault(faction));
+
+    /// <summary>
+    /// Adds <paramref name="amount"/> cats to the share of player faction <paramref name="faction"/> (negative: the shop paid it).
+    /// </summary>
+    internal void AddToPurse(int faction, long amount)
+    {
+        long share = _playerPurses.GetValueOrDefault(faction) + amount;
+        if (share == 0) _playerPurses.Remove(faction);
+        else _playerPurses[faction] = share;
+    }
+
+    /// <summary>
+    /// Drops every player faction's share: a fill set the purse anew.
+    /// </summary>
+    internal void ClearPlayerPurses() => _playerPurses.Clear();
+
+    /// <summary>
     /// Whether the shop is waiting for a new vendor (<see cref="VendorGoneHours"/> set).
     /// </summary>
     public bool VendorAway => !double.IsNaN(VendorGoneHours);
@@ -152,8 +185,8 @@ public sealed class Shop
     public bool Holds(string fixture) => Containers.Contains(fixture);
 
     /// <summary>
-    /// Adds the next restock tick, the fill count, a squad shop's stock, a restock wait and a vendor wait to the world hash (a building shop's goods
-    /// are hashed with its containers; its trader window is not state).
+    /// Adds the next restock tick, the fill count, a squad shop's stock, a restock wait, the player factions' purse shares and a vendor wait to the
+    /// world hash (a building shop's goods are hashed with its containers; its trader window is not state).
     /// </summary>
     internal void Hash(ref StateHasher h)
     {
@@ -161,6 +194,12 @@ public sealed class Shop
         h.Add(Fills);
         if (Building is null) Stock.Hash(ref h);
         if (RestockWaits) h.Add(true);
+        foreach (var (faction, share) in _playerPurses)
+        {
+            h.Add(faction);
+            h.Add(share);
+        }
+
         if (!VendorAway) return;
 
         h.Add(VendorGoneHours);

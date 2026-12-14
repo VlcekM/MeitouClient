@@ -9671,3 +9671,6 @@ msgstr "당신의 세력은 이 마을에 이미 집 {1,num}채를 가지고 있
 msgid "{1}: {2,num} player shop"
 msgid_plural "{1}: {2,num} player shops"
 msgstr[0] "{1}: 플레이어 상점 {2,num}곳"
+
+msgid "Also controlled by {1}"
+msgstr "공동 조종: {1}"

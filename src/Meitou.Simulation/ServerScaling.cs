@@ -53,6 +53,12 @@ public sealed record ServerScaling
     public const float DailyRestockHours = 24;
 
     /// <summary>
+    /// Each player faction trades with its own share of an NPC trader's purse, set anew for all at each fill, so one player's sales do not empty it
+    /// for the rest (on unless <c>--shared-vendor-cats</c>; docs/simulation.md "Per-player vendor cats"); off: one purse, as in the game.
+    /// </summary>
+    public bool PerPlayerVendorCats { get; init; }
+
+    /// <summary>
     /// A unique character dead or imprisoned for this many game hours is made again, and its old body is a unique no more (<c>--boss-respawn</c>;
     /// docs/simulation.md "Boss respawn"); 0, the default: never, as in the game. From 0 to <see cref="MaxBossRespawnHours"/>.
     /// </summary>

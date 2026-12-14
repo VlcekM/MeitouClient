@@ -69,6 +69,12 @@ sealed class GameOptions
     public bool DailyRestock { get; set; }
 
     /// <summary>
+    /// Each player faction trades with its own share of an NPC trader's purse: on unless <c>--shared-vendor-cats</c> (with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.PerPlayerVendorCats"/>).
+    /// </summary>
+    public bool PerPlayerVendorCats { get; set; } = true;
+
+    /// <summary>
     /// A unique character dead or imprisoned for this many game hours is made again (<c>--boss-respawn</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.BossRespawnHours"/>); 0: never.
     /// </summary>
@@ -533,6 +539,7 @@ sealed class GameOptions
           --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
           --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
+          --shared-vendor-cats       with --server: all players trade with one purse per trader, as in the game, not each with their own
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
           --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
@@ -834,6 +841,9 @@ sealed class GameOptions
             case "--daily-restock":
                 g.DailyRestock = true;
                 break;
+            case "--shared-vendor-cats":
+                g.PerPlayerVendorCats = false;
+                break;
             case "--boss-respawn":
                 g.BossRespawn = ParseBossRespawn(Next());
                 break;
@@ -1050,6 +1060,7 @@ sealed class GameOptions
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,
+            PerPlayerVendorCats = PerPlayerVendorCats,
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,
             LootRespawnHours = LootRespawn,

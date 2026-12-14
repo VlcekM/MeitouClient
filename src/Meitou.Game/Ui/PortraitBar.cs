@@ -393,6 +393,26 @@ sealed class PortraitBar(PlayerInterface player)
     }
 
     /// <summary>
+    /// The note just above <paramref name="panel"/> naming the faction's other players who also select the viewer's selected characters
+    /// (<see cref="OtherSelectors.SquadBarNote"/>); nothing when none does.
+    /// </summary>
+    internal void AddOtherSelectorsNote(List<UiControl> controls, UiRect panel)
+    {
+        if (OtherSelectors.SquadBarNote(player) is not { } note) return;
+
+        float height = 22 * player.UiScale;
+        var properties = new Dictionary<string, string>
+        {
+            ["FontName"] = "Kenshi_StandardFont_Medium",
+            ["TextAlign"] = "Center",
+            ["TextShadow"] = "true",
+            ["TextColour"] = OtherSelectors.Colour,
+        };
+        var bounds = new UiRect(panel.X, panel.Y - height, panel.Width, height);
+        controls.Add(new("squad-other-selectors", "TextBox", bounds, note, "", "", true, properties, Vector4.Zero, Pickable: false));
+    }
+
+    /// <summary>
     /// Draws a warm amber inner border along all four edges of an idle member's portrait cell.
     /// </summary>
     static void AddIdleBorder(List<UiControl> controls, int index, UiRect rect, float thickness, UiRect page)

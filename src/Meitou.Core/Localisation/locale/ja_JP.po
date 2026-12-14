@@ -9671,3 +9671,6 @@ msgstr "あなたの勢力はこの町にすでに {1,num} 軒の家を持って
 msgid "{1}: {2,num} player shop"
 msgid_plural "{1}: {2,num} player shops"
 msgstr[0] "{1}: プレイヤーの店 {2,num} 軒"
+
+msgid "Also controlled by {1}"
+msgstr "共同操作: {1}"

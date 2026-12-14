@@ -110,9 +110,9 @@ sealed class StealthView(PlayerInterface player)
     const string SelectorsFont = "Kenshi_StandardFont_Medium";
 
     /// <summary>
-    /// The colour of that line: a pale blue, apart from the name's white and grey.
+    /// The colour of that line (<see cref="OtherSelectors.Colour"/>).
     /// </summary>
-    const string SelectorsColour = "0.6 0.8 1";
+    const string SelectorsColour = OtherSelectors.Colour;
 
     /// <summary>
     /// The colour of the "[disconnected]" line under another player's character whose faction nobody plays now.
@@ -300,7 +300,7 @@ sealed class StealthView(PlayerInterface player)
 
         if (player.IsViewers(c))
         {
-            if (SelectorsOf(c) is { } selectors) lines.Add((selectors, SelectorsColour));
+            if (OtherSelectors.Of(player, [c.Id]) is { } selectors) lines.Add((selectors, SelectorsColour));
             return lines;
         }
 
@@ -357,27 +357,6 @@ sealed class StealthView(PlayerInterface player)
             _textWidths[key] = width = player.MeasureUiText(font, text, 0, player.StandardPixels)!.Value.Width;
 
         return width;
-    }
-
-    /// <summary>
-    /// The names of the other players who select <paramref name="c"/> (<see cref="WorldSnapshot.SeatSelections"/>, the viewer's own seat left
-    /// out: the brackets show its selection), joined by commas; null when none does.
-    /// </summary>
-    string? SelectorsOf(CharacterSnapshot c)
-    {
-        var seats = player.Session.CurrentSnapshot.SeatSelections;
-        if (seats.Count == 0) return null;
-
-        List<string>? names = null;
-        foreach (var seat in seats)
-        {
-            if (seat.Seat == player.Viewer.SeatId || !seat.Selected.Contains(c.Id)) continue;
-
-            names ??= [];
-            names.Add(seat.Name);
-        }
-
-        return names is null ? null : string.Join(", ", names);
     }
 
     /// <summary>

@@ -172,6 +172,7 @@ internal sealed class SquadDock
         if (area is var (left, right)) bounds = bounds with { X = MathF.Round((left + right - bounds.Width) * 0.5f) };
         LastBounds = bounds;
         canvas.Input.RegisterHitArea(bounds);
+        DrawOtherSelectorsNote(canvas, player, bounds, s);
 
         var ptr = canvas.Input.Pointer;
         ulong squadScrollId = KitMotion.Id(0x210u);
@@ -304,6 +305,22 @@ internal sealed class SquadDock
 
         if (recording) canvas.Renderer.EndDock();
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// The note on a dark pill just above the dock naming the faction's other players who also select the viewer's selected characters
+    /// (<see cref="OtherSelectors.SquadBarNote"/>); nothing when none does. Outside the dock's cached slice, so it follows the snapshot every frame.
+    /// </summary>
+    static void DrawOtherSelectorsNote(KitCanvas canvas, PlayerInterface player, UiRect bounds, float s)
+    {
+        if (OtherSelectors.SquadBarNote(player) is not { } note) return;
+
+        float size = 12.5f * s;
+        float width = canvas.Renderer.MeasureText(note, size) + 16f * s;
+        float height = canvas.Renderer.LineHeight(size) + 6f * s;
+        var pill = new UiRect(MathF.Round(bounds.X + (bounds.Width - width) * 0.5f), MathF.Round(bounds.Y - height - 4f * s), width, height);
+        canvas.Renderer.Rect(pill, UiTokens.Rgba(10, 8, 7, 0.62f), height * 0.5f);
+        canvas.DrawCenteredText(note, pill, size, OtherSelectors.HudColour);
     }
 
     /// <summary>

@@ -791,6 +791,8 @@ PLATOON keys (**Verified**):
   [vendor respawn](../simulation.md#vendor-respawn-meitou-only), written only while it waits.
 - PLATOON `meitou restock waits` (bool): a shop whose restock countdown waits for its first trade under the server's
   [daily restock](../simulation.md#daily-restock-meitou-only), written only while it waits.
+- PLATOON `meitou player purses` (string, a JSON object of faction string id to cats): each player faction's share of the shop's purse under the
+  server's [per-player vendor cats](../simulation.md#per-player-vendor-cats-meitou-only), written only while a faction has one.
 
 ### Wild and nest platoons (Meitou mapping)
 

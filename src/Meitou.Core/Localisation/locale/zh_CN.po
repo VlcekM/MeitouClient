@@ -10484,3 +10484,6 @@ msgstr "你的派系在这座城镇已拥有 {1,num} 座房屋，已达本服务
 msgid "{1}: {2,num} player shop"
 msgid_plural "{1}: {2,num} player shops"
 msgstr[0] "{1}：{2,num} 家玩家商店"
+
+msgid "Also controlled by {1}"
+msgstr "共同控制：{1}"
