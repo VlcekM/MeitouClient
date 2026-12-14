@@ -305,7 +305,7 @@ sealed class SettingsSearch(SettingsMenu menu)
             var keycap = new UiRect(box.X + box.Width - 40 * menu.Scale, box.Y + 3 * menu.Scale, 36 * menu.Scale, box.Height - 6 * menu.Scale);
             canvas.Rect(keycap, SettingsCanvas.MainInk with { W = 0.10f });
             canvas.Frame(keycap, SettingsCanvas.MainInk with { W = 0.22f });
-            canvas.Text("Ctrl+F", keycap, 11, SettingsCanvas.MutedInk, "Center", translate: false);
+            canvas.Text(Binding.EditChord("F"), keycap, 11, SettingsCanvas.MutedInk, "Center", translate: false);
         }
     }
 

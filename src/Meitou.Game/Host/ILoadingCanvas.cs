@@ -9,9 +9,14 @@ namespace Meitou.Game.Host;
 interface ILoadingCanvas
 {
     /// <summary>
-    /// The window whose events are handled before each frame.
+    /// The window the frames are drawn in.
     /// </summary>
     IWindow Window { get; }
+
+    /// <summary>
+    /// Handles the window's events, before each frame.
+    /// </summary>
+    void HandleEvents();
 
     /// <summary>
     /// Begins a frame of <paramref name="width"/> × <paramref name="height"/> pixels with the loading screen's overlay drawing into it; false when

@@ -447,7 +447,7 @@ internal sealed unsafe class UiFont : IDisposable
         uint index;
         lock (FreeTypeFace.Gate) index = Index(codePoint);
         if (index != 0) return ForIndex(index, phase);
-        var fallbackPaths = UiFontFallbacks.For(_faithful);
+        var fallbackPaths = UiFontFallbacks.For(_faithful, codePoint);
         if (fallbackPaths.Length > 0)
         {
             // With fallback fonts the face's own glyph comes first, also outside the resource's Codes (Faithful), so the font's letters keep

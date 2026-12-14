@@ -952,6 +952,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 Console.WriteLine("warning   object streaming stopped waiting: memory pressure (VramGuard)");
                 return;
             }
+            Display.WindowKeepAlive.Tick();
             Thread.Sleep(1);
         }
         Console.WriteLine($"warning   object streaming did not finish in {timeoutMs / 1000} s");

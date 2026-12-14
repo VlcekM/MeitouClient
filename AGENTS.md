@@ -95,6 +95,9 @@ drop-in replacement that runs original content and mods unchanged.
   Metal can do it, even when nobody can test on a Mac: then something that misbehaves on Metal gets noticed, where something missing
   does not. At least check that the `-p:MeitouMetal=true` build passes, and say in the change that the Metal side is untested.
 - Where Metal can't do it, say so: a Metal note in the feature's doc and, for a setting, `LauncherSchema`'s Vulkan-only mark.
+- macOS serves a window's events only from the main thread, the one that loads and draws, and shows the game as not responding after about
+  2 s without them. Code that can hold that thread for over a second (a load step, a wait loop, a first-use build in the frame) follows
+  [The window on macOS](docs/metal-backend.md#the-window-on-macos); so does any change to how the Metal window is shown or goes full screen.
 
 ## Graphics presets
 

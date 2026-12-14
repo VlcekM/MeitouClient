@@ -1004,6 +1004,14 @@ internal sealed class HudComposer : IDisposable
     }
 
     /// <summary>
+    /// The scale of a floating window that follows the HUD: <paramref name="baseScale"/> (<see cref="ComputeBaseScale"/>), less where the
+    /// viewport is too small for the window (<paramref name="fit"/>: the room over the window's logical size), never below
+    /// <paramref name="floor"/>. No fixed upper limit: the base scale grows with the framebuffer's pixels (a 4K or Retina screen, a larger
+    /// Interface scale), and a window capped at a number comes out smaller than the HUD round it.
+    /// </summary>
+    internal static float WindowScale(float baseScale, float fit, float floor) => MathF.Max(floor, MathF.Min(baseScale, fit));
+
+    /// <summary>
     /// Computes the responsive base HUD scale from framebuffer resolution and user <c>UiScale</c>.
     /// At 1920x1080 with <c>uiScale = 1</c> this evaluates to <c>1.11</c>, scaling smoothly at 1440p/4K and smaller viewports.
     /// </summary>

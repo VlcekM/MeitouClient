@@ -152,6 +152,13 @@ Sources: the configured Kenshi install's `data/gui/`, the existing
     text uses the `Kenshi_StandardFont_Medium` resource's file, so a locale's font.
   Pre-built glyphs: the `Codes` ranges up to 1024 code points (Faithful), else ASCII and
   Latin-1; the rest on demand. Lines wrap at spaces and between CJK characters.
+  macOS key symbols: shortcuts are written there with the keyboard's own symbols (`Binding.DisplayName`: ⌃ Control, ⌥ Option, ⇧ Shift
+  in Apple's order with nothing between, "⌃⇧P"; the modifier keys themselves "Left Control", "Left Option"; the config form
+  `Binding.ToString` and every other system keep "Ctrl+Shift+P"). The four symbols U+2303, U+2325, U+21E7 and U+2318 are asked of a
+  system font first, in both modes (`UiFontFallbacks.For(faithful, codePoint)`: `/System/Library/Fonts/SFNS.ttf`, else `Apple Symbols.ttf`),
+  as the game's fonts lack them: **Verified** (cmap of the install's `Exo2-SemiBold/Bold/Medium`, `MailartRubberstamp`, `Sentencia`,
+  `TTZhongYuanJ`: none; `ume-pgs5`: ⇧ only; `SourceHanSerifK`: ⇧ and ⌘). **Observed** (2026-12-14, macOS 27.2, the settings' 11-unit
+  keycap in Meitou mode): all four draw from SFNS at the text's size beside Exo2.
   Fallback fonts (`UiFontFallbacks`, added by mods, [modding](../modding.md)): a character the font cannot draw comes from the
   face itself when only its `Codes` leave it out (Faithful), else from the first added file that has it, before the substitute, at the font's
   size and hinting mode. In Meitou mode the Kenshi folder's `Kenshi_StandardFont_Medium` files of `locale/zh_CN`, `ja_JP` and `ko_KR`

@@ -516,16 +516,7 @@ Ctrl+/ writes one frame's Metal capture (`.gputrace`), Alt+Enter toggles full sc
 [metal-performance-memory](metal-performance-memory.md#metal-profiler)), `ToggleFps` (unbound; Shift+F9) the fps counter. Insert or Ctrl+` opens the dev console ([ui-input](game/ui-input.md)
 "Dev console"), and the F10 menu's Tools rows open the pick & collision inspector's menu (its hulls drawn by the shared frame) and the interior
 editor. The agent control channel (`--control-dir`, `--exec`, `--screenshot-after`, `screenshot`, `state`, `hud`) is polled each frame; its `mouse`
-and `click` need the window's pointer path and are not done. Full screen on macOS is native (`NSWindow toggleFullScreen:`, the window
-has `FullScreenPrimary`): a Space of its own, so Cmd+Tab and Ctrl+Left/Right switch away, and AppKit hides the menu bar and Dock
-(**Observed** working, 2026-11-12, Apple M6, macOS 27.2).
-**Start (Observed 2026-11-12, Apple M6, macOS 27.2, from the run's log):** as on Vulkan, the world is read on a worker
-and the boot draws the Kenshi loading screen between its steps (`MetalLoadingCanvas`, docs/engine.md "Host and loading"); the
-window is made hidden and shown with the loading screen. A hidden window's `CAMetalLayer` gives no drawable, nor does the first `nextDrawable` right after it shows, so the window
-background is black for that moment. Full screen is asked for once the window is shown (AppKit ignores it for a hidden one), and loading
-frames are drawn until `NSWindowDidEnterFullScreenNotification` (`FullScreenTransitions`, ~0.6 s): AppKit animates into the Space only
-while events are handled, and a load step holding the thread earlier left the Space showing the empty window. Stills draw no
-loading frames.
+and `click` need the window's pointer path and are not done. The window, full screen and the main thread's duty to its events: [The window on macOS](#the-window-on-macos).
 The shared settings menu is now wired on Metal too (F10; Display, Graphics, Interface, Controls, Advanced and Audio),
 including the MetalFX preset (which owns the render scale), VSync, frame limit and full screen, persisted in
 `meitou.user.json`. **Observed** (reported): a window that is not the key window or is not visible (another app or Space active, covered,
@@ -990,6 +981,67 @@ noisy), compare differing samples and the worst channel (the noise floor is roug
 **End of a plan step / before reporting:** the Metal shot at the step's view, plus a Vulkan comparison only if
 that step's picture is meant to match the Vulkan one (water, characters, UI, post). Metal-only steps (indirect
 plumbing, profiling, docs) need no Vulkan run.
+
+## The window on macOS
+
+How the Metal path's window must behave, and why. Code: `MetalDisplay` ("Window and layer", "Events"), `MetalGameLoop.OpenDisplay`,
+`WindowKeepAlive`. Change these only with a Mac to test on; the log lines below show a regression.
+
+**AppKit's rules (the reasons):**
+
+- A window's events are delivered only on the main thread, which is also the thread that loads and draws. macOS shows an app that takes no
+  events for about 2 s as not responding (the spinning pointer over its window, "Application Not Responding" in the Dock and Force Quit), and
+  the window cannot be moved, focused or switched away from cleanly meanwhile.
+- Full screen is native (`NSWindow toggleFullScreen:`, the window has `FullScreenPrimary`): a Space of its own, so Cmd+Tab and
+  Ctrl+Left/Right switch away and AppKit hides the menu bar and the Dock. There is no borderless or exclusive mode here.
+- The change into or out of the Space is an animation (~0.6 s) that runs only while events are handled; a held thread leaves the Space showing
+  the window's last picture. AppKit ignores the request for a window that is not on screen. `NSWindowDidEnterFullScreenNotification` /
+  `...DidExit...` say when it ended (`FullScreenTransitions`).
+- The Space is made from a window that is on screen: the transition is window to Space, and there is no way to open in the Space directly.
+- A window not on screen gives no drawable, nor does the first `nextDrawable` after it shows; the window's black background fills that moment.
+- Activating the app is taking the focus from whatever the user is doing.
+
+**Contract:**
+
+1. **The window is on screen in its final state before anything loads.** `OpenDisplay` creates it and calls `MetalDisplay.Show` at once:
+   in front, and with the Full screen setting (not `--windowed`; always for the launcher benchmark) into its Space as soon as it is on screen
+   as an ordinary window (the key window, visible: ~50 ms of handled events), the events handled until the animation ended. macOS takes a
+   window into a Space, not an app that starts in one: do not ask for full screen in the same turn that shows the window. The window is still black, so no stale picture rides the animation and every frame after it is drawn at
+   the final size. Never move the full-screen request to the end of the load or into the game loop.
+2. **The game takes the focus once, at that moment.** Nothing later activates the app or re-enters full screen by itself. `--background` shows
+   the window behind the others without activating; full screen is then owed and entered when the user activates the game
+   (`MetalDisplay.ComeForward`, checked whenever events are handled, during the load as well).
+3. **The loading screen comes next, before the slow set-up**: the overlay and the loading screen are made and drawn first, then the post chain
+   (over a second of shader work), then the world's steps with loading frames between them.
+4. **Events are handled in one place, `MetalDisplay.HandleEvents`**, from the loading frames and the game loop. Never call the window's
+   `DoEvents` elsewhere on this path, and never wait on the main thread without it.
+5. **Nothing holds the main thread for more than about a second.** Work that can run off it goes to a worker and is awaited with
+   `LoadingHost.AwaitLoading` (loading frames meanwhile). Work that must stay on it is split by `LoadingHost.LoadingStep` / `LoadingFrame`
+   calls. A loop that waits on the main thread (a streamer's `Settle`) calls `WindowKeepAlive.Tick()` every round, and the shared frame draw
+   calls it between its pre-draw stages (`WorldFrame.StageDone`): the first game frame builds what it shows for
+   seconds. The tick handles events at most every 50 ms and draws nothing; it does nothing on Vulkan (no handler is set).
+6. **A long wait shows a moving loading screen where it can.** The streamers upload into an open frame, so the start's objects and foliage
+   settle inside loading frames (`MetalGameLoop.SettleStartObjects`, `LoadingHost.OpenLoadingFrame` / `CloseLoadingFrame`): every 33 ms the
+   wait's tick presents the open frame with the loading screen and begins the next. The first game frame still builds what it shows in one
+   frame; the loading screen stays over it and slides away from the second (`EndStartLoading`, `RevealStart`).
+7. **`--windowed` and `--background` are the run's alone**: the Full screen setting is saved only when the player changed the state the run
+   started in (`MetalDisplay.FullScreenChosen`).
+
+**The Dock icon** shows a load's progress (`DockProgress`: the icon with a bar, as the Dock tile's content view, fed the loading bar's
+fraction from `MetalDisplay.HandleEvents` at most four times a second), for the start and for a load between scenes, so it can be followed
+from another app or Space. When the load ends while the game is not the active app the icon bounces once (`requestUserAttention:`); never for
+a run started with `--background`, which asked not to draw attention. Not for a still or the launcher benchmark. **Observed** (2026-12-14,
+macOS 27.2, a `--background` run): the bar drawn by a stock `NSProgressIndicator` shows on the icon and goes when the world is up.
+
+**Log lines:** `window    on screen after N ms`, `window    entering native full screen` and `full-screen transition over after N ms` belong at the top of the log, before
+`game data`. `window    events not handled for N ms during <what>` reports every gap over 1 s between two `HandleEvents` calls: a new one, or
+one near 2000 ms, is a regression to fix by rule 5. `loading   no frame for N ms in the step <step>` is the loading frames' own gap (over 250 ms).
+
+**Observed** (2026-12-14, Apple silicon, macOS 27.2, a 3840x2160 Retina screen, a save loaded at start, from the run's log): the window on
+screen after 50 ms and in its Space 0.6 s later; the loading screen's first frame 0.4 s later; the longest gaps 1.35 s (the post chain's set-up) and
+1.45 s (inside the first game frame's draw), every loading step under 0.9 s. The start's objects and foliage settle for 5.8 s under
+about 150 loading frames; the first game frame then takes about 2.5 s under the still loading screen. Before rule 5's ticks the first game frame held the thread
+for 9.7 s, and before rule 1 full screen was entered only once the game loop ran, from a wait that handled no events for 2 s.
 
 ## Constraints
 

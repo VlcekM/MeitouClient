@@ -1188,6 +1188,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 Console.WriteLine("warning   foliage streaming stopped waiting: memory pressure (VramGuard)");
                 return;
             }
+            Display.WindowKeepAlive.Tick();
 
             // An impostor bake reads its rows back after the frame they were recorded into, and atlas uploads are spread over frames: end it.
             // A live host owns its open frame (Metal cannot end and reopen it here): leave the remaining bakes to its later frames.

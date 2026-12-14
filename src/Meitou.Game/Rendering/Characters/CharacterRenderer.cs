@@ -2192,6 +2192,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
                 Update(eye);
                 _content.Textures.Pump(wait: true);
                 if (_content.Textures.PendingCount == 0) break;
+                Display.WindowKeepAlive.Tick();
                 Thread.Sleep(1);
             }
             Update(eye);   // the indices of what has just landed

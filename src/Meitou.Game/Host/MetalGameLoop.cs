@@ -166,9 +166,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _openSettingsForStill;
 
     /// <summary>
-    /// The window was shown behind the others and the user has not brought the game forward yet (<see cref="ComeForwardWhenActivated"/>).
+    /// The full-screen state the run started in (<see cref="StartsFullScreen"/>), then the one last saved.
     /// </summary>
-    bool _shownBehind;
+    bool _runFullScreen;
 
     /// <summary>
     /// The text and quad painter of the HUD and the frame-stats lines (null when it could not be made).
@@ -192,15 +192,19 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (lacksRayQueries) return BenchmarkSpec.NoRayQueriesExit;
 
         SetUpMemoryAndWindow();
+        _display.HandleEvents("the device's set-up");
 
+        // The loading screen before the post chain, whose shaders take over a second: the window shows the screen that much sooner.
+        StartLoadingScreen();
         ReadSwitches();
         CreatePostChain();
+        host.Loader.LoadingFrame();
         _bench = new MetalPlayBench(host, ctx, BenchDescription);
-        ShowWindow();
         if (LoadWorld() is { } exit) return exit;
 
         // The audio device is up before the first frame; the title theme starts here when the menu is open.
         host.Sound.AttachAudio();
+        host.Loader.LoadingFrame();
 
         // The real input path: the window's keys and pointer go to PlayerInterface first (its panels, builds and the world's
         // selection/order clicks), then to the session's bindings so the strategy camera pans, turns and zooms.
@@ -212,6 +216,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.AgentChannel.InitControl();
 
         PrepareStills();
+        EndStartLoading();
         RunLoop();
 
         Shutdown();
@@ -222,7 +227,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The window and its display, with the run's vsync and frame cap; the world's files start on a worker meanwhile.
+    /// The window and its display, with the run's vsync and frame cap, on screen at once in the run's state: full screen or a window, in front
+    /// or (--background) behind the others (docs/metal-backend.md "The window on macOS"). The world's files start on a worker meanwhile.
     /// </summary>
     MetalDisplay OpenDisplay()
     {
@@ -234,16 +240,71 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             Size = new Vector2D<int>(host.WorldOptions.Width, host.WorldOptions.Height),
             Title = "Meitou (metal)",
-            // Hidden until the first loading frame is in it: shown at once, macOS showed an empty window and took that into the full-screen Space.
+            // Made hidden: MetalDisplay.Show puts it on screen, in front or behind, once its layer and black background are set.
             IsVisible = false,
             FramesPerSecond = 0,
             UpdatesPerSecond = 0,
         }, vsync);
 
-        // The one time the game takes the focus by itself: while it loads, the user may go elsewhere (ShowWindow).
-        if (!host.WorldOptions.Background) _display.Activate();
+        _runFullScreen = StartsFullScreen();
+        _display.Show(host.WorldOptions.Background, _runFullScreen);
+        WindowKeepAlive.Use(KeepWindowAlive);
+        if (host.WorldOptions.Screenshot is null && host.GameOptions.Benchmark is null) _display.LoadProgress = LoadFraction;
         return _display;
     }
+
+    /// <summary>
+    /// How often the start's settling objects present a loading frame (<see cref="KeepWindowAlive"/>).
+    /// </summary>
+    static readonly TimeSpan WaitFramePeriod = TimeSpan.FromMilliseconds(33);
+
+    /// <summary>
+    /// When <see cref="KeepWindowAlive"/> last drew a loading frame (Stopwatch ticks).
+    /// </summary>
+    long _waitFrameStamp;
+
+    /// <summary>
+    /// <see cref="SettleStartObjects"/> has a loading frame open that the streamers upload into.
+    /// </summary>
+    bool _settleFrameOpen;
+
+    /// <summary>
+    /// A round of a wait on the main thread (<see cref="WindowKeepAlive"/>): the window's events are handled. While the start's objects
+    /// settle, a loading frame as well, every <see cref="WaitFramePeriod"/>: the open frame is presented with the loading screen and the next
+    /// one begun, so the bar and the tips go on. The window closing then cancels the start, as between the steps.
+    /// </summary>
+    void KeepWindowAlive()
+    {
+        if (!_settleFrameOpen)
+        {
+            _display.KeepAlive();
+            return;
+        }
+        if (Stopwatch.GetElapsedTime(_waitFrameStamp) < WaitFramePeriod) return;
+
+        host.Loader.CloseLoadingFrame();
+        _settleFrameOpen = false;
+        OpenSettleFrame();
+    }
+
+    /// <summary>
+    /// Begins the loading frame the settling streamers upload into, waiting while none can be begun (a minimised window).
+    /// </summary>
+    void OpenSettleFrame()
+    {
+        while (!_settleFrameOpen)
+        {
+            if (!host.Loader.OpenLoadingFrame(out _settleFrameOpen)) throw new LoadingHost.LoadingCancelledException();
+            if (!_settleFrameOpen) Thread.Sleep(5);
+        }
+        _waitFrameStamp = Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>
+    /// Whether the run starts in native macOS full screen (a Space of its own): the shared window setting, and always for the launcher
+    /// benchmark (<see cref="MetalBenchmark"/>); --windowed keeps the window for one run.
+    /// </summary>
+    bool StartsFullScreen() => (host.Config.FullScreen || host.GameOptions.Benchmark is not null) && !host.WorldOptions.Windowed;
 
     /// <summary>
     /// The Metal device on the display.
@@ -309,7 +370,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// Switches native macOS full screen.
+    /// Switches native macOS full screen (Alt+Enter).
     /// </summary>
     void ToggleFullScreen() => _display.SetFullScreen(!_display.FullScreen);
 
@@ -358,6 +419,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _upscaling.Start(ChooseUpscalerMode());
         if (host.GameOptions.Benchmark is not null) MetalBenchmark.UseFixedResolution(_upscaling, host.Config);
         if (_upscaling.NoTaa) Console.WriteLine("metal     no TAA/upscaler: no jitter, no temporal resolve");
+        Console.WriteLine($"metal     upscaler {_upscaling.Mode.ToString().ToLowerInvariant()} at {_ctx.RenderScale:0.00}");
         // The seam's post chain for the shared WorldFrame.Draw: the scene effects and the composite are the same calls the local
         // loop used, with the jitter and temporal choice decided live as the settings change them.
         _postChain = new MetalPostChain(_ctx, _composite, _taa, host.WorldOptions.Post,
@@ -436,53 +498,22 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The overlay painter and the loading screen, then the window shown with the first loading frame in it, in place of the splash, and taken
-    /// into full screen. It comes forward only if the game still has the focus it took at start: one the user left while it loaded, or one started
-    /// with --background, is shown behind the others and stays there until the user brings it forward.
+    /// The overlay painter and the loading screen with its first frame, in place of the splash. The window is on screen already
+    /// (<see cref="OpenDisplay"/>).
     /// </summary>
-    void ShowWindow()
+    void StartLoadingScreen()
     {
         _openSettingsForStill = Environment.GetEnvironmentVariable("MEITOU_METAL_SETTINGS") is "1" or "true";
-        Console.WriteLine($"metal     upscaler {_upscaling.Mode.ToString().ToLowerInvariant()} at {_ctx.RenderScale:0.00}");
         // The text/quad painter, shared by the HUD and the debug panels. It is created even for a screenshot: the game's HUD is part of the picture.
         _overlay = DebugOverlay.TryCreate(_ctx);
         if (_overlay is not null) host.DebugMenu.Profiler = new FrameProfiler(new MetalStageTimer(_ctx), ProfilerMemory);
         _simProfile = new SimProfileWindow(host);
         CreateLoadingScreen();
 
-        // Shown before the first loading frame (a still draws none): the layer of a window not shown yet gives no drawable, nor does it for the
-        // first frame right after showing; the next one does (Observed 2026-11-12, Apple M6, macOS 27.2). The window's black background fills
-        // that moment. It is on screen before it goes full screen: AppKit ignores the request for a hidden window, and animates the Space from
-        // what it shows.
-        bool front = !host.WorldOptions.Background && _display.AppActive;
-        if (front) _window.IsVisible = true;   // GLFW activates the app when it shows a window
-        else _display.ShowBehind();
+        // The layer gives no drawable for the first frame after the window shows; the next one does (Observed 2026-11-12, Apple M6,
+        // macOS 27.2). The window's black background fills that moment.
         host.Loader.LoadingFrame();
-        if (front) EnterFullScreen();
-        else _shownBehind = true;
         host.Splash?.Dispose();
-    }
-
-    /// <summary>
-    /// The shared window setting: native macOS full screen (a Space of its own); --windowed keeps the window for one run.
-    /// </summary>
-    void EnterFullScreen()
-    {
-        if (!host.Config.FullScreen || host.WorldOptions.Windowed) return;
-        ToggleFullScreen();
-        AwaitFullScreen();
-    }
-
-    /// <summary>
-    /// Loading frames until the window is in its Space: AppKit runs the animation only while the window's events are handled, and a load step
-    /// holding the thread meanwhile left the Space showing the window's last picture. Not for a still, which draws no loading frames.
-    /// </summary>
-    void AwaitFullScreen()
-    {
-        if (host.WorldOptions.Screenshot is not null || host.Loader.Screen is null) return;
-        var watch = Stopwatch.StartNew();
-        while (_display.FullScreenTransitioning && host.Loader.LoadingFrame()) Thread.Sleep(5);
-        Console.WriteLine($"window    full-screen transition over after {watch.ElapsedMilliseconds} ms");
     }
 
     /// <summary>
@@ -495,7 +526,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             if (!ReadScene()) return 1;
             BootWorld();
             BootInterface();
-            EndStartLoading();
             return null;
         }
         catch (LoadingHost.LoadingCancelledException)
@@ -572,11 +602,44 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The start has loaded: no more loading frames, and the screen slides away over the world's first frames (Metal measures no warm-up).
+    /// The loading screen covers the first game frame, which is seconds long (<see cref="EndStartLoading"/>).
+    /// </summary>
+    bool _startCovered;
+
+    /// <summary>
+    /// The start is still loading: from the window's opening until the loading screen begins to leave.
+    /// </summary>
+    bool _startLoading = true;
+
+    /// <summary>
+    /// The loading bar's fraction while the start or a scene loads, for the Dock icon (<see cref="MetalDisplay.LoadProgress"/>); null otherwise.
+    /// </summary>
+    double? LoadFraction() =>
+        (_startLoading || host.Transitions.ActiveSceneLoad is not null) && host.Loader.Screen is { } screen ? screen.Progress : null;
+
+    /// <summary>
+    /// The start has loaded: no more loading frames (Metal measures no warm-up). The first game frame builds what it shows (characters,
+    /// effects, lamps, the terrain's material cache) and takes seconds, so the loading screen stays over it and slides away from the second
+    /// (<see cref="RevealStart"/>): leaving at once, its exit would be over before that frame is shown, and the world would pop in.
     /// </summary>
     void EndStartLoading()
     {
+        _startCovered = host.Loader.DrawsLoadingFrames;
         host.Loader.EndLoadingFrames();
+        if (_startCovered) return;
+
+        _startLoading = false;
+        host.Transitions.BeginWarm();
+    }
+
+    /// <summary>
+    /// After a frame is presented: once the first is, the loading screen that covered it slides away.
+    /// </summary>
+    void RevealStart()
+    {
+        if (!_startCovered) return;
+
+        (_startCovered, _startLoading) = (false, false);
         host.Transitions.BeginWarm();
     }
 
@@ -952,6 +1015,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The streamer settles the fine heights and biome maps round the camera before the first frame draws (the still's camera does not move).
         _streamer?.Settle(host.Camera.Eye);
         if (_streamer is { } settled) Console.WriteLine($"metal     {settled.Describe()}");
+        SettleStartObjects();
         // --fly-to with a still: walk the camera through the intervening windows before the picture, so the map-window
         // recenter/upload path is exercised without needing an interactive flight.
         if (host.WorldOptions.Screenshot is not null && host.WorldOptions.FlyToX is { } flyX && host.WorldOptions.FlyToZ is { } flyZ)
@@ -970,6 +1034,32 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             }
             if (_streamer is { } flown) Console.WriteLine($"metal     fly-to settled: {flown.Describe()}");
         }
+    }
+
+    /// <summary>
+    /// The objects and the foliage round the start's camera, made resident under the loading screen. The streamers upload into an open frame
+    /// (Metal), so they settle inside loading frames, which their waits present and begin anew (<see cref="KeepWindowAlive"/>). The first game
+    /// frame settles them too (<see cref="PrepareDrawInputs"/>), inside its one frame, where the window would show a still picture for the
+    /// seconds this takes; after this it finds them ready. Not for a still, which has no loading frames.
+    /// </summary>
+    void SettleStartObjects()
+    {
+        if (!host.Loader.DrawsLoadingFrames) return;
+
+        var watch = Stopwatch.StartNew();
+        OpenSettleFrame();
+        try
+        {
+            host.BuildingSync.UpdateBuildings();   // the sites of a loaded save, before the objects settle
+            _objects?.Settle(host.Camera.Eye);
+            _foliage?.Settle(host.Camera.Eye);
+        }
+        finally
+        {
+            if (_settleFrameOpen) host.Loader.CloseLoadingFrame();
+            _settleFrameOpen = false;
+        }
+        Console.WriteLine($"metal     objects and foliage settled at the start's view ({watch.ElapsedMilliseconds} ms)");
     }
 
     #endregion
@@ -1273,7 +1363,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             Console.Error.WriteLine($"loading   the loading screen did not load: {e.Message}");
             return;
         }
-        if (host.WorldOptions.Screenshot is null) host.Loader.BeginLoadingFrames(new MetalLoadingCanvas(_ctx, _window, _overlay));
+        if (host.WorldOptions.Screenshot is null)
+            host.Loader.BeginLoadingFrames(new MetalLoadingCanvas(_ctx, _display, _overlay, () => host.Loader.CurrentStep));
     }
 
     /// <summary>
@@ -1697,7 +1788,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Modding.FlushLuaSettings();
         host.Config.VSync = _display.VSync;
         host.Config.FpsLimit = _fpsLimit;
-        host.Config.FullScreen = _display.FullScreen;
+
+        // --windowed is this run's alone, as on Vulkan: the setting is written only when the player changed the state the run started in.
+        if (_display.FullScreenChosen != _runFullScreen) host.Config.FullScreen = _runFullScreen = _display.FullScreenChosen;
         if (_upscaling.Enabled) host.Config.MetalRenderScale = _ctx.RenderScale;   // without the upscaler it renders by the division
         if (_hud is not null && (!host.GameOptions.LowEnd || _hud.UiMode != Meitou.Data.Ui.UiMode.Faithful))
             host.Config.UiMode = _hud.UiMode;   // --low-end's Faithful UI is for the run
@@ -1799,6 +1892,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void HookKeyboard(Silk.NET.Input.IKeyboard keyboard)
     {
+        Binding.CommandEdits = true;   // OnKeyDown takes Command as the editing modifier
         keyboard.KeyDown += (keyboard, key, _) =>
         {
             _heldMenuKey = Repeats(key) ? (keyboard, key, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2) : null;
@@ -1875,7 +1969,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             if (key is SilkKey.Escape or SilkKey.Space) host.Transitions.SkyArrival?.Skip();
             return;
         }
-        bool ctrl = Ctrl();
+        // Command is the Mac's editing modifier: in a text field it is Ctrl to everything below, and elsewhere its chords are the system's.
+        bool command = Command();
+        if (command && !TextHasKeys() && !CommandUndo(key)) return;
+        if (command && CommandLineJump(key) is { } jump) (key, command) = (jump, false);
+        bool ctrl = Ctrl() || command;
         if (_hud is not null) _hud.HeldModifiers = InputBindings.Modifiers(ctrl, _shiftDown, Alt());
         // Ctrl+/ records one frame for Xcode's Metal debugger; it works over the settings dialog too.
         if (ctrl && (key is SilkKey.Slash or SilkKey.KeypadDivide))
@@ -1921,7 +2019,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
 
         if (!host.DevConsoleHost.ConsoleOpen) return false;
-        host.DevConsoleHost.ConsoleKey(keyboard, key);
+        host.DevConsoleHost.ConsoleKey(keyboard, key, editModifier: ctrl);
         return true;
     }
 
@@ -2308,6 +2406,38 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool Ctrl() => Held(SilkKey.ControlLeft, SilkKey.ControlRight);
 
     /// <summary>
+    /// A Command key is held.
+    /// </summary>
+    bool Command() => Held(SilkKey.SuperLeft, SilkKey.SuperRight);
+
+    /// <summary>
+    /// A text field or a window with text fields has the keyboard: the dev console, the settings dialog (its search and number fields), an
+    /// edit box or the chat, the debug menu's text or the sandbox picker. There Command edits as in every Mac app (Cmd+C, X, V, A, Z, and
+    /// Cmd+F for the settings' search): the key goes on as with Ctrl, which keeps working too. Anywhere else a key pressed with Command is
+    /// dropped, but for undo and redo (<see cref="CommandUndo"/>): it is a system chord or none, never the plain key's binding (Cmd+C must
+    /// not act as C).
+    /// </summary>
+    bool TextHasKeys() => host.DevConsoleHost.ConsoleOpen || _settings?.Modal == true || _hud?.UiEditing == true
+        || host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText || host.Sandbox.SandboxPicker is { Open: true };
+
+    /// <summary>
+    /// Cmd+Z and Cmd+Y (and Cmd+Shift+Z): undo and redo outside a text field too, where they go on as Ctrl+Z and Ctrl+Y, build mode's undo
+    /// and redo.
+    /// </summary>
+    static bool CommandUndo(SilkKey key) => key is SilkKey.Z or SilkKey.Y;
+
+    /// <summary>
+    /// The key Command turns an arrow into in a text field: Cmd+Left and Cmd+Right are the line's start and end (Home, End), as in every Mac
+    /// app; null for any other key.
+    /// </summary>
+    static SilkKey? CommandLineJump(SilkKey key) => key switch
+    {
+        SilkKey.Left => SilkKey.Home,
+        SilkKey.Right => SilkKey.End,
+        _ => null,
+    };
+
+    /// <summary>
     /// An Alt key is held.
     /// </summary>
     bool Alt() => Held(SilkKey.AltLeft, SilkKey.AltRight);
@@ -2678,24 +2808,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         while (!_window.IsClosing && !_quit)
         {
             _bench.Lap(PlayBench.BenchTail);
-            _window.DoEvents();
-            ComeForwardWhenActivated();
+            _display.HandleEvents("a frame");
             if (_window.IsClosing) break;
             if (!Frame()) break;
         }
-    }
-
-    /// <summary>
-    /// A window shown behind the others, once the user activates the game (the Dock icon, Cmd+Tab): AppKit brings it forward but does not make
-    /// it the key window, as it never was one, so it would get no keys; it is made key here and taken into full screen when the setting asks.
-    /// </summary>
-    void ComeForwardWhenActivated()
-    {
-        if (!_shownBehind || !_display.AppActive) return;
-
-        _shownBehind = false;
-        _display.MakeKey();
-        EnterFullScreen();
     }
 
     /// <summary>
@@ -2776,6 +2892,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_hud is not null) _hud.FeedbackPanel.ShotWithoutMenus = feedbackShot;
         if (_overlay is not null) DrawOverlays(_overlay, size, dt, eye, view, aspect, shown, feedbackShot, pointerMouse, pointerAt);
         PresentFrame(gpuCapture, recordStart);
+        RevealStart();
         _bench.FramePresented(_lastRecord);
         if (!_bench.Active) host.DebugMenu.Profiler?.EndFrame();
         TrimManagedHeap(now);
@@ -3295,7 +3412,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // F12's chart flushes the overlay itself: after the pass, never in a saved picture.
         if (!feedbackShot && !_shotFrame) DrawProfiler(target, size);
         // The scene changes use the same Kenshi loading screen as Vulkan; it covers the world until the sky arrival is done.
-        if (host.Loader.Screen is not null && (host.Transitions.ActiveSceneLoad is not null || host.Loader.Screen.Exiting))
+        bool covered = _startCovered || host.Transitions.ActiveSceneLoad is not null || host.Loader.Screen is { Exiting: true };
+        if (host.Loader.Screen is not null && covered)
         {
             overlay.Target = target;
             host.Loader.Screen.Draw(size.X, size.Y);

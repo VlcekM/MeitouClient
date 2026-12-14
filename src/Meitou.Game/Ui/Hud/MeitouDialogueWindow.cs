@@ -51,7 +51,7 @@ internal sealed class MeitouDialogueWindow
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
         float prevScale = canvas.Scale;
         bool prevBlocked = canvas.Input.BlockedByWindow;
-        float s = Math.Clamp(MathF.Min(baseScale, (viewportW - 32f) / LogicalWidth), 0.65f, 1.35f);
+        float s = HudComposer.WindowScale(baseScale, (viewportW - 32f) / LogicalWidth, 0.65f);
         canvas.Scale = s;
         canvas.Input.BlockedByWindow = !isOpen || player.FaithfulScreens.IsOpen("message") || player.FaithfulScreens.IsOpen("menu");
 

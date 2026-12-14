@@ -66,6 +66,30 @@ internal static class UiFontFallbacks
     }
 
     /// <summary>
+    /// macOS: the system fonts that hold the keyboard's modifier symbols (<see cref="IsKeySymbol"/>), the first that exists being used. The
+    /// game's own fonts have none of them, and the install's language fonts only some, in another style.
+    /// </summary>
+    static readonly string[] KeySymbolFonts = ["/System/Library/Fonts/SFNS.ttf", "/System/Library/Fonts/Apple Symbols.ttf"];
+
+    /// <summary>
+    /// The font the key symbols are drawn from; null where there is none (every system but macOS).
+    /// </summary>
+    static readonly string? KeySymbolFont = OperatingSystem.IsMacOS() ? KeySymbolFonts.FirstOrDefault(File.Exists) : null;
+
+    /// <summary>
+    /// The Mac keyboard's modifier symbols, which shortcuts are written with on macOS (<c>Binding.DisplayName</c>): ⇧ Shift, ⌃ Control,
+    /// ⌘ Command and ⌥ Option.
+    /// </summary>
+    static bool IsKeySymbol(int codePoint) => codePoint is 0x21E7 or 0x2303 or 0x2318 or 0x2325;
+
+    /// <summary>
+    /// <see cref="For(bool)"/> for one character: a key symbol (<see cref="IsKeySymbol"/>) is asked of <see cref="KeySymbolFont"/> first, in
+    /// both modes, so the four come from one font; every other character, and every character where that font is missing, as before.
+    /// </summary>
+    public static string[] For(bool faithful, int codePoint) =>
+        KeySymbolFont is { } symbols && IsKeySymbol(codePoint) ? [symbols, .. For(faithful)] : For(faithful);
+
+    /// <summary>
     /// Adds the standard font of each of <see cref="InstallLanguages"/> under the Kenshi folder <paramref name="installRoot"/>
     /// (<c>locale/&lt;code&gt;/gui/fonts/kenshi_fonts.xml</c>'s <see cref="InstallFontResource"/>) as Meitou mode's last fallbacks; a language
     /// without the folder, the resource or its file is left out.

@@ -13,6 +13,9 @@ sealed class VulkanLoadingCanvas(VulkanDisplay display, IWindow window, DebugOve
     public IWindow Window => window;
 
     /// <inheritdoc/>
+    public void HandleEvents() => window.DoEvents();
+
+    /// <inheritdoc/>
     public bool BeginLoadingFrame(int width, int height)
     {
         if (!display.BeginFrame(width, height)) return false;

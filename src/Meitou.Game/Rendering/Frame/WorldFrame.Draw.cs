@@ -187,12 +187,16 @@ static partial class WorldFrame
     {
         UpdateTerrain(ref f);
         StageClock.Lap(0);
+        StageDone();
         UpdateObjects(ref f);
         StageClock.Lap(1);
+        StageDone();
         UpdateFoliage(ref f);
         StageClock.Lap(2);
+        StageDone();
         UpdateCharacters(ref f);
         StageClock.Lap(StageClock.UpdChars);
+        StageDone();
     }
 
     /// <summary>
@@ -202,15 +206,27 @@ static partial class WorldFrame
     {
         PrepareSky(ref f);
         StageClock.Lap(3);
+        StageDone();
         UpdateEffects(ref f);
         StageClock.Lap(13);
+        StageDone();
         Shadows(ref f);
         StageClock.Lap(12);
+        StageDone();
         UpdateLighting(ref f);
         StageClock.Lap(14);
+        StageDone();
         RecordBlood(ref f);
         StageClock.Lap(StageClock.Blood, "blood decals");
+        StageDone();
     }
+
+    /// <summary>
+    /// Between the stages that come before the draw: a first frame builds what it shows there (characters, effects, lamps, the terrain's
+    /// material cache) and holds the thread for seconds, so the window is served meanwhile (<see cref="Display.WindowKeepAlive"/>; nothing on a
+    /// frame of normal length).
+    /// </summary>
+    static void StageDone() => Display.WindowKeepAlive.Tick();
 
     /// <summary>
     /// Draws the reflection, the sky and the scene into the picture, then finishes it.

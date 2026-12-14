@@ -115,6 +115,16 @@ public sealed unsafe class MetalDisplay : IDisposable
     int _transitionsAtRequest;
 
     /// <summary>
+    /// Full screen is owed to a window shown behind the others: it is entered when the user activates the game (<see cref="ComeForward"/>).
+    /// </summary>
+    bool _fullScreenWhenActivated;
+
+    /// <summary>
+    /// The window was shown behind the others and the user has not brought the game forward yet (<see cref="ComeForward"/>).
+    /// </summary>
+    bool _shownBehind;
+
+    /// <summary>
     /// The window the game draws into.
     /// </summary>
     public IWindow Window { get; }
@@ -183,6 +193,7 @@ public sealed unsafe class MetalDisplay : IDisposable
         layer.DisplaySyncEnabled = vsync;
         layer.AllowsNextDrawableTimeout = true;
         this._layer = layer;
+        _eventsStamp = Stopwatch.GetTimestamp();
         Window.Resize += size => Console.WriteLine($"metal     window resize event {size.X}x{size.Y} points");
         Window.FramebufferResize += size => Console.WriteLine($"metal     framebuffer resize event {size.X}x{size.Y} pixels");
         SyncLayer();
@@ -245,25 +256,82 @@ public sealed unsafe class MetalDisplay : IDisposable
     }
 
     /// <summary>
+    /// Puts the window on screen in the state the run asks for, before anything is loaded (docs/metal-backend.md "The window on macOS"). In front it
+    /// takes the focus, the one time the game does so by itself, and with <paramref name="fullScreen"/> goes into its Space as soon as it is on
+    /// screen as a window, the events handled here until AppKit says the animation is over: the window is still empty (black), so no stale picture rides the animation, and
+    /// every later frame is drawn at the final size. With <paramref name="behind"/> (--background) it is shown behind the other windows without
+    /// activating the app, and full screen waits until the user brings the game forward (<see cref="ComeForward"/>).
+    /// </summary>
+    public void Show(bool behind, bool fullScreen)
+    {
+        _bounceWhenLoaded = !behind;
+        if (behind)
+        {
+            MsgSendPtr(_nsWindow, OrderBackSelector.SelPtr, IntPtr.Zero);
+            (_shownBehind, _fullScreenWhenActivated) = (true, fullScreen);
+            return;
+        }
+
+        Activate();
+        Window.IsVisible = true;   // GLFW makes the window key as it shows it
+        if (!fullScreen) return;
+
+        // macOS takes a window into a Space, not an app that starts in one: the window is really on screen first (ordered in, the key
+        // window, its events handled), and only then asked to go full screen.
+        var watch = Stopwatch.StartNew();
+        while (!OnScreen && watch.Elapsed < OnScreenWait && !Window.IsClosing)
+        {
+            HandleEvents("the window's showing");
+            Thread.Sleep(5);
+        }
+        Console.WriteLine($"window    on screen after {watch.ElapsedMilliseconds} ms{(OnScreen ? "" : " (not the key window yet)")}");
+
+        SetFullScreen(true);
+        watch.Restart();
+        while (FullScreenTransitioning && !Window.IsClosing)
+        {
+            HandleEvents("the full-screen transition");
+            Thread.Sleep(5);
+        }
+        Console.WriteLine($"window    full-screen transition over after {watch.ElapsedMilliseconds} ms");
+    }
+
+    /// <summary>
+    /// The window is on screen as an ordinary window: the key window, and some part of it visible.
+    /// </summary>
+    bool OnScreen => !InBackground;
+
+    /// <summary>
+    /// How long <see cref="Show"/> waits for the window to be on screen before it asks for full screen anyway.
+    /// </summary>
+    static readonly TimeSpan OnScreenWait = TimeSpan.FromSeconds(1);
+
+    /// <summary>
     /// Brings the app to the front.
     /// </summary>
     public void Activate() => ObjectiveC.objc_msgSend(SharedApplication, "activateIgnoringOtherApps:", true);
 
     /// <summary>
+    /// A window shown behind the others, once the user activates the game (the Dock icon, Cmd+Tab): AppKit brings it forward but does not make
+    /// it the key window, as it never was one, so it would get no keys; it is made key here and taken into full screen when the run asks for
+    /// it. Nothing waits for that animation: the caller goes on handling events (loading frames or the game's).
+    /// </summary>
+    void ComeForward()
+    {
+        if (!_shownBehind || !AppActive) return;
+
+        _shownBehind = false;
+        MsgSendPtr(_nsWindow, MakeKeySelector.SelPtr, IntPtr.Zero);
+        if (!_fullScreenWhenActivated) return;
+
+        _fullScreenWhenActivated = false;
+        SetFullScreen(true);
+    }
+
+    /// <summary>
     /// The app is the active one (it has the focus, its menu bar is shown).
     /// </summary>
-    public bool AppActive => ObjectiveC.bool_objc_msgSend(SharedApplication, "isActive");
-
-    /// <summary>
-    /// Shows the window behind every other window of its level, without activating the app; activating it (the Dock icon, Cmd+Tab) brings the
-    /// window forward.
-    /// </summary>
-    public void ShowBehind() => MsgSendPtr(_nsWindow, OrderBackSelector.SelPtr, IntPtr.Zero);
-
-    /// <summary>
-    /// Makes the window the key window (the one that gets the keys) and puts it in front of the app's others.
-    /// </summary>
-    public void MakeKey() => MsgSendPtr(_nsWindow, MakeKeySelector.SelPtr, IntPtr.Zero);
+    bool AppActive => ObjectiveC.bool_objc_msgSend(SharedApplication, "isActive");
 
     /// <summary>
     /// <c>[NSApplication sharedApplication]</c>.
@@ -313,6 +381,12 @@ public sealed unsafe class MetalDisplay : IDisposable
     public bool FullScreen => _fullScreenAskedStamp != 0 && Stopwatch.GetElapsedTime(_fullScreenAskedStamp) < FullScreenTransition
         ? _fullScreenWanted
         : (ObjectiveC.ulong_objc_msgSend(_nsWindow, "styleMask") & FullScreenStyleMask) != 0;
+
+    /// <summary>
+    /// The full-screen state the player has chosen: <see cref="FullScreen"/>, or full screen still owed to a window waiting behind the others
+    /// (<see cref="ComeForward"/>). This is what the setting saves.
+    /// </summary>
+    public bool FullScreenChosen => FullScreen || _fullScreenWhenActivated;
 
     /// <summary>
     /// The animation into or out of the full-screen Space last asked for is still running: AppKit has not said it ended, and it was asked for less
@@ -395,6 +469,103 @@ public sealed unsafe class MetalDisplay : IDisposable
         /// The size.
         /// </summary>
         public readonly double Width, Height;
+    }
+
+    #endregion
+
+    #region Events
+
+    /// <summary>
+    /// How long the main thread may go without handling the window's events before it is logged. macOS shows an app that does not take its
+    /// events for about two seconds as not responding (the spinning pointer over its window, "Application Not Responding" in the Dock and Force
+    /// Quit), and a full-screen animation stands still meanwhile.
+    /// </summary>
+    static readonly TimeSpan EventsOverdue = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// How often a wait on the main thread handles the events (<see cref="KeepAlive"/>).
+    /// </summary>
+    static readonly TimeSpan KeepAlivePeriod = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>
+    /// When the events were last handled (Stopwatch ticks; 0 before the first time).
+    /// </summary>
+    long _eventsStamp;
+
+    /// <summary>
+    /// Handles the window's events: the only place the Metal path does so (docs/metal-backend.md "The window on macOS"). AppKit delivers events only
+    /// on the main thread, which is the one that loads and draws, so everything that holds it must come back here often: a gap past
+    /// <see cref="EventsOverdue"/> is logged with <paramref name="during"/>, what the thread was doing since the last call.
+    /// </summary>
+    public void HandleEvents(string during)
+    {
+        if (_eventsStamp != 0 && Stopwatch.GetElapsedTime(_eventsStamp) is var held && held > EventsOverdue)
+            Console.WriteLine($"window    events not handled for {held.TotalMilliseconds:0} ms during {during}");
+
+        Window.DoEvents();
+        _eventsStamp = Stopwatch.GetTimestamp();
+        ComeForward();
+        ShowLoadProgress();
+    }
+
+    /// <summary>
+    /// <see cref="HandleEvents"/> for a wait on the main thread that calls every round (<see cref="WindowKeepAlive"/>): at most once in
+    /// <see cref="KeepAlivePeriod"/>. Nothing is drawn, so the window keeps its last picture, but it moves, takes the focus and leaves no
+    /// spinning pointer.
+    /// </summary>
+    public void KeepAlive()
+    {
+        if (Stopwatch.GetElapsedTime(_eventsStamp) >= KeepAlivePeriod) HandleEvents("a wait");
+    }
+
+    #endregion
+
+    #region Dock
+
+    /// <summary>
+    /// NSInformationalRequest: the Dock icon bounces once.
+    /// </summary>
+    const ulong InformationalRequest = 10;
+
+    /// <summary>
+    /// The <c>requestUserAttention:</c> selector.
+    /// </summary>
+    static readonly Selector RequestAttentionSelector = new("requestUserAttention:");
+
+    /// <summary>
+    /// A load ended while the user was elsewhere: the Dock icon bounces. Not for a run shown behind the others (--background), which asked
+    /// not to draw attention.
+    /// </summary>
+    bool _bounceWhenLoaded;
+
+    /// <summary>
+    /// The Dock icon shows a load's progress now.
+    /// </summary>
+    bool _loadShown;
+
+    /// <summary>
+    /// The fraction (0..1) of the load running, null when none is: asked whenever the events are handled and shown on the Dock icon
+    /// (<see cref="DockProgress"/>), so a load can be followed from another app or Space. Null (the default) shows nothing.
+    /// </summary>
+    public Func<double?>? LoadProgress { get; set; }
+
+    /// <summary>
+    /// The running load's progress on the Dock icon; once it ends the plain icon again, with one bounce when the game is not the active app
+    /// (AppKit ignores the request for an active one).
+    /// </summary>
+    void ShowLoadProgress()
+    {
+        if (LoadProgress?.Invoke() is { } fraction)
+        {
+            DockProgress.Show(fraction);
+            _loadShown = true;
+            return;
+        }
+        if (!_loadShown) return;
+
+        _loadShown = false;
+        DockProgress.Hide();
+        if (_bounceWhenLoaded && !AppActive && !Window.IsClosing) SendUInteger(SharedApplication, RequestAttentionSelector.SelPtr, InformationalRequest);
     }
 
     #endregion
