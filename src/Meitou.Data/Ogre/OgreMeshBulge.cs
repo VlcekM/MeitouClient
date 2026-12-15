@@ -3,21 +3,26 @@ using System.Numerics;
 namespace Meitou.Data.Ogre;
 
 /// <summary>
-/// A radial edit in mesh space: centre, affected side (zero: all round), reach and signed strength (<see cref="OgreMeshBulge"/>).
+/// A radial edit in mesh space: centre, affected side (exactly zero: all round), reach and signed strength (<see cref="OgreMeshBulge"/>).
 /// </summary>
 public readonly record struct MeshBulge(Vector3 Centre, Vector3 Forward, float Radius, float Push)
 {
     /// <summary>
-    /// The reach along the mesh's X, Y and Z axes as shares of <see cref="Radius"/>: (1, 1, 1) a ball, a longer axis an ellipsoid along it.
+    /// The reach along the axes of <see cref="Axes"/> as shares of <see cref="Radius"/>: (1, 1, 1) a ball, a longer axis an ellipsoid along it.
     /// </summary>
     public Vector3 Stretch { get; init; } = Vector3.One;
+
+    /// <summary>
+    /// The turn from the mesh's axes to the axes <see cref="Stretch"/> scales along (identity: the mesh's own).
+    /// </summary>
+    public Quaternion Axes { get; init; } = Quaternion.Identity;
 }
 
 /// <summary>
-/// A vertex at fractional reach t (its distance from the centre over the reach along its ray: the radius, scaled per axis by the stretch) along
-/// ray d moves along d by Push * facing * (1 - t)², where facing is max(0, d·Forward), or 1 all round. Inward edits also multiply by 2t so no
-/// vertex is drawn through the centre. In both cases the new distance increases with the old distance along every ray, keeping clothing
-/// outside the body. Normals follow the deformation's inverse transpose. See docs/modding.md "Look bulges".
+/// A vertex at fractional reach t (its distance from the centre over the reach along its ray: the radius, scaled by the stretch along the bulge's
+/// axes) along ray d moves along d by Push * facing * (1 - t)², where facing is max(0, d·Forward), or 1 all round. Inward edits also multiply by
+/// 2t so no vertex is drawn through the centre. In both cases the new distance increases with the old distance along every ray, so a point
+/// outside another along a ray stays outside it. Normals follow the deformation's inverse transpose. See docs/modding.md "Look bulges".
 /// </summary>
 public static class OgreMeshBulge
 {
@@ -27,14 +32,20 @@ public static class OgreMeshBulge
     public const float MaxPushShare = 0.45f;
 
     /// <summary>
+    /// The shortest side vector taken as a side; a shorter nonzero one is refused rather than read as all round.
+    /// </summary>
+    public const float MinSide = 1e-6f;
+
+    /// <summary>
     /// The step of the numeric derivative the normals are moved by, as a share of the shortest reach.
     /// </summary>
     const float DerivativeStep = 0.001f;
 
     /// <summary>
-    /// A checked edit: the unit side (zero: all round), one over the reach per axis, the capped strength and the derivative's step.
+    /// A checked edit: the unit side (zero: all round), the turn into the stretch's axes, one over the reach per axis, the capped strength and
+    /// the derivative's step.
     /// </summary>
-    readonly record struct Edit(Vector3 Centre, Vector3 Forward, Vector3 InverseReach, float Push, float Step);
+    readonly record struct Edit(Vector3 Centre, Vector3 Forward, Quaternion IntoAxes, Vector3 InverseReach, float Push, float Step);
 
     /// <summary>
     /// Applies <paramref name="bulge"/> to every vertex block of <paramref name="mesh"/> in place: positions, and normals where the block has
@@ -53,6 +64,11 @@ public static class OgreMeshBulge
     }
 
     /// <summary>
+    /// Whether <paramref name="bulge"/> can move anything: valid (<see cref="Problem"/>) with a nonzero push.
+    /// </summary>
+    public static bool Moves(MeshBulge bulge) => Prepared(bulge) is not null;
+
+    /// <summary>
     /// Where <paramref name="p"/> goes under <paramref name="bulge"/>.
     /// </summary>
     public static Vector3 Move(Vector3 p, MeshBulge bulge) => Prepared(bulge) is { } edit ? Displace(p, edit) : p;
@@ -64,13 +80,28 @@ public static class OgreMeshBulge
         Prepared(bulge) is { } edit ? NormalAt(p, n, edit) : n;
 
     /// <summary>
+    /// Why a bulge with these values can move nothing however it is pushed, null when it is valid: the radius, push, side, stretch and axes must
+    /// be finite, the radius and every stretch positive, the side exactly zero (all round) or at least <see cref="MinSide"/> long, the axes a
+    /// turn. The one check for look bulges (<c>LookBulge</c>) and mesh bulges alike.
+    /// </summary>
+    public static string? Problem(float radius, float push, Vector3 side, Vector3 stretch, Quaternion axes)
+    {
+        if (!float.IsFinite(radius) || radius <= 0) return "its radius is not a positive number";
+        if (!float.IsFinite(push)) return "its push is not a number";
+        if (!Finite(side) || (side != Vector3.Zero && side.Length() < MinSide)) return "its direction is neither zero nor a direction";
+        if (!Finite(stretch) || !(stretch.X > 0 && stretch.Y > 0 && stretch.Z > 0)) return "its stretch is not positive on every axis";
+        if (!Finite(axes) || MathF.Abs(axes.Length() - 1) > 1e-3f) return "its axes are not a turn";
+        return null;
+    }
+
+    /// <summary>
     /// Where <paramref name="p"/> goes under a checked edit.
     /// </summary>
     static Vector3 Displace(Vector3 p, Edit edit)
     {
         var from = p - edit.Centre;
         float r = from.Length();
-        float t = (from * edit.InverseReach).Length();
+        float t = Reach(from, edit);
         if (!(r > 0 && t < 1)) return p;
 
         var d = from / r;
@@ -85,11 +116,16 @@ public static class OgreMeshBulge
     }
 
     /// <summary>
+    /// The share of the reach <paramref name="from"/> (from the centre) is at: 1 on the ellipsoid's surface.
+    /// </summary>
+    static float Reach(Vector3 from, Edit edit) => (Vector3.Transform(from, edit.IntoAxes) * edit.InverseReach).Length();
+
+    /// <summary>
     /// The normal at <paramref name="p"/> under a checked edit, by central differences of the move.
     /// </summary>
     static Vector3 NormalAt(Vector3 p, Vector3 n, Edit edit)
     {
-        if (((p - edit.Centre) * edit.InverseReach).LengthSquared() >= 1) return n;
+        if (Reach(p - edit.Centre, edit) >= 1) return n;
 
         float h = edit.Step;
         var dx = (Displace(p + Vector3.UnitX * h, edit) - Displace(p - Vector3.UnitX * h, edit)) / (2 * h);
@@ -102,27 +138,30 @@ public static class OgreMeshBulge
     }
 
     /// <summary>
-    /// <paramref name="b"/> checked once per mesh: finite, a positive radius and stretch, a nonzero push; its side made unit (zero stays all
-    /// round) and its push capped either way at <see cref="MaxPushShare"/> of its shortest reach. Null when it can move nothing.
+    /// <paramref name="b"/> checked once per mesh (<see cref="Problem"/>, a finite centre, a nonzero push): its side made unit (exactly zero stays
+    /// all round) and its push capped either way at <see cref="MaxPushShare"/> of its shortest reach. Null when it can move nothing.
     /// </summary>
     static Edit? Prepared(MeshBulge b)
     {
-        if (!float.IsFinite(b.Radius) || b.Radius <= 0 || !float.IsFinite(b.Push) || b.Push == 0) return null;
-        if (!Finite(b.Centre) || !Finite(b.Forward) || !Finite(b.Stretch)) return null;
-        if (!(b.Stretch.X > 0 && b.Stretch.Y > 0 && b.Stretch.Z > 0)) return null;
+        if (b.Push == 0 || !Finite(b.Centre) || Problem(b.Radius, b.Push, b.Forward, b.Stretch, b.Axes) is not null) return null;
 
-        float length = b.Forward.Length();
-        var forward = length > 1e-6f ? b.Forward / length : Vector3.Zero;
+        var forward = b.Forward == Vector3.Zero ? Vector3.Zero : Vector3.Normalize(b.Forward);
         var reach = b.Radius * b.Stretch;
         float shortest = MathF.Min(reach.X, MathF.Min(reach.Y, reach.Z));
         float limit = MaxPushShare * shortest;
-        return new Edit(b.Centre, forward, Vector3.One / reach, Math.Clamp(b.Push, -limit, limit), shortest * DerivativeStep);
+        var into = Quaternion.Inverse(Quaternion.Normalize(b.Axes));
+        return new Edit(b.Centre, forward, into, Vector3.One / reach, Math.Clamp(b.Push, -limit, limit), shortest * DerivativeStep);
     }
 
     /// <summary>
     /// Whether every component of <paramref name="v"/> is a finite number.
     /// </summary>
     static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+
+    /// <summary>
+    /// Whether every component of <paramref name="q"/> is a finite number.
+    /// </summary>
+    static bool Finite(Quaternion q) => float.IsFinite(q.X) && float.IsFinite(q.Y) && float.IsFinite(q.Z) && float.IsFinite(q.W);
 
     /// <summary>
     /// Moves one vertex block's float positions and normals.

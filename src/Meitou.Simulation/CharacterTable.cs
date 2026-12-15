@@ -1057,10 +1057,31 @@ public sealed class CharacterCold
     }
 
     /// <summary>
-    /// The snapshot's look with all active bulges, reused until the appearance or a contribution changes.
+    /// Layer <paramref name="layer"/>'s strength; 1 when none is set.
     /// </summary>
-    public CharacterAppearance? DrawnAppearance() =>
-        Appearance is { } look && _bulges is not null ? _bulges.Draw(look) : Appearance;
+    internal float BulgeStrengthOf(int layer) => _bulges?.StrengthOf(layer) ?? 1;
+
+    /// <summary>
+    /// Sets layer <paramref name="layer"/>'s strength (<see cref="ModLookBulges.SetStrength"/>).
+    /// </summary>
+    internal void SetBulgeStrength(int layer, float strength) => (_bulges ??= new()).SetStrength(layer, strength);
+
+    /// <summary>
+    /// Which layers of look bulges are on this character, in drawing order, with their mod, bulge count, strength and whether they are drawn
+    /// (docs/modding.md "Look bulges"); read only, empty for none. Every layer counts as drawn outside a world's publish.
+    /// </summary>
+    public IReadOnlyList<LookBulgeLayer> LookBulgeLayers => _bulges?.Layers(null) ?? [];
+
+    /// <summary>
+    /// The snapshot's look with every layer's bulges, reused until the appearance or a layer changes.
+    /// </summary>
+    public CharacterAppearance? DrawnAppearance() => DrawnAppearance(null);
+
+    /// <summary>
+    /// <see cref="DrawnAppearance()"/> leaving out the layers of mods that have faulted in <paramref name="faults"/> (the world's).
+    /// </summary>
+    internal CharacterAppearance? DrawnAppearance(ModSystemFaults? faults) =>
+        Appearance is { } look && _bulges is not null ? _bulges.Draw(look, faults) : Appearance;
 
     /// <summary>
     /// The turret a mod has the character man from where it is (null: none; Meitou's, docs/modding.md "Carriers").

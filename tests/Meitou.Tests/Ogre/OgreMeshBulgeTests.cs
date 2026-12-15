@@ -280,6 +280,166 @@ public sealed class OgreMeshBulgeTests
     }
 
     /// <summary>
+    /// A layer the registry has not taken reads nothing, not even the fork's shared list, and sets nothing.
+    /// </summary>
+    [Fact]
+    public void UntakenLayerReadsNothing()
+    {
+        var shared = new LookBulge("root", Vector3.Zero, 3, 1);
+        var cold = new CharacterCold { LookBulges = [shared] };
+        var untaken = new ModLookBulges("untaken");
+
+        Assert.Empty(untaken.Of(cold));
+        Assert.Equal(1, untaken.StrengthOf(cold));
+        untaken.SetStrength(cold, 0);
+        Assert.Equal([shared], cold.LookBulges);
+        Assert.Single(cold.LookBulgeLayers);
+    }
+
+    /// <summary>
+    /// Only an exactly zero direction is all round: a nonzero one too short to be a direction is refused, by the mesh edit and by the look bulge.
+    /// </summary>
+    [Fact]
+    public void TinyDirectionIsRefused()
+    {
+        var tiny = Belly with { Forward = new Vector3(1e-8f, 0, 0) };
+        Assert.False(OgreMeshBulge.Moves(tiny));
+        Assert.Equal(Vector3.UnitZ, OgreMeshBulge.Move(Vector3.UnitZ, tiny));
+        Assert.True(OgreMeshBulge.Moves(tiny with { Forward = Vector3.Zero }));
+        Assert.NotNull((new LookBulge("root", Vector3.Zero, 3, 1) { Direction = new Vector3(0, 1e-9f, 0) }).Problem());
+        Assert.Null((new LookBulge("root", Vector3.Zero, 3, 1) { Direction = Vector3.Zero }).Problem());
+    }
+
+    /// <summary>
+    /// A bulge that pushes nothing, or a layer at strength 0, makes no mesh edit and leaves the drawn look the character's own; a bulge that can
+    /// never move is left out when set.
+    /// </summary>
+    [Fact]
+    public void IneffectiveBulgesMakeNoMesh()
+    {
+        var rig = Rig(Quaternion.Identity);
+        var look = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") };
+        var flat = new LookBulge("root", Vector3.Zero, 3, 0);
+        Assert.Null(MeshEdits.Of(null, look.WithBulges([flat]), rig));
+
+        var cold = new CharacterCold { Appearance = look };
+        var layer = Layer("ineffective");
+        layer.Set(cold, [flat, flat with { Radius = -1 }]);
+        Assert.Equal([flat], layer.Of(cold));
+        Assert.Same(look, cold.DrawnAppearance());
+
+        layer.Set(cold, [flat with { Push = 1 }]);
+        layer.SetStrength(cold, 0);
+        Assert.Same(look, cold.DrawnAppearance());
+        Assert.False(Assert.Single(cold.LookBulgeLayers).Drawn);
+    }
+
+    /// <summary>
+    /// A layer's strength multiplies its pushes, rounded to its steps; a strength within the same step keeps the drawn look, and other layers
+    /// keep their own strength.
+    /// </summary>
+    [Fact]
+    public void StrengthScalesEachLayerInSteps()
+    {
+        var look = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") };
+        var cold = new CharacterCold { Appearance = look };
+        var belly = Layer("belly");
+        belly.Steps = 8;
+        var weight = Layer("weight");
+        var bump = new LookBulge("root", Vector3.Zero, 4, 2);
+        belly.Set(cold, [bump]);
+        weight.Set(cold, [bump with { Direction = Vector3.Zero }]);
+
+        belly.SetStrength(cold, 0.3f);
+        weight.SetStrength(cold, 0.35f);
+        var drawn = cold.DrawnAppearance()!;
+        Assert.Equal(0.25f, belly.StrengthOf(cold));
+        Assert.Equal([bump with { Push = 0.5f }, bump with { Direction = Vector3.Zero, Push = 0.7f }], drawn.Bulges);
+
+        belly.SetStrength(cold, 0.26f);
+        Assert.Same(drawn, cold.DrawnAppearance());
+        Assert.Equal([bump], belly.Of(cold));
+        Assert.Equal([0.25f, 0.35f], cold.LookBulgeLayers.Select(l => l.Strength));
+        Assert.Throws<ArgumentOutOfRangeException>(() => belly.SetStrength(cold, float.NaN));
+    }
+
+    /// <summary>
+    /// Along its bone a bulge's offset, side and stretch turn with the bone's bind rotation; without it they stay in the model's axes.
+    /// </summary>
+    [Fact]
+    public void AlongBoneTurnsWithTheBone()
+    {
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
+        var rig = Rig(turn);
+        var look = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") };
+        var arm = new LookBulge("root", Vector3.UnitZ, 1, 0.3f) { Direction = Vector3.UnitZ, Stretch = new Vector3(1, 1, 3), AlongBone = true };
+
+        var placed = Assert.Single(MeshEdits.Of(null, look.WithBulges([arm]), rig)!.Bulges!);
+        Assert.Equal(Vector3.UnitY + Vector3.UnitX, placed.Centre, new VectorClose());
+        Assert.Equal(Vector3.UnitX, placed.Forward, new VectorClose());
+        Assert.True(OgreMeshBulge.Move(placed.Centre + Vector3.UnitX * 2, placed) != placed.Centre + Vector3.UnitX * 2);
+        Assert.Equal(placed.Centre + Vector3.UnitZ * 2, OgreMeshBulge.Move(placed.Centre + Vector3.UnitZ * 2, placed with { Forward = Vector3.Zero }));
+
+        var modelAxes = Assert.Single(MeshEdits.Of(null, look.WithBulges([arm with { AlongBone = false }]), rig)!.Bulges!);
+        Assert.Equal(Vector3.UnitY + Vector3.UnitZ, modelAxes.Centre);
+        Assert.Equal(Quaternion.Identity, modelAxes.Axes);
+    }
+
+    /// <summary>
+    /// Once a system of a mod faults in a world, that mod's layers are left out of the look the world draws, and diagnostics say so.
+    /// </summary>
+    [Fact]
+    public void FaultedModsLayersAreNotDrawn()
+    {
+        var look = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") };
+        var cold = new CharacterCold { Appearance = look };
+        var bump = new LookBulge("root", Vector3.Zero, 4, 1);
+        Layer("faulty-mod").Set(cold, [bump]);
+        Layer("steady-mod").Set(cold, [bump with { Push = -1 }]);
+
+        var system = new IdleSystem();
+        SimulationExtensions.Made(system, new SystemFactory("faulty-mod", "idle", default, _ => null));
+        var faults = new ModSystemFaults();
+        faults.Add(system);
+        Assert.Equal([bump, bump with { Push = -1 }], cold.DrawnAppearance(faults)!.Bulges);
+
+        faults.Fault(0, "test", new InvalidOperationException("test"));
+        Assert.Equal([bump with { Push = -1 }], cold.DrawnAppearance(faults)!.Bulges);
+        Assert.Equal([bump, bump with { Push = -1 }], cold.DrawnAppearance()!.Bulges);
+    }
+
+    /// <summary>
+    /// A tick system that does nothing.
+    /// </summary>
+    sealed class IdleSystem : ITickSystem;
+
+    /// <summary>
+    /// Vectors equal within a float's rounding.
+    /// </summary>
+    sealed class VectorClose : IEqualityComparer<Vector3>
+    {
+        /// <summary>
+        /// Whether <paramref name="a"/> and <paramref name="b"/> are within 1e-5 of each other.
+        /// </summary>
+        public bool Equals(Vector3 a, Vector3 b) => Vector3.Distance(a, b) < 1e-5f;
+
+        /// <summary>
+        /// Every vector hashes alike, so only <see cref="Equals(Vector3, Vector3)"/> decides.
+        /// </summary>
+        public int GetHashCode(Vector3 v) => 0;
+    }
+
+    /// <summary>
+    /// A rig of one bone, "root", one unit up and turned by <paramref name="turn"/>.
+    /// </summary>
+    static SkeletonRig Rig(Quaternion turn)
+    {
+        var skeleton = new OgreSkeleton();
+        skeleton.Bones.Add(new OgreBone { Name = "root", Position = Vector3.UnitY, Orientation = turn });
+        return new SkeletonRig(skeleton);
+    }
+
+    /// <summary>
     /// A layer the registry has taken, as a mod's <c>AddLookBulges</c> gives once loaded.
     /// </summary>
     static ModLookBulges Layer(string mod)

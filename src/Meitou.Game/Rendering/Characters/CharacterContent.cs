@@ -1206,26 +1206,55 @@ internal sealed class CharacterContent : IDisposable
     bool AllPrepared(CharacterAppearance c, bool close)
     {
         if (FindMesh(c.BodyMesh) is not { } body) return false;
-        if (c.Bulges.Count == 0) return IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close, null));
+        if (c.Bulges.Count == 0) return IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close));
         if (!AnyPrepared(body, close) || BodySkeletonName(body) is not { } name || Rig(name) is not { } rig) return false;
 
-        bool bodyReady = MeshEdits.Of(null, c, rig) is { } edits ? IsFittedPrepared(body, close, edits) : IsPrepared(body, close);
-        return bodyReady && c.Parts.All(p => IsPartPrepared(c, p, close, rig));
+        return IsBulgedBodyPrepared(c, body, close, rig) && c.Parts.All(p => IsBulgedPartPrepared(c, p, close, rig));
     }
 
     /// <summary>
-    /// Whether part <paramref name="p"/>'s mesh is prepared (or uploaded) already, with the edits <see cref="Start"/> gives it (an armour fit, and
-    /// on a shared skeleton the look's bulges placed on <paramref name="rig"/>; none without a rig); true without a mesh.
+    /// Whether part <paramref name="p"/>'s mesh is prepared (or uploaded) already, fitted when <see cref="ArmourClipFix"/> fits it; true without
+    /// a mesh.
     /// </summary>
-    bool IsPartPrepared(CharacterAppearance c, CharacterPart p, bool close, SkeletonRig? rig)
+    bool IsPartPrepared(CharacterAppearance c, CharacterPart p, bool close) =>
+        FindMesh(p.Mesh) is not { } path
+        || (ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones) is { } fit
+            ? IsFittedPrepared(path, close, new MeshEdits(fit, null))
+            : IsPrepared(path, close));
+
+    /// <summary>
+    /// Whether a bulged look's body is prepared with the edits <see cref="Start"/> gives it, found by its whole cache key (no scan, however
+    /// many edited copies there are); its plain mesh when none of the bulges reaches the rig.
+    /// </summary>
+    bool IsBulgedBodyPrepared(CharacterAppearance c, string body, bool close, SkeletonRig rig)
+    {
+        if (MeshEdits.Of(null, c, rig) is not { } edits) return IsPrepared(body, close);
+
+        var key = (body.ToLowerInvariant(), rig.BoneCount, close, PartMapPath(c)?.ToLowerInvariant(), (GearSway.Bake?)null, edits);
+        return IsReady(key);
+    }
+
+    /// <summary>
+    /// Whether part <paramref name="p"/> of a bulged look is prepared with the edits <see cref="Start"/> gives it (its armour fit, and on the
+    /// shared skeleton the bulges placed on <paramref name="rig"/>), found by its whole cache key; true without a mesh.
+    /// </summary>
+    bool IsBulgedPartPrepared(CharacterAppearance c, CharacterPart p, bool close, SkeletonRig rig)
     {
         if (FindMesh(p.Mesh) is not { } path) return true;
 
-        var fit = ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones);
         bool shared = p.Mode == AttachMode.SharedSkeleton;
-        var edits = rig is not null ? MeshEdits.Of(fit, shared ? c : null, rig) : fit is not null ? new MeshEdits(fit, null) : null;
-        return edits is not null ? IsFittedPrepared(path, close, edits) : IsPrepared(path, close);
+        var fit = ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones);
+        if (MeshEdits.Of(fit, shared ? c : null, rig) is not { } edits) return IsPrepared(path, close);
+
+        var sway = PackSways(c, p) ? PackBake(rig) : null;
+        return IsReady((path.ToLowerInvariant(), shared ? rig.BoneCount : -1, close, null, sway, edits));
     }
+
+    /// <summary>
+    /// Whether the edited mesh of <paramref name="key"/> has been prepared or uploaded.
+    /// </summary>
+    bool IsReady((string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit) key) =>
+        _fittedPrepared.TryGetValue(key, out var lazy) && lazy.IsValueCreated;
 
     /// <summary>
     /// Whether a mesh file has been prepared plain or with any edits, as a close-up or with its levels.

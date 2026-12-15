@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Data.Characters;
 using Meitou.Data.Ogre;
 
@@ -20,8 +21,9 @@ internal sealed record MeshEdits(ArmourClipFix.Spec? Fit, MeshBulge[]? Bulges)
     }
 
     /// <summary>
-    /// The look's bulges in bind space, offset from each bone's bind position along the model axes. A bulge without a bone, or whose bone the rig
-    /// lacks, is skipped. Null when none is left.
+    /// The look's bulges in bind space, offset from each bone's bind position along the model axes, or the bone's own with
+    /// <see cref="LookBulge.AlongBone"/>. A bulge without a bone, whose bone the rig lacks, or that can move nothing (a zero push, a value out of
+    /// range) is skipped, so it never makes a mesh of its own. Null when none is left.
     /// </summary>
     static MeshBulge[]? Place(IReadOnlyList<LookBulge> bulges, SkeletonRig rig)
     {
@@ -29,10 +31,26 @@ internal sealed record MeshEdits(ArmourClipFix.Spec? Fit, MeshBulge[]? Bulges)
         foreach (var b in bulges)
         {
             if (b.Bone is null || rig.Handle(b.Bone) is not { } bone) continue;
-            placed.Add(new MeshBulge(rig.BindPosition[bone] + b.Offset, b.Direction, b.Radius, b.Push) { Stretch = b.Stretch });
+
+            var bulge = InBindSpace(b, rig, bone);
+            if (OgreMeshBulge.Moves(bulge)) placed.Add(bulge);
         }
 
         return placed.Count == 0 ? null : [.. placed];
+    }
+
+    /// <summary>
+    /// <paramref name="b"/> placed at bone <paramref name="bone"/> of <paramref name="rig"/>: its offset and side in the model's axes, or turned by
+    /// the bone's bind rotation with <see cref="LookBulge.AlongBone"/>, whose stretch then scales along the bone's axes.
+    /// </summary>
+    static MeshBulge InBindSpace(LookBulge b, SkeletonRig rig, int bone)
+    {
+        var at = rig.BindPosition[bone];
+        if (!b.AlongBone) return new MeshBulge(at + b.Offset, b.Direction, b.Radius, b.Push) { Stretch = b.Stretch };
+
+        var turn = Quaternion.Normalize(Quaternion.Inverse(rig.BindRotationInverse[bone]));
+        var side = Vector3.Transform(b.Direction, turn);
+        return new MeshBulge(at + Vector3.Transform(b.Offset, turn), side, b.Radius, b.Push) { Stretch = b.Stretch, Axes = turn };
     }
 
     /// <summary>
