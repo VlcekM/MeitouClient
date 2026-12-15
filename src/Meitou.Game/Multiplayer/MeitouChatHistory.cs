@@ -57,8 +57,11 @@ internal sealed class MeitouChatHistory
         float tabW = MathF.Min(260f * s, MathF.Max(0f, r.X + r.Width - tabX));
         float tabY = searchR.Y + (searchR.Height - TabHeight * s) * 0.5f;
         var tabBar = new UiRect(tabX, tabY, tabW, TabHeight * s);
-        if (MeitouChatPanel.DrawChannelTabs(canvas, _viewChannel, tabBar, s, interactive: true, registerHitArea: false, ChannelTabIdBase, out var picked))
-            _viewChannel = picked;
+
+        // The unread marks are the chat panel's own view's; the history's tabs keep none.
+        bool clicked = MeitouChatPanel.DrawChannelTabs(canvas, _viewChannel, tabBar, s, interactive: true, registerHitArea: false, ChannelTabIdBase,
+            pings: null, out var picked);
+        if (clicked) _viewChannel = picked;
 
         string query = _query.Trim();
         var matches = Matching(log.Lines, _viewChannel, query);

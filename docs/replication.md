@@ -1518,7 +1518,9 @@ Whatever the rules, the characters of players who are not there leave the world 
   the longest name that fits, the next character no letter or digit) is a mention, drawn soft teal (`ChatInk.OtherMention`) for every player. One of
   this player's seat name (`Welcome.Seat`) in a player's or the server's line is drawn gold (`ChatInk.Mention`), in the Meitou panel and history also
   bold and underlined, and plays `Notifications`/`Thing_Complete` once per frame and flashes the chat for 1.5 s (Meitou: the plate warms toward paper
-  in three pulses; Faithful: the panel is tinted gold). The player's own lines never ping (their mentions stay teal). Interface settings' Chat pings
+  in three pulses; Faithful: the panel is tinted gold). A ping in a channel the panel's view hides marks that channel's tab unread (Meitou: a gold
+  dot in its corner; Faithful: the caption gold and starred) until that tab or All is picked or the game leaves the server; the history window's tabs
+  keep no mark. The player's own lines never ping (their mentions stay teal). Interface settings' Chat pings
   (`UserConfig.ChatPings`, default on) mutes them; an admin's line (`ChatLine.IsAdmin`, so also the server's) pings anyway. Client-side only.
 - **History** (Meitou UI, `MeitouChatHistory`): while the game plays on a server the Overview's DIALOGUE tab has a Dialogue / Chat switch; Chat lists
   every line kept, laid out as in the panel (`ChatRows`), under a search box (keeping lines whose sender or text holds the query, any case) and the same

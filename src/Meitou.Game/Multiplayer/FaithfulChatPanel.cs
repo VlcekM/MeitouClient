@@ -8,7 +8,8 @@ namespace Meitou.Game.Multiplayer;
 /// The chat in the Faithful UI (docs/replication.md "Chat"): <see cref="MultiplayerLayouts.Chat"/> in the game's own panel and text skins, added to the
 /// frame's controls each frame while <see cref="ChatBox.Shown"/>. It shows channel filter buttons along the top (<c>All</c> by default, plus each
 /// channel) and the newest lines, which never fade; while typing it shows the scrollback over the message being typed with its channel. Only the
-/// channel buttons take the mouse; the text is plain (a <c>#</c> never starts a colour). A ping (<see cref="ChatPings"/>) tints the panel and each mention is
+/// channel buttons take the mouse; the text is plain (a <c>#</c> never starts a colour). A ping (<see cref="ChatPings"/>) tints the panel, stars a
+/// channel button whose lines the view hides (in the mention colour) until it or All is picked, and each mention is
 /// drawn in its colour (<see cref="ChatInk.Of"/>; MyGUI text has no bold or underline). Under the panel a second one lists the <c>@</c> name drop-down
 /// (<see cref="ChatBox.Suggestions"/>), the selected name in the mention colour.
 /// </summary>
@@ -93,7 +94,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
 
         foreach (var (name, channel) in Tabs)
         {
-            b.Text[name] = ChatLog.ViewName(channel);
+            b.Text[name] = TabCaption(channel, chat.Pings.Unread(channel));
             b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = chat.ViewChannel == channel ? "true" : "false" };
         }
 
@@ -103,6 +104,18 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         if (chat.Pings.Flash() is > 0f and float flash) b.Properties[RootName] = new Dictionary<string, string> { ["Colour"] = FlashTint(flash) };
 
         return b;
+    }
+
+    /// <summary>
+    /// A channel tab's caption: its view's name, with an unread ping (<paramref name="unread"/>) in the colour of a mention of this player and
+    /// starred.
+    /// </summary>
+    static string TabCaption(ChatChannel? channel, bool unread)
+    {
+        string label = ChatLog.ViewName(channel);
+        if (!unread) return label;
+
+        return PlayerInterface.Tag(ChatInk.Mention) + MyGuiColours.Literal(label + " *");
     }
 
     /// <summary>

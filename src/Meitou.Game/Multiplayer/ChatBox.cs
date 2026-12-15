@@ -62,7 +62,7 @@ sealed class ChatBox(PlayerInterface player)
     public ChatLog Log { get; } = new();
 
     /// <summary>
-    /// The pings: the sound and the panel's flash when a line names this player.
+    /// The pings: the sound, the panel's flash and the unread mark on a hidden channel's tab when a line names this player.
     /// </summary>
     public ChatPings Pings { get; } = new();
 
@@ -146,13 +146,15 @@ sealed class ChatBox(PlayerInterface player)
 
     /// <summary>
     /// Once a frame: the lines the server delivered, ringing a ping among them; typing ends when it no longer can (a window opened, the link went).
+    /// Off a server no tab stays unread.
     /// </summary>
     public void Poll()
     {
         int before = Log.Received;
         Log.Poll(Connection);
         int arrived = Log.Received - before;
-        Pings.Check(Log.Lines, arrived, player.InterfaceSounds);
+        Pings.Check(Log.Lines, arrived, ViewChannel, player.InterfaceSounds);
+        if (!OnServer) Pings.Read(null);
 
         int arrivedVisible = CountNewMatching(arrived, ViewChannel);
         VisibleReceived += arrivedVisible;
@@ -162,12 +164,14 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Switches the chat window's visible channel (null: All). Picking a specific channel also sets it as the active sending channel.
+    /// Switches the chat window's visible channel (null: All), its pings read. Picking a specific channel also sets it as the active sending channel.
     /// </summary>
     public void SetViewChannel(ChatChannel? channel)
     {
         ViewChannel = channel;
         if (channel is { } ch) Channel = ch;
+
+        Pings.Read(channel);
 
         _scroll = 0;
         _scrollLimit = null;

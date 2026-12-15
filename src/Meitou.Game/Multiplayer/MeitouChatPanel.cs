@@ -125,8 +125,9 @@ internal sealed class MeitouChatPanel
         DrawPlate(canvas, panel, s, chat.Pings.Flash());
 
         var tabBar = new UiRect(panel.X + pad, panel.Y + pad, box.Width - pad * 2f, TabHeight * s);
-        if (DrawChannelTabs(canvas, chat.ViewChannel, tabBar, s, interactive: !fill, registerHitArea: !fill, ChannelTabIdBase, out var picked))
-            chat.SetViewChannel(picked);
+        bool clicked = DrawChannelTabs(canvas, chat.ViewChannel, tabBar, s, interactive: !fill, registerHitArea: !fill, ChannelTabIdBase, chat.Pings,
+            out var picked);
+        if (clicked) chat.SetViewChannel(picked);
 
         var view = new UiRect(panel.X, tabBar.Y + tabsH, panel.Width, MathF.Max(0f, height - tabsH - inputH - pad * 2f));
         float back = chat.Typing ? _scrollback.Back(canvas, chat, rows, entries.Count, rowH, view.Height) : 0f;
@@ -148,10 +149,11 @@ internal sealed class MeitouChatPanel
 
     /// <summary>
     /// Draws the compact row of channel filter buttons (<c>All</c>, <c>Global</c>, <c>Local</c>, <c>Faction</c>) inside <paramref name="bar"/> and
-    /// returns true with the clicked view in <paramref name="clicked"/> when one is pressed.
+    /// returns true with the clicked view in <paramref name="clicked"/> when one is pressed; a tab with an unread ping in <paramref name="pings"/> (none
+    /// when null) is marked.
     /// </summary>
     internal static bool DrawChannelTabs(KitCanvas canvas, ChatChannel? active, UiRect bar, float s, bool interactive, bool registerHitArea,
-        uint idBase, out ChatChannel? clicked)
+        uint idBase, ChatPings? pings, out ChatChannel? clicked)
     {
         clicked = active;
         if (bar.Width <= 0f || bar.Height <= 0f) return false;
@@ -197,9 +199,20 @@ internal sealed class MeitouChatPanel
             }
 
             DrawChannelTab(canvas, r, ChatLog.ViewName(tab), tab, isSelected, hovered, tabPx, s, tokens);
+            if (pings?.Unread(tab) == true) DrawUnread(canvas, r, s);
         }
 
         return changed;
+    }
+
+    /// <summary>
+    /// The unread ping mark on the tab <paramref name="r"/>: a dot in the colour of a mention of this player in its top right corner.
+    /// </summary>
+    static void DrawUnread(KitCanvas canvas, UiRect r, float s)
+    {
+        float size = 6f * s, inset = 3f * s;
+        var dot = new UiRect(r.X + r.Width - inset - size, r.Y + inset, size, size);
+        canvas.Renderer.Rect(dot, ChatRows.Ink(ChatInk.Mention), size * 0.5f);
     }
 
     /// <summary>

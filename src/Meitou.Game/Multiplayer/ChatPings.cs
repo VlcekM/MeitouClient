@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Meitou.Game.Host.Replica;
 using Meitou.Game.Ui;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
 
@@ -31,19 +32,23 @@ sealed class ChatPings
 
     /// <summary>
     /// Rings once when one of the newest <paramref name="arrived"/> of <paramref name="lines"/> names this player and may ring: plays the sound
-    /// through <paramref name="sounds"/> and starts the flash.
+    /// through <paramref name="sounds"/> and starts the flash. Each such line the <paramref name="view"/> hides marks its channel's tab unread.
     /// </summary>
-    public void Check(IReadOnlyList<ChatEntry> lines, int arrived, InterfaceSounds sounds)
+    public void Check(IReadOnlyList<ChatEntry> lines, int arrived, ChatChannel? view, InterfaceSounds sounds)
     {
-        int from = Math.Max(0, lines.Count - arrived);
-        for (int i = from; i < lines.Count; i++)
+        bool rang = false;
+        for (int i = Math.Max(0, lines.Count - arrived); i < lines.Count; i++)
         {
             if (!Rings(lines[i])) continue;
 
-            sounds.Sound("Notifications", "Notifications", "Thing_Complete");
-            _rangAt = Stopwatch.GetTimestamp();
-            return;
+            rang = true;
+            MarkUnread(lines[i], view);
         }
+
+        if (!rang) return;
+
+        sounds.Sound("Notifications", "Notifications", "Thing_Complete");
+        _rangAt = Stopwatch.GetTimestamp();
     }
 
     /// <summary>
@@ -64,6 +69,40 @@ sealed class ChatPings
     /// Whether <paramref name="entry"/> rings: it names this player and pings are on, or its sender is an admin.
     /// </summary>
     bool Rings(ChatEntry entry) => entry.NamesMe && (Enabled || entry.IsAdmin);
+
+    #endregion
+
+    #region Unread
+
+    /// <summary>
+    /// Which channels (by <see cref="ChatChannel"/> number) hold a ping the chat window's view has not shown yet.
+    /// </summary>
+    readonly bool[] _unread = new bool[3];
+
+    /// <summary>
+    /// Whether the tab of <paramref name="tab"/> marks an unread ping; never All (null), which shows every line.
+    /// </summary>
+    public bool Unread(ChatChannel? tab) => tab is { } channel && _unread[(int)channel];
+
+    /// <summary>
+    /// The chat window now shows <paramref name="view"/> (null: All): the pings in it are read.
+    /// </summary>
+    public void Read(ChatChannel? view)
+    {
+        if (view is { } channel) _unread[(int)channel] = false;
+        else Array.Clear(_unread);
+    }
+
+    /// <summary>
+    /// Marks the channel of <paramref name="entry"/> unread when <paramref name="view"/> hides it (a channel number the server made up has no tab).
+    /// </summary>
+    void MarkUnread(ChatEntry entry, ChatChannel? view)
+    {
+        if (entry.Channel is not { } channel || (int)channel >= _unread.Length) return;
+        if (ChatLog.MatchesChannel(entry, view)) return;
+
+        _unread[(int)channel] = true;
+    }
 
     #endregion
 
