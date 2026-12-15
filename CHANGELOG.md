@@ -3,6 +3,26 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.30.0
+
+- Multiplayer co-op: every new joiner spawns a starting squad and opens character creation (#2545)
+- Multiplayer: crafted weapons and armour record and show the smith's clan and its players in their tooltip
+- Multiplayer: Town panel includes other players' outposts where your faction owns or rents a house; claimed ruins can be repaired (#2529)
+- Multiplayer: other clans' name tags stay hidden inside buildings viewed from outside; `[Faction]` shows only for clans of two or more players
+- Multiplayer campaigns: Upcoming Events lists only your clan's queued campaigns, and raids no longer wait to announce at offline bases (#2522)
+- Multiplayer shops: town player-shops banner stays up while in town, names the town's owner and fixes unhovered outlines; signs hide with floor view (#2524)
+- Multiplayer chat: unread channel tab highlights on hidden-channel pings, `[online]` labels in `@name` drop-downs and yellow `Server` names
+- Multiplayer map: places shared in chat fade out after 5 minutes and clear when their sender leaves the server
+- Server: dedicated servers limit client building gizmo moves to half the building's size; `--free-building-moves` lifts the limit
+- Rendering: `Moving shadows` option keeps far shadows of moving characters and objects updated on Vulkan and Metal (#2533)
+- Rendering: high-resolution terrain layer textures up to 8K with GPU visibility/mip feedback and dynamic VRAM sizing (#2525)
+- Rendering: floor view hides building flames (campfires, torch posts) on hidden floors, and overlay shaders are disposed cleanly at exit
+- Performance: lower per-tick allocations, faster save blood cleanup, cached shop signs and lighter server ticks (#2528, #2530)
+- Cheats: native F10 Faction relations debug window replaces the old overlay (#2537)
+- UI: emoji entered with `Win+.` arrive intact instead of being mangled
+- Fixes: Rescue wakes sleeping squad members out of bed (#2526); lockpicking a prisoner post no longer plays the prisoner's tied pose (#2532)
+- Code mods: `MeitouUi` HUD registrations now work on Vulkan (#2538); `CharacterSurface.SetValue` adds per-character values for surface hooks (#2546)
+
 ## v0.29.0
 
 - Multiplayer inns: rent beds, chests and bed+chest combos from other players
