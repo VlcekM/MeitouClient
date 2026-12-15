@@ -56,6 +56,11 @@ sealed partial class PlayerInterface
     /// to <see cref="UiMode.Meitou"/>.
     /// </summary>
     internal UiPainter? UiPainter;
+    /// <summary>
+    /// Gives a native HUD's mod host the code mods' registrations (<see cref="Modding.ModContext.MeitouUi"/>), set by
+    /// <see cref="ConnectModHud"/>; null without code mods.
+    /// </summary>
+    Action<Ui.Hud.ModHudHost>? _connectModHud;
 
     /// <summary>
     /// Shared GPU store for UI textures, async file icons, rendered icons, and mouse pointers (always alive between <see cref="CreateUiPainter"/>
@@ -361,6 +366,17 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
+    /// Gives the native HUD the code mods' registrations through <paramref name="connect"/>: the current one's now, and each one
+    /// <see cref="CreateUiPainter"/> makes later. The mods connect before the HUD exists on the Vulkan loop (<c>GameBoot</c> before
+    /// <c>GameLoop.CreateDebugTools</c>) and after it on Metal, and a new HUD starts with an empty mod host.
+    /// </summary>
+    internal void ConnectModHud(Action<Ui.Hud.ModHudHost> connect)
+    {
+        _connectModHud = connect;
+        if (HudComposer is { } composer) connect(composer.ModHost);
+    }
+
+    /// <summary>
     /// Creates the shared <see cref="UiTextureStore"/> and native <see cref="HudComposer"/> on <paramref name="overlay"/>; creates
     /// <see cref="UiPainter"/> immediately only when starting in <see cref="UiMode.Faithful"/> (otherwise lazily on toggle).
     /// </summary>
@@ -374,6 +390,7 @@ sealed partial class PlayerInterface
         UiTextures = new UiTextureStore(overlay, UiResources, resolve);
         HudComposer?.Dispose();
         HudComposer = new(overlay.Gpu, UiResources, resolve, UiAtlas());
+        _connectModHud?.Invoke(HudComposer.ModHost);
         CharacterEditor.FindAsset = resolve;
 
         if (UiMode == UiMode.Faithful) EnsureFaithfulPainter();
