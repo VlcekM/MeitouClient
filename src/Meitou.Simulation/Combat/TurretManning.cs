@@ -404,7 +404,7 @@ sealed class TurretManning
         var cold = table.Cold(i);
         if (cold is null) return;
 
-        cold.Gunning = null;
+        cold.Gunning = cold.ModGun;
         if (table.Previous[i].Velocity.Length() > HandKeptBelow) cold.TurretHand = null;
         if (!table.Next[i].Alive || Manning(world, i, cold) is not { } post) return;
 

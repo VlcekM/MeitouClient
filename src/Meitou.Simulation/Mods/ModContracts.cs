@@ -53,7 +53,8 @@ public static class ModApi
     /// chooser surface (<c>IChooserOwner</c>, <c>IModGoal</c>, <c>World.GiveOrder</c>) with the old NPC hooks gone (<c>CharacterCold.Engaged</c>,
     /// <c>AiMind.Engine</c>, <c>HoldPlatoon</c>'s in-world hold); 5 the terrain patches (<c>ModContext.Terrain</c>); 8 the container sections
     /// and item slots of a mod's windows (<see cref="Simulation.Items.IContainerSource.Sections"/>, <c>UiWindowBind.ItemSlot</c>); 9 the
-    /// networked commands (<c>ModContext.RegisterCommand</c>, <see cref="Simulation.Network.ICommandCodec{T}"/>).
+    /// networked commands (<c>ModContext.RegisterCommand</c>, <see cref="Simulation.Network.ICommandCodec{T}"/>); 10 a mod's shots
+    /// (<see cref="Simulation.Combat.ModBolt"/>), the turrets it aims itself and the rule of its containers' main grids.
     /// </summary>
     public const int Version = Content.CodeModApi.Newest;
 

@@ -26,12 +26,12 @@ public interface IContainerSource : ITickSystem
     IReadOnlyList<ContainerSection> Sections(World world, string site) => [];
 
     /// <summary>
-    /// Why the move <paramref name="ask"/> names, into or out of a section of a mod's container, may not be made: null allows it, a text refuses
-    /// it and is posted as the game's own refusals are, "" refuses it silently. Every source is asked, in system order, about every container's
-    /// sections (its own and other mods'), each handed the answer so far (<see cref="ContainerSectionAsk.Refusal"/>), which it returns to leave
-    /// it as it is. Asked wherever the player moves an item by hand: a lift, a placement (also for the item a swap takes out), and each
-    /// published frame for the preview of the item on the mouse (<see cref="ContainerSectionAsk.Preview"/>). A pure read of the ask and the
-    /// world.
+    /// Why the move <paramref name="ask"/> names, into or out of a section of a mod's container or its main grid (the ask's section then named
+    /// <c>main</c>), may not be made: null allows it, a text refuses it and is posted as the game's own refusals are, "" refuses it silently.
+    /// Every source is asked, in system order, about every mod container (its own and other mods'), each handed the answer so far
+    /// (<see cref="ContainerSectionAsk.Refusal"/>), which it returns to leave it as it is. Asked wherever the player moves an item by hand: a
+    /// lift, a placement (also for the item a swap takes out), and, for a section, each published frame for the preview of the item on the
+    /// mouse (<see cref="ContainerSectionAsk.Preview"/>). A pure read of the ask and the world.
     /// </summary>
     string? Refuses(World world, in ContainerSectionAsk ask) => ask.Refusal;
 }

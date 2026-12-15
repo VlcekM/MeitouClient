@@ -3040,6 +3040,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             !InventoryCommands.IsMovableSection(item.Section) || item.Contents is not null && item.Section == "backpack_attach") return;
         var owner = root.Items.Contains(item) ? root : root.Backpack?.Contents;
         if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
+        if (ModKeeps(world, put.Site, container, item, cold, put.Character, StorageUse.Put)) return;
 
         string section = GroundBags.IsKey(put.Site) ? "backpack_content" : "main";
         if (section == "backpack_content" && !InventoryCommands.FitsInBag(item)) return;
@@ -3048,6 +3049,18 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         world.Machines.Touch();
         if (worn) Assembly?.RefreshEquipment(cold);
+    }
+
+    /// <summary>
+    /// Whether the mods' rule of a mod container's main grid refuses <paramref name="item"/> going in or coming out by a click
+    /// (<see cref="ContainerSections.GridRefusal"/>; never for the game's own containers), its reason posted to the character's faction.
+    /// </summary>
+    static bool ModKeeps(World world, string site, Locks.Fixture container, ItemInstance item, CharacterCold cold, CharacterId who, StorageUse use)
+    {
+        if (ContainerSections.GridRefusal(world, site, container, item, who, use) is not { } why) return false;
+
+        if (why.Length > 0) world.PostAbout(cold, why);
+        return true;
     }
 
     /// <summary>
@@ -3096,6 +3109,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (take.Index < 0 || take.Index >= storage.Items.Count) return;
         var item = storage.Items[take.Index];
         if (Trading.BlueprintReading.Refuses(world, item, take)) return;
+        if (ModKeeps(world, take.Site, container, item, cold, take.Character, StorageUse.Take)) return;
+
         var mark = item.Mark;
         if (container.Owner >= 0 && container.Owner != cold.Faction && Crime.CrimeSystem.IsStealing(world, container)
             && mark == StolenMark.None)

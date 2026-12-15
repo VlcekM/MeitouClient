@@ -234,8 +234,7 @@ public sealed partial class CombatSystem
         float h = RangedFormulas.HeightFactor(at.Y, prev[target].Position.Y);
         if (!RangedFormulas.InRange(Vector3.DistanceSquared(at, prev[target].Position), gun.Range, h)) return;
 
-        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Perception, dt, RangedFormulas.PerceptionXp, ExperienceSource.Turret);
-        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Turrets, dt, TurretFormulas.TurretXp, ExperienceSource.Turret);
+        AimingXp(cold, dt);
 
         // The fire decision (FUN_140437ad0): aimed within a degree, then the steady time, then the line along the barrel.
         if (t.Worst > TurretFormulas.AimedDegrees) return;
@@ -320,9 +319,26 @@ public sealed partial class CombatSystem
             t.Steady = RangedFormulas.SteadyAim;
         }
 
+        ReloadingXp(cold, dt);
+        return false;
+    }
+
+    /// <summary>
+    /// A gunner's XP over <paramref name="dt"/> seconds with a target in range: Perception and Turrets.
+    /// </summary>
+    void AimingXp(CharacterCold cold, float dt)
+    {
+        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Perception, dt, RangedFormulas.PerceptionXp, ExperienceSource.Turret);
+        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Turrets, dt, TurretFormulas.TurretXp, ExperienceSource.Turret);
+    }
+
+    /// <summary>
+    /// A gunner's XP over <paramref name="dt"/> seconds of a reload: Turrets and dexterity.
+    /// </summary>
+    void ReloadingXp(CharacterCold cold, float dt)
+    {
         _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Turrets, dt, TurretFormulas.TurretXp, ExperienceSource.Turret);
         _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Dexterity, dt, RangedFormulas.DexterityReloadXp, ExperienceSource.Turret);
-        return false;
     }
 
     /// <summary>
@@ -390,24 +406,34 @@ public sealed partial class CombatSystem
     /// </summary>
     int ChooseTurretTarget(World world, TurretState t, int g, CharacterCold gc)
     {
+        var prev = world.Characters.Previous;
+        int current = t.Target >= 0 && t.Target < prev.Length && prev[t.Target].Alive && prev[t.Target].Generation == t.TargetGeneration
+            ? t.Target : -1;
+
+        return ChooseGunTarget(world, g, gc, t.Position, t.Yaw, t.Gun.Gun.Range, current);
+    }
+
+    /// <summary>
+    /// <see cref="ChooseTurretTarget"/> for a gun at <paramref name="position"/> facing <paramref name="yaw"/> with <paramref name="range"/>,
+    /// worked by <paramref name="g"/>, whose target so far is <paramref name="current"/> (-1: none).
+    /// </summary>
+    int ChooseGunTarget(World world, int g, CharacterCold gc, Vector3 position, float yaw, float range, int current)
+    {
         var table = world.Characters;
         var prev = table.Previous;
         var at = prev[g].Position;
-        float range = t.Gun.Gun.Range;
-        int current = t.Target >= 0 && t.Target < prev.Length && prev[t.Target].Alive && prev[t.Target].Generation == t.TargetGeneration
-            ? t.Target : -1;
 
         int kept = KeptTurretOrder(world, Towns, g, gc);
         if (kept >= 0) return kept;
 
         var found = TurretCandidates(world, at, range);
-        var facing = new Vector3(StrictMathF.Sin(t.Yaw), 0, StrictMathF.Cos(t.Yaw));
+        var facing = new Vector3(StrictMathF.Sin(yaw), 0, StrictMathF.Cos(yaw));
         int generation = prev[g].Generation;
         var look = world.SystemOf<AggroSystem>();
         var senses = new TurretSenses(look, look?.SensesOf(g), this);
         var shootAt = ShootAt.TargetOf(gc);
         int ordered = !shootAt.IsNone && table.TryResolveNext(shootAt, out int o) && prev[o].Alive ? o : -1;
-        var choice = new TurretChoice(world, Towns, _read, t, g, gc, at, range, facing, generation, found, senses, this, ordered);
+        var choice = new TurretChoice(world, Towns, _read, position, g, gc, at, range, facing, generation, found, senses, this, ordered);
 
         // Shoot At (FUN_140437f40, Verified): the ordered target is taken while it scores above 0 (closeness x arc: in range and not blocked) and the
         // gunner does not regard it as friendly; otherwise the gunner chooses as it always does this tick, the order going on. A target out of range
@@ -469,12 +495,12 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// One turret's choice among its <paramref name="found"/> candidates (<see cref="ChooseTurretTarget"/>): gunner <paramref name="g"/>
-    /// (<paramref name="gc"/>, of <paramref name="generation"/>) at <paramref name="at"/>, the turret <paramref name="t"/> facing
+    /// (<paramref name="gc"/>, of <paramref name="generation"/>) at <paramref name="at"/>, the turret at <paramref name="position"/> facing
     /// <paramref name="facing"/> with the gun's <paramref name="range"/>, <paramref name="read"/> the last tick's combat slots and
     /// <paramref name="towns"/> the population data (the diplomats' biomes), <paramref name="senses"/> the gunner's, <paramref name="fights"/> the
     /// combat system and <paramref name="ordered"/> the Shoot At target (-1 none).
     /// </summary>
-    readonly struct TurretChoice(World world, PopulationData? towns, CombatSlot[] read, TurretState t, int g, CharacterCold gc, Vector3 at,
+    readonly struct TurretChoice(World world, PopulationData? towns, CombatSlot[] read, Vector3 position, int g, CharacterCold gc, Vector3 at,
         float range, Vector3 facing, int generation, List<int> found, TurretSenses senses, CombatSystem fights, int ordered)
     {
         /// <summary>
@@ -497,7 +523,7 @@ public sealed partial class CombatSystem
             float s = TurretFormulas.Closeness(distance, range, rangeFactor, f);
             if (distance >= rangeFactor * range) return s;
 
-            s *= TurretFormulas.Arc(facing, there - t.Position, Indoors(world, g, o));
+            s *= TurretFormulas.Arc(facing, there - position, Indoors(world, g, o));
             if (s <= 0) return 0;
 
             if (read[o].TargetSlot == g && read[o].TargetGeneration == generation) s *= 1.5f;
@@ -684,24 +710,14 @@ public sealed partial class CombatSystem
         float hm = RangedFormulas.HeightFactor(start.Y, prev[target].Position.Y) * t.Mount;
         var (lo, hi) = TurretFormulas.PierceEnds(t.Gun.Damage * t.DamageMult);
         var (damage, range, speed) = TurretFormulas.Harpoon(lo, hi, gun.Range, gun.ShotSpeed, TurretFormulas.PowerFactor(t.Efficiency), hm, w);
-        _projectiles.Add(new Projectile
+        _projectiles.Add(NewBolt(table, g, cold, target, StatsEnumerated.Turrets) with
         {
-            Id = _projectiles.NextId(),
-            Shooter = g,
-            ShooterGeneration = prev[g].Generation,
-            Target = target,
-            TargetGeneration = prev[target].Generation,
-            ShooterFaction = cold.Faction,
-            ShooterIsPlayer = cold.IsPlayer,
             Turret = true,
-            ShooterSkill = Eff(cold, StatsEnumerated.Turrets),
             Position = start,
             Direction = dir,
             Speed = speed,
             RangeLeft = range,
             Damage = damage,
-            Avoidance = RangedFormulas.FriendlyAvoidance(Eff(cold, StatsEnumerated.FriendlyFire)),
-            Passed = -1,
             Mesh = gun.LiveAmmoMesh,
         });
         ShotAt(world, target, cold.Faction);
@@ -721,6 +737,16 @@ public sealed partial class CombatSystem
         var table = world.Characters;
         PushAlerted(world, target, g);
         (t.PushedOn, t.PushedBy) = (table.IdOf(target), table.IdOf(g));
+        world.SystemOf<RetaliationSystem>()?.TurretShot(world, g, target);
+    }
+
+    /// <summary>
+    /// The harpoon's shot handler without the turret's own record (<see cref="TurretShotAlert"/>): the engaged-list push and the target's alert.
+    /// Serial.
+    /// </summary>
+    void HarpoonAlert(World world, int g, int target)
+    {
+        PushAlerted(world, target, g);
         world.SystemOf<RetaliationSystem>()?.TurretShot(world, g, target);
     }
 
@@ -768,6 +794,62 @@ public sealed partial class CombatSystem
         bool withPlayer = world.Players.WithHuman(world, gunner);
 
         return CharacterFacts.DiplomaticStatus(tc, at, towns, !withPlayer) && Ai.TaskAggression.OfGoal(tc) <= 0;
+    }
+
+    /// <summary>
+    /// Meitou (docs/modding.md "Shots"): the target the game's turret would choose (<see cref="ChooseTurretTarget"/>) for a gun a mod works in
+    /// <paramref name="gunner"/>'s name, at <paramref name="position"/> facing <paramref name="yaw"/> with <paramref name="range"/>, its target
+    /// so far <paramref name="current"/> (none: <see cref="CharacterId.None"/>): the gunner's senses, its Shoot At order, the engagement and
+    /// target score filters, all as a turret's. Returns the slot, -1 for none or no such gunner. Serial phases.
+    /// </summary>
+    public int GunTarget(World world, int gunner, Vector3 position, float yaw, float range, CharacterId current)
+    {
+        var table = world.Characters;
+        if ((uint)gunner >= (uint)table.HighWater || table.Cold(gunner) is not { } gc || !table.Previous[gunner].Alive) return -1;
+
+        int kept = !current.IsNone && table.TryResolveNext(current, out int slot) && table.Previous[slot].Alive ? slot : -1;
+        return ChooseGunTarget(world, gunner, gc, position, yaw, range, kept);
+    }
+
+    /// <summary>
+    /// Meitou (docs/modding.md "Shots"): whether a shot of <paramref name="gunner"/> at <paramref name="target"/> from <paramref name="from"/>
+    /// through <paramref name="to"/> may go, by the game's fire decision (<see cref="LineOfFire"/>): no friend's body first on the line, no
+    /// building nearer than the target, none on the way still being read. <paramref name="reach"/> is how long the line is at least (the
+    /// gun's range). Slots of the character table; serial phases.
+    /// </summary>
+    public bool GunLineClear(World world, int gunner, int target, Vector3 from, Vector3 to, float reach)
+    {
+        var table = world.Characters;
+        int high = table.HighWater;
+        if ((uint)gunner >= (uint)high || (uint)target >= (uint)high || table.Cold(gunner) is not { } gc) return false;
+
+        return LineOfFire(world, gunner, target, from, to, gc.Faction, reach) == 1;
+    }
+
+    /// <summary>
+    /// Meitou (docs/modding.md "Shots"): where a gun at <paramref name="muzzle"/> whose shot flies at <paramref name="shotSpeed"/> aims to hit
+    /// <paramref name="target"/> (<see cref="AimPoint"/>: its spine, led by its velocity); null for no such character.
+    /// </summary>
+    public static Vector3? GunAim(World world, int target, Vector3 muzzle, float shotSpeed)
+    {
+        var table = world.Characters;
+        if ((uint)target >= (uint)table.HighWater || table.Cold(target) is not { } cold) return null;
+
+        return AimPoint(muzzle, table.Previous[target], cold, shotSpeed);
+    }
+
+    /// <summary>
+    /// Meitou (docs/modding.md "Shots"): <paramref name="gunner"/>'s XP for <paramref name="seconds"/> at a gun a mod works in its name, as a
+    /// turret's gunner earns it: Turrets and dexterity while it reloads (<paramref name="reloading"/>), else Perception and Turrets for a
+    /// target in range. Serial phases.
+    /// </summary>
+    public void GunXp(World world, int gunner, float seconds, bool reloading)
+    {
+        var table = world.Characters;
+        if ((uint)gunner >= (uint)table.HighWater || table.Cold(gunner) is not { Stats: not null, Race: not null } cold) return;
+
+        if (reloading) ReloadingXp(cold, seconds);
+        else AimingXp(cold, seconds);
     }
 
     #endregion
