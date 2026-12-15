@@ -482,8 +482,9 @@ public static class HubProtocol
     /// <see cref="Construction.EndInnLeaseCommand"/>).
     /// Version 40: the player shops of the towns and their signs (<see cref="WorldSnapshot.PlayerShops"/>, <see cref="WorldSnapshot.ShopSigns"/>,
     /// <see cref="Trading.SetShopSign"/>).
+    /// Version 41: the faction that owns a player shop's town (<see cref="Trading.PlayerShopListing.TownOwner"/>).
     /// </summary>
-    public const int Version = 40;
+    public const int Version = 41;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

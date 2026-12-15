@@ -107,9 +107,10 @@ internal static class MarketListings
     }
 
     /// <summary>
-    /// Resolves the settlement name, outpost number, world position, and trade visibility of a shop counter <paramref name="site"/>.
+    /// Resolves the settlement name, outpost number, world position, trade visibility and owning faction (-1 for none) of a shop counter
+    /// <paramref name="site"/>: an outpost's owner, a placed town's faction as the town report has it (<see cref="PopulationData.FactionOfSite"/>).
     /// </summary>
-    internal static (int Number, string Name, Vector3 Position, float Radius, OutpostTradeVisibility Visibility) ResolvePlace(World world,
+    internal static (int Number, string Name, Vector3 Position, float Radius, OutpostTradeVisibility Visibility, int Owner) ResolvePlace(World world,
         PopulationData data, BuildSite site)
     {
         // A counter in a building held in another faction's outpost is that outpost's (docs/simulation.md "Eminent domain").
@@ -131,16 +132,17 @@ internal static class MarketListings
         }
 
         if (bestTown is not null)
-            return (bestTown.Number, bestTown.Name, bestTown.Position, bestTown.Radius, bestTown.TradeVisibility);
+            return (bestTown.Number, bestTown.Name, bestTown.Position, bestTown.Radius, bestTown.TradeVisibility, bestTown.Owner);
 
         int placedIdx = data.TownAt(site.Position);
         if (placedIdx >= 0 && placedIdx < data.Sites.Count)
         {
             var placed = data.Sites[placedIdx];
-            return (-(placedIdx + 1), placed.Town.Name, placed.Position, MathF.Max(placed.Town.Radius, 400f), OutpostTradeVisibility.Everyone);
+            return (-(placedIdx + 1), placed.Town.Name, placed.Position, MathF.Max(placed.Town.Radius, 400f), OutpostTradeVisibility.Everyone,
+                data.FactionOfSite(placedIdx));
         }
 
-        return (0, Loc.Tr("Shop counter"), site.Position, 350f, OutpostTradeVisibility.Everyone);
+        return (0, Loc.Tr("Shop counter"), site.Position, 350f, OutpostTradeVisibility.Everyone, -1);
     }
 
     /// <summary>

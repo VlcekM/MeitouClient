@@ -103,17 +103,16 @@ internal sealed class HudBanners
 
     /// <summary>
     /// Draws the town's player shops card (<see cref="TownShopsNotice"/>): a brass-rimmed plate with the PLAYER SHOPS caption and count over the
-    /// town's name; hovering it opens the list of the shops and their owners under them and outlines their buildings.
+    /// town's name and its owner; hovering it opens the list of the shops and their owners under them and outlines their buildings.
     /// </summary>
-    static float DrawTownShops(KitCanvas canvas, TownShopsNotice notice,
-        (string Town, IReadOnlyList<Simulation.Trading.PlayerShopListing> Shops, float Alpha) shops, float centerX, float cursorY, float s)
+    static float DrawTownShops(KitCanvas canvas, TownShopsNotice notice, TownShopsView shops, float centerX, float cursorY, float s)
     {
-        float a = shops.Alpha;
         float pad = 12f * s;
         float headPx = 10.5f * s, townPx = 14.5f * s, rowPx = 12f * s;
         float headH = canvas.Renderer.LineHeight(headPx), townH = canvas.Renderer.LineHeight(townPx), rowH = canvas.Renderer.LineHeight(rowPx) + 4f * s;
         float w = MathF.Max(240f * s, ShopsWidth(canvas, shops, headPx, townPx, rowPx, s) + pad * 2f);
-        float closedH = pad * 2f + headH + 2f * s + townH;
+        float ownerH = shops.Owner is null ? 0f : rowH;
+        float closedH = pad * 2f + headH + 2f * s + townH + ownerH;
         var closedR = new UiRect(centerX - w * 0.5f, cursorY + 4f * s, w, closedH);
 
         bool open = closedR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y) || notice.ListOpen;
@@ -127,78 +126,97 @@ internal sealed class HudBanners
             canvas.Input.RegisterHitArea(r);
         }
 
-        DrawShopsPlate(canvas, r, a, s);
-        DrawShopsHeading(canvas, shops, r, pad, headPx, townPx, a, s);
-        if (open) DrawShopsList(canvas, shops.Shops, new UiRect(r.X + pad, closedR.Y + closedH, r.Width - pad * 2f, listH), rowPx, rowH, a, s);
+        DrawShopsPlate(canvas, r, s);
+        DrawShopsHeading(canvas, shops, r, pad, headPx, townPx, s);
+        if (shops.Owner is { } owner) DrawShopsOwner(canvas, owner, r, pad, closedR.Y + closedH - pad - ownerH, rowPx, s);
+        if (open) DrawShopsList(canvas, shops.Shops, new UiRect(r.X + pad, closedR.Y + closedH, r.Width - pad * 2f, listH), rowPx, rowH, s);
 
         return cursorY + r.Height + 14f * s;
     }
 
     /// <summary>
-    /// The width the card's widest line needs: the heading, the town's name, or a shop's name and owner.
+    /// The width the card's widest line needs: the heading, the town's name, its owner, or a shop's name and owner.
     /// </summary>
-    static float ShopsWidth(KitCanvas canvas, (string Town, IReadOnlyList<Simulation.Trading.PlayerShopListing> Shops, float Alpha) shops,
-        float headPx, float townPx, float rowPx, float s)
+    static float ShopsWidth(KitCanvas canvas, TownShopsView shops, float headPx, float townPx, float rowPx, float s)
     {
         float widest = MathF.Max(canvas.Renderer.MeasureText(Loc.Tr("Player shops"), headPx, 1f * s, uppercase: true) + 40f * s,
             canvas.Renderer.MeasureText(shops.Town, townPx));
+        if (shops.Owner is { } owner) widest = MathF.Max(widest, RowWidth(canvas, Loc.Tr("Owner"), owner, rowPx, s));
         foreach (var shop in shops.Shops)
-            widest = MathF.Max(widest, canvas.Renderer.MeasureText(shop.Name, rowPx) + canvas.Renderer.MeasureText(shop.OwnerName, rowPx) + 28f * s);
+            widest = MathF.Max(widest, RowWidth(canvas, shop.Name, shop.OwnerName, rowPx, s));
 
         return MathF.Min(widest, 460f * s);
     }
 
     /// <summary>
-    /// The card's plate faded by <paramref name="a"/>, with the brass inner rim the trade banner has.
+    /// The width a row of <paramref name="left"/> and <paramref name="right"/> needs, with the gap between them.
     /// </summary>
-    static void DrawShopsPlate(KitCanvas canvas, UiRect r, float a, float s)
+    static float RowWidth(KitCanvas canvas, string left, string right, float rowPx, float s) =>
+        canvas.Renderer.MeasureText(left, rowPx) + canvas.Renderer.MeasureText(right, rowPx) + 28f * s;
+
+    /// <summary>
+    /// The card's plate, with the brass inner rim the trade banner has.
+    /// </summary>
+    static void DrawShopsPlate(KitCanvas canvas, UiRect r, float s)
     {
-        float plateOpacity = canvas.Tokens.PlateOpacity;
-        canvas.Tokens.PlateOpacity = plateOpacity * a;
-        canvas.Plate(r, 4f, tileOffset: new Vector2(-24f, 18f), dropShadow: a > 0.4f);
-        canvas.Tokens.PlateOpacity = plateOpacity;
+        canvas.Plate(r, 4f, tileOffset: new Vector2(-24f, 18f), dropShadow: true);
 
         var innerR = new UiRect(r.X + 3f * s, r.Y + 3f * s, r.Width - 6f * s, r.Height - 6f * s);
-        canvas.Renderer.Rect(innerR, Vector4.Zero, 3f * s, canvas.Tokens.BrassLight with { W = 0.22f * a }, 1f);
+        canvas.Renderer.Rect(innerR, Vector4.Zero, 3f * s, canvas.Tokens.BrassLight with { W = 0.22f }, 1f);
     }
 
     /// <summary>
     /// The PLAYER SHOPS caption with the shop count at its right, over the town's name.
     /// </summary>
-    static void DrawShopsHeading(KitCanvas canvas, (string Town, IReadOnlyList<Simulation.Trading.PlayerShopListing> Shops, float Alpha) shops,
-        UiRect r, float pad, float headPx, float townPx, float a, float s)
+    static void DrawShopsHeading(KitCanvas canvas, TownShopsView shops, UiRect r, float pad, float headPx, float townPx, float s)
     {
         float x = r.X + pad;
         float y = r.Y + pad;
-        canvas.Renderer.DrawText(Loc.Tr("Player shops"), x, y, headPx, canvas.Tokens.BrassLight with { W = a }, 1f * s, uppercase: true);
+        canvas.Renderer.DrawText(Loc.Tr("Player shops"), x, y, headPx, canvas.Tokens.BrassLight, 1f * s, uppercase: true);
 
         string count = shops.Shops.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
         float countW = canvas.Renderer.MeasureText(count, headPx) + 12f * s;
         var chipR = new UiRect(r.X + r.Width - pad - countW, y - 1f * s, countW, canvas.Renderer.LineHeight(headPx) + 2f * s);
-        canvas.Renderer.Rect(chipR, UiTokens.Rgba(12, 10, 9, 0.75f * a), 3f * s, canvas.Tokens.PlateRimSoft with { W = a }, 1f);
-        canvas.DrawCenteredText(count, chipR, headPx, canvas.Tokens.PaperLight with { W = a });
+        canvas.Renderer.Rect(chipR, UiTokens.Rgba(12, 10, 9, 0.75f), 3f * s, canvas.Tokens.PlateRimSoft, 1f);
+        canvas.DrawCenteredText(count, chipR, headPx, canvas.Tokens.PaperLight);
 
         float townY = y + canvas.Renderer.LineHeight(headPx) + 2f * s;
         string town = canvas.Renderer.FitText(shops.Town, r.Width - pad * 2f, townPx);
-        canvas.Renderer.DrawText(town, x, townY, townPx, canvas.Tokens.PaperLight with { W = a });
+        canvas.Renderer.DrawText(town, x, townY, townPx, canvas.Tokens.PaperLight);
     }
+
+    /// <summary>
+    /// The town's owner under its name at <paramref name="y"/>: the Owner label, the faction right-aligned.
+    /// </summary>
+    static void DrawShopsOwner(KitCanvas canvas, string owner, UiRect r, float pad, float y, float rowPx, float s) =>
+        DrawShopsRow(canvas, Loc.Tr("Owner"), owner, r.X + pad, y, r.Width - pad * 2f, rowPx, canvas.Tokens.GreyedBright, canvas.Tokens.Main, s);
 
     /// <summary>
     /// The opened list under a soft rule: each shop's name, its owner right-aligned.
     /// </summary>
     static void DrawShopsList(KitCanvas canvas, IReadOnlyList<Simulation.Trading.PlayerShopListing> shops, UiRect listR, float rowPx, float rowH,
-        float a, float s)
+        float s)
     {
         canvas.Rule(listR.X, listR.Y + 2f * s, listR.Width, soft: true);
         float y = listR.Y + 6f * s;
         foreach (var shop in shops)
         {
-            float ownerW = canvas.Renderer.MeasureText(shop.OwnerName, rowPx);
-            string name = canvas.Renderer.FitText(shop.Name, MathF.Max(20f * s, listR.Width - ownerW - 12f * s), rowPx);
-            canvas.Renderer.DrawText(name, listR.X, y + 2f * s, rowPx, canvas.Tokens.Main with { W = a });
-            canvas.Renderer.DrawText(shop.OwnerName, listR.X + listR.Width - ownerW, y + 2f * s, rowPx, canvas.Tokens.GreyedBright with { W = a });
+            DrawShopsRow(canvas, shop.Name, shop.OwnerName, listR.X, y, listR.Width, rowPx, canvas.Tokens.Main, canvas.Tokens.GreyedBright, s);
             y += rowH;
         }
+    }
+
+    /// <summary>
+    /// One row of the card <paramref name="width"/> wide at (<paramref name="x"/>, <paramref name="y"/>): <paramref name="left"/> cut to fit,
+    /// <paramref name="right"/> right-aligned.
+    /// </summary>
+    static void DrawShopsRow(KitCanvas canvas, string left, string right, float x, float y, float width, float rowPx, Vector4 leftInk,
+        Vector4 rightInk, float s)
+    {
+        float rightW = canvas.Renderer.MeasureText(right, rowPx);
+        string fitted = canvas.Renderer.FitText(left, MathF.Max(20f * s, width - rightW - 12f * s), rowPx);
+        canvas.Renderer.DrawText(fitted, x, y + 2f * s, rowPx, leftInk);
+        canvas.Renderer.DrawText(right, x + width - rightW, y + 2f * s, rowPx, rightInk);
     }
 
     /// <summary>
