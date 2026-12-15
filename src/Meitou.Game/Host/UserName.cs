@@ -63,9 +63,10 @@ static class UserName
     internal static (string Home, string Hidden, string HomeSlashed, string HiddenSlashed)? HomeOf(string home)
     {
         string trimmed = home.TrimEnd('\\', '/');
-        if (trimmed.Length == 0 || Path.GetDirectoryName(trimmed) is not { Length: > 0 } parent) return null;
+        int sep = trimmed.LastIndexOfAny(['\\', '/']);
+        if (sep < 0) return null;
 
-        string hidden = Path.Combine(parent, "<username>");
+        string hidden = string.Concat(trimmed.AsSpan(0, sep + 1), "<username>");
         return (trimmed, hidden, trimmed.Replace('\\', '/'), hidden.Replace('\\', '/'));
     }
 
