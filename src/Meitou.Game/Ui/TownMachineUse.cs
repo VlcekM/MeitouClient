@@ -61,10 +61,10 @@ sealed class TownMachineUse(PlayerInterface player)
         if (hit.Info.CorpseDisposal)
         {
             string key = hit.Building.Placement.Key;
-            ContextMenuWindow.ContextMenu? DisposalMenu(Vector2 at) =>
-                player.ContextMenuWindow.Menu(hit.Info.Name, at, [("Corpse Disposal", () => DisposeCorpse(key))]);
+            void DisposeHere() => player.Production.DisposeCorpse(player.SelectedIds(), key);
+            ContextMenuWindow.ContextMenu? DisposalMenu(Vector2 at) => player.ContextMenuWindow.Menu(hit.Info.Name, at, [("Corpse Disposal", DisposeHere)]);
 
-            Action disposeQuick = () => DisposeCorpse(key, clicked: true);
+            Action disposeQuick = () => player.Production.DisposeCorpse(player.SelectedIds(), key, clicked: true);
             if (!player.ContextMenuWindow.ContextPressOn(p, DisposalMenu, disposeQuick)) disposeQuick();
             return true;
         }
@@ -119,13 +119,6 @@ sealed class TownMachineUse(PlayerInterface player)
     void Use(string site, bool clicked = false) => player.Say(player.SlowModifier
         ? new AddJob(player.SelectedIds(), TaskType.OperateMachinery, site) { Tick = player.Session.CommandTick }
         : new OperateOrder(player.SelectedIds(), site) { Tick = player.Session.CommandTick, Clicked = clicked });
-
-    /// <summary>
-    /// Feeds a carried corpse into a town corpse disposal (or with Shift, adds the Corpse disposal job).
-    /// </summary>
-    void DisposeCorpse(string key, bool clicked = false) => player.Say(player.SlowModifier
-        ? (SimCommand)new AddJob(player.SelectedIds(), TaskType.FeedCorpseIntoMachine, key) { Tick = player.Session.CommandTick }
-        : new DisposeCorpseOrder(player.SelectedIds(), key) { Tick = player.Session.CommandTick, Clicked = clicked });
 
     /// <summary>
     /// The selection walks to the machine, whose window then opens beside the character's inventory, the town building selected as its machine.

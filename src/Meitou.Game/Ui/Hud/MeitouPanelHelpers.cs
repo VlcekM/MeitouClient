@@ -110,7 +110,8 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
-    /// Lifts dark ink (luma below 0.35, such as Kenshi's parchment text) to <see cref="UiTokens.Main"/> so it stays readable on dark plates and wells.
+    /// Lifts dark ink (luma below 0.35, such as Kenshi's parchment text) to <see cref="UiTokens.Main"/> so it stays readable on dark plates and
+    /// wells.
     /// </summary>
     public static Vector4 LiftDarkInk(UiTokens tokens, Vector4 colour)
     {

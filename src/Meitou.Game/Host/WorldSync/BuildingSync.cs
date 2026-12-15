@@ -822,7 +822,8 @@ sealed class BuildingSync(GameHost host)
     /// <summary>
     /// Whether a town building of record <paramref name="record"/> is a corpse disposal (function 11), cached in <paramref name="known"/>.
     /// </summary>
-    static bool TownCorpseDisposal(Data.GameDatabase db, Dictionary<string, Data.GameRecord?> funcCache, Dictionary<string, bool> known, string record)
+    static bool TownCorpseDisposal(Data.GameDatabase db, Dictionary<string, Data.GameRecord?> funcCache, Dictionary<string, bool> known,
+        string record)
     {
         if (known.TryGetValue(record, out bool disposal)) return disposal;
 

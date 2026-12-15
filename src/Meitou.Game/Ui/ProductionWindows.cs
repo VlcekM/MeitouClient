@@ -1014,6 +1014,15 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
+    /// Corpse Disposal (136) at the corpse machine (function 11) <paramref name="site"/>: with Shift the Corpse disposal job (137 and its finder
+    /// 138), else order 136 for every selected character, its queue cleared (<c>FUN_1407fa650</c> → <c>FUN_1407f9e20</c>); <paramref name="clicked"/>:
+    /// a quick right click gave it.
+    /// </summary>
+    internal void DisposeCorpse(IReadOnlyList<CharacterId> selection, string site, bool clicked = false) => player.Say(player.SlowModifier
+        ? (SimCommand)new AddJob(selection, Data.Gameplay.Ai.TaskType.FeedCorpseIntoMachine, site) { Tick = player.Session.CommandTick }
+        : new DisposeCorpseOrder(selection, site) { Tick = player.Session.CommandTick, Clicked = clicked });
+
+    /// <summary>
     /// The first stats line of a mine, farm, well or rock (<c>ProductionBuilding::getGUIFertility</c>, docs/game/ui-screens.md "Selected building"):
     /// the resource's label, the yield as a whole percent without the sign, red to green (r = 0.8 - y, g = 0.8 y, b = 0.1), and the tooltip naming
     /// the resource in lower case.

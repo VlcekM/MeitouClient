@@ -658,7 +658,8 @@ public sealed partial class CombatSystem
         float dDefence = DefenceRating(world, d, defender, df, guard: false);
         float aStrength = StrengthFactor(attacker, af);
         var attackerWeapon = af.Unarmed ? StatsEnumerated.None : af.Weapon!.Skill;
-        _xp.Combat(attacker.Stats!, attacker.Race!, attackerEvent, af.Unarmed, attackerWeapon, dDefence, aStrength, damageTaken: 0, ownSkill: aAttack);
+        _xp.Combat(attacker.Stats!, attacker.Race!, attackerEvent, af.Unarmed, attackerWeapon, dDefence, aStrength, damageTaken: 0,
+            ownSkill: aAttack);
         if (defenderEvent is not { } ev) return;
 
         float dStrength = StrengthFactor(defender, df);
