@@ -86,12 +86,34 @@ public static class TownLookup
 
         foreach (var site in world.Buildings.All)
         {
-            if (site.Owner != faction || site.Container is not null) continue;
-            if (PropertyScope.PlotRefOf(world, site.Id, faction) is { } plot && plot.Town == town.Number) return true;
+            if (PlotTown(world, site, faction) == town.Number) return true;
         }
 
         return false;
     }
+
+    /// <summary>
+    /// Adds to <paramref name="into"/> every outpost <paramref name="faction"/> holds a house in (<see cref="HoldsIn"/>), in one pass over the
+    /// buildings.
+    /// </summary>
+    public static void HeldOutposts(World world, int faction, HashSet<int> into)
+    {
+        if (faction < 0) return;
+
+        world.Players.InnRentals.TenantTowns(world, faction, into);
+        foreach (var site in world.Buildings.All)
+        {
+            if (PlotTown(world, site, faction) is > 0 and var town) into.Add(town);
+        }
+
+        into.RemoveWhere(number => world.Buildings.FindTown(number) is not { } town || town.Owner == faction);
+    }
+
+    /// <summary>
+    /// The outpost <paramref name="site"/> is a plot of when <paramref name="faction"/> owns it (<see cref="PropertyScope.PlotRefOf"/>); 0 otherwise.
+    /// </summary>
+    static int PlotTown(World world, BuildSite site, int faction) =>
+        site.Owner == faction && site.Container is null && PropertyScope.PlotRefOf(world, site.Id, faction) is { } plot ? plot.Town : 0;
 
     /// <summary>
     /// The outpost whose gate <paramref name="building"/> is (by membership), when <paramref name="faction"/> holds a house in it

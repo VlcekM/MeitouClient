@@ -58,6 +58,10 @@ public sealed partial class ProductionSystem
     /// </summary>
     readonly List<OwnedTownViews> _ownedTowns = [];
     /// <summary>
+    /// Each faction's whole town panel list, its level towns with the outposts it holds a house in (<see cref="OwnedTownsView"/>).
+    /// </summary>
+    readonly List<HeldOutpostViews> _heldOutposts = [];
+    /// <summary>
     /// The machine the panel of the selected town building with no machine reads, by the building's key (<see cref="LevelMachine"/>); never in the
     /// world. Not saved.
     /// </summary>
@@ -147,14 +151,27 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The level-data (NPC) towns where the player owns at least one house (<see cref="Locks.FixtureRegistry.OwnedProperties"/>), with their power
     /// totals, for the town panel (docs/game/ui-screens.md "Town panel"); negative <see cref="OutpostSnapshot.Number"/> (<c>-(site.Index + 1)</c>,
-    /// the grid key). Empty when the player owns no town houses; the same list while unchanged.
+    /// the grid key); then the other factions' outposts it holds a house in. Empty when it holds none; the same list while unchanged.
     /// </summary>
     public IReadOnlyList<OutpostSnapshot> OwnedTownsView(World world) => OwnedTownsView(world, world.Players.Factions[0]);
 
     /// <summary>
-    /// <see cref="OwnedTownsView(World)"/> for the houses <paramref name="faction"/> owns.
+    /// <see cref="OwnedTownsView(World)"/> for the houses <paramref name="faction"/> owns, then the other factions' outposts it holds a house in,
+    /// owned or rented (<see cref="HeldOutpostViews"/>).
     /// </summary>
     public IReadOnlyList<OutpostSnapshot> OwnedTownsView(World world, PlayerFaction faction)
+    {
+        while (_heldOutposts.Count <= faction.Ordinal) _heldOutposts.Add(new HeldOutpostViews());
+
+        var held = _heldOutposts[faction.Ordinal];
+        IReadOnlyList<OutpostSnapshot> outposts = held.Any(world, faction.Index) ? OutpostView(world) : [];
+        return held.Of(OwnedLevelTowns(world, faction), outposts);
+    }
+
+    /// <summary>
+    /// The level towns where <paramref name="faction"/> owns a house (<see cref="OwnedTownViews"/>).
+    /// </summary>
+    IReadOnlyList<OutpostSnapshot> OwnedLevelTowns(World world, PlayerFaction faction)
     {
         var owned = world.Fixtures.OwnedProperties(faction.Index);
         if (owned.Count == 0 || world.SystemOf<PopulationSystem>()?.Data is not { } data) return [];

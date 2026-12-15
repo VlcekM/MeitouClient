@@ -188,12 +188,31 @@ public sealed class InnRentals
 
         foreach (var (primary, lease) in _leases)
         {
-            if (lease.Tenant != faction) continue;
-            if (world.Buildings.Find(primary) is { } site && TownLookup.MemberKey(world.Buildings, site) == townNumber) return true;
+            if (lease.Tenant == faction && LeaseTown(world, primary) == townNumber) return true;
         }
 
         return false;
     }
+
+    /// <summary>
+    /// Adds to <paramref name="into"/> the player outposts in which <paramref name="faction"/> holds an active inn lease
+    /// (<see cref="HasTenantInTown"/> for each).
+    /// </summary>
+    internal void TenantTowns(World world, int faction, HashSet<int> into)
+    {
+        if (faction < 0) return;
+
+        foreach (var (primary, lease) in _leases)
+        {
+            if (lease.Tenant == faction && LeaseTown(world, primary) is > 0 and var town) into.Add(town);
+        }
+    }
+
+    /// <summary>
+    /// The player outpost the leased <paramref name="primary"/> belongs to by membership; 0 for none or a building that is gone.
+    /// </summary>
+    static int LeaseTown(World world, string primary) =>
+        world.Buildings.Find(primary) is { } site ? TownLookup.MemberKey(world.Buildings, site) : 0;
 
     /// <summary>
     /// Whether <paramref name="faction"/> may pass through <paramref name="door"/> as an inn tenant: either the door belongs to a building holding

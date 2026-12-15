@@ -1497,7 +1497,8 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Production.OutpostSnapshot> Outposts { get; init; } = [];
     /// <summary>
-    /// The level-data towns where the player owns a building, with their power totals (the town panel, negative <see cref="Production.OutpostSnapshot.Number"/>).
+    /// The level-data towns where the player owns a building, with their power totals (the town panel, negative <see cref="Production.OutpostSnapshot.Number"/>),
+    /// then the other factions' outposts where it holds a house, owned or rented (<see cref="Construction.TownLookup.HeldOutposts"/>).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlyList<Production.OutpostSnapshot> OwnedTowns { get; init; } = [];
