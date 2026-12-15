@@ -10721,3 +10721,36 @@ msgstr "隐藏槽位"
 
 msgid "Show slot"
 msgstr "显示槽位"
+
+msgid "Bug"
+msgstr "错误"
+
+msgid "Feature request"
+msgstr "功能请求"
+
+msgid "Other"
+msgstr "其他"
+
+msgid "Include my GitHub account"
+msgstr "包含我的 GitHub 账号"
+
+msgid "log.txt and the action and dialogue logs are attached (they show folder names; your user name is hidden)"
+msgstr "会附上 log.txt 以及行动和对话日志（会显示文件夹名称；你的用户名会被隐藏）"
+
+msgid "Choose Bug, Feature request or Other to send it."
+msgstr "请选择“错误”“功能请求”或“其他”后再发送。"
+
+msgid "Without a Discord name or GitHub account we cannot ask you about this report, and it may be closed if we need more."
+msgstr "如果没有 Discord 名称或 GitHub 账号，我们就无法就此报告向你询问；如果需要更多信息，它可能会被关闭。"
+
+msgid "You have {1} mods: please check that none of them causes this before sending."
+msgstr "你有 {1} 个模组：发送前请确认它们都不是原因。"
+
+msgid "Attach a save ({1})"
+msgstr "附上存档（{1}）"
+
+msgid "only in a game"
+msgstr "仅在游戏中"
+
+msgid "not in multiplayer"
+msgstr "多人游戏中不可用"

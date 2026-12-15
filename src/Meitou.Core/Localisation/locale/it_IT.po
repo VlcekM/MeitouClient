@@ -9912,3 +9912,36 @@ msgstr "Nascondi slot"
 
 msgid "Show slot"
 msgstr "Mostra slot"
+
+msgid "Bug"
+msgstr "Bug"
+
+msgid "Feature request"
+msgstr "Richiesta di funzionalità"
+
+msgid "Other"
+msgstr "Altro"
+
+msgid "Include my GitHub account"
+msgstr "Includi il mio account GitHub"
+
+msgid "log.txt and the action and dialogue logs are attached (they show folder names; your user name is hidden)"
+msgstr "log.txt e i registri di azioni e dialoghi vengono allegati (mostrano i nomi delle cartelle; il tuo nome utente è nascosto)"
+
+msgid "Choose Bug, Feature request or Other to send it."
+msgstr "Scegli Bug, Richiesta di funzionalità o Altro per inviarla."
+
+msgid "Without a Discord name or GitHub account we cannot ask you about this report, and it may be closed if we need more."
+msgstr "Senza un nome Discord o un account GitHub non possiamo farti domande su questa segnalazione, che potrebbe essere chiusa se ci servono altre informazioni."
+
+msgid "You have {1} mods: please check that none of them causes this before sending."
+msgstr "Hai {1} mod: prima di inviare, controlla che nessuna di esse ne sia la causa."
+
+msgid "Attach a save ({1})"
+msgstr "Allega un salvataggio ({1})"
+
+msgid "only in a game"
+msgstr "solo in partita"
+
+msgid "not in multiplayer"
+msgstr "non in multigiocatore"

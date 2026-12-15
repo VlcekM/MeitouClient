@@ -101,9 +101,26 @@ sealed class FeedbackCapture(GameHost host)
     }
 
     /// <summary>
-    /// In a game: there is a world to save, a camera to report and a navmesh to draw.
+    /// In a world, singleplayer or multiplayer (host or client): there is a camera to report and a navmesh to draw. A save also needs
+    /// <see cref="GameSaves.SavesAvailable"/>, which a multiplayer game never has (<see cref="SaveMissing"/>).
     /// </summary>
-    bool FeedbackInGame => host.Saves.SavesAvailable(out _) && host.Session.CurrentSnapshot.Viewer.Exists;
+    bool FeedbackInWorld => !host.Player.TitleOpen && host.Session.CurrentSnapshot.Viewer.Exists;
+
+    /// <summary>
+    /// Why the form cannot attach a save now (translated), null when it can: outside a world, or when <see cref="GameSaves.SavesAvailable"/> says no,
+    /// worded for the form in multiplayer (the world is the server's, saved in its own process; the host-only refusal would read wrong to the host).
+    /// </summary>
+    string? SaveMissing(bool inWorld)
+    {
+        if (!inWorld) return Loc.Tr("only in a game");
+        if (host.Saves.SavesAvailable(out string reason)) return null;
+        return host.Replica is not null ? Loc.Tr("not in multiplayer") : reason;
+    }
+
+    /// <summary>
+    /// The mods in the loaded data (the data files beside <see cref="Data.LoadOrder.BaseFiles"/>), kept in memory since the game started.
+    /// </summary>
+    int LoadedMods() => host.Scene.Database?.Files.Count(f => !Data.LoadOrder.BaseFiles.Contains(f)) ?? 0;
 
     /// <summary>
     /// The feedback frame was drawn: <paramref name="rgba"/> is its picture (rows from the top; null when it could not be read). The form opens; for
@@ -124,13 +141,13 @@ sealed class FeedbackCapture(GameHost host)
         _feedbackPicture = picture;
         _feedbackNavPicture = null;
         _feedbackNavTried = false;
-        bool inGame = FeedbackInGame;
-        _feedbackLocation = inGame ? CameraLocation() : null;
+        bool inWorld = FeedbackInWorld;
+        _feedbackLocation = inWorld ? CameraLocation() : null;
         _feedbackMode = SessionMode();
         host.Player.FeedbackPanel.FeedbackNewer = null;
         _feedbackNewer = LatestRelease.NewerThan(BuildVersion.Tag);
-        host.Player.FeedbackPanel.OpenFeedback(rgba is not null, inGame && host.Nav is not null && host.DebugOverlays.NavOverlayRenderer is not null,
-            inGame ? null : "only in a game");
+        host.Player.FeedbackPanel.OpenFeedback(rgba is not null, inWorld && host.Nav is not null && host.DebugOverlays.NavOverlayRenderer is not null,
+            SaveMissing(inWorld), LoadedMods());
     }
 
     /// <summary>
@@ -280,7 +297,7 @@ sealed class FeedbackCapture(GameHost host)
         string[] mods = [.. entries.Select(e => e.Name)];
         var package = new FeedbackPackage(form, BuildVersion.Tag, BuildVersion.Commit, FeedbackSender.Platform(), mods, WorkshopIds(entries),
             form.Screenshot ? _feedbackPicture : null, form.Navmesh ? _feedbackNavPicture : null, _feedbackLocation, saveFolder, saveWritten,
-            LogsOf(form), _feedbackMode, host.Config.FeedbackJson());
+            Logs(), _feedbackMode, host.Config.FeedbackJson());
         _feedbackStatus = _feedbackStatusShown = form.Save ? "Saving the game..." : "Sending...";
         host.Player.FeedbackPanel.FeedbackProgress(_feedbackStatus);
         host.Player.FeedbackPanel.FeedbackSending = true;
@@ -297,16 +314,10 @@ sealed class FeedbackCapture(GameHost host)
     }
 
     /// <summary>
-    /// The log files the form asked for that exist beside the executable: log.txt, then the action and dialogue logs.
+    /// The logs every report sends, those that exist beside the executable: log.txt, then the action and dialogue logs.
     /// </summary>
-    static List<string> LogsOf(FeedbackForm form)
-    {
-        List<string> names = [];
-        if (form.Log) names.Add("log.txt");
-        if (form.GameLogs) names.AddRange(["log_actions.txt", "log_dialogue.txt"]);
-
-        return [.. names
+    static List<string> Logs() =>
+        [.. new[] { "log.txt", "log_actions.txt", "log_dialogue.txt" }
             .Select(n => Path.Combine(AppContext.BaseDirectory, n))
             .Where(File.Exists)];
-    }
 }

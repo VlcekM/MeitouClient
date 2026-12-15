@@ -186,7 +186,7 @@ internal sealed class MeitouMyGuiScreens
         for (int i = 0; i < frames.Count; i++)
         {
             var frame = frames[i];
-            if (!HandlesScreen(frame.Id) || frame.Controls.Count == 0) continue;
+            if (!HandlesScreen(frame.Id) || frame.Controls.Count == 0 || player.FeedbackPanel.HiddenInShot(frame.Id)) continue;
             bool isModal = player.FaithfulScreens.IsModal(frame.Id);
             if (isModal != modalPass) continue;
 
@@ -713,12 +713,14 @@ internal sealed class MeitouMyGuiScreens
     static float TextPixels(UiControl c, float s) => Math.Clamp(12.5f * s * (c.TextScale is { } ts and > 0.01f ? ts : 1f), 10f * s, 16f * s);
 
     /// <summary>
-    /// The ink of <paramref name="c"/>'s text: its inline colour (<paramref name="inlineHex"/>) or its own, mapped onto parchment or a dark well.
+    /// The ink of <paramref name="c"/>'s text: its inline colour (<paramref name="inlineHex"/>), else its <c>TextColour</c> property (the layout's
+    /// or a binding's, as <see cref="MyGuiColours.Text"/> reads it for the classic painter), else its own, mapped onto parchment or a dark well.
     /// </summary>
     static Vector4 TextColour(KitCanvas canvas, UiControl c, bool onPaper, string? inlineHex)
     {
-        if (onPaper) return MeitouPanelHelpers.PaperInkFor(canvas.Tokens, inlineHex);
-        if (inlineHex is not null) return MeitouPanelHelpers.DarkInkFor(canvas.Tokens, inlineHex);
+        string? colour = inlineHex ?? c.Properties.GetValueOrDefault("TextColour");
+        if (onPaper) return MeitouPanelHelpers.PaperInkFor(canvas.Tokens, colour);
+        if (colour is not null) return MeitouPanelHelpers.DarkInkFor(canvas.Tokens, colour);
         if (c.TextColour is not { } tc) return canvas.Tokens.Main;
 
         // Kenshi's parchment EditBoxes carry dark Secondary ink; lift dark ink onto warm off-white for dark iron wells.

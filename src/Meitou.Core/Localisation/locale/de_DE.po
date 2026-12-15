@@ -9912,3 +9912,36 @@ msgstr "Slot ausblenden"
 
 msgid "Show slot"
 msgstr "Slot einblenden"
+
+msgid "Bug"
+msgstr "Fehler"
+
+msgid "Feature request"
+msgstr "Funktionswunsch"
+
+msgid "Other"
+msgstr "Sonstiges"
+
+msgid "Include my GitHub account"
+msgstr "Mein GitHub-Konto angeben"
+
+msgid "log.txt and the action and dialogue logs are attached (they show folder names; your user name is hidden)"
+msgstr "log.txt sowie die Aktions- und Dialogprotokolle werden angehängt (sie zeigen Ordnernamen; dein Benutzername ist verborgen)"
+
+msgid "Choose Bug, Feature request or Other to send it."
+msgstr "Wähle Fehler, Funktionswunsch oder Sonstiges, um es zu senden."
+
+msgid "Without a Discord name or GitHub account we cannot ask you about this report, and it may be closed if we need more."
+msgstr "Ohne Discord-Namen oder GitHub-Konto können wir dich nichts zu dieser Meldung fragen, und sie wird vielleicht geschlossen, wenn wir mehr brauchen."
+
+msgid "You have {1} mods: please check that none of them causes this before sending."
+msgstr "Du hast {1} Mods: Bitte prüfe vor dem Senden, dass keine davon die Ursache ist."
+
+msgid "Attach a save ({1})"
+msgstr "Spielstand anhängen ({1})"
+
+msgid "only in a game"
+msgstr "nur im Spiel"
+
+msgid "not in multiplayer"
+msgstr "nicht im Mehrspielermodus"
