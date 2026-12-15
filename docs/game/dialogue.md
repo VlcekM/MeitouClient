@@ -154,7 +154,10 @@ event-13 thanks, [optional fixes](../optional-fixes.md#freed-prisoners-talked-to
 in no building: its location, vfunc `0x1d8`, must be a building with `myInterior` (`+0x1f0`) whose `+0x10` is set, which it is only while the
 interior is shown). **Verified** in the Kenshi harness (#930's save, Hub bar): with the roof on, the barman greets no NPC customer; with Yosuke
 inside, he does, and for about 10 game seconds after Yosuke leaves (the interior's keep-open time). Meitou: `World.ShownInteriors`, which the host
-sets from its interior view; null (headless, tests) lifts the test. Event 1 without a pending interrupt is refused when its **target** (the
+sets from its interior view; null (headless, tests) lifts the test. No refusal tests a cage (`+0x2f8`): `Task_PickLock` (`FUN_140359160`) fires
+13 (through the cut-in `FUN_140685660`, force set) and 14 at the captive still in its cage, so a picked prisoner thanks from inside it (**Verified**,
+decompile). Meitou (`DialogueSystem.AwakeFor`): 13 and 14 pass a caged owner; every other event still refuses one; the pick's 13 goes through
+the cut-in (`LockSystem.Picked`). Event 1 without a pending interrupt is refused when its **target** (the
 talker) is in a campaign (`FUN_1409c4b90` of the target, any phase; **Verified** by disassembly, the target in `rcx`); the owner's campaign is
 not tested, so a campaign member without one talks as any NPC. The owner's campaign has two other readers, neither refusing (**Verified** by
 disassembly): `FUN_14067aa50`, the test for the context menu's Talk entry (order 12, `FUN_1407a6bc0`), reads it only after it has returned for a
@@ -808,6 +811,12 @@ squad simply takes the speaker in, unless a target flag at +0x1d0 is set):
 - **Verified** (base data scan, 2026-10-18): 332 DIALOG_ACTION records of DA 3 / 18, used by 250 lines in 125 dialogues (hire offers
   such as "hire me 2500", freed prisoners and escaped slaves asking to join, unique recruits such as Crumblejon), reached from mercenary
   and unique CHARACTER records and dialogue packages (drifters, beggars, bandits).
+- **Through a contract's end**: Espher (Tengu's Vault, package `Vault Prisoner 1`) has no recruit line on talk. His cage opened (event 13,
+  `Vault break`, the speaker in a United Cities town), he splits off (DA 28) and runs `change AI` `Escaping slave- run away solo` and `AI contract`
+  `Escaping slave- work together Vault` (4 h, aimed at the opener), both of whose goal lists hold `get out of cage - escape` (207); at the
+  contract's end, event 30 `Vault escapees` ends on "... But around you I feel safe." (DC 77, DA 18). That end talk fires once (`FUN_14026a110`),
+  so a refused 30 ([firing](#firing-an-event)) loses him; a refused 13 leaves him in the opened cage until another release fires it (**Verified**,
+  record dump of `Dialogue.mod` and decompile).
 
 | DA | Effect |
 |---|---|

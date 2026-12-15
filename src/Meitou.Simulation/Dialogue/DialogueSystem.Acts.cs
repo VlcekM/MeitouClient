@@ -142,12 +142,13 @@ public sealed partial class DialogueSystem
     /// Event 13 UNLOCK_MY_CAGE_OR_SHACKLES fired by a freed prisoner at its liberator (<c>FUN_140684990</c>, <b>Observed</b>): unless the speaker's
     /// squad already remembers the liberator as its captor, it remembers it with the long-term tag 3 FREED_ME and the short-term TEMP_ALLY. The
     /// original does this before choosing a line, whether or not one is said; only a speaker that is awake gets that far (a dead or unconscious one
-    /// only for the events of a mask that excludes 13).
+    /// only for the events of a mask that excludes 13), a captive still in the cage just picked open too (<see cref="AwakeFor"/>).
     /// </summary>
     void Freed(World world, CharacterId speaker, CharacterId liberator)
     {
         var table = world.Characters;
-        if (!table.TryResolveNext(speaker, out int s) || !Awake(table, s) || table.Cold(s) is not { SquadId: >= 0 } sc) return;
+        if (!table.TryResolveNext(speaker, out int s) || !AwakeFor(table, s, UnlockMyCageOrShackles, false)) return;
+        if (table.Cold(s) is not { SquadId: >= 0 } sc) return;
         if (Memory.Find(world, sc.SquadId, liberator) is { } known && (known.Long >> MemoryTag.Captor & 1) != 0) return;
         Memory.Remember(world, sc.SquadId, liberator, MemoryTag.FreedMe);
         Memory.Flag(world, sc.SquadId, liberator, MemoryTag.TempAlly);

@@ -100,6 +100,10 @@ public sealed partial class DialogueSystem
     /// </summary>
     const int UnlockMyCageOrShackles = 13;
     /// <summary>
+    /// EV_UNLOCK_MY_CAGE_ATTEMPT: what a captive says at a picker whose roll failed, from inside its locked cage.
+    /// </summary>
+    const int UnlockMyCageAttempt = 14;
+    /// <summary>
     /// The event of a contract's end talk (EV_CONTRACT_JOB_ENDED).
     /// </summary>
     public const int ContractJobEnded = 30;
@@ -250,8 +254,8 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// <paramref name="ev"/> fired at <paramref name="npc"/> with <paramref name="whom"/> as its target outside a player conversation
     /// (<c>FUN_140684990</c>, <b>Verified</b>): refused while the event cools down, by the starter test (<see cref="StarterRefuses"/>), for a
-    /// character asleep, out cold or caged, for one talking (any event: the interrupting set does not lift this) and for one in a building whose
-    /// interior is not shown (<see cref="UnseenIndoors"/>); else a line is chosen from
+    /// character asleep, out cold or caged (<see cref="AwakeFor"/>), for one talking (any event: the interrupting set does not lift this) and for one
+    /// in a building whose interior is not shown (<see cref="UnseenIndoors"/>); else a line is chosen from
     /// the NPC's list for the event and said as a speech bubble, the rest of its chain after it. With <paramref name="awakeAtSource"/> the NPC is
     /// not tested for being out cold (<see cref="DialogueEvent.AwakeAtSource"/>). Returns whether a line was said.
     /// </summary>
@@ -260,8 +264,7 @@ public sealed partial class DialogueSystem
         var table = world.Characters;
         if (!table.TryResolveNext(npc, out int n) || !table.Next[n].Alive || CoolingDown(world, npc, ev)) return false;
         if (StarterRefuses(world, npc, ev) || UnseenIndoors(world, n, ev)) return false;
-        bool awake = awakeAtSource ? table.Cold(n) is { IsImprisoned: false } : Awake(table, n);
-        if (!awake || SleepsThrough(table, n, ev) || BubbleOf(npc)) return false;
+        if (!AwakeFor(table, n, ev, awakeAtSource) || SleepsThrough(table, n, ev) || BubbleOf(npc)) return false;
 
         var c = new Conversation { Npc = npc, Player = whom, Event = ev };
         if (Pick(world, c, SetOf(world, n).For(ev)) is not { } picked || picked.Speaker.IsNone || picked.Speaker == whom || Busy(picked.Speaker, c))
@@ -278,6 +281,20 @@ public sealed partial class DialogueSystem
         StepBubbles(world);
         if (ev is 3 or 4 or SeeAnimalSquad or 66 or 67) _eventCooldown[(npc, ev)] = world.Tick + CooldownTicks(world);
         return true;
+    }
+
+    /// <summary>
+    /// The owner test of <see cref="Fire"/>: conscious (or only alive, <paramref name="awakeAtSource"/>) and not caged. A cage's lock events, 13 at a
+    /// picker who opened it and 14 at one whose roll failed, are said from inside the cage: <c>Task_PickLock</c> fires them at the captive still held
+    /// (<c>FUN_140359160</c>), and <c>FUN_140684990</c> and its cut-in <c>FUN_140685660</c> test only the dead and out-cold bytes (<c>+0x5bc</c>,
+    /// <c>+0x5b9</c>), so a picked prisoner's thanks is said (Espher's <c>Vault break</c>, whose AI change gets him out of the cage and runs his
+    /// escape; <b>Verified</b>, decompile).
+    /// </summary>
+    static bool AwakeFor(CharacterTable table, int slot, int ev, bool awakeAtSource)
+    {
+        if (ev is UnlockMyCageOrShackles or UnlockMyCageAttempt) return CanSpeak(table, slot, awakeAtSource);
+
+        return awakeAtSource ? table.Cold(slot) is { IsImprisoned: false } : Awake(table, slot);
     }
 
     /// <summary>

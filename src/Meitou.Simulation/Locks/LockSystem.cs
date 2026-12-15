@@ -330,9 +330,9 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
                 world.EmitSound(SoundKind.Unlocked, s, at);
                 PickFloater(world, s, true);
 
-                // Task_PickLock: the freed character to the picker.
+                // Task_PickLock: the freed character to the picker, through the cut-in (FUN_140685730, Verified), still in its cage.
                 if (f.Occupant is { IsNone: false } held && held != table.IdOf(s))
-                    world.Defer(new Dialogue.DialogueEvent(held, table.IdOf(s), UnlockMyCageOrShackles) { Tick = world.Tick + 1 });
+                    world.Defer(new Dialogue.DialogueEvent(held, table.IdOf(s), UnlockMyCageOrShackles) { Tick = world.Tick + 1, CutIn = true });
 
                 break;
             case PickOutcome.Failed:
