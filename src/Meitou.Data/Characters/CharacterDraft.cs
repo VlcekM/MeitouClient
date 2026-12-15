@@ -791,14 +791,16 @@ public sealed class CharacterDraft
     }
 
     /// <summary>
-    /// RESET ALL: the appearance template's defaults (<c>FUN_14007a490</c>, <b>Observed</b>: hair, beard, colours, <c>Posture</c>, <c>idle stance</c>
-    /// "idle_stand_normal"). The template's slider values are not traced: Meitou puts each body/face slider at its editor-limits mid, each face pose
-    /// at 0, <c>Posture</c> at 20, the skin tone at its mid colour, no hair or beard, hair colour (0, 0, 100). Race, gender and head stay, and the
-    /// code mods' values that are the character's own (<see cref="LookRowScope.Character"/>).
+    /// RESET ALL: the appearance template's defaults (<c>FUN_14007a490</c>, <b>Verified</b>: first head, hair, beard, colours, <c>Posture</c>,
+    /// <c>idle stance</c> "idle_stand_normal"). The template's slider values are not traced: Meitou puts each body/face slider at its editor-limits
+    /// mid, each face pose at 0, <c>Posture</c> at 20, the skin tone at its mid colour, first head, no hair or beard, hair colour (0, 0, 100). Race
+    /// and gender stay, and the code mods' values that are the character's own (<see cref="LookRowScope.Character"/>).
     /// </summary>
     public void Reset()
     {
         Defaults(Record, Limits);
+        if (CharacterGenerator.HeadOptions(_db, Race, Record).FirstOrDefault().Item is { } firstHead)
+            Record.Strings["head"] = firstHead.StringId;
         if (ModLooks.HasRows) ModDefaults(Record);
         Version++;
     }
