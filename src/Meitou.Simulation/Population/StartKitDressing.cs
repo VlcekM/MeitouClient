@@ -10,8 +10,8 @@ namespace Meitou.Simulation.Population;
 
 /// <summary>
 /// Meitou: puts a custom start's <see cref="StartKit"/> into a start character's rolled <see cref="Loadout"/> before its look and inventory are
-/// built from it, and applies any starting stat level after spawning. An item the character's race may not wear in its slot (its race lists, a slot
-/// the race closes) is left out and the rolled one kept, as the generator would never roll it.
+/// built from it, and applies any starting stat level and an animal's bag after spawning. An item the character's race may not wear in its slot
+/// (its race lists, a slot the race closes) is left out and the rolled one kept, as the generator would never roll it.
 /// </summary>
 static class StartKitDressing
 {
@@ -23,13 +23,33 @@ static class StartKitDressing
     {
         if (loadout.Character is not { } character) return;
 
-        int quality = CharacterGenerator.QualityOfGrade(Math.Clamp(kit.Grade, 0, StartKit.MaxGrade));
+        int quality = QualityOf(kit);
         foreach (string id in kit.Clothing)
             DressClothing(db, loadout, character, id, quality);
 
         if (kit.Backpack is { } pack) DressBackpack(db, loadout, character, pack, quality);
         if (kit.Crossbow is { } bow) DressCrossbow(db, loadout, bow, quality);
         if (kit.Weapon is not null || kit.Sidearm is not null) DressWeapons(db, loadout, kit.Weapon, kit.Sidearm, quality);
+    }
+
+    /// <summary>
+    /// Puts <paramref name="kit"/>'s backpack on an animal in place of the bag its record gave it (an animal's look has no loadout to dress: its bag
+    /// comes with its inventory, docs/game/animals.md "Pack animals"), when the animal may wear it (<see cref="InventoryCommands.TryWearBag"/>: only
+    /// a bag that lists its race); otherwise the record's bag stays. Returns the bag put on; null when nothing changed.
+    /// </summary>
+    public static ItemInstance? DressAnimal(ItemFactory items, CharacterCold cold, StartKit kit)
+    {
+        if (cold.Animal is null || kit.Backpack is not { } id || cold.Inventory is not { } inventory) return null;
+
+        int quality = QualityOf(kit);
+        if (items.Create(id, 1, quality) is not { Type: FcsRecordType.Container } bag) return null;
+
+        var rolled = inventory.Backpack;
+        if (rolled is not null) inventory.Items.Remove(rolled);
+        if (InventoryCommands.TryWearBag(inventory, bag, cold)) return bag;
+
+        if (rolled is not null) inventory.Items.Add(rolled);
+        return null;
     }
 
     /// <summary>
@@ -45,6 +65,11 @@ static class StartKitDressing
             if (level is { } raw) stats[stat] = Math.Clamp(raw, 1, 100);
         }
     }
+
+    /// <summary>
+    /// The quality of <paramref name="kit"/>'s clothing, crossbow and bag: its grade's (<see cref="CharacterGenerator.QualityOfGrade"/>).
+    /// </summary>
+    static int QualityOf(StartKit kit) => CharacterGenerator.QualityOfGrade(Math.Clamp(kit.Grade, 0, StartKit.MaxGrade));
 
     /// <summary>
     /// The ARMOUR <paramref name="id"/> in place of the rolled clothing of its section.

@@ -15,7 +15,8 @@ namespace Meitou.Game.Title;
 /// <summary>
 /// The custom start generator of the Meitou new-game dialog (<see cref="MeitouNewGameDialog"/>): start-wide cash, tech level and town on top,
 /// then a per-character squad builder where each character has its own quality, starting stats, race, primary weapon, sidearm, crossbow, armour
-/// slots and backpack picked from a searchable list. <see cref="Build"/> makes the start-off (<see cref="CustomStart"/>).
+/// slots and backpack picked from a searchable list; an animal picked as the race wears only a backpack, its other slots shut. <see cref="Build"/>
+/// makes the start-off (<see cref="CustomStart"/>).
 /// </summary>
 internal sealed class MeitouCustomStartPanel
 {
@@ -54,19 +55,32 @@ internal sealed class MeitouCustomStartPanel
         }
 
         /// <summary>
-        /// Builds the <see cref="StartKit"/> for this member.
+        /// Builds the <see cref="StartKit"/> for this member: an animal picked as its race (<see cref="StartKit.Animal"/>) takes only its bag.
         /// </summary>
-        public StartKit ToKit() => new()
+        public StartKit ToKit(GameDatabase db)
         {
-            Grade = Grade,
-            Race = Picked.GetValueOrDefault(CustomStartSlot.Race),
-            StatLevels = Levels.Count == 0 ? null : new Dictionary<StatsEnumerated, int>(Levels),
-            Weapon = Picked.GetValueOrDefault(CustomStartSlot.Weapon),
-            Sidearm = Picked.GetValueOrDefault(CustomStartSlot.Sidearm),
-            Crossbow = Picked.GetValueOrDefault(CustomStartSlot.Crossbow),
-            Backpack = Picked.GetValueOrDefault(CustomStartSlot.Backpack),
-            Clothing = [.. Picked.Where(p => CustomStartChoices.ArmourSlot(p.Key) is not null).Select(p => p.Value)],
-        };
+            var kit = new StartKit
+            {
+                Grade = Grade,
+                StatLevels = Levels.Count == 0 ? null : new Dictionary<StatsEnumerated, int>(Levels),
+                Backpack = Picked.GetValueOrDefault(CustomStartSlot.Backpack),
+            };
+            if (IsAnimal(db)) return kit with { Animal = Picked[CustomStartSlot.Race] };
+
+            return kit with
+            {
+                Race = Picked.GetValueOrDefault(CustomStartSlot.Race),
+                Weapon = Picked.GetValueOrDefault(CustomStartSlot.Weapon),
+                Sidearm = Picked.GetValueOrDefault(CustomStartSlot.Sidearm),
+                Crossbow = Picked.GetValueOrDefault(CustomStartSlot.Crossbow),
+                Clothing = [.. Picked.Where(p => CustomStartChoices.ArmourSlot(p.Key) is not null).Select(p => p.Value)],
+            };
+        }
+
+        /// <summary>
+        /// Whether the member is made an animal (an ANIMAL_CHARACTER picked as its race), which wears no weapons, crossbow or clothing.
+        /// </summary>
+        public bool IsAnimal(GameDatabase? db) => db is not null && CustomStart.IsAnimal(db, Picked.GetValueOrDefault(CustomStartSlot.Race));
     }
 
     /// <summary>
@@ -119,7 +133,7 @@ internal sealed class MeitouCustomStartPanel
 
         int max = MaxCharacters(player);
         var baseStart = NewGameStart.Find(starts, NewGameStart.DefaultName) ?? starts[0];
-        var kits = _members.Take(max).Select(m => m.ToKit()).ToList();
+        var kits = _members.Take(max).Select(m => m.ToKit(db)).ToList();
         var setup = new CustomStart
         {
             Characters = kits.Count,
@@ -230,6 +244,7 @@ internal sealed class MeitouCustomStartPanel
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         TrimMembers(MaxCharacters(player));
+        if (!_skills && SlotShut(player, _activeSlot)) Activate(canvas, CustomStartSlot.Race);
 
         float worldH = 48f * s;
         DrawWorldRow(canvas, player, new UiRect(r.X, r.Y, r.Width, worldH), s);
@@ -495,19 +510,22 @@ internal sealed class MeitouCustomStartPanel
     }
 
     /// <summary>
-    /// The per-character slot rows: each slot's name over the active member's current pick; a click shows its list.
+    /// The per-character slot rows: each slot's name over the active member's current pick; a click shows its list (not a shut slot's,
+    /// <see cref="SlotShut"/>).
     /// </summary>
     void DrawSlots(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         canvas.Well(r, 6f);
         var (clicked, _) = MeitouDialogWidgets.DrawRowList(canvas, IdSlotScroll, SlotRowScope, r, CharacterSlots.Length, 36f * s,
             i => CharacterSlots[i] == _activeSlot, (i, rowR, selected) => DrawSlotRow(canvas, player, CharacterSlots[i], rowR, selected, s), s);
+        if (clicked < 0) return;
 
-        if (clicked >= 0 && CharacterSlots[clicked] != _activeSlot) Activate(canvas, CharacterSlots[clicked]);
+        var slot = CharacterSlots[clicked];
+        if (slot != _activeSlot && !SlotShut(player, slot)) Activate(canvas, slot);
     }
 
     /// <summary>
-    /// One slot row's caption and pick.
+    /// One slot row's caption and pick, in disabled ink when the slot is shut.
     /// </summary>
     void DrawSlotRow(KitCanvas canvas, PlayerInterface player, CustomStartSlot slot, UiRect rowR, bool selected, float s)
     {
@@ -516,13 +534,31 @@ internal sealed class MeitouCustomStartPanel
         float textW = rowR.Width - 16f * s;
         float captionPx = 10f * s;
         float valuePx = 11.5f * s;
+        bool shut = SlotShut(player, slot);
 
-        canvas.Renderer.DrawText(SlotName(slot), textX, rowR.Y + 3f * s, captionPx, selected ? t.BrassLight : t.GreyedBright, 0.4f * s,
-            uppercase: true);
+        var captionInk = shut
+            ? t.Greyed
+            : selected
+                ? t.BrassLight
+                : t.GreyedBright;
+        canvas.Renderer.DrawText(SlotName(slot), textX, rowR.Y + 3f * s, captionPx, captionInk, 0.4f * s, uppercase: true);
+
         string pick = canvas.Renderer.FitText(PickName(player, slot), textW, valuePx);
         bool hasPick = ActiveMember.Picked.ContainsKey(slot);
-        canvas.Renderer.DrawText(pick, textX, rowR.Y + 17f * s, valuePx, hasPick ? t.PaperLight : t.Main);
+        var pickInk = shut
+            ? t.Greyed
+            : hasPick
+                ? t.PaperLight
+                : t.Main;
+        canvas.Renderer.DrawText(pick, textX, rowR.Y + 17f * s, valuePx, pickInk);
     }
+
+    /// <summary>
+    /// Whether <paramref name="slot"/> is shut for the active member: an animal's weapon, sidearm, crossbow and clothing slots (it wears only a
+    /// bag).
+    /// </summary>
+    bool SlotShut(PlayerInterface player, CustomStartSlot slot) =>
+        slot is not (CustomStartSlot.Town or CustomStartSlot.Race or CustomStartSlot.Backpack) && ActiveMember.IsAnimal(player.Frontend.GameData);
 
     /// <summary>
     /// The active slot's search box and list: its default entry first, then the records matching the search.
@@ -578,7 +614,7 @@ internal sealed class MeitouCustomStartPanel
         string query = _search.Trim();
         foreach (var choice in _choices.Of(_activeSlot, db, player.PopulationOf?.Invoke()))
         {
-            if (choice.Id is not null && !CustomStartChoices.IsWearableBy(_activeSlot, choice.Id, raceId, db)) continue;
+            if (choice.Id is not null && !_choices.IsWearableBy(_activeSlot, choice.Id, raceId, db)) continue;
 
             bool matches = query.Length == 0
                 || choice.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
@@ -601,8 +637,8 @@ internal sealed class MeitouCustomStartPanel
     }
 
     /// <summary>
-    /// Picks record <paramref name="id"/> for the active slot; null goes back to its default. When a race is picked, drops any wearable picks that
-    /// the race cannot wear.
+    /// Picks record <paramref name="id"/> for the active slot; null goes back to its default. When a race (or animal, or the rolled race) is picked,
+    /// drops any wearable picks that it cannot wear.
     /// </summary>
     void Pick(GameDatabase? db, string? id)
     {
@@ -616,20 +652,18 @@ internal sealed class MeitouCustomStartPanel
         if (id is null) member.Picked.Remove(_activeSlot);
         else member.Picked[_activeSlot] = id;
 
-        if (_activeSlot == CustomStartSlot.Race && id is not null && db is not null)
-            PruneUnwearable(member, id, db);
+        if (_activeSlot == CustomStartSlot.Race && db is not null) PruneUnwearable(member, id, db);
     }
 
     /// <summary>
-    /// Removes picked wearable slots from <paramref name="member"/> that <paramref name="raceId"/> cannot wear.
+    /// Removes picked wearable slots from <paramref name="member"/> that <paramref name="raceId"/> (null: the rolled race) cannot wear.
     /// </summary>
-    static void PruneUnwearable(MemberSetup member, string raceId, GameDatabase db)
+    void PruneUnwearable(MemberSetup member, string? raceId, GameDatabase db)
     {
         List<CustomStartSlot>? remove = null;
         foreach (var (slot, itemId) in member.Picked)
         {
-            if (slot != CustomStartSlot.Race && !CustomStartChoices.IsWearableBy(slot, itemId, raceId, db))
-                (remove ??= []).Add(slot);
+            if (!_choices.IsWearableBy(slot, itemId, raceId, db)) (remove ??= []).Add(slot);
         }
 
         if (remove is null) return;
@@ -647,10 +681,12 @@ internal sealed class MeitouCustomStartPanel
     }
 
     /// <summary>
-    /// The shown name of the slot's pick, or of its default.
+    /// The shown name of the slot's pick, or of its default; None for a shut slot (<see cref="SlotShut"/>).
     /// </summary>
     string PickName(PlayerInterface player, CustomStartSlot slot)
     {
+        if (SlotShut(player, slot)) return Loc.Tr("None");
+
         string? id = slot == CustomStartSlot.Town ? _town : ActiveMember.Picked.GetValueOrDefault(slot);
         if (id is null || player.Frontend.GameData is not { } db) return DefaultName(slot);
 

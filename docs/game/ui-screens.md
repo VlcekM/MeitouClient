@@ -179,7 +179,9 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
   bolts), armour slots (head, shirt, body, legs, boots) and backpack. Each chosen gear item goes into the character's rolled loadout before the look and
   inventory are made, replacing the rolled item of the same section; an item the race may not wear there (its race lists, a slot the race closes) keeps
   the rolled one. **Observed** (headless run, base game: 1 character, c.5,000, Ancient Samurai Helmet and Armour, Large Backpack, Desert Sabre: worn in
-  head, armour, backpack_attach and back, the rolled Rag Loincloth kept on legs).
+  head, armour, backpack_attach and back, the rolled Rag Loincloth kept on legs). In place of a race a member can be an animal (`StartKit.Animal`, any
+  named ANIMAL_CHARACTER): it is made of that record instead of the CHARACTER, at age 1 with its record's bag empty, and wears only a backpack, which
+  replaces that bag after spawning when it lists the animal's race (an animal wears nothing else, [animals](animals.md#pack-animals)).
 - **The Slaves**: **Observed** (1.0.68 factory/status decompilation): its template's `malnourished` flag gives
   [170 hunger](character-stats.md#hunger-blood-and-parts). CHARACTER `slave` initially sets state 1 and job 187; with no owner assigned, the
   [status update](carry-loot.md#a-slave-far-from-its-owner-escapes) turns it into state 2 and removes the job. Entering a cage gives it the cage's

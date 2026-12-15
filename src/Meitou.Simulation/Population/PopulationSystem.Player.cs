@@ -317,14 +317,24 @@ public sealed partial class PopulationSystem
         int count = Math.Min(squad.Members.Count, group.Members.Count);
         for (int i = 0; i < count; i++)
         {
-            if (start.KitFor(group.Members[i].Serial) is { HasStats: true } kit
-                && world.Characters.Cold(squad.Members[i].Slot) is { } cold)
-            {
-                StartKitDressing.ApplyStats(cold, kit);
-            }
+            if (start.KitFor(group.Members[i].Serial) is { } kit && world.Characters.Cold(squad.Members[i].Slot) is { } cold)
+                FinishKit(world, squad.Members[i], cold, kit);
         }
 
         return squad;
+    }
+
+    /// <summary>
+    /// What a custom start's <paramref name="kit"/> sets on a start character once it exists: its starting stats, and an animal's bag (an animal's
+    /// bag comes with its inventory, not with a look to dress, <see cref="StartKitDressing.DressAnimal"/>).
+    /// </summary>
+    void FinishKit(World world, CharacterId id, CharacterCold cold, StartKit kit)
+    {
+        if (kit.HasStats) StartKitDressing.ApplyStats(cold, kit);
+        if (StartKitDressing.DressAnimal(_data.Items, cold, kit) is not { } bag) return;
+
+        ItemCreatedObservers.Report(world, ItemCreatedKind.SpawnEquipment, bag, id);
+        _assembly.RefreshEquipment(cold);
     }
 
     /// <summary>

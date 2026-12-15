@@ -25,6 +25,12 @@ public sealed record StartKit
     public string? Race { get; init; }
 
     /// <summary>
+    /// The ANIMAL_CHARACTER record the character is made of in place of the start's CHARACTER (its race, stats and natural weapon are the animal's);
+    /// null makes a person. An animal wears only <see cref="Backpack"/>: <see cref="Race"/>, the weapons, crossbow and clothing are not read.
+    /// </summary>
+    public string? Animal { get; init; }
+
+    /// <summary>
     /// The starting level applied to all record stats (1 to 100); null keeps the rolled stats.
     /// </summary>
     public int? StatLevel { get; init; }
@@ -68,6 +74,7 @@ public sealed record StartKit
     /// Whether the kit changes nothing.
     /// </summary>
     public bool IsEmpty => Race is null
+        && Animal is null
         && !HasStats
         && Weapon is null
         && Sidearm is null

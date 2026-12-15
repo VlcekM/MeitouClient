@@ -5,8 +5,8 @@ namespace Meitou.Data.Gameplay;
 
 /// <summary>
 /// Meitou: a new game the player puts together on the Meitou new-game screen (docs/game/ui-screens.md "New game"): squad members (each with their
-/// own race, starting stats and gear), starting cash, tech level and start town. It is a start-off like the data's (<see cref="Build"/>): the base
-/// start's relations, races and character record made once per member, the town drawn as the data's starts draw theirs.
+/// own race or animal, starting stats and gear), starting cash, tech level and start town. It is a start-off like the data's (<see cref="Build"/>):
+/// the base start's relations, races and character record made once per member, the town drawn as the data's starts draw theirs.
 /// </summary>
 public sealed record CustomStart
 {
@@ -54,13 +54,14 @@ public sealed record CustomStart
 
     /// <summary>
     /// The start-off of these choices on top of <paramref name="baseStart"/>: its relations and races; its squad's character record (the first
-    /// CHARACTER entry, else the first SQUAD_TEMPLATE's leader or first member) made once per member into one squad.
+    /// CHARACTER entry, else the first SQUAD_TEMPLATE's leader or first member) made once per member into one squad, an animal member of its
+    /// <see cref="StartKit.Animal"/> instead.
     /// </summary>
     public NewGameStart Build(GameDatabase db, NewGameStart baseStart, string name, string description)
     {
         bool perMember = MemberKits is { Count: > 0 };
         int count = perMember ? MemberKits!.Count : Math.Max(1, Characters);
-        var squad = MemberRecord(db, baseStart) is { } member ? new[] { new RecordLink(member, count, 0, 0) } : [];
+        var squad = SquadLinks(db, MemberRecord(db, baseStart), count);
         var research = TechLevel > 0 ? TechResearch(db, TechLevel) : baseStart.Research;
         var memberKits = perMember && MemberKits!.Any(k => !k.IsEmpty) ? MemberKits : null;
         var sharedKit = perMember || Kit.IsEmpty ? null : Kit;
@@ -80,6 +81,37 @@ public sealed record CustomStart
             MemberKits = memberKits,
         };
     }
+
+    /// <summary>
+    /// The squad list of <paramref name="count"/> members in member order (a member's kit is found by its place, <see cref="NewGameStart.KitFor"/>):
+    /// each made of its kit's <see cref="StartKit.Animal"/>, else of <paramref name="person"/>; a run of members of one record is one entry. A person
+    /// without a <paramref name="person"/> record is left out.
+    /// </summary>
+    IReadOnlyList<RecordLink> SquadLinks(GameDatabase db, string? person, int count)
+    {
+        var links = new List<RecordLink>();
+        for (int i = 0; i < count; i++)
+        {
+            var kit = MemberKits is { Count: > 0 } kits ? kits[i] : Kit;
+            string? record = AnimalOf(db, kit) ?? person;
+            if (record is null) continue;
+
+            if (links.Count > 0 && links[^1].Id == record) links[^1] = links[^1] with { V0 = links[^1].V0 + 1 };
+            else links.Add(new RecordLink(record, 1, 0, 0));
+        }
+
+        return links;
+    }
+
+    /// <summary>
+    /// The ANIMAL_CHARACTER record <paramref name="kit"/> makes its character of; null for a person.
+    /// </summary>
+    static string? AnimalOf(GameDatabase db, StartKit? kit) => IsAnimal(db, kit?.Animal) ? kit!.Animal : null;
+
+    /// <summary>
+    /// Whether <paramref name="id"/> names an ANIMAL_CHARACTER record, which a member is made of as an animal (<see cref="StartKit.Animal"/>).
+    /// </summary>
+    public static bool IsAnimal(GameDatabase db, string? id) => id is not null && db.Find(id) is { Type: FcsRecordType.AnimalCharacter };
 
     /// <summary>
     /// The non-blueprint RESEARCH records up to <paramref name="level"/> (plus the default start research when present).
