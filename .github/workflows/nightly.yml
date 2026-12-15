@@ -141,7 +141,8 @@ jobs:
           gh release create "v$env:VERSION" @zips --target $env:GITHUB_SHA `
             --title "Meitou $env:VERSION" --notes $notes --latest=false --prerelease
 
-      # Only the newest 14 nightlies (a week of two a day) are kept, so the releases page and the launcher's Versions list stay short.
+      # Only the newest 14 nightlies (two weeks of daily builds, fewer with manual runs) are kept, so the releases page and the
+      # launcher's Versions list stay short.
       - name: Prune old nightlies
         shell: pwsh
         env:
