@@ -12,7 +12,14 @@ namespace Meitou.Simulation.Trading;
 /// <param name="Family">The sign family the spot was made for.</param>
 /// <param name="Position">Where the sign hangs.</param>
 /// <param name="Rotation">How it is turned.</param>
-public sealed record ShopSignSpot(string Family, Vector3 Position, Quaternion Rotation);
+public sealed record ShopSignSpot(string Family, Vector3 Position, Quaternion Rotation)
+{
+    /// <summary>
+    /// The floor of the building the sign hangs on: its layout object's (<see cref="LayoutItem.Floor"/>), so the floor view hides it above the viewed
+    /// floor as it hides the towns' signs.
+    /// </summary>
+    public int Floor { get; init; }
+}
 
 /// <summary>
 /// A player's shop building's sign spots (docs/simulation.md "Shop signs"), one per sign family its exterior layouts hang, and the sign the owner
@@ -197,8 +204,9 @@ internal sealed class ShopSigns
         var spots = new List<ShopSignSpot>(byFamily.Count);
         foreach (var (family, (first, free)) in byFamily)
         {
-            var (at, rotation) = BuildingLayouts.Place(frame.Position, frame.Rotation, free ?? first);
-            spots.Add(new(family, at, rotation));
+            var item = free ?? first;
+            var (at, rotation) = BuildingLayouts.Place(frame.Position, frame.Rotation, item);
+            spots.Add(new(family, at, rotation) { Floor = item.Floor });
         }
 
         return spots;

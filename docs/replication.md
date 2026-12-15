@@ -910,7 +910,7 @@ Version 15 adds the forced camera leash to `WorldRules`. Version 16 adds `SeatVi
 Version 17 adds the speaker to Local chat deliveries and the admin byte to every one. Version 18 adds mutual war (`WorldRules.MutualWar`, `PeaceOffer.War`,
 `MutualWarCommand`, `ReleaseCarriedCommand`, `HostRequestKind.SetMutualWar`). Version 38 sends the speaker with every chat delivery, not only Local. Version 40 publishes
 the towns' player shops and their signs (`PlayerShops`, `ShopSigns`, `SetShopSign`). Version 41 adds the faction owning a shop's town
-(`PlayerShopListing.TownOwner`).
+(`PlayerShopListing.TownOwner`). Version 42 adds the floor of a shop sign's spot (`ShopSignSpot.Floor`).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
