@@ -1148,7 +1148,7 @@ public sealed partial class UiPainter : IDisposable
     /// <see cref="DebugOverlay.WrapLines"/>'s paragraph splitting and space collapsing; for unwrapped text, matches <see cref="FitLines"/>'s
     /// line-break splitting.
     /// </summary>
-    static int[][] MapLineIndices(string text, IReadOnlyList<string> lines, bool wrap)
+    internal static int[][] MapLineIndices(string text, IReadOnlyList<string> lines, bool wrap)
     {
         var map = new int[lines.Count][];
         int pos = 0;
@@ -1187,7 +1187,7 @@ public sealed partial class UiPainter : IDisposable
     /// Where <paramref name="index"/> in the text falls in <paramref name="map"/> (from <see cref="MapLineIndices"/>): the line and the column in
     /// that line.
     /// </summary>
-    static (int Line, int Column) IndexToLineCol(int[][] map, int index)
+    internal static (int Line, int Column) IndexToLineCol(int[][] map, int index)
     {
         for (int l = 0; l < map.Length; l++)
         {

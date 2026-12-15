@@ -516,27 +516,74 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
-    /// Draws an edit box's text unshortened on its one line, then hands it to <see cref="MeitouControlPainter.PaintEditCaret"/> for its caret,
-    /// selection and click-to-caret; a wrapped box is drawn as plain text.
+    /// Draws an edit box's text (single-line or wrapped) and hands it to <see cref="MeitouControlPainter"/> for its caret, selection and
+    /// click-to-caret.
     /// </summary>
     void DrawEditText(KitCanvas canvas, UiControl c, float s)
     {
         var (plain, inlineHex) = MeitouPanelHelpers.StripMyGuiTags(c.Caption);
-        if (IsWrapped(c, plain))
-        {
-            DrawControlText(canvas, c, onPaper: false, s);
-            return;
-        }
-
         var colour = TextColour(canvas, c, onPaper: false, inlineHex);
         float px = TextPixels(c, s);
         float lineH = canvas.Renderer.LineHeight(px);
+
+        if (IsWrapped(c, plain))
+        {
+            float padX = 6f * s, padY = 4f * s;
+            float innerW = MathF.Max(16f, c.Bounds.Width - padX * 2f);
+            float innerH = MathF.Max(1f, c.Bounds.Height - padY * 2f);
+            var lines = canvas.Renderer.WrapText(plain, innerW, px);
+            float step = lineH + 1f;
+            bool focused = c.Properties.GetValueOrDefault("Focused") == "true";
+            int[][]? map = focused && lines.Count > 0 ? UiPainter.MapLineIndices(plain, lines, wrap: true) : null;
+            float drawY = c.Bounds.Y + padY - WrappedEditScroll(c, plain, map, innerH, step);
+            var wrappedOrigin = new Vector2(c.Bounds.X + padX, drawY);
+
+            canvas.Renderer.PushClip(c.Bounds);
+            _painter.PaintWrappedEditCaret(canvas.Renderer, c, plain, lines, c.Bounds, wrappedOrigin, px, lineH, step, colour,
+                precomputedMap: map);
+            for (int i = 0; i < lines.Count; i++)
+                if (lines[i].Length > 0) canvas.Renderer.DrawText(lines[i], wrappedOrigin.X, drawY + i * step, px, colour);
+            canvas.Renderer.PopClip();
+            return;
+        }
+
         var origin = new Vector2(EditTextLeft(canvas, c, plain, px, s), c.Bounds.Y + (c.Bounds.Height - lineH) * 0.5f);
 
         canvas.Renderer.PushClip(c.Bounds);
-        canvas.Renderer.DrawText(plain, origin.X, origin.Y, px, colour);
         _painter.PaintEditCaret(canvas.Renderer, c, plain, c.Bounds, origin, px, lineH, colour);
+        canvas.Renderer.DrawText(plain, origin.X, origin.Y, px, colour);
         canvas.Renderer.PopClip();
+    }
+
+    /// <summary>
+    /// Reads the non-negative <c>TextScroll</c> property from <paramref name="c"/> when present.
+    /// </summary>
+    static bool TryReadTextScroll(UiControl c, out float scroll)
+    {
+        if (c.Properties.TryGetValue("TextScroll", out string? scrollText)
+            && float.TryParse(scrollText, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed))
+        {
+            scroll = MathF.Max(0f, parsed);
+            return true;
+        }
+
+        scroll = 0f;
+        return false;
+    }
+
+    /// <summary>
+    /// Vertical scroll for a wrapped edit box: explicit <c>TextScroll</c> when given, else enough to keep the caret line in view when focused.
+    /// </summary>
+    static float WrappedEditScroll(UiControl c, string plain, int[][]? map, float innerH, float step)
+    {
+        if (TryReadTextScroll(c, out float scroll)) return scroll;
+        if (map is null) return 0f;
+
+        int caret = int.TryParse(c.Properties.GetValueOrDefault("CaretIndex"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v)
+            ? Math.Clamp(v, 0, plain.Length)
+            : plain.Length;
+        var (caretLine, _) = UiPainter.IndexToLineCol(map, caret);
+        return MathF.Max(0f, (caretLine + 1) * step - innerH);
     }
 
     /// <summary>
@@ -650,23 +697,9 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
-    /// How far wrapped text is scrolled up: the control's <c>TextScroll</c>, else for a focused multiline edit box without one, enough to keep its
-    /// last line in view (<paramref name="innerW"/> by <paramref name="innerH"/> inside the padding).
+    /// How far wrapped non-edit text is scrolled up: the control's <c>TextScroll</c>, else 0.
     /// </summary>
-    static float WrappedTextScroll(KitCanvas canvas, UiControl c, string plain, float innerW, float innerH, float px)
-    {
-        if (c.Properties.TryGetValue("TextScroll", out string? scrollText)
-            && float.TryParse(scrollText, NumberStyles.Float, CultureInfo.InvariantCulture, out float textScroll))
-        {
-            return MathF.Max(0f, textScroll);
-        }
-
-        if (!UiPainter.IsEditCaption(c) || c.Properties.GetValueOrDefault("Focused") != "true") return 0f;
-
-        var lines = canvas.Renderer.WrapText(plain, innerW, px);
-        float totalH = lines.Count * (canvas.Renderer.LineHeight(px) + 1f);
-        return MathF.Max(0f, totalH - innerH);
-    }
+    static float WrappedTextScroll(UiControl c) => TryReadTextScroll(c, out float scroll) ? scroll : 0f;
 
     /// <summary>
     /// Draws aligned single-line or wrapped text from a <see cref="UiControl"/>.
@@ -683,8 +716,7 @@ internal sealed class MeitouMyGuiScreens
         if (IsWrapped(c, plain))
         {
             float innerW = MathF.Max(16f, c.Bounds.Width - padX * 2f);
-            float innerH = MathF.Max(1f, c.Bounds.Height - padY * 2f);
-            float drawY = c.Bounds.Y + padY - WrappedTextScroll(canvas, c, plain, innerW, innerH, px);
+            float drawY = c.Bounds.Y + padY - WrappedTextScroll(c);
 
             canvas.Renderer.PushClip(c.Bounds);
             canvas.Renderer.DrawWrappedText(plain, c.Bounds.X + padX, drawY, innerW, px, col);
