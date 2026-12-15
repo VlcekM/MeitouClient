@@ -1914,16 +1914,22 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 _hud?.Build.BuildKeyUp(mapped);
             }
         };
-        keyboard.KeyChar += (_, value) =>
-        {
-            if (host.Transitions.Covered) return;
-            if (host.DevConsoleHost.ConsoleOpen) host.DevConsoleHost.DevConsole.Type(value);
-            else if (_settings?.Modal == true) _settings.TextInput(value);
-            else if (host.Sandbox.SandboxPicker is { Open: true }) host.Sandbox.SandboxPicker.TextInput(value);
-            else if (host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText) host.DebugMenu.DebugMenuText(value);
-            else if (_photo?.TextInput(value) == true) { }   // a preset's name being typed
-            else _hud?.UiText(value);
-        };
+        TypedCharacters.Connect(_window, keyboard, OnKeyChar);
+    }
+
+    /// <summary>
+    /// A typed character to the first that takes text: the dev console, the settings panel, the sandbox picker, the debug menu, else the
+    /// game's interface.
+    /// </summary>
+    void OnKeyChar(char value)
+    {
+        if (host.Transitions.Covered) return;
+        if (host.DevConsoleHost.ConsoleOpen) host.DevConsoleHost.DevConsole.Type(value);
+        else if (_settings?.Modal == true) _settings.TextInput(value);
+        else if (host.Sandbox.SandboxPicker is { Open: true }) host.Sandbox.SandboxPicker.TextInput(value);
+        else if (host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText) host.DebugMenu.DebugMenuText(value);
+        else if (_photo?.TextInput(value) == true) { }   // a preset's name being typed
+        else _hud?.UiText(value);
     }
 
     /// <summary>

@@ -950,7 +950,7 @@ sealed class GameLoop(GameHost host)
             }
             if (_itemLabelGrab is { Active: true } && !ItemLabelModifierHeld()) _itemLabelGrab.Update(false);
         };
-        kb.KeyChar += (_, value) => OnKeyChar(value);
+        TypedCharacters.Connect(_window, kb, OnKeyChar);
     }
 
     /// <summary>
