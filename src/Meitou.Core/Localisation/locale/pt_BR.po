@@ -10316,3 +10316,9 @@ msgstr "Desvincule o baú da cama antes de definir um aluguel próprio."
 
 msgid "[online]"
 msgstr "[online]"
+
+msgid "Player: {1}"
+msgstr "Jogador: {1}"
+
+msgid "Players: {1}"
+msgstr "Jogadores: {1}"

@@ -190,6 +190,8 @@ public static class SavedKit
         if (s.MaterialId.Length > 0) item.MaterialId = s.MaterialId;
         item.CompanyId = s.CompanyId;
         item.Crafter = s.Crafter;
+        item.CrafterClan = s.CrafterClan;
+        item.CrafterPlayers = s.CrafterPlayers;
         item.Uniform = s.Uniform;
         item.Tags = s.ModTag;
 
@@ -289,6 +291,8 @@ public static class SavedKit
             MaterialId = i.MaterialId,
             CompanyId = i.CompanyId,
             Crafter = i.Crafter,
+            CrafterClan = i.CrafterClan,
+            CrafterPlayers = i.CrafterPlayers,
             Uniform = i.Uniform,
             ModTag = i.Tags,
             ColourId = i.ColourId,

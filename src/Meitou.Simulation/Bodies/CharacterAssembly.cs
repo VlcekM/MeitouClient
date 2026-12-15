@@ -279,6 +279,8 @@ sealed class CharacterAssembly(PopulationData data)
         pair.MaterialId = old.MaterialId;
         pair.CompanyId = old.CompanyId;
         pair.Crafter = old.Crafter;
+        pair.CrafterClan = old.CrafterClan;
+        pair.CrafterPlayers = old.CrafterPlayers;
         pair.Uniform = old.Uniform;
         pair.ColourId = old.ColourId;
         inv.Items.Remove(old);

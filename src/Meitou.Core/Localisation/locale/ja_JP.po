@@ -9896,3 +9896,9 @@ msgstr "個別の賃料を設定する前に、収納箱とベッドの紐付け
 
 msgid "[online]"
 msgstr "[オンライン]"
+
+msgid "Player: {1}"
+msgstr "プレイヤー: {1}"
+
+msgid "Players: {1}"
+msgstr "プレイヤー: {1}"

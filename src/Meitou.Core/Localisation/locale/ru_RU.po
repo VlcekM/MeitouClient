@@ -9904,3 +9904,9 @@ msgstr "Отвяжите сундук от кровати, прежде чем �
 
 msgid "[online]"
 msgstr "[в сети]"
+
+msgid "Player: {1}"
+msgstr "Игрок: {1}"
+
+msgid "Players: {1}"
+msgstr "Игроки: {1}"

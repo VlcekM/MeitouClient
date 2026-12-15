@@ -953,7 +953,8 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   `color sid`, `item function`, `level`, `quantity`, `charges`, `quality`, `inventory x/y` 0, `death` ([death item](../game/animals.md#death-items)), null-able `ownedby` and `insideBuilding` handles (Meitou adds string `meitou mod tag` when a code mod put the shared mark on the item and one string `meitou mod tag <mod id>` per mod that put its own, [modding](../modding.md#registration-surface); bool `meitou rotated`, written only when true, on an INVENTORY_ITEM_STATE in a grid: the item lies turned a quarter,
   [Rotating an item](../game/ui-screens.md#6-inventory-trade-dialogue-build); the GetRotatedIdiot mod's bool `GETROTATEDIDIOT_ROTATED_V1` is read
   as it and not written back; and string `meitou stolen from` on any INVENTORY_ITEM_STATE: the FACTION id a stolen item was stolen from, also
-  for marks naming no character; absent: not stolen); `uniform` on 49, a
+  for marks naming no character; absent: not stolen; strings `meitou crafter clan` and `meitou crafter players`, written only when set, on gear a
+  multiplayer game's smith crafted: the smith's clan and its players' names, comma-joined, at that time); `uniform` on 49, a
   `persist` handle (type 85, a town container) on 284 (the nest debris). The one severed limb (`limbs.mod`, `item function` 17) has no `persist` and adds `skin` and `blood`
   ints, a `scale` vector and a `timeout` float (131.7).
 

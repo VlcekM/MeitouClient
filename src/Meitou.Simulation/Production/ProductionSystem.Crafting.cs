@@ -426,8 +426,7 @@ public sealed partial class ProductionSystem
 
         // Gear (armour, weapons, crossbows, robotic limbs; not items or backpacks) is signed with the smith's name, the tooltip's "Crafted by"
         // (FUN_1402bcac0 through Item slot 0x2c0, which only the Gear classes answer: Verified, decompile and vtables).
-        if (made is not null && option.Kind is not (CraftKind.Item or CraftKind.Backpack))
-            made.Crafter = world.Characters.NameOf(m.Smith);
+        if (made is not null && option.Kind is not (CraftKind.Item or CraftKind.Backpack)) CraftSignature.Sign(world, made, m.Smith);
 
         state.Queue.RemoveAt(0);
         state.QueueRevision++;

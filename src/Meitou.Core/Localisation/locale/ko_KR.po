@@ -9896,3 +9896,9 @@ msgstr "단독 임대료를 설정하기 전에 보관함과 침대의 연결을
 
 msgid "[online]"
 msgstr "[접속 중]"
+
+msgid "Player: {1}"
+msgstr "플레이어: {1}"
+
+msgid "Players: {1}"
+msgstr "플레이어: {1}"

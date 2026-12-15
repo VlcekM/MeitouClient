@@ -10709,3 +10709,9 @@ msgstr "请先取消储物箱与床铺的关联，再单独设置租金。"
 
 msgid "[online]"
 msgstr "[在线]"
+
+msgid "Player: {1}"
+msgstr "玩家：{1}"
+
+msgid "Players: {1}"
+msgstr "玩家：{1}"

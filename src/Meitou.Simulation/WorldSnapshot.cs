@@ -347,6 +347,14 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
     /// </summary>
     public string Crafter { get; init; } = "";
     /// <summary>
+    /// The clan of the smith who crafted the item, as named when it was made (<see cref="Items.ItemInstance.CrafterClan"/>; "" not stamped).
+    /// </summary>
+    public string CrafterClan { get; init; } = "";
+    /// <summary>
+    /// The players of that clan when the item was made (<see cref="Items.ItemInstance.CrafterPlayers"/>; "" not stamped).
+    /// </summary>
+    public string CrafterPlayers { get; init; } = "";
+    /// <summary>
     /// The item's shared code-mod mark (<see cref="Items.ItemInstance.ModTag"/>; "" none).
     /// </summary>
     public string ModTag { get; init; } = "";
@@ -412,6 +420,8 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
             Charge = item.ChargeFraction,
             Company = item.CompanyId,
             Crafter = item.Crafter,
+            CrafterClan = item.CrafterClan,
+            CrafterPlayers = item.CrafterPlayers,
             ModTag = item.ModTag,
             Tags = item.Tags,
             Level = item.Level,

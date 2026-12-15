@@ -9900,3 +9900,9 @@ msgstr "Déliez le coffre de son lit avant de lui fixer son propre loyer."
 
 msgid "[online]"
 msgstr "[en ligne]"
+
+msgid "Player: {1}"
+msgstr "Joueur : {1}"
+
+msgid "Players: {1}"
+msgstr "Joueurs : {1}"

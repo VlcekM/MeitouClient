@@ -250,6 +250,8 @@ sealed class MachineViewCache
         Ref(item.MaterialId);
         Ref(item.CompanyId);
         Ref(item.Crafter);
+        Ref(item.CrafterClan);
+        Ref(item.CrafterPlayers);
         Ref(item.Tags);
         Ref(item.ColourId);
         Number(item.X);

@@ -30,6 +30,27 @@ public sealed class SaveItem
     public string Crafter { get; init; } = "";
 
     /// <summary>
+    /// Meitou's string <see cref="CrafterClanKey"/>, written only when not empty: the clan of the smith who crafted the item in a multiplayer game.
+    /// </summary>
+    public string CrafterClan { get; init; } = "";
+
+    /// <summary>
+    /// The Meitou key of <see cref="CrafterClan"/> (the original ignores it: keys are read by name).
+    /// </summary>
+    public const string CrafterClanKey = "meitou crafter clan";
+
+    /// <summary>
+    /// Meitou's string <see cref="CrafterPlayersKey"/>, written only when not empty: the players of <see cref="CrafterClan"/> when the item was
+    /// crafted, joined by commas.
+    /// </summary>
+    public string CrafterPlayers { get; init; } = "";
+
+    /// <summary>
+    /// The Meitou key of <see cref="CrafterPlayers"/> (the original ignores it: keys are read by name).
+    /// </summary>
+    public const string CrafterPlayersKey = "meitou crafter players";
+
+    /// <summary>
     /// The <c>uniform</c> key: the id of the faction whose uniform the item is (empty: none).
     /// </summary>
     public string Uniform { get; init; } = "";
@@ -264,6 +285,8 @@ public static class SaveInventory
         MaterialId = r.Strings.GetValueOrDefault("material sid", ""),
         CompanyId = r.Strings.GetValueOrDefault("company sid", ""),
         Crafter = r.Strings.GetValueOrDefault("crafter", ""),
+        CrafterClan = r.Strings.GetValueOrDefault(SaveItem.CrafterClanKey, ""),
+        CrafterPlayers = r.Strings.GetValueOrDefault(SaveItem.CrafterPlayersKey, ""),
         Uniform = r.Strings.GetValueOrDefault("uniform", ""),
         ColourId = r.Strings.GetValueOrDefault("color sid", ""),
         Section = r.Strings.GetValueOrDefault("section", "main"),
@@ -385,6 +408,8 @@ public static class SaveInventory
         r.Strings["uniform"] = item.Uniform;
         r.Strings["color sid"] = item.ColourId;
         if (item.Crafter.Length > 0) r.Strings["crafter"] = item.Crafter;   // written only when not empty, as the original
+        WriteMeitouString(r, SaveItem.CrafterClanKey, item.CrafterClan);
+        WriteMeitouString(r, SaveItem.CrafterPlayersKey, item.CrafterPlayers);
         r.Strings["section"] = item.Section;
         r.Strings["base data sid"] = item.BaseId;
         r.Ints["item function"] = item.ItemFunction;
@@ -414,6 +439,15 @@ public static class SaveInventory
         SaveItem.WriteTags(r, item.ModTag);
         r.Bools["in inventory"] = true;
         return r;
+    }
+
+    /// <summary>
+    /// Writes Meitou's string <paramref name="key"/> when <paramref name="value"/> is not empty, else removes it.
+    /// </summary>
+    static void WriteMeitouString(FcsRecord r, string key, string value)
+    {
+        if (value.Length > 0) r.Strings[key] = value;
+        else r.Strings.Remove(key);
     }
 
     /// <summary>
