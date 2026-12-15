@@ -69,6 +69,6 @@ public static class SquadReset
     /// <summary>
     /// Whether a platoon is the faction's squad of the dead (<c>__DEAD_SQUAD__</c>), by its string id or its record's name.
     /// </summary>
-    static bool IsDeadSquad(SavePlatoon platoon) =>
+    internal static bool IsDeadSquad(SavePlatoon platoon) =>
         platoon.Name == SquadManagement.DeadSquadName || platoon.Record.Name == SquadManagement.DeadSquadName;
 }

@@ -331,7 +331,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     Market? _market;
     /// <summary>
-    /// The waged NPCs' daily pay into their squads' purses.
+    /// The waged NPCs' initial pay into newly spawned squads' purses.
     /// </summary>
     readonly SquadWages _wages;
 
