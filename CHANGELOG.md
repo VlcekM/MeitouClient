@@ -3,6 +3,19 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.30.2
+
+- Performance: terrain shaders recompile only when the colour set changes, not every frame (7-15 ms render CPU per frame)
+- Performance: background ticks at 3x and 5x speed no longer fall back to main-thread ticks on every other frame (#2543)
+- Combat: combat XP uses the effective combat rating (encumbrance, gear, injuries), so overencumbered martial arts training works (#2518)
+- Town corpse furnaces (e.g. Stone Camp) can be selected and used to dispose of corpses (#2520)
+- Faithful UI: chat stays below inventory and other open windows (#2503); inn, lease, reclaim, gift and shop building buttons work (#2551)
+- Meitou UI: Cats balance no longer cut off in the millions (#2539); dark labels like the storage `Max Capacity` stay legible (#2521)
+- UI: long text in the Feedback form stays inside its box (#2549)
+- World map: factions at exactly -30 relations show as enemies
+- Feedback reports attach the player's settings (user folder hidden, multiplayer and feedback settings left out)
+- Code mods: utility pills take clicks; Lua `down`, unconscious and `FactionIsAlly` checks match the simulation
+
 ## v0.30.1
 
 - Rendering: replace terrain `nonuniformEXT` indexing with uniform tier sampler branching and add mip-copy barrier (#2557, #2559)
