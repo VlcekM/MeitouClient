@@ -473,9 +473,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                         if (site is not { Complete: true } || (Ensure(world, site) is not { } machine)) break;
                         var table = world.Characters;
 
-                        // On a function 2 storage it is one haul trip there (order 124 without Shift, FUN_1407fa650's one-shot dispatch), no
-                        // job; a function 13 one has no 124 (FUN_1407a6bc0 offers it only with the vfunc 0x2f8 cast).
-                        if (machine.Data.IsStorageBuilding && machine.Storage is not null && !machine.Data.Operable)
+                        // On a function 2 storage or item furnace (FurnaceBuilding inherits StorageBuilding, vfunc 0x2f8) it is one haul trip there
+                        // (order 124 without Shift, FUN_1407fa650's one-shot dispatch), no job; a function 13 one has no 124.
+                        if (CanHaulTo(machine) && !machine.Data.Operable)
                         {
                             foreach (var id in world.Ordered(order, order.Characters))
                             {
@@ -616,7 +616,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             || order.Row == TaskType.UseTurret && TurretPostOf(site) is null) return OrderCheck.Gone;
         if (order.Row == TaskType.OperateStorage)
         {
-            if (!m.Data.IsStorage || m.Storage is null) return OrderCheck.Gone;
+            if (!(m.Data.IsStorage || m.Data.IsFurnace) || m.Storage is null || m.Closed) return OrderCheck.Gone;
             return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
         }
         if (order.Row == TaskType.OperateMachinery && FarmNeedsNoWork(m)) return OrderCheck.Blocked();

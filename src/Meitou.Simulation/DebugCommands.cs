@@ -1508,9 +1508,9 @@ static class DebugCheats
     /// </summary>
     static void SetRelation(World world, FactionRelations relations, DebugSetRelation set)
     {
-        if (!relations.Contains(set.A)) return;
+        if (!relations.Knows(set.A)) return;
         float value = Math.Clamp(set.Value, -100, 100);
-        for (int b = 0; b < relations.Count; b++)
+        for (int b = 0; b < relations.Total; b++)
         {
             if (b == set.A || (set.B is { } only && b != only)) continue;
             PlayerRelations.Add(world, relations, set.A, b, value - relations.Get(set.A, b), new(RelationCauseType.Debug));

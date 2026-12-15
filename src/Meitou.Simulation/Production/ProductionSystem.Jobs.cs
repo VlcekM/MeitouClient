@@ -922,19 +922,29 @@ public sealed partial class ProductionSystem
         OperatorsOfLook(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators;
 
     /// <summary>
+    /// Item function 17 (severed limbs): the only item <c>FurnaceBuilding::canHaveSomeOfThese</c> (<c>FUN_14029cbc0</c>) accepts for hauling.
+    /// </summary>
+    const int SeveredLimbFunction = 17;
+
+    /// <summary>
+    /// Whether <paramref name="m"/> can be named by a "Hauling to" job or Auto-Haul order (function 2 storage or item furnace with a grid).
+    /// </summary>
+    static bool CanHaulTo(Machine m) => (m.Data.IsStorageBuilding || m.Data.IsFurnace) && m.Storage is not null;
+
+    /// <summary>
     /// Hauling to (124), as <see cref="Blocked"/>. On an automatic machine (152's companion, the original's Task_FillMachine into it, which 94
-    /// feeds): its inputs (<see cref="AutoWork"/>). On a storage: the character at <paramref name="at"/> carries nothing it takes, fetches no loose
-    /// item for it (<see cref="FetchesLoose"/>), no loose item it wants lies near (<see cref="LooseFor"/>) and no machine within
-    /// <see cref="InFinderRange"/> has an output it takes; stuck when an item it carries for the storage finds no room there
+    /// feeds): its inputs (<see cref="AutoWork"/>). On a storage (or item furnace for severed limbs): the character at <paramref name="at"/> carries
+    /// nothing it takes, fetches no loose item for it (<see cref="FetchesLoose"/>), no loose item it wants lies near (<see cref="LooseFor"/>) and
+    /// no machine within <see cref="InFinderRange"/> has an output it takes; stuck when an item it carries for the storage finds no room there
     /// (<see cref="Overflow"/>), else it has nothing to do.
     /// </summary>
     JobStuck? HaulBlocked(World world, int slot, CharacterCold cold, string id, BuildSite site, Machine m, Vector3 at)
     {
         if (m.Data.IsHauledAutomatic) return AutoWork(world, site, m, cold) ? null : Nothing;
-        if (!m.Data.IsStorageBuilding || m.Storage is null || cold.Inventory is not { } inv) return Nothing;
+        if (!CanHaulTo(m) || m.Closed || cold.Inventory is not { } inv) return Nothing;
         if (inv.All().Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return null;
         if (FetchesLoose(world, cold, id)) return null;
-        if (LooseFor(world, cold, at, m) is not null || HaulSource(world, cold, site, m, inv) is not null) return null;
+        if (LooseFor(world, cold, at, m) is not null || (!m.Data.IsFurnace && HaulSource(world, cold, site, m, inv) is not null)) return null;
 
         return Overflow(world, slot, m, inv) is { } full ? Stuck(JobStuckKind.StorageFull, ShownItemName(full.Record)) : Nothing;
     }
@@ -1158,8 +1168,10 @@ public sealed partial class ProductionSystem
     /// the storage takes any item of its type, or a player machine makes or crafts it.
     /// </summary>
     static bool HaulWants(World world, Machine store, Items.ItemInstance item) =>
-        store.Data.StorageLimit.Contains(item.Record) || store.Data.HaulsAnyOfType
-            || world.Machines.All.Any(s => !s.Data.IsStorage && !IsTownWork(s.Site) && Makes(s, item.Record));
+        store.Data.IsFurnace
+            ? item.ItemFunction == SeveredLimbFunction
+            : store.Data.StorageLimit.Contains(item.Record) || store.Data.HaulsAnyOfType
+                || world.Machines.All.Any(s => !s.Data.IsStorage && !IsTownWork(s.Site) && Makes(s, item.Record));
 
     /// <summary>
     /// The loose item a "Hauling to" trip picks up for <paramref name="store"/> (<b>Verified</b>, decompile: job 124 needs state 67 at its storage,
@@ -1174,8 +1186,8 @@ public sealed partial class ProductionSystem
     /// </summary>
     GroundItem? LooseFor(World world, CharacterCold cold, Vector3 at, Machine store)
     {
-        if (store.Storage is not { } grid || cold.Inventory is not { } inv) return null;
-        if (store.Data.HaulsAnyOfType)
+        if (store.Storage is not { } grid || store.Closed || cold.Inventory is not { } inv) return null;
+        if (store.Data.IsFurnace || store.Data.HaulsAnyOfType)
             return LooseSource.Nearest(world, _towns, cold, at, g => StoresLoose(store, g.Item) && Fits(inv, g.Item), ownOnly: true);
 
         foreach (string record in store.Data.StorageLimit)
@@ -1193,7 +1205,9 @@ public sealed partial class ProductionSystem
     /// section), and picking it up puts it in <c>main</c>.
     /// </summary>
     static bool StoresLoose(Machine store, Items.ItemInstance item) =>
-        !item.LockedOn && item.Contents is null && store.Data.Accepts(item.Record, item.Type) && store.Storage is { } grid && Fits(grid, item);
+        !item.LockedOn && item.Contents is null && !store.Closed
+            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type))
+            && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
     /// A loose stack (not the character's own kit) the storage takes and has room for.
@@ -1204,7 +1218,8 @@ public sealed partial class ProductionSystem
     /// A loose stack (not the character's own kit) the storage takes, room aside.
     /// </summary>
     static bool Accepted(Machine store, Items.ItemInstance item) =>
-        item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null && store.Data.Accepts(item.Record, item.Type);
+        item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null && !store.Closed
+            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type));
 
     /// <summary>
     /// A loose stack 184 Ditching loot puts in the storage (<see cref="Data.Gameplay.Construction.MachineData.TakesLoot"/>) with room for it.
@@ -1281,6 +1296,8 @@ public sealed partial class ProductionSystem
     /// </summary>
     string? HaulSource(World world, CharacterCold by, BuildSite storage, Machine store, Inventory inv)
     {
+        if (store.Data.IsFurnace) return null;
+
         string? best = null;
         float bestGap = float.MaxValue;
         foreach (var s in world.Machines.All)
@@ -1330,7 +1347,7 @@ public sealed partial class ProductionSystem
         var m = Ensure(world, site)!;
         var request = new TaskRequest(CharacterTask.Haul, job.Type, TaskSource.Job) { Job = k, Site = site.Id };
         if (job.Type is TaskType.OperateMachinery or TaskType.ManATurretPlayerJob or TaskType.UseTrainingDummy or TaskType.OperateAutomaticMachinery
-            || !m.Data.IsStorage || m.Storage is null)
+            || !(m.Data.IsStorage || m.Data.IsFurnace) || m.Storage is null)
         {
             if (cold.OperateSite != site.Id) TaskStart.Start(world, slot, request with { Task = CharacterTask.Operate });
             else if (cold.Running is { } running && running.Runs(CharacterTask.Operate))
@@ -1346,7 +1363,7 @@ public sealed partial class ProductionSystem
     void StartHaulTrip(World world, int slot, BuildSite storage, Machine store, bool ditch = false)
     {
         var table = world.Characters;
-        if (!store.Data.IsStorage || store.Storage is null)
+        if (!(store.Data.IsStorage || store.Data.IsFurnace) || store.Storage is null || store.Closed)
         {
             TaskStart.Stand(table, slot);
             TaskStart.End(world, slot, TaskEnd.Done);
@@ -1422,7 +1439,8 @@ public sealed partial class ProductionSystem
         }
 
         if (cold.HaulTo is not { } storeId || cold.HaulSite is not { } at
-            || Site(world, storeId) is not { Complete: true } || world.Machines.Find(storeId) is not { Data.IsStorage: true, Storage: not null } store
+            || Site(world, storeId) is not { Complete: true }
+            || world.Machines.Find(storeId) is not { Storage: not null, Closed: false } store || !(store.Data.IsStorage || store.Data.IsFurnace)
             || Site(world, at) is not { Complete: true } atSite || world.Machines.Find(at) is not { } there || !Able(cold)
             || cold.Inventory is not { } inv)
         {

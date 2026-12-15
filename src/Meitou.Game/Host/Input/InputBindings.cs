@@ -616,16 +616,28 @@ public sealed class InputBindings
     /// Whether <paramref name="key"/> pressed with <paramref name="held"/> modifiers matches <paramref name="action"/> for synchronous key-down
     /// handlers: an exact chord binding always matches; a plain binding matches unless another action in the same key map claims that exact chord.
     /// </summary>
-    public bool Matches(InputAction action, Key key, KeyModifiers held)
+    public bool Matches(InputAction action, Key key, KeyModifiers held) => Matches(action, Binding.Of(key), held);
+
+    /// <summary>
+    /// Whether <paramref name="button"/> pressed with <paramref name="held"/> modifiers matches <paramref name="action"/> for synchronous
+    /// button-down handlers.
+    /// </summary>
+    public bool Matches(InputAction action, MouseButton button, KeyModifiers held) => Matches(action, Binding.Of(button), held);
+
+    /// <summary>
+    /// Whether <paramref name="binding"/> (key or mouse button) pressed with <paramref name="held"/> modifiers matches <paramref name="action"/>:
+    /// an exact chord binding always matches; a plain binding matches unless another action in the same key map claims that exact chord.
+    /// </summary>
+    public bool Matches(InputAction action, Binding binding, KeyModifiers held)
     {
         var list = Get(action);
         if (held != KeyModifiers.None)
         {
-            var chord = Binding.Of(key).With(held);
+            var chord = binding.With(held);
             if (list.Contains(chord)) return true;
             if (Holder(chord, action) is not null) return false;
         }
-        return list.Contains(Binding.Of(key));
+        return list.Contains(binding);
     }
 
     /// <summary>
