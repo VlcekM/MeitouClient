@@ -26,6 +26,14 @@ public static class ListTests
         var type = Saving.OrderSave.SavedRow(order.Row);
         if (TaskDataTable.Of(type) is not { } row) return false;
 
+        // A player's explicit Attack Target / Attack Unprovoked order (rows 5 and 61) still runs against a conscious crawling target:
+        // state 7 (isTargetDown) counts Crawling as down for arrests/rescues/carry, which would otherwise pop the attack order before it starts.
+        if (type is TaskType.FocusedMeleeAttack or TaskType.UnprovokedFocusedMeleeAttack
+            && world.Characters.TryResolveNext(order.Target, out int t)
+            && world.Characters.Cold(t) is { InSomething: Locks.HeldState.None } tc
+            && !Bodies.CharacterFacts.Down(tc))
+            return false;
+
         var target = Target(order);
         if (RowStates.Done(world, slot, row, target) != true || !EffectHolds(row)) return false;
 

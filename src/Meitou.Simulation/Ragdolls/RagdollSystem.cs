@@ -831,7 +831,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         if (r.Mask == RagdollPart.None) return;
 
         if (thaw && r.Frozen && r.Unloaded)
-            Rebuild(r, r.Mask, (RigidTransform[])r.Pose.Clone(), default, advanced, world.Seed);
+            Rebuild(r, r.Mask, (RigidTransform[])r.Pose.Clone(), default, advanced, world.Seed, IsIndoors(world, r.Definition.RootAt(r.Pose)));
 
         Settle(world, r, cold, placement, animated, advanced, env, dt, tick, ref tilesLeft);
     }
@@ -863,7 +863,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         if (cold.Launch is { } launch)
         {
             cold.Launch = null;
-            if ((r.Mask & RagdollPart.Whole) != 0 && (r.Mask & RagdollPart.CarryMode) == 0) Launch(r, launch, advanced, world.Seed);
+            if ((r.Mask & RagdollPart.Whole) != 0 && (r.Mask & RagdollPart.CarryMode) == 0)
+                Launch(world, r, launch, advanced, world.Seed);
         }
 
         if (!r.Frozen && ToneOf(cold, r.Mask, advanced) is var tone && tone != r.Tone) SetTone(r, tone);
@@ -921,7 +922,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         bool falls = (wanted & RagdollPart.Whole) != 0 && (wanted & RagdollPart.CarryMode) == 0;
         bool fell = r is not null && (r.Mask & RagdollPart.Whole) != 0 && (r.Mask & RagdollPart.CarryMode) == 0;
         bool settledSave = cold.Save?.Ragdoll is { Frozen: true, Age: >= FreezeEarliest } saved
-            && Rests(env, saved.Pose, null, buildings: false);
+            && Rests(env, saved.Pose, null, buildings: false, IsIndoors(world, at));
         bool starts = falls && (!fell && !settledSave || thaw);
         if (starts)
         {
@@ -1006,14 +1007,16 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         var animated = Animated(r, cold, letGo && r.HungIn is { } hung ? hung : placement);
         if (cold.Remote is { StartAtRoot: true } remote && (wanted & RagdollPart.Whole) != 0 && !r.InScene) animated = AtRoot(r, animated, remote.Position);
         bool restored = restore is not null && Fits(r.Definition, restore, hot.Position);
+        var initialPose = restored ? restore!.Pose : animated;
+        bool indoors = IsIndoors(world, r.Definition.RootAt(initialPose));
         if (!r.InScene) r.Insert = InsertOf(placement);
-        Rebuild(r, wanted, restored ? restore!.Pose : animated, restored ? default : blow, advanced, world.Seed);
+        Rebuild(r, wanted, initialPose, restored ? default : blow, advanced, world.Seed, indoors);
         if (restored)
         {
             // A settled pose comes back frozen with its age. An unsettled one settles again with the timers of a new ragdoll, as the original's
             // ragdoll made on load: its bodies start still, and with its saved age the first tick before a physics step (2x, 5x) froze it in the air
             // (#1388). So does a frozen one resting on nothing, frozen in the air before the falling test (#1574).
-            if (restore!.Frozen && restore.Age >= FreezeEarliest && Rests(env, restore.Pose, r.Definition, buildings: true))
+            if (restore!.Frozen && restore.Age >= FreezeEarliest && Rests(env, restore.Pose, r.Definition, buildings: true, indoors))
             {
                 (r.Age, r.WindowStart) = (restore.Age, FreezeEarliest);
                 Freeze(r);
@@ -1053,7 +1056,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             foreach (var id in _order) if (_ragdolls[id] is { Frozen: false, Mask: not RagdollPart.None } floating) Buoy(world, floating, _physicsDue);
             _obstacles?.Drive(_physicsDue);   // the moving obstacles swept to where they are now over the step, not put there
             DriveCarriedPins(_physicsDue);
-            ClearTouches(world.Tick);
+            ClearTouches(world);
             DropUnfinite(world, "before");
             _physics.Step(_physicsDue, _physics.Simulation.Bodies.ActiveSet.Count >= ThreadedBodies ? _threads : null);
             DropUnfinite(world, "after");
@@ -1133,7 +1136,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             if (cold.Remote is { } remote) Tether(r, remote, cold);
             if (r.Mask != RagdollPart.None && !r.Frozen)
             {
-                Surface(r, env);
+                bool indoors = (r.Mask & RagdollPart.CarryMode) == 0 && IsIndoors(world, r.Definition.RootAt(r.Pose));
+                Surface(r, env, indoors);
                 ReadBack(r);
                 ReadTouches(r);
 
@@ -1142,10 +1146,11 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
                 if ((r.Mask & RagdollPart.Whole) != 0)
                 {
                     var root = r.Definition.RootAt(r.Pose);
+                    indoors = (r.Mask & RagdollPart.CarryMode) == 0 && IsIndoors(world, root);
                     float ground = env.GroundHeight(root.X, root.Z, root.Y);
 
-                    // A root far under the ground is lifted back onto it (FUN_1407d4470: more than 200 below), and frozen, unless inside a cut room.
-                    if (root.Y < ground - 200 && !env.IsInsideCutInterior(root)) { Shift(r, new Vector3(0, ground + 2 - root.Y, 0)); Freeze(r); }
+                    // A root far under the ground is lifted back onto it (FUN_1407d4470: more than 200 below), and frozen, unless inside a building or cut room.
+                    if (!indoors && root.Y < ground - 200 && !env.IsInsideCutInterior(root)) { Shift(r, new Vector3(0, ground + 2 - root.Y, 0)); Freeze(r); }
                     // At once when the terrain tile under it is not loaded (FUN_1405b8180 -> FUN_1407d1f70): a zone outside the active set, or off
                     // the grid; marked so it thaws and finishes settling once that zone loads again.
                     else if (!ZoneLoaded(world, root))
@@ -1153,7 +1158,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
                         Freeze(r);
                         r.Unloaded = true;
                     }
-                    else if (Settles(r, env, root)) Freeze(r);
+                    else if (Settles(r, env, root, indoors)) Freeze(r);
                     hot.Position = r.Definition.RootAt(r.Pose);
                     hot.Velocity = Vector3.Zero;
                     if (cold.CarriedBy.IsNone) StandOn(cold, ground);
@@ -1367,7 +1372,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// impulse). Meitou: a new body of a whole (not carried) ragdoll starts at <paramref name="start"/>'s velocity (<see cref="StartVelocity"/>);
     /// with <paramref name="soft"/> its joints get soft limits (<see cref="AddJoint"/>).
     /// </summary>
-    void Rebuild(Ragdoll r, RagdollPart mask, RigidTransform[] animated, RagdollBlow start = default, bool soft = false, ulong seed = 0)
+    void Rebuild(Ragdoll r, RagdollPart mask, RigidTransform[] animated, RagdollBlow start = default, bool soft = false, ulong seed = 0, bool indoors = false)
     {
         if ((mask & RagdollPart.Whole) == 0 || (mask & RagdollPart.CarryMode) != 0) start = default;
         var struck = Struck(r, start.Bone);
@@ -1404,7 +1409,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
 
         // A whole body that starts in the ground (a foot on a slope: the animated pose is not clipped to the terrain) is lifted out of it as one, as
         // the game snaps a new ragdoll up to the terrain: the ground is a one-sided mesh, and a body that starts behind it has nothing to land on.
-        float lift = (mask & RagdollPart.Whole) != 0 && !had.Contains(true) ? OutOfGround(_environment, animated, dynamic) : 0;
+        // Indoor bodies (group 4) ignore terrain and land on their building's floor instead.
+        float lift = !indoors && (mask & RagdollPart.Whole) != 0 && !had.Contains(true) ? OutOfGround(_environment, animated, dynamic) : 0;
         if (lift > 0) r.Insert = r.Insert with { Position = r.Insert.Position + new Vector3(0, lift, 0) };
         r.Tag = _nextTag++;
         r.Bodies = new BodyHandle?[bodies.Length];
@@ -1425,7 +1431,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             var description = dynamic[b]
                 ? BodyDescription.CreateDynamic(rigid, velocity, kinds[b].Inertia, collidable, activity)
                 : BodyDescription.CreateKinematic(rigid, collidable, activity);
-            r.Bodies[b] = _physics.AddBody(description, new BodyTag { Ragdoll = r.Tag, Index = b, Joined = r.Definition.Joined[b] });
+            r.Bodies[b] = _physics.AddBody(description, new BodyTag { Ragdoll = r.Tag, Index = b, Joined = r.Definition.Joined[b], Indoors = indoors && (mask & RagdollPart.CarryMode) == 0 });
         }
 
         foreach (var j in r.Definition.Joints)
@@ -1934,8 +1940,9 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// would fall on until the freeze. Only a crossing counts, from at or above the surface to more than <see cref="SinkDepth"/> under it: a body
     /// that starts below the terrain (a floor sunk into a hill) is left where it is.
     /// </summary>
-    void Surface(Ragdoll r, IRagdollEnvironment env)
+    void Surface(Ragdoll r, IRagdollEnvironment env, bool indoors)
     {
+        if (indoors) return;
         for (int b = 0; b < r.Bodies.Length; b++)
         {
             if (r.Bodies[b] is not { } handle || !r.Dynamic[b]) continue;
@@ -2041,9 +2048,9 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// Throws a whole-body ragdoll: adds <paramref name="push"/> to every simulated body (arms and legs spun by it, <see cref="StartVelocity"/>). A
     /// frozen ragdoll is rebuilt from its pose first, so it is simulated again with its joints; the ragdoll's age starts over.
     /// </summary>
-    void Launch(Ragdoll r, Vector3 push, bool soft, ulong seed)
+    void Launch(World world, Ragdoll r, Vector3 push, bool soft, ulong seed)
     {
-        if (r.Frozen) Rebuild(r, r.Mask, (RigidTransform[])r.Pose.Clone(), default, soft, seed);
+        if (r.Frozen) Rebuild(r, r.Mask, (RigidTransform[])r.Pose.Clone(), default, soft, seed, IsIndoors(world, r.Definition.RootAt(r.Pose)));
         var blow = new RagdollBlow(push, push, null);
         for (int b = 0; b < r.Bodies.Length; b++)
         {
@@ -2066,11 +2073,11 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// ask again shortly, as the original's pending ray does. Meitou: one that touched a moving obstacle in the last step settles by the obstacle's rule
     /// (<see cref="SettlesOnObstacle"/>) and freezes onto it (the original has no moving ground: frozen in place, it hung where the obstacle was).
     /// </summary>
-    bool Settles(Ragdoll r, IRagdollEnvironment env, Vector3 root)
+    bool Settles(Ragdoll r, IRagdollEnvironment env, Vector3 root, bool indoors = false)
     {
         if (r.Age < FreezeEarliest) return false;
         if (r.Support != 0) return SettlesOnObstacle(r);
-        if (_options is { AdvancedRagdolls: true } && r.Age < MidAirLimit && !Rests(env, r.Pose, r.Definition, buildings: true))
+        if (_options is { AdvancedRagdolls: true } && r.Age < MidAirLimit && !Rests(env, r.Pose, r.Definition, buildings: true, indoors))
         {
             r.WindowStart = r.Age;
             return false;
@@ -2079,14 +2086,14 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         if (r.Age - r.WindowStart <= FreezeWindow) return StillShare(r) >= FreezeShare;
 
         var top = root + new Vector3(0, FreezeRayRise, 0);
-        float building = Combat.SolidHits.BuildingHit(env, top, new Vector3(0, -FreezeGroundReach, 0), out bool ready);
+        float building = Combat.SolidHits.BuildingHit(env, top, new Vector3(0, -FreezeGroundReach, 0), out bool ready, includeFeatures: !indoors);
         if (!ready)
         {
             r.WindowStart = r.Age - FreezePending;
             return false;
         }
 
-        if (building >= 0 || top.Y - env.GroundHeight(root.X, root.Z, root.Y) <= FreezeGroundReach) return true;
+        if (building >= 0 || !indoors && top.Y - env.GroundHeight(root.X, root.Z, root.Y) <= FreezeGroundReach) return true;
 
         r.WindowStart = r.Age;
         return false;
@@ -2094,20 +2101,21 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
 
     /// <summary>
     /// Whether a pose rests on something (upstream #1574): a body's centre within its reach and <see cref="RestGap"/> above the terrain under it or,
-    /// with <paramref name="buildings"/>, above a building's collision (collision still being read counts as resting). Without the
-    /// <paramref name="definition"/> each body reaches <see cref="UnknownReach"/>.
+    /// with <paramref name="buildings"/>, above a building's collision (collision still being read counts as resting). Indoor ragdolls (group 4)
+    /// rest only on building collision, skipping terrain and exterior map features. Without the <paramref name="definition"/> each body reaches
+    /// <see cref="UnknownReach"/>.
     /// </summary>
-    internal static bool Rests(IRagdollEnvironment env, ReadOnlySpan<RigidTransform> pose, RagdollDefinition? definition, bool buildings)
+    internal static bool Rests(IRagdollEnvironment env, ReadOnlySpan<RigidTransform> pose, RagdollDefinition? definition, bool buildings, bool indoors = false)
     {
         for (int b = 0; b < pose.Length; b++)
         {
             var at = pose[b].Position;
             float gap = (definition is null ? UnknownReach : Reach(definition.Bodies[b])) + RestGap;
-            if (at.Y - env.GroundHeight(at.X, at.Z, at.Y) <= gap) return true;
+            if (!indoors && at.Y - env.GroundHeight(at.X, at.Z, at.Y) <= gap) return true;
             if (!buildings) continue;
 
             var down = new Vector3(0, -gap, 0);
-            float hit = Combat.SolidHits.BuildingHit(env, at, down, out bool ready);
+            float hit = Combat.SolidHits.BuildingHit(env, at, down, out bool ready, includeFeatures: !indoors);
             if (!ready || hit >= 0) return true;
         }
 
@@ -2199,22 +2207,30 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     }
 
     /// <summary>
-    /// Before a step: the touches of the simulated ragdolls' bodies cleared, and the obstacle each passes through (<see cref="BodyTag.Passes"/>)
-    /// until <see cref="Ragdoll.PassUntil"/>.
+    /// Whether <paramref name="at"/> is inside an intact building room (original Kenshi PhysX collision group 4: collides with buildings and
+    /// characters, not terrain or exterior map features).
     /// </summary>
-    void ClearTouches(long tick)
+    static bool IsIndoors(World world, Vector3 at) => world.Sight.PlaceAt(at) >= 0;
+
+    /// <summary>
+    /// Before a step: the touches of the simulated ragdolls' bodies cleared, their indoor collision flag (<see cref="BodyTag.Indoors"/>) refreshed,
+    /// and the obstacle each passes through (<see cref="BodyTag.Passes"/>) until <see cref="Ragdoll.PassUntil"/>.
+    /// </summary>
+    void ClearTouches(World world)
     {
+        long tick = world.Tick;
         foreach (var id in _order)
         {
             if (_ragdolls[id] is not { Frozen: false } r) continue;
 
             int passes = tick <= r.PassUntil ? r.PassObstacle : 0;
+            bool indoors = (r.Mask & RagdollPart.CarryMode) == 0 && IsIndoors(world, r.Definition.RootAt(r.Pose));
             foreach (var handle in r.Bodies)
             {
                 if (handle is not { } h) continue;
 
                 ref var tag = ref _physics.Tag(h);
-                (tag.TouchedObstacle, tag.TouchedGround, tag.Passes) = (0, false, passes);
+                (tag.TouchedObstacle, tag.TouchedGround, tag.Passes, tag.Indoors) = (0, false, passes, indoors);
             }
         }
     }
@@ -2321,7 +2337,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     void Wake(World world, Ragdoll r, Vector3 velocity)
     {
-        Rebuild(r, r.Mask, (RigidTransform[])r.Pose.Clone(), default, _options is { AdvancedRagdolls: true }, world.Seed);
+        Rebuild(r, r.Mask, (RigidTransform[])r.Pose.Clone(), default, _options is { AdvancedRagdolls: true }, world.Seed, IsIndoors(world, r.Definition.RootAt(r.Pose)));
         for (int b = 0; b < r.Bodies.Length; b++)
         {
             if (r.Bodies[b] is not { } handle || !r.Dynamic[b]) continue;

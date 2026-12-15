@@ -14,6 +14,12 @@ namespace Meitou.Simulation.Physics;
 public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool pool)
 {
     /// <summary>
+    /// Creates a tile set that shares <paramref name="buildingStatics"/> with its scene's contact filter so indoor bodies (group 4) can tell
+    /// building statics from terrain and exterior map features.
+    /// </summary>
+    internal StaticTiles(BepuPhysics.Simulation simulation, BufferPool pool, HashSet<int> buildingStatics) : this(simulation, pool) =>
+        _buildingStatics = buildingStatics;
+    /// <summary>
     /// Tile edge and ground cell spacing in world units. A tile's ground is a mesh of <see cref="Cell"/>-unit cells (the heightmap's samples are 18
     /// units apart: finer cells only tessellate the same bilinear patches). Engine choice: the Bepu mesh build is nearly all of a tile's cost,
     /// 0.45 ms at 2-unit cells (512 triangles), and a zone's downed characters arriving together asked for 80-100 tiles in one tick.
@@ -42,17 +48,17 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
     sealed class Tile
     {
         /// <summary>
-        /// The tile's ground static and its building static.
+        /// The tile's ground static, its building static, and its map-feature static (group 14).
         /// </summary>
-        public StaticHandle Ground, Buildings;
+        public StaticHandle Ground, Buildings, Features;
         /// <summary>
-        /// The shapes of the ground and of the buildings.
+        /// The shapes of the ground, of the buildings, and of the map features.
         /// </summary>
-        public TypedIndex GroundShape, BuildingShape;
+        public TypedIndex GroundShape, BuildingShape, FeatureShape;
         /// <summary>
-        /// Whether the tile has a building mesh, and whether its buildings are still to be asked for.
+        /// Whether the tile has a building mesh, a map-feature mesh, and whether its buildings/features are still to be asked for.
         /// </summary>
-        public bool HasBuildings, BuildingsPending;
+        public bool HasBuildings, HasFeatures, BuildingsPending;
         /// <summary>
         /// The environment's <see cref="IRagdollEnvironment.Generation"/> the buildings were asked at.
         /// </summary>
@@ -72,9 +78,13 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
     /// </summary>
     readonly Dictionary<(int X, int Z), Tile> _tiles = [];
     /// <summary>
-    /// The building statics of the tiles (a ray's hit on one is a building's floor, not the terrain).
+    /// The building statics of the tiles (a ray's hit on one is a building's floor, not the terrain or a map feature).
     /// </summary>
     readonly HashSet<int> _buildingStatics = [];
+    /// <summary>
+    /// A scratch list of a tile's map-feature triangles.
+    /// </summary>
+    readonly List<Vector3> _gatheredFeatures = [];
     /// <summary>
     /// A scratch list of the tiles a sweep removes.
     /// </summary>
@@ -244,33 +254,68 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
     bool AddBuildings(Tile tile, Vector3 origin, IRagdollEnvironment environment)
     {
         _gathered.Clear();
+        _gatheredFeatures.Clear();
         var far = origin + new Vector3(TileSize, 0, TileSize);
         tile.BuildingsPending = !environment.Buildings(origin, far, _gathered);
+        if (!environment.Features(origin, far, _gatheredFeatures)) tile.BuildingsPending = true;
         if (IncludeFoliage && !environment.Foliage(origin, far, _gathered)) tile.BuildingsPending = true;
         if (tile.BuildingsPending) return false;
+
+        bool changed = false;
         if (_gathered.Count < 3)
         {
-            if (!tile.HasBuildings) return false;
-            RemoveBuildings(tile);
-            return true;
+            if (tile.HasBuildings)
+            {
+                RemoveBuildings(tile);
+                changed = true;
+            }
+        }
+        else
+        {
+            if (tile.HasBuildings) RemoveBuildings(tile);
+            tile.BuildingShape = simulation.Shapes.Add(new Mesh(DoubleSided(_gathered, origin), Vector3.One, pool));
+            tile.Buildings = simulation.Statics.Add(new StaticDescription(origin, Quaternion.Identity, tile.BuildingShape));
+            _buildingStatics.Add(tile.Buildings.Value);
+            tile.HasBuildings = true;
+            changed = true;
         }
 
-        // Both faces of every triangle: the files' windings are not trusted, and a body may meet a wall or floor from either side.
-        int count = _gathered.Count / 3;
-        pool.Take<Triangle>(count * 2, out var building);
+        if (_gatheredFeatures.Count < 3)
+        {
+            if (tile.HasFeatures)
+            {
+                RemoveFeatures(tile);
+                changed = true;
+            }
+        }
+        else
+        {
+            if (tile.HasFeatures) RemoveFeatures(tile);
+            tile.FeatureShape = simulation.Shapes.Add(new Mesh(DoubleSided(_gatheredFeatures, origin), Vector3.One, pool));
+            tile.Features = simulation.Statics.Add(new StaticDescription(origin, Quaternion.Identity, tile.FeatureShape));
+            tile.HasFeatures = true;
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Builds a double-sided Bepu triangle buffer in tile-local space from world-space triangles (the files' windings are not trusted, and a body
+    /// may meet a wall or floor from either side).
+    /// </summary>
+    Buffer<Triangle> DoubleSided(List<Vector3> source, Vector3 origin)
+    {
+        int count = source.Count / 3;
+        pool.Take<Triangle>(count * 2, out var mesh);
         for (int i = 0; i < count; i++)
         {
-            Vector3 a = _gathered[3 * i] - origin, b = _gathered[3 * i + 1] - origin, c = _gathered[3 * i + 2] - origin;
-            building[2 * i] = new Triangle(a, b, c);
-            building[2 * i + 1] = new Triangle(a, c, b);
+            Vector3 a = source[3 * i] - origin, b = source[3 * i + 1] - origin, c = source[3 * i + 2] - origin;
+            mesh[2 * i] = new Triangle(a, b, c);
+            mesh[2 * i + 1] = new Triangle(a, c, b);
         }
 
-        if (tile.HasBuildings) RemoveBuildings(tile);
-        tile.BuildingShape = simulation.Shapes.Add(new Mesh(building, Vector3.One, pool));
-        tile.Buildings = simulation.Statics.Add(new StaticDescription(origin, Quaternion.Identity, tile.BuildingShape));
-        _buildingStatics.Add(tile.Buildings.Value);
-        tile.HasBuildings = true;
-        return true;
+        return mesh;
     }
 
     /// <summary>
@@ -285,12 +330,23 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
     }
 
     /// <summary>
-    /// Removes a tile's ground and building meshes.
+    /// Removes a tile's map-feature mesh.
+    /// </summary>
+    void RemoveFeatures(Tile tile)
+    {
+        simulation.Statics.Remove(tile.Features);
+        simulation.Shapes.RemoveAndDispose(tile.FeatureShape, pool);
+        tile.HasFeatures = false;
+    }
+
+    /// <summary>
+    /// Removes a tile's ground, building, and map-feature meshes.
     /// </summary>
     void RemoveTile(Tile tile)
     {
         simulation.Statics.Remove(tile.Ground);
         simulation.Shapes.RemoveAndDispose(tile.GroundShape, pool);
         if (tile.HasBuildings) RemoveBuildings(tile);
+        if (tile.HasFeatures) RemoveFeatures(tile);
     }
 }

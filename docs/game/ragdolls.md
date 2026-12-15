@@ -53,7 +53,11 @@ Pairs disabled in `FUN_1407dbee0` (third argument hidden on a few calls, assumed
 | 28–31 | 0, 1, 3, 4, 14, 23–26, 6 (last pair's group assumed) |
 
 So ragdolls hit each other, items, building floors/stairs/furniture/roofs (9–22, 27), but not doors,
-foliage group 6 or passable parts. A living character's only PhysX shape is its click hull in group 0, which ragdolls skip, and a ragdolled, carried or dead
+foliage group 6 or passable parts. Meitou separates building statics from exterior map-feature statics
+(`StaticTiles`, `ZoneGeometryGatherer.FeatureTriangles`) and sets `BodyTag.Indoors` (group 4) while a
+non-carried ragdoll's root is inside an intact room (`SightMap.PlaceAt >= 0`), so indoor ragdolls and
+`RootProxies` collide only with building statics and skip terrain and exterior map features poking
+through the interior. A living character's only PhysX shape is its click hull in group 0, which ragdolls skip, and a ragdolled, carried or dead
 body is left out of the movement avoidance list, so it blocks no walker
 ([pathfinding](pathfinding.md#bodies-in-the-way)).
 

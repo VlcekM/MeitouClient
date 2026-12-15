@@ -44,10 +44,10 @@ static class SolidHits
     /// The fraction of <paramref name="seg"/> from <paramref name="from"/> where it first meets a building's collision, -1 for none;
     /// <paramref name="ready"/> false while some of it is still being read.
     /// </summary>
-    public static float BuildingHit(IRagdollEnvironment buildings, Vector3 from, Vector3 seg, out bool ready)
+    public static float BuildingHit(IRagdollEnvironment buildings, Vector3 from, Vector3 seg, out bool ready, bool includeFeatures = true)
     {
         ready = true;
-        return Buildings(buildings, from, seg, 1, false, ref ready);
+        return Buildings(buildings, from, seg, 1, false, ref ready, includeFeatures);
     }
 
     /// <summary>
@@ -89,7 +89,7 @@ static class SolidHits
     /// The fraction of the segment where it first crosses a building's collision triangle before <paramref name="limit"/>, -1 for none;
     /// <paramref name="ready"/> turns false when a piece of it asked for collision still being read.
     /// </summary>
-    static float Buildings(IRagdollEnvironment env, Vector3 from, Vector3 seg, float limit, bool roofs, ref bool ready)
+    static float Buildings(IRagdollEnvironment env, Vector3 from, Vector3 seg, float limit, bool roofs, ref bool ready, bool includeFeatures = true)
     {
         int pieces = Math.Max(1, (int)MathF.Ceiling(seg.Length() * limit / Chunk));
         for (int k = 0; k < pieces; k++)
@@ -101,6 +101,7 @@ static class SolidHits
             var hi = Vector3.Max(a, b) + Vector3.One;
             var scan = new PieceScan(from, seg, t0, t1);
             ready &= env.VisitBuildings(lo, hi, roofs, ref scan);
+            if (!roofs && includeFeatures) ready &= env.VisitFeatures(lo, hi, ref scan);
 
             if (scan.Best <= t1) return scan.Best;
         }

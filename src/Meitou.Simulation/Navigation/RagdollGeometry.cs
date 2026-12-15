@@ -29,8 +29,8 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     const float Reach = 600;
 
     /// <summary>
-    /// What a zone's gather holds: the buildings' and map features' triangles, the roof groups', or the foliage collision's (asked for by a mod's
-    /// bodies only, <see cref="Foliage"/>).
+    /// What a zone's gather holds: the buildings' triangles, the roof groups', the exterior map features' (<see cref="Features"/>), or the foliage
+    /// collision's (asked for by a mod's bodies only, <see cref="Foliage"/>).
     /// </summary>
     enum Kind
     {
@@ -46,6 +46,10 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         /// <see cref="ZoneGeometryGatherer.FoliageTriangles"/>.
         /// </summary>
         Foliage,
+        /// <summary>
+        /// <see cref="ZoneGeometryGatherer.FeatureTriangles"/> (collision group 14: rocks, cliffs, statues, bridges).
+        /// </summary>
+        Features,
     }
 
     /// <summary>
@@ -218,11 +222,27 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
+    /// The map features' collision triangles (<see cref="ZoneGeometryGatherer.FeatureTriangles"/>, group 14), gathered and kept per zone like
+    /// <see cref="Buildings"/>.
+    /// </summary>
+    public bool Features(Vector3 min, Vector3 max, List<Vector3> triangles)
+    {
+        var add = new Appender(triangles);
+        return Collect(min, max, Kind.Features, ref add);
+    }
+
+    /// <summary>
     /// Hands the visitor the gathered cells' own triangle lists, uncopied (<see cref="IRagdollEnvironment.VisitBuildings"/>): a gathered cell is
     /// never changed, a gather again replaces the zone's cells whole.
     /// </summary>
     public bool VisitBuildings<TVisitor>(Vector3 min, Vector3 max, bool roofs, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor =>
         Collect(min, max, roofs ? Kind.Roofs : Kind.Buildings, ref visitor);
+
+    /// <summary>
+    /// Hands the visitor the gathered map-feature cells' own triangle lists, uncopied (<see cref="IRagdollEnvironment.VisitFeatures"/>).
+    /// </summary>
+    public bool VisitFeatures<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor =>
+        Collect(min, max, Kind.Features, ref visitor);
 
     /// <summary>
     /// Adds each run of triangles to a list (<see cref="Buildings"/>, <see cref="Roofs"/>, <see cref="Foliage"/>).
@@ -270,9 +290,15 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
-    /// Whether the zone's building triangles are gathered (a failed gather counts, with none), starting the gather when it was not asked for yet.
+    /// Whether the zone's building and map-feature triangles are gathered (a failed gather counts, with none), starting both gathers when not asked
+    /// for yet.
     /// </summary>
-    public bool ZoneRead(ZoneCoordinate zone) => Ask(zone, Kind.Buildings).IsCompleted;
+    public bool ZoneRead(ZoneCoordinate zone)
+    {
+        bool buildings = Ask(zone, Kind.Buildings).IsCompleted;
+        bool features = Ask(zone, Kind.Features).IsCompleted;
+        return buildings && features;
+    }
 
     /// <summary>
     /// Keeps the requested and loaded zones' gathered triangles from <see cref="Evict"/>, as the original keeps a building's collision while its
@@ -343,6 +369,8 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
                 _gatherer.RoofTriangles(zone, all);
             else if (kind == Kind.Foliage)
                 _gatherer.FoliageTriangles(zone, all);
+            else if (kind == Kind.Features)
+                _gatherer.FeatureTriangles(zone, all);
             else
                 _gatherer.RagdollTriangles(zone, all);
         }
