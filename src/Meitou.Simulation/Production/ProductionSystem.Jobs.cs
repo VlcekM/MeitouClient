@@ -45,7 +45,8 @@ public sealed partial class ProductionSystem
 
         // A door's repair with Shift gives the engineer job on the door (FUN_1407fc6e0's 95, whose job is 125).
         bool door = world.Fixtures.Find(add.Site) is { Kind: Locks.FixtureKind.Door };
-        if (!door && (Site(world, add.Site) ?? TownMachineSite(world, add.Site)) is null) return;
+        bool corpseDisposal = add.Type == TaskType.FeedCorpseIntoMachine && OrderedMachine(world, add.Site) is not null;
+        if (!door && !corpseDisposal && (Site(world, add.Site) ?? TownMachineSite(world, add.Site)) is null) return;
         var table = world.Characters;
         foreach (var id in world.Ordered(add, add.Characters))
         {
