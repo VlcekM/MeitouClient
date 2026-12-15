@@ -203,6 +203,12 @@ public sealed class PlayerFaction
     public bool InCreation { get; set; }
 
     /// <summary>
+    /// The character ids spawned for the initial new-game start while <see cref="InCreation"/> is true, isolating the initial creator from any
+    /// later cooperative joiner squads in the same faction. Cleared when initial creation ends; not saved.
+    /// </summary>
+    internal CharacterId[]? InitialCreationMembers { get; set; }
+
+    /// <summary>
     /// The start's <c>force race</c> RACE ids the creation is limited to (empty: every playable race).
     /// </summary>
     public IReadOnlyList<string> CreationRaces { get; set; } = [];

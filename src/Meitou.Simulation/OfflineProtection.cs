@@ -26,6 +26,12 @@ sealed class OfflineProtection
     readonly HashSet<int> _held = [];
 
     /// <summary>
+    /// Individual characters held while a joining cooperative player is customizing their own spawned squad(s), without freezing the rest of the
+    /// shared faction.
+    /// </summary>
+    readonly HashSet<CharacterId> _heldCharacters = [];
+
+    /// <summary>
     /// Occupied character slots temporarily excluded from both tick buffers.
     /// </summary>
     readonly List<int> _slots = [];
@@ -98,19 +104,30 @@ sealed class OfflineProtection
         FindHeld(world);
         if (_freeze || _noRaids || _cagesOpen) FindOffline(world);
 
-        if (_held.Count > 0 || _freeze && _offline.Count > 0 || world.Departures.Any) Suspend(world.Characters);
+        if (_held.Count > 0 || _heldCharacters.Count > 0 || _freeze && _offline.Count > 0 || world.Departures.Any) Suspend(world.Characters);
     }
 
     /// <summary>
-    /// The clans of the seats <see cref="Held"/> now, plus the shared player faction while a new cooperative server waits for creation.
+    /// The clans of the seats <see cref="Held"/> now, plus the shared player faction while a new cooperative server waits for initial creation, and
+    /// the individual characters of any joining cooperative player's own unconfirmed squad(s).
     /// </summary>
     void FindHeld(World world)
     {
         _held.Clear();
+        _heldCharacters.Clear();
         if (world.Settings.Server is not null && world.Players.Factions[0].InCreation)
             _held.Add(world.Players.Factions[0].Index);
         foreach (var seat in world.Players.Seats)
-            if (Held(seat)) _held.Add(seat.Faction.Index);
+        {
+            if (seat.CreationMembers is { Length: > 0 } members && !seat.OwnsFactionCreation)
+            {
+                foreach (var id in members) _heldCharacters.Add(id);
+            }
+            else if (Held(seat))
+            {
+                _held.Add(seat.Faction.Index);
+            }
+        }
     }
 
     /// <summary>
@@ -139,7 +156,7 @@ sealed class OfflineProtection
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) continue;
-            if (!cold.Departed && !Frozen(cold.Faction) && !_held.Contains(cold.Faction)) continue;
+            if (!cold.Departed && !Frozen(cold.Faction) && !_held.Contains(cold.Faction) && !_heldCharacters.Contains(table.IdOf(i))) continue;
 
             _slots.Add(i);
             table.Suspend(i);

@@ -81,9 +81,14 @@ public sealed record SeatView
     public bool InCreation { get; init; }
 
     /// <summary>
-    /// The one character this client can customize on first joining a clan, or none.
+    /// The one character this client can customize on first joining a clan, or the first character of a cooperative creation; none otherwise.
     /// </summary>
     public CharacterId Starter { get; init; } = CharacterId.None;
+
+    /// <summary>
+    /// The characters spawned for a joining cooperative player's own squad(s) while their creation editor is open; empty otherwise.
+    /// </summary>
+    public IReadOnlyList<CharacterId> CreationMembers { get; init; } = [];
 
     /// <summary>
     /// Whether no living character of the faction is left anywhere (<see cref="PlayerFaction.NobodyLeft"/>): a clans server's player is then
@@ -164,6 +169,7 @@ public sealed record SeatView
             Money = faction.Money,
             InCreation = faction.InCreation,
             Starter = seat.Starter,
+            CreationMembers = seat.CreationMembers ?? (IReadOnlyList<CharacterId>)[],
             NobodyLeft = faction.NobodyLeft,
             CreationRaces = faction.CreationRaces,
             InstantMove = faction.InstantMove,

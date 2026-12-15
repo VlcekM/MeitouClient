@@ -364,12 +364,34 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 Scripting.ScriptCommandRules.Apply(world, data, script);
                 break;
             case Editing.FinishCreation:
-                if (seat.Id == 0 || (!seat.Starter.IsNone && faction.InCreation))
+                if (seat.Id == 0 || (seat.OwnsFactionCreation && !seat.Starter.IsNone && faction.InCreation))
                 {
-                    if (faction.InCreation) Editing.CharacterEditing.EndCreation(world, _assembly);
+                    if (faction.InCreation)
+                    {
+                        if (faction.InitialCreationMembers is { Length: > 0 } initial)
+                            Editing.CharacterEditing.EndCreation(world, _assembly, initial);
+                        else
+                            Editing.CharacterEditing.EndCreation(world, _assembly);
+                    }
+
                     faction.InCreation = false;
+                    faction.InitialCreationMembers = null;
                     foreach (var s in world.Players.Seats)
-                        if (s.Faction == faction) s.Starter = CharacterId.None;
+                    {
+                        if (s.Faction == faction && s.OwnsFactionCreation)
+                        {
+                            s.OwnsFactionCreation = false;
+                            s.Starter = CharacterId.None;
+                            s.CreationMembers = null;
+                        }
+                    }
+                }
+                else if (seat.CreationMembers is { Length: > 0 } members)
+                {
+                    Editing.CharacterEditing.EndCreation(world, _assembly, members);
+                    seat.Starter = CharacterId.None;
+                    seat.CreationMembers = null;
+                    if (faction.InCreation) Population.SessionCommands.EnsureCoopCreator(world);
                 }
                 break;
             case Editing.InPlayEditorOpened opened:

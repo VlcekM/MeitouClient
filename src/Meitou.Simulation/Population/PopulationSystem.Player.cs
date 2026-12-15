@@ -103,7 +103,7 @@ public sealed partial class PopulationSystem
         var squads = SpawnStartSquads(world, start, key, at, town, _data.PlayerFaction);
         NameStartSquads(world, squads, town, _data.PlayerFaction);
 
-        SetStartPlayer(world, start, squads[0]);
+        SetStartPlayer(world, start, squads);
         setup.Complete();
         return squads[0];
     }
@@ -136,17 +136,40 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Sets the start slaves of <paramref name="squads"/> and names and numbers them: a player squad reads like its platoon, the faction's name
-    /// and its number ("Nameless_0", docs/game/ui-screens.md "Squad tabs").
+    /// Spawns a joining cooperative player's own squad(s) in the shared <paramref name="faction"/> mimicking <paramref name="start"/>: placed at the
+    /// start's location with a distinct look seed per player, numbered after existing squads and named after their leaders, without resetting the
+    /// shared faction's money, research or relations. Returns all spawned squads.
     /// </summary>
-    void NameStartSquads(World world, List<Squad> squads, TownSite? town, int faction)
+    public List<Squad> StartCoopJoiner(World world, NewGameStart start, PlayerFaction faction, PlayerSeat seat)
+    {
+        string joinerKey = seat.PlayerId ?? seat.Name ?? seat.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        ulong key = Rng.Mix(SeedSalts.PlayerStart ^ Rng.StableHash(start.Id) ^ Rng.StableHash(joinerKey));
+        var (centre, town, _) = StartPlace(_data, world.Seed, start);
+
+        var at = StandingPlace(world, centre, key);
+        DiscoverBiomeTowns(world, centre, faction);
+        int baseIndex = SquadManagement.PlayerSquads(world, faction).Select(s => s.Index).DefaultIfEmpty(-1).Max() + 1;
+        using var setup = world.BeginCharacterSetup();
+        var squads = SpawnStartSquads(world, start, key, at, town, faction.Index);
+        NameStartSquads(world, squads, town, faction.Index, baseIndex);
+        Clans.NameAfterLeaders(world, squads);
+        SelectStartSquad(seat, squads[0]);
+        setup.Complete();
+        return squads;
+    }
+
+    /// <summary>
+    /// Sets the start slaves of <paramref name="squads"/> and names and numbers them from <paramref name="baseIndex"/>: a player squad reads like
+    /// its platoon, the faction's name and its number ("Nameless_0", docs/game/ui-screens.md "Squad tabs").
+    /// </summary>
+    void NameStartSquads(World world, List<Squad> squads, TownSite? town, int faction, int baseIndex = 0)
     {
         string name = _data.FactionRecord(faction).Name is { Length: > 0 } f ? f : "Nameless";
         for (int i = 0; i < squads.Count; i++)
         {
             SetStartSlaves(world, squads[i], town);
-            squads[i].Name = $"{name}_{i}";
-            squads[i].Index = i;
+            squads[i].Name = $"{name}_{baseIndex + i}";
+            squads[i].Index = baseIndex + i;
         }
     }
 
@@ -341,16 +364,18 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Sets the player's faction, money, research, known factions and creation state for a new game with its start squad.
+    /// Sets the player's faction, money, research, known factions and creation state for a new game with its start squads.
     /// </summary>
-    void SetStartPlayer(World world, NewGameStart start, Squad squad)
+    void SetStartPlayer(World world, NewGameStart start, List<Squad> squads)
     {
         world.Player.Faction = _data.PlayerFaction;
-        SetStartFaction(start, world.Players.Seats[0].Faction);
+        var faction = world.Players.Seats[0].Faction;
+        SetStartFaction(start, faction);
         world.Research.Set(_data.Db, Meitou.Data.Gameplay.Construction.ResearchGate.StartResearch(_data.Db, start));
         world.Player.CreationRaces = [.. start.ForceRace.Select(r => r.Id)];
+        faction.InitialCreationMembers = [.. squads.SelectMany(s => s.Members)];
         world.Player.InCreation = true;   // the character editor may remake them until it is confirmed (docs/characters.md "Character editor")
-        SelectStartSquad(world.Players.Seats[0], squad);
+        SelectStartSquad(world.Players.Seats[0], squads[0]);
     }
 
     /// <summary>

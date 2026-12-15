@@ -22,10 +22,22 @@ public sealed class PlayerSeat
     public int Id { get; }
 
     /// <summary>
-    /// The single character this seat may create on joining a new clan, or the creation marker holding a new cooperative start's editor.
+    /// The single character this seat may create on joining a new clan, or the first character of this seat's cooperative creation.
     /// Consumed on confirmation and never restored from a save.
     /// </summary>
     internal CharacterId Starter { get; set; } = CharacterId.None;
+
+    /// <summary>
+    /// The characters spawned for this seat's cooperative creation while its editor is open (either the initial start's members or a joining
+    /// cooperative player's own spawned squad(s)); null otherwise. Immutable array so <see cref="Publishing.SeatViewCache"/> reuses the same
+    /// reference across publishes. Consumed on <see cref="Editing.FinishCreation"/> and never restored from a save.
+    /// </summary>
+    internal CharacterId[]? CreationMembers { get; set; }
+
+    /// <summary>
+    /// True when this remote seat holds the initial starting squad's creation on a new cooperative server (<see cref="PlayerFaction.InCreation"/>).
+    /// </summary>
+    internal bool OwnsFactionCreation { get; set; }
 
     /// <summary>
     /// The faction the seat plays.
@@ -88,6 +100,8 @@ public sealed class PlayerSeat
     {
         Faction = faction;
         Starter = CharacterId.None;
+        CreationMembers = null;
+        OwnsFactionCreation = false;
         Squad = -1;
         Selection.Clear();
         Inspected = CharacterId.None;

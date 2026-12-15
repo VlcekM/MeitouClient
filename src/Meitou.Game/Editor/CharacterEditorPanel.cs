@@ -155,10 +155,21 @@ sealed class CharacterEditorPanel(PlayerInterface player)
 
         if (starter.IsNone || starter == _presentedStarter || EditorOpen || player.TitleOpen || player.ModalOpen) return;
 
-        var characters = player.Viewer.InCreation ? CreationSquad() : [starter];
+        var characters = player.Viewer.CreationMembers.Count > 0
+            ? ReadyMembers(player.Viewer.CreationMembers)
+            : player.Viewer.InCreation ? CreationSquad() : [starter];
         if (characters.Count == 0) return;
 
         if (OpenEditor(EditKind.Creation, characters)) _presentedStarter = starter;
+    }
+
+    /// <summary>
+    /// Returns <paramref name="members"/> once all of them have arrived in the current snapshot; empty while waiting.
+    /// </summary>
+    IReadOnlyList<CharacterId> ReadyMembers(IReadOnlyList<CharacterId> members)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        return members.All(id => snapshot.Characters.Any(c => c.Id == id)) ? members : [];
     }
 
     /// <summary>
@@ -676,7 +687,8 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// </summary>
     void SendEdits(EditorSession s, long tick)
     {
-        bool singleStarter = s.Kind == EditKind.Creation && player.Viewer.SeatId != 0 && !player.Viewer.InCreation;
+        bool squadCreation = player.Viewer.SeatId == 0 || player.Viewer.InCreation || player.Viewer.CreationMembers.Count > 0;
+        bool singleStarter = s.Kind == EditKind.Creation && !squadCreation;
         foreach (var (id, draft) in s.Drafts)
         {
             bool changed = draft.Version > 0 || draft.Name != s.StartNames[id];

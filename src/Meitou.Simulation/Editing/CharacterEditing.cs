@@ -139,25 +139,35 @@ public static class CharacterEditing
     }
 
     /// <summary>
-    /// Local creation covers the whole start. A remote seat in cooperative creation covers the whole start while it holds <see cref="PlayerSeat.Starter"/>;
-    /// a remote clan seat may remake only its single starter while it still owns them.
+    /// Local creation covers the whole start. A remote cooperative seat covers either the initial start while it holds
+    /// <see cref="PlayerSeat.OwnsFactionCreation"/>, or its own spawned squad(s) in <see cref="PlayerSeat.CreationMembers"/>. A remote clan seat
+    /// may remake only its single starter while it still owns them.
     /// </summary>
     static bool CanCreate(PlayerSeat seat, CharacterCold cold, CharacterId id)
     {
         if (seat.Id == 0) return seat.Faction.InCreation;
         if (cold.Faction != seat.Faction.Index || cold.Medical?.Dead == true) return false;
-        return seat.Faction.InCreation ? !seat.Starter.IsNone : seat.Starter == id;
+        if (seat.CreationMembers is { Length: > 0 } members) return members.Contains(id);
+        if (seat.OwnsFactionCreation && seat.Faction.InCreation) return !seat.Starter.IsNone;
+        return seat.Starter == id;
     }
 
     /// <summary>
-    /// One accepted creation edit also confirms a single-character clan starter. Local and cooperative starts confirm their whole squad together
-    /// via <see cref="FinishCreation"/>.
+    /// One accepted creation edit also confirms a single-character clan starter. Local and cooperative squad starts confirm their whole squad
+    /// together via <see cref="FinishCreation"/>.
     /// </summary>
     static void FinishEdit(World world, PopulationData data, PlayerSeat seat, CharacterCold cold, int slot, EditCharacter edit)
     {
         string before = cold.Name;
         Rename(cold, edit.Name);
-        if (edit.Kind != EditKind.Creation || seat.Id == 0 || seat.Faction.InCreation) return;
+        if (edit.Kind != EditKind.Creation || seat.Id == 0) return;
+
+        if (seat.OwnsFactionCreation && seat.Faction.InCreation) return;
+        if (seat.CreationMembers is { Length: > 0 })
+        {
+            Clans.FollowRename(world, cold, before);
+            return;
+        }
 
         seat.Starter = CharacterId.None;
         Clans.FollowRename(world, cold, before);
@@ -330,9 +340,15 @@ public static class CharacterEditing
     /// <c>validateInventorySections</c>), so one switched in the editor to a race with <c>no hats</c>, <c>no shirts</c> or <c>no shoes</c> loses what
     /// it wore there, and its worn look and gear are refreshed.
     /// </summary>
-    internal static void EndCreation(World world, CharacterAssembly? assembly)
+    internal static void EndCreation(World world, CharacterAssembly? assembly) =>
+        EndCreation(world, assembly, SquadManagement.PlayerSquads(world).SelectMany(s => s.Members));
+
+    /// <summary>
+    /// Removes equipment the chosen race cannot wear and refreshes the look for each character in <paramref name="members"/>.
+    /// </summary>
+    internal static void EndCreation(World world, CharacterAssembly? assembly, IEnumerable<CharacterId> members)
     {
-        foreach (var id in SquadManagement.PlayerSquads(world).SelectMany(s => s.Members))
+        foreach (var id in members)
         {
             if (world.Characters.TryResolveNext(id, out int slot)) ValidateEquipment(world, assembly, slot);
         }
