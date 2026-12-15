@@ -221,6 +221,7 @@ static class CharacterShaders
         flat out uint vInterior;
         out float vHidden;
         //MOTION_OUT
+        //SURFACE_OUT
         out vec4 vColour;
         out vec4 vMeshColour;   // the mesh's own vertex colour, as the file holds it (the code mods' character surface hooks read it)
         out vec4 vBlood;        // the blood mapping of character.hlsl (cylinder projection of the part in its own space), before the race scale
@@ -313,9 +314,11 @@ static class CharacterShaders
             uint hideSide = (aInstanceData.z >> 16) & 3u;
             if (!bodyVertex && ((hideSide == 1u && aPosition.x >= 0.0) || (hideSide == 2u && aPosition.x < 0.0))) gl_Position *= 0.0;
             //MOTION_BODY
+            //SURFACE_BODY
             //ROW_BODY
         }
-        """).Replace("//MOTION_IN", motion ? MotionIn : "").Replace("//MOTION_BUF", motion ? MotionBuf : "")
+        """).Replace("//MOTION_IN", motion || CharacterSurfaceHooks.Installed.Count > 0 ? MotionIn : "").Replace("//MOTION_BUF", motion ? MotionBuf : "")
+          .Replace("//SURFACE_OUT", CharacterSurfaceHooks.VertexOut()).Replace("//SURFACE_BODY", CharacterSurfaceHooks.VertexStep())
           .Replace("//MOTION_OUT", motion ? "out vec4 vNow;\nout vec4 vPrevious;" : "").Replace("//MOTION_BODY", motion ? MotionBody : "")
           .Replace("//ROW_OUT", row ? "flat out uint vRow;" : "").Replace("//ROW_BODY", row ? "vRow = uint(gl_InstanceIndex);" : "");
 
@@ -581,6 +584,7 @@ static class CharacterShaders
             return surfaceOn ? d + skinThrough(l) : d;
         }
 
+        {{CharacterSurfaceHooks.FragmentIn()}}
         {{CharacterSurfaceHooks.Block()}}
         void main()
         {

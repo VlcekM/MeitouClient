@@ -525,10 +525,12 @@ sealed class GameMods(GameHost host)
         {
             _glowsFor = (epoch, now);
             glows.Clear();
+            Game.Rendering.Characters.CharacterSurfaceHooks.ClearValues();
         }
         glows.Advance((float)Math.Clamp(now - _glowsFor.Seconds, 0, 1));
         _glowsFor.Seconds = now;
         ShowGlows(glows);
+        ShowSurfaceValues();
     }
 
     /// <summary>
@@ -548,6 +550,22 @@ sealed class GameMods(GameHost host)
             long key = host.Characters.DrawKey(target.On);
             crowd.SetGlow(key, target, glow.Colour, glow.Strength, glow.Mode);
             if (glow.ThroughWalls) host.Gpu.ThroughKeys.Add((key, new Vector4(glow.Colour, Math.Clamp(glow.Strength, 0, 1))));
+        }
+    }
+
+    /// <summary>
+    /// Puts this frame's surface hook values (<c>CharacterSurface.SetValue</c>) into the character renderer's table, by draw key.
+    /// </summary>
+    void ShowSurfaceValues()
+    {
+        if (host.Gpu?.Characters is not { } crowd) return;
+
+        crowd.SurfaceValues.Clear();
+        foreach (var (key, value) in Game.Rendering.Characters.CharacterSurfaceHooks.Values)
+        {
+            long draw = host.Characters.DrawKey(key.Character);
+            if (!crowd.SurfaceValues.TryGetValue(draw, out var values)) crowd.SurfaceValues[draw] = values = [];
+            values[(key.Hook, key.Slot)] = value;
         }
     }
 

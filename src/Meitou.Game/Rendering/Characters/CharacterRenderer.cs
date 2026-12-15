@@ -570,6 +570,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public CharacterGlow? Glow;
         /// <summary>
+        /// The mods' surface hook values on it this frame (<see cref="SurfaceValues"/>; null: none).
+        /// </summary>
+        public Dictionary<(int Hook, AttachSlot Slot), Vector4>? Surface;
+        /// <summary>
         /// Posed this frame whatever the thinning (the player's, a ragdoll, a new asset or a first pose).
         /// </summary>
         public bool MustPose;
@@ -1494,12 +1498,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             l.Soak = 0;
             (l.GearColour, l.GearAmounts) = (0, 0);
             l.Glow = null;
+            l.Surface = null;
         }
         else
         {
             Soaked(ref l, state);
             WeaponBloodOf(ref l);
             GlowOf(ref l);
+            l.Surface = SurfaceValues.Count > 0 ? SurfaceValues.GetValueOrDefault(l.Key) : null;
             WornStainOf(ref l);
         }
 

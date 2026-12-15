@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data;
+using Meitou.Data.Characters;
 using Meitou.Data.Ogre;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
@@ -844,6 +845,7 @@ internal sealed unsafe partial class CharacterRenderer
                 var previousWorld = Relative(l.State.PreviousWorld, origin);
                 instance.PreviousModel = part.Shared ? previousWorld : l.State.PreviousAttach[part.AttachIndex] * previousWorld;
             }
+            SurfaceValue(part, in l, ref instance.PreviousModel);
 
             vb.Parts++;
             var gps = part.Mesh.Parts;
@@ -1150,6 +1152,7 @@ internal sealed unsafe partial class CharacterRenderer
             MorphBase = part.Morphed ? l.Asset.MorphBase : 0,
             PreviousModel = motion ? f.PreviousModel : default,
         };
+        SurfaceValue(part, in l, ref instance.PreviousModel);
         _staleCheck?.Check(part, Gpu.Frame.Number, _materialEpoch, _updateStamp, PassName(depth, motion));
         float lod = f.Lod * bias;
         if (depth && HairInShadow(part, l.Asset)) lod *= CharacterContent.HairLodScale;
@@ -1343,6 +1346,20 @@ internal sealed unsafe partial class CharacterRenderer
         attributes[CharacterShaders.DataLocation] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32Ui, CharInstance.Size, true);
         for (int a = 0; a < 4; a++)
             attributes[CharacterShaders.PreviousLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, CharInstance.Size, true);
+    }
+
+    /// <summary>
+    /// A part a code mod's surface hook runs on gets that mod's value for the wearer's slot (<see cref="SurfaceValues"/>, zero when none) in the
+    /// w of last frame's matrix rows, which the motion vectors do not read; other parts are left as they are.
+    /// </summary>
+    static void SurfaceValue(AssetPart part, in Live l, ref Matrix4x4 previous)
+    {
+        if (part.Material.SurfaceHook == 0) return;
+
+        Vector4 v = default;
+        AttachSlot? slot = part.IsBody ? null : part.Slot;
+        if (l.Surface is { } values && slot is { } s) values.TryGetValue((part.Material.SurfaceHook - 1, s), out v);
+        (previous.M14, previous.M24, previous.M34, previous.M44) = (v.X, v.Y, v.Z, v.W);
     }
 
     /// <summary>

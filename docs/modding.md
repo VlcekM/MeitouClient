@@ -476,6 +476,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   fails is left out with a log line, as are hooks past the 32nd. The files are read at the game's start
   (`GameMods.InstallCharacterSurfaceHooks`), before any character program is compiled. Without an installed hook the character programs
   are the game's own, but for the overlay bit the depth programs test, which no material carries then. An older game ignores the key.
+  A hook reads `vec4 meitouCharacterValue`: the four numbers the mod gave the wearer's slot with
+  `CharacterSurface.SetValue(character, slot, value)` (zero where none, on portraits and icons too unless set), for surfaces that differ from
+  one character to the next, such as dirt up to a water line at a height of `bind`. It may be set every frame, builds no look and is not saved;
+  a new world drops every value. A part carries it in the w of its last-frame matrix rows, which the motion vectors do not read.
   Engine API, not in the original.
   **Verified** by `CharacterSurfaceHookTests`: the manifest key and its refusals; the file checks and the renaming; two hooks with the same
   helper name installed and compiled together, a broken one left out, none taken once the text is made; no hook code without a hook.
