@@ -240,6 +240,16 @@ public sealed unsafe class TerrainRenderer : IDisposable
     }
 
     /// <summary>
+    /// Precompiles the SPIR-V stages for the active terrain settings in parallel so the first drawn frame does not stall on cold terrain shaders.
+    /// </summary>
+    internal void PrecompileActive(WorldRenderOptions options, bool trails, bool reliefTargets)
+    {
+        bool normalMaps = options.Textures && options.NormalMaps && _textures is { HasBiomes: true };
+        TerrainPrograms.PrecompileActive(_gpu, GroundRelief.ParallaxActive, GroundRelief.Quality, trails, TerrainSimpleShading.Enabled,
+            Rendering.Frame.LeanLighting.Active, normalMaps, reliefTargets);
+    }
+
+    /// <summary>
     /// Frees the buffers, the height textures, the textures it owns, the programs and the stand-ins.
     /// </summary>
     public void Dispose()
@@ -1175,6 +1185,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
     {
         bool march = _programs.ColourKey.March;
         bool reliefRead = march && ReliefTargets is not null;
+        _programs.PrecompileResolve(NormalMapsOn, ReliefTargets is not null);
 
         // The relief pass runs before any part that marches.
         if (march && ReliefTargets is { } relief)

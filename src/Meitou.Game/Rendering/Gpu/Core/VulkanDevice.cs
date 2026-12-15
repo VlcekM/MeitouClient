@@ -2092,40 +2092,58 @@ public sealed unsafe class VulkanDevice : IDisposable
     #region Pipeline cache
 
     /// <summary>
-    /// Creates the pipeline cache from the saved file when it can be read and the device takes it; else an empty one (throws when even that fails).
+    /// Largest <c>pipeline-cache.bin</c> loaded or saved (64 MiB; a single Extreme session is ~9 MiB). Drivers append entries across releases without
+    /// evicting stale ones, and a bloated cache slows every pipeline miss severely; crossing the cap resets the file for a clean rebuild.
+    /// </summary>
+    const ulong MaxPipelineCacheBytes = 64u * 1024 * 1024;
+
+    /// <summary>
+    /// Creates the pipeline cache from the saved file when it can be read, fits within <see cref="MaxPipelineCacheBytes"/> and the device takes it;
+    /// else an empty one (throws when even that fails). An oversized or refused file is deleted so the next exit writes a clean cache.
     /// </summary>
     void CreatePipelineCache()
     {
         _pipelineCachePath = _options.PipelineCachePath;
-        byte[]? data = null;
+        byte[]? data = ReadPipelineCache(_pipelineCachePath);
 
-        if (_pipelineCachePath != null)
-        {
-            try
-            {
-                if (File.Exists(_pipelineCachePath))
-                {
-                    data = File.ReadAllBytes(_pipelineCachePath);
-                }
-            }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
-        }
+        if (data != null && TryCreateCache(data)) return;
 
-        if (data != null && data.Length >= 32 && TryCreateCache(data))
-        {
-            return;
-        }
+        if (data != null && _pipelineCachePath != null) TryDeleteFile(_pipelineCachePath);
 
         TryCreateCache(null);
 
         if (PipelineCache.Handle == 0)
         {
             throw new VulkanException("vkCreatePipelineCache failed");
+        }
+    }
+
+    /// <summary>
+    /// Reads the saved pipeline cache when it exists and fits within <see cref="MaxPipelineCacheBytes"/>; deletes an oversized file and returns null.
+    /// </summary>
+    static byte[]? ReadPipelineCache(string? path)
+    {
+        if (path == null) return null;
+
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length < 32) return null;
+
+            if ((ulong)info.Length > MaxPipelineCacheBytes)
+            {
+                long mb = info.Length / (1024 * 1024);
+                ulong capMb = MaxPipelineCacheBytes / (1024 * 1024);
+                Console.WriteLine($"pipeline  cache too large ({mb} MB > {capMb} MB): starting fresh");
+                TryDeleteFile(path);
+                return null;
+            }
+
+            return File.ReadAllBytes(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
@@ -2155,20 +2173,24 @@ public sealed unsafe class VulkanDevice : IDisposable
     }
 
     /// <summary>
-    /// Writes the pipeline cache to its file (through a per-process temporary file, then a move); a cache that cannot be saved is skipped.
+    /// Writes the pipeline cache to its file (through a per-process temporary file, then a move); deletes the file if the cache grew past
+    /// <see cref="MaxPipelineCacheBytes"/> so the next start rebuilds a compact one.
     /// </summary>
     void SavePipelineCache()
     {
-        if (_pipelineCachePath == null || PipelineCache.Handle == 0)
-        {
-            return;
-        }
+        if (_pipelineCachePath == null || PipelineCache.Handle == 0) return;
 
         try
         {
             nuint size = 0;
-            if (Vk.GetPipelineCacheData(Device, PipelineCache, &size, null) != Result.Success || size == 0 || size > 256u * 1024 * 1024)
+            if (Vk.GetPipelineCacheData(Device, PipelineCache, &size, null) != Result.Success || size == 0) return;
+
+            if (size > MaxPipelineCacheBytes)
             {
+                ulong mb = size / (1024 * 1024);
+                ulong capMb = MaxPipelineCacheBytes / (1024 * 1024);
+                Console.WriteLine($"pipeline  cache grew past {capMb} MB ({mb} MB): resetting for next start");
+                TryDeleteFile(_pipelineCachePath);
                 return;
             }
 
@@ -2196,6 +2218,20 @@ public sealed unsafe class VulkanDevice : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // A cache that cannot be saved only costs the next start some compile time.
+        }
+    }
+
+    /// <summary>
+    /// Best-effort deletion of a stale or oversized cache file.
+    /// </summary>
+    static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
         }
     }
 

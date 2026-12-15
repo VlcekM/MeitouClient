@@ -548,6 +548,7 @@ public sealed class MetalShaders : IGpuShaders
             fs = RewriteBindless(fs);
         }
 
+        Compiler.PrecompileNative([(vs, "vertex"), (fs, "fragment")]);
         var v = SpirvPatch.RemapBindings(Compiler.CompileNative(vs, fragment: false), VertexBlockBase, 0, SetStride);
         if (bindless) v = SpirvPatch.BindlessFetchImages(v, Frame.NativeShaders.BindlessSet, TableTotal);
         var f = SpirvPatch.RemapBindings(Compiler.CompileNative(fs, fragment: true), 0, 0, SetStride);
@@ -606,6 +607,28 @@ public sealed class MetalShaders : IGpuShaders
     /// Releases a program's libraries and functions.
     /// </summary>
     public void Dispose(GpuProgram program) => Backend(program).Dispose();
+
+    /// <inheritdoc/>
+    public void PrecompileNative(IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> programs, bool bindless = true)
+    {
+        if (programs.Count == 0) return;
+
+        var stages = new List<(string Glsl, string Stage)>(programs.Count * 2);
+        for (int i = 0; i < programs.Count; i++)
+        {
+            var (vs, fs) = InterfaceLocations.Apply(programs[i].VertexGlsl, programs[i].FragmentGlsl);
+            if (bindless)
+            {
+                vs = RewriteBindless(vs);
+                fs = RewriteBindless(fs);
+            }
+
+            stages.Add((vs, "vertex"));
+            stages.Add((fs, "fragment"));
+        }
+
+        Compiler.PrecompileNative(stages);
+    }
 
     /// <summary>
     /// The GLSL's threadgroup size (GLSL makes it mandatory; 1 for an axis the source does not name).

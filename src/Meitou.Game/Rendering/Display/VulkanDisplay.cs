@@ -1,5 +1,9 @@
+using System.Security.Cryptography;
+using System.Text;
+using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
+using Meitou.Game.Rendering.Gpu.Shaders;
 using Meitou.Game.Rendering.Post;
 using Meitou.Game.Rendering.Upscalers;
 using Silk.NET.Core.Native;
@@ -373,27 +377,57 @@ public sealed unsafe class VulkanDisplay : IDisposable
     }
 
     /// <summary>
-    /// <see cref="Data.World.LoadCaches.Root"/>'s <c>pipeline-cache.bin</c> (the driver checks the header and ignores a cache from another device or driver);
-    /// <c>--no-load-cache</c> turns it off. Null when there is no place for it.
+    /// <see cref="Data.World.LoadCaches.Root"/>'s <c>pipeline-cache.bin</c> (the driver checks the header and ignores a cache from another device or
+    /// driver); <c>--no-load-cache</c> turns it off. Drops the file when the shared shader ABI (<see cref="PipelineCacheStamp"/>) changed so stale
+    /// pipelines from older versions do not bloat the cache. Null when there is no place for it.
     /// </summary>
     static string? PipelineCacheFile()
     {
         if (Data.World.LoadCaches.Disabled) return null;
         var dir = Data.World.LoadCaches.Root;
         if (!Path.IsPathRooted(dir)) return null;
+
         try
         {
             Directory.CreateDirectory(dir);
-            return Path.Combine(dir, "pipeline-cache.bin");
+            string cachePath = Path.Combine(dir, "pipeline-cache.bin");
+            ResetCacheOnAbiChange(dir, cachePath);
+            return cachePath;
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return null;
         }
-        catch (UnauthorizedAccessException)
+    }
+
+    /// <summary>
+    /// Removes <paramref name="cachePath"/> when <c>pipeline-cache.stamp</c> does not match <see cref="PipelineCacheStamp"/>, then records the
+    /// current stamp. Changing <see cref="NativeShaders.FrameBlock"/> invalidates every native shader, so keeping the old cache only bloats it.
+    /// </summary>
+    static void ResetCacheOnAbiChange(string dir, string cachePath)
+    {
+        string stampPath = Path.Combine(dir, "pipeline-cache.stamp");
+        string expected = PipelineCacheStamp();
+        string? existing = File.Exists(stampPath) ? File.ReadAllText(stampPath).Trim() : null;
+        if (string.Equals(existing, expected, StringComparison.Ordinal)) return;
+
+        if (File.Exists(cachePath))
         {
-            return null;
+            Console.WriteLine("pipeline  shader ABI changed: resetting pipeline-cache.bin");
+            File.Delete(cachePath);
         }
+
+        File.WriteAllText(stampPath, expected);
+    }
+
+    /// <summary>
+    /// Short hex hash of the shared shader ABI (frame UBO layout and SPIR-V cache versions).
+    /// </summary>
+    static string PipelineCacheStamp()
+    {
+        string input = $"v{GlslProgramCompiler.CacheVersion}:{GlslProgramCompiler.NativeCacheVersion}\n{NativeShaders.FrameBlock}";
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(input));
+        return Convert.ToHexString(hash.AsSpan(0, 8));
     }
 
     /// <summary>

@@ -275,7 +275,8 @@ sealed class SceneTransitions(GameHost host)
         (Warming, SmoothSeconds, _warmSeconds, ReadySeconds, _guardSeconds) = (true, 0, 0, 0, 0);
         _nextWarmReport = 5;
         (_titleWarmFinalized, _warmContentReady) = (false, false);
-        host.Loader.SetLoadingStep("view");
+        if (host.Loader.DrawsLoadingFrames) host.Loader.LoadingStep("view");
+        else host.Loader.SetLoadingStep("view");
     }
 
     /// <summary>

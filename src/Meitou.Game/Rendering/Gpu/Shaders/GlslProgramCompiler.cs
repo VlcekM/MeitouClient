@@ -206,17 +206,64 @@ public sealed partial class GlslProgramCompiler
     }
 
     /// <summary>
-    /// Compiles both stages, then stores the pair in the disk cache when it is on.
+    /// Compiles both stages in parallel, then stores the pair in the disk cache when it is on.
     /// </summary>
     CompiledProgram CompileFresh(string vs, string fs, ShaderCompileOptions options, string dir, string key)
     {
+        var fragTask = Task.Run(() => CompileStage(fs, ShaderKind.FragmentShader, "fragment", options.FragmentBindingBase));
         byte[] v = CompileStage(vs, ShaderKind.VertexShader, "vertex", options.VertexBindingBase);
-        byte[] f = CompileStage(fs, ShaderKind.FragmentShader, "fragment", options.FragmentBindingBase);
+        byte[] f = fragTask.GetAwaiter().GetResult();
         var program = new CompiledProgram(v, f, vs, fs, ProgramSource.Compiled);
         if (options.UseDiskCache) ShaderCache.Write(dir, key, CacheVersion, v, f);
 
         return program;
     }
+
+    /// <summary>
+    /// Compiles every uncached native stage in <paramref name="stages"/> in parallel into the memory and disk caches.
+    /// </summary>
+    internal void PrecompileNative(IReadOnlyList<(string Glsl, string Stage)> stages, ShaderCompileOptions? options = null)
+    {
+        if (stages.Count == 0) return;
+
+        options ??= DefaultOptions;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        List<(string Glsl, ShaderKind Kind, string Stage)>? cold = null;
+
+        for (int i = 0; i < stages.Count; i++)
+        {
+            var (raw, stage) = stages[i];
+            string glsl = ShaderOverrides.Source(raw, stage.Replace(' ', '-'));
+            string key = ShaderCache.Key(stage + ":native", glsl, options, NativeCacheVersion);
+            if (!seen.Add(key) || (options.UseMemoryCache && _nativeMemory.ContainsKey(key))) continue;
+
+            cold ??= [];
+            cold.Add((raw, NativeKind(stage), stage));
+        }
+
+        if (cold is null || cold.Count == 0) return;
+
+        if (cold.Count == 1)
+        {
+            CompileNativeStage(cold[0].Glsl, cold[0].Kind, cold[0].Stage, options);
+            return;
+        }
+
+        Parallel.ForEach(cold, item => CompileNativeStage(item.Glsl, item.Kind, item.Stage, options));
+    }
+
+    /// <summary>
+    /// Maps a native stage label to its shaderc <see cref="ShaderKind"/>.
+    /// </summary>
+    static ShaderKind NativeKind(string stage) => stage switch
+    {
+        "vertex" => ShaderKind.VertexShader,
+        "fragment" => ShaderKind.FragmentShader,
+        "tess control" => ShaderKind.TessControlShader,
+        "tess evaluation" => ShaderKind.TessEvaluationShader,
+        "compute" => ShaderKind.ComputeShader,
+        _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, "unknown native shader stage"),
+    };
 
     /// <summary>
     /// One native stage's SPIR-V: from the memory cache, the disk cache or compiled now (strict rules, no binding shift).

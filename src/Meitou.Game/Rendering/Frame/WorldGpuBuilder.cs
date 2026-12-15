@@ -128,6 +128,15 @@ static class WorldGpuBuilder
             wait?.Invoke(work);
             return work.GetAwaiter().GetResult();
         }
+
+        /// <summary>
+        /// Waits for work started on a worker, the game drawing loading frames while it runs.
+        /// </summary>
+        public void Ready(Task work)
+        {
+            wait?.Invoke(work);
+            work.GetAwaiter().GetResult();
+        }
     }
 
     /// <summary>
@@ -191,6 +200,8 @@ static class WorldGpuBuilder
     {
         var scene = b.Scene;
         b.Step("terrain");
+        b.Ready(Task.Run(() => TerrainPrograms.PrecompileInitial(b.Context, GroundRelief.ParallaxActive, GroundRelief.Quality,
+            TerrainSimpleShading.Enabled)));
         var terrain = new TerrainRenderer(b.Context, scene.Coarse, scene.CoarseSize, scene.Window);
         Console.WriteLine($"uploaded  terrain heights: {terrain.LevelCount} LOD levels, "
             + $"finest {terrain.FinestSpacing:0.#} units ({b.Watch.ElapsedMilliseconds} ms)");

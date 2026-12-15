@@ -604,6 +604,7 @@ public sealed unsafe class ShaderLibrary : IGpuShaders
         // The stages are linked by name as GL does (docs/renderer-native.md 3.4: InterfaceLocations stays for both models): varyings without
         // an explicit location get the same one in both stages, fragment outputs 0, 1, ... (explicit locations are kept).
         var (vs, fs) = InterfaceLocations.Apply(vertexGlsl, fragmentGlsl);
+        Compiler.PrecompileNative([(vs, "vertex"), (fs, "fragment")]);
         var v = Compiler.CompileNative(vs, fragment: false);
         var f = Compiler.CompileNative(fs, fragment: true);
         var stages = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
@@ -671,6 +672,7 @@ public sealed unsafe class ShaderLibrary : IGpuShaders
             throw new ArgumentOutOfRangeException(nameof(pushConstantBytes), "push constants are limited to 128 bytes (the guaranteed minimum)");
 
         var (es, fs) = InterfaceLocations.Apply(evaluationGlsl, fragmentGlsl);
+        Compiler.PrecompileNative([(vertexGlsl, "vertex"), (controlGlsl, "tess control"), (es, "tess evaluation"), (fs, "fragment")]);
         var v = Compiler.CompileNative(vertexGlsl, fragment: false);
         var tc = Compiler.CompileNativeTessellation(controlGlsl, evaluation: false);
         var te = Compiler.CompileNativeTessellation(es, evaluation: true);
@@ -697,6 +699,42 @@ public sealed unsafe class ShaderLibrary : IGpuShaders
         _programs.Add(program);
         program.FragmentSource = fs;
         return new GpuProgram(info.Index, info);
+    }
+
+    /// <inheritdoc/>
+    public void PrecompileNative(IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> programs, bool bindless = true)
+    {
+        if (programs.Count == 0) return;
+
+        var stages = new List<(string Glsl, string Stage)>(programs.Count * 2);
+        for (int i = 0; i < programs.Count; i++)
+        {
+            var (vs, fs) = InterfaceLocations.Apply(programs[i].VertexGlsl, programs[i].FragmentGlsl);
+            stages.Add((vs, "vertex"));
+            stages.Add((fs, "fragment"));
+        }
+
+        Compiler.PrecompileNative(stages);
+    }
+
+    /// <inheritdoc/>
+    public void PrecompileNativeTessellated(
+        IReadOnlyList<(string VertexGlsl, string ControlGlsl, string EvaluationGlsl, string FragmentGlsl)> programs, bool bindless = true)
+    {
+        if (programs.Count == 0 || !_device.HasTessellation) return;
+
+        var stages = new List<(string Glsl, string Stage)>(programs.Count * 4);
+        for (int i = 0; i < programs.Count; i++)
+        {
+            var (v, tc, e, f) = programs[i];
+            var (es, fs) = InterfaceLocations.Apply(e, f);
+            stages.Add((v, "vertex"));
+            stages.Add((tc, "tess control"));
+            stages.Add((es, "tess evaluation"));
+            stages.Add((fs, "fragment"));
+        }
+
+        Compiler.PrecompileNative(stages);
     }
 
     #endregion
