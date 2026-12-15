@@ -281,7 +281,9 @@ Meitou (`TerrainRenderer.Resolve`, `IWorldPostChain.TerrainResolveTargets`: `Pos
   steeply enough to meet ground that near (the eye's height over the highest ground within reach, over the distance). No such rectangle: the near triangle is not drawn.
   A rectangle over 60 % of the picture: the one full program as before (the far pass would mostly find pixels to leave: +0.06 to 0.08 ms in close views).
   Which parts a frame draws follows the camera, so the first resolve makes the programs and pipelines of every part the colour set can use (#1857: each
-  made in a turn held that frame about 3 s with a cold driver cache; [bench](bench.md) "Play benchmark").
+  made in a turn held that frame about 3 s with a cold driver cache; [bench](bench.md) "Play benchmark"). Their SPIR-V is compiled ahead in parallel
+  (`TerrainPrograms.PrecompileResolve`) once per colour set and switches: building every resolve source again each frame cost 7 ms of render thread and
+  66 MB of allocation a frame (RTX 4090), 15 ms and frames at 27 ms instead of 13.5 (RTX 3060 Laptop, `shark-flyby` High) (**Observed**, v0.30.1, 2 runs each).
   **Why**: the march's registers are the whole program's ("Registers"), so every pixel paid for it, reached or not. **Observed** (RTX 4090, 2560x1440, paused):
   a town seen from 170 m 2.18 -> 1.58 ms of terrain (night 2.35 -> 1.79), a dune field from 180 m 1.43 -> 0.92, from 250 m 1.41 -> 0.87 (the cost with the
   parallax off); from 130 m 1.46 -> 1.40; nearer, and a town at night, unchanged. **Verified** (2026-11-16, the sand scene and a second scene, 10 paused

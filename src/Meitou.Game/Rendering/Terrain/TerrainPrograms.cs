@@ -37,6 +37,12 @@ sealed class TerrainPrograms : IDisposable
     readonly Dictionary<(int Quality, bool Trails, bool Simple, bool Lean), TerrainProgram> _reliefPrograms = [];
 
     /// <summary>
+    /// The colour set and switches <see cref="PrecompileResolve"/> last compiled for: the resolve calls it every frame, and building every resolve
+    /// program's source again each time cost 7 ms of render thread and 66 MB of allocation a frame (RTX 4090), 15 ms on a laptop.
+    /// </summary>
+    (bool March, int Quality, bool Trails, bool Simple, bool Lean, bool NormalMaps, bool ReliefTargets)? _precompiledResolve;
+
+    /// <summary>
     /// Makes the depth and prepass programs, the colour set for the current relief, and the tessellated variants where the device has tessellation.
     /// </summary>
     public TerrainPrograms(IGpuContext gpu, GpuSetLayout[] sets)
@@ -400,6 +406,10 @@ sealed class TerrainPrograms : IDisposable
     /// </summary>
     internal void PrecompileResolve(bool normalMaps, bool reliefTargets)
     {
+        var key = (ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lean, normalMaps, reliefTargets);
+        if (_precompiledResolve == key) return;
+
+        _precompiledResolve = key;
         var plain = new List<(string, string)>();
         AddResolveStages(_gpu, ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lean, normalMaps, reliefTargets,
             plain);
