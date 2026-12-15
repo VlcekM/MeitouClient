@@ -31,6 +31,12 @@ sealed class TownShopsNotice(PlayerInterface player)
     const long HoverHoldMs = 150;
 
     /// <summary>
+    /// A time stamp for never: far enough back to count as long ago, near enough that the time since it does not overflow (long.MinValue would
+    /// wrap the difference negative, so a never-hovered banner outlined its shops for good).
+    /// </summary>
+    const long Never = long.MinValue / 2;
+
+    /// <summary>
     /// The town the viewer's characters are in (<see cref="PlayerShopListing.Town"/>); 0 for none.
     /// </summary>
     int _town;
@@ -38,7 +44,7 @@ sealed class TownShopsNotice(PlayerInterface player)
     /// <summary>
     /// When the banner was last shown or hovered, and when it was last hovered (<see cref="Environment.TickCount64"/>).
     /// </summary>
-    long _shownAt = long.MinValue, _hoveredAt = long.MinValue;
+    long _shownAt = Never, _hoveredAt = Never;
 
     /// <summary>
     /// The shops of <see cref="_town"/>, as last polled.
