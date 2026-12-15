@@ -586,9 +586,9 @@ sealed class Offer(PlayerFaction owner)
     internal PlayerSeat? Signer { get; set; }
 
     /// <summary>
-    /// Receiving inventory.
+    /// Validated receiving inventory per offered item.
     /// </summary>
-    Inventory? _destination;
+    readonly Dictionary<ItemInstance, Inventory> _destinations = [];
 
     /// <summary>
     /// Whether character <paramref name="id"/> is already offered on this side of the deal.
@@ -1087,20 +1087,53 @@ sealed class Offer(PlayerFaction owner)
         var recipient = receiving.Signer;
         if (recipient is null) return false;
 
-        foreach (var id in ReceiveCandidates(world, recipient, target))
+        _destinations.Clear();
+        var candidates = ReceiveCandidates(world, recipient, target).ToList();
+        var copies = new Dictionary<CharacterId, Inventory>();
+
+        foreach (var (item, (holderId, count)) in _items)
         {
-            if (receiving._members.ContainsKey(id) || InventoryCommands.MainClosed(world.Characters.Cold(id.Slot))) continue;
-            if (!InTradeRange(world, id, owner)) continue;
-            if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag) continue;
+            Inventory? chosen = null;
+            foreach (var id in candidates)
+            {
+                if (receiving._members.ContainsKey(id) || InventoryCommands.MainClosed(world.Characters.Cold(id.Slot))) continue;
+                if (!InTradeRange(world, id, holderId)) continue;
+                if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag) continue;
 
-            var copy = bag.Copy();
-            if (!FitsAll(copy, _items)) continue;
+                var existing = copies.GetValueOrDefault(id) ?? bag;
+                var trial = existing.Copy();
+                if (!FitsUnits(trial, item, count)) continue;
 
-            _destination = bag;
-            return true;
+                copies[id] = trial;
+                chosen = bag;
+                break;
+            }
+
+            if (chosen is null)
+            {
+                _destinations.Clear();
+                return false;
+            }
+
+            _destinations[item] = chosen;
         }
 
-        return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether character <paramref name="a"/> is within trading range (<see cref="TradeSettings.PassRange"/>) of character <paramref name="b"/>.
+    /// </summary>
+    internal static bool InTradeRange(World world, CharacterId a, CharacterId b)
+    {
+        if (!world.Characters.TryResolveNext(a, out int slotA) || !world.Characters.TryResolveNext(b, out int slotB)) return false;
+
+        float range = world.SystemOf<TradeSystem>()?.Settings.PassRange ?? 1000f;
+        var posA = world.Characters.Next[slotA].Position;
+        var posB = world.Characters.Next[slotB].Position;
+        float dx = posA.X - posB.X;
+        float dz = posA.Z - posB.Z;
+        return dx * dx + dz * dz <= range * range;
     }
 
     /// <summary>
@@ -1135,29 +1168,35 @@ sealed class Offer(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Whether <paramref name="bag"/> can accept every unit in <paramref name="items"/>.
+    /// Whether <paramref name="bag"/> can accept <paramref name="count"/> units of <paramref name="item"/>.
     /// </summary>
-    static bool FitsAll(Inventory bag, Dictionary<ItemInstance, (CharacterId Holder, int Count)> items)
+    static bool FitsUnits(Inventory bag, ItemInstance item, int count)
     {
-        foreach (var (item, (_, count)) in items)
-        {
-            for (int i = 0; i < count; i++)
-                if (!bag.Add(Counter.Unit(item))) return false;
-        }
+        for (int i = 0; i < count; i++)
+            if (!bag.Add(Counter.Unit(item))) return false;
 
         return true;
     }
 
     /// <summary>
-    /// Candidates that can receive traded items: active squad and selected characters first, then any other living movable member of
-    /// <paramref name="faction"/> so selling the initiating character never prevents receiving items in return.
+    /// Candidates that can receive traded items: currently selected characters first, then the active squad, then any other living movable member
+    /// of <paramref name="faction"/> so selling the initiating character never prevents receiving items in return.
     /// </summary>
     static IEnumerable<CharacterId> ReceiveCandidates(World world, PlayerSeat recipient, PlayerFaction faction)
     {
         var seen = new HashSet<CharacterId>();
-        foreach (var id in OfferCandidates(world, recipient))
+        foreach (var id in recipient.Selection)
         {
-            if (seen.Add(id)) yield return id;
+            if (seen.Add(id) && Clans.Movable(world.Characters, recipient, id)) yield return id;
+        }
+
+        var active = world.Squads.Find(recipient.Squad);
+        if (active is not null)
+        {
+            foreach (var id in active.Members)
+            {
+                if (seen.Add(id) && Clans.Movable(world.Characters, recipient, id)) yield return id;
+            }
         }
 
         foreach (var squad in world.Squads.All)
@@ -1182,9 +1221,10 @@ sealed class Offer(PlayerFaction owner)
         foreach (var (item, (id, count)) in _items)
         {
             var bag = world.Characters.Cold(id.Slot)!.Inventory!;
+            var destination = _destinations[item];
             for (int i = 0; i < count; i++)
             {
-                _destination!.Add(Counter.Unit(item));
+                destination.Add(Counter.Unit(item));
                 bag.RemoveOne(item);
             }
         }
