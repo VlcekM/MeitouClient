@@ -513,6 +513,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
 
         host.Player.Floor = (() => host.Interiors.ViewedFloorValue, host.Interiors.StepFloor);
         host.Player.StealthView.HiddenInWorld = host.Interiors.HiddenIndoors.Contains;
+        host.Player.StealthView.InClosedBuilding = host.Interiors.InClosedBuilding;
         host.Player.StealthView.DrawnHead = id => host.ActiveCharacters?.BonePosition(host.Characters.DrawKey(id), "Bip01 Head");
         host.Player.Furniture.AboveViewedFloor = host.Interiors.AboveViewedFloor;
         host.Player.Furniture.FloorAboveViewed = host.Interiors.FloorAboveViewed;

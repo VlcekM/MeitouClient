@@ -1201,8 +1201,8 @@ session has more than one seat) works from it. **Verified** live (docs/replicati
 with one seat it is hidden. Its left column holds the clan's lines, its right one the Leave faction picker while leaving. The players to invite are those whose player or faction name contains the
 search box's text, five at most with a count of the rest (**Engine**); a right click on another player's character offers Invite to Faction
 (one row per player when its faction has several; `ClanSection.InviteVerbs`, **Engine**). **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
-character of another clan shows its name within the Player tag range setting (Interface settings, 0 to 3,000 horizontal units, default 3,000; 0 hides them; `UserConfig.PlayerTagRange`) of a living member of the viewer's faction, and under it "[Faction] players" (the
-seats that play that faction, `WorldSnapshot.Players`) and, on the one under
+character of another clan shows its name within the Player tag range setting (Interface settings, 0 to 3,000 horizontal units, default 3,000; 0 hides them; `UserConfig.PlayerTagRange`) of a living member of the viewer's faction, unless it stands inside a building this client shows from outside (roof on), and
+under it the players (the seats that play that faction, `WorldSnapshot.Players`), led by "[Faction]" when there are two or more, and, on the one under
 the pointer when none of them is connected, a grey "[disconnected]" (a character that has not left yet, [Logging off](#server-scaling)).
 Sneak hides both labels until the viewer's clan spots the character ([stealth masking](replication.md#zone-chunks-and-overlays)).
 The camera alone cannot reveal a tag. Other clans' task bars appear only while drawn.

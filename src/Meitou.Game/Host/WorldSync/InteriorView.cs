@@ -467,6 +467,12 @@ sealed partial class InteriorView(GameHost host)
     }
 
     /// <summary>
+    /// Whether <paramref name="at"/> is inside a loaded building this client shows from outside (not in <see cref="InteriorFloors"/>): what stands
+    /// there is drawn, under the roof.
+    /// </summary>
+    internal bool InClosedBuilding(System.Numerics.Vector3 at) => InteriorAt(at) is { } building && !InteriorFloors.ContainsKey(building.PlacementId);
+
+    /// <summary>
     /// The viewed or held-open building a loose item at <paramref name="at"/> lies in or on: the one whose hull holds it (<see cref="ViewedAt"/>), else
     /// the one whose floor collision the downward ray from the item meets highest, so an item on a table on an open deck above the hull is on that
     /// building's floor (game: the sweep <c>FUN_1409fb540</c> takes the item's building handle and its floor from that ray, <c>FUN_1409b6dd0</c>,
