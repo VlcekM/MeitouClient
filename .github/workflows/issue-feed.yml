@@ -33,43 +33,42 @@ jobs:
           $reason = [string]$issue.state_reason
           switch ($action) {
             'opened' {
+              $icon  = [char]::ConvertFromUtf32(0x1F7E1)
               $label = 'Issue opened'
-              $color = 0xE0A030
             }
             'reopened' {
+              $icon  = [char]::ConvertFromUtf32(0x1F535)
               $label = 'Issue reopened'
-              $color = 0x5865F2
             }
             'closed' {
               if ($reason -eq 'not_planned') {
+                $icon  = [char]::ConvertFromUtf32(0x26AA)
                 $label = 'Issue closed (not planned)'
-                $color = 0x808080
               } elseif ($reason -eq 'duplicate') {
+                $icon  = [char]::ConvertFromUtf32(0x26AA)
                 $label = 'Issue closed (duplicate)'
-                $color = 0x808080
               } else {
+                $icon  = [char]::ConvertFromUtf32(0x1F7E2)
                 $label = 'Issue closed (completed)'
-                $color = 0x3BA55C
               }
             }
             default { exit 0 }
           }
 
           $rawTitle = ("#$($issue.number) $($issue.title)" -replace '[\r\n]+', ' ').Trim()
-          if ($rawTitle.Length -gt 256) {
-            $cut = 253
+          if ($rawTitle.Length -gt 200) {
+            $cut = 197
             if ([char]::IsHighSurrogate($rawTitle[$cut - 1])) { $cut-- }
             $rawTitle = $rawTitle.Substring(0, $cut) + '...'
           }
+          $linkText = $rawTitle -replace '([\\\[\]*_~`|])', '\$1'
+          $url = ([string]$issue.html_url).Trim()
 
+          # Flag 4 (SUPPRESS_EMBEDS) keeps each update to one compact line without an unfurled GitHub card.
           $payload = @{
+            content          = "$icon ${label}: [$linkText]($url)"
+            flags            = 4
             allowed_mentions = @{ parse = @() }
-            embeds = @(@{
-              author = @{ name = $label }
-              title  = $rawTitle
-              url    = [string]$issue.html_url
-              color  = $color
-            })
           } | ConvertTo-Json -Depth 5 -Compress
 
           $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
