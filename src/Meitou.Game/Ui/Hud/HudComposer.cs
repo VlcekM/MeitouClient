@@ -605,7 +605,8 @@ internal sealed class HudComposer : IDisposable
         bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale,
             Config?.HudDarkInventorySlots == true, Config?.HudItemQualityBorders == true);
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
-        bool drewOverview = _overviewWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
+        bool drewOverview = _overviewWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
+            ModHost, ctx);
         bool drewProspect = _prospectWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewExchange = _exchangeWindow.Draw(_canvas, player, width, height, baseScale);
         drewExchange |= _shopSignPicker.Draw(_canvas, player, width, height);

@@ -4,6 +4,7 @@ using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Tutorials;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
+using Meitou.Modding;
 
 namespace Meitou.Game.Ui.Hud;
 
@@ -105,7 +106,8 @@ internal sealed class MeitouOverviewWindow
     /// Draws the native Meitou Overview window when <c>"overview"</c> is open; returns <see langword="true"/> when drawn.
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale,
-        SampledTexture? portraitAtlas, int portraitAtlasW, int portraitAtlasH)
+        SampledTexture? portraitAtlas, int portraitAtlasW, int portraitAtlasH,
+        ModHudHost? modHost = null, MeitouHudContext? modContext = null)
     {
         bool hidden = !player.UiVisible
             || player.TitleOpen
@@ -171,6 +173,13 @@ internal sealed class MeitouOverviewWindow
         canvas.Rule(bodyR.X + padX, ruleY, bodyR.Width - padX * 2f, soft: false);
 
         float contentY = ruleY + 8f * s;
+        if (modHost is { HasOverviewTabButtons: true } && modContext is not null)
+        {
+            var modBarR = new UiRect(bodyR.X + padX, contentY, bodyR.Width - padX * 2f, 28f * s);
+            float usedH = modHost.DrawOverviewTabButtons(canvas, modContext, activeTab, modBarR);
+            if (usedH > 0f) contentY += usedH + 6f * s;
+        }
+
         var contentR = new UiRect(bodyR.X + padX, contentY, bodyR.Width - padX * 2f, bodyR.Y + bodyR.Height - padY - contentY);
         DrawActiveTab(canvas, player, activeTab, contentR, s, portraitAtlas, portraitAtlasW, portraitAtlasH);
 
