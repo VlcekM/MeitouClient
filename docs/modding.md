@@ -795,8 +795,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   thread, concurrently: it must be quick, thread-safe and a pure read of the gain and of world state the tick has settled (its own system's
   serial step, the last finished tick), and must not grant experience itself. The paused interface's commands between ticks (the dialogue
   window's choices, character trades, squad, item and trade commands; in the stock game a theft's or a fence's thievery) ask it on the host's
-  thread, with the coming tick's number. A code mod's skill is never asked about: neither `ModSkill.Gain` nor the combat experience a weapon
-  naming that skill trains into it (`meitou skill`, Weapon types below) passes the filters; only the game's own stats do. A filter that throws,
+  thread, with the coming tick's number. A code mod's skill is asked about as the game's stats are, its `ModSkill.Stat` as the gain's
+  stat and its level as `Level`: `ModSkill.Gain` (as `ExperienceSource.Other`), `CharacterStats.Gain` with its number, and the combat
+  experience a weapon naming that skill trains into it (`meitou skill`, Weapon types below). A filter that throws,
   or answers an amount that is negative or not finite, leaves that gain as it came and is logged once; it is still asked for the rest of that
   tick and not from the next, and the fault (with its tick) enters the state hash. Without a filter nothing is bound or built. Engine API, not in
   the original. The gain also carries `Level` (the stored level before it) and `Cap`: the core curve's top (101, or a training dummy's level;
@@ -1114,7 +1115,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   with its whole level. A `Group` (at most 32 characters) lists it under a heading of its own, `-Group-`, after the column's ungrouped skills,
   with the column's other skills of that group from any mod (case-insensitive); the heading takes a line (`ModSkills.Listed`, `Lines`).
   A click on a skill shows the description pane with the mod's lines and the next-level bar. The mod's systems read `skill.Level(stats)`
-  (`Start`, default 1, until set), `Set` it, or `Gain(stats, amount)` on the game's curve (`CharacterStats.CoreGain`, no race multiplier) in
+  (`Start`, default 1, until set), `Set` it, or `Gain(stats, amount)` on the game's curve (`CharacterStats.CoreGain`, no race multiplier;
+  the experience filters are asked, Experience above) in
   the tick: a character's own in its partition of a parallel phase, another's only outside the parallel phases; the
   game's own actions train it only through a weapon that names it (Weapon types, below). Once added it has a stat number
   (`skill.Stat`, `ModSkills.FirstStat` 1000 up in registration order, so it follows the load order: keep the id, never the number), under which
