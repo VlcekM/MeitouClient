@@ -244,12 +244,17 @@ static class SessionCommands
     }
 
     /// <summary>
-    /// Gives a joining or restarting player the start's squads and opens creation for the first character.
+    /// Gives a joining or restarting player the start's squads and opens creation for all of its starting characters.
     /// </summary>
     static void Start(World world, PopulationSystem population, NewGameStart start, PlayerSeat seat)
     {
-        var squad = population.StartClan(world, start, seat.Faction, seat);
-        if (seat.PlayerId is not null && squad.Members.Count > 0) seat.Starter = squad.Members[0];
+        population.StartClan(world, start, seat.Faction, seat);
+        CharacterId[] members = [.. SquadManagement.PlayerSquads(world, seat.Faction).SelectMany(s => s.Members)];
+        if (seat.PlayerId is not null && members.Length > 0)
+        {
+            seat.Starter = members[0];
+            seat.CreationMembers = members;
+        }
     }
 
     /// <summary>
