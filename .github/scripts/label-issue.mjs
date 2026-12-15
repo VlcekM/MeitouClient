@@ -1,8 +1,9 @@
 // Labels a new issue: Claude Haiku 5.5 reads the title and text, picks one area label from .github/labels.json (the ones marked `area`; an
 // issue that has one keeps it) and says whether bug, parity and multiplayer fit, then looks for an earlier issue it repeats: a shortlist
-// from the titles of the open and recently updated issues, then a verdict over their text. A repeat gets the `possible duplicate` label and
-// one comment naming the earlier issue. The issue is the one the event opened, or each of ISSUES (space-separated numbers, from a run by
-// hand); DRY_RUN=true prints what would change instead. ANTHROPIC_API_KEY, GITHUB_TOKEN, GITHUB_EVENT_PATH.
+// from the titles and opening words of the open and recently updated issues, then a verdict over their text. A repeat gets the
+// `possible duplicate` label and one comment naming the earlier issue. The issue is the one the event opened, or each of ISSUES
+// (space-separated numbers, from a run by hand); DRY_RUN=true prints what would change instead. ANTHROPIC_API_KEY, GITHUB_TOKEN,
+// GITHUB_EVENT_PATH.
 import { readFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
@@ -38,12 +39,13 @@ const topicSystem = `${about} Read the GitHub issue below and answer:\n`
   + '- parity: true when the reporter says or shows that the original Kenshi behaves differently.\n'
   + '- multiplayer: true when it is about playing together (hosting or joining, servers, other players, what they see of each other); '
   + 'false for a report merely sent from a multiplayer session about something that would happen alone too.';
-const shortlistSystem = `${about} Below are a new issue and a list of earlier issues (number, state, labels, title). List the numbers of `
-  + 'up to 5 earlier issues that may report the same problem or ask for the same thing, most likely first, or none. The same area or '
+const shortlistSystem = `${about} Below are a new issue and a list of earlier issues (number, state, labels, title, the `
+  + 'start of the reporter\'s text). List the numbers of up to 8 earlier issues that may report the same problem or ask for the same thing, most likely first, or none. The same area or '
   + 'similar words are not enough: it has to be the same problem. List every earlier issue that fits, not only the first.';
 const verdictSystem = `${about} Below are a new issue and earlier issues that may repeat it, each with its text. Answer the number of the `
   + 'earlier issue that reports the same problem or asks for the same thing (the same symptom in the same place, not merely the same '
-  + 'area), or null when none clearly does. When several do, answer the one whose text describes the problem most closely; an earlier '
+  + 'area), or null when none clearly does: a wrong flag costs more than a missed one, so a related but different problem, or a title '
+  + 'that only names the same thing (a character, an item, a window) with another symptom, is null. When several do, answer the one whose text describes the problem most closely; an earlier '
   + 'issue with no text of its own counts only when its title names the same symptom.';
 
 const numbers = (process.env.ISSUES ?? '').split(/[\s,#]+/).filter(Boolean);
@@ -105,15 +107,15 @@ async function duplicateOf(issue) {
   const listed = new Map(before.map((e) => [e.number, e]));
   const lines = before.map(titleLine).join('\n');
   const listing = `# New issue\n\n${issueText(issue, 3000)}\n\n# Earlier issues\n\n${lines}`;
-  const shortlist = await ask(issue, shortlistSystem, listing, Shortlist, 'low');
-  const candidates = [...new Set(shortlist?.candidates ?? [])].filter((n) => listed.has(n)).slice(0, 5);
+  const shortlist = await ask(issue, shortlistSystem, listing, Shortlist, 'medium');
+  const candidates = [...new Set(shortlist?.candidates ?? [])].filter((n) => listed.has(n)).slice(0, 8);
   if (!candidates.length) return null;
 
   console.log(`#${issue.number}: shortlist ${candidates.map((n) => `#${n}`).join(' ')}.`);
 
-  const texts = candidates.map((n) => `## Earlier issue #${n} (${listed.get(n).state})\n\n${issueText(listed.get(n), 4000)}`).join('\n\n');
+  const texts = candidates.map((n) => `## Earlier issue #${n} (${listed.get(n).state})\n\n${issueText(listed.get(n), 3000)}`).join('\n\n');
   const compared = `# New issue\n\n${issueText(issue, 6000)}\n\n# Earlier issues\n\n${texts}`;
-  const verdict = await ask(issue, verdictSystem, compared, Verdict, 'medium');
+  const verdict = await ask(issue, verdictSystem, compared, Verdict, 'high');
 
   // The answer comes from untrusted issue text, so only a number from the shortlist counts.
   return candidates.includes(verdict?.duplicateOf) ? verdict.duplicateOf : null;
@@ -129,10 +131,19 @@ async function recentIssues() {
   return [...found.values()].sort((a, b) => b.number - a.number);
 }
 
-/** One line of the shortlist's list: number, state, labels and title. */
+/** One line of the shortlist's list: number, state, labels, title and the start of the reporter's text. */
 function titleLine(issue) {
   const names = [...labelNames(issue)].join(', ');
-  return `#${issue.number} [${issue.state}${names ? `; ${names}` : ''}] ${issue.title}`;
+  const excerpt = reporterText(issue).replace(/\s+/g, ' ').slice(0, 160);
+  return `#${issue.number} [${issue.state}${names ? `; ${names}` : ''}] ${issue.title}${excerpt ? ` | ${excerpt}` : ''}`;
+}
+
+/** The reporter's own words: a feedback issue's text above its details table, without the form's empty-text placeholder. */
+function reporterText(issue) {
+  const body = issue.body ?? '';
+  const table = body.indexOf('\n| Meitou version');
+  const text = table < 0 ? body : body.slice(0, table);
+  return text.replace('_No description._', '').trim();
 }
 
 /** The issue's title and text, the text cut to the given length to keep requests small: the title and the start say what it is about. */
