@@ -627,19 +627,40 @@ sealed class DevConsoleHost(GameHost host)
     void ConsoleRelation(IReadOnlyList<string> args, DevConsole con)
     {
         if (!Need(args, 2, 3, Self("relation"))) return;
-        if (host.PopData?.Relations is not { } relations || host.Player.Viewer.Faction < 0)
+        if (host.Player.Viewer.Faction < 0)
         {
             con.Error("relation: no game loaded");
             return;
         }
 
         bool all = args[1].Equals("all", StringComparison.OrdinalIgnoreCase);
-        if (RelationFaction(relations, args[0], con) is not { } a) return;
-        int? b = all ? null : RelationFaction(relations, args[1], con);
-        if (!all && b is null) return;
+        if (host.PopData?.Relations is { } relations)
+        {
+            if (RelationFaction(relations, args[0], con) is not { } a) return;
+            int? b = all ? null : RelationFaction(relations, args[1], con);
+            if (!all && b is null) return;
 
-        if (args.Count == 2) PrintRelation(relations, a, b, con);
-        else SetRelation(relations, a, b, args[2], con);
+            if (args.Count == 2) PrintRelation(relations, a, b, con);
+            else SetRelation(relations.Record(a).Name, b is { } o ? relations.Record(o).Name : null, a, b, args[2], con);
+            return;
+        }
+
+        var dir = host.Session.CurrentSnapshot.FactionDirectory;
+        if (dir.Count == 0)
+        {
+            con.Error("relation: no game loaded");
+            return;
+        }
+        if (args.Count == 2)
+        {
+            con.Error("relation: reading arbitrary pairs requires a local world; pass a value (-100 to 100) to set");
+            return;
+        }
+        if (RelationDirectoryFaction(dir, args[0], con) is not { } ra) return;
+        int? rb = all ? null : RelationDirectoryFaction(dir, args[1], con);
+        if (!all && rb is null) return;
+        SetRelation(host.InterfaceServices.FactionNameOf(ra) ?? dir[ra].Name,
+            rb is { } ro ? host.InterfaceServices.FactionNameOf(ro) ?? dir[ro].Name : null, ra, rb, args[2], con);
     }
 
     /// <summary>
@@ -663,7 +684,7 @@ sealed class DevConsoleHost(GameHost host)
     /// Queues the relation of <paramref name="a"/> and <paramref name="b"/> (every faction when null) set to <paramref name="text"/> both ways,
     /// applied at once while paused as the F10 sub-view does.
     /// </summary>
-    void SetRelation(FactionRelations relations, int a, int? b, string text, DevConsole con)
+    void SetRelation(string nameA, string? nameB, int a, int? b, string text, DevConsole con)
     {
         if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) || value < -100 || value > 100)
         {
@@ -673,8 +694,7 @@ sealed class DevConsoleHost(GameHost host)
 
         Send(tick => new DebugSetRelation(a, b, value) { Tick = tick });
         host.DebugMenu.ApplyWhilePaused();
-        string whom = b is { } other ? relations.Record(other).Name : "every faction";
-        con.Print($"{relations.Record(a).Name} and {whom}: {value.ToString("0.#", CultureInfo.InvariantCulture)}");
+        con.Print($"{nameA} and {nameB ?? "every faction"}: {value.ToString("0.#", CultureInfo.InvariantCulture)}");
     }
 
     /// <summary>
@@ -685,6 +705,30 @@ sealed class DevConsoleHost(GameHost host)
     {
         if (name.Equals("player", StringComparison.OrdinalIgnoreCase)) return host.Player.Viewer.Faction;
         if (relations.Find(name) is >= 0 and var found) return found;
+
+        con.Error($"relation: no faction '{name}'");
+        return null;
+    }
+
+    /// <summary>
+    /// Resolves a <c>relation</c> faction argument on a replica client from <see cref="WorldSnapshot.FactionDirectory"/> and renamed human factions.
+    /// </summary>
+    int? RelationDirectoryFaction(IReadOnlyList<Simulation.Factions.FactionEntry> dir, string name, DevConsole con)
+    {
+        if (name.Equals("player", StringComparison.OrdinalIgnoreCase))
+        {
+            int viewer = host.Player.Viewer.Faction;
+            if ((uint)viewer < (uint)dir.Count) return viewer;
+            con.Error("relation: player faction is not in the faction directory yet");
+            return null;
+        }
+        for (int i = 0; i < dir.Count; i++)
+        {
+            if (dir[i].Id.Equals(name, StringComparison.OrdinalIgnoreCase)
+                || dir[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                || (host.InterfaceServices.FactionNameOf(i)?.Equals(name, StringComparison.OrdinalIgnoreCase) ?? false))
+                return i;
+        }
 
         con.Error($"relation: no faction '{name}'");
         return null;

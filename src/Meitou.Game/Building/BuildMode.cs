@@ -2647,21 +2647,21 @@ sealed class BuildMode(PlayerInterface player)
     void AddMachineVerbs(List<(string, Action)> verbs, BuildingSnapshot site, IReadOnlyList<CharacterId> selection,
         Simulation.Production.MachineSnapshot machine, bool own)
     {
-        if (machine.IsStorageBuilding)
-            // Order 124: one haul trip, with Shift the Hauling to job (FUN_1407fa650).
+        if (machine.IsStorageBuilding || machine.Furnace is not null)
+            // Order 124: one haul trip, with Shift the Hauling to job (FUN_1407fa650; FurnaceBuilding inherits StorageBuilding so vfunc 0x2f8 holds).
             verbs.Add(("Auto-Haul", () => player.Say(player.SlowModifier
                 ? (SimCommand)new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.OperateStorage, site.Id)
                     { Tick = player.Session.CommandTick }
                 : new Simulation.Production.OperateOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
 
-        // With Shift the dispatch turns Inventory (26) on a storage into Hauling to (124) and Man Turret (146) into Turret guard (234)
+        // With Shift the dispatch turns Inventory (26) on a storage or item furnace into Hauling to (124) and Man Turret (146) into Turret guard (234)
         // (FUN_1407fa650, docs/game/ui-input.md "Click").
-        if (machine.IsStorage)
+        if (machine.IsStorage || machine.Furnace is not null)
         {
             verbs.Add(("Inventory", () =>
             {
                 // With Shift on a function 13 storage the dispatch gives no order (FUN_1407fa650 rebuilds the menu).
-                if (player.SlowModifier && machine.IsStorageBuilding)
+                if (player.SlowModifier && (machine.IsStorageBuilding || machine.Furnace is not null))
                     player.Say(new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.OperateStorage, site.Id)
                         { Tick = player.Session.CommandTick });
                 else if (!player.SlowModifier)
@@ -2793,7 +2793,7 @@ sealed class BuildMode(PlayerInterface player)
         if (_sitePending is not { } pending) return;
         _sitePending = null;
         if (player.SlowModifier && pending.Site.Complete && player.Production.Machine(pending.Site.Id) is { } job
-            && (job.Operable || job.IsStorageBuilding
+            && (job.Operable || job.IsStorageBuilding || job.Furnace is not null
                 || job.Function is ObjectRanges.TurretFunction or MachineData.TrainingFunction
                     or TownBuildings.ChairFunction or TownBuildings.ThroneFunction or TownBuildings.CorpseDisposalFunction))
         {

@@ -253,9 +253,10 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
-    /// The player town whose centre is nearest <paramref name="at"/>; null when the player has none.
+    /// The player town whose centre is nearest <paramref name="at"/> (optionally restricted to towns owned by <paramref name="owner"/>); null when
+    /// none matches.
     /// </summary>
-    static PlacedTown? NearestPlayerTown(World world, Vector2 at)
+    static PlacedTown? NearestPlayerTown(World world, Vector2 at, int? owner = null)
     {
         PlacedTown? best = null;
         float bestD = float.MaxValue;
@@ -263,6 +264,7 @@ public sealed partial class AiSystem
         for (int i = 0; i < towns.Count; i++)
         {
             var town = towns[i];
+            if (owner is { } faction && town.Owner != faction) continue;
             float d = Vector2.DistanceSquared(at, Flat(town.Position));
             if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfPlayer(town.Number), Flat(town.Position), town.Radius), d);
         }
@@ -477,12 +479,23 @@ public sealed partial class AiSystem
     void ContractStart(World world, Squad squad, Blackboard board, AiPackage package)
     {
         var at = LeaderPosition(world, squad) ?? squad.Position;
-        board.ContractTown = NearestPlayerTown(world, Flat(at))?.Town ?? CampaignTown.None;
+        board.ContractTown = NearestPlayerTown(world, Flat(at), EmployerFaction(world, board))?.Town ?? CampaignTown.None;
         if (package.Signal != DefendBaseSignal) return;
 
         board.Destination = board.ContractTown;
         board.AimMissionAtTown();
     }
+
+    /// <summary>
+    /// The faction of <paramref name="board"/>'s <see cref="Blackboard.MissionEmployer"/> when set; -1 when an employer was recorded but no longer
+    /// resolves (so callers do not fall back to another faction's town), or null when no employer was recorded.
+    /// </summary>
+    static int? EmployerFaction(World world, Blackboard board) =>
+        board.MissionEmployer.IsNone
+            ? null
+            : world.Characters.TryResolveNext(board.MissionEmployer, out int slot) && world.Characters.Cold(slot) is { } employer
+                ? employer.Faction
+                : -1;
 
     #endregion
 
@@ -1218,7 +1231,7 @@ public sealed partial class AiSystem
     internal void CampaignDefendStart(World world, Squad squad, Blackboard board)
     {
         var at = LeaderPosition(world, squad) ?? squad.Position;
-        board.ContractTown = NearestPlayerTown(world, Flat(at))?.Town ?? CampaignTown.None;
+        board.ContractTown = NearestPlayerTown(world, Flat(at), EmployerFaction(world, board))?.Town ?? CampaignTown.None;
         board.Destination = board.ContractTown;
         board.AimMissionAtTown();
     }

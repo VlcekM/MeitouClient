@@ -2234,23 +2234,28 @@ sealed partial class PlayerInterface
     /// The window hotkeys over the world: the next squad, the inventory and stats, the help, the overview tabs; false when none is bound to
     /// <paramref name="key"/> (or the host keeps it).
     /// </summary>
-    bool WindowHotkey(Key key)
+    bool WindowHotkey(Key key) => WindowHotkey(Binding.Of(key), HeldModifiers);
+
+    /// <summary>
+    /// Window and squad hotkeys for a keyboard or mouse-button binding (<paramref name="binding"/>) with <paramref name="held"/> modifiers.
+    /// </summary>
+    bool WindowHotkey(Binding binding, KeyModifiers held)
     {
         // change_squad (Tab by default): the squad bar shows the next squad with members (docs/game/ui-input.md section 6).
-        if (GameHotkeys.Bound(InputAction.ChangeSquad, key) && !TitleOpen && !CharacterEditor.EditorOpen)
+        if (GameHotkeys.Bound(InputAction.ChangeSquad, binding, held) && !TitleOpen && !CharacterEditor.EditorOpen)
         {
             Say(new ActiveSquadCommand(-1) { Tick = Session.CommandTick });
             return true;
         }
-        if (ReservedKeys.Contains(key)) return false;
-        if (GameHotkeys.Bound(InputAction.ToggleInventory, key) || GameHotkeys.Bound(InputAction.ToggleCharacterStats, key))
+        if (!binding.IsMouse && ReservedKeys.Contains(binding.Key)) return false;
+        if (GameHotkeys.Bound(InputAction.ToggleInventory, binding, held) || GameHotkeys.Bound(InputAction.ToggleCharacterStats, binding, held))
         {
-            ExecuteUiAction(GameHotkeys.Bound(InputAction.ToggleInventory, key) ? "inventory" : "stats", "");
+            ExecuteUiAction(GameHotkeys.Bound(InputAction.ToggleInventory, binding, held) ? "inventory" : "stats", "");
             return true;
         }
 
         // toggle_help (F1, event 7): the Tutorials window (docs/game/ui-input.md section 6).
-        if (GameHotkeys.Bound(InputAction.ToggleHelp, key) && !TitleOpen && !CharacterEditor.EditorOpen)
+        if (GameHotkeys.Bound(InputAction.ToggleHelp, binding, held) && !TitleOpen && !CharacterEditor.EditorOpen)
         {
             ToggleHelpWindow();
             return true;
@@ -2259,8 +2264,8 @@ sealed partial class PlayerInterface
         // toggle_map / toggle_faction / toggle_research / toggle_crafting (M / unbound / T / Y) ask for overview tabs 0 / 1 / 2 / 3
         // (docs/game/ui-input.md section 6). Pressing the key of the tab already showing closes the window (engine choice: the original's toggle rule
         // is not traced).
-        int? tab = GameHotkeys.Bound(InputAction.ToggleMap, key) ? 0 : GameHotkeys.Bound(InputAction.ToggleFaction, key) ? 1
-            : GameHotkeys.Bound(InputAction.ToggleResearch, key) ? 2 : GameHotkeys.Bound(InputAction.ToggleCrafting, key) ? 3 : null;
+        int? tab = GameHotkeys.Bound(InputAction.ToggleMap, binding, held) ? 0 : GameHotkeys.Bound(InputAction.ToggleFaction, binding, held) ? 1
+            : GameHotkeys.Bound(InputAction.ToggleResearch, binding, held) ? 2 : GameHotkeys.Bound(InputAction.ToggleCrafting, binding, held) ? 3 : null;
         if (tab is { } t)
         {
             if (FaithfulScreens.IsOpen("overview") && FaithfulScreens.GetTab("overview", "TabsMain") == t)

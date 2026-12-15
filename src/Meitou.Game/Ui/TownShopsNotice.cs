@@ -143,8 +143,8 @@ sealed class TownShopsNotice(PlayerInterface player)
     string? TownOwnerName(int faction) => faction < 0 ? null : player.ShownFactionName(faction);
 
     /// <summary>
-    /// The town with player shops one of the viewer's living characters stands in (the one it is in already while any is within its radius and
-    /// <see cref="LeaveMargin"/>); 0 for none.
+    /// The town with player shops that both the camera pivot and one of the viewer's living characters are in (the one kept while both stay within
+    /// its radius and <see cref="LeaveMargin"/>); 0 for none.
     /// </summary>
     int TownOfViewer(WorldSnapshot snapshot)
     {
@@ -157,19 +157,29 @@ sealed class TownShopsNotice(PlayerInterface player)
             .ToList();
         if (own.Count == 0) return 0;
 
-        if (_town != 0 && snapshot.PlayerShops.FirstOrDefault(s => s.Town == _town) is { } held && Near(own, held, LeaveMargin)) return _town;
+        var target = player.Session.Camera.Current.Target;
+        var pivot = new Vector2(target.X, target.Z);
+        if (_town != 0 && snapshot.PlayerShops.FirstOrDefault(s => s.Town == _town) is { } held
+            && NearPoint(pivot, held, LeaveMargin) && Near(own, held, LeaveMargin))
+            return _town;
 
-        return snapshot.PlayerShops.FirstOrDefault(s => s.Town != 0 && Near(own, s, 0))?.Town ?? 0;
+        return snapshot.PlayerShops.FirstOrDefault(s => s.Town != 0 && NearPoint(pivot, s, 0) && Near(own, s, 0))?.Town ?? 0;
     }
 
     /// <summary>
     /// Whether any of <paramref name="points"/> is within the radius of <paramref name="shop"/>'s town and <paramref name="margin"/>.
     /// </summary>
-    static bool Near(List<Vector2> points, PlayerShopListing shop, float margin)
+    static bool Near(List<Vector2> points, PlayerShopListing shop, float margin) =>
+        points.Exists(p => NearPoint(p, shop, margin));
+
+    /// <summary>
+    /// Whether <paramref name="point"/> is within the radius of <paramref name="shop"/>'s town and <paramref name="margin"/>.
+    /// </summary>
+    static bool NearPoint(Vector2 point, PlayerShopListing shop, float margin)
     {
         var centre = new Vector2(shop.TownPosition.X, shop.TownPosition.Z);
         float reach = shop.TownRadius + margin;
-        return points.Exists(p => Vector2.DistanceSquared(p, centre) <= reach * reach);
+        return Vector2.DistanceSquared(point, centre) <= reach * reach;
     }
 
     #endregion

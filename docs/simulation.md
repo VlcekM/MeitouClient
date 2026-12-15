@@ -1364,7 +1364,7 @@ with its shop's name (`PlayerShops.NameOf`): the building's custom name, which i
 **Engine** (`Trading.PlayerShopListings`, `Ui.TownShopsNotice`; a server's world only, none with `--no-player-shops`). Every building holding a
 complete, standing shop counter its human owner built inside is a player shop, priced or not (`WorldSnapshot.PlayerShops`: building key, name,
 owner, the town `MarketListings.ResolvePlace` puts it in and the faction that owns that town: an outpost's owner, a placed town's faction,
-`TownOwner`). While one of the viewer's living characters is in such a town (its radius; left 150 past it), a top-center banner names the town, its
+`TownOwner`). While both the camera pivot and one of the viewer's living characters are in such a town (its radius; left 150 past it), a top-center banner names the town, its
 owner and how many player shops it has, in both UI styles (`HudBanners`' brass-rimmed card with the shop count in the Meitou UI, a MyGUI banner in
 the faithful one, the owner first in its tooltip); it works the same in a placed town and an outpost players built. Hovering it lists the shops (name
 and owner: opened under the card in the Meitou UI, its tooltip in the faithful one) and outlines their buildings white as a hovered building is

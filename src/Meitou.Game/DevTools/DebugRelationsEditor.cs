@@ -102,6 +102,12 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     int _builtRowCount = -1;
 
     /// <summary>
+    /// Last relation value sent by this window for non-viewer pairs on a multiplayer replica (where only the viewer's own faction standings are
+    /// replicated), keyed by sorted pair <c>(min(a, b), max(a, b))</c>.
+    /// </summary>
+    readonly Dictionary<(int A, int B), float> _replicaSent = [];
+
+    /// <summary>
     /// Status message describing the last applied relation change.
     /// </summary>
     string _status = "";
@@ -214,15 +220,15 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     /// </summary>
     internal static int[] ListedFactions(FactionRelations relations, int first, Func<int, string> name)
     {
-        return [.. Enumerable.Range(0, relations.Count)
-            .Where(i => i == first || (!relations.Factions[i].NotReal && relations.Factions[i].Id != "GENERATION_TEMPLATE_FACTION"))
+        return [.. Enumerable.Range(0, relations.Total)
+            .Where(i => i == first || (!relations.Record(i).NotReal && relations.Record(i).Id != "GENERATION_TEMPLATE_FACTION"))
             .OrderBy(i => i != first)
             .ThenBy(name, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>
-    /// Rebuilds the left-column subject factions list from the local relations table (or the viewer's own faction on a multiplayer replica) and the
-    /// settled subject search.
+    /// Rebuilds the left-column subject factions list from the local relations table (or the replica's faction directory) and the settled subject
+    /// search, putting the viewer's own faction first.
     /// </summary>
     void RebuildSubjects()
     {
@@ -231,7 +237,7 @@ sealed class DebugRelationsEditor(PlayerInterface player)
         string query = _subjectSearch.Settled;
         int[] listed = LocalRelations is { } relations
             ? ListedFactions(relations, own, NameOf)
-            : (own >= 0 && own < player.Session.CurrentSnapshot.FactionDirectory.Count ? [own] : []);
+            : ListedReplicaSubjects(player.Session.CurrentSnapshot.FactionDirectory, own, NameOf);
 
         var rows = new List<UiListItem>(listed.Length);
         foreach (int f in listed)
@@ -292,6 +298,18 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     }
 
     /// <summary>
+    /// Lists all real factions from a replica's <see cref="WorldSnapshot.FactionDirectory"/> with <paramref name="first"/> at the head and the rest
+    /// sorted by <paramref name="name"/>.
+    /// </summary>
+    static int[] ListedReplicaSubjects(IReadOnlyList<FactionEntry> dir, int first, Func<int, string> name)
+    {
+        return [.. Enumerable.Range(0, dir.Count)
+            .Where(i => i == first || (!dir[i].NotReal && dir[i].Id != "GENERATION_TEMPLATE_FACTION"))
+            .OrderBy(i => i != first)
+            .ThenBy(name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>
     /// Lists all real factions other than <paramref name="exclude"/> from a replica's <see cref="WorldSnapshot.FactionDirectory"/>, sorted by
     /// <paramref name="name"/>.
     /// </summary>
@@ -303,15 +321,13 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether <paramref name="faction"/> is a valid selectable subject in the current session (any known faction locally; the viewer's own faction on
-    /// a multiplayer replica, where only the viewer's standings are replicated).
+    /// Whether <paramref name="faction"/> is a valid selectable subject in the current session.
     /// </summary>
     bool HasLocalSubject(int faction)
     {
         if (faction < 0) return false;
-        if (LocalRelations is { } relations) return relations.Contains(faction);
-        int own = OwnFaction();
-        return faction == own && own >= 0 && own < player.Session.CurrentSnapshot.FactionDirectory.Count;
+        if (LocalRelations is { } relations) return relations.Knows(faction);
+        return faction < player.Session.CurrentSnapshot.FactionDirectory.Count;
     }
 
     /// <summary>
@@ -320,7 +336,7 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     int OwnFaction()
     {
         int viewer = player.Session.CurrentSnapshot.Viewer.Faction;
-        if (LocalRelations is { } relations) return relations.Contains(viewer) ? viewer : relations.PlayerFaction;
+        if (LocalRelations is { } relations) return relations.Knows(viewer) ? viewer : relations.PlayerFaction;
         return viewer >= 0 && viewer < player.Session.CurrentSnapshot.FactionDirectory.Count ? viewer : -1;
     }
 
@@ -330,19 +346,31 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     string NameOf(int faction)
     {
         if (player.FactionName?.Invoke(faction) is { Length: > 0 } renamed) return renamed;
-        if (LocalRelations is { } relations && relations.Contains(faction)) return relations.Factions[faction].Name;
+        if (LocalRelations is { } relations && relations.Knows(faction)) return relations.Record(faction).Name;
         var dir = player.Session.CurrentSnapshot.FactionDirectory;
         return (uint)faction < (uint)dir.Count ? dir[faction].Name : "";
     }
 
     /// <summary>
-    /// Reads the live relation pair (towards, back) between <see cref="_subject"/> and <paramref name="other"/>.
+    /// Reads the live relation pair (towards, back) between <see cref="_subject"/> and <paramref name="other"/>, and whether the value is known
+    /// (on a multiplayer replica, only the viewer's own faction standings are replicated; other pairs show values sent in this session).
     /// </summary>
-    (float Towards, float Back) LiveRelation(int other)
+    (float Towards, float Back, bool Known) LiveRelation(int other)
     {
-        if (LocalRelations is { } relations) return (relations.Get(_subject, other), relations.Get(other, _subject));
-        float standing = player.StandingTo(other).Value;
-        return (standing, standing);
+        if (LocalRelations is { } relations) return (relations.Get(_subject, other), relations.Get(other, _subject), true);
+        int own = OwnFaction();
+        if (_subject == own)
+        {
+            float standing = player.StandingTo(other).Value;
+            return (standing, standing, true);
+        }
+        if (other == own)
+        {
+            float standing = player.StandingTo(_subject).Value;
+            return (standing, standing, true);
+        }
+        var key = _subject < other ? (_subject, other) : (other, _subject);
+        return _replicaSent.TryGetValue(key, out float sent) ? (sent, sent, true) : (0f, 0f, false);
     }
 
     /// <summary>
@@ -439,7 +467,7 @@ sealed class DebugRelationsEditor(PlayerInterface player)
             int other = _targets[i];
             var w = _rowWidgets[i];
 
-            var (live, back) = LiveRelation(other);
+            var (live, back, known) = LiveRelation(other);
             bool sliding = _sliding.TryGetValue(i, out float preview);
             float shown = sliding ? preview : live;
 
@@ -448,9 +476,9 @@ sealed class DebugRelationsEditor(PlayerInterface player)
                 Math.Clamp(MathF.Round(shown) - DebugRelationsLayout.RelationMin, 0, DebugRelationsLayout.SliderRange - 1));
 
             bool typing = focus is { } f && f.Screen == DebugRelationsLayout.Screen && f.Widget == w.Value;
-            if (!typing) screens.SetText(DebugRelationsLayout.Screen, w.Value, Format(shown));
+            if (!typing) screens.SetText(DebugRelationsLayout.Screen, w.Value, known || sliding ? Format(shown) : "");
 
-            b.Text[w.Info] = StandingLabel(shown, sliding ? shown : back);
+            b.Text[w.Info] = known || sliding ? StandingLabel(shown, sliding ? shown : back) : "Not synced";
 
             if (layout.Find(w.Panel) is { } panel)
                 b.RelativePositions[panel] = new(0, i * rowHeight / total, 1f, rowHeight / total);
@@ -712,7 +740,20 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     {
         float clamped = Math.Clamp(value, DebugRelationsLayout.RelationMin, DebugRelationsLayout.RelationMax);
         player.Session.Enqueue(new DebugSetRelation(_subject, other, clamped) { Tick = player.Session.CommandTick });
-        string whom = other is { } target ? NameOf(target) : "every faction";
+        if (LocalRelations is null)
+        {
+            if (other is { } target)
+                _replicaSent[_subject < target ? (_subject, target) : (target, _subject)] = clamped;
+            else
+            {
+                int count = player.Session.CurrentSnapshot.FactionDirectory.Count;
+                for (int t = 0; t < count; t++)
+                {
+                    if (t != _subject) _replicaSent[_subject < t ? (_subject, t) : (t, _subject)] = clamped;
+                }
+            }
+        }
+        string whom = other is { } targetName ? NameOf(targetName) : "every faction";
         _status = $"{NameOf(_subject)} and {whom}: {Format(clamped)}";
         DebugWindowParts.ApplyWhilePaused(player.Session);
     }

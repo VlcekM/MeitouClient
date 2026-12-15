@@ -1404,6 +1404,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Right && PriorityRightDown(p)) return true;
         if (button == MouseButton.Middle && UiVisible && WorldMap.MapPointerDown(p, MouseButton.Middle)) return true;
         if (button == MouseButton.Right && !OverHud(p)) return WorldRightDown(p, shift, ctrl, alt);
+        if (button is not (MouseButton.Left or MouseButton.Right) && !UiEditing && !ModalOpen && !TitleOpen && !CharacterEditor.EditorOpen)
+        {
+            var held = InputBindings.Modifiers(ctrl, shift, alt);
+            if (UiVisible && WindowHotkey(button, held)) return true;
+            if (GameHotkeys.Trigger(button, shift, held)) return true;
+        }
+        if (button is MouseButton.Button4 or MouseButton.Button5) return false;
         return OverHud(p);
     }
 
