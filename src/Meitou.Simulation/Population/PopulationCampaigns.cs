@@ -1735,7 +1735,7 @@ public sealed partial class PopulationSystem : IStateHashed
         // leader's 129 says the arrival line); without one the arrival line is said here (FUN_1409c70f0, Verified).
         if (c.DialogAnnouncement is not null)
         {
-            if (!LeaderDelivered(world, leader)) return false;
+            if (!LeaderDelivered(world, leader) && !NobodyToHear(world, inst)) return false;
         }
         else PostCampaign(world, inst, Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
 
@@ -1763,6 +1763,14 @@ public sealed partial class PopulationSystem : IStateHashed
         var lead = EffectiveLeader(world, squad);
         return world.Characters.TryResolveNext(lead, out _) && talk.MessageDelivered(world, lead);
     }
+
+    /// <summary>
+    /// Whether nobody can hear the campaign's announcement (Meitou, a server's world): its enemy is a played faction with no player connected, so no
+    /// camera of it is there for the announcement (<see cref="CameraNearAnnouncement"/>). The campaign then goes on without it: waiting would keep
+    /// its faction's war manager, which starts nothing while it has a campaign, from every other clan for as long as that clan stays away (#2522).
+    /// </summary>
+    static bool NobodyToHear(World world, CampaignInstance inst) =>
+        world.Settings.Server is not null && world.Players.Of(inst.Enemy) is { } clan && world.Players.PresentSeatsOf(clan) == 0;
 
     /// <summary>
     /// The phase-0 arrival (<c>FUN_1409c70f0</c>): the lead platoon strictly inside 0.8 × the target's radius (<c>FUN_140926d50</c>); a nest marker,
