@@ -40,10 +40,11 @@ const topicSystem = `${about} Read the GitHub issue below and answer:\n`
   + 'false for a report merely sent from a multiplayer session about something that would happen alone too.';
 const shortlistSystem = `${about} Below are a new issue and a list of earlier issues (number, state, labels, title). List the numbers of `
   + 'up to 5 earlier issues that may report the same problem or ask for the same thing, most likely first, or none. The same area or '
-  + 'similar words are not enough: it has to be the same problem.';
+  + 'similar words are not enough: it has to be the same problem. List every earlier issue that fits, not only the first.';
 const verdictSystem = `${about} Below are a new issue and earlier issues that may repeat it, each with its text. Answer the number of the `
   + 'earlier issue that reports the same problem or asks for the same thing (the same symptom in the same place, not merely the same '
-  + 'area), or null when none clearly does.';
+  + 'area), or null when none clearly does. When several do, answer the one whose text describes the problem most closely; an earlier '
+  + 'issue with no text of its own counts only when its title names the same symptom.';
 
 const numbers = (process.env.ISSUES ?? '').split(/[\s,#]+/).filter(Boolean);
 const issues = numbers.length
@@ -52,16 +53,21 @@ const issues = numbers.length
 const earlier = await recentIssues();
 for (const issue of issues) await triage(issue);
 
-/** Adds the issue's topic labels, then flags it when it repeats an earlier issue. */
+/** Adds the issue's topic labels, then flags it when it repeats an earlier issue; one that reports nothing (thanks, praise) repeats none. */
 async function triage(issue) {
-  await addTopicLabels(issue);
+  const topic = await addTopicLabels(issue);
+  if (topic && topic.area === 'none' && !topic.bug) return;
+
   await flagDuplicate(issue);
 }
 
-/** Adds the area (unless the issue has one) and the bug, parity and multiplayer labels the model says fit; never removes a label. */
+/**
+ * Adds the area (unless the issue has one) and the bug, parity and multiplayer labels the model says fit; never removes a label. Returns the
+ * model's answer, or null.
+ */
 async function addTopicLabels(issue) {
-  const topic = await ask(issue, topicSystem, issueText(issue, 20000), Topic, 'low');
-  if (!topic) return;
+  const topic = await ask(issue, topicSystem, issueText(issue, 20000), Topic, 'medium');
+  if (!topic) return null;
 
   const has = labelNames(issue);
   const hasArea = areas.some((a) => has.has(a.name));
@@ -75,6 +81,7 @@ async function addTopicLabels(issue) {
 
   console.log(`#${issue.number}: area ${topic.area}, bug ${topic.bug}, parity ${topic.parity}, multiplayer ${topic.multiplayer}.`);
   if (add.length) await write(`/repos/{repo}/issues/${issue.number}/labels`, { labels: add });
+  return topic;
 }
 
 /** Labels the issue a possible duplicate and names the earlier issue in a comment, once. */
@@ -101,6 +108,8 @@ async function duplicateOf(issue) {
   const shortlist = await ask(issue, shortlistSystem, listing, Shortlist, 'low');
   const candidates = [...new Set(shortlist?.candidates ?? [])].filter((n) => listed.has(n)).slice(0, 5);
   if (!candidates.length) return null;
+
+  console.log(`#${issue.number}: shortlist ${candidates.map((n) => `#${n}`).join(' ')}.`);
 
   const texts = candidates.map((n) => `## Earlier issue #${n} (${listed.get(n).state})\n\n${issueText(listed.get(n), 4000)}`).join('\n\n');
   const compared = `# New issue\n\n${issueText(issue, 6000)}\n\n# Earlier issues\n\n${texts}`;

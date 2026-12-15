@@ -106,9 +106,9 @@ the reporter's workshop items) to run under the reporter's mods instead of the i
   each described in one line. `issue-labels.yml` syncs it to GitHub on push (labels missing from the file are left alone, not deleted;
   a rename is done on GitHub first, or the sync makes a second label). Feedback issues are told apart by their `Feedback:` title.
 - New issues: `issue-labels.yml` runs `.github/scripts/label-issue.mjs` with Claude Haiku 5.5 (`claude-haiku-5-5`, structured output).
-  One call (effort low) picks the area (none when nothing fits; an issue with an area keeps it) and whether `bug`, `parity` (the reporter
+  One call (effort medium) picks the area (none when nothing fits; an issue with an area keeps it) and whether `bug`, `parity` (the reporter
   says the original differs) and `multiplayer` (playing together, not just sent from a multiplayer session) fit; labels are only added.
-  Then the repeat check: a shortlist (effort low) from the titles of every open issue and every issue updated in the last 90 days, and
+  Then, unless it reports nothing (no area, not a bug: thanks, praise), the repeat check: a shortlist (effort low) from the titles of every open issue and every issue updated in the last 90 days, and
   a verdict (effort medium) over the shortlisted issues' text; only a shortlisted number counts. A repeat gets `possible duplicate` and
   one comment, `Possible duplicate of #N.`; an issue already labelled so is not checked again. A refusal (Haiku has no server-side
   fallback) skips that step. Feedback issues, opened by the GitHub App, are labelled too. Needs the `ANTHROPIC_API_KEY` secret (skipped
