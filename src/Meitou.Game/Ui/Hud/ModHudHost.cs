@@ -565,16 +565,29 @@ internal sealed class ModHudHost
         if (_utilityPills.Count == 0) return;
         float x = stripRect.X;
         float pillW = 92f * adapter.Scale;
+
+        // The strip lies above the Command Dock's hit area: its widgets register their own, or presses on them go to the world.
+        adapter.RegistersHitAreas = true;
         for (int i = 0; i < _utilityPills.Count; i++)
         {
             var entry = _utilityPills[i];
             if (entry.Faulted) continue;
             var r = new UiRect(x, stripRect.Y, pillW, stripRect.Height);
             adapter.Scope = (uint)(0x7200 + i);
-            try { entry.Callback(ctx, adapter, r); }
-            catch (Exception e) { entry.Faulted = true; CodeModFaults.Tell(entry.ModId, e); }
+            try
+            {
+                entry.Callback(ctx, adapter, r);
+            }
+            catch (Exception e)
+            {
+                entry.Faulted = true;
+                CodeModFaults.Tell(entry.ModId, e);
+            }
+
             x += pillW + 6f * adapter.Scale;
         }
+
+        adapter.RegistersHitAreas = false;
     }
 
     /// <summary>Draws mod portrait overlays.</summary>

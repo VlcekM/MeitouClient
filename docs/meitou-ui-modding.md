@@ -41,7 +41,9 @@ creates the HUD, Metal after), and each HUD made later gets them again (`PlayerI
 - `AddHudDock(id, MeitouDockOptions, draw)`: registers a floating HUD card (`<modId>:<id>`), automatically enrolled in HUD Edit Mode (movable with 4-corner/edge snap, scalable `75%..150%`, show/hide, optional `Resizable = true` with `MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight`, persisted in `meitou.user.json` and `MH1:` share codes).
 - `AddHudDockOption(dockId, MeitouDockOption)` (or `MeitouDockOptions.EditOptions`): attaches modular toggle or cycling controls with hover tooltips directly near the dock in HUD Edit Mode (`MeitouDockOption.Toggle(...)`, `MeitouDockOption.Cycle(...)`). Works on both mod-registered docks and built-in dock IDs (`left-inspector`, `squad`, `right-command`, `outpost`, `banners`, `paused-banner`, `chat`).
 - `AddInspectorDrawer(id, caption, draw)` / `AddInspectorSection(target, order, draw)`: adds drawers or inline sections to Character or Building inspector modes.
-- `AddUtilityPill(id, order, draw)`: adds compact pills above the Command Dock utility strip.
+- `AddUtilityPill(id, order, draw)`: adds compact pills above the Command Dock utility strip. The strip lies outside the dock's hit area, so
+  each interactive widget a pill draws (`Button`, `StanceToggle`, `Tick`, ...) registers its own rectangle: presses on it reach it, and the
+  rest of the strip stays open to the world.
 - `AddNavButton(...)`, `AddStanceToggle(...)`, `AddFieldAction(...)`: extends Command Dock columns.
 - `AddOverviewTabButton(MeitouOverviewTab, id, label, isActive, onClick, tooltip, order, isVisible)`: adds a toolbar button at the top of any Overview window tab (`Map`, `Faction`, `Research`, `Crafting`, `Squads`, `Dialogue`, `Ai`, `Clan`, `Market`); multiple mods stack left to right sorted by `order`, and the strip is omitted when no visible button targets the active tab.
 - `AddPortraitOverlay(draw)` / `AddSquadTabBadge(draw)`: draws overlays on squad portraits and tabs.
