@@ -264,6 +264,12 @@ sealed class HeldItems(PopulationData? data)
             var item = grid.Items.ElementAtOrDefault(t.Index);
             if (!Matches(item, t, section: false) || ContainerSections.Find(world, site, item!.Section) is not null) return;
             if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
+            if (ContainerSections.GridRefusal(world, site, container, item, lift.Actor, StorageUse.Take) is { } kept)
+            {
+                if (kept.Length > 0) world.Post(seat.Faction, kept);
+                return;
+            }
+
             string section = GroundBags.IsKey(site) ? "backpack_content" : "main";
             Hold(seat, lift, Split(grid, item!, lift.Count), grid, section, item!.X, item.Y);
             world.Machines.Touch();
@@ -406,7 +412,7 @@ sealed class HeldItems(PopulationData? data)
             ReturnHeldItem(world, seat);
             return;
         }
-        if (Refusal(world, held, target) is { } refusal)
+        if (Refusal(world, held, target, into) is { } refusal)
         {
             if (refusal.Length > 0) world.Post(seat.Faction, refusal);
             ReturnHeldItem(world, seat);
@@ -432,7 +438,7 @@ sealed class HeldItems(PopulationData? data)
             ReturnHeldItem(world, seat);
             return;
         }
-        if (under is [var kept] && target.Mod is { } spot && ContainerSections.TakeRefusal(world, spot, kept, held.Actor) is { } keeps)
+        if (under is [var kept] && SwapRefusal(world, held, target, into, kept) is { } keeps)
         {
             // The item under it would come out in a swap: its section's mods keep it in.
             if (keeps.Length > 0) world.Post(seat.Faction, keeps);
@@ -576,13 +582,34 @@ sealed class HeldItems(PopulationData? data)
     }
 
     /// <summary>
-    /// Why the target's section refuses the held item (posted unless empty), or null when it takes it. A section of a mod's container asks its
-    /// mods instead of the game's slot rules (<see cref="ContainerSections.PutRefusal"/>).
+    /// The container whose main grid <paramref name="target"/> is, for the mods' rule of it (<see cref="ContainerSections.GridRefusal"/>, which
+    /// answers only for a mod's container); null for any other target.
     /// </summary>
-    string? Refusal(World world, HeldItem held, Target target)
+    static Locks.Fixture? ModGrid(Target target, ItemOwner into) =>
+        into.Holder == ItemHolder.Site && target.Section == ContainerSections.MainGrid ? target.Container : null;
+
+    /// <summary>
+    /// Why <paramref name="kept"/>, the item under a placement that a swap would take out, stays in: its mod container's rule for its section
+    /// or its main grid; null when it may come out.
+    /// </summary>
+    static string? SwapRefusal(World world, HeldItem held, Target target, ItemOwner into, ItemInstance kept)
+    {
+        if (target.Mod is { } spot) return ContainerSections.TakeRefusal(world, spot, kept, held.Actor);
+
+        return ModGrid(target, into) is { } box ? ContainerSections.GridRefusal(world, into.Site, box, kept, held.Actor, StorageUse.Take) : null;
+    }
+
+    /// <summary>
+    /// Why the target's section refuses the held item (posted unless empty), or null when it takes it. A section of a mod's container asks its
+    /// mods instead of the game's slot rules (<see cref="ContainerSections.PutRefusal"/>); the main grid of one asks them first
+    /// (<see cref="ContainerSections.GridRefusal"/>).
+    /// </summary>
+    string? Refusal(World world, HeldItem held, Target target, ItemOwner into)
     {
         var item = held.Item;
         if (target.Mod is { } spot) return ContainerSections.PutRefusal(world, spot, item, held.Actor);
+        if (ModGrid(target, into) is { } box && ContainerSections.GridRefusal(world, into.Site, box, item, held.Actor, StorageUse.Put) is { } no)
+            return no;
 
         string? refusal = InventoryCommands.SlotRefusal(target.Section, item,
                 item.WearableBy(WearAsks.Of(target.Owner, item.Record, target.Section)));

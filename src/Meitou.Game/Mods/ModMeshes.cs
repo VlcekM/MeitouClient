@@ -92,6 +92,31 @@ public sealed class ModMeshes
     }
 
     /// <summary>
+    /// Draws the turret BUILDING <paramref name="record"/> as <see cref="DrawBuilding(string, string, Matrix4x4, string?)"/> does, its parts
+    /// turned by <paramref name="angles"/>: radians, in the order of its gun's parts (<c>TurretGun.Parts</c>, as <c>TurretRig.Turn</c> fills
+    /// them), for a turret the mod aims itself. A part without an angle, and a record that is no turret, stays as placed.
+    /// </summary>
+    public bool DrawTurret(string key, string record, Matrix4x4 transform, IReadOnlyList<float> angles)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(angles);
+        return _host.DrawBuilding(_owner + "/" + key, record, transform, null, null, null, angles);
+    }
+
+    /// <summary>
+    /// Draws the turret as <see cref="DrawTurret(string, string, Matrix4x4, IReadOnlyList{float})"/> does, standing on
+    /// <paramref name="carrier"/> as <see cref="DrawBuilding(string, string, Matrix4x4, string?, CarrierId)"/> does.
+    /// </summary>
+    public bool DrawTurret(string key, string record, Matrix4x4 transform, IReadOnlyList<float> angles, CarrierId carrier)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(angles);
+        return _host.DrawBuilding(_owner + "/" + key, record, transform, null, carrier, null, angles);
+    }
+
+    /// <summary>
     /// Draws the BUILDING <paramref name="record"/> as <see cref="DrawBuilding(string, string, Matrix4x4, string?, CarrierId)"/> does, as the
     /// building site <paramref name="site"/> the mod draws in the engine's place (a stowed one): its parts that turn by themselves turn as that
     /// site's do, by its machine's output and the wind where it is drawn.
@@ -130,6 +155,12 @@ sealed class ModMeshHost
         /// The building's lights as laid out at its origin (drawn for a site: its lamps burn where it is drawn).
         /// </summary>
         public PlacedLight[] Lights { get; init; } = [];
+
+        /// <summary>
+        /// A turret building's pose when the mod gives its parts' angles (<see cref="ModMeshes.DrawTurret(string, string, Matrix4x4,
+        /// IReadOnlyList{float})"/>); null for a building that is no turret.
+        /// </summary>
+        public TurretPose? Aimed { get; init; }
     }
 
     /// <summary>
@@ -179,9 +210,10 @@ sealed class ModMeshHost
     }
 
     /// <summary>
-    /// A building's look under a full key, its turret's joints turned by the turret's aim.
+    /// A building's look under a full key, its turret's joints turned by the turret's aim, or by <paramref name="angles"/> when the mod aims it.
     /// </summary>
-    internal bool DrawBuilding(string key, string record, Matrix4x4 transform, string? turret, CarrierId? carrier = null, string? site = null)
+    internal bool DrawBuilding(string key, string record, Matrix4x4 transform, string? turret, CarrierId? carrier = null, string? site = null,
+        IReadOnlyList<float>? angles = null)
     {
         if (Host is not { } host) return false;
         string source = site is null ? record : record + "@" + site;
@@ -193,7 +225,9 @@ sealed class ModMeshHost
         }
 
         var poses = host.Gpu?.Objects?.Joints.Turrets;
-        var pose = turret is not null && poses is not null && poses.TryGetValue(turret, out var found) ? found : null;
+        var pose = angles is not null ? Aimed(made, angles)
+            : turret is not null && poses is not null && poses.TryGetValue(turret, out var found) ? found
+            : null;
         _transforms.Clear();
         var rotors = made.Site is null ? null : host.Gpu?.Objects?.Rotors;
         for (int i = 0; i < made.Meshes.Length; i++)
@@ -202,6 +236,18 @@ sealed class ModMeshHost
         Show(key, made, 0, carrier);
         if (site is not null && made.Lights.Length > 0) Light(host, made, site, transform);
         return true;
+    }
+
+    /// <summary>
+    /// The pose of <paramref name="made"/>'s turret parts at <paramref name="angles"/> (a part past their end at 0); null for no turret.
+    /// </summary>
+    static TurretPose? Aimed(Made made, IReadOnlyList<float> angles)
+    {
+        if (made.Aimed is not { } pose) return null;
+
+        for (int k = 0; k < pose.Angles.Length; k++) pose.Angles[k] = k < angles.Count ? angles[k] : 0;
+
+        return pose;
     }
 
     /// <summary>
@@ -343,7 +389,12 @@ sealed class ModMeshHost
 
         var lights = new List<PlacedLight>();
         var laid = WorldObjectLayout.Building(db, record, key, Vector3.Zero, Quaternion.Identity, new BuildingState(), lights).ToArray();
-        return new Made(id, [.. laid.Select(m => m with { Moving = true, Joints = null })], [.. laid.Select(m => m.Joints)]) { Lights = [.. lights] };
+        var gun = Meitou.Data.Gameplay.Combat.TurretGun.From(db, record);
+        return new Made(id, [.. laid.Select(m => m with { Moving = true, Joints = null })], [.. laid.Select(m => m.Joints)])
+        {
+            Lights = [.. lights],
+            Aimed = gun is null ? null : new TurretPose([.. gun.Parts.Select(p => p.Id)]),
+        };
     }
 
     /// <summary>

@@ -801,28 +801,98 @@ public sealed partial class CombatSystem : IProjectileSource
         }
 
         speed = Filtered(world, a, CombatSpeedKind.Projectile, speed);
-        _projectiles.Add(new Projectile
+        _projectiles.Add(NewBolt(table, a, ac, t, StatsEnumerated.Crossbows) with
         {
-            Id = _projectiles.NextId(),
-            Shooter = a,
-            ShooterGeneration = prev[a].Generation,
-            Target = t,
-            TargetGeneration = prev[t].Generation,
-            ShooterFaction = ac.Faction,
-            ShooterIsPlayer = ac.IsPlayer,
-            ShooterSkill = Eff(ac, StatsEnumerated.Crossbows),
             Position = barrel,
             Direction = dir,
             Speed = speed,
             RangeLeft = range,
             Damage = damage,
-            Avoidance = RangedFormulas.FriendlyAvoidance(Eff(ac, StatsEnumerated.FriendlyFire)),
-            Passed = -1,
             Mesh = ammo is { LiveAmmoMesh.Length: > 0 } ? ammo.LiveAmmoMesh : x.Data.LiveAmmoMesh,
             Ammo = ammo,
         });
         ShotAt(world, t, ac.Faction);
         Sound(world, SoundKind.Shot, a, -1, prev[a].Position);
+    }
+
+    /// <summary>
+    /// A bolt of <paramref name="shooter"/> meant for <paramref name="target"/>, numbered next in firing order: who fired it and at whom, the
+    /// shooter's level in <paramref name="skill"/> (Crossbows, or Turrets for a harpoon) and its friendly-fire avoidance. Its flight, damage and
+    /// mesh are the caller's to set.
+    /// </summary>
+    Projectile NewBolt(CharacterTable table, int shooter, CharacterCold cold, int target, StatsEnumerated skill)
+    {
+        var prev = table.Previous;
+
+        return new Projectile
+        {
+            Id = _projectiles.NextId(),
+            Shooter = shooter,
+            ShooterGeneration = prev[shooter].Generation,
+            Target = target,
+            TargetGeneration = prev[target].Generation,
+            ShooterFaction = cold.Faction,
+            ShooterIsPlayer = cold.IsPlayer,
+            ShooterSkill = Eff(cold, skill),
+            Avoidance = RangedFormulas.FriendlyAvoidance(Eff(cold, StatsEnumerated.FriendlyFire)),
+            Passed = -1,
+            Mesh = "",
+        };
+    }
+
+    /// <summary>
+    /// Meitou (docs/modding.md "Shots"): a mod fires <paramref name="bolt"/> in its shooter's name, an engine choice as the original has no such
+    /// shot. It is that character's bolt from then on: it flies, passes or hits friends, sticks and lands as a crossbow's does
+    /// (<see cref="ProjectileFlight.Fly"/>, <see cref="BoltHit"/>), with the shooter's Crossbows level and friendly-fire avoidance, and its target
+    /// notices the shooter (<see cref="ShotAt"/>). A <see cref="ModBolt.Turret"/> is a turret's instead: the Turrets level, a player shooter's
+    /// Assault (<see cref="TurretAssault"/>) and the harpoon's shot handler (<see cref="HarpoonAlert"/>), whose engaged-list entry the mod ends
+    /// with <see cref="ModShotOver"/>. Its sound is the mod's unless it names one of the game's (<see cref="ModBolt.ShootSound"/>). Returns the
+    /// bolt's number (the projectile snapshot's and the hit's <c>Sequence</c>), -1 when nothing was fired (no such shooter or target, or one not
+    /// alive, as a crossbow fires at none; no direction, no speed, a start not finite). Slots of the character table; serial phases.
+    /// </summary>
+    public int ModShot(World world, in ModBolt bolt)
+    {
+        var table = world.Characters;
+        int high = table.HighWater;
+        if (bolt.Shooter == bolt.Target || (uint)bolt.Shooter >= (uint)high || (uint)bolt.Target >= (uint)high) return -1;
+        if (table.Cold(bolt.Shooter) is not { } cold || table.Cold(bolt.Target) is null) return -1;
+        if (!table.Previous[bolt.Shooter].Alive || !table.Previous[bolt.Target].Alive || !Flies(bolt)) return -1;
+
+        var skill = bolt.Turret ? StatsEnumerated.Turrets : StatsEnumerated.Crossbows;
+        var fired = NewBolt(table, bolt.Shooter, cold, bolt.Target, skill) with
+        {
+            Turret = bolt.Turret,
+            Position = bolt.From,
+            Direction = Vector3.Normalize(bolt.Direction),
+            Speed = bolt.Speed,
+            RangeLeft = bolt.Range,
+            Damage = bolt.Damage,
+            Mesh = bolt.Mesh ?? "",
+        };
+        _projectiles.Add(fired);
+        ShotAt(world, bolt.Target, cold.Faction);
+        if (bolt.Turret) HarpoonAlert(world, bolt.Shooter, bolt.Target);
+        if (bolt.ShootSound is { } sound) Sound(world, SoundKind.TurretShot, bolt.Shooter, -1, bolt.From, shootSound: sound);
+
+        return fired.Id;
+    }
+
+    /// <summary>
+    /// Whether a mod's <paramref name="bolt"/> can fly: a finite start, a direction of some length and a speed above 0 (a bolt of none would
+    /// stay in flight for good, never spending its range).
+    /// </summary>
+    static bool Flies(in ModBolt bolt) =>
+        float.IsFinite(bolt.From.X + bolt.From.Y + bolt.From.Z) && bolt.Direction.LengthSquared() is >= 1e-6f and < float.PositiveInfinity
+        && bolt.Speed is > 0 and < float.PositiveInfinity && float.IsFinite(bolt.Range);
+
+    /// <summary>
+    /// Meitou (<see cref="ModShot"/>): the shooter of a mod's harpoons aims at <paramref name="target"/> no more (another target, or it left its
+    /// gun), so it leaves that target's engaged list, as a turret's gunner does (<see cref="TurretAimMoved"/>). Serial phases.
+    /// </summary>
+    public void ModShotOver(World world, int shooter, CharacterId target)
+    {
+        var table = world.Characters;
+        if (!target.IsNone && (uint)shooter < (uint)table.HighWater) _alerted.Remove(target.Slot, table.IdOf(shooter));
     }
 
     /// <summary>

@@ -801,6 +801,13 @@ public sealed class CharacterCold
     public string? Gunning { get; set; }
 
     /// <summary>
+    /// Meitou (docs/modding.md "Shots"): the key of a gun a mod has the character work (null: none; the mod's own name for it, which no
+    /// turret of the game has): while it is set and the character mans no turret, <see cref="Gunning"/> is this key, so the character counts
+    /// as a gunner wherever that is asked, with no turret of the game behind it. The mod sets and clears it; not saved, not hashed.
+    /// </summary>
+    public string? ModGun { get; set; }
+
+    /// <summary>
     /// The key of the turret the character last manned: the original's turret hand (Character <c>+0x258</c>), written by the operator slot 150
     /// (<c>FUN_140434d20</c>) on every manning update and cleared only once the character's mover runs faster than 6 (the character update
     /// <c>FUN_1405ccd90</c>, <b>Verified</b>), so a gunner whose manning ended keeps it until it walks off. Its sight ray starts in front of it

@@ -44,6 +44,7 @@ public class GoldenHashTests(ITestOutputHelper output)
                 0xA02ED38C801FC24FUL],
         ["wild"] = [0xF0A400BF6D59A981UL, 0x6A0E29009E331A56UL, 0x94F112CCBFA565AEUL, 0x36189DFB3F24EA77UL],
         ["luckyren"] = [0xAC6CD6007D33692DUL],
+        ["turret"] = [0x9FAAB6F4E9AB9D59UL, 0x0A8C49B74D2EFAA1UL, 0x868F02EBE9BB9ABEUL, 0xC0F1E13C4C77D4B7UL],
     };
 
     public static TheoryData<string> ScenarioNames => [.. Scenarios.Select(s => s.Name)];
@@ -72,6 +73,7 @@ public class GoldenHashTests(ITestOutputHelper output)
         ("production", ProductionTests.Scripted),
         ("wild", WildTests.Scripted),
         ("luckyren", LuckyrenTests.Scripted),
+        ("turret", TurretTests.Hashes),
     ];
 
     /// <summary>
