@@ -173,12 +173,13 @@ sealed class GameSettings
     }
 
     /// <summary>
-    /// Writes the file; a new one gets <paramref name="version"/>, the layout the keys were written in.
+    /// Writes the file; a new one gets <paramref name="version"/>, the layout the keys were written in. An existing file without a version key
+    /// (layout 1) keeps it unset so the game still migrates the rest of its keys on next start.
     /// </summary>
     public bool Save(int version)
     {
         if (Problem is not null) return false;
-        _root["version"] ??= version;
+        if (!_exists) _root["version"] ??= version;
         Directory.CreateDirectory(LauncherConfig.DataDirectory);
 
         AtomicFile.Write(FilePath, WriteTree);

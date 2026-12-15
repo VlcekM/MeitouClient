@@ -65,6 +65,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     readonly WorldTextureCache _textureCache;
 
     /// <summary>
+    /// Which building programs faulted in the driver on an earlier run (<see cref="IGpuContext.GuardPipelines"/>, #2599): the full colour and solid
+    /// programs fall back to their lean variants, and the see-through pass dithers in the opaque pass instead.
+    /// </summary>
+    readonly bool _colourFaulted, _solidFaulted, _seeThroughFaulted;
+
+    /// <summary>
     /// Optional GPU visibility and mip feedback buffer shared with foliage (null or disabled when fragment storage atomics are unavailable).
     /// </summary>
     readonly TextureFeedback? _feedback;
@@ -131,7 +137,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         Gpu = gpu;
         this._assets = assets;
         this._objects = objects;
-        _feedback = feedback is { Enabled: true } ? feedback : null;
+        bool feedbackFaulted;
+        (_colourFaulted, _solidFaulted, _seeThroughFaulted, feedbackFaulted) = GuardPipelines(gpu);
+        _feedback = feedback is { Enabled: true } && !feedbackFaulted ? feedback : null;
 
         // Both native programs are made here with every handle resolved, never inside a draw (the GL programs they replace are not made).
         _nativeFrame = new NativeFrame(gpu);
@@ -2371,7 +2379,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             if (wireMode != 2)
             {
                 PrepareDraws(options, wire: false);
-                if (BlendSeeThrough && !_depthPass) HoldSeeThrough(in view, fadeRange);
+                if (BlendSeeThrough && !_seeThroughFaulted && !_depthPass) HoldSeeThrough(in view, fadeRange);
                 RecordDraws(prog, wire: false, in view, fadeRange);
             }
             if (wireMode != 0)
@@ -3198,35 +3206,58 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// The main colour program for this frame's lighting: the lean one while <see cref="LeanLighting.Active"/>, and the feedback-recording variant
-    /// when <paramref name="feedback"/> is true.
+    /// Guards the building programs with a fallback against a driver fault (<see cref="IGpuContext.GuardPipelines"/>, #2599): whether making each
+    /// faulted in an earlier run on this device and driver.
+    /// </summary>
+    static (bool Colour, bool Solid, bool SeeThrough, bool Feedback) GuardPipelines(IGpuContext gpu)
+    {
+        bool colour = gpu.GuardPipelines("objects") == PipelineRecord.Faulted;
+        bool solid = gpu.GuardPipelines("objects solid") == PipelineRecord.Faulted;
+        bool seeThrough = gpu.GuardPipelines("objects see-through") == PipelineRecord.Faulted;
+        bool feedback = gpu.GuardPipelines("objects feedback") == PipelineRecord.Faulted
+            | gpu.GuardPipelines("objects solid feedback") == PipelineRecord.Faulted
+            | gpu.GuardPipelines("objects see-through feedback") == PipelineRecord.Faulted
+            | gpu.GuardPipelines("objects lean feedback") == PipelineRecord.Faulted
+            | gpu.GuardPipelines("objects solid lean feedback") == PipelineRecord.Faulted;
+        if (colour) Console.WriteLine("objects   lean colour program: the driver faulted making the objects pipeline in an earlier run on this device and driver");
+        if (solid) Console.WriteLine("objects   lean solid program: the driver faulted making the objects solid pipeline in an earlier run on this device and driver");
+        if (seeThrough) Console.WriteLine("objects   dithered see-through: the driver faulted making the objects see-through pipeline in an earlier run on this device and driver");
+        if (feedback) Console.WriteLine("objects   texture mip feedback off: the driver faulted making a feedback pipeline in an earlier run on this device and driver");
+        return (colour, solid, seeThrough, feedback);
+    }
+
+    /// <summary>
+    /// The main colour program for this frame's lighting: the lean one while <see cref="LeanLighting.Active"/> or after a driver fault on
+    /// <c>objects</c>, and the feedback-recording variant when <paramref name="feedback"/> is true.
     /// </summary>
     ReflectedProgram ColourProg(bool feedback = false)
     {
+        bool lean = LeanLighting.Active || _colourFaulted;
         if (feedback && _colourFb is not null)
         {
-            return !LeanLighting.Active ? _colourFb
+            return !lean ? _colourFb
                 : _colourLeanFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
                     BuildingLodShaders.FragmentNative(lean: true, feedback: true), "objects lean feedback", RowLocation, [_feedback!.SetLayout]);
         }
-        return !LeanLighting.Active ? _colourProg
+        return !lean ? _colourProg
             : _colourLean ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
                 BuildingLodShaders.FragmentNative(lean: true), "objects lean", RowLocation);
     }
 
     /// <summary>
-    /// The solid colour program for this frame's lighting (<see cref="ColourProg"/>).
+    /// The solid colour program for this frame's lighting (<see cref="ColourProg"/>), or the lean one after a driver fault on <c>objects solid</c>.
     /// </summary>
     ReflectedProgram SolidProg(bool feedback = false)
     {
+        bool lean = LeanLighting.Active || _solidFaulted;
         if (feedback && _solidFb is not null)
         {
-            return !LeanLighting.Active ? _solidFb
+            return !lean ? _solidFb
                 : _solidLeanFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
                     BuildingLodShaders.FragmentNative(solid: true, lean: true, feedback: true), "objects solid lean feedback", RowLocation,
                     [_feedback!.SetLayout]);
         }
-        return !LeanLighting.Active ? _solidProg
+        return !lean ? _solidProg
             : _solidLean ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
                 BuildingLodShaders.FragmentNative(solid: true, lean: true), "objects solid lean", RowLocation);
     }
@@ -3540,7 +3571,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     public void PrepareSeeThroughPipeline(PassTargets targets)
     {
-        if (_seeThroughPrepared == targets.Formats) return;
+        if (_seeThroughFaulted || _seeThroughPrepared == targets.Formats) return;
 
         _seeThroughPrepared = targets.Formats;
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
@@ -3594,7 +3625,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     public void DrawSeeThrough()
     {
-        if (_blended.Count == 0) return;
+        if (_seeThroughFaulted || _blended.Count == 0) return;
 
         var targets = Gpu.CurrentTargets();
         var state = SeeThroughState(Gpu.CurrentState());

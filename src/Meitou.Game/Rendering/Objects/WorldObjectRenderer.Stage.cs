@@ -162,7 +162,7 @@ public sealed unsafe partial class WorldObjectRenderer
     {
         PrepareDraws(IconOptions, wire: false);
         for (int d = 0; d < _drawCount; d++) _draws[d].Push.Spare = MeshSurface.NoWeather;
-        RecordDraws(_colourProg, wire: false, in constants, default);
+        RecordDraws(ColourProg(), wire: false, in constants, default);
     }
 
     /// <summary>
