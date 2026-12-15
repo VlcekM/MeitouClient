@@ -81,12 +81,12 @@ public sealed record SeatView
     public bool InCreation { get; init; }
 
     /// <summary>
-    /// The one character this client can customize on first joining a clan, or the first character of a cooperative creation; none otherwise.
+    /// The first character of a joining or starting player's creation editor; none otherwise.
     /// </summary>
     public CharacterId Starter { get; init; } = CharacterId.None;
 
     /// <summary>
-    /// The characters spawned for a joining cooperative player's own squad(s) while their creation editor is open; empty otherwise.
+    /// The characters spawned for a joining or starting player's own squad(s) while their creation editor is open; empty otherwise.
     /// </summary>
     public IReadOnlyList<CharacterId> CreationMembers { get; init; } = [];
 

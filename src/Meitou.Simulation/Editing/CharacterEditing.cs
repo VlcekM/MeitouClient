@@ -139,9 +139,9 @@ public static class CharacterEditing
     }
 
     /// <summary>
-    /// Local creation covers the whole start. A remote cooperative seat covers either the initial start while it holds
-    /// <see cref="PlayerSeat.OwnsFactionCreation"/>, or its own spawned squad(s) in <see cref="PlayerSeat.CreationMembers"/>. A remote clan seat
-    /// may remake only its single starter while it still owns them.
+    /// Local creation covers the whole start. A remote seat covers either the initial cooperative start while it holds
+    /// <see cref="PlayerSeat.OwnsFactionCreation"/>, or its own spawned squad(s) in <see cref="PlayerSeat.CreationMembers"/>, falling back to
+    /// <see cref="PlayerSeat.Starter"/> when no member list is held.
     /// </summary>
     static bool CanCreate(PlayerSeat seat, CharacterCold cold, CharacterId id)
     {
@@ -153,8 +153,8 @@ public static class CharacterEditing
     }
 
     /// <summary>
-    /// One accepted creation edit also confirms a single-character clan starter. Local and cooperative squad starts confirm their whole squad
-    /// together via <see cref="FinishCreation"/>.
+    /// One accepted creation edit also confirms a legacy single-character starter. Local and multi-character starts with
+    /// <see cref="PlayerSeat.CreationMembers"/> confirm their whole squad together via <see cref="FinishCreation"/>.
     /// </summary>
     static void FinishEdit(World world, PopulationData data, PlayerSeat seat, CharacterCold cold, int slot, EditCharacter edit)
     {

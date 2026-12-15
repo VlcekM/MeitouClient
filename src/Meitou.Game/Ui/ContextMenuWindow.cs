@@ -351,16 +351,9 @@ sealed class ContextMenuWindow(PlayerInterface player)
         bool down = target.Down;   // vfunc 0x30, FUN_1405c9e10, from the snapshot
         var carriers = player.Selected().Where(c => c.Carrying == id).Select(c => c.Id).ToArray();
 
-        // A body the first selected carries: Put Down and nothing else (docs/game/ui-input.md "Context menu verbs"). With another selected first
-        // the body gets its branch's verbs and Put Down below. Carried by someone not of the player's, nothing (FUN_1407a6bc0 empties the list). No
-        // pick-up verb for a carried body: the non-hostile branches test +0x3d4, and a hostile one's Kidnap (246) cannot snatch. A bed and a cage
-        // take the carried body through their own menus (FurnitureUse).
-        if (player.Selected().FirstOrDefault(c => c.FirstSelected) is { } first && first.Carrying == id)
-        {
-            verbs.Add(PutDownVerb(carriers));
-            return verbs;
-        }
-
+        // A body carried by someone not of the player's gets no verbs (FUN_1407a6bc0 empties the list; admins still get their pick-up verb). A
+        // body carried by a player character gets its branch's verbs (Loot / Trade, no pick-up or throw-out), Put Down for any selected carrier,
+        // and the medic and shackle verbs below. A bed and a cage take the carried body through their own menus (FurnitureUse).
         if (!target.CarriedBy.IsNone
             && !player.Session.CurrentSnapshot.Characters.Any(c => c.Id == target.CarriedBy && player.IsViewers(c)))
         {
@@ -369,7 +362,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         }
 
         if (target.Prison is { } prison) PrisonerVerbs(verbs, target, prison, selection, down);
-        else if (player.IsViewers(target)) OwnCharacterVerbs(verbs, target, selection, down);
+        else if (player.IsViewers(target)) OwnCharacterVerbs(verbs, target, selection, down, carriers.Length < selection.Count);
         else
         {
             OtherCharacterVerbs(verbs, target, selection, down);
@@ -608,7 +601,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// gave its squad (<see cref="CharacterSnapshot.IsTrader"/>) gets the paid Trade first. Another clan's character (not
     /// <see cref="PlayerInterface.IsViewers"/>) is picked up only while down, as an NPC.
     /// </summary>
-    void OwnCharacterVerbs(List<(string, Action)> verbs, CharacterSnapshot target, IReadOnlyList<CharacterId> selection, bool down)
+    void OwnCharacterVerbs(List<(string, Action)> verbs, CharacterSnapshot target, IReadOnlyList<CharacterId> selection, bool down,
+        bool canFollow)
     {
         var id = target.Id;
         bool independent = player.Independent(id);
@@ -634,7 +628,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (!down)
             verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.CommandTick })));
 
-        verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.CommandTick })));
+        if (canFollow)
+            verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.CommandTick })));
         if (target.CarriedBy.IsNone && (down || (target.Carrying.IsNone && !independent && player.IsViewers(target))))
             verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick })));
         if (target.CanOpenInventory && !independent) verbs.Add(InventoryVerb(target));

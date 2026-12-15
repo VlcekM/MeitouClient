@@ -164,24 +164,21 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// Returns <paramref name="members"/> once all of them have arrived in the current snapshot; empty while waiting.
+    /// Returns <paramref name="members"/> once all of them have arrived in the current snapshot with their appearances; empty while waiting.
     /// </summary>
     IReadOnlyList<CharacterId> ReadyMembers(IReadOnlyList<CharacterId> members)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        return members.All(id => snapshot.Characters.Any(c => c.Id == id)) ? members : [];
+        return members.All(id => snapshot.Characters.Any(c => c.Id == id && c.Appearance is not null)) ? members : [];
     }
 
     /// <summary>
-    /// Every member of the starting squads once all of them have arrived in the current snapshot; empty while waiting.
+    /// Every member of the starting squads once all of them have arrived in the current snapshot with their appearances; empty while waiting.
     /// </summary>
     IReadOnlyList<CharacterId> CreationSquad()
     {
-        var snapshot = player.Session.CurrentSnapshot;
-        var members = snapshot.PlayerSquads.SelectMany(s => s.Members).ToList();
-        if (members.Count == 0) return [];
-
-        return members.All(id => snapshot.Characters.Any(c => c.Id == id)) ? members : [];
+        var members = player.Session.CurrentSnapshot.PlayerSquads.SelectMany(s => s.Members).ToList();
+        return members.Count == 0 ? [] : ReadyMembers(members);
     }
 
     /// <summary>
