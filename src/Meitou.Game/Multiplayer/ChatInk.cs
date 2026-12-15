@@ -75,6 +75,11 @@ static class ChatInk
     }
 
     /// <summary>
+    /// The Local channel's tag (saturated green, distinct from Global's beige).
+    /// </summary>
+    const string LocalTag = "0.36 0.84 0.42";
+
+    /// <summary>
     /// The Faction channel's tag (the dialogue log's system colour).
     /// </summary>
     const string FactionTag = "0.776 0.675 0.416";
@@ -92,13 +97,13 @@ static class ChatInk
         : Tag(null);
 
     /// <summary>
-    /// The colour of a line of <paramref name="channel"/>'s tag: the palette's Main for Global, Good for Local, gold for Faction; a notice's
-    /// (<paramref name="channel"/> null) is the palette's BadBright.
+    /// The colour of a line of <paramref name="channel"/>'s tag: the palette's Main for Global, saturated green (<see cref="LocalTag"/>) for Local,
+    /// gold for Faction; a notice's (<paramref name="channel"/> null) is the palette's BadBright.
     /// </summary>
     public static string Tag(ChatChannel? channel) => channel switch
     {
         null => PlayerInterface.BadBrightColour,
-        ChatChannel.Local => PlayerInterface.GoodColour,
+        ChatChannel.Local => LocalTag,
         ChatChannel.Faction => FactionTag,
         _ => PlayerInterface.MainColour,
     };
