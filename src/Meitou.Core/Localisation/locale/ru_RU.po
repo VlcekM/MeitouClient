@@ -9916,3 +9916,12 @@ msgstr "Скрыть слот"
 
 msgid "Show slot"
 msgstr "Показать слот"
+
+msgid "Effective stat values"
+msgstr "Итоговые значения характеристик"
+
+msgid "Effective stats"
+msgstr "Итоговые хар-ки"
+
+msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
+msgstr "Показывает в панели персонажа итоговые изменённые значения характеристик (как в оригинальной Kenshi) вместо базовых уровней."

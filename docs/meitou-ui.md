@@ -64,11 +64,13 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     (Dismantle, pause, doors, mod buttons) in the grid under the rows; a click runs `PlayerInterface.ExecuteUiAction`, the For sale button asks
     for confirmation, [house purchase](simulation.md#town-house-purchases)). **Observed** (headless run on a new game's save in Stack: a
     Small Shack for c.1,500, the confirmation, the purchase). Its stat rows show each stat's trained level and change to the effective value as
-    the stats window does (`MeitouStatsWindow.ReadStat`, `HudStatLine.Stat`); the Faithful panel keeps the original's value and gear change.
+    the stats window does (`MeitouStatsWindow.ReadStat`, `HudStatLine.Stat`); with `Effective stat values` (`HudEffectiveStats`, default off,
+    nested under Meitou UI in Settings -> Interface and on the Inspector in Edit HUD mode) they instead show the effective total coloured by its
+    modifier, matching the Faithful panel and original Kenshi.
     Edit-mode options: `Rib cage` / `Clean bars`, `Bar colours: Paper` (default, the game's paper bar textures) / `Colour` (`HudBarColours`;
     in both bar styles, character rows only: a dark track with flat fills with a lighter top edge, `bar-colour-life` green for flesh and Blood,
     `bar-colour-robot` blue for robotic limbs, the Hunger row's middle layer, its hunger below the penalty line, `bar-colour-hunger` amber; the
-    other layers their flat bar tokens, label ink picked against the green), `Katana`, `XP hairlines`. In both colours a stump or crushed limb
+    other layers their flat bar tokens, label ink picked against the green), `Katana`, `XP hairlines`, `Effective stats`. In both colours a stump or crushed limb
     draws `Kenshi_LifeBarCrushedSkin` (`Kenshi_UI.png` 338,117, its X pattern) over the whole bar on top of the fills, as the original's row
     (`MedicalBarLayers`). The header's name (15) and faction (12,
     muted) and a status that is not bad take the paper ink; a bad status `bad`. Its bars, the building panel's and the outpost card's meters

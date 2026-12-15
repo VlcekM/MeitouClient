@@ -10721,3 +10721,12 @@ msgstr "隐藏槽位"
 
 msgid "Show slot"
 msgstr "显示槽位"
+
+msgid "Effective stat values"
+msgstr "有效属性数值"
+
+msgid "Effective stats"
+msgstr "有效属性"
+
+msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
+msgstr "在角色面板中显示修正后的最终属性总值（与原版 Kenshi 一致），而非基础训练等级。"

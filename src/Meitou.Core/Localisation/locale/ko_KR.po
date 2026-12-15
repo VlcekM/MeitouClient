@@ -9908,3 +9908,12 @@ msgstr "슬롯 숨기기"
 
 msgid "Show slot"
 msgstr "슬롯 표시"
+
+msgid "Effective stat values"
+msgstr "유효 능력치 값"
+
+msgid "Effective stats"
+msgstr "유효 능력치"
+
+msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
+msgstr "캐릭터 정보창에 기본 훈련 수치 대신 보정이 적용된 최종 능력치 합계(원본 Kenshi 방식)를 표시합니다."

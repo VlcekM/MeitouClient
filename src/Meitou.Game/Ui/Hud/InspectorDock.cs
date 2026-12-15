@@ -114,7 +114,7 @@ internal sealed class InspectorDock
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
         float baseScale, bool cleanBars, bool katanaDecor, bool statHairlines = true, Action<UiRect, bool>? drawModSections = null,
-        bool cacheAllowed = false, ulong themeHash = 0, bool colourBars = false)
+        bool cacheAllowed = false, ulong themeHash = 0, bool colourBars = false, bool effectiveStats = false)
     {
         if (!placement.Visible)
         {
@@ -152,7 +152,7 @@ internal sealed class InspectorDock
             ulong hash = (uint)HashCode.Combine(
                 System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.CurrentSnapshot),
                 lead!.Id,
-                (cleanBars, katanaDecor, statHairlines, colourBars),
+                (cleanBars, katanaDecor, statHairlines, colourBars, effectiveStats),
                 bounds, s, themeHash);
             if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
             {
@@ -172,7 +172,8 @@ internal sealed class InspectorDock
         using (canvas.Motion.SnapBars(fresh))
         {
             if (building is not null) _building.Draw(canvas, player, building, headR, bodyR, s, drawModSections);
-            else DrawCharacter(canvas, player, lead!, headR, bodyR, s, viewportH, cleanBars, colourBars, katanaDecor, statHairlines, drawModSections);
+            else DrawCharacter(canvas, player, lead!, headR, bodyR, s, viewportH, cleanBars, colourBars, katanaDecor, statHairlines,
+                effectiveStats, drawModSections);
         }
 
         if (recording)
@@ -218,13 +219,14 @@ internal sealed class InspectorDock
     /// Draws the lead character's header, body and Stats &amp; Vitals drawer.
     /// </summary>
     void DrawCharacter(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect headR, UiRect bodyR, float s, float viewportH,
-        bool cleanBars, bool colourBars, bool katanaDecor, bool statHairlines, Action<UiRect, bool>? drawModSections)
+        bool cleanBars, bool colourBars, bool katanaDecor, bool statHairlines, bool effectiveStats, Action<UiRect, bool>? drawModSections)
     {
         float fullDrawerH = 114f * s;
         bool dropDown = headR.Y < fullDrawerH + 20f * s && (viewportH - (bodyR.Y + bodyR.Height)) > headR.Y;
 
         DrawCharacterExtras(canvas, player, lead, headR, bodyR, s, dropDown);
-        DrawCharacterInspector(canvas, player, lead, headR, bodyR, s, cleanBars, colourBars, katanaDecor, statHairlines, dropDown, drawModSections);
+        DrawCharacterInspector(canvas, player, lead, headR, bodyR, s, cleanBars, colourBars, katanaDecor, statHairlines, effectiveStats, dropDown,
+            drawModSections);
     }
 
     /// <summary>
@@ -358,8 +360,8 @@ internal sealed class InspectorDock
     /// Draws the character parchment header (with optional katana ornament) and unified rust body.
     /// </summary>
     void DrawCharacterInspector(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead,
-        UiRect headR, UiRect bodyR, float s, bool cleanBars, bool colourBars, bool katanaDecor, bool statHairlines, bool dropDown,
-        Action<UiRect, bool>? drawModSections)
+        UiRect headR, UiRect bodyR, float s, bool cleanBars, bool colourBars, bool katanaDecor, bool statHairlines, bool effectiveStats,
+        bool dropDown, Action<UiRect, bool>? drawModSections)
     {
         var (healthText, healthCol, healthTip) = lead.Body is not null
             ? HudPanels.HealthWord(lead, player.FixDyingLabel)
@@ -379,7 +381,7 @@ internal sealed class InspectorDock
         // Vertical column divider
         canvas.Renderer.Rect(new UiRect(bodyR.X + leftW, bodyR.Y + 1f, 1f, bodyR.Height - 2f), canvas.Tokens.PlateRim);
 
-        DrawCharacterLeftColumn(canvas, player, lead, leftR, s, statHairlines, dropDown, drawModSections);
+        DrawCharacterLeftColumn(canvas, player, lead, leftR, s, statHairlines, effectiveStats, dropDown, drawModSections);
         DrawCharacterMedicalColumn(canvas, player, lead, rightR, s, cleanBars, colourBars);
     }
 
@@ -388,7 +390,7 @@ internal sealed class InspectorDock
     /// and the bottom speed / Advanced stats toggle button.
     /// </summary>
     void DrawCharacterLeftColumn(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect r, float s,
-        bool statHairlines, bool dropDown, Action<UiRect, bool>? drawModSections)
+        bool statHairlines, bool effectiveStats, bool dropDown, Action<UiRect, bool>? drawModSections)
     {
         float padX = 12f * s;
         float x = r.X + padX;
@@ -421,7 +423,7 @@ internal sealed class InspectorDock
         {
             for (int i = 0; i < stats.Count; i++)
             {
-                if (StatRow(lead, stats[i]).Delta != 0)
+                if (StatRow(lead, stats[i], effectiveStats).Delta != 0)
                 {
                     hasAnyDelta = true;
                     break;
@@ -450,10 +452,10 @@ internal sealed class InspectorDock
         for (int i = 0; i < statCount; i++)
         {
             var st = stats![i];
-            var (baseStr, delta, xpFrac) = StatRow(lead, st);
+            var (valueStr, delta, xpFrac) = StatRow(lead, st, effectiveStats);
             string? deltaStr = delta > 0 ? $"+{delta}" : delta < 0 ? $"{delta}" : null;
-            canvas.TwoLaneStatRow(new UiRect(x, rowY, w, rowDrawH), HudPanels.WithoutColon(Loc.Tr(st.Label)), baseStr,
-                deltaStr, delta > 0, hasAnyDelta, xpFrac, FormatTooltip(null, st.Tip), statHairlines);
+            canvas.TwoLaneStatRow(new UiRect(x, rowY, w, rowDrawH), HudPanels.WithoutColon(Loc.Tr(st.Label)), valueStr,
+                deltaStr, delta > 0, hasAnyDelta, xpFrac, FormatTooltip(null, st.Tip), statHairlines, colourValue: effectiveStats);
             rowY += rowStep;
         }
 
@@ -489,18 +491,27 @@ internal sealed class InspectorDock
     }
 
     /// <summary>
-    /// A stat row's left number, change and XP fraction: for a line with a stat the trained level and its change to the effective value, read as
-    /// the stats window reads them (<see cref="MeitouStatsWindow.ReadStat"/>), so the two show the same numbers; a line without a stat its unhurt
-    /// value and change; a word line its word alone.
+    /// A stat row's left number, change and XP fraction: by default, for a line with a stat the trained level and its change to the effective value,
+    /// read as the stats window reads them (<see cref="MeitouStatsWindow.ReadStat"/>), so the two show the same numbers; when
+    /// <paramref name="effectiveStats"/> is true, the effective value and its change from the unhurt value (matching original Kenshi and
+    /// <see cref="HudPanels.StatsLines"/>); a line without a stat its unhurt (or effective) value and change; a word line its word alone.
     /// </summary>
-    static (string Base, int Delta, float XpFrac) StatRow(CharacterSnapshot lead, HudStatLine line)
+    static (string Value, int Delta, float XpFrac) StatRow(CharacterSnapshot lead, HudStatLine line, bool effectiveStats)
     {
         if (line.Text is { } word) return (word, 0, 0f);
+        if (effectiveStats)
+        {
+            int value = (int)line.Value;
+            int delta = value - (int)line.Base;
+            float xp = line.Stat is { } effStat ? MeitouStatsWindow.ReadStat(lead, effStat).XpFrac : line.Base - MathF.Floor(line.Base);
+            return (value.ToString(CultureInfo.InvariantCulture), delta, xp);
+        }
+
         if (line.Stat is not { } stat)
             return (((int)line.Base).ToString(CultureInfo.InvariantCulture), (int)line.Value - (int)line.Base, line.Base - MathF.Floor(line.Base));
 
-        var (_, baseInt, delta, xpFrac, _) = MeitouStatsWindow.ReadStat(lead, stat);
-        return (baseInt.ToString(CultureInfo.InvariantCulture), delta, xpFrac);
+        var (_, baseInt, statDelta, xpFrac, _) = MeitouStatsWindow.ReadStat(lead, stat);
+        return (baseInt.ToString(CultureInfo.InvariantCulture), statDelta, xpFrac);
     }
 
     /// <summary>

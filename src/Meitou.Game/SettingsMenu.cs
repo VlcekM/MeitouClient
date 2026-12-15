@@ -2168,6 +2168,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.MeitouMainMenu = Config.MeitouMainMenu = true;
         Player.SpeedUnit = Config.SpeedUnit = SpeedUnit.Mph;
         Config.RunSpeedLabels = RunSpeedLabelMode.IconAndText;
+        Config.HudEffectiveStats = false;
         Player.Floaters = Config.Floaters = FloaterMode.Simple;
         Player.GreyUnavailableVerbs = Config.GreyUnavailableVerbs = true;
         Player.InterfaceScale = Config.InterfaceScale = 1;

@@ -355,6 +355,7 @@ internal sealed class HudComposer : IDisposable
         string? prevBarColours = cfg?.HudBarColours;
         bool prevKatana = cfg?.HudKatanaDecor ?? true;
         bool prevStatHairlines = cfg?.HudStatHairlines ?? true;
+        bool prevEffectiveStats = cfg?.HudEffectiveStats ?? false;
         string? prevSquadBg = cfg?.HudSquadBackground;
         string? prevSquadTabs = cfg?.HudSquadTabs;
         string? prevSquadAlign = cfg?.HudSquadAlign;
@@ -386,6 +387,7 @@ internal sealed class HudComposer : IDisposable
                     if (prevBarColours is not null) cfg.HudBarColours = prevBarColours;
                     cfg.HudKatanaDecor = prevKatana;
                     cfg.HudStatHairlines = prevStatHairlines;
+                    cfg.HudEffectiveStats = prevEffectiveStats;
                     if (prevSquadBg is not null) cfg.HudSquadBackground = prevSquadBg;
                     if (prevSquadTabs is not null) cfg.HudSquadTabs = prevSquadTabs;
                     if (prevSquadAlign is not null) cfg.HudSquadAlign = prevSquadAlign;
@@ -498,6 +500,7 @@ internal sealed class HudComposer : IDisposable
         bool colourBars = string.Equals(cfg?.HudBarColours, "colour", StringComparison.OrdinalIgnoreCase);
         bool katana = cfg?.HudKatanaDecor ?? true;
         bool statHairlines = cfg?.HudStatHairlines ?? true;
+        bool effectiveStats = cfg?.HudEffectiveStats ?? false;
         bool solidSquad = string.Equals(cfg?.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase);
         string squadTabs = cfg?.HudSquadTabs ?? "bottom";
         string squadAlign = cfg?.HudSquadAlign ?? "center";
@@ -541,7 +544,7 @@ internal sealed class HudComposer : IDisposable
         Action<UiRect>? modPills = ModHost.HasUtilityPills ? r => ModHost.DrawUtilityPills(_modCanvas, ctx, r) : null;
 
         _inspector.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), width, height, baseScale,
-            cleanBars, katana, statHairlines, modInspector, cacheAllowed, themeHash, colourBars);
+            cleanBars, katana, statHairlines, modInspector, cacheAllowed, themeHash, colourBars, effectiveStats);
 
         Span<UiRect> squadNeighbours =
         [
@@ -1088,6 +1091,13 @@ internal sealed class HudComposer : IDisposable
                 Loc.Tr("Show thin XP progress hairlines beneath character combat stats."),
                 () => cfg.HudStatHairlines,
                 on => cfg.HudStatHairlines = on));
+
+            _inspectorOptions.Add(MeitouDockOption.Toggle(
+                "effective-stats",
+                Loc.Tr("Effective stats"),
+                Loc.Tr("Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."),
+                () => cfg.HudEffectiveStats,
+                on => cfg.HudEffectiveStats = on));
 
             _squadOptions.Add(MeitouDockOption.Toggle(
                 "squad-bg",
