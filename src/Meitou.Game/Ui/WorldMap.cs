@@ -1411,7 +1411,7 @@ sealed class WorldMap(PlayerInterface player)
             if (trade.Stock.FirstOrDefault(i => i.Index == int.Parse(stockIndex, CultureInfo.InvariantCulture)) is not { } stock)
                 return false;
 
-            if (ReadsInPlace(stock.Material))
+            if (ReadsInPlace(stock.Record, stock.Material))
             {
                 ReadInPlace(trade.Customer, ItemOwner.Stock, stock.Token);
                 return true;
@@ -1465,11 +1465,12 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether a right click reads an item of <paramref name="material"/> where it lies: the server's Learn in place rule is on and the item is a
-    /// blueprint or a map item (docs/game/loot-recovery.md "Learn in place").
+    /// Whether a right click reads the item of <paramref name="record"/> and <paramref name="material"/> where it lies: the server's Learn in place
+    /// rule is on and the item is a blueprint (its material is the research) or a map item (its record is the map; its material is empty)
+    /// (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
-    bool ReadsInPlace(string material) =>
-        player.Session.CurrentSnapshot.Rules.LearnInPlace && (IsResearch?.Invoke(material) == true || MapItemTowns?.Invoke(material) is not null);
+    bool ReadsInPlace(string record, string material) =>
+        player.Session.CurrentSnapshot.Rules.LearnInPlace && (IsResearch?.Invoke(material) == true || MapItemTowns?.Invoke(record) is not null);
 
     /// <summary>
     /// Reads the blueprint or map item <paramref name="token"/> of <paramref name="from"/>'s window in place, for <paramref name="reader"/>'s faction.
@@ -1526,7 +1527,7 @@ sealed class WorldMap(PlayerInterface player)
         {
             int code = int.Parse(raw, CultureInfo.InvariantCulture);
             var stored = code >= 1000 ? machine.Storage?.Items.FirstOrDefault(i => i.Index == code - 1000) : null;
-            if (stored is not null && ReadsInPlace(stored.Material))
+            if (stored is not null && ReadsInPlace(stored.Record, stored.Material))
             {
                 ReadInPlace(lead.Id, ItemOwner.AtSite(machine.Site), Token(stored));
                 return true;
@@ -1549,7 +1550,7 @@ sealed class WorldMap(PlayerInterface player)
             if (!loot || player.TradeWindows.LootBody()?.ItemGrid?.Items.FirstOrDefault(i => i.Index == at) is not { } looted)
                 return false;
 
-            if (ReadsInPlace(looted.Material))
+            if (ReadsInPlace(looted.Record, looted.Material))
             {
                 ReadInPlace(looter, ItemOwner.Of(player.TradeWindows.LootBody()!.Id), Token(looted));
                 return true;
