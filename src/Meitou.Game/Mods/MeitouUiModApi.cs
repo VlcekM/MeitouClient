@@ -394,6 +394,12 @@ internal sealed class ModKitCanvasAdapter(KitCanvas canvas) : IMeitouCanvas
     /// </summary>
     public uint Scope { get; set; }
 
+    /// <summary>
+    /// Whether each interactive widget drawn registers its rectangle as a HUD hit area, so the pointer's presses reach it: set while a seam
+    /// draws outside every dock's own hit area (the utility pills, above the Command Dock), where a press would otherwise go to the world.
+    /// </summary>
+    public bool RegistersHitAreas { get; set; }
+
     /// <inheritdoc />
     public float Scale => canvas.Scale;
 
@@ -425,24 +431,39 @@ internal sealed class ModKitCanvasAdapter(KitCanvas canvas) : IMeitouCanvas
         canvas.TwoLaneStatRow(rect, label, baseValue, delta, deltaGood, !string.IsNullOrEmpty(delta), xpFraction, tooltip);
 
     /// <inheritdoc />
-    public bool Button(string id, UiRect rect, string label, bool selected = false, bool danger = false, bool disabled = false, string? tooltip = null) =>
-        canvas.ForgedButton(KitMotion.Id(Scope, id), rect, label, selected, danger, disabled, tooltip: tooltip);
+    public bool Button(string id, UiRect rect, string label, bool selected = false, bool danger = false, bool disabled = false, string? tooltip = null)
+    {
+        TakePresses(rect);
+        return canvas.ForgedButton(KitMotion.Id(Scope, id), rect, label, selected, danger, disabled, tooltip: tooltip);
+    }
 
     /// <inheritdoc />
-    public bool PaperButton(string id, UiRect rect, string label, bool disabled = false, string? tooltip = null) =>
-        canvas.PaperButton(KitMotion.Id(Scope, id), rect, label, disabled, tooltip: tooltip);
+    public bool PaperButton(string id, UiRect rect, string label, bool disabled = false, string? tooltip = null)
+    {
+        TakePresses(rect);
+        return canvas.PaperButton(KitMotion.Id(Scope, id), rect, label, disabled, tooltip: tooltip);
+    }
 
     /// <inheritdoc />
-    public bool StanceToggle(string id, UiRect rect, string label, bool isOn, bool disabled = false, string? tooltip = null) =>
-        canvas.StanceToggle(KitMotion.Id(Scope, id), rect, label, isOn, disabled, tooltip);
+    public bool StanceToggle(string id, UiRect rect, string label, bool isOn, bool disabled = false, string? tooltip = null)
+    {
+        TakePresses(rect);
+        return canvas.StanceToggle(KitMotion.Id(Scope, id), rect, label, isOn, disabled, tooltip);
+    }
 
     /// <inheritdoc />
-    public bool Tick(string id, UiRect rect, bool isChecked, string? tooltip = null) =>
-        canvas.TickBox(KitMotion.Id(Scope, id), rect, isChecked, tooltip);
+    public bool Tick(string id, UiRect rect, bool isChecked, string? tooltip = null)
+    {
+        TakePresses(rect);
+        return canvas.TickBox(KitMotion.Id(Scope, id), rect, isChecked, tooltip);
+    }
 
     /// <inheritdoc />
-    public float Slider(string id, UiRect rect, float value, float min, float max, string? tooltip = null) =>
-        canvas.ForgedSlider(KitMotion.Id(Scope, id), rect, value, min, max, tooltip);
+    public float Slider(string id, UiRect rect, float value, float min, float max, string? tooltip = null)
+    {
+        TakePresses(rect);
+        return canvas.ForgedSlider(KitMotion.Id(Scope, id), rect, value, min, max, tooltip);
+    }
 
     /// <inheritdoc />
     public void ProgressBar(string id, UiRect rect, float fraction) =>
@@ -455,6 +476,7 @@ internal sealed class ModKitCanvasAdapter(KitCanvas canvas) : IMeitouCanvas
     /// <inheritdoc />
     public float BeginScrollWell(string id, UiRect rect, float contentHeight)
     {
+        TakePresses(rect);
         canvas.Well(rect);
         float offset = canvas.Input.Scroll(KitMotion.Id(Scope, id), rect, contentHeight);
         canvas.Renderer.PushClip(rect);
@@ -472,5 +494,13 @@ internal sealed class ModKitCanvasAdapter(KitCanvas canvas) : IMeitouCanvas
             canvas.Input.HoveredTooltip = text;
             canvas.Input.HoveredRect = rect;
         }
+    }
+
+    /// <summary>
+    /// Registers <paramref name="rect"/> as a HUD hit area when <see cref="RegistersHitAreas"/> is set, before the widget in it is drawn.
+    /// </summary>
+    void TakePresses(UiRect rect)
+    {
+        if (RegistersHitAreas) canvas.Input.RegisterHitArea(rect);
     }
 }
