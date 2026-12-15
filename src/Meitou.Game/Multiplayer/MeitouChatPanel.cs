@@ -308,7 +308,8 @@ internal sealed class MeitouChatPanel
 
         var renderer = canvas.Renderer;
         float pad = DropPad * s, rowH = DropRowHeight * s;
-        float widest = suggestions.Names.Max(n => renderer.MeasureText("@" + n, px));
+        float tagW = renderer.MeasureMonoText(OnlineTag(), px);
+        float widest = suggestions.Names.Max(n => renderer.MeasureText("@" + n, px)) + tagW;
         float width = MathF.Min(well.Width, MathF.Max(DropMinWidth * s, widest + pad * 4f));
         float height = suggestions.Names.Count * rowH + pad * 2f;
         float top = below ? well.Y + well.Height + Pad * s + 2f * s : well.Y - height - 2f * s;
@@ -323,7 +324,8 @@ internal sealed class MeitouChatPanel
     }
 
     /// <summary>
-    /// One name of the drop-down in <paramref name="r"/>: <c>@</c> and the name, on a filled and rimmed row when <paramref name="selected"/>.
+    /// One name of the drop-down in <paramref name="r"/>: <c>@</c> and the name, then <see cref="OnlineTag"/> in the monospace font (every name offered
+    /// is a held seat, <see cref="ChatPings.HeldSeats"/>), on a filled and rimmed row when <paramref name="selected"/>.
     /// </summary>
     static void DrawSuggestion(KitCanvas canvas, string name, bool selected, UiRect r, float px)
     {
@@ -332,10 +334,19 @@ internal sealed class MeitouChatPanel
         float inset = 4f * canvas.Scale;
         if (selected) renderer.Rect(r, Vector4.Lerp(tokens.Plate, tokens.Paper, 0.3f) with { W = 0.92f }, 3f * canvas.Scale, tokens.BrassLight);
 
+        string tag = OnlineTag();
+        float tagW = renderer.MeasureMonoText(tag, px);
         float y = r.Y + (r.Height - renderer.LineHeight(px)) * 0.5f;
-        string text = renderer.FitText("@" + name, r.Width - inset * 2f, px);
-        renderer.DrawText(text, r.X + inset, y, px, selected ? tokens.PaperLight : tokens.GreyedBright);
+        string text = renderer.FitText("@" + name, r.Width - inset * 2f - tagW, px);
+        float nameW = renderer.DrawText(text, r.X + inset, y, px, selected ? tokens.PaperLight : tokens.GreyedBright);
+
+        renderer.DrawMonoText(tag, r.X + inset + nameW, y, px, ChatRows.Ink(ChatInk.Time));
     }
+
+    /// <summary>
+    /// The mark after a drop-down name whose player is online, a space before it.
+    /// </summary>
+    static string OnlineTag() => " " + Loc.Tr("[online]");
 
     /// <summary>
     /// Whether the caret shows in this half of its blink (about a second a blink).

@@ -9894,3 +9894,6 @@ msgstr "Desvincular"
 
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Desvincula el cofre de su cama antes de fijarle su propio alquiler."
+
+msgid "[online]"
+msgstr "[en línea]"

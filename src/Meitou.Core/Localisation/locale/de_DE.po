@@ -9894,3 +9894,6 @@ msgstr "Trennen"
 
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Trenne die Truhe zuerst von ihrem Bett, bevor du eine eigene Miete festlegst."
+
+msgid "[online]"
+msgstr "[online]"

@@ -10703,3 +10703,6 @@ msgstr "取消关联"
 
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "请先取消储物箱与床铺的关联，再单独设置租金。"
+
+msgid "[online]"
+msgstr "[在线]"

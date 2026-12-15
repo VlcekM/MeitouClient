@@ -9898,3 +9898,6 @@ msgstr "Отвязать"
 
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Отвяжите сундук от кровати, прежде чем назначать ему отдельную плату."
+
+msgid "[online]"
+msgstr "[в сети]"

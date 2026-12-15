@@ -9894,3 +9894,6 @@ msgstr "Délier"
 
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Déliez le coffre de son lit avant de lui fixer son propre loyer."
+
+msgid "[online]"
+msgstr "[en ligne]"

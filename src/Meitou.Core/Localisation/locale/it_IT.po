@@ -9894,3 +9894,6 @@ msgstr "Scollega"
 
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Scollega la cassa dal suo letto prima di impostarle un affitto proprio."
+
+msgid "[online]"
+msgstr "[online]"
