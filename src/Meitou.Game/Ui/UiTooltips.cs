@@ -435,6 +435,13 @@ public static class UiTooltips
                 }
             }
 
+            if (hasAnchor)
+            {
+                var a = anchor!.Value;
+                hard += OverlapArea(cand, a);
+                pad += OverlapArea(cand, new(a.X - gap, a.Y - gap, a.Width + 2 * gap, a.Height + 2 * gap));
+            }
+
             float dist = DistanceSqToRect(cand, refX, refY);
             if (hard < bestHard - 0.5f
                 || (MathF.Abs(hard - bestHard) <= 0.5f && pad < bestPad - 0.5f)
@@ -495,7 +502,19 @@ public static class UiTooltips
             }
         }
 
-        if (found) return new(minX, minY, maxX - minX, maxY - minY);
+        if (found)
+        {
+            if (anchor is { Width: > 0, Height: > 0 } a)
+            {
+                minX = MathF.Min(minX, a.X);
+                minY = MathF.Min(minY, a.Y);
+                maxX = MathF.Max(maxX, a.X + a.Width);
+                maxY = MathF.Max(maxY, a.Y + a.Height);
+            }
+
+            return new(minX, minY, maxX - minX, maxY - minY);
+        }
+
         return anchor is { Width: > 0, Height: > 0 } rect ? rect : new(pointer.X, pointer.Y, 0, 0);
     }
 

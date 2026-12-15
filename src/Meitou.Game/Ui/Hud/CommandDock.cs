@@ -328,8 +328,12 @@ internal sealed class CommandDock
         string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr(tipKey), action);
         if (votes.Tip is { } voteTip) tip = (tip is null ? "" : tip + "\n") + voteTip;
 
-        var (hov, pressed, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, tip, focusable: true);
-        if (hov) speedTag.Hover(i);
+        var (hov, pressed, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, i == 0 ? tip : null, focusable: true);
+        if (hov)
+        {
+            speedTag.Hover(i);
+            if (i > 0 && !string.IsNullOrEmpty(tip)) canvas.Input.SetTooltip(SpeedButtonTag.TooltipAnchor(canvas, btnR, s), tip);
+        }
 
         // MeitouAtlas.SpeedButtonStates: pushed while held, else highlighted under the pointer; the current speed's button in the selected
         // (lit) states, as the original's.
@@ -342,7 +346,7 @@ internal sealed class CommandDock
         else
         {
             string label = i == 0 ? fallback : SpeedText(player.ButtonSpeed(i));
-            canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, label, selected: active, fontSize: 10.5f, uppercase: false, tooltip: tip);
+            canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, label, selected: active, fontSize: 10.5f, uppercase: false, tooltip: i == 0 ? tip : null);
         }
 
         if (votes.Voters.Count > 0) DrawVoteCount(canvas, btnR, votes.Voters.Count, votes.Forced, s);
