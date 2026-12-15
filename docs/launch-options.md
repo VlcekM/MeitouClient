@@ -30,7 +30,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--stop-with-host` | | off | With `--listen` and `MEITOU_HOST_TOKEN`: the server ends when its host's connection has been gone 8 s, or when no host came within 3 minutes (the title's Host page starts its servers so; [host and join](replication.md#host-and-join)). |
 | `--max-players <n>` | 0-200 | `0` (no limit) | With `--listen`: the most players seated at once, the host among them; a new player beyond it is refused ("the server is full"), a reconnect never ([joining](replication.md#transport-and-fan-out)). A Steam lobby is made that large. The Host window's *Max players* box passes it. |
 | `--pause-when-empty` | | off | With `--listen`: the clock stops while no player is connected (every remote seat away) and runs again when one joins, in either mode ([clock](replication.md#replica-session)). |
-| `--release-normal-speed <on\|off>` | `on`, `off` | `on` | With `--listen`: withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds while its faction is not in combat ([clock](replication.md#replica-session)). |
+| `--release-normal-speed <on\|off>` | `on`, `off` | `off` | With `--listen`: withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds while its faction is not in combat ([clock](replication.md#replica-session)). |
 | `--admin-port <port>` | 1-65535 | off | Dedicated [web administration](dedicated-server.md#web-administration) with `MEITOU_ADMIN_PASSWORD`. |
 | `--admin-bind <address>` | IP address | `127.0.0.1` | HTTP bind address for `--admin-port`. |
 | `--rcon-port <port>` | 1-65535 | off | With `--listen` and `MEITOU_RCON_PASSWORD`: opens a Source RCON TCP listener on this port ([RCON](dedicated-server.md#rcon)). |

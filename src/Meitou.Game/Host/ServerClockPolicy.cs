@@ -13,12 +13,12 @@ namespace Meitou.Game.Host;
 /// asked (one who asked nothing, or took the vote back, does not hold the others back), 1x while none asked, and paused while an admin holds pause
 /// (the hub takes the pause out of anyone else's request, <c>CommandGate</c>). An admin's forced request (Shift+click, <see cref="SetTimeScale.Forced"/>):
 /// in either mode the clock follows it over every vote. A seat that is away or still making its character asks for nothing, so a player who leaves
-/// does not keep the world paused. With <c>--release-normal-speed</c> (on by default), a seat's non-forced 1x vote is withdrawn after
+/// does not keep the world paused. With <c>--release-normal-speed on</c> (off by default), a seat's non-forced 1x vote is withdrawn after
 /// <see cref="NormalSpeedTimeoutSeconds"/> unpaused seconds while its faction is not in combat. With <c>--pause-when-empty</c> the clock stops
 /// while no player is connected, in either mode. An operator's clock (<see cref="Operator"/>) overrides all of it. Run once per loop frame, before
 /// the world's ticks.
 /// </summary>
-sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = true)
+sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = false)
 {
     #region Policy
 

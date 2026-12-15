@@ -259,7 +259,7 @@ sealed class GameOptions
     public bool PauseWhenEmpty;
     /// <summary>
     /// <c>--release-normal-speed</c>: with <c>--listen</c>, withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds out of combat;
-    /// null: the default (on).
+    /// null: the default (off).
     /// </summary>
     public bool? ReleaseNormalSpeed;
     /// <summary>
@@ -564,7 +564,7 @@ sealed class GameOptions
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)
           --pause-when-empty         with --listen: stop the clock while no player is connected
-          --release-normal-speed <on|off> with --listen: drop a seat's 1x speed vote after 30 s out of combat (default on)
+          --release-normal-speed <on|off> with --listen: drop a seat's 1x speed vote after 30 s out of combat (default off)
           --title-notice <text>      show this text in a message box when the title opens
           --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
           --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
