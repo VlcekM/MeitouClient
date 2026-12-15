@@ -22,6 +22,11 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     public bool IsAdmin { get; init; }
 
     /// <summary>
+    /// Whether the server itself said it (its operator's announcement or its own news), named "Server" and drawn yellow.
+    /// </summary>
+    public bool IsServer { get; init; }
+
+    /// <summary>
     /// This computer's time of day when the line arrived (the wire carries none), shown before it (<see cref="ChatInk.TimePrefix"/>).
     /// </summary>
     public DateTime Time { get; init; } = DateTime.Now;
@@ -218,7 +223,12 @@ sealed class ChatLog
 
         string sender = server ? Loc.Tr("Server") : line.Sender;
         var mentions = MentionsOf(line, server, connection);
-        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin, Mentions = mentions };
+        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp())
+        {
+            IsAdmin = line.IsAdmin,
+            IsServer = server,
+            Mentions = mentions,
+        };
         Add(entry);
         if (line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
 
