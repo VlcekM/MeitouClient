@@ -572,6 +572,17 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool LimitBuildMoveDistance { get; set; } = true;
 
     /// <summary>
+    /// Whether the server this client plays on limits building moves whatever <see cref="LimitBuildMoveDistance"/> says
+    /// (<see cref="Simulation.Session.WorldRules.LimitBuildingMoves"/>).
+    /// </summary>
+    internal bool ServerLimitsBuildMoves => Session.CurrentSnapshot.Rules.LimitBuildingMoves;
+
+    /// <summary>
+    /// Whether the build gizmo holds a building's move to half its size: the local setting or the server's rule.
+    /// </summary>
+    internal bool BuildMovesLimited => LimitBuildMoveDistance || ServerLimitsBuildMoves;
+
+    /// <summary>
     /// A selected building's own window opens above the information panel extended, and follows its ^ button, instead of over its state lines
     /// (<see cref="UserConfig.FixBuildingWindowClear"/>); off, it sits above the collapsed panel as in the original.
     /// </summary>

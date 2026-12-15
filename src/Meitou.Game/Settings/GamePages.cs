@@ -1456,10 +1456,7 @@ sealed class GamePages(SettingsMenu menu)
             + "item under the pointer in a character's grid, so long items fit across. Worn items are never turned. In the game items "
             + "cannot be turned. From ErasmianFolly's GetRotatedIdiot.",
             Toggle: new("Item rotation", () => menu.Config.RotateItems, SetRotateItems)));
-        result.Add(new("Limit building move distance",
-            "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a "
-            + "distance limit.",
-            Toggle: new("Limit building move distance", () => menu.Config.LimitBuildMoveDistance, SetLimitBuildMoveDistance, OnOff: true)));
+        result.Add(BuildMoveLimitRow());
         AddHideHatsRows(result);
         result.Add(new("Dye all colourable player gear",
             "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has "
@@ -1507,6 +1504,25 @@ sealed class GamePages(SettingsMenu menu)
     /// The Item rotation switch, into the config and the inventory windows.
     /// </summary>
     void SetRotateItems(bool on) => menu.Player.InventoryWindows.RotateItems = menu.Config.RotateItems = on;
+
+    /// <summary>
+    /// The Limit building move distance row (<see cref="UserConfig.LimitBuildMoveDistance"/>): shown on and greyed while the server plays by the
+    /// limit (<see cref="PlayerInterface.ServerLimitsBuildMoves"/>), the player's own choice kept for other games.
+    /// </summary>
+    SettingsMenu.Entry BuildMoveLimitRow()
+    {
+        const string label = "Limit building move distance";
+        if (menu.Player.ServerLimitsBuildMoves)
+        {
+            return new(label, "This server limits how far a building can be moved with the gizmo in build mode to half its size.",
+                Toggle: new(label, () => true, _ => { }, OnOff: true), Locked: true);
+        }
+
+        return new(label,
+            "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a "
+            + "distance limit.",
+            Toggle: new(label, () => menu.Config.LimitBuildMoveDistance, SetLimitBuildMoveDistance, OnOff: true));
+    }
 
     /// <summary>
     /// The Limit building move distance switch, into the config and the player interface.

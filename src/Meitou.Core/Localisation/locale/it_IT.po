@@ -7332,6 +7332,9 @@ msgstr "Limita distanza spostamento edifici"
 msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
 msgstr "Limita a metà della sua dimensione la distanza a cui un edificio può essere spostato con il gizmo in modalità costruzione. Disattivato, gli edifici si possono spostare liberamente senza limiti."
 
+msgid "This server limits how far a building can be moved with the gizmo in build mode to half its size."
+msgstr "Questo server limita a metà della sua dimensione la distanza a cui un edificio può essere spostato con il gizmo in modalità costruzione."
+
 msgid "Remove queued building"
 msgstr "Rimuovi edificio in coda"
 

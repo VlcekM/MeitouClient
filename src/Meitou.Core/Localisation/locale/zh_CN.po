@@ -8150,6 +8150,9 @@ msgstr "限制建筑移动距离"
 msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
 msgstr "将建造模式下使用坐标轴移动建筑的距离限制在其自身尺寸的一半以内。关闭后可无距离限制自由移动建筑。"
 
+msgid "This server limits how far a building can be moved with the gizmo in build mode to half its size."
+msgstr "此服务器将建造模式下使用坐标轴移动建筑的距离限制在其自身尺寸的一半以内。"
+
 msgid "Remove queued building"
 msgstr "移除待建建筑"
 

@@ -484,8 +484,9 @@ public static class HubProtocol
     /// <see cref="Trading.SetShopSign"/>).
     /// Version 41: the faction that owns a player shop's town (<see cref="Trading.PlayerShopListing.TownOwner"/>).
     /// Version 42: the floor of a shop sign's spot (<see cref="Trading.ShopSignSpot.Floor"/>).
+    /// Version 43: the building move limit in the world rules (<see cref="Meitou.Simulation.Session.WorldRules.LimitBuildingMoves"/>).
     /// </summary>
-    public const int Version = 42;
+    public const int Version = 43;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

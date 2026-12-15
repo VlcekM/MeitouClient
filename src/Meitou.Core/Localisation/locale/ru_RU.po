@@ -7335,6 +7335,9 @@ msgstr "Ограничить дальность сдвига построек"
 msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
 msgstr "Ограничивает расстояние, на которое можно сдвинуть постройку гизмо в режиме строительства, половиной её размера. Если выключено, постройки можно двигать свободно без ограничения."
 
+msgid "This server limits how far a building can be moved with the gizmo in build mode to half its size."
+msgstr "Этот сервер ограничивает расстояние, на которое можно сдвинуть постройку гизмо в режиме строительства, половиной её размера."
+
 msgid "Remove queued building"
 msgstr "Удалить запланированную постройку"
 

@@ -36,6 +36,12 @@ sealed class GameOptions
     public bool ForceCameraLeash { get; set; } = true;
 
     /// <summary>
+    /// A dedicated server leaves its clients' build gizmos to their own Limit building move distance setting (<c>--free-building-moves</c>); without
+    /// it every client's moves are limited (<see cref="Simulation.ServerScaling.LimitBuildingMoves"/>).
+    /// </summary>
+    public bool FreeBuildingMoves { get; set; }
+
+    /// <summary>
     /// Human factions harm each other only at a war both declared (<c>--mutual-war</c>, with --listen; docs/simulation.md "Mutual war").
     /// </summary>
     public bool MutualWar { get; set; }
@@ -534,6 +540,7 @@ sealed class GameOptions
           --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
           --no-camera-leash          Let clients' cameras leave their squads (by default only admins' may).
           --force-camera-leash       Keep each client camera but an admin's near its own squads (the default).
+          --free-building-moves      with --server: clients may move buildings with the build gizmo past half their size, as their setting says
           --no-player-shops          disable multiplayer shop counters
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
@@ -826,6 +833,9 @@ sealed class GameOptions
             case "--no-camera-leash":
                 g.ForceCameraLeash = false;
                 break;
+            case "--free-building-moves":
+                g.FreeBuildingMoves = true;
+                break;
             case "--no-player-shops":
                 g.NoPlayerShops = true;
                 break;
@@ -1057,6 +1067,7 @@ sealed class GameOptions
             NoOfflineRaids = NoOfflineRaids,
             OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
+            LimitBuildingMoves = !FreeBuildingMoves && !StopWithHost,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,

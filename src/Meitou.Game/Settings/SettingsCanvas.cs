@@ -688,7 +688,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         {
             string[] sides = ["Off", "On"];
             float w = SegmentedWidth(sides, seg2W, segMaxW);
-            Segmented(C(innerRight - w, y + (row - 20) / 2, w, 20), toggle.Get() ? 1 : 0, i => toggle.Set(i == 1), sides);
+            Segmented(C(innerRight - w, y + (row - 20) / 2, w, 20), toggle.Get() ? 1 : 0, i => toggle.Set(i == 1), sides, entry.Locked);
         }
         else if (entry is { Segmented: true, Choice: { } sides })
         {

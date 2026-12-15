@@ -242,7 +242,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     public Vector3 DragDeltaVector { get; private set; }
 
     /// <summary>
-    /// True while the current drag is clamped by <see cref="PlayerInterface.LimitBuildMoveDistance"/>.
+    /// True while the current drag is clamped by <see cref="PlayerInterface.BuildMovesLimited"/>.
     /// </summary>
     public bool MoveLimitReached { get; private set; }
 
@@ -723,7 +723,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
         }
 
         MoveLimitReached = false;
-        if (player.LimitBuildMoveDistance && !player.LevelEditorPanel.LevelBuild
+        if (player.BuildMovesLimited && !player.LevelEditorPanel.LevelBuild
             && MoveLimitOrigin(build) is { } originAnchor)
         {
             next = ClampToHalfBuildingSize(next, originAnchor, info.BoundsSize, out bool clamped);

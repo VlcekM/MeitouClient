@@ -1403,6 +1403,10 @@ Whatever the rules, the characters of players who are not there leave the world 
 - The camera leash is forced by default: a client that is not an admin (the host is one) keeps the leash with its own faction's characters as
   anchors, overriding the local switch; an admin follows its own setting. `noCameraLeash` (`--no-camera-leash`) frees every client's camera;
   `forceCameraLeash` (`--force-camera-leash`), the default, turns it back on after it.
+- A dedicated server limits building moves: every client's build gizmo moves a building at most half its size, as the *Limit building move
+  distance* setting does, which the client shows on and greyed (`WorldRules.LimitBuildingMoves`, protocol 43; the client clamps its drags,
+  the server does not check `MoveBuilding`). `freeBuildingMoves` (`--free-building-moves`) leaves each client to its own setting; a server the
+  Host game window starts (`--stop-with-host`) never limits them.
 - `mutualWar` (`--mutual-war`) turns [mutual war](simulation.md#mutual-war) on at each world the server starts (`HubSettings.MutualWar`, a
   `MutualWarCommand` once per world); the host menu's Mutual war (`HostRequestKind.SetMutualWar`, `on` or `off`) switches it while playing.
 - `pvpZone` (`--pvp-zone <names>`, needs `--listen`; default Bast, `off` for none) names the biome groups of the [PvP zone](simulation.md#pvp-zone)
