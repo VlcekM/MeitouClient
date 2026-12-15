@@ -444,7 +444,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         float relation = shown.Value;
         var standing = town == mine ? MapStanding.Player
             : shown.Ally ? MapStanding.Ally
-            : relation < -30 ? MapStanding.Enemy
+            : shown.Hostile ? MapStanding.Enemy
             : MapStanding.Neutral;
         return new MapFaction(d.ShownFactionName(town, FactionNameOf(town)), relation, standing, faction.NotReal);
     }

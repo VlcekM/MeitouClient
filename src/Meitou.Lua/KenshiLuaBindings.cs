@@ -345,13 +345,14 @@ internal sealed class KenshiLuaBindings
     }
 
     /// <summary>
-    /// Whether the first scanned member of a faction is its allies' (false for an unknown faction).
+    /// Whether a faction is allied with the player's faction (from the relation table when available, else the first scanned member of that faction).
     /// </summary>
     private DynValue FactionIsAlly(CallbackArguments a)
     {
         if (a.Count < 1 || a[0].Type != DataType.Number) return DynValue.False;
 
         int f = (int)a[0].Number;
+        if (_bridge.FactionAlly(f) is { } allied) return DynValue.NewBoolean(allied);
 
         foreach (LuaCharSnap c in _bridge.Scan.Characters)
         {

@@ -31,7 +31,7 @@ public enum MapStanding
     Ally,
 
     /// <summary>
-    /// Relations below -30.
+    /// Relations of -30 or less.
     /// </summary>
     Enemy,
 

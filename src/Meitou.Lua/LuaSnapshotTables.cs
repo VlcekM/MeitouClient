@@ -29,7 +29,7 @@ internal static class LuaSnapshotTables
         t["down"] = c.Down;
         t["dead"] = c.Dead;
 
-        t["unconcious"] = c.Unconscious || c.Down;
+        t["unconcious"] = c.Unconscious || c.Dead;
 
         t["in_combat"] = c.InCombat;
         t["squad_id"] = c.SquadId;
