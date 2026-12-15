@@ -936,7 +936,6 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         float startX = x;
         float gy = font.Snapped ? MathF.Round(baseline) : baseline;
         int prev = -1;
-        int savedChanges = UiFont.Changes;
 
         foreach (var rune in MyGuiText.Runes(text))
         {
@@ -966,7 +965,9 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
             x += g.Advance * scale;
         }
 
-        if (UiFont.Changes != savedChanges) font.Prepare();
+        // Glyphs the line rasterised (a script or pen phase new to the font) are uploaded now, in this frame: a retained dock slice replays
+        // these quads without drawing the text again, so left for the font's next draw they stay blank while nothing else uses it (#2633).
+        font.Prepare();
         return x - startX;
     }
 

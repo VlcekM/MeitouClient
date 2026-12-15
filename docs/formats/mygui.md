@@ -116,7 +116,9 @@ Sources: the configured Kenshi install's `data/gui/`, the existing
 - Meitou draws text through `UiFont` (`src/Meitou.Game/Rendering/Ui/`): FreeType 2.13.2 (via
   FreeTypeSharp), one face per file, one size per `UiFont`, glyphs rasterised into an atlas
   on demand (any code point, UTF-16 pairs as one), the atlas grows to 2048 square and then
-  starts over; text geometry caches are dropped when it moves. Measuring, wrapping and
+  starts over; text geometry caches are dropped when it moves. A glyph rasterised while a line is
+  drawn is uploaded before the draw returns, as cached geometry (a replayed HUD dock) never draws
+  the line again. Measuring, wrapping and
   drawing read the same glyph records, so they agree for every script. `UiPainter.Mode`
   selects the look:
   - **Faithful** follows the rules above: the resource's `Hinting`, `Codes`,
