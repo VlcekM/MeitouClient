@@ -1,4 +1,3 @@
-using System.Numerics;
 using Meitou.Data.Characters;
 using Meitou.Data.Ogre;
 
@@ -21,14 +20,14 @@ internal sealed record MeshEdits(ArmourClipFix.Spec? Fit, MeshBulge[]? Bulges)
     }
 
     /// <summary>
-    /// The look's bulges in bind space, each forward (+Z) from its bone's bind position by its offset; a bulge whose bone the rig lacks is left out.
+    /// The look's bulges in bind space, offset from each bone's bind position along the model axes. Missing bones are skipped.
     /// Null when none is left.
     /// </summary>
     static MeshBulge[]? Place(IReadOnlyList<LookBulge> bulges, SkeletonRig rig)
     {
         var placed = bulges
             .Where(b => rig.Handle(b.Bone) is not null)
-            .Select(b => new MeshBulge(rig.BindPosition[rig.Handle(b.Bone)!.Value] + b.Offset, Vector3.UnitZ, b.Radius, b.Push))
+            .Select(b => new MeshBulge(rig.BindPosition[rig.Handle(b.Bone)!.Value] + b.Offset, b.Direction, b.Radius, b.Push))
             .ToArray();
         return placed.Length == 0 ? null : placed;
     }

@@ -431,7 +431,7 @@ public sealed class CharacterAppearance
     public IReadOnlyList<LookTint> Tints { get; private set; } = [];
 
     /// <summary>
-    /// The bulges a code mod pushes this look out with (<see cref="WithBulges"/>); none for every look the game builds.
+    /// The combined radial edits code mods apply to this look (<see cref="WithBulges"/>); none for every look the game builds.
     /// </summary>
     public IReadOnlyList<LookBulge> Bulges { get; private set; } = [];
 
@@ -1298,7 +1298,7 @@ public sealed class CharacterAppearance
     }
 
     /// <summary>
-    /// This look with <paramref name="bulges"/> pushing the body and every part worn on the shared skeleton out together (docs/modding.md
+    /// This look with <paramref name="bulges"/> moving the body and every part worn on the shared skeleton together (docs/modding.md
     /// "Look bulges"); this look itself when it has those bulges already.
     /// </summary>
     public CharacterAppearance WithBulges(IReadOnlyList<LookBulge> bulges)

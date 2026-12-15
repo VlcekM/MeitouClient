@@ -1023,38 +1023,57 @@ public sealed class CharacterCold
     public Carriers.ModClip? ModClip { get; set; }
 
     /// <summary>
-    /// The bulges a mod pushes the character's drawn look out with (docs/modding.md "Look bulges"; empty: none). Display only: not hashed or
-    /// saved, so the mod sets them again after a load.
+    /// The display-only contributions to this character's look. Allocated only for characters with bulges.
     /// </summary>
-    public IReadOnlyList<Meitou.Data.Characters.LookBulge> LookBulges
+    CharacterBulges? _bulges;
+
+    /// <summary>
+    /// The unnamed entry shared by older mods. Reading it back or clearing it leaves every named entry alone.
+    /// </summary>
+    public IReadOnlyList<LookBulge> LookBulges
     {
-        get => _lookBulges;
-        set => _lookBulges = value ?? [];
+        get => _bulges?.Get(string.Empty) ?? [];
+        set => SetBulges(string.Empty, value);
     }
 
     /// <summary>
-    /// Backing field of <see cref="LookBulges"/>.
+    /// The bulges last set by the mod with this manifest id, empty if none. Serial phases only.
     /// </summary>
-    IReadOnlyList<Meitou.Data.Characters.LookBulge> _lookBulges = [];
-
-    /// <summary>
-    /// The last drawn look made with the bulges, and the look and bulges it was made from.
-    /// </summary>
-    (Meitou.Data.Characters.CharacterAppearance From, IReadOnlyList<Meitou.Data.Characters.LookBulge> Bulges,
-        Meitou.Data.Characters.CharacterAppearance Drawn)? _bulged;
-
-    /// <summary>
-    /// The look the snapshot draws: <see cref="Appearance"/> with <see cref="LookBulges"/>, made again only when either changed.
-    /// </summary>
-    public Meitou.Data.Characters.CharacterAppearance? DrawnAppearance()
+    public IReadOnlyList<LookBulge> GetLookBulges(string modId)
     {
-        if (Appearance is not { } look || _lookBulges.Count == 0) return Appearance;
-        if (_bulged is { } made && ReferenceEquals(made.From, look) && ReferenceEquals(made.Bulges, _lookBulges)) return made.Drawn;
-
-        var drawn = look.WithBulges(_lookBulges);
-        _bulged = (look, _lookBulges, drawn);
-        return drawn;
+        ArgumentException.ThrowIfNullOrWhiteSpace(modId);
+        return _bulges?.Get(modId) ?? [];
     }
+
+    /// <summary>
+    /// Replaces just this mod's bulges, in place in the order mods first set them. Null or empty removes the entry. Serial phases only.
+    /// Display only, neither hashed nor saved. Set again after a load (docs/modding.md "Look bulges").
+    /// </summary>
+    public void SetLookBulges(string modId, IReadOnlyList<LookBulge>? bulges)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modId);
+        SetBulges(modId, bulges);
+    }
+
+    /// <summary>
+    /// Keeps the character's bulge state only while at least one entry contributes.
+    /// </summary>
+    void SetBulges(string key, IReadOnlyList<LookBulge>? bulges)
+    {
+        if (bulges is not { Count: > 0 })
+        {
+            if (_bulges is not null && _bulges.Remove(key)) _bulges = null;
+            return;
+        }
+
+        (_bulges ??= new()).Set(key, bulges);
+    }
+
+    /// <summary>
+    /// The snapshot's look with all active bulges, reused until the appearance or a contribution changes.
+    /// </summary>
+    public CharacterAppearance? DrawnAppearance() =>
+        Appearance is { } look && _bulges is not null ? _bulges.Draw(look) : Appearance;
 
     /// <summary>
     /// The turret a mod has the character man from where it is (null: none; Meitou's, docs/modding.md "Carriers").

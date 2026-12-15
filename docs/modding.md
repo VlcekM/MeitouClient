@@ -1151,16 +1151,18 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   built again whenever it changes (an editor change, equipment, a load), so a source answers from the look alone. It may run on any thread: quick,
   no world state, the same answer for the same arguments; a throw, a pose weight that is not a number, a body without a mesh or a tint out of
   its ranges adds nothing to that look and is logged once. Engine API, not in the original.
-- <a id="look-bulges"></a>**Look bulges:** a mod's system sets `CharacterCold.LookBulges` to a list of `LookBulge(Bone, Offset, Radius, Push)`
-  (`src/Meitou.Data/Characters`) to push a living character's drawn body out, e.g. a pregnant belly; an empty list takes them off. Each bulge is
-  centred `Offset` from `Bone`'s bind position (model units, +Z forward, +Y up) and pushes the surface in front of its centre out by up to
-  `Push` (held below 0.45 of `Radius`), fading to nothing at `Radius`, in bind space (`OgreMeshBulge`). The body and every part worn on the
-  shared skeleton take the same push, so along any line from the centre their order is kept and no new clipping appears; parts on a bone
-  (weapons, hats on the head bone) are left as they are. Normals follow the push. The snapshot publishes `Appearance.WithBulges(...)`
-  (`CharacterAppearance.Bulges`), made again only when the look or the list changes (assign a new list to change it), so the renderer builds
-  the look again on a worker, keyed by the bulges: change it in steps (a few per pregnancy), not every tick. Display only: not hashed or saved;
-  the mod sets it again after a load. Engine API, not in the original. **Observed** only through tests of the push (order kept, normals,
-  falloff); not yet seen in a running game.
+- <a id="look-bulges"></a>**Look bulges.** In a serial phase call `cold.SetLookBulges(modId, edits)` with your manifest id.
+  `cold.GetLookBulges(modId)` returns only your edits. Pass `null` or `[]` to remove them. The engine copies each list and combines
+  active entries in the order first set on this character. Replacing an entry keeps its place. Older mods using `cold.LookBulges`
+  share one unnamed entry, independent of the named ones.
+  - `new LookBulge(bone, offset, radius, push) { Direction = -Vector3.UnitX }` affects the negative X side of the centre.
+    The centre is the bone's bind position plus `offset` in model units (+Y up, +Z forward). The default direction is +Z.
+    A nonzero axis selects a hemisphere. Vertices move radially, most along the axis and fading to zero at the rim and radius.
+  - Positive strength expands, negative contracts. Both are capped in magnitude at 0.45 times the radius. Inward displacement
+    also tapers to zero at the centre. The body and parts worn on the shared skeleton deform together, preserving radial order.
+    Normals follow the surface. Parts attached to a single bone keep their shape.
+  - The snapshot publishes the combined `CharacterAppearance.Bulges`. A changed list or base look can trigger a mesh rebuild on
+    a worker, so update in steps. Display only. Set again after loading. **Observed** in `OgreMeshBulgeTests`.
 - **Medical meters:** `AddMedicalMeter(label)` returns a `ModMeter` (`ModMeters`, `src/Meitou.Simulation/Bodies`): a bar on the medical panel after
   Hunger, in registration order. The mod's system sets a character's `MeterReading(Green, Value) { Yellow, Red, Arrows, Tooltip }` in the tick with
   `meter.Set(cold, reading)` (the character's own partition in a parallel phase) and hides it with `Clear`; layers are width fractions clamped to

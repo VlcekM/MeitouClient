@@ -3,6 +3,8 @@ using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
 using Meitou.Data.Ogre;
+using Meitou.Game.Rendering.Characters;
+using Meitou.Simulation;
 
 namespace Meitou.Tests.Ogre;
 
@@ -35,16 +37,19 @@ public sealed class OgreMeshBulgeTests
     /// <summary>
     /// Along any ray from the centre an outer point stays outside an inner one, even with a push larger than the cap allows.
     /// </summary>
-    [Fact]
-    public void KeepsLayersInOrder()
+    [Theory]
+    [InlineData(10)]
+    [InlineData(-10)]
+    public void KeepsLayersInOrder(float strength)
     {
-        var strong = Belly with { Push = 10 };
+        var strong = Belly with { Push = strength };
         foreach (var dir in new[] { Vector3.UnitZ, Vector3.Normalize(new Vector3(1, 1, 1)), Vector3.Normalize(new Vector3(0, -1, 0.2f)) })
         {
             for (float r = 0.05f; r < 4; r += 0.05f)
             {
                 float inner = Vector3.Dot(OgreMeshBulge.Move(dir * r, strong), dir);
                 float outer = Vector3.Dot(OgreMeshBulge.Move(dir * (r + 0.02f), strong), dir);
+                Assert.True(inner > 0);
                 Assert.True(outer > inner, $"order lost at r={r} along {dir}");
             }
         }
@@ -91,6 +96,126 @@ public sealed class OgreMeshBulgeTests
         Assert.Equal(bulges, bulged.Bulges);
         Assert.Empty(look.Bulges);
         Assert.Same(bulged, bulged.WithBulges([.. bulges]));
+    }
+
+    /// <summary>
+    /// A sideways edit can expand or contract without affecting the opposite side or crossing the centre.
+    /// </summary>
+    [Fact]
+    public void SignedStrengthMovesOnlyTheChosenSide()
+    {
+        var side = Belly with { Forward = -3 * Vector3.UnitX };
+        var inward = side with { Push = -side.Push };
+        var point = -2 * Vector3.UnitX;
+
+        Assert.Equal(-2.375f, OgreMeshBulge.Move(point, side).X, 4);
+        Assert.Equal(-1.625f, OgreMeshBulge.Move(point, inward).X, 4);
+        Assert.Equal(-point, OgreMeshBulge.Move(-point, inward));
+        Assert.Equal(Vector3.Zero, OgreMeshBulge.Move(Vector3.Zero, inward));
+        Assert.Equal(Vector3.UnitZ, OgreMeshBulge.Move(Vector3.UnitZ, inward));
+
+        var mesh = new OgreMesh { SharedVertexData = Block([point, -point], [-Vector3.UnitX, Vector3.UnitX]) };
+        Assert.Equal(1, OgreMeshBulge.Apply(mesh, inward));
+        Assert.Equal(-1.625f, mesh.SharedVertexData.ReadPositions()![0].X, 4);
+        var normal = OgreMeshBulge.MoveNormal(new Vector3(-1, 1, 0), -Vector3.UnitX, inward);
+        Assert.True(normal.Y < 0);
+        Assert.Equal(1, normal.Length(), 4);
+    }
+
+    /// <summary>
+    /// A malformed mod direction cannot inject non-finite positions or normals.
+    /// </summary>
+    [Fact]
+    public void InvalidAxesLeaveTheMeshAlone()
+    {
+        foreach (var axis in new[] { Vector3.Zero, new Vector3(float.NaN), new Vector3(float.PositiveInfinity) })
+        {
+            var invalid = Belly with { Forward = axis };
+            var mesh = new OgreMesh { SharedVertexData = Block([Vector3.UnitZ], [Vector3.UnitY]) };
+            Assert.Equal(0, OgreMeshBulge.Apply(mesh, invalid));
+            Assert.Equal(Vector3.UnitZ, OgreMeshBulge.Move(Vector3.UnitZ, invalid));
+            Assert.Equal(Vector3.UnitY, OgreMeshBulge.MoveNormal(Vector3.UnitZ, Vector3.UnitY, invalid));
+        }
+    }
+
+    /// <summary>
+    /// The old constructor and deconstruction still work. Mesh cache keys distinguish identical edits facing different ways.
+    /// </summary>
+    [Fact]
+    public void DirectionReachesTheMeshCache()
+    {
+        var skeleton = new OgreSkeleton();
+        skeleton.Bones.Add(new OgreBone { Name = "root", Position = Vector3.UnitY });
+        var rig = new SkeletonRig(skeleton);
+        var look = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") };
+        var edit = new LookBulge("root", Vector3.UnitX, 4, -1);
+        var (bone, offset, radius, push) = edit;
+        Assert.Equal(edit, new LookBulge(bone, offset, radius, push));
+
+        var forward = MeshEdits.Of(null, look.WithBulges([edit]), rig)!;
+        var axis = Vector3.Normalize(new Vector3(1, 2, -1));
+        var angled = MeshEdits.Of(null, look.WithBulges([edit with { Direction = axis }]), rig)!;
+        Assert.Equal(Vector3.UnitZ, Assert.Single(forward.Bulges!).Forward);
+        Assert.Equal(new MeshBulge(Vector3.UnitX + Vector3.UnitY, axis, 4, -1), Assert.Single(angled.Bulges!));
+        Assert.NotEqual(forward, angled);
+    }
+
+    /// <summary>
+    /// Replacing an entry preserves its position, copying inputs protects old snapshots, and removing one owner leaves the rest.
+    /// </summary>
+    [Fact]
+    public void ModContributionsAreIndependent()
+    {
+        var look = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") };
+        var cold = new CharacterCold { Appearance = look };
+        var side = new LookBulge("root", Vector3.Zero, 3, 1) { Direction = Vector3.UnitX };
+        var other = side with { Direction = -Vector3.UnitX };
+        var pull = side with { Push = -1 };
+        LookBulge[] buffer = [side, other];
+        cold.SetLookBulges("weight", buffer);
+        cold.SetLookBulges("muscle", [pull]);
+        var first = cold.DrawnAppearance()!;
+        Assert.Equal([side, other, pull], first.Bulges);
+        Assert.Equal([pull], cold.GetLookBulges("muscle"));
+        Assert.Empty(cold.LookBulges);
+
+        cold.SetLookBulges("weight", [side, other]);
+        Assert.Same(first, cold.DrawnAppearance());
+        buffer[0] = other;
+        Assert.Equal(side, cold.GetLookBulges("weight")[0]);
+        cold.SetLookBulges("weight", buffer);
+        Assert.Equal([other, other, pull], cold.DrawnAppearance()!.Bulges);
+        Assert.Equal([side, other, pull], first.Bulges);
+
+        cold.SetLookBulges("weight", null);
+        Assert.Equal([pull], cold.DrawnAppearance()!.Bulges);
+        cold.SetLookBulges("muscle", []);
+        Assert.Same(look, cold.DrawnAppearance());
+        Assert.Throws<ArgumentException>(() => cold.SetLookBulges("", [side]));
+    }
+
+    /// <summary>
+    /// An old mod that reads its list through the property cannot see or clear a named entry. Changing clothes keeps both edits.
+    /// </summary>
+    [Fact]
+    public void LegacyPropertyKeepsItsOwnList()
+    {
+        var legacy = new LookBulge("root", Vector3.Zero, 3, 1);
+        var named = legacy with { Push = -1 };
+        var cold = new CharacterCold { LookBulges = [legacy] };
+        cold.SetLookBulges("muscle", [named]);
+        Assert.Null(cold.DrawnAppearance());
+
+        cold.Appearance = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "First race") };
+        var old = cold.DrawnAppearance()!;
+        Assert.Equal([legacy], cold.LookBulges);
+        Assert.Equal([legacy, named], old.Bulges);
+
+        cold.Appearance = new CharacterAppearance { Race = GameRecord.Synthetic("2-test", FcsRecordType.Race, "New race") };
+        Assert.Same(cold.Appearance.Race, cold.DrawnAppearance()!.Race);
+        cold.LookBulges = [];
+        Assert.Equal([named], cold.DrawnAppearance()!.Bulges);
+        Assert.Equal([legacy, named], old.Bulges);
     }
 
     /// <summary>
