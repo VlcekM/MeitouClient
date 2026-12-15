@@ -10328,3 +10328,12 @@ msgstr "Ocultar espaço"
 
 msgid "Show slot"
 msgstr "Mostrar espaço"
+
+msgid "Effective stat values"
+msgstr "Valores efetivos de atributos"
+
+msgid "Effective stats"
+msgstr "Atributos efetivos"
+
+msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
+msgstr "Mostra os totais finais de atributos modificados no inspetor de personagem (como no Kenshi original) em vez dos níveis base treinados."

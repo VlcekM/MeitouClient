@@ -9908,3 +9908,12 @@ msgstr "スロットを非表示"
 
 msgid "Show slot"
 msgstr "スロットを表示"
+
+msgid "Effective stat values"
+msgstr "補正後のステータス値"
+
+msgid "Effective stats"
+msgstr "補正後ステータス"
+
+msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
+msgstr "キャラクターインスペクターで基礎値ではなく補正後の合計値（原作Kenshiと同様）を表示します。"

@@ -9912,3 +9912,12 @@ msgstr "Ocultar ranura"
 
 msgid "Show slot"
 msgstr "Mostrar ranura"
+
+msgid "Effective stat values"
+msgstr "Valores de atributos efectivos"
+
+msgid "Effective stats"
+msgstr "Atributos efectivos"
+
+msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
+msgstr "Muestra los totales de atributos modificados finales en el inspector de personaje (como en Kenshi original) en lugar de los niveles base entrenados."

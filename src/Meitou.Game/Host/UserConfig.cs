@@ -429,6 +429,12 @@ sealed class UserConfig
     public bool HudStatHairlines { get; set; } = true;
 
     /// <summary>
+    /// Whether the Meitou HUD Left Inspector shows effective stat totals coloured by modifier (matching original Kenshi) instead of trained base levels.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudEffectiveStats { get; set; }
+
+    /// <summary>
     /// Active Meitou UI theme ID (<c>meitou</c> default, built-in or mod-supplied).
     /// </summary>
     [BenchmarkNeutral]

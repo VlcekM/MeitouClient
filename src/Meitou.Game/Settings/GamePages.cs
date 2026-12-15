@@ -663,6 +663,12 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Item quality borders", () => menu.Config.HudItemQualityBorders,
                 v => menu.Config.HudItemQualityBorders = v, OnOff: true),
             Depth: 1));
+
+        result.Add(new("Effective stat values",
+            "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels.",
+            Toggle: new("Effective stat values", () => menu.Config.HudEffectiveStats,
+                v => menu.Config.HudEffectiveStats = v, OnOff: true),
+            Depth: 1));
     }
 
     /// <summary>

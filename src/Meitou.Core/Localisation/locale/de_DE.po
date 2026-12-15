@@ -9912,3 +9912,12 @@ msgstr "Slot ausblenden"
 
 msgid "Show slot"
 msgstr "Slot einblenden"
+
+msgid "Effective stat values"
+msgstr "Effektive Attributwerte"
+
+msgid "Effective stats"
+msgstr "Effektive Werte"
+
+msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
+msgstr "Zeigt im Charakterinspektor die endgültigen modifizierten Gesamtwerte (wie im Original-Kenshi) statt der trainierten Grundstufen an."

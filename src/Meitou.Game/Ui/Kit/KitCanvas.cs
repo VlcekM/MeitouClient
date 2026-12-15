@@ -881,7 +881,7 @@ internal sealed class KitCanvas
     /// and an optional 2px fractional XP progress hairline underneath).
     /// </summary>
     public void TwoLaneStatRow(UiRect r, string label, string baseValue, string? deltaText, bool deltaGood, bool reserveDeltaLane,
-        float xpFraction, string? tooltip = null, bool showHairline = true)
+        float xpFraction, string? tooltip = null, bool showHairline = true, bool colourValue = false)
     {
         float lblPx = 12f * Scale;
         float valPx = 13f * Scale;
@@ -896,8 +896,9 @@ internal sealed class KitCanvas
         float maxLblW = MathF.Max(10f, r.Width - baseW - deltaLaneW - 6f * Scale);
         string fittedLbl = Renderer.FitText(label, maxLblW, lblPx, 0.5f * Scale, uppercase: true);
 
+        var valueColour = colourValue && !string.IsNullOrEmpty(deltaText) ? (deltaGood ? Tokens.Good : Tokens.BadBright) : Tokens.PaperLight;
         Renderer.DrawText(fittedLbl, r.X, lTy, lblPx, UiTokens.Hex(0xa89f8a), 0.5f * Scale);
-        Renderer.DrawText(baseValue, r.X + r.Width - deltaLaneW - baseW, ty, valPx, Tokens.PaperLight);
+        Renderer.DrawText(baseValue, r.X + r.Width - deltaLaneW - baseW, ty, valPx, valueColour);
 
         if (!string.IsNullOrEmpty(deltaText))
         {
