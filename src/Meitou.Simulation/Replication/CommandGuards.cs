@@ -77,7 +77,7 @@ internal static class CommandGuards
         MoveJob c => Own(world, seat, c.Character) ? c : null,
         RemoveJob c => Own(world, seat, c.Character) ? c : null,
         EditCharacter c => Own(world, seat, c.Character) ? c with { AnyCharacter = false } : null,
-        FinishCreation c => !seat.Starter.IsNone && seat.Faction.InCreation ? c : null,
+        FinishCreation c => !seat.Starter.IsNone && (seat.OwnsFactionCreation && seat.Faction.InCreation || seat.CreationMembers is { Length: > 0 }) ? c : null,
         RestartClanCommand c => (c.StartId?.Length ?? 0) <= MaxKey && c.Faction == seat.Faction.Index ? c : null,
         Factions.ClanFoundCommand c => c.Name.Length <= MaxName && OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         Factions.ClanLeaveCommand c => (c.Name?.Length ?? 0) <= MaxName && OwnBounded(world, seat, c.Characters) is { } own
