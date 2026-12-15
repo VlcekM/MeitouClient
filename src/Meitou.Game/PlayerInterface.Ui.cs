@@ -1366,7 +1366,7 @@ sealed partial class PlayerInterface
     {
         if (hud) TutorialWindow.AddTutorialHighlight(controls);
         if (!NativeMeitouHud) MessageRoller.AddNotice(controls);
-        if (!NativeMeitouHud) ChatPanel.Add(controls);
+        if (!NativeMeitouHud && Chat.Typing) ChatPanel.Add(controls);
         if (!NativeMeitouHud && hud) Exchange.AddBanner(controls);
         if (!NativeMeitouHud && hud) TownShops.AddBanner(controls);
         InventoryWindows.AddInventoryDrag(controls);
@@ -1398,6 +1398,7 @@ sealed partial class PlayerInterface
         _dialogLayer.Clear();
         DamageFloaters.AddFloaters(_dialogLayer);
         SpeechBubbles.AddSpeech(_dialogLayer);
+        if (!NativeMeitouHud && !Chat.Typing) ChatPanel.Add(_dialogLayer);
 
         _nameTagLayer.AddRange(_dialogLayer);
         _underHudLayer.Clear();

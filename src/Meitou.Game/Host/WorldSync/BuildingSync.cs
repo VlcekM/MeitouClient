@@ -758,6 +758,8 @@ sealed class BuildingSync(GameHost host)
         // The towns' building lists change when the level editor places or clears a building (PopulationData.BuildingsRevision).
         int townOfRevision = -1;
         var machines = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var funcCache = new Dictionary<string, Data.GameRecord?>(StringComparer.Ordinal);
+        var corpseDisposals = new Dictionary<string, bool>(StringComparer.Ordinal);
         return placement =>
         {
             var (zone, instance) = (placement.Zone, placement.InstanceId);
@@ -785,8 +787,9 @@ sealed class BuildingSync(GameHost host)
                 : placement.DestroyedOverride ?? state?.GetBool("destroyed") ?? false;
             var pieces = destroyed || host.TownChanges.IsEmptied(placement.Key) ? null : own?.Pieces;
             bool machine = own is not null && TownMachine(db, machines, own.BuildingId);
+            bool corpseDisposal = info is not null && TownCorpseDisposal(db, funcCache, corpseDisposals, placement.BuildingId);
             return new(name, type, town, owner, state?.GetBool("is public day") ?? false, state?.GetBool("is public night") ?? false,
-                destroyed, own?.Turret is not null, pieces, machine);
+                destroyed, own?.Turret is not null, pieces, machine) { CorpseDisposal = corpseDisposal };
         };
     }
 
@@ -814,6 +817,19 @@ sealed class BuildingSync(GameHost host)
             && (data.IsProducer || data.Farm is not null);
         known[record] = machine;
         return machine;
+    }
+
+    /// <summary>
+    /// Whether a town building of record <paramref name="record"/> is a corpse disposal (function 11), cached in <paramref name="known"/>.
+    /// </summary>
+    static bool TownCorpseDisposal(Data.GameDatabase db, Dictionary<string, Data.GameRecord?> funcCache, Dictionary<string, bool> known, string record)
+    {
+        if (known.TryGetValue(record, out bool disposal)) return disposal;
+
+        disposal = db.Find(record) is { } r
+            && Data.World.TownBuildings.FunctionOf(db, r, funcCache)?.GetInt("function", -1) == Data.World.TownBuildings.CorpseDisposalFunction;
+        known[record] = disposal;
+        return disposal;
     }
 
     /// <summary>

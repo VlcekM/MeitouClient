@@ -762,7 +762,8 @@ public sealed partial class ProductionSystem
     void GiveDisposal(World world, DisposeCorpseOrder order)
     {
         var table = world.Characters;
-        var at = Site(world, order.Site) is { } site ? OrderEntry.AtBuilding(world, order, site.Position) : default;
+        var pos = Site(world, order.Site)?.Position ?? OrderedMachine(world, order.Site)?.Position;
+        var at = pos is { } p ? OrderEntry.AtBuilding(world, order, p) : default;
         foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int slot)) continue;

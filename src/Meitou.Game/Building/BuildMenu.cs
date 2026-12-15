@@ -127,7 +127,13 @@ public sealed record WorldBuildingInfo(
     bool Destroyed = false,
     bool Turret = false,
     IReadOnlyList<Data.World.TownPiece>? Pieces = null,
-    bool Machine = false);
+    bool Machine = false)
+{
+    /// <summary>
+    /// Whether this placed town building is a corpse disposal (BUILDING_FUNCTIONALITY <c>function</c> 11, e.g. a Corpse Furnace).
+    /// </summary>
+    public bool CorpseDisposal { get; init; }
+}
 
 /// <summary>
 /// What the game interface needs from the host to run build mode: the catalog, names, the parts of a building, the placement services and the ghost
