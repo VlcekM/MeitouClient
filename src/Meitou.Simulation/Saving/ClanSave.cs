@@ -254,12 +254,13 @@ static class ClanSave
     /// Founds the saved clans again, in the order they were saved, through the entry <see cref="Clans.Found"/> uses (the relation table and the
     /// roster together), then puts back their state, their rows of the relation table and the treaties. Right after the relation table dropped the
     /// previous game's clans, before anything resolves a faction id. Nothing when the load does not take the save's relations
-    /// (<see cref="SaveLoadOptions.ApplyRelations"/>, <see cref="SaveLoadOptions.ResetRelations"/>), as for the factions' own. A clan whose id a
-    /// faction of the game data now has is left out, with a note, and its squads with it.
+    /// (<see cref="SaveLoadOptions.ApplyRelations"/>); when <see cref="SaveLoadOptions.ResetRelations"/> is set, the clans, their options, research,
+    /// towns and camps are still restored while their relation rows, treaties and met factions start fresh. A clan whose id a faction of the game
+    /// data now has is left out, with a note, and its squads with it.
     /// </summary>
     internal static void AddClans(World world, SaveGame save, PopulationData data, SaveLoadOptions options, LoadedSave loaded)
     {
-        if (save.Clans is not { } saved || !options.ApplyRelations || options.ResetRelations) return;
+        if (save.Clans is not { } saved || !options.ApplyRelations) return;
 
         var relations = data.Relations;
         if (Enum.IsDefined((PlayerMode)saved.Mode)) world.Players.Mode = (PlayerMode)saved.Mode;
@@ -276,16 +277,21 @@ static class ClanSave
         foreach (var (clan, faction) in added)
         {
             RestoreOptions(clan, faction);
-            RestoreRows(clan, faction.Index, data);
+            if (!options.ResetRelations) RestoreRows(clan, faction.Index, data);
             RestoreResearch(clan, faction, data);
         }
 
-        foreach (var treaty in saved.Treaties)
-            relations.SetTreaty(relations.IndexOf(treaty.A), relations.IndexOf(treaty.B), treaty.Treaty);
+        if (!options.ResetRelations)
+        {
+            foreach (var treaty in saved.Treaties)
+                relations.SetTreaty(relations.IndexOf(treaty.A), relations.IndexOf(treaty.B), treaty.Treaty);
+        }
 
         foreach (var (clan, faction) in added)
         {
-            faction.KnownFactions = new HashSet<int>(clan.Known.Select(relations.IndexOf).Where(f => f >= 0));
+            faction.KnownFactions = options.ResetRelations
+                ? data.KnownAtSetup()
+                : new HashSet<int>(clan.Known.Select(relations.IndexOf).Where(f => f >= 0));
             RestoreTowns(clan, faction, data);
             RestoreCamps(clan, faction, data);
         }
@@ -395,13 +401,16 @@ static class ClanSave
     /// </summary>
     internal static void LoadState(World world, SaveGame save, PopulationData data, SaveLoadOptions options)
     {
-        if (save.Clans is not { } saved || !options.ApplyRelations || options.ResetRelations) return;
+        if (save.Clans is not { } saved || !options.ApplyRelations) return;
 
-        var player = world.Players.Factions[0];
-        var known = new HashSet<int>(player.KnownFactions);
-        foreach (int clan in saved.PlayerKnown.Select(data.Relations.IndexOf).Where(data.Relations.IsClan)) known.Add(clan);
+        if (!options.ResetRelations)
+        {
+            var player = world.Players.Factions[0];
+            var known = new HashSet<int>(player.KnownFactions);
+            foreach (int clan in saved.PlayerKnown.Select(data.Relations.IndexOf).Where(data.Relations.IsClan)) known.Add(clan);
 
-        player.KnownFactions = known;
+            player.KnownFactions = known;
+        }
         foreach (var (playerId, factionId) in saved.Bindings)
         {
             if (world.Players.Of(data.FactionIndex(factionId)) is { } faction) world.Players.Bind(playerId, faction);

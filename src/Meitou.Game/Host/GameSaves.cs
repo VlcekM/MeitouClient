@@ -986,7 +986,8 @@ sealed class GameSaves(GameHost host)
     {
         if (save.PlayerFaction is not { } player) return null;
 
-        return save.Characters.FirstOrDefault(c => c.Platoon.FactionId == player.Id)?.Position;
+        return save.Characters.FirstOrDefault(c => c.Platoon.FactionId == player.Id)?.Position
+            ?? save.Clans?.Platoons.SelectMany(p => p.Characters).FirstOrDefault()?.Position;
     }
 
     /// <summary>

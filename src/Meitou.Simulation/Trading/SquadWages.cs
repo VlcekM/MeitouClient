@@ -3,11 +3,11 @@ using Meitou.Simulation.Population;
 namespace Meitou.Simulation.Trading;
 
 /// <summary>
-/// CHARACTER `wages` (Character::giveBirth and Character::dailyUpdate, Verified): a character not of the player's faction with wages of 1 or more
-/// sets (not adds to) its squad's money to them when it is made and every day; with several waged members the last one wins. Engine choices: the
-/// day pass runs when the game day changes, members in squad order; "when made" is the first pass that sees the squad, except the squads already
-/// there at this system's first pass and a squad of characters back from a save or from out of the world (Squad.Restored: giveBirth pays only a
-/// character made without saved state, so a loaded game keeps its saved purses until the next day).
+/// CHARACTER `wages` (Character::giveBirth, Verified; GameWorld::dailyUpdates 0x140786900 is an empty ret and Character::dailyUpdate 0x1405d2790
+/// has no callers in 1.0.68): a non-player character with wages of 1 or more sets its squad's money to them once when made (the last waged member
+/// wins). "When made" is the first pass that sees the squad, except squads already present at this system's first pass and squads restored from a
+/// save or from out of the world (Squad.Restored: giveBirth skips wages for saved characters, so a loaded game keeps its saved purses). Running
+/// before the shop's first fill lets vendor money overwrite guard wages without clobbering existing shops on day rollovers (#2574).
 /// </summary>
 sealed class SquadWages(PopulationData data)
 {
@@ -22,23 +22,22 @@ sealed class SquadWages(PopulationData data)
     readonly HashSet<int> _paidSquads = [];
 
     /// <summary>
-    /// The game day of the last pass (<see cref="long.MinValue"/>: none yet).
+    /// Whether the first pass has recorded pre-existing squads.
     /// </summary>
-    long _wageDay = long.MinValue;
+    bool _seeded;
 
     /// <summary>
-    /// The pass (every trade check): on a new game day every squad's waged members pay, else only a squad first seen now that is not restored.
+    /// The pass (every trade check): pays newly created non-restored squads once.
     /// </summary>
     internal void Pay(World world)
     {
-        long day = (long)Math.Floor(world.GameHours / 24);
-        bool first = _wageDay == long.MinValue, newDay = !first && day != _wageDay;
-        _wageDay = day;
+        bool first = !_seeded;
+        _seeded = true;
 
         foreach (var squad in world.Squads.All)
         {
             bool appeared = _paidSquads.Add(squad.Id);
-            if (first || !newDay && (!appeared || squad.Restored)) continue;
+            if (first || !appeared || squad.Restored) continue;
 
             foreach (var id in squad.Members)
             {
