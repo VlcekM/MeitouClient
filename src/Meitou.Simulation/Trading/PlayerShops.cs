@@ -101,8 +101,8 @@ static class PlayerShops
         parent.Contains(':') || parentIsSite ? parent : BuildingKey.Of(zone, parent);
 
     /// <summary>
-    /// The shown name of shop building <paramref name="building"/> (<see cref="BuildingOf"/>'s key): a town building's custom name, else its name;
-    /// a built building's custom name, else its record's shown name.
+    /// The shown name of building <paramref name="building"/> (a shop's <see cref="BuildingOf"/> key, a town house, a built site's id): a town
+    /// building's custom name, else its name; a built building's custom name, else its record's shown name.
     /// </summary>
     internal static string NameOf(World world, string building)
     {

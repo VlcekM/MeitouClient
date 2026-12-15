@@ -47,12 +47,22 @@ dialog{background:#191412}
 #viewport{overflow:auto;aspect-ratio:1;background:#0b0908;border:1px solid #514539}
 #atlas{position:relative;aspect-ratio:1;cursor:grab;user-select:none;touch-action:pan-x pan-y pinch-zoom}
 #atlas.dragging{cursor:grabbing}
-#atlas img{width:100%;display:block;filter:brightness(.76) saturate(.8)}
+#atlas img{width:100%;display:block}
 .pin{position:absolute;transform:translate(-50%,-50%);width:13px;height:13px;border:2px solid #191412;
     border-radius:50%;background:#a8b774;box-shadow:0 0 0 1px #f3f1ee;z-index:1}
 .camera{background:#baa87f;width:25px;height:25px;display:grid;place-items:center}
 .camera::before{content:"";width:13px;height:9px;border-radius:2px;background:#191412}
 .camera::after{content:"";position:absolute;width:4px;height:4px;border-radius:50%;background:#baa87f}
+.outpost{width:15px;height:15px;border-radius:3px;background:#c98a4b;z-index:0}
+.house{width:11px;height:11px;border-radius:2px;background:#7fa3c9;z-index:0}
+.outpost span,.house span{font-weight:600}
+#layers{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:8px}
+#layers label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+#layers input{flex:none;min-width:0;padding:0;accent-color:#a8b774}
+#property{max-height:260px;overflow:auto;margin-top:8px}
+#property article{display:block;padding:8px 0}
+#property button{padding:0;border:none;background:transparent;color:#f3f1ee;text-align:left}
+#property button:hover{text-decoration:underline}
 @media(min-width:940px){.grid{grid-template-columns:1.35fr 1fr}.feed{height:min(45vw,580px)}}
 #mapPanel.large{grid-column:1/-1}
 #mapPanel.large #viewport{max-height:80vh}
@@ -89,7 +99,14 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <div id="viewport">
         <div id="atlas"><img draggable="false" src="/api/map.png" alt="World map"><div id="markers"></div></div>
     </div>
-    <small id="legend">Click to center, drag to pan, scroll to zoom. Green = selected character / Brass = camera</small>
+    <small id="legend">Click to center, drag to pan, scroll to zoom. Green = selected character / Brass = camera / Orange = player town /
+        Blue = owned city buildings</small>
+    <div id="layers">
+        <label><input type="checkbox" data-layer="players"> Players</label>
+        <label><input type="checkbox" data-layer="outposts"> Player towns</label>
+        <label><input type="checkbox" data-layer="houses"> Owned city buildings</label>
+    </div>
+    <div id="property"></div>
 </section>
 <section>
     <h2>Chat</h2>
@@ -360,18 +377,31 @@ function scale(factor, x, y, left = viewport.clientWidth / 2, top = viewport.cli
     atlas.style.width = zoom * 100 + "%";
     viewport.scrollLeft = pointX * atlas.offsetWidth - left;
     viewport.scrollTop = pointY * atlas.offsetHeight - top;
+    relayout();
 }
 
-// The wheel zooms about the pointer; at the whole map a wheel out scrolls the page as elsewhere.
+// The wheel zooms about the pointer once a frame, however many events come in between (a touchpad sends many small ones): 1.25x a notch of
+// 100 pixels. At the whole map a wheel out scrolls the page as elsewhere.
+let wheel = null;
 viewport.addEventListener("wheel", event => {
-    if (event.ctrlKey || !event.deltaY || (event.deltaY > 0 && zoom <= 1)) return;
+    if (event.ctrlKey || !event.deltaY || (event.deltaY > 0 && zoom <= 1 && !wheel)) return;
 
     event.preventDefault();
     const bounds = viewport.getBoundingClientRect();
-    const left = event.clientX - bounds.left - viewport.clientLeft;
-    const top = event.clientY - bounds.top - viewport.clientTop;
-    scale(zoom * (event.deltaY < 0 ? 1.25 : 0.8), undefined, undefined, left, top);
+    const pixels = event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+    wheel ??= {delta: 0};
+    wheel.delta += event.deltaY * pixels;
+    wheel.left = event.clientX - bounds.left - viewport.clientLeft;
+    wheel.top = event.clientY - bounds.top - viewport.clientTop;
+    wheel.frame ??= requestAnimationFrame(zoomByWheel);
 }, {passive: false});
+
+function zoomByWheel() {
+    const {delta, left, top} = wheel;
+    wheel = null;
+    const notches = Math.max(-3, Math.min(3, delta / 100));
+    scale(zoom * Math.pow(1.25, -notches), undefined, undefined, left, top);
+}
 
 let pan = null;
 atlas.onpointerdown = event => {
@@ -424,43 +454,125 @@ const texture = find("#atlas img");
 texture.onerror = mapError;
 if (texture.complete && !texture.naturalWidth) mapError();
 
-function marker(player) {
-    const pin = document.createElement("div");
-    pin.className = player.camera ? "pin camera" : "pin";
-    pin.style.left = 100 * player.x + "%";
-    pin.style.top = 100 * player.y + "%";
-    pin.tabIndex = 0;
-    pin.title = player.name + (player.camera ? " (camera)" : " (character)");
-    pin.append(element("span", player.name));
-    return pin;
+// The map layers the checkboxes show, remembered in this browser.
+const layers = JSON.parse(localStorage.getItem("meitou.mapLayers") || "{}");
+const shown = layer => layers[layer] ?? true;
+for (const box of document.querySelectorAll("#layers input")) {
+    box.checked = shown(box.dataset.layer);
+    box.onchange = () => {
+        layers[box.dataset.layer] = box.checked;
+        localStorage.setItem("meitou.mapLayers", JSON.stringify(layers));
+        draw();
+    };
 }
 
-function plot(locations) {
-    const pins = locations.map(marker);
-    find("#markers").replaceChildren(...pins);
+let locations = [];
+let property = [];
 
-    // Keep nearby players' nameplates apart even when their positions coincide.
-    const occupied = [];
+function pin(className, x, y, name, title) {
+    const node = document.createElement("div");
+    node.className = className;
+    node.style.left = 100 * x + "%";
+    node.style.top = 100 * y + "%";
+    node.tabIndex = 0;
+    node.title = title;
+    node.append(element("span", name));
+    return node;
+}
+
+function playerPin(player) {
+    return pin(player.camera ? "pin camera" : "pin", player.x, player.y, player.name, player.name + (player.camera ? " (camera)" : " (character)"));
+}
+
+function groupPin(group) {
+    const title = [group.name, group.owner, ...group.buildings].join("\n");
+    return pin(group.outpost ? "pin outpost" : "pin house", group.x, group.y, group.name, title);
+}
+
+// The players first, so their nameplates get the spots nearest their pins.
+function draw() {
+    const groups = property.filter(group => shown(group.outpost ? "outposts" : "houses"));
+    const pins = [...(shown("players") ? locations.map(playerPin) : []), ...groups.map(groupPin)];
+    find("#markers").replaceChildren(...pins);
+    layoutLabels();
+    render("#property", groups, propertyRow, "");
+}
+
+function propertyRow(group) {
+    const article = document.createElement("article");
+    const type = group.outpost ? "Player town" : "Owned city buildings";
+    article.append(action(group.name, () => scale(Math.max(zoom, 4), group.x, group.y)), " ", element("small", group.owner + " · " + type),
+        document.createElement("br"), element("small", group.buildings.join(", ")));
+    return article;
+}
+
+// A zoom or resize lays the nameplates out again once it settles: until then they keep their offsets and move with their pins.
+let layoutTimer = 0;
+function relayout() {
+    clearTimeout(layoutTimer);
+    layoutTimer = setTimeout(layoutLabels, 150);
+}
+addEventListener("resize", relayout);
+
+const rect = (x, y, width, height) => ({x, y, right: x + width, bottom: y + height});
+const overlaps = (a, b) => a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom;
+const clamp = (value, least, most) => Math.max(least, Math.min(most, value));
+
+// Each nameplate goes to the free spot nearest its pin (spots on a fine grid around it, nearest first, above before below), never over another
+// nameplate or pin, so a crowd's names pack around it. Every position is read before any is written, so the page lays out once.
+function layoutLabels() {
     const size = atlas.clientWidth;
-    for (const pin of pins) {
-        const label = pin.firstElementChild;
-        const width = label.offsetWidth;
-        const height = label.offsetHeight;
-        const x = Math.max(0, Math.min(size - width, pin.offsetLeft - width / 2));
-        let y = pin.offsetTop - height - 17;
-        const step = height + 2;
-        const overlaps = box => x < box.right && x + width > box.x && Math.abs(y - box.y) < step;
-        while (y >= 0 && occupied.some(overlaps)) y -= step;
-        if (y < 0) {
-            y = pin.offsetTop + 17;
-            while (occupied.some(overlaps)) y += step;
-        }
-        occupied.push({x, right: x + width, y});
-        label.style.transform = "none";
-        label.style.left = (x - pin.offsetLeft + pin.clientWidth / 2) + "px";
-        label.style.bottom = "auto";
-        label.style.top = (y - pin.offsetTop + pin.clientHeight / 2) + "px";
+    const pins = [...find("#markers").children].map(node => {
+        const label = node.firstElementChild;
+        const half = node.offsetWidth / 2;
+        const dot = rect(node.offsetLeft - half, node.offsetTop - half, 2 * half, 2 * half);
+        return {node, label, dot, x: node.offsetLeft, y: node.offsetTop, width: label.offsetWidth, height: label.offsetHeight};
+    });
+    const taken = pins.map(p => p.dot);
+    const spots = pins.map(p => {
+        const spot = labelSpot(p, taken, size);
+        taken.push(spot);
+        return spot;
+    });
+    pins.forEach((p, i) => placeLabel(p, spots[i]));
+}
+
+function labelSpot(p, taken, size) {
+    const fits = (x, y) => rect(clamp(x, 0, size - p.width), clamp(y, 0, size - p.height), p.width, p.height);
+    for (const [dx, dy] of offsets(p.width, p.height)) {
+        const spot = fits(p.x - p.width / 2 + dx, p.y - p.height / 2 + dy);
+        if (!taken.some(other => overlaps(spot, other))) return spot;
     }
+    return fits(p.x - p.width / 2, p.dot.y - 3 - p.height);
+}
+
+// The moves of a nameplate centred on its pin to try, 8 by 4 pixels apart within reach, by the gap they leave between nameplate and pin; a
+// move down counts a pixel further, so above wins a tie. Cached by nameplate size.
+const offsetCache = new Map();
+function offsets(width, height) {
+    const key = width + "x" + height;
+    if (offsetCache.has(key)) return offsetCache.get(key);
+
+    const reachX = width + 120;
+    const moves = [];
+    for (let dx = -reachX; dx <= reachX; dx += 8) {
+        for (let dy = -120; dy <= 120; dy += 4) {
+            const gapX = Math.max(Math.abs(dx) - width / 2, 0);
+            const gapY = Math.max(Math.abs(dy) - height / 2, 0);
+            moves.push([dx, dy, Math.hypot(gapX, gapY) + (dy > 0 ? 1 : 0)]);
+        }
+    }
+    moves.sort((a, b) => a[2] - b[2]);
+    offsetCache.set(key, moves);
+    return moves;
+}
+
+function placeLabel(p, spot) {
+    const style = p.label.style;
+    style.transform = "none";
+    style.bottom = "auto";
+    style.left = (spot.x - p.x + p.node.clientWidth / 2) + "px";
+    style.top = (spot.y - p.y + p.node.clientHeight / 2) + "px";
 }
 
 let character = "";
@@ -551,20 +663,40 @@ async function refresh() {
 }
 refresh();
 
-// The markers move on their own, faster clock (the server samples them four times a second); drawn again only when they or the zoom changed.
-let plotted = "";
+// The markers move on their own, faster clock (the server samples them four times a second), the property on a slow one (every five seconds);
+// drawn again only when they changed (a zoom or resize only lays the nameplates out again).
+let tracked = "";
 async function track() {
     try {
         const text = await request("/api/locations");
-        const state = atlas.clientWidth + text;
-        if (state !== plotted) plot(JSON.parse(text));
-        plotted = state;
+        if (text !== tracked) {
+            locations = JSON.parse(text);
+            draw();
+        }
+        tracked = text;
     } catch {
-        plot([]);
-        plotted = "";
+        locations = [];
+        tracked = "";
+        draw();
     }
     setTimeout(track, 500);
 }
 track();
+
+let surveyed = "";
+async function survey() {
+    try {
+        const text = await request("/api/property");
+        if (text !== surveyed) {
+            property = JSON.parse(text);
+            draw();
+        }
+        surveyed = text;
+    } catch {
+        surveyed = "";
+    }
+    setTimeout(survey, property.length ? 5000 : 1000);
+}
+survey();
 </script>
 </html>

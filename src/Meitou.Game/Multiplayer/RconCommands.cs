@@ -670,7 +670,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// <summary>
     /// The loaded world and its data, for the cheats and world edits; null while none is (or a load covers it).
     /// </summary>
-    static (World World, Simulation.Population.PopulationData Data)? Scope(GameHost host) =>
+    internal static (World World, Simulation.Population.PopulationData Data)? Scope(GameHost host) =>
         !host.Transitions.Covered && host.LocalWorld is { } world && host.PopData is { } data ? (world, data) : null;
 
     /// <summary>

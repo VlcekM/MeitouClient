@@ -70,7 +70,12 @@ with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependen
 The Meitou Rust dashboard reads the installed `GUI_Map.dds`. A green marker follows each connected player's first living selected
 character in their faction. Brass shows their camera centre when no such character is selected. Players without either position have no marker.
 The server samples the markers at most four times a second and the page asks for them twice a second; players, bans and chat refresh every second.
-The mouse wheel zooms the map about the pointer (1x to 8x).
+The mouse wheel zooms the map about the pointer (1x to 8x). Each nameplate sits at the free spot nearest its marker, clear of other nameplates and markers.
+
+The map also shows the players' property (`GET /api/property`, sampled every 5 seconds once asked): an orange marker for each player town, at
+its centre and named after it, and a blue one for each town where player factions own houses, each house named with its owner. Below the map
+each is listed with its owner (or how many factions own houses there) and buildings (alike ones counted, `Wall ×12`); a name centres the map on it. Checkboxes show or hide the players, the
+player towns and the owned city buildings, remembered in the browser.
 
 Chat shows the last 100 accepted lines across Global, Faction and Local chat in memory, each with the time the server accepted it
 (`hh:mm:ss` in the browser's time zone).
