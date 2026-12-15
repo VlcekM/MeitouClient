@@ -335,8 +335,10 @@ public sealed partial class LockSystem
     /// </summary>
     internal static Fixture? FirstDoor(World world, string building)
     {
-        foreach (var f in world.Fixtures.OfBuilding(building))
-            if (f.Kind == FixtureKind.Door && f.DoorIndex == 0) return f;
+        // By index: a gate guard asks every tick, and a foreach over the read-only list would allocate an enumerator.
+        var fixtures = world.Fixtures.OfBuilding(building);
+        for (int i = 0; i < fixtures.Count; i++)
+            if (fixtures[i] is { Kind: FixtureKind.Door, DoorIndex: 0 } door) return door;
 
         return null;
     }

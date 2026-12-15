@@ -260,9 +260,14 @@ internal sealed class WardenGoals(LockSystem locks)
     readonly List<int> _done = [];
 
     /// <summary>
-    /// The rounds the act-outs work, in slot order.
+    /// Adds the rounds the act-outs work to <paramref name="rounds"/>, in slot order.
     /// </summary>
-    internal IEnumerable<Round> Acting => _acting.Values.Select(a => a.Round);
+    internal void AddRounds(List<Round> rounds)
+    {
+        if (_acting.Count == 0) return;   // an enumeration of the sorted map allocates even when it is empty
+
+        foreach (var act in _acting.Values) rounds.Add(act.Round);
+    }
 
     /// <summary>
     /// Registers the goals with the rows of their plans their act-outs carry out (<see cref="DutyGoals.Register"/>): the walks to the door (82, 163,

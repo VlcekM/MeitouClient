@@ -182,6 +182,10 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     /// </summary>
     AssaultGoals? _assaults;
     /// <summary>
+    /// Scratch: the rounds running, refilled at each ask (<see cref="RoundsNow"/>).
+    /// </summary>
+    readonly List<Round> _roundsNow = [];
+    /// <summary>
     /// The doors to close behind a squad that closes them (<see cref="SquadConduct.CloseDoors"/>).
     /// </summary>
     readonly CloseBehindDoors _closeBehind = new();
@@ -207,7 +211,28 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     /// <summary>
     /// The rounds running: the gate guards' and the wardens' act-outs.
     /// </summary>
-    public IReadOnlyList<Round> ActiveRounds => [.. Gates.Rounds, .. Wardens.Acting];
+    public IReadOnlyList<Round> ActiveRounds
+    {
+        get
+        {
+            // A list of its own, not the scratch: a mod or a tool may ask from another thread while the tick reads the scratch.
+            var rounds = new List<Round>();
+            Gates.AddRounds(rounds);
+            Wardens.AddRounds(rounds);
+            return rounds;
+        }
+    }
+
+    /// <summary>
+    /// The rounds running, the gate guards' then the wardens', each in slot order, in the scratch list (serial: read it before the next ask).
+    /// </summary>
+    List<Round> RoundsNow()
+    {
+        _roundsNow.Clear();
+        Gates.AddRounds(_roundsNow);
+        Wardens.AddRounds(_roundsNow);
+        return _roundsNow;
+    }
 
     /// <summary>
     /// The wardens' goals, made on first use.
@@ -328,7 +353,7 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     /// </summary>
     bool Busy(CharacterId id)
     {
-        foreach (var r in ActiveRounds)
+        foreach (var r in RoundsNow())
             if (r.Worker == id || r.Prisoner == id) return true;
         return false;
     }
@@ -338,7 +363,7 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     /// </summary>
     internal bool Targeted(string id)
     {
-        foreach (var r in ActiveRounds)
+        foreach (var r in RoundsNow())
         {
             if (r.Building == id) return true;
             foreach (var t in r.Targets)

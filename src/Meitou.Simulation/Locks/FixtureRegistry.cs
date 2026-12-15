@@ -2444,8 +2444,10 @@ public sealed partial class FixtureRegistry
         var table = world.Characters;
         foreach (var f in _bedList ??= [.. _all.Where(x => x.Kind == FixtureKind.Bed)])
         {
-            foreach (var sleeper in f.Occupants)
-                HoldSleeper(world, f, sleeper);
+            // By index: a foreach over the read-only list would allocate an enumerator per bed each tick.
+            var sleepers = f.Occupants;
+            for (int i = 0; i < sleepers.Count; i++)
+                HoldSleeper(world, f, sleepers[i]);
         }
     }
 

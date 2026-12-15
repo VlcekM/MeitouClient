@@ -273,14 +273,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (world.Machines.Count == 0) return;
-        List<(Machine, BuildSite)>? swapped = null;
-        foreach (var m in world.Machines.All)
-            if (Site(world, m.Site) is { } s && s.Record != m.Data.Id && !IsNatural(s.Id)) (swapped ??= []).Add((m, s));
+
+        // One pass finds both the swapped and the gone machines; only a rebuild in between makes the gone ones worth finding again.
+        var (swapped, gone) = SwappedAndGone(world);
         if (swapped is not null)
+        {
             foreach (var (m, s) in swapped) Rebuild(world, m, s);
-        List<Machine>? gone = null;
-        foreach (var m in world.Machines.All)
-            if (Site(world, m.Site) is null && !RockAwaited(m.Site)) (gone ??= []).Add(m);
+            gone = GoneMachines(world);
+        }
+
         if (gone is null) return;
         foreach (var m in gone)
         {
@@ -289,6 +290,44 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             _sweep = true;
         }
     }
+
+    /// <summary>
+    /// The machines whose site now stands as another building (not a rock), with that site, and the machines whose site is gone
+    /// (<see cref="Gone"/>), each site resolved once; null for none.
+    /// </summary>
+    (List<(Machine, BuildSite)>? Swapped, List<Machine>? Gone) SwappedAndGone(World world)
+    {
+        List<(Machine, BuildSite)>? swapped = null;
+        List<Machine>? gone = null;
+        foreach (var m in world.Machines.All)
+        {
+            var site = Site(world, m.Site);
+            if (site is { } s && s.Record != m.Data.Id && !IsNatural(s.Id)) (swapped ??= []).Add((m, s));
+            if (Gone(m, site)) (gone ??= []).Add(m);
+        }
+
+        return (swapped, gone);
+    }
+
+    /// <summary>
+    /// The machines whose site is gone (<see cref="Gone"/>); null for none.
+    /// </summary>
+    List<Machine>? GoneMachines(World world)
+    {
+        List<Machine>? gone = null;
+        foreach (var m in world.Machines.All)
+        {
+            if (Gone(m, Site(world, m.Site))) (gone ??= []).Add(m);
+        }
+
+        return gone;
+    }
+
+    /// <summary>
+    /// Whether a machine's site (<paramref name="site"/>, resolved from its id) is gone: none resolves, and it is no rock a save restored that
+    /// waits for the rock source.
+    /// </summary>
+    bool Gone(Machine m, BuildSite? site) => site is null && !RockAwaited(m.Site);
 
     /// <summary>
     /// Whether a site of <paramref name="data"/> gets its machine before it is finished: a fuel generator or battery, whose panel draws its power rows,

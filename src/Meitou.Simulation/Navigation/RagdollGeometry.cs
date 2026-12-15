@@ -324,7 +324,9 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     Task<Dictionary<(int, int), List<Vector3>>> Ask(ZoneCoordinate zone, Kind kind)
     {
         _used[(zone, kind)] = Interlocked.Increment(ref _clock);
-        return _zones.GetOrAdd((zone, kind), Start);
+
+        // A static lambda handed this geometry is one cached delegate; the method group Start was a new delegate on every ask.
+        return _zones.GetOrAdd((zone, kind), static (key, geometry) => geometry.Start(key), this);
     }
 
     /// <summary>
@@ -406,7 +408,16 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     {
         if (Interlocked.Exchange(ref _evictDue, 0) == 0) return;
 
-        var held = _held;
+        // Its own method: the lambdas' closure over the held zones is made at method entry, which here was every collision ask.
+        EvictSpare(_held);
+    }
+
+    /// <summary>
+    /// <see cref="Evict"/>'s work once due: drops the least recently asked for finished zones past <see cref="MaxZones"/>, leaving
+    /// <paramref name="held"/>'s.
+    /// </summary>
+    void EvictSpare(HashSet<ZoneCoordinate> held)
+    {
         int spare = _zones.Count - MaxZones - _zones.Keys.Count(k => held.Contains(k.Zone));
         if (spare <= 0) return;
 

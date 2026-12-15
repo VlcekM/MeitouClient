@@ -410,6 +410,6 @@ public sealed partial class FixtureRegistry
     /// </summary>
     bool IsPlayers(PopulationData data, int site, TownBuilding b, int player) =>
         _properties.TryGetValue(b.Key, out var p) ? p.Purchased || p.Owner == player
-        : _sites.Contains(site) ? OfBuilding(b.Key).Any(f => f.Owner == player)
+        : _sites.Contains(site) ? FixtureOwnedBy(b.Key, player)
         : Saved?.GetValueOrDefault(b.Key)?.Strings.GetValueOrDefault("owner faction ID") is { Length: > 0 } id && data.FactionIndex(id) == player;
 }

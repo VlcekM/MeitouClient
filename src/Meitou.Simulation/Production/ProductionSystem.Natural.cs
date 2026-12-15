@@ -135,13 +135,27 @@ public sealed partial class ProductionSystem
         // No rock there is not remembered: the host's rock source may not have placed that zone yet.
         if (_nodes is not null)
         {
-            var at = site.Position;
-            if (_nodes.Near(0, at.X, at.Z, 1).FirstOrDefault(n => n.Record == site.Record) is not { Record.Length: > 0 } rock) return null;
+            if (RockNear(_nodes, site.Record, site.Position) is not { Record.Length: > 0 } rock) return null;
             _naturalBounds[id] = new RockBounds(rock.Centre ?? rock.Position, rock.Radius, rock.Shape?.Footprint(rock.Transform));
         }
 
         if (_restoredRocks.Remove(id, out var restored)) site = restored;
         return _naturalSites[id] = site;
+    }
+
+    /// <summary>
+    /// The first rock of BUILDING <paramref name="record"/> within a unit of <paramref name="at"/>, in the source's order; default (no record) for
+    /// none. A loop, not a lambda: <see cref="Natural"/> runs for every site lookup, and a captured local made it allocate on each.
+    /// </summary>
+    static ResourceNode RockNear(IResourceNodes nodes, string record, Vector3 at)
+    {
+        var near = nodes.Near(0, at.X, at.Z, 1);
+        for (int i = 0; i < near.Count; i++)
+        {
+            if (near[i].Record == record) return near[i];
+        }
+
+        return default;
     }
 
     /// <summary>

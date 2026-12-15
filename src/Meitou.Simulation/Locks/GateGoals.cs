@@ -58,9 +58,15 @@ internal sealed class GateGoals(LockSystem locks)
     DutyGoals? _duties;
 
     /// <summary>
-    /// The rounds the gate guards work, in slot order.
+    /// Adds the rounds the gate guards work to <paramref name="rounds"/>, in slot order.
     /// </summary>
-    internal IEnumerable<Round> Rounds => _acting.Values.Where(a => a.Round is not null).Select(a => a.Round!);
+    internal void AddRounds(List<Round> rounds)
+    {
+        if (_acting.Count == 0) return;   // an enumeration of the sorted map allocates even when it is empty
+
+        foreach (var act in _acting.Values)
+            if (act.Round is { } round) rounds.Add(round);
+    }
 
     /// <summary>
     /// Registers 180 (<see cref="DutyGoals.Register"/>): its plan is its own row, the door rows its act-out folds in are not planned (the planner

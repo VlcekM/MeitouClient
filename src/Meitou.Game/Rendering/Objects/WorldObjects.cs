@@ -205,9 +205,15 @@ sealed class WorldObjects : IDisposable
     readonly Dictionary<string, BuildingPlacement> _runtime = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// <see cref="_runtime"/> by zone, replaced whole on every change so worker threads laying out zones read a stable snapshot without the lock.
+    /// <see cref="_runtime"/> by zone. A zone's array is replaced whole when its placements change, never written in place, so worker threads laying
+    /// out zones read a stable snapshot of a zone without the lock; only the zones a change touches are regrouped.
     /// </summary>
-    volatile Dictionary<ZoneCoordinate, BuildingPlacement[]> _runtimeByZone = [];
+    readonly ConcurrentDictionary<ZoneCoordinate, BuildingPlacement[]> _runtimeByZone = new();
+
+    /// <summary>
+    /// The placements of the zone <see cref="RegroupZone"/> is gathering, reused under <see cref="_runtimeLock"/>.
+    /// </summary>
+    readonly List<BuildingPlacement> _regroupScratch = [];
 
     /// <summary>
     /// Adds (or replaces, by <see cref="BuildingPlacement.Key"/>) a runtime placement or town-house override; zones laid out from now on include it.
@@ -224,7 +230,8 @@ sealed class WorldObjects : IDisposable
         {
             _runtime.TryGetValue(placement.Key, out var previous);
             _runtime[placement.Key] = placement;
-            Reindex(placement.Key);
+            if (previous is not null && previous.Zone != placement.Zone) RegroupZone(previous.Zone);
+            Reindex(placement.Zone, placement.Key);
             return previous;
         }
     }
@@ -237,7 +244,7 @@ sealed class WorldObjects : IDisposable
         lock (_runtimeLock)
         {
             if (!_runtime.Remove(instanceId, out var removed)) return null;
-            Reindex(instanceId);
+            Reindex(removed.Zone, instanceId);
             return removed;
         }
     }
@@ -251,7 +258,8 @@ sealed class WorldObjects : IDisposable
         {
             var zones = _runtime.Values.Select(p => p.Zone).Distinct().ToList();
             _runtime.Clear();
-            Reindex();
+            _runtimeByZone.Clear();
+            _placementVersion++;
             return zones;
         }
     }
@@ -268,12 +276,28 @@ sealed class WorldObjects : IDisposable
     public const string GroundKeyPrefix = "ground:";
 
     /// <summary>
-    /// Rebuilds <see cref="_runtimeByZone"/>; a change other than a ground item's (<paramref name="key"/>) also makes the placement version new.
+    /// Regroups <paramref name="zone"/> in <see cref="_runtimeByZone"/>; a change other than a ground item's (<paramref name="key"/>) also makes the
+    /// placement version new, after the zone is published (a reader that sees the new version finds the new placements).
     /// </summary>
-    void Reindex(string? key = null)
+    void Reindex(ZoneCoordinate zone, string key)
     {
-        _runtimeByZone = _runtime.Values.GroupBy(p => p.Zone).ToDictionary(g => g.Key, g => g.ToArray());
-        if (key is null || !key.StartsWith(GroundKeyPrefix, StringComparison.Ordinal)) _placementVersion++;
+        RegroupZone(zone);
+        if (!key.StartsWith(GroundKeyPrefix, StringComparison.Ordinal)) _placementVersion++;
+    }
+
+    /// <summary>
+    /// Publishes <paramref name="zone"/>'s runtime placements as a new array, in <see cref="_runtime"/>'s order (as a regrouping of the whole store
+    /// orders them); a zone left with none is dropped. Under <see cref="_runtimeLock"/>.
+    /// </summary>
+    void RegroupZone(ZoneCoordinate zone)
+    {
+        foreach (var placement in _runtime.Values)
+            if (placement.Zone == zone) _regroupScratch.Add(placement);
+
+        if (_regroupScratch.Count == 0) _runtimeByZone.TryRemove(zone, out _);
+        else _runtimeByZone[zone] = [.. _regroupScratch];
+
+        _regroupScratch.Clear();
     }
 
     /// <summary>
@@ -283,7 +307,7 @@ sealed class WorldObjects : IDisposable
 
     /// <summary>
     /// The level buildings the level editor cleared (docs/game/level-editor.md), by key; replaced whole on every change,
-    /// like <see cref="_runtimeByZone"/>.
+    /// like each zone's array in <see cref="_runtimeByZone"/>.
     /// </summary>
     volatile HashSet<string> _cleared = new(StringComparer.Ordinal);
 

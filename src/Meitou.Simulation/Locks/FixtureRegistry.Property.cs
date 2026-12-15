@@ -317,21 +317,47 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Whether <paramref name="faction"/> owns the building: as its property's owner, else as owner of one of its fixtures.
     /// </summary>
-    public bool OwnsBuilding(string building, int faction) => faction >= 0 &&
-        (_properties.TryGetValue(building, out var p) ? p.Owner == faction : OfBuilding(building).Any(f => f.Owner == faction));
+    public bool OwnsBuilding(string building, int faction)
+    {
+        if (faction < 0) return false;
+        if (_properties.TryGetValue(building, out var p)) return p.Owner == faction;
+
+        return FixtureOwnedBy(building, faction);
+    }
 
     /// <summary>
-    /// Whether a human faction owns the building (<see cref="OwnsBuilding"/>), other than <paramref name="except"/> (none by default).
+    /// Whether <paramref name="faction"/> owns one of the building's fixtures (looked through by index, allocating nothing).
     /// </summary>
-    internal bool OwnedByHuman(World world, string building, int except = -1)
+    bool FixtureOwnedBy(string building, int faction)
     {
-        foreach (var human in world.Players.Factions)
-        {
-            if (human.Index != except && OwnsBuilding(building, human.Index)) return true;
-        }
+        var fixtures = OfBuilding(building);
+        for (int i = 0; i < fixtures.Count; i++)
+            if (fixtures[i].Owner == faction) return true;
 
         return false;
     }
+
+    /// <summary>
+    /// Whether a human faction owns the building (<see cref="OwnsBuilding"/>), other than <paramref name="except"/> (none by default):
+    /// <see cref="OwnsBuilding"/> for every human faction in one pass over the property's owner or the building's fixtures.
+    /// </summary>
+    internal bool OwnedByHuman(World world, string building, int except = -1)
+    {
+        var humans = world.Players;
+        if (_properties.TryGetValue(building, out var p)) return IsHumanOtherThan(humans, p.Owner, except);
+
+        var fixtures = OfBuilding(building);
+        for (int i = 0; i < fixtures.Count; i++)
+            if (IsHumanOtherThan(humans, fixtures[i].Owner, except)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> is a human faction of <paramref name="humans"/> other than <paramref name="except"/> (a negative one
+    /// never is).
+    /// </summary>
+    static bool IsHumanOtherThan(PlayerRoster humans, int faction, int except) => faction != except && humans.Of(faction) is not null;
 
     /// <summary>
     /// The building keys of the properties <paramref name="faction"/> owns, in registration order (deterministic, unlike
