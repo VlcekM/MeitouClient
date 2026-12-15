@@ -1290,7 +1290,7 @@ sealed class BuildingSelection(PlayerInterface player)
     /// The panel's own buttons on a selected building of the player's: Dismantle (after the original's "Are you sure?"), pause, upgrade, downgrade,
     /// the doors, their locks and Open to public.
     /// </summary>
-    internal void BuildingAction(string action)
+    internal void BuildingAction(string action, string argument = "")
     {
         if (BuildingFocus() is not { } focus) return;
         if (action == "building-shop")
@@ -1309,7 +1309,7 @@ sealed class BuildingSelection(PlayerInterface player)
         if (Gifts.Press(action, focus.Instance)) return;
         if (Reclaims.Press(action, focus.Instance)) return;
         if (Leases.Press(action, focus.Instance)) return;
-        if (InnRentals.Press(action, focus.Instance)) return;
+        if (InnRentals.Press(action, argument, focus.Instance)) return;
 
         var detail = player.Session.CurrentSnapshot.InspectedBuilding is { } d && d.Instance == focus.Instance ? d : null;
         if (action == "building-buy" && detail?.SalePrice is { } price)

@@ -106,7 +106,16 @@ internal static class MeitouPanelHelpers
         if (string.Equals(colour, PlayerInterface.GreyColour, StringComparison.OrdinalIgnoreCase))
             return tokens.GreyedBright;
 
-        return MyGuiColours.Parse(colour, tokens.Main);
+        return LiftDarkInk(tokens, MyGuiColours.Parse(colour, tokens.Main));
+    }
+
+    /// <summary>
+    /// Lifts dark ink (luma below 0.35, such as Kenshi's parchment text) to <see cref="UiTokens.Main"/> so it stays readable on dark plates and wells.
+    /// </summary>
+    public static Vector4 LiftDarkInk(UiTokens tokens, Vector4 colour)
+    {
+        float luma = colour.X * 0.299f + colour.Y * 0.587f + colour.Z * 0.114f;
+        return luma < 0.35f ? tokens.Main : colour;
     }
 
     /// <summary>
