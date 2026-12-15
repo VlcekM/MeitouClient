@@ -446,9 +446,16 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         var walk = world.Walkability;
         var at = from + offset;
-        return walk.FloorNear(at.X, at.Z, from.Y, MovementSystem.FloorSlack)
-            ?? walk.FloorNear(from.X, from.Z, from.Y, MovementSystem.FloorSlack)
-            ?? from;
+        // Inside an intact building, land on the building's floor rather than an exterior map feature or terrain layer poking through the room.
+        if (world.Sight.PlaceAt(from) >= 0)
+        {
+            if (world.Sight.RoomFloorAt(at, from.Y + 2) is { } roomAt) return new Vector3(at.X, roomAt, at.Z);
+            if (world.Sight.RoomFloorAt(from, from.Y + 2) is { } roomFrom) return new Vector3(from.X, roomFrom, from.Z);
+        }
+        if (walk.FloorNear(at.X, at.Z, from.Y, MovementSystem.FloorSlack) is { } nearAt) return nearAt;
+        if (walk.FloorNear(from.X, from.Z, from.Y, MovementSystem.FloorSlack) is { } nearFrom) return nearFrom;
+        if (walk.SeatHeight(from.X, from.Z, from.Y) is { } seated && seated <= from.Y + 2) return new Vector3(from.X, seated, from.Z);
+        return new Vector3(from.X, walk.GroundHeight(from.X, from.Z, from.Y), from.Z);
     }
 
     /// <summary>

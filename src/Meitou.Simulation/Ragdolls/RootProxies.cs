@@ -362,7 +362,7 @@ sealed class RootProxies
         bool swims = cold.Race is { Swims: true };
         bool afloat = swims && proxy.Root.Y <= WorldWater.Height;
         proxy.Age += afloat ? dt * 0.5f : dt;
-        if (step > 0) Integrate(proxy, env, step, swims, obstacles);
+        if (step > 0) Integrate(world, proxy, env, step, swims, obstacles);
 
         if (!RagdollSystem.ZoneLoaded(world, proxy.Root)) Freeze(proxy, obstacles, unloaded: true);
         else if (Settled(proxy, obstacles)) Freeze(proxy, obstacles, unloaded: false);
@@ -389,22 +389,23 @@ sealed class RootProxies
     /// Moves the root by <paramref name="dt"/> seconds: gravity, the water's lift when it floats, the walls, then the surface under it. The step is not
     /// taken while the collision under the root is still being read.
     /// </summary>
-    static void Integrate(Proxy proxy, IRagdollEnvironment env, float dt, bool swims, MovingObstacles? obstacles)
+    static void Integrate(World world, Proxy proxy, IRagdollEnvironment env, float dt, bool swims, MovingObstacles? obstacles)
     {
         var from = proxy.Root;
+        bool indoors = world.Sight.PlaceAt(from) >= 0;
         var velocity = Accelerate(proxy, dt, swims);
-        var to = Walls(proxy, env, from, from + velocity * dt, ref velocity);
+        var to = Walls(proxy, env, from, from + velocity * dt, ref velocity, indoors);
 
-        var floor = FloorUnder(env, obstacles, to, out bool ready);
+        var floor = FloorUnder(env, obstacles, to, indoors, out bool ready);
         if (!ready) return;
 
         if (floor.Height - (from.Y - proxy.Rest) > MaxClimb)
         {
             (to, velocity) = Blocked(from, to, velocity);
-            floor = FloorUnder(env, obstacles, to, out _);
+            floor = FloorUnder(env, obstacles, to, indoors, out _);
         }
 
-        Land(proxy, ref to, ref velocity, floor, env, dt);
+        Land(proxy, ref to, ref velocity, floor, env, dt, indoors);
         (proxy.Root, proxy.Velocity) = (to, velocity);
     }
 
@@ -430,14 +431,14 @@ sealed class RootProxies
     /// <paramref name="to"/> pulled back to short of a building's collision on the flat way from <paramref name="from"/> (at the root's height, the
     /// root's reach added), the flat speed rebounding.
     /// </summary>
-    static Vector3 Walls(Proxy proxy, IRagdollEnvironment env, Vector3 from, Vector3 to, ref Vector3 velocity)
+    static Vector3 Walls(Proxy proxy, IRagdollEnvironment env, Vector3 from, Vector3 to, ref Vector3 velocity, bool indoors)
     {
         var flat = new Vector3(to.X - from.X, 0, to.Z - from.Z);
         float length = flat.Length();
         if (length < 1e-4f) return to;
 
         var seg = flat * (1 + proxy.Rest / length);
-        float hit = Combat.SolidHits.BuildingHit(env, from, seg, out _);
+        float hit = Combat.SolidHits.BuildingHit(env, from, seg, out _, includeFeatures: !indoors);
         if (hit < 0 || hit >= 1) return to;
 
         velocity = new Vector3(-velocity.X * WallBounce, velocity.Y, -velocity.Z * WallBounce);
@@ -454,7 +455,7 @@ sealed class RootProxies
     /// Puts the root on the surface when it is at or under it: bounced a little when it came down fast, slowed by the drag of the ground (the
     /// articulated ragdolls' slide, <see cref="RagdollSystem.SlideDrag"/>), pulled down a steep slope and held still on a gentle one.
     /// </summary>
-    static void Land(Proxy proxy, ref Vector3 to, ref Vector3 velocity, Floor floor, IRagdollEnvironment env, float dt)
+    static void Land(Proxy proxy, ref Vector3 to, ref Vector3 velocity, Floor floor, IRagdollEnvironment env, float dt, bool indoors)
     {
         float rest = floor.Height + proxy.Rest;
         proxy.Grounded = to.Y <= rest + 0.05f;
@@ -468,7 +469,7 @@ sealed class RootProxies
 
         var deck = floor.Deck != 0 ? floor.DeckVelocity : Vector3.Zero;
         var slide = new Vector2(velocity.X - deck.X, velocity.Z - deck.Z);
-        slide = Slide(slide, floor.Deck == 0 ? SlopeAt(env, to) : Vector2.Zero, dt);
+        slide = Slide(slide, floor.Deck == 0 && !indoors ? SlopeAt(env, to) : Vector2.Zero, dt);
         velocity = new Vector3(deck.X + slide.X, MathF.Max(velocity.Y, deck.Y), deck.Z + slide.Y);
     }
 
@@ -505,15 +506,15 @@ sealed class RootProxies
     /// The highest of the terrain, a building's floor within <see cref="FloorReach"/> under <paramref name="at"/> and a moving obstacle's deck
     /// (<see cref="MovingObstacles.DeckUnder"/>); <paramref name="ready"/> false while a building's collision under it is still being read.
     /// </summary>
-    static Floor FloorUnder(IRagdollEnvironment env, MovingObstacles? obstacles, Vector3 at, out bool ready)
+    static Floor FloorUnder(IRagdollEnvironment env, MovingObstacles? obstacles, Vector3 at, bool indoors, out bool ready)
     {
         var top = at + new Vector3(0, FloorRise, 0);
-        float hit = Combat.SolidHits.BuildingHit(env, top, new Vector3(0, -(FloorRise + FloorReach), 0), out ready);
+        float hit = Combat.SolidHits.BuildingHit(env, top, new Vector3(0, -(FloorRise + FloorReach), 0), out ready, includeFeatures: !indoors);
         float building = hit >= 0 ? top.Y - hit * (FloorRise + FloorReach) : float.NegativeInfinity;
 
-        // The terrain, but not through a basement or a sunken room whose floor was found: their interior cuts the terrain away.
+        // The terrain, but not through an indoor room or cut interior whose floor was found: indoor ragdolls (group 4) ignore terrain and exterior map features.
         float terrain = env.GroundHeight(at.X, at.Z, at.Y);
-        float height = building > float.NegativeInfinity && env.IsInsideCutInterior(at) ? building : MathF.Max(terrain, building);
+        float height = building > float.NegativeInfinity && (indoors || env.IsInsideCutInterior(at)) ? building : MathF.Max(terrain, building);
         var floor = new Floor(height, 0, Vector3.Zero);
         if (obstacles is not null && obstacles.DeckUnder(at, DeckReach, out int owner, out float deck) && deck > floor.Height)
             floor = new Floor(deck, owner, obstacles.VelocityAt(owner, new Vector3(at.X, deck, at.Z)));

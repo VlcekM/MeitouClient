@@ -596,10 +596,9 @@ internal sealed partial class ZoneGeometryGatherer
 internal sealed partial class ZoneGeometryGatherer
 {
     /// <summary>
-    /// The collision triangles of the buildings placed in <paramref name="zone"/> and of the map features whose triangles lie in it
-    /// (<see cref="AddRagdollFeatures"/>) (each placement once, in its own zone; its triangles may reach past the zone) that ragdolls land on and hit
-    /// (docs/game/ragdolls.md "Collision groups"): walls and floors, stairs, furniture and roofs; not doors, interior masks or passable parts. Three
-    /// points per triangle, world space.
+    /// The collision triangles of the buildings placed in <paramref name="zone"/> (each placement once, in its own zone; its triangles may reach
+    /// past the zone) that ragdolls land on and hit (docs/game/ragdolls.md "Collision groups"): walls and floors, stairs, furniture and roofs; not
+    /// doors, interior masks, passable parts or exterior map features (<see cref="FeatureTriangles"/>). Three points per triangle, world space.
     /// </summary>
     public void RagdollTriangles(ZoneCoordinate zone, List<Vector3> output) => BuildingTriangles(zone, output, roofs: false);
 
@@ -611,8 +610,15 @@ internal sealed partial class ZoneGeometryGatherer
     public void RoofTriangles(ZoneCoordinate zone, List<Vector3> output) => BuildingTriangles(zone, output, roofs: true);
 
     /// <summary>
+    /// The triangles of the zone's map features (<c>features.dat</c>, collision group 14: rocks, cliffs, statues, bridges) in world space, three
+    /// points per triangle. Kept apart from <see cref="RagdollTriangles"/> so indoor ragdolls (group 4, docs/game/ragdolls.md "Collision groups")
+    /// can skip them as the original's PhysX scene does.
+    /// </summary>
+    public void FeatureTriangles(ZoneCoordinate zone, List<Vector3> output) => AddRagdollFeatures(zone, output);
+
+    /// <summary>
     /// The triangles of the buildings placed in <paramref name="zone"/> and their layout objects (the roof groups with <paramref name="roofs"/>, else
-    /// the rest and the map features).
+    /// the rest, without map features).
     /// </summary>
     void BuildingTriangles(ZoneCoordinate zone, List<Vector3> output, bool roofs)
     {
@@ -625,7 +631,6 @@ internal sealed partial class ZoneGeometryGatherer
             foreach (var (item, at, rotation) in LayoutObjects(b, record, position, destroyed))
                 AddRagdollBuilding(item.Building, $"{b.Key}/{item.InstanceId}", at, rotation, false, output, roofs);
         }
-        if (!roofs) AddRagdollFeatures(zone, output);
     }
 
     /// <summary>

@@ -943,6 +943,25 @@ public sealed class SightMap
     }
 
     /// <summary>
+    /// The height of the highest floor of the intact building room containing <paramref name="at"/> that lies no higher than
+    /// <paramref name="maxY"/>; null outside any room or without a floor there. Lets dropped items and severed limbs inside a building land on the
+    /// building's floor instead of an exterior terrain or map-feature layer poking through the interior.
+    /// </summary>
+    public float? RoomFloorAt(Vector3 at, float maxY)
+    {
+        int room = PlaceAt(at);
+        if (room < 0) return null;
+
+        var volume = _rooms[room].Volume;
+        for (int floor = volume.FloorAt(at); floor >= volume.BottomFloor; floor--)
+        {
+            if (volume.HighestFloorUpTo(at.X, at.Z, floor) is { } y && y <= maxY) return y;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Whether the ground point (<paramref name="x"/>, <paramref name="z"/>) lies under or in <paramref name="building"/>'s indoor volume; false for
     /// a building the map does not hold.
     /// </summary>

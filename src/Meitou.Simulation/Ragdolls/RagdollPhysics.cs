@@ -48,6 +48,11 @@ internal struct BodyTag
     /// Whether the body touched a static in the last step.
     /// </summary>
     public bool TouchedGround;
+    /// <summary>
+    /// Whether this ragdoll body is inside a building (the original's collision group 4, docs/game/ragdolls.md "Collision groups"): collides with
+    /// buildings, not with the terrain (group 2) or map features (group 14).
+    /// </summary>
+    public bool Indoors;
 }
 
 /// <summary>
@@ -62,6 +67,10 @@ internal struct ContactRules : INarrowPhaseCallbacks
     /// The bodies' tags.
     /// </summary>
     public CollidableProperty<BodyTag> Tags;
+    /// <summary>
+    /// The static handles of building meshes (not ground or map-feature meshes), shared read-only during <see cref="RagdollPhysics.Step"/>.
+    /// </summary>
+    public HashSet<int>? BuildingStatics;
 
     /// <summary>
     /// Initializes the tags for the simulation.
@@ -69,14 +78,19 @@ internal struct ContactRules : INarrowPhaseCallbacks
     public void Initialize(BepuPhysics.Simulation simulation) => Tags.Initialize(simulation);
 
     /// <summary>
-    /// Whether two collidables may touch: one must be dynamic; a static always may; a ragdoll body and the obstacle it passes through
-    /// (<see cref="BodyTag.Passes"/>) never; two bodies of one ragdoll only when no joint joins them.
+    /// Whether two collidables may touch: one must be dynamic; a static always may except that an indoor ragdoll (group 4) skips ground (group 2)
+    /// and map-feature (group 14) statics; a ragdoll body and the obstacle it passes through (<see cref="BodyTag.Passes"/>) never; two bodies of one
+    /// ragdoll only when no joint joins them.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool AllowContactGeneration(int workerIndex, CollidableReference a, CollidableReference b, ref float speculativeMargin)
     {
         if (a.Mobility != CollidableMobility.Dynamic && b.Mobility != CollidableMobility.Dynamic) return false;
-        if (a.Mobility == CollidableMobility.Static || b.Mobility == CollidableMobility.Static) return true;
+        if (a.Mobility == CollidableMobility.Static || b.Mobility == CollidableMobility.Static)
+        {
+            var (body, stat) = a.Mobility == CollidableMobility.Dynamic ? (a, b) : (b, a);
+            return !Tags[body.BodyHandle].Indoors || BuildingStatics is null || BuildingStatics.Contains(stat.StaticHandle.Value);
+        }
         ref var ta = ref Tags[a.BodyHandle];
         ref var tb = ref Tags[b.BodyHandle];
         if (ta.Obstacle != 0 && tb.Passes == ta.Obstacle || tb.Obstacle != 0 && ta.Passes == tb.Obstacle) return false;
@@ -290,10 +304,11 @@ internal sealed class RagdollPhysics : IDisposable
     public RagdollPhysics()
     {
         _tags = new CollidableProperty<BodyTag>(Pool);
-        Simulation = BepuPhysics.Simulation.Create(Pool, new ContactRules { Tags = _tags }, new Integration(),
+        var buildingStatics = new HashSet<int>();
+        Simulation = BepuPhysics.Simulation.Create(Pool, new ContactRules { Tags = _tags, BuildingStatics = buildingStatics }, new Integration(),
             new SolveDescription(Iterations, Substeps, FallbackBatches));
         Simulation.Deterministic = true;
-        Tiles = new StaticTiles(Simulation, Pool);
+        Tiles = new StaticTiles(Simulation, Pool, buildingStatics);
     }
 
     /// <summary>
@@ -547,6 +562,11 @@ public interface IRagdollEnvironment
     /// </summary>
     bool Foliage(Vector3 min, Vector3 max, List<Vector3> triangles) => true;
     /// <summary>
+    /// Adds the triangles of the map features' collision (<c>features.dat</c>, collision group 14: rocks, cliffs, statues, bridges) between
+    /// <paramref name="min"/> and <paramref name="max"/> (X and Z); the same meaning of the result. Environments without them add none.
+    /// </summary>
+    bool Features(Vector3 min, Vector3 max, List<Vector3> triangles) => true;
+    /// <summary>
     /// Hands <paramref name="visitor"/> the triangles <see cref="Buildings"/> (<see cref="Roofs"/> for <paramref name="roofs"/>) would add, in the
     /// same order, a run at a time; the same meaning of the result. An environment that keeps them hands its own runs without copying them (the line
     /// tests' path, <see cref="Combat.SolidHits"/>); this default copies them into a list of the thread's. The visitor must not ask again.
@@ -556,6 +576,18 @@ public interface IRagdollEnvironment
         var list = s_visitScratch ??= [];
         list.Clear();
         bool ready = roofs ? Roofs(min, max, list) : Buildings(min, max, list);
+        visitor.Visit(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list));
+
+        return ready;
+    }
+    /// <summary>
+    /// Hands <paramref name="visitor"/> the triangles <see cref="Features"/> would add, in the same order, a run at a time.
+    /// </summary>
+    bool VisitFeatures<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor
+    {
+        var list = s_visitScratch ??= [];
+        list.Clear();
+        bool ready = Features(min, max, list);
         visitor.Visit(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list));
 
         return ready;
