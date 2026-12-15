@@ -281,7 +281,7 @@ public sealed partial class WorldObjectRenderer
             target.Depth with { Load = LoadOp.Clear, DepthClear = DepthConvention.Clear }, target.Width, target.Height));
         Gpu.BeginHostPass(cmd, target, DrawState.SceneDepth(target.Formats));
         PrepareDraws(options, wire: false);
-        RecordDraws(_colourProg, wire: false, in view, default);
+        RecordDraws(ColourProg(), wire: false, in view, default);
         Gpu.EndHostPass(cmd);
         cmd.EndRendering();
         Gpu.EndNative(cmd);

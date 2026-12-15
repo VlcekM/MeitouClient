@@ -566,6 +566,7 @@ public sealed class DecisionSystem
     {
         _lines.Clear();
         _asked = asked;
+        row.WasAsked = asked;
         Combat.BodyOrders.UpdateEnds(world, slot);
         PlayerOrders.Prepare(world, slot);
         Ask(world, slot, cold, row);
@@ -825,7 +826,7 @@ public sealed class DecisionSystem
     void StartAfterOrders(World world, int slot, ChooserRow row, in LadderPick pick, ref bool asked)
     {
         Pass(world, slot, row, pick);
-        if (pick.Source >= 0 && !StartPick(world, slot, pick.Source)) asked = true;
+        if (pick.Source >= 0 && !StartPick(world, slot, row, pick.Source)) asked = true;
         if (pick.Second >= 0 && !StartSecond(world, slot, pick.Second)) asked = true;
     }
 
@@ -862,8 +863,9 @@ public sealed class DecisionSystem
     /// Starts source <paramref name="k"/> after asking it again next to its start (a source keeps its pick per call, not per slot); it starts
     /// nothing when it runs already. False when it can no longer run (it is passed).
     /// </summary>
-    bool StartPick(World world, int slot, int k)
+    bool StartPick(World world, int slot, ChooserRow row, int k)
     {
+        _asked = row.WasAsked;
         var source = _sources[k];
         var check = source.CanRun(world, slot);
         if (!check.Can)

@@ -1554,13 +1554,15 @@ sealed class UserConfig
             .FirstOrDefault(File.Exists);
 
     /// <summary>
-    /// Reads an existing <paramref name="file"/> (see <see cref="Read"/>); <see cref="Save"/> writes back to it.
+    /// Reads an existing <paramref name="file"/> (see <see cref="Read"/>); <see cref="Save"/> writes back to it. When the read migrated an older
+    /// layout, saves right away so a later crash does not leave the launcher locked on the old version.
     /// </summary>
     internal static UserConfig Load(string file)
     {
-        var config = Read(file) ?? new UserConfig();
+        var config = Read(file, out bool migrated) ?? new UserConfig();
         config.Path = file;
         config.Normalize();
+        if (migrated) config.Save();
         return config;
     }
 
@@ -1568,8 +1570,9 @@ sealed class UserConfig
     /// Reads the file key by key: a value this release cannot read (a newer release changed its type, a hand edit) is dropped and takes its
     /// default, the rest are kept. Before anything is dropped the file is copied aside, as the next save writes over it.
     /// </summary>
-    static UserConfig? Read(string file)
+    static UserConfig? Read(string file, out bool migrated)
     {
+        migrated = false;
         JsonObject? json;
         try
         {
@@ -1588,7 +1591,8 @@ sealed class UserConfig
             return null;
         }
         int version = json["version"] is JsonValue v && v.TryGetValue(out int n) ? n : 1;
-        if (version < CurrentVersion) Migrate(json, version);
+        bool older = version < CurrentVersion;
+        if (older) Migrate(json, version);
         else if (version > CurrentVersion)
             Console.WriteLine($"config    {file} is from a newer Meitou (layout {version}, this one reads {CurrentVersion}); its new keys are kept");
         json["version"] = Math.Max(version, CurrentVersion);
@@ -1597,7 +1601,9 @@ sealed class UserConfig
         {
             try
             {
-                return json.Deserialize<UserConfig>(Json);
+                var result = json.Deserialize<UserConfig>(Json);
+                migrated = older && result is not null;
+                return result;
             }
             catch (JsonException e) when (attempt < 100)
             {

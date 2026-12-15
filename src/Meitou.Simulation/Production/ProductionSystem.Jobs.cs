@@ -139,7 +139,7 @@ public sealed partial class ProductionSystem
         var job = cold.Jobs[move.From];
         cold.Jobs.RemoveAt(move.From);
         cold.Jobs.Insert(move.To, job);
-        DecisionSystem.Request(cold);
+        DecisionSystem.Replan(cold);
 
         // The job's provenance keeps pointing at it.
         if (cold.Running is not { Source: TaskSource.Job, Implicit: false, Job: >= 0 } run) return;

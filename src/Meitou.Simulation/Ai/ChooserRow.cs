@@ -24,6 +24,12 @@ internal sealed class ChooserRow
     public bool Due;
 
     /// <summary>
+    /// Whether this tick's look ran outside the character's think turn (a replan ask such as reordering jobs, <see cref="DecisionSystem.Look"/>),
+    /// kept for the serial start pass so a fetch trip does not override a replan.
+    /// </summary>
+    public bool WasAsked;
+
+    /// <summary>
     /// The think ran the ladder over the character (the AI's think, or the pass for a character without a mind).
     /// </summary>
     public bool Thought;
@@ -79,6 +85,7 @@ internal sealed class ChooserRow
     {
         Tick = tick;
         Due = false;
+        WasAsked = false;
         Thought = false;
         Pick = LadderPick.None(0);
         Winner = null;
