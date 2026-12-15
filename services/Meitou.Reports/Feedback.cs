@@ -171,8 +171,8 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     }
 
     /// <summary>
-    /// Sends the form: opens the GitHub issue (once; a second send returns the same issue), labelled <c>feedback</c> and, when the reporter gave no
-    /// way to reach them, <see cref="NoContactLabel"/>, with the issue type of the report's kind (<see cref="IssueTypes"/>). Should GitHub refuse the
+    /// Sends the form: opens the GitHub issue (once; a second send returns the same issue), labelled <see cref="NoContactLabel"/> when the
+    /// reporter gave no way to reach them, with the issue type of the report's kind (<see cref="IssueTypes"/>). Should GitHub refuse the
     /// type, the issue opens without it.
     /// </summary>
     public async Task<(FeedbackIssue? Issue, string? Error)> Submit(string token)
@@ -180,7 +180,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         if (!ValidToken(token) || await store.GetFeedback(token) is not { } row) return (null, "no such form");
         if (row.Issue is { } done) return (new(done, row.IssueUrl!), null);
         if (!github.Configured) return (null, "feedback is not set up on the server");
-        var labels = new JsonArray("feedback");
+        var labels = new JsonArray();
         if (row.Discord is null && row.Github is null) labels.Add((JsonNode)NoContactLabel);
         var issue = new JsonObject { ["title"] = $"Feedback: {row.Title}", ["body"] = IssueBody(row), ["labels"] = labels };
         string? type = row.Kind is { } kind && IssueTypes.TryGetValue(kind, out string? named) ? named : null;

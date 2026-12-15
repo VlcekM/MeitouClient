@@ -1,57 +1,164 @@
-// Gives an issue its area:<id> label: Claude Haiku 5.5 reads the title and text and picks one of the area labels in
-// .github/labels.json (or none). An issue that already has an area label is left alone. The issue is the one the event opened, or
-// each of ISSUES (space-separated numbers, from a run by hand). ANTHROPIC_API_KEY, GITHUB_TOKEN, GITHUB_EVENT_PATH.
+// Labels a new issue: Claude Haiku 5.5 reads the title and text, picks one area label from .github/labels.json (the ones marked `area`; an
+// issue that has one keeps it) and says whether bug, parity and multiplayer fit, then looks for an earlier issue it repeats: a shortlist
+// from the titles of the open and recently updated issues, then a verdict over their text. A repeat gets the `possible duplicate` label and
+// one comment naming the earlier issue. The issue is the one the event opened, or each of ISSUES (space-separated numbers, from a run by
+// hand); DRY_RUN=true prints what would change instead. ANTHROPIC_API_KEY, GITHUB_TOKEN, GITHUB_EVENT_PATH.
 import { readFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
-import { api } from './github.mjs';
+import { all, api } from './github.mjs';
 
-const areas = JSON.parse(readFileSync(new URL('../labels.json', import.meta.url), 'utf8')).filter((l) => l.name.startsWith('area:'));
-const Answer = z.object({ area: z.enum([...areas.map((a) => a.name.slice('area:'.length)), 'none']) });
-const system = 'MeitouClient is a C# reimplementation of the game Kenshi\'s engine. Pick the one area of the project the GitHub issue below '
-  + 'is about, from this list, or "none" when no area fits (a question, a request about the project itself):\n'
-  + areas.map((a) => `- ${a.name.slice('area:'.length)}: ${a.description}`).join('\n');
+const labels = JSON.parse(readFileSync(new URL('../labels.json', import.meta.url), 'utf8'));
+const areas = labels.filter((l) => l.area);
+const duplicateLabel = 'possible duplicate';
+const dryRun = process.env.DRY_RUN === 'true';
 const client = new Anthropic();
+
+// The earlier issues a repeat is looked for in: every open one and those updated in this many days.
+const recentDays = 90;
+
+const Topic = z.object({
+  area: z.enum([...areas.map((a) => a.name), 'none']),
+  bug: z.boolean(),
+  parity: z.boolean(),
+  multiplayer: z.boolean(),
+});
+const Shortlist = z.object({ candidates: z.array(z.number().int()) });
+const Verdict = z.object({ duplicateOf: z.number().int().nullable() });
+
+const about = 'MeitouClient is a C# reimplementation of the game Kenshi\'s engine. In-game feedback reports end with a details table (version, '
+  + 'platform, session mode), the load order and attachments; the reporter\'s own text is above them.';
+const topicSystem = `${about} Read the GitHub issue below and answer:\n`
+  + '- area: the one area of the project it is about, from this list, or "none" when no area fits (a question, praise, a request about '
+  + 'the project itself):\n'
+  + areas.map((a) => `  - ${a.name}: ${a.description}`).join('\n') + '\n'
+  + '- bug: true when it reports something that does not work as it should (a crash, a glitch, wrong behaviour); false for a feature '
+  + 'request, a question or praise.\n'
+  + '- parity: true when the reporter says or shows that the original Kenshi behaves differently.\n'
+  + '- multiplayer: true when it is about playing together (hosting or joining, servers, other players, what they see of each other); '
+  + 'false for a report merely sent from a multiplayer session about something that would happen alone too.';
+const shortlistSystem = `${about} Below are a new issue and a list of earlier issues (number, state, labels, title). List the numbers of `
+  + 'up to 5 earlier issues that may report the same problem or ask for the same thing, most likely first, or none. The same area or '
+  + 'similar words are not enough: it has to be the same problem.';
+const verdictSystem = `${about} Below are a new issue and earlier issues that may repeat it, each with its text. Answer the number of the `
+  + 'earlier issue that reports the same problem or asks for the same thing (the same symptom in the same place, not merely the same '
+  + 'area), or null when none clearly does.';
 
 const numbers = (process.env.ISSUES ?? '').split(/[\s,#]+/).filter(Boolean);
 const issues = numbers.length
   ? await Promise.all(numbers.map((n) => api(`/repos/{repo}/issues/${n}`)))
   : [JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).issue];
-for (const issue of issues) await label(issue);
+const earlier = await recentIssues();
+for (const issue of issues) await triage(issue);
 
-/** Asks for the issue's area and adds its label. */
-async function label(issue) {
-  if (issue.labels.some((l) => l.name.startsWith('area:'))) {
-    console.log(`#${issue.number} already has an area.`);
-    return;
-  }
-
-  const area = await ask(issue);
-  if (!area || area === 'none') {
-    console.log(`#${issue.number}: no area${area ? ' fits' : ''}.`);
-    return;
-  }
-  await api(`/repos/{repo}/issues/${issue.number}/labels`, { method: 'POST', body: { labels: [`area:${area}`] } });
-  console.log(`#${issue.number}: area:${area}`);
+/** Adds the issue's topic labels, then flags it when it repeats an earlier issue. */
+async function triage(issue) {
+  await addTopicLabels(issue);
+  await flagDuplicate(issue);
 }
 
-/** The area id the model picks for the issue, "none", or null when it gives no answer. */
-async function ask(issue) {
-  // The issue text is cut to keep the request small; the title and the start say what it is about.
-  const text = `# ${issue.title}\n\n${(issue.body ?? '').slice(0, 20000)}`;
+/** Adds the area (unless the issue has one) and the bug, parity and multiplayer labels the model says fit; never removes a label. */
+async function addTopicLabels(issue) {
+  const topic = await ask(issue, topicSystem, issueText(issue, 20000), Topic, 'low');
+  if (!topic) return;
+
+  const has = labelNames(issue);
+  const hasArea = areas.some((a) => has.has(a.name));
+  const wanted = [
+    !hasArea && topic.area !== 'none' ? topic.area : null,
+    topic.bug ? 'bug' : null,
+    topic.parity ? 'parity' : null,
+    topic.multiplayer ? 'multiplayer' : null,
+  ];
+  const add = wanted.filter((name) => name && !has.has(name));
+
+  console.log(`#${issue.number}: area ${topic.area}, bug ${topic.bug}, parity ${topic.parity}, multiplayer ${topic.multiplayer}.`);
+  if (add.length) await write(`/repos/{repo}/issues/${issue.number}/labels`, { labels: add });
+}
+
+/** Labels the issue a possible duplicate and names the earlier issue in a comment, once. */
+async function flagDuplicate(issue) {
+  if (labelNames(issue).has(duplicateLabel)) return;
+
+  const original = await duplicateOf(issue);
+  if (!original) {
+    console.log(`#${issue.number}: no earlier issue it repeats.`);
+    return;
+  }
+
+  console.log(`#${issue.number}: possible duplicate of #${original}.`);
+  await write(`/repos/{repo}/issues/${issue.number}/labels`, { labels: [duplicateLabel] });
+  await write(`/repos/{repo}/issues/${issue.number}/comments`, { body: `Possible duplicate of #${original}.` });
+}
+
+/** The number of an earlier issue the issue repeats, or null: the shortlist from titles, then the verdict over their text. */
+async function duplicateOf(issue) {
+  const before = earlier.filter((e) => e.number < issue.number);
+  const listed = new Map(before.map((e) => [e.number, e]));
+  const lines = before.map(titleLine).join('\n');
+  const listing = `# New issue\n\n${issueText(issue, 3000)}\n\n# Earlier issues\n\n${lines}`;
+  const shortlist = await ask(issue, shortlistSystem, listing, Shortlist, 'low');
+  const candidates = [...new Set(shortlist?.candidates ?? [])].filter((n) => listed.has(n)).slice(0, 5);
+  if (!candidates.length) return null;
+
+  const texts = candidates.map((n) => `## Earlier issue #${n} (${listed.get(n).state})\n\n${issueText(listed.get(n), 4000)}`).join('\n\n');
+  const compared = `# New issue\n\n${issueText(issue, 6000)}\n\n# Earlier issues\n\n${texts}`;
+  const verdict = await ask(issue, verdictSystem, compared, Verdict, 'medium');
+
+  // The answer comes from untrusted issue text, so only a number from the shortlist counts.
+  return candidates.includes(verdict?.duplicateOf) ? verdict.duplicateOf : null;
+}
+
+/** Every open issue and every issue updated in the last recentDays, without pull requests. */
+async function recentIssues() {
+  const since = new Date(Date.now() - recentDays * 86_400_000).toISOString();
+  const found = new Map();
+  for (const path of ['/repos/{repo}/issues?state=open', `/repos/{repo}/issues?state=all&since=${since}`]) {
+    for (const i of await all(path)) if (!i.pull_request) found.set(i.number, i);
+  }
+  return [...found.values()].sort((a, b) => b.number - a.number);
+}
+
+/** One line of the shortlist's list: number, state, labels and title. */
+function titleLine(issue) {
+  const names = [...labelNames(issue)].join(', ');
+  return `#${issue.number} [${issue.state}${names ? `; ${names}` : ''}] ${issue.title}`;
+}
+
+/** The issue's title and text, the text cut to the given length to keep requests small: the title and the start say what it is about. */
+function issueText(issue, length) {
+  return `${issue.title}\n\n${(issue.body ?? '').slice(0, length)}`;
+}
+
+/** The names of the issue's labels. */
+function labelNames(issue) {
+  return new Set(issue.labels.map((l) => l.name));
+}
+
+/** Sends a POST, or prints it on a dry run. */
+async function write(path, body) {
+  if (dryRun) {
+    console.log(`  would POST ${path.replace('{repo}/', '')} ${JSON.stringify(body)}`);
+    return;
+  }
+  await api(path, { method: 'POST', body });
+}
+
+/** The model's answer in the given schema, or null when it gives none. */
+async function ask(issue, system, text, schema, effort) {
   const response = await client.beta.messages.stream({
     model: 'claude-haiku-5-5',
     max_tokens: 4000,
     system,
     messages: [{ role: 'user', content: text }],
-    output_config: { effort: 'low', format: betaZodOutputFormat(Answer) },
+    output_config: { effort, format: betaZodOutputFormat(schema) },
   }).finalMessage();
 
-  // Haiku has no server-side fallback: a classifier refusal leaves the issue unlabelled, it does not fail the run.
+  // Haiku has no server-side fallback: a classifier refusal skips that step, it does not fail the run.
   if (response.stop_reason !== 'end_turn') {
     console.log(`#${issue.number}: stop_reason ${response.stop_reason}.`);
     return null;
   }
-  return Answer.parse(JSON.parse(response.content.filter((b) => b.type === 'text').map((b) => b.text).join(''))).area;
+  return schema.parse(JSON.parse(response.content.filter((b) => b.type === 'text').map((b) => b.text).join('')));
 }

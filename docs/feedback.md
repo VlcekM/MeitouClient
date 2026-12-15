@@ -77,7 +77,7 @@ an untagged build, nothing is shown. The navmesh screenshot (off by default, in 
 
 Service side (`Feedback.cs`, table `feedback`): `POST /feedback` (JSON form, which attachments follow) returns a 32-hex token; each
 attachment is `PUT /feedback/{token}/{screenshot|navmesh|save|log|settings}` with the raw body (save at most 95,000,000 bytes, settings 1 MiB, others 16 MiB: Cloudflare
-takes 100 MB a request); `POST /feedback/{token}/send` opens the issue on `GITHUB_REPO` labelled `feedback`, and `creator difficult to contact` when neither a Discord name nor a GitHub account was sent, with the issue type of the form's `kind` (`bug` Bug, `feature` Feature, `other` Task; none for an older game's form, and when GitHub refuses the type the issue is opened again without it) (the session mode, Discord name and GitHub account, when sent, in its details table; the account links its profile when it has the form of a GitHub user name, never as an @mention) (@ in the player's text gets a zero-width space) and returns `{number, url}`, again on a repeat. Files live in
+takes 100 MB a request); `POST /feedback/{token}/send` opens the issue on `GITHUB_REPO`, labelled `creator difficult to contact` when neither a Discord name nor a GitHub account was sent, with the issue type of the form's `kind` (`bug` Bug, `feature` Feature, `other` Task; none for an older game's form, and when GitHub refuses the type the issue is opened again without it) (the session mode, Discord name and GitHub account, when sent, in its details table; the account links its profile when it has the form of a GitHub user name, never as an @mention) (@ in the player's text gets a zero-width space) and returns `{number, url}`, again on a repeat. Files live in
 `FEEDBACK_DIR/{token}/` and are public at `GET /feedback/{token}/{screenshot.png|navmesh.png|save.zip|log.txt|meitou.user.json}` (the log stored gzipped, served with
 `Content-Encoding: gzip`), kept forever; admin `DELETE /feedback/{token}` removes one. Limits: 20 forms per reporter (the salted IP hash)
 per day, 60 requests per IP per 10 minutes; forms never sent are deleted after a day. Env: `GITHUB_APP_ID` and
@@ -102,12 +102,16 @@ the reporter's workshop items) to run under the reporter's mods instead of the i
 
 ## GitHub automation
 
-- `.github/labels.json` (kept by hand): `bug`, `parity`, `feedback` and the `area:<id>` labels, each described in one line.
-  `issue-labels.yml` syncs it to GitHub on push (labels missing from the file are left alone, not deleted).
-- New issues: `issue-labels.yml` runs `.github/scripts/label-issue.mjs`, where Claude Haiku 5.5 (`claude-haiku-5-5`, effort low,
-  structured output) reads the title and text and picks one `area:` label from `labels.json`, or none. An issue that already has an
-  area is skipped; a refusal (Haiku has no server-side fallback) leaves it unlabelled. Feedback issues, opened by the GitHub App,
-  are labelled too. Needs the `ANTHROPIC_API_KEY` secret (skipped without it). Run by hand with `issues` (space-separated
-  numbers) to label older issues.
+- `.github/labels.json` (kept by hand): `bug`, `parity`, `multiplayer`, `possible duplicate` and the area labels (marked `area`),
+  each described in one line. `issue-labels.yml` syncs it to GitHub on push (labels missing from the file are left alone, not deleted;
+  a rename is done on GitHub first, or the sync makes a second label). Feedback issues are told apart by their `Feedback:` title.
+- New issues: `issue-labels.yml` runs `.github/scripts/label-issue.mjs` with Claude Haiku 5.5 (`claude-haiku-5-5`, structured output).
+  One call (effort low) picks the area (none when nothing fits; an issue with an area keeps it) and whether `bug`, `parity` (the reporter
+  says the original differs) and `multiplayer` (playing together, not just sent from a multiplayer session) fit; labels are only added.
+  Then the repeat check: a shortlist (effort low) from the titles of every open issue and every issue updated in the last 90 days, and
+  a verdict (effort medium) over the shortlisted issues' text; only a shortlisted number counts. A repeat gets `possible duplicate` and
+  one comment, `Possible duplicate of #N.`; an issue already labelled so is not checked again. A refusal (Haiku has no server-side
+  fallback) skips that step. Feedback issues, opened by the GitHub App, are labelled too. Needs the `ANTHROPIC_API_KEY` secret (skipped
+  without it). Run by hand with `issues` (space-separated numbers) to label older issues, `dry_run` to only print the changes.
 - `.github/ISSUE_TEMPLATE/bug.yml`: the bug form (version, platform, copy, mods, what happened, the original, steps, log.txt).
 - `site-check.yml`: builds `site/` on pull requests.
