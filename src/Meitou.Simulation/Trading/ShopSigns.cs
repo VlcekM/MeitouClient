@@ -44,7 +44,7 @@ public sealed record SetShopSign(string Counter, string? Sign) : SimCommand;
 
 /// <summary>
 /// The shop signs of the world (<see cref="WorldSnapshot.ShopSigns"/>): one per standing building holding a complete shop counter that has a sign
-/// spot, with the sign its owner chose or none. Made again only when the buildings, the roster or the ruins changed.
+/// spot, with the sign its owner chose or none. Made again only when a shop building, its sign or its place changed.
 /// </summary>
 internal sealed class ShopSigns
 {
@@ -101,9 +101,14 @@ internal sealed class ShopSigns
     #region Publishing
 
     /// <summary>
-    /// The building registry version, roster version and ruins revision the list was made at.
+    /// The building registry version, roster version and ruins revision the shops were last looked at.
     /// </summary>
-    (long Buildings, int Roster, long Ruins) _madeAt = (-1, -1, -1);
+    (long Buildings, int Roster, long Ruins) _lookedAt = (-1, -1, -1);
+
+    /// <summary>
+    /// The shops the list was made from (<see cref="Shops"/>).
+    /// </summary>
+    List<Shop> _madeFrom = [];
 
     /// <summary>
     /// The list as last made.
@@ -111,24 +116,35 @@ internal sealed class ShopSigns
     IReadOnlyList<ShopSignPlacement> _list = [];
 
     /// <summary>
-    /// The shop signs now, the same list while nothing they depend on changed.
+    /// A shop building as its list entry is made from it: its key, the sign chosen for it ("" none) and its frame.
+    /// </summary>
+    readonly record struct Shop(string Building, string Sign, Frame Frame);
+
+    /// <summary>
+    /// The shop signs now, the same list while no shop building, its sign or its place changed. The registry's version moves with every change
+    /// to any site (a wall's building progress too), so a moved version only has the shops looked at again; the list is made again when they
+    /// differ.
     /// </summary>
     internal IReadOnlyList<ShopSignPlacement> Published(World world, PopulationData? data)
     {
         if (data?.Layouts is not { } layouts) return [];
 
         var stamp = (world.Buildings.Version, world.Players.Version, world.Fixtures.RuinsRevision);
-        if (stamp == _madeAt) return _list;
+        if (stamp == _lookedAt) return _list;
 
-        _madeAt = stamp;
-        _list = Make(world, data, layouts);
+        _lookedAt = stamp;
+        var shops = Shops(world, data);
+        if (shops.SequenceEqual(_madeFrom)) return _list;
+
+        _madeFrom = shops;
+        _list = Make(data.Db, layouts, shops);
         return _list;
     }
 
     /// <summary>
-    /// One entry per shop building with a sign spot, in the order of its first counter; its sign is the first a counter of it holds.
+    /// Every standing building holding a complete shop counter, in the order of its first counter; its sign is the first a counter of it holds.
     /// </summary>
-    static List<ShopSignPlacement> Make(World world, PopulationData data, BuildingLayouts layouts)
+    static List<Shop> Shops(World world, PopulationData data)
     {
         var signs = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var site in world.Buildings.All)
@@ -140,13 +156,25 @@ internal sealed class ShopSigns
             if (!signs.TryGetValue(building, out string? held) || held.Length == 0) signs[building] = sign;
         }
 
-        var list = new List<ShopSignPlacement>(signs.Count);
+        var shops = new List<Shop>(signs.Count);
         foreach (var (building, sign) in signs)
         {
-            if (FrameOf(world, data, building) is not { } frame) continue;
+            if (FrameOf(world, data, building) is { } frame) shops.Add(new(building, sign, frame));
+        }
 
-            var spots = Spots(data.Db, layouts, frame);
-            if (spots.Count > 0) list.Add(new(building, sign, spots));
+        return shops;
+    }
+
+    /// <summary>
+    /// One entry per shop of <paramref name="shops"/> with a sign spot, in their order.
+    /// </summary>
+    static List<ShopSignPlacement> Make(GameDatabase db, BuildingLayouts layouts, List<Shop> shops)
+    {
+        var list = new List<ShopSignPlacement>(shops.Count);
+        foreach (var shop in shops)
+        {
+            var spots = Spots(db, layouts, shop.Frame);
+            if (spots.Count > 0) list.Add(new(shop.Building, shop.Sign, spots));
         }
 
         return list;
