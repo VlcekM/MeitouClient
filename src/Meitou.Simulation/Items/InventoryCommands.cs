@@ -59,6 +59,12 @@ public sealed record InventoryItemToken(int Index, string Record, string Section
 public sealed record ArrangeInventory(CharacterId Character, bool Bag = false) : SimCommand;
 
 /// <summary>
+/// Toggles whether equipment section <paramref name="Section"/> (vanilla worn gear or a mod-added <see cref="ModSlots"/> section) is hidden
+/// visually on <paramref name="Character"/>. Persists on the slot even when unequipped; replicated via the character's look and snapshot.
+/// </summary>
+public sealed record SetSlotHidden(CharacterId Character, string Section, bool Hidden) : SimCommand;
+
+/// <summary>
 /// Moving items between inventory sections and grids, and the sections' rules.
 /// </summary>
 public static class InventoryCommands
@@ -68,6 +74,13 @@ public static class InventoryCommands
     /// </summary>
     public static bool IsEquipmentSection(string section) => section is "back" or "hip" or "shirt" or "head" or "legs" or "boots" or "armour"
             or "belt" or "backpack_attach" || ModSlots.Of(section) is not null;
+
+    /// <summary>
+    /// Whether <paramref name="section"/> is a worn equipment section that can be hidden visually per character: vanilla clothing, armour, belt,
+    /// backpack, and any mod-added <see cref="ModSlots"/> section (weapons and grids are excluded).
+    /// </summary>
+    public static bool IsHideableSlot(string section) => section is "head" or "armour" or "shirt" or "legs" or "boots" or "belt" or "backpack_attach"
+            || ModSlots.Of(section) is not null;
 
     /// <summary>
     /// An equipment section disabled for <paramref name="wearer"/> (<c>CharacterHuman::validateInventorySections</c> <c>FUN_1406218f0</c>,

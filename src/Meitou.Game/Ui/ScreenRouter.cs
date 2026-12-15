@@ -83,6 +83,18 @@ sealed class ScreenRouter(PlayerInterface player)
                 bool bag = InventoryWindows.ScreenKind(e.Screen) == "bag";
                 player.Say(new Simulation.Items.ArrangeInventory(lead.Id, bag) { Tick = player.Session.CommandTick });
             }
+            else if (InventoryWindows.ScreenKind(e.Screen) == "inventory"
+                && e.Action.StartsWith(InventoryLayout.SlotToggleActionPrefix, StringComparison.Ordinal)
+                && player.InventoryWindows.WindowCharacter(e.Screen) is { } visOwner
+                && player.IsViewers(visOwner))
+            {
+                string section = e.Action[InventoryLayout.SlotToggleActionPrefix.Length..];
+                if (Simulation.Items.InventoryCommands.IsHideableSlot(section))
+                {
+                    bool hide = !visOwner.HiddenSlots.Contains(section);
+                    player.Say(new Simulation.Items.SetSlotHidden(visOwner.Id, section, hide) { Tick = player.Session.CommandTick });
+                }
+            }
         }
     }
 
@@ -535,6 +547,9 @@ sealed class ScreenRouter(PlayerInterface player)
             player.ItemCells.AddItemCell(controls, name, area, item.Record, item.Material, item.Name, item.Quantity, tip, "InventoryItem",
                 item.Index, clip, charge: item.Charge, colour: item.Colour, rotated: item.Rotated, playerFaction: lead.IsPlayer);
         }
+
+        if (id == "inventory" && player.IsViewers(lead))
+            player.InventoryLayout.AddSlotVisibilityToggles(controls, lead);
     }
 
     /// <summary>

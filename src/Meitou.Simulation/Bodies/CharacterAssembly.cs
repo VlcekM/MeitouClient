@@ -331,7 +331,8 @@ sealed class CharacterAssembly(PopulationData data)
         }
 
         var body = look.Loadout?.Appearance.Record ?? look.Body?.Record;
-        if (Saving.SavedKit.LoadoutOf(body, Saving.SavedKit.FromInventory(inventory), data.Db, look.Loadout?.Seed ?? 0, FactionRecord(cold))
+        if (Saving.SavedKit.LoadoutOf(body, Saving.SavedKit.FromInventory(inventory), data.Db, look.Loadout?.Seed ?? 0, FactionRecord(cold),
+                cold.HiddenSlots)
             is not { } kit)
             return;
 
@@ -345,7 +346,7 @@ sealed class CharacterAssembly(PopulationData data)
     void MatchAnimalBag(CharacterCold cold)
     {
         if (cold.Inventory is not { } inventory || cold.Appearance is not { Animal: { } animal } look) return;
-        var bag = inventory.Backpack?.Record;
+        var bag = cold.HiddenSlots?.Contains("backpack_attach") == true ? null : inventory.Backpack?.Record;
         if (bag == look.AnimalBackpack?.StringId) return;
 
         if (data.Appearances?.CreateAnimal(animal.StringId, bag) is { } updated) cold.Appearance = updated;

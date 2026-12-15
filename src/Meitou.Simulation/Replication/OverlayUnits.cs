@@ -61,6 +61,7 @@ internal static class OverlayUnits
     [
         CharacterUnit.Value("ShackleLevel", static c => c.ShackleLevel, static (c, v) => c.ShackleLevel = v),
         CharacterUnit.Value("ClosedSlots", static c => c.ClosedSlots, static (c, v) => c.ClosedSlots = v),
+        CharacterUnit.Value("HiddenSlots", static c => c.HiddenSlots, static (c, v) => c.HiddenSlots = v),
         CharacterUnit.Reference("ItemGrid", static c => c.ItemGrid, static (c, v) => c.ItemGrid = v),
         CharacterUnit.Value("StealthKoChance", static c => c.StealthKoChance, static (c, v) => c.StealthKoChance = v),
         CharacterUnit.Value("KidnapChance", static c => c.KidnapChance, static (c, v) => c.KidnapChance = v),

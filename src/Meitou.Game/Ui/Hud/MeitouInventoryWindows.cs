@@ -162,6 +162,10 @@ internal sealed class MeitouInventoryWindows
             {
                 DrawScrollPart(canvas, c, ptr, s);
             }
+            else if (c.Type == "Button" && c.Name.StartsWith(InventoryLayout.SlotTogglePrefix, StringComparison.Ordinal))
+            {
+                DrawSlotVisibilityToggle(canvas, c, ptr, mouseDown, s);
+            }
             else if (c.Type == "Button")
             {
                 DrawForgedControlButton(canvas, c, ptr, mouseDown, s);
@@ -424,6 +428,49 @@ internal sealed class MeitouInventoryWindows
             float px = Math.Clamp(drawR.Height * 0.44f, 10.5f * s, 13f * s);
             string fitted = canvas.Renderer.FitText(c.Caption, MathF.Max(8f, drawR.Width - 8f * s), px, 0.5f * s, uppercase: true);
             canvas.DrawCenteredText(fitted, drawR, px, textCol, 0.5f * s);
+        }
+    }
+
+    /// <summary>
+    /// Draws a compact, unintrusive corner eye/crossed-eye button for toggling per-character equipment slot visibility.
+    /// </summary>
+    static void DrawSlotVisibilityToggle(KitCanvas canvas, UiControl c, Vector2 ptr, bool mouseDown, float s)
+    {
+        var r = c.Bounds;
+        bool hidden = string.Equals(c.Properties.GetValueOrDefault(InventoryLayout.SlotHiddenProp), "true", StringComparison.OrdinalIgnoreCase);
+        bool hovered = r.Contains(ptr.X, ptr.Y);
+        bool pressed = hovered && mouseDown;
+
+        var bg = hidden
+            ? (pressed ? UiTokens.Rgba(72, 34, 24, 0.92f) : hovered ? UiTokens.Rgba(92, 44, 32, 0.92f) : UiTokens.Rgba(62, 30, 22, 0.84f))
+            : (pressed ? UiTokens.Rgba(34, 28, 22, 0.90f) : hovered ? UiTokens.Rgba(44, 36, 28, 0.88f) : UiTokens.Rgba(16, 13, 11, 0.56f));
+        var rim = hidden
+            ? (hovered ? canvas.Tokens.PaperLight with { W = 0.75f } : UiTokens.Hex(0xc86448) with { W = 0.72f })
+            : (hovered ? canvas.Tokens.PaperLight with { W = 0.65f } : canvas.Tokens.Main with { W = 0.28f });
+        float rad = MathF.Max(2f, 2.5f * s);
+        canvas.Renderer.Rect(r, bg, rad, rim, 1f);
+
+        float cx = r.X + r.Width * 0.5f;
+        float cy = r.Y + r.Height * 0.5f;
+        float eyeW = MathF.Max(6f, r.Width * 0.62f);
+        float eyeH = MathF.Max(3.5f, r.Height * 0.34f);
+        var ink = hidden
+            ? (hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main with { W = 0.75f })
+            : (hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main with { W = 0.80f });
+
+        // Geometric eye outline (rounded capsule) + centered pupil dot.
+        var eyeR = new UiRect(cx - eyeW * 0.5f, cy - eyeH * 0.5f, eyeW, eyeH);
+        canvas.Renderer.Rect(eyeR, Vector4.Zero, eyeH * 0.5f, ink, MathF.Max(1f, 1.1f * s));
+        float pupil = MathF.Max(2f, MathF.Round(2.6f * s));
+        canvas.Renderer.Rect(new UiRect(cx - pupil * 0.5f, cy - pupil * 0.5f, pupil, pupil), ink, pupil * 0.5f);
+
+        if (hidden)
+        {
+            // Diagonal slash across the eye when the slot is hidden.
+            float dx = r.Width * 0.34f;
+            float dy = r.Height * 0.34f;
+            var slashCol = hovered ? canvas.Tokens.PaperLight : UiTokens.Hex(0xe07050);
+            canvas.Renderer.Line(new Vector2(cx - dx, cy + dy), new Vector2(cx + dx, cy - dy), MathF.Max(1.4f, 1.5f * s), slashCol);
         }
     }
 

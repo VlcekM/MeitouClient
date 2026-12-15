@@ -9910,3 +9910,9 @@ msgstr "Игрок: {1}"
 
 msgid "Players: {1}"
 msgstr "Игроки: {1}"
+
+msgid "Hide slot"
+msgstr "Скрыть слот"
+
+msgid "Show slot"
+msgstr "Показать слот"

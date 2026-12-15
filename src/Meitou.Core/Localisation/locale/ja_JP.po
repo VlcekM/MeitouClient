@@ -9902,3 +9902,9 @@ msgstr "プレイヤー: {1}"
 
 msgid "Players: {1}"
 msgstr "プレイヤー: {1}"
+
+msgid "Hide slot"
+msgstr "スロットを非表示"
+
+msgid "Show slot"
+msgstr "スロットを表示"
