@@ -3,6 +3,15 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.30.1
+
+- Rendering: replace terrain `nonuniformEXT` indexing with uniform tier sampler branching and add mip-copy barrier (#2557, #2559)
+- Rendering: cap/reset bloated or stale pipeline caches, parallelize cold shader compiles and advance the loading screen past 81%
+- Inventory: per-character equipment slot visibility toggles in both Meitou and Faithful inventory windows, saved and synced in multiplayer (#2550)
+- Multiplayer: `--release-normal-speed` now defaults to off (#2542); Local chat tags use a more saturated green (#2553)
+- UI: speed button hover tooltips stay clear of the `xN` speed tag
+- Code mods: `MeitouUiApi.AddOverviewTabButton` adds toolbar buttons to any Overview window tab (#2555)
+
 ## v0.30.0
 
 - Multiplayer co-op: every new joiner spawns a starting squad and opens character creation (#2545)
