@@ -295,7 +295,7 @@ public sealed class CharacterStats
     public float Gain(StatsEnumerated stat, float amount, float cap, ExperienceSource source)
     {
         var s = StatsInfo.StorageOf(stat);
-        if (s == StatsEnumerated.None) return Bodies.ModSkills.Of(stat)?.Gain(this, amount, cap) ?? 0;
+        if (s == StatsEnumerated.None) return Bodies.ModSkills.Of(stat)?.Gain(this, amount, cap, source) ?? 0;
         float value = _values[(int)s];
         if (float.IsNaN(value)) return value;
         var (filtered, top) = Filtered(stat, value, Rated(s, value, amount, cap), cap, source);
@@ -325,12 +325,13 @@ public sealed class CharacterStats
     }
 
     /// <summary>
-    /// A core gain's amount and curve top after the code mods' experience filters (<see cref="IExperienceFilter"/>), the amount held as
+    /// A core gain's amount and curve top (a code mod's skill's too, at its level) after the code mods' experience filters
+    /// (<see cref="IExperienceFilter"/>), the amount held as
     /// <see cref="Rated"/> holds the rate: to the core's limit, and with no raise for a stat at or past the top the filters left. Only an amount in
     /// the core's range (above 0, at most its limit) is asked: the core adds nothing for any other, and a filter cannot bring one back. The amount
     /// and cap themselves without a filter.
     /// </summary>
-    (float Amount, float Cap) Filtered(StatsEnumerated stat, float value, float amount, float cap, ExperienceSource source)
+    internal (float Amount, float Cap) Filtered(StatsEnumerated stat, float value, float amount, float cap, ExperienceSource source)
     {
         if (_xpWorld is null || !(amount > 0 && amount <= MaxCoreGain)) return (amount, cap);
 
