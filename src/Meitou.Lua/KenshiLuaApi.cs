@@ -197,9 +197,9 @@ local CharMethods = {
   getPosition        = function(self) return { x = self.x, y = self.y, z = self.z } end,
   getFaction         = function(self) return __kl_make_faction(self.faction, self.is_player) end,
   isPlayerCharacter  = function(self) return self.is_player == true end,
-  isUnconscious      = function(self) return self.unconcious == true or self.down == true end,
-  isUnconcious       = function(self) return self.unconcious == true or self.down == true end,
-  isLiterallyUnconciousNotPretending = function(self) return self.unconcious == true or self.down == true end,
+  isUnconscious      = function(self) return self.unconcious == true end,
+  isUnconcious       = function(self) return self.unconcious == true end,
+  isLiterallyUnconciousNotPretending = function(self) return self.unconcious == true end,
   isDead             = function(self) return self.dead == true end,
   isCrippled         = function(self) return false end,
   isFleeing          = function(self) return false end,
@@ -260,7 +260,7 @@ local CharMT = {
       local maxB = rawget(self, "max_blood") or 100
       local medStore = {
         anatomy = anat,
-        unconcious = rawget(self, "unconcious") == true or rawget(self, "down") == true,
+        unconcious = rawget(self, "unconcious") == true,
         dead = rawget(self, "dead") == true,
         blood = rawget(self, "blood") or maxB,
         hunger = 3.0,

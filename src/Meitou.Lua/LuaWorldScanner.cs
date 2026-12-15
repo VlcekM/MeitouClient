@@ -142,7 +142,7 @@ internal sealed class LuaWorldScanner
     {
         bool uncon = cold.Medical?.Unconscious ?? false;
         bool dead = cold.Medical?.Dead ?? false;
-        bool down = uncon || dead;
+        bool down = Simulation.Bodies.CharacterFacts.Down(cold);
         double blood = BloodOf(cold.Medical);
         List<LuaBodyPartSnap>? parts = PartSnaps(cold.Medical);
         double tough = ToughnessOf(cold.Stats);

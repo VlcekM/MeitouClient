@@ -204,6 +204,12 @@ public interface ILuaWorldBridge
     bool FactionEnemy(int a, int b) => false;
 
     /// <summary>
+    /// Whether <paramref name="faction"/> is allied with the player's faction (same faction, or relation at or above
+    /// <see cref="FactionRelations.AllyThreshold"/>); null when the bridge has no relation table.
+    /// </summary>
+    bool? FactionAlly(int faction) => null;
+
+    /// <summary>
     /// The player's faction (its index in the faction list); -1 before a world is loaded or without one.
     /// </summary>
     int PlayerFaction => -1;
@@ -226,7 +232,7 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     readonly GameDatabase? _database;
 
     /// <summary>
-    /// The faction relations <see cref="FactionEnemy"/> reads; null in headless tests.
+    /// The faction relations <see cref="FactionEnemy"/> and <see cref="FactionAlly"/> read; null in headless tests.
     /// </summary>
     readonly FactionRelations? _relations;
 
@@ -344,6 +350,17 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
 
     /// <inheritdoc />
     public bool FactionEnemy(int a, int b) => _relations is { } relations && Simulation.Bodies.CharacterFacts.FactionEnemy(relations, a, b);
+
+    /// <inheritdoc />
+    public bool? FactionAlly(int faction)
+    {
+        int playerFaction = PlayerFaction;
+        if (playerFaction < 0 || faction < 0) return false;
+        if (faction == playerFaction) return true;
+        if (_relations is null) return null;
+
+        return _relations.IsAlly(playerFaction, faction);
+    }
 
     /// <inheritdoc />
     public int PlayerFaction => _world is { Player.Exists: true } world ? world.Player.Faction : -1;
