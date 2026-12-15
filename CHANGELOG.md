@@ -3,6 +3,41 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.31.0
+
+- Custom start: animals appear in the Race list with race-matched backpacks and closed humanoid gear slots (#2535)
+- Character editor: `Reset` restores the race and gender's default head (#2625)
+- Meitou UI: `Effective stat values` option (Settings and HUD Edit Mode) shows final modified stat totals in the inspector (#2495)
+- Meitou UI: wrapped multiline edit boxes draw their caret, selection and click-to-caret position; native screens honour text colours (#2626)
+- Meitou UI: newly drawn HUD text glyphs appear right away even while paused (#2633)
+- UI: tutorial tips stay above open inventory windows so their close button takes clicks (#2621)
+- Controls: side and middle mouse buttons (`Mouse 4`, `Mouse 5`, `Mouse Middle`) work as gameplay and window hotkeys (#2580)
+- Controls: right-hold steering works inside open buildings, and foreign buildings no longer show door lock/close verbs (#2620)
+- Feedback form: report kind selector, optional GitHub contact, always-attached anonymised logs, 100+ mods notice and hidden form in Meitou shots (#2603)
+- Feedback form: multiplayer reports include camera location, navmesh shot and an anonymised server save (`--no-feedback-saves` disables saves)
+- Gameplay: carried characters can be looted, traded with, bandaged, repaired and splinted without putting them down (#2591, #2594)
+- Gameplay: lockpicking a cage triggers the captive's unlock dialogue from inside, fixing escapes and recruits like Espher in Tengu's Vault
+- Gameplay: Peeler Machines kill stunned prisoners cleanly instead of stalling just above death (#2612)
+- Combat: Attack Target and Attack Unprovoked orders work on conscious crawling enemies (#2602)
+- Physics: indoor ragdolls and severed limbs collide with building floors instead of protruding exterior terrain and cliffs (#2606, #2607)
+- Jobs: dragging a higher-priority job above an active haul or corpse fetch switches to the new job right away (#2597)
+- Jobs: Shift-right-clicking an Item Furnace assigns a severed-limb hauling job (#2577)
+- Economy: merchant purses are no longer overwritten down to guard wage amounts on daily rollover (#2574)
+- Multiplayer: importing a save preserves clans, clan squads, lasting IDs, player bindings, house market and inn records (#2569)
+- Multiplayer: multi-character starts wait for every starting character's appearance before opening character creation (#2590)
+- Multiplayer: barter checks item-holder range per item and prefers the recipient's selected character (#2613)
+- Multiplayer: hired mercenaries defend the hirer's outpost instead of another clan's closer outpost (#2579)
+- Multiplayer: `--learn-in-place` right-click reads map items in trade stock, loot and storage (#2573)
+- Multiplayer: town player-shops card shows only when both camera and a squad member are in that town (#2570)
+- Multiplayer: non-host admins can view and edit any faction's relations in F10 and the dev console (#2567)
+- Server admin dashboard: live 24-hour server load charts (world tick time and player update rate) above the world map, with a 1920 px layout
+- Server admin dashboard: zoomable map displays player towns, owned city buildings, property lists and layer visibility toggles
+- Performance: cut per-tick allocations across production, locks, sight rays and world objects for lighter ticks
+- Rendering: guard building shader pipelines so driver faults fall back on the next launch instead of crashing at startup (#2599)
+- Settings: save migrated `meitou.user.json` immediately on load so a later crash does not leave the launcher Graphics page locked (#2600)
+- Code mods (API v10): custom turret and weapon shot API (`ModShot`, `GunTarget`, `GunAim`, `GunLineClear`, `GunXp`, `ModGun`, `DrawTurret`)
+- Code mods: `IContainerSource.Refuses` applies to mod container main grids; `CharacterStats.Gain` takes an `ExperienceSource` and filters mod skills
+
 ## v0.30.2
 
 - Performance: terrain shaders recompile only when the colour set changes, not every frame (7-15 ms render CPU per frame)
