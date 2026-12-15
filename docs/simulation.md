@@ -1546,6 +1546,10 @@ gives the whole property as an accepted gift does (`PropertyTransfers.Give`, fre
 stays the dissolved clan's ruin. **Observed** on a local headless server (2026-12-13; new Wanderer game, a clan's Small Shack outpost about 6700
 east of The Hub): founding a clan of the clan's only character dissolved it and ruined the shack; a quicksave wrote it `dissolved` with the site and
 outpost, a server loaded from it kept both the dissolved clan's, and a new player's character walked up and claimed the outpost. No test covers it.
+A claimed ruin is stood up again with Build: it stays complete at full progress with the destroyed flag, so state 71 isBuildingDamaged counts a
+destroyed building the player built as damaged (`RowStates.BuildingDamaged`); without that row 2's list A held and the order ended as it started.
+**Observed** (2026-12-15, a local headless game in clans mode at 61160, -90440: a seat's Small Shack given to a second clan, that clan dissolved by
+its seat joining the first, the outpost claimed): the Build order on the ruin passed its checks, started and left the builder idle (#2529).
 
 ### Order toggles
 
