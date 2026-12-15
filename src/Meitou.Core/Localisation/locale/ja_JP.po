@@ -9917,3 +9917,36 @@ msgstr "補正後ステータス"
 
 msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
 msgstr "キャラクターインスペクターで基礎値ではなく補正後の合計値（原作Kenshiと同様）を表示します。"
+
+msgid "Bug"
+msgstr "バグ"
+
+msgid "Feature request"
+msgstr "機能の要望"
+
+msgid "Other"
+msgstr "その他"
+
+msgid "Include my GitHub account"
+msgstr "GitHub アカウントを含める"
+
+msgid "log.txt and the action and dialogue logs are attached (they show folder names; your user name is hidden)"
+msgstr "log.txt と行動・会話のログが添付されます（フォルダ名が含まれます。ユーザー名は伏せられます）"
+
+msgid "Choose Bug, Feature request or Other to send it."
+msgstr "送信するには「バグ」「機能の要望」「その他」のいずれかを選んでください。"
+
+msgid "Without a Discord name or GitHub account we cannot ask you about this report, and it may be closed if we need more."
+msgstr "Discord の名前も GitHub アカウントもないと、このレポートについて質問できません。追加の情報が必要な場合、閉じられることがあります。"
+
+msgid "You have {1} mods: please check that none of them causes this before sending."
+msgstr "Mod が {1} 個あります。送信する前に、どれも原因でないことを確認してください。"
+
+msgid "Attach a save ({1})"
+msgstr "セーブを添付（{1}）"
+
+msgid "only in a game"
+msgstr "ゲーム中のみ"
+
+msgid "not on this server"
+msgstr "このサーバーでは不可"

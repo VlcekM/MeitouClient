@@ -42,6 +42,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--force-camera-leash` | | on | Keep clients' cameras but admins' near their own faction regardless of local settings; turns a `--no-camera-leash` before it off. |
 | `--free-building-moves` | | off | With `--server`: each client's build gizmo follows its own *Limit building move distance* setting; without it a dedicated server holds every client's gizmo moves to half the building's size ([server rules](replication.md#server-rules)). |
 | `--no-player-shops` | | off | Disable multiplayer counter purchases and orders. Faction barter remains available. |
+| `--no-feedback-saves` | | off | With `--listen`: refuse players' [feedback saves](feedback.md), so a feedback report sent from this server never carries its save. |
 | `--mutual-war` | | off | With `--listen`: each world starts with [mutual war](simulation.md#mutual-war) on (a war needs both factions to declare it; factions not at war cannot attack or rob each other); the host menu can turn it off. |
 | `--pvp-zone` | `<names>` | `Bast` | With `--listen`: the biome groups (comma-separated names or string ids) of the [PvP zone](simulation.md#pvp-zone), where human factions attack and rob each other without a war and start none; `off`: no zone. |
 | `--learn-in-place` | | off | Blueprints and map items are read where they lie, for the reader's faction, and never move ([Learn in place](game/loot-recovery.md#learn-in-place)). |

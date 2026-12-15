@@ -9917,3 +9917,36 @@ msgstr "유효 능력치"
 
 msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
 msgstr "캐릭터 정보창에 기본 훈련 수치 대신 보정이 적용된 최종 능력치 합계(원본 Kenshi 방식)를 표시합니다."
+
+msgid "Bug"
+msgstr "버그"
+
+msgid "Feature request"
+msgstr "기능 요청"
+
+msgid "Other"
+msgstr "기타"
+
+msgid "Include my GitHub account"
+msgstr "내 GitHub 계정 포함"
+
+msgid "log.txt and the action and dialogue logs are attached (they show folder names; your user name is hidden)"
+msgstr "log.txt와 행동 및 대화 기록이 첨부됩니다(폴더 이름이 보입니다. 사용자 이름은 가려집니다)"
+
+msgid "Choose Bug, Feature request or Other to send it."
+msgstr "보내려면 버그, 기능 요청, 기타 중 하나를 고르세요."
+
+msgid "Without a Discord name or GitHub account we cannot ask you about this report, and it may be closed if we need more."
+msgstr "Discord 이름이나 GitHub 계정이 없으면 이 보고에 대해 물어볼 수 없으며, 정보가 더 필요할 때 닫힐 수 있습니다."
+
+msgid "You have {1} mods: please check that none of them causes this before sending."
+msgstr "모드가 {1}개 있습니다. 보내기 전에 그중 어느 것도 원인이 아닌지 확인해 주세요."
+
+msgid "Attach a save ({1})"
+msgstr "저장 파일 첨부 ({1})"
+
+msgid "only in a game"
+msgstr "게임 중에만"
+
+msgid "not on this server"
+msgstr "이 서버에서는 불가"

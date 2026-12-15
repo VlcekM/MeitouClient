@@ -120,7 +120,7 @@ sealed class GameLog : TextWriter
     }
 
     /// <summary>
-    /// The run's command line for the header of log.txt; none for the other logs, which the feedback form attaches by default: the
+    /// The run's command line for the header of log.txt; none for the other logs, which every feedback report attaches: the
     /// launcher's <c>--load</c> names a save folder under the player's user folder.
     /// </summary>
     static string Arguments(string name) => name == "log.txt" ? " " + string.Join(' ', Environment.GetCommandLineArgs().Skip(1)) : "";

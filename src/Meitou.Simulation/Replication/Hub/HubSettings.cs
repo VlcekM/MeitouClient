@@ -96,6 +96,11 @@ public sealed record HubSettings
     public bool NoPlayerShops { get; init; }
 
     /// <summary>
+    /// The least time between two feedback saves of one player (capturing a save holds the world for a moment, for every player).
+    /// </summary>
+    public TimeSpan FeedbackSaveInterval { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
     /// The mods this server runs (docs/replication.md "Mod parity"): a hello whose mod manifest hash is not this one's is refused with the manifest, so
     /// the client can show what differs. Null (the default: tests, the bots' own hub) checks nothing.
     /// </summary>

@@ -42,6 +42,11 @@ sealed class GameSaves(GameHost host)
     /// </summary>
     internal string? SaveRequestedFolder, ReadingFolder;
     /// <summary>
+    /// A feedback save a server's player asked for (<see cref="Multiplayer.ServerHostActions.FeedbackSave"/>), taken by <see cref="HandleSaves"/>:
+    /// written into Folder as the form's own feedback save is; Written gets the write, or null when the world could not be saved.
+    /// </summary>
+    internal (string Folder, Action<Task?> Written)? FeedbackSaveRequested;
+    /// <summary>
     /// A request to load a chosen save folder, taken by <see cref="HandleSaves"/>, with the load window's "Reset squad positions" tick.
     /// </summary>
     internal (string Folder, bool ResetSquads)? LoadRequested;
@@ -74,6 +79,11 @@ sealed class GameSaves(GameHost host)
         {
             SaveRequestedFolder = null;
             QuickSaveNow(to);
+        }
+        if (FeedbackSaveRequested is { } feedback)
+        {
+            FeedbackSaveRequested = null;
+            feedback.Written(QuickSaveNow(feedback.Folder, feedback: true));
         }
         if (LoadRequested is { } load)
         {
@@ -140,6 +150,13 @@ sealed class GameSaves(GameHost host)
     /// Whether a save's write is still running or the host is covered (<see cref="SceneTransitions.Covered"/>).
     /// </summary>
     internal bool Busy() => SaveWrite is { IsCompleted: false } || host.Transitions.Covered;
+
+    /// <summary>
+    /// Whether a save, a load or an import is asked for and not yet taken by <see cref="HandleSaves"/>, which runs only the first of a frame's (the
+    /// others find it <see cref="Busy"/>): a request is refused while one is pending rather than accepted and then dropped.
+    /// </summary>
+    internal bool RequestPending => QuickSaveRequested || QuickLoadRequested || _autosaveDue || SaveRequestedFolder is not null
+        || FeedbackSaveRequested is not null || LoadRequested is not null || ImportRequested is not null;
 
     #endregion
 
@@ -216,27 +233,28 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Saves the world; a <paramref name="feedback"/> save (into a temporary folder for the feedback report) leaves the save in use alone, shows no
-    /// notice and fails its write task.
+    /// Saves the world: the write (<see cref="SaveWrite"/>), or null when nothing is written (the notice says why). A <paramref name="feedback"/>
+    /// save (into a temporary folder for the feedback report) leaves the save in use alone, shows no notice, hides the players' identities
+    /// (<see cref="SaveIdentities.Hide"/>) and fails its write task.
     /// </summary>
-    internal void QuickSaveNow(string? destination = null, bool feedback = false)
+    internal Task? QuickSaveNow(string? destination = null, bool feedback = false)
     {
         if (!SavesAvailable(out string reason))
         {
             host.Player.Notice(reason, true);
-            return;
+            return null;
         }
         host.LocalSession.SettleAhead();   // a tick run ahead counts as run: the saved world and its clock agree
         var world = host.LocalSession.World;
         if (!world.Player.Exists)
         {
             host.Player.Notice("Nothing to save: no player squad (start a new game)", true);
-            return;
+            return null;
         }
         if (Busy())
         {
             host.Player.Notice("Save or load still in progress", true);
-            return;
+            return null;
         }
         var watch = Stopwatch.StartNew();
         PendingCapture pending;
@@ -249,7 +267,7 @@ sealed class GameSaves(GameHost host)
         {
             Console.Error.WriteLine($"save      capture failed: {e}");
             host.Player.Notice(Loc.Tr("Save failed: {1}", e.Message), true);
-            return;
+            return null;
         }
         double captureMs = watch.Elapsed.TotalMilliseconds;
         string folder = destination ?? QuickSave.Folder();
@@ -264,7 +282,7 @@ sealed class GameSaves(GameHost host)
             screenshotTask = _pendingScreenshot.Task;
         }
 
-        SaveWrite = Task.Run(() => WriteSave(pending, folder, captureMs, ahead, feedback, screenshotTask));
+        return SaveWrite = Task.Run(() => WriteSave(pending, folder, captureMs, ahead, feedback, screenshotTask));
     }
 
     /// <summary>
@@ -385,6 +403,7 @@ sealed class GameSaves(GameHost host)
             game.UpdateDerived();
             if (screenshotTask is not null && screenshotTask.Wait(1500) && screenshotTask.Result is { Length: > 0 } png)
                 game.Screenshot = png;
+            if (feedback) SaveIdentities.Hide(game);   // a report is public: who plays is the host's and the admins' to know
             game.Write(folder);
             Console.WriteLine($"save      {folder}: captured in {captureMs:0.0} ms{(ahead ? "" : " (the base made on the spot)")}, "
                 + $"written in {written.ElapsedMilliseconds} ms");

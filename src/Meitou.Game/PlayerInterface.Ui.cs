@@ -1325,7 +1325,7 @@ sealed partial class PlayerInterface
             controls.AddRange(CharacterEditor.EditorBackdrop());
         foreach (var screen in FaithfulScreens.Arrange(Width, Height, ScreenRouter.BindFaithfulScreen, ScreenRouter.AddFaithfulContent))
         {
-            if (FeedbackPanel.ShotWithoutMenus && FeedbackPanel.FeedbackShotHides.Contains(screen.Id)) continue;
+            if (FeedbackPanel.HiddenInShot(screen.Id)) continue;
             if (_modalControlsStart < 0 && FaithfulScreens.IsModal(screen.Id)) _modalControlsStart = controls.Count;
             if (_messageControlsStart < 0 && screen.Id == "message") _messageControlsStart = controls.Count;
             if (screen.Id == "editor") controls.AddRange(CharacterEditor.EditorBackdrop());

@@ -120,6 +120,12 @@ public sealed record ServerScaling
     public bool NoTakeovers { get; init; }
 
     /// <summary>
+    /// The server sends no feedback saves (<c>--no-feedback-saves</c>; docs/feedback.md "Multiplayer"): a player's feedback report goes without the
+    /// world, and the form says so before sending.
+    /// </summary>
+    public bool NoFeedbackSaves { get; init; }
+
+    /// <summary>
     /// No landlords (<c>--no-landlords</c>; docs/simulation.md "Eminent domain"): no house of an outpost is a property of its own (sold, given or
     /// traded apart from its outpost, holding its gates), nobody reclaims a house by eminent domain and nothing is rented out ("Renting"). Off by
     /// default.

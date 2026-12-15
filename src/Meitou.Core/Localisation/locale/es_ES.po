@@ -9921,3 +9921,36 @@ msgstr "Atributos efectivos"
 
 msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
 msgstr "Muestra los totales de atributos modificados finales en el inspector de personaje (como en Kenshi original) en lugar de los niveles base entrenados."
+
+msgid "Bug"
+msgstr "Error"
+
+msgid "Feature request"
+msgstr "Petición de función"
+
+msgid "Other"
+msgstr "Otro"
+
+msgid "Include my GitHub account"
+msgstr "Incluir mi cuenta de GitHub"
+
+msgid "log.txt and the action and dialogue logs are attached (they show folder names; your user name is hidden)"
+msgstr "Se adjuntan log.txt y los registros de acciones y diálogos (muestran nombres de carpetas; tu nombre de usuario queda oculto)"
+
+msgid "Choose Bug, Feature request or Other to send it."
+msgstr "Elige Error, Petición de función u Otro para enviarlo."
+
+msgid "Without a Discord name or GitHub account we cannot ask you about this report, and it may be closed if we need more."
+msgstr "Sin un nombre de Discord o una cuenta de GitHub no podremos preguntarte sobre este informe, y puede cerrarse si necesitamos más información."
+
+msgid "You have {1} mods: please check that none of them causes this before sending."
+msgstr "Tienes {1} mods: antes de enviarlo, comprueba que ninguno de ellos lo causa."
+
+msgid "Attach a save ({1})"
+msgstr "Adjuntar una partida guardada ({1})"
+
+msgid "only in a game"
+msgstr "solo en partida"
+
+msgid "not on this server"
+msgstr "no en este servidor"

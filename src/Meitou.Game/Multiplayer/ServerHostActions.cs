@@ -7,7 +7,8 @@ using Meitou.Simulation.Saving;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// What the host's menu asks of a server's saves (docs/replication.md "Host and join"): a save or a load is a request <see cref="GameSaves"/> takes
+/// What the host's menu and the players' feedback forms ask of a server's saves (docs/replication.md "Host and join", docs/feedback.md
+/// "Multiplayer"): a save, a load or a feedback save is a request <see cref="GameSaves"/> takes
 /// between ticks on the next loop frame, as the keys F5 and F9 and the control channel's <c>quicksave</c> make them. A name is a save folder's name
 /// under Meitou's save folder (<see cref="SaveCatalog.SlotFolder"/> validates it: no path leaves it), never a path.
 /// </summary>
@@ -16,7 +17,7 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     /// <inheritdoc/>
     public HostResult Save(string name)
     {
-        if (!host.Saves.SavesAvailable(out _) || host.Saves.Busy()) return HostResult.Busy;
+        if (!host.Saves.SavesAvailable(out _) || Occupied) return HostResult.Busy;
 
         if (name.Length == 0)
         {
@@ -33,7 +34,7 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     /// <inheritdoc/>
     public HostResult Load(string name)
     {
-        if (!host.Saves.SavesAvailable(out _) || host.Saves.Busy()) return HostResult.Busy;
+        if (!host.Saves.SavesAvailable(out _) || Occupied) return HostResult.Busy;
 
         string folder = QuickSave.Folder();
         if (name.Length > 0 && !TryFolder(name, out folder)) return HostResult.BadText;
@@ -48,6 +49,45 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     {
         string root = QuickSave.DefaultRoot;
         return [.. SaveCatalog.Scan(root).Select(slot => new HostSave(NameOf(root, slot), slot.ModifiedUtc.Ticks))];
+    }
+
+    /// <summary>
+    /// Whether a save or a load is being written or read, or one is asked for and not yet taken: one request at a time, so none is accepted and then
+    /// dropped by the frame that runs another (<see cref="GameSaves.RequestPending"/>).
+    /// </summary>
+    bool Occupied => host.Saves.Busy() || host.Saves.RequestPending;
+
+    /// <summary>
+    /// Whether a feedback save is queued, being written or being uploaded (one at a time; 0 or 1).
+    /// </summary>
+    int _feedbackSaving;
+
+    /// <inheritdoc/>
+    public HostResult FeedbackSave(string token, Action<HostResult> done)
+    {
+        if (!host.Saves.SavesAvailable(out _)) return HostResult.Off;   // a server with no population has no world to save
+        if (Occupied || Interlocked.CompareExchange(ref _feedbackSaving, 1, 0) != 0) return HostResult.Busy;
+
+        string folder = FeedbackSender.NewSaveFolder();
+        host.Saves.FeedbackSaveRequested = (folder, written => _ = Send(token, folder, written, done));
+        return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Uploads the written feedback save (none: the world could not be saved) and says how it ended.
+    /// </summary>
+    async Task Send(string token, string folder, Task? written, Action<HostResult> done)
+    {
+        var result = HostResult.Failed;
+        try
+        {
+            if (written is not null) result = await FeedbackSender.SendServerSave(token, folder, written);
+        }
+        finally
+        {
+            Volatile.Write(ref _feedbackSaving, 0);
+            done(result);
+        }
     }
 
     /// <summary>

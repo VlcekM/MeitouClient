@@ -31,6 +31,21 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     static readonly string[] Modes = ["singleplayer", "multiplayer-host", "multiplayer-client", "title"];
 
     /// <summary>
+    /// The report kinds a form may give, each with the GitHub issue type its issue gets; any other kind is ignored (null: no type).
+    /// </summary>
+    static readonly Dictionary<string, string> IssueTypes = new(StringComparer.Ordinal)
+    {
+        ["bug"] = "Bug",
+        ["feature"] = "Feature",
+        ["other"] = "Task",
+    };
+
+    /// <summary>
+    /// The label an issue gets when its reporter gave neither a Discord name nor a GitHub account.
+    /// </summary>
+    const string NoContactLabel = "creator difficult to contact";
+
+    /// <summary>
     /// The longest title, text, version, camera location and mods list kept (characters), and the forms one person may start a day.
     /// </summary>
     const int TitleMax = 100, BodyMax = 5000, VersionMax = 64, LocationMax = 200, ModsMax = 1000, PerDay = 20;
@@ -80,6 +95,8 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         string platform = b.Platform is { } p && Platforms.Contains(p) ? p : "other";
         string? mode = b.Mode is { } m && Modes.Contains(m) ? m : null;
         string? discord = Clean(b.Discord, 64, lines: false);
+        string? github = Clean(b.Github, 64, lines: false)?.TrimStart('@') is { Length: > 0 } account ? account : null;
+        string? kind = b.Kind is { } k && IssueTypes.ContainsKey(k) ? k : null;
         var (mods, workshop) = Mods(b);
         string? location = Clean(b.Location, LocationMax, lines: false);
         string[] wants = [.. Kinds.Where(k => Wanted(b, k))];
@@ -87,7 +104,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
             return (null, "too many feedback reports today, try again tomorrow");
         foreach (string stale in await store.DeleteFeedbackDrafts(DateTimeOffset.UtcNow.AddDays(-1))) DeleteFiles(stale);
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-        await store.AddFeedback(token, reporter, title, body, version, commit, platform, mods, workshop, wants, discord, location, mode);
+        await store.AddFeedback(token, reporter, title, body, version, commit, platform, mods, workshop, wants, discord, location, mode, kind, github);
         return (token, null);
     }
 
@@ -154,29 +171,33 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     }
 
     /// <summary>
-    /// Sends the form: opens the GitHub issue (once; a second send returns the same issue).
+    /// Sends the form: opens the GitHub issue (once; a second send returns the same issue), labelled <c>feedback</c> and, when the reporter gave no
+    /// way to reach them, <see cref="NoContactLabel"/>, with the issue type of the report's kind (<see cref="IssueTypes"/>). Should GitHub refuse the
+    /// type, the issue opens without it.
     /// </summary>
     public async Task<(FeedbackIssue? Issue, string? Error)> Submit(string token)
     {
         if (!ValidToken(token) || await store.GetFeedback(token) is not { } row) return (null, "no such form");
         if (row.Issue is { } done) return (new(done, row.IssueUrl!), null);
         if (!github.Configured) return (null, "feedback is not set up on the server");
-        var issue = new JsonObject { ["title"] = $"Feedback: {row.Title}", ["body"] = IssueBody(row), ["labels"] = new JsonArray("feedback") };
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"https://api.github.com/repos/{config.Repo}/issues")
-        {
-            Content = new StringContent(issue.ToJsonString(), Encoding.UTF8, "application/json"),
-        };
-        request.Headers.UserAgent.ParseAdd("meitou-reports");
-        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+        var labels = new JsonArray("feedback");
+        if (row.Discord is null && row.Github is null) labels.Add((JsonNode)NoContactLabel);
+        var issue = new JsonObject { ["title"] = $"Feedback: {row.Title}", ["body"] = IssueBody(row), ["labels"] = labels };
+        string? type = row.Kind is { } kind && IssueTypes.TryGetValue(kind, out string? named) ? named : null;
+        if (type is not null) issue["type"] = type;
         try
         {
             if (await github.Token() is not { } auth) return (null, "GitHub did not take the issue, try again later");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth);
-            using var response = await http.CreateClient().SendAsync(request);
-            string text = await response.Content.ReadAsStringAsync();
-            if (!response.IsSuccessStatusCode)
+            var (ok, status, text) = await OpenIssue(issue, auth);
+            if (status == HttpStatusCode.UnprocessableEntity && type is not null)
             {
-                log.LogWarning("Feedback issue not opened: {Status} {Body}", (int)response.StatusCode, text);
+                log.LogWarning("Feedback issue type {Type} refused, opening it without: {Body}", type, text);
+                issue.Remove("type");
+                (ok, status, text) = await OpenIssue(issue, auth);
+            }
+            if (!ok)
+            {
+                log.LogWarning("Feedback issue not opened: {Status} {Body}", (int)status, text);
                 return (null, "GitHub did not take the issue, try again later");
             }
             var created = JsonNode.Parse(text)!;
@@ -189,6 +210,22 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
             log.LogWarning("Feedback issue not opened: {Error}", e.Message);
             return (null, "GitHub could not be reached, try again later");
         }
+    }
+
+    /// <summary>
+    /// One try at opening <paramref name="issue"/> on the repository: whether GitHub took it, its status and its answer.
+    /// </summary>
+    async Task<(bool Ok, HttpStatusCode Status, string Text)> OpenIssue(JsonObject issue, string auth)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"https://api.github.com/repos/{config.Repo}/issues")
+        {
+            Content = new StringContent(issue.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.UserAgent.ParseAdd("meitou-reports");
+        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth);
+        using var response = await http.CreateClient().SendAsync(request);
+        return (response.IsSuccessStatusCode, response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
     /// <summary>
@@ -301,13 +338,20 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
 
         // One header row and one value row: GitHub has no header-less tables, and an empty header shows as a blank bar.
         string? mode = row.Mode is { } m ? ModeLabel(m) : null;
+        string? kind = row.Kind is { } k ? KindLabel(k) : null;
         string? discord = row.Discord is { } name ? Code(name) : null;
-        s.AppendLine($"| Meitou version | Platform |{(mode is null ? "" : " Mode |")}{(discord is null ? "" : " Discord |")} Data files |");
-        s.AppendLine($"|---|---|{(mode is null ? "" : "---|")}{(discord is null ? "" : "---|")}---|");
+        string? account = row.Github is { } gh ? GithubAccount(gh) : null;
+        s.AppendLine($"| Meitou version | Platform |{(kind is null ? "" : " Kind |")}{(mode is null ? "" : " Mode |")}"
+            + $"{(discord is null ? "" : " Discord |")}{(account is null ? "" : " GitHub |")} Data files |");
+        s.AppendLine($"|---|---|{(kind is null ? "" : "---|")}{(mode is null ? "" : "---|")}{(discord is null ? "" : "---|")}"
+            + $"{(account is null ? "" : "---|")}---|");
         string commitText = row.Commit is { } commit ? $" ({Code(commit)})" : "";
+        string kindText = kind is null ? "" : $" {kind} |";
         string modeText = mode is null ? "" : $" {mode} |";
         string discordText = discord is null ? "" : $" {discord} |";
-        s.AppendLine($"| {Code(row.Version)}{commitText} | {row.Platform} |{modeText}{discordText} {row.Mods.Length} |").AppendLine();
+        string accountText = account is null ? "" : $" {account} |";
+        s.AppendLine($"| {Code(row.Version)}{commitText} | {row.Platform} |{kindText}{modeText}{discordText}{accountText} {row.Mods.Length} |")
+            .AppendLine();
         AppendLoadOrder(s, row, linked, page);
         if (row.Location is { } location) s.AppendLine($"Camera: `{location.Replace('`', '\'')}`").AppendLine();
 
@@ -360,6 +404,16 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     }
 
     /// <summary>
+    /// How a stored report kind is shown in the issue's details table (as the form names it), so it stays visible should GitHub refuse the type.
+    /// </summary>
+    static string KindLabel(string kind) => kind switch
+    {
+        "bug" => "bug",
+        "feature" => "feature request",
+        _ => "other",
+    };
+
+    /// <summary>
     /// How a stored session mode is shown in the issue's details table.
     /// </summary>
     static string ModeLabel(string mode) => mode switch
@@ -386,6 +440,18 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     {
         string name = $"`{mod.Replace('`', '\'')}`";
         return workshop.Length == 0 ? name : $"[{name}]({WorkshopUrl(workshop)})";
+    }
+
+    /// <summary>
+    /// The reporter's GitHub account in the details table: a link to its profile when <paramref name="name"/> has the form of a GitHub user name
+    /// (1 to 39 letters, digits and single hyphens, no hyphen first or last), else the text as given. Never an @mention, so a report cannot
+    /// notify anyone.
+    /// </summary>
+    static string GithubAccount(string name)
+    {
+        bool valid = name.Length is > 0 and <= 39 && name[0] != '-' && name[^1] != '-' && !name.Contains("--", StringComparison.Ordinal)
+            && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
+        return valid ? $"[{name}](https://github.com/{name})" : Code(name);
     }
 
     /// <summary>
@@ -421,7 +487,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
 /// </summary>
 sealed record FeedbackBody(string? Title, string? Body, string? Version, string? Commit, string? Platform, List<string>? Mods,
     bool? Screenshot, bool? Save, bool? Log, string? Discord = null, string? Location = null, bool? Navmesh = null, List<string?>? Workshop = null,
-    string? Mode = null, bool? Settings = null);
+    string? Mode = null, bool? Settings = null, string? Kind = null, string? Github = null);
 
 /// <summary>
 /// <c>POST /feedback</c>: the new form's token.

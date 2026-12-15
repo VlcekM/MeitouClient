@@ -5,12 +5,15 @@ using Meitou.Game.Title;
 namespace Meitou.Game.Ui;
 
 /// <summary>
-/// What the player filled in on the feedback form: the attachments are the ticked ones the game can make.
+/// What the player filled in on the feedback form: the kind of report (<see cref="FeedbackPanel.KindBug"/>, <see cref="FeedbackPanel.KindFeature"/>
+/// or <see cref="FeedbackPanel.KindOther"/>), the attachments are the ticked ones the game can make, and the Discord name and GitHub account given.
+/// The logs always go along.
 /// </summary>
-sealed record FeedbackForm(string Title, string Body, bool Screenshot, bool Navmesh, bool Save, bool Log, bool GameLogs, string? Discord);
+sealed record FeedbackForm(string Title, string Body, string? Kind, bool Screenshot, bool Navmesh, bool Save, string? Discord, string? Github);
 
 /// <summary>
-/// The form's ticks and the Discord name, kept in meitou.user.json (<see cref="UserConfig.Feedback"/>) so the next report starts from them.
+/// The form's ticks, the Discord name and the GitHub account, kept in meitou.user.json (<see cref="UserConfig.Feedback"/>) so the next report starts
+/// from them.
 /// </summary>
 sealed class FeedbackSettings
 {
@@ -30,17 +33,6 @@ sealed class FeedbackSettings
     public bool Save { get; set; } = true;
 
     /// <summary>
-    /// Attach log.txt (default on).
-    /// </summary>
-    public bool Log { get; set; } = true;
-
-    /// <summary>
-    /// Attach the action and dialogue logs, log_actions.txt and log_dialogue.txt (default on: they hold what characters did and said, and their
-    /// headers leave out the command line, which can name the player's user folder).
-    /// </summary>
-    public bool GameLogs { get; set; } = true;
-
-    /// <summary>
     /// Send <see cref="DiscordName"/> with the report (default on), so it can be followed up on Discord.
     /// </summary>
     public bool Discord { get; set; } = true;
@@ -49,14 +41,25 @@ sealed class FeedbackSettings
     /// The player's Discord name.
     /// </summary>
     public string DiscordName { get; set; } = "";
+
+    /// <summary>
+    /// Send <see cref="GithubName"/> with the report (default on), so it can be followed up on GitHub.
+    /// </summary>
+    public bool Github { get; set; } = true;
+
+    /// <summary>
+    /// The player's GitHub account name.
+    /// </summary>
+    public string GithubName { get; set; } = "";
 }
 
 /// <summary>
-/// Meitou's feedback button, always at the top right in both UI modes, and the form it opens: a title, the text, and ticks for a screenshot (taken
-/// when the button is pressed, without the menus), a save made when sending, log.txt and the action and dialogue logs. The player's Discord name goes
-/// along unless unticked; the ticks and the name are remembered (<see cref="FeedbackSettings"/>). The host (FeedbackCapture) takes the picture, makes
-/// the files and sends them to the reports service, which opens a GitHub issue (docs/feedback.md). The feedback button and form (docs/feedback.md):
-/// the button over the interface, the form's fields and ticks, and the screenshot taken without the menus.
+/// Meitou's feedback button, always at the top right in both UI modes, and the form it opens: a title, the text, the kind of report (bug, feature or
+/// other, which becomes the issue's type), ticks for a screenshot (taken when the button is pressed, without the menus), a navmesh screenshot and a
+/// save made when sending, and the player's Discord name and GitHub account, each sent unless unticked. log.txt and the action and dialogue logs always
+/// go along. The form warns when neither contact is given and when the load order holds <see cref="ManyMods"/> mods or more. The ticks, the name and the
+/// account are remembered (<see cref="FeedbackSettings"/>); the kind is chosen anew for each report. The host (FeedbackCapture) takes the picture, makes
+/// the files and sends them to the reports service, which opens a GitHub issue (docs/feedback.md).
 /// </summary>
 sealed class FeedbackPanel(PlayerInterface player)
 {
@@ -73,6 +76,16 @@ sealed class FeedbackPanel(PlayerInterface player)
     internal const string FeedbackButton = "MeitouFeedbackButton";
 
     /// <summary>
+    /// The report kinds the form sends: the service makes them the issue's type (Bug, Feature, Task).
+    /// </summary>
+    internal const string KindBug = "bug", KindFeature = "feature", KindOther = "other";
+
+    /// <summary>
+    /// The number of mods (data files beside the core ones) from which the form asks the player to rule the mods out first.
+    /// </summary>
+    internal const int ManyMods = 100;
+
+    /// <summary>
     /// The title edit box.
     /// </summary>
     const string FeedbackTitleBox = "TitleEditBox";
@@ -81,6 +94,11 @@ sealed class FeedbackPanel(PlayerInterface player)
     /// The text edit box.
     /// </summary>
     const string FeedbackBodyBox = "BodyEditBox";
+
+    /// <summary>
+    /// The kind ticks: bug, feature, other (one is chosen, like radio buttons).
+    /// </summary>
+    const string FeedbackBugTick = "BugTickBox", FeedbackFeatureTick = "FeatureTickBox", FeedbackOtherTick = "OtherTickBox";
 
     /// <summary>
     /// The screenshot tick.
@@ -98,16 +116,6 @@ sealed class FeedbackPanel(PlayerInterface player)
     const string FeedbackSaveTick = "SaveTickBox";
 
     /// <summary>
-    /// The log tick.
-    /// </summary>
-    const string FeedbackLogTick = "LogTickBox";
-
-    /// <summary>
-    /// The action and dialogue logs tick.
-    /// </summary>
-    const string FeedbackGameLogsTick = "GameLogsTickBox";
-
-    /// <summary>
     /// The Discord name tick.
     /// </summary>
     const string FeedbackDiscordTick = "DiscordTickBox";
@@ -116,6 +124,16 @@ sealed class FeedbackPanel(PlayerInterface player)
     /// The Discord name edit box.
     /// </summary>
     const string FeedbackDiscordBox = "DiscordEditBox";
+
+    /// <summary>
+    /// The GitHub account tick.
+    /// </summary>
+    const string FeedbackGithubTick = "GithubTickBox";
+
+    /// <summary>
+    /// The GitHub account edit box.
+    /// </summary>
+    const string FeedbackGithubBox = "GithubEditBox";
 
     /// <summary>
     /// The screens a feedback screenshot leaves out: the game menu and what it opens, and the form itself.
@@ -138,7 +156,7 @@ sealed class FeedbackPanel(PlayerInterface player)
     bool _feedbackHasShot;
 
     /// <summary>
-    /// A navmesh screenshot was taken (only in a game).
+    /// A navmesh screenshot can be made (in a world with a navmesh).
     /// </summary>
     bool _feedbackHasNav;
 
@@ -163,6 +181,16 @@ sealed class FeedbackPanel(PlayerInterface player)
     bool _feedbackOldConfirmed;
 
     /// <summary>
+    /// The kind of report chosen (<see cref="KindBug"/>, <see cref="KindFeature"/>, <see cref="KindOther"/>); null until one is.
+    /// </summary>
+    string? _feedbackKind;
+
+    /// <summary>
+    /// The mods in the load order when the form opened (data files beside the core ones).
+    /// </summary>
+    int _feedbackMods;
+
+    /// <summary>
     /// The button's layout (<see cref="FeedbackButtonLayout"/>); null before the UI is read.
     /// </summary>
     internal MyGuiLayout? ButtonLayout;
@@ -173,12 +201,19 @@ sealed class FeedbackPanel(PlayerInterface player)
     public bool ShotWithoutMenus { get; set; }
 
     /// <summary>
+    /// Whether screen <paramref name="screenId"/> is left out of this frame because it is the feedback screenshot (<see cref="FeedbackShotHides"/>).
+    /// The one test for it, asked by the classic screens and every native Meitou window that draws one of these screens; never test
+    /// <see cref="ShotWithoutMenus"/> against <see cref="FeedbackShotHides"/> directly.
+    /// </summary>
+    public bool HiddenInShot(string screenId) => ShotWithoutMenus && FeedbackShotHides.Contains(screenId);
+
+    /// <summary>
     /// A send is under way: the form's Send waits for it.
     /// </summary>
     public bool FeedbackSending { get; set; }
 
     /// <summary>
-    /// The form's ticks and Discord name: the host hands in the saved ones and saves them on a send.
+    /// The form's ticks, Discord name and GitHub account: the host hands in the saved ones and saves them on a send.
     /// </summary>
     public FeedbackSettings FeedbackPrefs { get; set; } = new();
 
@@ -198,12 +233,14 @@ sealed class FeedbackPanel(PlayerInterface player)
         $"""<MyGUI type="Layout"><Widget type="Button" skin="Kenshi_Button1" position_real="0.9 0 0.1 0.03" layer="Info" name="{FeedbackButton}"/></MyGUI>""");
 
     /// <summary>
-    /// The form's layout. Positions are written as in the form before the navmesh tick (a 0.62 high window) and scaled to the window's height;
-    /// the rows from the navmesh tick down sit one 0.055 row lower, and from the action and dialogue logs tick down two.
+    /// The form's layout. Positions are written as in the first form (a 0.62 high window) and scaled to the window's height. Under the text box come
+    /// the kind ticks, the attachment ticks and the line saying the logs go along, one 0.055 row each; then the Discord and GitHub rows, whose edit
+    /// boxes are taller (0.07 apart); then the two warnings (contact, mods), the status and the buttons, each room for two lines.
     /// </summary>
     internal static MyGuiLayout FeedbackLayout()
     {
-        const double oldHeight = 0.62, height = 0.695, row = 0.055;
+        const double oldHeight = 0.62, height = 0.82, row = 0.055, kinds = 0.52, logs = kinds + 4 * row, discord = logs + row, github = discord + 0.07;
+        const double contactNote = github + 0.07, modsNote = contactNote + 0.09, status = modsNote + 0.09, buttons = status + 0.095;
         static string F(double old) => (old * oldHeight / height).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
         static string Tick(string tick, double y) =>
             $"""
@@ -218,20 +255,30 @@ sealed class FeedbackPanel(PlayerInterface player)
                 <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 {F(0.13)} 0.94 {F(0.045)}" name="lbTitleBox"><Property key="TextAlign" value="Left VCenter"/></Widget>
                 <Widget type="EditBox" skin="Kenshi_EditBox" position_real="0.03 {F(0.175)} 0.94 {F(0.065)}" name="{FeedbackTitleBox}"><Property key="MaxTextLength" value="100"/></Widget>
                 <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 {F(0.255)} 0.94 {F(0.045)}" name="lbBodyBox"><Property key="TextAlign" value="Left VCenter"/></Widget>
-                <Widget type="EditBox" skin="Kenshi_WordWrap" position_real="0.03 {F(0.3)} 0.94 {F(0.25)}" name="{FeedbackBodyBox}">
+                <Widget type="EditBox" skin="Kenshi_WordWrap" position_real="0.03 {F(0.3)} 0.94 {F(0.2)}" name="{FeedbackBodyBox}">
                   <Property key="Static" value="false"/><Property key="MaxTextLength" value="5000"/><Property key="MultiLine" value="true"/><Property key="WordWrap" value="true"/><Property key="TextAlign" value="Left Top"/>
                 </Widget>
-                {Tick(FeedbackShotTick, 0.57)}
-                {Tick(FeedbackNavTick, 0.57 + row)}
-                {Tick(FeedbackSaveTick, 0.57 + 2 * row)}
-                {Tick(FeedbackLogTick, 0.57 + 3 * row)}
-                {Tick(FeedbackGameLogsTick, 0.57 + 4 * row)}
-                <Widget type="Button" skin="Kenshi_TickBoxSkin" position_real="0.03 {F(0.57 + 5 * row)} 0.05 {F(0.054)}" name="{FeedbackDiscordTick}"/>
-                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.09 {F(0.57 + 5 * row)} 0.4 {F(0.054)}" name="lb{FeedbackDiscordTick}"><Property key="TextAlign" value="Left VCenter"/></Widget>
-                <Widget type="EditBox" skin="Kenshi_EditBox" position_real="0.5 {F(0.565 + 5 * row)} 0.47 {F(0.065)}" name="{FeedbackDiscordBox}"><Property key="MaxTextLength" value="64"/></Widget>
-                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 {F(0.8 + 2 * row)} 0.94 {F(0.085)}" name="StatusText"><Property key="WordWrap" value="true"/><Property key="TextAlign" value="Left Top"/></Widget>
-                <Widget type="Button" skin="Kenshi_Button1" position_real="0.53 {F(0.895 + 2 * row)} 0.215 {F(0.08)}" name="SendButton"><Property key="DefaultAction" value="true"/></Widget>
-                <Widget type="Button" skin="Kenshi_Button1" position_real="0.765 {F(0.895 + 2 * row)} 0.215 {F(0.08)}" name="CancelButton"/>
+                <Widget type="Button" skin="Kenshi_TickBoxSkin" position_real="0.03 {F(kinds)} 0.05 {F(0.054)}" name="{FeedbackBugTick}"/>
+                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.09 {F(kinds)} 0.22 {F(0.054)}" name="lb{FeedbackBugTick}"><Property key="TextAlign" value="Left VCenter"/></Widget>
+                <Widget type="Button" skin="Kenshi_TickBoxSkin" position_real="0.34 {F(kinds)} 0.05 {F(0.054)}" name="{FeedbackFeatureTick}"/>
+                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.4 {F(kinds)} 0.28 {F(0.054)}" name="lb{FeedbackFeatureTick}"><Property key="TextAlign" value="Left VCenter"/></Widget>
+                <Widget type="Button" skin="Kenshi_TickBoxSkin" position_real="0.7 {F(kinds)} 0.05 {F(0.054)}" name="{FeedbackOtherTick}"/>
+                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.76 {F(kinds)} 0.21 {F(0.054)}" name="lb{FeedbackOtherTick}"><Property key="TextAlign" value="Left VCenter"/></Widget>
+                {Tick(FeedbackShotTick, kinds + row)}
+                {Tick(FeedbackNavTick, kinds + 2 * row)}
+                {Tick(FeedbackSaveTick, kinds + 3 * row)}
+                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 {F(logs)} 0.94 {F(0.054)}" name="lbLogs"><Property key="TextAlign" value="Left VCenter"/></Widget>
+                <Widget type="Button" skin="Kenshi_TickBoxSkin" position_real="0.03 {F(discord)} 0.05 {F(0.054)}" name="{FeedbackDiscordTick}"/>
+                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.09 {F(discord)} 0.4 {F(0.054)}" name="lb{FeedbackDiscordTick}"><Property key="TextAlign" value="Left VCenter"/></Widget>
+                <Widget type="EditBox" skin="Kenshi_EditBox" position_real="0.5 {F(discord - 0.005)} 0.47 {F(0.065)}" name="{FeedbackDiscordBox}"><Property key="MaxTextLength" value="64"/></Widget>
+                <Widget type="Button" skin="Kenshi_TickBoxSkin" position_real="0.03 {F(github)} 0.05 {F(0.054)}" name="{FeedbackGithubTick}"/>
+                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.09 {F(github)} 0.4 {F(0.054)}" name="lb{FeedbackGithubTick}"><Property key="TextAlign" value="Left VCenter"/></Widget>
+                <Widget type="EditBox" skin="Kenshi_EditBox" position_real="0.5 {F(github - 0.005)} 0.47 {F(0.065)}" name="{FeedbackGithubBox}"><Property key="MaxTextLength" value="64"/></Widget>
+                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 {F(contactNote)} 0.94 {F(0.085)}" name="ContactNote"><Property key="WordWrap" value="true"/><Property key="TextAlign" value="Left Top"/></Widget>
+                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 {F(modsNote)} 0.94 {F(0.085)}" name="ModsNote"><Property key="WordWrap" value="true"/><Property key="TextAlign" value="Left Top"/></Widget>
+                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 {F(status)} 0.94 {F(0.085)}" name="StatusText"><Property key="WordWrap" value="true"/><Property key="TextAlign" value="Left Top"/></Widget>
+                <Widget type="Button" skin="Kenshi_Button1" position_real="0.53 {F(buttons)} 0.215 {F(0.08)}" name="SendButton"><Property key="DefaultAction" value="true"/></Widget>
+                <Widget type="Button" skin="Kenshi_Button1" position_real="0.765 {F(buttons)} 0.215 {F(0.08)}" name="CancelButton"/>
               </Widget>
             </MyGUI>
             """);
@@ -304,36 +351,40 @@ sealed class FeedbackPanel(PlayerInterface player)
 
     /// <summary>
     /// Opens the form; <paramref name="screenshot"/>: a picture was taken; <paramref name="navmesh"/>: a navmesh picture can be made;
-    /// <paramref name="saveMissing"/>: why no save can be made, or null.
+    /// <paramref name="saveMissing"/>: why no save can be made, or null; <paramref name="mods"/>: the mods in the load order.
     /// </summary>
-    public void OpenFeedback(bool screenshot, bool navmesh, string? saveMissing)
+    public void OpenFeedback(bool screenshot, bool navmesh, string? saveMissing, int mods)
     {
         _feedbackHasShot = screenshot;
         _feedbackHasNav = navmesh;
         _feedbackSaveMissing = saveMissing;
+        _feedbackMods = mods;
         if (!FeedbackSending)
         {
             _feedbackStatus = "";
             _feedbackStatusError = false;
+            _feedbackKind = null;
         }
 
         _feedbackOldConfirmed = false;
         player.FaithfulScreens.SetText(FeedbackScreen, FeedbackDiscordBox, FeedbackPrefs.DiscordName);
+        player.FaithfulScreens.SetText(FeedbackScreen, FeedbackGithubBox, FeedbackPrefs.GithubName);
         player.FaithfulScreens.Open(FeedbackScreen);
         player.UpdateMenuPause();
     }
 
     /// <summary>
-    /// The form's title, text, the ticked attachments the game has and the Discord name (when ticked and not empty).
+    /// The form's title, text, kind, the ticked attachments the game has, and the Discord name and GitHub account (each when ticked and not empty).
     /// </summary>
     public FeedbackForm FeedbackValues()
     {
         string title = player.FaithfulScreens.GetText(FeedbackScreen, FeedbackTitleBox).Trim();
         string body = player.FaithfulScreens.GetText(FeedbackScreen, FeedbackBodyBox).Trim();
         string? discord = FeedbackPrefs.Discord && FeedbackPrefs.DiscordName.Trim() is { Length: > 0 } tag ? tag : null;
-        return new(title, body,
+        string? github = FeedbackPrefs.Github && FeedbackPrefs.GithubName.Trim().TrimStart('@') is { Length: > 0 } account ? account : null;
+        return new(title, body, _feedbackKind,
             FeedbackPrefs.Screenshot && _feedbackHasShot, FeedbackPrefs.Navmesh && _feedbackHasNav, FeedbackPrefs.Save && _feedbackSaveMissing is null,
-            FeedbackPrefs.Log, FeedbackPrefs.GameLogs, discord);
+            discord, github);
     }
 
     /// <summary>
@@ -355,6 +406,7 @@ sealed class FeedbackPanel(PlayerInterface player)
         player.FaithfulScreens.SetText(FeedbackScreen, FeedbackTitleBox, "");
         player.FaithfulScreens.SetText(FeedbackScreen, FeedbackBodyBox, "");
         (_feedbackStatus, _feedbackStatusError) = ("", false);
+        _feedbackKind = null;
         player.FaithfulScreens.Close(FeedbackScreen);
         string thanks = Loc.Tr("Thanks for the feedback! It is now issue #{1} on GitHub.", number);
         player.Confirm("THANK YOU", thanks, () => player.ClipboardWrite?.Invoke(url), "COPY LINK", cancel: "OK");
@@ -362,8 +414,8 @@ sealed class FeedbackPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The form's bindings: captions, the ticks as the settings and the attachments the game has allow, the status, and Send only with a title and no
-    /// send under way.
+    /// The form's bindings: captions, the ticks as the settings and the attachments the game has allow, the warnings (no contact, many mods), the
+    /// status, and Send only with a title and a kind and no send under way.
     /// </summary>
     internal void BindFeedbackScreen(UiBindings b)
     {
@@ -385,51 +437,74 @@ sealed class FeedbackPanel(PlayerInterface player)
         b.Text["lbIntro"] = "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order.";
         b.Text["lbTitleBox"] = "Title";
         b.Text["lbBodyBox"] = "What happened";
+        b.Text["lb" + FeedbackBugTick] = "Bug";
+        b.Text["lb" + FeedbackFeatureTick] = "Feature request";
+        b.Text["lb" + FeedbackOtherTick] = "Other";
         b.Text["lb" + FeedbackShotTick] =
             _feedbackHasShot ? "Attach a screenshot of the game" : "Attach a screenshot (none was taken)";
         b.Text["lb" + FeedbackNavTick] =
             _feedbackHasNav ? "Attach a screenshot with the navmesh drawn over it" : "Attach a navmesh screenshot (only in a game)";
         b.Text["lb" + FeedbackSaveTick] =
-            _feedbackSaveMissing is null ? "Save the game now and attach the save" : $"Attach a save ({_feedbackSaveMissing})";
-        b.Text["lb" + FeedbackLogTick] = "Attach log.txt (it shows folder names; your user name is hidden)";
-        b.Text["lb" + FeedbackGameLogsTick] = "Attach the action and dialogue logs (what characters did and said)";
+            _feedbackSaveMissing is null ? "Save the game now and attach the save" : Loc.Tr("Attach a save ({1})", _feedbackSaveMissing);
+        b.Text["lbLogs"] = "log.txt and the action and dialogue logs are attached (they show folder names; your user name is hidden)";
         b.Text["lb" + FeedbackDiscordTick] = "Include my Discord name";
-        bool old = _feedbackStatus.Length == 0 && FeedbackNewer is not null;
-        b.Text["StatusText"] = old
-            ? $"You are on {BuildVersion.Tag}; {FeedbackNewer} is out. Please check whether this still happens there first."
-            : _feedbackStatus;
+        b.Text["lb" + FeedbackGithubTick] = "Include my GitHub account";
+        var form = FeedbackValues();
+        b.Text["ContactNote"] = form.Discord is null && form.Github is null
+            ? "Without a Discord name or GitHub account we cannot ask you about this report, and it may be closed if we need more."
+            : "";
+        b.Text["ModsNote"] = _feedbackMods >= ManyMods
+            ? Loc.Tr("You have {1} mods: please check that none of them causes this before sending.", _feedbackMods)
+            : "";
+        b.Properties["ContactNote"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
+        b.Properties["ModsNote"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
+
+        // The status: the send's progress or failure first, then why Send is off (no kind chosen), then a newer version being out.
+        bool needsKind = _feedbackStatus.Length == 0 && form.Kind is null && form.Title.Length > 0;
+        bool old = _feedbackStatus.Length == 0 && !needsKind && FeedbackNewer is not null;
+        string status = _feedbackStatus;
+        if (needsKind) status = "Choose Bug, Feature request or Other to send it.";
+        else if (old) status = $"You are on {BuildVersion.Tag}; {FeedbackNewer} is out. Please check whether this still happens there first.";
+        b.Text["StatusText"] = status;
         if (_feedbackStatusError || old) b.Properties["StatusText"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
         b.Text["SendButton"] = FrontendScreens.UpperCaption(FeedbackSending ? "Sending" : "Send");
         b.Text["CancelButton"] = FrontendScreens.UpperCaption("Close");
-        Enable("CancelButton", FeedbackLogTick, FeedbackGameLogsTick, FeedbackDiscordTick);
-        if (!FeedbackSending && player.FaithfulScreens.GetText(FeedbackScreen, FeedbackTitleBox).Trim().Length > 0) Enable("SendButton");
+        Enable("CancelButton", FeedbackBugTick, FeedbackFeatureTick, FeedbackOtherTick, FeedbackDiscordTick, FeedbackGithubTick);
+        if (!FeedbackSending && form.Title.Length > 0 && form.Kind is not null) Enable("SendButton");
         if (_feedbackHasShot) Enable(FeedbackShotTick);
         if (_feedbackHasNav) Enable(FeedbackNavTick);
         if (_feedbackSaveMissing is null) Enable(FeedbackSaveTick);
+        Tick(FeedbackBugTick, _feedbackKind == KindBug);
+        Tick(FeedbackFeatureTick, _feedbackKind == KindFeature);
+        Tick(FeedbackOtherTick, _feedbackKind == KindOther);
         Tick(FeedbackShotTick, FeedbackPrefs.Screenshot && _feedbackHasShot);
         Tick(FeedbackNavTick, FeedbackPrefs.Navmesh && _feedbackHasNav);
         Tick(FeedbackSaveTick, FeedbackPrefs.Save && _feedbackSaveMissing is null);
-        Tick(FeedbackLogTick, FeedbackPrefs.Log);
-        Tick(FeedbackGameLogsTick, FeedbackPrefs.GameLogs);
         Tick(FeedbackDiscordTick, FeedbackPrefs.Discord);
+        Tick(FeedbackGithubTick, FeedbackPrefs.Github);
         if (!FeedbackPrefs.Discord) b.Disabled.Add(FeedbackDiscordBox);
+        if (!FeedbackPrefs.Github) b.Disabled.Add(FeedbackGithubBox);
     }
 
     /// <summary>
-    /// A form event: Close, a tick flipped, the Discord name typed, or Send (with a title, not while sending).
+    /// A form event: Close, a kind chosen, a tick flipped, the Discord name or GitHub account typed, or Send (with a title and a kind, not while
+    /// sending).
     /// </summary>
     internal void FeedbackFormAction(MyGuiEvent e)
     {
         if (e.Action != "text") player.InterfaceSounds.Sound("General_Click");
         if (e.Widget == "CancelButton") player.FaithfulScreens.Close(FeedbackScreen);
+        else if (e.Widget == FeedbackBugTick) _feedbackKind = KindBug;
+        else if (e.Widget == FeedbackFeatureTick) _feedbackKind = KindFeature;
+        else if (e.Widget == FeedbackOtherTick) _feedbackKind = KindOther;
         else if (e.Widget == FeedbackShotTick) FeedbackPrefs.Screenshot = !FeedbackPrefs.Screenshot;
         else if (e.Widget == FeedbackNavTick) FeedbackPrefs.Navmesh = !FeedbackPrefs.Navmesh;
         else if (e.Widget == FeedbackSaveTick) FeedbackPrefs.Save = !FeedbackPrefs.Save;
-        else if (e.Widget == FeedbackLogTick) FeedbackPrefs.Log = !FeedbackPrefs.Log;
-        else if (e.Widget == FeedbackGameLogsTick) FeedbackPrefs.GameLogs = !FeedbackPrefs.GameLogs;
         else if (e.Widget == FeedbackDiscordTick) FeedbackPrefs.Discord = !FeedbackPrefs.Discord;
         else if (e.Widget == FeedbackDiscordBox && e.Action == "text") FeedbackPrefs.DiscordName = e.Text;
-        else if (e.Widget == "SendButton" && !FeedbackSending && FeedbackValues().Title.Length > 0) SendFeedbackOrAsk();
+        else if (e.Widget == FeedbackGithubTick) FeedbackPrefs.Github = !FeedbackPrefs.Github;
+        else if (e.Widget == FeedbackGithubBox && e.Action == "text") FeedbackPrefs.GithubName = e.Text;
+        else if (e.Widget == "SendButton" && !FeedbackSending && FeedbackValues() is { Title.Length: > 0, Kind: not null }) SendFeedbackOrAsk();
         player.UpdateMenuPause();
     }
 

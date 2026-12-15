@@ -29,6 +29,9 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 - A tooltip on the plate draws each tone in the plate's colour of it (`TooltipRuntime.PlateRgb`: Bad `bf4834`, Title `d9ceb8`, Grey `777777`,
   Cyan `c4a062`, Good `a8b774`, the rest `afa68b`), the rows' own tones and the inline tags of the original's tooltip colours alike; other
   inline colours are drawn as written.
+- The MyGUI windows Meitou UI draws itself (`MeitouMyGuiScreens`: feedback, tutorials, trade, level editor, debug windows) colour a text box
+  from its inline colour tag, else its `TextColour` property (the layout's or a binding's, as the classic painter reads it), mapped onto the
+  dark well by `MeitouPanelHelpers.DarkInkFor` (the palette's Bad as BadBright, Good, Title as brass, Greyed, dark ink lifted to Main).
 - Only the surface painted last under the pointer shows its tooltip (`KitInput.TopSurface`, kept from the last frame). A dock or window registers
   its hit area (`RegisterHitArea`, `RegisterOverlayHitArea`) before drawing its contents, which covers whatever was painted under the pointer
   before it; code painting faithful controls reports them with `KitInput.CoverWith` (a context menu's plate with `Cover`). A frontend dialog

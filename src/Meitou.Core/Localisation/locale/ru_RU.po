@@ -9925,3 +9925,36 @@ msgstr "Итоговые хар-ки"
 
 msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
 msgstr "Показывает в панели персонажа итоговые изменённые значения характеристик (как в оригинальной Kenshi) вместо базовых уровней."
+
+msgid "Bug"
+msgstr "Ошибка"
+
+msgid "Feature request"
+msgstr "Запрос функции"
+
+msgid "Other"
+msgstr "Другое"
+
+msgid "Include my GitHub account"
+msgstr "Указать мой аккаунт GitHub"
+
+msgid "log.txt and the action and dialogue logs are attached (they show folder names; your user name is hidden)"
+msgstr "log.txt и журналы действий и диалогов прикладываются (в них видны имена папок; имя пользователя скрыто)"
+
+msgid "Choose Bug, Feature request or Other to send it."
+msgstr "Чтобы отправить, выберите «Ошибка», «Запрос функции» или «Другое»."
+
+msgid "Without a Discord name or GitHub account we cannot ask you about this report, and it may be closed if we need more."
+msgstr "Без имени в Discord или аккаунта GitHub мы не сможем задать вам вопросы об этом отчёте, и его могут закрыть, если понадобится больше сведений."
+
+msgid "You have {1} mods: please check that none of them causes this before sending."
+msgstr "Модов у вас: {1}. Перед отправкой проверьте, что ни один из них не вызывает эту проблему."
+
+msgid "Attach a save ({1})"
+msgstr "Приложить сохранение ({1})"
+
+msgid "only in a game"
+msgstr "только в игре"
+
+msgid "not on this server"
+msgstr "не на этом сервере"

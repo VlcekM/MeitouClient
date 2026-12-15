@@ -711,14 +711,16 @@ internal sealed class HudComposer : IDisposable
         bool drewImportChar = _importCharacterDialog.Draw(_canvas, player, width, height, baseScale);
         bool drewMyGuiModal = _myGuiScreens.DrawScreens(_canvas, player, modalPass: true, baseScale);
         bool drewDialogue = _dialogueWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
-        bool drewPause = _pauseMenu.Draw(_canvas, player, width, height, baseScale);
-        bool drewNewGame = _newGameDialog.Draw(_canvas, player, width, height);
-        bool drewLoad = _loadDialog.Draw(_canvas, player, width, height);
+        // The feedback screenshot's frame leaves the game menu and what it opens out (FeedbackPanel.HiddenInShot), as the classic screens do.
+        var feedback = player.FeedbackPanel;
+        bool drewPause = !feedback.HiddenInShot("menu") && _pauseMenu.Draw(_canvas, player, width, height, baseScale);
+        bool drewNewGame = !feedback.HiddenInShot("new-game") && _newGameDialog.Draw(_canvas, player, width, height);
+        bool drewLoad = !feedback.HiddenInShot("load") && _loadDialog.Draw(_canvas, player, width, height);
         bool drewMultiplayer = _multiplayerWindow.Draw(_canvas, player, width, height);
         bool drewHostMenu = _hostMenuWindow.Draw(_canvas, player, width, height);
         bool drewPlayers = _playersWindow.Draw(_canvas, player, width, height);
         bool drewContext = _contextMenu.Draw(_canvas, player, controls, baseScale);
-        bool drewMessage = _messageBox.Draw(_canvas, player, width, height, baseScale);
+        bool drewMessage = !feedback.HiddenInShot("message") && _messageBox.Draw(_canvas, player, width, height, baseScale);
 
         _input.BlockedByWindow = prevBlocked;
 
