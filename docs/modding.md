@@ -1151,18 +1151,24 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   built again whenever it changes (an editor change, equipment, a load), so a source answers from the look alone. It may run on any thread: quick,
   no world state, the same answer for the same arguments; a throw, a pose weight that is not a number, a body without a mesh or a tint out of
   its ranges adds nothing to that look and is logged once. Engine API, not in the original.
-- <a id="look-bulges"></a>**Look bulges.** In a serial phase call `cold.SetLookBulges(modId, edits)` with your manifest id.
-  `cold.GetLookBulges(modId)` returns only your edits. Pass `null` or `[]` to remove them. The engine copies each list and combines
-  active entries in the order first set on this character. Replacing an entry keeps its place. Older mods using `cold.LookBulges`
-  share one unnamed entry, independent of the named ones.
-  - `new LookBulge(bone, offset, radius, push) { Direction = -Vector3.UnitX }` affects the negative X side of the centre.
-    The centre is the bone's bind position plus `offset` in model units (+Y up, +Z forward). The default direction is +Z.
-    A nonzero axis selects a hemisphere. Vertices move radially, most along the axis and fading to zero at the rim and radius.
-  - Positive strength expands, negative contracts. Both are capped in magnitude at 0.45 times the radius. Inward displacement
-    also tapers to zero at the centre. The body and parts worn on the shared skeleton deform together, preserving radial order.
-    Normals follow the surface. Parts attached to a single bone keep their shape.
-  - The snapshot publishes the combined `CharacterAppearance.Bulges`. A changed list or base look can trigger a mesh rebuild on
-    a worker, so update in steps. Display only. Set again after loading. **Observed** in `OgreMeshBulgeTests`.
+- <a id="look-bulges"></a>**Look bulges:** in `Initialize`, `context.AddLookBulges()` returns the mod's own layer (`ModLookBulges`,
+  `src/Meitou.Simulation`); a mod may add several. In a serial phase its systems call `layer.Set(cold, bulges)` with a list of
+  `LookBulge(Bone, Offset, Radius, Push) { Direction, Stretch }` (`src/Meitou.Data/Characters`), `layer.Clear(cold)` to take them off (null or
+  `[]` too) and `layer.Of(cold)` to read them back. Set copies the list, ignores the same list again, and throws on a bulge without a bone.
+  The drawn look combines every layer in load order, each layer's bulges in its own order, so mods never undo each other's.
+  - Each bulge is centred `Offset` from `Bone`'s bind position (model units, +Y up, +Z forward) and reaches `Radius`, scaled per model axis by
+    `Stretch` (default (1, 1, 1), a ball; a longer axis makes an ellipsoid, e.g. along X for an upper arm). `Direction` (default +Z) picks the
+    side it moves: a vertex moves along its ray from the centre by `Push` times its facing (the cosine to `Direction`, none behind) times
+    (1 - t)², t its share of the reach; a zero `Direction` moves every side alike (weight, a muscle).
+  - Positive `Push` moves the surface out, negative draws it in; either is capped at 0.45 of the shortest reach. Inward moves also shrink to
+    nothing at the centre, so the deepest pull is about 0.13 of the reach (a third of the way out) against 0.45 at the centre outward. Along
+    every ray the new distance grows with the old, so the body and every part worn on the shared skeleton keep their order: no new clipping.
+    Parts on a bone (weapons, hats on the head bone) keep their shape. Normals follow the surface.
+  - The snapshot publishes the combined `CharacterAppearance.Bulges`; a changed layer or look is built again on a worker, keyed by the bulges,
+    so change them in steps, not every tick. Display only: not hashed or saved; set them again after a load. Engine API, not in the original.
+  - MeitouClientSandbox only (not upstream): `CharacterCold.LookBulges`, the fork's first list, is one shared layer drawn before every mod's.
+  - **Verified** by `OgreMeshBulgeTests` (order kept out and in, all round and stretched, normals, falloff, layers in load order, the mesh
+    cache key); not yet seen in a running game.
 - **Medical meters:** `AddMedicalMeter(label)` returns a `ModMeter` (`ModMeters`, `src/Meitou.Simulation/Bodies`): a bar on the medical panel after
   Hunger, in registration order. The mod's system sets a character's `MeterReading(Green, Value) { Yellow, Red, Arrows, Tooltip }` in the tick with
   `meter.Set(cold, reading)` (the character's own partition in a parallel phase) and hides it with `Clear`; layers are width fractions clamped to

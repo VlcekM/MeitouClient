@@ -3,55 +3,62 @@ using Meitou.Data.Characters;
 namespace Meitou.Simulation;
 
 /// <summary>
-/// A character's display-only look edits, in first registration order. No list already published to a rendering worker is ever changed.
+/// A character's display-only look edits by layer (<see cref="ModLookBulges.Order"/>, load order; the fork-only <see cref="CharacterCold.LookBulges"/>
+/// first). No list already published to a rendering worker is ever changed.
 /// </summary>
 internal sealed class CharacterBulges
 {
     /// <summary>
-    /// Each mod's own list. The empty key belongs to the legacy property.
+    /// The place of the fork-only <see cref="CharacterCold.LookBulges"/> list, before every mod's layer.
     /// </summary>
-    readonly OrderedDictionary<string, IReadOnlyList<LookBulge>> _entries = new(StringComparer.Ordinal);
+    public const int Shared = -1;
 
     /// <summary>
-    /// The most recent snapshot and the base appearance it came from. Cleared when a contribution changes.
+    /// Each layer's own list, by its place.
+    /// </summary>
+    readonly SortedList<int, IReadOnlyList<LookBulge>> _layers = [];
+
+    /// <summary>
+    /// The most recent drawn look and the base appearance it came from. Cleared when a layer changes.
     /// </summary>
     (CharacterAppearance From, CharacterAppearance Drawn)? _cached;
 
     /// <summary>
-    /// One mod's contribution, without the others' edits.
+    /// One layer's bulges, without the others'.
     /// </summary>
-    public IReadOnlyList<LookBulge> Get(string key) => _entries.TryGetValue(key, out var list) ? list : [];
+    public IReadOnlyList<LookBulge> Get(int layer) => _layers.TryGetValue(layer, out var list) ? list : [];
 
     /// <summary>
-    /// Copies changed input so a mod can safely reuse its buffer after setting a look.
+    /// Replaces one layer with a copy of <paramref name="bulges"/>, so a mod can reuse its buffer; nothing when it holds the same already.
     /// </summary>
-    public void Set(string key, IReadOnlyList<LookBulge> bulges)
+    public void Set(int layer, IReadOnlyList<LookBulge> bulges)
     {
-        if (_entries.TryGetValue(key, out var old) && old.SequenceEqual(bulges)) return;
+        if (_layers.TryGetValue(layer, out var old) && old.SequenceEqual(bulges)) return;
 
-        _entries[key] = Array.AsReadOnly(bulges.ToArray());
+        _layers[layer] = Array.AsReadOnly(bulges.ToArray());
         _cached = null;
     }
 
     /// <summary>
-    /// Drops just this key and returns whether the whole collection is now empty.
+    /// Drops one layer; whether none is left.
     /// </summary>
-    public bool Remove(string key)
+    public bool Remove(int layer)
     {
-        if (_entries.Remove(key)) _cached = null;
-        return _entries.Count == 0;
+        if (_layers.Remove(layer)) _cached = null;
+        return _layers.Count == 0;
     }
 
     /// <summary>
-    /// Combines contributions once for the snapshot, preserving each mod's order within its entry.
+    /// <paramref name="look"/> with every layer's bulges, the layers in order and each layer's own in its order; made again only when the look or
+    /// a layer changed.
     /// </summary>
     public CharacterAppearance Draw(CharacterAppearance look)
     {
         if (_cached is { } made && ReferenceEquals(made.From, look)) return made.Drawn;
 
-        var bulges = _entries.Count == 1
-            ? _entries.GetAt(0).Value
-            : Array.AsReadOnly(_entries.Values.SelectMany(list => list).ToArray());
+        var bulges = _layers.Count == 1
+            ? _layers.Values[0]
+            : Array.AsReadOnly(_layers.Values.SelectMany(list => list).ToArray());
         var drawn = look.WithBulges(bulges);
         _cached = (look, drawn);
         return drawn;

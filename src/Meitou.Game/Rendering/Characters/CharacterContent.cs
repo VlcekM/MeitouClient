@@ -1199,20 +1199,45 @@ internal sealed class CharacterContent : IDisposable
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/>'s body and part meshes are all prepared (or uploaded) already.
+    /// Whether <paramref name="c"/>'s body and part meshes are all prepared (or uploaded) already. A look with bulges has its meshes keyed by the
+    /// bulges placed on its rig, so it is asked only once a mesh of its body was prepared, when <see cref="Start"/> has read the rig already: a
+    /// look that only changed clothes or limbs is built at once instead of waiting on a worker.
     /// </summary>
-    bool AllPrepared(CharacterAppearance c, bool close) =>
-        c.Bulges.Count == 0 && FindMesh(c.BodyMesh) is { } body && IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close));
+    bool AllPrepared(CharacterAppearance c, bool close)
+    {
+        if (FindMesh(c.BodyMesh) is not { } body) return false;
+        if (c.Bulges.Count == 0) return IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close, null));
+        if (!AnyPrepared(body, close) || BodySkeletonName(body) is not { } name || Rig(name) is not { } rig) return false;
+
+        bool bodyReady = MeshEdits.Of(null, c, rig) is { } edits ? IsFittedPrepared(body, close, edits) : IsPrepared(body, close);
+        return bodyReady && c.Parts.All(p => IsPartPrepared(c, p, close, rig));
+    }
 
     /// <summary>
-    /// Whether part <paramref name="p"/>'s mesh is prepared (or uploaded) already, fitted when <see cref="ArmourClipFix"/> fits it; true without
-    /// a mesh.
+    /// Whether part <paramref name="p"/>'s mesh is prepared (or uploaded) already, with the edits <see cref="Start"/> gives it (an armour fit, and
+    /// on a shared skeleton the look's bulges placed on <paramref name="rig"/>; none without a rig); true without a mesh.
     /// </summary>
-    bool IsPartPrepared(CharacterAppearance c, CharacterPart p, bool close) =>
-        FindMesh(p.Mesh) is not { } path
-        || (ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones) is { } fit
-            ? IsFittedPrepared(path, close, new MeshEdits(fit, null))
-            : IsPrepared(path, close));
+    bool IsPartPrepared(CharacterAppearance c, CharacterPart p, bool close, SkeletonRig? rig)
+    {
+        if (FindMesh(p.Mesh) is not { } path) return true;
+
+        var fit = ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones);
+        bool shared = p.Mode == AttachMode.SharedSkeleton;
+        var edits = rig is not null ? MeshEdits.Of(fit, shared ? c : null, rig) : fit is not null ? new MeshEdits(fit, null) : null;
+        return edits is not null ? IsFittedPrepared(path, close, edits) : IsPrepared(path, close);
+    }
+
+    /// <summary>
+    /// Whether a mesh file has been prepared plain or with any edits, as a close-up or with its levels.
+    /// </summary>
+    bool AnyPrepared(string path, bool close)
+    {
+        if (IsPrepared(path, close)) return true;
+
+        string key = path.ToLowerInvariant();
+        foreach (var (k, lazy) in _fittedPrepared) if (k.Path == key && k.Close == close && lazy.IsValueCreated) return true;
+        return false;
+    }
 
     /// <summary>
     /// Whether a mesh file has been prepared (for any skeleton), as a close-up or with its levels.

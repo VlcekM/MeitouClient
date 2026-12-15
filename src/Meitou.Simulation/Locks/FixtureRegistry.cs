@@ -2476,7 +2476,7 @@ public sealed partial class FixtureRegistry
     /// direction markers are asked with the character's current position, <c>FUN_14054b850</c>, and written to it, <b>Verified</b>): a sleeper moved
     /// off its node by anything else lies on the nearest one again.
     /// </summary>
-    void HoldSleepers(World world)
+    internal void HoldSleepers(World world)
     {
         var table = world.Characters;
         foreach (var f in _bedList ??= [.. _all.Where(x => x.Kind == FixtureKind.Bed)])

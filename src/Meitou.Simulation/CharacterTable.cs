@@ -1023,50 +1023,37 @@ public sealed class CharacterCold
     public Carriers.ModClip? ModClip { get; set; }
 
     /// <summary>
-    /// The display-only contributions to this character's look. Allocated only for characters with bulges.
+    /// The layers of look bulges on this character (<see cref="ModLookBulges"/>); null while it has none.
     /// </summary>
     CharacterBulges? _bulges;
 
     /// <summary>
-    /// The unnamed entry shared by older mods. Reading it back or clearing it leaves every named entry alone.
+    /// The fork's first look bulge list (MeitouClientSandbox only, never upstream): one shared layer drawn before every mod's
+    /// <see cref="ModLookBulges"/>, kept for mods built before the layers. Reading or clearing it leaves the mods' layers alone.
     /// </summary>
     public IReadOnlyList<LookBulge> LookBulges
     {
-        get => _bulges?.Get(string.Empty) ?? [];
-        set => SetBulges(string.Empty, value);
+        get => BulgesOf(CharacterBulges.Shared);
+        set => SetBulges(CharacterBulges.Shared, value);
     }
 
     /// <summary>
-    /// The bulges last set by the mod with this manifest id, empty if none. Serial phases only.
+    /// The bulges of layer <paramref name="layer"/>; empty for none.
     /// </summary>
-    public IReadOnlyList<LookBulge> GetLookBulges(string modId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(modId);
-        return _bulges?.Get(modId) ?? [];
-    }
+    internal IReadOnlyList<LookBulge> BulgesOf(int layer) => _bulges?.Get(layer) ?? [];
 
     /// <summary>
-    /// Replaces just this mod's bulges, in place in the order mods first set them. Null or empty removes the entry. Serial phases only.
-    /// Display only, neither hashed nor saved. Set again after a load (docs/modding.md "Look bulges").
+    /// Replaces layer <paramref name="layer"/>'s bulges (null or empty: removes it), keeping the bulge state only while a layer has some.
     /// </summary>
-    public void SetLookBulges(string modId, IReadOnlyList<LookBulge>? bulges)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(modId);
-        SetBulges(modId, bulges);
-    }
-
-    /// <summary>
-    /// Keeps the character's bulge state only while at least one entry contributes.
-    /// </summary>
-    void SetBulges(string key, IReadOnlyList<LookBulge>? bulges)
+    internal void SetBulges(int layer, IReadOnlyList<LookBulge>? bulges)
     {
         if (bulges is not { Count: > 0 })
         {
-            if (_bulges is not null && _bulges.Remove(key)) _bulges = null;
+            if (_bulges is not null && _bulges.Remove(layer)) _bulges = null;
             return;
         }
 
-        (_bulges ??= new()).Set(key, bulges);
+        (_bulges ??= new()).Set(layer, bulges);
     }
 
     /// <summary>

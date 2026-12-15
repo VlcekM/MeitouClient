@@ -128,13 +128,50 @@ public sealed class OgreMeshBulgeTests
     [Fact]
     public void InvalidAxesLeaveTheMeshAlone()
     {
-        foreach (var axis in new[] { Vector3.Zero, new Vector3(float.NaN), new Vector3(float.PositiveInfinity) })
+        foreach (var axis in new[] { new Vector3(float.NaN), new Vector3(float.PositiveInfinity) })
         {
             var invalid = Belly with { Forward = axis };
             var mesh = new OgreMesh { SharedVertexData = Block([Vector3.UnitZ], [Vector3.UnitY]) };
             Assert.Equal(0, OgreMeshBulge.Apply(mesh, invalid));
             Assert.Equal(Vector3.UnitZ, OgreMeshBulge.Move(Vector3.UnitZ, invalid));
             Assert.Equal(Vector3.UnitY, OgreMeshBulge.MoveNormal(Vector3.UnitZ, Vector3.UnitY, invalid));
+        }
+    }
+
+    /// <summary>
+    /// A zero direction pushes every side alike (weight, a muscle), out or in, and keeps layers in order on each.
+    /// </summary>
+    [Theory]
+    [InlineData(1.5f)]
+    [InlineData(-1.5f)]
+    public void ZeroDirectionReachesEverySide(float push)
+    {
+        var round = Belly with { Forward = Vector3.Zero, Push = push };
+        foreach (var dir in new[] { Vector3.UnitZ, -Vector3.UnitZ, Vector3.UnitX, -Vector3.UnitY })
+        {
+            var moved = OgreMeshBulge.Move(dir, round);
+            Assert.Equal(1 + MathF.Sign(push) * (OgreMeshBulge.Move(Vector3.UnitZ, round) - Vector3.UnitZ).Length(), Vector3.Dot(moved, dir), 4);
+            for (float r = 0.05f; r < 4; r += 0.05f)
+                Assert.True(Vector3.Dot(OgreMeshBulge.Move(dir * (r + 0.02f), round), dir) > Vector3.Dot(OgreMeshBulge.Move(dir * r, round), dir));
+        }
+    }
+
+    /// <summary>
+    /// A stretch reaches farther along its long axis, is capped by its shortest reach, and keeps layers in order along every ray.
+    /// </summary>
+    [Fact]
+    public void StretchMakesAnEllipsoid()
+    {
+        var arm = Belly with { Forward = Vector3.Zero, Radius = 1, Push = 10, Stretch = new Vector3(3, 1, 1) };
+        Assert.NotEqual(new Vector3(2, 0, 0), OgreMeshBulge.Move(new Vector3(2, 0, 0), arm));
+        Assert.Equal(new Vector3(0, 0, 2), OgreMeshBulge.Move(new Vector3(0, 0, 2), arm));
+
+        var near = OgreMeshBulge.Move(new Vector3(0, 0, 1e-3f), arm);
+        Assert.True(near.Z < 1e-3f + OgreMeshBulge.MaxPushShare + 1e-4f);
+        foreach (var dir in new[] { Vector3.UnitX, Vector3.Normalize(new Vector3(1, 1, 0)), Vector3.UnitY })
+        {
+            for (float r = 0.02f; r < 3; r += 0.02f)
+                Assert.True(Vector3.Dot(OgreMeshBulge.Move(dir * (r + 0.01f), arm), dir) > Vector3.Dot(OgreMeshBulge.Move(dir * r, arm), dir));
         }
     }
 
@@ -161,49 +198,56 @@ public sealed class OgreMeshBulgeTests
     }
 
     /// <summary>
-    /// Replacing an entry preserves its position, copying inputs protects old snapshots, and removing one owner leaves the rest.
+    /// Each mod's layer is its own: replacing one keeps the others, the drawn look orders the layers by load order whoever set first, copying
+    /// inputs protects old snapshots, a layer not yet taken sets nothing, and a bulge without a bone throws.
     /// </summary>
     [Fact]
-    public void ModContributionsAreIndependent()
+    public void ModLayersAreIndependentInLoadOrder()
     {
         var look = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") };
         var cold = new CharacterCold { Appearance = look };
+        var weight = Layer("weight");
+        var muscle = Layer("muscle");
         var side = new LookBulge("root", Vector3.Zero, 3, 1) { Direction = Vector3.UnitX };
         var other = side with { Direction = -Vector3.UnitX };
         var pull = side with { Push = -1 };
         LookBulge[] buffer = [side, other];
-        cold.SetLookBulges("weight", buffer);
-        cold.SetLookBulges("muscle", [pull]);
+        muscle.Set(cold, [pull]);
+        weight.Set(cold, buffer);
         var first = cold.DrawnAppearance()!;
         Assert.Equal([side, other, pull], first.Bulges);
-        Assert.Equal([pull], cold.GetLookBulges("muscle"));
+        Assert.Equal([pull], muscle.Of(cold));
         Assert.Empty(cold.LookBulges);
 
-        cold.SetLookBulges("weight", [side, other]);
+        weight.Set(cold, [side, other]);
         Assert.Same(first, cold.DrawnAppearance());
         buffer[0] = other;
-        Assert.Equal(side, cold.GetLookBulges("weight")[0]);
-        cold.SetLookBulges("weight", buffer);
+        Assert.Equal(side, weight.Of(cold)[0]);
+        weight.Set(cold, buffer);
         Assert.Equal([other, other, pull], cold.DrawnAppearance()!.Bulges);
         Assert.Equal([side, other, pull], first.Bulges);
 
-        cold.SetLookBulges("weight", null);
+        weight.Clear(cold);
         Assert.Equal([pull], cold.DrawnAppearance()!.Bulges);
-        cold.SetLookBulges("muscle", []);
+        muscle.Set(cold, []);
         Assert.Same(look, cold.DrawnAppearance());
-        Assert.Throws<ArgumentException>(() => cold.SetLookBulges("", [side]));
+
+        new ModLookBulges("late").Set(cold, [side]);
+        Assert.Same(look, cold.DrawnAppearance());
+        Assert.Throws<ArgumentException>(() => weight.Set(cold, [side with { Bone = null! }]));
+        Assert.Same(look, cold.DrawnAppearance());
     }
 
     /// <summary>
-    /// An old mod that reads its list through the property cannot see or clear a named entry. Changing clothes keeps both edits.
+    /// The fork's shared list is drawn before every mod's layer and cannot see or clear one. Changing clothes keeps both edits.
     /// </summary>
     [Fact]
-    public void LegacyPropertyKeepsItsOwnList()
+    public void SharedListKeepsItsOwnLayer()
     {
         var legacy = new LookBulge("root", Vector3.Zero, 3, 1);
         var named = legacy with { Push = -1 };
         var cold = new CharacterCold { LookBulges = [legacy] };
-        cold.SetLookBulges("muscle", [named]);
+        Layer("muscle").Set(cold, [named]);
         Assert.Null(cold.DrawnAppearance());
 
         cold.Appearance = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "First race") };
@@ -216,6 +260,33 @@ public sealed class OgreMeshBulgeTests
         cold.LookBulges = [];
         Assert.Equal([named], cold.DrawnAppearance()!.Bulges);
         Assert.Equal([legacy, named], old.Bulges);
+    }
+
+    /// <summary>
+    /// A bulge without a bone is left out of the mesh edits rather than failing the build.
+    /// </summary>
+    [Fact]
+    public void BonelessBulgeIsSkipped()
+    {
+        var skeleton = new OgreSkeleton();
+        skeleton.Bones.Add(new OgreBone { Name = "root", Position = Vector3.UnitY });
+        var rig = new SkeletonRig(skeleton);
+        var look = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") };
+        var kept = new LookBulge("root", Vector3.Zero, 3, 1);
+
+        var edits = MeshEdits.Of(null, look.WithBulges([kept with { Bone = null! }, kept]), rig)!;
+        Assert.Equal(new MeshBulge(Vector3.UnitY, Vector3.UnitZ, 3, 1), Assert.Single(edits.Bulges!));
+        Assert.Null(MeshEdits.Of(null, look.WithBulges([kept with { Bone = null! }]), rig));
+    }
+
+    /// <summary>
+    /// A layer the registry has taken, as a mod's <c>AddLookBulges</c> gives once loaded.
+    /// </summary>
+    static ModLookBulges Layer(string mod)
+    {
+        var layer = new ModLookBulges(mod);
+        layer.Take();
+        return layer;
     }
 
     /// <summary>
