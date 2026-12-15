@@ -1,6 +1,8 @@
+using System.Numerics;
 using System.Text;
 using Meitou.Content;
 using Meitou.Data.Characters;
+using Meitou.Simulation;
 using Meitou.Game.Rendering.Gpu.Shaders;
 using Meitou.Game.Rendering.Sky;
 
@@ -50,6 +52,11 @@ static class CharacterSurfaceHooks
     /// The mods' marks in registration order; replaced whole under <see cref="RulesLock"/>, so a worker reads it without the lock.
     /// </summary>
     static Rule[] s_rules = [];
+
+    /// <summary>
+    /// The mods' values by hook, character and slot (<see cref="SetValue"/>); written on the game's thread, read once a frame there.
+    /// </summary>
+    static readonly Dictionary<(int Hook, CharacterId Character, AttachSlot Slot), Vector4> CharacterValues = [];
 
     /// <summary>
     /// Whether the colour program's text has taken the hooks (<see cref="Block"/>): none can be installed after.
@@ -119,11 +126,34 @@ static class CharacterSurfaceHooks
     }
 
     /// <summary>
+    /// The four numbers <paramref name="hook"/> reads on the parts <paramref name="character"/> wears in <paramref name="slot"/>; zero drops them.
+    /// A value that is not finite is taken as zero.
+    /// </summary>
+    internal static void SetValue(Hook hook, CharacterId character, AttachSlot slot, Vector4 value)
+    {
+        var key = (hook.Index, character, slot);
+        if (value == default || !float.IsFinite(value.X + value.Y + value.Z + value.W)) CharacterValues.Remove(key);
+        else CharacterValues[key] = value;
+    }
+
+    /// <summary>
+    /// Drops every value (a new world: its characters may have the old ones' ids).
+    /// </summary>
+    internal static void ClearValues() => CharacterValues.Clear();
+
+    /// <summary>
+    /// Every value set, for the frame's characters.
+    /// </summary>
+    internal static IReadOnlyDictionary<(int Hook, CharacterId Character, AttachSlot Slot), Vector4> Values => CharacterValues;
+
+    /// <summary>
     /// Drops every mark of a mod (it faulted, or was stopped).
     /// </summary>
     internal static void Unmark(string modId)
     {
         lock (RulesLock) s_rules = [.. s_rules.Where(r => r.Hook.ModId != modId)];
+        if (Of(modId) is { } hook)
+            foreach (var key in CharacterValues.Keys.Where(k => k.Hook == hook.Index).ToList()) CharacterValues.Remove(key);
     }
 
     /// <summary>
@@ -163,10 +193,27 @@ static class CharacterSurfaceHooks
         s_applied = true;
         if (s_hooks.Length == 0) return "";
 
-        var block = new StringBuilder("// The code mods' character surface hooks (CharacterSurfaceHooks).\n");
+        var block = new StringBuilder("// The code mods' character surface hooks (CharacterSurfaceHooks).\n").Append(ValueGlobal);
         foreach (var hook in s_hooks) block.Append(hook.Text).Append('\n');
         return block.ToString();
     }
+
+    /// <summary>
+    /// The global a hook reads its mod's value from (<see cref="SetValue"/>).
+    /// </summary>
+    const string ValueGlobal = "#define MEITOU_CHARACTER_VALUE 1\nvec4 meitouCharacterValue = vec4(0.0);\n";
+
+    /// <summary>
+    /// The vertex program's output of the value, the colour program's input of it and the vertex step (the instance's last-frame matrix rows
+    /// carry it in their w, which the motion vectors do not read); all empty without a hook.
+    /// </summary>
+    internal static string VertexOut() => s_hooks.Length == 0 ? "" : "flat out vec4 vSurfaceValue;";
+
+    /// <inheritdoc cref="VertexOut"/>
+    internal static string FragmentIn() => s_hooks.Length == 0 ? "" : "flat in vec4 vSurfaceValue;";
+
+    /// <inheritdoc cref="VertexOut"/>
+    internal static string VertexStep() => s_hooks.Length == 0 ? "" : "vSurfaceValue = vec4(aPrev0.w, aPrev1.w, aPrev2.w, aPrev3.w);";
 
     /// <summary>
     /// The colour program's call of the hooks: the part's hook by its material's number; empty without a hook.
@@ -175,7 +222,7 @@ static class CharacterSurfaceHooks
     {
         if (s_hooks.Length == 0) return "";
 
-        var call = new StringBuilder("uint surfaceHook = (m.vestCount >> ").Append(HookShift).Append("u) & ").Append(HookMask).Append("u;\n");
+        var call = new StringBuilder("meitouCharacterValue = vSurfaceValue;\n            uint surfaceHook = (m.vestCount >> ").Append(HookShift).Append("u) & ").Append(HookMask).Append("u;\n");
         foreach (var hook in s_hooks)
         {
             call.Append("            if (surfaceHook == ").Append(hook.Index + 1).Append("u) ")
@@ -198,6 +245,7 @@ static class CharacterSurfaceHooks
     {
         string vertex = "#version 330 core\nvoid main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); }\n";
         var fragment = new StringBuilder("#version 330 core\n");
+        fragment.Append(ValueGlobal);
         foreach (var hook in hooks) fragment.Append(hook.Text).Append('\n');
 
         fragment.Append("out vec4 fragColour;\nvoid main()\n{\n")
@@ -224,6 +272,7 @@ static class CharacterSurfaceHooks
     {
         s_hooks = [];
         s_rules = [];
+        CharacterValues.Clear();
         s_applied = false;
     }
 }

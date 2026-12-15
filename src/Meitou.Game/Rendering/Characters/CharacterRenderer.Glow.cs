@@ -97,6 +97,12 @@ internal sealed partial class CharacterRenderer
     public Dictionary<long, CharacterGlow> Glows { get; } = [];
 
     /// <summary>
+    /// The code mods' surface hook values by draw key, hook and slot (<c>CharacterSurface.SetValue</c>), set by the host each frame before the
+    /// draw. Empty without a mod.
+    /// </summary>
+    public Dictionary<long, Dictionary<(int Hook, AttachSlot Slot), Vector4>> SurfaceValues { get; } = [];
+
+    /// <summary>
     /// Sets <paramref name="target"/>'s glow on the character <paramref name="key"/> for this frame.
     /// </summary>
     public void SetGlow(long key, in GlowTarget target, Vector3 colour, float strength, GlowMode mode = GlowMode.Light)

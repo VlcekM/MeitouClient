@@ -108,8 +108,19 @@ static partial class CharacterVisibilityShaders
         string reset = ResetGlobals(CharacterSurface.Prototypes + lighting + functions);
         text = text.Replace("gl_FragCoord", "vbFragCoord", StringComparison.Ordinal);
 
-        return text + vertex + Corners(varyings) + reset + ResolveMain;
+        return text + vertex + Corners(varyings) + reset + ResolveMain.Replace("//SURFACE_FETCH", SurfaceFetch(), StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// With a code mod's surface hook installed the vertex program also reads last frame's matrix rows, whose w carry the mod's value: fetched
+    /// from the row's words 5 to 8; nothing without a hook.
+    /// </summary>
+    static string SurfaceFetch() => CharacterSurfaceHooks.Installed.Count == 0 ? "" : """
+        aPrev0 = uintBitsToFloat(visibleRows.words[base + 5u]);
+            aPrev1 = uintBitsToFloat(visibleRows.words[base + 6u]);
+            aPrev2 = uintBitsToFloat(visibleRows.words[base + 7u]);
+            aPrev3 = uintBitsToFloat(visibleRows.words[base + 8u]);
+        """;
 
     /// <summary>
     /// One output of the vertex program: whether it is flat, its type and name.
@@ -350,6 +361,7 @@ static partial class CharacterVisibilityShaders
             aInstance2 = uintBitsToFloat(visibleRows.words[base + 2u]);
             aInstance3 = uintBitsToFloat(visibleRows.words[base + 3u]);
             aInstanceData = visibleRows.words[base + 4u];
+            //SURFACE_FETCH
         }
 
         // The skin's chord (CharacterSurface skinSunExtra) at a neighbour of the quad: its thickness, curvature and smooth normal there.
