@@ -39,7 +39,7 @@ public class SharedBedTests
     /// <summary>
     /// A finished player bed with <paramref name="operators"/> <c>max operators</c> and use nodes at <see cref="Left"/> and <see cref="Right"/>.
     /// </summary>
-    static BedWorld Rig(int operators)
+    static BedWorld Rig(int operators, int nodes = 2)
     {
         var node = SyntheticTown.Rec("70-b", FcsRecordType.Building, "Use node");
         node.Bools["is node"] = true;
@@ -51,6 +51,11 @@ public class SharedBedTests
         bed.References["functionality"] = [SyntheticTown.Ref("71-b")];
         bed.Instances.Add(new FcsInstance { Id = "a", Target = "70-b", Position = Left });
         bed.Instances.Add(new FcsInstance { Id = "b", Target = "70-b", Position = Right });
+
+        // In instance id order the two nearby nodes come first and last, with distant nodes between.
+        for (int i = 2; i < nodes; i++)
+            bed.Instances.Add(new FcsInstance { Id = $"a{i}", Target = "70-b", Position = new Vector3(100 + i, 0, 0) });
+
         var data = ArrestTests.Town([node, function, bed]);
 
         var world = new SimWorld(new WorldSettings { Seed = 3, PublishSnapshots = false }, new OpenGroundWalkability((_, _) => 150),
@@ -144,5 +149,68 @@ public class SharedBedTests
         Assert.True(rig.World.Fixtures.EnterBed(rig.World, sleeper, rig.Bed));
 
         Assert.Equal(BedAt + Right, rig.At(sleeper));
+    }
+
+    /// <summary>
+    /// The last node must not mask the first across a word boundary, including beds too large for the stack buffer.
+    /// </summary>
+    [Theory]
+    [InlineData(64)]
+    [InlineData(65)]
+    [InlineData(1025)]
+    public void A_high_node_does_not_hide_a_low_node(int nodes)
+    {
+        using var rig = Rig(2, nodes);
+        var first = Spawn(rig.World, BedAt + Right);
+        var second = Spawn(rig.World, BedAt + Right);
+
+        Assert.True(rig.World.Fixtures.EnterBed(rig.World, first, rig.Bed));
+        Assert.True(rig.World.Fixtures.EnterBed(rig.World, second, rig.Bed));
+        rig.World.Fixtures.HoldCaged(rig.World);
+
+        Assert.Equal(BedAt + Right, rig.At(first));
+        Assert.Equal(BedAt + Left, rig.At(second));
+    }
+
+    /// <summary>
+    /// A free bad node beats an occupied good node. With both occupied the third sleeper falls back to the ordinary rule.
+    /// </summary>
+    [Fact]
+    public void Free_bad_nodes_come_before_sharing()
+    {
+        using var rig = Rig(3);
+        FixtureRegistry.MarkBadNode(rig.World, rig.Bed, BedAt + Right);
+        var first = Spawn(rig.World, BedAt + Left);
+        var second = Spawn(rig.World, BedAt + Left);
+        var third = Spawn(rig.World, BedAt + Right);
+
+        Assert.True(rig.World.Fixtures.EnterBed(rig.World, first, rig.Bed));
+        Assert.True(rig.World.Fixtures.EnterBed(rig.World, second, rig.Bed));
+        Assert.True(rig.World.Fixtures.EnterBed(rig.World, third, rig.Bed));
+        rig.World.Fixtures.HoldCaged(rig.World);
+
+        Assert.Equal(BedAt + Left, rig.At(first));
+        Assert.Equal(BedAt + Right, rig.At(second));
+        Assert.Equal(BedAt + Left, rig.At(third));
+    }
+
+    /// <summary>
+    /// Holding a double bed each tick creates neither temporary sets nor delegates, even with a marked node.
+    /// </summary>
+    [Fact]
+    public void Holding_a_shared_bed_does_not_allocate()
+    {
+        using var rig = Rig(2);
+        var world = rig.World;
+        FixtureRegistry.MarkBadNode(world, rig.Bed, BedAt + Right);
+        Assert.True(world.Fixtures.EnterBed(world, Spawn(world, BedAt + Left), rig.Bed));
+        Assert.True(world.Fixtures.EnterBed(world, Spawn(world, BedAt + Left), rig.Bed));
+        world.Fixtures.HoldCaged(world);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) world.Fixtures.HoldCaged(world);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
     }
 }

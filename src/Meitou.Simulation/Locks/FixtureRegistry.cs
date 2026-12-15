@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
@@ -1178,8 +1179,7 @@ public sealed partial class FixtureRegistry
     {
         if (bed.Bed.NodesFor(borrowNodes) is not { Length: > 0 } nodes) return (bed.Marker ?? bed.Position, bed.Yaw);
 
-        Func<int, bool>? skip = bed.BadNodes is { Count: > 0 } ? i => IsBad(bed, i, now) : null;
-        return Nearest(bed, nodes, from, skip)!.Value;
+        return Nearest(bed, nodes, from, now)!.Value;
     }
 
     /// <summary>
@@ -1193,32 +1193,50 @@ public sealed partial class FixtureRegistry
         var now = world.GameHours;
         if (bed.Capacity < 2 || bed.Bed.NodesFor(borrowNodes) is not { Length: >= 2 } nodes) return LieSpot(bed, from, now, borrowNodes);
 
-        var taken = TakenNodes(world, bed, sleeper, nodes);
-        if (taken.Count == 0) return LieSpot(bed, from, now, borrowNodes);
+        var occupants = bed.Occupants;
+        if (occupants.Count == 0 || occupants[0] == sleeper) return LieSpot(bed, from, now, borrowNodes);
 
-        int best = NearestIndex(bed, nodes, from, i => taken.Contains(i) || (bed.BadNodes is { Count: > 0 } && IsBad(bed, i, now)));
-        if (best < 0) best = NearestIndex(bed, nodes, from, taken.Contains);
-        return best < 0 ? LieSpot(bed, from, now, borrowNodes) : NodeSpot(bed, nodes, best);
+        // One word for an ordinary bed. Bound the stack even for a building with thousands of modded use nodes.
+        int words = (nodes.Length - 1) / 64 + 1;
+        ulong[]? rented = null;
+        Span<ulong> taken = words <= 16 ? stackalloc ulong[words] : (rented = ArrayPool<ulong>.Shared.Rent(words));
+        try
+        {
+            taken.Clear();
+            int count = TakeEarlierNodes(world.Characters, bed, occupants, sleeper, nodes, taken);
+            if (count == 0 || count == nodes.Length) return LieSpot(bed, from, now, borrowNodes);
+
+            int best = NearestIndex(bed, nodes, from, taken, now);
+            if (best < 0) best = NearestIndex(bed, nodes, from, taken);
+            return best < 0 ? LieSpot(bed, from, now, borrowNodes) : NodeSpot(bed, nodes, best);
+        }
+        finally
+        {
+            if (rented is not null) ArrayPool<ulong>.Shared.Return(rented);
+        }
     }
 
     /// <summary>
-    /// The use nodes the occupants of <paramref name="bed"/> held there before <paramref name="sleeper"/> lie at: each, in entry order, the nearest
-    /// to it that none before it took.
+    /// Marks one bit per node taken by an earlier sleeper, each claiming the nearest node still free in entry order.
     /// </summary>
-    static HashSet<int> TakenNodes(World world, Fixture bed, CharacterId sleeper, UseNode[] nodes)
+    static int TakeEarlierNodes(CharacterTable table, Fixture bed, IReadOnlyList<CharacterId> occupants, CharacterId sleeper,
+        UseNode[] nodes, Span<ulong> taken)
     {
-        var table = world.Characters;
-        var taken = new HashSet<int>();
-        foreach (var o in bed.Occupants)
+        int count = 0;
+        for (int i = 0; i < occupants.Count && count < nodes.Length; i++)
         {
-            if (o == sleeper || taken.Count >= nodes.Length) break;
-            if (!Holds(table, bed, o) || !table.TryResolveNext(o, out int s)) continue;
+            var other = occupants[i];
+            if (other == sleeper) break;
+            if (!Holds(table, bed, other) || !table.TryResolveNext(other, out int s)) continue;
 
-            int node = NearestIndex(bed, nodes, table.Next[s].Position, taken.Contains);
-            if (node >= 0) taken.Add(node);
+            int node = NearestIndex(bed, nodes, table.Next[s].Position, taken);
+            if (node < 0) continue;
+
+            taken[node / 64] |= 1UL << (node % 64);
+            count++;
         }
 
-        return taken;
+        return count;
     }
 
     /// <summary>
@@ -1323,27 +1341,29 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// The use node of <paramref name="f"/> nearest <paramref name="from"/> in the world (squared 3D distance), with its facing; null with no nodes.
     /// </summary>
-    static (Vector3 At, float Yaw)? Nearest(Fixture f, UseNode[]? nodes, Vector3 from, Func<int, bool>? skip = null)
+    static (Vector3 At, float Yaw)? Nearest(Fixture f, UseNode[]? nodes, Vector3 from, double? now = null)
     {
         if (nodes is not { Length: > 0 }) return null;
 
         // every node skipped: node 0
-        int best = NearestIndex(f, nodes, from, skip);
+        int best = NearestIndex(f, nodes, from, default, now);
         return NodeSpot(f, nodes, best < 0 ? 0 : best);
     }
 
     /// <summary>
-    /// The index of the use node of <paramref name="f"/> nearest <paramref name="from"/> in the world (squared 3D distance), passing over those
-    /// <paramref name="skip"/> names; -1 when every node is passed over.
+    /// The nearest use node in the world (squared 3D distance), skipping taken nodes and, when a time is given, bad nodes. -1 if none remain.
     /// </summary>
-    static int NearestIndex(Fixture f, UseNode[] nodes, Vector3 from, Func<int, bool>? skip)
+    static int NearestIndex(Fixture f, UseNode[] nodes, Vector3 from, ReadOnlySpan<ulong> taken, double? now = null)
     {
+        bool skipBad = now.HasValue && f.BadNodes is { Count: > 0 };
         var turn = f.Turn;
         int best = -1;
         float bestD = float.MaxValue;
         for (int i = 0; i < nodes.Length; i++)
         {
-            if (skip?.Invoke(i) == true) continue;
+            if (!taken.IsEmpty && (taken[i / 64] & (1UL << (i % 64))) != 0) continue;
+            if (skipBad && IsBad(f, i, now.GetValueOrDefault())) continue;
+
             float d = Vector3.DistanceSquared(f.Position + Vector3.Transform(nodes[i].At, turn), from);
             if (d < bestD) (best, bestD) = (i, d);
         }
@@ -2530,7 +2550,6 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void HoldSleepers(World world)
     {
-        var table = world.Characters;
         foreach (var f in _bedList ??= [.. _all.Where(x => x.Kind == FixtureKind.Bed)])
         {
             // By index: a foreach over the read-only list would allocate an enumerator per bed each tick.
