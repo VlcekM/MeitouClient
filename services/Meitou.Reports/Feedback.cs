@@ -10,7 +10,7 @@ namespace Meitou.Reports;
 
 /// <summary>
 /// The game's feedback button: a form (title, text, version, mods, camera location) is started, its attachments (screenshot, navmesh screenshot,
-/// zipped save, gzipped log) are uploaded one request each, and sending it opens a GitHub issue that links them. The files stay in
+/// zipped save, gzipped log, settings JSON) are uploaded one request each, and sending it opens a GitHub issue that links them. The files stay in
 /// <see cref="Config.FeedbackDir"/>, public under an unguessable token; one person starts at most 20 forms a day.
 /// </summary>
 sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClientFactory http, ILogger<Feedback> log)
@@ -18,7 +18,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     /// <summary>
     /// The attachment kinds a form can ask for and upload, in their upload order.
     /// </summary>
-    public static readonly string[] Kinds = ["screenshot", "navmesh", "save", "log"];
+    public static readonly string[] Kinds = ["screenshot", "navmesh", "save", "log", "settings"];
 
     /// <summary>
     /// The platform names a form may give; any other is stored as "other".
@@ -48,7 +48,12 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     /// <summary>
     /// The largest upload of a kind: Cloudflare in front of the service takes at most 100 MB a request.
     /// </summary>
-    public static long MaxBytes(string kind) => kind == "save" ? 95_000_000 : 16 << 20;
+    public static long MaxBytes(string kind) => kind switch
+    {
+        "save" => 95_000_000,
+        "settings" => 1 << 20,
+        _ => 16 << 20,
+    };
 
     /// <summary>
     /// The file name an attachment of <paramref name="kind"/> is stored under in the form's folder.
@@ -58,6 +63,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         "screenshot" => "screenshot.png",
         "navmesh" => "navmesh.png",
         "save" => "save.zip",
+        "settings" => "meitou.user.json",
         _ => "log.txt",
     };
 
@@ -235,6 +241,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         "screenshot" => b.Screenshot == true,
         "navmesh" => b.Navmesh == true,
         "save" => b.Save == true,
+        "settings" => b.Settings == true,
         _ => b.Log == true,
     };
 
@@ -246,6 +253,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         "screenshot" => row.ScreenshotSize is null,
         "navmesh" => row.NavmeshSize is null,
         "save" => row.SaveSize is null,
+        "settings" => row.SettingsSize is null,
         _ => row.LogSize is null,
     };
 
@@ -316,6 +324,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         Picture("navmesh", "Navmesh", row.NavmeshSize);
         if (row.SaveSize is { } save) s.AppendLine($"- [Save]({Link("save")}) (zip, {Mb(save)})");
         if (row.LogSize is not null) s.AppendLine($"- [log.txt]({Link("log")})");
+        if (row.SettingsSize is not null) s.AppendLine($"- [meitou.user.json]({Link("settings")})");
         foreach (string missing in row.Wants.Where(k => Missing(row, k)))
             s.AppendLine($"- The {missing} did not upload.");
         s.AppendLine().AppendLine("<sub>Sent with the in-game feedback button.</sub>");
@@ -412,7 +421,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
 /// </summary>
 sealed record FeedbackBody(string? Title, string? Body, string? Version, string? Commit, string? Platform, List<string>? Mods,
     bool? Screenshot, bool? Save, bool? Log, string? Discord = null, string? Location = null, bool? Navmesh = null, List<string?>? Workshop = null,
-    string? Mode = null);
+    string? Mode = null, bool? Settings = null);
 
 /// <summary>
 /// <c>POST /feedback</c>: the new form's token.

@@ -3369,8 +3369,8 @@ msgstr "이 저장 파일에서 모드와 로드 순서 가져오기:"
 msgid "Tech level:"
 msgstr "기술 수준:"
 
-msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version and load order."
-msgstr "무엇이 잘못되었는지, 또는 의견을 알려 주세요. Meitou 버전과 로드 순서가 포함된 GitHub 공개 이슈로 올라갑니다."
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "무엇이 잘못되었는지, 또는 의견을 알려 주세요. Meitou 버전, 설정, 로드 순서가 포함된 GitHub 공개 이슈로 올라갑니다."
 
 msgid "Temperature"
 msgstr "기온"

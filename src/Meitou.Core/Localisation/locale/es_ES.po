@@ -3369,8 +3369,8 @@ msgstr "Tomar los mods y su orden de carga de esta partida:"
 msgid "Tech level:"
 msgstr "Nivel tecnológico:"
 
-msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version and load order."
-msgstr "Cuéntanos qué ha fallado o qué opinas. Se convierte en una incidencia pública en GitHub, con tu versión de Meitou y tu orden de carga."
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "Cuéntanos qué ha fallado o qué opinas. Se convierte en una incidencia pública en GitHub, con tu versión de Meitou, tus ajustes y tu orden de carga."
 
 msgid "Temperature"
 msgstr "Temperatura"

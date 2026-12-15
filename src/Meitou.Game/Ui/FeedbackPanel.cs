@@ -382,7 +382,7 @@ sealed class FeedbackPanel(PlayerInterface player)
         }
 
         b.Text["Root"] = FrontendScreens.UpperCaption("Send feedback");
-        b.Text["lbIntro"] = "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version and load order.";
+        b.Text["lbIntro"] = "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order.";
         b.Text["lbTitleBox"] = "Title";
         b.Text["lbBodyBox"] = "What happened";
         b.Text["lb" + FeedbackShotTick] =

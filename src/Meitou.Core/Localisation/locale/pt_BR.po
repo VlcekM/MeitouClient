@@ -4611,8 +4611,8 @@ msgstr "COPIAR LINK"
 msgid "Send feedback"
 msgstr "Enviar feedback"
 
-msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version and load order."
-msgstr "Conte o que deu errado ou o que você acha. Isso vira uma issue pública no GitHub, com sua versão do Meitou e a ordem de carregamento."
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "Conte o que deu errado ou o que você acha. Isso vira uma issue pública no GitHub, com sua versão do Meitou, suas configurações e a ordem de carregamento."
 
 msgid "What happened"
 msgstr "O que aconteceu"

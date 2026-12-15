@@ -280,7 +280,7 @@ sealed class FeedbackCapture(GameHost host)
         string[] mods = [.. entries.Select(e => e.Name)];
         var package = new FeedbackPackage(form, BuildVersion.Tag, BuildVersion.Commit, FeedbackSender.Platform(), mods, WorkshopIds(entries),
             form.Screenshot ? _feedbackPicture : null, form.Navmesh ? _feedbackNavPicture : null, _feedbackLocation, saveFolder, saveWritten,
-            LogsOf(form), _feedbackMode);
+            LogsOf(form), _feedbackMode, host.Config.FeedbackJson());
         _feedbackStatus = _feedbackStatusShown = form.Save ? "Saving the game..." : "Sending...";
         host.Player.FeedbackPanel.FeedbackProgress(_feedbackStatus);
         host.Player.FeedbackPanel.FeedbackSending = true;
