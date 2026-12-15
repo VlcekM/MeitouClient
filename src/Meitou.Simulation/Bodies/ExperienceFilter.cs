@@ -8,7 +8,7 @@ namespace Meitou.Simulation.Bodies;
 public enum ExperienceSource
 {
     /// <summary>
-    /// A direct <see cref="CharacterStats.Gain"/> call outside the game's own gains (a mod's).
+    /// A mod's <see cref="CharacterStats.Gain(StatsEnumerated, float, float)"/> call without a source, and an <c>XpService</c> call without one.
     /// </summary>
     Other,
     /// <summary>
