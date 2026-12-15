@@ -12,7 +12,8 @@ namespace Meitou.Game.Rendering.Overlays;
 /// The game's <c>debug_marker</c> entities, in the material's two passes: the visible part lit as <c>Basic_Lit_VP</c> lights it (contrast 0.5)
 /// and alpha blended, then the part behind the scene in the pass's own colour. Two kinds: the movement marker (docs/game/ui-input.md "Movement
 /// marker"), <c>position.mesh</c> scaled 8 at <see cref="At"/>, nothing drawn at <see cref="Strength"/> 0; and the stealth arrows
-/// (docs/game/perception.md "Spotting a sneaker"), one <c>arrow.mesh</c> per entry of <see cref="Arrows"/>. The game interface sets both.
+/// (docs/game/perception.md "Spotting a sneaker"), one <c>arrow.mesh</c> per entry of <see cref="Arrows"/>. The game interface sets both. Build mode
+/// adds the wall ghosts' facing arrows (<see cref="GhostArrows"/>, <c>arrow.mesh</c> in the <c>bluebuilding</c> material).
 /// </summary>
 public sealed unsafe class MarkerRenderer : IDisposable
 {
@@ -21,6 +22,19 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// <b>Verified</b> <c>0x14038ce92</c>) and the lighting's contrast (as <c>Basic_Lit_VP</c> lights it, 0.5).
     /// </summary>
     const float MarkerScale = 8, BlueNodeScale = 5, Contrast = 0.5f;
+    /// <summary>
+    /// The wall ghosts' facing arrows: the <c>bluebuilding</c> material's colour (opaque blue) and its <c>Basic_Lit_VP</c> contrast, 0.1
+    /// (<b>Verified</b>, <c>data/materials/forward/previewbuilding.material</c>). One pass, depth tested: the part behind the scene is not drawn.
+    /// </summary>
+    static readonly Vector4 GhostArrowColour = new(0, 0, 1, 1);
+    /// <summary>
+    /// The <c>bluebuilding</c> material's lighting contrast (see <see cref="GhostArrowColour"/>).
+    /// </summary>
+    const float GhostArrowContrast = 0.1f;
+    /// <summary>
+    /// The facing arrow's scale on all three axes (<b>Verified</b>, <c>PreviewBuilding_Wall</c> update <c>0x140427f30</c>: <c>DAT_141682ad0</c> = 2).
+    /// </summary>
+    const float GhostArrowScale = 2;
 
     /// <summary>
     /// The colours of the material's two passes: the visible part (lit, alpha blended) and the part behind the scene.
@@ -47,7 +61,14 @@ public sealed unsafe class MarkerRenderer : IDisposable
     public readonly record struct Arrow(Vector3 At, Vector3 Direction, Vector3 Colour);
 
     /// <summary>
-    /// The vertex shader: the mesh turned and placed relative to the eye, lit by the sun at <see cref="Contrast"/>.
+    /// A wall ghost's facing arrow: <c>arrow.mesh</c> scaled <see cref="GhostArrowScale"/>, turned by <see cref="Turn"/> and standing at
+    /// <see cref="At"/>.
+    /// </summary>
+    public readonly record struct GhostArrow(Vector3 At, Quaternion Turn);
+
+    /// <summary>
+    /// The vertex shader: the mesh turned and placed relative to the eye, lit by the sun at the draw's contrast (<see cref="Contrast"/>, the
+    /// facing arrows' <see cref="GhostArrowContrast"/>).
     /// </summary>
     const string Vertex = """
         #version 330 core
@@ -58,12 +79,13 @@ public sealed unsafe class MarkerRenderer : IDisposable
         uniform vec3 uOffset;
         uniform vec3 uSun;
         uniform vec4 uColour;
+        uniform float uContrast;
         out vec4 vColour;
         void main()
         {
             gl_Position = uViewProjection * vec4(uOffset + (uRotation * vec4(aPos, 0.0)).xyz, 1.0);
             vec3 normal = normalize((uRotation * vec4(aNormal, 0.0)).xyz);
-            vColour = vec4(uColour.rgb * (clamp(dot(normal, uSun), 0.0, 1.0) * 0.5 + 0.5), uColour.a);
+            vColour = vec4(uColour.rgb * (clamp(dot(normal, uSun), 0.0, 1.0) * uContrast + 1.0 - uContrast), uColour.a);
         }
         """;
 
@@ -145,7 +167,7 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// <summary>
     /// The markers program's uniforms: the view-projection, the mesh's turn and offset, the sun, the colour, the scene depth's scale and the pass.
     /// </summary>
-    readonly UniformHandle _viewProjection, _rotation, _offset, _sun, _colour, _depthScale, _hiddenPass;
+    readonly UniformHandle _viewProjection, _rotation, _offset, _sun, _colour, _contrast, _depthScale, _hiddenPass;
 
     /// <summary>
     /// The markers program's scene depth slot.
@@ -219,6 +241,11 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// </summary>
     public Arrow[] Arrows { get; set; } = [];
     /// <summary>
+    /// This frame's facing arrows on build mode's wall ghosts (docs/game/buildings-production.md "Walls"; empty: none; ignored without
+    /// <c>arrow.mesh</c>).
+    /// </summary>
+    public GhostArrow[] GhostArrows { get; set; } = [];
+    /// <summary>
     /// This frame's blue snap node markers in build mode (<c>unit_sphere.mesh</c> scaled 5, docs/game/buildings-production.md "Snapping to a
     /// building"; empty: none; ignored without <c>unit_sphere.mesh</c>).
     /// </summary>
@@ -247,6 +274,7 @@ public sealed unsafe class MarkerRenderer : IDisposable
         _offset = _program.Uniform("uOffset");
         _sun = _program.Uniform("uSun");
         _colour = _program.Uniform("uColour");
+        _contrast = _program.Uniform("uContrast");
         _depthScale = _program.Uniform("uDepthScale");
         _hiddenPass = _program.Uniform("uHidden");
         _sceneDepth = _program.Sampler("uSceneDepth");
@@ -327,8 +355,8 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// <summary>
     /// Whether anything is to be drawn this frame.
     /// </summary>
-    public bool Active => Strength > 0 && _marker.Count > 0 || Arrows.Length > 0 && _arrow.Count > 0 || Rotation && _ring.Count > 0
-        || BlueNodes.Length > 0 && _sphere.Count > 0;
+    public bool Active => Strength > 0 && _marker.Count > 0 || (Arrows.Length > 0 || GhostArrows.Length > 0) && _arrow.Count > 0
+        || Rotation && _ring.Count > 0 || BlueNodes.Length > 0 && _sphere.Count > 0;
 
     /// <summary>
     /// Draws over the finished <paramref name="picture"/> (after the tone map, so the colours come out as the material gives them, whatever the
@@ -424,6 +452,7 @@ public sealed unsafe class MarkerRenderer : IDisposable
             foreach (var a in arrows)
                 Draw(cmd, _arrow, a.At - eye, ArrowScale * PointAlong(a.Direction), new Vector4(a.Colour, hidden ? ArrowHiddenAlpha : 1));
         }
+        if (!hidden && _arrow.Count > 0) DrawGhostArrows(cmd, eye);
         var blueNodes = BlueNodes;
         if (blueNodes.Length > 0 && _sphere.Count > 0)
         {
@@ -431,6 +460,16 @@ public sealed unsafe class MarkerRenderer : IDisposable
             foreach (var p in blueNodes)
                 Draw(cmd, _sphere, p - eye, Matrix4x4.Identity, c);
         }
+    }
+
+    /// <summary>
+    /// The wall ghosts' facing arrows, in the visible pass only (<c>bluebuilding</c> has one depth-tested pass).
+    /// </summary>
+    void DrawGhostArrows(IGpuCommandList cmd, Vector3 eye)
+    {
+        var scale = Matrix4x4.CreateScale(GhostArrowScale);
+        foreach (var a in GhostArrows)
+            Draw(cmd, _arrow, a.At - eye, scale * Matrix4x4.CreateFromQuaternion(a.Turn), GhostArrowColour, GhostArrowContrast);
     }
 
     /// <summary>
@@ -452,11 +491,12 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// <summary>
     /// Draws <paramref name="mesh"/> turned by <paramref name="turn"/> at <paramref name="relative"/> to the eye, in colour <paramref name="c"/>.
     /// </summary>
-    void Draw(IGpuCommandList cmd, (int First, int Count) mesh, Vector3 relative, Matrix4x4 turn, Vector4 c)
+    void Draw(IGpuCommandList cmd, (int First, int Count) mesh, Vector3 relative, Matrix4x4 turn, Vector4 c, float contrast = Contrast)
     {
         _program.Set(_offset, relative);
         _program.Set(_rotation, in turn);
         _program.Set(_colour, c);
+        _program.Set(_contrast, contrast);
         _program.Flush(cmd);
         cmd.Draw((uint)mesh.Count, 1, (uint)mesh.First, 0);
     }
