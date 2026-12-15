@@ -1249,6 +1249,7 @@ sealed partial class PlayerInterface
         ItemsWindow.Sync();
         SpawnWindow.Sync();
         ResearchWindow.Sync();
+        RelationsEditor.Sync();
         FaithfulScreens.FocusRing = UiMode == UiMode.Meitou;
     }
 
@@ -1451,7 +1452,8 @@ sealed partial class PlayerInterface
     /// The base shows something that moves on real time or with the camera: it is arranged every frame.
     /// </summary>
     bool UiAnimating => TitleOpen || CharacterEditor.EditorOpen || Frontend.ShowCredits || BiomeBanner.BiomeShown || WorldMap.MapShown
-        || CharactersWindow.Shown || ItemsWindow.Shown || SpawnWindow.Shown || PortraitBar.PortraitFlashes.Count > 0
+        || CharactersWindow.Shown || ItemsWindow.Shown || SpawnWindow.Shown || ResearchWindow.Shown || RelationsEditor.Shown
+        || PortraitBar.PortraitFlashes.Count > 0
         || TutorialWindow.TutorialFlashes.Count > 0 || SquadTabAlerts.Animating || FaithfulScreens.CapturesPointer || _uiHost.Animating;
 
     #endregion

@@ -154,11 +154,6 @@ sealed class DebugMenu(GameHost host)
         Recruit,
 
         /// <summary>
-        /// Opens the faction relations sub-view.
-        /// </summary>
-        FactionRelations,
-
-        /// <summary>
         /// Sets the targets' hunger to the typed HUD value.
         /// </summary>
         SetHunger,
@@ -182,7 +177,7 @@ sealed class DebugMenu(GameHost host)
         "Teleport selected here", "Spawn NPC (hostile)", "Give item (name x5 q80)", "Money (+/- cats)", "Heal", "Heal fully (restore limbs)",
         "Damage (cut)", "Force hits to", "Damage multiplier", "Unlock all research", "Clear bounties", "Gigachad mode (stats 1000)", "Auto heal",
             "Move instantly", "One-punch man mode", "No stumbling", "Guard (kill + heal in radius)", "Explosion level", "Explode at target",
-            "Explode on click", "Recruit", "Faction relations", "Set hunger (1-300)", "Remove limb", "Resuscitate",
+            "Explode on click", "Recruit", "Set hunger (1-300)", "Remove limb", "Resuscitate",
     ];
 
     /// <summary>
@@ -223,7 +218,8 @@ sealed class DebugMenu(GameHost host)
             new("Items", [], Open: OpenItemsWindow),
             new("Spawn", [], Open: OpenSpawnWindow),
             new("Research", [], Open: OpenResearchWindow),
-            new("Squad / Faction", [(int)DebugRow.Recruit, (int)DebugRow.Money, (int)DebugRow.FactionRelations]),
+            new("Relations", [], Open: OpenRelationsWindow),
+            new("Squad / Faction", [(int)DebugRow.Recruit, (int)DebugRow.Money]),
             new("World / Spawn", [.. worldRows]),
             new("Combat", [(int)DebugRow.Damage, (int)DebugRow.RemoveLimb, (int)DebugRow.ForceHits, (int)DebugRow.DamageMultiplier,
                 (int)DebugRow.ExplodeLevel, (int)DebugRow.Explode, (int)DebugRow.ExplodeClick]),
@@ -303,11 +299,6 @@ sealed class DebugMenu(GameHost host)
     readonly Dictionary<(bool Character, string Text), (string Id, string Name)?> _debugMatches = [];
 
     /// <summary>
-    /// The Faction relations row's sub-view: a faction, then its relation with every other one.
-    /// </summary>
-    readonly DebugRelationsEditor _relationsEditor = new(host);
-
-    /// <summary>
     /// The menu is open; opening it shows the categories again. It only opens and shows with a game loaded to the world
     /// (<see cref="DebugMenuAvailable"/>); a load between scenes closes it (<see cref="SceneTransitions.StartSceneLoad"/>), so it does not come back after one.
     /// </summary>
@@ -336,10 +327,9 @@ sealed class DebugMenu(GameHost host)
     bool OnServer => host.Replica is not null;
 
     /// <summary>
-    /// The cheat rows that need what only a world in hand has (Force hits: the first target's body parts; Faction relations: the relation table), left
-    /// out on a server's client.
+    /// The cheat rows that need what only a world in hand has (Force hits: the first target's body parts), left out on a server's client.
     /// </summary>
-    static readonly HashSet<int> NeedsLocalWorld = [(int)DebugRow.ForceHits, (int)DebugRow.FactionRelations];
+    static readonly HashSet<int> NeedsLocalWorld = [(int)DebugRow.ForceHits];
 
     /// <summary>
     /// The admin login shown instead of the menu on a server's client that is not an admin.
@@ -807,7 +797,7 @@ sealed class DebugMenu(GameHost host)
         : (DebugRow)row is not (DebugRow.Teleport or DebugRow.Heal or DebugRow.HealFully or DebugRow.Resuscitate or DebugRow.RemoveLimb
             or DebugRow.ForceHits or DebugRow.UnlockResearch or DebugRow.ClearBounties or DebugRow.StatsTo1000 or DebugRow.AutoHeal
             or DebugRow.InstantMove or DebugRow.OnePunch or DebugRow.NoStumble or DebugRow.Guard or DebugRow.ExplodeLevel or DebugRow.Explode
-            or DebugRow.ExplodeClick or DebugRow.Recruit or DebugRow.FactionRelations));
+            or DebugRow.ExplodeClick or DebugRow.Recruit));
 
     /// <summary>
     /// The rows that open the body part list (or the bounties' factions): Damage and Remove limb read the snapshot's health parts on a server's
@@ -844,11 +834,6 @@ sealed class DebugMenu(GameHost host)
     {
         int lines = -(int)MathF.Round(wheel) * ScrollLines;
         if (lines == 0 || _login.Shown) return;
-        if (_relationsEditor.Open)
-        {
-            _relationsEditor.Scroll(lines);
-            return;
-        }
 
         if (DebugParts is { } parts)
         {
@@ -867,15 +852,14 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
-    /// Whether the menu's selection takes typed text, so the menu must take every key: a row with a field (in a category or its part list) or the
-    /// faction relations' values. Otherwise it takes only <see cref="DebugMenuTakesKey"/> and the rest are the game's.
+    /// Whether the menu's selection takes typed text, so the menu must take every key: a row with a field (in a category or its part list).
+    /// Otherwise it takes only <see cref="DebugMenuTakesKey"/> and the rest are the game's.
     /// </summary>
     internal bool DebugMenuTakesText
     {
         get
         {
             if (_login.Shown) return true;
-            if (_relationsEditor.Open) return _relationsEditor.TakesText;
             return !DebugAtCategories && DebugHasField(_debugRow);
         }
     }
@@ -897,12 +881,6 @@ sealed class DebugMenu(GameHost host)
         if (_login.Shown)
         {
             _login.Key(key, () => DebugMenuOpen = false);
-            return;
-        }
-
-        if (_relationsEditor.Open)
-        {
-            _relationsEditor.Key(key);
             return;
         }
 
@@ -1026,9 +1004,6 @@ sealed class DebugMenu(GameHost host)
                 _debugStatus = $"explosion {ExplodeLevels.Label(_explodeLevel)}: r={shown.Radius:0.#}, force {shown.Force:0.#}, "
                     + $"dmg {shown.Damage:0.#} (click: r={ExplodeLevels.Values(_explodeLevel, true).Radius:0.#}, "
                     + $"force {ExplodeLevels.Values(_explodeLevel, true).Force:0.#}, dmg {ExplodeLevels.Values(_explodeLevel, true).Damage:0.#})";
-                break;
-            case EngineKey.Enter or EngineKey.Right when !DebugIsTool(_debugRow) && _debugRow == (int)DebugRow.FactionRelations:
-                _debugStatus = _relationsEditor.Begin();
                 break;
             case EngineKey.Enter or EngineKey.Right when !DebugIsTool(_debugRow) && _debugRow == (int)DebugRow.Recruit:
                 RecruitAndEdit();
@@ -1155,7 +1130,6 @@ sealed class DebugMenu(GameHost host)
     {
         host.Modding.EnsureDebugFields();
         if (_login.Shown) _login.Type(c);
-        else if (_relationsEditor.Open) _relationsEditor.Type(c);
         else if (!DebugAtCategories && DebugHasField(_debugRow) && !char.IsControl(c)) DebugFields[_debugRow] += c;
     }
 
@@ -1628,6 +1602,15 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
+    /// The Relations entry: the menu closes and the Faction relations window opens.
+    /// </summary>
+    void OpenRelationsWindow()
+    {
+        DebugMenuOpen = false;
+        host.Player.RelationsEditor.Open();
+    }
+
+    /// <summary>
     /// The console's gigachad mode, the menu's "Gigachad mode (stats 1000)" and "Auto heal" together: <paramref name="field"/> is on / off, or empty to toggle
     /// (on unless both are already on).
     /// </summary>
@@ -1783,7 +1766,7 @@ sealed class DebugMenu(GameHost host)
     /// Draws the menu at <paramref name="top"/> (on the left, or at the right with <paramref name="atRight"/>): at the categories their titles with how
     /// many switches inside are on, in a category its rows (scrolled to the highlighted one) with a back button, the selection, camera target and money,
     /// the hint with <paramref name="close"/> and the status. <paramref name="scale"/> is the framebuffer's pixels per point (2 on a Retina display):
-    /// the text and every size in the menu grow with it. While the faction relations sub-view is open it is drawn instead.
+    /// the text and every size in the menu grow with it.
     /// </summary>
     internal void DrawDebugMenu(DebugOverlay o, int width, int height, float top, string close = "F10", bool atRight = false, float scale = 1,
         DebugOverlay.OverlayPass? pass = null)
@@ -1791,12 +1774,6 @@ sealed class DebugMenu(GameHost host)
         if (_login.Shown)
         {
             _login.Draw(o, width, height, top, close, atRight, scale, pass);
-            return;
-        }
-
-        if (_relationsEditor.Open)
-        {
-            _relationsEditor.Draw(o, width, height, top, scale, close, atRight, pass);
             return;
         }
 
@@ -1879,7 +1856,6 @@ sealed class DebugMenu(GameHost host)
     internal bool DebugMenuContains(Vector2 at)
     {
         if (_login.Shown) return _login.Contains(at);
-        if (_relationsEditor.Open) return _relationsEditor.Contains(at);
         return _panelRect is { } rect && Inside(rect, at);
     }
 
@@ -1892,12 +1868,6 @@ sealed class DebugMenu(GameHost host)
     {
         host.Modding.EnsureDebugFields();
         if (_login.Shown) return;   // the login has nothing to click
-
-        if (_relationsEditor.Open)
-        {
-            _relationsEditor.Click(at);
-            return;
-        }
 
         if (_backButton is { } back && Inside(back, at))
         {
@@ -2077,9 +2047,6 @@ sealed class DebugMenu(GameHost host)
                     break;
                 case DebugRow.Recruit:
                     value = OnServer ? "Enter: recruit" : "Enter: recruit and edit";
-                    break;
-                case DebugRow.FactionRelations:
-                    value = "Enter: edit relations";
                     break;
                 case DebugRow.ExplodeClick:
                     rowOn = ExplodeClickOn;

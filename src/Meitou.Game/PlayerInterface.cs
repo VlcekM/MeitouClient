@@ -285,6 +285,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal DebugResearchWindow ResearchWindow => field ??= new(this);
     /// <summary>
+    /// The debug menu's Faction relations window (docs/game/ui-input.md "Faction relations window", Meitou only).
+    /// </summary>
+    internal DebugRelationsEditor RelationsEditor => field ??= new(this);
+    /// <summary>
     /// The game database loaded by the client scene (available on both host and replica clients), for browsing tradeable items and records.
     /// </summary>
     internal Func<Data.GameDatabase?>? GameDb { get; set; }
@@ -1743,6 +1747,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             ClickHudControl(p);
             SquadWindows.SquadPointerUp(p, shift);
             CharactersWindow.PointerUp();
+            RelationsEditor.PointerUp();
             FaithfulScreens.PointerUp(p);
             UpdateMenuPause();
             WorldMap.MapDrag = null;
