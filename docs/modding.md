@@ -1610,7 +1610,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     shoulder, a bed, a cage). Its own movement, separation and facing stop, and the snapshot draws it where the mod puts it each tick, leaned
     by `Lean` (`CharacterSnapshot.HeldBy` names the carrier).
   - `CharacterCold.ModClip = new ModClip(name, until)`: the character plays that clip, whatever its task, while the tick is at most
-    `until` + 1 (`long.MaxValue`: until cleared). A seat's clip; a mod's handiwork, set every tick it works.
+    `until` + 1 (`long.MaxValue`: until cleared). A seat's clip; a mod's handiwork, set every tick it works. `Name` is an ANIMATION
+    record's name (a clip only a COMBAT_TECHNIQUE names is not found). Optional: `Start` (a tick) makes the clip's time the world's seconds
+    since then times its rate, so characters given one start play in step; `Rate` (seconds of clip a second, whatever its `play speed`;
+    in a bed it replaces the bed's 0.1); `Drawn = new ModClipPose(position, rotation)` draws the character's root there with that whole
+    rotation while the clip is current, display only (its place, picking and hash are unchanged; the snapshot's `Position` and `Lean`).
   - `CharacterCold.CarriedTurret = new CarriedTurret(key, building) { Position, Yaw }`: the character is the gunner of a turret no building
     site holds, where the mod has it this tick, at efficiency 1, also in a fight.
   - <a id="shots"></a>`CombatSystem.ModShot(world, new ModBolt(shooter, target, from, direction, speed, range, damage)

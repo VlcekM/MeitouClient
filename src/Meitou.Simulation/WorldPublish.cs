@@ -811,6 +811,7 @@ public sealed partial class World
             ? _animations.Publish(anim, s.Layers)
             : AnimationLayers.For(state[i].Animation, state[i].AnimationTime);
         s.DrawYaw = cold?.Animation is { HasDrawYaw: true } drawn ? drawn.DrawYaw : float.NaN;
+        DrawModPose(s, cold);
         s.Faction = cold?.Faction ?? -1;
         s.WeaponDrawn = cold is not null && cold.DrawnWeapon != WeaponKinds.None;
         s.CrossbowShots = cold?.CrossbowShots ?? 0;
@@ -1411,6 +1412,19 @@ public sealed partial class World
     /// The main grid, when closed (<see cref="ClosedSlotsOf"/>).
     /// </summary>
     static readonly string[] MainGrid = ["main"];
+
+    /// <summary>
+    /// A character playing a current <see cref="Carriers.ModClip"/> with a <see cref="Carriers.ModClip.Drawn"/> pose is drawn there: its position, and a
+    /// lean that turns its drawn yaw into the pose's rotation (display only, docs/modding.md "Carriers").
+    /// </summary>
+    void DrawModPose(CharacterSnapshot s, CharacterCold? cold)
+    {
+        if (cold?.ModClip is not { Drawn: { } pose } mod || !mod.IsCurrent(Tick)) return;
+
+        float yaw = float.IsNaN(s.DrawYaw) ? s.Yaw : s.DrawYaw;
+        s.Position = pose.Position;
+        s.Lean = pose.Rotation * Quaternion.Inverse(Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
+    }
 
     /// <summary>
     /// Where a character is drawn: a character on the water, which the simulation keeps on the navmesh's flat surface, is lowered to what it stands

@@ -503,7 +503,7 @@ public sealed class AnimationSystem(
     int HeldClip(CharacterTask task, CharacterCold cold, long tick) => task switch
     {
         // A mod's clip (Meitou, Carriers.ModClip) while its tick is current, whatever the task: a seat's, a mod's handiwork.
-        _ when cold.ModClip is { } mod && mod.Until >= tick - 1 && SitClipOf(mod.Name) is >= 0 and var held => held,
+        _ when ModHeld(cold, tick) is >= 0 and var held => held,
         // Standing up from staying low plays the crouch clip backwards
         // (Task_UnCrouch, FUN_140345fb0 / FUN_140346090: squat T at rate -1; see FinishStandUp).
         _ when cold.StandingUp && SquatClip >= 0 => SquatClip,
@@ -646,6 +646,7 @@ public sealed class AnimationSystem(
         var wantedUpper = s_upperScratch ??= [];
         _prisonPoseFix = world.PrisonPoseFix;   // every partition writes the same value
         _cagedAnimalFix = world.CagedAnimalFix;
+        _tickSeconds = world.TickSeconds;
         for (int i = part.Start; i < part.End; i++)
         {
             if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
@@ -1314,6 +1315,7 @@ public sealed class AnimationSystem(
             wanted.Add((lain, 1));
             (a.HeldIndex, a.HeldRate, a.HeldFlat) = (lain, BedRate, true);
             if (cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (-1, false);   // Task_GetOutOfBed plays the bed clip backwards (FUN_140348480)
+            else ModTiming(a, cold, lain, tick);
         }
 
         // Out cold in a cage: its `animation KO` (the Cage's foetal; the out-of-combat pick @ 140520500, docs/animation.md "In a bed or a cage").
@@ -1374,6 +1376,7 @@ public sealed class AnimationSystem(
 
             // In a bed (the only place the sleep task holds a clip): the bed's flat rate.
             if (task == CharacterTask.Sleep && !cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (BedRate, true);
+            if (!cold.LeavingBed) ModTiming(a, cold, held, tick);
 
             wanted.Add((held, 1));
             a.Idle = -1;
@@ -1520,6 +1523,30 @@ public sealed class AnimationSystem(
             wanted.RemoveAt(k);
             if (k < legs) legs--;
         }
+    }
+
+    /// <summary>
+    /// The clip of the character's current <see cref="Carriers.ModClip"/> (-1: none, not current or not in its library).
+    /// </summary>
+    int ModHeld(CharacterCold cold, long tick) =>
+        cold.ModClip is { } mod && mod.IsCurrent(tick) && SitClipOf(mod.Name) is >= 0 and var held ? held : -1;
+
+    /// <summary>
+    /// A mod clip's own timing over the held clip <paramref name="held"/> (Meitou's, docs/modding.md "Carriers"): its <see cref="Carriers.ModClip.Rate"/>
+    /// replaces the rate as a flat one, and from its <see cref="Carriers.ModClip.Start"/> the clip's time is the world's seconds since then times
+    /// the rate, so characters given one start play in step. Nothing when <paramref name="held"/> is not the mod's.
+    /// </summary>
+    void ModTiming(CharacterAnimation a, CharacterCold cold, int held, long tick)
+    {
+        if (held < 0 || ModHeld(cold, tick) != held) return;
+
+        var mod = cold.ModClip!.Value;
+        if (mod.Rate is { } rate) (a.HeldRate, a.HeldFlat) = (MathF.Max(rate, 0), true);
+        if (mod.Start is not { } start) return;
+
+        float speed = Library.Definitions[held].PlaySpeed;
+        float perSecond = a.HeldFlat ? a.HeldRate : (speed > 0 ? speed : 1) * a.HeldRate;
+        a.HeldTime = MathF.Max(tick - start, 0) * _tickSeconds * MathF.Max(perSecond, 0);
     }
 
     /// <summary>
@@ -2066,6 +2093,12 @@ public sealed class AnimationSystem(
     /// The forward speed over which the injury hold is not played (<c>FUN_140520000</c>: the constant at <c>141683170</c>).
     /// </summary>
     const float PainHoldMaxSpeed = 50;
+
+    /// <summary>
+    /// The world's <see cref="World.TickSeconds"/>, read each tick (a world's default for an <see cref="Update"/> outside a world): a
+    /// <see cref="Carriers.ModClip.Start"/>'s clock.
+    /// </summary>
+    float _tickSeconds = 1f / 30;
 
     /// <summary>
     /// The world's <see cref="World.PrisonPoseFix"/>, read each tick (true for an <see cref="Update"/> outside a world: tests, the title battle).
