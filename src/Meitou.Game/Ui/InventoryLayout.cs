@@ -308,6 +308,74 @@ sealed class InventoryLayout(PlayerInterface player)
     }
 
     /// <summary>
+    /// Control name prefixes and property keys for per-character equipment slot visibility toggles.
+    /// </summary>
+    internal const string SlotTogglePrefix = "slot-vis-", SlotVeilPrefix = "slot-hidden-veil-",
+        SlotToggleActionPrefix = "slot-vis:", SlotHiddenProp = "SlotHidden";
+
+    /// <summary>
+    /// Adds a small corner visibility toggle button (and a subtle dimming veil when hidden) to every enabled, hideable worn equipment slot of
+    /// <paramref name="lead"/> (vanilla armour/clothing/belt/backpack plus any mod-added <see cref="ModSlots"/>). Shown only on the viewer's own
+    /// character inventory windows, never on looted NPCs or other player factions' characters.
+    /// </summary>
+    internal void AddSlotVisibilityToggles(List<UiControl> controls, CharacterSnapshot lead)
+    {
+        float scale = player.UiScale;
+        float pad = MathF.Round(2f * scale);
+        int count = controls.Count;
+
+        for (int i = 0; i < count; i++)
+        {
+            var slot = controls[i];
+            if (!InventoryCommands.IsHideableSlot(slot.Name)) continue;
+            if (string.Equals(slot.Properties.GetValueOrDefault("State"), "disabled", StringComparison.OrdinalIgnoreCase)) continue;
+            if (slot.Bounds.Width < 12f || slot.Bounds.Height < 12f) continue;
+
+            bool hidden = lead.HiddenSlots.Contains(slot.Name);
+            var clip = slot.Clip is { } c ? slot.Bounds.Intersect(c) : slot.Bounds;
+
+            if (hidden)
+            {
+                controls.Add(new UiControl(
+                    SlotVeilPrefix + slot.Name,
+                    "Widget",
+                    slot.Bounds,
+                    "",
+                    "",
+                    "",
+                    false,
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["NeedMouse"] = "false" },
+                    new Vector4(0.05f, 0.04f, 0.04f, 0.48f),
+                    Clip: clip));
+            }
+
+            float size = MathF.Min(Math.Clamp(16f * scale, 14f, 22f), MathF.Min(slot.Bounds.Width, slot.Bounds.Height) * 0.55f);
+            var btnRect = new UiRect(slot.Bounds.X + slot.Bounds.Width - size - pad, slot.Bounds.Y + pad, size, size);
+            string tip = hidden ? Loc.Tr("Show slot") : Loc.Tr("Hide slot");
+
+            controls.Add(new UiControl(
+                SlotTogglePrefix + slot.Name,
+                "Button",
+                btnRect,
+                hidden ? "X" : "o",
+                SlotToggleActionPrefix + slot.Name,
+                "Kenshi_Button1Skin",
+                true,
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["NeedMouse"] = "true",
+                    ["StateSelected"] = hidden ? "true" : "false",
+                    [SlotHiddenProp] = hidden ? "true" : "false",
+                    ["TextAlign"] = "Center",
+                    [UiTooltips.Type] = "simple",
+                    [UiTooltips.Text] = tip,
+                },
+                default,
+                Clip: slot.Clip));
+        }
+    }
+
+    /// <summary>
     /// Sizes the equipment slots and the main grid in cells, with their tile size.
     /// </summary>
     internal void ArrangeEquipmentGrid(List<UiControl> controls, InventoryView grid)

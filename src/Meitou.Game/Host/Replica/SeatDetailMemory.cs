@@ -53,8 +53,8 @@ sealed class SeatDetailMemory
 
         foreach (var unit in PanelUnits) unit.Copy(last, shown);
 
-        // The seat's own members a selected character's panels and menus read: the inventory window's grid, its closed sections and the kit lines.
-        (shown.ItemGrid, shown.ClosedSlots) = (last.ItemGrid, last.ClosedSlots);
+        // The seat's own members a selected character's panels and menus read: the inventory window's grid, its closed and hidden sections and the kit lines.
+        (shown.ItemGrid, shown.ClosedSlots, shown.HiddenSlots) = (last.ItemGrid, last.ClosedSlots, last.HiddenSlots);
         (shown.CarriesShackles, shown.HasMedkit, shown.HasSplintKit) = (last.CarriesShackles, last.HasMedkit, last.HasSplintKit);
     }
 

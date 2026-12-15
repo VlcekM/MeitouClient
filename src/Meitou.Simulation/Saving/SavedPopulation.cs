@@ -531,8 +531,10 @@ internal static class SavedCharacters
 
         // The shave the character will have (SlaveSave.Read): the saved one, else the record's when it has no state record.
         bool? shaved = sc.GameState is { } state ? state.Bools.GetValueOrDefault(SlaveSave.ShavedKey) : null;
+        var hiddenSlots = SavedKit.ReadHiddenSlots(sc.GameState);
 
-        if (sc.Inventory is not null && appearances is { } source && SavedKit.LoadoutOf(sc.Appearance, savedItems, data.Db, serial) is { } kit)
+        if (sc.Inventory is not null && appearances is { } source
+            && SavedKit.LoadoutOf(sc.Appearance, savedItems, data.Db, serial, null, hiddenSlots) is { } kit)
         {
             SavedKit.SetLimbs(kit, medical, data.Db);
             look = source.Create(sc.RecordId, kit, shaved);
@@ -682,6 +684,7 @@ internal static class SavedCharacters
         FormerVendorSave.Read(sc.GameState, cold);
         FormerUniqueSave.Read(sc.GameState, cold);
         SlaveSave.Read(sc.GameState, cold, data);
+        cold.SetHiddenSlots(SavedKit.ReadHiddenSlots(sc.GameState));
         context.ApplyClanSlave(sc, cold);
 
         // Without a state record the shave is the CHARACTER's own, as a new character's (CharacterAssembly.Attach).

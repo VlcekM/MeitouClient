@@ -68,6 +68,7 @@ internal static class CommandGuards
         TakeOffShacklesOrder c => Own(world, seat, c.Wearer) ? c : null,
         ReadMapItem c => Own(world, seat, c.Character) ? c : null,
         ArrangeInventory c => Own(world, seat, c.Character) ? c : null,
+        SetSlotHidden c => Own(world, seat, c.Character) && c.Section is { Length: <= MaxKey } ? c : null,
         RotateItem c => Own(world, seat, c.Character) ? c : null,
         QuickMoveItem c => Own(world, seat, c.Character) && OwnOrNone(world, seat, c.Into) ? c : null,
         PutInMachine c => Own(world, seat, c.Character) ? c : null,

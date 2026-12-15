@@ -10715,3 +10715,9 @@ msgstr "玩家：{1}"
 
 msgid "Players: {1}"
 msgstr "玩家：{1}"
+
+msgid "Hide slot"
+msgstr "隐藏槽位"
+
+msgid "Show slot"
+msgstr "显示槽位"

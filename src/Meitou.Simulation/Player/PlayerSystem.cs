@@ -409,6 +409,16 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                     world.Post(seat.Faction, "Cannot arrange inventory: the items do not fit.");
                 }
                 break;
+            case Items.SetSlotHidden toggle:
+                if (table.TryResolveNext(toggle.Character, out int targetSlot)
+                    && table.Cold(targetSlot) is { IsPlayer: true } target
+                    && seat.Faction.Includes(target)
+                    && Items.InventoryCommands.IsHideableSlot(toggle.Section))
+                {
+                    if (target.SetSlotHidden(toggle.Section, toggle.Hidden))
+                        _assembly?.RefreshLook(target);
+                }
+                break;
         }
     }
 

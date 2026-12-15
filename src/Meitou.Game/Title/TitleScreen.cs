@@ -181,7 +181,8 @@ sealed class TitleScreen(GameHost host)
             if (character.Stats is { } savedStats) stats = Simulation.Bodies.CharacterStats.ReadSave(savedStats.Floats);
             if (character.Medical?.Floats.TryGetValue("hung", out float saved) == true) hunger = saved;
             var items = character.Inventory is { } inventory && platoon?.File is { } file ? SaveInventory.Read(file, inventory) : [];
-            if (items.Count > 0 && SavedKit.LoadoutOf(character.Appearance, items, db, serial) is { } exactKit &&
+            var hiddenSlots = SavedKit.ReadHiddenSlots(character.GameState);
+            if (items.Count > 0 && SavedKit.LoadoutOf(character.Appearance, items, db, serial, null, hiddenSlots) is { } exactKit &&
                 appearances.Create(character.RecordId, WithSavedLimbs(exactKit, character, db)) is { } exact) return exact;
             var rolled = appearances.Create(character.RecordId, character.OwnerFactionId.Length > 0 ? character.OwnerFactionId : null, serial);
             if (rolled?.Loadout is not { } generated) return null;

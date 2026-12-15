@@ -438,12 +438,54 @@ public static class SavedKit
     }
 
     /// <summary>
+    /// GAMESTATE_CHARACTER string key holding a character's hidden equipment sections (comma-separated, sorted).
+    /// </summary>
+    public const string HiddenSlotsKey = "meitou hidden slots";
+
+    /// <summary>
+    /// Reads a character's hidden equipment sections from its GAMESTATE_CHARACTER record; null when absent or empty.
+    /// </summary>
+    public static HashSet<string>? ReadHiddenSlots(FcsRecord? state)
+    {
+        if (state is null || !state.Strings.TryGetValue(HiddenSlotsKey, out var raw) || raw.Length == 0) return null;
+
+        HashSet<string>? set = null;
+        foreach (string part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (part.Length == 0) continue;
+            set ??= new HashSet<string>(StringComparer.Ordinal);
+            set.Add(part);
+        }
+
+        return set;
+    }
+
+    /// <summary>
+    /// Writes <see cref="CharacterCold.HiddenSlots"/> to <paramref name="state"/>, or removes the key when no slot is hidden.
+    /// </summary>
+    public static void WriteHiddenSlots(FcsRecord state, CharacterCold cold)
+    {
+        if (cold.HiddenSlots is { Count: > 0 } hidden)
+            state.Strings[HiddenSlotsKey] = string.Join(',', hidden.Order(StringComparer.Ordinal));
+        else
+            state.Strings.Remove(HiddenSlotsKey);
+    }
+
+    /// <summary>
     /// The loadout a saved character is drawn from: its CHARACTER_APPEARANCE (race, sex, head, hair, beard, skin, sliders: the body-file keys) and
     /// what it wears: ARMOUR in the clothing sections, the backpack, the weapons and crossbow at <c>hip</c> and <c>back</c> (company = manufacturer,
     /// material = model). Null without an appearance record or a race. <paramref name="seed"/> only names it (nothing is rolled);
     /// <paramref name="faction"/> is the wearer's (its uniform scheme).
     /// </summary>
-    public static Loadout? LoadoutOf(FcsRecord? appearance, IReadOnlyList<SaveItem> items, GameDatabase db, int seed, GameRecord? faction = null)
+    public static Loadout? LoadoutOf(FcsRecord? appearance, IReadOnlyList<SaveItem> items, GameDatabase db, int seed, GameRecord? faction = null) =>
+        LoadoutOf(appearance, items, db, seed, faction, hiddenSlots: null);
+
+    /// <summary>
+    /// As <see cref="LoadoutOf(FcsRecord?, IReadOnlyList{SaveItem}, GameDatabase, int, GameRecord?)"/>, omitting items in
+    /// <paramref name="hiddenSlots"/> from the visual look.
+    /// </summary>
+    public static Loadout? LoadoutOf(FcsRecord? appearance, IReadOnlyList<SaveItem> items, GameDatabase db, int seed, GameRecord? faction,
+        IReadOnlySet<string>? hiddenSlots)
     {
         if (appearance is null) return null;
 
@@ -463,6 +505,7 @@ public static class SavedKit
 
         foreach (var s in items)
         {
+            if (hiddenSlots is not null && hiddenSlots.Contains(s.Section)) continue;
             if (db.Find(s.BaseId) is not { } record) continue;
 
             GameRecord? Find(string id) => id.Length > 0 ? db.Find(id) : null;

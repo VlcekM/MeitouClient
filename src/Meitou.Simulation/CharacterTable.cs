@@ -1500,6 +1500,65 @@ public sealed class CharacterCold
     public bool Shaved { get; set; }
 
     /// <summary>
+    /// Equipment sections hidden visually on this character (<see cref="Items.SetSlotHidden"/>): persists across unequip/re-equip, saved under
+    /// <c>meitou hidden slots</c> (<see cref="Saving.SavedKit.WriteHiddenSlots"/>), and omitted from the character's drawn look without changing stats
+    /// or inventory. Null when no slot is hidden; hashed while non-empty.
+    /// </summary>
+    public HashSet<string>? HiddenSlots { get; set; }
+
+    /// <summary>
+    /// Cached sorted view of <see cref="HiddenSlots"/> kept in sync by <see cref="SetHiddenSlots"/> and <see cref="SetSlotHidden"/> so snapshot
+    /// publishing and hashing allocate nothing in steady state.
+    /// </summary>
+    internal string[] HiddenSlotsSorted { get; private set; } = [];
+
+    /// <summary>
+    /// Replaces <see cref="HiddenSlots"/> and updates <see cref="HiddenSlotsSorted"/>.
+    /// </summary>
+    internal void SetHiddenSlots(HashSet<string>? slots)
+    {
+        if (slots is { Count: > 0 })
+        {
+            HiddenSlots = slots;
+            HiddenSlotsSorted = [.. slots.Order(StringComparer.Ordinal)];
+        }
+        else
+        {
+            HiddenSlots = null;
+            HiddenSlotsSorted = [];
+        }
+    }
+
+    /// <summary>
+    /// Adds or removes <paramref name="section"/> in <see cref="HiddenSlots"/> and updates <see cref="HiddenSlotsSorted"/>.
+    /// </summary>
+    internal bool SetSlotHidden(string section, bool hidden)
+    {
+        if (hidden)
+        {
+            HiddenSlots ??= new HashSet<string>(StringComparer.Ordinal);
+            if (!HiddenSlots.Add(section)) return false;
+
+            HiddenSlotsSorted = [.. HiddenSlots.Order(StringComparer.Ordinal)];
+            return true;
+        }
+
+        if (HiddenSlots is not { } set || !set.Remove(section)) return false;
+
+        if (set.Count == 0)
+        {
+            HiddenSlots = null;
+            HiddenSlotsSorted = [];
+        }
+        else
+        {
+            HiddenSlotsSorted = [.. set.Order(StringComparer.Ordinal)];
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Stood up from playing dead on the player's order since it went down (<c>playerWantsMeToGetUp</c>): the get-up line may be event 25. Runtime
     /// only.
     /// </summary>
@@ -2596,6 +2655,12 @@ public sealed class CharacterTable
         if (k.MasterLostTick >= 0) hasher.Add(k.MasterLostTick);
 
         if (k.Shaved) hasher.Add(0x53686176);
+        if (k.HiddenSlotsSorted.Length > 0)
+        {
+            hasher.Add(0x48696453);
+            foreach (string section in k.HiddenSlotsSorted)
+                hasher.Add(Rng.StableHash(section));
+        }
         if (k.Crouched) hasher.Add(0x43726F63);
         if (k.PickingLock is { } pick)
         {

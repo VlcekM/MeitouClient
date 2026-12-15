@@ -9906,3 +9906,9 @@ msgstr "Joueur : {1}"
 
 msgid "Players: {1}"
 msgstr "Joueurs : {1}"
+
+msgid "Hide slot"
+msgstr "Masquer l'emplacement"
+
+msgid "Show slot"
+msgstr "Afficher l'emplacement"

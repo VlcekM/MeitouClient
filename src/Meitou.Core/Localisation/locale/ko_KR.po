@@ -9902,3 +9902,9 @@ msgstr "플레이어: {1}"
 
 msgid "Players: {1}"
 msgstr "플레이어: {1}"
+
+msgid "Hide slot"
+msgstr "슬롯 숨기기"
+
+msgid "Show slot"
+msgstr "슬롯 표시"
