@@ -754,6 +754,7 @@ public sealed unsafe class CommandList : IGpuCommandList
         }
         _vk.CmdCopyImage(Handle, _device.NativeImage(src), ImageLayout.General, _device.NativeImage(dst), ImageLayout.General, (uint)levelCount,
             regions);
+        Uploader.TransferBarrier(_vk, Handle);
     }
 
     /// <summary>

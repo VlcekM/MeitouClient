@@ -1243,16 +1243,14 @@ static partial class TerrainShaders
         uniform bool uHasWorldColour;  // whole-world colour map available
         uniform float uCliffEps;       // the cliff weights up to this are dropped, the next as much ramp in (0: every nonzero weight counts)
 
-        // bindless indices of near diffuse/normal tier 0..2 and far arrays (params texels 13..14: tier*256+slot, -1 none)
-        uniform uint uDiffuseIdx;
-        uniform uint uNormalIdx;
-        uniform uint uDiffuseMidIdx;
-        uniform uint uNormalMidIdx;
-        uniform uint uDiffuseHighIdx;
-        uniform uint uNormalHighIdx;
-        uniform uint uDiffuseFarIdx;
-        uniform uint uNormalFarIdx;
-        uniform sampler2DArray uDiffuseFar;  // far diffuse array (for textureSize in gradCoord)
+        uniform sampler2DArray uDiffuse;     // near arrays: tier 0..2 at full size, by near slot (params texels 13 and 14: tier*256+slot, -1 none)
+        uniform sampler2DArray uNormal;
+        uniform sampler2DArray uDiffuseMid;
+        uniform sampler2DArray uNormalMid;
+        uniform sampler2DArray uDiffuseHigh;
+        uniform sampler2DArray uNormalHigh;
+        uniform sampler2DArray uDiffuseFar;  // far arrays: every resident pair, smaller, by far index (params texels 0 and 1)
+        uniform sampler2DArray uNormalFar;
         uniform float uFarLod;         // far-array level threshold (-LodBias): below it a sample reads its near tier, else the far arrays
         uniform sampler2DArray uHeight;   // the layers' heights (GroundRelief): R from their normal maps, G from their diffuse; 1 the top, flat 1 without one
         uniform float uParallax;       // ground parallax: the depth of the height range in world units (1 unit = 10 cm); 0 off
@@ -1408,41 +1406,54 @@ static partial class TerrainShaders
         }
         #endif
 
-        // Selects the bindless array index and slice for a layer: its near tier (encoded as tier * 256 + slot in params texels 13 and 14) when
-        // resident and the far-array level is under uFarLod, else the far array. One bindless textureGrad replaces four per-tier sampler branches.
-        vec4 sampleLayer(GradCoord c, float near, float far, uint i0, uint i1, uint i2, uint iFar)
+        // Samples a layer's diffuse from its near tier (encoded as tier * 256 + slot in params texels 13 and 14) when resident and the far-array
+        // level is under uFarLod, else the far array. Branches over the fixed uniform sampler arrays so descriptor indexing stays dynamically
+        // uniform (avoids nonuniformEXT on sampler2DArray with textureGrad, which corrupts 8x8 tiles on Mesa/RADV).
+        vec4 layerDiffuse(GradCoord c, float near, float far)
         {
             #ifdef TERRAIN_FEEDBACK
             recordPairFeedback(c.lod, far);
             #endif
-            bool useNear = near >= 0.0 && c.lod < uFarLod;
-            uint arr = !useNear ? iFar : (near >= 512.0 ? i2 : (near >= 256.0 ? i1 : i0));
-            float slice = !useNear ? far : (near >= 512.0 ? near - 512.0 : (near >= 256.0 ? near - 256.0 : near));
-            return textureGrad(textures2DArray[nonuniformEXT(arr)], vec3(c.p, slice), c.dx, c.dy);
+            if (!(near >= 0.0 && c.lod < uFarLod)) return tex(uDiffuseFar, c, far);
+            if (near >= 512.0) return tex(uDiffuseHigh, c, near - 512.0);
+            if (near >= 256.0) return tex(uDiffuseMid, c, near - 256.0);
+            return tex(uDiffuse, c, near);
         }
-        vec4 layerDiffuse(GradCoord c, float near, float far)
+        // Rebuilds Z of a BC5 normal sample (x and y stored).
+        vec4 decodeLayerNormal(vec4 n)
         {
-            return sampleLayer(c, near, far, uDiffuseIdx, uDiffuseMidIdx, uDiffuseHighIdx, uDiffuseFarIdx);
+            vec2 xy = n.rg * 2.0 - 1.0;
+            return vec4(n.rg, sqrt(max(1.0 - dot(xy, xy), 0.0)) * 0.5 + 0.5, 1.0);
         }
-        // Samples a layer's diffuse and (when TERRAIN_NORMAL_MAPS) BC5 normal in one pass, decoding useNear, tier and slice once for both lookups.
+        // Samples a layer's diffuse and (when TERRAIN_NORMAL_MAPS) BC5 normal in one pass, decoding useNear, tier and slice once for both lookups
+        // through dynamically uniform per-tier sampler branches (no nonuniformEXT on sampler2DArray).
         void sampleLayerPair(GradCoord c, float near, float far, out vec4 alb, out vec4 nrm)
         {
             #ifdef TERRAIN_FEEDBACK
             recordPairFeedback(c.lod, far);
             #endif
-            bool useNear = near >= 0.0 && c.lod < uFarLod;
-            int tier = !useNear ? -1 : (near >= 512.0 ? 2 : (near >= 256.0 ? 1 : 0));
-            float slice = !useNear ? far : (tier == 2 ? near - 512.0 : (tier == 1 ? near - 256.0 : near));
-            uint diffArr = tier < 0 ? uDiffuseFarIdx : (tier == 2 ? uDiffuseHighIdx : (tier == 1 ? uDiffuseMidIdx : uDiffuseIdx));
-            alb = textureGrad(textures2DArray[nonuniformEXT(diffArr)], vec3(c.p, slice), c.dx, c.dy);
-            if (TERRAIN_NORMAL_MAPS)
+            if (!(near >= 0.0 && c.lod < uFarLod))
             {
-                uint normArr = tier < 0 ? uNormalFarIdx : (tier == 2 ? uNormalHighIdx : (tier == 1 ? uNormalMidIdx : uNormalIdx));
-                vec4 n = textureGrad(textures2DArray[nonuniformEXT(normArr)], vec3(c.p, slice), c.dx, c.dy);
-                vec2 xy = n.rg * 2.0 - 1.0;
-                nrm = vec4(n.rg, sqrt(max(1.0 - dot(xy, xy), 0.0)) * 0.5 + 0.5, 1.0);
+                alb = tex(uDiffuseFar, c, far);
+                nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormalFar, c, far)) : vec4(0.5, 0.5, 1.0, 1.0);
+                return;
             }
-            else nrm = vec4(0.5, 0.5, 1.0, 1.0);
+            if (near >= 512.0)
+            {
+                float slice = near - 512.0;
+                alb = tex(uDiffuseHigh, c, slice);
+                nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormalHigh, c, slice)) : vec4(0.5, 0.5, 1.0, 1.0);
+                return;
+            }
+            if (near >= 256.0)
+            {
+                float slice = near - 256.0;
+                alb = tex(uDiffuseMid, c, slice);
+                nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormalMid, c, slice)) : vec4(0.5, 0.5, 1.0, 1.0);
+                return;
+            }
+            alb = tex(uDiffuse, c, near);
+            nrm = TERRAIN_NORMAL_MAPS ? decodeLayerNormal(tex(uNormal, c, near)) : vec4(0.5, 0.5, 1.0, 1.0);
         }
 
         // A layer weight with its small values dropped: 0 up to eps, rising smoothly to the weight itself at twice eps (continuous, so no seam where a
@@ -2740,15 +2751,14 @@ static partial class TerrainShaders
         ["uCliffEps"] = "terrain.cliffEps",
         ["uHasGround"] = "terrain.hasGround",
         ["uHasWorldColour"] = "terrain.hasWorldColour",
-        ["uDiffuseIdx"] = "terrain.diffuse",
-        ["uNormalIdx"] = "terrain.normal",
-        ["uDiffuseMidIdx"] = "terrain.diffuseMid",
-        ["uNormalMidIdx"] = "terrain.normalMid",
-        ["uDiffuseHighIdx"] = "terrain.diffuseHigh",
-        ["uNormalHighIdx"] = "terrain.normalHigh",
-        ["uDiffuseFarIdx"] = "terrain.diffuseFar",
-        ["uNormalFarIdx"] = "terrain.normalFar",
+        ["uDiffuse"] = "textures2DArray[terrain.diffuse]",
+        ["uNormal"] = "textures2DArray[terrain.normal]",
+        ["uDiffuseMid"] = "textures2DArray[terrain.diffuseMid]",
+        ["uNormalMid"] = "textures2DArray[terrain.normalMid]",
+        ["uDiffuseHigh"] = "textures2DArray[terrain.diffuseHigh]",
+        ["uNormalHigh"] = "textures2DArray[terrain.normalHigh]",
         ["uDiffuseFar"] = "textures2DArray[terrain.diffuseFar]",
+        ["uNormalFar"] = "textures2DArray[terrain.normalFar]",
         ["uFarLod"] = "terrain.farLod",
         ["uParams"] = "textures2D[terrain.params]",
         ["uCells"] = "utextures2D[terrain.cells]",
