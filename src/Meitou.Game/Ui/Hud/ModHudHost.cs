@@ -98,6 +98,23 @@ internal sealed class ModHudHost
         public bool Faulted { get; set; }
     }
 
+    sealed class OverviewTabButtonEntry(string modId, MeitouOverviewTab tab, string id, string label,
+        Func<MeitouHudContext, bool>? isActive, Action<MeitouHudContext> onClick, string? tooltip,
+        int order, int sequence, Func<MeitouHudContext, bool>? isVisible)
+    {
+        public string ModId { get; } = modId;
+        public MeitouOverviewTab Tab { get; } = tab;
+        public string Label { get; } = string.IsNullOrEmpty(label) ? id : label;
+        public Func<MeitouHudContext, bool>? IsActive { get; } = isActive;
+        public Action<MeitouHudContext> OnClick { get; } = onClick;
+        public string? Tooltip { get; } = tooltip;
+        public int Order { get; } = order;
+        public int Sequence { get; } = sequence;
+        public Func<MeitouHudContext, bool>? IsVisible { get; } = isVisible;
+        public ulong WidgetId { get; } = KitMotion.Id(0x7600u, $"{modId}:{id}:{(int)tab}:{sequence}");
+        public bool Faulted { get; set; }
+    }
+
     #endregion
 
     #region Fields
@@ -111,6 +128,7 @@ internal sealed class ModHudHost
     readonly List<ButtonEntry> _navButtons = [];
     readonly List<ButtonEntry> _stanceToggles = [];
     readonly List<ButtonEntry> _fieldActions = [];
+    readonly List<OverviewTabButtonEntry> _overviewTabButtons = [];
     readonly List<SeamEntry<Action<MeitouHudContext, CharacterSnapshot, IMeitouCanvas, UiRect>>> _portraitOverlays = [];
     readonly List<SeamEntry<Action<MeitouHudContext, SquadView, IMeitouCanvas, UiRect>>> _squadTabBadges = [];
 
@@ -267,6 +285,27 @@ internal sealed class ModHudHost
     public void RegisterFieldAction(string modId, string id, string label, Func<MeitouHudContext, bool> isActive, Action<MeitouHudContext> onClick, string? tooltip) =>
         _fieldActions.Add(new(modId, id, label, isActive, onClick, tooltip));
 
+    /// <summary>
+    /// Registers a toolbar button for an Overview window tab.
+    /// </summary>
+    public void RegisterOverviewTabButton(string modId, MeitouOverviewTab tab, string id, string label,
+        Func<MeitouHudContext, bool>? isActive, Action<MeitouHudContext> onClick,
+        string? tooltip, int order, Func<MeitouHudContext, bool>? isVisible)
+    {
+        int seq = _overviewTabButtons.Count;
+        _overviewTabButtons.Add(new(modId, tab, id, label, isActive, onClick, tooltip, order, seq, isVisible));
+        _overviewTabButtons.Sort(CompareOverviewTabButtons);
+    }
+
+    /// <summary>
+    /// Orders Overview tab buttons by their requested order, keeping registration order on ties.
+    /// </summary>
+    static int CompareOverviewTabButtons(OverviewTabButtonEntry a, OverviewTabButtonEntry b)
+    {
+        int c = a.Order.CompareTo(b.Order);
+        return c != 0 ? c : a.Sequence.CompareTo(b.Sequence);
+    }
+
     /// <summary>Registers a squad portrait overlay.</summary>
     public void RegisterPortraitOverlay(string modId, Action<MeitouHudContext, CharacterSnapshot, IMeitouCanvas, UiRect> draw) =>
         _portraitOverlays.Add(new(modId, 0, draw));
@@ -391,6 +430,120 @@ internal sealed class ModHudHost
 
     /// <summary>Whether any mod squad tab badge is registered.</summary>
     public bool HasSquadTabBadges => _squadTabBadges.Count > 0;
+
+    /// <summary>
+    /// Whether any mod Overview tab toolbar button is registered.
+    /// </summary>
+    public bool HasOverviewTabButtons => _overviewTabButtons.Count > 0;
+
+    /// <summary>
+    /// Draws any visible, non-faulted mod toolbar buttons registered for <paramref name="activeTab"/> across <paramref name="barR"/>,
+    /// wrapping onto up to 3 rows when multiple mods fill a row. Returns the total height used when at least one button was drawn, else <c>0</c>.
+    /// </summary>
+    public float DrawOverviewTabButtons(KitCanvas canvas, MeitouHudContext ctx, int activeTab, UiRect barR)
+    {
+        if (_overviewTabButtons.Count == 0) return 0f;
+
+        const int maxRows = 3;
+        float s = canvas.Scale;
+        float gap = 6f * s;
+        float rowH = barR.Height;
+        float x = barR.X;
+        float y = barR.Y;
+        float right = barR.X + barR.Width;
+        int row = 0;
+        int usedRows = 0;
+
+        for (int i = 0; i < _overviewTabButtons.Count; i++)
+        {
+            var entry = _overviewTabButtons[i];
+            if (entry.Faulted || (int)entry.Tab != activeTab) continue;
+            if (!TryEvalOverviewButton(entry, ctx, out bool selected)) continue;
+
+            float measured = canvas.Renderer.MeasureText(entry.Label, 12f * s, 0.6f * s, uppercase: true) + 22f * s;
+            float idealW = Math.Clamp(measured, 72f * s, 220f * s);
+
+            if (x > barR.X && x + idealW > right)
+            {
+                if (row + 1 >= maxRows) break;
+                row++;
+                x = barR.X;
+                y = barR.Y + row * (rowH + gap);
+            }
+
+            float avail = right - x;
+            if (avail < 48f * s) break;
+
+            float btnW = MathF.Min(avail, idealW);
+            var btnR = new UiRect(x, y, btnW, rowH);
+            string displayLabel = measured > btnW
+                ? canvas.Renderer.FitText(entry.Label, MathF.Max(0f, btnW - 12f * s), 12f * s, 0.6f * s, uppercase: true)
+                : entry.Label;
+
+            usedRows = row + 1;
+            if (canvas.ForgedButton(entry.WidgetId, btnR, displayLabel, selected: selected, fontSize: 12f, tooltip: entry.Tooltip))
+                InvokeOverviewButton(entry, ctx);
+
+            x += btnW + gap;
+        }
+
+        return usedRows > 0 ? usedRows * rowH + (usedRows - 1) * gap : 0f;
+    }
+
+    /// <summary>
+    /// Evaluates a toolbar button's visibility and active callbacks with fault isolation; returns false when hidden or faulted.
+    /// </summary>
+    static bool TryEvalOverviewButton(OverviewTabButtonEntry entry, MeitouHudContext ctx, out bool selected)
+    {
+        selected = false;
+        if (entry.IsVisible is { } visible)
+        {
+            bool show;
+            try
+            {
+                show = visible(ctx);
+            }
+            catch (Exception e)
+            {
+                entry.Faulted = true;
+                CodeModFaults.Tell(entry.ModId, e);
+                return false;
+            }
+            if (!show) return false;
+        }
+
+        if (entry.IsActive is { } active)
+        {
+            try
+            {
+                selected = active(ctx);
+            }
+            catch (Exception e)
+            {
+                entry.Faulted = true;
+                CodeModFaults.Tell(entry.ModId, e);
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Runs a toolbar button's click callback with fault isolation.
+    /// </summary>
+    static void InvokeOverviewButton(OverviewTabButtonEntry entry, MeitouHudContext ctx)
+    {
+        try
+        {
+            entry.OnClick(ctx);
+        }
+        catch (Exception e)
+        {
+            entry.Faulted = true;
+            CodeModFaults.Tell(entry.ModId, e);
+        }
+    }
 
     /// <summary>Draws mod inspector sections for Character or Building mode.</summary>
     public void DrawInspectorSections(ModKitCanvasAdapter adapter, MeitouHudContext ctx, UiRect rect, bool building)

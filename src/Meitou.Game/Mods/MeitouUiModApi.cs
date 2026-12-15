@@ -8,6 +8,58 @@ using Meitou.Simulation;
 namespace Meitou.Modding;
 
 /// <summary>
+/// Built-in tab of the native Meitou Overview window (<see cref="MeitouUiApi.AddOverviewTabButton"/>).
+/// Values match <c>Kenshi_OverviewWindow.layout</c>'s <c>TabsMain</c> indices.
+/// </summary>
+public enum MeitouOverviewTab
+{
+    /// <summary>
+    /// World Map tab (index 0).
+    /// </summary>
+    Map = 0,
+
+    /// <summary>
+    /// Faction relations and colours tab (index 1).
+    /// </summary>
+    Faction = 1,
+
+    /// <summary>
+    /// Research tech tree tab (index 2).
+    /// </summary>
+    Research = 2,
+
+    /// <summary>
+    /// Crafting tab (index 3).
+    /// </summary>
+    Crafting = 3,
+
+    /// <summary>
+    /// Squads management tab (index 4).
+    /// </summary>
+    Squads = 4,
+
+    /// <summary>
+    /// Dialogue log tab (index 5).
+    /// </summary>
+    Dialogue = 5,
+
+    /// <summary>
+    /// Squad AI settings tab (index 6).
+    /// </summary>
+    Ai = 6,
+
+    /// <summary>
+    /// Multiplayer Clan tab (index 7, shown when available).
+    /// </summary>
+    Clan = 7,
+
+    /// <summary>
+    /// Multiplayer Market tab (index 8, shown when available).
+    /// </summary>
+    Market = 8,
+}
+
+/// <summary>
 /// Inspector target for <see cref="MeitouUiApi.AddInspectorSection"/>.
 /// </summary>
 public enum MeitouInspectorTarget
@@ -350,6 +402,20 @@ public sealed class MeitouUiApi
     /// </summary>
     public void AddFieldAction(string id, string label, Func<MeitouHudContext, bool> isActive, Action<MeitouHudContext> onClick, string? tooltip = null) =>
         Pending.Add(h => h.RegisterFieldAction(_modId, id, label, isActive, onClick, tooltip));
+
+    /// <summary>
+    /// Registers a toolbar button shown at the top of the named Overview tab (<see cref="MeitouOverviewTab"/>) in Meitou UI.
+    /// Multiple mods' buttons stack left to right sorted by <paramref name="order"/>; the toolbar strip is omitted when no visible
+    /// button is registered for the active tab.
+    /// </summary>
+    public void AddOverviewTabButton(MeitouOverviewTab tab, string id, string label,
+        Func<MeitouHudContext, bool>? isActive, Action<MeitouHudContext> onClick,
+        string? tooltip = null, int order = 0, Func<MeitouHudContext, bool>? isVisible = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentNullException.ThrowIfNull(onClick);
+        Pending.Add(h => h.RegisterOverviewTabButton(_modId, tab, id, label, isActive, onClick, tooltip, order, isVisible));
+    }
 
     /// <summary>
     /// Registers a custom overlay drawn over each squad portrait tile.
