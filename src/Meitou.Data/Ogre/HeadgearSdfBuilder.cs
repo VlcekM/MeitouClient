@@ -404,6 +404,11 @@ public sealed class HeadgearSdf
     readonly float[] _grid;
 
     /// <summary>
+    /// Optional triangle acceleration grid of the headgear mesh in head-local space for exact shell-hit verification without voxel rim blur.
+    /// </summary>
+    readonly HeadgearSdfBuilder.TriangleGrid? _shell;
+
+    /// <summary>
     /// Heuristic category of the headgear mesh.
     /// </summary>
     public HeadgearKind Kind { get; }
@@ -444,6 +449,11 @@ public sealed class HeadgearSdf
     public bool HasGrid => _grid.Length == Resolution * Resolution * Resolution;
 
     /// <summary>
+    /// Whether this SDF retains the headgear's exact triangle acceleration grid for shell-ray checks.
+    /// </summary>
+    internal bool HasShell => _shell is not null;
+
+    /// <summary>
     /// Creates an enclosure-only entry with no voxel grid (hair is hidden as in vanilla).
     /// </summary>
     internal HeadgearSdf(HeadgearKind kind, Vector3 skullCenter)
@@ -454,9 +464,10 @@ public sealed class HeadgearSdf
     }
 
     /// <summary>
-    /// Creates a populated 3D SDF grid over [<paramref name="boundsMin"/>, <paramref name="boundsMax"/>].
+    /// Creates a populated 3D SDF grid over [<paramref name="boundsMin"/>, <paramref name="boundsMax"/>] paired with <paramref name="shell"/>.
     /// </summary>
-    internal HeadgearSdf(HeadgearKind kind, Vector3 boundsMin, Vector3 boundsMax, Vector3 skullCenter, float margin, float[] grid)
+    internal HeadgearSdf(HeadgearKind kind, Vector3 boundsMin, Vector3 boundsMax, Vector3 skullCenter, float margin, float[] grid,
+        HeadgearSdfBuilder.TriangleGrid? shell = null)
     {
         Kind = kind;
         BoundsMin = boundsMin;
@@ -467,6 +478,7 @@ public sealed class HeadgearSdf
         SkullCenter = skullCenter;
         Margin = margin;
         _grid = grid;
+        _shell = shell;
     }
 
     #endregion
@@ -474,8 +486,8 @@ public sealed class HeadgearSdf
     #region Queries
 
     /// <summary>
-    /// Trilinearly interpolated signed distance at head-local point <paramref name="p"/>; returns +1 outside the grid bounds so exterior hair
-    /// (such as long ponytails hanging below the head) stays untouched.
+    /// Trilinearly interpolated signed distance at head-local point <paramref name="p"/>; outside the voxel box, extends radially from
+    /// <see cref="SkullCenter"/> so tall spikes/mohawks stay negative while open exterior regions (hanging ponytails) stay positive.
     /// </summary>
     public float Sample(Vector3 p)
     {
@@ -483,9 +495,66 @@ public sealed class HeadgearSdf
         if (p.X < BoundsMin.X || p.Y < BoundsMin.Y || p.Z < BoundsMin.Z
             || p.X > BoundsMax.X || p.Y > BoundsMax.Y || p.Z > BoundsMax.Z)
         {
-            return 1f;
+            return SampleExterior(p);
         }
 
+        return SampleInsideBox(p);
+    }
+
+    /// <summary>
+    /// Central finite-difference gradient of the SDF at <paramref name="p"/>, pointing toward increasing SDF (from penetrating space back into the
+    /// safe interior cavity).
+    /// </summary>
+    public Vector3 Gradient(Vector3 p)
+    {
+        if (!HasGrid) return Vector3.Zero;
+
+        float dx = VoxelSize.X;
+        float dy = VoxelSize.Y;
+        float dz = VoxelSize.Z;
+        float gx = (Sample(p + new Vector3(dx, 0f, 0f)) - Sample(p - new Vector3(dx, 0f, 0f))) / (2f * dx);
+        float gy = (Sample(p + new Vector3(0f, dy, 0f)) - Sample(p - new Vector3(0f, dy, 0f))) / (2f * dy);
+        float gz = (Sample(p + new Vector3(0f, 0f, dz)) - Sample(p - new Vector3(0f, 0f, dz))) / (2f * dz);
+        return new Vector3(gx, gy, gz);
+    }
+
+    /// <summary>
+    /// Allocates a per-call scratch stamp array for <see cref="TryRayShellHit"/> and <see cref="ExceedsShell"/>.
+    /// </summary>
+    internal int[]? CreateShellScratch() => _shell is not null ? new int[_shell.TriangleCount] : null;
+
+    /// <summary>
+    /// Casts an exact ray from <see cref="SkullCenter"/> toward <paramref name="p"/> against the headgear mesh up to
+    /// <c>distFromSkull + extraReach</c>.
+    /// </summary>
+    internal bool TryRayShellHit(Vector3 p, float extraReach, int[]? stamps, ref int stamp, out float hitDist, out float distFromSkull)
+    {
+        var fromSkull = p - SkullCenter;
+        distFromSkull = fromSkull.Length();
+        if (_shell is null || stamps is null || distFromSkull < 1e-4f)
+        {
+            hitDist = float.MaxValue;
+            return false;
+        }
+
+        var dir = fromSkull / distFromSkull;
+        float maxDist = distFromSkull + MathF.Max(extraReach, 0.05f);
+        hitDist = _shell.NearestRayHit(SkullCenter, dir, maxDist, stamps, ref stamp);
+        return hitDist < maxDist;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="p"/> sits outside or within <paramref name="clearance"/> of the exact headgear shell along the ray from
+    /// <see cref="SkullCenter"/>.
+    /// </summary>
+    internal bool ExceedsShell(Vector3 p, float clearance, int[]? stamps, ref int stamp, out float hitDist, out float distFromSkull) =>
+        TryRayShellHit(p, clearance + 0.05f, stamps, ref stamp, out hitDist, out distFromSkull) && distFromSkull > hitDist - clearance;
+
+    /// <summary>
+    /// Trilinearly interpolates <see cref="_grid"/> at a point known to lie inside [<see cref="BoundsMin"/>, <see cref="BoundsMax"/>].
+    /// </summary>
+    float SampleInsideBox(Vector3 p)
+    {
         var u = (p - BoundsMin) * InvExtent * (Resolution - 1);
         int x0 = Math.Clamp((int)u.X, 0, Resolution - 2);
         int y0 = Math.Clamp((int)u.Y, 0, Resolution - 2);
@@ -508,20 +577,47 @@ public sealed class HeadgearSdf
     }
 
     /// <summary>
-    /// Central finite-difference gradient of the SDF at <paramref name="p"/>, pointing toward increasing SDF (from penetrating space back into the
-    /// safe interior cavity).
+    /// Analytic radial extension of the SDF outside [<see cref="BoundsMin"/>, <see cref="BoundsMax"/>] along the ray from
+    /// <see cref="SkullCenter"/> to <paramref name="p"/>.
     /// </summary>
-    public Vector3 Gradient(Vector3 p)
+    float SampleExterior(Vector3 p)
     {
-        if (!HasGrid) return Vector3.Zero;
+        var delta = p - SkullCenter;
+        float tExit = RayBoxExit(SkullCenter, delta, BoundsMin, BoundsMax);
+        if (tExit <= 0f || tExit >= 1f) return 1f;
 
-        float dx = VoxelSize.X;
-        float dy = VoxelSize.Y;
-        float dz = VoxelSize.Z;
-        float gx = (Sample(p + new Vector3(dx, 0f, 0f)) - Sample(p - new Vector3(dx, 0f, 0f))) / (2f * dx);
-        float gy = (Sample(p + new Vector3(0f, dy, 0f)) - Sample(p - new Vector3(0f, dy, 0f))) / (2f * dy);
-        float gz = (Sample(p + new Vector3(0f, 0f, dz)) - Sample(p - new Vector3(0f, 0f, dz))) / (2f * dz);
-        return new Vector3(gx, gy, gz);
+        var pBound = Vector3.Clamp(SkullCenter + delta * (tExit * 0.999f), BoundsMin, BoundsMax);
+        float dBound = SampleInsideBox(pBound);
+        float extra = Vector3.Distance(p, pBound);
+        return dBound < 0f ? dBound - extra : dBound + extra;
+    }
+
+    /// <summary>
+    /// Returns the exit parameter in (0, 1) where the segment <paramref name="origin"/> to <paramref name="origin"/> + <paramref name="delta"/>
+    /// leaves [<paramref name="boxMin"/>, <paramref name="boxMax"/>], or -1 when the segment does not intersect the box.
+    /// </summary>
+    static float RayBoxExit(Vector3 origin, Vector3 delta, Vector3 boxMin, Vector3 boxMax)
+    {
+        float tMin = 0f, tMax = 1f;
+        if (!Slab(origin.X, delta.X, boxMin.X, boxMax.X, ref tMin, ref tMax)) return -1f;
+        if (!Slab(origin.Y, delta.Y, boxMin.Y, boxMax.Y, ref tMin, ref tMax)) return -1f;
+        if (!Slab(origin.Z, delta.Z, boxMin.Z, boxMax.Z, ref tMin, ref tMax)) return -1f;
+        return tMax;
+    }
+
+    /// <summary>
+    /// Clips [<paramref name="tMin"/>, <paramref name="tMax"/>] against one axis slab.
+    /// </summary>
+    static bool Slab(float o, float d, float bMin, float bMax, ref float tMin, ref float tMax)
+    {
+        if (MathF.Abs(d) < 1e-8f) return o >= bMin && o <= bMax;
+        float inv = 1f / d;
+        float t0 = (bMin - o) * inv;
+        float t1 = (bMax - o) * inv;
+        if (t0 > t1) (t0, t1) = (t1, t0);
+        if (t0 > tMin) tMin = t0;
+        if (t1 < tMax) tMax = t1;
+        return tMin <= tMax;
     }
 
     #endregion
@@ -592,7 +688,7 @@ public static class HeadgearSdfBuilder
         }
 
         var grid = Voxelize(accel, gridMin, gridMax, head.SkullCenter, margin);
-        return new HeadgearSdf(kind, gridMin, gridMax, head.SkullCenter, margin, grid);
+        return new HeadgearSdf(kind, gridMin, gridMax, head.SkullCenter, margin, grid, accel);
     }
 
     #endregion
@@ -600,23 +696,27 @@ public static class HeadgearSdfBuilder
     #region Classification
 
     /// <summary>
-    /// Classifies headgear by casting <see cref="ClassificationRays"/> from <paramref name="head"/>'s skull centre into the upper cranium and the
-    /// narrow close-range forward face cone (excluding wide drooping hat brims and open-face hood sides/collars).
+    /// Classifies headgear by casting <see cref="ClassificationRays"/> from <paramref name="head"/>'s skull centre into three orthogonal anatomical
+    /// zones: upper cranium, lower face (mouth/chin/jaw below goggles and brims), and rear/lower occiput. Only headgear covering all three zones
+    /// classifies as <see cref="HeadgearKind.FullEnclosure"/>.
     /// </summary>
     static HeadgearKind Classify(TriangleGrid accel, HeadBounds head, Vector3 meshMin, Vector3 meshMax)
     {
         int upperTotal = 0, upperHits = 0;
-        int frontFaceTotal = 0, frontFaceHits = 0;
+        int lowerFaceTotal = 0, lowerFaceHits = 0;
+        int backSidesTotal = 0, backSidesHits = 0;
         float faceReach = head.SkullRadii.Z + 0.85f;
+        float backReach = head.SkullRadii.Z + 0.95f;
         var stamps = new int[accel.TriangleCount];
         int stamp = 0;
 
         for (int i = 0; i < ClassificationRays.Length; i++)
         {
             var dir = ClassificationRays[i];
-            bool upper = dir.Y > 0.15f;
-            bool frontFace = dir.Z >= 0.55f && dir.Y <= 0.18f && dir.Y >= -0.45f;
-            if (!upper && !frontFace) continue;
+            bool upper = dir.Y > 0.18f;
+            bool lowerFace = dir.Z >= 0.55f && dir.Y >= -0.58f && dir.Y <= -0.14f;
+            bool backSides = dir.Z <= -0.20f && dir.Y >= -0.28f && dir.Y <= 0.30f;
+            if (!upper && !lowerFace && !backSides) continue;
 
             if (upper)
             {
@@ -624,17 +724,24 @@ public static class HeadgearSdfBuilder
                 if (accel.NearestRayHit(head.SkullCenter, dir, RayReach, stamps, ref stamp) < RayReach) upperHits++;
             }
 
-            if (frontFace)
+            if (lowerFace)
             {
-                frontFaceTotal++;
-                if (accel.NearestRayHit(head.SkullCenter, dir, faceReach, stamps, ref stamp) < faceReach) frontFaceHits++;
+                lowerFaceTotal++;
+                if (accel.NearestRayHit(head.SkullCenter, dir, faceReach, stamps, ref stamp) < faceReach) lowerFaceHits++;
+            }
+
+            if (backSides)
+            {
+                backSidesTotal++;
+                if (accel.NearestRayHit(head.SkullCenter, dir, backReach, stamps, ref stamp) < backReach) backSidesHits++;
             }
         }
 
         float upperCov = upperTotal > 0 ? (float)upperHits / upperTotal : 0f;
-        float frontFaceCov = frontFaceTotal > 0 ? (float)frontFaceHits / frontFaceTotal : 0f;
+        float lowerFaceCov = lowerFaceTotal > 0 ? (float)lowerFaceHits / lowerFaceTotal : 0f;
+        float backSidesCov = backSidesTotal > 0 ? (float)backSidesHits / backSidesTotal : 0f;
 
-        if (upperCov >= 0.60f && frontFaceCov >= 0.55f) return HeadgearKind.FullEnclosure;
+        if (upperCov >= 0.65f && lowerFaceCov >= 0.60f && backSidesCov >= 0.60f) return HeadgearKind.FullEnclosure;
         if (upperCov >= 0.15f || (meshMax.Y > head.EarLevel + 0.35f && upperCov >= 0.08f)) return HeadgearKind.CrownOrHood;
         return HeadgearKind.FaceAccessory;
     }

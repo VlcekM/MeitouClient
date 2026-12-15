@@ -381,6 +381,145 @@ public class HairFitTests
         Assert.True(centroidDepth > 0f, $"wide forehead hair-card centroid bowed into skin: depth={centroidDepth}");
     }
 
+    [Fact]
+    public void Ashland_style_hat_with_goggles_and_open_chin_classifies_as_CrownOrHood()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var hat = BuildSphereShell(center, radius: 1.35f, latSteps: 10, lonSteps: 20, minLat: 0.20f, maxLat: MathF.PI * 0.5f);
+        var goggles = BuildFrontBand(center + new Vector3(0f, 0.04f, 1.12f), halfWidth: 0.72f, halfHeight: 0.24f);
+        hat.SubMeshes.Add(goggles.SubMeshes[0]);
+
+        var sdf = HeadgearSdfBuilder.Build(hat, StandardHead);
+
+        Assert.NotNull(sdf);
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+        Assert.True(sdf.HasGrid);
+    }
+
+    [Fact]
+    public void Open_chin_ninja_wrap_and_open_back_face_mask_classify_as_CrownOrHood()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+
+        // Ninja-wrap archetype: covers crown, back, and upper nose strip, leaving mouth/chin (lat < -0.14) open.
+        var ninjaWrap = BuildZoneFilteredSphere(center, radius: 1.25f, latSteps: 14, lonSteps: 24,
+            keep: dir => !(dir.Z >= 0.40f && dir.Y < -0.10f));
+        var ninjaSdf = HeadgearSdfBuilder.Build(ninjaWrap, StandardHead);
+        Assert.NotNull(ninjaSdf);
+        Assert.Equal(HeadgearKind.CrownOrHood, ninjaSdf.Kind);
+
+        // Skeleton-mask archetype: covers front face and top brow, leaving the back of the skull (dir.Z < -0.15) open.
+        var skeletonMask = BuildZoneFilteredSphere(center, radius: 1.25f, latSteps: 14, lonSteps: 24,
+            keep: dir => dir.Z >= -0.10f || dir.Y > 0.35f);
+        var skelSdf = HeadgearSdfBuilder.Build(skeletonMask, StandardHead);
+        Assert.NotNull(skelSdf);
+        Assert.Equal(HeadgearKind.CrownOrHood, skelSdf.Kind);
+
+        // Tagelmust archetype: covers upper cranium, mouth/chin, and back of head with an open eye slit -> still FullEnclosure.
+        var tagelmust = BuildZoneFilteredSphere(center, radius: 1.25f, latSteps: 14, lonSteps: 24,
+            keep: dir => !(dir.Z >= 0.50f && dir.Y >= -0.06f && dir.Y <= 0.12f));
+        var tagelSdf = HeadgearSdfBuilder.Build(tagelmust, StandardHead);
+        Assert.NotNull(tagelSdf);
+        Assert.Equal(HeadgearKind.FullEnclosure, tagelSdf.Kind);
+    }
+
+    [Fact]
+    public void HairDeformer_compresses_tall_mohawk_spikes_beyond_sdf_grid_bounds()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var body = BuildSphereShell(center, radius: 0.88f, latSteps: 10, lonSteps: 16, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: 5);
+        var bounds = HeadBounds.FromBody(body, HeadOrigin, b => b == 5);
+        var surface = HeadSurface.FromBody(body, HeadOrigin, b => b == 5, skullCenterHint: bounds.SkullCenter);
+        Assert.NotNull(surface);
+
+        // Open-face helmet covering crown and back down to nape (lat >= -0.35), leaving front face open.
+        var helmet = BuildZoneFilteredSphere(center, radius: 1.20f, latSteps: 12, lonSteps: 24,
+            keep: dir => dir.Y >= -0.35f && !(dir.Z >= 0.50f && dir.Y < 0.25f));
+        var sdf = HeadgearSdfBuilder.Build(helmet, bounds)!;
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+
+        // Tall mohawk spikes sticking 3.4 units out the back/top (far past the ±2.2 SDF voxel box), plus a hanging neck ponytail below the rim.
+        var backSpike = center + new Vector3(0f, 0.20f, -3.35f);
+        var topSpike = center + new Vector3(0f, 2.85f, -1.75f);
+        var spikeBase = center + new Vector3(0f, 0.30f, -1.05f);
+        var neckTail0 = center + new Vector3(0f, -1.45f, -1.25f);
+        var neckTail1 = center + new Vector3(-0.12f, -1.95f, -1.35f);
+        var neckTail2 = center + new Vector3(0.12f, -1.95f, -1.35f);
+
+        Assert.True(sdf.Sample(backSpike - HeadOrigin) < -1.0f,
+            $"exterior spike beyond voxel bounds should sample deeply negative, got {sdf.Sample(backSpike - HeadOrigin)}");
+
+        var hair = BuildSkinnedMesh([backSpike, topSpike, spikeBase, neckTail0, neckTail1, neckTail2],
+            [-Vector3.UnitZ, Vector3.UnitY, -Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ],
+            [Vector2.Zero, Vector2.UnitX, Vector2.UnitY, Vector2.Zero, Vector2.UnitX, Vector2.UnitY],
+            [0, 1, 2, 3, 4, 5], boneIndex: 7);
+
+        _ = HairDeformer.Deform(hair, sdf, bounds, surface, smoothRings: 1);
+
+        var deformed = hair.SubMeshes[0].VertexData!.ReadPositions()!;
+        Assert.True(Vector3.Distance(deformed[0], center) < 1.18f,
+            $"back mohawk spike still pokes outside helmet: r={Vector3.Distance(deformed[0], center)}");
+        Assert.True(Vector3.Distance(deformed[1], center) < 1.18f,
+            $"top mohawk spike still pokes outside helmet: r={Vector3.Distance(deformed[1], center)}");
+        Assert.Equal(neckTail0, deformed[3]);
+        Assert.Equal(neckTail1, deformed[4]);
+        Assert.Equal(neckTail2, deformed[5]);
+    }
+
+    [Fact]
+    public void HairDeformer_tucks_hair_behind_snug_brow_and_back_plates_without_rim_bridging()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var body = BuildSphereShell(center, radius: 0.90f, latSteps: 12, lonSteps: 20, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: 5);
+        var bounds = HeadBounds.FromBody(body, HeadOrigin, b => b == 5);
+        var surface = HeadSurface.FromBody(body, HeadOrigin, b => b == 5, skullCenterHint: bounds.SkullCenter);
+        Assert.NotNull(surface);
+
+        // Snug helmet/band sitting only 4 mm (0.04 units) outside the 0.90 skull over the front brow (dir.Y >= 0.18) and rear band (dir.Y >= -0.18).
+        var helmet = BuildZoneFilteredSphere(center, radius: 0.94f, latSteps: 14, lonSteps: 24,
+            keep: dir => dir.Y >= 0.18f || (dir.Z < 0f && dir.Y >= -0.18f));
+        var sdf = HeadgearSdfBuilder.Build(helmet, bounds)!;
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+
+        // Triangle 0: brow-plate hair (covered by snug 0.94 brow plate) + open bang below the brow opening.
+        var browCovered = center + Vector3.Normalize(new Vector3(0f, 0.32f, 0.95f)) * 1.02f;
+        var browSide = center + Vector3.Normalize(new Vector3(0.20f, 0.32f, 0.93f)) * 1.02f;
+        var openBang = center + Vector3.Normalize(new Vector3(0f, -0.02f, 1.00f)) * 0.97f;
+
+        // Triangle 1: long rear hair card crossing the lower rim of the tight 0.94 rear band (top inside band, bottom hanging below rim).
+        var rearTop = center + Vector3.Normalize(new Vector3(0f, 0.25f, -0.97f)) * 1.00f;
+        var rearTopSide = center + Vector3.Normalize(new Vector3(0.15f, 0.25f, -0.96f)) * 1.00f;
+        var rearNeck = center + Vector3.Normalize(new Vector3(0f, -0.32f, -0.95f)) * 1.08f;
+
+        var hair = BuildSkinnedMesh([browCovered, browSide, openBang, rearTop, rearTopSide, rearNeck],
+            [Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ],
+            [Vector2.Zero, Vector2.UnitX, Vector2.UnitY, Vector2.Zero, Vector2.UnitX, Vector2.UnitY],
+            [0, 1, 2, 3, 4, 5], boneIndex: 7);
+
+        _ = HairDeformer.Deform(hair, sdf, bounds, surface, smoothRings: 1);
+
+        var deformed = hair.SubMeshes[0].VertexData!.ReadPositions()!;
+        var stamps = surface.CreateScratch();
+        int stamp = 0;
+
+        // Brow-plate vertex must tuck cleanly inside the snug 0.94 metal plate without poking through.
+        Assert.True(Vector3.Distance(deformed[0], center) < 0.92f,
+            $"hair poked through snug brow plate: r={Vector3.Distance(deformed[0], center)}");
+
+        // Open bang below the brow opening must remain strictly outside visible forehead skin.
+        float openBangDepth = surface.SignedDepth(deformed[2] - HeadOrigin, stamps, ref stamp, out _, out _);
+        Assert.True(openBangDepth >= 0.045f, $"open bang below brow rim clipped into forehead skin: depth={openBangDepth}");
+
+        // Rear ribbon crossing the lower rear plate must tuck its midpoint inside the 0.94 rear plate while neck tip stays outside neck skin.
+        var rearMid = (deformed[3] + deformed[5]) * 0.5f;
+        Assert.True(Vector3.Distance(rearMid, center) < 0.935f,
+            $"rear ribbon midpoint bridged outside snug rear band: r={Vector3.Distance(rearMid, center)}");
+        float neckDepth = surface.SignedDepth(deformed[5] - HeadOrigin, stamps, ref stamp, out _, out _);
+        Assert.True(neckDepth >= 0.04f, $"neck hair clipped into visible neck skin: depth={neckDepth}");
+    }
+
     static GameDatabase BuildMinimalDatabase(bool hatHidesHair, out string characterId)
     {
         const uint newFlag = 0x10;
@@ -574,6 +713,53 @@ public class HairFitTests
                 float azFromFront = MathF.Min(lonMid, 2f * MathF.PI - lonMid);
                 // Leave the front face opening uncovered below the brow line (lat < 0.35).
                 if (latMid < 0.35f && azFromFront < openHalfAngle) continue;
+
+                uint a = (uint)(i * row + j);
+                uint b = a + 1;
+                uint c = (uint)((i + 1) * row + j);
+                uint d = c + 1;
+                indices.AddRange([a, c, b, b, c, d]);
+            }
+        }
+
+        return BuildSkinnedMesh([.. positions], [.. normals], [.. uvs], [.. indices], boneIndex: null);
+    }
+
+    static OgreMesh BuildZoneFilteredSphere(Vector3 center, float radius, int latSteps, int lonSteps, Func<Vector3, bool> keep)
+    {
+        var positions = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var uvs = new List<Vector2>();
+        var indices = new List<uint>();
+
+        float minLat = -MathF.PI * 0.48f;
+        float maxLat = MathF.PI * 0.48f;
+        for (int i = 0; i <= latSteps; i++)
+        {
+            float v = (float)i / latSteps;
+            float lat = minLat + (maxLat - minLat) * v;
+            float cosLat = MathF.Cos(lat), sinLat = MathF.Sin(lat);
+            for (int j = 0; j <= lonSteps; j++)
+            {
+                float u = (float)j / lonSteps;
+                float lon = u * 2f * MathF.PI;
+                var dir = new Vector3(MathF.Sin(lon) * cosLat, sinLat, MathF.Cos(lon) * cosLat);
+                positions.Add(center + dir * radius);
+                normals.Add(dir);
+                uvs.Add(new Vector2(u, v));
+            }
+        }
+
+        int row = lonSteps + 1;
+        for (int i = 0; i < latSteps; i++)
+        {
+            float latMid = minLat + (maxLat - minLat) * ((i + 0.5f) / latSteps);
+            float cosLat = MathF.Cos(latMid), sinLat = MathF.Sin(latMid);
+            for (int j = 0; j < lonSteps; j++)
+            {
+                float lonMid = ((j + 0.5f) / lonSteps) * 2f * MathF.PI;
+                var midDir = new Vector3(MathF.Sin(lonMid) * cosLat, sinLat, MathF.Cos(lonMid) * cosLat);
+                if (!keep(midDir)) continue;
 
                 uint a = (uint)(i * row + j);
                 uint b = a + 1;

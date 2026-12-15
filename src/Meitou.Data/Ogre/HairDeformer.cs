@@ -27,9 +27,9 @@ public static class HairDeformer
     public const float MinInteriorAo = 0.62f;
 
     /// <summary>
-    /// Default upper bound on inward displacement for a crown, hat or hood, in model units (16 cm).
+    /// Default upper bound on inward displacement for a crown, hat or hood, in model units (40 cm, enough for tall mohawks and large pigtails).
     /// </summary>
-    public const float DefaultMaxPush = 1.60f;
+    public const float DefaultMaxPush = 4.00f;
 
     /// <summary>
     /// Tighter upper bound on inward displacement for a <see cref="HeadgearKind.FaceAccessory"/> (4.5 cm).
@@ -47,9 +47,20 @@ public static class HairDeformer
     const float MidpointClearance = 0.025f;
 
     /// <summary>
-    /// Maximum inward tuck depth beneath the hidden scalp permitted only for ultra-snug crown caps over the covered high/rear crown (-3.5 mm).
+    /// Minimum inward clearance enforced against the exact headgear triangle shell along rays from <see cref="HeadBounds.SkullCenter"/> (4 mm).
     /// </summary>
-    const float SnugCrownTuckDepth = -0.035f;
+    const float ExactShellClearance = 0.04f;
+
+    /// <summary>
+    /// Minimum inward clearance enforced for hair-card edge midpoints and centroids bridging across a curved headgear rim or plate (2.5 mm).
+    /// </summary>
+    const float RimMidpointClearance = 0.025f;
+
+    /// <summary>
+    /// Maximum inward tuck depth beneath occluded skin permitted only where a <see cref="HeadgearKind.CrownOrHood"/> shell physically covers the
+    /// vertex (-8 mm).
+    /// </summary>
+    const float SnugShellTuckDepth = -0.08f;
 
     /// <summary>
     /// Minimum normalized skull-ellipsoid radius allowed when tucking hair under an ultra-snug cap when no <see cref="HeadSurface"/> is available.
@@ -122,13 +133,15 @@ public static class HairDeformer
 
         var invRadii = Vector3.One / Vector3.Max(head.SkullRadii, new Vector3(0.2f));
         float stepCap = MathF.Max(MathF.Max(sdf.VoxelSize.X, MathF.Max(sdf.VoxelSize.Y, sdf.VoxelSize.Z)) * 1.5f, 0.15f);
+        var shellStamps = sdf.CreateShellScratch();
+        int shellStamp = 0;
         bool anyHit = false;
 
         for (int i = 0; i < nw; i++)
         {
             var p0 = welded.Positions[i] - head.Origin;
             localOrig[i] = p0;
-            var p = ProjectPoint(p0, sdf, head.SkullCenter, maxPush, stepCap, maxIterations, out bool moved);
+            var p = ProjectPoint(p0, sdf, head.SkullCenter, maxPush, stepCap, maxIterations, shellStamps, ref shellStamp, out bool moved);
             localNew[i] = p;
             disp[i] = p - p0;
             hit[i] = moved;
@@ -137,7 +150,8 @@ public static class HairDeformer
 
         if (!anyHit) return 0;
 
-        if (smoothRings > 0) SmoothBoundary(localOrig, localNew, disp, hit, welded.Adjacency, sdf, maxPush, smoothRings);
+        if (smoothRings > 0)
+            SmoothBoundary(localOrig, localNew, disp, hit, welded.Adjacency, sdf, maxPush, smoothRings, shellStamps, ref shellStamp);
 
         var clampedLocal = new Vector3[nw];
         var headStamps = headSurface?.CreateScratch();
@@ -146,12 +160,22 @@ public static class HairDeformer
         for (int i = 0; i < nw; i++)
         {
             clampedLocal[i] = headSurface is not null
-                ? ClampToHeadSurface(localOrig[i], localNew[i], sdf, head, headSurface, headStamps!, ref headStamp, hit[i])
-                : ClampToSkull(localOrig[i], localNew[i], sdf, head, invRadii, hit[i]);
+                ? ClampToHeadSurface(localOrig[i], localNew[i], sdf, head, headSurface, headStamps!, ref headStamp, shellStamps,
+                    ref shellStamp, hit[i])
+                : ClampToSkull(localOrig[i], localNew[i], sdf, head, invRadii, shellStamps, ref shellStamp, hit[i]);
         }
 
         if (headSurface is not null)
-            LiftBowingTriangles(localOrig, clampedLocal, tris, welded.Inverse, head, headSurface, headStamps!, ref headStamp, sdf);
+        {
+            LiftBowingTriangles(localOrig, clampedLocal, tris, welded.Inverse, headSurface, headStamps!, ref headStamp, sdf, shellStamps,
+                ref shellStamp);
+        }
+
+        if (sdf.Kind == HeadgearKind.CrownOrHood && sdf.HasShell)
+        {
+            TuckShellBridgingTriangles(localOrig, clampedLocal, hit, tris, welded.Inverse, head, headSurface, headStamps, ref headStamp, sdf,
+                shellStamps, ref shellStamp);
+        }
 
         var wOut = new Vector3[nw];
         var wAo = new float[nw];
@@ -176,19 +200,32 @@ public static class HairDeformer
     }
 
     /// <summary>
-    /// Iteratively moves <paramref name="p0"/> along the inward SDF gradient (falling back to the radial direction toward
-    /// <paramref name="skullCenter"/> at creases or folded brims) until <c>sdf.Sample(p) >= 0</c> or <paramref name="maxPush"/> is reached.
+    /// Projects <paramref name="p0"/> inside <paramref name="sdf"/> using an exact radial shell check (eliminating voxel-rim blur and compressing
+    /// distant spikes/pigtails in one step) followed by adaptive inward SDF gradient descent up to <paramref name="maxPush"/>.
     /// </summary>
-    static Vector3 ProjectPoint(Vector3 p0, HeadgearSdf sdf, Vector3 skullCenter, float maxPush, float stepCap, int maxIterations, out bool moved)
+    static Vector3 ProjectPoint(Vector3 p0, HeadgearSdf sdf, Vector3 skullCenter, float maxPush, float stepCap, int maxIterations,
+        int[]? shellStamps, ref int shellStamp, out bool moved)
     {
+        bool shellHit = sdf.ExceedsShell(p0, ExactShellClearance, shellStamps, ref shellStamp, out float hitDist, out float distFromSkull);
         float d = sdf.Sample(p0);
-        if (d >= 0f)
+        if (!shellHit && d >= 0f)
         {
             moved = false;
             return p0;
         }
 
         var p = p0;
+        if (shellHit && distFromSkull > 1e-4f)
+        {
+            float targetR = MathF.Max(0.25f, hitDist - sdf.Margin);
+            float pull = MathF.Min(distFromSkull - targetR, maxPush);
+            if (pull > 0f)
+            {
+                p = p0 - (p0 - skullCenter) * (pull / distFromSkull);
+                d = sdf.Sample(p);
+            }
+        }
+
         float maxPushSq = maxPush * maxPush;
         for (int iter = 0; iter < maxIterations && d < -1e-4f; iter++)
         {
@@ -210,7 +247,7 @@ public static class HairDeformer
                 dir = inward;
             }
 
-            float step = MathF.Min(-d * 0.95f + 0.01f, stepCap);
+            float step = MathF.Min(-d * 0.95f + 0.01f, MathF.Max(stepCap, -d * 0.65f));
             p += dir * step;
 
             var total = p - p0;
@@ -224,16 +261,28 @@ public static class HairDeformer
             d = sdf.Sample(p);
         }
 
+        if (sdf.ExceedsShell(p, ExactShellClearance, shellStamps, ref shellStamp, out hitDist, out distFromSkull) && distFromSkull > 1e-4f)
+        {
+            float pull = distFromSkull - MathF.Max(0.25f, hitDist - ExactShellClearance);
+            if (pull > 0f)
+            {
+                var cand = p - (p - skullCenter) * (pull / distFromSkull);
+                var total = cand - p0;
+                float totalSq = total.LengthSquared();
+                p = totalSq > maxPushSq ? p0 + total * (maxPush / MathF.Sqrt(totalSq)) : cand;
+            }
+        }
+
         moved = Vector3.DistanceSquared(p, p0) > 1e-10f;
         return p;
     }
 
     /// <summary>
     /// Smooths displacement across <paramref name="rings"/> adjacency hops at the hat-rim boundary so strands exiting beneath a brim curve
-    /// smoothly instead of kinking, while never pulling a displaced vertex back into <c>SDF &lt; 0</c>.
+    /// smoothly instead of kinking, while never pulling a displaced vertex back outside the exact headgear shell or into <c>SDF &lt; 0</c>.
     /// </summary>
     static void SmoothBoundary(Vector3[] localOrig, Vector3[] localNew, Vector3[] disp, bool[] hit, int[][] adj, HeadgearSdf sdf, float maxPush,
-        int rings)
+        int rings, int[]? shellStamps, ref int shellStamp)
     {
         int nw = localOrig.Length;
         var cur = disp;
@@ -256,7 +305,9 @@ public static class HairDeformer
                 if (hit[i])
                 {
                     var cand = cur[i] * 0.75f + avg * 0.25f;
-                    nxt[i] = sdf.Sample(localOrig[i] + cand) >= sdf.Sample(localOrig[i] + cur[i]) - 0.01f ? cand : cur[i];
+                    var candPos = localOrig[i] + cand;
+                    bool shellOk = !sdf.ExceedsShell(candPos, ExactShellClearance, shellStamps, ref shellStamp, out _, out _);
+                    nxt[i] = shellOk && sdf.Sample(candPos) >= sdf.Sample(localOrig[i] + cur[i]) - 0.01f ? cand : cur[i];
                 }
                 else if (avg.LengthSquared() > 1e-8f)
                 {
@@ -280,11 +331,12 @@ public static class HairDeformer
 
     /// <summary>
     /// Clamps <paramref name="p"/> outside the wearer's exact morphed <paramref name="headSurface"/> skin triangles with
-    /// <see cref="SkinClearance"/> (preserving originally embedded scalp roots), allowing a shallow tuck only beneath an ultra-snug cap over the
-    /// covered high/rear crown (never on forehead, brow or face).
+    /// <see cref="SkinClearance"/> (preserving originally embedded scalp roots). Only when the clamped point physically hits a
+    /// <see cref="HeadgearKind.CrownOrHood"/> shell (meaning the skin behind it is occluded by the helmet/band) is it tucked behind the shell down
+    /// to <see cref="SnugShellTuckDepth"/>.
     /// </summary>
     static Vector3 ClampToHeadSurface(Vector3 p0, Vector3 p, HeadgearSdf sdf, HeadBounds head, HeadSurface headSurface, int[] stamps,
-        ref int stamp, bool wasHit)
+        ref int stamp, int[]? shellStamps, ref int shellStamp, bool wasHit)
     {
         if (!wasHit && Vector3.DistanceSquared(p, p0) <= 1e-10f) return p;
 
@@ -299,11 +351,16 @@ public static class HairDeformer
             clamped += surfNrm * (minClearance - s);
         }
 
-        if (wasHit && sdf.Kind == HeadgearKind.CrownOrHood && IsCoveredHighCrown(clamped, head) && sdf.Sample(clamped) < -sdf.Margin)
+        if (wasHit && sdf.Kind == HeadgearKind.CrownOrHood
+            && sdf.ExceedsShell(clamped, ExactShellClearance, shellStamps, ref shellStamp, out float hitDist, out float distFromSkull))
         {
-            float tuckFloor = MathF.Min(minClearance, SnugCrownTuckDepth);
-            float s = headSurface.SignedDepth(p, stamps, ref stamp, out _, out var surfNrm);
-            return s >= tuckFloor ? p : p + surfNrm * (tuckFloor - s);
+            var target = clamped;
+            float pull = distFromSkull - MathF.Max(0.25f, hitDist - ExactShellClearance);
+            if (pull > 0f && distFromSkull > 1e-4f) target = clamped - (clamped - head.SkullCenter) * (pull / distFromSkull);
+
+            float tuckFloor = MathF.Min(minClearance, SnugShellTuckDepth);
+            float s = headSurface.SignedDepth(target, stamps, ref stamp, out _, out var surfNrm);
+            return s >= tuckFloor ? target : target + surfNrm * (tuckFloor - s);
         }
 
         return clamped;
@@ -311,10 +368,10 @@ public static class HairDeformer
 
     /// <summary>
     /// Lifts moved vertices of hair-card triangles whose deformed centroid or edge midpoints bow below <see cref="MidpointClearance"/> over a curved
-    /// forehead or temple while their original hair card sat clear of the skin.
+    /// visible forehead or temple while their original hair card sat clear of the skin.
     /// </summary>
-    static void LiftBowingTriangles(Vector3[] localOrig, Vector3[] clampedLocal, uint[] tris, int[] inv, HeadBounds head, HeadSurface headSurface,
-        int[] stamps, ref int stamp, HeadgearSdf sdf)
+    static void LiftBowingTriangles(Vector3[] localOrig, Vector3[] clampedLocal, uint[] tris, int[] inv, HeadSurface headSurface, int[] stamps,
+        ref int stamp, HeadgearSdf sdf, int[]? shellStamps, ref int shellStamp)
     {
         int nw = localOrig.Length;
         var moved = new bool[nw];
@@ -332,14 +389,14 @@ public static class HairDeformer
                 if (!(moved[a] || moved[b] || moved[c])) continue;
 
                 anyLift |= CheckMidpointLift((localOrig[a] + localOrig[b]) * 0.5f, (clampedLocal[a] + clampedLocal[b]) * 0.5f, a, b, -1,
-                    moved, head, headSurface, stamps, ref stamp, sdf, liftDirSum, liftMax);
+                    moved, headSurface, stamps, ref stamp, sdf, shellStamps, ref shellStamp, liftDirSum, liftMax);
                 anyLift |= CheckMidpointLift((localOrig[b] + localOrig[c]) * 0.5f, (clampedLocal[b] + clampedLocal[c]) * 0.5f, b, c, -1,
-                    moved, head, headSurface, stamps, ref stamp, sdf, liftDirSum, liftMax);
+                    moved, headSurface, stamps, ref stamp, sdf, shellStamps, ref shellStamp, liftDirSum, liftMax);
                 anyLift |= CheckMidpointLift((localOrig[c] + localOrig[a]) * 0.5f, (clampedLocal[c] + clampedLocal[a]) * 0.5f, c, a, -1,
-                    moved, head, headSurface, stamps, ref stamp, sdf, liftDirSum, liftMax);
+                    moved, headSurface, stamps, ref stamp, sdf, shellStamps, ref shellStamp, liftDirSum, liftMax);
                 anyLift |= CheckMidpointLift((localOrig[a] + localOrig[b] + localOrig[c]) * (1f / 3f),
                     (clampedLocal[a] + clampedLocal[b] + clampedLocal[c]) * (1f / 3f), a, b, c,
-                    moved, head, headSurface, stamps, ref stamp, sdf, liftDirSum, liftMax);
+                    moved, headSurface, stamps, ref stamp, sdf, shellStamps, ref shellStamp, liftDirSum, liftMax);
             }
 
             if (!anyLift) break;
@@ -356,10 +413,10 @@ public static class HairDeformer
 
     /// <summary>
     /// Tests one hair-card edge midpoint or triangle centroid against <paramref name="headSurface"/> and records outward lift on the participating
-    /// moved vertices when deformation caused the card to bow into the skin.
+    /// moved vertices when deformation caused the card to bow into visible skin without poking through the headgear shell.
     /// </summary>
-    static bool CheckMidpointLift(Vector3 origMid, Vector3 curMid, int v0, int v1, int v2, bool[] moved, HeadBounds head, HeadSurface headSurface,
-        int[] stamps, ref int stamp, HeadgearSdf sdf, Vector3[] liftDirSum, float[] liftMax)
+    static bool CheckMidpointLift(Vector3 origMid, Vector3 curMid, int v0, int v1, int v2, bool[] moved, HeadSurface headSurface, int[] stamps,
+        ref int stamp, HeadgearSdf sdf, int[]? shellStamps, ref int shellStamp, Vector3[] liftDirSum, float[] liftMax)
     {
         float s = headSurface.SignedDepth(curMid, stamps, ref stamp, out _, out var surfNrm);
         if (s >= MidpointClearance) return false;
@@ -369,7 +426,7 @@ public static class HairDeformer
         if (s >= target || s0 <= s + 0.005f) return false;
 
         float lift = MathF.Min(target - s, 0.08f);
-        if (IsCoveredHighCrown(curMid, head) && sdf.Sample(curMid + surfNrm * lift) < -0.02f) return false;
+        if (sdf.ExceedsShell(curMid + surfNrm * lift, ExactShellClearance, shellStamps, ref shellStamp, out _, out _)) return false;
 
         int movedCount = (moved[v0] ? 1 : 0) + (moved[v1] ? 1 : 0) + (v2 >= 0 && moved[v2] ? 1 : 0);
         int totalCount = v2 >= 0 ? 3 : 2;
@@ -392,17 +449,96 @@ public static class HairDeformer
     }
 
     /// <summary>
-    /// Whether <paramref name="p"/> lies on the high top or rear upper cranium covered by a hat (never on the visible forehead, brow, temples or
-    /// face).
+    /// Tucks hair-card triangles whose deformed edge midpoints or centroid bridge outward through a curved headgear plate or headband (such as a
+    /// hachigane or flared/spike helmet rim), keeping exposed neck vertices outside <paramref name="headSurface"/>.
     /// </summary>
-    static bool IsCoveredHighCrown(Vector3 p, HeadBounds head) =>
-        p.Y > head.MaxY - 0.32f || (p.Y > head.EarLevel + 0.45f && p.Z < head.SkullCenter.Z + 0.25f);
+    static void TuckShellBridgingTriangles(Vector3[] localOrig, Vector3[] clampedLocal, bool[] hit, uint[] tris, int[] inv, HeadBounds head,
+        HeadSurface? headSurface, int[]? headStamps, ref int headStamp, HeadgearSdf sdf, int[]? shellStamps, ref int shellStamp)
+    {
+        int nw = localOrig.Length;
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            var tuckDirSum = new Vector3[nw];
+            var tuckMax = new float[nw];
+            bool anyTuck = false;
+
+            for (int t = 0; t + 2 < tris.Length; t += 3)
+            {
+                int a = inv[tris[t]], b = inv[tris[t + 1]], c = inv[tris[t + 2]];
+                if (!(hit[a] || hit[b] || hit[c])) continue;
+
+                anyTuck |= CheckMidpointShellTuck((clampedLocal[a] + clampedLocal[b]) * 0.5f, a, b, -1, hit, head.SkullCenter, sdf, shellStamps,
+                    ref shellStamp, tuckDirSum, tuckMax);
+                anyTuck |= CheckMidpointShellTuck((clampedLocal[b] + clampedLocal[c]) * 0.5f, b, c, -1, hit, head.SkullCenter, sdf, shellStamps,
+                    ref shellStamp, tuckDirSum, tuckMax);
+                anyTuck |= CheckMidpointShellTuck((clampedLocal[c] + clampedLocal[a]) * 0.5f, c, a, -1, hit, head.SkullCenter, sdf, shellStamps,
+                    ref shellStamp, tuckDirSum, tuckMax);
+                anyTuck |= CheckMidpointShellTuck((clampedLocal[a] + clampedLocal[b] + clampedLocal[c]) * (1f / 3f), a, b, c, hit,
+                    head.SkullCenter, sdf, shellStamps, ref shellStamp, tuckDirSum, tuckMax);
+            }
+
+            if (!anyTuck) break;
+
+            for (int i = 0; i < nw; i++)
+            {
+                if (tuckMax[i] <= 0f) continue;
+                float lenSq = tuckDirSum[i].LengthSquared();
+                if (lenSq <= 1e-10f) continue;
+
+                var cand = clampedLocal[i] + tuckDirSum[i] * (tuckMax[i] / MathF.Sqrt(lenSq));
+                if (headSurface is not null && headStamps is not null)
+                {
+                    float s0 = headSurface.SignedDepth(localOrig[i], headStamps, ref headStamp, out _, out _);
+                    float minClear = MathF.Min(SkinClearance, s0);
+                    float floor = hit[i] ? MathF.Min(minClear, SnugShellTuckDepth) : minClear;
+                    float s = headSurface.SignedDepth(cand, headStamps, ref headStamp, out _, out var surfNrm);
+                    if (s < floor) cand += surfNrm * (floor - s);
+                }
+
+                clampedLocal[i] = cand;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tests one hair-card midpoint or centroid against the exact headgear shell and accumulates an inward radial tuck when the ribbon cuts through
+    /// a plate or band.
+    /// </summary>
+    static bool CheckMidpointShellTuck(Vector3 curMid, int v0, int v1, int v2, bool[] hit, Vector3 skullCenter, HeadgearSdf sdf,
+        int[]? shellStamps, ref int shellStamp, Vector3[] tuckDirSum, float[] tuckMax)
+    {
+        if (!sdf.ExceedsShell(curMid, RimMidpointClearance, shellStamps, ref shellStamp, out float hitDist, out float distFromSkull))
+            return false;
+        if (distFromSkull < 1e-4f) return false;
+
+        float pen = distFromSkull - MathF.Max(0.25f, hitDist - RimMidpointClearance);
+        float tuck = MathF.Min(pen + 0.01f, 0.18f);
+        var inward = (skullCenter - curMid) / distFromSkull;
+
+        AccumulateTuck(v0, hit[v0] ? tuck : MathF.Min(tuck * 0.65f, 0.15f), inward, tuckDirSum, tuckMax);
+        AccumulateTuck(v1, hit[v1] ? tuck : MathF.Min(tuck * 0.65f, 0.15f), inward, tuckDirSum, tuckMax);
+        if (v2 >= 0) AccumulateTuck(v2, hit[v2] ? tuck : MathF.Min(tuck * 0.65f, 0.15f), inward, tuckDirSum, tuckMax);
+        return true;
+    }
+
+    /// <summary>
+    /// Accumulates an inward radial tuck direction and maximum distance on <paramref name="v"/>.
+    /// </summary>
+    static void AccumulateTuck(int v, float tuck, Vector3 inward, Vector3[] tuckDirSum, float[] tuckMax)
+    {
+        if (tuck <= 0f) return;
+        tuckDirSum[v] += inward * tuck;
+        if (tuck > tuckMax[v]) tuckMax[v] = tuck;
+    }
 
     /// <summary>
     /// Clamps <paramref name="p"/> outside the wearer's inner skull ellipsoid when no <see cref="HeadSurface"/> is available (keeping originally
-    /// embedded scalp roots from popping outward), with a tight-cap fallback over the covered high/rear crown only.
+    /// embedded scalp roots from popping outward), tucking beneath the scalp only where a <see cref="HeadgearKind.CrownOrHood"/> shell occludes
+    /// the clamped point.
     /// </summary>
-    static Vector3 ClampToSkull(Vector3 p0, Vector3 p, HeadgearSdf sdf, HeadBounds head, Vector3 invRadii, bool wasHit)
+    static Vector3 ClampToSkull(Vector3 p0, Vector3 p, HeadgearSdf sdf, HeadBounds head, Vector3 invRadii, int[]? shellStamps, ref int shellStamp,
+        bool wasHit)
     {
         if (!wasHit && Vector3.DistanceSquared(p, p0) <= 1e-10f) return p;
 
@@ -417,9 +553,12 @@ public static class HairDeformer
 
         var clamped = head.SkullCenter + u * (minR / r) / invRadii;
 
-        // Ultra-snug crown caps that hug the scalp with zero gap: if clamping to the scalp pushes hair back outside the hat shell over the
-        // covered high/rear crown, permit tucking slightly beneath the hidden scalp (never on face accessories or near the forehead/face).
-        if (wasHit && sdf.Kind == HeadgearKind.CrownOrHood && IsCoveredHighCrown(clamped, head) && sdf.Sample(clamped) < -sdf.Margin)
+        // Ultra-snug crown caps/plates: if clamping to the scalp pushes hair back through the exact headgear shell, permit tucking slightly
+        // beneath the occluded scalp (never on face accessories or uncovered openings).
+        bool occludedByShell = sdf.HasShell
+            ? sdf.ExceedsShell(clamped, ExactShellClearance, shellStamps, ref shellStamp, out _, out _)
+            : sdf.Sample(clamped) < -sdf.Margin;
+        if (wasHit && sdf.Kind == HeadgearKind.CrownOrHood && occludedByShell)
         {
             float snugMinR = MathF.Min(minR, SnugCrownMinRadius);
             return r >= snugMinR ? p : head.SkullCenter + u * (snugMinR / r) / invRadii;
