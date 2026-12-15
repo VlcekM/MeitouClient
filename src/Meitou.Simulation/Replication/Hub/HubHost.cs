@@ -5,8 +5,9 @@ namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
 /// What only the host's connection may do (docs/replication.md "Host and join"), on the tick thread: proving itself with the host token (which also
-/// makes it an admin's, <see cref="HubAdmins"/>), saving, loading, switching the players' mode, the allowlist and giving a faction; and the gate of the
-/// moderation requests, which an admin's connection may make too (<see cref="HubModeration"/>). The host flag is on the connection
+/// makes it an admin's, <see cref="HubAdmins"/>), saving, loading, switching the players' mode, the allowlist and giving a faction; the gate of the
+/// moderation requests, which an admin's connection may make too (<see cref="HubModeration"/>); and the feedback saves any seated player may ask
+/// for (<see cref="HostRequestKind.FeedbackSave"/>). The host flag is on the connection
 /// (<see cref="HubClient.IsHost"/>), not the seat: a load numbers the seats again.
 /// </summary>
 sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allowlist, HubModeration moderation)
@@ -49,11 +50,17 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     #region Requests
 
     /// <summary>
-    /// A host request: a moderation request is carried out for an admin's connection (the host's is one), any other for the host's alone; the client is
-    /// told how it ended.
+    /// A host request: a moderation request is carried out for an admin's connection (the host's is one), a feedback save for any seated player's,
+    /// any other for the host's alone; the client is told how it ended (a feedback save once it is uploaded, unless refused at once).
     /// </summary>
     public void Request(World world, HubClient client, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text)
     {
+        if (kind == HostRequestKind.FeedbackSave)
+        {
+            // answered when the save is uploaded (AnswerFeedbackSaves), unless refused now
+            if (FeedbackSave(world, client, text) is var refused and not HostResult.Ok) replies.HostAnswered(client, kind, refused);
+            return;
+        }
         replies.HostAnswered(client, kind, Authorized(world, client, clients, kind, text));
     }
 
@@ -131,6 +138,57 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
 
         world.Commands.Enqueue(new SeatFactionCommand(playerId, factionId) { Tick = world.Tick });
         return HostResult.Ok;
+    }
+
+    #endregion
+
+    #region Feedback saves
+
+    /// <summary>
+    /// The feedback saves that have ended (any thread), answered on the next frame.
+    /// </summary>
+    readonly System.Collections.Concurrent.ConcurrentQueue<(HubClient Client, HostResult Result)> _feedbackSavesDone = new();
+
+    /// <summary>
+    /// When each player last had a feedback save queued (<see cref="System.Diagnostics.Stopwatch"/> timestamps), by identity.
+    /// </summary>
+    readonly Dictionary<string, long> _feedbackSaveAsked = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A seated player asks for a feedback save for the report whose upload token is <paramref name="token"/>: refused when the server turns
+    /// them off (<see cref="ServerScaling.NoFeedbackSaves"/>), the player is not seated, the token is not one, or the player asked within
+    /// <see cref="HubSettings.FeedbackSaveInterval"/>; otherwise the game queues it (<see cref="IHubHostActions.FeedbackSave"/>).
+    /// </summary>
+    HostResult FeedbackSave(World world, HubClient client, string token)
+    {
+        if (world.Settings.Server?.NoFeedbackSaves == true || Actions is null) return HostResult.Off;
+        if (client.Seat is null || client.PlayerId is not { } playerId) return HostResult.NoSuchPlayer;
+        if (!IsUploadToken(token)) return HostResult.BadText;
+
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (_feedbackSaveAsked.TryGetValue(playerId, out long last)
+            && System.Diagnostics.Stopwatch.GetElapsedTime(last, now) < settings.FeedbackSaveInterval) return HostResult.Busy;
+
+        var result = Actions.FeedbackSave(token, done => _feedbackSavesDone.Enqueue((client, done)));
+        if (result == HostResult.Ok) _feedbackSaveAsked[playerId] = now;
+        return result;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="token"/> has the form of a reports service upload token (services/Meitou.Reports <c>Feedback.ValidToken</c>): 32
+    /// lower-case hex digits.
+    /// </summary>
+    static bool IsUploadToken(string token) => token.Length == 32 && token.All(char.IsAsciiHexDigitLower);
+
+    /// <summary>
+    /// On the tick thread: tells each player whose feedback save has ended how it ended (a player who has left is not told).
+    /// </summary>
+    public void AnswerFeedbackSaves()
+    {
+        while (_feedbackSavesDone.TryDequeue(out var done))
+        {
+            if (done.Client.Connection.IsOpen) replies.HostAnswered(done.Client, HostRequestKind.FeedbackSave, done.Result);
+        }
     }
 
     #endregion

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Meitou.Game.DevTools;
 using Meitou.Game.Ui;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Host;
 
@@ -101,20 +102,40 @@ sealed class FeedbackCapture(GameHost host)
     }
 
     /// <summary>
-    /// In a world, singleplayer or multiplayer (host or client): there is a camera to report and a navmesh to draw. A save also needs
-    /// <see cref="GameSaves.SavesAvailable"/>, which a multiplayer game never has (<see cref="SaveMissing"/>).
+    /// In a world, singleplayer or multiplayer (host or client): there is a camera to report, a navmesh to draw and a save to attach (in
+    /// multiplayer the server's, <see cref="SaveMissing"/>).
     /// </summary>
     bool FeedbackInWorld => !host.Player.TitleOpen && host.Session.CurrentSnapshot.Viewer.Exists;
 
     /// <summary>
-    /// Why the form cannot attach a save now (translated), null when it can: outside a world, or when <see cref="GameSaves.SavesAvailable"/> says no,
-    /// worded for the form in multiplayer (the world is the server's, saved in its own process; the host-only refusal would read wrong to the host).
+    /// Why the form cannot attach a save now (translated), null when it can: outside a world, on a server that sends no feedback saves
+    /// (<see cref="Simulation.Session.WorldRules.NoFeedbackSaves"/>), or in singleplayer when <see cref="GameSaves.SavesAvailable"/> says no. In
+    /// multiplayer the server saves its world and uploads it to the report (<see cref="HostRequestKind.FeedbackSave"/>).
     /// </summary>
     string? SaveMissing(bool inWorld)
     {
         if (!inWorld) return Loc.Tr("only in a game");
-        if (host.Saves.SavesAvailable(out string reason)) return null;
-        return host.Replica is not null ? Loc.Tr("not in multiplayer") : reason;
+        if (host.Replica is not null) return host.Session.CurrentSnapshot.Rules.NoFeedbackSaves ? Loc.Tr("not on this server") : null;
+        return host.Saves.SavesAvailable(out string reason) ? null : reason;
+    }
+
+    /// <summary>
+    /// Asks the server to save its world and upload the save to the report whose upload token is <paramref name="token"/>; null once it has, else
+    /// why not, worded for the form. The server answers when the upload ends, so the wait is the upload's longest (<see
+    /// cref="FeedbackSender.UploadTimeout"/>) and a few minutes for the save's write; it ends early when the connection does.
+    /// </summary>
+    static async Task<string?> ServerSave(Replica.ReplicaConnection replica, string token)
+    {
+        return await replica.AskHost(HostRequestKind.FeedbackSave, token, FeedbackSender.UploadTimeout + TimeSpan.FromMinutes(5)) switch
+        {
+            HostResult.Ok => null,
+            null => "The server did not answer about its save. Untick the save to send without it.",
+            HostResult.Off => "This server does not send its save with feedback reports. Untick the save to send without it.",
+            HostResult.Busy => "The server is saving or loading already, or sent your last save less than a minute ago. Try again in a moment.",
+            HostResult.TooLarge => "The server's save is over the 95 MB limit zipped. Untick the save to send without it.",
+            HostResult.NoSuchPlayer => "The server saves only for a player in its game. Untick the save to send without it.",
+            _ => "The server could not save its world or send it (the server's log says why). Untick the save to send without it.",
+        };
     }
 
     /// <summary>
@@ -273,7 +294,13 @@ sealed class FeedbackCapture(GameHost host)
         }
         string? saveFolder = null;
         Task? saveWritten = null;
-        if (form.Save)
+        Func<string, Task<string?>>? serverSave = null;
+        if (form.Save && host.Replica is { } replica)
+        {
+            // the world is the server's: it saves and uploads it once the report has its token
+            serverSave = token => ServerSave(replica, token);
+        }
+        else if (form.Save)
         {
             if (host.Saves.Busy())
             {
@@ -281,24 +308,22 @@ sealed class FeedbackCapture(GameHost host)
                 host.Player.FeedbackPanel.FeedbackProgress("A save or load is still in progress. Try again in a moment.", error: true);
                 return;
             }
-            saveFolder = Path.Combine(Path.GetTempPath(), $"meitou-feedback-{Guid.NewGuid():N}", $"feedback-{DateTime.Now:yyyyMMdd-HHmmss}");
-            var before = host.Saves.SaveWrite;
-            host.Saves.QuickSaveNow(saveFolder, feedback: true);
-            if (ReferenceEquals(host.Saves.SaveWrite, before))
+            saveFolder = FeedbackSender.NewSaveFolder();
+            saveWritten = host.Saves.QuickSaveNow(saveFolder, feedback: true);
+            if (saveWritten is null)
             {
                 host.Player.FeedbackPanel.FeedbackSending = false;
                 host.Player.FeedbackPanel.FeedbackProgress(
                     "The game could not be saved (log.txt says why). Untick the save to send without it.", error: true);
                 return;
             }
-            saveWritten = host.Saves.SaveWrite;
         }
         var entries = Data.LoadOrder.FromInstall(host.Install).Entries;
         string[] mods = [.. entries.Select(e => e.Name)];
         var package = new FeedbackPackage(form, BuildVersion.Tag, BuildVersion.Commit, FeedbackSender.Platform(), mods, WorkshopIds(entries),
             form.Screenshot ? _feedbackPicture : null, form.Navmesh ? _feedbackNavPicture : null, _feedbackLocation, saveFolder, saveWritten,
-            Logs(), _feedbackMode, host.Config.FeedbackJson());
-        _feedbackStatus = _feedbackStatusShown = form.Save ? "Saving the game..." : "Sending...";
+            Logs(), _feedbackMode, host.Config.FeedbackJson(), serverSave);
+        _feedbackStatus = _feedbackStatusShown = saveFolder is not null ? "Saving the game..." : "Sending...";
         host.Player.FeedbackPanel.FeedbackProgress(_feedbackStatus);
         host.Player.FeedbackPanel.FeedbackSending = true;
         _feedbackSend = Task.Run(() => FeedbackSender.Send(package, s => Volatile.Write(ref _feedbackStatus, s)));

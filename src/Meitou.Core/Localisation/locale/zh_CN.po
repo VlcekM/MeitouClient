@@ -10752,5 +10752,5 @@ msgstr "附上存档（{1}）"
 msgid "only in a game"
 msgstr "仅在游戏中"
 
-msgid "not in multiplayer"
-msgstr "多人游戏中不可用"
+msgid "not on this server"
+msgstr "此服务器不可用"

@@ -9943,5 +9943,5 @@ msgstr "Adjuntar una partida guardada ({1})"
 msgid "only in a game"
 msgstr "solo en partida"
 
-msgid "not in multiplayer"
-msgstr "no en multijugador"
+msgid "not on this server"
+msgstr "no en este servidor"

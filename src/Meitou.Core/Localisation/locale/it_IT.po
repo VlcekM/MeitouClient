@@ -9943,5 +9943,5 @@ msgstr "Allega un salvataggio ({1})"
 msgid "only in a game"
 msgstr "solo in partita"
 
-msgid "not in multiplayer"
-msgstr "non in multigiocatore"
+msgid "not on this server"
+msgstr "non su questo server"

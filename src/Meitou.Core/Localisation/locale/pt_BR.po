@@ -10359,5 +10359,5 @@ msgstr "Anexar um save ({1})"
 msgid "only in a game"
 msgstr "só num jogo"
 
-msgid "not in multiplayer"
-msgstr "não no multijogador"
+msgid "not on this server"
+msgstr "não neste servidor"

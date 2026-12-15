@@ -9939,5 +9939,5 @@ msgstr "저장 파일 첨부 ({1})"
 msgid "only in a game"
 msgstr "게임 중에만"
 
-msgid "not in multiplayer"
-msgstr "멀티플레이에서는 불가"
+msgid "not on this server"
+msgstr "이 서버에서는 불가"

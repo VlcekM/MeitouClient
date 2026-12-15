@@ -9947,5 +9947,5 @@ msgstr "Приложить сохранение ({1})"
 msgid "only in a game"
 msgstr "только в игре"
 
-msgid "not in multiplayer"
-msgstr "не в мультиплеере"
+msgid "not on this server"
+msgstr "не на этом сервере"

@@ -9943,5 +9943,5 @@ msgstr "Joindre une sauvegarde ({1})"
 msgid "only in a game"
 msgstr "en partie seulement"
 
-msgid "not in multiplayer"
-msgstr "pas en multijoueur"
+msgid "not on this server"
+msgstr "pas sur ce serveur"

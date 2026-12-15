@@ -465,10 +465,49 @@ public sealed class ReplicaConnection : IDisposable
     public void AskHostMap() => _link.SendQuery(QueryKind.HostMap);
 
     /// <summary>
-    /// Asks the server to carry out a host request (a moderation request refused unless <see cref="IsAdmin"/>, any other unless <see cref="IsHost"/>);
-    /// the answer lands in <see cref="LastHostReply"/>.
+    /// Asks the server to carry out a host request (a moderation request refused unless <see cref="IsAdmin"/>, any other unless <see cref="IsHost"/>;
+    /// a feedback save goes through <see cref="AskHost"/>); the answer lands in <see cref="LastHostReply"/>.
     /// </summary>
     public bool SendHostRequest(HostRequestKind kind, string text) => _link.SendHostRequest(kind, text);
+
+    /// <summary>
+    /// Sends a host request and waits for the server's answer of that kind; null when it could not be sent, the connection ended or no answer came
+    /// within <paramref name="timeout"/>. A feedback save's answer comes only here, never to <see cref="LastHostReply"/>.
+    /// </summary>
+    public async Task<HostResult?> AskHost(HostRequestKind kind, string text, TimeSpan timeout)
+    {
+        var answer = new TaskCompletionSource<HostResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Answered(HostRequestKind k, HostResult result)
+        {
+            if (k == kind) answer.TrySetResult(result);
+        }
+
+        _link.HostAnswered += Answered;
+        try
+        {
+            if (!_link.SendHostRequest(kind, text)) return null;
+
+            long start = Stopwatch.GetTimestamp();
+            while (true)
+            {
+                try
+                {
+                    return await answer.Task.WaitAsync(TimeSpan.FromSeconds(1));
+                }
+                catch (TimeoutException) when (!Ended && Stopwatch.GetElapsedTime(start) < timeout)
+                {
+                }
+                catch (TimeoutException)
+                {
+                    return null;
+                }
+            }
+        }
+        finally
+        {
+            _link.HostAnswered -= Answered;
+        }
+    }
 
     /// <summary>
     /// An answer arrived (receive thread).
@@ -485,7 +524,12 @@ public sealed class ReplicaConnection : IDisposable
     /// <summary>
     /// A host request was answered (receive thread).
     /// </summary>
-    void OnHostAnswered(HostRequestKind kind, HostResult result) => LastHostReply = new(kind, result, Interlocked.Increment(ref _hostReplies));
+    void OnHostAnswered(HostRequestKind kind, HostResult result)
+    {
+        if (kind == HostRequestKind.FeedbackSave) return;   // the feedback form's, through AskHost: not a server window's request
+
+        LastHostReply = new(kind, result, Interlocked.Increment(ref _hostReplies));
+    }
 
     /// <summary>
     /// How the last admin login or logout ended (null before one was answered).

@@ -58,6 +58,11 @@ sealed class GameOptions
     public bool NoPlayerShops { get; set; }
 
     /// <summary>
+    /// Refuse players' feedback saves: the server's world never goes with a feedback report (docs/feedback.md).
+    /// </summary>
+    public bool NoFeedbackSaves { get; set; }
+
+    /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; set; }
@@ -542,6 +547,7 @@ sealed class GameOptions
           --force-camera-leash       Keep each client camera but an admin's near its own squads (the default).
           --free-building-moves      with --server: clients may move buildings with the build gizmo past half their size, as their setting says
           --no-player-shops          disable multiplayer shop counters
+          --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
@@ -839,6 +845,9 @@ sealed class GameOptions
             case "--no-player-shops":
                 g.NoPlayerShops = true;
                 break;
+            case "--no-feedback-saves":
+                g.NoFeedbackSaves = true;
+                break;
             case "--mutual-war":
                 g.MutualWar = true;
                 break;
@@ -1079,6 +1088,7 @@ sealed class GameOptions
             ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
+            NoFeedbackSaves = NoFeedbackSaves,
             NoLandlords = NoLandlords,
             MaxHousesPerTown = MaxHousesPerTown,
             PvpZone = PvpZone,

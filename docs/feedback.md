@@ -52,10 +52,18 @@ log_dialogue.txt, [simulation](simulation.md#action-log)) always go along, those
 Discord name nor a GitHub account will be sent (the report may be closed if the player cannot be asked about it), and when the loaded data
 holds 100 mods or more (`FeedbackPanel.ManyMods`: the data files beside the core ones, `GameDatabase.Files`, read from memory) that the player
 should check none of them causes it. The ticks, the name and the account are kept in meitou.user.json (`feedback`) and saved on each send.
-In multiplayer (host or client) the camera's location and the navmesh screenshot are sent as in singleplayer; the save is not ("not in
-multiplayer": the world is the server's, saved in the server's own process). The screenshot is the frame after the press, drawn without the game menu and what it opens, the form, the settings
-panel, debug overlays and pointer (the classic screens and Meitou UI's own windows alike ask `FeedbackPanel.HiddenInShot`); PNG (rows filtered), scaled to at most 2560 × 1440 and then by 0.75 until under 4.5 MB: GitHub's image proxy refuses images over 5 MB (**Verified** on a feedback issue: a 7.7 MB screenshot showed "Content length exceeded"; that 1440p frame is 5.6 MB filtered, 3.3 MB at 1080p), so the service links a picture over 5,000,000 bytes (from older games) instead of embedding it. The save is made only when Send is pressed (only
-in a singleplayer game, not in multiplayer, whose world is the server's; the rest of the report sends from multiplayer as from a game), into a temporary folder, zipped and deleted after; over 95 MB zipped it is refused before anything is sent. The logs go as the
+In multiplayer (host or client) the camera's location and the navmesh screenshot are sent as in singleplayer, and the save is the server's: once the
+report has its upload token and the other attachments are up, the game asks the server with the host request `FeedbackSave` (the token as its
+text; `ReplicaConnection.AskHost`). Any seated player may ask, at most once a minute (`HubSettings.FeedbackSaveInterval`); the server
+(`ServerHostActions.FeedbackSave`, one at a time, refused as `Busy` while a save or load is under way or asked for) writes a feedback save on its
+next loop frame (`GameSaves.FeedbackSaveRequested`), zips it and uploads it to the report itself (`FeedbackSender.SendServerSave`), then answers
+`Ok`, or `Failed`, `TooLarge` (over 95 MB zipped) or `Busy`. A feedback save names no player: every player id in it (the clans' bindings and
+roles, the squads' control lists), which on a server is the player's identity, is written as `player-1`, `player-2` and so on, the same id the
+same name (`SaveIdentities.Hide`). A server started with `--no-feedback-saves`
+answers `Off`, and its world rules say so (`WorldRules.NoFeedbackSaves`), so the form greys the save tick ("not on this server") before sending.
+The form waits for the answer as long as the server's upload may take and a few minutes more, less if the connection ends, and opens the issue
+only after `Ok`; any other answer stops the send with a message to untick the save. The screenshot is the frame after the press, drawn without the game menu and what it opens, the form, the settings
+panel, debug overlays and pointer (the classic screens and Meitou UI's own windows alike ask `FeedbackPanel.HiddenInShot`); PNG (rows filtered), scaled to at most 2560 × 1440 and then by 0.75 until under 4.5 MB: GitHub's image proxy refuses images over 5 MB (**Verified** on a feedback issue: a 7.7 MB screenshot showed "Content length exceeded"; that 1440p frame is 5.6 MB filtered, 3.3 MB at 1080p), so the service links a picture over 5,000,000 bytes (from older games) instead of embedding it. The save is made only when Send is pressed (in multiplayer by the server, above), into a temporary folder, zipped and deleted after; over 95 MB zipped it is refused before anything is sent. The logs go as the
 service's one log attachment, gzipped: a single file as it is, several one after another, each after a `======== <file> ========` line
 (each is kept under 10 MiB, `GameLog`). The logs are written with the player's home folder (`Environment.SpecialFolder.UserProfile`)
 shown with its last part, the user name, as `<username>` (`C:\Users\<username>`, either slash, any case; `UserName`), and the automatic

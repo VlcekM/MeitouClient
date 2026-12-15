@@ -486,8 +486,8 @@ public sealed class ReplicaLink : IDisposable
     }
 
     /// <summary>
-    /// Asks the server to carry out a host request (the server refuses a moderation request unless <see cref="IsAdmin"/>, any other unless
-    /// <see cref="IsHost"/>); the answer comes to <see cref="HostAnswered"/>.
+    /// Asks the server to carry out a host request (the server refuses a moderation request unless <see cref="IsAdmin"/>, a feedback save unless
+    /// the player is seated, any other unless <see cref="IsHost"/>); the answer comes to <see cref="HostAnswered"/>.
     /// </summary>
     public bool SendHostRequest(HostRequestKind kind, string text)
     {

@@ -22,4 +22,11 @@ public interface IHubHostActions
     /// The saves the server can load, the newest first.
     /// </summary>
     IReadOnlyList<HostSave> Saves();
+
+    /// <summary>
+    /// Queues a save of the world for a player's feedback report and its upload to the report whose upload token is <paramref name="token"/>
+    /// (<see cref="HostRequestKind.FeedbackSave"/>). <see cref="HostResult.Ok"/>: queued, and <paramref name="done"/> is called once, from any
+    /// thread, with how it ended; anything else: refused now, and <paramref name="done"/> is never called.
+    /// </summary>
+    HostResult FeedbackSave(string token, Action<HostResult> done) => HostResult.Off;
 }

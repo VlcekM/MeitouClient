@@ -20,6 +20,11 @@ public sealed record WorldRules
     public bool LimitBuildingMoves { get; init; }
 
     /// <summary>
+    /// The server sends no feedback saves (<see cref="ServerScaling.NoFeedbackSaves"/>).
+    /// </summary>
+    public bool NoFeedbackSaves { get; init; }
+
+    /// <summary>
     /// <see cref="Player.PlayerRoster.MutualWar"/>.
     /// </summary>
     public bool MutualWar { get; init; }
@@ -228,6 +233,7 @@ public sealed record WorldRules
         Seed = world.Seed,
         ForceCameraLeash = world.Settings.Server?.ForceCameraLeash == true,
         LimitBuildingMoves = world.Settings.Server?.LimitBuildingMoves == true,
+        NoFeedbackSaves = world.Settings.Server?.NoFeedbackSaves == true,
         MutualWar = world.Players.MutualWar,
         PvpZone = world.PvpZone?.Names ?? "",
         BenchFacingFix = world.BenchFacingFix,

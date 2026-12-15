@@ -191,7 +191,7 @@ sealed class WorldFrameRunner(GameHost host)
     internal void StepBetweenTicks(double frameDt)
     {
         host.News.Pump();
-        host.FeedbackCapture.HandleFeedback();   // a replica sends feedback too, without a save
+        host.FeedbackCapture.HandleFeedback();   // a replica sends feedback too, the server's save with it
 
         // Saves, loads and new games are the host's: a replica has no world of its own to save or swap; its main menu leaves the server.
         if (host.Replica is null)

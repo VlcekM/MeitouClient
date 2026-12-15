@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Meitou.Data.Textures;
 using Meitou.Game.Ui;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Host;
 
@@ -13,11 +14,13 @@ namespace Meitou.Game.Host;
 /// One feedback report as the host hands it over: the form, the game's details (with each load order entry's workshop item, null when none), the
 /// screenshot and the navmesh screenshot being encoded, the camera's location and the save being written (a temporary folder), each null when not
 /// sent, the paths of the logs sent (log.txt and the action and dialogue logs, those that exist), the session mode (singleplayer, multiplayer-host,
-/// multiplayer-client or title), and the sanitized <c>meitou.user.json</c> text (null when not sent).
+/// multiplayer-client or title), and the sanitized <c>meitou.user.json</c> text (null when not sent). In multiplayer the save is the server's:
+/// <paramref name="ServerSave"/> asks the server to save and upload it to the report (given its upload token) and answers null once it has, else why
+/// not.
 /// </summary>
 sealed record FeedbackPackage(FeedbackForm Form, string Version, string Commit, string Platform, IReadOnlyList<string> Mods,
     IReadOnlyList<ulong?> Workshop, Task<byte[]>? Screenshot, Task<byte[]>? Navmesh, string? Location, string? SaveFolder, Task? SaveWritten,
-    IReadOnlyList<string> Logs, string? Mode = null, string? Settings = null);
+    IReadOnlyList<string> Logs, string? Mode = null, string? Settings = null, Func<string, Task<string?>>? ServerSave = null);
 
 /// <summary>
 /// A sent report's GitHub issue, or why it was not sent.
@@ -39,9 +42,34 @@ static class FeedbackSender
     /// </summary>
     const long SaveMax = 95_000_000;
     /// <summary>
-    /// The client for the feedback service, with a 30 min timeout (uploads are large).
+    /// How long one call to the feedback service may take (uploads are large).
     /// </summary>
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
+    internal static readonly TimeSpan UploadTimeout = TimeSpan.FromMinutes(30);
+    /// <summary>
+    /// The client for the feedback service.
+    /// </summary>
+    static readonly HttpClient Http = new() { Timeout = UploadTimeout };
+
+    /// <summary>
+    /// The one way to choose where a feedback save is written: a save folder in a new temporary folder of its own, which the send deletes
+    /// (<see cref="DeleteSaveFolder"/>); never build the path inline.
+    /// </summary>
+    internal static string NewSaveFolder() =>
+        Path.Combine(Path.GetTempPath(), $"meitou-feedback-{Guid.NewGuid():N}", $"feedback-{DateTime.Now:yyyyMMdd-HHmmss}");
+
+    /// <summary>
+    /// Deletes the temporary folder of a feedback save folder made by <see cref="NewSaveFolder"/>, and the zip beside it; never throws.
+    /// </summary>
+    static void DeleteSaveFolder(string folder)
+    {
+        try
+        {
+            if (Path.GetDirectoryName(folder) is { } temp && Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     /// <summary>
     /// The report sent; <paramref name="status"/> hears each step. Never throws: a failure is the result's error, for the form.
@@ -72,13 +100,7 @@ static class FeedbackSender
         }
         finally
         {
-            try
-            {
-                if (temp is not null && Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-            }
+            if (p.SaveFolder is not null) DeleteSaveFolder(p.SaveFolder);
         }
     }
 
@@ -95,8 +117,7 @@ static class FeedbackSender
             await p.SaveWritten!;
             status("Zipping the save...");
             zip = Path.Combine(temp!, "save.zip");
-            await Task.Run(() => ZipFile.CreateFromDirectory(p.SaveFolder, zip, CompressionLevel.Optimal, includeBaseDirectory: true));
-            long size = new FileInfo(zip).Length;
+            long size = await ZipSave(p.SaveFolder, zip);
             if (size > SaveMax) return new(0, null, $"The save is {Mb(size)} zipped, over the 95 MB limit. Untick it to send without it.");
         }
         byte[]? log = p.Logs.Count == 0 ? null : await Task.Run(() => GzipLogs(p.Logs));
@@ -105,6 +126,11 @@ static class FeedbackSender
         status("Sending...");
         string token = await CreateReport(p, png, navPng, zip, log, settings);
         await UploadAttachments(token, png, navPng, zip, log, settings, status);
+        if (p.ServerSave is not null)
+        {
+            status("The server is saving the game and sending the save...");
+            if (await p.ServerSave(token) is { } why) return new(0, null, why);
+        }
         status("Opening the issue...");
         var issue = await Answer(await Http.PostAsync($"{ServiceUrl}/feedback/{token}/send", null));
         return new((int)issue["number"]!, (string)issue["url"]!, null);
@@ -131,7 +157,7 @@ static class FeedbackSender
             ["screenshot"] = png is not null,
             ["navmesh"] = navPng is not null,
             ["location"] = p.Location,
-            ["save"] = zip is not null,
+            ["save"] = zip is not null || p.ServerSave is not null,
             ["log"] = log is not null,
             ["settings"] = settings is not null,
         };
@@ -307,6 +333,47 @@ static class FeedbackSender
     /// Bytes as megabytes to one decimal ("12.3 MB").
     /// </summary>
     static string Mb(long bytes) => (bytes / 1_000_000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+
+    /// <summary>
+    /// Zips the save <paramref name="folder"/> (with its folder) into <paramref name="zip"/>; the zip's size.
+    /// </summary>
+    static async Task<long> ZipSave(string folder, string zip)
+    {
+        await Task.Run(() => ZipFile.CreateFromDirectory(folder, zip, CompressionLevel.Optimal, includeBaseDirectory: true));
+        return new FileInfo(zip).Length;
+    }
+
+    /// <summary>
+    /// On a server: zips the feedback save written into <paramref name="folder"/> and uploads it as the save of the report whose upload token is
+    /// <paramref name="token"/> (a player's <see cref="HostRequestKind.FeedbackSave"/>); how it ended. Never throws; the folder is deleted
+    /// (<see cref="NewSaveFolder"/>).
+    /// </summary>
+    public static async Task<HostResult> SendServerSave(string token, string folder, Task written)
+    {
+        try
+        {
+            await written;
+            string zip = Path.Combine(Path.GetDirectoryName(folder)!, "save.zip");
+            long size = await ZipSave(folder, zip);
+            if (size > SaveMax)
+            {
+                Console.WriteLine($"feedback  a player's save not sent: {Mb(size)} zipped, over the limit");
+                return HostResult.TooLarge;
+            }
+            await Put(token, "save", new FileUpload(zip, _ => { }), "application/zip");
+            Console.WriteLine($"feedback  a player's save sent ({Mb(size)})");
+            return HostResult.Ok;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"feedback  a player's save not sent: {e.Message}");
+            return HostResult.Failed;
+        }
+        finally
+        {
+            DeleteSaveFolder(folder);
+        }
+    }
 
     /// <summary>
     /// A refusal of the feedback service, with its reason for the player.

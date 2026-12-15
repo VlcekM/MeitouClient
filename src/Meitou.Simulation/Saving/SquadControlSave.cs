@@ -32,6 +32,16 @@ static class SquadControlSave
     }
 
     /// <summary>
+    /// Writes each member key on the platoon's list as <paramref name="hide"/> names it (<see cref="SaveIdentities.Hide"/>).
+    /// </summary>
+    internal static void HideIdentities(FcsRecord platoon, Func<string, string> hide)
+    {
+        if (platoon.Strings.GetValueOrDefault(ControllersKey) is not { Length: > 0 } joined) return;
+
+        platoon.Strings[ControllersKey] = string.Join('\n', joined.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(hide));
+    }
+
+    /// <summary>
     /// Gives a loaded squad of a human faction the list its platoon record holds.
     /// </summary>
     internal static void Read(FcsRecord platoon, World world, Squad squad)

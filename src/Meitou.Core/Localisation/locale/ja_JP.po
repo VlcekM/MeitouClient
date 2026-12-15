@@ -9939,5 +9939,5 @@ msgstr "セーブを添付（{1}）"
 msgid "only in a game"
 msgstr "ゲーム中のみ"
 
-msgid "not in multiplayer"
-msgstr "マルチプレイでは不可"
+msgid "not on this server"
+msgstr "このサーバーでは不可"

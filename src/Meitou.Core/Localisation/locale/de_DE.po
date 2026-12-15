@@ -9943,5 +9943,5 @@ msgstr "Spielstand anhängen ({1})"
 msgid "only in a game"
 msgstr "nur im Spiel"
 
-msgid "not in multiplayer"
-msgstr "nicht im Mehrspielermodus"
+msgid "not on this server"
+msgstr "nicht auf diesem Server"
