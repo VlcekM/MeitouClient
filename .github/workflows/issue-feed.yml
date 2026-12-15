@@ -1,0 +1,81 @@
+# Posts opened, closed, and reopened issues to a community-facing Discord channel as the Tinfist bot
+# (secret DISCORD_BOT_TOKEN, variable DISCORD_ISSUES_CHANNEL); skipped when either is not set.
+name: Issue feed
+
+on:
+  issues:
+    types: [opened, closed, reopened]
+
+permissions: {}
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post issue update to Discord
+        shell: pwsh
+        env:
+          BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          CHANNEL: ${{ vars.DISCORD_ISSUES_CHANNEL }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $channel = ([string]$env:CHANNEL).Trim()
+          if (-not $env:BOT_TOKEN -or -not $channel) {
+            'DISCORD_BOT_TOKEN or DISCORD_ISSUES_CHANNEL not set; issue feed skipped.' >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          $ev = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          $issue = $ev.issue
+          if (-not $issue) { exit 0 }
+
+          $action = [string]$ev.action
+          $reason = [string]$issue.state_reason
+          switch ($action) {
+            'opened' {
+              $label = 'Issue opened'
+              $color = 0xE0A030
+            }
+            'reopened' {
+              $label = 'Issue reopened'
+              $color = 0x5865F2
+            }
+            'closed' {
+              if ($reason -eq 'not_planned') {
+                $label = 'Issue closed (not planned)'
+                $color = 0x808080
+              } elseif ($reason -eq 'duplicate') {
+                $label = 'Issue closed (duplicate)'
+                $color = 0x808080
+              } else {
+                $label = 'Issue closed (completed)'
+                $color = 0x3BA55C
+              }
+            }
+            default { exit 0 }
+          }
+
+          $rawTitle = ("#$($issue.number) $($issue.title)" -replace '[\r\n]+', ' ').Trim()
+          if ($rawTitle.Length -gt 256) {
+            $cut = 253
+            if ([char]::IsHighSurrogate($rawTitle[$cut - 1])) { $cut-- }
+            $rawTitle = $rawTitle.Substring(0, $cut) + '...'
+          }
+
+          $payload = @{
+            allowed_mentions = @{ parse = @() }
+            embeds = @(@{
+              author = @{ name = $label }
+              title  = $rawTitle
+              url    = [string]$issue.html_url
+              color  = $color
+            })
+          } | ConvertTo-Json -Depth 5 -Compress
+
+          $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
+          # Discord's Cloudflare answers a bot call with a browser-like User-Agent (pwsh's default) with 40333 "internal network error".
+          Invoke-RestMethod -Uri "https://discord.com/api/v10/channels/$channel/messages" `
+            -Method Post `
+            -Headers @{ Authorization = "Bot $env:BOT_TOKEN" } `
+            -UserAgent 'DiscordBot (https://github.com/VlcekM/MeitouClient, 1.0)' `
+            -ContentType 'application/json; charset=utf-8' `
+            -Body $bytes | Out-Null
