@@ -646,23 +646,24 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// The XP of a blow for both sides: the attacker's weapon skill (or unarmed) and strength, the defender's defence and toughness by the damage
-    /// it took. The opponent's skill is a rating (<c>FUN_1408c6980</c>, <b>Observed</b>): the attacker's events read the defender's defence
-    /// rating without the guard term (<c>FUN_140886290(x, 0)</c>), the defender's the attacker's attack rating (<c>FUN_140884ee0</c>).
+    /// it took. Both sides' own and opponent skills are effective ratings (<c>FUN_1408c6980</c>, <b>Verified</b>): attack uses
+    /// <c>FUN_140884ee0</c> and defence uses <c>FUN_140886290(x, 0)</c> without the guard term.
     /// </summary>
     void GainCombatXp(World world, int a, int d, CharacterCold attacker, CharacterCold defender, XpEvent attackerEvent, XpEvent? defenderEvent,
         float damageTaken = 0)
     {
         var af = attacker.Fighter!;
         var df = defender.Fighter!;
+        float aAttack = AttackRating(world, a, attacker, af);
+        float dDefence = DefenceRating(world, d, defender, df, guard: false);
         float aStrength = StrengthFactor(attacker, af);
         var attackerWeapon = af.Unarmed ? StatsEnumerated.None : af.Weapon!.Skill;
-        _xp.Combat(attacker.Stats!, attacker.Race!, attackerEvent, af.Unarmed, attackerWeapon, DefenceRating(world, d, defender, df, guard: false),
-            aStrength);
+        _xp.Combat(attacker.Stats!, attacker.Race!, attackerEvent, af.Unarmed, attackerWeapon, dDefence, aStrength, damageTaken: 0, ownSkill: aAttack);
         if (defenderEvent is not { } ev) return;
 
         float dStrength = StrengthFactor(defender, df);
         var weaponStat = df.Unarmed || ev == XpEvent.HitTaken ? StatsEnumerated.None : df.Weapon!.Skill;
-        _xp.Combat(defender.Stats!, defender.Race!, ev, df.Unarmed, weaponStat, AttackRating(world, a, attacker, af), dStrength, damageTaken);
+        _xp.Combat(defender.Stats!, defender.Race!, ev, df.Unarmed, weaponStat, aAttack, dStrength, damageTaken, ownSkill: dDefence);
     }
 
     /// <summary>
