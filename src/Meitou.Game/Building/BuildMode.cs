@@ -2633,7 +2633,7 @@ sealed class BuildMode(PlayerInterface player)
             verbs.Add(("Dismantle", () => player.Say(new DismantleOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
         if (own && site.LevelPlacement is null && !site.TownBuilt && !site.Complete && site.Progress <= 0 && site.Materials.All(m => m.Delivered <= 0))
             verbs.Add(("Cancel Construction", () => player.Say(new CancelSite(site.Id) { Tick = player.Session.CommandTick })));
-        AddDoorVerbs(verbs, site);
+        if (own) AddDoorVerbs(verbs, site);
         var target = new UiMenuTarget(UiMenuTargetKind.Building, SiteName(site), site.Position) { Id = site.Id, Record = site.Record };
         verbs.AddRange(player.ModTargetVerbs(target));
         return verbs;
@@ -2773,9 +2773,10 @@ sealed class BuildMode(PlayerInterface player)
     internal bool SitePress(Vector2 p)
     {
         if (player.SelectedIds().Count == 0 || PickSite(p) is not { } site) return false;
-        // A finished plain building does not take the click when a container, an item, a door or a character is under the cursor (a chest inside
-        // a house).
-        if (!SiteIsObject(site) && SomethingInsideAt(p)) return false;
+        // A finished plain building does not take the click when its interior is open (so holding right-click on its floor steers instead of
+        // opening the building's context menu) or when a container, an item, a door or a character is under the cursor (a chest inside a house).
+        if (!SiteIsObject(site) && (SomethingInsideAt(p) || player.Furniture.FloorHidden?.Invoke(site.Id, int.MinValue, false) == false))
+            return false;
         // With Shift a storage takes a job even without verbs.
         bool shiftStorage = player.SlowModifier && site.Complete && player.Production.Machine(site.Id) is { IsStorage: true };
         if (SiteVerbs(site).Count == 0 && OfferedJobs(site).Count == 0 && !shiftStorage) return false;

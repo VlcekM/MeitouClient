@@ -1294,8 +1294,7 @@ sealed partial class PlayerInterface
         if (faithfulHud) OrdersPanel.AddJobRowParts(controls);
         if (faithfulHud) OrdersPanel.ModButtons.AddContent(controls);
         if (faithfulHud) AddModScreenControls(UiScreens.Hud, controls);
-        if (hud) TutorialWindow.AddTutorialPanel(controls);
-        AddScreens(controls);
+        AddScreens(controls, hud);
         if (layers is not null) controls.AddRange(layers[UiOverlayLayer.Popup]);
 
         if (controls.Count == 0) return controls;
@@ -1308,9 +1307,10 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// The open screens over <paramref name="controls"/>.
+    /// The open screens over <paramref name="controls"/>, with the tutorial strip and popup (<see cref="Tutorials.TutorialPanel.AddTutorialPanel"/>)
+    /// layered above non-modal screens and below modal dialogs so open inventory or other panels cannot block dismissing tips.
     /// </summary>
-    void AddScreens(List<UiControl> controls)
+    void AddScreens(List<UiControl> controls, bool addTutorials)
     {
         FaithfulScreens.WindowScale = InterfaceScale;
         FaithfulScreens.SkipScreen = NativeMeitouHud
@@ -1321,11 +1321,17 @@ sealed partial class PlayerInterface
         _modalControlsStart = -1;
         _messageControlsStart = -1;
         _nativeSkinnedRanges.Clear();
+        bool tutorialsAdded = false;
         if (NativeMeitouHud && CharacterEditor.EditorOpen)
             controls.AddRange(CharacterEditor.EditorBackdrop());
         foreach (var screen in FaithfulScreens.Arrange(Width, Height, ScreenRouter.BindFaithfulScreen, ScreenRouter.AddFaithfulContent))
         {
             if (FeedbackPanel.HiddenInShot(screen.Id)) continue;
+            if (addTutorials && !tutorialsAdded && FaithfulScreens.IsModal(screen.Id))
+            {
+                TutorialWindow.AddTutorialPanel(controls);
+                tutorialsAdded = true;
+            }
             if (_modalControlsStart < 0 && FaithfulScreens.IsModal(screen.Id)) _modalControlsStart = controls.Count;
             if (_messageControlsStart < 0 && screen.Id == "message") _messageControlsStart = controls.Count;
             if (screen.Id == "editor") controls.AddRange(CharacterEditor.EditorBackdrop());
@@ -1338,6 +1344,8 @@ sealed partial class PlayerInterface
                 && controls.Count > rangeStart)
                 _nativeSkinnedRanges.Add((rangeStart, controls.Count));
         }
+
+        if (addTutorials && !tutorialsAdded) TutorialWindow.AddTutorialPanel(controls);
     }
 
     /// <summary>
@@ -1500,6 +1508,13 @@ sealed partial class PlayerInterface
     internal bool OverPopupOverlay(Vector2 p) => UiVisible && PopupOverlayAt(ArrangeUi(), p) is not null;
 
     /// <summary>
+    /// The tutorial tip or tutorial popup control under <paramref name="p"/> when no modal dialog is open; null otherwise.
+    /// </summary>
+    internal UiControl? TutorialOverlayAt(IReadOnlyList<UiControl> controls, Vector2 p) =>
+        !ModalOpen && MyGuiPresentation.HitTest(controls, p.X, p.Y) is { } c && c.Name.StartsWith("tutorial-", StringComparison.Ordinal)
+            ? c : null;
+
+    /// <summary>
     /// Whether the native Meitou HUD composer may take pointer or wheel input at <paramref name="p"/>: always over an active native frontend modal
     /// dialog or floating overlay layer, otherwise only when neither a faithful screen nor a popup mod overlay covers <paramref name="p"/>.
     /// </summary>
@@ -1578,6 +1593,11 @@ sealed partial class PlayerInterface
         if (PopupOverlayAt(controls, p) is { } popup)
         {
             PressHudControl(popup, p);
+            return true;
+        }
+        if (InventoryWindows.Held is null && TutorialOverlayAt(controls, p) is { } tutorial)
+        {
+            PressHudControl(tutorial, p);
             return true;
         }
         if (ModScreenPointerDown(p, MouseButton.Left)) return true;

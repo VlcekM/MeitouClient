@@ -47,7 +47,10 @@ public sealed partial class MedicalState
             for (int i = 0; i < _parts.Length; i++)
             {
                 var p = _parts[i];
-                if (p.Template.Side != BodySide.None || RackLevel(p) <= -p.MaxHp) continue;
+                if (p.Template.Side != BodySide.None) continue;
+                // Vital parts must keep stretching until CheckPart's death threshold (Flesh - Stun < -MaxHp) is crossed; stopping at
+                // RackLevel (Flesh - 1.1 * Stun <= -MaxHp) leaves a stunned victim alive just short of -MaxHp.
+                if (p.IsVital ? p.Flesh - p.Stun < -p.MaxHp : RackLevel(p) <= -p.MaxHp) continue;
                 Stretch(i, p, dt, ctx, events);
                 busy = true;
             }

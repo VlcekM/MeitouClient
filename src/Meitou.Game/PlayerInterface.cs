@@ -1353,8 +1353,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     bool PressPassesHud(MouseButton button, Vector2 p)
     {
-        if (NativeFrontendDialogActive) return false;
+        if (NativeFrontendDialogActive || HudComposer?.EditOverlay.Active == true) return false;
         if (ContextMenuWindow.OpenMenu is not null) return true;
+        if (button == MouseButton.Left && UiVisible && InventoryWindows.Held is null && TutorialOverlayAt(ArrangeUi(), p) is not null) return true;
 
         return (button == MouseButton.Right || InventoryWindows.Held is not null) && PortraitBar.PortraitMemberAt(p) is not null;
     }
