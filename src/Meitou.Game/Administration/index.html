@@ -102,6 +102,21 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 </style>
 <main>
 <header><h1>Meitou <small> / Server</small></h1><span id="online">Connecting...</span></header>
+<section id="load">
+    <h2>Server load</h2>
+    <div class="charts">
+        <figure>
+            <figcaption><span>World tick time</span><b id="tickNow"></b></figcaption>
+            <div class="plot" id="tickChart"></div>
+        </figure>
+        <figure>
+            <figcaption><span>Updates to players a second</span><b id="sendsNow"></b></figcaption>
+            <div class="plot" id="sendsChart"></div>
+        </figure>
+    </div>
+    <small>One sample every 10 seconds since the server started (its last day at most), drawn as medians. The tick time is the server's
+        running average, so a stall of a second hardly shows.</small>
+</section>
 <div class="grid">
 <section id="mapPanel">
     <div class="mapHead">
@@ -131,21 +146,6 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <section><h2>Players</h2><div id="players"></div></section>
     <section><h2>Bans</h2><div id="bans"></div></section>
 </div>
-<section id="load">
-    <h2>Server load</h2>
-    <div class="charts">
-        <figure>
-            <figcaption><span>World tick time</span><b id="tickNow"></b></figcaption>
-            <div class="plot" id="tickChart"></div>
-        </figure>
-        <figure>
-            <figcaption><span>Updates to players a second</span><b id="sendsNow"></b></figcaption>
-            <div class="plot" id="sendsChart"></div>
-        </figure>
-    </div>
-    <small>One sample every 10 seconds since the server started (its last day at most), drawn as medians. The tick time is the server's
-        running average, so a stall of a second hardly shows.</small>
-</section>
 <div id="tip"></div>
 <section id="saves">
     <h2>Server saves</h2>
