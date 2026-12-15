@@ -131,6 +131,7 @@ static partial class NativeShaders
             vec4 atmoVolume;
             vec4 atmoVolumeRays;
             vec4 atmoVolumeWeather;
+            vec4 atmoAmbientShape;
         } frame;
 
         """;
@@ -240,6 +241,7 @@ static partial class NativeShaders
         ["uAtmoAltitude"] = "frame.atmoAltitude",
         ["uAtmoMaps"] = "frame.atmoMaps",
         ["uAtmoNight"] = "frame.atmoNight",
+        ["uAtmoAmbientShape"] = "frame.atmoAmbientShape",
         ["uAtmoCloud"] = "frame.atmoCloud",
         ["uAtmoCloudWind"] = "frame.atmoCloudWind",
         ["uAtmoClouds"] = "textures2D[frame.atmoClouds]",
@@ -451,7 +453,7 @@ static partial class NativeShaders
 /// <summary>
 /// The C# side of <see cref="NativeShaders.FrameBlock"/> (std140; offsets checked against the reflection by a test).
 /// </summary>
-[StructLayout(LayoutKind.Explicit, Size = 9616)]
+[StructLayout(LayoutKind.Explicit, Size = 9632)]
 unsafe struct FrameConstants
 {
     /// <summary>
@@ -814,6 +816,11 @@ unsafe struct FrameConstants
     [FieldOffset(9600)] public Vector4 AtmoVolumeWeather;
 
     /// <summary>
+    /// <c>uAtmoAmbientShape</c>: xyz the night ambient's shape (<see cref="Meitou.Data.World.NightAmbientShape"/>).
+    /// </summary>
+    [FieldOffset(9616)] public Vector4 AtmoAmbientShape;
+
+    /// <summary>
     /// The frame-global uniform each member holds (<see cref="FrameGlobals"/> names, as <c>SkyRenderer</c> publishes them): offset and size.
     /// </summary>
     public static readonly (string Name, int Offset, int Size)[] Uniforms =
@@ -829,7 +836,7 @@ unsafe struct FrameConstants
         ("uAtmoLayerKey", 8912, 16), ("uAtmoLayerKeyDir", 8928, 16), ("uAtmoLayerAmbient", 8944, 16),
         ("uTexFeedbackSeed", 8972, 4),
         ("uFoliageNear", 8976, 16), ("uModLight", 8992, Sky.LightingHooks.MaxVectors * 16), ("uGiRoom", 9520, 32), ("uLightModel", 9552, 16),
-        ("uAtmoVolume", 9568, 16), ("uAtmoVolumeRays", 9584, 16), ("uAtmoVolumeWeather", 9600, 16),
+        ("uAtmoVolume", 9568, 16), ("uAtmoVolumeRays", 9584, 16), ("uAtmoVolumeWeather", 9600, 16), ("uAtmoAmbientShape", 9616, 16),
     ];
 
     /// <summary>

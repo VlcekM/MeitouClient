@@ -254,6 +254,54 @@ public static class Planetshine
 }
 
 /// <summary>
+/// The shape of the ambient light once the sun is low (Meitou's <c>planetshine</c> switch, docs/render-sky.md "Night ambient shape"). The game's
+/// irradiance cube is one still, about as bright from below as from above, so in the dark, where that ambient is nearly all the light, a face looks
+/// the same whichever way it is turned. The shape <c>s</c> multiplies the cube's irradiance by <c>1 + n · s</c>: a sky brighter over its lit side
+/// (the afterglow's, then the planet's) than over the other and than the ground, the sum over all directions unchanged.
+/// </summary>
+public static class NightAmbientShape
+{
+    /// <summary>
+    /// The length of the shape at night: a face turned to the lit side gets <c>1 + Strength</c> times the game's ambient, one turned from it
+    /// <c>1 - Strength</c> times. Under 1, so no direction's light is negative.
+    /// </summary>
+    public const float Strength = 0.75f;
+
+    /// <summary>
+    /// The sine of the lit side's height over the horizon (35 degrees): the sky's glow stands over its source, and the ground gives little back.
+    /// </summary>
+    public const float Height = 0.5736f;
+
+    /// <summary>
+    /// The sun's heights between which the lit side turns from the sun's to the planet's.
+    /// </summary>
+    public const float SunSideAbove = -0.05f, PlanetSideBelow = -0.25f;
+
+    /// <summary>
+    /// The shape for the sun in direction <paramref name="sun"/>: none from the sun's height 0.2 up, whole from the horizon down (the night ambient's
+    /// own fade).
+    /// </summary>
+    public static Vector3 At(Vector3 sun)
+    {
+        float night = 1 - Math.Clamp(sun.Y * 5, 0, 1);
+        if (night <= 0) return Vector3.Zero;
+
+        float t = Math.Clamp((SunSideAbove - sun.Y) / (SunSideAbove - PlanetSideBelow), 0, 1);
+        var side = Vector2.Lerp(Side(sun), Side(SkyPlanet.All[0].Towards), t * t * (3 - 2 * t)) * MathF.Sqrt(1 - Height * Height);
+        return new Vector3(side.X, Height, side.Y) * (Strength * night);
+    }
+
+    /// <summary>
+    /// The compass direction of <paramref name="d"/> (unit, x and z; zero for a vertical one).
+    /// </summary>
+    static Vector2 Side(Vector3 d)
+    {
+        var flat = new Vector2(d.X, d.Z);
+        return flat.LengthSquared() > 1e-8f ? Vector2.Normalize(flat) : Vector2.Zero;
+    }
+}
+
+/// <summary>
 /// Meitou's <c>night</c> switch, "night air" (docs/formats/sky.md "Night air"; the viewer's own feature, the game has nothing like it). The game's
 /// haze colour is SkyX's sunlit in-scattering, which is black once the sun is down, so everything past 0.6 D fades to black against a black sky.
 /// Meitou gives the air a faint radiance of its own at night: airglow, plus the big planet's light scattered by the air. The haze fades the far land

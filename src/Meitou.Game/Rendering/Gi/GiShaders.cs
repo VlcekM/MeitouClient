@@ -313,6 +313,7 @@ static class GiShaders
         {{HitBuffers}}
 
         {{AtmosphereShaders.AmbientFloorFunction}}
+        {{AtmosphereShaders.AmbientShapeFunction}}
         vec4 ambientMap(vec3 world)
         {
             if (maps.z < 0.5) return vec4(1.0, 1.0, 1.0, 0.5);
@@ -322,7 +323,7 @@ static class GiShaders
         {
             if (maps.x < 0.5) return vec3(1.09, 1.20, 1.51);
             vec4 t = textureLod(uAtmoIrradiance, n, {{F(Meitou.Data.World.KenshiLighting.IrradianceLevel)}});
-            return t.rgb * t.a * 4.0;
+            return atmoShaped(t.rgb * t.a * 4.0, n, skyShape.xyz);
         }
         {{HitCutout}}
         #define TRACE(q) while (rayQueryProceedEXT(q)) { if (solid(rayQueryGetIntersectionInstanceCustomIndexEXT(q, false) + rayQueryGetIntersectionGeometryIndexEXT(q, false), rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false))) rayQueryConfirmIntersectionEXT(q); }
@@ -450,6 +451,7 @@ static class GiShaders
             vec4 sunLight;      // rgb: uAtmoSunLight
             vec4 lightDir;      // uAtmoLight (xyz the lighting direction, w the environment light's factor)
             vec4 maps;          // uAtmoMaps
+            vec4 skyShape;      // uAtmoAmbientShape
             vec4 albedo;        // rgb: the objects' albedo, w: the terrain ground colour map present
             vec4 rayLength;     // x the near cascade's and the room grid's, y the far cascade's, z the sleepers' period
             vec4 uLightGrid;    // the lamps (WorldLamps; w 0: none)
@@ -509,6 +511,7 @@ static class GiShaders
             vec4 sunLight;      // rgb: uAtmoSunLight
             vec4 lightDir;      // uAtmoLight (xyz the lighting direction, w the environment light's factor)
             vec4 maps;          // uAtmoMaps
+            vec4 skyShape;      // uAtmoAmbientShape
             vec4 albedo;        // rgb: the objects' albedo, w: the terrain ground colour map present
             vec4 rayLength;     // x the near cascade's and the room grid's, y the far cascade's, z the sleepers' period
             vec4 uLightGrid;    // the lamps (WorldLamps; w 0: none)
@@ -607,6 +610,7 @@ static class GiShaders
             vec4 sunLight;
             vec4 lightDir;
             vec4 maps;
+            vec4 skyShape;
             vec4 albedo;
             vec4 rayLength;     // z: the sleepers' period, w: the hidden probes' period
             vec4 uLightGrid;
@@ -937,6 +941,7 @@ static class GiShaders
             vec4 sunLight;
             vec4 lightDir;
             vec4 maps;
+            vec4 skyShape;
             vec4 albedo;
             vec4 rayLength;
         };

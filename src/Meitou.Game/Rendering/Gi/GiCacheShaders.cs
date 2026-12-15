@@ -312,6 +312,7 @@ static class GiCacheShaders
             vec4 sunLight;
             vec4 lightDir;
             vec4 maps;
+            vec4 skyShape;
             vec4 albedo;
             vec4 rayLength;
             vec4 uLightGrid;

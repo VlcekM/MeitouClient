@@ -1038,6 +1038,11 @@ public sealed unsafe class SkyRenderer : IDisposable
         public float Environment, MinLuminance, FogDistance;
 
         /// <summary>
+        /// The night ambient's shape (<see cref="NightAmbientShape"/>; zero by day and without the planetshine).
+        /// </summary>
+        public Vector3 AmbientShape;
+
+        /// <summary>
         /// The colours for the simple model and the water.
         /// </summary>
         public SkyColours Colours;
@@ -1201,14 +1206,16 @@ public sealed unsafe class SkyRenderer : IDisposable
         // For the code that still takes a sun colour and an ambient (the water): a white surface facing the sun reflects π · 0.96 · light;
         // the ambient is the irradiance cube's up and down faces (docs/formats/lighting.md) times the environment factor.
         var sunRadiance = planet.SunLight * (MathF.PI * (1 - KenshiLighting.DielectricSpecular));
-        var ambientSky = new Vector3(1.09f, 1.20f, 1.51f) * (env * 0.96f);
-        var ambientGround = new Vector3(1.11f, 1.05f, 0.96f) * (env * 0.96f);
+        var shape = Planetshine ? NightAmbientShape.At(sun) : Vector3.Zero;
+        var ambientSky = new Vector3(1.09f, 1.20f, 1.51f) * (env * 0.96f * (1 + shape.Y));
+        var ambientGround = new Vector3(1.11f, 1.05f, 0.96f) * (env * 0.96f * (1 - shape.Y));
         _state = new State
         {
             Sun = sun,
             SunLight = planet.SunLight,
             LightDirection = planet.LightDirection,
             Environment = env,
+            AmbientShape = shape,
             FogDistance = fogDistance,
             CloudSun = KenshiLighting.SunColour(sun),
             CloudZenith = CloudLayer.ZenithLight(sun, SkyColourMultiplier),
@@ -1376,6 +1383,7 @@ public sealed unsafe class SkyRenderer : IDisposable
         g.PublishUniform("uAtmoAltitude", () => Published().Altitude, Valid);
         g.PublishUniform("uAtmoMaps", () => Published().Maps, Valid);
         g.PublishUniform("uAtmoNight", () => Published().Night, Valid);
+        g.PublishUniform("uAtmoAmbientShape", () => new Vector4(_state.AmbientShape, 0), Valid);
         g.PublishUniform("uAtmoVolume", VolumeUniform, Valid);
         g.PublishUniform("uAtmoVolumeRays", VolumeRaysUniform, Valid);
         g.PublishUniform("uAtmoVolumeWeather", VolumeWeatherUniform, Valid);

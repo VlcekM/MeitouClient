@@ -84,6 +84,14 @@ static class AtmosphereShaders
         """;
 
     /// <summary>
+    /// The sky's irradiance on a face towards <c>n</c> with the night ambient's shape (<see cref="NightAmbientShape"/>; 0 leaves it the game's).
+    /// </summary>
+    internal const string AmbientShapeFunction = """
+
+        vec3 atmoShaped(vec3 irradiance, vec3 n, vec3 shape) { return irradiance * max(1.0 + dot(n, shape), 0.0); }
+        """;
+
+    /// <summary>
     /// Lazarov's environment BRDF for any specular colour: <see cref="Functions"/> and the reflections' full-size pass
     /// (<see cref="Gi.SsrShaders.Apply"/>).
     /// </summary>
@@ -152,6 +160,7 @@ static class AtmosphereShaders
         uniform vec4 uAtmoHazeCloud;  // Kenshi haze: horizonClouds, rgb the cloud colour (a stand-in), a how far the haze is pulled to it
         uniform vec4 uAtmoAltitude;   // viewer: x the physical haze's share (0 the game's haze, 1 the physical), y haze strength (1 the game's), z how far the eye is above the game's camera heights (0 within them, 1 high above)
         uniform vec4 uAtmoMaps;       // x irradiance cube, y specular cube, z ambient map present (0: none, else 1 + the night ambient floor); w half the world's width
+        uniform vec4 uAtmoAmbientShape;   // xyz the night ambient's shape (atmoShaped; 0: Faithful, or by day)
         uniform vec4 uAtmoNight;      // Meitou night air (docs/formats/sky.md "Night air"): rgb its colour at full night at the horizon, a its weight (0: Faithful, or by day)
         {{AtmosphereMedium.Uniforms}}
         uniform samplerCube uAtmoIrradiance;
@@ -556,17 +565,20 @@ static class AtmosphereShaders
         {{ShadowShaders.Functions}}
         // ---- the deferred lighting pass (deferred.hlsl main_fs, lightingFunctions.hlsl; docs/formats/lighting.md) ----
         {{AmbientFloorFunction}}
+        {{AmbientShapeFunction}}
         vec4 atmoAmbientMapAt(vec3 world)
         {
             if (uAtmoMaps.z < 0.5) return vec4(1.0, 1.0, 1.0, 0.5);
             return atmoAmbientFloor(texture(uAtmoAmbientMap, (world.xz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w)), uAtmoMaps);
         }
-        vec3 atmoIrradiance(vec3 n)
+        // The game's irradiance cube as it is: what the portraits' and the stage's own light takes at any hour.
+        vec3 atmoCubeIrradiance(vec3 n)
         {
             if (uAtmoMaps.x < 0.5) return {{V3(new(1.09f, 1.20f, 1.51f))}};
             vec4 t = textureLod(uAtmoIrradiance, n, {{F(KenshiLighting.IrradianceLevel)}});
             return t.rgb * t.a * 4.0;
         }
+        vec3 atmoIrradiance(vec3 n) { return atmoShaped(atmoCubeIrradiance(n), n, uAtmoAmbientShape.xyz); }
         // The placed fog volumes between the point from and the sky towards dir, as the fog volume pass lays them over the sky the eye sees
         // (FogVolumeShaders, which a program defining ATMO_PUDDLE_FOG appends: the terrain and the SSR apply, the puddles' readers). Without them a swamp
         // puddle under its fog block mirrored the sunset clouds that block hides (#1666).
@@ -638,7 +650,7 @@ static class AtmosphereShaders
             float k = alpha * 0.5, k2 = k * k, vis = 1.0 / (lh * lh * (1.0 - k2) + k2);
             vec3 sunSpecular = key * nl * D * (specColour + (1.0 - specColour) * fresnel) * vis / PI;
             vec3 sunDiffuse = PI * diffuseNl * key * fresnelDiffuse;
-            vec3 envDiffuse = atmoIrradiance(n) * fresnelDiffuse;
+            vec3 envDiffuse = atmoCubeIrradiance(n) * fresnelDiffuse;
             vec3 envSpecular = vec3(0.0);
             if (uAtmoMaps.y > 0.5)
             {
