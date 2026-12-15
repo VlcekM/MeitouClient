@@ -1,0 +1,39 @@
+# Keeps the Discord FAQ channel's index in step with the wiki's "Frequently asked questions" page as the Tinfist bot: every question
+# a link to its own spot on the page, edited in place whenever the page is saved (.github/scripts/faq-feed.mjs). Secret
+# DISCORD_BOT_TOKEN (without it the run only prints the index it would post), variable DISCORD_FAQ_CHANNEL defaulting to #faq.
+# Variable FAQ_WIKI_REPO (owner/name) reads another repository's wiki, for a test run from a fork.
+name: FAQ feed
+
+on:
+  gollum:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: faq-feed
+  cancel-in-progress: false
+
+jobs:
+  index:
+    if: >-
+      github.event_name != 'gollum' || contains(github.event.pages.*.page_name, 'Frequently-asked-questions') ||
+      contains(github.event.pages.*.title, 'Frequently asked questions')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Update the FAQ index on Discord
+        env:
+          BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          CHANNEL: ${{ vars.DISCORD_FAQ_CHANNEL || '1582410197207486624' }}
+          WIKI: ${{ vars.FAQ_WIKI_REPO || github.repository }}
+        run: |
+          git clone --quiet --depth 1 "$GITHUB_SERVER_URL/$WIKI.wiki.git" "$RUNNER_TEMP/wiki"
+          FAQ_URL="$GITHUB_SERVER_URL/$WIKI/wiki/Frequently-asked-questions" \
+            node .github/scripts/faq-feed.mjs "$RUNNER_TEMP/wiki/Frequently-asked-questions.md"
