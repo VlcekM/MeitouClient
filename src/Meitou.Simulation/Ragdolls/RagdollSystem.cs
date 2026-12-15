@@ -1149,8 +1149,13 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
                     indoors = (r.Mask & RagdollPart.CarryMode) == 0 && IsIndoors(world, root);
                     float ground = env.GroundHeight(root.X, root.Z, root.Y);
 
-                    // A root far under the ground is lifted back onto it (FUN_1407d4470: more than 200 below), and frozen, unless inside a building or cut room.
-                    if (!indoors && root.Y < ground - 200 && !env.IsInsideCutInterior(root)) { Shift(r, new Vector3(0, ground + 2 - root.Y, 0)); Freeze(r); }
+                    // A root far under the ground is lifted back onto it (FUN_1407d4470: more than 200 below), and frozen, unless inside a
+                    // building or cut room.
+                    if (!indoors && root.Y < ground - 200 && !env.IsInsideCutInterior(root))
+                    {
+                        Shift(r, new Vector3(0, ground + 2 - root.Y, 0));
+                        Freeze(r);
+                    }
                     // At once when the terrain tile under it is not loaded (FUN_1405b8180 -> FUN_1407d1f70): a zone outside the active set, or off
                     // the grid; marked so it thaws and finishes settling once that zone loads again.
                     else if (!ZoneLoaded(world, root))
@@ -1372,7 +1377,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// impulse). Meitou: a new body of a whole (not carried) ragdoll starts at <paramref name="start"/>'s velocity (<see cref="StartVelocity"/>);
     /// with <paramref name="soft"/> its joints get soft limits (<see cref="AddJoint"/>).
     /// </summary>
-    void Rebuild(Ragdoll r, RagdollPart mask, RigidTransform[] animated, RagdollBlow start = default, bool soft = false, ulong seed = 0, bool indoors = false)
+    void Rebuild(
+        Ragdoll r, RagdollPart mask, RigidTransform[] animated, RagdollBlow start = default, bool soft = false, ulong seed = 0, bool indoors = false)
     {
         if ((mask & RagdollPart.Whole) == 0 || (mask & RagdollPart.CarryMode) != 0) start = default;
         var struck = Struck(r, start.Bone);
@@ -1431,7 +1437,9 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             var description = dynamic[b]
                 ? BodyDescription.CreateDynamic(rigid, velocity, kinds[b].Inertia, collidable, activity)
                 : BodyDescription.CreateKinematic(rigid, collidable, activity);
-            r.Bodies[b] = _physics.AddBody(description, new BodyTag { Ragdoll = r.Tag, Index = b, Joined = r.Definition.Joined[b], Indoors = indoors && (mask & RagdollPart.CarryMode) == 0 });
+            bool bodyIndoors = indoors && (mask & RagdollPart.CarryMode) == 0;
+            var tag = new BodyTag { Ragdoll = r.Tag, Index = b, Joined = r.Definition.Joined[b], Indoors = bodyIndoors };
+            r.Bodies[b] = _physics.AddBody(description, tag);
         }
 
         foreach (var j in r.Definition.Joints)
@@ -2105,7 +2113,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// rest only on building collision, skipping terrain and exterior map features. Without the <paramref name="definition"/> each body reaches
     /// <see cref="UnknownReach"/>.
     /// </summary>
-    internal static bool Rests(IRagdollEnvironment env, ReadOnlySpan<RigidTransform> pose, RagdollDefinition? definition, bool buildings, bool indoors = false)
+    internal static bool Rests(
+        IRagdollEnvironment env, ReadOnlySpan<RigidTransform> pose, RagdollDefinition? definition, bool buildings, bool indoors = false)
     {
         for (int b = 0; b < pose.Length; b++)
         {
@@ -2337,7 +2346,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     void Wake(World world, Ragdoll r, Vector3 velocity)
     {
-        Rebuild(r, r.Mask, (RigidTransform[])r.Pose.Clone(), default, _options is { AdvancedRagdolls: true }, world.Seed, IsIndoors(world, r.Definition.RootAt(r.Pose)));
+        bool indoors = IsIndoors(world, r.Definition.RootAt(r.Pose));
+        Rebuild(r, r.Mask, (RigidTransform[])r.Pose.Clone(), default, _options is { AdvancedRagdolls: true }, world.Seed, indoors);
         for (int b = 0; b < r.Bodies.Length; b++)
         {
             if (r.Bodies[b] is not { } handle || !r.Dynamic[b]) continue;

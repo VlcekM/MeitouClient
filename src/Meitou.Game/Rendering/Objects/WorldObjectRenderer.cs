@@ -3219,10 +3219,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             | gpu.GuardPipelines("objects see-through feedback") == PipelineRecord.Faulted
             | gpu.GuardPipelines("objects lean feedback") == PipelineRecord.Faulted
             | gpu.GuardPipelines("objects solid lean feedback") == PipelineRecord.Faulted;
-        if (colour) Console.WriteLine("objects   lean colour program: the driver faulted making the objects pipeline in an earlier run on this device and driver");
-        if (solid) Console.WriteLine("objects   lean solid program: the driver faulted making the objects solid pipeline in an earlier run on this device and driver");
-        if (seeThrough) Console.WriteLine("objects   dithered see-through: the driver faulted making the objects see-through pipeline in an earlier run on this device and driver");
-        if (feedback) Console.WriteLine("objects   texture mip feedback off: the driver faulted making a feedback pipeline in an earlier run on this device and driver");
+
+        const string earlier = " in an earlier run on this device and driver";
+        if (colour) Console.WriteLine("objects   lean colour program: the driver faulted making the objects pipeline" + earlier);
+        if (solid) Console.WriteLine("objects   lean solid program: the driver faulted making the objects solid pipeline" + earlier);
+        if (seeThrough) Console.WriteLine("objects   dithered see-through: the driver faulted making the objects see-through pipeline" + earlier);
+        if (feedback) Console.WriteLine("objects   texture mip feedback off: the driver faulted making a feedback pipeline" + earlier);
+
         return (colour, solid, seeThrough, feedback);
     }
 

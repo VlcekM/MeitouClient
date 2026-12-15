@@ -512,7 +512,8 @@ sealed class RootProxies
         float hit = Combat.SolidHits.BuildingHit(env, top, new Vector3(0, -(FloorRise + FloorReach), 0), out ready, includeFeatures: !indoors);
         float building = hit >= 0 ? top.Y - hit * (FloorRise + FloorReach) : float.NegativeInfinity;
 
-        // The terrain, but not through an indoor room or cut interior whose floor was found: indoor ragdolls (group 4) ignore terrain and exterior map features.
+        // The terrain, but not through an indoor room or cut interior whose floor was found: indoor ragdolls (group 4) ignore terrain and
+        // exterior map features.
         float terrain = env.GroundHeight(at.X, at.Z, at.Y);
         float height = building > float.NegativeInfinity && (indoors || env.IsInsideCutInterior(at)) ? building : MathF.Max(terrain, building);
         var floor = new Floor(height, 0, Vector3.Zero);

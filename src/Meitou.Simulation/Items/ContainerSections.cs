@@ -20,9 +20,9 @@ public sealed record ContainerSection(string Name, int Width, int Height);
 
 /// <summary>
 /// A move the player makes by hand into or out of a mod container's section or its main grid (<see cref="IContainerSource.Refuses"/>): the
-/// tick, the container's key, the section (the main grid: <see cref="ContainerSections.MainGrid"/>, with the grid's size), the item, the character that moves it (the inventory window's or the selected
-/// one), whether it goes in (<see cref="StorageUse.Put"/>) or comes out (<see cref="StorageUse.Take"/>), and the answer so far: the game's (null,
-/// the move is allowed), then each earlier source's.
+/// tick, the container's key, the section (the main grid: <see cref="ContainerSections.MainGrid"/>, with the grid's size), the item, the
+/// character that moves it (the inventory window's or the selected one), whether it goes in (<see cref="StorageUse.Put"/>) or comes out
+/// (<see cref="StorageUse.Take"/>), and the answer so far: the game's (null, the move is allowed), then each earlier source's.
 /// </summary>
 public readonly record struct ContainerSectionAsk(long Tick, string Site, ContainerSection Section, ItemInstance Item, CharacterId Actor,
     StorageUse Use, string? Refusal)
