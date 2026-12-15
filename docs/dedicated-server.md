@@ -83,6 +83,12 @@ Send announces to everyone as the server. Moderate by player identity or use any
 The page posts each line as a JSON string to `/api/rcon` with `X-Meitou: admin` and reads `/api/chat`.
 Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the file control channel. Host-game sessions and client playtests retain it.
 
+Server load draws two charts from when the server started (its last 24 hours at most): the world's average tick time in ms against the
+33.3 ms a tick has at 1x, and the updates sent to the players a second against the rate the server aims for (15 with the default
+`--send-ticks 2`). The server keeps a sample every 10 seconds in memory, the figures of its `hub` log line; the page draws the medians of
+three or more samples and asks `GET /api/load` every 10 seconds (`since`: Unix seconds, for the samples after it). The tick time is a running
+average, so a stall of a second hardly shows.
+
 ### Character history
 
 Web administration records player characters from the first observed tick in `characters.sqlite3` under the server data folder.
