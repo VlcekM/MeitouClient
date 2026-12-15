@@ -669,7 +669,7 @@ static partial class WorldFrame
         if (gpu.Particles is { } updated)
         {
             (updated.WeatherParticles, updated.World.Density) = (gpu.WeatherParticles && f.Render.SurfaceHiddenOutside is null, gpu.ParticleDensity);
-            if (gpu.Objects is { } objects) updated.HideLayoutEffects(objects.LayoutEffectHides);   // with their furniture (InteriorView)
+            if (gpu.Objects is { } objects) updated.HideHeldEffects(objects.EffectHides);   // with their furniture or building (InteriorView)
             updated.Update(f.Time * SecondsPerTimeUnit, camera);
         }
 

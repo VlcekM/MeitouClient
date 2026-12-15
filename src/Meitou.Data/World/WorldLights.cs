@@ -213,7 +213,7 @@ public static class WorldLights
         if (building.Destroyed) return result;
 
         var b = building.Placement;
-        var state = FindState(levels, b);
+        var state = b.StateIn(levels);
         bool? powerOn = state is not null && state.Bools.TryGetValue("power on", out var on) ? on : null;
         var placed = new List<PlacedLight>();
         WorldObjectLayout.Building(db, building.Record, b.InstanceId, building.Position, b.Rotation, new BuildingState { Identity = b.Key }, placed);
@@ -230,17 +230,6 @@ public static class WorldLights
         }
 
         return result;
-    }
-
-    /// <summary>
-    /// The placement's state record (its <c>StateId</c> in the state zone's table), or null when it has none.
-    /// </summary>
-    static GameRecord? FindState(WorldLevelData levels, BuildingPlacement b)
-    {
-        if (b.StateId is null) return null;
-        if (!levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb)) return null;
-
-        return zoneDb.Find(b.StateId);
     }
 
     /// <summary>

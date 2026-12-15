@@ -607,6 +607,16 @@ public sealed record BuildingPlacement(
         (exterior ? ExteriorLayout : InteriorLayout) ?? state?.GetString(exterior ? ResidentRuins.ExteriorKey : ResidentRuins.InteriorKey) ?? "";
 
     /// <summary>
+    /// The placement's state record (its <see cref="StateId"/> in the table of its state zone, else its zone), or null when it has none.
+    /// </summary>
+    public GameRecord? StateIn(WorldLevelData levels)
+    {
+        if (StateId is null || !levels.Zones.TryGetValue(StateZone ?? Zone, out var zoneDb)) return null;
+
+        return zoneDb.Find(StateId);
+    }
+
+    /// <summary>
     /// A loose weapon's model (its instance's <c>material sid</c>, a MATERIAL_SPECS_WEAPON): its look instead of the resolver's pick; null or empty
     /// for none.
     /// </summary>

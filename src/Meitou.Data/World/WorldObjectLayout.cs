@@ -193,6 +193,50 @@ public sealed record PlacedEffect(
     /// while they do (the game runs a building's effects while it is visible). Null for a building's own effects.
     /// </summary>
     public LayoutObjectView? Layout { get; init; }
+
+    /// <summary>
+    /// Where the building of a building's own effect stands for the floor view, as its meshes carry it, so the effect shows while they do: a player's
+    /// campfire on an upper floor goes with that floor. Null for a layout object's effects (<see cref="Layout"/>) and where no one set it.
+    /// </summary>
+    public StandingView? Standing { get; init; }
+}
+
+/// <summary>
+/// Where a building of its own stands for the floor view (a placed torch post, a player's campfire): what its meshes carry
+/// (<see cref="PlacedMesh.Contained"/>, <see cref="PlacedMesh.OutsideWhenUncovered"/>, <see cref="PlacedMesh.ContainerId"/>,
+/// <see cref="PlacedMesh.OwnFloor"/>), for what follows their visibility.
+/// </summary>
+/// <param name="Placement">The building's placement key (its meshes' <see cref="PlacedMesh.PlacementId"/>).</param>
+/// <param name="Position">The building's world position: where the floor view looks for the hull holding it.</param>
+/// <param name="Contained">Its meshes' <see cref="PlacedMesh.Contained"/>.</param>
+/// <param name="OutsideWhenUncovered">Its meshes' <see cref="PlacedMesh.OutsideWhenUncovered"/>.</param>
+/// <param name="ContainerId">Its meshes' <see cref="PlacedMesh.ContainerId"/>.</param>
+/// <param name="OwnFloor">Its meshes' <see cref="PlacedMesh.OwnFloor"/>.</param>
+public sealed record StandingView(string Placement, Vector3 Position, bool Contained, bool OutsideWhenUncovered, string? ContainerId, int? OwnFloor)
+{
+    /// <summary>
+    /// Where placement <paramref name="b"/> at <paramref name="position"/> stands, with its zone state <paramref name="state"/> (null: none).
+    /// Contained: inside another building and not outside (a player's own building says so; a zone's by its state), hidden while that one is closed.
+    /// A player building placed in or on another keeps the floor it stores, tested against the viewed floor of the building it was placed in, so it
+    /// names that building even when it stands outside.
+    /// </summary>
+    public static StandingView Of(BuildingPlacement b, GameRecord? state, Vector3 position)
+    {
+        bool contained = b.Contained || state is not null && state.GetBool("is inside building") && !BuildingLayouts.IsOutside(state);
+        string? container = contained || b.OwnFloor is not null ? b.ContainerId : null;
+        return new(b.Key, position, contained, contained && b.OutsideWhenUncovered, container, b.OwnFloor);
+    }
+
+    /// <summary>
+    /// Whether the floor view tests where the building stands at all: it is contained or stores a floor.
+    /// </summary>
+    public bool Held => Contained || OwnFloor is not null;
+
+    /// <summary>
+    /// <paramref name="part"/>, one of the building's meshes, carrying where the building stands.
+    /// </summary>
+    public PlacedMesh Stamp(PlacedMesh part) =>
+        part with { Contained = Contained, OutsideWhenUncovered = OutsideWhenUncovered, ContainerId = ContainerId, OwnFloor = OwnFloor };
 }
 
 /// <summary>

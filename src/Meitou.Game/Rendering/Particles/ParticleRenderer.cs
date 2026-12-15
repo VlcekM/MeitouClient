@@ -759,10 +759,17 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
     /// Hides the building effects of each layout object while <paramref name="hides"/> says the floor view hides the object (docs/formats/lights.md,
     /// "Effects on buildings"): neither simulated nor drawn.
     /// </summary>
-    public void HideLayoutEffects(Func<Data.World.LayoutObjectView, bool> hides)
+    public void HideLayoutEffects(Func<Data.World.LayoutObjectView, bool> hides) => HideHeldEffects(e => e.Layout is { } view && hides(view));
+
+    /// <summary>
+    /// Hides the building effects with a place in the floor view (a layout object's, a building's own: <see cref="Data.World.PlacedEffect.Standing"/>)
+    /// while <paramref name="hides"/> says the view hides the meshes they go with (docs/formats/lights.md, "Effects on buildings"): neither simulated
+    /// nor drawn.
+    /// </summary>
+    public void HideHeldEffects(Func<Data.World.PlacedEffect, bool> hides)
     {
         Sync();
-        _groups.HideLayoutEffects(hides);
+        _groups.HideHeldEffects(hides);
     }
 
     /// <summary>

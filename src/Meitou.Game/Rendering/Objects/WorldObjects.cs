@@ -444,7 +444,7 @@ sealed class WorldObjects : IDisposable
         foreach (var b in Levels.Buildings())
         {
             if (b.Position == Vector3.Zero || Database.Find(b.BuildingId) is not { } record) continue;
-            var state = b.StateId is not null && Levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+            var state = b.StateIn(Levels);
             if (state is not null && state.GetBool("destroyed")) continue;
             bool incomplete = state is not null && state.Bools.TryGetValue("is complete", out bool complete) && !complete;
             bool sounds = !incomplete && record.GetReferences("sounds").Count > 0;
@@ -486,7 +486,7 @@ sealed class WorldObjects : IDisposable
         foreach (var b in Levels.Buildings())
         {
             if (b.Position == Vector3.Zero || Database.Find(b.BuildingId) is not { } record) continue;
-            var state = b.StateId is not null && Levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+            var state = b.StateIn(Levels);
             if (state is not null && state.Bools.TryGetValue("is complete", out bool complete) && !complete) continue;
             float y = b.WorldY ?? map.HeightAt(b.Position.X, b.Position.Z) + b.Position.Y;
             var position = new Vector3(b.Position.X, y, b.Position.Z);
@@ -561,7 +561,7 @@ sealed class WorldObjects : IDisposable
         // height + the instance's Y (zones.md).
         float y = b.WorldY ?? map.HeightAt(b.Position.X, b.Position.Z) + b.Position.Y;
         if (b.WorldY is not null) Interlocked.Increment(ref _fromState);
-        var state = b.StateId is not null && Levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+        var state = b.StateIn(Levels);
         bool isDestroyed = b.DestroyedOverride ?? state?.GetBool("destroyed") ?? false;
         if (isDestroyed) Interlocked.Increment(ref _destroyed);
         var town = b.Standalone ? null : Towns.TownOf(state, b.Position);
@@ -588,14 +588,10 @@ sealed class WorldObjects : IDisposable
         // Collision only (a destroyed building's upper-floor part with no destroyed mesh).
         parts.RemoveAll(m => m.RenderHidden);
 
-        // Inside another building and not outside: hidden while that one is closed (a player's own building says so; a zone's by its state).
-        if (b.Contained || state is not null && state.GetBool("is inside building") && !BuildingLayouts.IsOutside(state))
-            for (int k = 0; k < parts.Count; k++) parts[k] = parts[k] with { Contained = true, ContainerId = b.ContainerId, OutsideWhenUncovered = b.OutsideWhenUncovered };
-
-        // A player building placed in or on another: the floor view tests the floor it stores against the viewed floor of the building it was
-        // placed in, for all its parts alike (WorldObjectRenderer.StandsAbove), so it needs that building even when it stands outside.
-        if (b.OwnFloor is { } own)
-            for (int k = 0; k < parts.Count; k++) parts[k] = parts[k] with { OwnFloor = own, ContainerId = b.ContainerId };
+        // Where it stands for the floor view (WorldObjectRenderer.StandsAbove, ClosedAround), all its parts alike; its effects carry the same.
+        var standing = StandingView.Of(b, state, position);
+        if (standing.Held)
+            for (int k = 0; k < parts.Count; k++) parts[k] = standing.Stamp(parts[k]);
 
         var (bottomFloor, topFloor) = WorldObjectLayout.FloorRange(record, parts);
         result.Items.AddRange(parts);

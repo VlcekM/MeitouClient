@@ -1511,6 +1511,22 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     Func<Data.World.LayoutObjectView, bool>? _layoutEffectHides;
 
     /// <summary>
+    /// <see cref="EffectHidden"/> as a delegate, made once (<see cref="EffectHides"/>).
+    /// </summary>
+    Func<Data.World.PlacedEffect, bool>? _effectHides;
+
+    /// <summary>
+    /// Where each building whose effects ask (<see cref="StandingHidden"/>) stands among the interiors, as <see cref="InteriorOf"/> keeps it on an
+    /// instance; emptied when the interiors change (<see cref="_standingVersion"/>).
+    /// </summary>
+    readonly Dictionary<Data.World.StandingView, ObjectStreamer.InteriorAnswer> _standingAnswers = [];
+
+    /// <summary>
+    /// The interiors' version <see cref="_standingAnswers"/> holds answers for.
+    /// </summary>
+    int _standingVersion = -1;
+
+    /// <summary>
     /// The buildings shown in the interior view (docs/render-objects.md, "Closed interiors"): placement id to the viewed floor. Their parts above
     /// that floor are hidden and their <c>interior</c> parts shown; every other building shows its outside (its interior parts hidden). Set by the
     /// game each frame.
@@ -1910,14 +1926,41 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     {
         var at = inst.Transform.Translation;
         if (inst.Interior is { } known && known.Version == _streamer.InteriorVersion && known.At == at) return known;
+
+        return inst.Interior = InteriorAnswerAt(at, inst.Placed.ContainerId, inst.Placed.OutsideWhenUncovered);
+    }
+
+    /// <summary>
+    /// <see cref="InteriorOf"/> for where a building whose effects ask stands (<see cref="Data.World.StandingView"/>), kept until the interiors change.
+    /// </summary>
+    ObjectStreamer.InteriorAnswer StandingAnswer(Data.World.StandingView standing)
+    {
+        if (_standingVersion != _streamer.InteriorVersion)
+        {
+            _standingAnswers.Clear();
+            _standingVersion = _streamer.InteriorVersion;
+        }
+        if (_standingAnswers.TryGetValue(standing, out var known)) return known;
+
+        var answer = InteriorAnswerAt(standing.Position, standing.ContainerId, standing.OutsideWhenUncovered);
+        _standingAnswers[standing] = answer;
+        return answer;
+    }
+
+    /// <summary>
+    /// Where a point stands among the interiors: inside a hull or not, the building holding it (<paramref name="containerId"/>'s where it reaches
+    /// the point) and its floor there, and whether that one covers it (asked only when <paramref name="outsideWhenUncovered"/>).
+    /// </summary>
+    ObjectStreamer.InteriorAnswer InteriorAnswerAt(Vector3 at, string? containerId, bool outsideWhenUncovered)
+    {
         bool inside = InteriorAt(at) is not null;
 
         // Engine choice: the 2-unit margin the host gives characters, so an object standing on the hull's top floor counts as on it. A building
         // placed inside another takes that one's hull where it reaches it (a neighbour's within the margin is not its holder).
-        var holder = InteriorAt(at, 2, inst.Placed.ContainerId);
+        var holder = InteriorAt(at, 2, containerId);
         // Where the holder's floor collision is not known, what it holds stays inside, as before.
-        bool covered = inst.Placed.OutsideWhenUncovered && holder is not null && (!holder.KnowsCover || holder.Covered(at));
-        return inst.Interior = new(_streamer.InteriorVersion, at, inside, holder?.PlacementId, holder?.FloorAt(at) ?? 0, covered);
+        bool covered = outsideWhenUncovered && holder is not null && (!holder.KnowsCover || holder.Covered(at));
+        return new(_streamer.InteriorVersion, at, inside, holder?.PlacementId, holder?.FloorAt(at) ?? 0, covered);
     }
 
     /// <summary>
@@ -1935,12 +1978,24 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         if (inst.CutAway) return !AllFloors;
         if (p.Kind == PlacedKind.Item) return !AllFloors && HiddenItems.Contains(p.PlacementId);
         if (CarriedAway(p)) return true;
-        if (InteriorView.Count == 0 || AllFloors || p.Kind != PlacedKind.BuildingPart || p.ParentPlacementId is not null
-            || InteriorView.ContainsKey(p.PlacementId)) return false;
-        if (AboveParentFloor(p, InteriorView) is { } byParent) return byParent;
+        if (p.Kind != PlacedKind.BuildingPart || p.ParentPlacementId is not null || !FloorViewTests(p.PlacementId)) return false;
 
-        var answer = InteriorOf(inst);
-        int standsOn = p.OwnFloor ?? answer.Floor;
+        return AboveParentFloor(p, InteriorView) ?? AboveHolderFloor(p.OwnFloor, InteriorOf(inst));
+    }
+
+    /// <summary>
+    /// Whether the floor view tests where building <paramref name="placement"/> stands: some building is in the interior view, not with all its
+    /// floors, and not this one.
+    /// </summary>
+    bool FloorViewTests(string placement) => InteriorView.Count > 0 && !AllFloors && !InteriorView.ContainsKey(placement);
+
+    /// <summary>
+    /// Whether a building of its own standing where <paramref name="answer"/> says stands above the viewed floor of the building whose hull holds it:
+    /// on the floor it stores (<paramref name="ownFloor"/>), else on the floor under it there.
+    /// </summary>
+    bool AboveHolderFloor(int? ownFloor, ObjectStreamer.InteriorAnswer answer)
+    {
+        int standsOn = ownFloor ?? answer.Floor;
         return answer.Building is { } building && InteriorView.TryGetValue(building, out int floor) && standsOn > floor;
     }
 
@@ -1948,8 +2003,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// Whether a part (or the distant stand-in) of a player building on a carrier cut away from view (<see cref="HiddenCarrierSites"/>) is hidden.
     /// </summary>
     bool CarriedAway(PlacedMesh p) =>
-        !AllFloors && HiddenCarrierSites.Count > 0 && p.Kind is PlacedKind.BuildingPart or PlacedKind.BuildingDistant
-        && HiddenCarrierSites.Contains(p.ParentPlacementId ?? p.PlacementId);
+        p.Kind is PlacedKind.BuildingPart or PlacedKind.BuildingDistant && CarriedAway(p.ParentPlacementId ?? p.PlacementId);
+
+    /// <summary>
+    /// Whether building <paramref name="placement"/> is a player building on a carrier cut away from view (<see cref="HiddenCarrierSites"/>).
+    /// </summary>
+    bool CarriedAway(string placement) => !AllFloors && HiddenCarrierSites.Count > 0 && HiddenCarrierSites.Contains(placement);
 
     /// <summary>
     /// For a player building placed in or on another (<see cref="PlacedMesh.OwnFloor"/> and <see cref="PlacedMesh.ContainerId"/>): whether its
@@ -1957,9 +2016,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// any other mesh. The game hides the whole building by its stored floor (FUN_140547140), so every mesh of it takes the same answer wherever it
     /// hangs: a rooftop wind generator's blades and head, high above the hull, went with its base.
     /// </summary>
-    internal static bool? AboveParentFloor(PlacedMesh p, IReadOnlyDictionary<string, int> view)
+    internal static bool? AboveParentFloor(PlacedMesh p, IReadOnlyDictionary<string, int> view) => AboveParentFloor(p.OwnFloor, p.ContainerId, view);
+
+    /// <summary>
+    /// <see cref="AboveParentFloor(PlacedMesh, IReadOnlyDictionary{string, int})"/> for a building that stores <paramref name="ownFloor"/> and was
+    /// placed in <paramref name="containerId"/>.
+    /// </summary>
+    static bool? AboveParentFloor(int? ownFloor, string? containerId, IReadOnlyDictionary<string, int> view)
     {
-        if (p.OwnFloor is not { } own || p.ContainerId is not { } parent) return null;
+        if (ownFloor is not { } own || containerId is not { } parent) return null;
 
         foreach (var (key, viewed) in view)
             if (InteriorIndex.IsKeyOf(key, parent)) return own > viewed;
@@ -1972,13 +2037,18 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// flagged outside, which a player's placed building is when nothing of the building stands over it (<see cref="PlacedMesh.OutsideWhenUncovered"/>,
     /// docs/render-objects.md "Closed interiors"): a bench on a roof stays drawn (#1136).
     /// </summary>
-    bool ClosedAround(ObjectStreamer.Instance inst)
+    bool ClosedAround(ObjectStreamer.Instance inst) =>
+        inst.Placed.Contained && ClosedAround(inst.Placed.PlacementId, inst.Placed.OutsideWhenUncovered, InteriorOf(inst));
+
+    /// <summary>
+    /// <see cref="ClosedAround(ObjectStreamer.Instance)"/> for a contained building <paramref name="placement"/> standing where
+    /// <paramref name="answer"/> says.
+    /// </summary>
+    bool ClosedAround(string placement, bool outsideWhenUncovered, ObjectStreamer.InteriorAnswer answer)
     {
-        if (!inst.Placed.Contained) return false;
-        var answer = InteriorOf(inst);
-        if (inst.Placed.OutsideWhenUncovered && !answer.Covered) return false;
-        return answer.Building is { } holder && holder != inst.Placed.PlacementId && !InteriorView.ContainsKey(holder)
-            && _construction?.ContainsKey(holder) != true;
+        if (outsideWhenUncovered && !answer.Covered) return false;
+
+        return answer.Building is { } holder && holder != placement && !InteriorView.ContainsKey(holder) && _construction?.ContainsKey(holder) != true;
     }
 
     /// <summary>
@@ -2086,6 +2156,34 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// <see cref="FloorViewHides(Data.World.LayoutObjectView)"/> for the particles' per-frame hand-over, without a delegate made each frame.
     /// </summary>
     public Func<Data.World.LayoutObjectView, bool> LayoutEffectHides => _layoutEffectHides ??= FloorViewHides;
+
+    /// <summary>
+    /// Whether the floor view hides a building effect, as it hides the meshes it goes with: a layout object's
+    /// (<see cref="FloorViewHides(Data.World.LayoutObjectView)"/>), else its building's (<see cref="StandingHidden"/>): a player's campfire on a
+    /// floor above the viewed one is out with that floor.
+    /// </summary>
+    public bool EffectHidden(Data.World.PlacedEffect effect) =>
+        effect.Layout is { } layout ? FloorViewHides(layout) : effect.Standing is { } standing && StandingHidden(standing);
+
+    /// <summary>
+    /// <see cref="EffectHidden"/> for the particles' per-frame hand-over, without a delegate made each frame.
+    /// </summary>
+    public Func<Data.World.PlacedEffect, bool> EffectHides => _effectHides ??= EffectHidden;
+
+    /// <summary>
+    /// Whether the floor view hides a building of its own standing as <paramref name="standing"/> says, as it hides each of its parts: on a carrier cut
+    /// away (<see cref="CarriedAway(string)"/>), closed in (<see cref="ClosedAround(ObjectStreamer.Instance)"/>) or above the viewed floor
+    /// (<see cref="StandsAbove"/>).
+    /// </summary>
+    bool StandingHidden(Data.World.StandingView standing)
+    {
+        if (CarriedAway(standing.Placement)) return true;
+        if (standing.Contained && ClosedAround(standing.Placement, standing.OutsideWhenUncovered, StandingAnswer(standing))) return true;
+        if (!FloorViewTests(standing.Placement)) return false;
+
+        var byParent = AboveParentFloor(standing.OwnFloor, standing.ContainerId, InteriorView);
+        return byParent ?? AboveHolderFloor(standing.OwnFloor, StandingAnswer(standing));
+    }
 
     /// <summary>
     /// Whether the floor view hides what is on <paramref name="floor"/> of the building <paramref name="building"/> (a part, or a layout object

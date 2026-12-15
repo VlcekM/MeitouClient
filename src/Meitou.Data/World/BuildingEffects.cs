@@ -34,15 +34,25 @@ public static class BuildingEffects
         if (building.Destroyed) return result;
 
         var b = building.Placement;
-        var state = b.StateId is not null && levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+        var state = b.StateIn(levels);
         WorldObjectLayout.Building(db, building.Record, b.InstanceId, building.Position, b.Rotation,
             new BuildingState { Identity = b.Key }, null, result);
+        Stand(result, StandingView.Of(b, state, building.Position));
         if (layouts is null) return result;
 
         var floors = new Lazy<(int Bottom, int Top)>(() => FloorRange(db, building));
         AddLayout(db, layouts, building, b.LayoutName(state, exterior: true), exterior: true, floors, result);
         if (!b.WithoutInterior) AddLayout(db, layouts, building, b.LayoutName(state, exterior: false), exterior: false, floors, result);
         return result;
+    }
+
+    /// <summary>
+    /// Gives a building's own effects in <paramref name="effects"/> where it stands (<see cref="PlacedEffect.Standing"/>), so the floor view hides them
+    /// with its meshes.
+    /// </summary>
+    public static void Stand(List<PlacedEffect> effects, StandingView standing)
+    {
+        for (int i = 0; i < effects.Count; i++) effects[i] = effects[i] with { Standing = standing };
     }
 
     /// <summary>
