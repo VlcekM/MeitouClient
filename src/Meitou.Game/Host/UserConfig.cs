@@ -1483,6 +1483,43 @@ sealed class UserConfig
     internal static string BenchmarkText() => JsonSerializer.Serialize(ForBenchmark(), BenchmarkJson);
 
     /// <summary>
+    /// This config as indented JSON for a feedback report: omits <c>multiplayer</c> (server addresses and MOTD) and <c>feedback</c> (remembered
+    /// Discord name when unticked), and hides the player's user folder in every text (<see cref="UserName.Hide"/>).
+    /// </summary>
+    internal string FeedbackJson()
+    {
+        var node = JsonSerializer.SerializeToNode(this, Json)!.AsObject();
+        node.Remove("multiplayer");
+        node.Remove("feedback");
+        HideUserName(node);
+        return node.ToJsonString(Json);
+    }
+
+    /// <summary>
+    /// Hides the user folder in each text under <paramref name="node"/>: done on the values, as the written JSON doubles the backslashes the
+    /// folder's Windows form is matched with.
+    /// </summary>
+    static void HideUserName(JsonNode? node)
+    {
+        if (node is JsonObject obj)
+        {
+            foreach (var (key, child) in obj.ToList())
+            {
+                if (child is JsonValue v && v.TryGetValue(out string? text)) obj[key] = UserName.Hide(text);
+                else HideUserName(child);
+            }
+        }
+        else if (node is JsonArray array)
+        {
+            for (int i = 0; i < array.Count; i++)
+            {
+                if (array[i] is JsonValue v && v.TryGetValue(out string? text)) array[i] = UserName.Hide(text);
+                else HideUserName(array[i]);
+            }
+        }
+    }
+
+    /// <summary>
     /// Removes the config's properties marked <see cref="BenchmarkNeutralAttribute"/> from <paramref name="info"/>.
     /// </summary>
     static void DropBenchmarkNeutral(JsonTypeInfo info)

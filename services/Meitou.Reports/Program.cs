@@ -104,7 +104,13 @@ static void MapFeedback(WebApplication app)
         if (kind is null || feedback.FilePath(token, kind) is not { } path) return Results.NotFound();
         response.Headers.CacheControl = "public, max-age=31536000, immutable";
         if (kind == "log") response.Headers.ContentEncoding = "gzip";
-        string type = kind switch { "screenshot" or "navmesh" => "image/png", "save" => "application/zip", _ => "text/plain; charset=utf-8" };
+        string type = kind switch
+        {
+            "screenshot" or "navmesh" => "image/png",
+            "save" => "application/zip",
+            "settings" => "application/json; charset=utf-8",
+            _ => "text/plain; charset=utf-8",
+        };
         return Results.File(path, type, kind == "save" ? $"meitou-feedback-{token[..8]}.zip" : null);
     });
 }

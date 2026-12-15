@@ -12,7 +12,8 @@ namespace Meitou.Reports;
 sealed record FeedbackRow(
     long Id, DateTimeOffset At, string Token, string Title, string? Body, string Version, string? Commit, string Platform, string[] Mods,
     string[] Wants, long? ScreenshotSize, long? SaveSize, long? LogSize,
-    int? Issue, string? IssueUrl, string? Discord, long? NavmeshSize, string? Location, string[]? Workshop, string? Mode);
+    int? Issue, string? IssueUrl, string? Discord, long? NavmeshSize, string? Location, string[]? Workshop, string? Mode,
+    long? SettingsSize = null);
 
 /// <summary>
 /// A benchmark session to store: <paramref name="Machine"/> and <paramref name="Data"/> are JSON text, <paramref name="At"/> null for now.
@@ -58,6 +59,7 @@ sealed class Store(NpgsqlDataSource db)
             alter table feedback add column if not exists location text;
             alter table feedback add column if not exists workshop text[];
             alter table feedback add column if not exists mode text;
+            alter table feedback add column if not exists settings_size bigint;
             create table if not exists bench_session (
                 id bigserial primary key,
                 at timestamptz not null default now(),
@@ -208,7 +210,7 @@ sealed class Store(NpgsqlDataSource db)
     {
         await using var cmd = db.CreateCommand("""
             select id, at, title, body, version, commit, platform, mods, wants, screenshot_size, save_size, log_size, issue, issue_url, discord,
-                navmesh_size, location, workshop, mode
+                navmesh_size, location, workshop, mode, settings_size
             from feedback where token = $1
             """);
         cmd.Parameters.Add(new() { Value = token });
@@ -220,7 +222,7 @@ sealed class Store(NpgsqlDataSource db)
             Size(9), Size(10), Size(11), r.IsDBNull(12) ? null : r.GetInt32(12), r.IsDBNull(13) ? null : r.GetString(13), r.IsDBNull(14) ? null
                     : r.GetString(14),
             Size(15), r.IsDBNull(16) ? null : r.GetString(16), r.IsDBNull(17) ? null : r.GetFieldValue<string[]>(17),
-            r.IsDBNull(18) ? null : r.GetString(18));
+            r.IsDBNull(18) ? null : r.GetString(18), Size(19));
     }
 
     /// <summary>
@@ -229,7 +231,7 @@ sealed class Store(NpgsqlDataSource db)
     public async Task SetFeedbackUpload(string token, string kind, long size)
     {
         string column = kind switch { "screenshot" => "screenshot_size", "navmesh" => "navmesh_size", "save" => "save_size", "log" => "log_size",
-                _ => throw new ArgumentException(kind) };
+                "settings" => "settings_size", _ => throw new ArgumentException(kind) };
         await using var cmd = db.CreateCommand($"update feedback set {column} = $2 where token = $1");
         cmd.Parameters.Add(new() { Value = token });
         cmd.Parameters.Add(new() { Value = size });

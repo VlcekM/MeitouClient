@@ -12,12 +12,12 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// One feedback report as the host hands it over: the form, the game's details (with each load order entry's workshop item, null when none), the
 /// screenshot and the navmesh screenshot being encoded, the camera's location and the save being written (a temporary folder), each null when not
-/// sent, the paths of the logs sent (none, log.txt, the action and dialogue logs), and the session mode (singleplayer, multiplayer-host,
-/// multiplayer-client or title).
+/// sent, the paths of the logs sent (none, log.txt, the action and dialogue logs), the session mode (singleplayer, multiplayer-host,
+/// multiplayer-client or title), and the sanitized <c>meitou.user.json</c> text (null when not sent).
 /// </summary>
 sealed record FeedbackPackage(FeedbackForm Form, string Version, string Commit, string Platform, IReadOnlyList<string> Mods,
     IReadOnlyList<ulong?> Workshop, Task<byte[]>? Screenshot, Task<byte[]>? Navmesh, string? Location, string? SaveFolder, Task? SaveWritten,
-    IReadOnlyList<string> Logs, string? Mode = null);
+    IReadOnlyList<string> Logs, string? Mode = null, string? Settings = null);
 
 /// <summary>
 /// A sent report's GitHub issue, or why it was not sent.
@@ -100,10 +100,11 @@ static class FeedbackSender
             if (size > SaveMax) return new(0, null, $"The save is {Mb(size)} zipped, over the 95 MB limit. Untick it to send without it.");
         }
         byte[]? log = p.Logs.Count == 0 ? null : await Task.Run(() => GzipLogs(p.Logs));
+        byte[]? settings = p.Settings is null ? null : Encoding.UTF8.GetBytes(p.Settings);
 
         status("Sending...");
-        string token = await CreateReport(p, png, navPng, zip, log);
-        await UploadAttachments(token, png, navPng, zip, log, status);
+        string token = await CreateReport(p, png, navPng, zip, log, settings);
+        await UploadAttachments(token, png, navPng, zip, log, settings, status);
         status("Opening the issue...");
         var issue = await Answer(await Http.PostAsync($"{ServiceUrl}/feedback/{token}/send", null));
         return new((int)issue["number"]!, (string)issue["url"]!, null);
@@ -112,7 +113,7 @@ static class FeedbackSender
     /// <summary>
     /// Sends the form (with which attachments follow) and returns the report's upload token.
     /// </summary>
-    static async Task<string> CreateReport(FeedbackPackage p, byte[]? png, byte[]? navPng, string? zip, byte[]? log)
+    static async Task<string> CreateReport(FeedbackPackage p, byte[]? png, byte[]? navPng, string? zip, byte[]? log, byte[]? settings)
     {
         var form = new JsonObject
         {
@@ -130,6 +131,7 @@ static class FeedbackSender
             ["location"] = p.Location,
             ["save"] = zip is not null,
             ["log"] = log is not null,
+            ["settings"] = settings is not null,
         };
         var content = new StringContent(form.ToJsonString(), Encoding.UTF8, "application/json");
         var created = await Answer(await Http.PostAsync($"{ServiceUrl}/feedback", content));
@@ -139,7 +141,8 @@ static class FeedbackSender
     /// <summary>
     /// Uploads each attachment of the report, one request each, the save with its progress.
     /// </summary>
-    static async Task UploadAttachments(string token, byte[]? png, byte[]? navPng, string? zip, byte[]? log, Action<string> status)
+    static async Task UploadAttachments(string token, byte[]? png, byte[]? navPng, string? zip, byte[]? log, byte[]? settings,
+        Action<string> status)
     {
         if (png is not null)
         {
@@ -165,6 +168,18 @@ static class FeedbackSender
         {
             status("Uploading the logs...");
             await Put(token, "log", new ByteArrayContent(log), "application/gzip");
+        }
+        if (settings is not null)
+        {
+            status("Uploading the settings...");
+            try
+            {
+                await Put(token, "settings", new ByteArrayContent(settings), "application/json");
+            }
+            catch (Refused)
+            {
+                // The settings are optional: a service from before them answers "no such form" to the upload; the report goes without them.
+            }
         }
     }
 
