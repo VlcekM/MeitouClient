@@ -19,9 +19,9 @@ sealed class InnRentalLines(PlayerInterface player)
     internal const string SetRentAction = "building-inn-rent";
 
     /// <summary>
-    /// Action prefix for linking a chest to a bed (<c>building-inn-link:&lt;bedSite&gt;</c>).
+    /// Action for linking a chest to a bed (the bed site id is passed as the button's argument).
     /// </summary>
-    internal const string LinkPrefix = "building-inn-link:";
+    internal const string LinkAction = "building-inn-link";
 
     /// <summary>
     /// Action of the Unlink chest button.
@@ -91,7 +91,7 @@ sealed class InnRentalLines(PlayerInterface player)
                 string linkLabel = view.LinkableBeds.Count == 1 ? Loc.Tr("Link to bed") : Loc.Tr("Link: {1}", bed.Name);
                 string linkTip = Loc.Tr("Link this chest to {1} so both rent together as one inn combo.", bed.Name);
                 stats.Add(new(Loc.Tr("Inn combo:"), linkLabel, PlayerInterface.MainColour, PlayerInterface.MainColour, linkTip,
-                    "meitou:" + LinkPrefix + bed.Site, ButtonWidth: 0.45f));
+                    "meitou:" + LinkAction, ButtonWidth: 0.45f) { Argument = bed.Site });
             }
         }
     }
@@ -165,13 +165,10 @@ sealed class InnRentalLines(PlayerInterface player)
     /// <summary>
     /// Handles a button press on the building <paramref name="instance"/>; false when the action is not this panel's.
     /// </summary>
-    internal bool Press(string action, string instance)
+    internal bool Press(string action, string argument, string instance)
     {
-        if (action != SetRentAction && action != UnlinkAction && action != RentAction && action != EndAction
-            && !action.StartsWith(LinkPrefix, StringComparison.Ordinal))
-        {
+        if (action != SetRentAction && action != UnlinkAction && action != RentAction && action != EndAction && action != LinkAction)
             return false;
-        }
 
         if (View(player.Session.CurrentSnapshot, instance) is not { } view) return true;
 
@@ -179,8 +176,8 @@ sealed class InnRentalLines(PlayerInterface player)
         if (action == SetRentAction) AskSetRent(view);
         else if (action == UnlinkAction)
             player.Say(new LinkInnChestCommand(view.Site, null) { Tick = player.Session.CommandTick });
-        else if (action.StartsWith(LinkPrefix, StringComparison.Ordinal))
-            player.Say(new LinkInnChestCommand(view.Site, action[LinkPrefix.Length..]) { Tick = player.Session.CommandTick });
+        else if (action == LinkAction && argument.Length > 0)
+            player.Say(new LinkInnChestCommand(view.Site, argument) { Tick = player.Session.CommandTick });
         else if (action == RentAction) AskRent(view);
         else if (action == EndAction) AskEnd(view);
         return true;

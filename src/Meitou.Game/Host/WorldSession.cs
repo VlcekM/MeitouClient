@@ -346,7 +346,9 @@ public sealed class WorldSession : ClientSession
             // A speed change scales the estimate at once: a batch sized for 5x would hold the picture for frames at 1x.
             if (_owedSpeed > 0 && Math.Abs(Simulation.Speed - _owedSpeed) > 0.0001) _owedPerFrame *= Simulation.Speed / _owedSpeed;
             _owedSpeed = Simulation.Speed;
-            _owedPerFrame += (n - _owedPerFrame) * 0.25;
+            double maxOwed = Math.Ceiling(Simulation.MaxTicksPerFrame * Simulation.Speed);
+            double owed = Math.Min(Math.Min(realSeconds, SimulationClock.MaxFrameSeconds) * Simulation.Speed / Simulation.TickSeconds, maxOwed);
+            _owedPerFrame += (owed - _owedPerFrame) * 0.25;
         }
         int run = n;
         // Ticks run ahead are the first ones owed; the shown pair moves on once the last of them is due. Paused, they are taken at once (the shown
@@ -527,9 +529,11 @@ public sealed class WorldSession : ClientSession
     {
         EnsureNotRunning();
         if (_aheadTicks > 0 || Simulation.IsPaused) return;
-        // Rounded down (a tick short runs in the next frame; one too many holds the picture a frame), plus a hair: the average nears a steady count
-        // from below. The limit at least 1: under half speed (photo mode's slow motion) it fell below the least.
-        int count = (int)Math.Clamp(Math.Floor(_owedPerFrame + 0.1), 1, Math.Max(1, Simulation.MaxTicksPerFrame * Simulation.Speed));
+        // Rounded down (a tick short runs in the next frame; one too many holds the picture a frame), including the fractional tick already
+        // accumulated in Simulation.Alpha plus a small jitter margin so non-integer rates (e.g. 1.5 at 3x/60 fps, 2.5 at 5x/60 fps) predict
+        // the extra tick on the frames where Alpha crosses the threshold. The limit at least 1: under half speed (photo mode's slow motion) it fell
+        // below the least.
+        int count = (int)Math.Clamp(Math.Floor(_owedPerFrame + Simulation.Alpha + 0.08), 1, Math.Max(1, Simulation.MaxTicksPerFrame * Simulation.Speed));
         (_heldPrevious, _heldCurrent, _heldTick, _held) = (World.PreviousSnapshot, World.Snapshot, World.Tick, true);
         // Each tick's start, as SimulationTick sets it (the clock summed tick by tick); the game clock moves when the ticks fall due.
         var starts = new (double Hours, bool Daytime)[count];

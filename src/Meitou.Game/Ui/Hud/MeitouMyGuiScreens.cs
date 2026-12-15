@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Kit;
@@ -662,7 +663,24 @@ internal sealed class MeitouMyGuiScreens
 
         if (IsWrapped(c, plain))
         {
-            canvas.Renderer.DrawWrappedText(plain, c.Bounds.X + padX, c.Bounds.Y + padY, MathF.Max(16f, c.Bounds.Width - padX * 2f), px, col);
+            float innerW = MathF.Max(16f, c.Bounds.Width - padX * 2f);
+            float innerH = MathF.Max(1f, c.Bounds.Height - padY * 2f);
+            float drawY = c.Bounds.Y + padY;
+            if (c.Properties.TryGetValue("TextScroll", out string? scrollText)
+                && float.TryParse(scrollText, NumberStyles.Float, CultureInfo.InvariantCulture, out float textScroll))
+            {
+                drawY -= MathF.Max(0f, textScroll);
+            }
+            else if (UiPainter.IsEditCaption(c) && c.Properties.GetValueOrDefault("Focused") == "true")
+            {
+                var lines = canvas.Renderer.WrapText(plain, innerW, px);
+                float totalH = lines.Count * (canvas.Renderer.LineHeight(px) + 1f);
+                if (totalH > innerH) drawY -= totalH - innerH;
+            }
+
+            canvas.Renderer.PushClip(c.Bounds);
+            canvas.Renderer.DrawWrappedText(plain, c.Bounds.X + padX, drawY, innerW, px, col);
+            canvas.Renderer.PopClip();
             return;
         }
 
@@ -696,8 +714,7 @@ internal sealed class MeitouMyGuiScreens
         if (c.TextColour is not { } tc) return canvas.Tokens.Main;
 
         // Kenshi's parchment EditBoxes carry dark Secondary ink; lift dark ink onto warm off-white for dark iron wells.
-        float luma = tc.X * 0.299f + tc.Y * 0.587f + tc.Z * 0.114f;
-        return luma < 0.35f ? canvas.Tokens.Main : tc;
+        return MeitouPanelHelpers.LiftDarkInk(canvas.Tokens, tc);
     }
 
     #endregion
