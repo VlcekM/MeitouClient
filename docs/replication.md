@@ -1489,7 +1489,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   `ChatMention.Place`): drawn in the other mentions' teal, in the Meitou UI underlined as a link that opens the Overview's map centred on the place
   (`ChatBox.ShowPlace`; the chat panel and the Overview's chat history). The world map of both styles marks the newest 8 different ones in the log
   (`WorldMap.AddChatPlaces`), labelled with the sender; on the Meitou map a click on one opens the pin editor with it as a new pin named
-  "<sender>'s location". They go with their line.
+  "<sender>'s location". They go with their line, fade out over 10 s once it is 5 minutes old, and go at once when their sender leaves the server.
 - **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
   A message reads `[G] [hh:mm:ss] Name: text`: the first letter of its channel's name in brackets in the channel's colour (`ChatInk.Letter`; the Meitou

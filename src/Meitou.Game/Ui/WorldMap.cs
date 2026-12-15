@@ -1072,6 +1072,11 @@ sealed class WorldMap(PlayerInterface player)
     const int MaxChatPlaces = 8;
 
     /// <summary>
+    /// The seconds the map marks a place shared in chat at full strength after its line arrived, then the seconds it fades out over.
+    /// </summary>
+    const double ChatPlaceHoldSeconds = 300, ChatPlaceFadeSeconds = 10;
+
+    /// <summary>
     /// The least zoom the map opens at on a place shared in chat (<see cref="FocusPlace"/>): near enough to tell the places around it apart.
     /// </summary>
     const float PlaceZoom = 6;
@@ -1262,36 +1267,55 @@ sealed class WorldMap(PlayerInterface player)
     Vector2 PinSize(ref MapFrame frame) => GroupSize("SmallPlace") * frame.Ui * (frame.Level == 0 ? 0.72f : 0.92f);
 
     /// <summary>
-    /// Adds map markers, labelled with their senders, for the newest places shared in the chat's lines (<see cref="ChatLocation"/>).
+    /// Adds map markers, labelled with their senders, for the newest places shared in the chat's lines (<see cref="ChatLocation"/>), fading out
+    /// <see cref="ChatPlaceHoldSeconds"/> after their line arrived.
     /// </summary>
     void AddChatPlaces(ref MapFrame frame)
     {
         _chatPlaceHits.Clear();
         var size = PinSize(ref frame);
-        foreach (var (sender, place) in SharedPlaces(player.Chat.Log.Lines))
+        var online = OnlineNames(player.Session.CurrentSnapshot);
+        foreach (var (sender, place, alpha) in SharedPlaces(player.Chat.Log.Lines, online))
         {
             var centre = MapScreen(ref frame, new(place.X, 0f, place.Y));
             var box = new UiRect(centre.X - size.X / 2, centre.Y - size.Y / 2, size.X, size.Y);
+            var colour = ChatPlaceColour with { W = ChatPlaceColour.W * alpha };
             string name = Loc.Tr("{1}'s location", sender);
             string id = "map-chat-place-" + _chatPlaceHits.Count.ToString(CultureInfo.InvariantCulture);
-            AddMarker(ref frame, id, "SmallPlace", box, ChatPlaceColour, tooltip: ChatPlaceTooltip(name, place));
-            AddLabel(ref frame, id + "-label", sender, new(centre.X, box.Y + box.Height + MathF.Round(3.2f * frame.Ui)), ChatPlaceColour);
+            AddMarker(ref frame, id, "SmallPlace", box, colour, tooltip: ChatPlaceTooltip(name, place));
+            AddLabel(ref frame, id + "-label", sender, new(centre.X, box.Y + box.Height + MathF.Round(3.2f * frame.Ui)), colour);
             _chatPlaceHits.Add((box, name, place));
         }
     }
 
     /// <summary>
-    /// The newest <see cref="MaxChatPlaces"/> different places shared in <paramref name="lines"/>, newest first, each with its sender.
+    /// The names of the seats held now (not away): a place shared by a player who has left is no longer marked.
     /// </summary>
-    static List<(string Sender, Vector2 Place)> SharedPlaces(IReadOnlyList<ChatEntry> lines)
+    static HashSet<string> OnlineNames(WorldSnapshot snapshot) =>
+        [.. snapshot.Players
+            .Where(static s => !s.Away)
+            .Select(static s => s.Name)];
+
+    /// <summary>
+    /// The newest <see cref="MaxChatPlaces"/> different places shared in <paramref name="lines"/>, newest first, each with its sender and how
+    /// strongly it shows: only lines not yet faded out, of the server or of a sender in <paramref name="online"/>.
+    /// </summary>
+    static List<(string Sender, Vector2 Place, float Alpha)> SharedPlaces(IReadOnlyList<ChatEntry> lines, HashSet<string> online)
     {
-        var found = new List<(string Sender, Vector2 Place)>();
+        var found = new List<(string Sender, Vector2 Place, float Alpha)>();
         for (int i = lines.Count - 1; i >= 0 && found.Count < MaxChatPlaces; i--)
         {
-            foreach (var span in lines[i].Mentions)
+            var line = lines[i];
+            float alpha = ChatLog.FadeOf(line, ChatPlaceHoldSeconds, ChatPlaceFadeSeconds);
+
+            // The lines are in arrival order: the older ones have faded out too.
+            if (alpha <= 0) break;
+            if (!line.IsServer && !online.Contains(line.Sender)) continue;
+
+            foreach (var span in line.Mentions)
             {
                 if (span.Place is { } place && found.Count < MaxChatPlaces && !found.Exists(f => f.Place == place))
-                    found.Add((lines[i].Sender, place));
+                    found.Add((line.Sender, place, alpha));
             }
         }
 

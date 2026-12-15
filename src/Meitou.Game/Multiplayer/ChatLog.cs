@@ -307,10 +307,16 @@ sealed class ChatLog
     /// <summary>
     /// How strongly <paramref name="entry"/>'s speech bubble shows: 1, then fading to 0.
     /// </summary>
-    public static float SpeechAlphaOf(ChatEntry entry)
+    public static float SpeechAlphaOf(ChatEntry entry) => FadeOf(entry, HoldSeconds, FadeSeconds);
+
+    /// <summary>
+    /// How strongly something of <paramref name="entry"/>'s shows: 1 for <paramref name="holdSeconds"/> after it arrived, then fading to 0 over
+    /// <paramref name="fadeSeconds"/>.
+    /// </summary>
+    public static float FadeOf(ChatEntry entry, double holdSeconds, double fadeSeconds)
     {
         double age = Stopwatch.GetElapsedTime(entry.At).TotalSeconds;
-        return (float)Math.Clamp(1 - (age - HoldSeconds) / FadeSeconds, 0, 1);
+        return (float)Math.Clamp(1 - (age - holdSeconds) / fadeSeconds, 0, 1);
     }
 
     #endregion
