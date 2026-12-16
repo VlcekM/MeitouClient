@@ -453,13 +453,13 @@ public sealed class SaveGame
     /// </summary>
     public SaveGame Clone()
     {
-        var copy = new SaveGame(SaveFile.Read(Quick.ToBytes()));
+        var copy = new SaveGame(Quick.Copy());
         foreach (var p in Platoons)
         {
             var q = copy.Platoons.First(x => x.Record.StringId == p.Record.StringId);
-            if (p.File is not null) q.File = SaveFile.Read(p.File.ToBytes());
+            if (p.File is not null) q.File = p.File.Copy();
         }
-        foreach (var z in Zones.Values) copy.Zones[z.Coordinate] = new SaveZone(z.Coordinate, SaveFile.Read(z.File.ToBytes()));
+        foreach (var z in Zones.Values) copy.Zones[z.Coordinate] = new SaveZone(z.Coordinate, z.File.Copy());
         copy.Portraits = Portraits?.ToArray();
         foreach (var (id, bytes) in ModData) copy.ModData[id] = bytes.ToArray();
         copy.ModEnvironment = ModEnvironment?.ToArray();

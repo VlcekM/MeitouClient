@@ -56,7 +56,7 @@ Phase timing of a start or a load: `MEITOU_LOG_TIMES=1` stamps every log line wi
 The game data's mod files (`GameDatabase.Load`) and the world's level files (`WorldLevelData.ApplyLayers`) are read and decoded on workers, up to twice the core count
 ahead, and merged one at a time in load order: the result is the sequential merge's (**Verified**: full record, field, reference and instance dumps of 655 mods
 identical before and after). The title's character comes from the save Continue loads, read on a worker from the start of the boot (`TitleScreen.PrefetchTitleSave`).
-A save capture's base (a copy of the loaded save, `SaveCapture.PrepareBase`) is made once the loading screen is gone: a large save's copy is seconds of a worker.
+A save capture's base (a copy of the loaded save, `SaveCapture.PrepareBase`) is made once the loading screen is gone and no save is being written: a large save's copy is seconds of a worker ([Saves](simulation.md#saves)).
 Under the cover the streams' frames need not be smooth: the character, foliage and object renderers (`Covered`, set by the host each frame) upload and build for up
 to 16 ms a frame instead of their play budgets, foliage layouts are queued four per streaming thread (`BackgroundWork.Threads`) and grass pages sixteen (finished ones
 are taken once a frame, so this bounds the pages a second: at four, 11 000 near pages took 6.5 s with the threads two thirds idle), object meshes decode on every

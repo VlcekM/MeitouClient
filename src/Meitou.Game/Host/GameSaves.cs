@@ -96,8 +96,10 @@ sealed class GameSaves(GameHost host)
             BeginImport(import.Folder, import.Options);
         }
 
-        // Once the loading screen is gone: a large save's copy is seconds of a worker, which the warm-up wants (nothing saves under the screen).
-        if (PreparedBase is null && !host.Transitions.Warming && host.Transitions.ActiveSceneLoad is null && SavesAvailable(out _) && host.LocalSession.World.Player.Exists)
+        // Once the loading screen is gone: a large save's copy is seconds of a worker, which the warm-up wants (nothing saves under the screen). Not
+        // while a save is written either (no save starts then): the copy and the write would hold their memory and the cores at once.
+        if (PreparedBase is null && !Busy() && !host.Transitions.Warming && host.Transitions.ActiveSceneLoad is null && SavesAvailable(out _)
+            && host.LocalSession.World.Player.Exists)
         {
             var (data, from, options) = (host.PopData!, LoadedSave, CaptureOptions());
             (PreparedBase, _preparedFor) = (Task.Run(() => SaveCapture.PrepareBase(data, from, options)), from);
@@ -258,7 +260,7 @@ sealed class GameSaves(GameHost host)
         }
         var watch = Stopwatch.StartNew();
         PendingCapture pending;
-        bool ahead = PreparedBase is { IsCompletedSuccessfully: true } && ReferenceEquals(_preparedFor, LoadedSave);
+        bool ahead = PreparedBaseReady();
         try
         {
             pending = CaptureSave(world, ahead);
@@ -283,6 +285,26 @@ sealed class GameSaves(GameHost host)
         }
 
         return SaveWrite = Task.Run(() => WriteSave(pending, folder, captureMs, ahead, feedback, screenshotTask));
+    }
+
+    /// <summary>
+    /// Whether the capture can start from <see cref="PreparedBase"/>: one made for the loaded save, made without error. One still being made is
+    /// waited for: it has the head start over a base made on the spot, which would copy the same save again on this thread.
+    /// </summary>
+    bool PreparedBaseReady()
+    {
+        if (PreparedBase is not { } prepared || !ReferenceEquals(_preparedFor, LoadedSave)) return false;
+
+        try
+        {
+            prepared.Wait();
+        }
+        catch (AggregateException)
+        {
+            /* a failed base is made on the spot */
+        }
+
+        return prepared.IsCompletedSuccessfully;
     }
 
     /// <summary>

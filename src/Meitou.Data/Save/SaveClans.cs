@@ -184,11 +184,11 @@ public sealed class SaveClans
     public SaveClans Clone()
     {
         var copy = ReadJson(WriteJson())!;
-        var squads = SaveFile.Read(SquadsFile().ToBytes());
+        var squads = SquadsFile().Copy();
         var byId = squads.Records.ToDictionary(r => r.StringId, StringComparer.Ordinal);
         foreach (var platoon in Platoons)
         {
-            var file = platoon.File is { } own ? SaveFile.Read(own.ToBytes()) : null;
+            var file = platoon.File?.Copy();
             var clone = new SavePlatoon(byId[platoon.Record.StringId], file);
             SaveGame.BuildCharacters(clone);
             copy.Platoons.Add(clone);

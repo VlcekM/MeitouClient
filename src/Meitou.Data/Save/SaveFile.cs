@@ -13,6 +13,11 @@ namespace Meitou.Data.Save;
 public sealed class SaveFile
 {
     /// <summary>
+    /// The buffer of <see cref="WriteFile"/>'s stream: the writer hands it a few bytes at a time.
+    /// </summary>
+    const int WriteBufferSize = 1 << 16;
+
+    /// <summary>
     /// The FCS part: header and records.
     /// </summary>
     public FcsFile Data { get; init; } = new() { FileType = FcsFileType.V15 };
@@ -36,18 +41,23 @@ public sealed class SaveFile
     /// Reads a save file: its FCS part losslessly, then slot lists to the end; a list longer than the bytes left or stray bytes
     /// throw <see cref="FcsFormatException"/>.
     /// </summary>
-    public static SaveFile Read(byte[] bytes)
+    public static SaveFile Read(byte[] bytes) => ReadPrefix(bytes, bytes.Length);
+
+    /// <summary>
+    /// <see cref="Read(byte[])"/> of the first <paramref name="length"/> bytes of <paramref name="bytes"/>.
+    /// </summary>
+    static SaveFile ReadPrefix(byte[] bytes, int length)
     {
-        using var stream = new MemoryStream(bytes, writable: false);
+        using var stream = new MemoryStream(bytes, 0, length, writable: false);
         var data = FcsReader.Read(stream);
         var file = new SaveFile { Data = data };
         long at = stream.Position;
-        while (at < bytes.Length)
+        while (at < length)
         {
-            if (bytes.Length - at < 4) throw new FcsFormatException($"{bytes.Length - at} stray bytes after the records.", at);
+            if (length - at < 4) throw new FcsFormatException($"{length - at} stray bytes after the records.", at);
             int count = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan((int)at));
-            if (count < 0 || (long)count * 4 > bytes.Length - at - 4)
-                throw new FcsFormatException($"Slot list declares {count} entries but {bytes.Length - at - 4} bytes follow.", at);
+            if (count < 0 || (long)count * 4 > length - at - 4)
+                throw new FcsFormatException($"Slot list declares {count} entries but {length - at - 4} bytes follow.", at);
             var list = new int[count];
             for (int i = 0; i < count; i++)
                 list[i] = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan((int)at + 4 + 4 * i));
@@ -83,7 +93,24 @@ public sealed class SaveFile
     }
 
     /// <summary>
-    /// Writes the file to <paramref name="path"/>.
+    /// A deep copy, written to memory and read back (nothing is shared with this one): the bytes are read where they were written, not copied out
+    /// first as <see cref="ToBytes"/> does.
     /// </summary>
-    public void WriteFile(string path) => File.WriteAllBytes(path, ToBytes());
+    internal SaveFile Copy()
+    {
+        using var buffer = new MemoryStream();
+        Write(buffer);
+        return ReadPrefix(buffer.GetBuffer(), checked((int)buffer.Length));
+    }
+
+    /// <summary>
+    /// Writes the file to <paramref name="path"/> as <see cref="Write"/> writes it, straight into the file (buffered), never whole in memory: a large
+    /// save's <c>quick.save</c> would need a buffer of its size and a copy of it. A write that throws leaves the file cut short; a save writes into a
+    /// working folder that replaces the old save only once every file is written (<see cref="SaveWriter.Write"/>).
+    /// </summary>
+    public void WriteFile(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, WriteBufferSize);
+        Write(stream);
+    }
 }

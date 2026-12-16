@@ -48,8 +48,10 @@ public static class FcsWriter
         w.Write(file.NextId);
         w.Write(file.Records.Count);
 
+        // One buffer for the records whose size field needs their real size, made at the first such record.
+        MemoryStream? sized = null;
         foreach (var record in file.Records)
-            WriteRecord(w, record, keepByteSizes);
+            WriteRecord(w, record, keepByteSizes, ref sized);
     }
 
     /// <summary>
@@ -116,17 +118,25 @@ public static class FcsWriter
     }
 
     /// <summary>
-    /// Writes a record with its leading size field: the stored <see cref="FcsRecord.ByteSize"/> when kept or 0, else the real size.
+    /// Writes a record with its leading size field: the stored <see cref="FcsRecord.ByteSize"/> when kept or 0, written straight to the output
+    /// (every save file), else the real size, for which the body goes through <paramref name="sized"/> first (one buffer for all such records of a
+    /// file, made on first use).
     /// </summary>
-    static void WriteRecord(BinaryWriter output, FcsRecord record, bool keepByteSize)
+    static void WriteRecord(BinaryWriter output, FcsRecord record, bool keepByteSize, ref MemoryStream? sized)
     {
-        // Buffered so the leading size field can hold the record's real size.
-        var buffer = new MemoryStream();
-        using (var w = new BinaryWriter(buffer, FcsReader.Encoding, leaveOpen: true))
+        if (keepByteSize || record.ByteSize == 0)
+        {
+            output.Write(record.ByteSize);
+            WriteRecordBody(output, record);
+            return;
+        }
+
+        sized ??= new MemoryStream();
+        sized.SetLength(0);
+        using (var w = new BinaryWriter(sized, FcsReader.Encoding, leaveOpen: true))
             WriteRecordBody(w, record);
-        output.Write(keepByteSize || record.ByteSize == 0 ? record.ByteSize : checked((uint)buffer.Length + 4));
-        output.Flush();
-        buffer.WriteTo(output.BaseStream);
+        output.Write(checked((uint)sized.Length + 4));
+        output.Write(sized.GetBuffer(), 0, (int)sized.Length);
     }
 
     /// <summary>
