@@ -707,6 +707,69 @@ internal sealed class WorldLamps : IDisposable
     }
 
     /// <summary>
+    /// Cached enclosing convex footprints simplified to at most <see cref="MaxRoomEdges"/> edges for rooms whose trigger hull exceeds the
+    /// shader's edge limit, keyed by <see cref="InteriorVolume"/> so unloaded rooms are collected automatically and steady-state frames allocate
+    /// nothing.
+    /// </summary>
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<InteriorVolume, Vector2[]> _simplifiedRooms = new();
+
+    /// <summary>
+    /// The footprint uploaded for <paramref name="room"/>: its own when it has at most <see cref="MaxRoomEdges"/> edges, else a cached enclosing
+    /// convex polygon simplified to <see cref="MaxRoomEdges"/> edges.
+    /// </summary>
+    Vector2[] RoomFootprint(InteriorVolume room) =>
+        room.Footprint.Length <= MaxRoomEdges ? room.Footprint : _simplifiedRooms.GetValue(room, static r => SimplifyEnclosingHull(r.Footprint, MaxRoomEdges));
+
+    /// <summary>
+    /// Reduces a counter-clockwise convex polygon <paramref name="hull"/> to an enclosing convex polygon with at most <paramref name="maxEdges"/>
+    /// edges by repeatedly dropping the edge whose removal adds the smallest exterior triangle (extending its two neighbours to meet). Every point
+    /// inside <paramref name="hull"/> remains inside the result.
+    /// </summary>
+    internal static Vector2[] SimplifyEnclosingHull(Vector2[] hull, int maxEdges)
+    {
+        if (hull.Length <= maxEdges || maxEdges < 3) return hull;
+        var verts = new List<Vector2>(hull);
+        while (verts.Count > maxEdges)
+        {
+            int n = verts.Count, best = -1;
+            float bestArea = float.MaxValue;
+            Vector2 bestPoint = default;
+            for (int e = 0; e < n; e++)
+            {
+                var vPrev = verts[(e - 1 + n) % n];
+                var v0 = verts[e];
+                var v1 = verts[(e + 1) % n];
+                var vNext = verts[(e + 2) % n];
+                var d0 = v0 - vPrev;
+                var d1 = vNext - v1;
+                float cross = d0.X * d1.Y - d0.Y * d1.X;
+                float scale = d0.Length() * d1.Length();
+                if (scale <= 0 || cross <= 1e-4f * scale) continue;
+
+                var w = v1 - v0;
+                float t = (w.X * d1.Y - w.Y * d1.X) / cross;
+                if (t < 0) continue;
+
+                var p = v0 + t * d0;
+                float area = 0.5f * MathF.Abs((p.X - v0.X) * w.Y - (p.Y - v0.Y) * w.X);
+                if (area < bestArea)
+                {
+                    bestArea = area;
+                    best = e;
+                    bestPoint = p;
+                }
+            }
+
+            if (best < 0) break;
+            int next = (best + 1) % n;
+            verts[best] = bestPoint;
+            verts.RemoveAt(next);
+        }
+
+        return [.. verts];
+    }
+
+    /// <summary>
     /// Adds lamp <paramref name="i"/> (<paramref name="l"/>, already inside the grid) to <see cref="_candidates"/> if it is lit and passes its room
     /// check.
     /// </summary>
@@ -718,8 +781,8 @@ internal sealed class WorldLamps : IDisposable
         string? owner = l.Interior ? l.PlacementId : l.ContainerId;
         var room = owner is null ? null : RoomOf(l, objects);
 
-        // An unloaded or unrepresentable room must not turn its lights into unbounded outdoor lamps.
-        if (owner is not null && (room is null || room.Footprint.Length is < 3 or > MaxRoomEdges)) return;
+        // An unloaded or degenerate room must not turn its lights into unbounded outdoor lamps.
+        if (owner is not null && (room is null || room.Footprint.Length < 3 || RoomFootprint(room).Length > MaxRoomEdges)) return;
 
         float dx = l.Position.X - eye.X, dz = l.Position.Z - eye.Z;
         float outside = MathF.Max(MathF.Sqrt(dx * dx + dz * dz) - l.Radius, 0);
@@ -794,7 +857,8 @@ internal sealed class WorldLamps : IDisposable
             _dataValues[row + 1] = new Vector4(LampWarmth.Of(l.Colour) * power,l.Type == WorldLightType.Spot ? 1 : 0);
             _dataValues[row + 2] = new Vector4(l.Direction, MathF.Cos(outer * 0.5f));
             float falloff = l.Falloff > 0 ? l.Falloff : 1;
-            _dataValues[row + 3] = new Vector4(MathF.Cos(inner * 0.5f), falloff, room?.Footprint.Length ?? 0, Emitter(l.PlacementId));
+            var footprint = room is null ? null : RoomFootprint(room);
+            _dataValues[row + 3] = new Vector4(MathF.Cos(inner * 0.5f), falloff, footprint?.Length ?? 0, Emitter(l.PlacementId));
 
             // The lamp's place in the cache: a carried lamp's is traced whole each frame.
             var tile = Tiles is not { } shadows
@@ -804,19 +868,19 @@ internal sealed class WorldLamps : IDisposable
                     : shadows.PlaceMoving(l);
             _dataValues[row + 4] = new Vector4(room is null ? 0 : room.YMin - RoomMargin, room is null ? 0 : room.YMax + RoomMargin, tile.X, tile.Y);
             _dataValues[row + 5] = new Vector4(Gi.LampTiles.SourceRadius(l), 0, 0, 0);
-            if (room is not null) FillRoomEdges(row, room);
+            if (footprint is not null) FillRoomEdges(row, footprint);
         }
     }
 
     /// <summary>
     /// The height band of an interior lamp's room and the inward normal and offset of each footprint edge, from row <paramref name="row"/> on.
     /// </summary>
-    void FillRoomEdges(int row, InteriorVolume room)
+    void FillRoomEdges(int row, Vector2[] footprint)
     {
-        for (int e = 0; e < room.Footprint.Length; e++)
+        for (int e = 0; e < footprint.Length; e++)
         {
-            var at = room.Footprint[e];
-            var edge = room.Footprint[(e + 1) % room.Footprint.Length] - at;
+            var at = footprint[e];
+            var edge = footprint[(e + 1) % footprint.Length] - at;
             var inward = Vector2.Normalize(new Vector2(-edge.Y, edge.X));
             _dataValues[row + 6 + e] = new Vector4(inward, -Vector2.Dot(inward, at) + RoomMargin, 0);
         }

@@ -218,6 +218,57 @@ public class AiTests
 
     #endregion
     #region Goal plans and schedules
+
+    /// <summary>
+    /// #2498: Staying home (43) only scores active for members that claimed a piece of staying furniture in the home; seatless squadmates fall
+    /// through to patrolling/wandering instead of clumping idle at the building origin.
+    /// </summary>
+    [Fact]
+    public void StayInHome_without_claimed_furniture_falls_through_to_patrol()
+    {
+        var stay = Task("106-t", TaskType.StayInHome, TaskPriority.Urgent);
+        var pkg = Rec("200-t", FcsRecordType.AiPackage, "hive-test");
+        pkg.References["Squad AI Goals"] = [Ref("106-t", 0, 0, 100), Ref("101-t", 0, 0, 100)];
+        pkg.References["Leader AI Goals"] = [Ref("106-t", 0, 0, 100), Ref("101-t", 0, 0, 100)];
+        var template = Rec("201-t", FcsRecordType.SquadTemplate, "hive-workers");
+        template.References["AI packages"] = [Ref("200-t", 0)];
+
+        var db = Database();
+        var extra = new FcsFile();
+        extra.Records.AddRange([stay, pkg, template]);
+        db.Apply(extra, "stay-test.mod");
+
+        var data = WithHomes(db, out _, out var house, chair: true);
+        var walk = new OpenGroundWalkability(Ground);
+        var ai = new AiSystem(data);
+        using var world = new SimWorld(new WorldSettings { Seed = 5, StartHours = 12, MinPartitionSize = 1 }, walk,
+            [new PlayerSystem(), ai, new MovementSystem(new PathService(walk, true))]);
+
+        var squad = new Squad { Id = 1, TemplateId = template.StringId, Faction = data.FactionIndex("10-t"), Town = 0, HomeBuilding = house, Position = house.Position };
+        for (int i = 0; i < 3; i++)
+        {
+            var id = world.Characters.Spawn(
+                new CharacterHot { Position = house.Position + new Vector3(i * 4, 0, 0), Alive = true },
+                new CharacterCold { Name = $"Drone{i}", Faction = squad.Faction, SquadId = squad.Id }, 0);
+            squad.Members.Add(id);
+        }
+        squad.Leader = squad.Members[0];
+        world.Squads.Add(squad);
+
+        world.RunTicks(60);
+
+        int staying = 0, patrolling = 0;
+        foreach (var id in squad.Members)
+        {
+            var goal = world.Characters.Cold(id.Slot)!.Ai?.Goal?.Task.Type;
+            if (goal == TaskType.StayInHome) staying++;
+            else if (goal == TaskType.PatrolTown) patrolling++;
+        }
+
+        Assert.Equal(1, staying);
+        Assert.Equal(2, patrolling);
+    }
+
     #endregion
     #region Saves and roaming platoons
 

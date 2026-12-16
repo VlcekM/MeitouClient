@@ -423,6 +423,12 @@ public sealed class Blackboard
     public HashSet<int> BedAwake { get; } = [];
 
     /// <summary>
+    /// The slots of <see cref="SeatClaims"/> whose seat is a staying-home piece in <see cref="OwnHome"/> rather than a bar seat for
+    /// <c>RelaxInTownPackage</c> (derived with the claims, not hashed).
+    /// </summary>
+    public HashSet<int> StaySeatClaims { get; } = [];
+
+    /// <summary>
     /// The slots of <see cref="SeatClaims"/> whose seat is a workstation without power (state 93 false for row 221 there, so staying home has no
     /// plan; derived with the claims, not hashed).
     /// </summary>
