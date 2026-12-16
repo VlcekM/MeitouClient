@@ -7926,6 +7926,24 @@ msgstr "Zufällige freundliche Stadt"
 msgid "As rolled"
 msgstr "Wie ausgewürfelt"
 
+msgid "Left arm"
+msgstr "Linker Arm"
+
+msgid "Right arm"
+msgstr "Rechter Arm"
+
+msgid "Left leg"
+msgstr "Linkes Bein"
+
+msgid "Right leg"
+msgstr "Rechtes Bein"
+
+msgid "Own limb"
+msgstr "Eigene Gliedmaße"
+
+msgid "Missing"
+msgstr "Fehlt"
+
 msgid "Search..."
 msgstr "Suchen..."
 

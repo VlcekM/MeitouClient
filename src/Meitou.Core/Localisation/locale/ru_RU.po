@@ -7929,6 +7929,24 @@ msgstr "Случайный дружественный город"
 msgid "As rolled"
 msgstr "Как выпало"
 
+msgid "Left arm"
+msgstr "Левая рука"
+
+msgid "Right arm"
+msgstr "Правая рука"
+
+msgid "Left leg"
+msgstr "Левая нога"
+
+msgid "Right leg"
+msgstr "Правая нога"
+
+msgid "Own limb"
+msgstr "Своя конечность"
+
+msgid "Missing"
+msgstr "Отсутствует"
+
 msgid "Search..."
 msgstr "Поиск..."
 

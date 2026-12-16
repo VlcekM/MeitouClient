@@ -7923,6 +7923,24 @@ msgstr "ランダムな友好的な町"
 msgid "As rolled"
 msgstr "ランダムのまま"
 
+msgid "Left arm"
+msgstr "左腕"
+
+msgid "Right arm"
+msgstr "右腕"
+
+msgid "Left leg"
+msgstr "左脚"
+
+msgid "Right leg"
+msgstr "右脚"
+
+msgid "Own limb"
+msgstr "元の手足"
+
+msgid "Missing"
+msgstr "欠損"
+
 msgid "Search..."
 msgstr "検索..."
 

@@ -4,20 +4,21 @@ using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Items;
 
 namespace Meitou.Simulation.Population;
 
 /// <summary>
 /// Meitou: puts a custom start's <see cref="StartKit"/> into a start character's rolled <see cref="Loadout"/> before its look and inventory are
-/// built from it, and applies any starting stat level and an animal's bag after spawning. An item the character's race may not wear in its slot
-/// (its race lists, a slot the race closes) is left out and the rolled one kept, as the generator would never roll it.
+/// built from it, and applies any starting stat level, missing limbs and an animal's bag after spawning. An item the character's race may not wear in
+/// its slot (its race lists, a slot the race closes) is left out and the rolled one kept, as the generator would never roll it.
 /// </summary>
 static class StartKitDressing
 {
     /// <summary>
-    /// Puts <paramref name="kit"/>'s weapons, crossbow, clothing and backpack into <paramref name="loadout"/>, each replacing what was rolled for
-    /// its slot; a loadout rolled from a RACE rather than a CHARACTER is left as it is.
+    /// Puts <paramref name="kit"/>'s weapons, crossbow, clothing, backpack and prosthetics into <paramref name="loadout"/>, each replacing what was
+    /// rolled for its slot; a loadout rolled from a RACE rather than a CHARACTER is left as it is.
     /// </summary>
     public static void Dress(GameDatabase db, Loadout loadout, StartKit kit)
     {
@@ -30,6 +31,28 @@ static class StartKitDressing
         if (kit.Backpack is { } pack) DressBackpack(db, loadout, character, pack, quality);
         if (kit.Crossbow is { } bow) DressCrossbow(db, loadout, bow, quality);
         if (kit.Weapon is not null || kit.Sidearm is not null) DressWeapons(db, loadout, kit.Weapon, kit.Sidearm, quality);
+        if (kit.Limbs is { } limbs) DressLimbs(db, loadout, character, limbs, quality);
+    }
+
+    /// <summary>
+    /// Makes the limbs <paramref name="kit"/> leaves missing (<see cref="StartKit.Limbs"/>) stumps on a new person, as a CHARACTER <c>starting
+    /// health</c> entry below the part's -HP does (<see cref="MedicalState.ApplyStartingHealth"/>); a limb that is not its natural one is left.
+    /// Returns whether a limb was cut, so the caller refreshes the character's fighter and look.
+    /// </summary>
+    public static bool CutLimbs(CharacterCold cold, StartKit kit)
+    {
+        if (cold.Animal is not null || kit.Limbs is not { } limbs || cold.Medical is not { } medical) return false;
+
+        bool cut = false;
+        foreach (var (slot, prosthetic) in limbs)
+        {
+            if (prosthetic is not null || medical.LimbPart(slot) is not { Limb: LimbState.Original } part) continue;
+
+            medical.ApplyStartingHealth(part.Template.StringId, float.NegativeInfinity);
+            cut = true;
+        }
+
+        return cut;
     }
 
     /// <summary>
@@ -172,6 +195,36 @@ static class StartKitDressing
             });
         }
     }
+
+    /// <summary>
+    /// Puts <paramref name="limbs"/> into <paramref name="loadout"/>: a missing limb drops what was rolled for it (its stump is cut after spawning,
+    /// <see cref="CutLimbs"/>); a prosthetic the race may wear on that limb is fitted at <paramref name="quality"/> in place of the rolled limb.
+    /// </summary>
+    static void DressLimbs(GameDatabase db, Loadout loadout, GameRecord character, IReadOnlyDictionary<int, string?> limbs, int quality)
+    {
+        foreach (var (slot, id) in limbs)
+        {
+            if ((uint)slot >= (uint)loadout.Limbs.Length) continue;
+            if (id is null)
+            {
+                loadout.Limbs[slot] = null;
+                continue;
+            }
+
+            if (db.Find(id) is not { Type: FcsRecordType.LimbReplacement } limb || !FitsLimb(loadout, character, limb, slot)) continue;
+
+            loadout.Limbs[slot] = new LoadoutLimb((int)LimbState.Replaced, limb, quality);
+        }
+    }
+
+    /// <summary>
+    /// Whether the character may be fitted with the LIMB_REPLACEMENT <paramref name="limb"/> on limb <paramref name="slot"/>: a prosthetic made for
+    /// that limb that its race may wear there.
+    /// </summary>
+    static bool FitsLimb(Loadout loadout, GameRecord character, GameRecord limb, int slot) =>
+        LimbReplacement.LimbSlotOf(limb) == slot
+        && LimbReplacement.IsProsthetic(limb)
+        && RaceLimiter.Allows(limb, loadout.Race, character, LimbReplacement.SlotOf(slot));
 
     /// <summary>
     /// The first MATERIAL_SPECS_CLOTHING of the item's <c>material</c> list; null when it lists none.

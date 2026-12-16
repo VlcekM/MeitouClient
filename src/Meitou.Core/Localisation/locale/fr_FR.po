@@ -7926,6 +7926,24 @@ msgstr "Ville amicale au hasard"
 msgid "As rolled"
 msgstr "Tel que tiré"
 
+msgid "Left arm"
+msgstr "Bras gauche"
+
+msgid "Right arm"
+msgstr "Bras droit"
+
+msgid "Left leg"
+msgstr "Jambe gauche"
+
+msgid "Right leg"
+msgstr "Jambe droite"
+
+msgid "Own limb"
+msgstr "Membre d'origine"
+
+msgid "Missing"
+msgstr "Manquant"
+
 msgid "Search..."
 msgstr "Rechercher..."
 

@@ -15,9 +15,9 @@ namespace Meitou.Game.Title;
 /// <summary>
 /// The custom start generator of the Meitou new-game dialog (<see cref="MeitouNewGameDialog"/>): start-wide cash, tech level and town on top,
 /// then a per-character squad builder where each character has its own quality, starting stats, race, primary weapon, sidearm, crossbow, armour
-/// slots and backpack picked from a searchable list, and supplies (<see cref="CustomStartSupplies"/>); an animal picked as the race wears only a
-/// backpack, its other slots shut. A Relations tab beside them sets the start-wide faction relations (<see cref="CustomStartRelations"/>).
-/// <see cref="Build"/> makes the start-off (<see cref="CustomStart"/>).
+/// slots, backpack and limbs (own, missing or a prosthetic) picked from a searchable list, and supplies (<see cref="CustomStartSupplies"/>); an
+/// animal picked as the race wears only a backpack, its other slots shut. A Relations tab beside them sets the start-wide faction relations
+/// (<see cref="CustomStartRelations"/>). <see cref="Build"/> makes the start-off (<see cref="CustomStart"/>).
 /// </summary>
 internal sealed class MeitouCustomStartPanel
 {
@@ -82,6 +82,7 @@ internal sealed class MeitouCustomStartPanel
                 Sidearm = Picked.GetValueOrDefault(CustomStartSlot.Sidearm),
                 Crossbow = Picked.GetValueOrDefault(CustomStartSlot.Crossbow),
                 Clothing = [.. Picked.Where(p => CustomStartChoices.ArmourSlot(p.Key) is not null).Select(p => p.Value)],
+                Limbs = CustomStartLimbs.KitLimbs(Picked),
             };
         }
 
@@ -243,6 +244,10 @@ internal sealed class MeitouCustomStartPanel
         CustomStartSlot.Legs,
         CustomStartSlot.Boots,
         CustomStartSlot.Backpack,
+        CustomStartSlot.LeftArm,
+        CustomStartSlot.RightArm,
+        CustomStartSlot.LeftLeg,
+        CustomStartSlot.RightLeg,
     ];
 
     /// <summary>
@@ -616,8 +621,8 @@ internal sealed class MeitouCustomStartPanel
     }
 
     /// <summary>
-    /// Whether <paramref name="slot"/> is shut for the active member: an animal's weapon, sidearm, crossbow and clothing slots (it wears only a
-    /// bag).
+    /// Whether <paramref name="slot"/> is shut for the active member: an animal's weapon, sidearm, crossbow, clothing and limb slots (it wears only
+    /// a bag).
     /// </summary>
     bool SlotShut(PlayerInterface player, CustomStartSlot slot) =>
         slot is not (CustomStartSlot.Town or CustomStartSlot.Race or CustomStartSlot.Backpack) && ActiveMember.IsAnimal(player.Frontend.GameData);
@@ -772,16 +777,19 @@ internal sealed class MeitouCustomStartPanel
         CustomStartSlot.Body => Loc.Tr("Body"),
         CustomStartSlot.Legs => Loc.Tr("Legs"),
         CustomStartSlot.Boots => Loc.Tr("Boots"),
+        _ when CustomStartLimbs.LimbOf(slot) is { } limb => CustomStartLimbs.Name(limb),
         _ => Loc.Tr("Backpack"),
     };
 
     /// <summary>
-    /// A slot's default entry: a random friendly town for the town, none for optional extra slots, and as rolled for the rest.
+    /// A slot's default entry: a random friendly town for the town, none for optional extra slots, the own limb for a limb, and as rolled for the
+    /// rest.
     /// </summary>
     static string DefaultName(CustomStartSlot slot) => slot switch
     {
         CustomStartSlot.Town => Loc.Tr("Random friendly town"),
         CustomStartSlot.Sidearm or CustomStartSlot.Crossbow => Loc.Tr("None"),
+        _ when CustomStartLimbs.LimbOf(slot) is not null => CustomStartLimbs.DefaultName,
         _ => Loc.Tr("As rolled"),
     };
 

@@ -7923,6 +7923,24 @@ msgstr "무작위 우호 마을"
 msgid "As rolled"
 msgstr "무작위 그대로"
 
+msgid "Left arm"
+msgstr "왼팔"
+
+msgid "Right arm"
+msgstr "오른팔"
+
+msgid "Left leg"
+msgstr "왼다리"
+
+msgid "Right leg"
+msgstr "오른다리"
+
+msgid "Own limb"
+msgstr "원래 팔다리"
+
+msgid "Missing"
+msgstr "결손"
+
 msgid "Search..."
 msgstr "검색..."
 

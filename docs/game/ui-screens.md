@@ -187,6 +187,10 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
   Each member can also carry supplies (`StartKit.Supplies`: ITEM records with quantities, any `item function` but blueprint look templates 11,
   money 14 and severed limbs 17): after spawning (and after an animal's bag) each is added as an auto-add into the inventory (an animal's into its
   bag only); what finds no room drops at the character's feet.
+  A person's four limbs (`StartKit.Limbs`) each keep their own, go missing or carry a prosthetic (a LIMB_REPLACEMENT of that limb's `slot` with a
+  `material`, which the race may wear): the prosthetic replaces the rolled limb in the loadout and is fitted at the kit's quality as a `robot limbs`
+  roll is ([limb replacements](character-stats.md#limb-replacements-and-robots)); a missing limb drops the rolled one and becomes a treated stump after
+  spawning, as a `starting health` entry below the part's -HP makes it.
 - **The Slaves**: **Observed** (1.0.68 factory/status decompilation): its template's `malnourished` flag gives
   [170 hunger](character-stats.md#hunger-blood-and-parts). CHARACTER `slave` initially sets state 1 and job 187; with no owner assigned, the
   [status update](carry-loot.md#a-slave-far-from-its-owner-escapes) turns it into state 2 and removes the job. Entering a cage gives it the cage's

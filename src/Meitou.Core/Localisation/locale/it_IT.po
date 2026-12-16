@@ -7926,6 +7926,24 @@ msgstr "Città amica casuale"
 msgid "As rolled"
 msgstr "Come generato"
 
+msgid "Left arm"
+msgstr "Braccio sinistro"
+
+msgid "Right arm"
+msgstr "Braccio destro"
+
+msgid "Left leg"
+msgstr "Gamba sinistra"
+
+msgid "Right leg"
+msgstr "Gamba destra"
+
+msgid "Own limb"
+msgstr "Arto proprio"
+
+msgid "Missing"
+msgstr "Mancante"
+
 msgid "Search..."
 msgstr "Cerca..."
 

@@ -76,6 +76,12 @@ public sealed record StartKit
     public IReadOnlyList<StartSupply> Supplies { get; init; } = [];
 
     /// <summary>
+    /// The limbs made otherwise than rolled, by limb slot (0 left arm, 1 right arm, 2 left leg, 3 right leg): the prosthetic LIMB_REPLACEMENT record
+    /// fitted there, or null for a missing limb (a stump); a slot left out keeps the rolled limb. An animal's limbs are not read.
+    /// </summary>
+    public IReadOnlyDictionary<int, string?>? Limbs { get; init; }
+
+    /// <summary>
     /// Whether the kit changes nothing.
     /// </summary>
     public bool IsEmpty => Race is null
@@ -86,5 +92,6 @@ public sealed record StartKit
         && Crossbow is null
         && Clothing.Count == 0
         && Backpack is null
-        && Supplies.Count == 0;
+        && Supplies.Count == 0
+        && Limbs is not { Count: > 0 };
 }

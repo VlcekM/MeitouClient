@@ -8744,6 +8744,24 @@ msgstr "随机友好城镇"
 msgid "As rolled"
 msgstr "保持随机"
 
+msgid "Left arm"
+msgstr "左臂"
+
+msgid "Right arm"
+msgstr "右臂"
+
+msgid "Left leg"
+msgstr "左腿"
+
+msgid "Right leg"
+msgstr "右腿"
+
+msgid "Own limb"
+msgstr "原本肢体"
+
+msgid "Missing"
+msgstr "缺失"
+
 msgid "Search..."
 msgstr "搜索..."
 

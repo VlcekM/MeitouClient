@@ -7926,6 +7926,24 @@ msgstr "Ciudad amistosa al azar"
 msgid "As rolled"
 msgstr "Según lo generado"
 
+msgid "Left arm"
+msgstr "Brazo izquierdo"
+
+msgid "Right arm"
+msgstr "Brazo derecho"
+
+msgid "Left leg"
+msgstr "Pierna izquierda"
+
+msgid "Right leg"
+msgstr "Pierna derecha"
+
+msgid "Own limb"
+msgstr "Miembro propio"
+
+msgid "Missing"
+msgstr "Ausente"
+
 msgid "Search..."
 msgstr "Buscar..."
 

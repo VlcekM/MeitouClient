@@ -325,12 +325,14 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// What a custom start's <paramref name="kit"/> sets on a start character once it exists: its starting stats, an animal's bag (an animal's
-    /// bag comes with its inventory, not with a look to dress, <see cref="StartKitDressing.DressAnimal"/>), then its supplies (into that bag).
+    /// What a custom start's <paramref name="kit"/> sets on a start character once it exists: its starting stats, its missing limbs
+    /// (<see cref="StartKitDressing.CutLimbs"/>), an animal's bag (an animal's bag comes with its inventory, not with a look to dress,
+    /// <see cref="StartKitDressing.DressAnimal"/>), then its supplies (into that bag).
     /// </summary>
     void FinishKit(World world, CharacterId id, CharacterCold cold, StartKit kit)
     {
         if (kit.HasStats) StartKitDressing.ApplyStats(cold, kit);
+        if (StartKitDressing.CutLimbs(cold, kit)) _assembly.RefreshEquipment(cold);
 
         var bag = StartKitDressing.DressAnimal(_data.Items, cold, kit);
         StartKitSupplies.Give(world, _data.Items, id, cold, kit);

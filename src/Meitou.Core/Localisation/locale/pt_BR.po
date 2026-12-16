@@ -8350,6 +8350,24 @@ msgstr "Cidade amigável aleatória"
 msgid "As rolled"
 msgstr "Como sorteado"
 
+msgid "Left arm"
+msgstr "Braço esquerdo"
+
+msgid "Right arm"
+msgstr "Braço direito"
+
+msgid "Left leg"
+msgstr "Perna esquerda"
+
+msgid "Right leg"
+msgstr "Perna direita"
+
+msgid "Own limb"
+msgstr "Membro próprio"
+
+msgid "Missing"
+msgstr "Ausente"
+
 msgid "Search..."
 msgstr "Pesquisar..."
 

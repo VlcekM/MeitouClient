@@ -647,9 +647,8 @@ public static class CharacterGenerator
         foreach (var r in character.GetReferences("robot limbs"))
         {
             if (db.Find(r.TargetStringId) is not { Type: FcsRecordType.LimbReplacement } limb) continue;
-            if (r.Values.Value0 >= 0 && (limb.GetReferences("material").Count == 0 || !RaceLimiter.Allows(limb, race, character, LimbSectionOf(limb))))
-                continue;
-            int slot = limb.GetInt("slot") - Gameplay.Bodies.LimbReplacement.FirstSlot;
+            if (r.Values.Value0 >= 0 && !Wearable(limb)) continue;
+            int slot = Gameplay.Bodies.LimbReplacement.LimbSlotOf(limb);
             if ((uint)slot < (uint)options.Length) (options[slot] ??= []).Add((r, r.Values.Value1));
         }
         for (int k = 0; k < options.Length; k++)
@@ -658,6 +657,9 @@ public static class CharacterGenerator
                 continue;
             loadout.Limbs[k] = new LoadoutLimb(2, db.Find(pick.TargetStringId), pick.Values.Value0);
         }
+
+        bool Wearable(GameRecord limb) =>
+            Gameplay.Bodies.LimbReplacement.IsProsthetic(limb) && RaceLimiter.Allows(limb, race, character, LimbSectionOf(limb));
     }
 
     /// <summary>

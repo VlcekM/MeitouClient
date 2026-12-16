@@ -8,8 +8,8 @@ using Meitou.Simulation.Population;
 namespace Meitou.Game.Title;
 
 /// <summary>
-/// A part of a custom start the player picks from a list (<see cref="MeitouCustomStartPanel"/>): the start town, a character's race, or one gear
-/// slot.
+/// A part of a custom start the player picks from a list (<see cref="MeitouCustomStartPanel"/>): the start town, a character's race, one gear
+/// slot, or one limb (<see cref="CustomStartLimbs"/>).
 /// </summary>
 internal enum CustomStartSlot
 {
@@ -67,6 +67,26 @@ internal enum CustomStartSlot
     /// The backpack (a CONTAINER).
     /// </summary>
     Backpack,
+
+    /// <summary>
+    /// The left arm: its own, missing, or a LIMB_REPLACEMENT.
+    /// </summary>
+    LeftArm,
+
+    /// <summary>
+    /// The right arm: its own, missing, or a LIMB_REPLACEMENT.
+    /// </summary>
+    RightArm,
+
+    /// <summary>
+    /// The left leg: its own, missing, or a LIMB_REPLACEMENT.
+    /// </summary>
+    LeftLeg,
+
+    /// <summary>
+    /// The right leg: its own, missing, or a LIMB_REPLACEMENT.
+    /// </summary>
+    RightLeg,
 }
 
 /// <summary>
@@ -76,8 +96,9 @@ internal sealed record CustomStartChoice(string? Id, string Name, string Detail)
 
 /// <summary>
 /// The lists a custom start picks from, made from the game data once per database: the placed towns and villages, the playable races and the
-/// animals, the hand weapons, sidearms, crossbows, clothing of each slot and backpacks, each by name. Gear only some race may use is listed when one
-/// of those races is playable or an animal's (an animal's bag); a character is offered only what it may wear (<see cref="IsWearableBy"/>).
+/// animals, the hand weapons, sidearms, crossbows, clothing of each slot, backpacks and each limb's prosthetics, each by name (a limb's list
+/// opens with its Missing entry). Gear only some race may use is listed when one of those races is playable or an animal's (an animal's bag); a
+/// character is offered only what it may wear (<see cref="IsWearableBy"/>).
 /// </summary>
 internal sealed class CustomStartChoices
 {
@@ -144,6 +165,8 @@ internal sealed class CustomStartChoices
         if (raceId is null || db.Find(raceId) is not { Type: FcsRecordType.Race } race)
             return db.Find(id) is not { } item || MayUse(item, _personRaces);
 
+        if (CustomStartLimbs.LimbOf(slot) is not null) return CustomStartLimbs.IsWearableBy(id, race, db);
+
         if (ArmourSlot(slot) is { } armourSlot)
         {
             if (CharacterGenerator.RaceCloses(race, armourSlot)) return false;
@@ -207,12 +230,15 @@ internal sealed class CustomStartChoices
             CustomStartSlot.Sidearm => Weapons(db, hipOnly: true),
             CustomStartSlot.Crossbow => Crossbows(db),
             CustomStartSlot.Backpack => Records(db, FcsRecordType.Container, _ => ""),
+            _ when CustomStartLimbs.LimbOf(slot) is { } limb => Prosthetics(db, limb),
             _ => Clothing(db, ArmourSlot(slot)!.Value),
         };
 
-        return [.. entries
+        List<CustomStartChoice> list = [.. entries
             .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(c => c.Id, StringComparer.Ordinal)];
+        if (CustomStartLimbs.LimbOf(slot) is not null) list.Insert(0, CustomStartLimbs.Missing());
+        return list;
     }
 
     /// <summary>
@@ -291,6 +317,12 @@ internal sealed class CustomStartChoices
 
         return ShownText.Record(ammo.StringId, ammo.Name);
     }
+
+    /// <summary>
+    /// The prosthetic LIMB_REPLACEMENT records made for limb slot <paramref name="limb"/> (0 to 3).
+    /// </summary>
+    IEnumerable<CustomStartChoice> Prosthetics(GameDatabase db, int limb) =>
+        Records(db, FcsRecordType.LimbReplacement, _ => "", r => CustomStartLimbs.IsProstheticFor(r, limb));
 
     /// <summary>
     /// The ARMOUR records of <paramref name="slot"/>, with their armour weight class as detail.
