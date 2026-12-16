@@ -237,10 +237,10 @@ public sealed record ServerScaling
     public const int NoNavZoneBudget = int.MaxValue;
 
     /// <summary>
-    /// The managed heap one loaded zone's navmesh is counted as (engine choice: 7.1 to 7.8 MB measured, docs/simulation.md "Navmesh on a
-    /// server", rounded up to 8 MiB).
+    /// The managed heap one loaded zone's navmesh is counted as (engine choice: 2.5 MB measured, docs/simulation.md "Navmesh on a
+    /// server", rounded up to 3 MiB).
     /// </summary>
-    public const long NavZoneBytes = 8L << 20;
+    public const long NavZoneBytes = 3L << 20;
 
     /// <summary>
     /// The loaded navmesh may take one part in this many of the memory the process may use (engine choice: a third, with which the navmesh and
