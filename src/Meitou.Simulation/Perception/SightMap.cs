@@ -72,6 +72,12 @@ public interface ISightSource
     /// The radius of the building's bounding box, as it stands or as a ruin (<see cref="BuildingShape.BoundsRadius"/>); 0 by default.
     /// </summary>
     float BoundsRadius(TownBuilding building, bool destroyed) => 0;
+
+    /// <summary>
+    /// The box round BUILDING <paramref name="building"/>'s drawn parts in its own space (<see cref="BuildingShape.OwnBox"/>); null when no part's
+    /// bounds can be read (and by default).
+    /// </summary>
+    (Vector3 Min, Vector3 Max)? OwnBox(Meitou.Data.GameRecord building) => null;
 }
 
 /// <summary>

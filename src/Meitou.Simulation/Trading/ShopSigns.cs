@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Perception;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Trading;
@@ -93,7 +94,7 @@ internal sealed class ShopSigns
         if (FrameOf(world, data, building) is not { } frame) return false;
 
         string family = SignFamilies.Of(data.Db, record);
-        return Spots(data.Db, layouts, frame).Any(s => s.Family == family);
+        return Spots(data.Db, layouts, data.Sight, frame).Any(s => s.Family == family);
     }
 
     #endregion
@@ -137,7 +138,7 @@ internal sealed class ShopSigns
         if (shops.SequenceEqual(_madeFrom)) return _list;
 
         _madeFrom = shops;
-        _list = Make(data.Db, layouts, shops);
+        _list = Make(data.Db, layouts, data.Sight, shops);
         return _list;
     }
 
@@ -168,12 +169,12 @@ internal sealed class ShopSigns
     /// <summary>
     /// One entry per shop of <paramref name="shops"/> with a sign spot, in their order.
     /// </summary>
-    static List<ShopSignPlacement> Make(GameDatabase db, BuildingLayouts layouts, List<Shop> shops)
+    static List<ShopSignPlacement> Make(GameDatabase db, BuildingLayouts layouts, ISightSource? sight, List<Shop> shops)
     {
         var list = new List<ShopSignPlacement>(shops.Count);
         foreach (var shop in shops)
         {
-            var spots = Spots(db, layouts, shop.Frame);
+            var spots = Spots(db, layouts, sight, shop.Frame);
             if (spots.Count > 0) list.Add(new(shop.Building, shop.Sign, spots));
         }
 
@@ -207,15 +208,21 @@ internal sealed class ShopSigns
     const float TakenReach = 30f;
 
     /// <summary>
+    /// How far (units) a sign's box may lie off its own X = 0 plane and still count as mirrored across it (<see cref="FacesBothWays"/>).
+    /// </summary>
+    const float MirrorTolerance = 0.1f;
+
+    /// <summary>
     /// A shop building as its sign spot needs it: its record, where it stands and how it is turned, and the exterior layout it shows ("" none).
     /// </summary>
     readonly record struct Frame(GameRecord Record, Vector3 Position, Quaternion Rotation, string Layout);
 
     /// <summary>
     /// Where the building hangs a sign of each family: per family, the first sign of its exterior layouts (by layout name) whose place no sign of
-    /// the layout it shows takes, else the first. Empty when no exterior layout of it has a sign with a mesh.
+    /// the layout it shows takes, else the first, turned out of the building when it faces both ways (<see cref="Outward"/>). Empty when no
+    /// exterior layout of it has a sign with a mesh.
     /// </summary>
-    static List<ShopSignSpot> Spots(GameDatabase db, BuildingLayouts layouts, Frame frame)
+    static List<ShopSignSpot> Spots(GameDatabase db, BuildingLayouts layouts, ISightSource? sight, Frame frame)
     {
         var shown = frame.Layout.Length > 0 && layouts.Find(frame.Record, frame.Layout) is { } current ? Signs(layouts, current).ToList() : [];
         var byFamily = new Dictionary<string, (LayoutItem First, LayoutItem? Free)>(StringComparer.Ordinal);
@@ -232,13 +239,36 @@ internal sealed class ShopSigns
         var spots = new List<ShopSignSpot>(byFamily.Count);
         foreach (var (family, (first, free)) in byFamily)
         {
-            var item = free ?? first;
+            var item = Outward(sight, free ?? first);
             var (at, rotation) = BuildingLayouts.Place(frame.Position, frame.Rotation, item);
             spots.Add(new(family, at, rotation) { Floor = item.Floor });
         }
 
         return spots;
     }
+
+    /// <summary>
+    /// <paramref name="item"/> turned half round about its own up axis when its sign faces both ways along its X axis (<see cref="FacesBothWays"/>)
+    /// and its +X points into the building (from the building's origin to the sign, seen from above). The layouts set such a sign either way round,
+    /// while the wall signs' arms and the banners reach out of the wall along their +X, so another sign hung at its spot would face the building
+    /// (#2687). Kept as it is when the sign's bounds cannot be read.
+    /// </summary>
+    static LayoutItem Outward(ISightSource? sight, LayoutItem item)
+    {
+        if (sight?.OwnBox(item.Building) is not { } box || !FacesBothWays(box)) return item;
+
+        var arm = Vector3.Transform(Vector3.UnitX, item.Rotation);
+        if (arm.X * item.Position.X + arm.Z * item.Position.Z >= 0) return item;
+
+        return item with { Rotation = item.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI) };
+    }
+
+    /// <summary>
+    /// Whether a sign of box <paramref name="box"/> (its own space) faces both ways along its X axis: a board across X (narrower in X than in Z)
+    /// mirrored across its X = 0 plane, as the police sign (<c>sign3_police</c>) is.
+    /// </summary>
+    static bool FacesBothWays((Vector3 Min, Vector3 Max) box) =>
+        MathF.Abs(box.Min.X + box.Max.X) <= MirrorTolerance && box.Max.X - box.Min.X < box.Max.Z - box.Min.Z;
 
     /// <summary>
     /// The signs of <paramref name="record"/>'s exterior layouts, the layouts by name.

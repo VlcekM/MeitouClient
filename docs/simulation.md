@@ -1435,8 +1435,12 @@ building has a sign spot. Picking sends `SetShopSign`; every counter of the fact
 (`data/buildings/signs`), signboards (`misc`) and banners (`furniture/new_furniture01`). **Verified** (base game exterior layouts, 2026-12-14, listing
 every sign of Outpost s-III's layouts): each family is placed at its own angle on the same wall, the signboards turned about 90 degrees from the
 brackets, so a building has one spot per family: the first sign of that family (by layout name) in its exterior layouts whose place, within 30 units,
-no sign of the layout it shows already takes, else the first. The picker offers only signs whose family the building has a spot for (No sign first): a
-grid at the screen's top right in the Meitou UI (hovering a cell hangs that sign meanwhile), a non-modal list window there in the faithful one.
+no sign of the layout it shows already takes, else the first. **Verified** (base game exterior layouts and sign meshes, 2026-12-16, listing every
+layout sign's mesh box and which way its +X points from the building's origin): the wall signs' arms (`data/buildings/signs`) and the banners reach
+out of the wall along their +X, but the police sign (`sign3_police`, a board across X mirrored about its X = 0 plane) is set either way round (4
+placements out, 5 in, Stationhouse's only one in), so a spot taken from a sign that faces both ways like it is turned half round when its +X points
+into the building (#2687). Stationhouse has no other spot of that family, so the sign hangs over its door. The picker offers only signs whose
+family the building has a spot for (No sign first): a grid at the screen's top right in the Meitou UI (hovering a cell hangs that sign meanwhile), a non-modal list window there in the faithful one.
 **Verified** (base game and installed mods, 2026-12-14, by listing `interiors.level`): the player-buildable houses with doors (`Outpost s-I` to `s-V`,
 Old House, Moor Tower, Watchtower and the Swamp ones but Swamp Store) and 28 town house types have signs in their exterior layouts; Broken Watchtower
 and Swamp Store have none. `WorldSnapshot.ShopSigns` publishes each building's spots and sign; the renderer hangs a chosen sign at its family's spot as

@@ -60,6 +60,9 @@ sealed class BuildingSight(GameInstall install, GameDatabase db, WorldLevelData 
         : 0;
 
     /// <inheritdoc/>
+    public (Vector3 Min, Vector3 Max)? OwnBox(GameRecord building) => BuildingShape.OwnBox(db, building, _collisions);
+
+    /// <inheritdoc/>
     public bool HangsFromCeiling(string record) => db.Find(record)?.GetBool("ceiling placement") == true;
 
     /// <inheritdoc/>
