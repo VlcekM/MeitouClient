@@ -19,7 +19,8 @@ public readonly record struct LimbChange(long Tick, CharacterId Character, int P
     public LimbCause Cause { get; init; }
 
     /// <summary>
-    /// For <see cref="LimbCause.Blow"/>: who landed the blow, bolt or execution that cut it off; none otherwise.
+    /// For <see cref="LimbCause.Blow"/>: who landed the blow, bolt or execution that cut it off; for <see cref="LimbCause.Surgery"/>: who the mod
+    /// says did it; none otherwise.
     /// </summary>
     public CharacterId By { get; init; } = CharacterId.None;
 }
@@ -54,6 +55,11 @@ public enum LimbCause
     /// Stretched off on a torture rack.
     /// </summary>
     Rack,
+
+    /// <summary>
+    /// Taken off on purpose by a code mod through <see cref="LimbSurgery"/>, a prosthetic too; <see cref="LimbChange.By"/> names who did it.
+    /// </summary>
+    Surgery,
 }
 
 /// <summary>

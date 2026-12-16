@@ -103,8 +103,8 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     public LimbCause LossCause { get; set; }
 
     /// <summary>
-    /// The attacker of a <see cref="LimbCause.Blow"/> loss, for the next limb notice (<see cref="LimbChange.By"/>), which clears it. Not saved or
-    /// hashed.
+    /// The attacker of a <see cref="LimbCause.Blow"/> loss or the surgeon of a <see cref="LimbCause.Surgery"/> one, for the next limb notice (<see
+    /// cref="LimbChange.By"/>), which clears it. Not saved or hashed.
     /// </summary>
     public CharacterId LossBy { get; set; } = CharacterId.None;
 
