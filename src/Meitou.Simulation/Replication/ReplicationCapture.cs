@@ -103,10 +103,13 @@ internal sealed class ReplicationCapture
         parts.CountFactions(seats.Select(static s => s.Faction));
         parts.PrepareSeats(seats);
 
-        var factions = seats.Select(static s => s.Faction).DistinctBy(static f => f.Index).ToDictionary(static f => f.Index, parts.FactionOf);
+        var factions = seats.Select(static s => s.Faction).DistinctBy(static f => f.Index).ToArray();
+        parts.PrepareFactions(factions);
+
+        var factionParts = factions.ToDictionary(static f => f.Index, parts.FactionOf);
         var seatParts = seats.DistinctBy(static s => s.Id).ToDictionary(static s => s.Id, parts.SeatOf);
 
-        return new ReplicationCapture(world, parts, StealthMasks.Find(parts), factions, seatParts);
+        return new ReplicationCapture(world, parts, StealthMasks.Find(parts), factionParts, seatParts);
     }
 
     /// <summary>

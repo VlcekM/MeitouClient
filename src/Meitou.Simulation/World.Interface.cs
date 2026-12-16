@@ -59,6 +59,22 @@ public sealed partial class World
     Production.StorageHolders? _storageHolders;
 
     /// <summary>
+    /// The batch of faction views being made for a send, which the views' makers share their common part in
+    /// (<see cref="Publishing.FactionViewBatch"/>).
+    /// </summary>
+    internal Publishing.FactionViewBatch ViewBatch { get; } = new();
+
+    /// <summary>
+    /// The market's settlement listings as last made and as last handed to each faction (<see cref="Trading.MarketListingCache"/>).
+    /// </summary>
+    internal Trading.MarketListingCache MarketViews { get; } = new();
+
+    /// <summary>
+    /// What the faction parts of one publish keep for the next (<see cref="Replication.FactionPartCache"/>).
+    /// </summary>
+    internal Replication.FactionPartCache FactionParts { get; } = new();
+
+    /// <summary>
     /// Applies the interface's commands between ticks while paused, without advancing time or running simulation phases:
     /// selection, order toggles, job lists, crafting and research queues, squads, inventory, open-shop transactions, building settings,
     /// the terrain and map patches (<see cref="Ground.SetTerrainPatch"/>, <see cref="Ground.SetMapPatch"/>), the script mods' changes
@@ -272,8 +288,9 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// <paramref name="neutral"/> with the storages of the machines of the sites <paramref name="shown"/> filled in (built apart from the view
-    /// cache); the same list when none is shown.
+    /// <paramref name="neutral"/> with the storages of the machines of the sites <paramref name="shown"/> filled in; the same list when none is
+    /// shown. A shown view is kept apart from the neutral one's cache (<see cref="Production.Machine.ShownView"/>) and made again only when a value
+    /// it shows changed, so the seats that show one storage, and the sends that find it unchanged, get the same view.
     /// </summary>
     internal IReadOnlyList<Production.MachineSnapshot> ShownMachines(IReadOnlyList<Production.MachineSnapshot> neutral, IReadOnlyList<string> shown)
     {
@@ -288,7 +305,7 @@ public sealed partial class World
             if (!shown.Contains(all[i].Site)) continue;
 
             views ??= [.. neutral];
-            views[i] = Production.MachineSnapshot.Of(all[i], _production.Items, true, holders);
+            views[i] = all[i].ShownView.ViewOf(all[i], _production.Items, true, holders);
         }
 
         return views ?? neutral;

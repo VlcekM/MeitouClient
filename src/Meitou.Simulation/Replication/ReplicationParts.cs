@@ -52,11 +52,6 @@ public sealed class ReplicationParts
     Dictionary<string, int>? _machineZones;
 
     /// <summary>
-    /// The owner faction of each machine of <see cref="PublicMachines"/>, in its order, made on first use.
-    /// </summary>
-    int[]? _machineOwners;
-
-    /// <summary>
     /// The snapshot of the publish. Read only its <see cref="SnapshotBucket.Public"/> members and its characters' public ones: the others hold the
     /// first player's values (<see cref="World.Player"/>), which <see cref="FactionOf"/> and <see cref="SeatOf"/> give for any viewer.
     /// </summary>
@@ -207,25 +202,143 @@ public sealed class ReplicationParts
     List<(CharacterSnapshot Character, List<int> Owners)>? _downed;
 
     /// <summary>
+    /// The owner faction of each machine of <see cref="PublicMachines"/>, in its order (empty without a production system), made on first use
+    /// (<see cref="FindMachineOwners"/>).
+    /// </summary>
+    int[]? _machineOwners;
+
+    /// <summary>
+    /// Whether each machine of <see cref="PublicMachines"/> stands in a building marked for public use
+    /// (<see cref="Construction.BuildSite.PublicUse"/>), in its order; made with <see cref="_machineOwners"/>.
+    /// </summary>
+    bool[] _machinePublicUse = [];
+
+    /// <summary>
     /// The part of <paramref name="faction"/>: made once for the publish, however many seats play it.
     /// </summary>
     public FactionPart FactionOf(PlayerFaction faction)
     {
         if (_factions.TryGetValue(faction.Index, out var part)) return part;
 
+        PrepareFactions([faction]);
+        return _factions[faction.Index];
+    }
+
+    /// <summary>
+    /// Counts the squads and characters of <paramref name="factions"/> in one pass each, for the parts <see cref="PrepareFactions"/> and
+    /// <see cref="FactionOf"/> make next.
+    /// </summary>
+    public void CountFactions(IEnumerable<PlayerFaction> factions) => _censuses = FactionCensus.Of(_world, factions);
+
+    /// <summary>
+    /// Makes the parts of <paramref name="factions"/> that are not made yet, one per <see cref="PlayerFaction.Index"/>: each faction's views one
+    /// after the other, in order, as one batch (<see cref="StartFactions"/>), then what the factions' other members are made from alike
+    /// (<see cref="MakeShared"/>), then each faction's characters and friendly machines (<see cref="FinishFaction"/>). A faction's machines are the
+    /// list it was handed at the publish before while they are the same views (<see cref="FactionPartCache"/>).
+    /// </summary>
+    internal void PrepareFactions(IReadOnlyCollection<PlayerFaction> factions)
+    {
+        var pending = StartFactions(factions);
+        if (pending.Length == 0) return;
+
+        var production = MakeShared();
+
+        for (int i = 0; i < pending.Length; i++) FinishFaction(pending[i], production);
+
+        var kept = _world.FactionParts;
+
+        foreach (var made in pending) _factions[made.Faction.Index] = made.Finish(kept.Machines(made.Faction.Index, made.Machines));
+    }
+
+    /// <summary>
+    /// The parts of the factions of <paramref name="factions"/> that have none yet, up to their views and relation rows, in the order given. The
+    /// views are made on the calling thread, one faction after the other: their makers keep caches of their own and ask the mods' text sources.
+    /// They are made as one batch (<see cref="Publishing.FactionViewBatch"/>), so what the factions' views are made from alike (the standing
+    /// crafting stations, the market's settlements) is made once for them all.
+    /// </summary>
+    PendingFaction[] StartFactions(IReadOnlyCollection<PlayerFaction> factions)
+    {
+        var wanted = factions.Where(f => !_factions.ContainsKey(f.Index)).DistinctBy(static f => f.Index).ToArray();
+        var pending = new PendingFaction[wanted.Length];
+        if (wanted.Length == 0) return pending;
+
+        _world.ViewBatch.Open();
+        try
+        {
+            for (int i = 0; i < wanted.Length; i++) pending[i] = StartFaction(wanted[i]);
+        }
+        finally
+        {
+            _world.ViewBatch.Close();
+        }
+
+        return pending;
+    }
+
+    /// <summary>
+    /// A faction's part up to its characters' fills: its views and its relation row.
+    /// </summary>
+    PendingFaction StartFaction(PlayerFaction faction)
+    {
         var census = _censuses is not null && _censuses.TryGetValue(faction, out var counted) ? counted : FactionCensus.Of(_world, [faction])[faction];
         var views = _world.FactionViewsOf(faction, census);
         var relations = _facts.Population?.Relations;
         bool hostileToAll = relations is null || faction.Index < 0;
         IReadOnlyList<bool> hostileRow = hostileToAll ? [] : _world.HostileRowOf(faction, relations!);
-        part = new FactionPart(faction, views, SingledOutByFaction(faction), hostileToAll, hostileRow, FriendlyMachines(faction));
-        return _factions[faction.Index] = part;
+
+        return new PendingFaction(faction, views, hostileToAll, hostileRow);
     }
 
     /// <summary>
-    /// Counts the squads and characters of <paramref name="factions"/> in one pass each, for the parts <see cref="FactionOf"/> makes next.
+    /// Makes every part made on first use that <see cref="FinishFaction"/> reads (the public machines, their owners and public-use marks, the
+    /// shopkeepers and the sleepers by faction), so that it only reads them; returns the production system (null: the world has none).
     /// </summary>
-    public void CountFactions(IEnumerable<PlayerFaction> factions) => _censuses = FactionCensus.Of(_world, factions);
+    ProductionSystem? MakeShared()
+    {
+        var production = _world.SystemOf<ProductionSystem>();
+
+        FindMachineOwners(production);
+        _ = ShopKeepers();
+        _ = SleepersIn();
+
+        return production;
+    }
+
+    /// <summary>
+    /// Fills the characters <paramref name="pending"/>'s faction singles out and picks its friendly machines. It reads the tick's state, the
+    /// publish's characters and what <see cref="MakeShared"/> made, and writes <paramref name="pending"/> alone.
+    /// </summary>
+    void FinishFaction(PendingFaction pending, ProductionSystem? production)
+    {
+        pending.Characters = SingledOutByFaction(pending.Faction);
+        pending.Machines = FriendlyMachines(pending.Faction, production);
+    }
+
+    /// <summary>
+    /// A faction's part while its characters are being filled and its machines picked.
+    /// </summary>
+    sealed class PendingFaction(PlayerFaction faction, WorldSnapshot views, bool hostileToAll, IReadOnlyList<bool> hostileRow)
+    {
+        /// <summary>
+        /// The faction.
+        /// </summary>
+        public PlayerFaction Faction { get; } = faction;
+
+        /// <summary>
+        /// The characters the faction singles out, filled for it, in slot order.
+        /// </summary>
+        public List<CharacterSnapshot> Characters { get; set; } = [];
+
+        /// <summary>
+        /// The faction's friendly machines as this publish finds them.
+        /// </summary>
+        public List<MachineSnapshot> Machines { get; set; } = [];
+
+        /// <summary>
+        /// The part, with the fills made and <paramref name="machines"/> for its friendly machines.
+        /// </summary>
+        public FactionPart Finish(IReadOnlyList<MachineSnapshot> machines) => new(Faction, views, Characters, hostileToAll, hostileRow, machines);
+    }
 
     /// <summary>
     /// The characters whose faction members differ from neutral for <paramref name="faction"/>, filled for it, in slot order.
@@ -296,23 +409,69 @@ public sealed class ReplicationParts
     /// <summary>
     /// The machines of the buildings of <paramref name="faction"/> and its allies (<see cref="ProductionSystem.IsFriendlyOwner"/>) and of those marked
     /// for public use (<see cref="Construction.BuildSite.PublicUse"/>), neutral views, in the order of <see cref="PublicMachines"/>: what the
-    /// faction's windows list wherever the machines stand.
+    /// faction's windows list wherever the machines stand. None without a production system. Reads the owners and marks
+    /// <see cref="FindMachineOwners"/> found and the relations.
     /// </summary>
-    List<MachineSnapshot> FriendlyMachines(PlayerFaction faction)
+    List<MachineSnapshot> FriendlyMachines(PlayerFaction faction, ProductionSystem? production)
     {
         var friendly = new List<MachineSnapshot>();
-        if (_world.SystemOf<ProductionSystem>() is not { } production) return friendly;
+        if (production is null || _machineOwners is not { } owners) return friendly;
 
-        var owners = _machineOwners ??= [.. PublicMachines.Select(m => production.OwnerOfSite(_world, m.Site))];
+        var machines = PublicMachines;
+        var publicUse = _machinePublicUse;
         var known = new Dictionary<int, bool>();
 
         for (int i = 0; i < owners.Length; i++)
         {
             if (!known.TryGetValue(owners[i], out bool yes)) known[owners[i]] = yes = production.IsFriendlyOwner(_world, faction, owners[i]);
-            if (yes || _world.Buildings.Find(PublicMachines[i].Site) is { PublicUse: true }) friendly.Add(PublicMachines[i]);
+            if (yes || publicUse[i]) friendly.Add(machines[i]);
         }
 
         return friendly;
+    }
+
+    /// <summary>
+    /// Finds the owner faction and the public-use mark of each machine of <see cref="PublicMachines"/>, once for the publish: every faction's
+    /// friendly machines are picked by them, so a site is looked up once and not once per faction.
+    /// </summary>
+    void FindMachineOwners(ProductionSystem? production)
+    {
+        if (_machineOwners is not null) return;
+
+        var machines = PublicMachines;
+        var marked = PublicUseSites();
+        int count = production is null ? 0 : machines.Count;
+        var owners = new int[count];
+        var publicUse = new bool[count];
+
+        for (int i = 0; i < count; i++)
+        {
+            owners[i] = production!.OwnerOfSite(_world, machines[i].Site);
+            publicUse[i] = marked is not null && marked.Contains(machines[i].Site);
+        }
+
+        _machinePublicUse = publicUse;
+        _machineOwners = owners;
+    }
+
+    /// <summary>
+    /// The ids of the registered buildings marked for public use (<see cref="Construction.BuildSite.PublicUse"/>); null when none is, the usual
+    /// case, in which no machine's site needs looking up.
+    /// </summary>
+    HashSet<string>? PublicUseSites()
+    {
+        HashSet<string>? marked = null;
+        var sites = _world.Buildings.All;
+
+        for (int i = 0; i < sites.Count; i++)
+        {
+            if (!sites[i].PublicUse) continue;
+
+            marked ??= new HashSet<string>(StringComparer.Ordinal);
+            marked.Add(sites[i].Id);
+        }
+
+        return marked;
     }
 
     /// <summary>

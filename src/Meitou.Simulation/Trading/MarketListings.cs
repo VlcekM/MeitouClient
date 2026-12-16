@@ -65,25 +65,40 @@ internal static class MarketListings
     }
 
     /// <summary>
-    /// Builds all open player shop listings visible to <paramref name="viewer"/>, grouped by settlement.
+    /// Whether <paramref name="viewerFaction"/> may see the settlement <paramref name="listing"/>.
+    /// </summary>
+    internal static bool CanSee(PopulationData data, int viewerFaction, MarketOutpostListing listing) =>
+        CanSee(data, viewerFaction, listing.OwnerFaction, listing.Visibility);
+
+    /// <summary>
+    /// The open player shop listings visible to <paramref name="viewer"/>, grouped by settlement: those of <see cref="All"/> it may see, in its
+    /// order. The settlements are grouped once for the factions of a send, and the list last handed to a faction is handed out again while it is
+    /// the same (<see cref="MarketListingCache"/>).
     /// </summary>
     internal static IReadOnlyList<MarketOutpostListing> ForFaction(World world, PopulationData? data, PlayerFaction viewer)
     {
         if (data is null || world.Players.Exchange.Disabled || world.Players.Factions.Count < 2) return [];
+        if (world.Players.Exchange.Shops.Count == 0) return [];
 
-        var exchange = world.Players.Exchange;
-        if (exchange.Shops.Count == 0) return [];
+        return world.MarketViews.For(world, data, viewer);
+    }
 
+    /// <summary>
+    /// Every open player shop listing grouped by settlement, whoever may see it, in the order a viewer's list has: by settlement name, then by
+    /// owner name. A settlement is one owner's counters in one place (<see cref="ResolvePlace"/>), and every counter of it has the place's
+    /// visibility (an outpost's number names one outpost; any other place is open to everyone), so a viewer sees a settlement's counters all or
+    /// none: its list is the settlements here that <see cref="CanSee(PopulationData, int, MarketOutpostListing)"/> passes.
+    /// </summary>
+    internal static MarketOutpostListing[] All(World world, PopulationData data)
+    {
         var groups = new Dictionary<(int Owner, int Number, string Name), GroupBuilder>();
-        foreach (var (site, counter) in exchange.Shops)
+        foreach (var (site, counter) in world.Players.Exchange.Shops)
         {
             if (!counter.Enabled || site.Owner != counter.Owner.Index || !counter.Owner.Exists) continue;
             if (world.Buildings.Find(site.Id) != site) continue;
             if (PlayerShops.CounterOf(world, site, site.Owner) is not { } stock) continue;
 
             var place = ResolvePlace(world, data, site);
-            if (!CanSee(data, viewer.Index, counter.Owner.Index, place.Visibility)) continue;
-
             var orders = CollectOrders(data, counter, stock);
             if (orders.Count == 0) continue;
 

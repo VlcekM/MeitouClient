@@ -588,6 +588,13 @@ public sealed class Machine : IPowerDraw
     internal MachineViewCache View { get; } = new();
 
     /// <summary>
+    /// The view last made with the storage's items for a seat that shows the machine on a server's world, and the values it was made from
+    /// (<see cref="World.ShownMachines"/>): apart from <see cref="View"/>, which there holds the view with no storage shown. Made on first use;
+    /// not saved, not hashed.
+    /// </summary>
+    internal MachineViewCache ShownView => field ??= new MachineViewCache();
+
+    /// <summary>
     /// Adds the machine's state to the world's state hash.
     /// </summary>
     internal void Hash(ref StateHasher h)

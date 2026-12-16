@@ -67,7 +67,8 @@ its faction's and its seat's; a world snapshot is the public views with the fact
 each seat is [replication](replication.md#snapshot-members) (`World.PublishedParts`); the single player's snapshot has the same values as before the split
 (**Verified** by digesting every member of the first player's snapshot every 50 ticks of a headless run from a mid-game save, before and after, with and without
 a founded clan: equal). The per-faction caches of the production views (research, craft options, craft stations, owned towns, the owned buildings) hold one entry
-per human faction. A server's world keeps the machines' view cache for views with no storage shown and builds each seat's shown storages beside it.
+per human faction. A server's world keeps the machines' view cache for views with no storage shown and each shown storage's view in a second cache per
+machine (`Machine.ShownView`), put on top for the seats that show it.
 
 Item grids (**engine choice**, `World.GridShown`): of the selection, the first by slot (the inventory window's default), the lead and the selected
 loot or container opener get a `CharacterSnapshot.ItemGrid`. The open loot's body, the trade's held customer and characters with pinned windows
@@ -429,7 +430,9 @@ go only to the selected, inspected and pointed character (`PlayerState.Pointed`,
 character publishes again) and the player's (goal text);
 `CanStealthKo` tells the quick order and highlight for everyone. A body's part figures (aggregates, worst part, blood shown) are kept until a part's
 `HealthPart.Version` moves. The research view refreshes at once when the finished, queued or paid lists, the queue's order, the bench level, the
-benches' stock (`BenchStockKey`) or the focus zone change, else at most once a second (progress, the other machines' changes), and at once while paused. Cages and shown doors are new lists only when one changed.
+benches' stock (`BenchStockKey`) or the focus zone change, else at most once a second (progress, the other machines' changes), and at once while paused. It is not
+built again at all while every value it reads is the same (`RecordResearchInputs`, compared value by value as a machine's view is: the research state's version, bench level,
+rate and queue seconds, and the benches' sites and stock), so a faction that researches nothing keeps its view whatever the other machines do. Cages and shown doors are new lists only when one changed.
 A system's `BeforeAct` runs right before its own `Act`, with a barrier between. Combat's body step runs there: the medical tick (`TickMedical`), the arms, getting up,
 and the fight's end on going down. Every fighter's body step therefore finishes before any fighter decides. Otherwise a decision that reads its target's knock-out
 or fight would depend on which partition ran first. A decision reads another fighter's fight as that fighter's body step left it, because a decision's own fight end

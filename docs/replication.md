@@ -68,11 +68,20 @@ NPC within its `HighlightReach` (the Highlight range setting) of its `HighlightC
 null), and the world the pointed NPC's verb facts (`TalkViews`; a dry run of a dialogue pick), so `SeatOf` is made on the world's thread between
 ticks, never beside a tick.
 
-A send makes the parts of all its seats together (`ReplicationParts.CountFactions`, `PrepareSeats`, called by `ReplicationCapture.Take`) instead of one
+A send makes the parts of all its seats together (`ReplicationParts.CountFactions`, `PrepareSeats`, `PrepareFactions`, called by `ReplicationCapture.Take`) instead of one
 `FactionOf` and `SeatOf` at a time. **Faction parts**: the squads and the two head counts of every faction come from one pass over the squads and one over
 the characters (`FactionCensus`, with the predicates `SquadManagement.PlayerSquads`, `FactionHeads` and `CappedHeads` use: the single player's publish counts
 its one faction through it too), the faction shops' keepers (`TradeSystem.FactionShopOf`) and the sleepers in each faction's buildings are grouped once per
 publish instead of tested for every faction, and a faction's hostile row is kept while the relations do not change (`FactionViewCache.HostileRowOf`).
+`PrepareFactions` makes the factions' views one after the other as one batch (`FactionViewBatch`, open while they are made: the world does not change in
+it), so what they are made from alike is made once for the send and each faction's member picked out of it: the standing crafting stations
+(`CraftStationViews`), the market's settlements (`MarketListingCache`; every counter of a settlement has its place's visibility, so a faction sees all of
+a settlement or none) and each machine's owner and public-use mark (`ReplicationParts.FindMachineOwners`). Outside a batch each call makes its own, as the
+single player's publish does. A faction is handed the object it was handed before while it reads the same, which the encode skips by reference: its craft
+stations, its market listings (a settlement that reads the same is the listing made before) and its friendly machines (`FactionPartCache`, the same views
+in the same order). A site's owner, name and public-use mark and a counter's stock, prices and orders have no change count, so these are made again for
+each send and compared, not assumed. The research view is not built again while every value it reads is the same
+([simulation](simulation.md#threading), `RecordResearchInputs`).
 **Seat parts**: each seat's facts, trade and views are made one after the other (the talk facts are the one step that must be serial), then the fills of
 every character any seat singles out run together on the world's workers (`World.ParallelFor`; the fills of one character, one per seat that singles it
 out, on one worker, as the publish's own fills of one character are). A character's fill is split in what the viewers of one faction who look at it alike
@@ -84,7 +93,8 @@ Consecutive matching viewers also share the finished character when their lead, 
 `ReferenceCharactersFor` and the per-faction functions): the one-pass census, the singled-out faction characters and every singled-out seat character equal
 the one-at-a-time results, in 1,365 comparisons, and a deliberately flipped `Selected` flag in the batch is reported.
 
-A server's world keeps the machines' view cache for the neutral views and puts each seat's shown storages on top; `World.Snapshot` is still the
+A server's world keeps the machines' view cache for the neutral views and puts each seat's shown storages on top, from a second cache per machine
+(`Machine.ShownView`): the seats that show one storage, and the sends that find it unchanged, get the same view. `World.Snapshot` is still the
 first player's view. `IDialogueSource` and `ITradeSource` gained seat-taking members (default: seat 0's only; `DialogueSystem` and `TradeSystem`
 answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its views are Host).
 
