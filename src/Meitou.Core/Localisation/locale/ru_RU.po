@@ -9923,6 +9923,15 @@ msgstr "Лампы складываются с солнцем, небом и д�
 msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
 msgstr "игра прибавляет свет ламп к свету солнца и неба в закодированных значениях, которые она показывает, поэтому там, где лампы перекрываются или светят на освещённую поверхность, они добавляют слишком мало; Meitou складывает их как свет: солнце и небо игры сохраняются, декодируются, к ним прибавляется свет ламп, и сумма снова кодируется, а спад каждой лампы настроен так, чтобы одна лампа выглядела как в игре (настроенный линейный вид KenshiNative; docs/render-lights.md \"Linear lighting\")"
 
+msgid "Fires by day"
+msgstr "Свет огня днём"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "Костры, очаги и факелы освещают всё вокруг и днём, а не только ночью."
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "костры, очаги и факелы в игре горят весь день, но освещают всё вокруг только ночью, разом загораясь перед самым закатом; в Meitou каждый огонь даёт свет, пока горит; электрические лампы по-прежнему светят только ночью (docs/render-lights.md)"
+
 msgid "Sun size x"
 msgstr "Размер солнца x"
 

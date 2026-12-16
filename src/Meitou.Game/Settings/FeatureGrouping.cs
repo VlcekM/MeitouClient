@@ -41,6 +41,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
         new("Soft grazing sun", "Soft grazing sun", []),
         new("PBR highlights", "PBR highlights", []),
         new("Linear lighting", "Linear lighting", []),
+        new("Fires by day", "Fires by day", []),
         new("Indirect light", "Indirect light", [SettingsMenu.TechniqueKey(WorldFrame.GiChoice), "Indoor GI", WorldFrame.GiRelocateSwitch,
             WorldFrame.GiCloudShadowsSwitch, WorldFrame.GiCacheSwitch, WorldFrame.GiRaysSwitch, WorldFrame.GiCharactersSwitch,
             WorldFrame.GiBounceIntensitySlider, WorldFrame.GiBounceSaturationSlider],

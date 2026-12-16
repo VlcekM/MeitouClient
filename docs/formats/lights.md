@@ -89,6 +89,14 @@ power  = powerScale · global (1.0) · effect
 -  Meitou applies only the night flag to them when drawing. The sight light sampler (`FUN_140a08da0`) reads the power scale instead, so it
   counts a light by this power, not by the night flag ([perception](../game/perception.md#sight) "Light level"; `SightMap.Powered`).
 
+### Open fires
+
+**Verified** (merged base game, every BUILDING and BUILDING_PART holding a LIGHT): the lights with `effect` FLICKER or SHIMMER on a building that
+also carries an EFFECT are the Campfire's, the Cooking Pit's, the Torch Posts' and the Holy Street and Sinner Torches' (whose light is on the
+BUILDING and flame on its part). No electric lamp is one: the Droid streetlight has an EFFECT (a jet) but a steady light. Meitou:
+`PlacedLight.OpenFire`, for the `dayfires` switch ([render-lights](../render-lights.md#what-is-drawn)). In the game they follow the night flag like
+every outdoor light, while the flame burns all day ([effects](#effects-on-buildings)).
+
 ### Spot direction
 
 **Verified** (decompilation and disassembly): the instance walk (`FUN_140553dc0`, call at `0x14055427f`) places a LIGHT instance's node at the instance

@@ -130,7 +130,7 @@ sealed class BuildingSync(GameHost host)
 
         foreach (var m in snapshot.Machines)
             if (m.Power is { Kind: Simulation.Production.PowerKind.Consumer } && _litBuildings.Contains(m.Site))
-                lamps.SetRuntimePower(m.Site, LampPower(m));
+                lamps.SetRuntimePower(m.Site, LampPower(m), FirePower(m));
     }
 
     /// <summary>
@@ -138,7 +138,13 @@ sealed class BuildingSync(GameHost host)
     /// is the machine's own (<c>EfficiencyView.Power</c>), which stays 0 for a switched-off lamp whose draw the frame no longer lists.
     /// </summary>
     internal static float LampPower(Simulation.Production.MachineSnapshot m) =>
-        m.Efficiency is { Active: true } e ? e.Power * e.Health : 0;
+        m.Efficiency is { Active: true } ? FirePower(m) : 0;
+
+    /// <summary>
+    /// As <see cref="LampPower"/> whatever the hour (slot 164 is a torch post's "not daytime"), for a fire kept lit by day
+    /// (<see cref="Rendering.Objects.DayFires"/>).
+    /// </summary>
+    static float FirePower(Simulation.Production.MachineSnapshot m) => m.Efficiency is { } e ? e.Power * e.Health : 0;
 
     /// <summary>
     /// The outposts the foliage placer was last given.

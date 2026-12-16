@@ -80,9 +80,9 @@ internal sealed class WorldLamps : IDisposable
     readonly Dictionary<string, WorldLight[]> _runtime = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The power factor of each placed building's lamps, by building id (1 when not set).
+    /// The power factor of each placed building's lamps, and of its fires kept lit by day (<see cref="DayFires"/>), by building id (1 when not set).
     /// </summary>
-    readonly Dictionary<string, float> _runtimePower = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (float Lamps, float Fires)> _runtimePower = new(StringComparer.Ordinal);
 
     /// <summary>
     /// <see cref="_runtime"/> changed: the lamp list is rebuilt at the next update.
@@ -355,9 +355,10 @@ internal sealed class WorldLamps : IDisposable
 
     /// <summary>
     /// The factor on a placed building's lamps (docs/formats/lights.md "When a light is on": the game's per-update power scale, the building's power
-    /// share); at 0 or below they are hidden. 1 until set.
+    /// share); at 0 or below they are hidden. 1 until set. <paramref name="fires"/> is the factor of its fires while <see cref="DayFires"/> keeps
+    /// them lit: the same without the hour's share in it.
     /// </summary>
-    public void SetRuntimePower(string building, float factor) => _runtimePower[building] = factor;
+    public void SetRuntimePower(string building, float factor, float fires) => _runtimePower[building] = (factor, fires);
 
     /// <summary>
     /// Hides the lamps of a building placed during play (it was removed).
@@ -382,7 +383,19 @@ internal sealed class WorldLamps : IDisposable
     /// The power factor of lamp <paramref name="i"/>: 1 for the world's, the building's factor for a placed building's (its placement id is the
     /// building id).
     /// </summary>
-    float PowerFactor(int i) => i < _worldCount || i >= _lamps!.Length ? 1 : _runtimePower.GetValueOrDefault(_lamps[i].PlacementId, 1);
+    float PowerFactor(int i)
+    {
+        if (i < _worldCount || i >= _lamps!.Length) return 1;
+
+        var (lamps, fires) = _runtimePower.GetValueOrDefault(_lamps[i].PlacementId, (1, 1));
+        return DayFires.Keeps(_lamps[i]) ? fires : lamps;
+    }
+
+    /// <summary>
+    /// The daylight <paramref name="l"/> is switched by: none for one the switches keep lit by day (<see cref="InteriorAllDay"/>,
+    /// <see cref="DayFires"/>), else <paramref name="daylight"/>.
+    /// </summary>
+    float DaylightFor(WorldLight l, float daylight) => l.Interior && InteriorAllDay || DayFires.Keeps(l) ? 0 : daylight;
 
     /// <summary>
     /// Whether a world lamp belongs to a building whose lamps <see cref="SetRuntime"/> replaced (a repaired town house): its key, or a prefix before
@@ -425,7 +438,7 @@ internal sealed class WorldLamps : IDisposable
         foreach (int i in list)
         {
             var l = _lamps[i];
-            if (WorldLights.IsLit(l, l.Interior && InteriorAllDay ? 0 : _switchDaylight > 0 ? 1 : 0) && PowerFactor(i) > 0) return false;
+            if (WorldLights.IsLit(l, DaylightFor(l, _switchDaylight > 0 ? 1 : 0)) && PowerFactor(i) > 0) return false;
         }
         return true;
     }
@@ -576,7 +589,7 @@ internal sealed class WorldLamps : IDisposable
     /// <summary>
     /// Bins the lamps around <paramref name="eye"/> for this frame (the pulsing and shimmering ones at their power now). <paramref name="daylight"/>
     /// is the game's daylight factor (<see cref="WorldLights.DaylightFactor"/>): night-only lamps are left out above
-    /// <see cref="WorldLights.NightDaylightLimit"/> (interior ones only without <see cref="InteriorAllDay"/>).
+    /// <see cref="WorldLights.NightDaylightLimit"/> (but for those <see cref="DaylightFor"/> keeps).
     /// </summary>
     public void Update(Vector3 eye, WorldObjectRenderer? objects = null, float daylight = 0)
     {
@@ -784,7 +797,7 @@ internal sealed class WorldLamps : IDisposable
     void ConsiderCandidate(int i, WorldLight l, Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
     {
         if (DebugOff.Count > 0 && DebugOff.Contains(i)) return;
-        if (!WorldLights.IsLit(l, l.Interior && InteriorAllDay ? 0 : daylight) || PowerFactor(i) <= 0) return;
+        if (!WorldLights.IsLit(l, DaylightFor(l, daylight)) || PowerFactor(i) <= 0) return;
 
         string? owner = l.Interior ? l.PlacementId : l.ContainerId;
         var room = owner is null ? null : RoomOf(l, objects);

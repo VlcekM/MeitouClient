@@ -10728,6 +10728,15 @@ msgstr "灯光与太阳、天空及彼此之间像真实光线一样相加，并
 msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
 msgstr "游戏把灯光以其显示用的编码值直接加到太阳和天空的光上，因此在灯光重叠或照在已被照亮的表面时加得太少；Meitou 把它们作为光相加：保留游戏的太阳和天空，先解码，加上灯光，再把总和重新编码，并调整每盏灯的衰减，使单独一盏灯看起来与游戏一致（KenshiNative 的调校线性外观；docs/render-lights.md \"Linear lighting\"）"
 
+msgid "Fires by day"
+msgstr "白天的火光"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "篝火、烹饪坑和火把在白天也会照亮周围，而不只是夜晚。"
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "游戏中的篝火、烹饪坑和火把整天燃烧，却只在夜晚照亮周围，并在日落前一刻突然一齐亮起；Meitou 让每处火焰在燃烧时始终发光；电灯仍只在夜晚点亮（docs/render-lights.md）"
+
 msgid "Sun size x"
 msgstr "太阳大小 x"
 

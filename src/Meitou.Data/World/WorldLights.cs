@@ -112,6 +112,11 @@ public sealed record WorldLight(
     public string? ContainerId { get; init; }
 
     /// <summary>
+    /// The light of an open fire (<see cref="PlacedLight.OpenFire"/>): a campfire, a cooking pit, a torch. <see cref="Rule"/> stays the game's.
+    /// </summary>
+    public bool OpenFire { get; init; }
+
+    /// <summary>
     /// The signature before <c>FloorAnchor</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>
     public WorldLight(
@@ -272,7 +277,8 @@ public static class WorldLights
     {
         var rule = indoors ? WorldLightRule.WhenBuildingOn : WorldLightRule.Night;
         int floor = p.Holder.Type == FcsRecordType.BuildingPart ? p.Holder.GetInt("building floor") : 0;
-        return FromRecord(p.Light, p.Position, p.Direction, p.Power, rule, p.PlacementId, p.Owner.StringId, interior, floor, powerOn);
+        return FromRecord(p.Light, p.Position, p.Direction, p.Power, rule, p.PlacementId, p.Owner.StringId, interior, floor, powerOn)
+            with { OpenFire = p.OpenFire };
     }
 
     /// <summary>

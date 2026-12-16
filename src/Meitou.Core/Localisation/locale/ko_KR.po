@@ -9915,6 +9915,15 @@ msgstr "램프 빛이 태양, 하늘, 다른 램프와 실제 빛처럼 더해�
 msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
 msgstr "게임은 램프 빛을 화면에 표시하는 인코딩된 값 그대로 태양과 하늘의 빛에 더하므로, 램프가 겹치거나 이미 밝은 면을 비출 때 너무 적게 더해집니다. Meitou는 램프를 빛으로 더합니다. 게임의 태양과 하늘은 그대로 두고 디코딩한 뒤 램프 빛을 더하고 합을 다시 인코딩하며, 각 램프의 감쇠는 램프 하나만 있을 때 게임과 같아 보이도록 조정됩니다(KenshiNative의 조정된 선형 룩, docs/render-lights.md \"Linear lighting\")"
 
+msgid "Fires by day"
+msgstr "낮의 불빛"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "모닥불, 조리용 화덕, 횃불이 밤뿐 아니라 낮에도 주변을 밝힙니다."
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "게임의 모닥불, 조리용 화덕, 횃불은 하루 종일 타지만 밤에만 주변을 밝히며, 해가 지기 직전에 한꺼번에 켜집니다. Meitou는 불이 타는 동안 언제나 빛을 내게 합니다. 전등은 그대로 밤에만 켜집니다(docs/render-lights.md)"
+
 msgid "Sun size x"
 msgstr "태양 크기 x"
 

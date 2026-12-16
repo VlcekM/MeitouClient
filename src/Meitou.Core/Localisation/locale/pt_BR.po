@@ -10335,6 +10335,15 @@ msgstr "As lâmpadas se somam ao sol, ao céu e umas às outras como a luz faz, 
 msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
 msgstr "o jogo soma a luz das lâmpadas à do sol e do céu nos valores codificados que exibe, então as lâmpadas somam pouco demais onde se sobrepõem ou caem sobre uma superfície já iluminada; o Meitou as soma como luz: o sol e o céu do jogo são mantidos, decodificados, a luz das lâmpadas é somada e a soma é codificada de novo, com o decaimento de cada lâmpada ajustado para que uma lâmpada sozinha pareça a do jogo (o visual linear ajustado do KenshiNative; docs/render-lights.md \"Linear lighting\")"
 
+msgid "Fires by day"
+msgstr "Fogos de dia"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "Fogueiras, fogões de chão e tochas iluminam o que está ao redor também de dia, não só à noite."
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "as fogueiras, os fogões de chão e as tochas do jogo queimam o dia todo, mas só iluminam o que está ao redor à noite, acendendo de uma vez pouco antes do pôr do sol; o Meitou dá a cada fogo a sua luz enquanto ele queima; as lâmpadas elétricas continuam acesas só à noite (docs/render-lights.md)"
+
 msgid "Sun size x"
 msgstr "Tamanho do sol x"
 
