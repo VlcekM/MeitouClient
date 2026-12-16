@@ -328,6 +328,11 @@ public sealed class ModHost
     internal ModPoseModifiers PoseModifiers => _registry.PoseModifiers;
 
     /// <summary>
+    /// Every mod's display-side camera modifiers (<see cref="ModContext.AddCameraModifier"/>), in priority order.
+    /// </summary>
+    internal ModCameraModifiers CameraModifiers => _registry.CameraModifiers;
+
+    /// <summary>
     /// The mods' overrides of the look settings (docs/modding.md "Graphics overrides"), laid over the options while the world is drawn.
     /// </summary>
     internal Game.Rendering.Post.GraphicsOverrides Graphics => _registry.Graphics;

@@ -603,6 +603,7 @@ sealed class PhotoMode
         _host.AgentChannel.InterfaceHidden = true;
         PanelShown = true;
         Active = true;
+        _host.Modding?.Mods?.CameraModifiers.NotifyPhotoMode(true);
         Say("Photo mode");
         Console.WriteLine("photo     on");
         return true;
@@ -673,6 +674,7 @@ sealed class PhotoMode
         Gizmo.Release();
 
         Active = false;
+        _host.Modding?.Mods?.CameraModifiers.NotifyPhotoMode(false);
         Typing = null;
         _pending = null;
         _shotDelay = 0;

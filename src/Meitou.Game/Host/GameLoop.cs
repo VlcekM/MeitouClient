@@ -1645,8 +1645,14 @@ sealed class GameLoop(GameHost host)
         ResetLensOnLeavingFree();
         _cinema.Advance(_cinema.FrameTime(dt));   // a flight through the keys moves the camera (and takes it from the rig)
         // The camera effects (docs/render-post.md "Camera effects order"): for these cameras, never over the title.
-        host.WorldOptions.Post.CinematicView = !host.TitleScreen.TitleVisible
+        bool cinematicView = !host.TitleScreen.TitleVisible
             && (host.Session.Camera.IsFree || _cinemaHolds || _cinema.Playing || _cinema.Recording || _cinema.EditorVisible);
+        if (!host.TitleScreen.TitleVisible && host.Modding?.Mods?.CameraModifiers is { Any: true } cameraMods)
+        {
+            cinematicView = cameraMods.Apply(host.Camera, dt, host.Session.Camera.IsFree,
+                _cinemaHolds || _cinema.Playing || _cinema.Recording || _cinema.EditorVisible, _photo.Active, cinematicView);
+        }
+        host.WorldOptions.Post.CinematicView = cinematicView;
 
         // The near tree fade (FoliageNearFade): the gameplay camera only, not the cameras above, photo mode or the title.
         if (host.Gpu.Foliage is { } foliage)
