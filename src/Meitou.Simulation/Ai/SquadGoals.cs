@@ -53,12 +53,19 @@ public sealed class SquadGoals
     /// </summary>
     public static SquadGoals Of(World world)
     {
-        world.Claims.Now = world.Tick;
-        var goals = new SquadGoals { _book = world.Claims };
+        var book = world.Claims;
+        book.Now = world.Tick;
+        var goals = new SquadGoals { _book = book };
+
+        // The sources publish about the pairs the book holds from its last refresh and the snapshot is the book's live entries, so the list is
+        // sized for them once instead of growing pair by pair (a finder asks for a snapshot per character).
+        goals._entries.EnsureCapacity(book.Count);
         foreach (var system in world.Systems)
             if (system is IGoalSource source) source.Publish(world, goals);
+
         goals._entries.Clear();
-        goals._entries.AddRange(world.Claims.Live(world.Tick));
+        goals._entries.EnsureCapacity(book.Count);
+        goals._entries.AddRange(book.Live(world.Tick));
         return goals;
     }
 
