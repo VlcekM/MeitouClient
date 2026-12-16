@@ -206,6 +206,19 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
         uniform sampler2D uInteriorMask;            // the interior cut's depth range (InteriorMaskRenderer): r the nearest near-side mask face's depth + 1 (none: above 60000, read as 0), a the farthest far-side one's, b minus the farthest open building's
         uniform vec4 uInterior;                     // x 1: the material clips inside buildings (CLIP_INTERIOR); y, z: the mask's pixels per pixel of this target; w 1: also cut in front of open buildings (full-size camera rain/ash)
         """ + DepthConvention.Glsl + InteriorMaskRenderer.FrontGlsl + """
+        // Whether the fragment's blend leaves the target as it is (the sprite's transparent texels, its soft fade at 0): an alpha blend or a
+        // coverage that adds or keeps the larger value, at alpha 0; an additive blend at black. Left out, the target is the same to the bit and the
+        // blend's read and write are spared: a dust storm's full-size sprites are fill-bound (docs/render-post.md "Weather particle resolution").
+        bool leavesTargetAlone(vec4 c)
+        {
+            float lit = max(c.r, max(c.g, c.b));
+            if (uCoverage == 1 || uCoverage == 3) return c.a <= 0.0;
+            if (uCoverage == 2) return lit * c.a <= 0.0;
+            if (uCoverage == 4 || uCoverage == 5) return lit <= 0.0;
+            if (uCoverage != 0) return false;
+            return uLitFragment.z < 0.5 ? c.a <= 0.0 : uLitFragment.z < 1.5 && lit <= 0.0;
+        }
+
         void main()
         {
             // The draws over the upscaler's output (sparks, rain, bolt tracers) have no depth attached: the scene's depth there is the nearest
@@ -268,6 +281,7 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
                 else if (uSoft.x == 2.0) c *= fade;
                 else c.rgb = mix(vec3(1.0), c.rgb, fade);
             }
+            if (leavesTargetAlone(c)) discard;
             // Alpha for alpha-blended sprites (rgb where alpha is 0 shows nothing), brightness times alpha for additive ones, times uCoverageGain (RecordDraws).
             if (uCoverage == 1) c = vec4(clamp(c.a * uCoverageGain, 0.0, uCoverageMax));
             else if (uCoverage == 2) c = vec4(clamp(max(c.r, max(c.g, c.b)) * c.a * uCoverageGain, 0.0, uCoverageMax));
