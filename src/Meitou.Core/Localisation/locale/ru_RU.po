@@ -9964,3 +9964,9 @@ msgstr "{1} (недоступна)"
 
 msgid "{1} cannot be used: {2}."
 msgstr "{1} недоступна: {2}."
+
+msgid "Slavers pay for slaves"
+msgstr "Работорговцы платят за рабов"
+
+msgid "A slaver can pay for every character you offer in the Selling Slaves window. In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold."
+msgstr "Работорговец может заплатить за каждого персонажа, которого вы предлагаете в окне продажи рабов. В игре окно проверяет деньги самого работорговца, а у большинства работорговцев их нет, поэтому продать никого нельзя."

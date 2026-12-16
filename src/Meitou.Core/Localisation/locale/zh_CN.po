@@ -10769,3 +10769,9 @@ msgstr "{1}（无法使用）"
 
 msgid "{1} cannot be used: {2}."
 msgstr "{1} 无法使用：{2}。"
+
+msgid "Slavers pay for slaves"
+msgstr "奴隶贩子会为奴隶付钱"
+
+msgid "A slaver can pay for every character you offer in the Selling Slaves window. In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold."
+msgstr "奴隶贩子能为你在出售奴隶窗口中提供的每个角色付钱。在原版游戏中，该窗口检查奴隶贩子自己的钱，而大多数奴隶贩子身无分文，因此谁也卖不出去。"

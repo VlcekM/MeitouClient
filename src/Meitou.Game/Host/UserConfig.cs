@@ -999,6 +999,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixShopRestockClear { get; set; } = true;
     /// <summary>
+    /// A slaver can pay for every character offered in the Selling Slaves window (Fixes settings, <see cref="Simulation.World.SlaveSaleFix"/>; off:
+    /// its squad purse gates the sale, and base slavers carry none, as in the game; docs/optional-fixes.md "Slavers cannot pay for slaves").
+    /// </summary>
+    public bool FixSlaveSale { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

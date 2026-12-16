@@ -686,6 +686,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool ShopRestockClearFix { get; set; } = true;
     /// <summary>
+    /// The Selling Slaves window (DA 41) counts the slaver as able to pay for every character it offers (<see cref="Dialogue.CharacterTrading"/>; Fixes
+    /// settings, Meitou, #2615); off, the slaver's squad purse gates the sale, as in the game, where base slavers carry none (docs/optional-fixes.md
+    /// "Slavers cannot pay for slaves").
+    /// </summary>
+    public bool SlaveSaleFix { get; set; } = true;
+    /// <summary>
     /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint or map item is read
     /// where it lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, they are taken and read as in the game.
     /// </summary>

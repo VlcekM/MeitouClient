@@ -1087,6 +1087,11 @@ sealed class GamePages(SettingsMenu menu)
             + "containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever.",
             Toggle: new("Shop restock clears all containers", () => menu.Config.FixShopRestockClear,
                 v => menu.SetWorldSwitch(WorldSwitch.ShopRestockClear, v), Remaster: true, OnOff: true)));
+        result.Add(new("Slavers pay for slaves",
+            "A slaver can pay for every character you offer in the Selling Slaves window. "
+            + "In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold.",
+            Toggle: new("Slavers pay for slaves", () => menu.Config.FixSlaveSale,
+                v => menu.SetWorldSwitch(WorldSwitch.SlaveSale, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

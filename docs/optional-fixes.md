@@ -231,6 +231,15 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Shop restock clears all containers", `World.ShopRestockClearFix`, on by default): `TradeSystem.RefillBuilding` clears
   non-unique items from every stock container in the shop on restock (still preserving unique items). Off keeps the original's usable-only clearing.
 
+## Slavers cannot pay for slaves (#2615)
+
+- **Original** (**Verified**, decompile of `FUN_1407281c0` and `FUN_1406a7740`, [slave windows](game/economy.md#12-slaves-prisoners-animals)): the Selling
+  Slaves window (DA 41) allows a sale only when its total is within the slaver's squad purse, and the confirm never takes from that purse.
+  **Observed** (base data, #2615): the Slaver Boss squad templates carry no money, so nobody can be sold through the window; base dialogue sells a
+  carried captive through DA 25 at a flat 400 instead.
+- **Fix** (Fixes setting "Slavers pay for slaves", `World.SlaveSaleFix`, on by default): `CharacterTrading.BuyerMoney` counts the slaver's money as at
+  least the price of every row the window offers, so any selection can be sold; the purse is still not taken from. Off gates by the purse alone.
+
 ## Colourable armour and backpacks marked `dont colorise`
 
 - **Original** (**Verified**, merged base data `gamedata.base`, `Newwworld.mod`, `Dialogue.mod`, `rebirth.mod`; [clothing colours](characters.md#clothing-colours)):

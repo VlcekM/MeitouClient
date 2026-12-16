@@ -10376,3 +10376,9 @@ msgstr "{1} (não pode ser usada)"
 
 msgid "{1} cannot be used: {2}."
 msgstr "{1} não pode ser usada: {2}."
+
+msgid "Slavers pay for slaves"
+msgstr "Escravagistas pagam pelos escravos"
+
+msgid "A slaver can pay for every character you offer in the Selling Slaves window. In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold."
+msgstr "Um escravagista pode pagar por cada personagem que você oferecer na janela Vender escravos. No jogo, a janela verifica o dinheiro do próprio escravagista, e a maioria dos escravagistas não carrega nenhum, então ninguém pode ser vendido."

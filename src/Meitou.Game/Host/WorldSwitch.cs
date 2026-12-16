@@ -154,6 +154,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.ShopRestockClearFix, (w, on) => w.ShopRestockClearFix = on);
 
     /// <summary>
+    /// "Slavers pay for slaves" (<see cref="UserConfig.FixSlaveSale"/>, <see cref="World.SlaveSaleFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch SlaveSale = new(c => c.FixSlaveSale, (c, on) => c.FixSlaveSale = on,
+        w => w.SlaveSaleFix, (w, on) => w.SlaveSaleFix = on);
+
+    /// <summary>
     /// "Talk across shop counters" (<see cref="UserConfig.CounterTalk"/>, <see cref="World.CounterTalk"/>).
     /// </summary>
     internal static readonly WorldSwitch CounterTalk = new(c => c.CounterTalk, (c, on) => c.CounterTalk = on,
@@ -203,7 +209,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
-        CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
+        SlaveSale, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
         CarryUnstoredOutput, CopperDrills,
     ];
 
