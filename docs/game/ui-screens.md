@@ -184,7 +184,8 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
   inventory are made, replacing the rolled item of the same section; an item the race may not wear there (its race lists, a slot the race closes) keeps
   the rolled one. **Observed** (headless run, base game: 1 character, c.5,000, Ancient Samurai Helmet and Armour, Large Backpack, Desert Sabre: worn in
   head, armour, backpack_attach and back, the rolled Rag Loincloth kept on legs). In place of a race a member can be an animal (`StartKit.Animal`, any
-  named ANIMAL_CHARACTER): it is made of that record instead of the CHARACTER, at age 1 with its record's bag empty, and wears only a backpack, which
+  named ANIMAL_CHARACTER): it is made of that record instead of the CHARACTER, at its chosen age (`StartKit.AnimalAge`: Pup 0.2, Teen 0.5
+  or Adult 1, the default; it grows from there, [animals](animals.md#ageing)) with its record's bag empty, and wears only a backpack, which
   replaces that bag after spawning when it lists the animal's race (an animal wears nothing else, [animals](animals.md#pack-animals)).
   Relations the player sets (`CustomStart.Relations`, -100 to 100 per FACTION) become entries of the start's `faction relations`, replacing the base
   start's entry for that faction, so they apply, make the faction known and steer the fallback town draw like the data's entries do.

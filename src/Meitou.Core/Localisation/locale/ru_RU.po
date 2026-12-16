@@ -10033,3 +10033,6 @@ msgstr "Объявление войны: {1}"
 
 msgid "The war starts when you declare it too."
 msgstr "Война начнётся, когда вы тоже её объявите."
+
+msgid "Age"
+msgstr "Возраст"

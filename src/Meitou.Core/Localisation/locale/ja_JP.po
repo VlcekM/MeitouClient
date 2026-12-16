@@ -10025,3 +10025,6 @@ msgstr "宣戦布告: {1}"
 
 msgid "The war starts when you declare it too."
 msgstr "こちらも宣戦布告すると戦争が始まります。"
+
+msgid "Age"
+msgstr "年齢"

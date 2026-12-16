@@ -16,8 +16,8 @@ namespace Meitou.Game.Title;
 /// The custom start generator of the Meitou new-game dialog (<see cref="MeitouNewGameDialog"/>): start-wide cash, tech level and town on top,
 /// then a per-character squad builder where each character has its own quality, starting stats, race, primary weapon, sidearm, crossbow, armour
 /// slots, backpack and limbs (own, missing or a prosthetic) picked from a searchable list, and supplies (<see cref="CustomStartSupplies"/>); an
-/// animal picked as the race wears only a backpack, its other slots shut. A Relations tab beside them sets the start-wide faction relations
-/// (<see cref="CustomStartRelations"/>). <see cref="Build"/> makes the start-off (<see cref="CustomStart"/>).
+/// animal picked as the race wears only a backpack, its other slots shut, and has an Age beside its Quality. A Relations tab beside them sets
+/// the start-wide faction relations (<see cref="CustomStartRelations"/>). <see cref="Build"/> makes the start-off (<see cref="CustomStart"/>).
 /// </summary>
 internal sealed class MeitouCustomStartPanel
 {
@@ -32,6 +32,11 @@ internal sealed class MeitouCustomStartPanel
         /// The gear's armour grade, 0 to <see cref="StartKit.MaxGrade"/>.
         /// </summary>
         public int Grade = 2;
+
+        /// <summary>
+        /// An animal member's age as an index of <see cref="AnimalData.NamedAges"/>, from the youngest to Adult (the default).
+        /// </summary>
+        public int AgeIndex = AnimalData.AdultAgeIndex;
 
         /// <summary>
         /// Levels set explicitly for this character. Missing entries retain their rolls.
@@ -58,7 +63,7 @@ internal sealed class MeitouCustomStartPanel
         /// </summary>
         public MemberSetup Clone()
         {
-            var copy = new MemberSetup { Grade = Grade };
+            var copy = new MemberSetup { Grade = Grade, AgeIndex = AgeIndex };
 
             foreach (var pair in Levels) copy.Levels[pair.Key] = pair.Value;
             foreach (var pair in Picked) copy.Picked[pair.Key] = pair.Value;
@@ -67,7 +72,8 @@ internal sealed class MeitouCustomStartPanel
         }
 
         /// <summary>
-        /// Builds the <see cref="StartKit"/> for this member: an animal picked as its race (<see cref="StartKit.Animal"/>) takes only its bag.
+        /// Builds the <see cref="StartKit"/> for this member: an animal picked as its race (<see cref="StartKit.Animal"/>) takes only its bag and its
+        /// age.
         /// </summary>
         public StartKit ToKit(GameDatabase db)
         {
@@ -78,7 +84,7 @@ internal sealed class MeitouCustomStartPanel
                 Backpack = Picked.GetValueOrDefault(CustomStartSlot.Backpack),
                 Supplies = [.. Supplies],
             };
-            if (IsAnimal(db)) return kit with { Animal = Picked[CustomStartSlot.Race] };
+            if (IsAnimal(db)) return kit with { Animal = Picked[CustomStartSlot.Race], AnimalAge = AnimalData.NamedAges[AgeIndex] };
 
             return kit with
             {
@@ -205,6 +211,11 @@ internal sealed class MeitouCustomStartPanel
     /// Opens the start place map (<see cref="CustomStartMapPicker"/>).
     /// </summary>
     static readonly ulong IdMapButton = KitMotion.Id(0x84E3u);
+
+    /// <summary>
+    /// An animal member's Age slider.
+    /// </summary>
+    static readonly ulong IdAnimalAge = KitMotion.Id(0x84E4u);
 
     /// <summary>
     /// Selects the squad member to edit.
@@ -503,10 +514,44 @@ internal sealed class MeitouCustomStartPanel
             return;
         }
 
-        var grade = Captioned(canvas, controls, Loc.Tr("Quality"), s);
-        ActiveMember.Grade = (int)canvas.SteppedSlider(IdGrade, grade, ActiveMember.Grade, 0, StartKit.MaxGrade, 1, FormatGrade, valueWidth: 120);
+        if (ActiveMember.IsAnimal(player.Frontend.GameData))
+        {
+            DrawAnimalControls(canvas, controls, s);
+            return;
+        }
+
+        DrawQuality(canvas, controls, s);
         DrawWeaponGrade(canvas, player, ActiveMember.Grade, controls, s);
     }
+
+    /// <summary>
+    /// The active member's Quality slider.
+    /// </summary>
+    void DrawQuality(KitCanvas canvas, UiRect r, float s)
+    {
+        var grade = Captioned(canvas, r, Loc.Tr("Quality"), s);
+        ActiveMember.Grade = (int)canvas.SteppedSlider(IdGrade, grade, ActiveMember.Grade, 0, StartKit.MaxGrade, 1, FormatGrade, valueWidth: 120);
+    }
+
+    /// <summary>
+    /// An animal member's Quality (its bag's; it wields no weapon) beside its Age, from the youngest age word to Adult
+    /// (<see cref="AnimalData.NamedAges"/>).
+    /// </summary>
+    void DrawAnimalControls(KitCanvas canvas, UiRect r, float s)
+    {
+        float gap = 10f * s;
+        float qualityW = MathF.Round(r.Width * 0.6f);
+        DrawQuality(canvas, new UiRect(r.X, r.Y, qualityW, r.Height), s);
+
+        var ageR = Captioned(canvas, new UiRect(r.X + qualityW + gap, r.Y, r.Width - qualityW - gap, r.Height), Loc.Tr("Age"), s);
+        int age = ActiveMember.AgeIndex;
+        ActiveMember.AgeIndex = (int)canvas.SteppedSlider(IdAnimalAge, ageR, age, 0, AnimalData.AdultAgeIndex, 1, FormatAge, valueWidth: 64);
+    }
+
+    /// <summary>
+    /// The age word (<see cref="AnimalData.AgeWord"/>) of an index of <see cref="AnimalData.NamedAges"/>.
+    /// </summary>
+    static string FormatAge(float index) => Loc.Tr(AnimalData.AgeWord(AnimalData.NamedAges[(int)index]));
 
     /// <summary>
     /// Labels a slider and returns its track and value area.

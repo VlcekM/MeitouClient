@@ -168,7 +168,9 @@ moving an item out of its inventory clears it, and a loot take (or an item moved
 
 Meitou: `BodySystem.Age` grows `CharacterStats.Scale` (`CharacterCold.Age`, what gameplay reads) and sets the body's size each tick (`MedicalState.SetAnimalBody`: a part's multiplier at the old size takes the new one, a mod's changed one is carried along by the size ratio), `CharacterCold.ShownAge`
 is `+0x6fc` (the drawn size only; it is not refreshed above 0.95, unlike the original), the save writes and reads `age`.
-Growth and the Meitou-only [`animalage` console command](ui-input.md#dev-console) share `BodySystem.SetAnimalAge`; explicit edits also refresh
+Growth and the Meitou-only [`animalage` console command](ui-input.md#dev-console) share `BodySystem.SetAnimalAge`; that command's age words and
+the custom start's Age ([new game](ui-screens.md#new-game)) set the ages of `AnimalData.NamedAges` (Pup 0.2, Teen 0.5, Adult 1, Elder 1.2: engine choices
+inside each word's band); explicit edits also refresh
 `ShownAge` immediately, including shrinking an animal and setting an adult or elder. Natural growth retains the step gate described above.
 The animation's playback factor is 1 / the live size (`ScaleK`, slot 0x390), re-read every tick as `FUN_14052bad0` does at each movement pick, and
 the movement clips' speed weights scale their speeds by that size ([animation](../animation.md#choosing-candidates--14051d660); **Verified**,

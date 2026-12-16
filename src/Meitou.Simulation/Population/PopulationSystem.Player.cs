@@ -297,7 +297,8 @@ public sealed partial class PopulationSystem
         for (int i = 0; i < group.Members.Count; i++)
         {
             var plan = group.Members[i].Plan;
-            plans.Add(plan with { Index = i, Role = !hasLeader && i == 0 ? SquadRole.Leader : plan.Role });
+            float age = start.KitFor(group.Members[i].Serial)?.AnimalAge ?? plan.Age;
+            plans.Add(plan with { Index = i, Role = !hasLeader && i == 0 ? SquadRole.Leader : plan.Role, Age = age });
         }
 
         var factionId = _data.FactionRecord(faction).Id;

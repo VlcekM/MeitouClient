@@ -10025,3 +10025,6 @@ msgstr "전쟁 선포: {1}"
 
 msgid "The war starts when you declare it too."
 msgstr "이쪽도 선포하면 전쟁이 시작됩니다."
+
+msgid "Age"
+msgstr "나이"

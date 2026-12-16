@@ -10838,3 +10838,6 @@ msgstr "宣战：{1}"
 
 msgid "The war starts when you declare it too."
 msgstr "你方也宣战后战争才会开始。"
+
+msgid "Age"
+msgstr "年龄"

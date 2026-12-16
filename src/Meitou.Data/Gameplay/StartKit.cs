@@ -31,6 +31,12 @@ public sealed record StartKit
     public string? Animal { get; init; }
 
     /// <summary>
+    /// The age <see cref="Animal"/> is made at (its stats multiplier and size, docs/game/animals.md "Ageing"; one of
+    /// <see cref="Bodies.AnimalData.NamedAges"/>), from which it grows as any animal does; null makes it an adult (age 1). Not read for a person.
+    /// </summary>
+    public float? AnimalAge { get; init; }
+
+    /// <summary>
     /// The starting level applied to all record stats (1 to 100); null keeps the rolled stats.
     /// </summary>
     public int? StatLevel { get; init; }

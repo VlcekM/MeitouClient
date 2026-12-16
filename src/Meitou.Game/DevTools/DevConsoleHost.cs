@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Game.DevTools.Agents;
 using Meitou.Game.Host;
 using Meitou.Game.Rendering.Overlays;
@@ -297,7 +298,8 @@ sealed class DevConsoleHost(GameHost host)
             c.SetComplete(name, (i, typed) => i == 0 ? Characters(typed) : []);
         c.SetComplete("select", (_, typed) => Characters(typed));
         c.SetComplete("version", (i, typed) => i == 0 ? Starting(["--say"], typed) : []);
-        c.SetComplete("animalage", (i, typed) => i == 0 ? Starting(["pup", "teen", "adult", "elder"], typed) : []);
+        var ageWords = AnimalData.NamedAges.Select(age => AnimalData.AgeWord(age).ToLowerInvariant()).ToArray();
+        c.SetComplete("animalage", (i, typed) => i == 0 ? Starting(ageWords, typed) : []);
         c.SetComplete("order", (i, typed) => i == 0 ? Starting(["move", "attack"],
             typed) : i == 1 && c.CompletionArgs is ["attack"] ? Characters(typed) : []);
         c.SetComplete("spawn-at", (i, typed) => i == 2 ? ConsoleMatch(ConsoleRecordNames(character: true), typed) : []);
@@ -888,14 +890,7 @@ sealed class DevConsoleHost(GameHost host)
     /// </summary>
     static bool AnimalAgeValue(string text, out float age)
     {
-        age = text.ToLowerInvariant() switch
-        {
-            "pup" => 0.2f,
-            "teen" => 0.5f,
-            "adult" => 1,
-            "elder" => 1.2f,
-            _ => float.NaN,
-        };
+        age = AnimalData.NamedAges.FirstOrDefault(named => AnimalData.AgeWord(named).Equals(text, StringComparison.OrdinalIgnoreCase), float.NaN);
         if (float.IsNaN(age) && !float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out age)) return false;
         return float.IsFinite(age) && age >= 0 && age <= 1.5f;
     }

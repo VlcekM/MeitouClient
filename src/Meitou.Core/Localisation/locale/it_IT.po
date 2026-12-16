@@ -10029,3 +10029,6 @@ msgstr "Dichiarazione di guerra: {1}"
 
 msgid "The war starts when you declare it too."
 msgstr "La guerra inizia quando la dichiari anche tu."
+
+msgid "Age"
+msgstr "Età"
