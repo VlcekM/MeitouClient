@@ -741,6 +741,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (box is null || !ReferenceEquals(Frontend.PendingConfirmation, box)) return;
 
         Frontend.PendingConfirmation = null;
+        ScrollBars.ForgetView("message");
         FaithfulScreens.Close("message");
         UpdateMenuPause();
     }
@@ -756,13 +757,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal bool HostsServer => MultiplayerDialog.Joins?.HostsServer == true;
 
     /// <summary>
-    /// A confirmation box: <paramref name="action"/> on <paramref name="yes"/>, an optional middle button, and <paramref name="cancel"/>.
+    /// A confirmation box: <paramref name="action"/> on <paramref name="yes"/>, an optional middle button, and <paramref name="cancel"/>;
+    /// <paramref name="large"/>: drawn bigger (<see cref="FrontendScreens.Confirmation.Large"/>).
     /// </summary>
     internal void Confirm(string title, string text, Action action, string yes = "YES",
-        (string Caption, Action Act)? middle = null, string cancel = "CANCEL")
+        (string Caption, Action Act)? middle = null, string cancel = "CANCEL", bool large = false)
     {
         Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), Loc.Tr(text), action, TitleMenu.UpperTr(yes),
-            middle is { } m ? (TitleMenu.UpperTr(m.Caption), m.Act) : null, TitleMenu.UpperTr(cancel));
+            middle is { } m ? (TitleMenu.UpperTr(m.Caption), m.Act) : null, TitleMenu.UpperTr(cancel)) { Large = large };
         FaithfulScreens.Open("message");
     }
 
