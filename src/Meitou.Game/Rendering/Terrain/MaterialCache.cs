@@ -45,6 +45,12 @@ sealed class MaterialCache : IDisposable
     const long ShrinkHoldMs = 30_000;
 
     /// <summary>
+    /// Pages a resize leaves free over the demand: the arrays are made on a worker over a few frames (<see cref="_making"/>), so the pool grows
+    /// before it is full.
+    /// </summary>
+    const int GrowAhead = PageStep / 4;
+
+    /// <summary>
     /// Level 0's texel (world units); level k's is this × 2^k: half a pixel of a 1440p view from 1.2 m, so a close view has its level.
     /// </summary>
     const float CacheTexel = 0.0078125f;
@@ -146,6 +152,11 @@ sealed class MaterialCache : IDisposable
     /// Timestamp (<see cref="Environment.TickCount64"/>) when active demand first fell below the shrink threshold (0 when not shrinking).
     /// </summary>
     long _shrinkSince;
+
+    /// <summary>
+    /// The pool's arrays for its next size being made on a worker (with the tables when there is no pool yet).
+    /// </summary>
+    readonly OffThreadTextures _making;
 
     /// <summary>
     /// The pool's slots, grown and shrunk dynamically in steps of <see cref="PageStep"/>.
@@ -269,6 +280,7 @@ sealed class MaterialCache : IDisposable
         _nativeFrame = nativeFrame;
         _constantsLayout = constantsLayout;
         _uniformAlign = uniformAlign;
+        _making = new OffThreadTextures(gpu);
     }
 
     /// <summary>
@@ -288,18 +300,34 @@ sealed class MaterialCache : IDisposable
         uint HeightIdx, uint ShadeIdx, uint FineIdx, uint DevIdx, uint DevBlocksIdx);
 
     /// <summary>
-    /// Allocates the five page-array textures for <paramref name="pages"/> slots and registers their bindless indices.
+    /// The pool's arrays for <paramref name="pages"/> slots in the order <see cref="RegisterPool"/> takes them, and the tables'
+    /// when <paramref name="tables"/>.
     /// </summary>
-    PagePool AllocatePool(int pages)
+    static TextureDesc[] PoolDescs(int pages, bool tables)
     {
         var desc = new TextureDesc(InternalFormat.R8, PageSide, PageSide, Layers: pages, Kind: TextureKind.Texture2DArray,
             Use: TextureUse.ColourTarget | TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst,
             Name: "terrain relief cache height");
-        var height = _gpu.CreateTexture(desc);
-        var shade = _gpu.CreateTexture(desc with { Name = "terrain relief cache shade" });
-        var fine = _gpu.CreateTexture(desc with { Format = InternalFormat.R16, Name = "terrain relief cache fine relief" });
-        var devBlocks = _gpu.CreateTexture(desc with { Width = DevSide, Height = DevSide, Name = "terrain relief cache deviation blocks" });
-        var dev = _gpu.CreateTexture(desc with { Width = 1, Height = 1, Name = "terrain relief cache deviation" });
+        TextureDesc[] pool =
+        [
+            desc,
+            desc with { Name = "terrain relief cache shade" },
+            desc with { Format = InternalFormat.R16, Name = "terrain relief cache fine relief" },
+            desc with { Width = 1, Height = 1, Name = "terrain relief cache deviation" },
+            desc with { Width = DevSide, Height = DevSide, Name = "terrain relief cache deviation blocks" },
+        ];
+        var table = new TextureDesc(InternalFormat.Rgba8, TableSide, TableSide, Layers: CacheLevels, Kind: TextureKind.Texture2DArray,
+            Name: "terrain material cache tables");
+
+        return tables ? [.. pool, table] : pool;
+    }
+
+    /// <summary>
+    /// The pool of the five page arrays <paramref name="made"/> (<see cref="PoolDescs"/>' order), their bindless indices registered.
+    /// </summary>
+    PagePool RegisterPool(GpuTexture[] made)
+    {
+        var (height, shade, fine, dev, devBlocks) = (made[0], made[1], made[2], made[3], made[4]);
         var clamp = TextureWrapMode.ClampToEdge;
         var sampler = _gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Linear, TextureMagFilter.Linear, clamp, clamp, clamp, false,
             DepthFunction.Lequal, false, 8, false, 0));
@@ -314,24 +342,37 @@ sealed class MaterialCache : IDisposable
     }
 
     /// <summary>
-    /// Makes the pool with <paramref name="pages"/> slots, the tables, their bindless entries and the bake program, unless the memory budget refuses
-    /// them (then never again while the guard is active).
+    /// Starts making the pool with <paramref name="pages"/> slots and the tables, unless the memory budget refuses them (then never again while
+    /// the guard is active).
     /// </summary>
-    bool CreateCache(TerrainTextures t, int pages)
+    void StartCache(TerrainTextures t, int pages)
     {
-        if (t.Guard is { Active: true }) return false;
+        if (t.Guard is { Active: true }) return;
         long bytes = BytesFor(pages);
         if (t.Guard is { } guard && !guard.AllowsGrowth((ulong)bytes))
         {
             _cacheRefused = true;
             Console.WriteLine($"terrain   material cache not made: memory budget (VramGuard, {bytes >> 20} MB)");
-            return false;
+            return;
         }
-        InstallPool(AllocatePool(pages));
+
+        _making.Start(pages, PoolDescs(pages, tables: true));
+    }
+
+    /// <summary>
+    /// Makes the pool and the tables <see cref="_making"/> made the pool in use, with their bindless entries and the bake program.
+    /// </summary>
+    void InstallCache()
+    {
+        int pages = _making.Size;
+        using (var batch = _gpu.Uploads.Begin())
+        {
+            var made = _making.Take(batch.Commands);
+            InstallPool(RegisterPool(made));
+            _cacheTable = made[^1];
+        }
         var nearest = _gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge,
             TextureWrapMode.ClampToEdge, TextureWrapMode.ClampToEdge, false, DepthFunction.Lequal, false, 1, false, 0));
-        _cacheTable = _gpu.CreateTexture(new TextureDesc(InternalFormat.Rgba8, TableSide, TableSide, Layers: CacheLevels,
-            Kind: TextureKind.Texture2DArray, Name: "terrain material cache tables"));
         _cacheTableIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(nearest, _cacheTable.View()));
         GpuSetLayout[] sets = [_nativeFrame.SetLayout, GpuSetLayout.Bindless, _constantsLayout];
         _cacheProgram ??= new TerrainProgram(_gpu, sets, TerrainShaders.MaterialBakeVertexNative(), TerrainShaders.MaterialBakeFragmentNative(),
@@ -344,55 +385,58 @@ sealed class MaterialCache : IDisposable
         _free.Clear();
         for (int i = pages - 1; i >= 0; i--) _free.Push(i);
         ClearTables();
-        Console.WriteLine($"terrain   material cache made: {pages} pages ({bytes >> 20} MB)");
-        return true;
+        BackgroundWork.Log($"terrain   material cache made: {pages} pages ({BytesFor(pages) >> 20} MB)");
     }
 
     /// <summary>
-    /// Resizes the five page-array textures to <paramref name="wantPages"/> slots, copying live pages GPU-to-GPU so already-baked relief pages
-    /// stay valid without rebaking.
+    /// Starts making the pool's arrays for <paramref name="wantPages"/> slots (a growth only where the memory budget allows it).
     /// </summary>
-    void ResizePool(int wantPages, TerrainTextures t)
+    void StartResize(int wantPages, TerrainTextures t)
     {
-        if (wantPages == _slots.Length) return;
-        if (wantPages <= 0)
-        {
-            ReleaseCache();
-            return;
-        }
-
         bool grow = wantPages > _slots.Length;
         if (grow && (t.Guard is { Active: true } || t.Guard is { } g && !g.AllowsGrowth((ulong)BytesFor(wantPages)))) return;
 
-        var old = CurrentPool();
-        var pool = AllocatePool(wantPages);
-        var nextSlots = new Slot[wantPages];
-        if (grow) GrowInto(old, pool, nextSlots);
-        else ShrinkInto(old, pool, nextSlots);
+        _making.Start(wantPages, PoolDescs(wantPages, tables: false));
+    }
 
-        InstallPool(pool);
+    /// <summary>
+    /// Swaps in the arrays <see cref="_making"/> made, copying live pages GPU-to-GPU so already-baked relief pages stay valid without rebaking. The
+    /// copies go on the frame's upload commands, after every bake of the frames before.
+    /// </summary>
+    void SwapPool()
+    {
+        int pages = _making.Size;
+        var old = CurrentPool();
+        var nextSlots = new Slot[pages];
+        using (var batch = _gpu.Uploads.Begin())
+        {
+            var pool = RegisterPool(_making.Take(batch.Commands));
+            if (pages > _slots.Length) GrowInto(old, pool, nextSlots, batch.Commands);
+            else ShrinkInto(old, pool, nextSlots, batch.Commands);
+            InstallPool(pool);
+        }
+
         _slots = nextSlots;
         _shrinkSince = 0;
         RetirePool(old);
-        Console.WriteLine($"terrain   material cache resized to {wantPages} pages ({BytesFor(wantPages) >> 20} MB)");
+        BackgroundWork.Log($"terrain   material cache resized to {pages} pages ({BytesFor(pages) >> 20} MB)");
     }
 
     /// <summary>
     /// Growing keeps every slot where it is: one multi-layer GPU copy per array instead of a copy per layer, and the page tables stay valid
     /// without rebuilding or re-uploading. The new slots go to the free list.
     /// </summary>
-    void GrowInto(PagePool old, PagePool pool, Slot[] nextSlots)
+    void GrowInto(PagePool old, PagePool pool, Slot[] nextSlots, IGpuCommandList cmd)
     {
         int oldCount = _slots.Length;
         if (oldCount > 0)
         {
             Array.Copy(_slots, nextSlots, oldCount);
-            using var batch = _gpu.Uploads.Begin();
-            batch.Commands.CopyTextureLayers(old.Height, 0, pool.Height, 0, oldCount);
-            batch.Commands.CopyTextureLayers(old.Shade, 0, pool.Shade, 0, oldCount);
-            batch.Commands.CopyTextureLayers(old.Fine, 0, pool.Fine, 0, oldCount);
-            batch.Commands.CopyTextureLayers(old.Dev, 0, pool.Dev, 0, oldCount);
-            batch.Commands.CopyTextureLayers(old.DevBlocks, 0, pool.DevBlocks, 0, oldCount);
+            cmd.CopyTextureLayers(old.Height, 0, pool.Height, 0, oldCount);
+            cmd.CopyTextureLayers(old.Shade, 0, pool.Shade, 0, oldCount);
+            cmd.CopyTextureLayers(old.Fine, 0, pool.Fine, 0, oldCount);
+            cmd.CopyTextureLayers(old.Dev, 0, pool.Dev, 0, oldCount);
+            cmd.CopyTextureLayers(old.DevBlocks, 0, pool.DevBlocks, 0, oldCount);
         }
 
         for (int i = nextSlots.Length - 1; i >= oldCount; i--) _free.Push(i);
@@ -402,7 +446,7 @@ sealed class MaterialCache : IDisposable
     /// Shrinking keeps the most recently wanted live pages that fit, packed from slot 0 (each array's layer copied GPU-to-GPU), and rebuilds the
     /// tables round them; the other slots go to the free list.
     /// </summary>
-    void ShrinkInto(PagePool old, PagePool pool, Slot[] nextSlots)
+    void ShrinkInto(PagePool old, PagePool pool, Slot[] nextSlots, IGpuCommandList cmd)
     {
         var live = new List<int>(_held.Count);
         for (int i = 0; i < _slots.Length; i++)
@@ -413,21 +457,17 @@ sealed class MaterialCache : IDisposable
         _held.Clear();
         _free.Clear();
         ClearTables();
-        if (keep > 0)
+        for (int dst = 0; dst < keep; dst++)
         {
-            using var batch = _gpu.Uploads.Begin();
-            for (int dst = 0; dst < keep; dst++)
-            {
-                int src = live[dst];
-                batch.Commands.CopyTextureLayer(old.Height, src, pool.Height, dst);
-                batch.Commands.CopyTextureLayer(old.Shade, src, pool.Shade, dst);
-                batch.Commands.CopyTextureLayer(old.Fine, src, pool.Fine, dst);
-                batch.Commands.CopyTextureLayer(old.Dev, src, pool.Dev, dst);
-                batch.Commands.CopyTextureLayer(old.DevBlocks, src, pool.DevBlocks, dst);
-                nextSlots[dst] = _slots[src];
-                _held[nextSlots[dst].Key] = dst;
-                SetEntry(nextSlots[dst].Key, dst + 1);
-            }
+            int src = live[dst];
+            cmd.CopyTextureLayer(old.Height, src, pool.Height, dst);
+            cmd.CopyTextureLayer(old.Shade, src, pool.Shade, dst);
+            cmd.CopyTextureLayer(old.Fine, src, pool.Fine, dst);
+            cmd.CopyTextureLayer(old.Dev, src, pool.Dev, dst);
+            cmd.CopyTextureLayer(old.DevBlocks, src, pool.DevBlocks, dst);
+            nextSlots[dst] = _slots[src];
+            _held[nextSlots[dst].Key] = dst;
+            SetEntry(nextSlots[dst].Key, dst + 1);
         }
 
         for (int i = nextSlots.Length - 1; i >= keep; i--) _free.Push(i);
@@ -482,9 +522,24 @@ sealed class MaterialCache : IDisposable
     }
 
     /// <summary>
-    /// Counts live pages active within <see cref="KeepFrames"/> plus newly wanted pages not yet in the pool, and adjusts the pool size dynamically.
+    /// Sizes the pool to the demand (live pages active within <see cref="KeepFrames"/> plus newly wanted pages not yet in the pool): a new size is
+    /// made on a worker and swapped in once made; until then a page with no slot is not baked, as with the pool at its cap. Whether a pool is in use.
     /// </summary>
     bool EnsurePool(TerrainTextures t)
+    {
+        int want = PagesFor(Demand());
+        _making.Collect();
+        if (_cacheHeight is null) return MakeCache(t, want);
+
+        SettleResize(want);
+        if (!_making.Making) ResizeDue(want, t);
+        return _cacheHeight is not null;
+    }
+
+    /// <summary>
+    /// The pages wanted: live pages read within <see cref="KeepFrames"/> and wanted pages the pool has not.
+    /// </summary>
+    int Demand()
     {
         int active = 0;
         for (int i = 0; i < _slots.Length; i++)
@@ -492,29 +547,70 @@ sealed class MaterialCache : IDisposable
         int missing = 0;
         foreach (var (key, _) in _wanted)
             if (!_held.ContainsKey(key)) missing++;
-        int demand = active + missing;
 
-        if (_cacheHeight is null)
+        return active + missing;
+    }
+
+    /// <summary>
+    /// The pool's size for <paramref name="demand"/> pages: <see cref="GrowAhead"/> more, in steps of <see cref="PageStep"/>, at most
+    /// <see cref="_maxPages"/> (0: none).
+    /// </summary>
+    int PagesFor(int demand) =>
+        demand == 0 ? 0 : Math.Clamp((demand + GrowAhead + PageStep - 1) / PageStep * PageStep, PageStep, _maxPages);
+
+    /// <summary>
+    /// Without a pool: installs the one made, or starts making one while the view wants pages. Whether a pool is in use.
+    /// </summary>
+    bool MakeCache(TerrainTextures t, int want)
+    {
+        if (_making.Made)
         {
-            if (_wanted.Count == 0) return false;
-            int initial = Math.Clamp((Math.Max(demand, PageStep) + PageStep - 1) / PageStep * PageStep, PageStep, _maxPages);
-            return CreateCache(t, initial);
+            InstallCache();
+            return true;
         }
 
-        int want = demand == 0 ? 0 : Math.Clamp((demand + PageStep - 1) / PageStep * PageStep, PageStep, _maxPages);
+        if (!_making.Making && _wanted.Count > 0) StartCache(t, Math.Max(want, PageStep));
+        return false;
+    }
+
+    /// <summary>
+    /// Swaps in the arrays being made once they are; a shrink the demand outgrew meanwhile is dropped.
+    /// </summary>
+    void SettleResize(int want)
+    {
+        if (!_making.Making) return;
+
+        if (_making.Size < _slots.Length && want > _making.Size)
+        {
+            _making.Drop();
+            return;
+        }
+        if (_making.Made) SwapPool();
+    }
+
+    /// <summary>
+    /// Starts a growth at once when <paramref name="want"/> is over the pool's size, a shrink (or the release, at 0) once the demand has stayed a
+    /// step or more under it for <see cref="ShrinkHoldMs"/>.
+    /// </summary>
+    void ResizeDue(int want, TerrainTextures t)
+    {
         if (want > _slots.Length)
         {
             _shrinkSince = 0;
-            ResizePool(want, t);
+            StartResize(want, t);
+            return;
         }
-        else if (want == 0 || want <= _slots.Length - PageStep)
+        if (want != 0 && want > _slots.Length - PageStep)
         {
-            long now = Environment.TickCount64;
-            if (_shrinkSince == 0) _shrinkSince = now;
-            else if (now - _shrinkSince >= ShrinkHoldMs) ResizePool(want, t);
+            _shrinkSince = 0;
+            return;
         }
-        else _shrinkSince = 0;
-        return _cacheHeight is not null;
+
+        long now = Environment.TickCount64;
+        if (_shrinkSince == 0) _shrinkSince = now;
+        else if (now - _shrinkSince < ShrinkHoldMs) return;
+        else if (want == 0) ReleaseCache();
+        else StartResize(want, t);
     }
 
     /// <summary>
@@ -522,6 +618,7 @@ sealed class MaterialCache : IDisposable
     /// </summary>
     void ReleaseCache()
     {
+        _making.Drop();
         if (_cacheHeight is null) return;
 
         if (_cacheHeightIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2DArray, _cacheHeightIndex);
@@ -995,6 +1092,7 @@ sealed class MaterialCache : IDisposable
     public void Dispose()
     {
         ReleaseCache();
+        _making.Dispose();
         _cacheProgram?.Dispose();
         _devProgram?.Dispose();
     }

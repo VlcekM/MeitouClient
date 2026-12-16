@@ -111,4 +111,11 @@ public static class BackgroundWork
     /// </summary>
     public static Task Run(Action work) =>
         Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.None, WorkScheduler);
+
+    /// <summary>
+    /// Writes <paramref name="line"/> to the output from a streaming thread, for a line the render thread logs in the middle of a frame. Observed
+    /// (Windows, the shark-flyby benchmark, a timer round the line): the material cache's resize line took 10 to 16 ms on the render thread in
+    /// most resizes, 1.5 to 4 ms in the others.
+    /// </summary>
+    public static void Log(string line) => Run(() => Console.WriteLine(line));
 }

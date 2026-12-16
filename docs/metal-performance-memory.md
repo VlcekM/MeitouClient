@@ -312,6 +312,8 @@ shader pipelines.
 debugger. The capture starts before the frame's command buffer and stops after the present commits, so it contains one
 frame, not the three in flight. The first frame is deliberately rejected: pressing during loading would capture the
 world's resource uploads as well and can produce a multi-gigabyte trace.
+Each render pipeline is labelled with its program and its pass (`MetalPipelines.Make`: "objects solid | objects"), which Xcode's
+encoder and shader lists show.
 
 **Do not open or replay a capture in Xcode while the game is running.** On 2026-10-23 a 2.6 GB trace, the game at
 ~6.9-7.6 GB footprint (`MEITOU_METAL_GPU_BUDGET_MB=7168`), Xcode's ~2 GB `MTLReplayer`, and a 16 GB M1 Pro caused a

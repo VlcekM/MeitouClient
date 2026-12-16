@@ -104,6 +104,7 @@ public sealed class MetalPipelines : IGpuPipelines
         var d = new MTLRenderPipelineDescriptor(new ObjectiveCClass(ObjectiveC.objc_getClass("MTLRenderPipelineDescriptor")).AllocInit());
         d.VertexFunction = program.VertexFunction;
         d.FragmentFunction = fragment;
+        d.Label = (NSString)$"{desc.Program.Name} | {desc.Name}";   // the pipeline's name in a GPU trace
         d.RasterSampleCount = (ulong)Math.Max(1, desc.Targets.Samples);
         d.IsAlphaToCoverageEnabled = desc.AlphaToCoverage;
 

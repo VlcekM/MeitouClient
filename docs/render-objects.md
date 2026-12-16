@@ -138,6 +138,10 @@ one level and the minimum is 256 texels. Pressure permits up to 16 coarsenings i
   bindless slot's UV footprint demand with `atomicMax` (16 KiB, set 2 binding 0) on 1 pixel in 256, jittered so 16 frames cover a 4×4 grid;
   it is read back without blocking (`FeedbackReadback`) and kept as a 2 to 4 s peak (`FeedbackPeak`). After those 16 frames it is recorded
   at ~16 Hz (every 60 ms) and the other frames run the plain shaders. Solid feedback shaders keep early depth (`layout(early_fragment_tests)`).
+  Only the view that samples binds a feedback program: the reflection and every other view run the plain shaders too. A fragment program
+  that stores to a buffer is depth-tested after it ran unless it forces the early tests, which one with a `discard` cannot.
+  **Observed** (2026-12-16, Apple M6, Metal, `shark-flyby` High): the foliage cut-out colour program with the feedback store, bound in
+  every view and frame, cost 6.3 ms of GPU time a frame (median 26.7 against 20.4 ms) for the same video memory (median 3580 and 3600 MB).
 - With feedback `MipGovernor` refines when the effective level falls under 0.35 and coarsens at 1.65 or more. A texture off screen but inside
   the pre-warm cone (`PrewarmCone`: 201° round the view's horizontal forward, plus 8 m all round; rescanned at once on a turn past 5°) drops
   no more than `MipStreaming.SpinSafeDrop` (0.75-level margin, 128-texel floor), so a turn shows no coarse level; one behind it, in a closed

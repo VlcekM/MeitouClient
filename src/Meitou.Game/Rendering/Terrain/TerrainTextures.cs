@@ -355,6 +355,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     {
         foreach (var tier in _tiers)
         {
+            tier.Making?.Dispose();
             tier.Diffuse?.Dispose();
             tier.Normal?.Dispose();
         }
@@ -482,10 +483,15 @@ public sealed unsafe class TerrainTextures : IDisposable
         }
         catch (Exception e)
         {
-            Messages.Add($"terrain layer array allocation: {e.Message}; try a lower texture quality");
+            ArrayRefused(e);
             return null;
         }
     }
+
+    /// <summary>
+    /// Tells the player a layer array could not be made.
+    /// </summary>
+    void ArrayRefused(Exception e) => Messages.Add($"terrain layer array allocation: {e.Message}; try a lower texture quality");
 
     /// <summary>
     /// A layer array of <paramref name="slots"/> layers with mips, trilinear and repeating.
@@ -493,10 +499,21 @@ public sealed unsafe class TerrainTextures : IDisposable
     TerrainTexture MakeArray(InternalFormat format, int size, int levels, int slots, float anisotropy, string name)
     {
         using var batch = Gpu.Uploads.Begin();
-        var t = batch.Create(new TextureDesc(format, size, size, levels, Math.Max(slots, 1), Kind: TextureKind.Texture2DArray,
-            Use: TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst, Name: name, Private: PrivateStatics));
-        return new TerrainTexture(Gpu, t, TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear, TextureWrapMode.Repeat, anisotropy);
+        return WrapArray(batch.Create(ArrayDesc(format, size, levels, slots, name)), anisotropy);
     }
+
+    /// <summary>
+    /// The description of a layer array of <paramref name="slots"/> layers of <paramref name="size"/>² with <paramref name="levels"/> levels.
+    /// </summary>
+    static TextureDesc ArrayDesc(InternalFormat format, int size, int levels, int slots, string name) =>
+        new(format, size, size, levels, Math.Max(slots, 1), Kind: TextureKind.Texture2DArray,
+            Use: TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst, Name: name, Private: PrivateStatics);
+
+    /// <summary>
+    /// Layer array <paramref name="t"/> trilinear and repeating, with <paramref name="anisotropy"/>.
+    /// </summary>
+    TerrainTexture WrapArray(GpuTexture t, float anisotropy) =>
+        new(Gpu, t, TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear, TextureWrapMode.Repeat, anisotropy);
 
     #endregion
 
@@ -704,6 +721,16 @@ public sealed unsafe class TerrainTextures : IDisposable
         /// Timestamp (<see cref="Environment.TickCount64"/>) when near demand first fell below the shrink threshold, or 0 when not shrinking.
         /// </summary>
         public long ShrinkSince;
+
+        /// <summary>
+        /// The most slots wanted since <see cref="ShrinkSince"/>: a held shrink goes down to it, not to the last frame's want.
+        /// </summary>
+        public int ShrinkPeak;
+
+        /// <summary>
+        /// The arrays for the tier's next size being made on a worker (null: none made yet).
+        /// </summary>
+        public OffThreadTextures? Making;
 
         /// <summary>
         /// The pair occupying each allocated slot of this tier (null: free).
@@ -1625,19 +1652,42 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Resizes <paramref name="tier"/>'s near arrays in steps of <see cref="NearTier.Step"/> when no near decodes or uploads are in flight for it.
-    /// Higher tiers (<c>Index &gt; 0</c>) allocate lazily on first demand and release back to 0 slots after <see cref="ShrinkHoldMs"/> without demand
-    /// (or immediately when <paramref name="forceTrim"/> trims initial pre-feedback over-allocation).
+    /// Resizes <paramref name="tier"/>'s near arrays in steps of <see cref="NearTier.Step"/>: the new arrays are made on a worker and swapped in
+    /// once made, when no near decodes or uploads are in flight for it; until then a pair the tier has no slot for is given a lower tier, as with
+    /// the tier at its limit. Higher tiers (<c>Index &gt; 0</c>) allocate lazily on first demand and release back to 0 slots after
+    /// <see cref="ShrinkHoldMs"/> without demand (or immediately when <paramref name="forceTrim"/> trims initial pre-feedback over-allocation).
     /// </summary>
     void ResizeNear(NearTier tier, int demand, int limit, bool forceTrim = false)
     {
-        if (tier.PairCount <= 0 || tier.InFlight > 0) return;
+        if (tier.PairCount <= 0) return;
 
         int want = NearSlotsWanted(tier, demand, limit);
-        if (!NearResizeDue(tier, want, limit, forceTrim)) return;
+        if (tier.Making is { Making: true })
+        {
+            SettleNear(tier, want);
+            return;
+        }
+        if (tier.InFlight > 0) return;
 
-        if (want == 0) ReleaseNearTier(tier);
-        else SwapNearArrays(tier, want);
+        int target = NearResizeTarget(tier, want, limit, forceTrim);
+        if (target < 0) return;
+        if (target == 0) ReleaseNearTier(tier);
+        else StartNear(tier, target);
+    }
+
+    /// <summary>
+    /// Swaps in <paramref name="tier"/>'s arrays being made once they are and nothing is in flight for it; a shrink below <paramref name="want"/>
+    /// is dropped.
+    /// </summary>
+    void SettleNear(NearTier tier, int want)
+    {
+        var making = tier.Making!;
+        if (making.Size < tier.Capacity && want > making.Size)
+        {
+            making.Drop();
+            return;
+        }
+        if (making.Made && tier.InFlight == 0) SwapNearArrays(tier);
     }
 
     /// <summary>
@@ -1653,37 +1703,42 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Whether <paramref name="tier"/> should be resized to <paramref name="want"/> slots now: a growth unless refused or under the guard, a shrink
-    /// by more than a step (or past <paramref name="limit"/>) once it has been due for <see cref="ShrinkHoldMs"/>, at once under pressure or when
-    /// <paramref name="forceTrim"/>.
+    /// The slots <paramref name="tier"/> should be resized to now (-1: none): <paramref name="want"/> for a growth unless refused or under the
+    /// guard, and at once under pressure or when <paramref name="forceTrim"/>; a shrink by more than a step (or past <paramref name="limit"/>)
+    /// once it has been due for <see cref="ShrinkHoldMs"/>, down to the most wanted over that time (<see cref="NearTier.ShrinkPeak"/>): one
+    /// frame's low, followed by the usual want the next frame, made a shrink and a growth in two frames.
     /// </summary>
-    bool NearResizeDue(NearTier tier, int want, int limit, bool forceTrim)
+    int NearResizeTarget(NearTier tier, int want, int limit, bool forceTrim)
     {
         bool grow = want > tier.Capacity;
         if (want == tier.Capacity || !grow && !forceTrim && want >= tier.Capacity - tier.Step && tier.Capacity <= limit && want > 0)
         {
             tier.ShrinkSince = 0;
-            return false;
+            return -1;
         }
 
         if (grow)
         {
             tier.ShrinkSince = 0;
-            return !(GpuContext.DiagNoGrow || want >= tier.Refused || Guard is { Active: true });
+            return GpuContext.DiagNoGrow || want >= tier.Refused || Guard is { Active: true } ? -1 : want;
         }
 
-        if (forceTrim || Guard?.Pressure == true) return true;
+        if (forceTrim || Guard?.Pressure == true) return want;
 
         long now = Environment.TickCount64;
-        if (tier.ShrinkSince == 0) tier.ShrinkSince = now;
-        return now - tier.ShrinkSince >= ShrinkHoldMs;
+        if (tier.ShrinkSince == 0) (tier.ShrinkSince, tier.ShrinkPeak) = (now, want);
+        tier.ShrinkPeak = Math.Max(tier.ShrinkPeak, want);
+        if (now - tier.ShrinkSince < ShrinkHoldMs) return -1;
+
+        int target = Math.Min(limit, tier.ShrinkPeak);
+        return target < tier.Capacity ? target : -1;
     }
 
     /// <summary>
-    /// Replaces <paramref name="tier"/>'s arrays with ones of <paramref name="want"/> slots, keeping the resident slots that fit (GPU-to-GPU); a
-    /// growth the memory budget or the device refuses is remembered in <see cref="NearTier.Refused"/>.
+    /// Starts making <paramref name="tier"/>'s arrays for <paramref name="want"/> slots; a growth the memory budget refuses is remembered in
+    /// <see cref="NearTier.Refused"/>.
     /// </summary>
-    void SwapNearArrays(NearTier tier, int want)
+    void StartNear(NearTier tier, int want)
     {
         ulong bytes = (ulong)Bytes(tier.Size, tier.LevelCount, want, 32);
         if (want > tier.Capacity && Guard is { } guard && !guard.AllowsGrowth(bytes))
@@ -1692,15 +1747,46 @@ public sealed unsafe class TerrainTextures : IDisposable
             return;
         }
 
-        var diffuse = AllocateArray(true, want, tier.Size, tier.LevelCount, $"terrain textures diffuse {tier.Size}");
-        var normal = AllocateArray(false, want, tier.Size, tier.LevelCount, $"terrain textures normal {tier.Size}");
-        if (diffuse is null || normal is null)
+        TextureDesc[] descs =
+        [
+            ArrayDesc(FormatOf(true), tier.Size, tier.LevelCount, want, $"terrain textures diffuse {tier.Size}"),
+            ArrayDesc(FormatOf(false), tier.Size, tier.LevelCount, want, $"terrain textures normal {tier.Size}"),
+        ];
+        (tier.Making ??= new OffThreadTextures(Gpu)).Start(want, descs);
+    }
+
+    /// <summary>
+    /// The arrays made for <paramref name="tier"/> (diffuse, normal), or null where the device refused them (remembered in
+    /// <see cref="NearTier.Refused"/>).
+    /// </summary>
+    (TerrainTexture Diffuse, TerrainTexture Normal)? TakeNearArrays(NearTier tier)
+    {
+        int want = tier.Making!.Size;
+        try
         {
-            diffuse?.Dispose();
-            normal?.Dispose();
-            tier.Refused = want;
-            return;
+            using var batch = Gpu.Uploads.Begin();
+            var made = tier.Making.Take(batch.Commands);
+            return (WrapArray(made[0], 16), WrapArray(made[1], 16));
         }
+        catch (Exception e)
+        {
+            ArrayRefused(e);
+            tier.Refused = want;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="tier"/>'s arrays with the ones made for it, keeping the resident slots that fit (GPU-to-GPU, after every upload
+    /// of the frames before).
+    /// </summary>
+    void SwapNearArrays(NearTier tier)
+    {
+        int want = tier.Making!.Size;
+        if (TakeNearArrays(tier) is not { } arrays) return;
+
+        var (diffuse, normal) = arrays;
+
         var (oldDiffuse, oldNormal) = (tier.Diffuse, tier.Normal);
         var newOwner = new Pair?[want];
         int kept = PreserveNearSlots(tier, oldDiffuse, oldNormal, diffuse, normal, newOwner);
@@ -1719,7 +1805,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         tier.Capacity = want;
         for (int b = 0; b < _state.Length; b++) WriteNear(b);
         long megabytes = Bytes(tier.Size, tier.LevelCount, want, 32) >> 20;
-        Console.WriteLine($"terrain   near layer {tier.Size}² slots resized to {want} for {Areas} kept places ({megabytes} MB)");
+        BackgroundWork.Log($"terrain   near layer {tier.Size}² slots resized to {want} for {Areas} kept places ({megabytes} MB)");
     }
 
     /// <summary>
@@ -1794,7 +1880,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         tier.ShrinkSince = 0;
         tier.Capacity = 0;
         for (int b = 0; b < _state.Length; b++) WriteNear(b);
-        Console.WriteLine($"terrain   near layer {tier.Size}² slots released (0 MB)");
+        BackgroundWork.Log($"terrain   near layer {tier.Size}² slots released (0 MB)");
     }
 
     /// <summary>
