@@ -513,8 +513,9 @@ public static class HubProtocol
     /// Version 46: a player's feedback save (<see cref="HostRequestKind.FeedbackSave"/>, <see cref="HostResult.Failed"/>,
     /// <see cref="HostResult.Off"/>, <see cref="HostResult.TooLarge"/>, <see cref="Meitou.Simulation.Session.WorldRules.NoFeedbackSaves"/>).
     /// Version 47: the welcome carries the sends a second (<see cref="Welcome.SendRate"/>) where it carried the ticks between sends.
+    /// Version 48: a mod bolt's own tracer length (<see cref="ProjectileSnapshot.TracerLength"/>).
     /// </summary>
-    public const int Version = 47;
+    public const int Version = 48;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
