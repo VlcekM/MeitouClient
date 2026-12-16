@@ -240,9 +240,15 @@ public sealed partial class SaveFolder
     public static string ZoneName(ZoneCoordinate zone) => $"{ZoneDirectory}/zone.{zone.X}.{zone.Y}.zone";
 
     /// <summary>
-    /// The name of a platoon's file: <c>platoon/&lt;string id&gt;.platoon</c>.
+    /// The name of a platoon's file: <c>platoon/&lt;string id&gt;.platoon</c>, of the string id only the text after its last <c>/</c> or <c>\</c>, as
+    /// the original's saver cuts it (<c>FUN_140372ef0</c> through <c>FUN_1409b4610</c>), so a faction name with a slash (a translation's gender
+    /// token, pt_BR "Escolhid/OA3/ de Kral") names no folder (#2661).
     /// </summary>
-    public static string PlatoonName(string platoonStringId) => $"{PlatoonDirectory}/{platoonStringId}.platoon";
+    public static string PlatoonName(string platoonStringId)
+    {
+        string file = platoonStringId[(platoonStringId.LastIndexOfAny(['/', Backslash]) + 1)..];
+        return $"{PlatoonDirectory}/{file}.platoon";
+    }
 
     /// <summary>
     /// Whether <paramref name="name"/> is a zone file (<c>zone/zone.X.Y.zone</c>, either slash), and its coordinate.
