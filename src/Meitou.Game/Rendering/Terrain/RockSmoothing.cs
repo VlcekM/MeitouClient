@@ -7,8 +7,9 @@ namespace Meitou.Game.Rendering.Terrain;
 /// The rocks' smoothing (docs/render-terrain.md, "Rocks"), a Meitou look the game does not have: the TERRAIN-mode meshes' facets. Many of them are
 /// flat-shaded (every corner its face's normal), so the shading is welded at decode: a corner takes the faces round its position that turn less than
 /// <see cref="CreaseDegrees"/> from its own, so ridges stay sharp. Each position also gets one geometry normal (all its faces), kept in the vertex's
-/// tangent slot with w <see cref="Tag"/> (the terrain material reads no tangents); near the eye the meshes are tessellated and their triangles curved
-/// to those normals (Phong tessellation), and as both sides of an edge curve it from the same two ends, nothing cracks.
+/// tangent slot with w round <see cref="Tag"/> (the terrain material reads no tangents), with the room the surface has to move (<see cref="RockRoom"/>);
+/// near the eye the meshes are tessellated and their triangles curved to those normals (Phong tessellation), and as both sides of an edge curve it
+/// from the same two ends, nothing cracks.
 /// </summary>
 public static class RockSmoothing
 {
@@ -29,8 +30,9 @@ public static class RockSmoothing
     public static float Roundness { get; set; } = 0.75f;
 
     /// <summary>
-    /// Cliff and strata relief displacement along the welded geometry normal in world units (1 unit = 10 cm; 0 reverts to Phong smoothing only).
-    /// Active when <see cref="TessellateActive"/> is on (<c>--relief ReliefDepth=</c>).
+    /// The strata's depth and the most the relief moves the surface along the welded geometry normal, in world units (1 unit = 10 cm; 0 reverts to
+    /// Phong smoothing only); the biome's layers are as deep as on the ground, and a thin rock takes less (<see cref="RockRoom"/>). Active when
+    /// <see cref="TessellateActive"/> is on (<c>--relief ReliefDepth=</c>).
     /// </summary>
     public static float ReliefDepth { get; set; } = 8;
 
@@ -56,15 +58,15 @@ public static class RockSmoothing
     public static bool ShadowTessellation { get; set; }
 
     /// <summary>
-    /// How far the Phong curve may take a smoothed rock's surface under its flat triangles, in world units (concave creases).
+    /// The most the Phong curve moves a smoothed rock's surface off its flat triangles, in world units (<c>MeshCurve</c>'s <c>PhongMost</c>).
     /// </summary>
     public const float PhongDeviation = 4;
 
     /// <summary>
-    /// The most a smoothed rock's drawn surface lies under the flat mesh the traced rays see, in world units (the relief's inward clamp in the
-    /// evaluation stage, 1.4 times <see cref="ReliefDepth"/>, plus <see cref="PhongDeviation"/>); 0 while the rocks are drawn flat.
+    /// The most a smoothed rock's drawn surface lies under the flat mesh the traced rays see, in world units (<see cref="ReliefDepth"/> plus
+    /// <see cref="PhongDeviation"/>); 0 while the rocks are drawn flat.
     /// </summary>
-    internal static float RayDeviation => TessellateActive ? 1.4f * Math.Max(ReliefDepth, 0) + PhongDeviation : 0;
+    internal static float RayDeviation => TessellateActive ? Math.Max(ReliefDepth, 0) + PhongDeviation : 0;
 
     /// <summary>
     /// Faces turning more than this from a corner's own keep their edge in the shading.
@@ -72,7 +74,7 @@ public static class RockSmoothing
     public const float CreaseDegrees = 60;
 
     /// <summary>
-    /// The tangent's w that marks its xyz as the welded geometry normal: 0.5 fits <c>GpuVertex</c>'s signed-normalized 16-bit packing ([-1, 1])
+    /// The middle of the tangent's w that marks its xyz as the welded geometry normal (<see cref="RockRoom.Pack"/> keeps within 0.2 of it): 0.5 fits <c>GpuVertex</c>'s signed-normalized 16-bit packing ([-1, 1])
     /// without clamping, while staying distinct from untangented vertices (0) and authored tangents (+/-1).
     /// </summary>
     public const float Tag = 0.5f;
@@ -94,6 +96,23 @@ public static class RockSmoothing
         CornerAgreement(model, vertexIds, first, agree);
         var curve = GeometryNormals(ids.Count, around, agree, first);
         WeldCorners(model, vertexIds, around, agree, curve);
+        StoreCurve(model, ids, vertexIds, curve);
+    }
+
+    /// <summary>
+    /// Sets every vertex's tangent to its position's geometry normal and the room the surface has there.
+    /// </summary>
+    static void StoreCurve(Model model, Dictionary<Vector3, int> ids, int[][] vertexIds, Vector3[] curve)
+    {
+        var positions = new Vector3[ids.Count];
+        foreach (var (position, id) in ids) positions[id] = position;
+        var triangles = model.Parts.SelectMany((part, k) => part.Indices.Select(i => vertexIds[k][(int)i])).ToArray();
+        var spacing = RockRoom.Spacings(positions, triangles);
+        var thickness = RockRoom.Thicknesses(positions, triangles, curve, spacing);
+
+        foreach (var (part, vid) in model.Parts.Zip(vertexIds))
+            for (int i = 0; i < vid.Length; i++)
+                part.Vertices[i].Tangent = RockRoom.Pack(curve[vid[i]], thickness[vid[i]], spacing[vid[i]]);
     }
 
     /// <summary>
@@ -183,7 +202,7 @@ public static class RockSmoothing
     }
 
     /// <summary>
-    /// Sets every vertex's tangent to its position's geometry normal, and the normals of the corners that disagree to the faces within the crease.
+    /// Sets the normals of the corners that disagree to the faces within the crease.
     /// </summary>
     static void WeldCorners(Model model, int[][] vertexIds, List<Vector3>[] around, bool[] agree, Vector3[] curve)
     {
@@ -202,7 +221,6 @@ public static class RockSmoothing
                         if (Vector3.Dot(Vector3.Normalize(n), own) >= crease) sum += n;
                     v.Normal = Usable(sum) ? Vector3.Normalize(sum) : own;
                 }
-                v.Tangent = new Vector4(curve[id], Tag);
             }
     }
 

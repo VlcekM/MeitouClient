@@ -893,8 +893,9 @@ static partial class TerrainShaders
 
     /// <summary>
     /// <see cref="MeshVertex"/> for the tessellated TERRAIN-mode meshes (RockSmoothing, docs/render-terrain.md "Rocks"), to the control stage (no
-    /// clip position): also the welded geometry normal the triangles curve and displace along, stored in the tangent slot with <c>w ==
-    /// RockSmoothing.Tag</c> (0.5 in signed-normalized 16-bit packing, distinct from 0 and +/-1), and a deterministic biome row for rock relief.
+    /// clip position): also the welded geometry normal the triangles curve and displace along, stored in the tangent slot with <c>w</c> round
+    /// <c>RockSmoothing.Tag</c> (distinct from 0 and +/-1), the rock's thickness and edge length there (RockRoom), and a deterministic biome row for
+    /// rock relief.
     /// </summary>
     public const string MeshVertexTess = """
         #version 330 core
@@ -917,6 +918,7 @@ static partial class TerrainShaders
         layout(location = 4) flat out int vcFeatureBiome;
         layout(location = 5) flat out float vcFade;
         layout(location = 6) flat out int vcRockBiome;
+        layout(location = 7) out vec2 vcRoom;   // RockRoom: the rock's thickness behind the surface and the edges' length, in world units
 
         int pickRockBiome(vec2 xz)
         {
@@ -946,9 +948,13 @@ static partial class TerrainShaders
             vcWorld = (model * vec4(aPosition, 1.0)).xyz;
             mat3 normalMatrix = transpose(inverse(mat3(model)));
             vcNormal = normalMatrix * aNormal;
-            // RockSmoothing.Tag (0.5) fits Snorm4 without clamping while staying distinct from untangented (0) and authored tangents (+/-1).
+            // RockSmoothing.Tag (0.5, RockRoom.Pack within 0.2 of it) fits Snorm4 without clamping while staying distinct from untangented (0) and
+            // authored tangents (+/-1).
             bool hasCurve = aTangent.w > 0.25 && aTangent.w < 0.75 && dot(aTangent.xyz, aTangent.xyz) > 0.25;
             vcCurve = hasCurve ? normalize(normalMatrix * aTangent.xyz) : vec3(0.0);
+            // RockRoom.Pack's two powers of two, in mesh units, at the placement's scale.
+            vec2 power = clamp(vec2((aTangent.w - 0.3) / 0.4, (length(aTangent.xyz) - 0.6) / 0.4), 0.0, 1.0) * 16.0 - 4.0;
+            vcRoom = hasCurve ? exp2(power) * pow(abs(determinant(mat3(model))), 1.0 / 3.0) : vec2(0.0);
             vec3 n = normalize(vcNormal);
             vec2 cb = max(abs(normalize(n.xz + vec2(1e-6))) - 0.2, vec2(0.0)) * 7.0;
             cb *= cb;
@@ -974,6 +980,7 @@ static partial class TerrainShaders
         layout(location = 4) flat in int vcFeatureBiome[];
         layout(location = 5) flat in float vcFade[];
         layout(location = 6) flat in int vcRockBiome[];
+        layout(location = 7) in vec2 vcRoom[];
         layout(location = 0) out vec3 teWorld[];
         layout(location = 1) out vec3 teNormal[];
         layout(location = 2) out vec3 teCurve[];
@@ -981,6 +988,7 @@ static partial class TerrainShaders
         layout(location = 4) out int teFeatureBiome[];
         layout(location = 5) out float teFade[];
         layout(location = 6) out int teRockBiome[];
+        layout(location = 7) out vec2 teRoom[];
         uniform mat4 uViewProjection;
         uniform vec3 uEye;
         uniform float uRockRound;      // RockSmoothing.Roundness: the curve's share (MeshEvaluation's)
@@ -1064,6 +1072,7 @@ static partial class TerrainShaders
             teFeatureBiome[gl_InvocationID] = vcFeatureBiome[gl_InvocationID];
             teFade[gl_InvocationID] = vcFade[gl_InvocationID];
             teRockBiome[gl_InvocationID] = vcRockBiome[gl_InvocationID];
+            teRoom[gl_InvocationID] = vcRoom[gl_InvocationID];
             if (gl_InvocationID == 0)
             {
                 bool isPersp = isPerspective(uViewProjection);
@@ -1097,6 +1106,7 @@ static partial class TerrainShaders
         layout(location = 0) in vec3 teWorld[32];   // gl_MaxPatchVertices, written out: InterfaceLocations sizes every array it reads
         layout(location = 2) in vec3 teCurve[32];
         layout(location = 6) in int teRockBiome[32];
+        layout(location = 7) in vec2 teRoom[32];
         uniform mat4 uViewProjection;
         uniform vec3 uEye;
         uniform float uRockRound;      // RockSmoothing.Roundness, MeshControl's
@@ -1110,6 +1120,12 @@ static partial class TerrainShaders
         uniform float uScaleFollow;
         uniform float uCliffScale;
         invariant gl_Position;
+        // RoomShare: the share of the rock's thickness the curve and the relief may each move its surface. PhongMost: RockSmoothing.PhongDeviation.
+        // LayerUnit: GroundRelief.ReferenceDepth, the world units a layer's depth of 1 stands for.
+        const float RoomShare = 0.12, PhongMost = 4.0, LayerUnit = 2.0;
+
+        // The thickness and the edge length here (RockRoom): along an edge from its two ends alone, so both its triangles move it alike.
+        vec2 rockRoom() { return gl_TessCoord.x * teRoom[0] + gl_TessCoord.y * teRoom[1] + gl_TessCoord.z * teRoom[2]; }
 
         vec3 curvedPoint()
         {
@@ -1118,7 +1134,9 @@ static partial class TerrainShaders
             vec3 q = b.x * (p - dot(p - teWorld[0], teCurve[0]) * teCurve[0])
                 + b.y * (p - dot(p - teWorld[1], teCurve[1]) * teCurve[1])
                 + b.z * (p - dot(p - teWorld[2], teCurve[2]) * teCurve[2]);
-            return mix(p, q, uRockRound);
+            vec3 move = (q - p) * uRockRound;
+            float most = min(PhongMost, RoomShare * rockRoom().x);
+            return p + move * (most / max(sqrt(most * most + dot(move, move)), 1e-6));
         }
 
         float rockReliefDepth(float layer, vec2 scale)
@@ -1150,8 +1168,10 @@ static partial class TerrainShaders
             vec3 cn = curveSum / clen;
             float slope = clamp(1.0 - cn.y, 0.0, 1.0);
             float cliffW = smoothstep(0.18, 0.45, slope);
-            float segment = max(1.0, d * 0.0052) / rockDetail;
-            float hDisp = cliffStrata(baseP, segment) * mix(0.45, 1.0, cliffW) * 0.65;
+            // What the split edges carry here: where the most splits leave them longer than the wanted segment, finer heights stood up in spikes.
+            vec2 room = rockRoom();
+            float segment = max(max(1.0, d * 0.0052) / rockDetail, room.y / clamp(uRockDisplace.w, 2.0, 16.0));
+            float move = cliffStrata(baseP, segment) * mix(0.45, 1.0, cliffW) * 0.65 * rockDepth;
 
             if (uTextured && bm >= 0)
             {
@@ -1184,10 +1204,10 @@ static partial class TerrainShaders
                     {
                         float effD = max(rDepth, 0.85);
                         float vert = 1.0 - baseP.y / 5000.0 + (cos(baseP.x * distort.x) + cos(baseP.z * distort.x)) * distort.y;
-                        float lod = max(0.0, log2(1.35 * segment * 0.5 * (sA.z + sA.w) * texels / 5000.0));
+                        float lod = max(0.0, log2(2.0 * segment * 0.5 * (sA.z + sA.w) * texels / 5000.0));
                         float hx = cb.x > 0.01 ? textureLod(uHeight, vec3(vec2(uv.y, vert) * sA.zw, la.z), lod).r : 0.5;
                         float hz = cb.y > 0.01 ? textureLod(uHeight, vec3(vec2(uv.x, vert) * sA.zw, la.z), lod).r : 0.5;
-                        hDisp += cliffW * effD * (cb.x * hx + cb.y * hz - 0.5) * 1.45;
+                        move += cliffW * effD * LayerUnit * (cb.x * hx + cb.y * hz - 0.5) * 1.45;
                     }
                 }
                 if (cliffW < 0.999)
@@ -1195,18 +1215,19 @@ static partial class TerrainShaders
                     float bDepth = rockReliefDepth(la.x, sB.xy) * biomeFactor;
                     if (bDepth > 0.0)
                     {
-                        float lodB = max(0.0, log2(1.35 * segment * 0.5 * (sB.x + sB.y) * texels / 5000.0));
+                        float lodB = max(0.0, log2(2.0 * segment * 0.5 * (sB.x + sB.y) * texels / 5000.0));
                         float hb = textureLod(uHeight, vec3(uv * sB.xy, la.x), lodB).r;
-                        hDisp += (1.0 - cliffW) * max(bDepth, 0.65) * (hb - 0.5) * 1.15;
+                        move += (1.0 - cliffW) * max(bDepth, 0.65) * LayerUnit * (hb - 0.5) * 1.15;
                     }
                 }
             }
 
             outCliffW = cliffW;
             outSeg = segment;
+            // The whole relief lower on a thin rock, not cut off: at full depth it turned small rocks and ledges inside out.
+            fade *= min(1.0, RoomShare * room.x / rockDepth);
             outFade = fade;
-            float shift = clamp(hDisp * rockDepth, -rockDepth * 1.4, rockDepth * 1.4) * fade;
-            return baseP + cn * shift;
+            return baseP + cn * clamp(move, -rockDepth, rockDepth) * fade;
         }
 
         vec3 rockNormal(vec3 baseP, vec3 curveSum, vec3 baseN, float cliffW, float segment, float fade)

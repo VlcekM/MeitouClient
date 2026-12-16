@@ -317,7 +317,7 @@ static class GiCacheShaders
             vec4 uLightGrid;
             vec4 extra;         // y: the far cascade's period
             vec4 cloudSlots[3];
-            vec4 cacheReach;    // x the rays' length, y the most one sample may bring
+            vec4 cacheReach;    // x the rays' length, y the most one sample may bring, z how far the drawn rocks lie under the traced ones (RockSmoothing.RayDeviation)
         {{ViewFields}}
         };
         layout(set = 0, binding = 4) uniform sampler2D uGiIrradiance;
@@ -390,7 +390,9 @@ static class GiCacheShaders
         // open: the cell is no interior's. Its ray passes what the floor view hides (GeometryRecord.Interior bit 1; up to 4 parts): the ground where
         // a hidden wall stands, the foot of a wall under hidden eaves. Blocked there, every ray of the cell was, and the ground round a viewed
         // building's floor was a black band. (Passing only parts within 12 units of the start left a dark strip: the wall above a plinth starts higher.)
-        vec3 rayLight(vec3 world, vec3 dir, bool open)
+        // under: how far along dir the ray may still be inside a smoothed rock (RockSmoothing), drawn under the flat triangles the rays see where its
+        // relief sinks it: it passes the rock's own back face. Kept inside, every ray of the cell ended there and the rock had black patches.
+        vec3 rayLight(vec3 world, vec3 dir, bool open, float under)
         {
             rayQueryEXT rq;
             vec3 start = world;
@@ -399,10 +401,12 @@ static class GiCacheShaders
             {
                 rayQueryInitializeEXT(rq, uScene, gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask}}, world - origin.xyz, 0.0, dir, reach);
                 TRACE(rq)
-                if (!open || pass >= 4 || rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT) break;
+                if (pass >= 4 || rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT) break;
                 float through = rayQueryGetIntersectionTEXT(rq, true);
                 int hidden = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
-                if ((geometries[hidden].interior & 2u) == 0u) break;
+                under -= through;
+                bool leaves = under > 0.0 && geometries[hidden].kind == {{GeometryRecord.Terrain}}u && !rayQueryGetIntersectionFrontFaceEXT(rq, true);
+                if (!leaves && (!open || (geometries[hidden].interior & 2u) == 0u)) break;
                 world += dir * (through + 0.05);
                 reach = max(reach - through - 0.05, 0.01);
             }
@@ -472,7 +476,8 @@ static class GiCacheShaders
             for (int j = 0; j < subsets; j++)
             {
                 uint k = ((stride == 1u ? vFrame.z : turn % RING) + RING - uint(j)) % RING;
-                partial[i] = rayLight(world, cosineDirection(n, rayPoint(i, k, shift)), axis < 6);
+                vec3 dir = cosineDirection(n, rayPoint(i, k, shift));
+                partial[i] = rayLight(world, dir, axis < 6, cacheReach.z / max(dot(n, dir), 0.2));
                 barrier();
                 for (uint stride = gl_WorkGroupSize.x / 2u; stride > 0u; stride >>= 1u)
                 {
