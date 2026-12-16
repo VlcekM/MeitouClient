@@ -2827,6 +2827,32 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   answers `NotASeat` (one still at its seat sits at once). Without a call nothing changes; a seat that had no machine gets the one the Use order
   makes (`World.Machines`, hashed; a town seat's is not saved, a built chair's is saved with its building, as the Use order's). Engine API, not
   in the original.
+- <a id="furniture-use"></a>**Furniture use** (`Meitou.Simulation.Production`): `ModContext.SetFurnitureUse(new FurnitureUse(building, nodes)
+  { MinUsers, WaitSeconds })` says how several characters use a BUILDING of the loaded data at once (another record type throws). `nodes` holds one
+  `FurnitureNode { Priority, Clip, Private, FaceNode }` per use node of the record, in instance id order (the order the engine reads them); a node
+  past the list's end takes the defaults. One use per record: a second call, or a later mod's in load order, replaces the earlier (logged).
+  Refused (`ArgumentException`): what `FurnitureUse.Refusal()` names (a blank record id, a null node, `MinUsers` below 1, `WaitSeconds` outside
+  0 to 3600). What it does, on the registered record only:
+  - Each user is put at a use node of its own: a machine's operator ([work spots](game/buildings-production.md#work-spots)), a seat's sitter (even a
+    lone one, up to the seat's `max operators`), a bed's sleeper (up to the bed's). A user takes, of the free nodes it may use, those of the
+    lowest `Priority` (default 0), the nearest of them; so a higher level is used only once every lower node is taken, and all 0 keep the nearest
+    free node. A user keeps its node: one that frees later on a lower level does not move it.
+  - `Clip`: the ANIMATION record name the user at that node plays in place of the machine's or seat's animation or the bed's sleeping clip (null:
+    the furniture's own). `FaceNode`: a machine's operator faces the node's own way (the instance's rotation, as a sleeper does) instead of the
+    machine; a sitter always turns by its node.
+  - `Private`: only the furniture owner's faction uses the node; anyone else leaves it out. A seat whose every node is private answers `Taken`
+    to `CanSit`/`SitOn` for another faction; a machine operator with no node left for it (each taken or private) lets the machine go; a bed lies an
+    outsider at a node it may use, else by the bed's own rule. The AI's own sitting and working do not read it yet.
+  - `MinUsers` (machines only; default 1): the machine works only while that many operators stand at their nodes (counted once a tick, away
+    hauling not counted). The others stand idle at their nodes, with no work, experience or power draw, and the HUD's Goal line reads "Waiting
+    for coworkers" (`ProductionSystem.WaitingForCoworkers`, `CharacterCold.CoworkersSince`). A crew that drops below it pauses, the machine's
+    progress kept. One sent by its job list waits `WaitSeconds` (default 30 game seconds), then leaves the machine out for 20 s, as after an
+    unreachable walk, and goes on to its next job; one sent by an order waits until the order ends.
+  - Past the minimum each operator adds its share of the machine's rate as at any machine. `ProductionSystem.FurnitureUsers(world, siteId, list)`
+    fills `list` with a `FurnitureUser(Character, Node, Arrived)` for every operator or sitter of that machine or seat (`Node` -1: none of its
+    own), for a mod to add what a larger crew does (faster work, a bonus). Serial phases only (a system's tick).
+  Not saved or hashed: registrations come from the mods each run, and the node holds are taken again after a load, each operator the free node
+  nearest it, which is the one it stood at. Engine API, not in the original.
 - **Character loaded.** Register `ICharacterLoadedObserver` (`Meitou.Simulation.Bodies`) through `ModContext.AddSystem`.
   `Loaded(World, in CharacterLoaded)` receives a live `CharacterId` (slot and generation) in this world. In the callback,
   `world.Characters.IsAlive(notice.Character)` checks the committed generation. Read hot state from `Previous[slot]` and the name,

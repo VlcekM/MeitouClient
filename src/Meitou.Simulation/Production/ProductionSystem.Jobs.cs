@@ -740,12 +740,18 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// A sitter or sleeper at its chair or bed: on the seat's origin facing its way, as the original's <c>Task_OperateMachine</c>
     /// (docs/game/ai-tasks.md "Town goals"); a seat that holds more than one
-    /// has a place for each (<see cref="SharedSeats"/>); one playing a bed's clip lies it at its nearest use node with <see cref="World.SeatBedFix"/>.
+    /// has a place for each (<see cref="SharedSeats"/>), playing its node's clip on a mod's seat (<see cref="FurnitureNode.Clip"/>); one playing a
+    /// bed's clip lies it at its nearest use node with <see cref="World.SeatBedFix"/>.
     /// </summary>
     void Settle(World world, int slot, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m)
     {
         float facing = SeatFacing(world, site, m);
-        if (_sharedSeats.SpotFor(world, slot, site, m.Data, facing) is { } own) (n.Position, n.Yaw) = own;
+        cold.OperateClip = m.Data.Animation;
+        if (_sharedSeats.SpotFor(world, slot, site, m.Data, facing) is { } own)
+        {
+            (n.Position, n.Yaw) = (own.At, own.Yaw);
+            cold.OperateClip = FurnitureNodes.ClipAt(FurnitureOf(site.Record), own.Node, m.Data.Animation);
+        }
         else if (world.SeatBedFix && _seatBeds.LieSpot(site, m.Data.Animation, n.Position) is { } lie) (n.Position, n.Yaw) = lie;
         else (n.Position, n.Yaw) = (site.Position, facing);
 

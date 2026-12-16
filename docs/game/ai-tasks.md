@@ -1924,7 +1924,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   stays there; with more operators than nodes the rest sit on the origin. This covers the Use order, jobs, player characters sitting around and a mod's
   `SitOn`; a townsperson the AI seats still takes the whole seat, and none claims one in use (`TownPlaceClaims.Operated`). The base Bench has three nodes
   side by side on its seat, about 6 apart (**Verified**, its record in the base data), but `max operators` 1, so it changes only under a mod that raises it.
-  **Verified** by `SharedSeatTests`.
+  A code mod's seat ([furniture use](../modding.md#furniture-use)) puts even a lone sitter on a node, by the mod's priority levels, private nodes and
+  clips; a seated sitter keeps its node. **Verified** by `SharedSeatTests` and `FurnitureUseTests`.
 - Reaching a seat (**Verified**, `FUN_1405a2450`: a target that is not a point, hand type 0xb, goes to `AI::isWithinChoppingRange` `FUN_14059c6d0`):
   the seat is a building target, so the finished-path shortcut of a point target does not apply. The sitter arrives within the seat's reach
   (`use range` 10, 20 when stopped) of its position marker and on its floor, or within 15 in height inside a building

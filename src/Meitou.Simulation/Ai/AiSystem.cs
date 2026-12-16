@@ -804,10 +804,17 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// <summary>
     /// The HUD's Goal text with the code mods' jobs: <see cref="ActivityText(in CharacterHot, CharacterCold, long)"/>, else the name a mod registered
     /// (<c>ModContext.AddJobType</c>, in <paramref name="modJobs"/>) for the mod job the character runs (<see cref="ModJobText"/>), else the row of
-    /// the operating it runs (<see cref="OperateRowText"/>); null for the rest.
+    /// the operating it runs (<see cref="OperateRowText"/>); a wait for coworkers comes before both (<see cref="CoworkersText"/>); null for the rest.
     /// </summary>
     internal static string? ActivityText(in CharacterHot n, CharacterCold cold, long tick, IReadOnlyDictionary<TaskType, string>? modJobs) =>
-        ActivityText(n, cold, tick) ?? ModJobText(cold, modJobs) ?? OperateRowText(n, cold);
+        ActivityText(n, cold, tick) ?? CoworkersText(n, cold) ?? ModJobText(cold, modJobs) ?? OperateRowText(n, cold);
+
+    /// <summary>
+    /// <see cref="Production.ProductionSystem.WaitingForCoworkers"/> for an operator waiting at a code mod's machine for its coworkers
+    /// (<see cref="CharacterCold.CoworkersSince"/>, docs/modding.md "Furniture use"); null otherwise.
+    /// </summary>
+    static string? CoworkersText(in CharacterHot n, CharacterCold cold) =>
+        n.Task == (byte)CharacterTask.Operate && cold.CoworkersSince is not null ? Production.ProductionSystem.WaitingForCoworkers : null;
 
     /// <summary>
     /// The TaskData text of the order or job row a character on the operate task runs (the original's goal is that row, AI <c>+0x1c0</c>,

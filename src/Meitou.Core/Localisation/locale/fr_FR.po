@@ -10038,3 +10038,12 @@ msgstr "Un administrateur du serveur a remis votre Meitou {1} dans la réserve c
 
 msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
 msgstr "Pendant que vous étiez hors ligne, un administrateur du serveur a remis votre Meitou {1} dans la réserve commune : c'est désormais {2}."
+
+msgid "Separate work spots"
+msgstr "Postes de travail séparés"
+
+msgid "Each worker at a machine for two or more, such as a mine, works from a work spot of its own. The game sends every worker to the spot nearest it, so two can work standing inside one another."
+msgstr "Chaque ouvrier d'une machine pour deux ou plus, comme une mine, travaille depuis son propre poste. Le jeu envoie chaque ouvrier au poste le plus proche, si bien que deux peuvent travailler l'un dans l'autre."
+
+msgid "Waiting for coworkers"
+msgstr "Attend ses collègues"

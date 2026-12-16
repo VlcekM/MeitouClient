@@ -1190,6 +1190,9 @@ public sealed partial class FixtureRegistry
     /// </summary>
     static (Vector3 At, float Yaw) LieSpot(World world, Fixture bed, CharacterId sleeper, Vector3 from, bool borrowNodes)
     {
+        var use = world.SystemOf<Production.ProductionSystem>()?.FurnitureOf(bed.RecordId);
+        if (use is not null && ModLieSpot(world, bed, sleeper, from, borrowNodes, use) is { } own) return (own.At, own.Yaw);
+
         var now = world.GameHours;
         if (bed.Capacity < 2 || bed.Bed.NodesFor(borrowNodes) is not { Length: >= 2 } nodes) return LieSpot(bed, from, now, borrowNodes);
 
@@ -1214,6 +1217,98 @@ public sealed partial class FixtureRegistry
         {
             if (rented is not null) ArrayPool<ulong>.Shared.Return(rented);
         }
+    }
+
+    /// <summary>
+    /// <see cref="LieSpot(World, Fixture, CharacterId, Vector3, bool)"/> in a code mod's bed (docs/modding.md "Furniture use"): an occupant lying
+    /// on a node keeps it; the others take nodes in entry order, each the one <see cref="Production.FurnitureNodes.Pick"/> takes of those still free
+    /// and its faction may use (a node a walk failed at skipped while another is left), and <paramref name="sleeper"/> the one left for it; with the
+    /// node. Null when the bed has no node or none is left for <paramref name="sleeper"/>: the bed's own rule.
+    /// </summary>
+    static (Vector3 At, float Yaw, int Node)? ModLieSpot(World world, Fixture bed, CharacterId sleeper, Vector3 from, bool borrowNodes,
+        Production.FurnitureUse use)
+    {
+        if (bed.Bed.NodesFor(borrowNodes) is not { Length: > 0 } nodes) return null;
+
+        var table = world.Characters;
+        Span<bool> taken = nodes.Length <= 256 ? stackalloc bool[nodes.Length] : new bool[nodes.Length];
+        Span<float> distance = nodes.Length <= 256 ? stackalloc float[nodes.Length] : new float[nodes.Length];
+
+        // A sleeper lying on a node keeps it, though a free one of a lower priority level opened since; the rest take theirs in entry order.
+        foreach (var other in bed.Occupants)
+        {
+            if (other == sleeper || !Holds(table, bed, other) || !table.TryResolveNext(other, out int s)) continue;
+            if (OnNode(bed, nodes, table.Next[s].Position) is >= 0 and var on) taken[on] = true;
+        }
+
+        if (OnNode(bed, nodes, from) is >= 0 and var mine && !taken[mine]) return Spot(mine);
+
+        foreach (var other in bed.Occupants)
+        {
+            if (other == sleeper) break;
+            if (!Holds(table, bed, other) || !table.TryResolveNext(other, out int s) || OnNode(bed, nodes, table.Next[s].Position) >= 0) continue;
+
+            int node = ModNode(world, bed, nodes, use, table.Next[s].Position, table.Cold(s)?.Faction ?? -1, taken, distance);
+            if (node >= 0) taken[node] = true;
+        }
+
+        int faction = table.TryResolveNext(sleeper, out int own) ? table.Cold(own)?.Faction ?? -1 : -1;
+        int best = ModNode(world, bed, nodes, use, from, faction, taken, distance);
+        return best < 0 ? null : Spot(best);
+
+        (Vector3 At, float Yaw, int Node) Spot(int i)
+        {
+            var (at, yaw) = NodeSpot(bed, nodes, i);
+            return (at, yaw, i);
+        }
+    }
+
+    /// <summary>
+    /// The use node of <paramref name="bed"/> a character at <paramref name="at"/> lies on (it is put exactly there), -1 for none.
+    /// </summary>
+    static int OnNode(Fixture bed, UseNode[] nodes, Vector3 at)
+    {
+        var turn = bed.Turn;
+        for (int i = 0; i < nodes.Length; i++)
+            if (Vector3.DistanceSquared(bed.Position + Vector3.Transform(nodes[i].At, turn), at) < 0.01f) return i;
+        return -1;
+    }
+
+    /// <summary>
+    /// The node a user at <paramref name="from"/> of <paramref name="faction"/> takes in a code mod's bed, of those not <paramref name="taken"/>
+    /// (<see cref="Production.FurnitureNodes.Pick"/>): a node a walk failed at only when no other is left; -1 for none.
+    /// </summary>
+    static int ModNode(World world, Fixture bed, UseNode[] nodes, Production.FurnitureUse use, Vector3 from, int faction, ReadOnlySpan<bool> taken,
+        Span<float> distance)
+    {
+        var turn = bed.Turn;
+        bool skipBad = bed.BadNodes is { Count: > 0 };
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                bool left = taken[i] || !Production.FurnitureNodes.Lets(use, i, faction, bed.Owner)
+                    || skipBad && pass == 0 && IsBad(bed, i, world.GameHours);
+                distance[i] = left ? float.PositiveInfinity : Vector3.DistanceSquared(bed.Position + Vector3.Transform(nodes[i].At, turn), from);
+            }
+
+            int best = Production.FurnitureNodes.Pick(use, distance);
+            if (best >= 0 || !skipBad) return best;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The clip <paramref name="sleeper"/> plays in <paramref name="bed"/>: the bed's, or in a code mod's bed the clip of the node it lies at
+    /// (<see cref="Production.FurnitureNode.Clip"/>).
+    /// </summary>
+    static string? SleepClip(World world, Fixture bed, CharacterId sleeper, Vector3 from, bool borrowNodes)
+    {
+        if (world.SystemOf<Production.ProductionSystem>()?.FurnitureOf(bed.RecordId) is not { } use) return bed.Bed.Clip;
+
+        int node = ModLieSpot(world, bed, sleeper, from, borrowNodes, use)?.Node ?? -1;
+        return Production.FurnitureNodes.ClipAt(use, node, bed.Bed.Clip);
     }
 
     /// <summary>
@@ -1539,7 +1634,7 @@ public sealed partial class FixtureRegistry
             {
                 var (at, yaw) = LieSpot(world, f, id, next[s].Position, BorrowBedNodes);
                 table.Place(s, at, yaw, CharacterTask.Sleep);
-                c.OperateClip = f.Bed.Clip;
+                c.OperateClip = SleepClip(world, f, id, at, BorrowBedNodes);
                 if (c.Animation is { } shown) shown.Count = 0;
             }
         }
@@ -2784,7 +2879,7 @@ public sealed partial class FixtureRegistry
         Hold(table, s, c, at, yaw);
         TaskStart.Step(table, s, CharacterTask.Sleep);
         table.Next[s].Velocity = Vector3.Zero;
-        c.OperateClip = bed.Bed.Clip;
+        c.OperateClip = SleepClip(world, bed, sleeper, at, BorrowBedNodes);
         return true;
     }
 

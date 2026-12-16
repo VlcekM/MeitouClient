@@ -22,7 +22,8 @@ public enum SeatAnswer : byte
     /// </summary>
     NotASeat,
     /// <summary>
-    /// No place is left: others sit there or are on their way to it (one sitter per seat, or a shared seat's places), or one the AI seated rests there.
+    /// No place is left: others sit there or are on their way to it (one sitter per seat, or a shared seat's places), or one the AI seated rests there,
+    /// or every place of a code mod's seat is private to its owner's faction.
     /// </summary>
     Taken,
     /// <summary>
@@ -144,8 +145,12 @@ public sealed partial class ProductionSystem
         // Another rests there (the AI's sitters too), or the characters on the operate task for it, walking there included, fill its places: one
         // whatever its max operators, unless the seat has use nodes to put each sitter on (SharedSeats).
         int own = cold.OperateSite == seat ? 1 : 0;
-        int places = Data(site.Record) is { } data ? _sharedSeats.Places(site, data) : 1;
+        var data = Data(site.Record);
+        int places = data is not null ? _sharedSeats.Places(site, data) : 1;
         if (SeatTaken(world, site, seat, slot, own, places)) return SeatAnswer.Taken;
+
+        // A mod's seat whose every node is private to its owner (FurnitureNode.Private) has no place for another faction.
+        if (data is not null && !_sharedSeats.Lets(site, data, cold.Faction)) return SeatAnswer.Taken;
 
         return ShutTo(world, slot, site.Position) ? SeatAnswer.ShutOut : SeatAnswer.Seated;
     }

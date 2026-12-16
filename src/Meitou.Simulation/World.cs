@@ -541,6 +541,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool SeatBedFix { get; set; } = true;
     /// <summary>
+    /// A machine for two or more with two or more use nodes gives each operator a node of its own to work from (Fixes settings, Meitou;
+    /// <see cref="Production.WorkSpots"/>); off, each walks to the node nearest it as the game does, so two can work standing in one another
+    /// (docs/game/buildings-production.md "Work spots").
+    /// </summary>
+    public bool WorkSpotFix { get; set; } = true;
+    /// <summary>
     /// A bed with no use nodes that shares its mattress part and clip with one that has some (a mod's copy of <c>Bed</c> that lost its two
     /// <c>Node Use</c> instances) lies its sleeper at that bed's nodes, along the mattress (Fixes settings, Meitou; off: at its position marker,
     /// across the foot of the bed, as the game does; docs/optional-fixes.md).

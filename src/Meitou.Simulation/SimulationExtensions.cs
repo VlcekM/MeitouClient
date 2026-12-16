@@ -261,6 +261,10 @@ public sealed class SimulationExtensions
     /// </summary>
     public List<Production.ModJobOffer> JobOffers { get; } = [];
     /// <summary>
+    /// The mods' furniture uses by BUILDING record id (docs/modding.md "Furniture use"), the last in load order winning a record.
+    /// </summary>
+    public Dictionary<string, Production.FurnitureUse> Furniture { get; } = new(StringComparer.Ordinal);
+    /// <summary>
     /// The mods' own goal types, each with the mod that claimed it and its name (docs/modding.md "Chooser goals and jobs";
     /// <see cref="Ai.ChooserRegistry"/>).
     /// </summary>

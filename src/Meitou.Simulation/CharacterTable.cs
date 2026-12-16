@@ -1845,6 +1845,12 @@ public sealed class CharacterCold
     public bool Operating { get; set; }
 
     /// <summary>
+    /// The tick since which the operator has waited at a code mod's machine for its coworkers (<c>FurnitureUse.MinUsers</c>,
+    /// <see cref="Production.ProductionSystem.WaitingForCoworkers"/>); null when it does not wait. Derived, not saved or hashed.
+    /// </summary>
+    public long? CoworkersSince { get; set; }
+
+    /// <summary>
     /// The whole-body clip (an ANIMATION record name) a captor holds while it works a captive standing (<see cref="Kidnap.CaptiveSystem"/>: "chop
     /// down static", "eat", "medic"); null: none. Derived, not hashed.
     /// </summary>

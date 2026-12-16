@@ -622,6 +622,25 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// How several characters use the mod's furniture at once (docs/modding.md "Furniture use"): a machine, seat or bed of BUILDING record
+    /// <see cref="Simulation.Production.FurnitureUse.Building"/> puts each user at a use node of its own, picked by the node's priority level and then
+    /// distance, plays each node's clip and keeps private nodes for its owner's faction; a machine works only once
+    /// <see cref="Simulation.Production.FurnitureUse.MinUsers"/> stand at their nodes. One use per record: a second call, or a later mod's in load
+    /// order, replaces the earlier. Refused: what <see cref="Simulation.Production.FurnitureUse.Refusal"/> names, and a record that is no BUILDING of the
+    /// loaded data.
+    /// </summary>
+    public void SetFurnitureUse(Simulation.Production.FurnitureUse use)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(use);
+        if (use.Refusal() is { } refusal) throw new ArgumentException(refusal, nameof(use));
+        if (Data.Find(use.Building) is not { Type: global::Meitou.Data.Fcs.FcsRecordType.Building })
+            throw new ArgumentException($"'{use.Building}' is not a BUILDING of the loaded data.", nameof(use));
+
+        Pending.Furniture[use.Building] = use with { Nodes = [.. use.Nodes] };
+    }
+
+    /// <summary>
     /// A goal type of the mod's own (docs/modding.md "Chooser goals and jobs"): a task type number (<see cref="SimulationExtensions.FirstModCode"/>
     /// and up, so never a game task) that AI_TASK records of a data mod name in AI packages and goal lists; characters whose lists hold it weigh it in
     /// the AI's chooser by the desire of the goal one of the mod's systems registers (<see cref="Meitou.Simulation.Ai.IChooserOwner"/>), and the

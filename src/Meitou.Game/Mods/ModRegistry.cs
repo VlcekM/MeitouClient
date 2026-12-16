@@ -75,6 +75,10 @@ sealed class ModRegistrations
     /// </summary>
     public List<ModJobOffer> JobOffers { get; } = [];
     /// <summary>
+    /// The mod's furniture uses by BUILDING record id (<see cref="ModContext.SetFurnitureUse"/>).
+    /// </summary>
+    public Dictionary<string, Simulation.Production.FurnitureUse> Furniture { get; } = new(StringComparer.Ordinal);
+    /// <summary>
     /// The mod's own NPC goal types and their names.
     /// </summary>
     public Dictionary<Data.Gameplay.Ai.TaskType, string> GoalTypes { get; } = [];
@@ -540,6 +544,12 @@ sealed class ModRegistry
             if (r.JobTypeLabels.TryGetValue(type, out var label)) JobTypeLabels[type] = GuardedJobLabel(mod, type, label);
         }
         Simulation.JobOffers.AddRange(r.JobOffers);
+        foreach (var (record, use) in r.Furniture)
+        {
+            if (Simulation.Furniture.ContainsKey(record))
+                Console.Error.WriteLine($"mod       {mod}: furniture use of '{record}' replaces an earlier mod's");
+            Simulation.Furniture[record] = use;
+        }
         foreach (var (type, name) in r.GoalTypes)
         {
             _goalTypeOwners[type] = mod;

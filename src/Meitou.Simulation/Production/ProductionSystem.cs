@@ -141,7 +141,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         this._nodes = nodes;
         _smiths = new SmithViewCache(db);
         _seatBeds = new SeatBeds(db);
-        _sharedSeats = new SharedSeats(_seatBeds);
+        _sharedSeats = new SharedSeats(_seatBeds, FurnitureOf);
         UnloadedProduction = Settings.UnloadedProduction;
     }
 
@@ -183,6 +183,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// The beds the "Sleep when injured" option lies in (null: the option does nothing).
     /// </summary>
     public Locks.BedSystem? Beds { get; set; }
+
+    /// <summary>
+    /// The code mods' furniture uses by BUILDING record id (docs/modding.md "Furniture use"; <see cref="SimulationExtensions.Furniture"/>); null:
+    /// none.
+    /// </summary>
+    public IReadOnlyDictionary<string, FurnitureUse>? Furniture { get; set; }
+
+    /// <summary>
+    /// The code mods' use of BUILDING record <paramref name="record"/>; null when no mod registered one.
+    /// </summary>
+    internal FurnitureUse? FurnitureOf(string record) => Furniture is { Count: > 0 } all ? all.GetValueOrDefault(record) : null;
 
     /// <summary>
     /// What a BUILDING does once built (null for one that neither works nor stores); read once.
@@ -513,6 +524,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     readonly SharedSeats _sharedSeats;
 
     /// <summary>
+    /// The operators' own nodes at machines that give each one a spot (<see cref="WorkSpots"/>).
+    /// </summary>
+    readonly WorkSpots _workSpots = new();
+
+    /// <summary>
     /// The clip a turret's gunner holds.
     /// </summary>
     public const string TurretClip = "combatstance";
@@ -768,10 +784,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Where a character at <paramref name="from"/> walks to for a machine, and the height of the floor it walks on: a turret's gunner spot
     /// (<see cref="Ai.AiSystem.TurretSpot"/>); a rock's walk point on the walker's side (<see cref="RockGoal"/>); else the spot on the machine's
     /// floor within its use range nearest the walker (<see cref="SiteReach.WorkSpot"/>), which <see cref="AtSite"/> then passes: furniture cuts a
-    /// hole in the floor's navmesh, and a walk to the place itself could end on a stair beside it, short of the height test.
+    /// hole in the floor's navmesh, and a walk to the place itself could end on a stair beside it, short of the height test. The operator at
+    /// <paramref name="slot"/> (-1: none named) walks to its own spot where the machine gives one (<see cref="OwnSpot"/>).
     /// </summary>
-    Vector3 GoalOf(World world, BuildSite site, Machine m, Vector3 from)
+    Vector3 GoalOf(World world, BuildSite site, Machine m, Vector3 from, int slot = -1)
     {
+        if (slot >= 0 && OwnSpot(world, slot, site, m, claim: true, out _) is { } own) return own.At;
+
         if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction && TurretPostOf(site) is { } post)
         {
             var spot = AiSystem.TurretSpot(world, post);
@@ -822,6 +841,95 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// How near its own use node an operator walking there counts as there (engine choice): it is then put on the node, so a walk that would stop
+    /// at the use range does not slide it far.
+    /// </summary>
+    const float OwnSpotReach = 3;
+
+    /// <summary>
+    /// The use nodes of a machine that gives each operator a spot of its own (<see cref="WorkSpots"/>), null for any other: a code mod's furniture
+    /// with use nodes (<see cref="FurnitureUse"/>), and with <see cref="World.WorkSpotFix"/> a machine for two or more with two or more nodes. Not a
+    /// turret, rock, automatic machine or seat (<see cref="SharedSeats"/>), nor one stowed in a carrier.
+    /// </summary>
+    Vector3[]? OwnSpotNodes(World world, BuildSite site, Machine m)
+    {
+        if (site.Stowed || IsSeat(m) || m.Data.IsAutomatic || m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction) return null;
+        if (_naturalBounds.ContainsKey(site.Id)) return null;
+
+        var nodes = _useNodes.GetOrAdd(site.Record, ReadUseNodes, _db);
+        if (nodes.Length == 0) return null;
+        if (FurnitureOf(site.Record) is not null) return nodes;
+
+        return world.WorkSpotFix && m.Data.MaxOperators >= 2 && nodes.Length >= 2 ? nodes : null;
+    }
+
+    /// <summary>
+    /// The use node the operator at <paramref name="slot"/> holds at its machine and the place it works from (on the machine's floor under the node,
+    /// else at the machine's height), the node taken now when it holds none and <paramref name="claim"/>; null when the machine gives no own spots,
+    /// is not the one it operates (a hauler's storage) or has no node left for it (<paramref name="full"/>).
+    /// </summary>
+    (int Node, Vector3 At)? OwnSpot(World world, int slot, BuildSite site, Machine m, bool claim, out bool full)
+    {
+        full = false;
+        var table = world.Characters;
+        if (table.Next[slot].Task != (byte)CharacterTask.Operate || table.Cold(slot)?.OperateSite != site.Id) return null;
+        if (OwnSpotNodes(world, site, m) is not { } nodes) return null;
+
+        int node = _workSpots.Hold(world, slot, site, nodes, FurnitureOf(site.Record), claim);
+        full = node < 0;
+        if (full) return null;
+
+        var at = WorkSpots.Place(site, nodes[node]);
+        float limit = SiteReach.HeightLimit(world.Fixtures.DoorsByBuilding[site.Id].Any(), SiteReach.InBuilding(site));
+        float y = SiteReach.OnFloor(world.Walkability, at.X, at.Z, site.Position.Y, limit, out float floor) ? floor : site.Position.Y;
+        return (node, at with { Y = y });
+    }
+
+    /// <summary>
+    /// Whether the operator at <paramref name="slot"/> is at its machine: at its own spot when the machine gives one (within
+    /// <see cref="OwnSpotReach"/>, or within the use range once its walk there has ended short, <paramref name="walkEnded"/>), else by
+    /// <see cref="AtSite"/>.
+    /// </summary>
+    bool AtWork(World world, int slot, in CharacterHot n, BuildSite site, Machine m, bool walkEnded)
+    {
+        if (OwnSpot(world, slot, site, m, claim: true, out _) is not { } spot) return AtSite(world, n, site, m);
+
+        float gap = Gap(n.Position, spot.At);
+        if (gap >= OwnSpotReach && !(walkEnded && gap < m.Data.UseRange)) return false;
+
+        bool door = world.Fixtures.DoorsByBuilding[site.Id].Any(), inside = SiteReach.InBuilding(site);
+        return SiteReach.AtHeight(n, site, door) && (!inside || SameRoom(world.Walkability, n.Position, spot.At));
+    }
+
+    /// <summary>
+    /// Whether the character's last walk has ended (arrived or given up) and it walks no more.
+    /// </summary>
+    static bool WalkEnded(in CharacterHot n, CharacterCold cold) =>
+        (n.Flags & (ushort)MoveFlags.AnyPath) == 0 && cold.WalkEnd != WalkEnd.None;
+
+    /// <summary>
+    /// Puts an operator at its own spot, if it has one, facing the machine or its node's way (<see cref="FurnitureNode.FaceNode"/>) and playing its
+    /// node's clip (<see cref="FurnitureNode.Clip"/>); else it turns to the machine once it stands still. The node it holds, -1 for none.
+    /// </summary>
+    int StandAtWork(World world, int slot, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m)
+    {
+        if (OwnSpot(world, slot, site, m, claim: true, out _) is not { } spot)
+        {
+            if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = FacingTo(n, site);
+            return -1;
+        }
+
+        var use = FurnitureOf(site.Record);
+        n.Position = spot.At;
+        n.Velocity = default;
+        n.Yaw = use?.Node(spot.Node).FaceNode == true && _seatBeds.NodesOf(site.Record) is { } nodes
+            ? MathF.IEEERemainder(Meitou.Data.World.TownBuildings.YawOf(site.Rotation) + nodes[spot.Node].Yaw, MathF.Tau)
+            : FacingTo(n, site);
+        cold.OperateClip = FurnitureNodes.ClipAt(use, spot.Node, m.Data.Animation);
+        return spot.Node;
     }
 
     /// <summary>
@@ -1143,6 +1251,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         cold.HaulSite = null;
         cold.HaulFetch = null;
         cold.Operating = false;
+        cold.CoworkersSince = null;
         cold.HaulTo = null;
         cold.HaulItem = null;
     }
@@ -1171,6 +1280,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         cold.HaulSite = null;
         cold.HaulFetch = null;
         cold.Operating = false;
+        cold.CoworkersSince = null;
         cold.HaulTo = null;
         cold.HaulItem = null;
 
@@ -1178,7 +1288,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // (state 67 already met), go straight there instead of walking back to the automatic machine to take more (#1812).
         bool autoHaul = cold.Running is { Row: TaskType.OperateAutomaticMachinery } && !AutoHaulDropped(cold, site.Id);
         if (autoHaul && OutputStorage(world, site, m, cold, n.Position) is { } carryInto) Go(cold, carryInto, null);
-        else if (!AtSite(world, n, site, m)) WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
+        else if (!AtWork(world, slot, n, site, m, walkEnded: false)) WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position, slot));
 
         _sweep = true;
     }
@@ -1200,6 +1310,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         cold.HaulSite = null;
         cold.HaulFetch = null;
         cold.Operating = false;
+        cold.CoworkersSince = null;
         cold.HaulTo = null;
         cold.HaulItem = null;
     }
@@ -1258,6 +1369,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 cold.HaulSite = null;
                 cold.HaulFetch = null;
                 cold.Operating = false;
+                cold.CoworkersSince = null;
                 if (cold.StaggeredUntil > world.Tick) continue;   // a stagger interrupts the work
                 continue;
             }
@@ -1286,7 +1398,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         const ushort path = (ushort)MoveFlags.AnyPath;
         if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction) FindTurretSpot(world, ref n, cold, site, m);
-        if (AtSite(world, n, site, m))
+        if (AtWork(world, i, n, site, m, WalkEnded(n, cold)))
         {
             StopWalk(ref n, cold);
             return;
@@ -1301,7 +1413,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         n.TaskTime -= dt;
         if (n.TaskTime > 0) return;
-        WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
+        WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position, i));
         n.Mode = MoveStart.Start(cold);
         n.TaskTime = PursuitSystem.RepathSeconds;
     }
@@ -1601,7 +1713,14 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
-        if (!AtSite(world, n, site, m))
+        // A mod's furniture with no node left for the operator (each taken, or private to its owner) is not used.
+        if (OwnSpot(world, i, site, m, claim: true, out bool full) is null && full && FurnitureOf(site.Record) is not null)
+        {
+            End(world, i);
+            return;
+        }
+
+        if (!AtWork(world, i, n, site, m, WalkEnded(n, cold)))
         {
             if (FarmNeedsNoWork(m)) End(world, i);
             return;
@@ -1619,6 +1738,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (UseSpecial(world, i, ref n, cold, site, m, dt)) return;
+        if (AwaitsCoworkers(world, i, ref n, cold, site, m)) return;
         if (Settings.AutoHaul && StartHaul(world, cold, n.Position, site, m)) return;
 
         // An empty input nobody can fill ends the operating (the plan step on 87's !62): the order leaves, a job is blocked (#2084).
@@ -1713,11 +1833,100 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
+    /// The goal line of an operator waiting at a mod's furniture for its <see cref="FurnitureUse.MinUsers"/> (translated where it is shown).
+    /// </summary>
+    public const string WaitingForCoworkers = "Waiting for coworkers";
+
+    /// <summary>
+    /// Each mod machine's count of operators at their spots (<see cref="Crew"/>), with the tick it was counted in.
+    /// </summary>
+    readonly Dictionary<string, (long Tick, int Count)> _crews = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The holders of a machine's nodes, gathered by <see cref="Crew"/>.
+    /// </summary>
+    readonly List<(int Slot, int Node)> _holderScratch = [];
+
+    /// <summary>
+    /// Whether the operator waits at a mod's machine for coworkers (docs/modding.md "Furniture use"): fewer than its
+    /// <see cref="FurnitureUse.MinUsers"/> stand at their spots, so it stands idle at its own, with no work or experience. A worker sent by its job
+    /// list gives up after <see cref="FurnitureUse.WaitSeconds"/>: it leaves the machine out for <see cref="ConstructionSystem.UnreachableSeconds"/>
+    /// and goes on to its next job. One sent by an order waits until the order ends.
+    /// </summary>
+    bool AwaitsCoworkers(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m)
+    {
+        if (FurnitureOf(site.Record) is not { MinUsers: > 1 } use || Crew(world, site, m) >= use.MinUsers)
+        {
+            cold.CoworkersSince = null;
+            return false;
+        }
+
+        StandAtWork(world, i, ref n, cold, site, m);
+        cold.OperateToolHeld = false;
+        long since = cold.CoworkersSince ??= world.Tick;
+        if (cold.Running is not { Source: TaskSource.Job } || (world.Tick - since) * world.TickSeconds < use.WaitSeconds) return true;
+
+        cold.NoteUnreachable(site.Id, world.Tick + (long)MathF.Ceiling(ConstructionSystem.UnreachableSeconds / world.TickSeconds));
+        End(world, i);
+        return true;
+    }
+
+    /// <summary>
+    /// How many of a machine's operators stand at their own spots and are not away hauling, counted once a tick (the first ask), so every operator
+    /// of the tick sees one count.
+    /// </summary>
+    int Crew(World world, BuildSite site, Machine m)
+    {
+        if (_crews.TryGetValue(site.Id, out var counted) && counted.Tick == world.Tick) return counted.Count;
+
+        int count = 0;
+        var table = world.Characters;
+        _workSpots.HoldersAt(world, site.Id, _holderScratch);
+        foreach (var (slot, _) in _holderScratch)
+        {
+            var cold = table.Cold(slot)!;
+            if (Hauling(world, cold) is null && AtWork(world, slot, table.Next[slot], site, m, WalkEnded(table.Next[slot], cold))) count++;
+        }
+
+        _crews[site.Id] = (world.Tick, count);
+        return count;
+    }
+
+    /// <summary>
+    /// Who uses machine or seat <paramref name="siteId"/> now, into <paramref name="into"/> (cleared first; docs/modding.md "Furniture use"): each
+    /// operator with its own use node (-1: none of its own) and whether it stands there; for a mod to add what a crew past the minimum does. A
+    /// system's tick only (serial phases).
+    /// </summary>
+    public void FurnitureUsers(World world, string siteId, List<FurnitureUser> into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        into.Clear();
+        if (world.Machines.Find(siteId) is not { } m || Site(world, siteId) is not { } site) return;
+
+        var table = world.Characters;
+        for (int slot = 0; slot < table.HighWater; slot++)
+        {
+            ref readonly var n = ref table.Next[slot];
+            if (!n.Alive || n.Task != (byte)CharacterTask.Operate || table.Cold(slot) is not { } cold || cold.OperateSite != siteId) continue;
+
+            var id = new CharacterId(slot, n.Generation);
+            if (IsSeat(m))
+            {
+                into.Add(new FurnitureUser(id, _sharedSeats.NodeAt(world, site, m.Data, n.Position), cold.Operating));
+                continue;
+            }
+
+            int node = OwnSpot(world, slot, site, m, claim: false, out _)?.Node ?? -1;
+            into.Add(new FurnitureUser(id, node, Hauling(world, cold) is null && AtWork(world, slot, n, site, m, WalkEnded(n, cold))));
+        }
+    }
+
+    /// <summary>
     /// Works the machine at the operator's skill (<see cref="WorkStep"/>); then the operating XP (at a farm, only while harvesting or clearing).
     /// </summary>
     void WorkMachine(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt, int[] contributions)
     {
-        if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = FacingTo(n, site);
+        StandAtWork(world, i, ref n, cold, site, m);
         m.Operators++;
         cold.Operating = WorkStep(world, i, cold, m, dt, contributions);
         if (m.Farm is null || cold.Operating) OperatingXp(world, cold, m.Data.Stat, dt);

@@ -55,6 +55,11 @@ public sealed record WorldRules
     public bool SeatBedFix { get; init; }
 
     /// <summary>
+    /// <see cref="World.WorkSpotFix"/>.
+    /// </summary>
+    public bool WorkSpotFix { get; init; }
+
+    /// <summary>
     /// <see cref="World.BedNodeFix"/>.
     /// </summary>
     public bool BedNodeFix { get; init; }
@@ -238,6 +243,7 @@ public sealed record WorldRules
         PvpZone = world.PvpZone?.Names ?? "",
         BenchFacingFix = world.BenchFacingFix,
         SeatBedFix = world.SeatBedFix,
+        WorkSpotFix = world.WorkSpotFix,
         BedNodeFix = world.BedNodeFix,
         WokenCarryFix = world.WokenCarryFix,
         KidnapRescueFix = world.KidnapRescueFix,
