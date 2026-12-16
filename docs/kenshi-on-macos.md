@@ -2,7 +2,8 @@
 
 MeitouClient does **not** include Kenshi's data. It reads the original game's files from a Kenshi installation you already
 own. The launcher only needs a folder containing `data/gamedata.base`; it does not start Steam or install Kenshi for you.
-Its one use of Steam is the optional [Workshop sync](#workshop-mods) below.
+It uses Steam only for the optional [Workshop sync](#workshop-mods) below; with **Launch as Kenshi on Steam**, the game also connects to a running
+Steam client for multiplayer through Steam lobbies ([replication](replication.md#steam)).
 
 Kenshi is a Windows build. The Steam client on macOS therefore disables its install button; this is a Kenshi/Steam
 distribution limit, not something the launcher can bypass. The options below are for users who own Kenshi.

@@ -3,10 +3,10 @@ using Meitou.Content;
 namespace Meitou.Steam;
 
 /// <summary>
-/// Where the running Steam client's own library is (docs/replication.md "## Steam"): <c>steamclient64.dll</c> or <c>steamclient.so</c> in the user's
-/// Steam folder (Windows and Linux). It implements every Steamworks interface the client knows, in their current versions, which the
-/// 2016 <c>steam_api64.dll</c> beside Kenshi does not reach; nothing of Steam is shipped. <c>MEITOU_STEAM_CLIENT_PATH</c> (the file or the Steam folder)
-/// names it by hand.
+/// Where the running Steam client's own library is (docs/replication.md "## Steam"): <c>steamclient64.dll</c>, <c>steamclient.so</c> or
+/// <c>steamclient.dylib</c> in the user's Steam folder (Windows, Linux, macOS). It implements every Steamworks interface the client knows, in their
+/// current versions, which the 2016 <c>steam_api64.dll</c> beside Kenshi does not reach; nothing of Steam is shipped. <c>MEITOU_STEAM_CLIENT_PATH</c>
+/// (the file or the Steam folder) names it by hand.
 /// </summary>
 public static class SteamClientFile
 {
@@ -51,7 +51,10 @@ public static class SteamClientFile
     static string? RelativePath()
     {
         if (OperatingSystem.IsWindows()) return "steamclient64.dll";
-        return OperatingSystem.IsLinux() ? Path.Combine("linux64", "steamclient.so") : null;
+        if (OperatingSystem.IsLinux()) return Path.Combine("linux64", "steamclient.so");
+
+        // Beside the client's steam_osx in its app bundle (the path the macOS client's crash logs show for it).
+        return OperatingSystem.IsMacOS() ? Path.Combine("Steam.AppBundle", "Steam", "Contents", "MacOS", "steamclient.dylib") : null;
     }
 
     /// <summary>
