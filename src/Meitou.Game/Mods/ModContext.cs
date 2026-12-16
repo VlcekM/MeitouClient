@@ -1,6 +1,7 @@
 using HarmonyLib;
 using Meitou.Content;
 using Meitou.Data;
+using Meitou.Data.Ui;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
@@ -653,6 +654,18 @@ public sealed class ModContext
         Pending.Ui.Add(extension);
         Pending.UiFolders[extension] = Folder;
         Pending.UiTexts[extension] = Texts;
+    }
+
+    /// <summary>
+    /// Registers a display-side contributor called when the character stats panel builds its controls, in mod load order, with the shown
+    /// character's id and the panel's <see cref="UiControl"/> list. Zero simulation or <c>World.StateHash</c> impact; a throw disables the
+    /// contributor and logs once.
+    /// </summary>
+    public void AddStatsContent(Action<CharacterId, List<UiControl>> contributor)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(contributor);
+        Pending.StatsContent.Add(contributor);
     }
 
     /// <summary>
