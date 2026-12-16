@@ -2035,11 +2035,18 @@ public sealed partial class FixtureRegistry
     /// Whether <see cref="FindCage"/> (a free cage, <paramref name="skip"/> as there) finds a cage: the first one that passes its tests answers, as the
     /// finder's best has a weight above 0 whatever it is.
     /// </summary>
-    public bool AnyCage(World world, CharacterCold carrier, Func<Fixture, bool>? skip = null)
+    public bool AnyCage(World world, CharacterCold carrier, Func<Fixture, bool>? skip = null) => AnyCageAmong(world, carrier, null, skip);
+
+    /// <summary>
+    /// <see cref="AnyCage"/> over the cages <paramref name="among"/> passes (null: every cage): a cheap read that leaves most cages out, such as
+    /// the carrier's town candidates (<see cref="CageCandidates"/>), asked before a cage's occupants and doors are. The answer is
+    /// <see cref="AnyCage"/>'s with <paramref name="among"/>'s failures added to <paramref name="skip"/>, as every test only reads.
+    /// </summary>
+    internal bool AnyCageAmong(World world, CharacterCold carrier, Func<Fixture, bool>? among, Func<Fixture, bool>? skip)
     {
         foreach (var f in Cages)
         {
-            if (Admits(world, carrier, f, occupied: false, skip)) return true;
+            if (among?.Invoke(f) != false && Admits(world, carrier, f, occupied: false, skip)) return true;
         }
 
         return false;

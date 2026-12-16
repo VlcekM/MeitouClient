@@ -383,6 +383,21 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     public const int DutyEveryTicks = 15;
 
     /// <summary>
+    /// The slots one job of the status-town pass updates (<see cref="UpdateStatusTowns"/>).
+    /// </summary>
+    const int StatusSlotsPerJob = 256;
+
+    /// <summary>
+    /// The world of the status-town pass under way (null outside it), for its jobs.
+    /// </summary>
+    World? _statusWorld;
+
+    /// <summary>
+    /// The town data of the status-town pass under way (null outside it), for its jobs.
+    /// </summary>
+    PopulationData? _statusData;
+
+    /// <summary>
     /// Registers goal 204 (<see cref="ArrestGoals.Register"/>).
     /// </summary>
     void IDutyGoalOwner.RegisterGoals(DutyGoals goals) => (_goals ??= new ArrestGoals(this)).Register(goals);
@@ -427,15 +442,46 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// <summary>
     /// Each living character's status town (<see cref="CharacterCold.StatusTown"/>), written before the status tests as <c>FUN_1405a51e0</c> does
     /// before <c>FUN_1405a4f50</c> (<b>Verified</b>). The original runs it in each character's AI update, at a cadence that is <b>Unknown</b>; here
-    /// on the spotting pass. Without town data nothing changes.
+    /// on the spotting pass. Without town data nothing changes. The slots are updated on the workers
+    /// (<see cref="World.ParallelFor(int, int, Action{int})"/>): a character's town comes from its own place and held town and the towns, gates and
+    /// nests, which nothing writes during the pass, and is written to its own record alone, so the order the slots run in does not show.
     /// </summary>
     void UpdateStatusTowns(World world)
     {
         if (Towns is not { } data) return;
+
+        // The lists the lookup makes when first asked are made here, on the tick thread, so the jobs only read them.
+        _ = world.SystemOf<PopulationSystem>()?.PlacedNests;
+        int player = data.PlayerFactionOf(world);
+        if (player >= 0) _ = data.PlacedSitesOwnedBy(world, player);
+
+        int jobs = (world.Characters.HighWater + StatusSlotsPerJob - 1) / StatusSlotsPerJob;
+        (_statusWorld, _statusData) = (world, data);
+        try
+        {
+            world.ParallelFor(jobs, World.ParallelFromJobs, StatusTownsJob);
+        }
+        finally
+        {
+            (_statusWorld, _statusData) = (null, null);
+        }
+    }
+
+    /// <summary>
+    /// Job <paramref name="job"/> of <see cref="UpdateStatusTowns"/>: the status town of each living character of its slots
+    /// (<see cref="AiSystem.StatusTownNow"/>: a read of <see cref="AiSystem.StatusTownAt"/>, which the parallel think asks too, through
+    /// <see cref="AiSystem.HeldStatusTown"/> and <see cref="Items.ItemOwnership.MayTake"/>).
+    /// </summary>
+    void StatusTownsJob(int job)
+    {
+        var world = _statusWorld!;
+        var data = _statusData!;
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
-            if (table.Next[s].Alive && table.Cold(s) is { } c)
-                c.StatusTown = AiSystem.StatusTownNow(data, world, s, c);
+        int end = Math.Min((job + 1) * StatusSlotsPerJob, table.HighWater);
+        for (int s = job * StatusSlotsPerJob; s < end; s++)
+        {
+            if (table.Next[s].Alive && table.Cold(s) is { } c) c.StatusTown = AiSystem.StatusTownNow(data, world, s, c);
+        }
     }
 
     /// <summary>
@@ -1492,24 +1538,44 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     }
 
     /// <summary>
-    /// Whether <see cref="GuardCage"/> finds a cage, without choosing the best of them.
+    /// Whether <see cref="GuardCage"/> finds a cage, without choosing the best of them. The town test goes first (every guard on its look's turn
+    /// asks, of every cage in the world): a cage beyond his town candidates is left out before its occupants and doors are read.
     /// </summary>
-    internal bool HasGuardCage(World world, int g, Arrest? self) =>
-        world.Fixtures.AnyCage(world, world.Characters.Cold(g)!, CageSkip(world, g, self));
+    internal bool HasGuardCage(World world, int g, Arrest? self)
+    {
+        var gc = world.Characters.Cold(g)!;
+        var candidate = CageCandidate(world, g, gc);
+        return world.Fixtures.AnyCageAmong(world, gc, candidate, CageInUse(world, g, gc, self));
+    }
 
     /// <summary>
-    /// The cages the guard's finder leaves out (<see cref="GuardCage"/>): those beyond his town candidates, reserved, ignored or taken by a town
-    /// errand.
+    /// The cages the guard's finder leaves out (<see cref="GuardCage"/>): those beyond his town candidates (<see cref="CageCandidate"/>), reserved,
+    /// ignored or taken by a town errand (<see cref="CageInUse"/>).
     /// </summary>
     Func<Fixture, bool> CageSkip(World world, int g, Arrest? self)
     {
-        var table = world.Characters;
-        var gc = table.Cold(g)!;
-        var candidate = Towns is { } data ? world.Fixtures.CageCandidates(world, data, gc, table.Next[g].Position) : null;
-        var guard = table.IdOf(g);
+        var gc = world.Characters.Cold(g)!;
+        var candidate = CageCandidate(world, g, gc);
+        var inUse = CageInUse(world, g, gc, self);
+        return f => candidate?.Invoke(f) == false || inUse(f);
+    }
+
+    /// <summary>
+    /// The test of the cages of the guard's town candidates (<see cref="FixtureRegistry.CageCandidates"/>); null without town data, where every
+    /// cage is one.
+    /// </summary>
+    Func<Fixture, bool>? CageCandidate(World world, int g, CharacterCold gc) =>
+        Towns is { } data ? world.Fixtures.CageCandidates(world, data, gc, world.Characters.Next[g].Position) : null;
+
+    /// <summary>
+    /// The test of the cages the guard's finder leaves out among his candidates: reserved, ignored or taken by a town errand.
+    /// </summary>
+    Func<Fixture, bool> CageInUse(World world, int g, CharacterCold gc, Arrest? self)
+    {
+        var guard = world.Characters.IdOf(g);
         _townDuties ??= world.SystemOf<Kidnap.TownDutySystem>();
-        return f => candidate?.Invoke(f) == false || Reserved(world, f, self, gc.SquadId)
-            || gc.IsIgnored(CageKey(f), world.Tick) || _townDuties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
+        return f => Reserved(world, f, self, gc.SquadId) || gc.IsIgnored(CageKey(f), world.Tick)
+            || _townDuties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
     }
 
     /// <summary>
