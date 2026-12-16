@@ -337,6 +337,19 @@ public sealed class Platoon
     /// and hashed only when set.
     /// </summary>
     public int MemberCap { get; set; }
+    Population.SpawnOptions? _spawnOverrides;
+
+    /// <summary>
+    /// Optional normalized look overrides (<see cref="Population.SpawnOptions.Female"/>, <see cref="Population.SpawnOptions.AllowedRaces"/>,
+    /// <see cref="Population.SpawnOptions.RaceOverrides"/>) given to <c>PopulationSystem.SpawnPlatoon</c>, applied whenever its squad is realized
+    /// or regenerated. Saved via <see cref="Saving.ModPlatoonSave"/> and hashed only when set on a <see cref="ModSpawned"/> platoon. Null for
+    /// vanilla platoons and default mod spawns.
+    /// </summary>
+    public Population.SpawnOptions? SpawnOverrides
+    {
+        get => _spawnOverrides;
+        internal set => _spawnOverrides = value?.NormalizeLookOverrides();
+    }
     /// <summary>
     /// A free string a code mod sets to find its platoon again after a load, when platoon ids are given anew (saved as
     /// <see cref="Saving.ModPlatoonSave.TagKey"/> only when set). Shared by every mod, so one mod's tag replaces another's; <see cref="ModTags"/>
@@ -670,6 +683,8 @@ public sealed class PlatoonRegistry
             h.Add(0x43617020);
             h.Add(p.MemberCap);
         }
+        if (p.ModSpawned && p.SpawnOverrides is { HasLookOverrides: true } overrides)
+            overrides.HashLookOverrides(ref h);
         if (p.ModTag.Length > 0) Items.Inventory.HashTag(ref h, p.ModTag);
         HashModHold(ref h, p);
         if (p.ModTags.Count > 0) HashModTags(ref h, p.ModTags);

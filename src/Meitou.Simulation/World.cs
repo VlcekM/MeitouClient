@@ -280,7 +280,7 @@ public sealed partial class World : IDisposable
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
-            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers,
+            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -933,6 +933,10 @@ public sealed partial class World : IDisposable
     /// The systems asked whether two platoons fight off screen (<see cref="Population.IOffscreenFightRule"/>).
     /// </summary>
     internal Population.OffscreenFightRules OffscreenFightRules { get; } = new();
+    /// <summary>
+    /// The systems customizing fresh character spawns (<see cref="Population.ISpawnCustomizer"/>).
+    /// </summary>
+    internal Population.SpawnCustomizers SpawnCustomizers { get; } = new();
     /// <summary>
     /// The systems filtering experience gains (<see cref="Bodies.IExperienceFilter"/>).
     /// </summary>
