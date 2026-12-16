@@ -195,7 +195,8 @@ public class SharedBedTests
     }
 
     /// <summary>
-    /// Holding a double bed each tick creates neither temporary sets nor delegates, even with a marked node.
+    /// Holding a double bed's sleepers each tick creates neither temporary sets nor delegates, even with a marked node (the bed path alone, so
+    /// nothing else the update holds is measured).
     /// </summary>
     [Fact]
     public void Holding_a_shared_bed_does_not_allocate()
@@ -205,10 +206,10 @@ public class SharedBedTests
         FixtureRegistry.MarkBadNode(world, rig.Bed, BedAt + Right);
         Assert.True(world.Fixtures.EnterBed(world, Spawn(world, BedAt + Left), rig.Bed));
         Assert.True(world.Fixtures.EnterBed(world, Spawn(world, BedAt + Left), rig.Bed));
-        world.Fixtures.HoldCaged(world);
+        world.Fixtures.HoldSleepers(world);
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) world.Fixtures.HoldCaged(world);
+        for (int i = 0; i < 100; i++) world.Fixtures.HoldSleepers(world);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Equal(0, allocated);
