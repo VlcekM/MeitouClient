@@ -334,9 +334,15 @@ public sealed unsafe class OceanWaves : IDisposable
                 Name: "ocean maps"));
         }
 
-        // If GPU buffers were released inland after an initial Update(), rebuild the spectrum immediately so the first coastal Record() is ready.
-        if (_upload is null && _builtWind >= 0f)
+        // New buffers hold whatever the memory held (on AMD old data, #2617): both spectrum slots must be written before a pass reads them. A
+        // spectrum taken while released (the wind changed inland) goes into both, else the blend read an unwritten slot and the waves exploded.
+        if (_upload is not null)
         {
+            _uploadBoth = true;
+        }
+        else if (_builtWind >= 0f)
+        {
+            // Released inland after an initial Update(): rebuild the spectrum at once so the first coastal Record() is ready.
             (_upload, _uploadBoth) = (OceanSpectrum.Build(Size, _builtDirection, _builtWind), true);
         }
     }
