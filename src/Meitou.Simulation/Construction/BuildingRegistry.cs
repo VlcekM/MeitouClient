@@ -489,13 +489,9 @@ public sealed partial class BuildingRegistry
     /// </summary>
     readonly Dictionary<ZoneCoordinate, int> _counters = [];
     /// <summary>
-    /// The sites as last published for the host.
+    /// The sites as published for the host (<see cref="Published"/>).
     /// </summary>
-    IReadOnlyList<BuildingSnapshot> _published = [];
-    /// <summary>
-    /// The <see cref="Version"/> <see cref="_published"/> was made at (-1: never).
-    /// </summary>
-    long _publishedVersion = -1;
+    readonly SiteSnapshots _snapshots = new();
 
     /// <summary>
     /// The number of sites.
@@ -522,7 +518,17 @@ public sealed partial class BuildingRegistry
     /// <summary>
     /// The player town numbered <paramref name="number"/>; null when there is none.
     /// </summary>
-    public PlayerTown? FindTown(int number) => number > 0 ? _towns.Find(t => t.Number == number) : null;
+    public PlayerTown? FindTown(int number)
+    {
+        if (number <= 0) return null;
+
+        foreach (var town in _towns)
+        {
+            if (town.Number == number) return town;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The highest town number ever given in this world; numbers of removed towns are never reused (the AI's campaign state holds them).
@@ -714,38 +720,16 @@ public sealed partial class BuildingRegistry
     }
 
     /// <summary>
-    /// The snapshots of every site, rebuilt only when something changed since the last call.
+    /// The snapshots of every site, made again only when <see cref="Version"/> moved since the last call, and then only for the sites that show
+    /// something else (<see cref="SiteSnapshots"/>).
     /// </summary>
-    internal IReadOnlyList<BuildingSnapshot> Published()
-    {
-        if (_publishedVersion == Version) return _published;
-        var list = new List<BuildingSnapshot>(_sites.Count);
-        foreach (var s in _sites)
-        {
-            var materials = new MaterialView[s.Materials.Length];
-            for (int i = 0; i < materials.Length; i++)
-                materials[i] = new MaterialView(s.Materials[i].Item, s.Materials[i].Required, s.Materials[i].Delivered);
-
-            list.Add(new BuildingSnapshot(s.Id, s.Record, s.Position, s.Rotation, s.Floor, s.Parent, s.Owner, s.Progress, s.Target, materials,
-                s.Complete, s.Paused) { Dismantling = s.Dismantling, WallParent = s.WallParent, Public = s.Public, Outside = s.Outside,
-                TownName = TownNameOf(s), TownRecord = TownRoot(s).LevelTown?.Id, LevelPlacement = s.LevelPlacement,
-                Destroyed = s.Destroyed, Name = s.Name, CustomName = s.CustomName, TownBuilt = s.TownBuilt, PublicUse = s.PublicUse,
-                Carrier = s.Carried?.Carrier, CarriedAt = s.Carried?.Local ?? default, CarriedTurn = s.Carried?.Turn ?? Quaternion.Identity,
-                Stowed = s.Stowed });
-        }
-
-        _publishedVersion = Version;
-        return _published = list;
-    }
+    internal IReadOnlyList<BuildingSnapshot> Published() => _snapshots.Of(this);
 
     /// <summary>
-    /// The name of the town <paramref name="site"/> shows (<see cref="TownRoot"/>'s): its level town's, else its player town's; null for none.
+    /// The name of the town a site whose <see cref="TownRoot"/> is <paramref name="root"/> shows: its level town's, else its player town's; null for
+    /// none.
     /// </summary>
-    string? TownNameOf(BuildSite site)
-    {
-        var root = TownRoot(site);
-        return root.LevelTown?.Name ?? FindTown(root.Town)?.Name;
-    }
+    internal string? TownNameOf(BuildSite root) => root.LevelTown?.Name ?? FindTown(root.Town)?.Name;
 
     /// <summary>
     /// The site whose town <paramref name="site"/> belongs to: the root of its <see cref="BuildSite.Parent"/> chain among the sites (the building

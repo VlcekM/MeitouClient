@@ -242,7 +242,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Held` | Seat | `seat.Held` | neutral null |
 | `HeldSerial` | Seat | `seat.HeldSerial` | neutral 0 |
 | `InventoriesClosed` | Seat | `seat.InventoriesClosed` | neutral 0 |
-| `Buildings` | Public | construction registry |  |
+| `Buildings` | Public | construction registry | looked at again when `BuildingRegistry.Version` moves; a site showing the same keeps its snapshot, and the list is the same while every site kept its own (`SiteSnapshots`) |
 | `CarrierFloors` | Public | carrier spaces |  |
 | `BuildingsRevision` | Public | construction registry |  |
 | `NestBuildings` | Public | nest buildings |  |
@@ -258,7 +258,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `MapSquads` | Public | platoons and contract squads involving any human faction |  |
 | `GroundItems` | Public | ground items |  |
 | `Containers` | Public | fixtures |  |
-| `TheftContainers` | Public | containers whose owner is no human faction's: a take by a human faction steals from them |  |
+| `TheftContainers` | Public | containers whose owner is no human faction's: a take by a human faction steals from them | the containers that may steal are picked again when the fixture lists, a container's owner, the roster or the faction table move; their buildings' residents are asked every publish; the same set while each building answers as before (`TheftContainerView`) |
 | `Beds` | Public | fixtures |  |
 | `Dummies` | Public | fixtures |  |
 | `Seats` | Public | fixtures |  |

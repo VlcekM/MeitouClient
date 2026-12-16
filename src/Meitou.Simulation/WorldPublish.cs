@@ -106,6 +106,11 @@ public sealed partial class World
     readonly Population.MapSquads _mapSquads = new();
 
     /// <summary>
+    /// The containers a take by the player's faction would steal from (<see cref="WorldSnapshot.TheftContainers"/>), kept between publishes.
+    /// </summary>
+    readonly Crime.TheftContainerView _theftContainers = new();
+
+    /// <summary>
     /// The buffer's object to fill for slot <paramref name="i"/>: never one another buffer of the ring still shows (a far character's object is
     /// shared across publishes and the render thread may be reading it). The two the buffer owns alternate; one more is made only when both are shown
     /// elsewhere.
@@ -457,7 +462,7 @@ public sealed partial class World
             GroundItemsRevision = GroundItems.Revision,
             Doors = Fixtures.PublishedDoors(),
             Containers = Fixtures.ContainerSpots,
-            TheftContainers = Crime.CrimeSystem.TheftContainers(this),
+            TheftContainers = _theftContainers.Of(this),
             Beds = Fixtures.BedSpots,
             Dummies = Fixtures.TrainingSpots,
             Seats = Fixtures.SeatSpots,

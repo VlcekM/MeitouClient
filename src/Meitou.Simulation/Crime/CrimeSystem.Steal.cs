@@ -210,45 +210,39 @@ public sealed partial class CrimeSystem
 
     /// <summary>
     /// The containers a take by the player's faction would steal from (<see cref="TakeIsTheft"/>), by fixture id, for the host
-    /// (<see cref="WorldSnapshot.TheftContainers"/>): one pass over the squads finds each building's resident squad
-    /// (<see cref="ResidentSquads"/>), then one over the containers.
+    /// (<see cref="WorldSnapshot.TheftContainers"/>), made afresh (<see cref="TheftContainerView"/>, which the publish keeps between ticks).
     /// </summary>
-    public static IReadOnlySet<string> TheftContainers(World world)
+    public static IReadOnlySet<string> TheftContainers(World world) => new TheftContainerView().Of(world);
+
+    /// <summary>
+    /// The building a take out of <paramref name="f"/> by the player's faction steals from when its residents say so
+    /// (<see cref="StealsFromResidents"/>): a container with an inventory of a faction nobody plays that <see cref="IsStealing(World,
+    /// StealSource)"/>, standing in a building as interior furniture (<see cref="OwnerCharacter"/>'s gates). Null when it never steals. Reads the
+    /// fixture, its owner, the roster, the factions' <c>not real</c> and the BUILDING data alone.
+    /// </summary>
+    internal static string? TheftBuilding(World world, Locks.Fixture f)
     {
-        var theft = new HashSet<string>(StringComparer.Ordinal);
-        Dictionary<string, Factions.Squad>? residents = null;
-        foreach (var f in world.Fixtures.All)
-        {
-            if (f.Contents is null || f.Owner < 0 || world.Players.IsPlayed(f.Owner)) continue;
+        if (f.Contents is null || f.Owner < 0 || world.Players.IsPlayed(f.Owner)) return null;
 
-            var source = StealSource.Of(f);
-            if (source.StandsIn is not { } building || !IsStealing(world, source) || !IsInteriorFurniture(world, source)) continue;
+        var source = StealSource.Of(f);
+        if (source.StandsIn is not { } building || !IsStealing(world, source) || !IsInteriorFurniture(world, source)) return null;
 
-            residents ??= ResidentSquads(world);
-            if (residents.TryGetValue(building, out var squad) && LeaderOf(world, squad) is >= 0 and var leader
-                && world.Characters.Cold(leader) is { } o && !world.Players.IsPlayed(o.Faction))
-            {
-                theft.Add(f.Id);
-            }
-        }
-
-        return theft;
+        return building;
     }
 
     /// <summary>
-    /// Every building's resident squad by building key (<see cref="ResidentSquad"/> for all of them in one pass: the last made of the squads of
-    /// the building's template living there).
+    /// Whether a take out of a holder in the building <paramref name="squad"/> lives in (<see cref="ResidentHome"/>) steals: its effective leader
+    /// (<see cref="LeaderOf"/>, which keeps the squad's backup) is of no played faction.
     /// </summary>
-    static Dictionary<string, Factions.Squad> ResidentSquads(World world)
-    {
-        var residents = new Dictionary<string, Factions.Squad>(StringComparer.Ordinal);
-        foreach (var squad in world.Squads.All)
-        {
-            if (squad.HomeBuilding is { } home && squad.TemplateId == world.Fixtures.ResidentsTemplate(home)) residents[home.Key] = squad;
-        }
+    internal static bool StealsFromResidents(World world, Factions.Squad squad) =>
+        LeaderOf(world, squad) is >= 0 and var leader && world.Characters.Cold(leader) is { } o && !world.Players.IsPlayed(o.Faction);
 
-        return residents;
-    }
+    /// <summary>
+    /// The building <paramref name="squad"/> is a resident squad of (<see cref="ResidentSquad"/>): its home while the home carries its template;
+    /// null otherwise.
+    /// </summary>
+    internal static Meitou.Data.World.TownBuilding? ResidentHome(World world, Factions.Squad squad) =>
+        squad.HomeBuilding is { } home && squad.TemplateId == world.Fixtures.ResidentsTemplate(home) ? home : null;
 
     /// <summary>
     /// The pending crime a take out of a building's window sets (<b>Verified</b> call sites): a right click Theft, none while the owner character is
@@ -320,8 +314,7 @@ public sealed partial class CrimeSystem
         Factions.Squad? resident = null;
         foreach (var squad in world.Squads.All)
         {
-            if (squad.HomeBuilding is { } home && home.Key == building && squad.TemplateId == world.Fixtures.ResidentsTemplate(home))
-                resident = squad;
+            if (squad.HomeBuilding?.Key == building && ResidentHome(world, squad) is not null) resident = squad;
         }
 
         return resident;
