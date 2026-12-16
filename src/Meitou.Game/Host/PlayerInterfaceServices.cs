@@ -437,6 +437,7 @@ sealed class PlayerInterfaceServices(GameHost host)
     {
         var directory = host.Session.CurrentSnapshot.FactionDirectory;
         if ((uint)faction < (uint)directory.Count && directory[faction].Id is { Length: > 0 } id) return id;
+
         return host.PopData is { } d && d.Relations.Knows(faction) ? d.FactionRecord(faction).Id : null;
     }
 
@@ -445,33 +446,9 @@ sealed class PlayerInterfaceServices(GameHost host)
     /// </summary>
     MapFaction? MapFactionOf(string? id)
     {
-        if (string.IsNullOrEmpty(id)) return null;
+        if (string.IsNullOrEmpty(id) || MapFactionIndex(id) is not { } found) return null;
 
-        int town = -1;
-        bool notReal = false;
-        var d = host.PopData;
-        if (d is not null && d.FactionIndex(id) is >= 0 and var known)
-        {
-            town = known;
-            notReal = d.FactionRecord(known).NotReal;
-        }
-        else
-        {
-            // A replica's population data does not know clans founded on the server, so look them up in the snapshot's faction directory.
-            var directory = host.Session.CurrentSnapshot.FactionDirectory;
-            int start = d is not null ? Math.Min(d.Factions.Count, directory.Count) : 0;
-            for (int i = start; i < directory.Count; i++)
-            {
-                if (directory[i].Id == id)
-                {
-                    town = i;
-                    notReal = directory[i].NotReal;
-                    break;
-                }
-            }
-            if (town < 0) return null;
-        }
-
+        var (town, notReal) = found;
         string name = host.Player.ShownFactionName(town) ?? "";
         if (Viewer.Faction is not (>= 0 and var mine))
             return new MapFaction(name, 0, MapStanding.Neutral, notReal);
@@ -483,6 +460,26 @@ sealed class PlayerInterfaceServices(GameHost host)
             : shown.Hostile ? MapStanding.Enemy
             : MapStanding.Neutral;
         return new MapFaction(name, relation, standing, notReal);
+    }
+
+    /// <summary>
+    /// The index of the faction with string id <paramref name="id"/> and whether it is not real: from the population data, else from the
+    /// snapshot's faction directory past the data's own factions (a replica's data does not know the clans founded on the server); null when
+    /// unknown.
+    /// </summary>
+    (int Index, bool NotReal)? MapFactionIndex(string id)
+    {
+        var d = host.PopData;
+        if (d is not null && d.FactionIndex(id) is >= 0 and var known) return (known, d.FactionRecord(known).NotReal);
+
+        var directory = host.Session.CurrentSnapshot.FactionDirectory;
+        int start = d is not null ? Math.Min(d.Factions.Count, directory.Count) : 0;
+        for (int i = start; i < directory.Count; i++)
+        {
+            if (directory[i].Id == id) return (i, directory[i].NotReal);
+        }
+
+        return null;
     }
 
     /// <summary>

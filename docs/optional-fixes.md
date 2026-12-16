@@ -48,9 +48,10 @@ original's behaviour), or is to get one.
   caged slave left it back in its cage within seconds, its panel `[SLAVE]` (not `[ESCAPED SLAVE]`); a freed slave the save held out in the street (state 1, running
   home) was locked in a pen cage again 1.8 game hours later, still `[SLAVE]`. It becomes an escaped slave only when a looker of its owner's faction sees it escape
   ([escaping slave spotted](game/ai-tasks.md#slave-work-shout-and-capture)) or it leaves its owner's reach.
-- **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends an NPC
-  slave's obedience, splits it into a squad of its own (job 187 and the split as DA 28 does; a player-faction slave has no thanks-and-escape
-  dialogue and keeps its job) and marks it an escaped slave at once (#2144: state 2 through the setter, `FixtureRegistry.TagEscaped`, as DA 25 does: the
+- **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character, or its pick,
+  cut or break of the slave's cage lock or shackles (#2693; not while the slave is still locked in a cage), ends an NPC slave's obedience,
+  splits it into a squad of its own (job 187 and the split as DA 28 does; a player-faction slave has no thanks-and-escape dialogue and keeps its
+  job) and marks it an escaped slave at once, unless it still sits in its unlocked cage (`LockSystem.StayFreeIfSlave`) (#2144: state 2 through the setter, `FixtureRegistry.TagEscaped`, as DA 25 does: the
   owner kept, wanted marker 250 s, the hour stamped). It is then treated as any escaped slave: the owner's guards and slavers who see it
   while marked wanted call it out (event 36) and catch it, its owner's watchers take it up for processing, and it lies low into an ex-slave
   after 12 hours ([carry-loot](game/carry-loot.md#escaped-slaves-lie-low)). 172's finder gives such a slave no cage while it is marked freed, in state 1 or once tagged escaping (2), so it

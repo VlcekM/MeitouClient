@@ -805,7 +805,11 @@ sealed class WorldMap(PlayerInterface player)
         int least = nest ? 2 : players || recent || type == TownType.Town ? 0 : type == TownType.PointOfInterest ? 2 : 1;
         if (frame.Level < least) return;
 
-        string group = level is { } lv ? PlayerTownGroup(lv) : players ? PlayerTownGroup(0) : TownGroup(type, faction);
+        string group = level is { } lv
+            ? PlayerTownGroup(lv)
+            : players
+                ? PlayerTownGroup(0)
+                : TownGroup(type, faction);
         float factor = frame.Level == 0 ? 0.5f : type == TownType.Town ? (frame.Level == 1 ? 0.75f : 1) : 0.85f;
         var size = GroupSize(group) * frame.Ui * factor;
         var centre = MapScreen(ref frame, position);

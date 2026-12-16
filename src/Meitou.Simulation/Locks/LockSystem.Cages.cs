@@ -259,16 +259,18 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// Runs <see cref="StayFree"/> when a player faction frees an NPC slave under <see cref="World.FreedSlaveFix"/> (releasing from a cage,
-    /// unlocking its cage, or unlocking its shackles), marking it freed so it separates from the slave squad and stays out of cages. Skipped while
-    /// the slave is still held inside a locked cage (for example unlocking its shackles before its cage); while still inside an unlocked cage,
-    /// <see cref="FixtureRegistry.TagEscaped"/> waits for cage exit (<see cref="FixtureRegistry.LeaveCage"/>) so nearby slavers do not immediately
-    /// re-process it in the cage.
+    /// Runs <see cref="StayFree"/> when a player faction frees an NPC slave under <see cref="World.FreedSlaveFix"/> (releasing it from a cage, or
+    /// picking, cutting or breaking its cage's lock or its shackles), marking it freed so it leaves the slave squad and stays out of cages (#2693).
+    /// Skipped while the slave is still held in a locked cage (its shackles undone before its cage). Still in an unlocked cage, it is not tagged an
+    /// escaped slave here (<see cref="FixtureRegistry.TagEscaped"/>), so the owner's slavers near the cage do not take it up again at once; the
+    /// escape rules of <see cref="Crime.ArrestSystem"/> tag it as any slave (seen escaping, out of its owner's reach, or with no owner out of an
+    /// owned cage).
     /// </summary>
     static void StayFreeIfSlave(World world, int workerFaction, CharacterId prisoner, Dialogue.DialogueSystem? talk = null)
     {
         if (!world.FreedSlaveFix || !world.Players.IsPlayed(workerFaction)) return;
-        if (!world.Characters.TryResolveNext(prisoner, out int p) || world.Characters.Cold(p) is not { IsPlayer: false, SlaveState: 1 } slave) return;
+        if (!world.Characters.TryResolveNext(prisoner, out int p) || world.Characters.Cold(p) is not { IsPlayer: false, SlaveState: 1 } slave)
+            return;
         if (slave.IsImprisoned && slave.InWhat is { } cageId && world.Fixtures.Find(cageId) is { } cage && FixtureRegistry.LocksIn(world, cage, slave))
             return;
 
