@@ -3,6 +3,22 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.32.0
+
+- Multiplayer: servers send 15 updates a real second at every game speed, so 2x to 5x no longer multiplies bandwidth and encode work
+- Multiplayer: protocol 47, a server and its players all need 0.32.0
+- Server options: `--send-ticks` / `sendTicks` becomes `--send-rate` / `sendRate` (sends a second, default 15); an old `sendTicks` key stops the start
+- Server performance: about 20% shorter ticks with 20 players (burying the dead, production sites, squad memory, publish, NPC look sweeps)
+- Server performance: building the player updates takes about half the time (shared faction views made once, fills on the worker threads)
+- Server performance: gate labelling reuses unchanged connection tests and takes at most half the threads
+- Server memory: long-unwanted navmesh zones are dropped past a budget taken from the process's memory; the pre-bake stops at it
+- Navmesh: a zone takes 2.5 MB of memory instead of 7.4 MB and the cache on disk is about 5 times smaller
+- Navmesh: cached zones are rebuilt once after the update (new cache format); a server's first start bakes its towns again in the background
+- Saves: files are streamed to disk instead of built in memory; autosaves are about 20% faster and the first save after a load about 40%
+- Performance: single-player ticks are about 5% shorter from the same simulation changes
+- Server log: a `tickprof` line after each `hub` line gives the ms a tick by phase and system
+- Code mods: `ServerScaling.SendTicks` and `Welcome.SendTicks` are replaced by `SendRate`
+
 ## v0.31.1
 
 - Controls: pressing middle or side mouse buttons while holding Ctrl, Shift or Alt no longer crashes
