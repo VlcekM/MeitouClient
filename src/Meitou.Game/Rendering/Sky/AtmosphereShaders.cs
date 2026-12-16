@@ -666,7 +666,8 @@ static class AtmosphereShaders
         // x, y the shading normal's octahedral position (16 bits each), z sqrt(albedo) red | green << 8, w blue | takes the probes << 8 | interior << 9 | gloss << 10
         // (with the reflections on or the lamps traced: 1 + gloss * 62, else 0) | traced << 16 | receiver << 17 (with the traced sun, docs/render-shadows.md "Traced sun": also from the
         // programs that read the probes themselves) | lamp receiver << 19 (a character, with its normal and albedo, while the lamps are traced) | puddle << 20
-        // (atmoPuddle, with the reflections on; a lamp receiver's bits 20-31 are its own, CharacterShaders).
+        // (atmoPuddle, with the reflections on; a lamp receiver's bits 20-31 are its own, CharacterShaders) | plant << 22 and its gloss * 31 << 23 (grass
+        // and foliage, with their normal and albedo, while the lamps are traced).
         uvec4 giAlbedoOut = uvec4(0u);
         bool giInterior = false;
         // An interior fragment seen from the street (BuildingLodShaders: the outward walls of a viewed building's shell): bit 30 of its surface, on
@@ -804,6 +805,14 @@ static class AtmosphereShaders
                 uvec2 o = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
                 uvec3 c = uvec3(sqrt(clamp(albedo, 0.0, 1.0)) * 255.0 + 0.5);
                 giAlbedoOut = uvec4(o, c.r | (c.g << 8), c.b | 524288u | (giInterior ? 512u : 0u) | (giAlbedoOut.w & 458752u));
+            }
+            // Grass and foliage the same way with bit 22, their gloss in bits 23-27 (bits 10-15 would have the reflections trace them): what moves shades
+            // them from a lamp (LampShadowShaders lampPlant).
+            else if (atmoReceiver > 0 && (int(uGiParams.z + 0.5) & 16) != 0)
+            {
+                uvec2 o = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
+                uvec3 c = uvec3(sqrt(clamp(albedo, 0.0, 1.0)) * 255.0 + 0.5);
+                giAlbedoOut = uvec4(o, c.r | (c.g << 8), c.b | 4194304u | (uint(gloss * 31.0 + 0.5) << 23) | (giAlbedoOut.w & 458752u));
             }
             #endif
             // Every lit fragment of an interior says so (bit 9), whatever else it writes.

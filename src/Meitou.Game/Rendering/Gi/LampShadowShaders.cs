@@ -39,8 +39,16 @@ static class LampShadowShaders
         float lampLostShare(float b) { return uLampLinear > 0.0 ? 1.0 - pow(1.0 - clamp(b, 0.0, 1.0), uLampLinear) : b; }
         // The lamps' model lampLight is called with (LampShaders' lampModel): the game's lamps, or linear and tuned.
         vec4 lampKernelModel() { return vec4(uLampNorm, uLampLinear > 0.0 ? 1.0 : 0.0, uLampLinear, 0.0); }
+        // The surface target's bits of a receiver: a fragment the resolve lights (bit 8), or a character (bit 19, AtmosphereShaders' kenshiLight).
+        #define LAMP_RECEIVER 524544u
+        // Hair: bit 21 of what is no character receiver and no metal (CharacterShaders). Grass and foliage: bit 22 of the same (kenshiLight).
+        bool lampHairOf(uvec4 surface) { return (surface.w & 268959744u) == 0u && (surface.w & 2097152u) != 0u; }
+        bool lampPlantOf(uvec4 surface) { return (surface.w & 271056896u) == 0u && (surface.w & 4194304u) != 0u; }
+        bool lampReceives(uvec4 surface) { return (surface.w & LAMP_RECEIVER) != 0u || lampHairOf(surface) || lampPlantOf(surface); }
         // The roughness squared a highlight is made with (kenshiLight), of a stored gloss.
         float lampRoughness(float gloss) { float roughness = 1.0 - gloss * 0.99; return roughness * roughness; }
+        float storedGloss(uvec4 surface);
+        float lampGlossOf(uvec4 surface) { return lampPlantOf(surface) ? float((surface.w >> 23) & 31u) / 31.0 : storedGloss(surface); }
 
         """ + GiResolveShaders.StoredGloss;
 
@@ -155,8 +163,6 @@ static class LampShadowShaders
     /// about a decimetre, so its shadows are near hard.
     /// </summary>
     static readonly string BlockerRays = $$"""
-        // The surface target's bits of a receiver: a fragment the resolve lights (bit 8), or a character (bit 19, AtmosphereShaders' kenshiLight).
-        #define LAMP_RECEIVER 524544u
         // How far along the ray its blocker is (0: nothing between the surface and the lamp). Ends short of the lamp (its fixture) and at its reach; a lamp's owner is passed through.
         float lampSkip = LAMP_NEAR_SKIP;   // what a ray leaves out before the lamp
         // What a ray to a lamp leaves out before it, as its tile does (LampTiles.SkipOf): the housing of a lamp with an emitter is passed by name, so only
@@ -169,18 +175,20 @@ static class LampShadowShaders
         bool lampBody = false;
         // The receiver is something worn (bit 20 of a character's pixel that is no skin): a thin shell, not a body.
         bool lampWorn = false;
-        // The receiver is hair (bit 21 of what is no character receiver and no metal, CharacterShaders): its ray starts LAMP_HAIR_LIFT towards the lamp,
+        // The receiver is hair (lampHairOf): its ray starts LAMP_HAIR_LIFT towards the lamp,
         // off its own card, and passes every hair card on its way (lampBlocker): its cards shadow each other into black. Lifted past them instead
         // (1.5 units), the ray also started past a hat's brim or a hood's edge a hand's breadth over a beard, which then glowed in a shadowed face.
         const float LAMP_HAIR_LIFT = 0.15;
         bool lampHair = false;
-        bool lampHairOf(uvec4 surface) { return (surface.w & 524288u) == 0u && (surface.w & 268435456u) == 0u && (surface.w & 2097152u) != 0u; }
         vec3 lampLift(vec3 from, vec3 target) { return lampHair ? from + normalize(target - from) * LAMP_HAIR_LIFT : from; }
+        // The receiver is a plant (lampPlantOf): its rays pass all grass and foliage, whose cards would shadow each other and themselves.
+        bool lampPlant = false;
         // The receiver's point (relative to the scene's origin), the plane it drew and a pixel's width there, for a character's rays.
         vec3 lampAt = vec3(0.0), lampSide = vec3(0.0, 1.0, 0.0);
         float lampPixel = 0.0;
         float lampBlocker(vec3 from, vec3 target, float reach, uint emitter)
         {
+            uint mask = uint(uRayMask.x) & (lampPlant ? {{~(TracedSunShaders.Foliage | TracedSunShaders.SmallFoliage | TracedSunShaders.Grass) & 255}}u : 255u);
             float tMin = 0.0;
             if (lampBody)
             {
@@ -218,7 +226,7 @@ static class LampShadowShaders
             if (emitter != 0u || lampHair) flags |= gl_RayFlagsNoOpaqueEXT;
             rayQueryEXT shadow;
             // With the tiles what moves alone (TracedSunShaders.LampMovers), the still world is in the tiles; without them everything the scene holds (TracedSunShaders.LampMask).
-            rayQueryInitializeEXT(shadow, uScene, flags, uint(uRayMask.x), from, tMin, ray / d, tMax);
+            rayQueryInitializeEXT(shadow, uScene, flags, mask, from, tMin, ray / d, tMax);
             while (rayQueryProceedEXT(shadow))
             {
                 int record = rayQueryGetIntersectionInstanceCustomIndexEXT(shadow, false) + rayQueryGetIntersectionGeometryIndexEXT(shadow, false);
@@ -260,7 +268,7 @@ static class LampShadowShaders
         // character or hair, whose highlights this trace leaves).
         float glintShare(uvec4 surface, int lamp, vec3 world, vec3 n, vec3 v)
         {
-            float gloss = storedGloss(surface), a = lampRoughness(gloss);
+            float gloss = lampGlossOf(surface), a = lampRoughness(gloss);
             if (lampBody || lampHair || gloss < 0.0) return 0.0;
             vec3 l = normalize(texelFetch(uLightData, ivec2(0, lamp), 0).xyz - world);
             float glint = dot(lampGlint(n, v, l, a, a * a, storedSpecular(surface)), vec3(0.2126, 0.7152, 0.0722));
@@ -277,13 +285,14 @@ static class LampShadowShaders
             lampWorn = lampBody && (surface.w >> 28) == 0u && (surface.w & 1048576u) != 0u;
             lampSkinOf(surface);
             lampHair = lampHairOf(surface);
-            if ((surface.w & LAMP_RECEIVER) == 0u && !lampHair) return vec4(0.0, 0.0, 0.0, -1.0);   // no receiver: the penumbra filter leaves it out
+            lampPlant = lampPlantOf(surface);
+            if (!lampReceives(surface)) return vec4(0.0, 0.0, 0.0, -1.0);   // no receiver: the penumbra filter leaves it out
             float z = depthAt(px);
             if (z <= 0.0) return vec4(0.0, 0.0, 0.0, -1.0);
             vec3 world = positionAt(px, z);
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
             vec3 diffuse = vec3(0.0), specular = vec3(0.0), v = normalize(uGiEye - world);
-            rankPlane = lampPlane(px, world, n);
+            rankPlane = lampPlant ? n : lampPlane(px, world, n);
             lampModel = lampKernelModel();
             lampLight(world, n, v, 1.0, 1.0, diffuse, specular);
             // No lamp lights it (turned away from them all, or out of their reach): no receiver either. Read as unblocked, a caster's side turned from the lamp lit the
@@ -660,14 +669,17 @@ static class LampShadowShaders
         layout(set = 0, binding = 7) uniform sampler2D uLightIndex;
         layout(set = 0, binding = 8) uniform sampler2D uLightData;
         {{LampShaders.Defines}}{{Constants}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
-        // What a pixel is to the lamps: a character (1), hair (2), else the world's. Flags are never read across kinds: a beard's lit card lies in the
+        // What a pixel is to the lamps: a character (1), hair (2), a plant (3), else the world's. Flags are never read across kinds: a beard's lit card lies in the
         // plane of the shadowed skin seen between its strands.
         uint lampKind(uvec4 surface)
         {
             bool body = (surface.w & 524288u) != 0u;
-            return body ? 1u : (surface.w & 268435456u) == 0u && (surface.w & 2097152u) != 0u ? 2u : 0u;
+            return body ? 1u : lampHairOf(surface) ? 2u : lampPlantOf(surface) ? 3u : 0u;
         }
         vec3 rankPlane;
+        // How far a point a pixel's ray was traced from is off another pixel's surface, for the flag to serve both: off its plane; on a plant, whose blades
+        // have none together, a hundredth of the distance (5 units within the closest tolerance: what moves is larger than a blade's neighbours are far).
+        float lampOff(vec3 to, vec3 plane, bool plant) { return plant ? length(to) * 0.01 : abs(dot(to, plane)); }
         vec3 oneLight = vec3(0.0);
         float oneReach = 1.0;   // how much of the lamp reaches the pixel past what stands still (the light kernel)
         uint oneEmitter = 0u;
@@ -703,8 +715,9 @@ static class LampShadowShaders
             lampWorn = lampBody && (surface.w >> 28) == 0u && (surface.w & 1048576u) != 0u;
             lampSkinOf(surface);
             lampHair = lampHairOf(surface);
+            lampPlant = lampPlantOf(surface);
             oneLight = vec3(0.0); oneEmitter = 0u;
-            float z = (surface.w & LAMP_RECEIVER) == 0u && !lampHair ? 0.0 : depthAt(px);
+            float z = lampReceives(surface) ? depthAt(px) : 0.0;
             atZ = z;
             if (z > 0.0)
             {
@@ -712,7 +725,7 @@ static class LampShadowShaders
                 atWorld = world;
                 vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
                 vec3 diffuse = vec3(0.0), specular = vec3(0.0);
-                rankPlane = lampPlane(px, world, n);
+                rankPlane = lampPlant ? n : lampPlane(px, world, n);
                 lampModel = lampKernelModel();
                 lampLight(world, n, normalize(uGiEye - world), 1.0, 1.0, diffuse, specular);
                 if (dot(oneLight, vec3(1.0)) > 0.0)
@@ -791,12 +804,12 @@ static class LampShadowShaders
                 ivec2 q = hp * 2 + ivec2(spot & 1, spot >> 1);
                 if (q == px || q.x >= int(uFullSize.x) || q.y >= int(uFullSize.y)) continue;
                 uvec4 other = texelFetch(uAlbedo, q, 0);
-                if ((other.w & LAMP_RECEIVER) == 0u && !lampHairOf(other)) continue;
+                if (!lampReceives(other)) continue;
                 bool differs = !receiver || lampKind(other) != kind;
                 if (!differs)
                 {
                     float zq = depthAt(q);
-                    differs = zq > 0.0 && abs(dot(positionAt(q, zq) - at, plane)) > tolerance;
+                    differs = zq > 0.0 && lampOff(positionAt(q, zq) - at, plane, kind == 3u) > tolerance;
                 }
                 if (!differs) continue;
                 uint place = atomicAdd(lists[uLay.z + 3u], 1u);
@@ -815,10 +828,7 @@ static class LampShadowShaders
     /// it from the rays' kernel (<c>uExact</c>).
     /// </summary>
     static string RoundLight(bool half) => Shared(true, half) + $$"""
-        // What only the rays' kernel asks of a receiver.
-        #define LAMP_RECEIVER 524544u
         bool lampBody = false, lampHair = false;
-        bool lampHairOf(uvec4 surface) { return (surface.w & 524288u) == 0u && (surface.w & 268435456u) == 0u && (surface.w & 2097152u) != 0u; }
         // The drawn triangle's plane from the depth, as the rays' kernel's (BlockerRays).
         vec3 lampPlane(ivec2 px, vec3 at, vec3 n)
         {
@@ -890,14 +900,14 @@ static class LampShadowShaders
                     ready = true;
                     lampSkinOf(surface);
                     lampHair = lampHairOf(surface);
-                    z = (surface.w & LAMP_RECEIVER) == 0u && !lampHair ? 0.0 : depthAt(px);
+                    z = lampReceives(surface) ? depthAt(px) : 0.0;
                     if (z > 0.0)
                     {
                         world = positionAt(px, z);
                         n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
-                        rankPlane = lampPlane(px, world, n);
+                        rankPlane = kind == 3u ? n : lampPlane(px, world, n);
                         // The lamp's specular as the fragment took it; a character stores no gloss: a middling one, its lamps' shares alone are read.
-                        float gloss = storedGloss(surface);
+                        float gloss = lampGlossOf(surface);
                         a = lampRoughness(gloss < 0.0 ? 0.5 : gloss);
                         glossy = gloss >= 0.0 && !lampBody && !lampHair;
                         if (glossy) specColour = storedSpecular(surface);
@@ -933,7 +943,7 @@ static class LampShadowShaders
                             ivec2 j = j0 + ivec2(dx, dy), q = j * 2 + sub;
                             if (q != px && (imageLoad(uExact, ivec3(j, slice)).r >> 6) != kind) continue;
                             float zq = q == px ? z : depthAt(q);
-                            if (zq <= 0.0 || abs(dot(positionAt(q, zq) - world, rankPlane)) > tolerance) continue;
+                            if (zq <= 0.0 || lampOff(positionAt(q, zq) - world, rankPlane, kind == 3u) > tolerance) continue;
                             sum += tap[k].r;
                             weight += 1.0;
                         }
@@ -954,7 +964,7 @@ static class LampShadowShaders
                                 float zq = depthAt(q);
                                 if (zq <= 0.0) continue;
                                 bool same = (imageLoad(uExact, ivec3(j, slice)).r >> 6) == kind;
-                                float off = abs(dot(positionAt(q, zq) - world, rankPlane)) + (same ? 0.0 : 1e3);
+                                float off = lampOff(positionAt(q, zq) - world, rankPlane, kind == 3u) + (same ? 0.0 : 1e3);
                                 if (off < 2.0 * tolerance) { sum += v.r; weight += 1.0; }
                                 if (off < best) { best = off; bestFlag = v.r; }
                             }
