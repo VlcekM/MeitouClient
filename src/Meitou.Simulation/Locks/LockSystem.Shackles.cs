@@ -393,7 +393,7 @@ public sealed partial class LockSystem
             Say(world, c, "*Crunck*");
         }
 
-        Thank(world, world.Characters.IdOf(s), freed);
+        Thank(world, world.Characters.IdOf(s), c.Faction, freed);
     }
 
     /// <summary>
@@ -405,15 +405,20 @@ public sealed partial class LockSystem
         if (c.IsPlayer && message is not null) Say(world, c, message);
 
         // An NPC freed by a player character thanks it (EV_UNLOCK_MY_CAGE_OR_SHACKLES, as for a player releasing a prisoner, economy.md 11.5).
-        if (c.IsPlayer) Thank(world, world.Characters.IdOf(s), wearer);
+        if (c.IsPlayer) Thank(world, world.Characters.IdOf(s), c.Faction, wearer);
     }
 
     /// <summary>
-    /// An NPC freed by another character thanks it (event UNLOCK_MY_CAGE_OR_SHACKLES).
+    /// An NPC freed by another character thanks it (event UNLOCK_MY_CAGE_OR_SHACKLES); with <see cref="World.FreedSlaveFix"/> an NPC slave
+    /// freed by a player faction also runs <see cref="StayFree"/> so unlocking its shackles or cage separates it from the slave squad and tags it
+    /// escaped just as releasing from a cage does.
     /// </summary>
-    static void Thank(World world, CharacterId worker, CharacterId freed)
+    static void Thank(World world, CharacterId worker, int workerFaction, CharacterId freed)
     {
-        if (freed != worker && world.Characters.TryResolveNext(freed, out int w) && world.Characters.Cold(w) is { IsPlayer: false })
-            world.Defer(new Dialogue.DialogueEvent(freed, worker, UnlockMyCageOrShackles) { Tick = world.Tick + 1 });
+        if (freed == worker || !world.Characters.TryResolveNext(freed, out int w) || world.Characters.Cold(w) is not { IsPlayer: false })
+            return;
+
+        StayFreeIfSlave(world, workerFaction, freed);
+        world.Defer(new Dialogue.DialogueEvent(freed, worker, UnlockMyCageOrShackles) { Tick = world.Tick + 1 });
     }
 }

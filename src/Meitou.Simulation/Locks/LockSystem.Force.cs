@@ -133,8 +133,7 @@ public sealed partial class LockSystem
             if (Picking.CutLock(world, s, f, world.TickSeconds, Crimes))
             {
                 c.ForcingLock = null;
-                world.EmitSound(SoundKind.Unlocked, s, next[s].Position);
-                if (c.IsPlayer) Say(world, c, "Shackles broken!");
+                Freed(world, s, c, f.Kind == FixtureKind.Cage ? f.Occupant : CharacterId.None, "Shackles broken!");
             }
         }
     }
