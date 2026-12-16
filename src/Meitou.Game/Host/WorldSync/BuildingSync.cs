@@ -337,11 +337,14 @@ sealed class BuildingSync(GameHost host)
         var placed = new List<PlacedLight>();
         WorldObjectLayout.Building(db, record, site.Id, site.Position, site.Rotation, new BuildingState { Identity = site.Id }, placed);
 
-        // Engine choice: a camp piece's parent only puts it in its home's interior for drawing; its lamp keeps the rule it had without one.
+        // Engine choice: a camp piece's parent only puts it in its home's interior for drawing; its lamp keeps the rule it had without one and
+        // shows while the piece does.
         // An indoor fixture's light is bounded by its parent's mask (docs/render-lights.md).
         string? room = site.Outside || site.CampTown != FixtureTown.None ? null : site.Parent;
         bool indoors = WorldLights.IsIndoors(record, room is not null);
-        lamps.SetRuntime(site.Id, placed.Select(p => RoomLight(p, indoors, room)));
+        var placement = Placement(site);
+        var standing = StandingView.Of(placement, LevelState(placement), site.Position);
+        lamps.SetRuntime(site.Id, placed.Select(p => RoomLight(p, indoors, room) with { Standing = standing }));
     }
 
     /// <summary>
@@ -416,7 +419,8 @@ sealed class BuildingSync(GameHost host)
     {
         host.ObjectSpace?.ClearRuntime();
         host.ActiveLamps?.ClearRuntime();
-        foreach (string id in _effectBuildings) host.ActiveEffects?.RemoveBuildingEffects(id);   // the world's own building effects stay
+        foreach (string id in _effectBuildings) host.ActiveEffects?.RemoveBuildingEffects(id);
+        host.TownChanges.RestoreLevelEffects(_effectBuildings.Where(id => ShownBuildings.GetValueOrDefault(id)?.LevelPlacement is not null));
         _effectBuildings.Clear();
         _litBuildings.Clear();
         _levelOwners = null;

@@ -2196,8 +2196,20 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// (<see cref="FloorViewHides(Data.World.LayoutObjectView)"/>), else its building's (<see cref="StandingHidden"/>): a player's campfire on a
     /// floor above the viewed one is out with that floor.
     /// </summary>
-    public bool EffectHidden(Data.World.PlacedEffect effect) =>
-        effect.Layout is { } layout ? FloorViewHides(layout) : effect.Standing is { } standing && StandingHidden(standing);
+    public bool EffectHidden(Data.World.PlacedEffect effect) => ViewHides(effect.Layout, effect.Standing);
+
+    /// <summary>
+    /// Whether the floor view hides a placed building's light, with its meshes and its flame (<see cref="EffectHidden"/>): the game shows a light
+    /// only while its building is visible (docs/formats/lights.md "When a light is on").
+    /// </summary>
+    internal bool LightHidden(Data.World.WorldLight light) => ViewHides(light.Layout, light.Standing);
+
+    /// <summary>
+    /// Whether the floor view hides what goes with a layout object (<paramref name="layout"/>) or a building of its own
+    /// (<paramref name="standing"/>); false with neither.
+    /// </summary>
+    bool ViewHides(Data.World.LayoutObjectView? layout, Data.World.StandingView? standing) =>
+        layout is not null ? FloorViewHides(layout) : standing is not null && StandingHidden(standing);
 
     /// <summary>
     /// <see cref="EffectHidden"/> for the particles' per-frame hand-over, without a delegate made each frame.

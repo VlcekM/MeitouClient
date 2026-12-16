@@ -168,6 +168,8 @@ mapping stays gated on tangents. In Hub and Stack at noon no lamp building has a
   level state's layout, a loaded save's residents can name another (**Observed**, #2175: a Blister Hill house bought under CATO V4,
   level layout Weapon Shop, saved with no layout names: taking only its saved layout's objects left that layout's four torch flames
   floating on its emptied ground floor).
+  Another world (a load, a new game) gives those buildings the level's effects back (`TownChanges.RestoreLevelEffects`): **Observed** (a save
+  with Southern Hive ruined, then one with it standing, in one session): the huts' campfires lit the floor without a flame.
   Player buildings get them once complete. The effects' sounds are not played: the buildings' own emitters play the fire.
   The world's effects are read on a worker and go to the world's particle renderer (`WorldGpu.MakeParticles`), not the one the frame
   draws with: the title draws with its own. **Observed** (`meitou-tools objects` at the title's focus, radius 2,500, base game): no building

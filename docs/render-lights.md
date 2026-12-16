@@ -28,6 +28,10 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
     (RTX 4090, 1920 x 1080, Blister Hill at noon) 5.8 -> 6.6 ms of GPU a frame, half of it the lamps' shadows. Drawing only: stealth keeps
     [its rule](game/perception.md), which counts a campfire at any hour and a torch post outdoors only while it is not daytime.
     A placed building's lamps follow their own day/night rule, are scaled by its machine's slot 109 (`SetRuntimePower`, from `BuildingSync.LampPower`: 0 while inactive, else the machine's own power share x health; a switched-off machine's demand is 0 in the snapshot, which would have read as a full share; **Observed**, #1874's screenshot: a Ceiling Lamp with Power Off still lit its room) and are left out at 0 (the shade's emissive part goes dark with them).
+  - A building's light goes with its meshes and flame (`WorldObjectRenderer.LightHidden`): out while the building it stands in is closed, its floor is
+    above the viewed one or its carrier is cut away, as the game shows a light only while its building is visible
+    ([lights](formats/lights.md#when-a-light-is-on)). **Observed** (residents' Torch Posts in a ruined Hive Commune Hut at 23:00): with the hut closed
+    they were hidden but lit its floor; now no light, and post, flame and light together in the interior view.
   - Lanterns characters carry (`CharacterAppearance.Lights`, [lights](formats/lights.md#carried-lanterns)) are posed with the character each frame
     (`CharacterRenderer.CollectLamps`) and binned after the others as `WorldLamps.Moving`; they are night-only.
 - **Binning.** Each frame, the lights whose reach overlaps a 64 × 64 grid of 128-unit cells around the eye (8192 units across, at most

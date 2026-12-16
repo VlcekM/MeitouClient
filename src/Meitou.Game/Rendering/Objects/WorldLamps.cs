@@ -809,6 +809,9 @@ internal sealed class WorldLamps : IDisposable
         if (room is not null && objects is not null && objects.IsClosedBuilding(room.PlacementId) && (l.Interior || LampCovered(i, l.Position, room)))
             return;
 
+        // A light goes with its building's meshes and flame: no pool of light from a torch the view does not show.
+        if (objects is not null && objects.LightHidden(l)) return;
+
         float dx = l.Position.X - eye.X, dz = l.Position.Z - eye.Z;
         float outside = MathF.Max(MathF.Sqrt(dx * dx + dz * dz) - l.Radius, 0);
         _candidates.Add((i, room, outside, CellCount(l, x0, z0)));
