@@ -631,7 +631,7 @@ public sealed class InputBindings
     public bool Matches(InputAction action, Binding binding, KeyModifiers held)
     {
         var list = Get(action);
-        if (held != KeyModifiers.None)
+        if (!binding.IsMouse && held != KeyModifiers.None)
         {
             var chord = binding.With(held);
             if (list.Contains(chord)) return true;
