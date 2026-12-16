@@ -215,13 +215,15 @@ sealed class PointerView(PlayerInterface player)
     }
 
     /// <summary>
-    /// The pointer for what a right click would act on with characters selected: lift or search over a downed one with Ctrl or Alt, else the nearest
-    /// target's (character, item, container, door, furniture, rock, site).
+    /// The pointer for what a right click would act on with characters selected: search over a downed one Alt takes all from
+    /// (<see cref="PlayerInterface.TakesAll"/>), lift over a downed one with Ctrl, else the nearest target's (character, item, container, door,
+    /// furniture, rock, site).
     /// </summary>
     (string Name, CharacterId? Target) PickWithSelection()
     {
-        if ((player.CtrlHeld || player.AltHeld) && player.Picking.PickDowned(player.Mouse) is { } downed)
-            return (player.AltHeld ? "search" : "lift", downed);
+        var downed = player.CtrlHeld || player.AltHeld ? player.Picking.PickDowned(player.Mouse) : null;
+        if (player.AltHeld && downed is { } loot && player.TakesAll(loot)) return ("search", loot);
+        if (player.CtrlHeld && downed is { } lift) return ("lift", lift);
 
         // The nearest target, as the right click takes it (PickAt).
         switch (player.Picking.PickAt(player.Mouse).Kind)
