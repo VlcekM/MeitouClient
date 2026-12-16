@@ -159,10 +159,10 @@ public sealed partial class CaptiveSystem
         var at = table.Next[slot].Position;
         Fixture? best = null;
         float bestD = float.MaxValue;
+        SquadGoals? goals = null;
         foreach (var f in cages)
         {
-            if (world.Players.Of(f.Owner) is not null || !GatherCage(world, slot, cold, f, type, out var c))
-                continue;
+            if (world.Players.Of(f.Owner) is not null || !GatherCage(world, slot, cold, f, type, ref goals, out _)) continue;
 
             if (type == TaskType.GatherSlavesFromCagesIfFemaleOrBeast) return f;
             float d = Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(f.Position.X, f.Position.Z));
@@ -173,14 +173,17 @@ public sealed partial class CaptiveSystem
     }
 
     /// <summary>
-    /// Whether <paramref name="f"/> and its occupant pass the finder's tests of <paramref name="type"/>.
+    /// Whether <paramref name="f"/> and its occupant pass the finder's tests of <paramref name="type"/>. <paramref name="goals"/>: the squads' goal
+    /// list of the search under way, taken at the first cage 217 or 245 tests and kept for the next ones (the tests only read, so a list taken
+    /// again per cage would be the same one).
     /// </summary>
-    bool GatherCage(World world, int slot, CharacterCold cold, Fixture f, TaskType type, out CharacterCold c)
+    bool GatherCage(World world, int slot, CharacterCold cold, Fixture f, TaskType type, ref SquadGoals? goals, out CharacterCold c)
     {
         var table = world.Characters;
         c = cold;
         bool export = type == TaskType.GatherSlavesFromCagesIfItsAnExportTown, unholy = type == TaskType.GatherSlavesFromCagesIfFemaleOrBeast;
-        var goals = export || unholy ? SquadGoals.Of(world) : null;
+        if (export || unholy) goals ??= SquadGoals.Of(world);
+
         var asker = table.IdOf(slot);
 
         // Every caller of FUN_1408db510 skips a cage on the gatherer's give-up list (FUN_1405b0290): one it lost its walk to waits out the 20 s.

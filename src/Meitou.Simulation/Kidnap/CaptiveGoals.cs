@@ -395,6 +395,12 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     #region Finders
 
     /// <summary>
+    /// The loose severed limbs 277's finder tests (<see cref="CaptiveSystem.LimbFor"/>), kept while the ground items do not change: every animal
+    /// on its turn asks, and the limbs are few among the items lying about.
+    /// </summary>
+    readonly Items.GroundItemView _limbs = new(Items.FeedSystem.FreeLimb);
+
+    /// <summary>
     /// The finder of <paramref name="type"/> for the member (serial; null: nothing found). 192 has none: its pick only names the shipping town.
     /// </summary>
     Found? FindFor(World world, int s, CharacterCold cold, Squad squad, Blackboard board, TaskType type, int site) => type switch
@@ -405,7 +411,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
             OfCharacter(world, captives.BodyToEat(world, s, cold, dead: type == TaskType.EatARandomDeadBody)),
         TaskType.FindCropsToEat => Farm(world, s, cold, board),
         TaskType.FogmanWorshipVictim => captives.WorshipTarget(world, s) is { } shrine ? OfCage(shrine) : null,
-        TaskType.AnimalFetchALimb => CaptiveSystem.LimbFor(world, s, cold) is { } limb ? OfItem(limb) : null,
+        TaskType.AnimalFetchALimb => CaptiveSystem.LimbFor(world, s, cold, _limbs) is { } limb ? OfItem(limb) : null,
         TaskType.EatFoodOnGround => Items.FeedSystem.GroundFood(world, data, s, cold) is { } food ? OfItem(food)
             : OfCharacter(world, Items.FeedSystem.FoodBody(world, s, cold)),
         TaskType.ChaseAllyDogsWithMouthLimbs => OfCharacter(world, captives.MouthfulAlly(world, s, cold)),

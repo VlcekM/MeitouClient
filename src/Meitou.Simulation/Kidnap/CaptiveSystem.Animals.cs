@@ -115,20 +115,26 @@ public sealed partial class CaptiveSystem
     }
 
     /// <summary>
-    /// 277's finder (<c>AI::findLimbOnGround</c> <c>FUN_1409993a0</c>, a pure read): for an animal with nothing in its mouth (an adult only while its
+    /// 277's finder (<c>AI::findLimbOnGround</c> <c>FUN_1409993a0</c>): for an animal with nothing in its mouth (an adult only while its
     /// stomach is empty and its hunger at most 2.75), the nearest severed limb on the ground within <see cref="FetchRange"/>; null when none or the
-    /// animal does not want one.
+    /// animal does not want one. A read of the world. <paramref name="limbs"/>: a kept view of the loose limbs
+    /// (<see cref="Items.FeedSystem.FreeLimb"/>; the serial look's, which this call may fill), asked only once the animal wants one; null: every
+    /// ground item is tested.
     /// </summary>
-    internal static Items.GroundItem? LimbFor(World world, int slot, CharacterCold cold)
+    internal static Items.GroundItem? LimbFor(World world, int slot, CharacterCold cold, Items.GroundItemView? limbs = null)
     {
         if (cold.Mouth is not null || cold.PickingUpItem is not null || cold.Medical is not { } med) return null;
         if (cold.Age > 0.9f && (med.Fed > 0 || med.Hunger > 2.75f)) return null;
+
         var at = world.Characters.Next[slot].Position;
+        var items = limbs?.Of(world) ?? world.GroundItems.All;
         Items.GroundItem? best = null;
         float d2Best = FetchRange * FetchRange;
-        foreach (var g in world.GroundItems.All)
+        for (int k = 0; k < items.Count; k++)
         {
-            if (g.Item.ItemFunction != Items.FeedSystem.LimbFunction || g.Slot is not null) continue;
+            var g = items[k];
+            if (!Items.FeedSystem.FreeLimb(g)) continue;
+
             float d2 = Vector3.DistanceSquared(at, g.Position);
             if (d2 < d2Best) (best, d2Best) = (g, d2);
         }
