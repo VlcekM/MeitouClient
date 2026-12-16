@@ -2768,6 +2768,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     const float RefundSpread = 20;
 
     /// <summary>
+    /// How far from the building's height the floor a refunded item is moved onto may be (<see cref="RefundSpot"/>; engine choice: under the 15
+    /// the ground showed below a house's floor through a research bench's hole, #2662).
+    /// </summary>
+    const float RefundFloorSlack = 5;
+
+    /// <summary>
     /// A machine's broken flag (UseableStuff <c>setBroken</c>, <c>+0x3b6</c>; plain buildings have none, docs/game/buildings-production.md "Broken
     /// machines"): every dismantle step sets it (<c>Building::addDismantleProgress</c> <c>FUN_1402a2860</c>); a build step leaving progress above 0
     /// (<c>FUN_1405595a0</c>) and completion (<c>FUN_140562340</c>) clear it. A cage's or safe's own lock follows it
@@ -2858,8 +2864,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// The refund (<b>Verified</b>, <c>FUN_14029dc10</c>): each entry with something delivered gives <c>max(1, trunc(U[m, 1) x delivered))</c> units,
     /// m = CONSTANTS <c>min dismantle materials percentage</c> / 100, each a ground item of its own at a random point of the building's bounds.
-    /// Engine choice: the bounds are the square of the footprint radius (at least <see cref="RefundSpread"/>) about the building's position; each
-    /// item lies at the navmesh's or terrain's height at its point (<b>Observed</b>; at the building's height a slope's items hung in the air, #1761).
+    /// Engine choice: the bounds are the square of the footprint radius (at least <see cref="RefundSpread"/>) about the building's position.
     /// </summary>
     void Refund(World world, BuildSite site)
     {
@@ -2878,11 +2883,27 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 ulong stream = 2000 + ((ulong)i << 16) + 2 * (ulong)k;
                 float x = (2 * Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Build, stream)) - 1) * r;
                 float z = (2 * Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Build, stream + 1)) - 1) * r;
-                var spot = site.Position + new Vector3(x, 0, z);
-                spot.Y = world.Walkability.GroundHeight(spot.X, spot.Z, site.Position.Y);
-                world.GroundItems.Drop(item, spot, 0);
+                world.GroundItems.Drop(item, RefundSpot(world, site, site.Position + new Vector3(x, 0, z)), 0);
             }
         }
+    }
+
+    /// <summary>
+    /// Where a refunded item at <paramref name="spot"/> (the building's height) lies. The original (<b>Verified</b>, <c>FUN_14029dc10</c>) takes the
+    /// navmesh point nearest the spot within 100, else for furniture the building's height or the terrain's if higher, else the ground under it.
+    /// Meitou's nearest point is the walkable floor round the spot at about the building's height (<see cref="IWalkability.FloorNear"/>): furniture
+    /// cuts holes in the floor's mesh, and the ground under the spot lies below an indoor floor (#2662); outdoors at the building's height a slope's
+    /// items hung in the air (#1761).
+    /// </summary>
+    static Vector3 RefundSpot(World world, BuildSite site, Vector3 spot)
+    {
+        var walk = world.Walkability;
+        if (walk.FloorNear(spot.X, spot.Z, spot.Y, RefundFloorSlack) is { } floor) return floor;
+
+        spot.Y = site.Parent is not null
+            ? MathF.Max(spot.Y, walk.TerrainHeight(spot.X, spot.Z))
+            : walk.GroundHeight(spot.X, spot.Z, spot.Y);
+        return spot;
     }
 
     #endregion
