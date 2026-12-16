@@ -72,6 +72,12 @@ public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor,
     public float? Ceiling { get; init; }
 
     /// <summary>
+    /// Whether the building covers this floor point from above (<see cref="InteriorVolume.Covered"/>): true indoors, false on an open
+    /// roof or roofless deck. Defaults to true when unknown.
+    /// </summary>
+    public bool Covered { get; init; } = true;
+
+    /// <summary>
     /// The floor surface's upward normal under the ghost's origin (the original's one indoor slope ray); null when it is not known.
     /// </summary>
     public Vector3? Normal { get; init; }
@@ -461,8 +467,8 @@ public static class PlacementCheck
         if (parent is null && q.Carrier is null && b.IsInteriorFurniture && !b.IsExteriorFurniture && !b.IsNode && Refused(q, PlacementFailure.MustBeInside))
             return PlacementFailure.MustBeInside;
 
-        // A rain collector may not stand on a building's floor; a roof or wall top (a raised surface outside the rooms) is outside.
-        if (q.On is not null && b.IsRainCollector && Refused(q, PlacementFailure.MustBeOutside))
+        // A rain collector may not stand on a covered indoor floor; an open roof or wall top is outside.
+        if (q.On is { Covered: true } && b.IsRainCollector && Refused(q, PlacementFailure.MustBeOutside))
             return PlacementFailure.MustBeOutside;
 
         var overlap = HullBlock(q, hull, at, parent);

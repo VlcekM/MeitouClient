@@ -723,6 +723,7 @@ sealed class BuildingSync(GameHost host)
         var floor = GhostFloorOf(hit.Room, floorIndex) with
         {
             Ceiling = hit.Room.CeilingAbove(hit.Position),
+            Covered = !hit.Room.KnowsCover || hit.Room.Covered(hit.Position),
             Normal = hit.Room.FloorNormal(hit.Position, host.Interiors.ViewedFloorValue, FloorSurfaces.RayStart),
             Structure = hit.Room.StructureCuts,
             Roof = hit.Room.RoofCuts,

@@ -637,7 +637,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
         if (_dragOriginGhost is { } before && (DragPosition != _dragOriginPos || DragRotation != _dragOriginRot))
             build.RecordQueueMove(SelectedQueuedIndex, before, build.BuildQueue[SelectedQueuedIndex]);
 
-        return _dragFloor is null ? "Outdoors" : "Indoors";
+        return _dragFloor is null || !_dragFloor.Covered ? "Outdoors" : "Indoors";
     }
 
     /// <summary>
@@ -649,14 +649,15 @@ internal sealed class BuildGizmo(PlayerInterface player)
         bool furniture = build.DataOf(site.Record) is { } data && IsFurnitureRecord(data, site.Parent);
         int floor = furniture ? _dragFloor?.Floor ?? site.Floor : site.Floor;
         string? parent = furniture ? _dragFloor?.Parent ?? site.Parent : site.Parent;
-        if (DragPosition != site.Position || DragRotation != site.Rotation || floor != site.Floor || parent != site.Parent)
+        bool outside = furniture && _dragFloor is not null ? !_dragFloor.Covered : site.Outside;
+        if (DragPosition != site.Position || DragRotation != site.Rotation || floor != site.Floor || parent != site.Parent || outside != site.Outside)
         {
             build.RecordSiteMove(site.Id, site.Position, site.Rotation, site.Floor, site.Parent, site.Outside,
-                DragPosition, DragRotation, floor, parent, site.Outside);
+                DragPosition, DragRotation, floor, parent, outside);
         }
 
-        player.Say(new MoveBuilding(site.Id, DragPosition, DragRotation, floor, parent, site.Outside) { Tick = player.Session.CommandTick });
-        return parent is null ? "Outdoors" : "Indoors";
+        player.Say(new MoveBuilding(site.Id, DragPosition, DragRotation, floor, parent, outside) { Tick = player.Session.CommandTick });
+        return parent is null || outside ? "Outdoors" : "Indoors";
     }
 
     /// <summary>

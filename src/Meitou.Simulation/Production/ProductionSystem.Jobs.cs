@@ -943,7 +943,7 @@ public sealed partial class ProductionSystem
     {
         if (m.Data.IsHauledAutomatic) return AutoWork(world, site, m, cold) ? null : Nothing;
         if (!CanHaulTo(m) || m.Closed || cold.Inventory is not { } inv) return Nothing;
-        if (inv.All().Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return null;
+        if (inv.Searched(carriedBags: false).Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return null;
         if (FetchesLoose(world, cold, id)) return null;
         if (LooseFor(world, cold, at, m) is not null || (!m.Data.IsFurnace && HaulSource(world, cold, site, m, inv) is not null)) return null;
 
@@ -957,7 +957,7 @@ public sealed partial class ProductionSystem
     {
         if (store.Storage is not { } grid) return null;
 
-        foreach (var item in inv.All())
+        foreach (var item in inv.Searched(carriedBags: false))
         {
             if (Accepted(store, item) && !Fits(grid, item) && HaulWants(world, store, item) && !ForBuilding(world, slot, item)) return item;
         }
@@ -1272,7 +1272,7 @@ public sealed partial class ProductionSystem
     static IEnumerable<Items.ItemInstance> Ditchable(Items.Inventory inv)
     {
         bool fed = false;
-        foreach (var item in inv.All())
+        foreach (var item in inv.Searched(carriedBags: false))
         {
             if (item.Type != Meitou.Data.Fcs.FcsRecordType.Item) continue;
             if (item.ItemFunction == Meitou.Simulation.Items.FeedSystem.FoodFunction)
@@ -1289,7 +1289,7 @@ public sealed partial class ProductionSystem
     /// allows.
     /// </summary>
     static IEnumerable<Items.ItemInstance> Delivered(World world, CharacterCold cold, Items.Inventory inv, Machine store, bool ditch) =>
-        ditch ? Ditchable(world, cold, inv).Where(i => Stores(store, i)) : inv.All().Where(i => Takes(world, store, i));
+        ditch ? Ditchable(world, cold, inv).Where(i => Stores(store, i)) : inv.Searched(carriedBags: false).Where(i => Takes(world, store, i));
 
     /// <summary>
     /// The player's complete machine (not a storage) nearest a storage within <see cref="InFinderRange"/> whose output (a bench's:

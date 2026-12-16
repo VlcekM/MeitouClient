@@ -545,7 +545,7 @@ public sealed partial class ProductionSystem
     /// Whether the character carries <paramref name="item"/> (in its inventory or its backpack's).
     /// </summary>
     internal static bool Carries(CharacterCold cold, string item) =>
-        cold.Inventory is { } inv && (inv.All().Any(i => i.Record == item) || inv.Backpack?.Contents?.All().Any(i => i.Record == item) == true);
+        cold.Inventory is { } inv && inv.Searched(carriedBags: false).Any(i => i.Record == item);
 
     /// <summary>
     /// <c>Task_FillMachine</c> (row 93, <c>FUN_140344510</c>, <b>Verified</b>) at a machine with a production component: the carried items (inventory
@@ -558,7 +558,7 @@ public sealed partial class ProductionSystem
         foreach (var input in m.Inputs)
         {
             if (input.Rate <= 0) continue;
-            foreach (var item in inv.All().Concat(inv.Backpack?.Contents?.All() ?? []).Where(i => i.Record == input.Item).ToList())
+            foreach (var item in inv.Searched(carriedBags: false).Where(i => i.Record == input.Item).ToList())
             {
                 int n = Math.Min(input.Recipe.Capacity - input.Count, item.Quantity);
                 if (n <= 0) break;
