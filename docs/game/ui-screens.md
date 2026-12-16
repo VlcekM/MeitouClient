@@ -182,6 +182,8 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
   head, armour, backpack_attach and back, the rolled Rag Loincloth kept on legs). In place of a race a member can be an animal (`StartKit.Animal`, any
   named ANIMAL_CHARACTER): it is made of that record instead of the CHARACTER, at age 1 with its record's bag empty, and wears only a backpack, which
   replaces that bag after spawning when it lists the animal's race (an animal wears nothing else, [animals](animals.md#pack-animals)).
+  Relations the player sets (`CustomStart.Relations`, -100 to 100 per FACTION) become entries of the start's `faction relations`, replacing the base
+  start's entry for that faction, so they apply, make the faction known and steer the fallback town draw like the data's entries do.
 - **The Slaves**: **Observed** (1.0.68 factory/status decompilation): its template's `malnourished` flag gives
   [170 hunger](character-stats.md#hunger-blood-and-parts). CHARACTER `slave` initially sets state 1 and job 187; with no owner assigned, the
   [status update](carry-loot.md#a-slave-far-from-its-owner-escapes) turns it into state 2 and removes the job. Entering a cage gives it the cage's

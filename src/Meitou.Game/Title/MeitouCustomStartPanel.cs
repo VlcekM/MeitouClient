@@ -15,8 +15,8 @@ namespace Meitou.Game.Title;
 /// <summary>
 /// The custom start generator of the Meitou new-game dialog (<see cref="MeitouNewGameDialog"/>): start-wide cash, tech level and town on top,
 /// then a per-character squad builder where each character has its own quality, starting stats, race, primary weapon, sidearm, crossbow, armour
-/// slots and backpack picked from a searchable list; an animal picked as the race wears only a backpack, its other slots shut. <see cref="Build"/>
-/// makes the start-off (<see cref="CustomStart"/>).
+/// slots and backpack picked from a searchable list; an animal picked as the race wears only a backpack, its other slots shut. A Relations tab beside
+/// them sets the start-wide faction relations (<see cref="CustomStartRelations"/>). <see cref="Build"/> makes the start-off (<see cref="CustomStart"/>).
 /// </summary>
 internal sealed class MeitouCustomStartPanel
 {
@@ -124,15 +124,18 @@ internal sealed class MeitouCustomStartPanel
     string? _town;
 
     /// <summary>
+    /// The start-wide faction relations of the Relations tab.
+    /// </summary>
+    readonly CustomStartRelations _relations = new();
+
+    /// <summary>
     /// The start-off of the current choices on top of the default start (the Wanderer, else the first); null without game data or starts.
     /// </summary>
     public NewGameStart? Build(PlayerInterface player)
     {
-        var starts = player.Frontend.Starts;
-        if (player.Frontend.GameData is not { } db || starts.Count == 0) return null;
+        if (player.Frontend.GameData is not { } db || BaseStart(player) is not { } baseStart) return null;
 
         int max = MaxCharacters(player);
-        var baseStart = NewGameStart.Find(starts, NewGameStart.DefaultName) ?? starts[0];
         var kits = _members.Take(max).Select(m => m.ToKit(db)).ToList();
         var setup = new CustomStart
         {
@@ -141,8 +144,20 @@ internal sealed class MeitouCustomStartPanel
             Town = _town,
             TechLevel = _techLevel,
             MemberKits = kits,
+            Relations = _relations.Overrides,
         };
         return setup.Build(db, baseStart, Loc.Tr("Custom start"), Loc.Tr("Your own squad, cash, town and gear"));
+    }
+
+    /// <summary>
+    /// The start a custom start is built on: the Wanderer, else the first; null without starts.
+    /// </summary>
+    static NewGameStart? BaseStart(PlayerInterface player)
+    {
+        var starts = player.Frontend.Starts;
+        if (starts.Count == 0) return null;
+
+        return NewGameStart.Find(starts, NewGameStart.DefaultName) ?? starts[0];
     }
 
     /// <summary>
@@ -235,7 +250,12 @@ internal sealed class MeitouCustomStartPanel
     /// <summary>
     /// Whether the panel's search box is being edited (the dialog then leaves Escape and Enter to it).
     /// </summary>
-    public bool OwnsEdit(KitInput input) => input.EditingId == IdSearch;
+    public bool OwnsEdit(KitInput input) => input.EditingId == IdSearch || _relations.OwnsEdit(input);
+
+    /// <summary>
+    /// Whether the Inventory tab's slot list is shown (neither Skills nor Relations).
+    /// </summary>
+    bool InventoryShown => !_skills && !_relations.Shown;
 
     /// <summary>
     /// Draws the generator in <paramref name="r"/>: start-wide cash, tech level and town on top, the squad member bar and member tabs in
@@ -244,7 +264,7 @@ internal sealed class MeitouCustomStartPanel
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         TrimMembers(MaxCharacters(player));
-        if (!_skills && SlotShut(player, _activeSlot)) Activate(canvas, CustomStartSlot.Race);
+        if (InventoryShown && SlotShut(player, _activeSlot)) Activate(canvas, CustomStartSlot.Race);
 
         float worldH = 48f * s;
         DrawWorldRow(canvas, player, new UiRect(r.X, r.Y, r.Width, worldH), s);
@@ -261,6 +281,12 @@ internal sealed class MeitouCustomStartPanel
 
         float lowerY = tabsY + 68f * s;
         float lowerH = MathF.Max(80f * s, r.Y + r.Height - lowerY);
+        if (_relations.Shown)
+        {
+            _relations.Draw(canvas, player.Frontend.GameData, BaseStart(player), new UiRect(r.X, lowerY, r.Width, lowerH), s);
+            return;
+        }
+
         if (_skills)
         {
             DrawSkills(canvas, new UiRect(r.X, lowerY, r.Width, lowerH), s);
@@ -296,7 +322,7 @@ internal sealed class MeitouCustomStartPanel
     void DrawTownSelector(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         float captionPx = 10.5f * s;
-        bool active = !_skills && _activeSlot == CustomStartSlot.Town;
+        bool active = InventoryShown && _activeSlot == CustomStartSlot.Town;
         canvas.Renderer.DrawText(Loc.Tr("Start town"), r.X + 2f * s, r.Y, captionPx,
             active ? canvas.Tokens.BrassLight : canvas.Tokens.GreyedBright, 0.4f * s, uppercase: true);
 
@@ -370,11 +396,12 @@ internal sealed class MeitouCustomStartPanel
     void DrawMemberTabs(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         float width = (r.Width - 10f * s) / 2;
-        float tabW = (width - 6f * s) / 2;
+        float tabW = (width - 12f * s) / 3;
         var inventory = new UiRect(r.X, r.Y + 16 * s, tabW, 28 * s);
         var skills = new UiRect(r.X + tabW + 6 * s, inventory.Y, tabW, inventory.Height);
+        var relations = new UiRect(skills.X + tabW + 6 * s, inventory.Y, tabW, inventory.Height);
 
-        if (canvas.ForgedButton(KitMotion.Id(0x8412u), inventory, Loc.Tr("Inventory"), selected: !_skills) && _skills)
+        if (canvas.ForgedButton(KitMotion.Id(0x8412u), inventory, Loc.Tr("Inventory"), selected: InventoryShown) && !InventoryShown)
             Activate(canvas, _activeSlot);
 
         if (canvas.ForgedButton(KitMotion.Id(0x8413u), skills, Loc.Tr("Skills"), selected: _skills) && !_skills)
@@ -382,6 +409,15 @@ internal sealed class MeitouCustomStartPanel
             Activate(canvas, _activeSlot);
             _skills = true;
         }
+
+        if (canvas.ForgedButton(KitMotion.Id(0x8485u), relations, Loc.Tr("Relations"), selected: _relations.Shown) && !_relations.Shown)
+        {
+            Activate(canvas, _activeSlot);
+            _relations.Open(canvas);
+        }
+
+        // The relations are start-wide: no character-wide slider beside their tab.
+        if (_relations.Shown) return;
 
         var controls = new UiRect(r.X + width + 10 * s, r.Y, width, r.Height);
         if (_skills)
@@ -398,7 +434,7 @@ internal sealed class MeitouCustomStartPanel
     /// <summary>
     /// Labels a slider and returns its track and value area.
     /// </summary>
-    static UiRect Captioned(KitCanvas canvas, UiRect r, string caption, float s)
+    internal static UiRect Captioned(KitCanvas canvas, UiRect r, string caption, float s)
     {
         float px = 10.5f * s;
         canvas.Renderer.DrawText(caption, r.X + 2f * s, r.Y, px, canvas.Tokens.GreyedBright, 0.4f * s, uppercase: true);
@@ -630,6 +666,7 @@ internal sealed class MeitouCustomStartPanel
     {
         if (OwnsEdit(canvas.Input)) canvas.Input.CancelEdit();
         _skills = false;
+        _relations.Shown = false;
         _activeSlot = slot;
         _search = "";
         canvas.Input.SetScroll(IdSkillsScroll, 0f);
