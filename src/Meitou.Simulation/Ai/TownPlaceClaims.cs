@@ -197,6 +197,10 @@ sealed class TownPlaceClaims(PopulationData data)
     struct OperatorScan
     {
         /// <summary>
+        /// The world, for where the seat an operator sits on stands.
+        /// </summary>
+        public World World;
+        /// <summary>
         /// The characters (last tick's positions).
         /// </summary>
         public CharacterTable Table;
@@ -407,20 +411,37 @@ sealed class TownPlaceClaims(PopulationData data)
     }
 
     /// <summary>
-    /// Whether a character working a machine (<see cref="CharacterTask.Operate"/>) is on the spot, as of the last tick.
+    /// How far from its origin a shared seat's sitters are looked for (<see cref="Production.SharedSeats"/>; the base Bench's outer nodes are 7 off).
+    /// </summary>
+    const float SharedSeatReach = 40;
+
+    /// <summary>
+    /// Whether a character working a machine (<see cref="CharacterTask.Operate"/>) is on the spot, as of the last tick; one at its own place of the
+    /// shared seat that stands there counts too.
     /// </summary>
     internal static bool Operated(World world, Vector3 at)
     {
-        var scan = new OperatorScan { Table = world.Characters, At = at };
-        world.Grid.Query(at.X, at.Z, 1, ref scan, static (int other, ref OperatorScan st) =>
+        var scan = new OperatorScan { World = world, Table = world.Characters, At = at };
+        world.Grid.Query(at.X, at.Z, SharedSeatReach, ref scan, static (int other, ref OperatorScan st) =>
         {
             var prev = st.Table.Previous;
             if (st.Found || (uint)other >= (uint)prev.Length || !prev[other].Alive || prev[other].Task != (byte)CharacterTask.Operate) return;
-            st.Found = Vector2.DistanceSquared(Flat(prev[other].Position), Flat(st.At)) < 1
-                && MathF.Abs(prev[other].Position.Y - st.At.Y) <= AiSystem.FloorSlack;
+            st.Found = OnSpot(prev[other].Position, st.At)
+                || st.Table.Cold(other) is { Operating: true, OperateSite: { } seat } && SeatOrigin(st.World, seat) is { } origin && OnSpot(origin, st.At);
         });
         return scan.Found;
     }
+
+    /// <summary>
+    /// Whether <paramref name="at"/> is on <paramref name="spot"/>: within 1 flat and on its floor.
+    /// </summary>
+    static bool OnSpot(Vector3 at, Vector3 spot) =>
+        Vector2.DistanceSquared(Flat(at), Flat(spot)) < 1 && MathF.Abs(at.Y - spot.Y) <= AiSystem.FloorSlack;
+
+    /// <summary>
+    /// Where the town seat or building <paramref name="site"/> stands; null for neither.
+    /// </summary>
+    static Vector3? SeatOrigin(World world, string site) => world.Fixtures.FindSeat(site)?.Position ?? world.Buildings.Find(site)?.Position;
 
     /// <summary>
     /// Gathers <see cref="_usedDummies"/>: the training dummies characters operate as of the last tick, walking there included.

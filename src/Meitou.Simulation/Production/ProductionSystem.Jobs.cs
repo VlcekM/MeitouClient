@@ -739,12 +739,16 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// A sitter or sleeper at its chair or bed: on the seat's origin facing its way, as the original's <c>Task_OperateMachine</c>
-    /// (docs/game/ai-tasks.md "Town goals"); a seat playing a bed's clip lies it at its nearest use node with <see cref="World.SeatBedFix"/>.
+    /// (docs/game/ai-tasks.md "Town goals"); a seat that holds more than one
+    /// has a place for each (<see cref="SharedSeats"/>); one playing a bed's clip lies it at its nearest use node with <see cref="World.SeatBedFix"/>.
     /// </summary>
-    void Settle(World world, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m)
+    void Settle(World world, int slot, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m)
     {
-        (n.Position, n.Yaw) = world.SeatBedFix && _seatBeds.LieSpot(site, m.Data.Animation, n.Position) is { } lie ? lie
-                : (site.Position, SeatFacing(world, site, m));
+        float facing = SeatFacing(world, site, m);
+        if (_sharedSeats.SpotFor(world, slot, site, m.Data, facing) is { } own) (n.Position, n.Yaw) = own;
+        else if (world.SeatBedFix && _seatBeds.LieSpot(site, m.Data.Animation, n.Position) is { } lie) (n.Position, n.Yaw) = lie;
+        else (n.Position, n.Yaw) = (site.Position, facing);
+
         n.Velocity = default;
         m.Operators++;
         cold.Operating = true;

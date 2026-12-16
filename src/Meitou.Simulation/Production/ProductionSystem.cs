@@ -141,6 +141,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         this._nodes = nodes;
         _smiths = new SmithViewCache(db);
         _seatBeds = new SeatBeds(db);
+        _sharedSeats = new SharedSeats(_seatBeds);
         UnloadedProduction = Settings.UnloadedProduction;
     }
 
@@ -506,6 +507,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// The seats that play a bed's clip, lain on at their use nodes with <see cref="World.SeatBedFix"/>.
     /// </summary>
     readonly SeatBeds _seatBeds;
+    /// <summary>
+    /// The places of the seats that hold more than one.
+    /// </summary>
+    readonly SharedSeats _sharedSeats;
 
     /// <summary>
     /// The clip a turret's gunner holds.
@@ -1666,7 +1671,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 return true;
             }
 
-            Settle(world, ref n, cold, site, m);
+            Settle(world, i, ref n, cold, site, m);
             OperatingXp(world, cold, m.Data.Stat, dt);
             return true;
         }

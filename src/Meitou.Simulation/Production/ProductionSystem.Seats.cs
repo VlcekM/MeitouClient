@@ -22,7 +22,7 @@ public enum SeatAnswer : byte
     /// </summary>
     NotASeat,
     /// <summary>
-    /// Another character sits there or is on its way to it (one sitter per seat).
+    /// No place is left: others sit there or are on their way to it (one sitter per seat, or a shared seat's places), or one the AI seated rests there.
     /// </summary>
     Taken,
     /// <summary>
@@ -141,10 +141,11 @@ public sealed partial class ProductionSystem
         if (SeatSite(world, seat) is not { } site) return SeatAnswer.NotASeat;
         if (!CanSitDown(world, cold)) return SeatAnswer.Unable;
 
-        // Another rests there (the AI's sitters too), or one other character is on the operate task for it, walking there included: one sitter per
-        // seat whatever its max operators, since the act-out has only the seat's origin to put a sitter on.
+        // Another rests there (the AI's sitters too), or the characters on the operate task for it, walking there included, fill its places: one
+        // whatever its max operators, unless the seat has use nodes to put each sitter on (SharedSeats).
         int own = cold.OperateSite == seat ? 1 : 0;
-        if (SeatTaken(world, site, seat, slot, own, 1)) return SeatAnswer.Taken;
+        int places = Data(site.Record) is { } data ? _sharedSeats.Places(site, data) : 1;
+        if (SeatTaken(world, site, seat, slot, own, places)) return SeatAnswer.Taken;
 
         return ShutTo(world, slot, site.Position) ? SeatAnswer.ShutOut : SeatAnswer.Seated;
     }
@@ -153,8 +154,8 @@ public sealed partial class ProductionSystem
     /// Puts the character at <paramref name="slot"/> on seat <paramref name="seat"/> as the player's Use order does (serial phases only; docs/modding.md
     /// "Seats"): when <see cref="CanSit"/> answers <see cref="SeatAnswer.Seated"/>, the operate task starts through <see cref="TaskStart.Start"/> as
     /// row <paramref name="row"/> (a code mod's, from <see cref="SimulationExtensions.FirstModCode"/> up) from <paramref name="source"/>, so the
-    /// character walks there and sits on the seat's origin facing its way; one already on that seat on that row is left as it is. Any other answer
-    /// changes nothing and is logged once per row, seat and answer.
+    /// character walks there and sits on the seat's origin, or its own place of a shared seat, facing its way; one already on that seat on that row
+    /// is left as it is. Any other answer changes nothing and is logged once per row, seat and answer.
     /// </summary>
     public SeatAnswer SitOn(World world, int slot, string seat, TaskType row, TaskSource source)
     {

@@ -1919,6 +1919,12 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
 - Chairs (**Verified**, BUILDING_FUNCTIONALITY records of gamedata.base / rebirth.mod / the install's mods, dumped): BuildingFunction 17 BF_CHAIR
   `chair`, `chair-fixed`, `chair-fixed 180` (animation "sitting chair"; Stool, Old Stool, Bench, Sitting Box) and `sit on floor (no chair)`
   ("sitting idle"; Sitting Pillow, Sitting spot (invisible)); 24 BF_THRONE `throne chair` ("sitting chair"); all `max operators` 1, all `use range` 10.
+- <a id="shared-seats"></a>Shared seats (Meitou, engine choice, `SharedSeats`; the original puts every sitter on the seat's origin): on a seat with `max operators`
+  above 1 and two or more use nodes, each operator sits at the nearest node no other is on, facing the seat's way turned by the node's own yaw, and
+  stays there; with more operators than nodes the rest sit on the origin. This covers the Use order, jobs, player characters sitting around and a mod's
+  `SitOn`; a townsperson the AI seats still takes the whole seat, and none claims one in use (`TownPlaceClaims.Operated`). The base Bench has three nodes
+  side by side on its seat, about 6 apart (**Verified**, its record in the base data), but `max operators` 1, so it changes only under a mod that raises it.
+  **Verified** by `SharedSeatTests`.
 - Reaching a seat (**Verified**, `FUN_1405a2450`: a target that is not a point, hand type 0xb, goes to `AI::isWithinChoppingRange` `FUN_14059c6d0`):
   the seat is a building target, so the finished-path shortcut of a point target does not apply. The sitter arrives within the seat's reach
   (`use range` 10, 20 when stopped) of its position marker and on its floor, or within 15 in height inside a building

@@ -84,6 +84,6 @@ sealed class SeatBeds(GameDatabase db)
     /// <summary>
     /// A record's use nodes, empty for none or an unknown record.
     /// </summary>
-    UseNode[] NodesOf(string record) =>
+    internal UseNode[] NodesOf(string record) =>
         _nodes.GetOrAdd(record, id => db.Find(id) is { } building ? FixtureRegistry.UseNodes(db, building) ?? [] : []);
 }
