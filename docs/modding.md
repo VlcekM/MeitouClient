@@ -1176,7 +1176,6 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     (one that pushes nothing makes no mesh), so change them in steps, not every tick. Once a mod's tick system faults in a world, its layers
     are no longer drawn there. `cold.LookBulgeLayers` lists each layer on a character (mod, bulges, strength, drawn) for diagnostics. Display
     only: not hashed or saved; set them again after a load. Engine API, not in the original.
-  - MeitouClientSandbox only (not upstream): `CharacterCold.LookBulges`, the fork's first list, is one shared layer drawn before every mod's.
   - **Verified** by `OgreMeshBulgeTests` (order kept out and in, all round, stretched and along a bone, normals, falloff, layers in load order
     with strengths and steps, faulted mods, the mesh cache key); not yet seen in a running game.
 - **Medical meters:** `AddMedicalMeter(label)` returns a `ModMeter` (`ModMeters`, `src/Meitou.Simulation/Bodies`): a bar on the medical panel after

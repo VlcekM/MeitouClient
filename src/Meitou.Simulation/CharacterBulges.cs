@@ -3,16 +3,10 @@ using Meitou.Data.Characters;
 namespace Meitou.Simulation;
 
 /// <summary>
-/// A character's display-only look edits by layer (<see cref="ModLookBulges.Order"/>, load order; the fork-only <see cref="CharacterCold.LookBulges"/>
-/// first), each with its strength. No list already published to a rendering worker is ever changed.
+/// A character's display-only look edits by layer (<see cref="ModLookBulges.Order"/>, load order), each with its strength. No list already published to a rendering worker is ever changed.
 /// </summary>
 internal sealed class CharacterBulges
 {
-    /// <summary>
-    /// The place of the fork-only <see cref="CharacterCold.LookBulges"/> list, before every mod's layer.
-    /// </summary>
-    public const int Shared = -1;
-
     /// <summary>
     /// One layer on this character: its bulges as set and its strength.
     /// </summary>
@@ -137,7 +131,7 @@ internal sealed class CharacterBulges
     /// <summary>
     /// Whether a layer of <paramref name="mod"/> is left out: its mod has faulted in this world.
     /// </summary>
-    static bool Dropped(string mod, ModSystemFaults? faults) => mod.Length > 0 && faults is not null && faults.HasFaulted(mod);
+    static bool Dropped(string mod, ModSystemFaults? faults) => faults is not null && faults.HasFaulted(mod);
 
     /// <summary>
     /// The entry of <paramref name="layer"/>, made when missing.

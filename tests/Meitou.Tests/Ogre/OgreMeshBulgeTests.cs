@@ -217,7 +217,6 @@ public sealed class OgreMeshBulgeTests
         var first = cold.DrawnAppearance()!;
         Assert.Equal([side, other, pull], first.Bulges);
         Assert.Equal([pull], muscle.Of(cold));
-        Assert.Empty(cold.LookBulges);
 
         weight.Set(cold, [side, other]);
         Assert.Same(first, cold.DrawnAppearance());
@@ -239,27 +238,29 @@ public sealed class OgreMeshBulgeTests
     }
 
     /// <summary>
-    /// The fork's shared list is drawn before every mod's layer and cannot see or clear one. Changing clothes keeps both edits.
+    /// Changing the appearance keeps every layer's bulges, and clearing one layer leaves the other's.
     /// </summary>
     [Fact]
-    public void SharedListKeepsItsOwnLayer()
+    public void LayersSurviveANewAppearance()
     {
-        var legacy = new LookBulge("root", Vector3.Zero, 3, 1);
-        var named = legacy with { Push = -1 };
-        var cold = new CharacterCold { LookBulges = [legacy] };
+        var belly = new LookBulge("root", Vector3.Zero, 3, 1);
+        var named = belly with { Push = -1 };
+        var cold = new CharacterCold();
+        var first = Layer("belly");
+        first.Set(cold, [belly]);
         Layer("muscle").Set(cold, [named]);
         Assert.Null(cold.DrawnAppearance());
 
         cold.Appearance = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "First race") };
         var old = cold.DrawnAppearance()!;
-        Assert.Equal([legacy], cold.LookBulges);
-        Assert.Equal([legacy, named], old.Bulges);
+        Assert.Equal([belly], first.Of(cold));
+        Assert.Equal([belly, named], old.Bulges);
 
         cold.Appearance = new CharacterAppearance { Race = GameRecord.Synthetic("2-test", FcsRecordType.Race, "New race") };
         Assert.Same(cold.Appearance.Race, cold.DrawnAppearance()!.Race);
-        cold.LookBulges = [];
+        first.Clear(cold);
         Assert.Equal([named], cold.DrawnAppearance()!.Bulges);
-        Assert.Equal([legacy, named], old.Bulges);
+        Assert.Equal([belly, named], old.Bulges);
     }
 
     /// <summary>
@@ -280,19 +281,21 @@ public sealed class OgreMeshBulgeTests
     }
 
     /// <summary>
-    /// A layer the registry has not taken reads nothing, not even the fork's shared list, and sets nothing.
+    /// A layer the registry has not taken reads nothing, not even another mod's layer, and sets nothing.
     /// </summary>
     [Fact]
     public void UntakenLayerReadsNothing()
     {
-        var shared = new LookBulge("root", Vector3.Zero, 3, 1);
-        var cold = new CharacterCold { LookBulges = [shared] };
+        var bulge = new LookBulge("root", Vector3.Zero, 3, 1);
+        var cold = new CharacterCold();
+        var taken = Layer("taken");
+        taken.Set(cold, [bulge]);
         var untaken = new ModLookBulges("untaken");
 
         Assert.Empty(untaken.Of(cold));
         Assert.Equal(1, untaken.StrengthOf(cold));
         untaken.SetStrength(cold, 0);
-        Assert.Equal([shared], cold.LookBulges);
+        Assert.Equal([bulge], taken.Of(cold));
         Assert.Single(cold.LookBulgeLayers);
     }
 

@@ -1028,16 +1028,6 @@ public sealed class CharacterCold
     CharacterBulges? _bulges;
 
     /// <summary>
-    /// The fork's first look bulge list (MeitouClientSandbox only, never upstream): one shared layer drawn before every mod's
-    /// <see cref="ModLookBulges"/>, kept for mods built before the layers. Reading or clearing it leaves the mods' layers alone.
-    /// </summary>
-    public IReadOnlyList<LookBulge> LookBulges
-    {
-        get => BulgesOf(CharacterBulges.Shared);
-        set => SetBulges(CharacterBulges.Shared, value);
-    }
-
-    /// <summary>
     /// The bulges of layer <paramref name="layer"/>; empty for none.
     /// </summary>
     internal IReadOnlyList<LookBulge> BulgesOf(int layer) => _bulges?.Get(layer) ?? [];

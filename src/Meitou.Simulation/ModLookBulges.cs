@@ -3,8 +3,7 @@ using Meitou.Data.Characters;
 namespace Meitou.Simulation;
 
 /// <summary>
-/// What one layer of look bulges does to a character, for diagnostics (<see cref="CharacterCold.LookBulgeLayers"/>): the mod that owns it (empty
-/// for the fork's shared <see cref="CharacterCold.LookBulges"/> list), how many bulges it holds, its strength, and whether it is drawn (not when its
+/// What one layer of look bulges does to a character, for diagnostics (<see cref="CharacterCold.LookBulgeLayers"/>): the mod that owns it, how many bulges it holds, its strength, and whether it is drawn (not when its
 /// mod has faulted or its strength is 0).
 /// </summary>
 public readonly record struct LookBulgeLayer(string Mod, int Bulges, float Strength, bool Drawn);
@@ -62,7 +61,7 @@ public sealed class ModLookBulges
     }
 
     /// <summary>
-    /// The mod owning the layer at <paramref name="order"/>; empty for the fork's shared list or an unknown place.
+    /// The mod owning the layer at <paramref name="order"/>; empty for an unknown place.
     /// </summary>
     internal static string ModAt(int order)
     {
