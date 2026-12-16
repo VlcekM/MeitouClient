@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.World;
+using static Meitou.Modding.FiniteVectors;
 
 namespace Meitou.Modding;
 
@@ -15,17 +16,55 @@ internal readonly record struct ModTerrainDecalRequest(TerrainDecalType Type, Ve
 /// </summary>
 internal sealed class ModDecals
 {
+    /// <summary>
+    /// The most decals queued between two frames; further requests are refused.
+    /// </summary>
     public const int MaxPerFrame = 64;
-    public const float MinSize = 0.05f, MaxSize = 200f;
-    public const float MinLifeSeconds = 0.5f, MaxLifeSeconds = 600f;
 
-    readonly object _lock = new();
+    /// <summary>
+    /// The smallest decal size accepted (world units).
+    /// </summary>
+    public const float MinSize = 0.05f;
+
+    /// <summary>
+    /// The largest decal size accepted (world units).
+    /// </summary>
+    public const float MaxSize = 200f;
+
+    /// <summary>
+    /// The shortest lifetime accepted (game seconds).
+    /// </summary>
+    public const float MinLifeSeconds = 0.5f;
+
+    /// <summary>
+    /// The longest lifetime accepted (game seconds).
+    /// </summary>
+    public const float MaxLifeSeconds = 600f;
+
+    /// <summary>
+    /// Guards <see cref="_queued"/>: mods may ask from any thread.
+    /// </summary>
+    readonly Lock _lock = new();
+
+    /// <summary>
+    /// The decals asked for since the last drain.
+    /// </summary>
     readonly List<ModTerrainDecalRequest> _queued = [];
+
+    /// <summary>
+    /// The store's random source for the decals' texture variant and turn; seeded, so a run is repeatable.
+    /// </summary>
     readonly Random _random = new(0x5A17_0EC4);
 
+    /// <summary>
+    /// How many decals wait for the next drain.
+    /// </summary>
     public int Count
     {
-        get { lock (_lock) return _queued.Count; }
+        get
+        {
+            lock (_lock) return _queued.Count;
+        }
     }
 
     /// <summary>
@@ -33,7 +72,7 @@ internal sealed class ModDecals
     /// </summary>
     public bool Add(TerrainDecalType type, Vector3 position, Vector2 direction, float size, uint colour, float lifeSeconds)
     {
-        if (!IsFinite(position) || !IsFinite(direction)) return false;
+        if (!Finite(position) || !Finite(direction)) return false;
         if (!float.IsFinite(size) || size < MinSize || size > MaxSize) return false;
         if (!float.IsFinite(lifeSeconds) || lifeSeconds < MinLifeSeconds || lifeSeconds > MaxLifeSeconds) return false;
 
@@ -41,6 +80,7 @@ internal sealed class ModDecals
         lock (_lock)
         {
             if (_queued.Count >= MaxPerFrame) return false;
+
             _queued.Add(new ModTerrainDecalRequest(type, position, dir, size, colour, lifeSeconds));
             return true;
         }
@@ -55,14 +95,12 @@ internal sealed class ModDecals
         lock (_lock)
         {
             if (_queued.Count == 0) return 0;
+
             batch = [.. _queued];
             _queued.Clear();
         }
-        for (int i = 0; i < batch.Length; i++)
-        {
-            ref readonly var d = ref batch[i];
-            store.Add(d.Type, d.Position, d.Direction, d.Size, d.Colour, d.LifeSeconds, _random);
-        }
+
+        foreach (var d in batch) store.Add(d.Type, d.Position, d.Direction, d.Size, d.Colour, d.LifeSeconds, _random);
         return batch.Length;
     }
 
@@ -73,7 +111,4 @@ internal sealed class ModDecals
     {
         lock (_lock) _queued.Clear();
     }
-
-    static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
-    static bool IsFinite(Vector2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y);
 }

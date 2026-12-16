@@ -657,8 +657,9 @@ public sealed class ModContext
     }
 
     /// <summary>
-    /// Registers a display-side contributor called when the character stats panel builds its controls, in mod load order, with the shown
-    /// character's id and the panel's <see cref="UiControl"/> list. Zero simulation or <c>World.StateHash</c> impact; a throw disables the
+    /// Registers a display-side contributor called when the character stats panel builds its controls (docs/modding.md "Stats panel content"), in
+    /// mod load order, with the shown character's id and the panel's <see cref="UiControl"/> list: the MyGUI stats screen of the Faithful
+    /// interface; the Meitou HUD's stats window does not call it. Zero simulation or <c>World.StateHash</c> impact; a throw disables the
     /// contributor and logs once.
     /// </summary>
     public void AddStatsContent(Action<CharacterId, List<UiControl>> contributor)
@@ -797,19 +798,20 @@ public sealed class ModContext
     }
 
     /// <summary>
-    /// Stamps a display-only terrain decal (scorch mark, blood stain, impact mark) at <paramref name="position"/>, fading over
-    /// <paramref name="lifeSeconds"/> of game time (clamped to [<see cref="ModDecals.MinLifeSeconds"/>, <see cref="ModDecals.MaxLifeSeconds"/>]).
+    /// Stamps a display-only terrain decal (scorch mark, blood stain, impact mark) at <paramref name="position"/> (docs/modding.md "Terrain
+    /// decals"), <paramref name="size"/> world units across (<see cref="ModDecals.MinSize"/> to <see cref="ModDecals.MaxSize"/>), fading over
+    /// <paramref name="lifeSeconds"/> of game time (<see cref="ModDecals.MinLifeSeconds"/> to <see cref="ModDecals.MaxLifeSeconds"/>).
     /// <paramref name="abgrColour"/> is packed ABGR (alpha in the top byte, red in the bottom). Capped at <see cref="ModDecals.MaxPerFrame"/> per
-    /// frame; zero simulation or <c>World.StateHash</c> impact. Returns false if parameters are invalid or the frame cap is reached.
+    /// frame; zero simulation or <c>World.StateHash</c> impact. Returns false if a value is not finite or out of range, or the frame cap is reached.
     /// </summary>
     public bool AddTerrainDecal(Data.World.TerrainDecalType type, System.Numerics.Vector3 position, System.Numerics.Vector2 direction, float size,
         uint abgrColour, float lifeSeconds = 99f) =>
         _registry.Decals.Add(type, position, direction, size, abgrColour, lifeSeconds);
 
     /// <summary>
-    /// Queues a display-only tracer streak from <paramref name="tail"/> to <paramref name="head"/> for this frame (drawn at full resolution by
-    /// <see cref="Game.Rendering.Particles.ParticleRenderer"/>). Capped at <see cref="ModTracers.MaxPerFrame"/> per frame; zero simulation or
-    /// <c>World.StateHash</c> impact. Returns false if parameters are invalid or the frame cap is reached.
+    /// Queues a display-only tracer streak from <paramref name="tail"/> to <paramref name="head"/> for this frame (docs/modding.md "Tracers"; drawn
+    /// at full resolution by <see cref="Game.Rendering.Particles.ParticleRenderer"/>). Capped at <see cref="ModTracers.MaxPerFrame"/> per frame;
+    /// zero simulation or <c>World.StateHash</c> impact. Returns false if parameters are invalid or the frame cap is reached.
     /// </summary>
     public bool AddTracer(System.Numerics.Vector3 head, System.Numerics.Vector3 tail, float width, System.Numerics.Vector4 colour) =>
         _registry.Tracers.Add(head, tail, width, colour);
@@ -912,8 +914,8 @@ public sealed class ModContext
 
     /// <summary>
     /// Subscribes to read-only building lifecycle transitions (placed, completed, destroyed/ruined, repaired, removed) observed on the host
-    /// thread across snapshots. Strictly display/host-side: zero simulation or <c>World.StateHash</c> impact. A throw disables the subscriber and
-    /// logs once.
+    /// thread across snapshots (docs/modding.md "Building event feed"; <c>WorldSnapshot.Buildings</c> only, not nests or town buildings).
+    /// Strictly display/host-side: zero simulation or <c>World.StateHash</c> impact. A throw disables the subscriber and logs once.
     /// </summary>
     public void AddBuildingEventFeed(Action<IReadOnlyList<BuildingLifecycleEvent>> view)
     {

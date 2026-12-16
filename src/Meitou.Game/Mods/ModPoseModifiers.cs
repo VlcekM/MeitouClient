@@ -88,14 +88,10 @@ public interface IPoseModifier
 /// </summary>
 internal sealed class ModPoseModifiers
 {
-    sealed class Entry(string owner, IPoseModifier modifier)
-    {
-        public string Owner { get; } = owner;
-        public IPoseModifier Modifier { get; } = modifier;
-        public volatile bool Faulted;
-    }
-
-    volatile Entry[] _entries = [];
+    /// <summary>
+    /// The modifiers in the order they run; replaced whole when a mod commits, so the repose workers read it without a lock.
+    /// </summary>
+    volatile ModHookEntry<IPoseModifier>[] _entries = [];
 
     /// <summary>
     /// Whether any pose modifiers are registered (fast-path skip when false).
@@ -105,33 +101,28 @@ internal sealed class ModPoseModifiers
     /// <summary>
     /// Commits one mod's pose modifiers into the ordered array.
     /// </summary>
-    public void Add(string owner, IReadOnlyList<IPoseModifier> modifiers)
-    {
-        if (modifiers.Count == 0) return;
-
-        var added = modifiers.Select(m => new Entry(owner, m));
-        _entries = [.. _entries.Concat(added).OrderBy(e => e.Modifier.Priority)];
-    }
+    public void Add(string owner, IReadOnlyList<IPoseModifier> modifiers) =>
+        _entries = ModHookEntry<IPoseModifier>.Ordered(_entries, owner, modifiers, m => m.Priority);
 
     /// <summary>
     /// True if any non-faulted modifier requests a repose for <paramref name="characterKey"/> this frame.
     /// </summary>
     public bool NeedsRepose(long characterKey)
     {
-        var entries = _entries;
-        for (int i = 0; i < entries.Length; i++)
+        foreach (var e in _entries)
         {
-            var e = entries[i];
             if (e.Faulted) continue;
+
             try
             {
-                if (e.Modifier.NeedsRepose(characterKey)) return true;
+                if (e.Hook.NeedsRepose(characterKey)) return true;
             }
             catch (Exception ex)
             {
-                Fault(e, "NeedsRepose", ex);
+                e.Fault(nameof(IPoseModifier.NeedsRepose), ex);
             }
         }
+
         return false;
     }
 
@@ -140,21 +131,21 @@ internal sealed class ModPoseModifiers
     /// </summary>
     public BonePose? ResolveBonePose(in PoseModifierContext context, BonePose? current)
     {
-        var entries = _entries;
         var bones = current;
-        for (int i = 0; i < entries.Length; i++)
+        foreach (var e in _entries)
         {
-            var e = entries[i];
             if (e.Faulted) continue;
+
             try
             {
-                bones = e.Modifier.ResolveBonePose(in context, bones);
+                bones = e.Hook.ResolveBonePose(in context, bones);
             }
             catch (Exception ex)
             {
-                Fault(e, "ResolveBonePose", ex);
+                e.Fault(nameof(IPoseModifier.ResolveBonePose), ex);
             }
         }
+
         return bones;
     }
 
@@ -163,25 +154,19 @@ internal sealed class ModPoseModifiers
     /// </summary>
     public void ModifyPalette(in PoseModifierContext context, Span<Matrix4x4> palette)
     {
-        var entries = _entries;
-        for (int i = 0; i < entries.Length; i++)
+        foreach (var e in _entries)
         {
-            var e = entries[i];
             if (e.Faulted) continue;
+
             try
             {
-                e.Modifier.ModifyPalette(in context, palette);
+                e.Hook.ModifyPalette(in context, palette);
             }
             catch (Exception ex)
             {
-                Fault(e, "ModifyPalette", ex);
+                e.Fault(nameof(IPoseModifier.ModifyPalette), ex);
             }
         }
     }
-
-    static void Fault(Entry entry, string stage, Exception ex)
-    {
-        entry.Faulted = true;
-        Console.Error.WriteLine($"mods      {entry.Owner}: pose modifier {stage} faulted and was disabled: {ex.Message}");
-    }
 }
+

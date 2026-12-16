@@ -215,10 +215,9 @@ public sealed partial class ModFrame
     public string? RegionNameAt(Vector3 position) => _host.ActiveWeather?.World.RegionAt(position.X, position.Z)?.Def.Name;
 
     /// <summary>
-    /// Whether world point <paramref name="position"/> sits inside a loaded building interior.
+    /// Whether world point <paramref name="position"/> sits inside a loaded building interior: <see cref="InteriorAt"/> is not null.
     /// </summary>
-    public bool IsInteriorAt(Vector3 position) =>
-        _host.ActiveObjects?.InteriorAt(position, Game.Host.WorldSync.InteriorView.InsideMargin) is not null;
+    public bool IsInteriorAt(Vector3 position) => _host.Interiors.InteriorAt(position) is not null;
 
     /// <summary>
     /// The screen pixel of world point <paramref name="point"/> as the last frame was drawn; null behind the camera.

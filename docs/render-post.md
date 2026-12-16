@@ -477,8 +477,9 @@ it comes after, and a defocused light keeps its glow.
 Each writes its own target: the upscaler's output is the next frame's history. The world's overlays (UI, panels) draw later in their own layer.
 
 It runs only in a whole view of a scene (`PostOptions.CameraEffectsHeld`, `ViewWindow`), in the free camera, on a camera the cinema holds, with its editor (F6) open
-or recording (`PostOptions.CinematicView`, set per frame by the game), never over the title. "Camera effects in the strategy camera" (`CameraEffectsEverywhere`, off)
-adds that camera. Both backends run the depth of field, the vignette, the grain and photo mode's filter.
+or recording, or where a mod's [camera modifier](modding.md#camera-modifiers) asks for it (`PostOptions.CinematicView`, set per frame by the game), never over
+the title. "Camera effects in the strategy camera" (`CameraEffectsEverywhere`, off) adds that camera. Both backends run the depth of field, the vignette, the
+grain and photo mode's filter; the Metal loop never sets `CinematicView` (on by default), so there they run in every camera.
 
 ## Letterbox
 

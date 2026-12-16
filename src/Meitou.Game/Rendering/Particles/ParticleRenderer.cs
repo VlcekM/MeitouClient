@@ -1177,7 +1177,9 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
                 bool streak = fire && sim.CrossingTime(t) < StreakSeconds;
                 bool lateStreak = (streak || rain) && StreaksAfterUpscale is not null;
                 if (lateStreak) _lateStreaks++;
-                if (pixelsPerUnit > 0 && !rain && !fire && !u.FullResolution && (material.Blend == ParticleBlend.Alpha || material.Blend == ParticleBlend.Add))
+                // A mod's effect on an anchor marked AtFullResolution never goes to the low-resolution targets (docs/modding.md "Visual effects").
+                bool lowResBlend = material.Blend == ParticleBlend.Alpha || material.Blend == ParticleBlend.Add;
+                if (pixelsPerUnit > 0 && !rain && !fire && !u.FullResolution && lowResBlend)
                 {
                     float needed = material.Texture is { } name && _pixelsNeeded.TryGetValue(name, out float texels) ? texels : 1;
                     (divisor, fill) = DivisorFor(_scratch.AsSpan(0, written), forward, nearPlane, pixelsPerUnit, screenPixels, forcedDivisor,

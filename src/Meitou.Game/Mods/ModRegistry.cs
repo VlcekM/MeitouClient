@@ -203,6 +203,7 @@ sealed class ModRegistrations
     /// Character stats panel content contributors (<see cref="ModContext.AddStatsContent"/>).
     /// </summary>
     public List<Action<CharacterId, List<Data.Ui.UiControl>>> StatsContent { get; } = [];
+    /// <summary>
     /// The placement rules.
     /// </summary>
     public List<ModPlacementRule> PlacementRules { get; } = [];

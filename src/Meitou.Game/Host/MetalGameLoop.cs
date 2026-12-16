@@ -3086,16 +3086,21 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The squad tour and character flights hold the camera while they fly; otherwise the rig owns the view.
         if (_photo is { Active: true } && (host.Transitions.Covered || host.TitleScreen.TitleVisible)) _photo.Abandon();   // its world is gone
         if (!_tourHolds) host.CameraSync.ApplyCamera(host.Session.CameraAt());
+        bool photo = _photo is { Active: true };
+
+        // The code mods' camera modifiers (docs/modding.md "Camera modifiers"). Metal draws the camera effects in every camera (it never sets
+        // PostOptions.CinematicView), so a modifier's CinematicView only takes the near tree fade away here.
         bool modCinematicView = false;
         if (!host.TitleScreen.TitleVisible && host.Modding?.Mods?.CameraModifiers is { Any: true } cameraMods)
-        {
-            modCinematicView = cameraMods.Apply(host.Camera, dt, host.Session.Camera.IsFree, _tourHolds,
-                _photo is { Active: true }, false);
-        }
+            modCinematicView = cameraMods.Apply(host.Camera, dt, host.Session.Camera.IsFree, _tourHolds, photo, false);
 
-        // The near tree fade (FoliageNearFade): the gameplay camera only, not the free camera, a flight, photo mode or the title.
+        // The near tree fade (FoliageNearFade): the gameplay camera only, not the free camera, a flight, a mod's cinematic view, photo mode or the
+        // title.
         if (_foliage is not null)
-            _foliage.NearFade.Gameplay = !host.Session.Camera.IsFree && !_tourHolds && !modCinematicView && !host.TitleScreen.TitleVisible && _photo is not { Active: true };
+        {
+            bool gameplayCamera = !host.Session.Camera.IsFree && !_tourHolds && !modCinematicView;
+            _foliage.NearFade.Gameplay = gameplayCamera && !host.TitleScreen.TitleVisible && !photo;
+        }
         _photo?.Apply();   // the roll, lens, exposure and hour for this frame's draw, over the camera the rig just placed
         if (_tour.Active && !_tour.Advance(dt, host.Camera, TourPosition)) EndTour();
         host.Gpu.Ahead = _tour.ArrivalEye(TourPosition) ?? host.Transitions.LoadAhead;

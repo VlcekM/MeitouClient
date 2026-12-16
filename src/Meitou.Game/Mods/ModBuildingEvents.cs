@@ -8,20 +8,35 @@ namespace Meitou.Modding;
 /// </summary>
 public enum BuildingLifecycleEventKind
 {
-    /// <summary>A new building site appeared in the world snapshot.</summary>
+    /// <summary>
+    /// A new building site appeared in the world snapshot.
+    /// </summary>
     Placed,
-    /// <summary>An incomplete building finished construction.</summary>
+
+    /// <summary>
+    /// An incomplete building finished construction.
+    /// </summary>
     Completed,
-    /// <summary>A building transitioned to destroyed/ruined.</summary>
+
+    /// <summary>
+    /// A building transitioned to destroyed/ruined.
+    /// </summary>
     Destroyed,
-    /// <summary>A destroyed building was repaired back to intact.</summary>
+
+    /// <summary>
+    /// A destroyed building is no longer destroyed: a builder's first touch makes it a ruin to rebuild (it completes again later).
+    /// </summary>
     Repaired,
-    /// <summary>A building was dismantled or removed from the world snapshot.</summary>
+
+    /// <summary>
+    /// A building was dismantled or removed from the world snapshot.
+    /// </summary>
     Removed,
 }
 
 /// <summary>
-/// One read-only building lifecycle transition observed on the host thread (<see cref="ModContext.AddBuildingEventFeed"/>).
+/// One read-only building lifecycle transition observed on the host thread (<see cref="ModContext.AddBuildingEventFeed"/>): the building's
+/// <see cref="BuildingSnapshot.Id"/>, record id, name and position, and what happened to it.
 /// </summary>
 public readonly record struct BuildingLifecycleEvent(string Id, string Record, string Name, Vector3 Position, BuildingLifecycleEventKind Kind);
 
@@ -31,26 +46,52 @@ public readonly record struct BuildingLifecycleEvent(string Id, string Record, s
 /// </summary>
 internal sealed class ModBuildingEvents
 {
+    /// <summary>
+    /// What the feed last saw of a building.
+    /// </summary>
     readonly record struct BuildingState(string Record, string Name, Vector3 Position, bool Complete, bool Destroyed);
 
-    sealed class Subscriber(string owner, Action<IReadOnlyList<BuildingLifecycleEvent>> view)
-    {
-        public string Owner { get; } = owner;
-        public Action<IReadOnlyList<BuildingLifecycleEvent>> View { get; } = view;
-        public bool Faulted;
-    }
+    /// <summary>
+    /// The subscribers, in load order.
+    /// </summary>
+    readonly List<ModHookEntry<Action<IReadOnlyList<BuildingLifecycleEvent>>>> _subscribers = [];
 
-    readonly List<Subscriber> _subscribers = [];
+    /// <summary>
+    /// The buildings of the last snapshot diffed, by id.
+    /// </summary>
     readonly Dictionary<string, BuildingState> _known = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The ids in the snapshot being diffed, kept to avoid allocating.
+    /// </summary>
     readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The transitions of the snapshot being diffed, handed to the subscribers; reused.
+    /// </summary>
     readonly List<BuildingLifecycleEvent> _events = [];
+
+    /// <summary>
+    /// The ids gone from the snapshot being diffed, kept to avoid allocating.
+    /// </summary>
+    readonly List<string> _removed = [];
+
+    /// <summary>
+    /// Whether the baseline was taken since the last <see cref="Reset"/>.
+    /// </summary>
     bool _seeded;
 
+    /// <summary>
+    /// Whether any mod subscribed.
+    /// </summary>
     public bool Any => _subscribers.Count > 0;
 
+    /// <summary>
+    /// Commits one mod's subscribers, after the mods before it.
+    /// </summary>
     public void Add(string owner, IReadOnlyList<Action<IReadOnlyList<BuildingLifecycleEvent>>> views)
     {
-        foreach (var v in views) _subscribers.Add(new Subscriber(owner, v));
+        foreach (var v in views) _subscribers.Add(new(owner, v));
     }
 
     /// <summary>
@@ -71,77 +112,100 @@ internal sealed class ModBuildingEvents
     public void Advance(IReadOnlyList<BuildingSnapshot> buildings)
     {
         if (_subscribers.Count == 0) return;
-
         if (!_seeded)
         {
-            for (int i = 0; i < buildings.Count; i++)
-            {
-                var b = buildings[i];
-                _known[b.Id] = new BuildingState(b.Record, b.Name, b.Position, b.Complete, b.Destroyed);
-            }
-            _seeded = true;
+            Seed(buildings);
             return;
         }
 
         _seen.Clear();
         _events.Clear();
-
-        for (int i = 0; i < buildings.Count; i++)
-        {
-            var b = buildings[i];
-            _seen.Add(b.Id);
-            var next = new BuildingState(b.Record, b.Name, b.Position, b.Complete, b.Destroyed);
-            if (!_known.TryGetValue(b.Id, out var prev))
-            {
-                _known[b.Id] = next;
-                _events.Add(new BuildingLifecycleEvent(b.Id, b.Record, b.Name, b.Position, BuildingLifecycleEventKind.Placed));
-                continue;
-            }
-
-            if (prev.Complete != next.Complete || prev.Destroyed != next.Destroyed)
-            {
-                _known[b.Id] = next;
-                if (!prev.Destroyed && next.Destroyed)
-                    _events.Add(new BuildingLifecycleEvent(b.Id, b.Record, b.Name, b.Position, BuildingLifecycleEventKind.Destroyed));
-                else if (prev.Destroyed && !next.Destroyed)
-                    _events.Add(new BuildingLifecycleEvent(b.Id, b.Record, b.Name, b.Position, BuildingLifecycleEventKind.Repaired));
-                else if (!prev.Complete && next.Complete)
-                    _events.Add(new BuildingLifecycleEvent(b.Id, b.Record, b.Name, b.Position, BuildingLifecycleEventKind.Completed));
-            }
-        }
-
-        if (_seen.Count < _known.Count)
-        {
-            List<string>? removed = null;
-            foreach (var kv in _known)
-            {
-                if (_seen.Contains(kv.Key)) continue;
-                removed ??= [];
-                removed.Add(kv.Key);
-                _events.Add(new BuildingLifecycleEvent(kv.Key, kv.Value.Record, kv.Value.Name, kv.Value.Position,
-                    BuildingLifecycleEventKind.Removed));
-            }
-            if (removed is not null)
-            {
-                for (int i = 0; i < removed.Count; i++) _known.Remove(removed[i]);
-            }
-        }
-
+        foreach (var b in buildings) Compare(b);
+        CollectRemoved();
         if (_events.Count == 0) return;
 
-        for (int i = 0; i < _subscribers.Count; i++)
+        Deliver();
+    }
+
+    /// <summary>
+    /// Takes <paramref name="buildings"/> as the baseline, telling nothing.
+    /// </summary>
+    void Seed(IReadOnlyList<BuildingSnapshot> buildings)
+    {
+        foreach (var b in buildings) _known[b.Id] = StateOf(b);
+        _seeded = true;
+    }
+
+    /// <summary>
+    /// Records building <paramref name="b"/> as seen and adds its transition since the last snapshot, if any: placed when new, else destroyed,
+    /// repaired or completed (the first that applies).
+    /// </summary>
+    void Compare(BuildingSnapshot b)
+    {
+        _seen.Add(b.Id);
+        var next = StateOf(b);
+        if (!_known.TryGetValue(b.Id, out var prev))
         {
-            var s = _subscribers[i];
+            _known[b.Id] = next;
+            _events.Add(EventOf(b, BuildingLifecycleEventKind.Placed));
+            return;
+        }
+        if (prev.Complete == next.Complete && prev.Destroyed == next.Destroyed) return;
+
+        _known[b.Id] = next;
+        if (!prev.Destroyed && next.Destroyed)
+            _events.Add(EventOf(b, BuildingLifecycleEventKind.Destroyed));
+        else if (prev.Destroyed && !next.Destroyed)
+            _events.Add(EventOf(b, BuildingLifecycleEventKind.Repaired));
+        else if (!prev.Complete && next.Complete)
+            _events.Add(EventOf(b, BuildingLifecycleEventKind.Completed));
+    }
+
+    /// <summary>
+    /// Adds a removed event for each known building the snapshot no longer has, and forgets it.
+    /// </summary>
+    void CollectRemoved()
+    {
+        if (_seen.Count >= _known.Count) return;
+
+        _removed.Clear();
+        foreach (var (id, state) in _known)
+        {
+            if (_seen.Contains(id)) continue;
+
+            _removed.Add(id);
+            _events.Add(new BuildingLifecycleEvent(id, state.Record, state.Name, state.Position, BuildingLifecycleEventKind.Removed));
+        }
+        foreach (var id in _removed) _known.Remove(id);
+    }
+
+    /// <summary>
+    /// Hands the transitions to each non-faulted subscriber in load order.
+    /// </summary>
+    void Deliver()
+    {
+        foreach (var s in _subscribers)
+        {
             if (s.Faulted) continue;
+
             try
             {
-                s.View(_events);
+                s.Hook(_events);
             }
             catch (Exception ex)
             {
-                s.Faulted = true;
-                Console.Error.WriteLine($"mods      {s.Owner}: building event feed faulted and was disabled: {ex.Message}");
+                s.Fault(nameof(ModContext.AddBuildingEventFeed), ex);
             }
         }
     }
+
+    /// <summary>
+    /// What the feed keeps of building <paramref name="b"/>.
+    /// </summary>
+    static BuildingState StateOf(BuildingSnapshot b) => new(b.Record, b.Name, b.Position, b.Complete, b.Destroyed);
+
+    /// <summary>
+    /// Building <paramref name="b"/>'s event of kind <paramref name="kind"/>.
+    /// </summary>
+    static BuildingLifecycleEvent EventOf(BuildingSnapshot b, BuildingLifecycleEventKind kind) => new(b.Id, b.Record, b.Name, b.Position, kind);
 }

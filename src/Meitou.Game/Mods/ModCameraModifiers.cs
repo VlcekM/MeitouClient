@@ -41,12 +41,14 @@ public ref struct CameraModifierContext
     public float? FieldOfViewOverride { get; set; }
 
     /// <summary>
-    /// Optional depth-of-field focus distance (world units from the eye) for this frame.
+    /// The depth of field's focus distance (world units from the eye; null: automatic focus), starting at the camera's own. What the modifiers
+    /// leave is written to the camera and stays there until changed: set it back to null to give the focus back.
     /// </summary>
     public float? FocusDistance { get; set; }
 
     /// <summary>
-    /// Optional depth-of-field f-number override for this frame.
+    /// The depth of field's f-number (null: the look's aperture), starting at the camera's own. What the modifiers leave is written to the camera
+    /// and stays there until changed: set it back to null to give the aperture back.
     /// </summary>
     public float? Aperture { get; set; }
 
@@ -61,6 +63,9 @@ public ref struct CameraModifierContext
     /// </summary>
     public bool Exclusive { get; set; }
 
+    /// <summary>
+    /// The frame's context over <paramref name="camera"/>, its lens values starting at the camera's own.
+    /// </summary>
     internal CameraModifierContext(WorldCamera camera, double deltaTime, bool isFreeCamera, bool isCinemaActive, bool isPhotoModeActive,
         bool cinematicView)
     {
@@ -94,7 +99,8 @@ public interface ICameraModifier
     void ModifyCamera(ref CameraModifierContext context);
 
     /// <summary>
-    /// Called on the host thread when Photo Mode is entered (<paramref name="active"/> = true) or exited/abandoned (<paramref name="active"/> = false).
+    /// Called on the host thread when Photo Mode is entered (<paramref name="active"/> = true) or exited/abandoned
+    /// (<paramref name="active"/> = false).
     /// </summary>
     void OnPhotoModeChanged(bool active) { }
 }
@@ -105,14 +111,24 @@ public interface ICameraModifier
 /// </summary>
 internal sealed class ModCameraModifiers
 {
-    sealed class Entry(string owner, ICameraModifier modifier)
-    {
-        public string Owner { get; } = owner;
-        public ICameraModifier Modifier { get; } = modifier;
-        public bool Faulted;
-    }
+    /// <summary>
+    /// The narrowest field of view (radians) an override may set; a smaller one is ignored.
+    /// </summary>
+    const float MinFieldOfView = 0.05f;
 
-    Entry[] _entries = [];
+    /// <summary>
+    /// The widest field of view (radians) an override may set; a larger one is ignored.
+    /// </summary>
+    const float MaxFieldOfView = 3.0f;
+
+    /// <summary>
+    /// The modifiers in the order they run.
+    /// </summary>
+    ModHookEntry<ICameraModifier>[] _entries = [];
+
+    /// <summary>
+    /// The camera's field of view before a modifier's override took it; null while none holds it.
+    /// </summary>
     float? _savedFieldOfView;
 
     /// <summary>
@@ -123,55 +139,22 @@ internal sealed class ModCameraModifiers
     /// <summary>
     /// Commits one mod's camera modifiers into the ordered array.
     /// </summary>
-    public void Add(string owner, IReadOnlyList<ICameraModifier> modifiers)
-    {
-        if (modifiers.Count == 0) return;
-
-        var added = modifiers.Select(m => new Entry(owner, m));
-        _entries = [.. _entries.Concat(added).OrderBy(e => e.Modifier.Priority)];
-    }
+    public void Add(string owner, IReadOnlyList<ICameraModifier> modifiers) =>
+        _entries = ModHookEntry<ICameraModifier>.Ordered(_entries, owner, modifiers, m => m.Priority);
 
     /// <summary>
-    /// Applies all non-faulted camera modifiers for this frame on the host thread. Returns the resulting scoped <c>CinematicView</c> flag.
+    /// Applies all non-faulted camera modifiers for this frame on the host thread (none in photo mode, which owns the lens). Returns the resulting
+    /// scoped <c>CinematicView</c> flag.
     /// </summary>
     public bool Apply(WorldCamera camera, double deltaTime, bool isFreeCamera, bool isCinemaActive, bool isPhotoModeActive, bool cinematicView)
     {
-        var entries = _entries;
-        if (entries.Length == 0) return cinematicView;
+        if (_entries.Length == 0) return cinematicView;
 
         var ctx = new CameraModifierContext(camera, deltaTime, isFreeCamera, isCinemaActive, isPhotoModeActive, cinematicView);
+        if (isPhotoModeActive) return ctx.CinematicView;
 
-        if (!isPhotoModeActive)
-        {
-            for (int i = 0; i < entries.Length; i++)
-            {
-                var e = entries[i];
-                if (e.Faulted) continue;
-                try
-                {
-                    e.Modifier.ModifyCamera(ref ctx);
-                }
-                catch (Exception ex)
-                {
-                    Fault(e, "ModifyCamera", ex);
-                }
-                if (ctx.Exclusive) break;
-            }
-
-            if (ctx.FieldOfViewOverride is { } fov && float.IsFinite(fov) && fov > 0.05f && fov < 3.0f)
-            {
-                _savedFieldOfView ??= camera.FieldOfView;
-                camera.FieldOfView = fov;
-            }
-            else if (_savedFieldOfView is { } saved)
-            {
-                if (!isFreeCamera && !isCinemaActive) camera.FieldOfView = saved;
-                _savedFieldOfView = null;
-            }
-
-            camera.FocusDistance = ctx.FocusDistance;
-            camera.Aperture = ctx.Aperture;
-        }
+        RunModifiers(ref ctx);
+        ApplyLens(camera, in ctx, isFreeCamera || isCinemaActive);
 
         return ctx.CinematicView;
     }
@@ -181,25 +164,60 @@ internal sealed class ModCameraModifiers
     /// </summary>
     public void NotifyPhotoMode(bool active)
     {
-        var entries = _entries;
-        for (int i = 0; i < entries.Length; i++)
+        foreach (var e in _entries)
         {
-            var e = entries[i];
             if (e.Faulted) continue;
+
             try
             {
-                e.Modifier.OnPhotoModeChanged(active);
+                e.Hook.OnPhotoModeChanged(active);
             }
             catch (Exception ex)
             {
-                Fault(e, "OnPhotoModeChanged", ex);
+                e.Fault(nameof(ICameraModifier.OnPhotoModeChanged), ex);
             }
         }
     }
 
-    static void Fault(Entry entry, string stage, Exception ex)
+    /// <summary>
+    /// Hands the context to each non-faulted modifier in order, stopping after one that sets <see cref="CameraModifierContext.Exclusive"/>.
+    /// </summary>
+    void RunModifiers(ref CameraModifierContext ctx)
     {
-        entry.Faulted = true;
-        Console.Error.WriteLine($"mods      {entry.Owner}: camera modifier {stage} faulted and was disabled: {ex.Message}");
+        foreach (var e in _entries)
+        {
+            if (e.Faulted) continue;
+
+            try
+            {
+                e.Hook.ModifyCamera(ref ctx);
+            }
+            catch (Exception ex)
+            {
+                e.Fault(nameof(ICameraModifier.ModifyCamera), ex);
+            }
+            if (ctx.Exclusive) break;
+        }
+    }
+
+    /// <summary>
+    /// Lays the modifiers' lens on the camera: a field of view override in range (the camera's own kept to restore once no override is asked, unless
+    /// <paramref name="cameraHeld"/>: the free camera or the cinema then keep the lens they have), the focus distance and the aperture.
+    /// </summary>
+    void ApplyLens(WorldCamera camera, in CameraModifierContext ctx, bool cameraHeld)
+    {
+        if (ctx.FieldOfViewOverride is { } fov && float.IsFinite(fov) && fov > MinFieldOfView && fov < MaxFieldOfView)
+        {
+            _savedFieldOfView ??= camera.FieldOfView;
+            camera.FieldOfView = fov;
+        }
+        else if (_savedFieldOfView is { } saved)
+        {
+            if (!cameraHeld) camera.FieldOfView = saved;
+            _savedFieldOfView = null;
+        }
+
+        camera.FocusDistance = ctx.FocusDistance;
+        camera.Aperture = ctx.Aperture;
     }
 }

@@ -9,20 +9,22 @@ namespace Meitou.Modding;
 /// </summary>
 internal sealed class ModStatsExtensions
 {
-    sealed class Entry(string owner, Action<CharacterId, List<UiControl>> contribute)
-    {
-        public string Owner { get; } = owner;
-        public Action<CharacterId, List<UiControl>> Contribute { get; } = contribute;
-        public bool Faulted;
-    }
+    /// <summary>
+    /// The contributors, in load order.
+    /// </summary>
+    readonly List<ModHookEntry<Action<CharacterId, List<UiControl>>>> _entries = [];
 
-    readonly List<Entry> _entries = [];
-
+    /// <summary>
+    /// Whether any mod added a contributor.
+    /// </summary>
     public bool Any => _entries.Count > 0;
 
+    /// <summary>
+    /// Commits one mod's contributors, after the mods before it.
+    /// </summary>
     public void Add(string owner, IReadOnlyList<Action<CharacterId, List<UiControl>>> contributors)
     {
-        foreach (var c in contributors) _entries.Add(new Entry(owner, c));
+        foreach (var c in contributors) _entries.Add(new(owner, c));
     }
 
     /// <summary>
@@ -30,18 +32,17 @@ internal sealed class ModStatsExtensions
     /// </summary>
     public void Contribute(CharacterId character, List<UiControl> controls)
     {
-        for (int i = 0; i < _entries.Count; i++)
+        foreach (var e in _entries)
         {
-            var e = _entries[i];
             if (e.Faulted) continue;
+
             try
             {
-                e.Contribute(character, controls);
+                e.Hook(character, controls);
             }
             catch (Exception ex)
             {
-                e.Faulted = true;
-                Console.Error.WriteLine($"mods      {e.Owner}: stats content contributor faulted and was disabled: {ex.Message}");
+                e.Fault(nameof(ModContext.AddStatsContent), ex);
             }
         }
     }
