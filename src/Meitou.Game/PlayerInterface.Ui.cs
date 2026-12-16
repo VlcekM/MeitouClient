@@ -1209,11 +1209,7 @@ sealed partial class PlayerInterface
     /// </summary>
     internal IReadOnlyList<UiControl> ArrangeUi()
     {
-        SyncScreens();
-        // The conversation panel covers the HUD bar (engine reading of its layout); Graphics settings also hides the HUD for live preview.
-        bool hud = !TitleOpen && !CharacterEditor.EditorOpen && !DialogueWindow.ConversationShown && !HideHudForSettings;
-        TownPanel.SyncTownPanel(hud);
-        if (!TitleOpen) TitleMenu.ReleaseTitleLogo();
+        bool hud = SyncUi();
         var controls = ArrangedBase(hud);
         _topControlsStart = controls.Count;
         AddFrameControls(controls, hud);
@@ -1225,6 +1221,22 @@ sealed partial class PlayerInterface
         TooltipRuntime.AddHoverLabel(controls);
         Inspector.AddInspectorPanel(controls);
         return controls;
+    }
+
+    /// <summary>
+    /// What the interface follows of the world without arranging its controls (the first step of <see cref="ArrangeUi"/>, and the whole of a
+    /// frame nothing reads the arrangement of): the screens that follow the world, the town panel and the title's logo; returns whether the HUD
+    /// shows.
+    /// </summary>
+    internal bool SyncUi()
+    {
+        SyncScreens();
+
+        // The conversation panel covers the HUD bar (engine reading of its layout); Graphics settings also hides the HUD for live preview.
+        bool hud = !TitleOpen && !CharacterEditor.EditorOpen && !DialogueWindow.ConversationShown && !HideHudForSettings;
+        TownPanel.SyncTownPanel(hud);
+        if (!TitleOpen) TitleMenu.ReleaseTitleLogo();
+        return hud;
     }
 
     /// <summary>

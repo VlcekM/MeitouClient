@@ -129,6 +129,10 @@ run lists none; only their managed wrapper assemblies are mapped).
 - No pictures: `--screenshot` and `--benchmark` are refused (exit `2`); the channel's `screenshot` and `--screenshot-after` fail with
   `--no-gpu draws no picture`; a feedback report is taken without one. `--play-bench` writes its summary with the GPU columns at 0.
 - The pointer moves only through the control channel (`mouse`, `click`, `press`, `release`). The run never writes `meitou.user.json`.
+- A server with a hub (`--listen`) arranges the interface's controls only on frames something may read them: while the agent's orders can run
+  (`--control-dir`, `--exec`, the console), the play benchmark runs, a pointer step waits or a screen is open. On other frames the interface only
+  follows the world (`PlayerInterface.SyncUi`: the screens that open and close with it, the town panel), and code mods' interface factories are not
+  called.
 
 ### Graphics and UI
 

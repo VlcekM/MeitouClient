@@ -36,6 +36,21 @@ docker run -d --name meitou --restart unless-stopped -p 27015:27015/udp \
   ghcr.io/vlcekm/meitou-server:nightly --player-mode clans
 ```
 
+## Log
+
+**Engine**. Code: `src/Meitou.Game/Host/ServerHubHost.cs`, `src/Meitou.Game/Host/TickProfileText.cs`.
+
+Every 10 seconds the hub writes two lines. The `hub` line holds the clients, the bytes sent, the capture, encode, fan-out and pump times, the
+sends and frames, the routes, and ends with `world tick <ms> ms`, the smoothed tick time. The `tickprof` line follows it: the world's tick profile
+(`TickProfile`, kept on while the hub runs) summed since the last one, as ms a tick by phase, by system, by system in the slow world phase and by
+part (marks inside a system's time and the parallel phases' `cpu` and `slow`), each list biggest first, entries under 0.01 ms a tick left out.
+There is no `tickprof` line when no tick ran, as on a server paused while empty. Measuring costs a few clock reads per system and phase a tick
+and two per parallel job. The line's form:
+
+```
+<HH:mm:ss> tickprof  <ticks> ticks, <ms> ms a tick; phases: <phase> <ms>, ...; systems: <system> <ms>, ...; slow world: <system> <ms>, ...; parts: <part> <ms>, ...
+```
+
 ## Server config
 
 **Engine**. Code: `src/Meitou.Game/Host/ServerConfigFile.cs`.

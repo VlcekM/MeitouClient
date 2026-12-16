@@ -12,7 +12,8 @@ namespace Meitou.Game.Host;
 
 /// <summary>
 /// The replication hub of a <c>--server --listen &lt;port&gt;</c> run (docs/replication.md "Transport and fan-out"): listens on the port and is given the
-/// world once per loop frame, after the world's ticks. Logs the hub's figures and the world's tick time every <see cref="LogEvery"/>.
+/// world once per loop frame, after the world's ticks. Logs the hub's figures and the world's tick time every <see cref="LogEvery"/>, then the
+/// tick profile over that time.
 /// </summary>
 sealed class ServerHubHost : IDisposable
 {
@@ -156,10 +157,22 @@ sealed class ServerHubHost : IDisposable
         if (Stopwatch.GetElapsedTime(_loggedAt) < LogEvery) return;
 
         _loggedAt = Stopwatch.GetTimestamp();
+        string time = DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
         var paths = world.SystemOf<Meitou.Simulation.Movement.MovementSystem>()?.Paths;
         string routes = $"routes {paths?.RoutesAccepted} accepted {paths?.RoutesRejected} rejected";
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{DateTime.Now:HH:mm:ss} {_hub.Stats.Summary()}; {routes}; world tick {tickMs:0.00} ms"));
+            $"{time} {_hub.Stats.Summary()}; {routes}; world tick {tickMs:0.00} ms"));
+        LogTickProfile(world, time);
+    }
+
+    /// <summary>
+    /// The line after the hub's: the world's tick profile summed since the last one (the loop keeps it on while the hub runs), as ms a tick by
+    /// phase, system, slow world system and part (<see cref="TickProfileText.Summary"/>); none when no tick ran. The profile then starts over.
+    /// </summary>
+    static void LogTickProfile(World world, string time)
+    {
+        if (TickProfileText.Summary(world) is { } profile) Console.WriteLine($"{time} tickprof  {profile}");
+        world.Profile.Clear();
     }
 
     /// <summary>

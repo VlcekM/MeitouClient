@@ -314,7 +314,12 @@ sealed class HeadlessGameLoop(GameHost host)
         long started = Stopwatch.GetTimestamp();
         host.Session.Camera.Strategy.EdgePointer = null;   // no window edge to scroll at
         host.CameraSync.UpdateCameraLeash(false);
-        if (host.LocalWorld is { } world) world.Profile.Enabled = host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
+
+        // A server's hub logs the tick profile after its line (ServerHubHost.LogTickProfile); measuring costs a few clock reads per system,
+        // phase and parallel job a tick.
+        if (host.LocalWorld is { } world)
+            world.Profile.Enabled = host.GameOptions.PlayBench is not null || SpikeLog.Enabled || _hub is not null;
+
         host.CameraSync.UpdateLoadingPause();
 
         if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation, host.Transitions.Covered ? 0 : dt);
@@ -420,7 +425,8 @@ sealed class HeadlessGameLoop(GameHost host)
 
     /// <summary>
     /// The interface's frame without a picture: steering, its per-frame polls and its controls arranged (what the control channel's
-    /// <c>ui-tree</c> and clicks read), as the rendered loops' interface draw does.
+    /// <c>ui-tree</c> and clicks read), as the rendered loops' interface draw does. A frame nothing reads the arrangement of
+    /// (<see cref="ArrangementRead"/>) only follows the world (<see cref="PlayerInterface.SyncUi"/>).
     /// </summary>
     void UpdateInterface()
     {
@@ -430,9 +436,22 @@ sealed class HeadlessGameLoop(GameHost host)
         host.Player.MoveMarker.FadeMarker();
 
         host.Player.PollFrame(host.WorldOptions.Width, host.WorldOptions.Height);
-        if (host.Player.UiVisible) host.Player.ArrangeUi();
+        if (host.Player.UiVisible && ArrangementRead()) host.Player.ArrangeUi();
+        else if (host.Player.UiVisible) host.Player.SyncUi();
         host.PlayBench.BenchLap(5);
     }
+
+    /// <summary>
+    /// Whether anything may read this frame's arranged controls: always but on a server with a hub (<c>--listen</c>), where nobody sees the
+    /// interface; there only while the agent's orders can run (<see cref="DevTools.Agents.AgentChannel.OrdersCanRun"/>; a dedicated server has
+    /// no control directory), the play benchmark runs, a pointer step waits or a screen is open.
+    /// </summary>
+    bool ArrangementRead() =>
+        _hub is null
+        || host.AgentChannel.OrdersCanRun
+        || host.GameOptions.PlayBench is not null
+        || host.DevConsoleHost.PointerSteps.Count > 0
+        || host.Player.FaithfulScreens.HasWindows;
 
     /// <summary>
     /// The pictures a frame would be saved as: refused (the control channel's screenshot says why), and the feedback form opens without one.

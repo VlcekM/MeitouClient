@@ -95,8 +95,10 @@ On a replica (`--connect`, no world) `observe`, `money` (read), `seats`, `towns`
 world say "this session has no world: it is a replica's" ([replication](replication.md#replica-session)).
 
 ### Server and bots
-A multiplayer server is driven like any game, plus its hub: `--server --no-gpu --low-end --texture-quality 4 --load <save folder> --listen <port> --player-mode clans --control-dir <dir>`.
-The hub's line (clients, KB/s, encode, fan-out and pump ms, the world's tick ms) is in the game's output every 10 s; `seats` lists the connected players' seats (`bot-NNNN` names are in `player`;
+A multiplayer server runs as `--server --no-gpu --low-end --texture-quality 4 --load <save folder> --listen <port> --player-mode clans`. A dedicated
+server ignores `--control-dir` (`AgentChannel.InitControl`; one started with `--stop-with-host` keeps it); `--exec` runs on both.
+The hub's line (clients, KB/s, encode, fan-out and pump ms, the world's tick ms) and the `tickprof` line after it (ms a tick by phase, system and part,
+[dedicated server](dedicated-server.md#log)) are in the game's output every 10 s; `seats` lists the connected players' seats (`bot-NNNN` names are in `player`;
 a seat of a client that left stays, away). A client is who its data folder's key says (docs/replication.md "Identity"): two clients on one data folder are one player, the
 second taking the first's seat, so give each its own `MEITOU_DATA_DIR`. Bots are a second process: `MeitouClient --connect 127.0.0.1:<port> --bots <n> [--bot-order <s>] [--quit-after <s>]`; they have no control channel and
 print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed frames, orders, worst gap between two frames of a bot since the last line). Run each as its own `systemd-run --user` unit and stop both when done.

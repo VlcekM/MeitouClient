@@ -152,14 +152,19 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
-    /// Once per frame: while the agent's orders can run (the control directory, <c>--exec</c>, the open console) every selected character's grid
-    /// is published, as they read the whole selection's inventories (<see cref="Meitou.Simulation.Player.PlayerState.AllSelectedGrids"/>).
+    /// Whether the agent's orders can run: the control directory, <c>--exec</c> or the open console.
+    /// </summary>
+    internal bool OrdersCanRun => ControlDir is not null || host.GameOptions.Exec is not null || host.DevConsoleHost.ConsoleOpen;
+
+    /// <summary>
+    /// Once per frame: while the agent's orders can run (<see cref="OrdersCanRun"/>) every selected character's grid is published, as they read
+    /// the whole selection's inventories (<see cref="Meitou.Simulation.Player.PlayerState.AllSelectedGrids"/>).
     /// </summary>
     void WantSelectionGrids()
     {
         if (host.Session is not { } session) return;
 
-        session.AllSelectedGrids = ControlDir is not null || host.GameOptions.Exec is not null || host.DevConsoleHost.ConsoleOpen;
+        session.AllSelectedGrids = OrdersCanRun;
     }
 
     /// <summary>
