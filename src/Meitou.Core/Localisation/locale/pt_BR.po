@@ -10370,3 +10370,9 @@ msgstr "só num jogo"
 
 msgid "not on this server"
 msgstr "não neste servidor"
+
+msgid "{1} (cannot be used)"
+msgstr "{1} (não pode ser usada)"
+
+msgid "{1} cannot be used: {2}."
+msgstr "{1} não pode ser usada: {2}."

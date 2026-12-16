@@ -336,9 +336,15 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     internal SettingsWindow Window => field ??= new(this);
 
     /// <summary>
-    /// A drop-down: its options, the chosen one, and what choosing does.
+    /// A drop-down: its options, the chosen one, what choosing does, and which options are shown greyed out and cannot be chosen (none when null).
     /// </summary>
-    internal sealed record Choice(Func<IReadOnlyList<string>> Options, Func<int> Current, Action<int> Choose);
+    internal sealed record Choice(Func<IReadOnlyList<string>> Options, Func<int> Current, Action<int> Choose, Func<int, bool>? Disabled = null)
+    {
+        /// <summary>
+        /// Whether option <paramref name="index"/> can be chosen.
+        /// </summary>
+        public bool Allows(int index) => Disabled?.Invoke(index) != true;
+    }
 
     /// <summary>
     /// The host's side of the Full screen and Resolution rows: the screen modes it offers, the window's mode now (an index into them) and the
@@ -513,6 +519,21 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
+    /// The option the arrow keys move to from <paramref name="from"/> in <paramref name="step"/>'s direction: the nearest one that can be chosen
+    /// (<see cref="Choice.Allows"/>), else <paramref name="from"/>.
+    /// </summary>
+    static int NextAllowed(Choice choice, int from, int step)
+    {
+        int count = choice.Options().Count;
+        for (int i = from + step; i >= 0 && i < count; i += step)
+        {
+            if (choice.Allows(i)) return i;
+        }
+
+        return Math.Clamp(from, 0, Math.Max(0, count - 1));
+    }
+
+    /// <summary>
     /// Shows page <paramref name="next"/> from its top.
     /// </summary>
     internal void Navigate(int next)
@@ -589,10 +610,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     internal ScreenModeHooks? ScreenModeRows { get; init; }
 
     /// <summary>
-    /// The Graphics card row's choices: the names of the Vulkan devices the game can draw on (<see cref="Rendering.Gpu.Core.VulkanDevice.Candidates"/>);
-    /// null on a host without that setting.
+    /// The Graphics card row's cards: every Vulkan device (<see cref="Rendering.Gpu.Core.VulkanDevice.Candidates"/>) with why the game cannot draw on
+    /// it (null when it can); null on a host without that setting.
     /// </summary>
-    public Func<IReadOnlyList<string>>? GpuNames { get; init; }
+    public Func<IReadOnlyList<(string Name, string? Unusable)>>? GpuCards { get; init; }
 
     /// <summary>
     /// Applies a new attackers-per-target setting to the running combat system.
@@ -1338,7 +1359,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             : frameLimit with { Min = fps.Min, Max = fps.Max, Text = fps.Text }, Raw: "fpsLimit"));
         if (ScreenModeRows is { } screen) AddScreenModeRows(result, screen);
         if (MonitorNames is not null) result.Add(MonitorRow());
-        if (GpuNames is not null) result.Add(GpuRow(GpuNames()));
+        if (GpuCards is not null) result.Add(GpuRow(GpuCards()));
         result.Add(new("World tick alongside drawing", TickAheadHint, Choice: new(() => TickAheadChoices, () => (int)Config.TickAhead,
             i => Config.TickAhead = (TickAheadMode)i),
             Raw: "tickAhead"));
@@ -1411,15 +1432,37 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// The Graphics card row: Automatic, then the cards the game can draw on, by name; read at start-up.
+    /// The Graphics card row: Automatic, then the cards the game can draw on, by name, then the ones it cannot, greyed out, with why in the hint;
+    /// read at start-up.
     /// </summary>
-    Entry GpuRow(IReadOnlyList<string> names)
+    Entry GpuRow(IReadOnlyList<(string Name, string? Unusable)> cards)
     {
+        List<string> names = [.. cards
+            .Where(c => c.Unusable is null)
+            .Select(c => c.Name)
+            .Distinct()];
+        List<(string Name, string? Unusable)> skipped = [.. cards
+            .Where(c => c.Unusable is not null && !names.Contains(c.Name))
+            .DistinctBy(c => c.Name)];
+
         var options = new List<string> { "Automatic" };
         options.AddRange(names);
+        options.AddRange(skipped.Select(c => Loc.Tr("{1} (cannot be used)", c.Name)));
 
-        var choice = new Choice(() => options, () => GpuChoiceIndex(names, Config.Gpu), i => Config.Gpu = i <= 0 ? null : names[i - 1]);
-        return new(GpuName, GpuHint, Choice: choice, Raw: "gpu");
+        var choice = new Choice(() => options, () => GpuChoiceIndex(names, Config.Gpu), i => Config.Gpu = i <= 0 ? null : names[i - 1],
+            Disabled: i => i > names.Count);
+        return new(GpuName, GpuRowHint(skipped), Choice: choice, Raw: "gpu");
+    }
+
+    /// <summary>
+    /// The Graphics card row's hint: <see cref="GpuHint"/>, then why each card the game cannot draw on is left out (as log.txt says it).
+    /// </summary>
+    static string GpuRowHint(IReadOnlyList<(string Name, string? Unusable)> skipped)
+    {
+        if (skipped.Count == 0) return GpuHint;
+
+        var reasons = skipped.Select(c => Loc.Tr("{1} cannot be used: {2}.", c.Name, c.Unusable));
+        return string.Join(" ", reasons.Prepend(Loc.Tr(GpuHint)));
     }
 
     /// <summary>
@@ -1815,11 +1858,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         {
             if (key is Key.Up or Key.Down)
             {
-                ChoiceSelection = Math.Clamp(ChoiceSelection + (key == Key.Up ? -1 : 1), 0, choice.Options().Count - 1);
+                ChoiceSelection = NextAllowed(choice, ChoiceSelection, key == Key.Up ? -1 : 1);
                 ChoiceScroll = Math.Clamp(ChoiceSelection - 3, 0, Math.Max(0, choice.Options().Count - 6));
             }
 
-            if (key == Key.Enter)
+            if (key == Key.Enter && choice.Allows(ChoiceSelection))
             {
                 choice.Choose(ChoiceSelection);
                 ActiveChoice = null;

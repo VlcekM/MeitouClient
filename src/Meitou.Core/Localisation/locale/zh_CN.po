@@ -10763,3 +10763,9 @@ msgstr "仅在游戏中"
 
 msgid "not on this server"
 msgstr "此服务器不可用"
+
+msgid "{1} (cannot be used)"
+msgstr "{1}（无法使用）"
+
+msgid "{1} cannot be used: {2}."
+msgstr "{1} 无法使用：{2}。"

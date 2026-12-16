@@ -9950,3 +9950,9 @@ msgstr "ゲーム中のみ"
 
 msgid "not on this server"
 msgstr "このサーバーでは不可"
+
+msgid "{1} (cannot be used)"
+msgstr "{1}（使用不可）"
+
+msgid "{1} cannot be used: {2}."
+msgstr "{1} は使用できません: {2}。"

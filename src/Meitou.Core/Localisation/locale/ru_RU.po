@@ -9958,3 +9958,9 @@ msgstr "только в игре"
 
 msgid "not on this server"
 msgstr "не на этом сервере"
+
+msgid "{1} (cannot be used)"
+msgstr "{1} (недоступна)"
+
+msgid "{1} cannot be used: {2}."
+msgstr "{1} недоступна: {2}."

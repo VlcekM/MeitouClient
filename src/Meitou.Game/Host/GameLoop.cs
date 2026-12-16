@@ -610,7 +610,7 @@ sealed class GameLoop(GameHost host)
             MonitorNames = _window is null ? null : GlfwMonitors.Names,
             MonitorChanged = MonitorChanged,
             ScreenModeRows = _screen?.Hooks,
-            GpuNames = _headless ? null : UsableGpuNames,
+            GpuCards = _headless ? null : GpuCards,
             // The loaded frame generation's state; a change it cannot follow shows as pending until the restart.
             FrameGenerationStatus = () => FrameGenerationSetup.FrameGenerationState(_display, _frameGenerationLoaded,
                 host.Config.FrameGenerationMethod, _hdrAtStart),
@@ -885,9 +885,9 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The Graphics card setting's choices: the names of the Vulkan devices the game can draw on, in the driver's order.
+    /// The Graphics card setting's cards: every Vulkan device in the driver's order, with why the game cannot draw on it (null when it can).
     /// </summary>
-    IReadOnlyList<string> UsableGpuNames() => [.. _display.Device.Candidates.Where(c => c.Unusable is null).Select(c => c.Name).Distinct()];
+    IReadOnlyList<(string Name, string? Unusable)> GpuCards() => [.. _display.Device.Candidates.Select(c => (c.Name, c.Unusable))];
 
     /// <summary>
     /// A position in window units as framebuffer pixels.

@@ -9954,3 +9954,9 @@ msgstr "en partie seulement"
 
 msgid "not on this server"
 msgstr "pas sur ce serveur"
+
+msgid "{1} (cannot be used)"
+msgstr "{1} (inutilisable)"
+
+msgid "{1} cannot be used: {2}."
+msgstr "{1} est inutilisable : {2}."

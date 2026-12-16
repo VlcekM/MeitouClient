@@ -65,7 +65,8 @@ software renderer, then the preferred kind (discrete; `VulkanDeviceOptions.Prefe
 device-local memory. A software renderer is a CPU device or one named llvmpipe, lavapipe, softpipe, SwiftShader or Microsoft Basic Render
 Driver. Ranking by kind first matters: llvmpipe reports one device-local heap the size of system memory (**Verified** Mesa 25 llvmpipe in a
 16 GB container: CPU type, one 15.7 GB device-local heap), so memory alone would put it above an integrated GPU's shared heap. A device that
-fails a requirement (above) is skipped with its reason. A software renderer is still used when nothing else is (CI and cloud runs on llvmpipe).
+fails a requirement (above) is skipped with its reason; the Graphics card list shows it greyed out after the usable ones, not selectable, its
+reason in the row's hint. A software renderer is still used when nothing else is (CI and cloud runs on llvmpipe).
 log.txt names the device in use (`vulkan    <name>, driver <its name and info> (<version>), Vulkan <API version>`), lists
 every device (`gpu       1: <name>, <kind>, <GB> (in use | skipped: <why>)`), why an asked-for card is not in use, and a
 `warning` line on a software renderer; the game then shows the player a notice after every load and new game (`SoftwareRendererNotice`), and the

@@ -9954,3 +9954,9 @@ msgstr "solo en partida"
 
 msgid "not on this server"
 msgstr "no en este servidor"
+
+msgid "{1} (cannot be used)"
+msgstr "{1} (no se puede usar)"
+
+msgid "{1} cannot be used: {2}."
+msgstr "{1} no se puede usar: {2}."

@@ -1021,7 +1021,16 @@ sealed class SettingsCanvas(SettingsMenu menu)
         for (int i = 0; i < count; i++)
         {
             int index = menu.ChoiceScroll + i;
-            Button(options[index], new(at.X + 5 * menu.Scale, at.Y + (5 + i * 24) * menu.Scale, at.Width - 10 * menu.Scale, 20 * menu.Scale),
+            var optionAt = new UiRect(at.X + 5 * menu.Scale, at.Y + (5 + i * 24) * menu.Scale, at.Width - 10 * menu.Scale, 20 * menu.Scale);
+
+            // An option that cannot be chosen is greyed text with no click target.
+            if (!choice.Allows(index))
+            {
+                Text(options[index], optionAt, 13, MutedInk, "Center", translate: false);
+                continue;
+            }
+
+            Button(options[index], optionAt,
                 () =>
                 {
                     choice.Choose(index);

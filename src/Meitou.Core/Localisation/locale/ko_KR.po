@@ -9950,3 +9950,9 @@ msgstr "게임 중에만"
 
 msgid "not on this server"
 msgstr "이 서버에서는 불가"
+
+msgid "{1} (cannot be used)"
+msgstr "{1} (사용 불가)"
+
+msgid "{1} cannot be used: {2}."
+msgstr "{1}은(는) 사용할 수 없습니다: {2}."
