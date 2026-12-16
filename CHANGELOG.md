@@ -3,6 +3,11 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.31.1
+
+- Controls: pressing middle or side mouse buttons while holding Ctrl, Shift or Alt no longer crashes
+- Build mode: wall, gate and tower ghosts show blue facing arrows pointing outwards (#2647)
+
 ## v0.31.0
 
 - Custom start: animals appear in the Race list with race-matched backpacks and closed humanoid gear slots (#2535)
