@@ -421,24 +421,8 @@ public static class CombatSteering
         bool leading = s.LeadSeconds > 0;
         var me = prev[i].Position;
         var tc = world.Characters.Cold(t);
-        var to = prev[t].Position;
-        bool aimedAhead = false;
-        if (leading)
-        {
-            to = LeadPoint(world, i, s, cold);
-        }
-        else if (tc is { InCombat: false })
-        {
-            // StartAttack measures reach to CombatTuning.Aim (AimLeadSeconds ahead while the target is out of a fight): when the target is moving
-            // away (aim farther than its current position), steer to that same point so a fighter closing in on a crawling or limping enemy does not
-            // pace just outside attack reach (#2678).
-            var aim = CombatTuning.Aim(prev[t].Position, prev[t].Velocity, inCombat: false);
-            if (Vector3.DistanceSquared(me, aim) > Vector3.DistanceSquared(me, to))
-            {
-                to = aim;
-                aimedAhead = true;
-            }
-        }
+        var to = SeekPoint(world, i, s, cold, tc, leading, out bool aimedAhead);
+
         var flat = new Vector2(to.X - me.X, to.Z - me.Z);
         if (flat.LengthSquared() < 1e-6f) return Vector2.Zero;
 
@@ -463,6 +447,29 @@ public static class CombatSteering
         vel = Cap(vel, face, s, cold, maxSpeed, world.TickSeconds);
         vel = new Vector2(Filter(s.HistX, vel.X, world.SteeringFilter), Filter(s.HistZ, vel.Y, world.SteeringFilter));
         return vel * mult;
+    }
+
+    /// <summary>
+    /// The point fighter <paramref name="i"/> seeks: the lead point while <paramref name="leading"/> (<see cref="LeadPoint"/>), else its band
+    /// target's place, or that target's <see cref="CombatTuning.Aim"/> point when it is out of a fight and that point is farther away
+    /// (<paramref name="aimedAhead"/>; engine rule, docs/game/combat.md "Fight steering": <c>StartAttack</c> measures reach to that point, so a
+    /// fighter seeking the target itself paced just outside reach behind a crawling or limping enemy, #2678).
+    /// </summary>
+    static Vector3 SeekPoint(World world, int i, SteerState s, CharacterCold cold, CharacterCold? tc, bool leading, out bool aimedAhead)
+    {
+        aimedAhead = false;
+        if (leading) return LeadPoint(world, i, s, cold);
+
+        var prev = world.Characters.Previous;
+        var target = prev[s.Target].Position;
+        if (tc is not { InCombat: false }) return target;
+
+        var me = prev[i].Position;
+        var aim = CombatTuning.Aim(target, prev[s.Target].Velocity, inCombat: false);
+        if (Vector3.DistanceSquared(me, aim) <= Vector3.DistanceSquared(me, target)) return target;
+
+        aimedAhead = true;
+        return aim;
     }
 
     /// <summary>
@@ -604,8 +611,8 @@ public static class CombatSteering
 
     /// <summary>
     /// The flat unit vector to the character it faces, or <paramref name="line"/> (to the band target) when that one is unset, gone or on its spot.
-    /// When <paramref name="aimedAhead"/> is set, <paramref name="line"/> points at the projected aim point rather than <c>prev[s.Target].Position</c>,
-    /// so facing falls back to the target's actual position instead of reusing <paramref name="line"/>.
+    /// With <paramref name="aimedAhead"/> <paramref name="line"/> points at the band target's aim point (<see cref="SeekPoint"/>), so the fighter
+    /// faces the target's own place instead.
     /// </summary>
     static Vector2 Facing(ReadOnlySpan<CharacterHot> prev, int i, SteerState s, Vector2 line, bool aimedAhead)
     {

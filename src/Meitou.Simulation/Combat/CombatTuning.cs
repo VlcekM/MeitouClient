@@ -121,8 +121,8 @@ public static class CombatTuning
     public const float AimLeadSeconds = 1.2f;
 
     /// <summary>
-    /// The one way to compute where an attacker aims at a target: its position, led by <see cref="AimLeadSeconds"/> while out of a fight
-    /// (never duplicate <c>velocity * AimLeadSeconds</c> inline).
+    /// Where an attacker aims at a target with <paramref name="position"/> and <paramref name="velocity"/>: its position, led by
+    /// <see cref="AimLeadSeconds"/> while it is out of a fight (<paramref name="inCombat"/> false).
     /// </summary>
     internal static Vector3 Aim(Vector3 position, Vector3 velocity, bool inCombat) =>
         inCombat ? position : position + velocity * AimLeadSeconds;
