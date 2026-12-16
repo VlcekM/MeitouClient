@@ -691,6 +691,9 @@ Each frame it builds a velocity from forces, not a path:
 - **Seek** along the facing (the unit vector to the target, or the lead point while chasing): with d = centre distance and R = own radius
   `+0xe0` + target radius (`getRadius`, footprint × size), m(X) = (d / (R + X) − 1) × 100; outside max the seek is m(max) × 2 × speed mult
   (walk in), inside it min(m(min), 0) (back off only inside min; not while chasing). A forced point (+0x50) adds 750 × the unit vector to it.
+  Meitou engine rule (`CombatSteering.SeekPoint`, #2678): not leading, after a target out of a fight whose aim point (place + velocity ×
+  `AimLeadSeconds`, where `StartAttack` measures the swing's gap) is farther than the target, it seeks that aim point and still faces the target;
+  seeking the target itself, an unarmed fighter paced just outside its reach behind a crawling or limping enemy.
 - **Repulsion** (`FlockingTools::calculateCurrentRepulsionVector` `FUN_1402e9740` over the [flocking list](#attack-slots-and-circling)): each
   other character c except the target, enemies (c's `isEnemy` of the mover) with radius R + ENEMY_DIST (+0xfc = 15 + 30u) and non-enemies with
   R + ALLY_DIST (+0x100 = m + 30u), pushes along the flat unit vector away from c by (1 − d / (r_c + radius)) × 100 when positive

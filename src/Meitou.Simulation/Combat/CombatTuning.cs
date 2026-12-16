@@ -121,6 +121,13 @@ public static class CombatTuning
     public const float AimLeadSeconds = 1.2f;
 
     /// <summary>
+    /// Where an attacker aims at a target with <paramref name="position"/> and <paramref name="velocity"/>: its position, led by
+    /// <see cref="AimLeadSeconds"/> while it is out of a fight (<paramref name="inCombat"/> false).
+    /// </summary>
+    internal static Vector3 Aim(Vector3 position, Vector3 velocity, bool inCombat) =>
+        inCombat ? position : position + velocity * AimLeadSeconds;
+
+    /// <summary>
     /// A running fighter stops this much farther out (<b>Verified</b> literal, <c>CircleStateAI</c> FUN_1402b3180).
     /// </summary>
     public const float RunningGap = 12;

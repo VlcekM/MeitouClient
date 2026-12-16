@@ -1157,7 +1157,7 @@ public sealed partial class CombatSystem
         bool start = now <= s.AttackStart + 1 && to.X * to.X + to.Z * to.Z > 25;   // the attack start's own turn, at the target's place
         if (!start)
         {
-            var aim = prev[t].Position + (tc.InCombat ? Vector3.Zero : prev[t].Velocity * CombatTuning.AimLeadSeconds);
+            var aim = CombatTuning.Aim(prev[t].Position, prev[t].Velocity, tc.InCombat);
             to = aim - prev[i].Position;
             if (!(to.Length() > 8)) return false;
             float defence = DefenceRating(world, t, tc, target);
@@ -1320,7 +1320,7 @@ public sealed partial class CombatSystem
     /// <see cref="CombatTuning.AimLeadSeconds"/> while out of a fight.
     /// </summary>
     Vector3 AimOf(ReadOnlySpan<CharacterHot> prev, int t) =>
-        prev[t].Position + (_inFight[t] ? Vector3.Zero : prev[t].Velocity * CombatTuning.AimLeadSeconds);
+        CombatTuning.Aim(prev[t].Position, prev[t].Velocity, _inFight[t]);
 
     /// <summary>
     /// Whether fighter <paramref name="i"/> has enough room from non-enemies to ask for an attack slot (<c>FUN_14060c670</c>,
