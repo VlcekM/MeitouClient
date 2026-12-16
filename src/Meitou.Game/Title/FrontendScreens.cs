@@ -185,6 +185,11 @@ sealed class FrontendScreens(PlayerInterface player)
     readonly MessageBoxFit _messageFit = new(player);
 
     /// <summary>
+    /// The confirmation whose scroll state is currently tracked in <see cref="ScrollBars"/>; reset when a different box opens.
+    /// </summary>
+    Confirmation? _scrolledConfirmation;
+
+    /// <summary>
     /// Whether the boxes for data files that failed to load were shown (once per run, as the game shows them after loading its data).
     /// </summary>
     bool _loadErrorsShown;
@@ -270,6 +275,8 @@ sealed class FrontendScreens(PlayerInterface player)
         player.CharacterEditor.Editor = null;
         player.CharacterEditor.Previews.Clear();
         PendingConfirmation = null;
+        _scrolledConfirmation = null;
+        player.ScrollBars.ForgetView("message");
         player.UpdateMenuPause();
     }
 
@@ -688,9 +695,12 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         if (PendingConfirmation is { SplitAmount: true } && player.StackSplitDialog.AmountAction(e)) return;
         if (PendingConfirmation is { TextInput: { } input } && input.Action(e)) return;
+        if (e.Widget is not ("ButtonA" or "ButtonB" or "ButtonC")) return;
 
         var confirm = PendingConfirmation;
         PendingConfirmation = null;
+        _scrolledConfirmation = null;
+        player.ScrollBars.ForgetView("message");
         player.FaithfulScreens.Close("message");
 
         // A box that paused the world (a text prompt) lets it run again; a box its choice opens pauses it anew.
@@ -1314,6 +1324,76 @@ sealed class FrontendScreens(PlayerInterface player)
                 controls[i] = controls[i] with { Properties = properties };
             }
         }
+
+        ScrollMessageText(controls);
+    }
+
+    /// <summary>
+    /// Adds a vertical scrollbar to Faithful UI's <c>MessageText</c> when its wrapped body overflows its box height (e.g. long multiplayer mod
+    /// mismatch lists, #2684), resetting scroll position when a new confirmation opens.
+    /// </summary>
+    void ScrollMessageText(List<UiControl> controls)
+    {
+        if (!ReferenceEquals(_scrolledConfirmation, PendingConfirmation))
+        {
+            _scrolledConfirmation = PendingConfirmation;
+            player.ScrollBars.ForgetView("message");
+        }
+
+        if (PendingConfirmation is null or { SplitAmount: true } or { TextInput: not null } || !player.CanMeasureUiText)
+        {
+            player.ScrollBars.ForgetView("message");
+            return;
+        }
+
+        int textIdx = controls.FindIndex(c => c.Properties.GetValueOrDefault("CaptionOwner") == "MessageText");
+        if (textIdx < 0) textIdx = controls.FindIndex(c => c.Name == "MessageText");
+        if (textIdx < 0) return;
+
+        var textCtrl = controls[textIdx];
+        var view = textCtrl.Bounds;
+        float bar = 17f * player.UiScale;
+        if (view.Width <= bar + 10f || view.Height <= 10f)
+        {
+            player.ScrollBars.ForgetView("message");
+            return;
+        }
+
+        var measured = textCtrl with { Bounds = view with { Width = view.Width - bar } };
+        float content = player.UiTextHeight(measured, player.StandardPixels);
+        float maximum = content > view.Height + 0.5f ? content - view.Height : 0f;
+        if (maximum <= 0f)
+        {
+            player.ScrollBars.ForgetView("message");
+            return;
+        }
+
+        float scroll = Math.Clamp(player.ScrollBars.InventoryScroll.GetValueOrDefault("message"), 0f, maximum);
+        player.ScrollBars.ViewSteps["message"] = MathF.Max(24f * player.UiScale, player.StandardPixels * 2f);
+        player.ScrollBars.InventoryScroll["message"] = scroll;
+        player.ScrollBars.InventoryViews["message"] = (view, maximum);
+
+        var narrowed = view with { Width = view.Width - bar };
+        var clip = textCtrl.Clip is { } existing ? view.Intersect(existing) : view;
+        string scrollStr = scroll.ToString(CultureInfo.InvariantCulture);
+        for (int i = 0; i < controls.Count; i++)
+        {
+            if (controls[i].Name != "MessageText" && controls[i].Properties.GetValueOrDefault("CaptionOwner") != "MessageText") continue;
+            var props = new Dictionary<string, string>(controls[i].Properties)
+            {
+                ["TextAlign"] = "Left Top",
+                ["TextScroll"] = scrollStr,
+            };
+            controls[i] = controls[i] with
+            {
+                Bounds = controls[i].Bounds with { Width = MathF.Min(controls[i].Bounds.Width, narrowed.Width) },
+                Clip = clip,
+                Properties = props,
+            };
+        }
+
+        var track = new UiRect(view.X + view.Width - bar, view.Y, bar, view.Height);
+        player.ScrollBars.AddScrollBar("message", controls, track, view.Height, content, scroll, maximum, textCtrl.Clip);
     }
 
     /// <summary>

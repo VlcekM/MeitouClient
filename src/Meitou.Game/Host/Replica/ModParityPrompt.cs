@@ -64,8 +64,8 @@ static class ModParityPrompt
     {
         string body = ModParityText.Body(refusal);
         bool fetches = refusal.Plan.Downloads.Count > 0;
-        if (!refusal.Plan.CanJoinByPlan || (!fetches && OnSessionList())) player.MessageBox(ModParityText.Title, body);
-        else player.Confirm(ModParityText.Title, body, () => Apply(player, refusal), fetches ? ModParityText.SyncButton : ModParityText.SwitchButton);
+        if (!refusal.Plan.CanJoinByPlan || (!fetches && OnSessionList())) player.MessageBox(ModParityText.Title, body, large: true);
+        else player.Confirm(ModParityText.Title, body, () => Apply(player, refusal), fetches ? ModParityText.SyncButton : ModParityText.SwitchButton, large: true);
     }
 
     /// <summary>

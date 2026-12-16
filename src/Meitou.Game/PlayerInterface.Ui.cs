@@ -1614,6 +1614,7 @@ sealed partial class PlayerInterface
         }
         if (ModScreenPointerDown(p, MouseButton.Left)) return true;
         if (InventoryWindows.InventoryPointerDown(p)) return true;
+        if (FaithfulScreens.HitTest(p) is { } scrollHit && ScrollBars.ScrollThumbDown(scrollHit.Screen, scrollHit.Control, p)) return true;
         if (ItemsWindow.PointerDown(p)) return true;
         if (WorldMap.MapPointerDown(p, MouseButton.Left)) return true;
         if (SquadWindows.SquadPointerDown(p)) return true;
