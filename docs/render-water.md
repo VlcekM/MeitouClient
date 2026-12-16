@@ -6,7 +6,10 @@ gameplay water stays Y100. Evolution follows the game clock and stops paused.
 
 ## Surface and waves
 
-Faithful: flat surface and game shading/reflection rules. Meitou: camera-centred polar grid,
+Faithful: flat surface and game shading/reflection rules. Its quad round the eye (1.5 times the view distance each way) is drawn as a lattice
+whose lines lie at ±2^-k of the half side (k 0 to 20, `FaithfulLattice`), so no cell is wider than its distance from the eye. **Observed** (#2664, an
+AMD integrated GPU at 1280x720, Faithful water, no reflection): drawn as four corners, the water's normal map showed in screen-aligned blocks about
+16 pixels wide from the shore to the horizon. Meitou: camera-centred polar grid,
 default 1024 segments (a vertex every 0.6 % of its distance from the eye, about 8 pixels at 1080p; 256 was 30); `--water-grid 256` reduces geometry with visible quality differences (Graphics > World > Water: "Water grid segments" and "Water wave resolution" (the FFT size), read at start-up). The waves a vertex carries are those its spacing can hold, so their shape at a world point depends on the eye's distance: **Observed** (an open beach, paused, the same moment with 256 and 1024 segments): at 256 the swell 150 to 300 units out was long smooth crests where 1024 draws the choppy waves, and breakers' crests changed shape as the camera moved (the user). The rings are spaced for the eye's height over
 the highest the surface reaches (h, `GridHeight`; 0 within it): grid radius r lies r − h²/4r from the eye's foot (those within h/2 meet there), so
 the spacing is the step times sqrt(radius² + h²), the distance to the eye h above (the vertex stage's `spacing`, which picks the waves a vertex

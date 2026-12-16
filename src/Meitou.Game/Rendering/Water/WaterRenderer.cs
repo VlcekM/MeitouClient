@@ -1459,9 +1459,14 @@ public sealed unsafe class WaterRenderer : IDisposable
     public IGpuContext Gpu { get; }
 
     /// <summary>
-    /// The game's water quad (four corners, a triangle strip).
+    /// The game's water quad (<see cref="FaithfulLattice"/>, a triangle strip).
     /// </summary>
     readonly DeviceBuffer _quad;
+
+    /// <summary>
+    /// The vertex count of <see cref="_quad"/>.
+    /// </summary>
+    uint _quadVertices;
 
     /// <summary>
     /// The Meitou polar grid's vertices and indices (allocated lazily while water is in view or nearby, null inland or in Faithful mode).
@@ -1872,13 +1877,56 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     (DeviceBuffer Quad, WaterProgram Program) FaithfulWater(IGpuContext gpu)
     {
-        float[] corners = [-1, -1, -1, 1, 1, -1, 1, 1]; // triangle strip, counter-clockwise from above
+        float[] corners = FaithfulLattice();
         var quad = DeviceBuffer.Create(gpu, sizeof(float) * (ulong)corners.Length, BufferUse.Vertex, "water quad");
         using (var batch = gpu.Uploads.Begin()) batch.Write(quad, 0, MemoryMarshal.AsBytes(corners.AsSpan()));
+        _quadVertices = (uint)(corners.Length / 2);
         LegacyProgram.Attribute?[] quadAttributes = [QuadAttribute(quad)];
         var program = new WaterProgram(gpu, _frame, NativeVertex(Vertex), NativeFragment(Fragment), "water", PrimitiveType.TriangleStrip,
             quadAttributes, _constantsLayout);
         return (quad, program);
+    }
+
+    /// <summary>
+    /// The halvings of the game's water quad per side from its rim in to the eye: its finest cells are 2^-20 of the half side (a fraction of a unit).
+    /// </summary>
+    const int LatticeHalvings = 20;
+
+    /// <summary>
+    /// The game's water quad as a lattice in its [-1, 1]² space, its lines at ±2^-k (k 0 to <see cref="LatticeHalvings"/>), so no cell is wider than
+    /// its distance from the eye: one triangle strip, its rows joined by degenerate triangles. Drawn as four corners round the eye, its two
+    /// triangles reached hundreds of thousands of units past the screen and an AMD integrated GPU drew the normal map in screen-aligned blocks
+    /// (#2664, docs/render-water.md "Surface and waves").
+    /// </summary>
+    internal static float[] FaithfulLattice()
+    {
+        var lines = LatticeLines();
+        var strip = new List<float>(lines.Length * lines.Length * 4 + lines.Length * 8);
+        for (int row = 0; row + 1 < lines.Length; row++)
+        {
+            if (row > 0) strip.AddRange([lines[0], lines[row]]);   // the join's second half: this row's first vertex twice
+            for (int column = 0; column < lines.Length; column++)
+                strip.AddRange([lines[column], lines[row], lines[column], lines[row + 1]]);
+            if (row + 2 < lines.Length) strip.AddRange([lines[^1], lines[row + 1]]);   // the join's first half: this row's last vertex twice
+        }
+
+        return [.. strip];
+    }
+
+    /// <summary>
+    /// The lattice's lines on one axis, ascending: -1, -1/2, ... -2^-<see cref="LatticeHalvings"/>, then the same positive.
+    /// </summary>
+    static float[] LatticeLines()
+    {
+        var lines = new float[2 * (LatticeHalvings + 1)];
+        for (int k = 0; k <= LatticeHalvings; k++)
+        {
+            float line = MathF.ScaleB(1f, -k);
+            lines[k] = -line;
+            lines[^(k + 1)] = line;
+        }
+
+        return lines;
     }
 
     /// <summary>
@@ -2935,7 +2983,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         else
         {
             cmd.BindVertexBuffers(0, p.Vertices);
-            cmd.Draw(4);
+            cmd.Draw(_quadVertices);
         }
         Gpu.EndGuest(cmd);
     }
