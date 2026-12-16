@@ -1523,7 +1523,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         {
             var id = table.IdOf(c);
             world.Uniques.Left(id);
-            world.LootRecovery.NoteGone(world, id);
+            Trading.ItemsGone.Note(world, id);
             table.Remove(id);
         }
 

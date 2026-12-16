@@ -302,6 +302,12 @@ public sealed record DebugGiveItem(CharacterId Character, string Record, int Qua
     }
 
     /// <summary>
+    /// Makes <paramref name="item"/>, a weapon, a <c>PLAYER_WEAPONS</c> one of <paramref name="grade"/>'s model and level, as a weaponsmith makes it.
+    /// </summary>
+    public static void SetGrade(Items.ItemInstance item, (string Model, string Name, int Level) grade) =>
+        (item.CompanyId, item.MaterialId, item.Level) = (CraftBench.PlayerWeapons, grade.Model, grade.Level);
+
+    /// <summary>
     /// The record types an item can be made from.
     /// </summary>
     public static readonly FcsRecordType[] ItemTypes =
@@ -959,12 +965,11 @@ static class DebugCheats
                     break;
                 }
 
+                world.MeitouLimit.Admit(world, laid);
                 world.GroundItems.Place(laid, lay.At, lay.Yaw, null, -1);
                 break;
             case DebugPutItem put when data is not null:
-                if (world.Fixtures.Find(put.Container) is not { Contents: { } box }) world.Post(put, $"No container {put.Container}.");
-                else if (data.Items.Create(put.Record, put.Quantity) is not { } stored) world.Post(put, $"No item record {put.Record}.");
-                else if (!box.Add(stored)) world.Post(put, $"{put.Quantity} x {stored.Name} did not fit into {put.Container}.");
+                Put(world, data, put);
                 break;
             case DebugMoney money:
                 var payee = FactionOf(world, money);
@@ -1355,6 +1360,27 @@ static class DebugCheats
     }
 
     /// <summary>
+    /// Puts a new item into a registered container, held to the server's Meitou limit (<see cref="Trading.MeitouLimit"/>).
+    /// </summary>
+    static void Put(World world, PopulationData data, DebugPutItem put)
+    {
+        if (world.Fixtures.Find(put.Container) is not { Contents: { } box })
+        {
+            world.Post(put, $"No container {put.Container}.");
+            return;
+        }
+
+        if (data.Items.Create(put.Record, put.Quantity) is not { } stored)
+        {
+            world.Post(put, $"No item record {put.Record}.");
+            return;
+        }
+
+        world.MeitouLimit.Admit(world, stored);
+        if (!box.Add(stored)) world.Post(put, $"{put.Quantity} x {stored.Name} did not fit into {put.Container}.");
+    }
+
+    /// <summary>
     /// Gives the character an item at the given quality, worn when asked and its slot allows; the rest goes to the grids, else the ground. A live
     /// animal's shut grid takes none, only its worn bag does (<see cref="Items.InventoryCommands.MainClosed"/>, as every auto-add).
     /// </summary>
@@ -1370,6 +1396,7 @@ static class DebugCheats
 
         if (!SetQuality(world, give, data, give.Exact, give.Quality, item)) return;
 
+        world.MeitouLimit.Admit(world, item);
         var wearer = table.Cold(owner);
         bool shut = Items.InventoryCommands.MainClosed(wearer);
         if (give.Equip && item.Type == FcsRecordType.Container && item.Contents is not null)
@@ -1440,8 +1467,7 @@ static class DebugCheats
 
         if (item.Type == FcsRecordType.Armour)
             (item.Quality, item.Level) = (Math.Clamp(quality, 0, 100), Math.Clamp(quality, 0, 100));
-        else if (item.Type == FcsRecordType.Weapon && DebugGiveItem.Grade(data.Db, quality) is { } grade)
-            (item.CompanyId, item.MaterialId, item.Level) = (CraftBench.PlayerWeapons, grade.Model, grade.Level);
+        else if (item.Type == FcsRecordType.Weapon && DebugGiveItem.Grade(data.Db, quality) is { } grade) DebugGiveItem.SetGrade(item, grade);
         else if (DebugGiveItem.QualityTypes.Contains(item.Type)) item.Level = Math.Clamp(quality, 0, 100);
 
         return true;

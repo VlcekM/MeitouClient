@@ -464,13 +464,16 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// <c>give item</c> (<c>FUN_140680560</c>): each listed item made and put into the target's inventory, val0 2..49 its stack count, and "Received
-    /// &lt;name&gt;" posted. What does not fit is dropped at the target's feet (engine choice; the original's add has no such case in this code).
+    /// &lt;name&gt;" posted. What does not fit is dropped at the target's feet (engine choice; the original's add has no such case in this code). A
+    /// server's Meitou limit holds each item (<see cref="Trading.MeitouLimit"/>).
     /// </summary>
     void GiveItems(World world, DialogueNode line, CharacterId target, CharacterCold tc)
     {
         foreach (var (id, count) in line.GiveItems)
         {
             if (_data.Items.Create(id, count is >= 2 and <= 49 ? count : 1) is not { } item) continue;
+
+            world.MeitouLimit.Admit(world, item);
             string name = item.ShownName();
             if (tc.Inventory?.Add(item) != true && Position(world, target) is { } at) world.GroundItems.Drop(item, at, 0);
             world.PostAbout(tc, $"{Loc.Tr("Received")} {name}");

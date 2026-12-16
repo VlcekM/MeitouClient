@@ -57,7 +57,7 @@ sealed class HeldItems(PopulationData? data)
             break;
             case RotateHeld: Rotate(seat);
             break;
-            case DebugHoldItem hold: HoldMade(seat, hold);
+            case DebugHoldItem hold: HoldMade(world, seat, hold);
             break;
             case DebugDestroyHeld: seat.Held = null;
             break;
@@ -162,10 +162,12 @@ sealed class HeldItems(PopulationData? data)
     /// Puts a new item on the mouse (<see cref="DebugHoldItem"/>), from <see cref="ItemOwner.Nowhere"/>; nothing while one is held or when the item
     /// cannot be made.
     /// </summary>
-    void HoldMade(PlayerSeat seat, DebugHoldItem hold)
+    void HoldMade(World world, PlayerSeat seat, DebugHoldItem hold)
     {
         if (seat.Held is not null || data is null) return;
         if (DebugGiveItem.Make(data, hold.Record, Math.Max(1, hold.Quantity), hold.Quality, hold.Exact) is not { } made) return;
+
+        world.MeitouLimit.Admit(world, made);
 
         seat.Held = new HeldItem { Item = made, From = ItemOwner.Nowhere, Section = "", Actor = hold.Actor };
     }

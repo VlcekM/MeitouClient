@@ -14,7 +14,9 @@ the container it lay in, the delay after its last copy anywhere was destroyed. T
   bars and the like, [economy](economy.md)) that are blueprints, not unique, landed in a container and are listed by one of the site's vendor
   lists. Special items, shops, bodies, loose drops and player storage are never sites. Recorded even while the option is off.
 - **Copies.** Each eligible copy gets an id, carried as the item mark `#loot` (`ItemTags`; no mod id starts with `#`), so it follows the item
-  through every move, save and load. The site is noted per research: building key, container fixture, vendor list, the container's owner.
+  through every move, save and load. The register of ids (`CopyRegister`) and the notices of items leaving the world (`ItemsGone`) are shared
+  with the [Meitou limit](../simulation.md#meitou-limit-meitou-only), which keeps its own register under the mark `#meitou`. The site is noted
+  per research: building key, container fixture, vendor list, the container's owner.
 - **Destroyed.** A copy is destroyed when the item leaves the world for good: a ground item taken off with its zone or past the dropped-items
   limit, a corpse that decays, is eaten or is fed to a disposal, a despawned squad's carried items (in the world, stored, or in the save's record
   of a platoon not made since the load), a shop fill or a [loot respawn](../simulation.md#loot-respawn-meitou-only) refill clearing a container,
@@ -23,7 +25,8 @@ the container it lay in, the delay after its last copy anywhere was destroyed. T
   that research for good (outside Learn in place). Containers in unloaded towns stay registered, so unloading destroys nothing.
 - **Counting copies.** A timer starts only when, after the tick's moves, no blueprint of the research is left anywhere: every character in the
   table (corpses too), stored squads, the save's NPC platoons not made yet (from their records), every registered container, machine storage,
-  the ground and squad shops, bags included. Any copy found later, tracked or not, cancels the timer when it falls due.
+  the ground and squad shops, bags included (`ItemCensus`, shared with the [Meitou limit](../simulation.md#meitou-limit-meitou-only)). Any
+  copy found later, tracked or not, cancels the timer when it falls due.
 - **Restoring.** Checked on the simulation clock, last in the tick. The first recorded site whose container is registered in the same building
   with the same owner, and whose vendor list still lists the research, gets one new blueprint (`ItemFactory.Blueprint`), tracked as a copy in
   the same step; no room or the container not registered yet: it waits and is tried hourly, never displacing items or using another

@@ -167,10 +167,10 @@ public static class SaveLootRecovery
     /// <summary>
     /// <paramref name="value"/> as 16 hex digits.
     /// </summary>
-    static string Hex(ulong value) => value.ToString("x16", CultureInfo.InvariantCulture);
+    internal static string Hex(ulong value) => value.ToString("x16", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The number of a hex text (<see cref="FormatException"/> for one that is not).
     /// </summary>
-    static ulong ParseHex(string? text) => ulong.Parse(text ?? "", NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+    internal static ulong ParseHex(string? text) => ulong.Parse(text ?? "", NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 }

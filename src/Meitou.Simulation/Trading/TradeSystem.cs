@@ -1284,7 +1284,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
         ReportFill(world, fill, squad.Id);
-        world.LootRecovery.NoteCleared(shop.Stock);
+        ItemsGone.NoteCleared(world, shop.Stock);
         var purse = ShopFiller.StockSquad(shop, fill, Market(world));
 
         // A faction shop's purse holds only what trades and its mod put in (Meitou: no fill makes money for the player's faction), and the money
@@ -1340,7 +1340,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     {
         foreach (var box in boxes)
         {
-            world.LootRecovery.NoteCleared(box.Grid);
+            ItemsGone.NoteCleared(world, box.Grid);
             box.Grid.Items.RemoveAll(i => !i.Unique);
         }
     }

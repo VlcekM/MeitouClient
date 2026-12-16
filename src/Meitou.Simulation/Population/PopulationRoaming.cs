@@ -278,20 +278,19 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// A despawned platoon's members go with what they carry: in the world, stored with the platoon, or in the save's record of a platoon not made
-    /// since the load (the blueprint recovery hears of every item).
+    /// since the load (the registers of tracked copies hear of every item).
     /// </summary>
     static void NoteCarriedGone(World world, Platoon p)
     {
-        var recovery = world.LootRecovery;
         if (world.Squads.Find(p.SquadId) is { } squad)
         {
-            foreach (var m in squad.Members) recovery.NoteGone(world, m);
+            foreach (var m in squad.Members) Trading.ItemsGone.Note(world, m);
         }
 
         if (p.Stored is { } stored)
         {
-            foreach (var m in stored.Members) recovery.NoteGone(m.Cold.Inventory);
-            foreach (var m in stored.Dead) recovery.NoteGone(m.Cold.Inventory);
+            foreach (var m in stored.Members) Trading.ItemsGone.Note(world, m.Cold.Inventory);
+            foreach (var m in stored.Dead) Trading.ItemsGone.Note(world, m.Cold.Inventory);
         }
 
         if (p.Saved is not { } saved) return;
@@ -300,8 +299,8 @@ public sealed partial class PopulationSystem
         {
             if (m.Gone || !m.Live.IsNone) continue;
 
-            if (m.Inventory is { } carried) recovery.NoteGone(carried);
-            else recovery.NoteGone(Saving.SavedCharacters.SavedItemsOf(m.Source));
+            if (m.Inventory is { } carried) Trading.ItemsGone.Note(world, carried);
+            else Trading.ItemsGone.Note(world, Saving.SavedCharacters.SavedItemsOf(m.Source));
         }
     }
 

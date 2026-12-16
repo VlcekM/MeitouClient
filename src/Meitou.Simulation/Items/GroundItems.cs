@@ -193,11 +193,12 @@ public sealed class GroundItems
     }
 
     /// <summary>
-    /// Takes the item at <paramref name="index"/> off the ground for good (the limit's oldest), telling the blueprint recovery.
+    /// Takes the item at <paramref name="index"/> off the ground for good (the limit's oldest), telling the registers of tracked copies
+    /// (<see cref="Trading.ItemsGone"/>).
     /// </summary>
     void Evict(int index)
     {
-        _world?.LootRecovery.NoteGone(_items[index].Item);
+        if (_world is { } world) Trading.ItemsGone.Note(world, _items[index].Item);
         _items.RemoveAt(index);
     }
 
@@ -394,15 +395,15 @@ public sealed class GroundItems
     }
 
     /// <summary>
-    /// Takes every item that <paramref name="match"/> picks off the ground for good (one <see cref="Revision"/> for them all), telling the blueprint
-    /// recovery; returns how many went.
+    /// Takes every item that <paramref name="match"/> picks off the ground for good (one <see cref="Revision"/> for them all), telling the copy
+    /// registers; returns how many went.
     /// </summary>
     internal int RemoveAll(Predicate<GroundItem> match)
     {
         if (_world is { } world)
         {
             foreach (var g in _items)
-                if (match(g)) world.LootRecovery.NoteGone(g.Item);
+                if (match(g)) Trading.ItemsGone.Note(world, g.Item);
         }
 
         int gone = _items.RemoveAll(match);

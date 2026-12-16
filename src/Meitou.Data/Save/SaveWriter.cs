@@ -103,6 +103,8 @@ public sealed class SaveWriter(SaveGame game)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.WeaponBloodName), _game.WeaponBlood);
         if (_game.LootRecovery is not null)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.LootRecoveryName), _game.LootRecovery);
+        if (_game.MeitouLimit is not null)
+            File.WriteAllBytes(Path.Combine(work, SaveFolder.MeitouLimitName), _game.MeitouLimit);
         if (_game.TerrainPatches is not null)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.TerrainPatchesName), _game.TerrainPatches);
         if (_game.MapPatches is not null)

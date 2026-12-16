@@ -1456,6 +1456,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   `WorldRules`.
 - `blueprintRecovery` (`--blueprint-recovery <days>`, 0 or 1-60, default 0 = never) brings a lost one-time-loot blueprint back once that many
   game days after its last copy went ([recovery](game/loot-recovery.md#recovery)); server only, not in `WorldRules`.
+- `noMeitouLimit` (`--no-meitou-limit`) lets Meitou-grade weapons of one kind exist more than once; without it a server makes a second one an
+  Edge Type 3 ([Meitou limit](simulation.md#meitou-limit-meitou-only)); server only, not in `WorldRules`.
 - `noTakeovers` (`--no-takeovers`) keeps every town the version it is, whatever the world states say
   ([no takeovers](simulation.md#no-takeovers-meitou-only)); server only, not in `WorldRules`.
 - `reclaimNotice` (`--reclaim-notice <hours>`, 0-2400, default 24) is the notice a reclaim by [eminent domain](simulation.md#eminent-domain)

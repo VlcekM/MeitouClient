@@ -93,6 +93,7 @@ public static class SaveLoader
         var loaded = new LoadedSave { Source = save, Clock = new SaveClock(camera.Day, camera.Hour, camera.Minute) };
         RestoreLastingIds(world, save, loaded);
         RestoreLootRecovery(world, save, loaded);
+        world.MeitouLimit.Load(SaveMeitouLimit.Read(save.MeitouLimit));
         RestoreTerrain(world, save, loaded);
 
         // The world's clock is the save's from the start: the first tick (run before the host sets it) makes the zones' saved platoons, whose
@@ -141,6 +142,9 @@ public static class SaveLoader
 
         // The save's platoons are the world's start: the code mods' platoon observers hear only of changes from the first tick.
         world.Platoons.ForgetNotices();
+
+        // The server's Meitou limit counts the weapons the save holds (docs/simulation.md "Meitou limit").
+        world.MeitouLimit.Adopt(world);
         return loaded;
     }
 

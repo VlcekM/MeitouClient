@@ -190,6 +190,7 @@ public static partial class SaveCapture
             game.TerrainPatches = world.Terrain.Write();
             game.MapPatches = world.Maps.Write();
             game.LootRecovery = SaveLootRecovery.Write(world.LootRecovery.Write());
+            game.MeitouLimit = world.MeitouLimit.Write() is { } limit ? SaveMeitouLimit.Write(limit) : null;
             HouseMarketSave.Capture(world, data, game);
 
             // Last: what the rest of the capture reads of the world is frozen here, so a worker may finish it while the world ticks on.

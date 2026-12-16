@@ -133,6 +133,13 @@ public sealed record ServerScaling
     public bool NoLandlords { get; init; }
 
     /// <summary>
+    /// No Meitou limit (<c>--no-meitou-limit</c>; docs/simulation.md "Meitou limit"): Meitou-grade weapons of one kind may exist more than once, as in
+    /// the game. Off by default: a Meitou-grade weapon the world makes while another of its kind exists is made an Edge Type 3
+    /// (<see cref="Trading.MeitouLimit"/>).
+    /// </summary>
+    public bool NoMeitouLimit { get; init; }
+
+    /// <summary>
     /// The most houses one human faction may own or rent in one town (<c>--max-houses-per-town</c>; docs/simulation.md "House cap"); 0, the
     /// default: no cap. From 0 to <see cref="MaxHouseCap"/>.
     /// </summary>

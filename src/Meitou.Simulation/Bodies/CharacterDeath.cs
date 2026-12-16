@@ -131,13 +131,13 @@ public static class Deaths
     }
 
     /// <summary>
-    /// Takes the body <paramref name="corpse"/> out of the world: it leaves the unique characters and the loot recovery, then the table (a decayed
+    /// Takes the body <paramref name="corpse"/> out of the world: it leaves the unique characters and the copy registers, then the table (a decayed
     /// or unloaded corpse, <see cref="BodySystem"/>; an operator's removal).
     /// </summary>
     internal static void RemoveBody(World world, CharacterId corpse)
     {
         world.Uniques.Left(corpse);
-        world.LootRecovery.NoteGone(world, corpse);
+        Trading.ItemsGone.Note(world, corpse);
         world.Characters.Remove(corpse);
     }
 

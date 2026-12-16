@@ -57,6 +57,12 @@ public sealed partial class SaveFolder
     public const string LootRecoveryName = "meitou-loot-recovery.json";
 
     /// <summary>
+    /// Meitou's file of the living Meitou-grade weapons a server's Meitou limit tracks, at the save's root (docs/simulation.md "Meitou limit",
+    /// <see cref="SaveMeitouLimit"/>); the original ignores it.
+    /// </summary>
+    public const string MeitouLimitName = "meitou-meitou-limit.json";
+
+    /// <summary>
     /// The lasting ids code mods gave characters (docs/formats/save.md "Character ids", <see cref="SaveLastingIds"/>); not a sidecar, its extension
     /// keeps it out of <see cref="ModDataFiles"/>. The original ignores it.
     /// </summary>
