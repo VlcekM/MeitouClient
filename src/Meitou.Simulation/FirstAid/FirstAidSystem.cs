@@ -180,7 +180,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     void PressMedic(World world, MedicJobCommand job)
     {
         var table = world.Characters;
-        bool robotics = SquadNeedsRobotics(world);
+        bool robotics = SquadNeedsRobotics(world, world.Players.SeatOf(job));
         foreach (var id in world.Ordered(job, job.Characters))
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
@@ -201,13 +201,13 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     }
 
     /// <summary>
-    /// Whether the Medic button gives Robotics 57 too (<c>FUN_1407fac20</c>, <b>Verified</b>): a member of the player's active squad
-    /// (<see cref="Dialogue.DialogueSystem.ActiveSquad"/>) is of a robot race or holds an item of function 12 (a robot repair kit) in its own
-    /// inventory, the backpack's contents not searched (<c>FUN_14004b84e</c> on the flat item list).
+    /// Whether the Medic button gives Robotics 57 too (<c>FUN_1407fac20</c>, <b>Verified</b>): a member of the commanding seat's active squad
+    /// (<see cref="Dialogue.DialogueSystem.ActiveSquad(World, PlayerSeat)"/>) is of a robot race or holds an item of function 12 (a robot repair
+    /// kit) in its own inventory, the backpack's contents not searched (<c>FUN_14004b84e</c> on the flat item list).
     /// </summary>
-    static bool SquadNeedsRobotics(World world)
+    static bool SquadNeedsRobotics(World world, PlayerSeat? seat)
     {
-        if (Dialogue.DialogueSystem.ActiveSquad(world) is not { } squad) return false;
+        if (seat is null || Dialogue.DialogueSystem.ActiveSquad(world, seat) is not { } squad) return false;
         var table = world.Characters;
         foreach (var member in squad.Members)
         {

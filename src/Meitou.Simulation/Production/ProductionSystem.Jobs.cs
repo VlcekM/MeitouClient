@@ -43,15 +43,16 @@ public sealed partial class ProductionSystem
             return;
         }
 
+        string siteId = CanonicalSiteId(world, add.Site);
         // A door's repair with Shift gives the engineer job on the door (FUN_1407fc6e0's 95, whose job is 125).
-        bool door = world.Fixtures.Find(add.Site) is { Kind: Locks.FixtureKind.Door };
-        bool corpseDisposal = add.Type == TaskType.FeedCorpseIntoMachine && OrderedMachine(world, add.Site) is not null;
-        if (!door && !corpseDisposal && (Site(world, add.Site) ?? TownMachineSite(world, add.Site)) is null) return;
+        bool door = world.Fixtures.Find(siteId) is { Kind: Locks.FixtureKind.Door };
+        bool corpseDisposal = add.Type == TaskType.FeedCorpseIntoMachine && OrderedMachine(world, siteId) is not null;
+        if (!door && !corpseDisposal && (Site(world, siteId) ?? TownMachineSite(world, siteId)) is null) return;
         var table = world.Characters;
         foreach (var id in world.Ordered(add, add.Characters))
         {
             if (table.TryResolveNext(id, out int slot) && table.Cold(slot) is { } cold)
-                PermaJobs.Give(cold, add.Type, new PermaJob(add.Type, add.Site));
+                PermaJobs.Give(cold, add.Type, new PermaJob(add.Type, siteId));
         }
     }
 
@@ -818,6 +819,16 @@ public sealed partial class ProductionSystem
             // A pick whose plan fails on state 82 (no room for the material to fetch) fails the job (ConstructionSystem.EngineerPlans).
             return Construction?.EngineerWork(world, slot) is { } pick
                 && Vector3.DistanceSquared(at, pick.Position) < JobRangeSq && Construction.EngineerPlans(world, slot, pick);
+        }
+
+        if (job.Site is { } rawSite && IsNatural(rawSite))
+        {
+            string canonical = CanonicalSiteId(world, rawSite);
+            if (!ReferenceEquals(canonical, rawSite))
+            {
+                job = job with { Site = canonical };
+                cold.Jobs[k] = job;
+            }
         }
 
         if (job.Site is { } id && Site(world, id) is { } site && Vector3.DistanceSquared(at, site.Position) >= JobRangeSq)
