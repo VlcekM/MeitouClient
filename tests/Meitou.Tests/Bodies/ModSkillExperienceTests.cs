@@ -8,6 +8,7 @@ namespace Meitou.Tests.Bodies;
 /// A code mod's skill's gains pass the experience filters as a core stat's do (docs/modding.md "Experience"): the gain names the skill's
 /// <see cref="ModSkill.Stat"/>, its level and source, and the skill trains by the filtered amount.
 /// </summary>
+[Collection(ModSkillRegistryCollection.Name)]
 public sealed class ModSkillExperienceTests : IDisposable
 {
     readonly ModSkill _skill = new("test.handling", "Handling", SkillColumn.Combat) { Start = 10 };
@@ -67,4 +68,17 @@ public sealed class ModSkillExperienceTests : IDisposable
             return gain.Amount * factor;
         }
     }
+}
+
+/// <summary>
+/// Runs the classes that register a code mod's skill alone: <see cref="ModSkills"/> is one registry for the process, and every other test's
+/// characters publish their levels in it, so a skill added meanwhile makes a server's snapshot and its replica differ.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class ModSkillRegistryCollection
+{
+    /// <summary>
+    /// Collection name shared by the classes that change <see cref="ModSkills"/>.
+    /// </summary>
+    public const string Name = "ModSkillRegistry";
 }
