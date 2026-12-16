@@ -2002,7 +2002,16 @@ public sealed partial class FixtureRegistry
     /// <c>FUN_1408d0d90</c> calls it with 0): the occupied cages, the same weights, no reach test.
     /// </summary>
     public Fixture? FindCage(World world, CharacterCold carrier, Vector3 at, string? home = null, Func<Fixture, bool>? skip = null,
-            bool occupied = false)
+            bool occupied = false) =>
+        FindCageAmong(world, carrier, at, home, null, skip, occupied);
+
+    /// <summary>
+    /// <see cref="FindCage"/> over the cages <paramref name="among"/> passes (null: every cage): a cheap read that leaves most cages out, such as
+    /// the carrier's town candidates (<see cref="CageCandidates"/>), asked before a cage's weight, occupants and doors are. The pick is
+    /// <see cref="FindCage"/>'s with <paramref name="among"/>'s failures added to <paramref name="skip"/>, as every test only reads.
+    /// </summary>
+    internal Fixture? FindCageAmong(World world, CharacterCold carrier, Vector3 at, string? home, Func<Fixture, bool>? among,
+            Func<Fixture, bool>? skip, bool occupied = false)
     {
         Fixture? best = null;
         float bestWeight = 0;
@@ -2011,6 +2020,8 @@ public sealed partial class FixtureRegistry
         var here = new Vector2(at.X, at.Z);
         foreach (var f in Cages)
         {
+            if (among?.Invoke(f) == false) continue;
+
             bool own = faction >= 0 && f.Owner == faction;
             float w = CageWeight(here, f, own, home);
 

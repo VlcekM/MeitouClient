@@ -1939,9 +1939,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (town.Site >= 0) world.Fixtures.RegisterSite(world, data, town.Site);
 
         var id = world.Characters.IdOf(slot);
+        // The town test first: a carrier's look asks every tick, of every cage in the world.
         var candidate = world.Fixtures.CageCandidates(world, data, carrier, at);
-        return world.Fixtures.FindCage(world, carrier, at, FixtureRegistry.HomeOf(world, carrier),
-            f => !candidate(f) || CageTaken(world, f.Id, id, carrier.SquadId) || Arrests?.CageReserved(world, f.Id, carrier.SquadId) == true);
+        return world.Fixtures.FindCageAmong(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), candidate,
+            f => CageTaken(world, f.Id, id, carrier.SquadId) || Arrests?.CageReserved(world, f.Id, carrier.SquadId) == true);
     }
 
     #endregion

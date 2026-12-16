@@ -74,8 +74,10 @@ public sealed partial class AiSystem
 
         // The player's characters in the home: the grid out to the interior's farthest spot (plus 10, at least 30) prefilters, the building the
         // sight map puts a character in decides.
+        // By index: every resident's look asks, and enumerating the spot list through its interface makes an enumerator object a call.
         float reach = 30;
-        foreach (var s in home.Spots) reach = MathF.Max(reach, Vector2.Distance(Flat(s.Position), Flat(home.Position)) + 10);
+        var spots = home.Spots;
+        for (int k = 0; k < spots.Count; k++) reach = MathF.Max(reach, Vector2.Distance(Flat(spots[k].Position), Flat(home.Position)) + 10);
         var scan = new PlayerScan { World = world, Senses = senses, Me = me, Home = home.Key, Side = side, Shooed = shooed, Found = -1 };
         world.Grid.Query(home.Position.X, home.Position.Z, reach * 1.5f, ref scan, static (int other, ref PlayerScan st) =>
         {
