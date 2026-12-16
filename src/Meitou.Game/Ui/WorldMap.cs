@@ -744,16 +744,16 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// The level of placed town <paramref name="site"/>: its twin's (every placed town of the player's faction has one), 0 without.
+    /// The level of placed town <paramref name="site"/>: its twin's (every placed town of a human faction has one), null without.
     /// </summary>
-    static int TwinLevel(WorldSnapshot snapshot, int site)
+    static int? TwinLevel(WorldSnapshot snapshot, int site)
     {
         foreach (var outpost in snapshot.Outposts)
         {
             if (outpost.Twin && outpost.Site == site) return outpost.Level;
         }
 
-        return 0;
+        return null;
     }
 
     /// <summary>
@@ -790,8 +790,9 @@ sealed class WorldMap(PlayerInterface player)
 
     /// <summary>
     /// One place: its marker when the zoom level shows its kind, sized and coloured by the faction's standing, a New Discovered mark and its label.
-    /// A town (<paramref name="level"/> not null; a nest has none) of the player's faction shows at every zoom level with its level's group
-    /// (<c>FUN_14048bcb0</c>, <see cref="PlayerTownGroup"/>), sized by its type all the same (<c>FUN_14048fd10</c>).
+    /// Any non-nest of the viewer's faction shows at every zoom level (<c>FUN_14048bcb0</c>), and any human outpost or twin (<paramref name="level"/>
+    /// not null, or a non-nest of the viewer's faction without one) takes its level's group (<see cref="PlayerTownGroup"/>), sized by its type all
+    /// the same (<c>FUN_14048fd10</c>).
     /// </summary>
     void AddPlace(ref MapFrame frame, string name, TownType type, string townName, string unexploredName, string? factionId, Vector3 position,
         TownKnowledge known, int? level)
@@ -800,11 +801,15 @@ sealed class WorldMap(PlayerInterface player)
         if (nest && !PlayerNear(frame.Players, position)) return;
 
         var faction = MapFactionOf?.Invoke(factionId);
-        bool players = level is not null && faction?.Standing == MapStanding.Player;
+        bool players = !nest && faction?.Standing == MapStanding.Player;
         int least = nest ? 2 : players || recent || type == TownType.Town ? 0 : type == TownType.PointOfInterest ? 2 : 1;
         if (frame.Level < least) return;
 
-        string group = players ? PlayerTownGroup(level!.Value) : TownGroup(type, faction);
+        string group = level is { } lv
+            ? PlayerTownGroup(lv)
+            : players
+                ? PlayerTownGroup(0)
+                : TownGroup(type, faction);
         float factor = frame.Level == 0 ? 0.5f : type == TownType.Town ? (frame.Level == 1 ? 0.75f : 1) : 0.85f;
         var size = GroupSize(group) * frame.Ui * factor;
         var centre = MapScreen(ref frame, position);

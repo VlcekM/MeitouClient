@@ -332,7 +332,10 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
 
                 // Task_PickLock: the freed character to the picker, through the cut-in (FUN_140685730, Verified), still in its cage.
                 if (f.Occupant is { IsNone: false } held && held != table.IdOf(s))
+                {
+                    StayFreeIfSlave(world, c.Faction, held);
                     world.Defer(new Dialogue.DialogueEvent(held, table.IdOf(s), UnlockMyCageOrShackles) { Tick = world.Tick + 1, CutIn = true });
+                }
 
                 break;
             case PickOutcome.Failed:
