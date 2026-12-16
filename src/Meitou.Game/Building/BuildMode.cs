@@ -714,7 +714,8 @@ sealed class BuildMode(PlayerInterface player)
         var nextBoxes = Boxes(old.Building, position, rotation);
         int nextFloor = floor?.Floor ?? old.Floor;
         string? nextParent = floor?.Parent ?? old.Parent;
-        BuildQueue[index] = new QueuedGhost(old.Building, position, rotation, nextFloor, nextHull, nextParent, old.Outside)
+        bool nextOutside = floor is not null ? !floor.Covered : old.Outside;
+        BuildQueue[index] = new QueuedGhost(old.Building, position, rotation, nextFloor, nextHull, nextParent, nextOutside)
         {
             Boxes = nextBoxes,
             GizmoOriginPosition = old.GizmoOriginPosition ?? old.Position,
@@ -1955,12 +1956,12 @@ sealed class BuildMode(PlayerInterface player)
         if (WallClick()) return;
         if (Ghost is not { Failure: PlacementFailure.None } g) return;
         string? parent = g.On?.Parent ?? _ghostSnappedOn?.Parent;
-        bool outside = g.On is null && _ghostSnappedOn is not null;
+        bool outside = g.On is { Covered: false } || (g.On is null && _ghostSnappedOn is not null);
         var boxes = Boxes(g.Building, g.Position, g.Rotation);
         var added = new QueuedGhost(g.Building, g.Position, g.Rotation, g.Floor, g.Hull, parent, outside) { Boxes = boxes };
         BuildQueue.Add(added);
         RecordEdit(new QueueAddEdit(BuildQueue.Count - 1, added));
-        player.InterfaceSounds.Sound("Building_Place", "Building_Place", g.On is null ? "Outdoors" : "Indoors");
+        player.InterfaceSounds.Sound("Building_Place", "Building_Place", g.On is null || !g.On.Covered ? "Outdoors" : "Indoors");
         _ghostLift = 0;
     }
 

@@ -169,7 +169,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// a squad mate, ui-input.md "Context menu verbs"). The player's lift; the rescue and the arrest lift only the downed and free.
     /// </summary>
     public static bool CanBeLifted(World world, CharacterCold cold, CharacterCold carrier) =>
-        CanBeLifted(cold) || InOpenCage(world, cold) is not null || AwakeMate(world, cold, carrier);
+        CanBeLifted(cold) || InOpenCage(world, cold, carrier) is not null || AwakeMate(world, cold, carrier);
 
     /// <summary>
     /// A body of a <c>carriable</c> race that someone else carries (down or conscious: being carried satisfies state 7 <c>isTargetDown</c>,
@@ -198,7 +198,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
         bool liftable = c.IsPlayer
             ? CanBeLifted(world, b, c) || AwakeFriend(world, carrier, body)
-            : CanBeLifted(b) || InOpenCage(world, b) is not null;
+            : CanBeLifted(b) || InOpenCage(world, b, c) is not null;
         return liftable || c.Snatching && Snatchable(b) && b.CarriedBy != table.IdOf(carrier);
     }
 
@@ -228,15 +228,27 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <summary>
     /// The cage a prisoner that may be lifted out sits in (null: not caged, or locked in, or not liftable).
     /// </summary>
-    public static Locks.Fixture? InOpenCage(World world, CharacterCold cold) =>
-        cold is { IsImprisoned: true, Race.Carriable: true, InWhat: { } id } && cold.CarriedBy.IsNone
-            && world.Fixtures.Find(id) is { } cage && !Locks.FixtureRegistry.LocksIn(world, cage, cold) ? cage : null;
+    public static Locks.Fixture? InOpenCage(World world, CharacterCold cold) => InOpenCage(world, cold, null);
 
     /// <summary>
-    /// Whether the character sits in a cage whose lock keeps it in (<see cref="Locks.FixtureRegistry.LocksIn"/>): it cannot be lifted out.
+    /// The cage a prisoner that may be lifted out by <paramref name="carrier"/> sits in: unlocked, or owned by <paramref name="carrier"/>'s faction
+    /// (lifting out of an own locked cage unlocks it, matching <see cref="Locks.FixtureRegistry.LiftOut"/>).
     /// </summary>
-    static bool InLockedCage(World world, CharacterCold cold) =>
-        cold is { IsImprisoned: true, InWhat: { } id } && world.Fixtures.Find(id) is { } cage && Locks.FixtureRegistry.LocksIn(world, cage, cold);
+    internal static Locks.Fixture? InOpenCage(World world, CharacterCold cold, CharacterCold? carrier) =>
+        cold is { IsImprisoned: true, Race.Carriable: true, InWhat: { } id } && cold.CarriedBy.IsNone
+            && world.Fixtures.Find(id) is { } cage
+            && (!Locks.FixtureRegistry.LocksIn(world, cage, cold) || (carrier is not null && cage.Owner >= 0 && cage.Owner == carrier.Faction))
+            ? cage
+            : null;
+
+    /// <summary>
+    /// Whether the character sits in a cage whose lock keeps it in (<see cref="Locks.FixtureRegistry.LocksIn"/>) for a carrier of
+    /// <paramref name="carrierFaction"/> (null: any faction): a faction can lift prisoners out of its own locked cages.
+    /// </summary>
+    static bool InLockedCage(World world, CharacterCold cold, int? carrierFaction = null) =>
+        cold is { IsImprisoned: true, InWhat: { } id } && world.Fixtures.Find(id) is { } cage
+            && (carrierFaction is null || cage.Owner < 0 || cage.Owner != carrierFaction)
+            && Locks.FixtureRegistry.LocksIn(world, cage, cold);
 
     /// <summary>
     /// How near a carrier or looter must come to a body, the lift and loot rows' <c>isAtLocation</c> on a character (AI slot 11
@@ -523,14 +535,17 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         };
         if (!table.TryResolveNext(order.Target, out int body)) return;
 
-        if (!admin && InLockedCage(world, table.Cold(body)!))
+        var bodyCold = table.Cold(body)!;
+        var ordered = world.Ordered(order, order.Carriers);
+        if (!admin && InLockedCage(world, bodyCold)
+            && !ordered.Any(id => table.TryResolveNext(id, out int s) && table.Cold(s) is { } c && !InLockedCage(world, bodyCold, c.Faction)))
         {
             world.Post(order, Loc.Tr("The cage is locked."));
             return;
         }
 
         // The order's checks test the body against each carrier (a standing friend regards one carrier, not another).
-        if (Nearest(table, world.Ordered(order, order.Carriers), body, s => PlayerOrders.CanRun(world, s, lift).CanRun) is int carrier)
+        if (Nearest(table, ordered, body, s => PlayerOrders.CanRun(world, s, lift).CanRun) is int carrier)
             PlayerOrders.Give(world, carrier, lift, order.Queued);
     }
 

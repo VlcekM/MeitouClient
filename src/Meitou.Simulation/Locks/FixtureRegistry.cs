@@ -2419,7 +2419,13 @@ public sealed partial class FixtureRegistry
             return false;
 
         var cage = c.InWhat is { } id ? Find(id) : null;
-        if (cage is not null && LocksIn(world, cage, c)) return false;
+        bool ownCage = cage is { Owner: >= 0 } && cage.Owner == lc.Faction;
+        if (cage is not null && !ownCage && LocksIn(world, cage, c)) return false;
+        if (ownCage && cage!.Lock is { EffectivelyLocked: true } ownLock)
+        {
+            ownLock.Locked = false;
+            world.EmitSound(SoundKind.Unlocked, lifter, table.Next[lifter].Position);
+        }
         bool foreign = cage is { Owner: >= 0 } && cage.Owner != lc.Faction && !VoluntaryRack(cage);
         if (foreign && crimes is not null)
         {

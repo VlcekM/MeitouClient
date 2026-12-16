@@ -170,10 +170,19 @@ internal sealed class MeitouInventoryWindows
             {
                 DrawForgedControlButton(canvas, c, ptr, mouseDown, s);
             }
-            else if (c.Type is "TextBox" or "EditBox" && !string.IsNullOrEmpty(c.Caption))
+            else if (c.Type is "TextBox" or "EditBox")
             {
-                bool onPaper = InsideAny(paperRects, c.Bounds);
-                DrawAlignedText(canvas, c, paperInk: onPaper, s);
+                if (c.Background.W > 0.01f)
+                    canvas.Renderer.Rect(c.Bounds, c.Background, 2f * s);
+                if (!string.IsNullOrEmpty(c.Caption))
+                {
+                    bool onPaper = InsideAny(paperRects, c.Bounds);
+                    DrawAlignedText(canvas, c, paperInk: onPaper, s);
+                }
+            }
+            else if (c.Type == "ImageBox")
+            {
+                MeitouControlPainter.PaintImage(canvas, player.UiResources, textures, c, c.Bounds);
             }
             else if (c.Type == "Widget" && c.Background.W > 0.01f && string.IsNullOrEmpty(c.Skin))
             {

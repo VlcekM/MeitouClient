@@ -571,10 +571,11 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (ownCage && !selected && !down && target.CarriedBy.IsNone)
             verbs.Add(("Set Free", () => player.Say(new SetFreeOrder([], id) { Tick = player.Session.CommandTick })));
 
-        // Once the cage is open: Escape for the selected prisoner (every selected one, FUN_1407f9e20), else a mate lifts it out.
+        // Once the cage is open: Escape for the selected prisoner (every selected one, FUN_1407f9e20). Pick Up is offered for an unlocked cage or
+        // the player's own cage (locked too: lifting out unlocks the own cage, docs/game/ui-input.md "Context menu verbs").
         if (!prison.Locked && selected && !down)
             verbs.Add(("Escape", () => player.Say(new GetOutOrder(player.SelectedIds()) { Tick = player.Session.CommandTick })));
-        if (!prison.Locked && !selected && target.CarriedBy.IsNone) verbs.Add(PickUpVerb(target));
+        if ((ownCage || !prison.Locked) && !selected && target.CarriedBy.IsNone) verbs.Add(PickUpVerb(target));
 
         // 228 when neither the prisoner nor its cage is the player's (FUN_1407a6bc0's imprisoned row), so a Rebirth pole's slave too (#757).
         if (!ownCage) AddStealthKoVerb(verbs, target, selection);
