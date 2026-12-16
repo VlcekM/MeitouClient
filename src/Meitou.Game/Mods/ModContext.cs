@@ -718,6 +718,19 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Registers a display-side character pose modifier (docs/modding.md "Pose modifiers"): called during character reposing in ascending
+    /// <see cref="IPoseModifier.Priority"/> order, with zero simulation or <c>World.StateHash</c> impact. <see cref="IPoseModifier.NeedsRepose"/>
+    /// runs on the host thread; <see cref="IPoseModifier.ResolveBonePose"/> and <see cref="IPoseModifier.ModifyPalette"/> may run on worker threads
+    /// in parallel across characters and must be thread-safe. A throw disables the modifier and logs once.
+    /// </summary>
+    public void AddPoseModifier(IPoseModifier modifier)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(modifier);
+        Pending.PoseModifiers.Add(modifier);
+    }
+
+    /// <summary>
     /// The mod's hook in the game's lighting shaders (docs/modding.md "Lighting hooks"): its switch and the parameters its GLSL reads, set while
     /// the game runs. Null when the manifest declares no <c>lighting</c>, or the game left the hook out (its file is missing or does not pass
     /// the checks: the log says why).

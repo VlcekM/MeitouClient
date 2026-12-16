@@ -323,6 +323,11 @@ public sealed class ModHost
     internal ModPostPasses PostPasses => _registry.PostPasses;
 
     /// <summary>
+    /// Every mod's display-side character pose modifiers (<see cref="ModContext.AddPoseModifier"/>), in priority order.
+    /// </summary>
+    internal ModPoseModifiers PoseModifiers => _registry.PoseModifiers;
+
+    /// <summary>
     /// The mods' overrides of the look settings (docs/modding.md "Graphics overrides"), laid over the options while the world is drawn.
     /// </summary>
     internal Game.Rendering.Post.GraphicsOverrides Graphics => _registry.Graphics;

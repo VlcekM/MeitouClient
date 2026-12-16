@@ -279,6 +279,7 @@ sealed class GameMods(GameHost host)
         Mods.Terrain.Install = host.Install;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
+        if (host.ActiveCharacters is { } characters) characters.PoseModifiers = Mods.PoseModifiers;
         Mods.Graphics.Bind(host.WorldOptions.Post);
 
         // No mod was found with a data phase, so an entry that is one anyway has it where the scan cannot see it.
@@ -299,6 +300,7 @@ sealed class GameMods(GameHost host)
         Mods.Terrain.Install = host.Install;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
+        if (host.ActiveCharacters is { } characters) characters.PoseModifiers = Mods.PoseModifiers;
         Mods.Graphics.Bind(host.WorldOptions.Post);
         KeepModSettings(prepared);
     }

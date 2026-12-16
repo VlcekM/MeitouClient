@@ -1,0 +1,124 @@
+using System.Numerics;
+using Meitou.Data.Characters;
+using Meitou.Modding;
+
+namespace Meitou.Tests.Modding;
+
+/// <summary>
+/// Unit tests for <see cref="IPoseModifier"/> and <see cref="ModPoseModifiers"/> ordering, chaining, and fault isolation.
+/// </summary>
+public class ModPoseModifierTests
+{
+    sealed class StubModifier(
+        int priority,
+        Func<long, bool>? needsRepose = null,
+        Func<PoseModifierContext, BonePose?, BonePose?>? resolve = null,
+        Action<PoseModifierContext, Matrix4x4[]>? modify = null) : IPoseModifier
+    {
+        public int Priority => priority;
+        public bool NeedsRepose(long characterKey) => needsRepose?.Invoke(characterKey) ?? false;
+        public BonePose? ResolveBonePose(in PoseModifierContext context, BonePose? current) =>
+            resolve is not null ? resolve(context, current) : current;
+        public void ModifyPalette(in PoseModifierContext context, Span<Matrix4x4> palette)
+        {
+            if (modify is null) return;
+            var arr = palette.ToArray();
+            modify(context, arr);
+            arr.CopyTo(palette);
+        }
+    }
+
+    [Fact]
+    public void Modifiers_run_in_priority_order_with_registration_order_for_ties()
+    {
+        var order = new List<string>();
+        var mods = new ModPoseModifiers();
+
+        mods.Add("mod.a", [
+            new StubModifier(10, modify: (_, _) => order.Add("a:10")),
+            new StubModifier(0, modify: (_, _) => order.Add("a:0")),
+        ]);
+        mods.Add("mod.b", [
+            new StubModifier(0, modify: (_, _) => order.Add("b:0")),
+            new StubModifier(-5, modify: (_, _) => order.Add("b:-5")),
+        ]);
+
+        Assert.True(mods.Any);
+        var palette = new[] { Matrix4x4.Identity };
+        var ctx = new PoseModifierContext { CharacterKey = 42, Scale = 1f };
+        mods.ModifyPalette(in ctx, palette);
+
+        Assert.Equal(["b:-5", "a:0", "b:0", "a:10"], order);
+    }
+
+    [Fact]
+    public void NeedsRepose_returns_true_when_any_modifier_requests_it()
+    {
+        var mods = new ModPoseModifiers();
+        Assert.False(mods.Any);
+        Assert.False(mods.NeedsRepose(7));
+
+        mods.Add("mod.a", [new StubModifier(0, needsRepose: k => k == 7)]);
+        Assert.True(mods.NeedsRepose(7));
+        Assert.False(mods.NeedsRepose(8));
+    }
+
+    [Fact]
+    public void ResolveBonePose_chains_and_ModifyPalette_updates_matrices()
+    {
+        var mods = new ModPoseModifiers();
+        var ragdollPose = new BonePose(1);
+        ragdollPose.Set[0] = true;
+        BonePose? seenBySecond = null;
+
+        mods.Add("mod.ragdoll", [
+            new StubModifier(-10, resolve: (_, _) => ragdollPose),
+        ]);
+        mods.Add("mod.cloth", [
+            new StubModifier(10,
+                resolve: (_, current) => { seenBySecond = current; return current; },
+                modify: (_, p) => p[0] = Matrix4x4.CreateTranslation(0, 5, 0)),
+        ]);
+
+        var ctx = new PoseModifierContext { CharacterKey = 99, IsInterior = true, Scale = 1f };
+        var resolved = mods.ResolveBonePose(in ctx, null);
+        Assert.Same(ragdollPose, resolved);
+        Assert.Same(ragdollPose, seenBySecond);
+
+        var palette = new[] { Matrix4x4.Identity };
+        mods.ModifyPalette(in ctx, palette);
+        Assert.Equal(new Vector3(0, 5, 0), palette[0].Translation);
+    }
+
+    [Fact]
+    public void Faulting_modifier_is_disabled_and_does_not_block_other_modifiers()
+    {
+        int callsToBad = 0;
+        int callsToGood = 0;
+        var mods = new ModPoseModifiers();
+
+        mods.Add("mod.bad", [
+            new StubModifier(0, modify: (_, _) =>
+            {
+                callsToBad++;
+                throw new InvalidOperationException("boom");
+            }),
+        ]);
+        mods.Add("mod.good", [
+            new StubModifier(1, modify: (_, p) =>
+            {
+                callsToGood++;
+                p[0] = Matrix4x4.CreateScale(2f);
+            }),
+        ]);
+
+        var ctx = new PoseModifierContext { CharacterKey = 1 };
+        var palette = new[] { Matrix4x4.Identity };
+        mods.ModifyPalette(in ctx, palette);
+        mods.ModifyPalette(in ctx, palette);
+
+        Assert.Equal(1, callsToBad);
+        Assert.Equal(2, callsToGood);
+        Assert.Equal(2f, palette[0].M11);
+    }
+}
