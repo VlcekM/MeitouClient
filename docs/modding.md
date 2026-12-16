@@ -228,7 +228,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Tick systems:** `AddSystem(name, factory, anchor)`. `SystemAnchor.Before(part)` goes before the first system of that
   `StandardParts` member, `AfterPart(part)` after its last, `End` after all; a part the world does not build puts the system at the
   end; systems at one place keep registration order. `StandardSystems.Build` builds the standard list first, then splices
-  (`Splice`), so the list without mods is the standard one. Captives and beds have no anchor of their own. A factory gets
+  (`Splice`), so the list without mods is the standard one. Captives, beds and attack moves have no anchor of their own. A factory gets
   `SystemBuildContext` (`Data`, the standard systems, `Find<T>()`); one that throws or returns null leaves its system out of that world
   and logs. A phase of a mod's system that throws (a bug, or a game method the mod was built against that has since changed) is caught and
   logged once with the mod id, the system's name and the phase, and the player gets a notice; the system's tick phases (paused orders'
