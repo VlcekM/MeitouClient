@@ -10042,3 +10042,9 @@ msgstr "Администратор сервера вернул ваш Meitou {1}
 
 msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
 msgstr "Пока вас не было в сети, администратор сервера вернул ваш Meitou {1} в общий пул: теперь это {2}."
+
+msgid "Machine volume"
+msgstr "Громкость механизмов"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "Громкость гула и скрежета работающих механизмов: буров, колодцев, генераторов, ветрогенераторов, аккумуляторов, переработчиков, перегонных кубов, ткацких станков, верстаков и ламп (игра: 100%)."

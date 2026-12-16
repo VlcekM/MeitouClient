@@ -10038,3 +10038,9 @@ msgstr "Un administrateur du serveur a remis votre Meitou {1} dans la réserve c
 
 msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
 msgstr "Pendant que vous étiez hors ligne, un administrateur du serveur a remis votre Meitou {1} dans la réserve commune : c'est désormais {2}."
+
+msgid "Machine volume"
+msgstr "Volume des machines"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "Volume du bourdonnement et du broyage des machines en marche : foreuses, puits, générateurs, éoliennes, batteries, transformateurs, alambics, métiers à tisser, établis et lampes (le jeu : 100 %)."

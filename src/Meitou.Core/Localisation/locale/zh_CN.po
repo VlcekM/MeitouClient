@@ -10847,3 +10847,9 @@ msgstr "服务器管理员已将你的 Meitou {1} 归还到公共池：它现在
 
 msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
 msgstr "你离线期间，服务器管理员已将你的 Meitou {1} 归还到公共池：它现在是 {2}。"
+
+msgid "Machine volume"
+msgstr "机器音量"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "运转中机器的嗡嗡声和研磨声的音量：钻机、水井、发电机、风力发电机、电池、加工机、蒸馏器、织布机、工作台和灯（游戏：100%）。"
