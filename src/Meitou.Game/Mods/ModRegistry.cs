@@ -195,6 +195,10 @@ sealed class ModRegistrations
     /// Display-side camera modifiers (<see cref="ModContext.AddCameraModifier"/>).
     /// </summary>
     public List<ICameraModifier> CameraModifiers { get; } = [];
+    /// <summary>
+    /// Read-only building lifecycle feed subscribers (<see cref="ModContext.AddBuildingEventFeed"/>).
+    /// </summary>
+    public List<Action<IReadOnlyList<BuildingLifecycleEvent>>> BuildingEventFeeds { get; } = [];
     /// The placement rules.
     /// </summary>
     public List<ModPlacementRule> PlacementRules { get; } = [];
@@ -439,6 +443,10 @@ sealed class ModRegistry
     /// </summary>
     public ModCameraModifiers CameraModifiers { get; } = new();
     /// <summary>
+    /// Every mod's read-only building lifecycle feed subscribers (<see cref="ModContext.AddBuildingEventFeed"/>).
+    /// </summary>
+    public ModBuildingEvents BuildingEvents { get; } = new();
+    /// <summary>
     /// The mods' overrides of the look settings (<see cref="ModContext.Graphics"/>).
     /// </summary>
     public Game.Rendering.Post.GraphicsOverrides Graphics { get; } = new();
@@ -571,6 +579,7 @@ sealed class ModRegistry
         PostPasses.Add(r.PostPasses);
         PoseModifiers.Add(mod, r.PoseModifiers);
         CameraModifiers.Add(mod, r.CameraModifiers);
+        BuildingEvents.Add(mod, r.BuildingEventFeeds);
         PlacementRules.AddRange(r.PlacementRules);
         if (r.Settings is not null) Settings.Add(r.Settings);
     }
