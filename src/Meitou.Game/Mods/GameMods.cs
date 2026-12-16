@@ -417,6 +417,8 @@ sealed class GameMods(GameHost host)
         UpdateModProjectiles();
         UpdateModEffects();
         UpdateModTrails();
+        UpdateModDecals();
+        UpdateModTracers();
         UpdateModGlows();
         WriteModSettings();
         UpdateModFaults();
@@ -508,6 +510,43 @@ sealed class GameMods(GameHost host)
 
         _effectPlayer ??= new ModEffectPlayer(host);
         if (trails.Count > 0 || particles.Ribbons.Count > 0) trails.Advance(particles.LastStep, _effectPlayer, particles.Ribbons);
+    }
+
+    long _decalsFor = -1;
+    long _tracersFor = -1;
+
+    /// <summary>
+    /// Once a frame: drains code mods' display-only terrain decals into <see cref="Effects.BloodDecals.DecalStore"/>.
+    /// </summary>
+    void UpdateModDecals()
+    {
+        if (Mods is null) return;
+
+        var decals = Mods.Decals;
+        long epoch = host.Session?.Epoch ?? 0;
+        if (_decalsFor != epoch)
+        {
+            _decalsFor = epoch;
+            decals.Clear();
+        }
+        if (decals.Count > 0 && host.BloodDecals?.DecalStore is { } store) decals.Drain(store);
+    }
+
+    /// <summary>
+    /// Once a frame: drains code mods' display-only tracer streaks into <see cref="Rendering.Particles.ParticleRenderer.Tracers"/>.
+    /// </summary>
+    void UpdateModTracers()
+    {
+        if (Mods is null) return;
+
+        var tracers = Mods.Tracers;
+        long epoch = host.Session?.Epoch ?? 0;
+        if (_tracersFor != epoch)
+        {
+            _tracersFor = epoch;
+            tracers.Clear();
+        }
+        if (tracers.Count > 0 && host.Gpu?.Particles is { } particles) tracers.Drain(particles.Tracers);
     }
 
     /// <summary>

@@ -65,6 +65,10 @@ public sealed class EffectUnit
     /// </summary>
     public bool Scatters { get; set; }
     /// <summary>
+    /// When true, skips <see cref="ParticleRenderer"/>'s low-resolution target downscaling so hero bursts stay crisp at full resolution.
+    /// </summary>
+    public bool FullResolution { get; set; }
+    /// <summary>
     /// The unit's simulation while it is active (near the camera); null otherwise.
     /// </summary>
     public ParticleSimulation? Simulation { get; set; }
