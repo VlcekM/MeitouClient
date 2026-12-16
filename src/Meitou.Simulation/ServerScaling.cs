@@ -295,10 +295,15 @@ public sealed record ServerScaling
     #region Replication
 
     /// <summary>
-    /// How often the replication hub sends the clients the world's state: once in this many ticks (2: 15 Hz at the 30 Hz tick; docs/replication.md
-    /// "Transport and fan-out"). At least 1.
+    /// The sends a second of a server that sets no <see cref="SendRate"/>.
     /// </summary>
-    public int SendTicks { get; init; } = 2;
+    public const int DefaultSendRate = 15;
+
+    /// <summary>
+    /// How often the replication hub sends the clients the world's state: this many times a real second at every game speed, so a send spans more
+    /// ticks the faster the world runs (2 ticks at 1x, 10 at 5x; docs/replication.md "Transport and fan-out"). At least 1.
+    /// </summary>
+    public int SendRate { get; init; } = DefaultSendRate;
 
     #endregion
 

@@ -241,9 +241,9 @@ sealed class GameOptions
     public TransportKind EffectiveTransport =>
         Transport == "tcp" ? TransportKind.Tcp : TransportKind.Udp;
     /// <summary>
-    /// <c>--send-ticks</c>: with <c>--listen</c>, the ticks between the hub's sends (<see cref="Simulation.ServerScaling.SendTicks"/>); null: the default.
+    /// <c>--send-rate</c>: with <c>--listen</c>, the hub's sends a second (<see cref="Simulation.ServerScaling.SendRate"/>); null: the default.
     /// </summary>
-    public int? SendTicks;
+    public int? SendRate;
     /// <summary>
     /// <c>--player-mode</c>: with <c>--listen</c>, the mode the roster is put in before the first remote seat joins; null: as it is.
     /// </summary>
@@ -539,7 +539,7 @@ sealed class GameOptions
           --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
-          --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
+          --send-rate <n>            with --listen: sends to the clients a second, at every game speed (default 15)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
           --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
@@ -733,8 +733,8 @@ sealed class GameOptions
     static void CheckNetwork(GameOptions g)
     {
         if (g.Listen is not null && !g.Server) throw new ArgumentException("--listen needs --server");
-        if (g.Listen is null && (g.SendTicks is not null || g.PlayerMode is not null))
-            throw new ArgumentException("--send-ticks and --player-mode need --listen <port>");
+        if (g.Listen is null && (g.SendRate is not null || g.PlayerMode is not null))
+            throw new ArgumentException("--send-rate and --player-mode need --listen <port>");
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
@@ -815,7 +815,7 @@ sealed class GameOptions
     }
 
     /// <summary>
-    /// The replication options (<c>--listen</c>, <c>--send-ticks</c>, <c>--player-mode</c>, <c>--connect</c>, <c>--bots</c>, <c>--bot-order</c>); false
+    /// The replication options (<c>--listen</c>, <c>--send-rate</c>, <c>--player-mode</c>, <c>--connect</c>, <c>--bots</c>, <c>--bot-order</c>); false
     /// when <paramref name="a"/> is none of them.
     /// </summary>
     static bool ParseNetworkOption(GameOptions g, string a, string[] args, ref int index)
@@ -905,8 +905,8 @@ sealed class GameOptions
             case "--listen":
                 g.Listen = int.Parse(Next(), CultureInfo.InvariantCulture);
                 break;
-            case "--send-ticks":
-                g.SendTicks = Math.Max(1, int.Parse(Next(), CultureInfo.InvariantCulture));
+            case "--send-rate":
+                g.SendRate = Math.Max(1, int.Parse(Next(), CultureInfo.InvariantCulture));
                 break;
             case "--player-mode":
                 g.PlayerMode = ParsePlayerMode(Next());
@@ -1095,7 +1095,7 @@ sealed class GameOptions
             InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
-            SendTicks = SendTicks ?? defaults.SendTicks,
+            SendRate = SendRate ?? defaults.SendRate,
             RootProxy = RagdollProxy ?? defaults.RootProxy,
         };
     }

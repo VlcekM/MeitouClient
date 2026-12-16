@@ -8,7 +8,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// The server side of replication (docs/replication.md "Transport and fan-out"): clients connect through an <see cref="IListener"/>, are seated, send
 /// commands and where they look, and get the world's state in frames. The host calls <see cref="Frame"/> once per loop frame on the thread that runs
 /// the world's ticks, after the ticks: it takes what the clients sent (commands into the world's queue, views into the seats), seats new clients,
-/// and, once in <see cref="ServerScaling.SendTicks"/> ticks, encodes the publish and fans the clients' frames out on worker threads. A disconnect
+/// and, <see cref="ServerScaling.SendRate"/> times a second, encodes the publish and fans the clients' frames out on worker threads. A disconnect
 /// leaves the seat (the offline sleepers look after it, docs/simulation.md "Server scaling").
 /// </summary>
 public sealed class ReplicationHub : IDisposable
@@ -175,13 +175,14 @@ public sealed class ReplicationHub : IDisposable
         _inbound.Accept(_listener, _clients);
         _inbound.Receive(world, _clients);
         _host.AnswerFeedbackSaves();
-        _joiner.Step(world, _clients, _sender.Epoch, Math.Max(1, server.SendTicks));
+        int sendRate = Math.Max(1, server.SendRate);
+        _joiner.Step(world, _clients, _sender.Epoch, sendRate);
         _inbound.Refresh(world, _clients);
         _inbound.Cull(world, _clients);
         foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(world, _clients, line);
         Stats.Pump.Add(HubStats.MsSince(start));
 
-        _sender.Publish(world, _clients, Math.Max(1, server.SendTicks));
+        _sender.Publish(world, _clients, sendRate);
         ReadRates();
     }
 

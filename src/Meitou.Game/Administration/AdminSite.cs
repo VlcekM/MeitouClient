@@ -51,7 +51,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         var map = new AdminMap(host.Assets.Find("GUI_Map.dds"));
         var property = new AdminProperty(() => RconCommands.Scope(host));
         var history = new CharacterHistory(host.ActionLogs.Log);
-        var load = new ServerLoad(hub.Stats, (options.ServerSettings() ?? new Meitou.Simulation.ServerScaling()).SendTicks);
+        var load = new ServerLoad(hub.Stats, (options.ServerSettings() ?? new Meitou.Simulation.ServerScaling()).SendRate);
         var site = new AdminSite(web, hub, map, property, history, load);
         var login = new OperatorLogin(password);
         web.Use((context, next) => Authenticate(context, next, login));

@@ -15,7 +15,7 @@ static class GameRelaunch
     static readonly HashSet<string> DroppedWithValue =
     [
         "--load", "--connect", "--player-id", "--title-notice", "--listen", "--player-mode", "--motd", "--exec", "--setup", "--quit-after",
-        "--screenshot", "--screenshot-after", "--screenshot-out", "--send-ticks", "--bots", "--bot-order", "--transport", "--max-players",
+        "--screenshot", "--screenshot-after", "--screenshot-out", "--send-rate", "--bots", "--bot-order", "--transport", "--max-players",
         "--interaction-time", "--boss-respawn", "--nest-respawn", "--loot-respawn", "--unique-respawn", "--reclaim-notice",
         "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--max-houses-per-town", "--chat-local-radius",
         Meitou.Join.JoinParser.ConnectSwitch, Meitou.Join.JoinParser.ConnectLobbySwitch,

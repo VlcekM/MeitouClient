@@ -18,7 +18,8 @@ public sealed class ReplicaRagdolls : IDisposable
     #region Shadow world
 
     /// <summary>
-    /// The most ticks one frame steps (a frame after a stall, or at 5x speed with the hub sending every second tick, is about this many).
+    /// The most ticks one frame steps at speed 1, times the speed at the others, as a send's ticks are (<see cref="ServerScaling.SendRate"/>): the
+    /// ticks of 0.4 s, which a frame after a stall or a paced client's sixth send is about (docs/replication.md "Pacing").
     /// </summary>
     const int MaxTicks = 12;
 
@@ -134,11 +135,13 @@ public sealed class ReplicaRagdolls : IDisposable
     }
 
     /// <summary>
-    /// Runs the ticks the server made since the last frame (at most <see cref="MaxTicks"/>; none while it is paused at the same tick).
+    /// Runs the ticks the server made since the last frame (at most <see cref="MaxTicks"/> times the speed; none while it is paused at the same
+    /// tick).
     /// </summary>
     void StepTo(long tick)
     {
-        int ticks = _tick < 0 ? 1 : (int)Math.Clamp(tick - _tick, 0, MaxTicks);
+        int most = (int)MathF.Ceiling(MaxTicks * _world.PhysicsSpeed);
+        int ticks = _tick < 0 ? 1 : (int)Math.Clamp(tick - _tick, 0, most);
         _tick = tick;
         for (int k = 0; k < ticks; k++) _world.RunTick();
     }

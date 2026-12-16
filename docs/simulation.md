@@ -130,7 +130,7 @@ slow world's 1.5-4.9 (its physics step 0.4-0.5 ms with one moving ragdoll, its s
 
 **Engine** (not in the original): `WorldSettings.Server` (`ServerScaling`, set by `--server`) is how a dedicated server's world scales to many players.
 It is null in a single player's game, whose state hash and saves it leaves unchanged.
-`SendTicks` (default 2: every second tick, 15 Hz at the 30 Hz tick) is how often the replication hub sends its clients the world ([replication](replication.md#transport-and-fan-out)); nothing else reads it.
+`SendRate` (default 15) is how many times a real second the replication hub sends its clients the world, at every game speed ([replication](replication.md#transport-and-fan-out)); nothing else reads it.
 
 **Path requests** (`PathService`, `PathQueue`; `ServerScaling.PathThreads`, `PathRequestsPerSeatPerTick`): a single player's service is one first-in-first-out queue
 per lane on 2-4 threads. A server's service queues each request under its owner (`MovementSystem.PathOwner`: the seat whose human faction the character

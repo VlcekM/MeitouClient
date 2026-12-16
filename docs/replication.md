@@ -900,7 +900,7 @@ refused, `StalledFor` grows, and once it reads the queue drains with the byte co
 
 **Messages** (`HubProtocol`; the first byte is the kind; fields are `WireWriter` values). Client to server: `Hello` (a magic, the protocol version, `CommandWire.SchemaHash`, the player's name: at
 most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or null, and its public key; "Identity"), `Proof` (10: the signed challenge), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs,
-"Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, `AdminAuth` (35) and `AdminLogout` (36; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
+"Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, `AdminAuth` (35) and `AdminLogout` (36; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendRate`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `Challenge`
 (6: 32 random bytes; "Identity"), `ModManifest`
 (kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 18
@@ -943,8 +943,14 @@ unreadable messages, nothing for `IdleTimeout` (60 s), or whose queued bytes sta
 and clears its `ViewPosition` unless another connection holds the seat. A faction whose seats are all away (or that has none) goes to sleep like an unplayed one
 (`OfflineSleepers`, `PlayerRoster.PresentSeatsOf`), and a reconnect clears `Away`, which wakes it at the next population check.
 
-**Send** (`HubSender`, `FanOut`). The host calls `ReplicationHub.Frame(world)` once per loop frame after the world's ticks, on the thread that ticks the world. When the published tick is
-`ServerScaling.SendTicks` (default 2: 15 Hz at the 30 Hz tick; `--send-ticks`) or more past the last send, the hub takes the capture of the publish on the tick thread
+**Send** (`HubSender`, `FanOut`). The host calls `ReplicationHub.Frame(world)` once per loop frame after the world's ticks, on the thread that ticks the world. The hub sends
+`ServerScaling.SendRate` times a real second (default 15; `--send-rate`) at every game speed: sends are 30 x speed / rate ticks apart
+(at least 1: 2 at 1x, 4 at 2x, 10 at 5x; `HubSender.TicksPerSend`), so the sends, their encodes and their bytes
+do not grow with the speed. A send is due at a tick that may be a fraction and goes with the first published tick at or past it; the next is due an interval after
+that due tick, not after the send (`NextDue`), so a send a tick late, or an interval of no whole ticks, does not lower the rate. The speed is the one asked for
+(`ClockMode.Speed`): a server that cannot keep it sends less often. **Observed** (a dedicated `--no-gpu` server on a new game, its loop at 30 frames a second, one replica on
+loopback, the speed set by the operator's `speed`): the `hub` line counted 150 sends in each 10 s at 1x, 2x and 5x, and the replica's `latency net` buffer stayed between 79 and 101 ms
+through both speed changes. For a due send the hub takes the capture of the publish on the tick thread
 (`ReplicationCapture.Take`, "Capture and encode" below; the seats in play only) and hands its encode and fan-out to a worker as one job; a send that falls due while the last job still runs is
 skipped (the next send is made against the last one that was). The tick thread takes the finished send over at its next frame (`HubSender.Collect`), so the hub's `Epoch` and the last send it
 resends are the last finished one's.
@@ -1082,7 +1088,7 @@ Code: `Meitou.Simulation.Replication.ReplicaRagdolls` (`ReplicaSession.Ragdolls`
 - **The runner**: `ReplicaRagdolls.Take(current, previous, eye)` is called by the session's frame pipeline (`ReplicaSession.WithRagdolls`: the pair shown is the
   last shown frame and the newest with bones set on copies of the characters whose ragdoll runs; the snapshots themselves are never changed). It keeps a
   small shadow `World` (no systems but one `RagdollSystem`, the replica's ground and building collision, the replica's rigs and advanced-ragdoll option) with a shadow
-  character for each one that wants parts or still blends out of a ragdoll, and runs it the ticks the server made since the last frame (at most 12). A shadow
+  character for each one that wants parts or still blends out of a ragdoll, and runs it the ticks the server made since the last frame (at most 12 times the game speed: 0.4 s). A shadow
   gets the frame's parts, position, drawn yaw, held animation layers, carried-by and `Carry` attach, animal scale, death (the tone) and swimming from the character's
   snapshot (`CharacterCold.Remote`): the limbs' dangle and a carried body's swing run here with the same rules as a single player's.
 - **A knockdown seen** starts the articulated ragdoll from where and in the animation the character stood in the frame before, with the blow's speed and bone (a
@@ -1259,7 +1265,7 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
 - **Picture timeline** (`ReplicaTimeline`): the session keeps the newest 12 frames (`ReplicaConnection.Recent`) and shows the tick `Delay` behind the newest instead of always the newest pair. The timeline holds an
   anchor (a server tick and the time the link's fastest frames put it at; a frame sooner than the anchor says moves it at once, a later one by 5 % of its lateness; a pause, a stall or a speed change over 0.5 s
   sets it again) and reads the tick to show off it, never going back. `Delay` is the send interval (the gap between the newest two frames, or a longer gap lately fading by a tenth a frame:
-a paced client's frames come every 2nd or 3rd send, by turns, [Pacing](#pacing)) plus the margin: the margin follows the jitter, the lateness of frames against the anchor (a peak that fades by a
+a paced client's frames come every 2nd or 3rd send, by turns, [Pacing](#pacing); a new anchor starts it at one send of the welcome's `SendRate`) plus the margin: the margin follows the jitter, the lateness of frames against the anchor (a peak that fades by a
   fifth a second), above a 20 ms dead band, up to one round trip (at most 0.3 s), rising at once and falling slowly. With no jitter it is the one send interval the picture was behind before. Each frame is taken as the
   shown one once and in order (ragdolls, ground, derived effects, clocks), including the ones the picture skips; a world's epoch change starts the timeline again; a same-tick republish (a paused world's
   interface change) is shown at once. `ReplicaSession.Take` makes a frame the shown one only when the picture moves to it: **Observed** before this change, with the replica's ragdolls on, `AdvanceSimulation` took

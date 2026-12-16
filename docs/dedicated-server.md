@@ -47,7 +47,7 @@ gives is skipped, so the command line wins. A switch set in the file cannot be t
 a file that is not JSON (comments and trailing commas are allowed) ends the start with exit code 2. A server the Host game window starts
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
 
-Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendTicks`, `motd`, `freezeOffline`, `noOfflineRaids`, `offlineCagesOpen`,
+Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendRate`, `motd`, `freezeOffline`, `noOfflineRaids`, `offlineCagesOpen`,
 `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
 `vendorRespawn`, `dailyRestock`, `perPlayerVendorCats`, `bossRespawn`, `nestRespawn`, `lootRespawn`,
 `uniqueRespawn`, `reclaimNotice`, `noLandlords`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`, `noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
@@ -84,8 +84,8 @@ The page posts each line as a JSON string to `/api/rcon` with `X-Meitou: admin` 
 Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the file control channel. Host-game sessions and client playtests retain it.
 
 Server load draws two charts from when the server started (its last 24 hours at most): the world's average tick time in ms against the
-33.3 ms a tick has at 1x, and the updates sent to the players a second against the rate the server aims for (15 with the default
-`--send-ticks 2`). The server keeps a sample every 10 seconds in memory, the figures of its `hub` log line; the page draws the medians of
+33.3 ms a tick has at 1x, and the updates sent to the players a second against the rate the server aims for (`--send-rate`,
+15 by default). The server keeps a sample every 10 seconds in memory, the figures of its `hub` log line; the page draws the medians of
 three or more samples and asks `GET /api/load` every 10 seconds (`since`: Unix seconds, for the samples after it). The tick time is a running
 average, so a stall of a second hardly shows.
 

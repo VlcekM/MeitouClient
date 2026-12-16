@@ -44,6 +44,18 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
+    /// The game seconds between the previous snapshot and the current one, which a looping clip's time is carried across
+    /// (<see cref="CharacterPoseBlending.LayerTime"/>): a tick in a world of its own, a send's ticks on a replica (docs/replication.md "Transport
+    /// and fan-out"), none while the world stands.
+    /// </summary>
+    float SnapshotSeconds()
+    {
+        long ticks = host.Session.CurrentSnapshot.Tick - host.Session.PreviousSnapshot.Tick;
+
+        return (float)(Math.Max(0, ticks) / SimulationClock.TickRate);
+    }
+
+    /// <summary>
     /// Where a character is drawn: between the last two snapshots, by the simulation's alpha (a carried body on its carrier's left shoulder).
     /// </summary>
     internal Vector3 DrawnPosition(CharacterSnapshot c)
@@ -282,7 +294,7 @@ sealed class CharacterFeed(GameHost host)
             }
             var head = HeadPose(c, before, position, yaw, alpha);
             var poses = new CharacterPose[CharacterPoseBlending.DrawnLayerCount(before, c) + (head is null ? 0 : 1)];
-            CharacterPoseBlending.BlendLayers(before, c, alpha, poses);
+            CharacterPoseBlending.BlendLayers(before, c, alpha, poses, SnapshotSeconds());
             if (head is { } turned) poses[^1] = turned;
             var bones = CharacterPoseBlending.BlendRagdoll(before is null || CharacterPoseBlending.Reanchored(before, c) ? null : before.Ragdoll,
                 c.Ragdoll, alpha, ref CharacterPoseBlending.Slot(ref _ragdollsBySlot, c.Id.Slot),
@@ -584,7 +596,7 @@ sealed class CharacterFeed(GameHost host)
                 : _posesBySlot[c.Id.Slot] = new CharacterPose[drawn];
 
         // Between ticks the layers' clip times and weights move on from the last snapshot (BlendLayers).
-        if (posed) CharacterPoseBlending.BlendLayers(before, c, alpha, poses);
+        if (posed) CharacterPoseBlending.BlendLayers(before, c, alpha, poses, SnapshotSeconds());
         if (drawn > layers) poses[layers] = head!.Value;
         return poses;
     }

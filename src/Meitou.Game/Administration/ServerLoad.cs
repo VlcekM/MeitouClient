@@ -9,7 +9,7 @@ namespace Meitou.Game.Administration;
 /// The server's load since it started, for the dashboard's two charts: the world tick's cost and the sends to the players, the figures the
 /// hub's log line prints (<see cref="Host.ServerHubHost.Frame"/>) kept at the same pace. The frame thread samples, a request copies under the lock.
 /// </summary>
-sealed class ServerLoad(HubStats stats, int sendTicks)
+sealed class ServerLoad(HubStats stats, int sendRate)
 {
     /// <summary>
     /// One sample: when (Unix seconds), the world's average tick cost in ms, the sends a second since the sample before, and the clients connected.
@@ -84,7 +84,7 @@ sealed class ServerLoad(HubStats stats, int sendTicks)
             every = EverySeconds,
             most = MaxSamples,
             tickBudget = 1000 / SimulationClock.TickRate,
-            sendTarget = SimulationClock.TickRate / Math.Max(1, sendTicks),
+            sendTarget = Math.Max(1, sendRate),
             samples = kept.Where(s => s.At > after).Select(Row),
         });
     }

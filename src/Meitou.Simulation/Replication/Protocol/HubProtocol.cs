@@ -451,8 +451,8 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
 /// <param name="Seat">The seat the connection plays (1 or more).</param>
 /// <param name="Epoch">The epoch of the world the hub last sent from (0 before its first send).</param>
 /// <param name="Tick">The world's tick.</param>
-/// <param name="SendTicks">How many ticks lie between the frames it sends.</param>
-public readonly record struct Welcome(int Seat, int Epoch, long Tick, int SendTicks);
+/// <param name="SendRate">How many frames it sends a real second, at every game speed (<see cref="ServerScaling.SendRate"/>).</param>
+public readonly record struct Welcome(int Seat, int Epoch, long Tick, int SendRate);
 
 /// <summary>
 /// The messages of the hub's protocol other than frames: how each is written and read. Messages are <see cref="WireWriter"/> bytes: a kind byte,
@@ -512,8 +512,9 @@ public static class HubProtocol
     /// Version 45: per-character hidden equipment slots (<see cref="CharacterSnapshot.HiddenSlots"/>, <see cref="Items.SetSlotHidden"/>).
     /// Version 46: a player's feedback save (<see cref="HostRequestKind.FeedbackSave"/>, <see cref="HostResult.Failed"/>,
     /// <see cref="HostResult.Off"/>, <see cref="HostResult.TooLarge"/>, <see cref="Meitou.Simulation.Session.WorldRules.NoFeedbackSaves"/>).
+    /// Version 47: the welcome carries the sends a second (<see cref="Welcome.SendRate"/>) where it carried the ticks between sends.
     /// </summary>
-    public const int Version = 46;
+    public const int Version = 47;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -834,7 +835,7 @@ public static class HubProtocol
         writer.WriteVarUInt((uint)welcome.Seat);
         writer.WriteVarUInt((uint)welcome.Epoch);
         writer.WriteVarUInt((ulong)welcome.Tick);
-        writer.WriteVarUInt((uint)welcome.SendTicks);
+        writer.WriteVarUInt((uint)welcome.SendRate);
     }
 
     /// <summary>

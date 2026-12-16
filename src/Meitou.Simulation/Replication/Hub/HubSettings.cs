@@ -5,7 +5,7 @@ using Meitou.Simulation.Player;
 namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
-/// What bounds the replication hub (docs/replication.md "Transport and fan-out"). How often it sends is <see cref="ServerScaling.SendTicks"/>.
+/// What bounds the replication hub (docs/replication.md "Transport and fan-out"). How often it sends is <see cref="ServerScaling.SendRate"/>.
 /// </summary>
 public sealed record HubSettings
 {

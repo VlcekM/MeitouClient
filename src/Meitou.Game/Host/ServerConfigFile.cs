@@ -24,7 +24,7 @@ static class ServerConfigFile
     [
         ("--listen", true), ("--transport", true), ("--player-mode", true), ("--max-players", true), ("--pause-when-empty", false),
         ("--release-normal-speed", true),
-        ("--send-ticks", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--offline-cages-open", false),
+        ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--offline-cages-open", false),
         ("--force-camera-leash", false), ("--no-camera-leash", false), ("--free-building-moves", false),
         ("--mutual-war", false), ("--pvp-zone", true), ("--learn-in-place", false), ("--interaction-time", true), ("--nav-prebake", true),
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--vendor-respawn", false),

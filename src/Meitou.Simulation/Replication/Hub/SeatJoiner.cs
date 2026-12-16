@@ -35,13 +35,13 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     /// <summary>
     /// Moves every client that is joining one step on: its seat found, or its join asked for, or refused when it takes too long.
     /// </summary>
-    public void Step(World world, IReadOnlyList<HubClient> clients, int epoch, int sendTicks)
+    public void Step(World world, IReadOnlyList<HubClient> clients, int epoch, int sendRate)
     {
         SetMode(world);
         foreach (var client in clients.Where(c => c.Phase == ClientPhase.Joining).ToList())
         {
             if (Full(client, clients)) replies.Reject(client, FullRefusal);
-            else if (FindSeat(world, client.PlayerId!) is { } seat) Seat(world, client, seat, clients, epoch, sendTicks);
+            else if (FindSeat(world, client.PlayerId!) is { } seat) Seat(world, client, seat, clients, epoch, sendRate);
             else AskJoin(world, client);
         }
 
@@ -117,7 +117,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     /// with now, the players are told it joined unless it took the seat over or was told before a load (<see cref="SeatAnnouncer"/>), the client is
     /// welcomed and its view starts at its characters.
     /// </summary>
-    void Seat(World world, HubClient client, PlayerSeat seat, IReadOnlyList<HubClient> clients, int epoch, int sendTicks)
+    void Seat(World world, HubClient client, PlayerSeat seat, IReadOnlyList<HubClient> clients, int epoch, int sendRate)
     {
         seat.PlayerName = client.PlayerName;
         bool held = false;
@@ -138,7 +138,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         client.FactionIndex = seat.Faction.Index;
         client.NeedsResync = true;
         client.Phase = ClientPhase.Active;
-        replies.Welcome(client, new Welcome(seat.Id, epoch, world.Tick, sendTicks));
+        replies.Welcome(client, new Welcome(seat.Id, epoch, world.Tick, sendRate));
         if (!string.IsNullOrWhiteSpace(settings.Motd)) replies.Greet(client, settings.Motd);
     }
 

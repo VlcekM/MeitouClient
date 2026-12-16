@@ -239,6 +239,8 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     void FeedTimeline(IReadOnlyList<ReplicaFrame> recent)
     {
+        if (_connection.Welcome is { SendRate: > 0 } welcome) _timeline.SendSeconds = 1.0 / welcome.SendRate;
+
         foreach (var frame in recent)
         {
             if (frame.Sequence <= _fedSequence) continue;

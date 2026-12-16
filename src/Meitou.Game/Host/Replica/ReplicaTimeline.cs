@@ -122,9 +122,15 @@ sealed class ReplicaTimeline
     public double Margin { get; private set; }
 
     /// <summary>
+    /// The seconds between the server's sends, the same at every game speed (<see cref="Simulation.Replication.Protocol.Welcome.SendRate"/>): what
+    /// <see cref="Interval"/> starts from at a new anchor, before two frames have measured it.
+    /// </summary>
+    public double SendSeconds { get; set; } = 1.0 / Simulation.ServerScaling.DefaultSendRate;
+
+    /// <summary>
     /// The seconds between frames: the gap between the newest two, or more while a longer gap lately is fading (<see cref="IntervalFalls"/>).
     /// </summary>
-    public double Interval { get; private set; } = 2.0 / TicksPerSecond;
+    public double Interval { get; private set; } = 1.0 / Simulation.ServerScaling.DefaultSendRate;
 
     /// <summary>
     /// How far behind the newest frame the picture is (seconds): a send interval and the margin.
@@ -188,7 +194,7 @@ sealed class ReplicaTimeline
     {
         (_tickRef, _wallRef, _anchored, _lastTick, _late) = (tick, at, true, tick, 0);
         _rateStart = (tick, at);
-        Interval = 2 * _secondsPerTick;
+        Interval = SendSeconds;
         _shownTick = Math.Min(_shownTick, tick);
     }
 

@@ -227,7 +227,7 @@ sealed class TitleBattle : IDisposable
 
         float yaw = Simulation.Session.Interp.LerpAngle(before.Yaw, c.Yaw, alpha) + spin;
         var poses = new CharacterPose[CharacterPoseBlending.DrawnLayerCount(before, c)];
-        CharacterPoseBlending.BlendLayers(before, c, alpha, poses);
+        CharacterPoseBlending.BlendLayers(before, c, alpha, poses, (float)_world.TickSeconds);
         list.Add(Instance(i, c, position, yaw, poses));
     }
 

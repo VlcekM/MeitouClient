@@ -28,9 +28,12 @@ forward, `mid blow drop` 6.57 s ~4 back, `back blow high` has no clip. When they
 
 ### Clip times between ticks
 
-Engine choice (`CharacterPoseBlending.LayerTime`): for looping clips (`AnimationLayer.Loops`), the host draws a layer's clip time from the last tick's towards this one's by the shorter way round the clip (by the layer's
-length), so a loop that wraps keeps moving through its end, forwards or backwards (the combat shuffles and side step have negative play speeds, so their time falls
-through 0 once per cycle); non-looping one-shots (`Loops = false`) never wrap across `Length`, and one that restarts near 0 is left unpaired (`MatchedBefore`) so its old pose cross-fades into the start instead of rewinding. Taking the new time at the wrap held the pose for a tick, or swept the whole clip in one tick when the time ran backwards.
+Engine choice (`CharacterPoseBlending.LayerTime`): for looping clips (`AnimationLayer.Loops`), the host draws a layer's clip time from the last snapshot's towards this one's by the way round the clip (by the layer's
+length) whose advance is nearest to the game time between the two snapshots, so a loop that wraps keeps moving through its end, forwards or backwards (the combat shuffles and side step have negative play speeds, so their time falls
+through 0 once per cycle); a time that did not move stands. Between two ticks that is the shorter way round. A replica's snapshots are a send apart, 10 ticks at 5x
+([replication](replication.md#transport-and-fan-out)), where the shorter way round plays a clip backwards once it advances over half its length: **Observed** (a new game's start
+character running, its layers read every 10 ticks with the control channel's `anim-layers`) the run clips are 0.567 s long and advance 0.261 s in 10 ticks, the jog clips 0.8 s and
+0.368 s. Over such a span a clip with a negative play speed and a length under twice the span is drawn forwards; non-looping one-shots (`Loops = false`) never wrap across `Length`, and one that restarts near 0 is left unpaired (`MatchedBefore`) so its old pose cross-fades into the start instead of rewinding. Taking the new time at the wrap held the pose for a tick, or swept the whole clip in one tick when the time ran backwards.
 
 Layer weights between ticks (`CharacterPoseBlending.BlendLayers`): the host interpolates the **whole** weight vector of the last two snapshots. The renderer adds layers up without normalising (the rest of
 the weight is the binding pose) and the simulation keeps each body half's weights at a total of 1, so a layer that is only drawn while it exists in the current snapshot drops the total for the
