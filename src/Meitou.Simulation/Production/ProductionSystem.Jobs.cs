@@ -630,7 +630,7 @@ public sealed partial class ProductionSystem
         for (int k = 0; k < all.Count; k++)
         {
             var m = all[k];
-            if (!kind(m) || Site(world, m.Site) is not { Complete: true } site || !world.Players.MayUse(by, site)) continue;
+            if (!kind(m) || Site(world, m) is not { Complete: true } site || !world.Players.MayUse(by, site)) continue;
             float gap = Gap(site.Position, at);
             if (gap > range || gap > bestGap || (gap == bestGap && string.CompareOrdinal(m.Site, best) > 0) || !ok(site, m)) continue;
             best = m.Site;
@@ -655,7 +655,7 @@ public sealed partial class ProductionSystem
         for (int k = 0; k < all.Count; k++)
         {
             var m = all[k];
-            if (!kind(m) || Site(world, m.Site) is not { Complete: true } site || !world.Players.MayUse(by, site)) continue;
+            if (!kind(m) || Site(world, m) is not { Complete: true } site || !world.Players.MayUse(by, site)) continue;
 
             float gap = Gap(site.Position, at);
             bool nearer = gap < bestGap || gap == bestGap && string.CompareOrdinal(m.Site, best) < 0;
@@ -1304,7 +1304,7 @@ public sealed partial class ProductionSystem
         foreach (var s in world.Machines.All)
         {
             bool holds = s.Output is { Count: > 0 } || s.Craft is { Done.Count: > 0 };
-            if (s.Data.IsStorage || !holds || Site(world, s.Site) is not { Complete: true } site || !world.Players.MayUse(by, site))
+            if (s.Data.IsStorage || !holds || Site(world, s) is not { Complete: true } site || !world.Players.MayUse(by, site))
                 continue;
 
             float gap = Gap(site.Position, storage.Position);

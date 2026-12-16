@@ -93,6 +93,52 @@ public sealed partial class ProductionSystem
     BuildSite? Site(World world, string id) => world.Buildings.Find(id) ?? Seat(world, id) ?? Natural(id) ?? TownDummy(world, id) ?? TownWorkSite(id);
 
     /// <summary>
+    /// A machine's site as <see cref="Site(World, Machine)"/> resolved it, with the <see cref="SiteStamp"/> it was resolved at.
+    /// </summary>
+    internal sealed record ResolvedSite(long Stamp, BuildSite Site);
+
+    /// <summary>
+    /// Counts the changes of this system's own site sources (the rocks' sites and the restored rocks, the training dummies', the town seats' and
+    /// the town buildings' machine sites), each counted after it is made; part of <see cref="SiteStamp"/>. Bumped atomically: a lookup from a
+    /// think-phase worker can resolve a rock.
+    /// </summary>
+    long _siteSources;
+
+    /// <summary>
+    /// <see cref="Site(World, string)"/> of a machine's site, kept on the machine (<see cref="Machine.Resolved"/>) while <see cref="SiteStamp"/>
+    /// stands: the lookup runs through up to five maps (a town building's machine reaches the last), several times a tick for every machine. A
+    /// site not found is not kept, nor one found while its id's rock may still appear (<see cref="RockPending"/>): either may resolve otherwise
+    /// with no source changed.
+    /// </summary>
+    BuildSite? Site(World world, Machine m)
+    {
+        long stamp = SiteStamp(world);
+        if (m.Resolved is { } known && known.Stamp == stamp) return known.Site;
+
+        var site = Site(world, m.Site);
+        if (site is not null && !RockPending(m.Site)) m.Resolved = new ResolvedSite(stamp, site);
+        return site;
+    }
+
+    /// <summary>
+    /// The stamp of every source <see cref="Site(World, string)"/> reads: the registry's sites (<see cref="BuildingRegistry.Revision"/>: added,
+    /// removed), the fixtures and town seats (<see cref="Locks.FixtureRegistry.IdsRevision"/>) and this system's own (<see cref="_siteSources"/>).
+    /// Each counter only grows and is bumped after its change, so the sum differs from any stamp taken before a change.
+    /// </summary>
+    long SiteStamp(World world) => world.Buildings.Revision + world.Fixtures.IdsRevision + Volatile.Read(ref _siteSources);
+
+    /// <summary>
+    /// Notes a change of this system's own site sources (<see cref="SiteStamp"/>), after it is made.
+    /// </summary>
+    void SiteSourcesChanged() => Interlocked.Increment(ref _siteSources);
+
+    /// <summary>
+    /// Whether a natural id's rock is not resolved for good: <see cref="Natural"/> does not remember a rock the host's rock source has not placed
+    /// yet, so a lookup of the id may answer otherwise later with no site source changed.
+    /// </summary>
+    bool RockPending(string id) => IsNatural(id) && !_naturalSites.ContainsKey(id);
+
+    /// <summary>
     /// The training dummies' sites by id, made on first use.
     /// </summary>
     readonly Dictionary<string, BuildSite> _dummySites = new(StringComparer.Ordinal);
@@ -109,7 +155,7 @@ public sealed partial class ProductionSystem
             || _db.Find(f.RecordId) is not { Type: FcsRecordType.Building } building)
             return null;
 
-        return _dummySites[id] = new BuildSite
+        var site = _dummySites[id] = new BuildSite
         {
             Id = id,
             Record = f.RecordId,
@@ -120,6 +166,8 @@ public sealed partial class ProductionSystem
             Materials = [],
             Complete = true,
         };
+        SiteSourcesChanged();
+        return site;
     }
 
     /// <summary>
@@ -130,7 +178,7 @@ public sealed partial class ProductionSystem
     {
         if (!IsNatural(id)) return null;
         if (_naturalSites.TryGetValue(id, out var known)) return known;
-        if (ParseNatural(id) is not { } site) return _naturalSites[id] = null;
+        if (ParseNatural(id) is not { } site) return RockRemembered(id, null);
 
         // No rock there is not remembered: the host's rock source may not have placed that zone yet.
         if (_nodes is not null)
@@ -140,7 +188,17 @@ public sealed partial class ProductionSystem
         }
 
         if (_restoredRocks.Remove(id, out var restored)) site = restored;
-        return _naturalSites[id] = site;
+        return RockRemembered(id, site);
+    }
+
+    /// <summary>
+    /// Remembers what natural id <paramref name="id"/> resolves to for good (null: no rock) and notes the change (<see cref="SiteSourcesChanged"/>).
+    /// </summary>
+    BuildSite? RockRemembered(string id, BuildSite? site)
+    {
+        _naturalSites[id] = site;
+        SiteSourcesChanged();
+        return site;
     }
 
     /// <summary>
@@ -199,6 +257,7 @@ public sealed partial class ProductionSystem
         site.Town = town;
         _restoredRocks[id] = site;
         _naturalSites.Remove(id);
+        SiteSourcesChanged();
 
         world.Machines.Add(m);
         return m;

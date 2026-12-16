@@ -631,7 +631,7 @@ public sealed partial class ProductionSystem
         var bestRank = StoragePriority.Forbidden;
         foreach (var s in world.Machines.All)
         {
-            if (s.Site == from.Id || Site(world, s.Site) is not { Complete: true } site || !StoresFor(world, by, site)) continue;
+            if (s.Site == from.Id || Site(world, s) is not { Complete: true } site || !StoresFor(world, by, site)) continue;
 
             float gap = Gap(site.Position, at);
             bool nearer = gap < bestGap || gap == bestGap && string.CompareOrdinal(s.Site, best) < 0;

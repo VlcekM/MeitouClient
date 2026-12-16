@@ -92,7 +92,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The research of the human faction that owns the machine's building, the first's for a machine of none: what its crafts are unlocked by.
     /// </summary>
-    ResearchState BenchOwnerResearch(World world, Machine m) => world.Players.ResearchOf(Site(world, m.Site)?.Owner ?? -1);
+    ResearchState BenchOwnerResearch(World world, Machine m) => world.Players.ResearchOf(Site(world, m)?.Owner ?? -1);
 
     /// <summary>
     /// Queues a craft (its count, up to <see cref="MaxCraftQueue"/>) when the bench offers it and the player can craft it, and binds the sections to
@@ -526,7 +526,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     CraftStationView? CraftStationOf(World world, PlayerFaction faction, Machine m)
     {
-        if (Site(world, m.Site) is not { } site || !site.PublicUse && !PlayerOrAlly(world, faction, site.Owner)) return null;
+        if (Site(world, m) is not { } site || !site.PublicUse && !PlayerOrAlly(world, faction, site.Owner)) return null;
         if (IsTownWork(m.Site) && TownBuildingOf(m.Site[TownWorkPrefix.Length..]) is { } found && world.Fixtures.IsDestroyed(found.Building))
             return null;
 

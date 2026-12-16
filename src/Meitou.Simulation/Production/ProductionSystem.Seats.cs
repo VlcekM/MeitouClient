@@ -246,6 +246,7 @@ public sealed partial class ProductionSystem
             Materials = [],
         };
         _seatSites[id] = (seat, site);
+        SiteSourcesChanged();
         return site;
     }
 }

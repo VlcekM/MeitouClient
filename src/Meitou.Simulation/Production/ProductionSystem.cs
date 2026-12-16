@@ -194,6 +194,14 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     #region Machines
 
     /// <summary>
+    /// The world, site stamp (<see cref="SiteStamp"/>) and machine set (<see cref="MachineRegistry.Revision"/>) of the last pass of
+    /// <see cref="SwappedAndGone"/> that found nothing (no world: none yet). The pass reads only the machines' ids and records, what their ids
+    /// resolve to (a record swapped in place bumps <see cref="BuildingRegistry.Revision"/> too) and the restored rocks, so while all three stand it
+    /// would find nothing again and <see cref="Sync"/> skips it.
+    /// </summary>
+    (World? World, long Sites, long Machines) _settledSites;
+
+    /// <summary>
     /// Makes the machine of a complete site (empty, a farm freshly planted) unless it has one; <paramref name="world"/> seeds the planting.
     /// </summary>
     public Machine? Ensure(World world, BuildSite site)
@@ -272,10 +280,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             }
         }
 
-        if (world.Machines.Count == 0) return;
+        if (world.Machines.Count == 0 || SitesSettled(world)) return;
 
         // One pass finds both the swapped and the gone machines; only a rebuild in between makes the gone ones worth finding again.
+        long stamp = SiteStamp(world);
         var (swapped, gone) = SwappedAndGone(world);
+        if (swapped is null && gone is null)
+        {
+            Settle(world, stamp);
+            return;
+        }
+
         if (swapped is not null)
         {
             foreach (var (m, s) in swapped) Rebuild(world, m, s);
@@ -301,12 +316,28 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         List<Machine>? gone = null;
         foreach (var m in world.Machines.All)
         {
-            var site = Site(world, m.Site);
+            var site = Site(world, m);
             if (site is { } s && s.Record != m.Data.Id && !IsNatural(s.Id)) (swapped ??= []).Add((m, s));
             if (Gone(m, site)) (gone ??= []).Add(m);
         }
 
         return (swapped, gone);
+    }
+
+    /// <summary>
+    /// Whether the last pass of <see cref="SwappedAndGone"/> found nothing and nothing it reads has changed since (<see cref="_settledSites"/>), so
+    /// it would find nothing again.
+    /// </summary>
+    bool SitesSettled(World world) =>
+        _settledSites.World == world && _settledSites.Sites == SiteStamp(world) && _settledSites.Machines == world.Machines.Revision;
+
+    /// <summary>
+    /// Notes a pass of <see cref="SwappedAndGone"/> that found nothing, taken at site stamp <paramref name="stamp"/>; not when a lookup during the
+    /// pass changed the sources (a rock resolved), which the next tick's pass then sees.
+    /// </summary>
+    void Settle(World world, long stamp)
+    {
+        if (SiteStamp(world) == stamp) _settledSites = (world, stamp, world.Machines.Revision);
     }
 
     /// <summary>
@@ -317,7 +348,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         List<Machine>? gone = null;
         foreach (var m in world.Machines.All)
         {
-            if (Gone(m, Site(world, m.Site))) (gone ??= []).Add(m);
+            if (Gone(m, Site(world, m))) (gone ??= []).Add(m);
         }
 
         return gone;
@@ -1442,7 +1473,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 continue;
             }
 
-            if (m.Farm is not { } farm || Site(world, m.Site) is not { Complete: true } site || !Live(world, m)) continue;
+            if (m.Farm is not { } farm || Site(world, m) is not { Complete: true } site || !Live(world, m)) continue;
 
             // A farm back in a loaded zone after over an hour catches up (Verified, FarmBuilding::loadFromSerialise FUN_1400e3de0).
             if (!UnloadedProduction && world.GameHours - farm.LiveHours > 1)
@@ -1469,7 +1500,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         foreach (var m in world.Machines.All)
         {
-            if (!m.Data.IsProducer || m.Data.Unattended || m.Output is not { } held || Site(world, m.Site) is not { Complete: true } || !Live(world, m))
+            if (!m.Data.IsProducer || m.Data.Unattended || m.Output is not { } held || Site(world, m) is not { Complete: true } || !Live(world, m))
                 continue;
 
             if (m.Status == 1 && !held.Full) m.Status = 2;
@@ -1485,13 +1516,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         foreach (var m in world.Machines.All)
         {
-            if (m.Data.Unattended && m.Data.IsProducer && Site(world, m.Site) is { Complete: true } && Live(world, m))
+            if (m.Data.Unattended && m.Data.IsProducer && Site(world, m) is { Complete: true } && Live(world, m))
             {
                 ProduceStep(world, m, 1, dt);
             }
             else if (m.Data.IsFurnace && m.Storage is { } grid)
             {
-                if (m.Burning && Site(world, m.Site) is { Complete: true } && Live(world, m)) FurnaceStep(world, m, dt);
+                if (m.Burning && Site(world, m) is { Complete: true } && Live(world, m)) FurnaceStep(world, m, dt);
 
                 float metal = FurnaceMetal(grid);
                 if (metal != m.Metal)
@@ -2291,7 +2322,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// human faction owns.
     /// </summary>
     PlayerFaction? BenchOwner(World world, Machine machine) =>
-        Site(world, machine.Site) is { Complete: true } site ? world.Players.Played(site.Owner) : null;
+        Site(world, machine) is { Complete: true } site ? world.Players.Played(site.Owner) : null;
 
     /// <summary>
     /// The research the bench <paramref name="machine"/> works for (<see cref="BenchOwner"/>'s); null when it works for none.

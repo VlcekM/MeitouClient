@@ -112,20 +112,20 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The research upgrade of the machine's building: the player's only (<c>FUN_14082ec70</c>).
     /// </summary>
-    BuildingUpgrade UpgradeOf(World world, Machine m) => UpgradeOf(world, m, Site(world, m.Site));
+    BuildingUpgrade UpgradeOf(World world, Machine m) => UpgradeOf(world, m, Site(world, m));
 
     /// <summary>
-    /// <see cref="UpgradeOf(World, Machine)"/> with the machine's site already resolved (<paramref name="site"/>: <c>Site(world, m.Site)</c>).
+    /// <see cref="UpgradeOf(World, Machine)"/> with the machine's site already resolved (<paramref name="site"/>: <c>Site(world, m)</c>).
     /// </summary>
     static BuildingUpgrade UpgradeOf(World world, Machine m, BuildSite? site) => world.Players.UpgradeOf(m.Data.Id, site?.Owner ?? -1);
 
     /// <summary>
     /// A generator's rated output: the data's plus the research increase.
     /// </summary>
-    float Rated(World world, Machine m) => Rated(world, m, Site(world, m.Site));
+    float Rated(World world, Machine m) => Rated(world, m, Site(world, m));
 
     /// <summary>
-    /// <see cref="Rated(World, Machine)"/> with the machine's site already resolved (<paramref name="site"/>: <c>Site(world, m.Site)</c>).
+    /// <see cref="Rated(World, Machine)"/> with the machine's site already resolved (<paramref name="site"/>: <c>Site(world, m)</c>).
     /// </summary>
     static float Rated(World world, Machine m, BuildSite? site) => m.Data.PowerOutput + UpgradeOf(world, m, site).PowerIncrease;
     /// <summary>
@@ -315,7 +315,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     void JoinGrid(World world, Machine m)
     {
-        var resolved = Site(world, m.Site);
+        var resolved = Site(world, m);
 
         // Slot 59 (isIndoors): interior furniture standing in a building; slot 164: a light building outdoors works only while it is not daytime.
         m.Indoors = IsIndoors(m.Data, resolved);
@@ -362,7 +362,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     void PowerState(World world, Machine m)
     {
-        var site = Site(world, m.Site);
+        var site = Site(world, m);
         bool built = site is { Complete: true };
         m.Health = site is { Target: > 0 } s ? Math.Clamp(s.Progress / s.Target, 0, 1) : 1;
         m.ProductionMult = UpgradeOf(world, m, site).ProductionMult;
@@ -1093,7 +1093,7 @@ public sealed partial class ProductionSystem
     bool TownHasPower(World world, Machine m) => TownHasPower(world, m, SiteForRated(world, m));
 
     /// <summary>
-    /// <see cref="TownHasPower(World, Machine)"/> with the machine's site already resolved (<paramref name="site"/>: <c>Site(world, m.Site)</c>,
+    /// <see cref="TownHasPower(World, Machine)"/> with the machine's site already resolved (<paramref name="site"/>: <c>Site(world, m)</c>,
     /// or anything for a generator, which never reads it).
     /// </summary>
     bool TownHasPower(World world, Machine m, BuildSite? site)
@@ -1113,7 +1113,7 @@ public sealed partial class ProductionSystem
     /// The site <see cref="TownHasPower(World, Machine, BuildSite?)"/> and <see cref="HasPower(World, Machine, BuildSite?, int)"/> rate a machine by:
     /// none for a generator, which they never rate, so its site is not looked up, as before they took it.
     /// </summary>
-    BuildSite? SiteForRated(World world, Machine m) => m.Data.IsGenerator ? null : Site(world, m.Site);
+    BuildSite? SiteForRated(World world, Machine m) => m.Data.IsGenerator ? null : Site(world, m);
 
     /// <summary>
     /// <see cref="NpcOutput"/> of a town with no player machine in its frame, once a tick (<see cref="_npcOutputTick"/>).

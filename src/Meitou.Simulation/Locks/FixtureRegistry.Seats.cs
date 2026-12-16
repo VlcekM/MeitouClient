@@ -78,6 +78,7 @@ public sealed partial class FixtureRegistry
         }
 
         _publishedSeats = null;
+        IdsRevision++;
     }
 
     /// <summary>
@@ -89,5 +90,6 @@ public sealed partial class FixtureRegistry
             _seatSpots.Remove(id);
 
         _publishedSeats = null;
+        IdsRevision++;
     }
 }

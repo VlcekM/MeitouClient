@@ -277,6 +277,7 @@ public sealed partial class ProductionSystem
                 Complete = true,
                 Rotation = SimRotation.AroundAxis(Vector3.UnitY, building.Yaw),
             };
+            SiteSourcesChanged();
         }
 
         return Made(world, site, m => RestoreTownMachine?.Invoke(building, m));
@@ -306,6 +307,7 @@ public sealed partial class ProductionSystem
                 Rotation = piece.Rotation,
                 Parent = piece.Outdoors ? null : house.Key,
             };
+            SiteSourcesChanged();
         }
 
         return Made(world, site, m => RestorePiece(piece, m));
@@ -446,6 +448,7 @@ public sealed partial class ProductionSystem
     {
         string key = id[TownWorkPrefix.Length..];
         _townWorkSites.Remove(id);
+        SiteSourcesChanged();
         world.Machines.Remove(id);
         _piecesDestroyed.Add(key);
 

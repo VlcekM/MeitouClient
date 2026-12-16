@@ -148,6 +148,13 @@ public sealed partial class FixtureRegistry
     public Fixture? Find(string id) => _byId.GetValueOrDefault(id);
 
     /// <summary>
+    /// Bumped whenever a fixture or a town seat is added, replaced or removed, so whenever <see cref="Find"/> or <see cref="FindSeat"/> may answer
+    /// otherwise (with every <see cref="DropDerivedLists"/>, which each change of the fixtures by id calls, and each change of the seats): what a
+    /// cache of a lookup by id compares. Never goes down.
+    /// </summary>
+    internal long IdsRevision { get; private set; }
+
+    /// <summary>
     /// The fixtures of a placed building (its doors, own lock, interior cages, containers and beds).
     /// </summary>
     public IReadOnlyList<Fixture> OfBuilding(string buildingInstance) => _byBuilding.TryGetValue(buildingInstance, out var l) ? l : [];
@@ -1300,10 +1307,12 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Drops every list built from the fixtures and properties, each built again on its next read. Every step that adds, removes or re-owns
-    /// fixtures calls it, so none can leave one list stale (a stale door list once drew new doors shut while people walked through them).
+    /// fixtures calls it, so none can leave one list stale (a stale door list once drew new doors shut while people walked through them); it bumps
+    /// <see cref="IdsRevision"/> for the same reason.
     /// </summary>
     void DropDerivedLists()
     {
+        IdsRevision++;
         DropOwnedLists();
         _containerSpots = null;
         _doorPicks = null;
