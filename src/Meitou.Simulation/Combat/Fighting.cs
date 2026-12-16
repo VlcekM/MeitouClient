@@ -140,7 +140,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         // Its swings are measured to where a target that is not fighting will be (CombatSystem.StartAttack's aim, AimLeadSeconds ahead), so standing
         // and the run past are too: stood within reach of the target itself, a runner's aim point would be out of reach and the chaser would stand
         // there idle while the runner got away.
-        var aim = tc is { InCombat: false } ? next[t].Position + tv * CombatTuning.AimLeadSeconds : next[t].Position;
+        var aim = CombatTuning.Aim(next[t].Position, tv, tc is not { InCombat: false });
         var da = aim - n.Position;
         float aimGap = MathF.Sqrt(da.X * da.X + da.Z * da.Z) - CombatTuning.Footprint(cold) - CombatTuning.Footprint(tc);
 

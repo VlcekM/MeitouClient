@@ -121,6 +121,13 @@ public static class CombatTuning
     public const float AimLeadSeconds = 1.2f;
 
     /// <summary>
+    /// The one way to compute where an attacker aims at a target: its position, led by <see cref="AimLeadSeconds"/> while out of a fight
+    /// (never duplicate <c>velocity * AimLeadSeconds</c> inline).
+    /// </summary>
+    internal static Vector3 Aim(Vector3 position, Vector3 velocity, bool inCombat) =>
+        inCombat ? position : position + velocity * AimLeadSeconds;
+
+    /// <summary>
     /// A running fighter stops this much farther out (<b>Verified</b> literal, <c>CircleStateAI</c> FUN_1402b3180).
     /// </summary>
     public const float RunningGap = 12;

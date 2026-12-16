@@ -403,8 +403,9 @@ public static class CombatSteering
     /// <summary>
     /// The steering velocity of fighter <paramref name="i"/> this tick (units per second, X and Z), with <paramref name="face"/> the flat unit vector
     /// to whom it faces (<see cref="SteerState.Face"/>, else its band target; the velocity's own way while it leads a fleeing target); zero when the
-    /// band target is gone. The seek and the power-through cone go along the line to the band target (its lead point while leading), the side-step
-    /// snap and the speed caps along the facing (<c>FUN_1402af1e0</c> overwrites its direction with the look-at's after the forces).
+    /// band target is gone. The seek and the power-through cone go along the line to the band target (its lead point while leading, or its
+    /// out-of-combat <see cref="CombatTuning.Aim"/> point when receding), the side-step snap and the speed caps along the facing (<c>FUN_1402af1e0</c>
+    /// overwrites its direction with the look-at's after the forces).
     /// <paramref name="strafing"/> is its side-stepping state (the animation's, last tick); <paramref name="moving"/> whether it moved last tick (the
     /// dead zone's STOP or START). Reads the last tick's places only; partition-safe (writes the fighter's own smoothing and steering speed).
     /// </summary>
@@ -419,15 +420,33 @@ public static class CombatSteering
         // After a fleeing target it seeks the lead point instead of the target (FUN_1402ae0e0 -> FUN_1404354d0).
         bool leading = s.LeadSeconds > 0;
         var me = prev[i].Position;
-        var to = leading ? LeadPoint(world, i, s, cold) : prev[t].Position;
+        var tc = world.Characters.Cold(t);
+        var to = prev[t].Position;
+        bool aimedAhead = false;
+        if (leading)
+        {
+            to = LeadPoint(world, i, s, cold);
+        }
+        else if (tc is { InCombat: false })
+        {
+            // StartAttack measures reach to CombatTuning.Aim (AimLeadSeconds ahead while the target is out of a fight): when the target is moving
+            // away (aim farther than its current position), steer to that same point so a fighter closing in on a crawling or limping enemy does not
+            // pace just outside attack reach (#2678).
+            var aim = CombatTuning.Aim(prev[t].Position, prev[t].Velocity, inCombat: false);
+            if (Vector3.DistanceSquared(me, aim) > Vector3.DistanceSquared(me, to))
+            {
+                to = aim;
+                aimedAhead = true;
+            }
+        }
         var flat = new Vector2(to.X - me.X, to.Z - me.Z);
         if (flat.LengthSquared() < 1e-6f) return Vector2.Zero;
 
         var line = Vector2.Normalize(flat);
-        face = leading ? line : Facing(prev, i, s, line);
+        face = leading ? line : Facing(prev, i, s, line, aimedAhead);
         float mult = cold.Race?.CombatMoveSpeedMult ?? 1;
         float radius = Radius(cold);
-        float rs = radius + Radius(world.Characters.Cold(t));
+        float rs = radius + Radius(tc);
         float d = Vector3.Distance(me, to);
         var (enemyDist, allyDist, stop, start) = Draws(world.Seed, Rng.Key(world.Characters.IdOf(i)), cold);
         float seek = Seek(s, d, rs, mult, leading);
@@ -585,11 +604,15 @@ public static class CombatSteering
 
     /// <summary>
     /// The flat unit vector to the character it faces, or <paramref name="line"/> (to the band target) when that one is unset, gone or on its spot.
+    /// When <paramref name="aimedAhead"/> is set, <paramref name="line"/> points at the projected aim point rather than <c>prev[s.Target].Position</c>,
+    /// so facing falls back to the target's actual position instead of reusing <paramref name="line"/>.
     /// </summary>
-    static Vector2 Facing(ReadOnlySpan<CharacterHot> prev, int i, SteerState s, Vector2 line)
+    static Vector2 Facing(ReadOnlySpan<CharacterHot> prev, int i, SteerState s, Vector2 line, bool aimedAhead)
     {
         int f = s.Face;
-        if (f == s.Target || (uint)f >= (uint)prev.Length || f == i || !prev[f].Alive) return line;
+        if (!aimedAhead && f == s.Target) return line;
+        if ((uint)f >= (uint)prev.Length || f == i || !prev[f].Alive) f = s.Target;
+        if ((uint)f >= (uint)prev.Length || f == i || !prev[f].Alive) return line;
         var flat = new Vector2(prev[f].Position.X - prev[i].Position.X, prev[f].Position.Z - prev[i].Position.Z);
         return flat.LengthSquared() < 1e-6f ? line : Vector2.Normalize(flat);
     }
