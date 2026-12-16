@@ -6,6 +6,7 @@ using Meitou.Data.World;
 using Meitou.Game.Editor;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Objects;
+using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
@@ -276,6 +277,10 @@ sealed class BuildMode(PlayerInterface player)
     /// Scratch list for blue snap node marker positions collected each frame while holding a node-snapping ghost.
     /// </summary>
     readonly List<Vector3> _blueNodes = [];
+    /// <summary>
+    /// This frame's facing arrows on the wall ghosts, handed to <see cref="PlayerInterface.Markers"/> with the ghosts.
+    /// </summary>
+    readonly List<MarkerRenderer.GhostArrow> _facingArrows = [];
     /// <summary>
     /// Scratch list of matching <c>is node</c> snap targets collected once per frame for both ghost snapping and blue node markers.
     /// </summary>
@@ -1598,6 +1603,9 @@ sealed class BuildMode(PlayerInterface player)
         {
             var start = _ghostSnap?.Point ?? g.Position;
             WallLine = (wall, start, _ghostSnap, _ghostSnap?.Reverses ?? false);
+
+            // Starting a line tells which way the arrows point (Verified, FUN_140428100; the game's own text).
+            player.Notice("Blue arrows point outwards, towards enemy.");
             return true;
         }
         return false;
@@ -1709,11 +1717,13 @@ sealed class BuildMode(PlayerInterface player)
     {
         if (Services is not { } host) return;
         var draws = new List<WorldObjectRenderer.GhostDraw>();
+        _facingArrows.Clear();
         if (Active)
         {
             for (int i = 0; i < BuildQueue.Count; i++)
             {
                 var queued = BuildQueue[i];
+                AddFacingArrow(queued.Building, queued.Position, queued.Rotation);
                 var state = player.NativeMeitouHud && Gizmo.SelectedQueuedIndex == i
                     ? (Gizmo.Dragging && Gizmo.DragFailure != PlacementFailure.None && !player.LevelEditorPanel.LevelBuild
                         ? WorldObjectRenderer.GhostState.Invalid
@@ -1731,6 +1741,7 @@ sealed class BuildMode(PlayerInterface player)
                 draws.Add(new(host.Parts(g.Building.Id), ghostWorld,
                     g.Failure == PlacementFailure.None ? WorldObjectRenderer.GhostState.Valid : WorldObjectRenderer.GhostState.Invalid));
                 UseNodeMarkers.AddHeld(host, g.Building.Id, ghostWorld, draws);
+                AddFacingArrow(g.Building, g.Position, g.Rotation);
             }
 
             foreach (var (piece, failure, _, _) in WallPieces)
@@ -1739,6 +1750,7 @@ sealed class BuildMode(PlayerInterface player)
                 draws.Add(new(host.Parts(piece.Data.Id), pieceWorld,
                     failure == PlacementFailure.None ? WorldObjectRenderer.GhostState.Valid : WorldObjectRenderer.GhostState.Invalid));
                 UseNodeMarkers.AddHeld(host, piece.Data.Id, pieceWorld, draws);
+                AddFacingArrow(piece.Data, piece.Position, piece.Rotation);
             }
         }
         else
@@ -1749,6 +1761,15 @@ sealed class BuildMode(PlayerInterface player)
         player.LevelEditorPanel.Transform.AppendGhost(host, draws);
         host.DrawGhosts(draws);
         _ghostsDrawn = draws.Count > 0;
+        if (player.Markers is { } markers) markers.GhostArrows = _facingArrows.Count == 0 ? [] : [.. _facingArrows];
+    }
+
+    /// <summary>
+    /// Adds the blue facing arrow of a ghost of <paramref name="building"/> when it links together (walls, gates, towers; <see cref="WallFacingArrows"/>).
+    /// </summary>
+    void AddFacingArrow(BuildingBuildData building, Vector3 position, Quaternion rotation)
+    {
+        if (building.LinksTogether) _facingArrows.Add(WallFacingArrows.Place(position, rotation, building.LinkLength));
     }
 
     /// <summary>

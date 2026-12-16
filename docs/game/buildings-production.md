@@ -654,8 +654,14 @@ short; a piece runs from its position along its own +Z for `link length` x `scal
   for a single only when snapped (unsnapped singles and selected subsections place as one ordinary ghost). The second
   click queues every piece and, unless the end snapped or the wall is a single, a new line starts at the far end (clicks
   chain a polyline), snapped there with the old line's direction from its start (before bend pieces) to its end, negated when backwards
-  (**Verified**, `FUN_140428fe0`). Right click drops the line; with no line, Meitou's right click on empty ground drops the chosen item (ghost and list highlight, queue stays; [level-editor](level-editor.md)). The first click posts "Blue arrows point outwards, towards enemy.";
-  arrows (`arrow.mesh`, "bluebuilding", at rot x (0, 30, len/2), turned 180 deg, scale 2) mark each piece. A global flag `DAT_1421337b8` can block the first click.
+  (**Verified**, `FUN_140428fe0`). Right click drops the line; with no line, Meitou's right click on empty ground drops the chosen item (ghost and list highlight, queue stays; [level-editor](level-editor.md)). The first click posts "Blue arrows point outwards, towards enemy."
+  (the game's own text). A global flag `DAT_1421337b8` can block the first click.
+- **Facing arrow** (**Verified**, constructor `0x140429850`, update `0x140427f30` from slot 9 `0x140428920`, teardown slot 8; the ghost factory
+  `0x1404e1660` makes `PreviewBuilding_Wall` for every `links together` building): every wall, gate and tower ghost, held, laid or queued,
+  carries one `arrow.mesh` in `bluebuilding` (opaque blue, `Basic_Lit_VP` contrast 0.1, one depth-tested pass; `previewbuilding.material`),
+  scaled 2, at the ghost's origin + turn x (0, 30, `link length` x `scale` / 2), turned the ghost's turn x half a turn about Y. The mesh
+  runs from its origin to its tip at −X 10 (**Verified**, `arrow.mesh` vertices), so the arrow starts on the piece's centre line and points
+  20 out of its +X side, the outside (as turrets face, "Snapping to a building"). Meitou: `WallFacingArrows`, drawn by `MarkerRenderer.GhostArrows`.
 - **Pieces** (`FUN_14042b660`): the wall and its `wall subsections`; connector and lower wedge kept apart, the rest with a
   length sorted longest first. A single is used once per line.
 - **Straight run** (`FUN_14042a4b0`): along the horizontal start->end, capped at 10000. Terrain profile every 0.5 x the
