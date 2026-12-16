@@ -718,6 +718,19 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Registers a display-side camera modifier (docs/modding.md "Camera modifiers"): called once per frame on the host thread in ascending
+    /// <see cref="ICameraModifier.Priority"/> order, with scoped <see cref="CameraModifierContext.FieldOfViewOverride"/>, depth-of-field,
+    /// <c>CinematicView</c>, and Photo Mode lifecycle notifications. Zero simulation or <c>World.StateHash</c> impact; a throw disables the
+    /// modifier and logs once.
+    /// </summary>
+    public void AddCameraModifier(ICameraModifier modifier)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(modifier);
+        Pending.CameraModifiers.Add(modifier);
+    }
+
+    /// <summary>
     /// The mod's hook in the game's lighting shaders (docs/modding.md "Lighting hooks"): its switch and the parameters its GLSL reads, set while
     /// the game runs. Null when the manifest declares no <c>lighting</c>, or the game left the hook out (its file is missing or does not pass
     /// the checks: the log says why).
