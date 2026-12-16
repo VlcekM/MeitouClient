@@ -59,27 +59,25 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Which cages the finder of goals 112/281 considers for <paramref name="carrier"/> at <paramref name="at"/> (the gatherer <c>FUN_1408cbea0</c>
-    /// with <c>FUN_140a00690</c>, <b>Verified</b>): the town it stands in, else its faction's nearest town within <see cref="BedSearchRange"/>
-    /// (squared 1.5625e7; nest markers, town type 8, left out), the cages within <see cref="TownReach"/> x that town's radius of its centre; plus
-    /// those of the town of its squad's home when that differs. With no town at all every cage of the world qualifies. The towns' fixtures are
-    /// registered (a town no one has loaded has its cages all the same). A nest building's cage of the carrier's faction always qualifies
-    /// (<see cref="Fixture.Nest"/>; the original's nest is a town of its own, which the town lookup here does not list: engine reading). A cage in
-    /// the carrier's ignore map (a lost walk's 20 s, <see cref="CharacterCold.IsIgnored"/>) does not qualify (<c>FUN_1408d0770</c> asks
-    /// <c>FUN_1405b0290</c> of each cage's hand, <b>Verified</b>). Pass the result to <see cref="FindCage"/> as part of its skip test; serial phases
-    /// only.
+    /// with <c>FUN_140a00690</c>, <b>Verified</b>): those of <see cref="TownCandidates"/>' towns (a standing nest the carrier is in among them, so a
+    /// Fog Prince in its nest eats only on that nest's poles, #2642). A cage in the carrier's ignore map (a lost walk's 20 s,
+    /// <see cref="CharacterCold.IsIgnored"/>) does not qualify (<c>FUN_1408d0770</c> asks <c>FUN_1405b0290</c> of each cage's hand,
+    /// <b>Verified</b>). Pass the result to <see cref="FindCage"/> as part of its skip test; serial phases only.
     /// </summary>
     public Func<Fixture, bool> CageCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
         var inReach = TownCandidates(world, data, carrier, at);
         long tick = world.Tick;
-        return f => (f.Nest && f.Owner == carrier.Faction || inReach(f.Position)) && !carrier.IsIgnored(new IgnoreKey(f.Id, default), tick);
+        return f => inReach(f.Position) && !carrier.IsIgnored(new IgnoreKey(f.Id, default), tick);
     }
 
     /// <summary>
     /// The building gatherer's town rule (<c>FUN_1408cbea0</c> -> <c>FUN_140a00690</c>, <b>Verified</b>) as a test on a position: within
-    /// <see cref="TownReach"/> x the radius of the town the character stands in, else of its faction's nearest, or of its squad's home town;
-    /// membership is by the spatial query, not the building's own town, so an outpost's storages count by where they stand. Every position when it
-    /// has no town at all. Used by the cage finders and the material finder (<c>FUN_14059d000</c>, mask <c>0x4002436</c>).
+    /// <see cref="TownReach"/> x the radius of the character's status town (<c>+0x88</c>, <see cref="AiSystem.HeldStatusTown"/>: a standing nest
+    /// too, of radius <see cref="AiSystem.NestTownRadius"/>), else of its faction's nearest town within <see cref="BedSearchRange"/> (squared
+    /// 1.5625e7; nest markers, town type 8, left out), or of its squad's home town; membership is by the spatial query, not the building's own town,
+    /// so an outpost's storages count by where they stand. Every position when it has no town at all. The towns' fixtures are registered (a town no
+    /// one has loaded has its cages all the same). Used by the cage finders and the material finder (<c>FUN_14059d000</c>, mask <c>0x4002436</c>).
     /// </summary>
     public Func<Vector3, bool> TownCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
@@ -100,12 +98,12 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The towns of <see cref="TownCandidates"/>: the one the character stands in, else its faction's nearest; and its squad's home town when that
+    /// The towns of <see cref="TownCandidates"/>: the character's status town, else its faction's nearest; and its squad's home town when that
     /// differs (none: <see cref="CampaignTown.None"/>).
     /// </summary>
     static (CampaignTown Town, CampaignTown Home) CandidateTowns(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
-        var town = AiSystem.TownAt(data, world, at);
+        var town = AiSystem.HeldStatusTown(data, world, carrier, at);
         if (town.IsNone) town = NearestTownOf(world, data, carrier.Faction, at);
         if (town.IsNone) return (town, CampaignTown.None);
 
@@ -138,10 +136,17 @@ public sealed partial class FixtureRegistry
         world.Squads.Find(carrier.SquadId) is { } squad ? (squad.Ai?.OwnHome ?? squad.HomeBuilding)?.Key : null;
 
     /// <summary>
-    /// A town's centre and TownReach x radius.
+    /// A town's centre and TownReach x radius (a nest's radius is <see cref="AiSystem.NestTownRadius"/>, its vfunc <c>0x2a0</c>).
     /// </summary>
     static (Vector2 Centre, float Reach) Reach(World world, PopulationData data, CampaignTown town)
     {
+        if (town.Nest > 0)
+        {
+            return world.SystemOf<PopulationSystem>()?.WildCentreOf(town.Nest - 1) is { } centre
+                ? (centre, AiSystem.NestTownRadius * TownReach)
+                : default;
+        }
+
         if (town.Site >= 0)
             return (new Vector2(data.Sites[town.Site].Position.X, data.Sites[town.Site].Position.Z), data.Sites[town.Site].Town.Radius * TownReach);
 

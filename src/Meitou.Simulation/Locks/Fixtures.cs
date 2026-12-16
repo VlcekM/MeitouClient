@@ -350,7 +350,7 @@ public sealed class Fixture
     /// </summary>
     public int Owner { get; set; } = -1;
     /// <summary>
-    /// A nest building's (<see cref="NestBuildings"/>): its faction's kidnappers use it wherever they stand.
+    /// A nest building's (<see cref="NestBuildings"/>); the cage finders reach it as any other, through the nest as a town.
     /// </summary>
     public bool Nest { get; set; }
     /// <summary>
