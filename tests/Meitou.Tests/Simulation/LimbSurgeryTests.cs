@@ -1,9 +1,13 @@
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Locks;
+using Meitou.Simulation.Movement;
 using Meitou.Simulation.Population;
 using SimWorld = Meitou.Simulation.World;
 
@@ -28,21 +32,27 @@ public sealed class LimbSurgeryTests
     }
 
     /// <summary>
-    /// A started town with a prosthetic left leg (<c>80-t</c>), its player character and a limb observer.
+    /// A started town with a prosthetic left leg (<c>80-t</c>), a bed (<c>82-t</c>), its player character, a limb observer and an optional extra
+    /// tick system registered before the first tick.
     /// </summary>
-    static (SimWorld World, PopulationData Data, CharacterId Patient, CharacterCold Cold, Watcher Watcher) Scene()
+    static (SimWorld World, PopulationData Data, CharacterId Patient, CharacterCold Cold, Watcher Watcher) Scene(ITickSystem? extra = null)
     {
         var leg = SyntheticTown.Rec("80-t", FcsRecordType.LimbReplacement, "Test leg");
         leg.Ints["slot"] = 52;
         leg.Ints["HP"] = 100;
         leg.Ints["HP 1"] = 100;
+        var bedFn = SyntheticTown.Rec("81-t", FcsRecordType.BuildingFunctionality, "Test bed fn");
+        bedFn.Ints["function"] = TownBuildings.BedFunction;
+        var bed = SyntheticTown.Rec("82-t", FcsRecordType.Building, "Test bed");
+        bed.References["functionality"] = [new FcsReference("81-t", 0, 0, 0)];
 
-        var db = SyntheticTown.Database(anatomy: true, items: true, extra: [leg]);
+        var db = SyntheticTown.Database(anatomy: true, items: true, extra: [leg, bedFn, bed]);
         var walk = new OpenGroundWalkability(SyntheticTown.Ground);
         var systems = SyntheticTown.Standard(SyntheticTown.Data(db), walk, StandardParts.All, new PopulationSettings { FastZoneHopping = false });
         var world = new SimWorld(new WorldSettings { Seed = 5 }, walk, systems.Systems);
         var watcher = new Watcher();
         world.AddSystem(watcher);
+        if (extra is not null) world.AddSystem(extra);
         var squad = systems.Population!.StartPlayer(world, NewGameStart.From(db.Find("40-t")!));
         var data = systems.Population.Data;
         world.RunTicks(2);
@@ -168,5 +178,61 @@ public sealed class LimbSurgeryTests
         Assert.Equal(LimbState.Stump, cold.Medical.LimbPart(RightLeg)!.Limb);
         Assert.DoesNotContain(leg, cold.Inventory!.Items);
         Assert.Contains(watcher.Changes, c => c.Cause == LimbCause.Other);
+    }
+
+    /// <summary>
+    /// Runs a single scheduled surgery call inside the tick's serial <see cref="ITickSystem.Inputs"/> phase, as a code mod does.
+    /// </summary>
+    sealed class SurgeryRunner : ITickSystem
+    {
+        public Action<SimWorld>? Pending { get; set; }
+
+        public void Inputs(SimWorld world, IReadOnlyList<SimCommand> commands)
+        {
+            if (Pending is not { } run) return;
+            Pending = null;
+            run(world);
+        }
+    }
+
+    /// <summary>
+    /// Amputating a leg of an awake character lying in a bed knocks them out without clearing their Sleep task or ejecting them from the bed
+    /// (matching <see cref="BodySystem.PutDown"/>), so they remain in bed during and after the knock-out.
+    /// </summary>
+    [Fact]
+    public void Amputating_a_leg_in_bed_keeps_the_patient_in_bed()
+    {
+        var surgeon = new SurgeryRunner();
+        var (world, data, patient, cold, _) = Scene(surgeon);
+        using var running = world;
+
+        var pos = world.Characters.Previous[patient.Slot].Position;
+        string siteId = world.Buildings.NewId(WorldLayout.ZoneOf(pos.X, pos.Z));
+        var site = new BuildSite { Id = siteId, Record = "82-t", Position = pos, Owner = 1, Materials = [], Complete = true };
+        world.Buildings.Add(site);
+        world.Fixtures.RegisterPlayerBuilding(world, data, site);
+        var bed = Assert.Single(world.Fixtures.OfBuilding(site.Id));
+
+        ServerTown.Give(world, new UseBedOrder([patient], bed.Id) { Tick = world.Tick });
+        for (int i = 0; i < 600 && cold.InSomething != HeldState.Bed; i++) world.RunTick();
+        Assert.Equal(HeldState.Bed, cold.InSomething);
+        Assert.Equal((byte)CharacterTask.Sleep, world.Characters.Previous[patient.Slot].Task);
+
+        bool cut = false;
+        var how = new LimbAmputation { BloodLoss = 0, Bleeding = 0, Experience = false };
+        surgeon.Pending = w => cut = LimbSurgery.Amputate(w, data, patient, LeftLeg, how);
+        world.RunTick();
+
+        Assert.True(cut);
+        Assert.True(cold.Medical!.Incapacitated);
+        Assert.Equal(HeldState.Bed, cold.InSomething);
+        Assert.Equal((byte)CharacterTask.Sleep, world.Characters.Previous[patient.Slot].Task);
+
+        // Run past the 3-second leg-loss knock-out and verify BedSystem does not eject the patient.
+        world.RunTicks(150);
+        Assert.False(cold.Medical.Incapacitated);
+        Assert.Equal(HeldState.Bed, cold.InSomething);
+        Assert.Equal(bed.Id, cold.InWhat);
+        Assert.Equal((byte)CharacterTask.Sleep, world.Characters.Previous[patient.Slot].Task);
     }
 }
