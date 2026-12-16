@@ -220,9 +220,42 @@ public sealed record ServerScaling
 
     /// <summary>
     /// The zones whose navmesh the server builds or loads in the background from boot, behind the zones the players need (<c>--nav-prebake</c>;
-    /// <see cref="NavPrebakeSet"/>). A zone's mesh is never dropped on a server, whatever this is.
+    /// <see cref="NavPrebakeSet"/>). The pre-bake ends where the loaded zones reach the low-water mark of <see cref="NavZoneBudget"/>.
     /// </summary>
     public NavPrebakeSet NavPrebake { get; init; } = NavPrebakeSet.Towns;
+
+    /// <summary>
+    /// The most zones whose navmesh a server keeps loaded (docs/simulation.md "Navmesh on a server"): past it the zones unwanted the longest are
+    /// dropped. Null, the default: <see cref="NavZoneBudgetFor"/> of the memory the process may use. <see cref="NoNavZoneBudget"/>: a zone loaded
+    /// stays, as on a server the Host game window started.
+    /// </summary>
+    public int? NavZoneBudget { get; init; }
+
+    /// <summary>
+    /// The <see cref="NavZoneBudget"/> under which no zone is ever dropped.
+    /// </summary>
+    public const int NoNavZoneBudget = int.MaxValue;
+
+    /// <summary>
+    /// The managed heap one loaded zone's navmesh is counted as (engine choice: 7.1 to 7.8 MB measured, docs/simulation.md "Navmesh on a
+    /// server", rounded up to 8 MiB).
+    /// </summary>
+    public const long NavZoneBytes = 8L << 20;
+
+    /// <summary>
+    /// The loaded navmesh may take one part in this many of the memory the process may use (engine choice: a third, with which the navmesh and
+    /// the rest of the profiled server's heap come to about half its limit, docs/simulation.md "Navmesh on a server").
+    /// </summary>
+    public const int NavMemoryParts = 3;
+
+    /// <summary>
+    /// The zone budget of a process that may use <paramref name="availableBytes"/> (<c>GCMemoryInfo.TotalAvailableMemoryBytes</c>: the GC's
+    /// heap hard limit where one is in force, as in a container, else the machine's memory): that many
+    /// bytes over <see cref="NavMemoryParts"/>, in zones of <see cref="NavZoneBytes"/>; <see cref="NoNavZoneBudget"/> when the runtime gives no
+    /// figure.
+    /// </summary>
+    public static int NavZoneBudgetFor(long availableBytes) =>
+        availableBytes <= 0 ? NoNavZoneBudget : (int)Math.Min(NoNavZoneBudget, availableBytes / NavMemoryParts / NavZoneBytes);
 
     /// <summary>
     /// With <see cref="NavPrebakeSet.Towns"/> (and for the order of <see cref="NavPrebakeSet.All"/>): how many land zones round a town's zones are

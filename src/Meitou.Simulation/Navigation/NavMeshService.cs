@@ -312,18 +312,17 @@ internal sealed class NavMeshService : IDisposable
 
     /// <summary>
     /// Drops several zones at once: the world is published again once (the combined mesh is rebuilt on each publish, tens of milliseconds), not
-    /// per zone.
+    /// per zone, and its slots and links are renumbered once (<see cref="NavWorld.Without(IReadOnlyCollection{ZoneCoordinate})"/>).
     /// </summary>
     public void Unload(IReadOnlyCollection<ZoneCoordinate> zones)
     {
         var cancelled = new List<TaskCompletionSource<NavZoneReady>>();
         lock (_publishLock)
         {
-            var world = Walkability.World;
+            var world = Walkability.World.Without(zones);
             bool published = false;
             foreach (var zone in zones)
             {
-                world = world.Without(zone);
                 published |= _full.Remove(zone);
                 _live.Remove(zone);
                 _standing.Remove(zone);

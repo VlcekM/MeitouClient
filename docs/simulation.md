@@ -295,21 +295,42 @@ and re-saved files are unchanged (empty diffs), and one-thread worlds of 4,178 a
 repeatable across processes) captured by the build before and the build after write 899 and 1,899 files with the same SHA each.
 
 
-**Navmesh on a server** (`NavStreamer`, `NavPrebaker`, `NavPrebakeZones`, `ZoneKeptSolver`, `NavTileReuse`; `ServerScaling.NavPrebake`, `NavPrebakeTownRadius`,
-`NavTileReuseZones`; `--nav-prebake`, `--nav-prebake-radius`; **Engine**, not in the original): a single player's game keeps a left zone's mesh `NavCacheSeconds`
-(120), at most `NavCacheZones` (60) zones, and drops the rest in one republish of the whole mesh. With `Settings.Server` set a zone loaded is never dropped
-(`NavStreamer.DropStaleZones`), whatever zones are wanted: the streamer still loads those the population has active and the long routes lead into, and
-nothing here reads the camera. **Pre-bake**: from the first frame `NavPrebaker` asks the builder for the zones of `NavPrebake` three at a time, each from the
+**Navmesh on a server** (`NavStreamer`, `ServerNavBudget`, `NavPrebaker`, `NavPrebakeZones`, `ZoneKeptSolver`, `NavTileReuse`; `ServerScaling.NavPrebake`,
+`NavPrebakeTownRadius`, `NavZoneBudget`, `NavTileReuseZones`; `--nav-prebake`, `--nav-prebake-radius`; **Engine**, not in the original): a single player's game
+keeps a left zone's mesh `NavCacheSeconds` (120), at most `NavCacheZones` (60) zones, and drops the rest in one republish of the whole mesh. With
+`Settings.Server` set those two limits do not apply. The streamer loads the zones the population has active (`PopulationSystem.ActiveZones`, the requested
+ones: NPCs are active only there, `World.MarkDormant`) and those the long routes lead into (`RouteZones`), marks them wanted every frame, reads no camera
+itself, and keeps a left zone until the **zone budget** is passed. **Zone budget** (`ServerNavBudget`): `GCMemoryInfo.TotalAvailableMemoryBytes` / 3 / 8 MiB
+zones (`ServerScaling.NavMemoryParts`, `NavZoneBytes`: the 7.1-7.8 MB a zone below, rounded up), logged at the first frame; 768 zones for 18 GiB, 1,024 for
+24 GiB. That figure is the GC's heap hard limit where one is in force, else the machine's memory (**Observed**, .NET 11.0.101, a probe process outside a
+container: `DOTNET_GCHeapHardLimit` of 1 GiB reports 1 GiB, `DOTNET_GCHeapHardLimitPercent` 50 half the machine's 34.2 GB, neither set 34.2 GB, each before
+the first collection as after one). No budget, so no drop ever: the runtime gives no figure, or the Host game window started the server (`--stop-with-host`). Every 5 s (`CheckSeconds`),
+unless a batch is still being dropped, the loaded zones nobody wanted yet (the pre-bake's) are entered as last wanted now, and with more zones loaded than the
+budget one batch drops the longest-unwanted down to the low-water mark, an eighth of the budget under it (`Band`: 32 to 128 zones, `MinBatch`, `MaxBatch`).
+Only zones unwanted for 300 s (`UnwantedSeconds`) are dropped: never one wanted now, however far past the budget the wanted ones are (#1646: a wanted zone
+dropped left its characters inactive), and none while fewer than 32 are that old. A batch is one `NavMeshService.Unload` on the pool, under the publish lock:
+the world's slots and links renumbered once (`NavWorld.Without`), one kept-set solve, one republish, then one gate labelling. What a dropped zone leaves
+behind: its cache file stays (reload 54 ms, below); its characters are inactive already, as their zone is not requested; paths handed out stay lists of points,
+and the next path into it is a long route that asks for it again; a gate in it keeps the codes of the last labelling that listed it (`LockSystem`); clients
+build their own mesh (`UpdateReplicaNav`) and are sent none; a zone asked for while its batch runs is loaded again once the batch is done, its characters
+inactive until then as in a zone still building. An old world keeps its meshes alive, so its holders let go with the drop: the goals remembered as unreachable
+are cleared at every world swap (`NavmeshWalkability.SetWorld`; an entry is only ever read for the world it was found on), the gate codes are replaced by the
+labelling that follows. The numbers are engine choices from this **Observed** load (a 24-player server 5.5 h up, heap limit 19.3 GB in a 24 GiB container,
+before the budget): about 1,900 zones loaded and 14 GB of navmesh (7.4 MB a zone), about 4 GB of everything else, about 4.6 new zones a minute, a 1.1 s full
+collection every minute or two and one save lost to `OutOfMemoryException`. By those figures the 768 zones of an 18 GiB limit are 5.7 GB, with the 4 GB of
+everything else half that limit, and the 96 zones of a batch are 21 minutes of loading. **Pre-bake**: from the first frame `NavPrebaker` asks the builder for the zones of
+`NavPrebake` three at a time, each from the
 cache file or built: `None`; `Towns` (default), the zones of each town (`WorldLevelData.TownZones` and the town's own zone) and, with `NavPrebakeTownRadius`
 (default 0), the land zones that many rings round them; `All`, those first, then every zone with land. The builder takes a zone a player's characters need
-before them (`NavBuildQueue`), so a pre-bake delays one by at most the three in flight; nothing is waited for at boot. A zone is land when any heightmap
+before them (`NavBuildQueue`), so a pre-bake delays one by at most the three in flight; nothing is waited for at boot. It asks for no zone once the loaded
+ones reach the budget's low-water mark, and ends there with the rest of its plan left out (logged). A zone is land when any heightmap
 sample of it is at or above the water surface (`NavPrebakeZones.LandZones`; engine choice). **Observed** (2026-12-10, Ryzen 5600X, install's data): 2,982 land
 zones (the install has navtiles for 3,995, `seeds.def` seeds for 563), 388 town zones, 1,926 with radius 1, 2,772 with radius 2. **Observed** (headless
 `--server --new-game`, Release, `--nav-prebake towns`, 388 zones): from an empty cache 598 s (383 built, 1.5 s a zone) and 6.5 GB resident; again from the cache 21 s
 (54 ms a zone) and 4.6 GB resident, against 1.9 GB with `--nav-prebake none`: 7.1 MB a zone (7.8 MB heap a zone in a probe loading 60 and 210 cached zones;
 a mesh alone 6.0 MB for 3,700 polygons, a cache file 5.5-6.3 MB; a cold build leaves ~1.9 GB more in the gatherer's caches and unreclaimed garbage). So 1,926 zones
-are ~14-15 GB and all land ~21-23 GB; `Towns` with radius 0 is the default and `All` needs a machine with that memory. What a pre-bake covers is never built
-on the hot path. **Gate codes** (`NavStreamer.UpdateGateRegions`) flood every loaded mesh, **Observed** 100 ms
+are ~14-15 GB and all land ~21-23 GB; `Towns` with radius 0 is the default, and a larger set is loaded only as far as the zone budget goes. A pre-baked zone
+has its cache file, so it is never built on the hot path, loaded or dropped. **Gate codes** (`NavStreamer.UpdateGateRegions`) flood every loaded mesh, **Observed** 100 ms
 with 60 zones loaded and 450 ms with 210 on a pool thread; on a server a labelling starts at most every 10 s (`ServerRelabelSeconds`), not after every batch of zones
 gone live or change. **Republish** (`NavMeshService`): a publish holds `_publishLock`, which `KeepAt` (path threads) waits for. It works out the kept sets of the cluster of zones the
 change reaches (`ZoneKeptSolver`, see "Navmesh"; before the branch point of this work, of every loaded zone), republishes only the zones whose kept set changed,

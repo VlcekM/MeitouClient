@@ -8,8 +8,9 @@ using Meitou.Simulation.Population;
 namespace Meitou.Game.Host.WorldSync;
 
 /// <summary>
-/// Streams navmesh zones around active population and long routes, caches left zones, coalesces repath commands and keeps the simulation's gate
-/// region codes up to date (docs/simulation.md, docs/game/pathfinding.md "Gate codes").
+/// Streams navmesh zones around active population and long routes, caches left zones (a server keeps them up to its zone budget,
+/// <see cref="ServerNavBudget"/>), coalesces repath commands and keeps the simulation's gate region codes up to date (docs/simulation.md,
+/// docs/game/pathfinding.md "Gate codes").
 /// </summary>
 sealed class NavStreamer(GameHost host)
 {
@@ -66,6 +67,16 @@ sealed class NavStreamer(GameHost host)
     /// Whether the pre-bake was started for this server.
     /// </summary>
     bool _prebakeStarted;
+
+    /// <summary>
+    /// The server's zone budget; null in a single player's game and before the server's first <see cref="ServerNavStep"/>.
+    /// </summary>
+    ServerNavBudget? _budget;
+
+    /// <summary>
+    /// When the server last looked at its zone budget (a <see cref="Stopwatch"/> timestamp).
+    /// </summary>
+    long _lastBudgetLook;
 
     /// <summary>
     /// Records a zone whose navmesh just went live (called from the nav thread).
@@ -178,12 +189,17 @@ sealed class NavStreamer(GameHost host)
 
     /// <summary>
     /// Drops the zones unwanted for <see cref="NavCacheSeconds"/>, and the oldest left ones past <see cref="NavCacheZones"/>, once no other batch
-    /// is being dropped; none on a server (<see cref="Server"/>: a zone loaded stays, as the cache's limits are for one player's game). A zone wanted this frame is never dropped, however many are wanted (#1646: Fast zone hopping with squads in several places
+    /// is being dropped; on a server those its zone budget picks instead (<see cref="DropOverBudget"/>: the cache's limits are for one player's
+    /// game). A zone wanted this frame is never dropped, however many are wanted (#1646: Fast zone hopping with squads in several places
     /// asks for more than the cache holds, and dropping wanted zones left them unloaded, their characters dormant).
     /// </summary>
     void DropStaleZones(NavSystem nav, long now)
     {
-        if (Server is not null) return;   // a server's zones stay loaded: pinned, whatever set is wanted
+        if (Server is not null)
+        {
+            DropOverBudget(nav, now);
+            return;
+        }
 
         var stale = NavZones.Where(e => Stopwatch.GetElapsedTime(e.Value, now).TotalSeconds > NavCacheSeconds).Select(e => e.Key).ToList();
         var cached = NavZones.Where(e => e.Value != now && !stale.Contains(e.Key)).OrderBy(e => e.Value).ToList();
@@ -192,10 +208,64 @@ sealed class NavStreamer(GameHost host)
 
         if (stale.Count == 0 || _navUnloading.Count > 0) return;
 
-        foreach (var z in stale)
+        StartUnload(stale, () => nav.UnloadZones(stale));
+    }
+
+    /// <summary>
+    /// Takes <paramref name="zones"/> off <see cref="NavZones"/> and runs <paramref name="unload"/>, which drops them, on the pool. Until that
+    /// is done they are in <see cref="_navUnloading"/> and not asked for: a load asked for meanwhile would find the mesh still there, and the drop
+    /// would then take it away for good.
+    /// </summary>
+    void StartUnload(List<ZoneCoordinate> zones, Action unload)
+    {
+        foreach (var z in zones)
             NavZones.Remove(z);
-        _navUnloading = [.. stale];
-        _navUnload = Task.Run(() => nav.UnloadZones(stale));
+
+        _navUnloading = [.. zones];
+        _navUnload = Task.Run(unload);
+    }
+
+    /// <summary>
+    /// A server's drop (docs/simulation.md "Navmesh on a server"): every <see cref="ServerNavBudget.CheckSeconds"/>, once no other batch is
+    /// being dropped, the zones its budget picks (<see cref="ServerNavBudget.Stale"/>) are dropped in one batch. Only zones unwanted for
+    /// <see cref="ServerNavBudget.UnwantedSeconds"/> are picked, so one the population has active or a route leads into
+    /// (<see cref="LoadWantedZones"/>, run before this) never is, however far past the budget the wanted ones are (#1646).
+    /// </summary>
+    void DropOverBudget(NavSystem nav, long now)
+    {
+        if (_budget is not { Unlimited: false } budget || _navUnloading.Count > 0) return;
+        if (Stopwatch.GetElapsedTime(_lastBudgetLook, now).TotalSeconds < ServerNavBudget.CheckSeconds) return;
+
+        _lastBudgetLook = now;
+        TrackLoadedZones(nav, now);
+        var stale = budget.Stale(NavZones, now);
+        if (stale.Count == 0) return;
+
+        double longest = Stopwatch.GetElapsedTime(NavZones[stale[0]], now).TotalMinutes;
+        double shortest = Stopwatch.GetElapsedTime(NavZones[stale[^1]], now).TotalMinutes;
+        Console.WriteLine($"navmesh   dropping {stale.Count} of {NavZones.Count} zone(s), unwanted for {shortest:0} to {longest:0} min " +
+            $"(budget {budget.Zones})");
+        StartUnload(stale, () => DropTimed(nav, stale));
+    }
+
+    /// <summary>
+    /// Enters the loaded zones nobody entered in <see cref="NavZones"/> (the pre-bake's, which no character wanted yet) as last wanted
+    /// <paramref name="now"/>, so the budget counts every loaded zone and such a zone ages from when it was first seen here.
+    /// </summary>
+    void TrackLoadedZones(NavSystem nav, long now)
+    {
+        foreach (var zone in nav.Walkability.World.Zones)
+            NavZones.TryAdd(zone, now);
+    }
+
+    /// <summary>
+    /// Drops <paramref name="zones"/> and logs how long the one republish took (on the pool).
+    /// </summary>
+    static void DropTimed(NavSystem nav, List<ZoneCoordinate> zones)
+    {
+        var watch = Stopwatch.StartNew();
+        nav.UnloadZones(zones);
+        Console.WriteLine($"navmesh   dropped {zones.Count} zone(s) in {watch.ElapsedMilliseconds} ms, {nav.Walkability.World.ZoneCount} loaded");
     }
 
     /// <summary>
@@ -204,14 +274,17 @@ sealed class NavStreamer(GameHost host)
     ServerScaling? Server => (host.Session as WorldSession)?.World.Settings.Server;
 
     /// <summary>
-    /// On a server: the first time, has the builder keep rebuilt zones' tiles (<see cref="ServerScaling.NavTileReuseZones"/>) and starts the
-    /// pre-bake; then keeps the pre-bake going. Its zones are not entered in <see cref="NavZones"/>: a wanted one is asked for again by
-    /// <see cref="LoadWantedZones"/> (harmless: the builder has one task a zone) and so is waited for like any other.
+    /// On a server: the first time, works out the zone budget, has the builder keep rebuilt zones' tiles
+    /// (<see cref="ServerScaling.NavTileReuseZones"/>) and starts the pre-bake; then keeps the pre-bake going up to the budget's low-water mark.
+    /// Its zones are not entered in <see cref="NavZones"/> as they are asked for: a wanted one is asked for again by
+    /// <see cref="LoadWantedZones"/> (harmless: the builder has one task a zone) and so is waited for like any other, and the loaded ones are
+    /// entered at the budget's next look (<see cref="TrackLoadedZones"/>).
     /// </summary>
     void ServerNavStep(NavSystem nav)
     {
         if (Server is not { } server) return;
 
+        _budget ??= ServerNavBudget.For(server);
         if (!_prebakeStarted)
         {
             _prebakeStarted = true;
@@ -219,7 +292,7 @@ sealed class NavStreamer(GameHost host)
             _prebaker.Start(nav, server);
         }
 
-        _prebaker.Step(nav);
+        _prebaker.Step(nav, _budget.LowWater);
     }
 
     /// <summary>

@@ -1095,6 +1095,7 @@ sealed class GameOptions
             InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
+            NavZoneBudget = StopWithHost ? Simulation.ServerScaling.NoNavZoneBudget : defaults.NavZoneBudget,
             SendRate = SendRate ?? defaults.SendRate,
             RootProxy = RagdollProxy ?? defaults.RootProxy,
         };

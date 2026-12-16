@@ -58,9 +58,20 @@ public sealed partial class NavmeshWalkability : IWalkability
     public NavWorld World => _world;
 
     /// <summary>
-    /// Replaces the loaded meshes; only <see cref="NavMeshService"/> calls it, under its publish lock.
+    /// Replaces the loaded meshes; only <see cref="NavMeshService"/> calls it, under its publish lock. The goals remembered as unreachable go with
+    /// the old world.
     /// </summary>
-    internal void SetWorld(NavWorld value) => _world = value;
+    internal void SetWorld(NavWorld value)
+    {
+        if (ReferenceEquals(_world, value)) return;
+
+        _world = value;
+
+        // An entry is only ever read for the world it was found on (Remembered), and it holds that world: left in, each kept every mesh of its
+        // world alive, a dropped zone's too, until the table's own limits cleared it.
+        _unreachable.Clear();
+        Interlocked.Exchange(ref _groundKept, 0);
+    }
 
     /// <summary>
     /// Keeps the pruned region a point stands on (<see cref="NavMeshService.KeepAt"/>); true when the world changed. Set by <see cref="NavSystem"/>.
@@ -480,7 +491,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     public const float HandoverMargin = 120;
     /// <summary>
     /// Straight-line distance (units) past which a trip takes a long route (<see cref="LongRoute"/>) even when both ends lie on loaded zones (engine
-    /// choice: about two zones). On a server where loaded zones stay pinned, one <see cref="NavQuery"/> search across many zones runs to
+    /// choice: about two zones). On a server, which keeps hundreds of zones loaded, one <see cref="NavQuery"/> search across many zones runs to
     /// <see cref="NavQuery.MaxIterations"/> and drops the order as unreachable.
     /// </summary>
     public const float LongRouteReach = 8000;
@@ -632,9 +643,12 @@ public sealed partial class NavmeshWalkability : IWalkability
 
     /// <summary>
     /// Remembers <paramref name="goal"/> as unreachable (<see cref="_unreachable"/>); at either limit everything remembered is dropped first.
+    /// Not when the navmesh was replaced since the search began: nothing would read the entry, and it would hold the old world.
     /// </summary>
     void Remember((NavRef, float, bool) goal, Unreachable found)
     {
+        if (!ReferenceEquals(found.World, _world)) return;
+
         if (_unreachable.Count >= UnreachableLimit || Interlocked.Add(ref _groundKept, found.Ground.Length) > GroundLimit)
         {
             _unreachable.Clear();

@@ -151,33 +151,56 @@ public sealed class NavWorld
     /// <summary>
     /// A new world without the zone.
     /// </summary>
-    public NavWorld Without(ZoneCoordinate zone)
-    {
-        if (!_slots.TryGetValue(zone, out int removed)) return this;
+    public NavWorld Without(ZoneCoordinate zone) => Without([zone]);
 
-        var kept = _slots.Where(kv => kv.Key != zone).OrderBy(kv => kv.Value).ToList();
-        var remap = new Dictionary<int, int>();
-        var newMeshes = new List<ZoneNavMesh>();
-        var newSlots = new Dictionary<ZoneCoordinate, int>();
-        foreach (var (z, old) in kept)
+    /// <summary>
+    /// A new world without <paramref name="zones"/>, the same one that removing them one by one gives: the kept zones keep their order, so their
+    /// slots close up, and the link tables are renumbered once for the whole batch, not once a zone.
+    /// </summary>
+    public NavWorld Without(IReadOnlyCollection<ZoneCoordinate> zones)
+    {
+        var remap = RemapWithout(zones, out int kept);
+        if (kept == _meshes.Length) return this;
+
+        var meshes = new ZoneNavMesh[kept];
+        var slots = new Dictionary<ZoneCoordinate, int>(kept);
+        var links = new Dictionary<int, NavLink[]>?[kept];
+        for (int old = 0; old < _meshes.Length; old++)
         {
-            remap[old] = newMeshes.Count;
-            newSlots[z] = newMeshes.Count;
-            newMeshes.Add(_meshes[old]);
+            int slot = remap[old];
+            if (slot < 0) continue;
+
+            var mesh = _meshes[old];
+            meshes[slot] = mesh;
+            slots[new ZoneCoordinate(mesh.ZoneX, mesh.ZoneZ)] = slot;
+            links[slot] = WithRemappedLinks(_links[old], remap);
         }
 
-        var newLinks = new Dictionary<int, NavLink[]>?[newMeshes.Count];
-        foreach (var (_, old) in kept)
-            newLinks[remap[old]] = WithRemappedLinks(_links[old], removed, remap);
-
-        return new NavWorld([.. newMeshes], newSlots, newLinks);
+        return new NavWorld(meshes, slots, links);
     }
 
     /// <summary>
-    /// A copy of a zone's link table without the links into slot <paramref name="removed"/>, the others' zone slots renumbered by
+    /// The new slot of each slot once <paramref name="zones"/> are gone, in the old order; -1 for a removed one. <paramref name="kept"/> is how
+    /// many stay.
+    /// </summary>
+    int[] RemapWithout(IReadOnlyCollection<ZoneCoordinate> zones, out int kept)
+    {
+        var remap = new int[_meshes.Length];
+        foreach (var zone in zones)
+            if (_slots.TryGetValue(zone, out int removed)) remap[removed] = -1;
+
+        kept = 0;
+        for (int old = 0; old < remap.Length; old++)
+            if (remap[old] == 0) remap[old] = kept++;
+
+        return remap;
+    }
+
+    /// <summary>
+    /// A copy of a zone's link table without the links into removed slots (<paramref name="remap"/> -1), the others' zone slots renumbered by
     /// <paramref name="remap"/> (null when none is left).
     /// </summary>
-    static Dictionary<int, NavLink[]>? WithRemappedLinks(Dictionary<int, NavLink[]>? table, int removed, Dictionary<int, int> remap)
+    static Dictionary<int, NavLink[]>? WithRemappedLinks(Dictionary<int, NavLink[]>? table, int[] remap)
     {
         if (table is null) return null;
 
@@ -185,7 +208,7 @@ public sealed class NavWorld
         foreach (var (polygon, value) in table)
         {
             var ls = value
-                .Where(l => l.To.Zone != removed)
+                .Where(l => remap[l.To.Zone] >= 0)
                 .Select(l => l with { To = new NavRef(remap[l.To.Zone], l.To.Polygon) })
                 .ToArray();
             if (ls.Length > 0) copy[polygon] = ls;
