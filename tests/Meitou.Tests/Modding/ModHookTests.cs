@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation;
@@ -409,6 +410,29 @@ public class ModHookTests
 
         Assert.Equal(["rival|7", ""], back.Select(i => i.ModTag));
         Assert.False(plainRecord.Strings.ContainsKey(SaveItem.ModTagKey));
+    }
+
+    /// <summary>
+    /// A fitted prosthetic is saved with its item's mod tags. Catches <c>SavedLimbs</c> writing the limb without them (a mod's mark on a worn limb
+    /// was gone after a load).
+    /// </summary>
+    [Fact]
+    public void A_fitted_prosthetic_keeps_its_mod_tags_in_a_save()
+    {
+        var arm = new BodyPartTemplate { StringId = "arm", Type = BodyPartType.Arm, CollapsePart = 4 };
+        var medical = new MedicalState([new HealthPart(arm, 10, 100)]);
+        var item = new ItemInstance { Record = "limb-test", Type = FcsRecordType.LimbReplacement };
+        item.SetTag("mod.a", "chip");
+        var part = medical.LimbPart(0)!;
+        (part.Limb, part.Replacement, part.ReplacementItem) = (LimbState.Replaced, new LimbReplacement { StringId = "limb-test" }, item);
+        var file = new SaveFile();
+        var state = new FcsRecord { Type = (int)FcsRecordType.MedicalState, StringId = "1-test-INGAME" };
+        file.Records.Add(state);
+
+        SavedLimbs.Write(medical, file, state);
+
+        var back = SaveFile.Read(file.ToBytes());
+        Assert.Equal(item.Tags, SaveLimbs.Read(back, back.Records[0])[0]!.ModTag);
     }
 
     /// <summary>
