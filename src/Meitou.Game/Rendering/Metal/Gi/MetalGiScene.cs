@@ -748,7 +748,6 @@ internal sealed unsafe class MetalGiScene : IDisposable
             InstanceDescriptorStride = InstanceBytes,
             InstanceDescriptorType = MTLAccelerationStructureInstanceDescriptorType.UserID,
             InstancedAccelerationStructures = MetalBuilds.ArrayOf(_bottoms.Select(b => b.NativePtr)),
-            InstanceTransformationMatrixLayout = MTLMatrixLayout.ColumnMajor,
             Usage = MTLAccelerationStructureUsage.PreferFastIntersection,
         };
         _builds.Top(slot.Top, descriptor, slot.Scratch);
