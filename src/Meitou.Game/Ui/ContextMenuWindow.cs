@@ -571,8 +571,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (ownCage && !selected && !down && target.CarriedBy.IsNone)
             verbs.Add(("Set Free", () => player.Say(new SetFreeOrder([], id) { Tick = player.Session.CommandTick })));
 
-        // Once the cage is open: Escape for the selected prisoner (every selected one, FUN_1407f9e20). Pick Up is offered for an unlocked cage or
-        // the player's own cage (locked too: lifting out unlocks the own cage, docs/game/ui-input.md "Context menu verbs").
+        // Once the cage is open: Escape for the selected prisoner (every selected one, FUN_1407f9e20). Pick Up out of an unlocked cage or the
+        // player's own cage, locked too (lifting out unlocks it, locks.md "Cages and beds", #2670).
         if (!prison.Locked && selected && !down)
             verbs.Add(("Escape", () => player.Say(new GetOutOrder(player.SelectedIds()) { Tick = player.Session.CommandTick })));
         if ((ownCage || !prison.Locked) && !selected && target.CarriedBy.IsNone) verbs.Add(PickUpVerb(target));

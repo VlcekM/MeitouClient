@@ -72,7 +72,7 @@ public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor,
     public float? Ceiling { get; init; }
 
     /// <summary>
-    /// Whether the building covers this floor point from above (<see cref="Data.World.InteriorVolume.Covered"/>): true indoors, false on an open
+    /// Whether the building covers this floor point from above (<see cref="InteriorVolume.Covered"/>): true indoors, false on an open
     /// roof or roofless deck. Defaults to true when unknown.
     /// </summary>
     public bool Covered { get; init; } = true;

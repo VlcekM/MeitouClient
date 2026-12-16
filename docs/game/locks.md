@@ -482,6 +482,9 @@ the act-out is a round on the one target, done once worked; 111's inner point is
   themselves right after the give, so only a bailed prisoner leaves through it. Meitou: `FixtureRegistry.GetOut` (207, 256) and `GetOutLegit` (133, the act-out of
   the order `Locks.FreedPrisoner` owns, given by the bail, the release and the buy), both through `LeaveCage`; the AI's are the escape goals' act-outs ([simulation](../simulation.md#engine-goals)). Lifting a prisoner out of another faction's cage (`FUN_14034fbe0`; **Observed**, Kenshi harness, 1.0.65, a Slave Traders cage at Sho-Battai holding an awake chained Outlaw slave: the cage's menu offers Pick Up on the occupant while the cage is unlocked and the player's character lifts it out and carries it; with the cage locked the menu has Pick Lock / Use Tools / Use Strength and no Pick Up): the lifter gets code 7; the prisoner gets the escaped flag and a code 0xc call made while it is still
   held (`+0x2f8` = 2), which the setter refuses ([carry-loot](carry-loot.md)), so no pending crime (**Verified**).
+  **Observed** (player report #2670, the same save loaded in the original): that save's prisoners in cages and on prisoner poles, which
+  Meitou 0.32.0 offered no Pick Up on, are offered it and lifted out there. Meitou: Pick Up out of an unlocked cage or the player's own cage,
+  locked too, and lifting out of the lifter's own locked cage unlocks it (`FixtureRegistry.LiftOut`), as Set Free does.
 - **Escaped flag** (`StateBroadcastData::isEscapedPrisoner` `+0xe8`, KenshiLib 1ce4a16; **Verified** by decompile: every write through `+0x1a0`). Set only by `FUN_14034fbe0`
   (lifted out) and `Task_GetOutOfCage` flag 1 (above). Cleared only by: being caged again (`FUN_140330600`'s put-in branch); `Task_GetOutOfCage`
   flag 0 (133, a release); `ActivePlatoon::periodicUpdate` (`FUN_1404ff060`, vtable slot +0x40): a squad split from another (`Platoon::isSeparatedSquad` `+0xb8`) whose parent

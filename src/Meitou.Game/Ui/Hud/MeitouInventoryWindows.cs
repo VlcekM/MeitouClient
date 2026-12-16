@@ -174,6 +174,7 @@ internal sealed class MeitouInventoryWindows
             {
                 if (c.Background.W > 0.01f)
                     canvas.Renderer.Rect(c.Bounds, c.Background, 2f * s);
+
                 if (!string.IsNullOrEmpty(c.Caption))
                 {
                     bool onPaper = InsideAny(paperRects, c.Bounds);

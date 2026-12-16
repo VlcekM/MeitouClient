@@ -237,7 +237,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     internal static Locks.Fixture? InOpenCage(World world, CharacterCold cold, CharacterCold? carrier) =>
         cold is { IsImprisoned: true, Race.Carriable: true, InWhat: { } id } && cold.CarriedBy.IsNone
             && world.Fixtures.Find(id) is { } cage
-            && (!Locks.FixtureRegistry.LocksIn(world, cage, cold) || (carrier is not null && cage.Owner >= 0 && cage.Owner == carrier.Faction))
+            && (!Locks.FixtureRegistry.LocksIn(world, cage, cold) || carrier is not null && Locks.FixtureRegistry.OwnedBy(cage, carrier.Faction))
             ? cage
             : null;
 
@@ -247,8 +247,23 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     static bool InLockedCage(World world, CharacterCold cold, int? carrierFaction = null) =>
         cold is { IsImprisoned: true, InWhat: { } id } && world.Fixtures.Find(id) is { } cage
-            && (carrierFaction is null || cage.Owner < 0 || cage.Owner != carrierFaction)
+            && !(carrierFaction is int faction && Locks.FixtureRegistry.OwnedBy(cage, faction))
             && Locks.FixtureRegistry.LocksIn(world, cage, cold);
+
+    /// <summary>
+    /// Whether one of <paramref name="carriers"/> may lift <paramref name="body"/> out of its locked cage: a carrier of the cage's own faction.
+    /// </summary>
+    static bool AnyOwnsLockedCage(World world, IReadOnlyList<CharacterId> carriers, CharacterCold body)
+    {
+        var table = world.Characters;
+        foreach (var id in carriers)
+        {
+            if (table.TryResolveNext(id, out int s) && table.Cold(s) is { } c && !InLockedCage(world, body, c.Faction))
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// How near a carrier or looter must come to a body, the lift and loot rows' <c>isAtLocation</c> on a character (AI slot 11
@@ -521,8 +536,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// <see cref="PickUpOrder"/>: the order's lift (225 Lifting/Snatching Order) may take a body another carries; a kidnap (246) may not. The
-    /// nearest of the characters that can lift it gets it. A prisoner in a locked cage is not lifted, and the message says why (engine choice: the
-    /// original's menu offers no pick-up then, docs/game/ui-input.md "Context menu verbs", but Meitou's Ctrl + right click does).
+    /// nearest of the characters that can lift it gets it. A prisoner in another faction's locked cage is not lifted, and the message says why
+    /// (engine choice: the original's menu offers no pick-up then, docs/game/ui-input.md "Context menu verbs", but Meitou's Ctrl + right click does);
+    /// out of the carriers' own locked cage it is (locks.md "Cages and beds").
     /// </summary>
     void GivePickUp(World world, PickUpOrder order)
     {
@@ -537,8 +553,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
         var bodyCold = table.Cold(body)!;
         var ordered = world.Ordered(order, order.Carriers);
-        if (!admin && InLockedCage(world, bodyCold)
-            && !ordered.Any(id => table.TryResolveNext(id, out int s) && table.Cold(s) is { } c && !InLockedCage(world, bodyCold, c.Faction)))
+        if (!admin && InLockedCage(world, bodyCold) && !AnyOwnsLockedCage(world, ordered, bodyCold))
         {
             world.Post(order, Loc.Tr("The cage is locked."));
             return;
