@@ -29,7 +29,7 @@ static class ClanBuildingSave
     /// An outpost instance id of clan <paramref name="clan"/> no outpost of the world holds (numbers change at a load, so a number alone could
     /// repeat).
     /// </summary>
-    static string FreshInstance(World world, string clan)
+    internal static string FreshInstance(World world, string clan)
     {
         var held = world.Buildings.Towns.Select(t => t.SaveInstance).ToHashSet(StringComparer.Ordinal);
         for (int n = 1; ; n++)

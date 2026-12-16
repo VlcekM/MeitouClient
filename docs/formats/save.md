@@ -1279,6 +1279,14 @@ fight yet); the arrival and announcement hours (Meitou's own, read by nothing bu
 new campaign's (**Observed**, decompile: the load reads no other clock, and the original's carry stamp lives in the assault package, which it
 saves nothing of). **Observed** (headless, real data): the four campaign floats come back equal.
 
+Clans (Meitou, [clans](#clans)): `enemy c<i>` and `req enemysid<i>` hold a clan's id like a faction's. A clan's outpost has no handle in the
+original's files, so its town handles are written null with the outpost's instance id beside them in strings `meitou outpost target c<i>`,
+`meitou outpost home c<i>`, `meitou outpost req targ<i>` and `meitou outpost req home<i>`, which the load reads where the handle names no town.
+Saves before #2637 wrote both as none: the load dropped the requests against a clan, and a running campaign's leader walked to the world's
+origin and stood there (**Observed**, a clans server's autosave: a Western Hive and a Nomads campaign in phase 0 with no target and no enemy,
+both platoons at x 0, z 0). The load ends such a campaign, one with neither a target nor a target faction (phase 2 from the load's hour), so
+its platoons walk home for the ended phase's 3 h before they are released (engine choice).
+
 Campaign platoons the game has not made yet: the original's saver (`FUN_140372ef0`) writes a platoon that was never active with no file (content
 file `platoon/`), `never been activated` and its size as `char count`, and every platoon its faction's war manager holds with bool `campaign` true; its
 platoon load (`FUN_1407f85f0`) files a `campaign` platoon as a kept one without its keep test (`FUN_1407ec570`: persistent, or held by a campaign

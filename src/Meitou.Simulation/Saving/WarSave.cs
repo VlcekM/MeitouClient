@@ -13,6 +13,7 @@ namespace Meitou.Simulation.Saving;
 /// <c>p&lt;i&gt;</c>; absolute game hours, as <c>updatetime</c>; absent: not started) and, under the Fixes option
 /// <see cref="PopulationSettings.KeepCampaignClocks"/>, reads them back, so a loaded campaign goes on where it was.
 /// Older saves' <c>meitou carry start c&lt;i&gt;</c> (one stamp per campaign) is read onto each of its platoons and dropped on the next write.
+/// A clan is written by its id like any faction, and a clan's outpost, which has no handle, by its instance id in Meitou's string keys.
 /// </summary>
 internal static class WarSave
 {
@@ -30,6 +31,12 @@ internal static class WarSave
     /// The campaign timer keys.
     /// </summary>
     static readonly string[] Timers = [PhaseStartKey, FightStartKey, ArrivedKey, AnnouncedKey, CarryStartKey];
+    /// <summary>
+    /// Meitou's keys naming a clan's outpost by its instance id beside the town handles of a campaign <c>i</c> and a request <c>i</c>: the original's
+    /// files hold no clan outpost, so its handle is written null (docs/formats/save.md "Clans").
+    /// </summary>
+    const string TargetOutpostKey = "meitou outpost target c", HomeOutpostKey = "meitou outpost home c",
+        RequestTargetOutpostKey = "meitou outpost req targ", RequestHomeOutpostKey = "meitou outpost req home";
     /// <summary>
     /// The five int parts of a handle key.
     /// </summary>
@@ -116,8 +123,8 @@ internal static class WarSave
                 Faction = m.Faction,
                 Id = war.Ints.GetValueOrDefault($"id c{i}"),
                 CampaignId = id,
-                Target = Town(world, saved, Hand.Read(war, $"target c{i}")),
-                Home = Town(world, saved, Hand.Read(war, $"home c{i}")),
+                Target = Town(world, saved, war, $"target c{i}", TargetOutpostKey + i),
+                Home = Town(world, saved, war, $"home c{i}", HomeOutpostKey + i),
                 Enemy = enemy.Length > 0 ? data.FactionIndex(enemy) : -1,
                 Phase = Math.Clamp(war.Ints.GetValueOrDefault($"phase c{i}"), 0, 2),
                 Reached = war.Bools.GetValueOrDefault($"rd c{i}"),
@@ -130,6 +137,16 @@ internal static class WarSave
             };
             if (Clock(war, CarryStartKey + i, kept) is double carry) legacyCarry[inst] = carry;
             if (inst.Phase == 1 && !c.HasPt2) inst.Phase = 2;
+
+            // Engine choice: one with neither a target nor a target faction (a clan's, which saves before #2637 wrote as none) ends now, as a
+            // retreat does, so its platoons walk home for the ended phase's 3 h; it would walk to the world's origin and stand there for good,
+            // with no faction to look for a new target in.
+            if (inst.Target.IsNone && inst.Enemy < 0)
+            {
+                inst.Phase = 2;
+                inst.PhaseStart = now;
+            }
+
             if (Platoon(saved, Hand.Read(war, $"leader c{i}")) is int leader) leaders[inst] = leader;
 
             m.Know(id);
@@ -155,8 +172,8 @@ internal static class WarSave
                 CampaignId = id,
                 Enemy = enemy,
                 Due = war.Floats.GetValueOrDefault($"req time{i}"),
-                Target = Town(world, saved, Hand.Read(war, $"req targ{i}")),
-                Home = Town(world, saved, Hand.Read(war, $"req home{i}")),
+                Target = Town(world, saved, war, $"req targ{i}", RequestTargetOutpostKey + i),
+                Home = Town(world, saved, war, $"req home{i}", RequestHomeOutpostKey + i),
             });
         }
     }
@@ -228,6 +245,21 @@ internal static class WarSave
     }
 
     /// <summary>
+    /// The campaign town under the handle key <paramref name="hand"/>, else the clan outpost whose instance id <paramref name="outpost"/> holds
+    /// (<see cref="Construction.PlayerTown.SaveInstance"/>; the clans' outposts are made before the war states are read); none when neither
+    /// names a town.
+    /// </summary>
+    static CampaignTown Town(World world, SavedPopulation saved, FcsRecord war, string hand, string outpost)
+    {
+        var town = Town(world, saved, Hand.Read(war, hand));
+        if (!town.IsNone || war.Strings.GetValueOrDefault(outpost) is not { Length: > 0 } instance) return town;
+
+        foreach (var t in world.Buildings.Towns)
+            if (t.SaveInstance == instance) return CampaignTown.OfPlayer(t.Number);
+        return town;
+    }
+
+    /// <summary>
     /// Writes each faction's manager into its WAR_SAVESTATE: <c>faction</c>, <c>fwc id</c>, <c>updatetime</c>, the running campaigns, the requests,
     /// every known campaign with its last start and the campaign platoons (<paramref name="platoons"/>: the PLATOON handle each world platoon was
     /// written with; <paramref name="outposts"/>: each player town's). Numbered keys past the new counts are removed.
@@ -240,7 +272,7 @@ internal static class WarSave
         foreach (var t in game.Towns)
             if (!t.IsNest && t.Instance.Length > 0 && !t.Handle.IsNull) townHands.TryAdd(t.Instance, t.Handle);
 
-        var writer = new WarWriter(townHands, data, platoons, outposts);
+        var writer = new WarWriter(world, townHands, data, platoons, outposts);
         foreach (var f in game.Factions)
         {
             if (population.WarOf(data.FactionIndex(f.Id)) is not { } m) continue;
@@ -273,7 +305,7 @@ internal static class WarSave
     /// <summary>
     /// Writes the managers' numbered keys with the save's town and platoon handles (<see cref="Write"/>).
     /// </summary>
-    sealed class WarWriter(Dictionary<string, Hand> townHands, PopulationData data, IReadOnlyDictionary<int, Hand> platoons,
+    sealed class WarWriter(World world, Dictionary<string, Hand> townHands, PopulationData data, IReadOnlyDictionary<int, Hand> platoons,
         IReadOnlyDictionary<int, Hand> outposts)
     {
         /// <summary>
@@ -288,10 +320,10 @@ internal static class WarSave
             {
                 var a = m.Actives[i];
                 war.Strings[$"dat c{i}"] = a.CampaignId;
-                TownHand(a.Target).Write(war, $"target c{i}");
+                WriteTown(war, a.Target, $"target c{i}", TargetOutpostKey + i);
                 war.Strings[$"enemy c{i}"] = FactionId(a.Enemy);
                 PlatoonHand(a.Leader).Write(war, $"leader c{i}");
-                TownHand(a.Home).Write(war, $"home c{i}");
+                WriteTown(war, a.Home, $"home c{i}", HomeOutpostKey + i);
                 war.Ints[$"phase c{i}"] = a.Phase;
                 war.Ints[$"id c{i}"] = a.Id;
                 war.Bools[$"rd c{i}"] = a.Reached;
@@ -303,7 +335,8 @@ internal static class WarSave
                 war.Floats.Remove(CarryStartKey + i);   // the campaign-wide stamp older saves wrote: now one per platoon
             }
 
-            for (int i = m.Actives.Count; i < old; i++) Remove(war, i, ActiveStrings, ActiveInts, ActiveBools, ActiveHands, Timers);
+            for (int i = m.Actives.Count; i < old; i++)
+                Remove(war, i, [.. ActiveStrings, TargetOutpostKey, HomeOutpostKey], ActiveInts, ActiveBools, ActiveHands, Timers);
         }
 
         /// <summary>
@@ -320,11 +353,12 @@ internal static class WarSave
                 war.Strings[$"req sid{i}"] = r.CampaignId;
                 war.Strings[$"req enemysid{i}"] = FactionId(r.Enemy);
                 war.Floats[$"req time{i}"] = (float)r.Due;
-                TownHand(r.Target).Write(war, $"req targ{i}");
-                TownHand(r.Home).Write(war, $"req home{i}");
+                WriteTown(war, r.Target, $"req targ{i}", RequestTargetOutpostKey + i);
+                WriteTown(war, r.Home, $"req home{i}", RequestHomeOutpostKey + i);
             }
 
-            for (int i = m.Requests.Count; i < old; i++) Remove(war, i, ["req sid", "req enemysid"], [], [], ["req targ", "req home"], ["req time"]);
+            string[] strings = ["req sid", "req enemysid", RequestTargetOutpostKey, RequestHomeOutpostKey];
+            for (int i = m.Requests.Count; i < old; i++) Remove(war, i, strings, [], [], ["req targ", "req home"], ["req time"]);
         }
 
         /// <summary>
@@ -380,14 +414,37 @@ internal static class WarSave
         }
 
         /// <summary>
+        /// Writes a campaign town's handle under <paramref name="hand"/> and, for a clan's outpost, its instance id under <paramref name="outpost"/>
+        /// (removed for any other town).
+        /// </summary>
+        void WriteTown(FcsRecord war, CampaignTown t, string hand, string outpost)
+        {
+            TownHand(t).Write(war, hand);
+
+            if (ClanOutpost(t) is { } instance) war.Strings[outpost] = instance;
+            else war.Strings.Remove(outpost);
+        }
+
+        /// <summary>
+        /// The instance id of a clan's outpost, given now when it has none yet (the clans' sidecar, written after the war states, keeps it); null for
+        /// any other town.
+        /// </summary>
+        string? ClanOutpost(CampaignTown t)
+        {
+            if (t.Site >= 0 || world.Buildings.FindTown(t.PlayerTown) is not { } town || !data.Relations.IsClan(town.Owner)) return null;
+
+            return town.SaveInstance ??= ClanBuildingSave.FreshInstance(world, data.Relations.Record(town.Owner).Id);
+        }
+
+        /// <summary>
         /// The handle a platoon was written with; none for -1.
         /// </summary>
         Hand PlatoonHand(int id) => id >= 0 && platoons.TryGetValue(id, out var h) ? h : Hand.Null;
 
         /// <summary>
-        /// A faction's string id; empty for none.
+        /// A faction's string id, a clan's too (#2637: a clan written as none lost the campaigns against it at the next load); empty for none.
         /// </summary>
-        string FactionId(int f) => f >= 0 && f < data.Factions.Count ? data.FactionRecord(f).Id : "";
+        string FactionId(int f) => data.FactionId(f) ?? data.Relations.FactionOf(f)?.Id ?? "";
     }
 
     /// <summary>
