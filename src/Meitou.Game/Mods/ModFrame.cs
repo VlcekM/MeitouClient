@@ -160,6 +160,27 @@ public sealed partial class ModFrame
     public Vector3 CameraTarget => _host.Session.Camera.Current.Target;
 
     /// <summary>
+    /// The active weather state at the camera (rain, wind, dust, strength); <see cref="Data.World.WeatherState.Clear"/> before weather starts.
+    /// </summary>
+    public Data.World.WeatherState Weather => _host.ActiveWeather?.State ?? Data.World.WeatherState.Clear;
+
+    /// <summary>
+    /// Current terrain/surface rain wetness in [0, 1] (0 when dry or headless).
+    /// </summary>
+    public float SurfaceWetness => _host.Gpu?.Surfaces?.Wetness ?? 0f;
+
+    /// <summary>
+    /// The weather/biome region name at world point <paramref name="position"/> (X/Z); null when outside known regions or before weather loads.
+    /// </summary>
+    public string? RegionNameAt(Vector3 position) => _host.ActiveWeather?.World.RegionAt(position.X, position.Z)?.Def.Name;
+
+    /// <summary>
+    /// Whether world point <paramref name="position"/> sits inside a loaded building interior.
+    /// </summary>
+    public bool IsInteriorAt(Vector3 position) =>
+        _host.ActiveObjects?.InteriorAt(position, Game.Host.WorldSync.InteriorView.InsideMargin) is not null;
+
+    /// <summary>
     /// The screen pixel of world point <paramref name="point"/> as the last frame was drawn; null behind the camera.
     /// </summary>
     public Vector2? Project(Vector3 point) => Ui.Project(point);

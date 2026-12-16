@@ -854,6 +854,18 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Subscribes to read-only building lifecycle transitions (placed, completed, destroyed/ruined, repaired, removed) observed on the host
+    /// thread across snapshots. Strictly display/host-side: zero simulation or <c>World.StateHash</c> impact. A throw disables the subscriber and
+    /// logs once.
+    /// </summary>
+    public void AddBuildingEventFeed(Action<IReadOnlyList<BuildingLifecycleEvent>> view)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(view);
+        Pending.BuildingEventFeeds.Add(view);
+    }
+
+    /// <summary>
     /// Whether <paramref name="effect"/> (an EFFECT record's string id or a particle system name) names a particle system the game has now, so a
     /// mod can choose another before asking for it. False before the particles load, while they are off, or off the host's thread.
     /// </summary>

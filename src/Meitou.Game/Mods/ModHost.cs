@@ -321,6 +321,7 @@ public sealed class ModHost
     /// The mods' post passes (docs/modding.md "Post passes"), which the post chain runs each frame.
     /// </summary>
     internal ModPostPasses PostPasses => _registry.PostPasses;
+    internal ModBuildingEvents BuildingEvents => _registry.BuildingEvents;
 
     /// <summary>
     /// The mods' overrides of the look settings (docs/modding.md "Graphics overrides"), laid over the options while the world is drawn.

@@ -415,6 +415,7 @@ sealed class GameMods(GameHost host)
         UpdateModHits();
         UpdateModFrames();
         UpdateModProjectiles();
+        UpdateModBuildingEvents();
         UpdateModEffects();
         UpdateModTrails();
         UpdateModGlows();
@@ -508,6 +509,29 @@ sealed class GameMods(GameHost host)
 
         _effectPlayer ??= new ModEffectPlayer(host);
         if (trails.Count > 0 || particles.Ribbons.Count > 0) trails.Advance(particles.LastStep, _effectPlayer, particles.Ribbons);
+    }
+
+    (long Epoch, long Built) _buildingEventsAt = (-1, -1);
+
+    /// <summary>
+    /// Once a frame: diffs <see cref="Simulation.WorldSnapshot.Buildings"/> when <c>BuildingsRevision</c> changes and notifies
+    /// <see cref="ModContext.AddBuildingEventFeed"/> subscribers.
+    /// </summary>
+    void UpdateModBuildingEvents()
+    {
+        if (Mods is not { BuildingEvents.Any: true } mods || host.Session is not { } session) return;
+
+        var snapshot = session.CurrentSnapshot;
+        var at = (Epoch: session.Epoch, Built: snapshot.BuildingsRevision);
+        if (at.Epoch != _buildingEventsAt.Epoch)
+        {
+            mods.BuildingEvents.Reset();
+            _buildingEventsAt = (at.Epoch, -1);
+        }
+        if (at.Built == _buildingEventsAt.Built) return;
+
+        _buildingEventsAt = at;
+        mods.BuildingEvents.Advance(snapshot.Buildings);
     }
 
     /// <summary>
