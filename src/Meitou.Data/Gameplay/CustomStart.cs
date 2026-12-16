@@ -164,7 +164,7 @@ public sealed record CustomStart
     /// <summary>
     /// The CHARACTER record the base start's squad is made of; null when it lists none.
     /// </summary>
-    static string? MemberRecord(GameDatabase db, NewGameStart baseStart)
+    public static string? MemberRecord(GameDatabase db, NewGameStart baseStart)
     {
         foreach (var link in baseStart.Squad)
         {

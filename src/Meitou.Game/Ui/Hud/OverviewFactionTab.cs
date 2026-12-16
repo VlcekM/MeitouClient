@@ -75,19 +75,9 @@ internal sealed class OverviewFactionTab
     bool _colourInitialized;
 
     /// <summary>
-    /// Current camera orbit yaw (radians) for the live 3D NPC preview.
+    /// The live 3D NPC preview's stage picture, turned by dragging.
     /// </summary>
-    float _npcYaw = 0.28f;
-
-    /// <summary>
-    /// Pointer X recorded on the previous frame while dragging the 3D NPC preview to orbit.
-    /// </summary>
-    float _npcDragLastX;
-
-    /// <summary>
-    /// Whether the user was dragging the 3D NPC preview on the previous frame.
-    /// </summary>
-    bool _npcDragging;
+    readonly StageView _npcView = new(KitMotion.Id(0x7340u));
 
     #endregion
 
@@ -677,37 +667,10 @@ internal sealed class OverviewFactionTab
         float gap = 6f * s;
         var viewR = new UiRect(r.X, r.Y, r.Width, MathF.Max(64f * s, r.Height - btnH - gap));
 
-        // Recessed studio backdrop with subtle radial spotlight.
-        canvas.Renderer.Rect(viewR, UiTokens.Rgba(13, 11, 10, 0.94f), 3f * s, canvas.Tokens.MetalEdge, 1f);
-        canvas.Renderer.RadialGradient(viewR, UiTokens.Rgba(58, 49, 41, 0.42f), UiTokens.Rgba(10, 8, 7, 0f), 3f * s,
-            new Vector2(0f, -viewR.Height * 0.08f));
-
-        // Drag horizontally to orbit the preview NPC.
-        var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x7340u), viewR, Loc.Tr("Drag to rotate preview"),
-            focusable: false, silent: true);
-        if (pressed)
-        {
-            if (_npcDragging) _npcYaw -= (canvas.Input.Pointer.X - _npcDragLastX) * 0.012f;
-            _npcDragLastX = canvas.Input.Pointer.X;
-            _npcDragging = true;
-        }
-        else
-        {
-            _npcDragging = false;
-        }
-
-        int reqW = Math.Clamp((int)MathF.Round(viewR.Width), 64, 1024);
-        int reqH = Math.Clamp((int)MathF.Round(viewR.Height), 64, 1024);
-        player.FactionWindow.RequestDyePreview?.Invoke(_color1, _color2, _npcYaw, reqW, reqH);
-
-        if (player.UiTextures?.TryGetTextureSampled(FactionDyePreviewHost.NpcTextureName) is { } tex)
-        {
-            canvas.Renderer.Texture(tex.Sampled, viewR, new Vector4(0f, 0f, 1f, 1f), Vector4.One, 3f * s, flipV: true);
-        }
-        else
-        {
-            canvas.DrawCenteredText(Loc.Tr("Loading..."), viewR, 11.5f * s, canvas.Tokens.GreyedBright);
-        }
+        _npcView.DrawBackdrop(canvas, viewR, s);
+        var (reqW, reqH) = StageView.PixelSize(viewR);
+        player.FactionWindow.RequestDyePreview?.Invoke(_color1, _color2, _npcView.Yaw, reqW, reqH);
+        StageView.DrawPicture(canvas, player, viewR, s, FactionDyePreviewHost.NpcTextureName);
 
         var rollR = new UiRect(r.X, viewR.Y + viewR.Height + gap, r.Width, btnH);
         if (canvas.ForgedButton(KitMotion.Id(0x7341u), rollR, Loc.Tr("Random NPC"), fontSize: 10.5f,

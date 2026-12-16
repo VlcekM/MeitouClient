@@ -40,6 +40,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.ModExtensions = () => host.Modding.WorldExtensions;
         ui.GameDb = () => host.Scene.Database;
         ui.Furniture.Rocks = () => host.PopData?.ResourceNodes;
+        ui.Frontend.RequestStartPreview = (record, kit, seed, yaw, w, h) => host.CustomStartPreview.Request(record, kit, seed, yaw, w, h);
 
         ConnectFactions(ui);
         ConnectBuildings(ui);

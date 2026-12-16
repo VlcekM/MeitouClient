@@ -3384,6 +3384,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Wakes.UpdateWakes();
         host.Splashes.UpdateSplashes(host.CameraSync.ViewAspect);
         host.Modding.UpdateModsFrame();
+        host.CustomStartPreview.SyncFrame();
     }
 
     /// <summary>

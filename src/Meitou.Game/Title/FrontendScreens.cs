@@ -39,6 +39,12 @@ sealed class FrontendScreens(PlayerInterface player)
     internal NewGameStart? PendingCustomStart;
 
     /// <summary>
+    /// Asks for this frame's custom start character preview (<see cref="Meitou.Game.Host.CustomStartPreviewHost.Request"/>: record, kit, seed, yaw, width,
+    /// height; the host sets it).
+    /// </summary>
+    internal Action<string, StartKit, int, float, int, int>? RequestStartPreview;
+
+    /// <summary>
     /// Whether this player can start a new clan without replacing the world.
     /// </summary>
     internal bool CanRestart => player.Viewer is { SeatId: > 0, Mode: Simulation.Player.PlayerMode.FreeClans };

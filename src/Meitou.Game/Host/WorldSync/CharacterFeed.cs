@@ -447,6 +447,7 @@ sealed class CharacterFeed(GameHost host)
         if (editing is null)
         {
             host.Decapitation.AddHeads(list);
+            host.CustomStartPreview.AddInstances(list, eye);
             if (host.Player.UiVisible && !host.Player.TitleOpen)
             {
                 RecordLooks.AddInstances(list, eye);

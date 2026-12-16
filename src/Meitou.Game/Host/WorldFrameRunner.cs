@@ -52,6 +52,9 @@ sealed class WorldFrameRunner(GameHost host)
         SyncPreviewLook();
         if (!host.Player.CharacterEditor.EditorOpen) host.CharacterEditor.Bar.ClearEditorBar();
 
+        // The custom start preview: the title's and the editor's frames here, the world's in PrepareWorldFrame (after its stage is let go).
+        if (host.TitleScreen.TitleVisible || host.Player.CharacterEditor.EditorOpen) host.CustomStartPreview.SyncFrame();
+
         if (host.TitleScreen.TitleVisible)
         {
             host.Interiors.ClearSurfaceHide();
@@ -82,6 +85,7 @@ sealed class WorldFrameRunner(GameHost host)
         FeedFrameClocks();
         UpdateFrameEffects(aspect);
         host.FactionDyePreview.SyncFrame();
+        host.CustomStartPreview.SyncFrame();
     }
 
     /// <summary>

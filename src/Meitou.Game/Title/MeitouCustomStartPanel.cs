@@ -49,6 +49,11 @@ internal sealed class MeitouCustomStartPanel
         public readonly List<StartSupply> Supplies = [];
 
         /// <summary>
+        /// The seed of this member's sample roll in the preview (<see cref="CustomStartPreview"/>).
+        /// </summary>
+        public readonly int Seed = Random.Shared.Next();
+
+        /// <summary>
         /// Makes an independent copy of this member's choices.
         /// </summary>
         public MemberSetup Clone()
@@ -147,7 +152,7 @@ internal sealed class MeitouCustomStartPanel
     /// </summary>
     public NewGameStart? Build(PlayerInterface player)
     {
-        if (player.Frontend.GameData is not { } db || BaseStart(player) is not { } baseStart) return null;
+        if (player.Frontend.GameData is not { } db || BaseStart(player.Frontend.Starts) is not { } baseStart) return null;
 
         int max = MaxCharacters(player);
         var kits = _members.Take(max).Select(m => m.ToKit(db)).ToList();
@@ -167,13 +172,8 @@ internal sealed class MeitouCustomStartPanel
     /// <summary>
     /// The start a custom start is built on: the Wanderer, else the first; null without starts.
     /// </summary>
-    static NewGameStart? BaseStart(PlayerInterface player)
-    {
-        var starts = player.Frontend.Starts;
-        if (starts.Count == 0) return null;
-
-        return NewGameStart.Find(starts, NewGameStart.DefaultName) ?? starts[0];
-    }
+    internal static NewGameStart? BaseStart(IReadOnlyList<NewGameStart> starts) =>
+        starts.Count == 0 ? null : NewGameStart.Find(starts, NewGameStart.DefaultName) ?? starts[0];
 
     /// <summary>
     /// The member currently selected for editing.
@@ -277,6 +277,11 @@ internal sealed class MeitouCustomStartPanel
     string _search = "";
 
     /// <summary>
+    /// The live preview of the active member beside the inventory pickers.
+    /// </summary>
+    readonly CustomStartPreview _preview = new();
+
+    /// <summary>
     /// Whether the panel's search box is being edited (the dialog then leaves Escape and Enter to it).
     /// </summary>
     public bool OwnsEdit(KitInput input) => input.EditingId == IdSearch || _relations.OwnsEdit(input) || _supplies.OwnsEdit(input);
@@ -288,7 +293,7 @@ internal sealed class MeitouCustomStartPanel
 
     /// <summary>
     /// Draws the generator in <paramref name="r"/>: start-wide cash, tech level and town on top, the squad member bar and member tabs in
-    /// the middle, and the per-character slots beside the active slot's searchable list below.
+    /// the middle, and the per-character slots beside the active slot's searchable list and the member's live preview below.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
@@ -318,7 +323,7 @@ internal sealed class MeitouCustomStartPanel
         float lowerH = MathF.Max(80f * s, r.Y + r.Height - lowerY);
         if (_relations.Shown)
         {
-            _relations.Draw(canvas, player.Frontend.GameData, BaseStart(player), new UiRect(r.X, lowerY, r.Width, lowerH), s);
+            _relations.Draw(canvas, player.Frontend.GameData, BaseStart(player.Frontend.Starts), new UiRect(r.X, lowerY, r.Width, lowerH), s);
             return;
         }
 
@@ -334,10 +339,23 @@ internal sealed class MeitouCustomStartPanel
             return;
         }
 
-        float slotsW = MathF.Round(r.Width * 0.4f);
         float gap = 10f * s;
+        float previewW = MathF.Round(r.Width * 0.24f);
+        float pickersW = r.Width - previewW - gap;
+        float slotsW = MathF.Round(pickersW * 0.4f);
         DrawSlots(canvas, player, new UiRect(r.X, lowerY, slotsW, lowerH), s);
-        DrawOptions(canvas, player, new UiRect(r.X + slotsW + gap, lowerY, r.Width - slotsW - gap, lowerH), s);
+        DrawOptions(canvas, player, new UiRect(r.X + slotsW + gap, lowerY, pickersW - slotsW - gap, lowerH), s);
+        DrawPreview(canvas, player, new UiRect(r.X + pickersW + gap, lowerY, previewW, lowerH), s);
+    }
+
+    /// <summary>
+    /// The active member's live preview in its picked race and gear.
+    /// </summary>
+    void DrawPreview(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    {
+        if (player.Frontend.GameData is not { } db) return;
+
+        _preview.Draw(canvas, player, r, s, ActiveMember.ToKit(db), ActiveMember.Seed);
     }
 
     /// <summary>

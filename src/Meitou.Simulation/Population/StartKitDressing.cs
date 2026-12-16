@@ -17,6 +17,21 @@ namespace Meitou.Simulation.Population;
 static class StartKitDressing
 {
     /// <summary>
+    /// A start character's rolled look from <paramref name="source"/> (an animal gets its species' shared look), dressed in a custom start's
+    /// <paramref name="kit"/> when it has one; the race forced to the kit's when it picks one. Null when no look can be built.
+    /// </summary>
+    public static CharacterAppearance? Look(IAppearanceSource source, GameDatabase db, string recordId, string? factionId, int seed, StartKit? kit)
+    {
+        var look = kit?.Race is { } raceId
+            ? source.Create(recordId, factionId, seed, null, raceId)
+            : source.Create(recordId, factionId, seed);
+        if (kit is null || look?.Loadout is not { } rolled) return look;
+
+        Dress(db, rolled, kit);
+        return source.Create(recordId, rolled) ?? look;
+    }
+
+    /// <summary>
     /// Puts <paramref name="kit"/>'s weapons, crossbow, clothing, backpack and prosthetics into <paramref name="loadout"/>, each replacing what was
     /// rolled for its slot; a loadout rolled from a RACE rather than a CHARACTER is left as it is.
     /// </summary>

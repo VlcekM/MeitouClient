@@ -275,12 +275,14 @@ sealed class TitleScreen(GameHost host)
     }
 
     /// <summary>
-    /// The title's character source: the composition's wanderer (running from the Beak Thing once it turns for the hill) and the fighters.
+    /// The title's character source: the composition's wanderer (running from the Beak Thing once it turns for the hill), the fighters, and the
+    /// custom start's preview character.
     /// </summary>
     void FillTitleCharacters(CharacterDrawList list)
     {
         _titleComposition?.Fill(list, TitleBattle?.Ambush?.ChaseSeconds);
         TitleBattle?.Fill(list);
+        host.CustomStartPreview.AddInstances(list, host.Camera.Eye);
     }
 
     /// <summary>

@@ -350,13 +350,7 @@ public sealed partial class PopulationSystem
     {
         if (_data.Appearances is not { } source) return null;
 
-        var look = kit?.Race is { } raceId
-            ? source.Create(recordId, factionId, seed, null, raceId)
-            : source.Create(recordId, factionId, seed);
-        if (kit is null || look?.Loadout is not { } rolled) return look;
-
-        StartKitDressing.Dress(_data.Db, rolled, kit);
-        return source.Create(recordId, rolled) ?? look;
+        return StartKitDressing.Look(source, _data.Db, recordId, factionId, seed, kit);
     }
 
     /// <summary>
