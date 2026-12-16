@@ -7905,6 +7905,9 @@ msgstr "カスタム開始シナリオ"
 msgid "Your own squad, cash, town and gear"
 msgstr "部隊、所持金、町、装備を自分で決める"
 
+msgid "Supplies"
+msgstr "物資"
+
 msgid "Start setup"
 msgstr "開始設定"
 

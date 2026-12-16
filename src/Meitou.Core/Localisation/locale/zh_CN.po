@@ -8726,6 +8726,9 @@ msgstr "自定义开局"
 msgid "Your own squad, cash, town and gear"
 msgstr "自选小队、资金、城镇和装备"
 
+msgid "Supplies"
+msgstr "补给"
+
 msgid "Start setup"
 msgstr "开局设置"
 

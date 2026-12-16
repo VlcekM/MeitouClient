@@ -7908,6 +7908,9 @@ msgstr "Inizio personalizzato"
 msgid "Your own squad, cash, town and gear"
 msgstr "La tua squadra, denaro, città ed equipaggiamento"
 
+msgid "Supplies"
+msgstr "Provviste"
+
 msgid "Start setup"
 msgstr "Impostazione inizio"
 

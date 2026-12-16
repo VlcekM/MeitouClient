@@ -15,8 +15,9 @@ namespace Meitou.Game.Title;
 /// <summary>
 /// The custom start generator of the Meitou new-game dialog (<see cref="MeitouNewGameDialog"/>): start-wide cash, tech level and town on top,
 /// then a per-character squad builder where each character has its own quality, starting stats, race, primary weapon, sidearm, crossbow, armour
-/// slots and backpack picked from a searchable list; an animal picked as the race wears only a backpack, its other slots shut. A Relations tab beside
-/// them sets the start-wide faction relations (<see cref="CustomStartRelations"/>). <see cref="Build"/> makes the start-off (<see cref="CustomStart"/>).
+/// slots and backpack picked from a searchable list, and supplies (<see cref="CustomStartSupplies"/>); an animal picked as the race wears only a
+/// backpack, its other slots shut. A Relations tab beside them sets the start-wide faction relations (<see cref="CustomStartRelations"/>).
+/// <see cref="Build"/> makes the start-off (<see cref="CustomStart"/>).
 /// </summary>
 internal sealed class MeitouCustomStartPanel
 {
@@ -43,6 +44,11 @@ internal sealed class MeitouCustomStartPanel
         public readonly Dictionary<CustomStartSlot, string> Picked = [];
 
         /// <summary>
+        /// The supplies the character carries (<see cref="StartKit.Supplies"/>), in the order picked.
+        /// </summary>
+        public readonly List<StartSupply> Supplies = [];
+
+        /// <summary>
         /// Makes an independent copy of this member's choices.
         /// </summary>
         public MemberSetup Clone()
@@ -51,6 +57,7 @@ internal sealed class MeitouCustomStartPanel
 
             foreach (var pair in Levels) copy.Levels[pair.Key] = pair.Value;
             foreach (var pair in Picked) copy.Picked[pair.Key] = pair.Value;
+            copy.Supplies.AddRange(Supplies);
             return copy;
         }
 
@@ -64,6 +71,7 @@ internal sealed class MeitouCustomStartPanel
                 Grade = Grade,
                 StatLevels = Levels.Count == 0 ? null : new Dictionary<StatsEnumerated, int>(Levels),
                 Backpack = Picked.GetValueOrDefault(CustomStartSlot.Backpack),
+                Supplies = [.. Supplies],
             };
             if (IsAnimal(db)) return kit with { Animal = Picked[CustomStartSlot.Race] };
 
@@ -200,6 +208,11 @@ internal sealed class MeitouCustomStartPanel
     bool _skills;
 
     /// <summary>
+    /// The Supplies tab, which replaces the inventory pickers when open.
+    /// </summary>
+    readonly CustomStartSupplies _supplies = new();
+
+    /// <summary>
     /// Matching skills in character sheet order.
     /// </summary>
     readonly List<StatsEnumerated> _matches = [];
@@ -250,12 +263,12 @@ internal sealed class MeitouCustomStartPanel
     /// <summary>
     /// Whether the panel's search box is being edited (the dialog then leaves Escape and Enter to it).
     /// </summary>
-    public bool OwnsEdit(KitInput input) => input.EditingId == IdSearch || _relations.OwnsEdit(input);
+    public bool OwnsEdit(KitInput input) => input.EditingId == IdSearch || _relations.OwnsEdit(input) || _supplies.OwnsEdit(input);
 
     /// <summary>
-    /// Whether the Inventory tab's slot list is shown (neither Skills nor Relations).
+    /// Whether the Inventory tab's slot list is shown (none of Skills, Supplies and Relations).
     /// </summary>
-    bool InventoryShown => !_skills && !_relations.Shown;
+    bool InventoryShown => !_skills && !_supplies.Open && !_relations.Shown;
 
     /// <summary>
     /// Draws the generator in <paramref name="r"/>: start-wide cash, tech level and town on top, the squad member bar and member tabs in
@@ -284,6 +297,12 @@ internal sealed class MeitouCustomStartPanel
         if (_relations.Shown)
         {
             _relations.Draw(canvas, player.Frontend.GameData, BaseStart(player), new UiRect(r.X, lowerY, r.Width, lowerH), s);
+            return;
+        }
+
+        if (_supplies.Open)
+        {
+            _supplies.Draw(canvas, player, ActiveMember.Supplies, new UiRect(r.X, lowerY, r.Width, lowerH), s);
             return;
         }
 
@@ -396,13 +415,20 @@ internal sealed class MeitouCustomStartPanel
     void DrawMemberTabs(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         float width = (r.Width - 10f * s) / 2;
-        float tabW = (width - 12f * s) / 3;
+        float tabW = (width - 18f * s) / 4;
         var inventory = new UiRect(r.X, r.Y + 16 * s, tabW, 28 * s);
         var skills = new UiRect(r.X + tabW + 6 * s, inventory.Y, tabW, inventory.Height);
-        var relations = new UiRect(skills.X + tabW + 6 * s, inventory.Y, tabW, inventory.Height);
+        var supplies = new UiRect(skills.X + tabW + 6 * s, inventory.Y, tabW, inventory.Height);
+        var relations = new UiRect(supplies.X + tabW + 6 * s, inventory.Y, tabW, inventory.Height);
 
         if (canvas.ForgedButton(KitMotion.Id(0x8412u), inventory, Loc.Tr("Inventory"), selected: InventoryShown) && !InventoryShown)
             Activate(canvas, _activeSlot);
+
+        if (canvas.ForgedButton(KitMotion.Id(0x8486u), supplies, Loc.Tr("Supplies"), selected: _supplies.Open) && !_supplies.Open)
+        {
+            Activate(canvas, _activeSlot);
+            _supplies.Open = true;
+        }
 
         if (canvas.ForgedButton(KitMotion.Id(0x8413u), skills, Loc.Tr("Skills"), selected: _skills) && !_skills)
         {
@@ -619,7 +645,7 @@ internal sealed class MeitouCustomStartPanel
     /// <summary>
     /// One list entry: its name on the left, its detail on the right.
     /// </summary>
-    static void DrawOptionRow(KitCanvas canvas, CustomStartChoice choice, UiRect rowR, bool selected, float s)
+    internal static void DrawOptionRow(KitCanvas canvas, CustomStartChoice choice, UiRect rowR, bool selected, float s)
     {
         var t = canvas.Tokens;
         float namePx = 12f * s;
@@ -667,6 +693,7 @@ internal sealed class MeitouCustomStartPanel
         if (OwnsEdit(canvas.Input)) canvas.Input.CancelEdit();
         _skills = false;
         _relations.Shown = false;
+        _supplies.Open = false;
         _activeSlot = slot;
         _search = "";
         canvas.Input.SetScroll(IdSkillsScroll, 0f);

@@ -7905,6 +7905,9 @@ msgstr "사용자 지정 시작"
 msgid "Your own squad, cash, town and gear"
 msgstr "분대, 자금, 마을, 장비를 직접 선택"
 
+msgid "Supplies"
+msgstr "보급품"
+
 msgid "Start setup"
 msgstr "시작 설정"
 

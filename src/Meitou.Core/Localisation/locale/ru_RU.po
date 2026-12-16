@@ -7911,6 +7911,9 @@ msgstr "Свой старт"
 msgid "Your own squad, cash, town and gear"
 msgstr "Свой отряд, деньги, город и снаряжение"
 
+msgid "Supplies"
+msgstr "Припасы"
+
 msgid "Start setup"
 msgstr "Настройка старта"
 

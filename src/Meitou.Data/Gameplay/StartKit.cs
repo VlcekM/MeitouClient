@@ -71,6 +71,11 @@ public sealed record StartKit
     public string? Backpack { get; init; }
 
     /// <summary>
+    /// The supplies put into the character's inventory after spawning, on top of what it was rolled with; what finds no room drops at its feet.
+    /// </summary>
+    public IReadOnlyList<StartSupply> Supplies { get; init; } = [];
+
+    /// <summary>
     /// Whether the kit changes nothing.
     /// </summary>
     public bool IsEmpty => Race is null
@@ -80,5 +85,6 @@ public sealed record StartKit
         && Sidearm is null
         && Crossbow is null
         && Clothing.Count == 0
-        && Backpack is null;
+        && Backpack is null
+        && Supplies.Count == 0;
 }

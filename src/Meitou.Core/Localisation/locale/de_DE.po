@@ -7908,6 +7908,9 @@ msgstr "Eigener Spielstart"
 msgid "Your own squad, cash, town and gear"
 msgstr "Eigener Trupp, Geld, Stadt und Ausrüstung"
 
+msgid "Supplies"
+msgstr "Vorräte"
+
 msgid "Start setup"
 msgstr "Start einrichten"
 

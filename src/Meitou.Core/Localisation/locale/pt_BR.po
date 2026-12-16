@@ -8332,6 +8332,9 @@ msgstr "Início personalizado"
 msgid "Your own squad, cash, town and gear"
 msgstr "Seu próprio esquadrão, dinheiro, cidade e equipamento"
 
+msgid "Supplies"
+msgstr "Suprimentos"
+
 msgid "Start setup"
 msgstr "Configurar início"
 

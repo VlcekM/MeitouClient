@@ -7908,6 +7908,9 @@ msgstr "Départ personnalisé"
 msgid "Your own squad, cash, town and gear"
 msgstr "Votre escouade, argent, ville et équipement"
 
+msgid "Supplies"
+msgstr "Provisions"
+
 msgid "Start setup"
 msgstr "Configuration du départ"
 
