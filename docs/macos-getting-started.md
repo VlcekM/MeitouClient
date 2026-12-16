@@ -48,7 +48,7 @@ export KENSHI_PATH="$HOME/games/kenshi"
 
 `kenshiPath` in `meitou.local.json` also works
 
-## 4. Option 1: just play (launcher)
+## 4. Option 1: Play the Game
 
 Install the Meitou launcher and pick a version or nightly in it. If macOS says the app is from an unidentified developer, right-click it in the Finder and choose **Open**, or clear the quarantine flag:
 
@@ -58,7 +58,7 @@ xattr -dr com.apple.quarantine /path/to/MeitouLauncher.app
 
 The launcher keeps its settings and installed versions in `~/Library/Application Support/Meitou/`.
 
-## 5. Option 2: build from source
+## 5. Option 2: Develop the engine, Mod the game
 
 ```bash
 mkdir -p ~/repos && cd ~/repos
