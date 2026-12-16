@@ -47,14 +47,22 @@ public sealed class Fighter
     #region Weapons and arms
 
     /// <summary>
+    /// Whether <paramref name="weapon"/> requires both arms when carried in the <c>back</c> section (<c>FUN_1405c97a0</c>, <b>Verified</b>:
+    /// Heavy 3, Bow 6, Polearms 8).
+    /// </summary>
+    public static bool NeedsBothArms(WeaponData weapon) =>
+        weapon.SkillCategory is (int)WeaponCategory.Heavy or (int)WeaponCategory.Bow or (int)WeaponCategory.Polearms;
+
+    /// <summary>
     /// The weapon in hand (docs/game/combat.md "Arms"): with both arms working the <see cref="BackWeapon"/>, else the hip one, except that a worn
     /// unarmed weapon on the back yields to a real weapon on the hip (engine extension, docs/characters.md "Worn unarmed weapons"); with only the
-    /// right arm the hip one; without the right arm none (fists). An animal's natural weapon always.
+    /// right arm the <see cref="BackWeapon"/> unless it <see cref="NeedsBothArms"/> (Heavy, Bow, Polearms), else the hip one (<c>FUN_1405c97a0</c>);
+    /// without the right arm none (fists). An animal's natural weapon always.
     /// </summary>
     public WeaponInstance? Weapon =>
         IsAnimal ? _hip
         : !_rightArm ? null
-        : _leftArm ? BothArms
+        : _leftArm || BackWeapon is not null && !NeedsBothArms(BackWeapon.Data) ? BothArms
         : _hip;
 
     /// <summary>

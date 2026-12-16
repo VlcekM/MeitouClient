@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Gameplay.Combat;
 using Meitou.Simulation;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Factions;
@@ -75,5 +76,43 @@ public class FightRulesTests
         world.RunTicks(1);
         Assert.False(world.Characters.Cold(a.Slot)!.InCombat, "the picked target is down: the fight ends");
         Assert.Equal(a.Slot, combat.StateOf(c).TargetSlot);
+    }
+
+    [Fact]
+    public void One_armed_fighter_wields_one_handed_back_weapon_and_drops_two_handed_back_weapon_to_hip()
+    {
+        static WeaponInstance Make(WeaponCategory cat, string name) => WeaponInstance.Create(0.5f, new Meitou.Data.Gameplay.Combat.WeaponData
+        {
+            StringId = name, Name = name, SkillCategory = (int)cat, Length = 20, WeightKg = 2, WeightMult = 1, CanBlock = true,
+            CutDamageMultiplier = 1, MinCutDamageMult = 1, HumanDamageMult = 1, AnimalDamageMult = 1, RobotDamageMult = 1,
+        }, null, null, CombatFixtures.Constants);
+
+        var hipKatana = Make(WeaponCategory.Katanas, "hip-katana");
+        foreach (var oneHanded in new[] { WeaponCategory.Katanas, WeaponCategory.Sabres, WeaponCategory.Blunt, WeaponCategory.Hackers })
+        {
+            var back = Make(oneHanded, $"back-{oneHanded}");
+            foreach (var hip in new WeaponInstance?[] { null, hipKatana })
+            {
+                var f = new Fighter(hip, []) { BackWeapon = back };
+                f.SetArms(right: true, left: false);
+                Assert.Same(back, f.Weapon);
+                Assert.True(f.WeaponIsBack);
+
+                f.SetArms(right: false, left: true);
+                Assert.Null(f.Weapon);
+            }
+        }
+
+        foreach (var twoHanded in new[] { WeaponCategory.Heavy, WeaponCategory.Bow, WeaponCategory.Polearms })
+        {
+            var back = Make(twoHanded, $"back-{twoHanded}");
+            var f = new Fighter(hipKatana, []) { BackWeapon = back };
+            f.SetArms(right: true, left: true);
+            Assert.Same(back, f.Weapon);
+
+            f.SetArms(right: true, left: false);
+            Assert.Same(hipKatana, f.Weapon);
+            Assert.False(f.WeaponIsBack);
+        }
     }
 }
