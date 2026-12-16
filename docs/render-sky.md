@@ -35,7 +35,7 @@ Part of the world view of `meitou-viewer` (and the game, which shares `src/Meito
   dust and the light shafts all take it; portraits keep the plain cube. **Observed** (Hub, (-51400, 3655) yaw 130 pitch 25 zoom 500, GI on, both
   ambient sliders 0.5, 8-bit luma p90 - p10): 22.4 -> 24.4 at 1:00, 9.8 -> 12.5 at 22:45; at 1:00 with the night slider at 1, 27.5 -> 34.4. Metal untested.
   The "Ambient light strength" slider (ours, default 1) multiplies the environment factor (`uAtmoLight.w`, the `WorldLighting` ambients), so the flat ambient,
-  the probes' sky rays and the GI resolve all scale; the sun's bounce does not. "Night ambient light strength" (ours, default 1 = 1.2x the game's, `SkyRenderer.NightAmbientBase`) multiplies it further,
+  the probes' sky rays and the GI resolve all scale; the sun's bounce does not. "Night ambient light strength" (ours, 1 = 1.2x the game's, `SkyRenderer.NightAmbientBase`; default 0.5, 1 in the Faithful look: **Observed**, the Hub at midnight, clear, mean 8-bit red 84 at 1, 50 at 0.5) multiplies it further,
   weighted `1 - saturate(5 sunY)` like the exposure's night floor. Auto exposure does not undo either at night while the mean scene luminance stays under
   that floor (0.28, so the scale is pinned at 0.55 / 0.28); by day, inside the 0.8..1.2 band, it largely does.
   New shaders include `AtmosphereShaders.Functions` (sky.md, "Using the atmosphere in a new shader"). The old colour model (the simple sky)

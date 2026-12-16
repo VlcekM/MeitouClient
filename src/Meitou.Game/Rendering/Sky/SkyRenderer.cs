@@ -720,10 +720,16 @@ public sealed unsafe class SkyRenderer : IDisposable
     public float AmbientStrength { get; set; } = 1;
 
     /// <summary>
+    /// <see cref="NightAmbientStrength"/> at start. With the planet lighting the whole night and the ambient shaped to the ground
+    /// (<see cref="NightAmbientShape"/>), 1 made towns at midnight twice as bright on screen as before both.
+    /// </summary>
+    public const float DefaultNightAmbientStrength = 0.5f;
+
+    /// <summary>
     /// A further multiple of the ambient by night (of <see cref="NightAmbientBase"/> times the game's), faded in like the exposure's night floor
     /// (<see cref="KenshiLighting.MinLuminance"/>: full from the horizon down, none from sunY 0.2).
     /// </summary>
-    public float NightAmbientStrength { get; set; } = 1;
+    public float NightAmbientStrength { get; set; } = DefaultNightAmbientStrength;
 
     /// <summary>
     /// The ambient's multiple for a sun height: <see cref="AmbientStrength"/>, times <see cref="NightAmbientBase"/> and <see

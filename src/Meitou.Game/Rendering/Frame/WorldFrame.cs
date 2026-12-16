@@ -1087,7 +1087,7 @@ static partial class WorldFrame
 
         // Ours: a further multiple by night (the exposure sits at its night floor there, so it is not adapted away).
         sliders.Add(new Slider(NightAmbientStrengthSlider, 0, 5, () => sky.NightAmbientStrength,
-            v => sky.NightAmbientStrength = MathF.Round(v * 20) / 20, "0.00"));
+            v => sky.NightAmbientStrength = MathF.Round(v * 20) / 20, "0.00") { Faithful = 1 });
     }
 
     /// <summary>
