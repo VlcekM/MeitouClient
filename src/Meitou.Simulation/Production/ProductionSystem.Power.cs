@@ -232,8 +232,9 @@ public sealed partial class ProductionSystem
     readonly List<Machine> _shareConsumers = [];
 
     /// <summary>
-    /// The town whose power frame a site's machine joins (<c>FUN_140296940</c> and <c>FUN_1409f9180</c>, <b>Observed</b>): the town of its building,
-    /// else (no handle, or one whose town is gone) the nearest town by horizontal distance, whatever its owner and however far, a nest excluded;
+    /// The town whose power frame a site's machine joins (<c>FUN_140296940</c> and <c>FUN_1409f9180</c>, <b>Observed</b>): the town of its building
+    /// (for a building the level editor placed as the town's, <see cref="BuildSite.TownBuilt"/>, the level town it expands), else (no handle, or one
+    /// whose town is gone) the nearest town by horizontal distance, whatever its owner and however far, a nest excluded;
     /// <see cref="NoPowerTown"/> for a building whose handle is NO_TOWN (<see cref="BuildSite.InNoTown"/>, no frame). A player town's key is its number; a town
     /// of the level data (an NPC town, whose machines Meitou gives a frame of their own) is <c>-(index + 1)</c>; <see cref="NoPowerTown"/> when the
     /// world has none. A tie goes to the player town, then to the lower index.
@@ -242,6 +243,10 @@ public sealed partial class ProductionSystem
     {
         if (site.Carried is not null) return NoPowerTown;   // Meitou: a carried building is on no town's frame (docs/modding.md "Carriers")
         if (site.Town != 0) return site.Town;
+
+        // An editor-placed town building's handle is the town it expands (BuildingFactory::createBuilding takes the containing town), whose frame
+        // it joins, though Meitou keeps it out of the player outposts as NO_TOWN.
+        if (world.Buildings.TownRoot(site) is { TownBuilt: true, TownSiteIndex: >= 0 } expanded) return -(expanded.TownSiteIndex + 1);
         if (site.InNoTown) return NoPowerTown;
         if (_powerTowns.TryGetValue(site.Id, out var known) && known.Layout == _townLayout) return known.Town;
 

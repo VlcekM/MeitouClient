@@ -351,8 +351,7 @@ public sealed class InteriorSave
         WriteConstruction(state, record);
         WriteBase(state, record, piece, house);
 
-        var functionality = record.GetReferences("functionality") is [var link, ..] ? db.Find(link.TargetStringId) : null;
-        if (functionality is null) return state;
+        if (Functionality(db, record) is not { } functionality) return state;
 
         int function = functionality.GetInt("function", -1);
         WritePower(state);
@@ -408,6 +407,23 @@ public sealed class InteriorSave
         house.Handle.Write(state, "isInsideBuilding");
         state.Ints["floornum"] = floor;
     }
+
+    /// <summary>
+    /// The keys of a finished, switched-on building of <paramref name="record"/> that the level editor placed (<c>LevelEdits</c>): its construction
+    /// keys and, with a functionality, its power keys, as the original's live building has them once completion switched it on (<c>FUN_140562340</c>
+    /// calls <c>FUN_1402973f0</c>) and as an object of a house's interior has them.
+    /// </summary>
+    internal static void WriteFinished(FcsRecord state, GameDatabase db, GameRecord record)
+    {
+        WriteConstruction(state, record);
+        if (Functionality(db, record) is not null) WritePower(state);
+    }
+
+    /// <summary>
+    /// The FUNCTIONALITY record a BUILDING links to; null when it has none.
+    /// </summary>
+    static GameRecord? Functionality(GameDatabase db, GameRecord record) =>
+        record.GetReferences("functionality") is [var link, ..] ? db.Find(link.TargetStringId) : null;
 
     /// <summary>
     /// A finished building's construction keys: each material delivered in full and the progress at its target.

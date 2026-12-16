@@ -164,7 +164,7 @@ sealed class LevelEditorHost(GameHost host)
     {
         game.LevelEdits.Clear();
         if (_levelEditsWorld != host.Session.Epoch || LevelEdits.IsEmpty || host.Scene.Objects is not { } objects) return;
-        foreach (var (zone, bytes) in LevelEdits.Snapshot(objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id))
+        foreach (var (zone, bytes) in LevelEdits.Snapshot(objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id, host.Scene.Database))
             game.LevelEdits[zone] = bytes;
     }
 
@@ -380,7 +380,8 @@ sealed class LevelEditorHost(GameHost host)
     internal void ApplyPlaced(WorldObjects objects, BuildingPlacement placement, int pathMode, TownBuildingBuilder? townBuilder)
     {
         objects.Levels.ApplyEdit(placement.Zone,
-            LevelEdits.PlacedFile(placement, host.Scene.Database?.Find(placement.BuildingId)?.Name ?? placement.BuildingId), LevelEdits.ModName);
+            LevelEdits.PlacedFile(placement, host.Scene.Database?.Find(placement.BuildingId)?.Name ?? placement.BuildingId, host.Scene.Database),
+            LevelEdits.ModName);
         host.ObjectSpace?.AddRuntime(placement);
         if (pathMode != 0) host.Nav?.AddRuntimeBuilding(placement);
         else host.Nav?.LevelChanged(placement.Position);
@@ -483,7 +484,8 @@ sealed class LevelEditorHost(GameHost host)
             if (!File.Exists(data))
                 Data.Fcs.FcsWriter.WriteFile(new Data.Fcs.FcsFile { Author = "Meitou", Description = "Buildings placed with Meitou's level editor" },
                     data);
-            var zones = LevelEdits.Save(Path.Combine(mod, "leveldata"), objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id);
+            var zones = LevelEdits.Save(Path.Combine(mod, "leveldata"), objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id,
+                host.Scene.Database);
             Console.WriteLine($"level     saved {LevelEdits.Added.Count} placed, {LevelEdits.Cleared.Count} cleared and "
                 + $"{LevelEdits.MovedEntries.Count} moved buildings in {zones.Count} zones to {mod}");
             return $"Saved mod {LevelEdits.ModName}";

@@ -183,7 +183,7 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     {
         editor.LevelEdits.Move(before, now);
         string name = host.Scene.Database?.Find(now.BuildingId)?.Name ?? now.BuildingId;
-        objects.Levels.ApplyEdit(now.Zone, LevelEdits.PlacedFile(now, name), LevelEdits.ModName);
+        objects.Levels.ApplyEdit(now.Zone, LevelEdits.PlacedFile(now, name, host.Scene.Database), LevelEdits.ModName);
         host.ObjectSpace?.AddRuntime(now);
         if (host.Nav is { } nav && nav.Runtime.All().Any(p => p.Key == now.Key)) nav.AddRuntimeBuilding(now);
         else NavChanged(before, now);
