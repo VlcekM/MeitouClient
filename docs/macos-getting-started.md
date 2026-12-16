@@ -6,8 +6,7 @@ A runbook for playing and developing Meitou on a Mac.
 
 - macOS on Apple silicon. Tested on 14.6.1.
 - [Homebrew](https://brew.sh)
-- .NET 11 SDK (Meitou's `global.json` pins it; .NET 10 is not enough)
-- PowerShell 7 (`pwsh`), needed for the `tools/*.ps1` scripts such as `Update-Local.ps1`
+- .NET 11 SDK (Meitou's `global.json` pins it)
 - git
 - A copy of Kenshi's Windows game files (step 2)
 
