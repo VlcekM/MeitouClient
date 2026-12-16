@@ -159,7 +159,8 @@ internal sealed class MeitouExchangeWindow
         }
 
         var dragArea = new UiRect(headR.X, headR.Y, MathF.Max(20f, closeR.X - headR.X - 6f * s), headR.Height);
-        MeitouPanelHelpers.BeginHeaderDrag(canvas, KitMotion.Id(0x74F1u), dragArea, ref _dragging, _dragOffset, ref _dragStartMouse, ref _dragStartOffset);
+        MeitouPanelHelpers.BeginHeaderDrag(canvas, KitMotion.Id(0x74F1u), dragArea, ref _dragging, _dragOffset, ref _dragStartMouse,
+            ref _dragStartOffset);
 
         string title = view switch
         {

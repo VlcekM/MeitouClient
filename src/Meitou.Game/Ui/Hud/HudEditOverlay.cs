@@ -373,16 +373,8 @@ internal sealed class HudEditOverlay
 
         float nx = Math.Clamp(rawNx, 0f, MathF.Max(0f, viewportW - r.Width));
         float ny = Math.Clamp(rawNy, 0f, MathF.Max(0f, viewportH - r.Height));
-        if (nx != rawNx)
-        {
-            _dragStartScreen = _dragStartScreen with { X = nx };
-            _dragStartMouse = _dragStartMouse with { X = canvas.Input.Pointer.X };
-        }
-        if (ny != rawNy)
-        {
-            _dragStartScreen = _dragStartScreen with { Y = ny };
-            _dragStartMouse = _dragStartMouse with { Y = canvas.Input.Pointer.Y };
-        }
+        var placed = new Vector2(nx, ny);
+        MeitouPanelHelpers.ReanchorDrag(new(rawNx, rawNy), placed, canvas.Input.Pointer, placed, ref _dragStartMouse, ref _dragStartScreen);
 
         if (SnapEnabled)
         {

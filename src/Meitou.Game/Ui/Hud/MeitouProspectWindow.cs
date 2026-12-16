@@ -132,7 +132,8 @@ internal sealed class MeitouProspectWindow
         }
 
         var dragArea = new UiRect(headR.X, headR.Y, closeR.X - headR.X - 6f * s, headR.Height);
-        MeitouPanelHelpers.BeginHeaderDrag(canvas, KitMotion.Id(0x7A01u), dragArea, ref _dragging, _dragOffset, ref _dragStartMouse, ref _dragStartOffset);
+        MeitouPanelHelpers.BeginHeaderDrag(canvas, KitMotion.Id(0x7A01u), dragArea, ref _dragging, _dragOffset, ref _dragStartMouse,
+            ref _dragStartOffset);
 
         float px = 15.5f * s;
         canvas.Renderer.DrawText(Loc.Tr("PROSPECTING RESULTS"), headR.X + 14f * s,

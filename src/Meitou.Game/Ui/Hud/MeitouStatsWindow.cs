@@ -257,8 +257,9 @@ internal sealed class MeitouStatsWindow
             return true;
         }
 
-        MeitouPanelHelpers.BeginHeaderDrag(canvas, KitMotion.Id(0x6101u), new UiRect(headR.X, headR.Y, closeR.X - headR.X - 6f * s, headR.Height),
-            ref _dragging, _dragOffset, ref _dragStartMouse, ref _dragStartOffset);
+        var dragArea = new UiRect(headR.X, headR.Y, closeR.X - headR.X - 6f * s, headR.Height);
+        MeitouPanelHelpers.BeginHeaderDrag(canvas, KitMotion.Id(0x6101u), dragArea, ref _dragging, _dragOffset, ref _dragStartMouse,
+            ref _dragStartOffset);
 
         float padX = 14f * s;
         string title = lead is not null ? player.ShownName(lead, ShownPlace.Panel) : Loc.Tr("Stats");

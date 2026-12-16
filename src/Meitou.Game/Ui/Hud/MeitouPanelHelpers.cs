@@ -449,13 +449,14 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
-    /// Advances an active native Meitou window header drag before bounds resolution so the current frame's pointer drives clamping directly
-    /// with zero frame lag, ending the drag when the left button is released.
+    /// Advances an active native Meitou window header drag before its bounds are resolved, so this frame's pointer drives the clamp with no frame
+    /// of lag; the drag ends when the left button is released.
     /// </summary>
     internal static void AdvanceHeaderDrag(KitCanvas canvas, float scale, ref bool dragging, ref Vector2 dragOffset,
         Vector2 dragStartMouse, Vector2 dragStartOffset)
     {
         if (!dragging) return;
+
         if (canvas.Input.LeftDown)
             dragOffset = dragStartOffset + (canvas.Input.Pointer - dragStartMouse) / MathF.Max(scale, 0.1f);
         else
@@ -478,44 +479,38 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
-    /// The one way a draggable native Meitou window resolves its clamped top-left position from its logical drag offset:
-    /// clamps <paramref name="dragOffset"/> back to the reachable viewport bounds and re-anchors an active drag on any clamped axis
-    /// so dragging past a screen edge never builds up dead mouse travel when pulling back (never clamp only the drawn position while
-    /// leaving <c>_dragOffset</c> unbounded).
+    /// A draggable native Meitou window's top-left, rounded, from its drag offset: kept within <paramref name="minX"/>..<paramref name="maxX"/> and
+    /// <paramref name="minY"/>..<paramref name="maxY"/>, with <paramref name="dragOffset"/> clamped to match and an active drag re-anchored on a
+    /// clamped axis (<see cref="ReanchorDrag"/>), so dragging past a screen edge builds up no dead travel to pull back (#2677).
     /// </summary>
     internal static (float X, float Y) ClampDraggedPosition(
         float defaultX, float defaultY, float minX, float maxX, float minY, float maxY, float scale,
         Vector2 pointer, bool dragging, ref Vector2 dragOffset, ref Vector2 dragStartMouse, ref Vector2 dragStartOffset)
     {
-        float rawX = defaultX + dragOffset.X * scale;
-        float rawY = defaultY + dragOffset.Y * scale;
-        float x = Math.Clamp(rawX, minX, maxX);
-        float y = Math.Clamp(rawY, minY, maxY);
+        var raw = new Vector2(defaultX + dragOffset.X * scale, defaultY + dragOffset.Y * scale);
+        var placed = new Vector2(Math.Clamp(raw.X, minX, maxX), Math.Clamp(raw.Y, minY, maxY));
         if (scale > 0.001f)
         {
-            if (x != rawX)
-            {
-                float clampedOffX = (x - defaultX) / scale;
-                dragOffset = dragOffset with { X = clampedOffX };
-                if (dragging)
-                {
-                    dragStartOffset = dragStartOffset with { X = clampedOffX };
-                    dragStartMouse = dragStartMouse with { X = pointer.X };
-                }
-            }
-            if (y != rawY)
-            {
-                float clampedOffY = (y - defaultY) / scale;
-                dragOffset = dragOffset with { Y = clampedOffY };
-                if (dragging)
-                {
-                    dragStartOffset = dragStartOffset with { Y = clampedOffY };
-                    dragStartMouse = dragStartMouse with { Y = pointer.Y };
-                }
-            }
+            float offsetX = placed.X != raw.X ? (placed.X - defaultX) / scale : dragOffset.X;
+            float offsetY = placed.Y != raw.Y ? (placed.Y - defaultY) / scale : dragOffset.Y;
+            dragOffset = new(offsetX, offsetY);
+            if (dragging) ReanchorDrag(raw, placed, pointer, dragOffset, ref dragStartMouse, ref dragStartOffset);
         }
 
-        return (MathF.Round(x), MathF.Round(y));
+        return (MathF.Round(placed.X), MathF.Round(placed.Y));
+    }
+
+    /// <summary>
+    /// A drag whose position was clamped at a screen edge (<paramref name="placed"/> differs from the unclamped <paramref name="raw"/>) starts over
+    /// on each clamped axis: its start pointer becomes <paramref name="pointer"/> and its start value <paramref name="value"/> (the clamped offset
+    /// or position), so pulling the pointer back moves the window at once (#2677). Unclamped axes keep their start.
+    /// </summary>
+    internal static void ReanchorDrag(Vector2 raw, Vector2 placed, Vector2 pointer, Vector2 value, ref Vector2 startPointer, ref Vector2 startValue)
+    {
+        bool clampedX = placed.X != raw.X;
+        bool clampedY = placed.Y != raw.Y;
+        startPointer = new(clampedX ? pointer.X : startPointer.X, clampedY ? pointer.Y : startPointer.Y);
+        startValue = new(clampedX ? value.X : startValue.X, clampedY ? value.Y : startValue.Y);
     }
 
     /// <summary>

@@ -854,15 +854,16 @@ public sealed partial class MyGuiScreenHost
         }
 
         s.Dragged = true;
-        float rawX = x, rawY = y;
+        var raw = new Vector2(x, y);
         (x, y) = OnScreen(s, vp, size, x, y);
         s.Offset = new Vector2(x, y) - origin;
-        if (x != rawX || y != rawY)
-        {
-            var anchorAt = new Vector2(x != rawX ? p.X : d.At.X, y != rawY ? p.Y : d.At.Y);
-            var anchorOff = new Vector2(x != rawX ? s.Offset.X : d.Offset.X, y != rawY ? s.Offset.Y : d.Offset.Y);
-            _drag = (d.Screen, anchorAt, anchorOff);
-        }
+
+        // Kept on screen, the drag starts over on the clamped axis: pulling back moves the window at once (#2677).
+        if (raw == new Vector2(x, y)) return;
+
+        var (at, offset) = (d.At, d.Offset);
+        Hud.MeitouPanelHelpers.ReanchorDrag(raw, new(x, y), p, s.Offset, ref at, ref offset);
+        _drag = (d.Screen, at, offset);
     }
 
     /// <summary>
