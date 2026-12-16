@@ -38,7 +38,7 @@ static class SsrShaders
     /// initialising. The reflections start at a gloss of 0.25 and replace the sky from 0.45, what a wet surface reaches (<c>makeWet</c> pulls it
     /// towards 0.5).
     /// </summary>
-    public const string Common = """
+    public const string Common = GiResolveShaders.StoredGloss + """
 
         // The first pixel of a block whose surface stored a gloss (GiResolveShaders.Resolve picks in the same order), x -1: none.
         ivec2 ssrPick(ivec2 base, int div, ivec2 size, out uvec4 surface)
@@ -60,14 +60,6 @@ static class SsrShaders
         }
         float ssrHitShare(float a) { return a == 0.0 ? 0.0 : mod(abs(a) - 1.0, 8.0) / 7.0; }
         float ssrHitDistance(float a) { if (a == 0.0) return 0.0; float q = floor((abs(a) - 1.0) / 8.0) / 63.0; return q * q * 4000.0; }
-        float ssrGloss(uvec4 surface) { return float(((surface.w >> 10) & 63u) - 1u) / 62.0; }
-        // The surface's specular colour: a dielectric's unless the lit fragment stored a metal's (kenshiLight, bit 28).
-        vec3 ssrSpecular(uvec4 surface)
-        {
-            if ((surface.w & 268435456u) == 0u) return vec3(0.04);   // KenshiLighting.DielectricSpecular
-            vec3 s = vec3(float((surface.z >> 16) & 255u), float(surface.z >> 24), float((surface.w >> 20) & 255u)) / 255.0;
-            return s * s;
-        }
         // How much of the sky's reflection the traced light replaces (the rest keeps the sky, occluded).
         float ssrWeight(float gloss) { return smoothstep(0.25, 0.45, gloss); }
         vec3 ssrNormal(uvec4 surface)
@@ -161,7 +153,7 @@ static class SsrShaders
             uvec4 surface;
             ivec2 px = ssrPick(ivec2(floor(gl_FragCoord.xy)) * int(uDiv), int(uDiv), ivec2(uFullSize), surface);
             if (px.x < 0) return;
-            float gloss = ssrGloss(surface);
+            float gloss = storedGloss(surface);
             float z = ssrWeight(gloss) > 0.0 ? depthAt(px) : 0.0;
             if (z <= 0.0) return;
             vec3 n = ssrNormal(surface), p = positionAt(px, z), v = normalize(uGiEye - p);
@@ -254,7 +246,7 @@ static class SsrShaders
                 return;
             }
             vec3 n = ssrNormal(surface), p = positionAt(px, z), v = normalize(uGiEye - p);
-            float gloss = ssrGloss(surface);
+            float gloss = storedGloss(surface);
             vec3 ambient = atmoAmbientMapAt(p).rgb;
             vec3 transmittance = atmoTransmittance(uGiEye, p);
             float occlusion = ssrOcclusion(cell, n, transmittance, ambient);
@@ -269,7 +261,7 @@ static class SsrShaders
     /// <summary>
     /// The two low targets over the scene (blend one, one; red, green and blue), upsampled by depth: the light found, plus this pixel's own
     /// reflection of the sky (as <c>kenshiLight</c> read it: its normal, its gloss) times the kept share less one, all times this pixel's
-    /// environment BRDF with its own specular colour (<c>ssrSpecular</c>: a metal's is many times a dielectric's 0.04).
+    /// environment BRDF with its own specular colour (<c>storedSpecular</c>: a metal's is many times a dielectric's 0.04).
     /// </summary>
     public static readonly string Apply = "#version 330 core\n#define ATMO_PUDDLE_FOG\n" + AtmosphereShaders.Functions + FogVolumeShaders.Functions
         + GiResolveShaders.Reconstruct + "uniform usampler2D uAlbedo;\n" + Common + $$"""
@@ -302,9 +294,9 @@ static class SsrShaders
         {{GiResolveShaders.UpsamplePair}}
 
             vec3 n = ssrNormal(surface), p = positionAt(px, z), v = normalize(uGiEye - p);
-            float gloss = ssrGloss(surface);
+            float gloss = storedGloss(surface);
             vec3 sky = ssrSky(p, n, v, gloss, atmoAmbientMapAt(p).rgb, ssrPuddle(surface));
-            fragColour = vec4(kenshiEnvBrdf(gloss, clamp(dot(v, n), 0.0, 1.0), ssrSpecular(surface)) * (add + sky * kept), 0.0);
+            fragColour = vec4(kenshiEnvBrdf(gloss, clamp(dot(v, n), 0.0, 1.0), storedSpecular(surface)) * (add + sky * kept), 0.0);
         }
         """;
 

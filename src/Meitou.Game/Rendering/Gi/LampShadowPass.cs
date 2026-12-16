@@ -227,7 +227,7 @@ sealed unsafe class LampShadowPass : IDisposable
         Right = new Vector4(view.Right, view.Footprint),
         Up = new Vector4(view.Up, view.Phase),
         Back = new Vector4(view.Back, Sky.LightModel.Apart ? Sky.LightModel.LampResponse : 0),   // linear lighting's lamps, written apart
-        Eye = new Vector4(view.Eye, 0),
+        Eye = new Vector4(view.Eye, Sky.LightModel.NormalisedSpecular ? 1 : 0),
         Origin = origin,
         PlanesTan = new Vector4(view.NearPlanes, view.Tan.X, view.Tan.Y),
         Size = size,

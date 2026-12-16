@@ -38,9 +38,11 @@ static class LampShadowShaders
         float lampTuned(float f) { return uLampLinear > 0.0 ? pow(clamp(f, 0.0, 1.0), uLampLinear) : f; }
         float lampLostShare(float b) { return uLampLinear > 0.0 ? 1.0 - pow(1.0 - clamp(b, 0.0, 1.0), uLampLinear) : b; }
         // The lamps' model lampLight is called with (LampShaders' lampModel): the game's lamps, or linear and tuned.
-        vec4 lampKernelModel() { return uLampLinear > 0.0 ? vec4(0.0, 1.0, uLampLinear, 0.0) : vec4(0.0); }
+        vec4 lampKernelModel() { return vec4(uLampNorm, uLampLinear > 0.0 ? 1.0 : 0.0, uLampLinear, 0.0); }
+        // The roughness squared a highlight is made with (kenshiLight), of a stored gloss.
+        float lampRoughness(float gloss) { float roughness = 1.0 - gloss * 0.99; return roughness * roughness; }
 
-        """;
+        """ + GiResolveShaders.StoredGloss;
 
     /// <summary>
     /// A character's skin takes a lamp as the colour pass gave it (<c>CharacterShaders.lampSkinDiffuse</c>, <c>LAMP_SKIN</c>): N.L and the band the
@@ -254,12 +256,22 @@ static class LampShadowShaders
     /// penumbra's radius their blockers leave.
     /// </summary>
     static readonly string Rays = BlockerRays + $$"""
+        // The luminance of a lamp's highlight on a world surface over that of its diffuse light per unit of albedo, both the lamp's light times N.L (0 on a
+        // character or hair, whose highlights this trace leaves).
+        float glintShare(uvec4 surface, int lamp, vec3 world, vec3 n, vec3 v)
+        {
+            float gloss = storedGloss(surface), a = lampRoughness(gloss);
+            if (lampBody || lampHair || gloss < 0.0) return 0.0;
+            vec3 l = normalize(texelFetch(uLightData, ivec2(0, lamp), 0).xyz - world);
+            float glint = dot(lampGlint(n, v, l, a, a * a, storedSpecular(surface)), vec3(0.2126, 0.7152, 0.0722));
+            return min(glint / (3.14159265358979 * LAMP_DIFFUSE), 6e4);   // the target is a half float
+        }
         // Per traced lamp, in the lamps' index order so a slot means one lamp across the neighbouring pixels: whether occluders block it (r, g; the filter softens these) and its light per
         // unit of albedo (totals), and the penumbra their blockers leave (a: world units, 0 none; PenumbraFilter). Each lamp is filtered apart: a mean of the light, or of one share of two
         // lamps together, follows the slopes of the ground and left them lit or mottled inside a shadow (a thin orange line along a wall's foot, a pale trail moving with a character).
-        vec4 lostLight(ivec2 px, out vec3 total0, out vec3 total1)
+        vec4 lostLight(ivec2 px, out vec4 total0, out vec4 total1)
         {
-            total0 = total1 = vec3(0.0);
+            total0 = total1 = vec4(0.0);
             uvec4 surface = texelFetch(uAlbedo, px, 0);
             lampBody = (surface.w & 524288u) != 0u;
             lampWorn = lampBody && (surface.w >> 28) == 0u && (surface.w & 1048576u) != 0u;
@@ -270,10 +282,10 @@ static class LampShadowShaders
             if (z <= 0.0) return vec4(0.0, 0.0, 0.0, -1.0);
             vec3 world = positionAt(px, z);
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
-            vec3 diffuse = vec3(0.0), specular = vec3(0.0);
+            vec3 diffuse = vec3(0.0), specular = vec3(0.0), v = normalize(uGiEye - world);
             rankPlane = lampPlane(px, world, n);
             lampModel = lampKernelModel();
-            lampLight(world, n, normalize(uGiEye - world), 1.0, 1.0, diffuse, specular);
+            lampLight(world, n, v, 1.0, 1.0, diffuse, specular);
             // No lamp lights it (turned away from them all, or out of their reach): no receiver either. Read as unblocked, a caster's side turned from the lamp lit the
             // shadowed ground at its foot through the penumbra filter, as the sun's did (PenumbraFilter).
             vec3 anyLight = vec3(0.0);
@@ -309,8 +321,8 @@ static class LampShadowShaders
             // to see, blurred the ripples' own shadows along it: a pale mottled trail moving with the character).
             float litAll = dot(lit, vec3(0.2126, 0.7152, 0.0722));
             spread = takenAll > 0.15 * litAll && takenAll > 0.0 ? spread / takenAll : 0.0;
-            total0 = pickLight[0] * 3.14159265358979 * LAMP_DIFFUSE;
-            if (picked > 1) total1 = pickLight[1] * 3.14159265358979 * LAMP_DIFFUSE;
+            total0 = vec4(pickLight[0] * 3.14159265358979 * LAMP_DIFFUSE, glintShare(surface, pickLamp[0], world, n, v));
+            if (picked > 1) total1 = vec4(pickLight[1] * 3.14159265358979 * LAMP_DIFFUSE, glintShare(surface, pickLamp[1], world, n, v));
             // The pair of lamps the slots hold, as a small whole number (a half float keeps it exact): the filter reads only the taps holding the same pair.
             return vec4(blocked, float(((pickLamp[0] + 1) * 37 + (picked > 1 ? (pickLamp[1] + 1) * 101 : 0)) % 1021), spread);
         }
@@ -629,7 +641,7 @@ static class LampShadowShaders
             vec3 uRight;    float uFootprint;   // a pixel's width at depth 1
             vec3 uUp;       float uPhase;
             vec3 uBack;     float uLampLinear;   // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
-            vec3 uGiEye;    float pad1;
+            vec3 uGiEye;    float uLampNorm;    // 1: the normalised specular (Sky.LightModel.NormalisedSpecular), 0 the game's
             vec3 uOrigin;   float uSkinLut;     // of the traced scene; the skin scattering table's bindless index (0: none)
             vec2 uNearPlanes;
             vec2 uTan;
@@ -647,7 +659,7 @@ static class LampShadowShaders
         layout(set = 0, binding = 6) uniform sampler2D uLightCells;
         layout(set = 0, binding = 7) uniform sampler2D uLightIndex;
         layout(set = 0, binding = 8) uniform sampler2D uLightData;
-        {{Constants}}{{LampShaders.Defines}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
+        {{LampShaders.Defines}}{{Constants}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
         // What a pixel is to the lamps: a character (1), hair (2), else the world's. Flags are never read across kinds: a beard's lit card lies in the
         // plane of the shadowed skin seen between its strands.
         uint lampKind(uvec4 surface)
@@ -842,7 +854,8 @@ static class LampShadowShaders
             bool ready = false;
             uint kind = lampKind(surface);
             float z = 0.0, a = 1.0;
-            vec3 world = vec3(0.0), n = vec3(0.0, 1.0, 0.0);
+            bool glossy = false;   // a world surface whose highlights are taken back
+            vec3 world = vec3(0.0), n = vec3(0.0, 1.0, 0.0), specColour = vec3(1.0 - LAMP_DIFFUSE);
             vec4 lostSum = vec4(0.0), plainSum = vec4(0.0);
             for (int slice = 0; slice < int(uLay.x); slice++)
             {
@@ -883,17 +896,18 @@ static class LampShadowShaders
                         world = positionAt(px, z);
                         n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
                         rankPlane = lampPlane(px, world, n);
-                        // The lamp's specular as the fragment took it: its roughness from the stored gloss (none stored: a middling one).
-                        uint glossBits = (surface.w >> 10) & 63u;
-                        float roughness = 1.0 - (glossBits != 0u ? float(glossBits - 1u) / 62.0 : 0.5) * 0.99;
-                        a = roughness * roughness;
+                        // The lamp's specular as the fragment took it; a character stores no gloss: a middling one, its lamps' shares alone are read.
+                        float gloss = storedGloss(surface);
+                        a = lampRoughness(gloss < 0.0 ? 0.5 : gloss);
+                        glossy = gloss >= 0.0 && !lampBody && !lampHair;
+                        if (glossy) specColour = storedSpecular(surface);
                     }
                 }
                 if (z <= 0.0) break;
                 vec3 diffuse = vec3(0.0), specular = vec3(0.0);
                 oneLight = vec3(0.0); oneReach = 1.0; oneEmitter = 0u;
                 lampModel = lampKernelModel();
-                lampLight(world, n, normalize(uGiEye - world), a, a * a, diffuse, specular);
+                lampLight(world, n, normalize(uGiEye - world), a, a * a, specColour, LAMP_DIFFUSE, diffuse, specular);
                 vec3 total = oneLight * 3.14159265358979 * LAMP_DIFFUSE;
                 if (dot(total, vec3(1.0)) <= 0.0) continue;
                 {{(half ? """
@@ -951,6 +965,11 @@ static class LampShadowShaders
                 vec3 plain = specular * lampTuned(oneReach);
                 lostSum += vec4(lampLostShare(flag) * total, lampBody ? dot(total, vec3(0.2126, 0.7152, 0.0722)) : 0.0);
                 if (lampBody) plainSum += vec4(flag * plain, dot(plain, vec3(0.2126, 0.7152, 0.0722)));
+                else if (glossy && flag > 0.0)
+                {
+                    float level = dot(plain, vec3(0.2126, 0.7152, 0.0722)), held = min(1.0, 8e3 / max(level, 1.0));   // the sums are half floats
+                    plainSum += held * vec4(lampLostShare(flag) * plain, level);
+                }
             }
             if (dot(lostSum, vec4(1.0)) > 0.0) imageStore(uSum, px, imageLoad(uSum, px) + lostSum);
             if (dot(plainSum, vec4(1.0)) > 0.0) imageStore(uPlain, px, imageLoad(uPlain, px) + plainSum);
@@ -982,7 +1001,7 @@ static class LampShadowShaders
             vec3 uRight;    float uFootprint;   // a pixel's width at depth 1
             vec3 uUp;       float uPhase;       // the frame's step of the sample pattern
             vec3 uBack;     float uLampLinear;   // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
-            vec3 uGiEye;    float pad1;
+            vec3 uGiEye;    float uLampNorm;    // 1: the normalised specular (Sky.LightModel.NormalisedSpecular), 0 the game's
             vec3 uOrigin;   float uSkinLut;     // of the traced scene; the skin scattering table's bindless index (0: none)
             vec2 uNearPlanes;
             vec2 uTan;
@@ -997,7 +1016,7 @@ static class LampShadowShaders
         layout(set = 0, binding = 7) uniform sampler2D uLightIndex;
         layout(set = 0, binding = 8) uniform sampler2D uLightData;
         const int LAMP_SLOTS = {{Math.Clamp(lamps, MinLamps, MaxLamps)}};
-        {{Constants}}{{LampShaders.Defines}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}{{Picks}}{{SkinTerm}}{{LampShaders.Lighting}}{{GiResolveShaders.ReconstructFunctions}}
+        {{LampShaders.Defines}}{{Constants}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}{{Picks}}{{SkinTerm}}{{LampShaders.Lighting}}{{GiResolveShaders.ReconstructFunctions}}
         {{GiShaders.OctDirection}}
         {{GiShaders.HitBuffers}}
         {{TracedSunShaders.CasterCutout}}
@@ -1006,10 +1025,10 @@ static class LampShadowShaders
         {
             ivec2 px = ivec2(gl_GlobalInvocationID.xy);
             if (px.x >= int(uFullSize.x) || px.y >= int(uFullSize.y)) return;
-            vec3 total0, total1;
+            vec4 total0, total1;
             imageStore(uLost, px, lostLight(px, total0, total1));
-            imageStore(uTotal, px, vec4(total0, 0.0));
-            imageStore(uTotal1, px, vec4(total1, 0.0));
+            imageStore(uTotal, px, total0);
+            imageStore(uTotal1, px, total1);
         }
         """;
 
@@ -1037,7 +1056,7 @@ static class LampShadowShaders
             vec3 uRight;    float uFootprint;
             vec3 uUp;       float uPhase;
             vec3 uBack;     float uLampLinear;   // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
-            vec3 uGiEye;    float pad1;
+            vec3 uGiEye;    float uLampNorm;    // 1: the normalised specular (Sky.LightModel.NormalisedSpecular), 0 the game's
             vec3 uOrigin;   float uMode;
             vec2 uNearPlanes;
             vec2 uTan;
@@ -1047,7 +1066,7 @@ static class LampShadowShaders
         layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D uLost;
         layout(set = 0, binding = 11) uniform sampler2D uLampTiles;
         layout(set = 0, binding = 8) uniform sampler2D uLightData;
-        {{Constants}}{{LampShaders.Defines}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
+        {{LampShaders.Defines}}{{Constants}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
         {{GiResolveShaders.ReconstructFunctions}}
         {{GiShaders.OctDirection}}
         {{GiShaders.HitBuffers}}
@@ -1194,52 +1213,107 @@ static class LampShadowShaders
         """;
 
     /// <summary>
-    /// The lost light times the albedo and the haze's transmittance (as the fragment's light was hazed; <see cref="GiResolveShaders.Resolve"/>), blended off the
-    /// scene (<c>dst - src</c>; red, green and blue). With linear lighting (<c>uLampLinear</c> above 0) the lost light times the decoded albedo, unhazed, off
-    /// the lamps' own light (<see cref="Post.LinearLightPass"/>), a blocked share b taking 1 - (1 - b)^p of the lamp.
+    /// The lost light times the albedo and the haze's transmittance (as the fragment's light was hazed; <see cref="GiResolveShaders.Resolve"/>), and the
+    /// lost highlights, blended off the scene (<c>dst - src</c>; red, green and blue). With linear lighting (<c>uLampLinear</c> above 0) the lost light
+    /// times the decoded albedo, unhazed, off the lamps' own light (<see cref="Post.LinearLightPass"/>), a blocked share b taking 1 - (1 - b)^p of the
+    /// lamp. This one is the full-screen trace's (<see cref="Trace"/>), <see cref="ApplyPerLamp"/> the per-lamp trace's.
     /// </summary>
-    public static readonly string Apply = "#version 330 core\n" + AtmosphereShaders.Functions + GiResolveShaders.Reconstruct + GiResolveShaders.TermLuminances + """
+    public static readonly string Apply = ApplyOf(LostOfTrace);
+
+    /// <summary>
+    /// <see cref="Apply"/> for the per-lamp trace (<see cref="TraceLight"/>), whose sums hold the lost light itself.
+    /// </summary>
+    public static readonly string ApplyPerLamp = ApplyOf(LostPerLamp);
+
+    /// <summary>
+    /// The full-screen trace's light: per lamp the filtered share that is blocked, its light and, in the totals' alpha, its highlight's part of it
+    /// (<c>glintShare</c>; a metal's highlight takes its specular colour).
+    /// </summary>
+    const string LostOfTrace = """
+        uniform sampler2D uLost;
+        uniform sampler2D uTotal1;
+        vec3 lostGlint(uvec4 surface, vec3 lost0, vec3 lost1, vec4 total0, vec4 total1, vec2 blocked, out float all)
+        {
+            vec3 colour = storedSpecular(surface);
+            colour /= max(dot(colour, LUM), 1e-4);
+            all = (blocked.r > 0.0 ? dot(total0.rgb * colour, LUM) * total0.a : 0.0) + (blocked.g > 0.0 ? dot(total1.rgb * colour, LUM) * total1.a : 0.0);
+            return (lost0 * total0.a + lost1 * total1.a) * colour;
+        }
+        void lostLight(ivec2 px, uvec4 surface, out vec4 sum, out vec4 plain)
+        {
+            vec2 blocked = texelFetch(uLost, px, 0).rg;
+            vec4 total0 = texelFetch(uTotal, px, 0), total1 = texelFetch(uTotal1, px, 0);
+            vec3 lost0 = lampLostShare(blocked.r) * total0.rgb, lost1 = lampLostShare(blocked.g) * total1.rgb;
+            sum = vec4(lost0 + lost1, 0.0);
+            plain.rgb = lostGlint(surface, lost0, lost1, total0, total1, blocked, plain.a);
+        }
+        """;
+
+    /// <summary>
+    /// The per-lamp trace's light: its two sums as they are.
+    /// </summary>
+    const string LostPerLamp = """
+        uniform sampler2D uPlain;
+        void lostLight(ivec2 px, uvec4 surface, out vec4 sum, out vec4 plain)
+        {
+            sum = texelFetch(uTotal, px, 0);
+            plain = texelFetch(uPlain, px, 0);
+        }
+        """;
+
+    /// <summary>
+    /// The apply around <paramref name="lost"/>, the reader of a trace's targets (<c>lostLight</c>): sum, the lost light and in its alpha the luminance
+    /// of all a character's lamps' (0 on the rest, and from the full-screen trace); plain, the lost highlights and in its alpha the luminance of all
+    /// of a character's lamps', on the rest of the blocked lamps' alone.
+    /// </summary>
+    static string ApplyOf(string lost) => "#version 330 core\n" + AtmosphereShaders.Functions + GiResolveShaders.Reconstruct + GiResolveShaders.TermLuminances
+        + GiResolveShaders.StoredGloss + $$"""
         in vec2 vUv;
         out vec4 fragColour;
         uniform usampler2D uAlbedo;
-        uniform sampler2D uLost;
         uniform sampler2D uTotal;
-        uniform sampler2D uTotal1;
-        uniform sampler2D uPlain;      // a character's lamps' specular (the per-lamp trace): rgb what is lost of it, a the luminance of all of it
-        uniform sampler2D uSpecular;   // the sun's term target: its alpha holds the luminance of the lamps' light a character's fragment took
-        uniform float uSpecularOn;     // 1: uTotal's alpha holds the light of a character's lamps, lost or not (the per-lamp trace)
+        uniform sampler2D uSpecular;   // the sun's term target: its alpha holds the luminances of the lamps' light a fragment took
+        uniform float uSpecularOn;     // 1: uSpecular is bound
         uniform float uLampLinear;     // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
+        const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
         float lampLostShare(float b) { return uLampLinear > 0.0 ? 1.0 - pow(1.0 - clamp(b, 0.0, 1.0), uLampLinear) : b; }
+        {{lost}}
+
+        // A character: the share of its lamps' light that is lost (this pass's own terms, lost over all) takes that share of what its fragment took of
+        // the lamps, whose luminances it wrote (own). The diffuse rebuilt here (taken: the stored albedo, the shading normal for skin's smoothed ones) has
+        // the right hue and nearly the right level: it is scaled to the fragment's own. The specular (highlights too) goes as the lost lamps' own (plain,
+        // their share of the lamps' specular and its hue): taken in the diffuse's hue it left cyan patches where skin shines (round the eyes, the nose, the
+        // lips), and by the diffuse's lost share in the lost light's hue a green line where a lamp grazes an arm (another lamp's highlight went with
+        // the blocked one's red). Without either a rest stayed in a full shadow: a red
+        // glow and a blocked lamp's highlight on a face in a hood, a shoulder.
+        vec3 takenOfBody(vec3 taken, vec4 sum, vec4 plain, vec3 own)
+        {
+            float lostLevel = dot(sum.rgb, LUM), share = clamp(lostLevel / sum.a, 0.0, 1.0);
+            // The diffuse's level is the channels' mean: matched by luminance, a rebuilt hue short of green took three times as much red for it.
+            float rebuilt = dot(taken, vec3(1.0 / 3.0));
+            vec3 diffuse = rebuilt > 1e-7 ? taken * (own.x * share / rebuilt) : vec3(own.x * share);
+            return diffuse + (plain.a > 1e-7 ? plain.rgb * (own.y / plain.a) : sum.rgb * (own.y * share / max(lostLevel, 1e-7)));
+        }
 
         void main()
         {
             ivec2 px = ivec2(floor(gl_FragCoord.xy));
-            vec2 blocked = texelFetch(uLost, px, 0).rg;
-            vec4 sum = texelFetch(uTotal, px, 0);
-            vec3 lost = lampLostShare(blocked.r) * sum.rgb + lampLostShare(blocked.g) * texelFetch(uTotal1, px, 0).rgb;
-            if (max(lost.r, max(lost.g, lost.b)) <= 0.0) discard;
             uvec4 surface = texelFetch(uAlbedo, px, 0);
+            vec4 sum, plain;
+            lostLight(px, surface, sum, plain);
+            if (max(sum.r, max(sum.g, sum.b)) <= 0.0) discard;
             vec3 p = positionAt(px, depthAt(px));
             vec3 transmittance = uLampLinear > 0.0 ? vec3(1.0) : atmoTransmittance(uGiEye, p);
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
-            vec3 taken = (uLampLinear > 0.0 ? lightDecode(albedo * albedo) : albedo * albedo) * lost;
-            // A character: the share of its lamps' light that is lost (this pass's own terms, lost over all) takes that share of what its fragment took of
-            // the lamps, whose luminances it wrote. The diffuse rebuilt here (the stored albedo, the shading normal for skin's smoothed ones) has the right
-            // hue and nearly the right level: it is scaled to the fragment's own. The specular (highlights too) goes as the lost lamps' own (uPlain, their
-            // share of the lamps' specular and its hue): taken in the diffuse's hue it left cyan patches where skin shines (round the eyes, the nose, the
-            // lips), and by the diffuse's lost share in the lost light's hue a green line where a lamp grazes an arm (another lamp's highlight went with
-            // the blocked one's red). Without either a rest stayed in a full shadow: a red
-            // glow and a blocked lamp's highlight on a face in a hood, a shoulder.
-            if (uSpecularOn > 0.5 && (surface.w & 524288u) != 0u && sum.a > 0.0)
+            vec3 taken = (uLampLinear > 0.0 ? lightDecode(albedo * albedo) : albedo * albedo) * sum.rgb;
+            vec3 own = giTermLuminances(texelFetch(uSpecular, px, 0).a);
+            if ((surface.w & 524288u) != 0u)
             {
-                const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
-                vec3 own = giTermLuminances(texelFetch(uSpecular, px, 0).a);
-                vec4 plain = texelFetch(uPlain, px, 0);
-                float lostLevel = dot(lost, lum), share = clamp(lostLevel / sum.a, 0.0, 1.0);
-                // The diffuse's level is the channels' mean: matched by luminance, a rebuilt hue short of green took three times as much red for it.
-                float rebuilt = dot(taken, vec3(1.0 / 3.0));
-                taken = (rebuilt > 1e-7 ? taken * (own.x * share / rebuilt) : vec3(own.x * share)) + (plain.a > 1e-7 ? plain.rgb * (own.y / plain.a) : lost * (own.y * share / max(lostLevel, 1e-7)));
+                if (uSpecularOn > 0.5 && sum.a > 0.0) taken = takenOfBody(taken, sum, plain, own);
             }
+            // The world: the blocked lamps' highlights as rebuilt from the stored normal and gloss, never more than the fragment took of all its lamps' (the gloss is
+            // stored in 63 steps, which move a sharp highlight's level).
+            else taken += plain.rgb * (uSpecularOn > 0.5 ? min(1.0, own.y / max(plain.a, 1e-7)) : 1.0);
             fragColour = vec4(taken * transmittance, 0.0);
         }
         """;

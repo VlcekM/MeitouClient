@@ -47,6 +47,22 @@ static partial class GiResolveShaders
         """;
 
     /// <summary>
+    /// The readers of the gloss and specular colour a lit fragment stored in its surface (<c>giAlbedoOut</c>, AtmosphereShaders' <c>kenshiLight</c>).
+    /// </summary>
+    internal const string StoredGloss = """
+        // The stored gloss, below 0 where none is.
+        float storedGloss(uvec4 surface) { return (float((surface.w >> 10) & 63u) - 1.0) / 62.0; }
+        // The surface's specular colour: a dielectric's unless the lit fragment stored a metal's (bit 28).
+        vec3 storedSpecular(uvec4 surface)
+        {
+            if ((surface.w & 268435456u) == 0u) return vec3(0.04);   // KenshiLighting.DielectricSpecular
+            vec3 s = vec3(float((surface.z >> 16) & 255u), float(surface.z >> 24), float((surface.w >> 20) & 255u)) / 255.0;
+            return s * s;
+        }
+
+        """;
+
+    /// <summary>
     /// <paramref name="fragment"/> (a final, native-ported fragment shader) with the albedo output at location 1: its <c>main</c> renamed and a new
     /// one that calls it and then writes <c>giAlbedoOut</c> (set by <c>kenshiLight</c>), so early returns and discards keep working.
     /// <paramref name="inShader"/>: the program keeps reading the probes itself (foliage, grass, characters, impostors) and writes 0;

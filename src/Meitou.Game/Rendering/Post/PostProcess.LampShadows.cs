@@ -21,17 +21,17 @@ public sealed unsafe partial class PostProcess
     sealed class LampShadowApplyPass : GiPass
     {
         /// <summary>
-        /// The filtered lost light and the two totals.
+        /// The per-lamp trace's lost light, or the full-screen trace's first total, its filtered flags and its second total.
         /// </summary>
-        public readonly SamplerSlot Lost, Total, Total1;
+        public readonly SamplerSlot Total, Lost, Total1;
 
         /// <summary>
-        /// The sun's term target (its alpha: the lamps' specular a character's fragment took) and whether the totals hold what the apply needs of it.
+        /// The sun's term target (its alpha: the lamps' light a fragment took) and the per-lamp trace's highlights.
         /// </summary>
         public readonly SamplerSlot Specular, Plain;
 
         /// <summary>
-        /// 1 while <see cref="Specular"/> is bound and the first total's alpha holds the light of a character's lamps.
+        /// 1 while <see cref="Specular"/> is bound.
         /// </summary>
         public readonly UniformHandle SpecularOn;
 
@@ -41,15 +41,12 @@ public sealed unsafe partial class PostProcess
         public readonly UniformHandle LampLinear;
 
         /// <summary>
-        /// Compiles the apply (in <paramref name="perLamp"/> mode, <c>uLost</c> is replaced by constant <c>(1, 0)</c> so no full-screen mask target
-        /// is needed) and looks up its slots.
+        /// Compiles the apply of the per-lamp trace or of the full-screen one and looks up its slots.
         /// </summary>
         public LampShadowApplyPass(GpuContext gpu, bool perLamp) : base(gpu,
-            perLamp
-                ? Gi.LampShadowShaders.Apply.Replace("vec2 blocked = texelFetch(uLost, px, 0).rg;", "vec2 blocked = vec2(1.0, 0.0);")
-                : Gi.LampShadowShaders.Apply,
+            perLamp ? Gi.LampShadowShaders.ApplyPerLamp : Gi.LampShadowShaders.Apply,
             perLamp ? "post lamp shadows tiled" : "post lamp shadows") =>
-            (Lost, Total, Total1, Specular, Plain, SpecularOn, LampLinear) = (P.Sampler("uLost"), P.Sampler("uTotal"), P.Sampler("uTotal1"),
+            (Total, Lost, Total1, Specular, Plain, SpecularOn, LampLinear) = (P.Sampler("uTotal"), P.Sampler("uLost"), P.Sampler("uTotal1"),
                 P.Sampler("uSpecular"), P.Sampler("uPlain"), P.Uniform("uSpecularOn"), P.Uniform("uLampLinear"));
     }
 
@@ -146,8 +143,8 @@ public sealed unsafe partial class PostProcess
             return;
         }
 
-        // With the tiles the rays are for what moves alone, a lamp at a time: total1 sums their lost light, and the tiled apply uses constant
-        // (1, 0) without needing _lampLost, _lampScratch or _lampFiltered.
+        // With the tiles the rays are for what moves alone, a lamp at a time: total1 sums their lost light and total their lost highlights, without
+        // _lampLost, _lampScratch or _lampFiltered.
         bool perLamp = lamps.Tiles is not null;
         _lampTotal ??= MakeLampLost();
         var total1 = _lampTotal1 ??= MakeLampLost();
@@ -166,7 +163,7 @@ public sealed unsafe partial class PostProcess
         if (!TraceLampShadows(trace, scene, lamps, depth, surface, perLamp)) return;
 
         ApplyLampShadows(colour, perLamp ? null : _lampFiltered, perLamp ? total1 : _lampTotal, total1,
-            perLamp && TracedTermTarget is not null ? _tracedTerm : null, perLamp);
+            TracedTermTarget is not null ? _tracedTerm : null, perLamp);
     }
 
     /// <summary>
@@ -259,11 +256,15 @@ public sealed unsafe partial class PostProcess
             ? (_lampShadowApplyTiled ??= new LampShadowApplyPass(Gpu, perLamp: true))
             : (_lampShadowApply ??= new LampShadowApplyPass(Gpu, perLamp: false));
         SetGiView(a);
-        if (!perLamp) Bind(a.P, a.Lost, filtered);
         Bind(a.P, a.Total, total);
-        Bind(a.P, a.Total1, total1);
+        if (perLamp) Bind(a.P, a.Plain, _lampTotal);
+        else
+        {
+            Bind(a.P, a.Lost, filtered);
+            Bind(a.P, a.Total1, total1);
+        }
+
         Bind(a.P, a.Specular, specular);
-        Bind(a.P, a.Plain, _lampTotal);
         a.P.Set(a.SpecularOn, specular is not null ? 1f : 0f);
         var apart = LampsApart;
         a.P.Set(a.LampLinear, apart is not null ? Sky.LightModel.LampResponse : 0f);
