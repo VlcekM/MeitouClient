@@ -625,7 +625,7 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
         var extra2Mask = p.FragmentReflection?.Outputs.Any(o => o.Location == 2) == true ? DrawState.Rgba : ColorMask.None;
         LogCreation(d, p);
         Pipeline handle;
-        using (var making = _faults.Enter(p.Name))
+        using (var making = _faults.Enter(d.Name, p.Name))
         {
             handle = PipelineFactory.CreateGraphics(_device, p.VertexModule, fragmentModule, p.Layout, d.Vertex.Inputs, d.Topology, d.Targets,
                 d.Blend, d.ColourMask, d.Polygon, d.AlphaToCoverage, d.DepthClamp, extraMask, p.TessControlModule, p.TessEvaluationModule,

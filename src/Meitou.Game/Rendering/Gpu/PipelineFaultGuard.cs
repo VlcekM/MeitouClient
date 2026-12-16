@@ -26,7 +26,9 @@ public enum PipelineRecord
 /// physical sky's pipeline on an Intel HD 620, driver 101.2140). While a guarded program's pipeline is being made, a marker file names the program.
 /// A start that finds the marker knows the previous run died there and records the program as faulted on that device and driver, so its renderer
 /// does without it from then on. A program made without trouble is recorded as made, once per device and driver. Both files sit in the data folder
-/// (<see cref="Data.World.LoadCaches.Root"/>; the game's device only); deleting <see cref="RecordFile"/> tries every program again.
+/// (<see cref="Data.World.LoadCaches.Root"/>; the game's device only); deleting <see cref="RecordFile"/> tries every program again. A guarded name
+/// is a program's or, for a pipeline whose program is not guarded, the pipeline's own (#2596: <c>characters see-through</c> of the characters'
+/// colour program).
 /// </summary>
 internal sealed class PipelineFaultGuard
 {
@@ -38,7 +40,8 @@ internal sealed class PipelineFaultGuard
     public const string RecordFile = "pipeline-faults.txt";
 
     /// <summary>
-    /// The marker's file: <c>device, driver, program</c> of the pipeline being made, separated by tabs.
+    /// The marker's file: a line per guarded pipeline being made, <c>device, driver, program</c> separated by tabs. Pipelines are made on several
+    /// threads at once, so it lists every one in flight: a fault in any of them is recorded, not only in the last one entered.
     /// </summary>
     const string MarkerFile = "pipeline-making.txt";
 
@@ -63,6 +66,11 @@ internal sealed class PipelineFaultGuard
     readonly HashSet<string> _guarded = [];
 
     /// <summary>
+    /// The guarded names whose pipelines are being made now, once per making (the marker's lines).
+    /// </summary>
+    readonly List<string> _making = [];
+
+    /// <summary>
     /// Guards the records and the marker (pipelines are made on several threads).
     /// </summary>
     readonly object _gate = new();
@@ -82,8 +90,8 @@ internal sealed class PipelineFaultGuard
     }
 
     /// <summary>
-    /// Guards the pipelines of the program named <paramref name="program"/> from now on and returns how making them went before (made, when
-    /// there is no folder to guard with).
+    /// Guards the pipelines of the program, or the pipeline, named <paramref name="program"/> from now on and returns how making them went before
+    /// (made, when there is no folder to guard with).
     /// </summary>
     public PipelineRecord Guard(string program)
     {
@@ -97,32 +105,49 @@ internal sealed class PipelineFaultGuard
     }
 
     /// <summary>
-    /// The scope of making one pipeline of <paramref name="program"/>: the marker names it until the scope ends (nothing for a program not guarded).
+    /// The scope of making the pipeline <paramref name="pipeline"/> of <paramref name="program"/>: the marker names the program, or the pipeline
+    /// when only it is guarded, until the scope ends (nothing when neither is guarded).
     /// </summary>
-    public Making Enter(string program)
+    public Making Enter(string pipeline, string program)
     {
         lock (_gate)
         {
-            if (_folder is null || !_guarded.Contains(program)) return default;
+            if (_folder is null) return default;
 
-            TryWrite(MarkerFile, $"{_device}\t{Clean(program)}");
-            return new Making(this, program);
+            string? name = _guarded.Contains(program) ? program
+                : _guarded.Contains(pipeline) ? pipeline
+                : null;
+            if (name is null) return default;
+
+            _making.Add(name);
+            WriteMarker();
+            return new Making(this, name);
         }
     }
 
     /// <summary>
-    /// The previous run's marker, recorded as a fault of its device and driver and written to the log; then gone.
+    /// The previous run's marker, each of its lines recorded as a fault of its device and driver and written to the log; then gone. Every pipeline
+    /// in flight when the run ended counts: one made without trouble beside the faulting one costs its effect, a fault left unrecorded every start.
     /// </summary>
     void TakeMarker()
     {
-        string? marker = TryRead(MarkerFile)?.Trim();
+        string? marker = TryRead(MarkerFile);
         if (marker is null) return;
 
         TryDelete(MarkerFile);
-        string[] fields = marker.Split('\t');
+        foreach (string line in marker.Split('\n'))
+            RecordFault(line.Trim());
+    }
+
+    /// <summary>
+    /// One marker line recorded as faulted and written to the log (nothing for a line that is not one).
+    /// </summary>
+    void RecordFault(string line)
+    {
+        string[] fields = line.Split('\t');
         if (fields.Length != 3) return;
 
-        TryAppend($"{marker}\tfaulted");
+        TryAppend($"{line}\tfaulted");
         Console.WriteLine($"pipeline  the previous run ended in the driver making a pipeline of {fields[2]} on {fields[0]}, driver {fields[1]}: "
             + $"done without it on that device and driver from now on ({RecordFile} in the data folder)");
     }
@@ -162,11 +187,30 @@ internal sealed class PipelineFaultGuard
     }
 
     /// <summary>
-    /// Ends a pipeline's making: the marker goes.
+    /// Ends a making of <paramref name="name"/>: its line leaves the marker, which goes with the last one.
     /// </summary>
-    void Leave()
+    void Leave(string name)
     {
-        lock (_gate) TryDelete(MarkerFile);
+        lock (_gate)
+        {
+            _making.Remove(name);
+            WriteMarker();
+        }
+    }
+
+    /// <summary>
+    /// Writes the marker with a line per making in flight, or deletes it when there is none (under the gate).
+    /// </summary>
+    void WriteMarker()
+    {
+        if (_making.Count == 0)
+        {
+            TryDelete(MarkerFile);
+            return;
+        }
+
+        var lines = _making.Select(name => $"{_device}\t{Clean(name)}");
+        TryWrite(MarkerFile, string.Join('\n', lines));
     }
 
     /// <summary>
@@ -179,19 +223,20 @@ internal sealed class PipelineFaultGuard
     #region Making
 
     /// <summary>
-    /// The making of one guarded pipeline (<see cref="Enter"/>): <see cref="Made"/> once it is made, then disposed; the default one guards nothing.
+    /// The making of one guarded pipeline (<see cref="Enter"/>), under its guarded name: <see cref="Made"/> once it is made, then disposed; the
+    /// default one guards nothing.
     /// </summary>
-    public readonly struct Making(PipelineFaultGuard? guard, string program) : IDisposable
+    public readonly struct Making(PipelineFaultGuard? guard, string name) : IDisposable
     {
         /// <summary>
-        /// The pipeline was made: the program is recorded as made.
+        /// The pipeline was made: its name is recorded as made.
         /// </summary>
-        public void Made() => guard?.RecordMade(program);
+        public void Made() => guard?.RecordMade(name);
 
         /// <summary>
-        /// The making is over, made or not: the marker goes.
+        /// The making is over, made or not: its line leaves the marker.
         /// </summary>
-        public void Dispose() => guard?.Leave();
+        public void Dispose() => guard?.Leave(name);
     }
 
     #endregion

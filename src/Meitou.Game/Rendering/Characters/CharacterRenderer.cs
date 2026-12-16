@@ -1067,6 +1067,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (gpu.Bindless is BindlessTable { Freed: { } freed }) _staleCheck = new StaleMaterialCheck(freed);
         _colourTimer = new PassTimer(gpu);
         _depthTimer = new PassTimer(gpu);
+        _seeThroughFaulted = gpu.GuardPipelines(SeeThroughPipeline) == PipelineRecord.Faulted;
     }
 
     /// <summary>

@@ -36,9 +36,12 @@ textures stay local, and resizable BAR is not used for uploads. **Observed** in 
 PipelineLibrary caches explicit descriptions and records late creation (LatePipelines). Before it makes one it writes a `pipeline` line to
 log.txt (name, program, model, target formats, samples, vertex inputs, topology, blend and raster state; `compute` for a compute one): a driver
 that faults in the call ends the game with nothing thrown, so the last line names the pipeline (#2142). A renderer with a fallback guards its
-program (`IGpuContext.GuardPipelines`, `PipelineFaultGuard`): while one of its pipelines is made, `pipeline-making.txt` in the data folder names
-the device, driver and program; the next start that finds it logs it, records the program as faulted for that device and driver in
-`pipeline-faults.txt` (a made one is recorded as made, once) and the renderer does without it (`SkyRenderer` falls back to the simple sky; `WorldObjectRenderer` falls back to `objects lean` / `objects solid lean`, dithers see-through items in the opaque pass, and turns off building mip feedback). Deleting `pipeline-faults.txt` tries again; a
+program, or a pipeline by its name when its program is shared (`IGpuContext.GuardPipelines`, `PipelineFaultGuard`): while one is made,
+`pipeline-making.txt` in the data folder holds a line (device, driver, name) per guarded pipeline in flight (they are made on several threads);
+the next start that finds it logs each, records them as faulted for that device and driver in `pipeline-faults.txt` (a made one is recorded as
+made, once) and the renderer does without them (`SkyRenderer` falls back to the simple sky; `WorldObjectRenderer` falls back to `objects lean` /
+`objects solid lean`, dithers see-through items in the opaque pass, and turns off building mip feedback; `CharacterRenderer` dithers its
+see-through items when `characters see-through` faulted, #2596). Deleting `pipeline-faults.txt` tries again; a
 new driver version starts clean. Only the game's device guards (tests' devices do not); Metal guards nothing (every program counts as
 made). `Prepare` has no caller: the loading warm-up draws what makes them, with the reflection (water in view or not) and cloud passes forced on and the portraits requested though the interface is hidden; parts a view may not draw (the terrain resolve's, the see-through items', the build menu's icons) make theirs at the first frame ([bench](bench.md) "Play benchmark").
 CommandList records bindings/draw/dispatch/transfer/dynamic rendering, preserving host pass order.

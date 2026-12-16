@@ -209,7 +209,7 @@ internal sealed unsafe partial class CharacterRenderer
             FogColour = fogColour,
             FogDistance = fogDistance,
         };
-        _seeThroughMode = BlendSeeThrough ? 1u : 0u;
+        _seeThroughMode = BlendSeeThrough && !_seeThroughFaulted ? 1u : 0u;
         try
         {
             DrawView(view, eye, frustum, relative: relative);
@@ -221,6 +221,17 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     #region See-through items (the blended pass)
+
+    /// <summary>
+    /// The blended pass's pipeline name, also the name its driver fault is guarded under (<see cref="IGpuContext.GuardPipelines"/>).
+    /// </summary>
+    const string SeeThroughPipeline = "characters see-through";
+
+    /// <summary>
+    /// Whether the driver faulted making the blended pass's pipeline on an earlier run (#2596, as the buildings' see-through one did on an RTX 5050):
+    /// the see-through items are then dithered into the opaque scene, as with the blended pass off.
+    /// </summary>
+    readonly bool _seeThroughFaulted;
 
     /// <summary>
     /// The batch ids that have held a see-through item's part (<see cref="PartMaterial.SeeThrough"/>): the blended pass draws these batches of the
@@ -287,7 +298,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     public void PrepareSeeThroughPipeline(PassTargets targets)
     {
-        if (_seeThroughPrepared == (_colourProg.P, targets.Formats)) return;
+        if (_seeThroughFaulted || _seeThroughPrepared == (_colourProg.P, targets.Formats)) return;
 
         _seeThroughPrepared = (_colourProg.P, targets.Formats);
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
@@ -295,7 +306,7 @@ internal sealed unsafe partial class CharacterRenderer
         AddInstanceAttributes(attributes);
         var state = SeeThroughState(SceneHost.PassState(targets));
         Gpu.Pipelines.Get(state.Pipeline(_colourProg.P, _colourProg.Layout(attributes), PrimitiveType.Triangles, targets.Formats,
-            "characters see-through"));
+            SeeThroughPipeline));
     }
 
     /// <summary>
@@ -353,7 +364,7 @@ internal sealed unsafe partial class CharacterRenderer
         if (job.Draws.Length < _blended.Count) job.Draws = new DrawJob.Draw[Math.Max(_blended.Count, job.Draws.Length * 2)];
 
         foreach (var b in _blended) job.Draws[job.Count++] = BlendedDraw(b, state, targets.Formats);
-        Gpu.Record("characters see-through", job);
+        Gpu.Record(SeeThroughPipeline, job);
         _blended.Clear();
     }
 
