@@ -295,7 +295,7 @@ public static partial class SaveCapture
                 writer.Write(site, squad.TemplateId, squad.Faction, squad.Money, squad.Ai?.Current?.Id,
                     [.. every.Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))],
                     SnapshotOf(world, squad.Id), dead: dead, board: squad.Ai, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, squadId: squad.Id,
-                    canRegenerate: !squad.SlaveCreated);
+                    canRegenerate: !squad.SlaveCreated, patrolGroup: squad.PatrolGroup);
             }
 
             // Kept while the site is unloaded (the Meitou KeepWild switch): their characters as they were stored.
@@ -306,7 +306,7 @@ public static partial class SaveCapture
                 bool hasLeader = k.Stored.Members.Any(m => m.Leader);
                 writer.Write(site, k.TemplateId, k.Faction, k.Money, k.Stored.Package,
                     [.. k.Stored.Members.Select((m, i) => (m.Cold, m.Position, m.Yaw, CharacterId.None, m.Leader || !hasLeader && i == 0))],
-                        k.Stored.Memory, ai: k.Stored.Ai, squadId: k.Stored.SquadId, canRegenerate: !k.SlaveCreated);
+                        k.Stored.Memory, ai: k.Stored.Ai, squadId: k.Stored.SquadId, canRegenerate: !k.SlaveCreated, patrolGroup: k.PatrolGroup);
             }
         }
     }
@@ -337,7 +337,7 @@ public static partial class SaveCapture
             writer.Write(null, squad.TemplateId, squad.Faction, squad.Money, squad.Ai?.Current?.Id,
                 [.. every.Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))],
                 SnapshotOf(world, squad.Id), persistent: true, dead: dead, board: squad.Ai, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi,
-                squadId: squad.Id);
+                squadId: squad.Id, patrolGroup: squad.PatrolGroup);
         }
     }
 
@@ -371,12 +371,13 @@ public static partial class SaveCapture
         /// declared dead (<c>dead</c>, not persistent, as <c>Platoon::declareDead</c> leaves it); its squad's <paramref name="board"/> gives its
         /// town and arrival hour (none: the new record's null handle and 0), and <paramref name="ai"/> its dialogue-given contract and
         /// <c>change AI</c>, written as every platoon's are (<see cref="WriteAi"/>), so a bought slave's contract outlives a load;
-        /// <paramref name="squadId"/> is the squad whose slaves make its slave list (<see cref="NoteSlaves"/>, -1: none).
+        /// <paramref name="squadId"/> is the squad whose slaves make its slave list (<see cref="NoteSlaves"/>, -1: none);
+        /// <paramref name="patrolGroup"/> its patrol's group (<see cref="Squad.PatrolGroup"/>, -1: none yet), written as its map area.
         /// </summary>
         public void Write(WildSite? site, string templateId, int factionIndex, long money, string? package,
             List<(CharacterCold Cold, Vector3 Position, float Yaw, CharacterId Id, bool Leader)> members, SquadMemoryData? memory = null,
             bool persistent = false, bool dead = false, Ai.Blackboard? board = null, AiSave? ai = null, int squadId = -1,
-            bool canRegenerate = true)
+            bool canRegenerate = true, int patrolGroup = -1)
         {
             var faction = data.FactionRecord(factionIndex);
             factions.TryGetValue(faction.Id, out var state);
@@ -397,7 +398,7 @@ public static partial class SaveCapture
                 hand.Write(record, "hometown");
             }
 
-            WriteMapArea(record, data, at);
+            WriteMapArea(record, data, at, patrolGroup);
             if (package is not null) record.Strings["currentPackage"] = package;
             WriteAi(record, ai);
             WriteCurrentTown(record, board);
@@ -427,15 +428,16 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// A new platoon's region: <c>map area sid</c> = the BIOME_GROUP of the cell it stands in, <c>map area name</c> its name (as every platoon of the
-    /// samples has).
+    /// A new platoon's region: <c>map area sid</c> = its patrol's BIOME_GROUP (<paramref name="patrolGroup"/>, the original writes the
+    /// <c>PatrolInfo</c> group, <c>FUN_1407ecdc0</c>), else the one of the cell it stands in (-1), <c>map area name</c> its name (as every platoon of
+    /// the samples has).
     /// </summary>
-    static void WriteMapArea(FcsRecord record, PopulationData data, Vector3 at)
+    static void WriteMapArea(FcsRecord record, PopulationData data, Vector3 at, int patrolGroup = -1)
     {
         if (data.Biomes is not { } biomes) return;
 
         var (cx, cz) = WeatherAreas.CellOf(at.X, at.Z);
-        int g = biomes.GroupOf(cx, cz);
+        int g = patrolGroup >= 0 && patrolGroup < biomes.Groups.Count ? patrolGroup : biomes.GroupOf(cx, cz);
         if (g < 0) return;
 
         record.Strings["map area sid"] = biomes.Groups[g].Id;

@@ -907,7 +907,14 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
 - **Patrol task** (`Task_Patrol`, loaded; **Verified** by code and disassembly unless marked): the platoon's `PatrolInfo` (+0x1e8: biome
   group, has-home flag and home town position, sector range near/far, `patrol approaches towns`, a smell factor) is made once; the
   start sets the range to (1, 2), or (0, 1) when the platoon has a home town, then orders a move whose destination (`CharMovement`
-  slot 20, mode 3) is drawn by `FUN_1408fc730` from the leader's position:
+  slot 20, mode 3) is drawn by `FUN_1408fc730` from the leader's position.
+  The biome group is set once (**Verified**, decompile): at the spawn from the caller's group (`FUN_14057f4c0`, `FUN_140583a10` → `FUN_1407ecdc0`, which
+  also writes it as the record's `map area sid` / `map area name`), at a save's load from `map area sid` (`FUN_1407ed0f0`; an empty id gives none, an
+  unknown one is looked up as `1357-gamedata.base`, no record of the base data), else at the first patrol from the platoon's place (`FUN_1407ee130`); nothing sets it again, and the neighbour filter below compares with it
+  (`FUN_1408fc730`), as does the fallback, which gets the same group (`FUN_1408fe0d0`), not the group the leader stands in. So a squad that chased or strayed across a region border has no neighbour of its group
+  and takes the fallback (step 3), a point of its own group, and walks back. Meitou (`Squad.PatrolGroup`, `PopulationSystem.PatrolGroupOf`): a save's
+  platoon's `map area sid` (an unknown id as an empty one), else the group of its wild site or of the sector it stands in at its first patrol pass
+  (any loaded squad's, patrolling or not), kept with a kept wild squad and written as a new wild platoon's map area; with no neighbour of its group where it stands, `GroupSpot` (#2655: a Shem beak squad patrolled the Deadlands).
   The picker is reached only through `CharMovement::setPatrolInput` (`FUN_14065eaa0`) in mode 3, which `FUN_1405c6b30` sets when the caller passes the platoon's `PatrolInfo` (+0x1e8); the only callers that do are `Task_Patrol`'s start, update and resume (`FUN_140335fd0`, `FUN_140336120`, `FUN_140336210`, its vtable at `Task_Patrol::vftable`), while the three that pass none (`FUN_140336370`, `FUN_1403364b0`, `FUN_1403365b0`) are the town patrols; off screen uses `FUN_1407ee790` (**Verified**, Ghidra references). So every loaded character acting goal 22 PATROL walks sector to sector, homeless or not, in any package (a town guard included, bound by its home's tether below), and goals 36 Patrolling town and 216 Ransacking (`Task_PatrolTownViolent`) never do. Meitou tests the squad leader's goal (members follow; engine reading). Meitou: `PopulationSystem.PatrolStep` for the homeless sectors' squads and `PatrolLoadedSquads` for all others (a town's, a platoon's).
   1. A coin flip takes the four diagonal or the four straight neighbouring sectors; those of the same biome group with sector flag
      +0x32 clear and weight > 0 enter a cumulative pick.

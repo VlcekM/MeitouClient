@@ -128,10 +128,10 @@ public sealed partial class PopulationSystem
     readonly List<WildSpawn> _wildLog = [];
 
     /// <summary>
-    /// A kept wild squad: its characters, what it was made from and the circle it keeps to.
+    /// A kept wild squad: its characters, what it was made from, the circle it keeps to and its patrol's group (<see cref="Squad.PatrolGroup"/>).
     /// </summary>
     internal sealed record KeptWild(StoredSquad Stored, string TemplateId, int Faction, long Money, int SpawnSize, Vector2 Centre, float Radius,
-        bool SlaveCreated = false);
+        bool SlaveCreated = false, int PatrolGroup = -1);
 
     /// <summary>
     /// The squads an unloaded wild site keeps (empty: none, or the site is loaded).
@@ -863,7 +863,7 @@ public sealed partial class PopulationSystem
             world.Squads.Remove(id);
             if (stored.Members.Count == 0) continue;
             (kept ??= []).Add(new KeptWild(stored, squad.TemplateId, squad.Faction, squad.Money, squad.SpawnSize, squad.HomeCentre,
-                squad.HomeRadius, squad.SlaveCreated));
+                squad.HomeRadius, squad.SlaveCreated, squad.PatrolGroup));
         }
 
         if (kept is not null) _keptWild[site] = kept;
@@ -916,6 +916,7 @@ public sealed partial class PopulationSystem
 
             squad.Money = k.Money;
             squad.SlaveCreated = k.SlaveCreated;
+            squad.PatrolGroup = k.PatrolGroup;
             state.Squads.Add(squad.Id);
             if (_wildSites![site].Kind == WildKind.Nest) BindNest(squad, _wildSites[site].Nest, site);
             setup.Complete();

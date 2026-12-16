@@ -93,6 +93,11 @@ public sealed class Squad
     /// </summary>
     public Vector2? PatrolPoint { get; set; }
     /// <summary>
+    /// The BIOME_GROUP (a position in the biome map's groups) whose sectors its patrol keeps to, set once (the platoon's <c>PatrolInfo</c> group,
+    /// saved as <c>map area sid</c>, docs/game/factions-squads-towns.md "Patrol task"); -1 until its first patrol.
+    /// </summary>
+    public int PatrolGroup { get; set; } = -1;
+    /// <summary>
     /// The building the town gave it as its home (docs/game/factions-squads-towns.md "Town residents"), or the one a save names; the AI takes it as
     /// the squad's own home. Null: none (the AI picks one).
     /// </summary>

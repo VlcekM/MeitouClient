@@ -125,7 +125,7 @@ public sealed partial class PopulationSystem
                 if (zone != site.Zone && SectorAt(zone) is var to and >= 0 && !SlaveInMasterSector(world, i, squad)
                     && MayRefile(world, id, to, zone, slot))
                     _refiles.Add((id, i, to));
-                PatrolStep(world, squad, slot, site.Group, site.Zone);
+                PatrolStep(world, squad, slot, PatrolGroupOf(world, squad, site.Group), site.Zone);
             }
         }
 
@@ -337,8 +337,40 @@ public sealed partial class PopulationSystem
             if (_sectorSeen.Contains(squad.Id) || !table.TryResolveNext(squad.Leader, out int slot) || !table.IsAlive(squad.Leader)) continue;
             var p = table.Previous[slot].Position;
             var (cx, cz) = WeatherAreas.CellOf(p.X, p.Z);
-            if (_data.Biomes!.GroupOf(cx, cz) is var group and >= 0) PatrolStep(world, squad, slot, group, new ZoneCoordinate(cx, cz));
+            int group = PatrolGroupOf(world, squad, _data.Biomes!.GroupOf(cx, cz));
+            if (group >= 0) PatrolStep(world, squad, slot, group, new ZoneCoordinate(cx, cz));
         }
+    }
+
+    /// <summary>
+    /// The biome group a squad's patrol keeps to (<see cref="Squad.PatrolGroup"/>), fixed at its first patrol pass (patrolling or not, an engine
+    /// reading of the original's first patrol): a save's platoon's <c>map area sid</c>,
+    /// else <paramref name="standing"/> (its sector's group, or the one it stands in). The original sets the <c>PatrolInfo</c> group once, from the
+    /// spawn's group or the saved <c>map area sid</c> (<c>FUN_1407ecdc0</c>, <c>FUN_1407ed0f0</c>), else from the platoon's place at its first
+    /// patrol (<c>FUN_1407ee130</c>), and never again, so a squad that chased or wandered into another region patrols back to its own (#2655).
+    /// </summary>
+    int PatrolGroupOf(World world, Squad squad, int standing)
+    {
+        if (squad.PatrolGroup >= 0) return squad.PatrolGroup;
+
+        squad.PatrolGroup = SavedPatrolGroup(world, squad) is var saved and >= 0 ? saved : standing;
+        return squad.PatrolGroup;
+    }
+
+    /// <summary>
+    /// The group a save's platoon names as its <c>map area sid</c> (-1: none, not a save's platoon, or no group of that id). The original looks an
+    /// unknown id up as <c>1357-gamedata.base</c>, which no data has, so it gets no group either (<c>FUN_1407ed0f0</c>) and the first patrol sets it.
+    /// </summary>
+    int SavedPatrolGroup(World world, Squad squad)
+    {
+        if (squad.PlatoonId < 0 || world.Platoons.Find(squad.PlatoonId)?.Saved is not { } saved) return -1;
+        if (!saved.Source.Record.Strings.TryGetValue("map area sid", out string? id) || id.Length == 0) return -1;
+
+        var groups = _data.Biomes!.Groups;
+        for (int g = 0; g < groups.Count; g++)
+            if (groups[g].Id == id) return g;
+
+        return -1;
     }
 
     /// <summary>
@@ -389,6 +421,12 @@ public sealed partial class PopulationSystem
         // No neighbour: for a homeless squad a point of its home's sector, else of its own (engine choice; the original goes to its fallback,
         // FUN_1408fc1a0, which here takes over only where the drawn sector has no spot: GroupSpot).
         var (tx, tz) = count > 0 ? near[drawn] : squad.Town < 0 && home is { } back ? back : (cx, cz);
+
+        // Out of its group with no neighbour of it (a squad that strayed across a region border): the original's fallback (FUN_1408fc1a0) gives
+        // a point of the group, so it walks back (#2655).
+        if (count == 0 && biomes.GroupOf(tx, tz) != group)
+            return GroupSpot(world, group, key, Roll()) is { } inGroup ? (inGroup, false) : null;
+
         if (ApproachesTowns(squad.TemplateId))
         {
             var target = new ZoneCoordinate(tx, tz);
