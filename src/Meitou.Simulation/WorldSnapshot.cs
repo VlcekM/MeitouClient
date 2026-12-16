@@ -2023,6 +2023,11 @@ public readonly record struct ProjectileSnapshot(int Id, Vector3 Position, Vecto
     /// Its speed in units a second (0 once stuck; the renderer's tracers are as long as a moment of it).
     /// </summary>
     public float Speed { get; init; }
+
+    /// <summary>
+    /// A mod's own length of its tracer in units (<c>ModBolt.TracerLength</c>); null: the renderer's rule.
+    /// </summary>
+    public float? TracerLength { get; init; }
 }
 
 /// <summary>

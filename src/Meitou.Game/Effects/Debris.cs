@@ -538,7 +538,7 @@ sealed class Debris(GameHost host)
 
     /// <summary>
     /// The Meitou <c>tracers</c> switch (docs/game/combat.md "Bolt visuals"): a semi-transparent streak behind each drawn bolt in flight, <see
-    /// cref="TracerSeconds"/> of its flight long but never reaching back past the muzzle, so it grows out of the crossbow. When the bolt sticks or
+    /// cref="TracerLength"/> long but never reaching back past the muzzle, so it grows out of the crossbow. When the bolt sticks or
     /// goes, the tail flies on into where it stopped and the streak shrinks away; timed by the shown game time, so a paused game keeps its tracers.
     /// </summary>
     internal void AddTracers(float tickSeconds)
@@ -566,7 +566,7 @@ sealed class Debris(GameHost host)
             if (!_boltHeads.TryGetValue(p.Id, out var head)) continue;
             if (!_trails.TryGetValue(p.Id, out var t) || t.Stopped is not null) _trails[p.Id] = t = new Trail();
             (t.Head, t.Direction, t.Speed) = (head.At, p.Direction, p.Speed);
-            t.Length = MathF.Min(MathF.Min(TracerMaxLength, p.Speed * TracerSeconds), Vector3.Distance(head.At, head.Muzzle));
+            t.Length = MathF.Min(TracerLength(p), Vector3.Distance(head.At, head.Muzzle));
         }
         _trailsGone.Clear();
         foreach (var (id, t) in _trails)
@@ -586,6 +586,13 @@ sealed class Debris(GameHost host)
         }
         foreach (int id in _trailsGone) _trails.Remove(id);
     }
+
+    /// <summary>
+    /// The full length of <paramref name="p"/>'s tracer: a mod's own (<see cref="ProjectileSnapshot.TracerLength"/>, when it is not negative or
+    /// NaN), else <see cref="TracerSeconds"/> of its flight up to <see cref="TracerMaxLength"/>.
+    /// </summary>
+    static float TracerLength(in ProjectileSnapshot p) =>
+        p.TracerLength is float own and >= 0 ? own : MathF.Min(TracerMaxLength, p.Speed * TracerSeconds);
 
     /// <summary>
     /// A tracer's bolt stopped at <paramref name="at"/>: the tail stays where it was drawn and the head moves there, from which the streak shrinks.

@@ -868,6 +868,7 @@ public sealed partial class CombatSystem : IProjectileSource
             RangeLeft = bolt.Range,
             Damage = bolt.Damage,
             Mesh = bolt.Mesh ?? "",
+            TracerLength = bolt.TracerLength,
         };
         _projectiles.Add(fired);
         ShotAt(world, bolt.Target, cold.Faction);
