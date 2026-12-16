@@ -85,9 +85,14 @@ internal sealed class ReplicationCapture
         Masks = masks;
         Factions = factions;
         Seats = seats;
-        Revealed = factions.Keys.ToDictionary(static f => f, f => RevealedTo(masks, f));
-        Details = factions.Values.ToDictionary(static f => f.Faction.Index, f => parts.DetailsOf(f.Faction));
-        OwnZones = factions.Values.ToDictionary(static f => f.Faction.Index, f => ZonesAround(parts, f));
+
+        var keys = factions.Keys.ToArray();
+        var order = factions.Values.ToArray();
+        var reads = ReadFactions(world, parts, masks, keys, order);
+
+        Revealed = Enumerable.Range(0, keys.Length).ToDictionary(i => keys[i], i => reads[i].Revealed);
+        Details = Enumerable.Range(0, order.Length).ToDictionary(i => order[i].Faction.Index, i => reads[i].Details);
+        OwnZones = Enumerable.Range(0, order.Length).ToDictionary(i => order[i].Faction.Index, i => reads[i].OwnZones);
     }
 
     /// <summary>
@@ -123,6 +128,35 @@ internal sealed class ReplicationCapture
     /// </summary>
     static List<PlayerSeat> SeatsOf(World world, IReadOnlyCollection<int>? wanted) =>
         world.Players.Seats.Where(s => wanted is null ? s.Id != 0 : wanted.Contains(s.Id)).ToList();
+
+    /// <summary>
+    /// What a send reads of one faction in play besides its part.
+    /// </summary>
+    /// <param name="Revealed">The sneakers the faction may see (<see cref="RevealedTo"/>).</param>
+    /// <param name="Details">The characters its seats select or inspect (<see cref="ReplicationParts.DetailsOf"/>).</param>
+    /// <param name="OwnZones">The keys of the zones round its characters (<see cref="ZonesAround"/>).</param>
+    readonly record struct FactionReads(List<CharacterSnapshot> Revealed, IReadOnlyList<CharacterSnapshot> Details, int[] OwnZones);
+
+    /// <summary>
+    /// The reads of the factions <paramref name="order"/> (their parts, with their keys <paramref name="keys"/> at the same places), by place:
+    /// each faction's on one of the world's workers while the calling thread waits (fewer than <see cref="World.ParallelFromJobs"/> factions: on
+    /// the calling thread, in order). A read takes the masks, the made seat parts and the publish's characters, none of which changes here, and
+    /// writes its own place, so the result is the same whatever the thread count.
+    /// </summary>
+    static FactionReads[] ReadFactions(World world, ReplicationParts parts, StealthMasks masks, int[] keys, FactionPart[] order)
+    {
+        var reads = new FactionReads[order.Length];
+
+        world.ParallelFor(order.Length, World.ParallelFromJobs, i => reads[i] = ReadFaction(parts, masks, keys[i], order[i]));
+
+        return reads;
+    }
+
+    /// <summary>
+    /// The reads of the faction of <paramref name="faction"/>, whose key in the capture is <paramref name="key"/>.
+    /// </summary>
+    static FactionReads ReadFaction(ReplicationParts parts, StealthMasks masks, int key, FactionPart faction) =>
+        new(RevealedTo(masks, key), parts.DetailsOf(faction.Faction), ZonesAround(parts, faction));
 
     /// <summary>
     /// The sneakers a faction may see: its side's whole, the ones only spotted without what is the sneaker's side's to know.

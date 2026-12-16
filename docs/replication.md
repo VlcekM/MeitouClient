@@ -82,6 +82,12 @@ stations, its market listings (a settlement that reads the same is the listing m
 in the same order). A site's owner, name and public-use mark and a counter's stock, prices and orders have no change count, so these are made again for
 each send and compared, not assumed. The research view is not built again while every value it reads is the same
 ([simulation](simulation.md#threading), `RecordResearchInputs`).
+The views stay on the tick thread, in faction order: their makers keep caches of their own and ask the mods' text sources. What is left of a faction runs on
+the world's workers while the tick thread waits (`World.ParallelFor`, a faction on one worker, from `World.ParallelFromJobs` factions; fewer run on the tick
+thread in order): its singled-out characters' fills and its friendly machines (`FinishFaction`), and the capture's reads of it, the sneakers it may see, its
+seats' details and the zones round its characters (`ReplicationCapture.ReadFactions`). A worker reads the tick's state as the publish's own fills do, the
+publish's characters, the relations and the parts made before it starts (`MakeShared` makes every part made on first use that it reads), and writes its own
+faction's result alone; the results are put together on the tick thread in faction order, so a capture is the same whatever the thread count.
 **Seat parts**: each seat's facts, trade and views are made one after the other (the talk facts are the one step that must be serial), then the fills of
 every character any seat singles out run together on the world's workers (`World.ParallelFor`; the fills of one character, one per seat that singles it
 out, on one worker, as the publish's own fills of one character are). A character's fill is split in what the viewers of one faction who look at it alike
@@ -985,7 +991,8 @@ The send must not touch the world once `Encode` returns: its lazy keyframes are 
 
 **Capture and encode** (**Engine**; `ReplicationCapture`, `ReplicationSend.Encode(capture, previous, newEpoch, parallelFor)`). What the tick thread does for a send is its capture: the
 `ReplicationParts` of the last publish with their lazy parts made (`Freeze`: the characters by zone, the public machines, their sites and zones), the part of each faction and seat in play, the stealth
-masks (`StealthMasks.Find` reads the sneakers' watcher lists), the sneakers each faction may see (copies) and the zones round each faction's characters. The encode reads nothing of the world after
+masks (`StealthMasks.Find` reads the sneakers' watcher lists), the sneakers each faction may see (copies) and the zones round each faction's characters. Within it the world's workers
+fill the characters the seats and the factions single out and make each faction's reads while the tick thread waits ([Per-seat publish](#per-seat-publish)). The encode reads nothing of the world after
 it: the zone, spatial, global and overlay streams, their deltas against the send before and the tables are made from the capture by the job on a worker, through the thread pool on at most
 `HubSettings.EncodeThreads` threads (default half the processors, 1 to 4), beside the next ticks. What the encode reads that a tick changes is the snapshot ring's character objects: a buffer of the ring
 is refilled by the fourth publish after its own (docs/simulation.md "Snapshots"), while `World.PublishSerial` still counts the third, so the job checks `ReplicationCapture.IsIntact` (the counter at

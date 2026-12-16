@@ -233,8 +233,11 @@ public sealed class ReplicationParts
     /// <summary>
     /// Makes the parts of <paramref name="factions"/> that are not made yet, one per <see cref="PlayerFaction.Index"/>: each faction's views one
     /// after the other, in order, as one batch (<see cref="StartFactions"/>), then what the factions' other members are made from alike
-    /// (<see cref="MakeShared"/>), then each faction's characters and friendly machines (<see cref="FinishFaction"/>). A faction's machines are the
-    /// list it was handed at the publish before while they are the same views (<see cref="FactionPartCache"/>).
+    /// (<see cref="MakeShared"/>), then each faction's characters and friendly machines (<see cref="FinishFaction"/>) on the world's workers, a
+    /// faction's by one worker, while the calling thread waits (fewer than <see cref="World.ParallelFromJobs"/> factions: on the calling thread,
+    /// in order). A worker reads the tick's state and writes its faction's pending part alone, and the parts are put together here in the order
+    /// given, so the result is the same whatever the thread count. A faction's machines are the list it was handed at the publish before while
+    /// they are the same views (<see cref="FactionPartCache"/>). Called on the thread that ticks the world, between ticks.
     /// </summary>
     internal void PrepareFactions(IReadOnlyCollection<PlayerFaction> factions)
     {
@@ -243,7 +246,7 @@ public sealed class ReplicationParts
 
         var production = MakeShared();
 
-        for (int i = 0; i < pending.Length; i++) FinishFaction(pending[i], production);
+        _world.ParallelFor(pending.Length, World.ParallelFromJobs, i => FinishFaction(pending[i], production));
 
         var kept = _world.FactionParts;
 
@@ -291,7 +294,8 @@ public sealed class ReplicationParts
 
     /// <summary>
     /// Makes every part made on first use that <see cref="FinishFaction"/> reads (the public machines, their owners and public-use marks, the
-    /// shopkeepers and the sleepers by faction), so that it only reads them; returns the production system (null: the world has none).
+    /// shopkeepers and the sleepers by faction), so that the workers only read them; returns the production system (null: the world has none).
+    /// A part <see cref="FinishFaction"/> comes to read that is made on first use is made here first.
     /// </summary>
     ProductionSystem? MakeShared()
     {
@@ -305,8 +309,9 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// Fills the characters <paramref name="pending"/>'s faction singles out and picks its friendly machines. It reads the tick's state, the
-    /// publish's characters and what <see cref="MakeShared"/> made, and writes <paramref name="pending"/> alone.
+    /// Fills the characters <paramref name="pending"/>'s faction singles out and picks its friendly machines; run by one worker for a faction,
+    /// beside the other factions'. It reads the tick's state as the publish's own fills do (<see cref="World.ForFaction"/>), the publish's
+    /// characters, the relations and what <see cref="MakeShared"/> made, and writes <paramref name="pending"/> alone: no cache, no shared list.
     /// </summary>
     void FinishFaction(PendingFaction pending, ProductionSystem? production)
     {
