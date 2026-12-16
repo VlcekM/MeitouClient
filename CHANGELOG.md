@@ -3,6 +3,31 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.33.0
+
+- Multiplayer: protocol 48, a server and its players all need 0.33.0
+- Multiplayer: servers keep one copy of each Meitou (extras become Edge Type 3; `--no-meitou-limit` turns it off), with RCON `meitous` and `returnmeitou` (#2660)
+- Multiplayer diplomacy: Meitou HUD alerts peace, alliance and war offers with Accept/Decline buttons; alliance actions are clan leaders only (#2568)
+- Multiplayer: clan outpost map icons upgrade by tier (#2689), Squads shows the server's faction cap (#2665) and mod-mismatch boxes scroll (#2684)
+- Multiplayer: dual-sided shop sign spots (such as Stationhouse) face outwards (#2687), and Steam lobbies load `steamclient.dylib` on macOS (#2657)
+- Multiplayer saves: keep clan campaigns, squad outpost locations and contract mission/target towns across loads (#2637)
+- Custom start: live 3D preview of the selected character in its chosen race, gear and backpack, plus per-limb missing or prosthetic options (#2488, #2489)
+- Custom start: Supplies tab for per-character items, Relations tab for faction standings, Map start-location picker and animal Age selector (#2484, #2485, #2486, #2656)
+- Meitou UI: drag portraits in the squad dock to reorder (`Shift` swaps) (#2672), and fix Meitou inventory image boxes (#2645)
+- UI: equipment hiding covers the limbs window so hidden prosthetics draw as natural limbs (#2667), and dragged windows stay clamped inside the viewport (#2677)
+- Controls: `Alt` + right-click no longer takes all from living player characters, preventing accidental animal butchering (#2641)
+- Fixes: `Slavers pay for slaves` sells without checking the slaver's purse (#2615), and `Freed slaves stay free` applies when unlocking shackles or cages (#2693)
+- Gameplay: fogmen pole captives at their nests so Fog Princes eat them (#2642), and out-of-combat pursuit steers to receding targets (#2678)
+- Gameplay: fix carried-bag hauling (#2675), own-cage pickup (#2670), indoor dismantle refunds landing under floors (#2662) and roof rain collectors (#2669)
+- World: wild squads stay patrolling their own biome group (#2655), displaced nests no longer duplicate on load (#2653) and faction names with `/` save cleanly (#2661)
+- Level editor: generators placed in an NPC town feed its power grid regardless of Town Owned (#2644)
+- Rendering: Faithful water uses a graded lattice instead of a quad (fixes blocky AMD iGPU rendering) (#2664), and ocean waves refresh cleanly after inland trips (#2617)
+- Rendering: DLSS falls back to TAA if NGX fails (#2630), character see-through pipelines are fault-guarded (#2596) and weather particle masks skip unchanged pixels (#2624)
+- Settings: unusable graphics cards appear greyed out in the Graphics card list with the reason in their tooltip (#2623)
+- Code mods: `LimbSurgery` API to amputate, detach and fit prosthetics (#2654), fitted prosthetics keep mod tags on save (#2658) and mod bolts support `TracerLength` (#2673)
+- Code mods: display-side `AddPoseModifier` (#2695) and `AddCameraModifier` hooks (#2696), plus `AddTerrainDecal`, `AddTracer` and full-resolution particle opt-in (#2699)
+- Code mods: `AddStatsContent` stats panel hook, `AddBuildingEventFeed` lifecycle feed and read-only input, environment and `ActiveDialogue` state on `ModFrame` (#2698, #2700, #2701)
+
 ## v0.32.0
 
 - Multiplayer: servers send 15 updates a real second at every game speed, so 2x to 5x no longer multiplies bandwidth and encode work
