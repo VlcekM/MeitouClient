@@ -67,8 +67,8 @@ public struct GeometryRecord
 
     /// <summary>
     /// Bit 0: an object lit as an interior (<c>WorldObjectRenderer.RayInterior</c>): a ray's hit on it takes the probes' light in full, none of the
-    /// sky's. Bit 1: the floor view hides it (<c>WorldObjectRenderer.RayHidden</c>): what lies under it is a room seen through the cut
-    /// (<see cref="RoomMaskPass"/>). Bits 8 to 15: how much of a caster not wholly shown the sun's rays take (<see cref="Fade"/>; 0: all of it).
+    /// sky's. Bit 1: the floor view hides it (<c>WorldObjectRenderer.RayHidden</c>): the radiance cache's and the traced sun's rays may
+    /// pass it. Bits 8 to 15: how much of a caster not wholly shown the sun's rays take (<see cref="Fade"/>; 0: all of it).
     /// </summary>
     public uint Interior;
 

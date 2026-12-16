@@ -71,7 +71,7 @@ static class TracedSunShaders
     /// <summary>
     /// Whether a point is walled in: at least seven of eight level rays of 300 units from 2 units over it meet an object (shown or hidden). A face of
     /// a viewed building's shell that is turned up is the street's (a plinth, a ledge, the top of a cut wall) unless it lies inside the walls (a
-    /// skirting, a step, a dais), where the room's roof shades it and the room's exposure is its own.
+    /// skirting, a step, a dais), where the room's roof shades it.
     /// </summary>
     public const string Enclosed = """
         bool enclosed(vec3 o)

@@ -296,17 +296,16 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         /// </summary>
         public readonly SamplerSlot Luminance, Last;
         /// <summary>
-        /// The program's uniforms <c>uLevel</c>, <c>uBlend</c>, <c>uBand</c>, <c>uIndoor</c>, <c>uShade</c>.
+        /// The program's uniforms <c>uLevel</c>, <c>uBlend</c>, <c>uBand</c>, <c>uShade</c>.
         /// </summary>
-        public readonly UniformHandle Level, Blend, Band, Indoor, Shade;
+        public readonly UniformHandle Level, Blend, Band, Shade;
         /// <summary>
         /// Compiles the program and resolves its handles.
         /// </summary>
         public AdaptPass(GpuContext gpu) : base(gpu, PostProcessShaders.Adapt, "post adapt")
         {
             (Luminance, Last) = (P.Sampler("uLuminance"), P.Sampler("uLast"));
-            (Level, Blend, Band, Indoor) = (P.Uniform("uLevel"), P.Uniform("uBlend"), P.Uniform("uBand"), P.Uniform("uIndoor"));
-            Shade = P.Uniform("uShade");
+            (Level, Blend, Band, Shade) = (P.Uniform("uLevel"), P.Uniform("uBlend"), P.Uniform("uBand"), P.Uniform("uShade"));
         }
     }
 
@@ -806,7 +805,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
                 _fogRate.Distance, _fogRate.Image, _fogRate.Neutral, _giAlbedo, _giLow, _giLowSky, _ssrLowSky, _shafts.Injected, _shafts.Light,
                 _shafts.Scatter, _shafts.Raw, _shafts.History, _gtaoPacked, _gtaoGuideTarget, _terrainResolve, _terrainReliefA, _terrainReliefB, _lampLost, _ssrHit,
                 _ssrLow, _tracedTerm, _tracedMask, _tracedScratch, _lampScratch, _lampFiltered, _lampTotal, _lampTotal1, _characterVisibility,
-                _characterGatherLast, _characterGatherPooled, _roomMask, _modNormals }
+                _characterGatherLast, _characterGatherPooled, _modNormals }
             .OfType<Target2D>();
 
     /// <summary>
@@ -825,8 +824,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _giAlbedo = _giLow = _giLowSky = _ssrLowSky = _softDepth = _modNormals = null;
         _tracedTerm = _tracedMask = _tracedScratch = _lampScratch = _lampFiltered = _lampTotal = _lampTotal1 = null;
         _lampLost = _ssrHit = _ssrLow = null;
-        _characterVisibility = _characterGatherLast = _characterGatherPooled = _roomMask = null;
-        _characterVisibilityFrame = _roomMaskFrame = -1;
+        _characterVisibility = _characterGatherLast = _characterGatherPooled = null;
+        _characterVisibilityFrame = -1;
         FreeLateFogShadow();
         _lateParticles.Free();
         _fireLight.Free();
@@ -860,7 +859,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         ReleaseIdleLateFogShadow(now);
         _lateParticles.ReleaseIfIdle(now, IdleReleaseMs);
         _fireLight.ReleaseIfIdle(now, IdleReleaseMs);
-        ReleaseIdleRoomMask(now);
     }
 
     /// <summary>
@@ -938,7 +936,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         using (var batch = Gpu.Uploads.Begin())
         {
             // Colour (RGBA16F) and depth (GL's 24 bit, a 32-bit float buffer, reversed-Z: DepthConvention) the scene is drawn into. Colour needs
-            // storage for MergedKernels.Velocity (cleanColour) and MergedKernels.InteriorGain.
+            // storage for MergedKernels.Velocity (cleanColour).
             _sceneColour = Make(batch, w, h, InternalFormat.Rgba16F, TextureMinFilter.Linear, "post scene colour", storage: true);
             _sceneDepth = Make(batch, w, h, InternalFormat.DepthComponent24, TextureMinFilter.Nearest, "post scene depth");
             if (up.Temporal)
@@ -1349,15 +1347,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         }
         if (ao && !_aoApplied) Stamp("ssao");
 
-        // The rooms in view at their own exposure (MergedKernels.Exposure's gain, from last frame's picture), before anything reads the colour:
-        // with or without an upscaler (the rooms are measured as drawn with the gain). The fire's light (FireLight) is drawn first and scaled
-        // with them: the composite reads it against the scene's colour.
+        // The fire's light: the composite reads it against the scene's colour.
         _fireLight.Run();
-        if (RoomMaskNow is { } roomPixels && _sceneColour is not null)
-        {
-            _merged.InteriorGain(roomPixels, _sceneColour);
-            if (_fireLight.Now is { } fireLight) _merged.InteriorGain(roomPixels, fireLight);
-        }
 
         // The upscaler: the scene at the render size becomes the display-size picture the rest of the chain reads.
         CopySurfaceNormals();
@@ -3354,37 +3345,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     public const float ShadeExposureReference = 0.57f;
     /// <summary>
-    /// Above 0 (an interior is in view, lit by its probes): the band's minimum follows the scene down, to the mean luminance times this, and no
-    /// lower than <see cref="IndoorExposureFloor"/> of itself. The game's minimum is set for a room lit evenly by its ambient; a room lit by
-    /// its lamps alone is several times darker and stayed under it, at one fixed exposure.
-    /// </summary>
-    public float IndoorExposure { get; set; }
-    /// <summary>
-    /// The band's minimum over a lamp-lit room's mean luminance as the game showed it: in the Hub's bar at night the minimum is 0.42 and the
-    /// room lit by the game's ambient measured 0.1435 (linear, the picture's mean before exposure).
-    /// </summary>
-    public const float IndoorExposureScale = 2.9f;
-    /// <summary>
-    /// The least share of the band's minimum the indoor exposure goes down to: a room with no lamp lit stays dark.
-    /// </summary>
-    public const float IndoorExposureFloor = 1f / 3f;
-    /// <summary>
-    /// The least adapted luminance an interior in view goes down to, whatever the hour (0: <see cref="IndoorExposureFloor"/> of the band's
-    /// minimum alone): the night's minimum times <see cref="IndoorExposureFloor"/>. A room's lamps are the same by day, when the band's minimum
-    /// is the open sky's: a third of that left the room 2.4 times darker at noon than at midnight.
-    /// </summary>
-    public float IndoorExposureMin { get; set; }
-    /// <summary>
-    /// The most an interior's pixels are scaled over the picture's exposure (<see cref="MergedKernels.InteriorGain"/>).
-    /// </summary>
-    public const float IndoorExposureMaxGain = 8;
-
-    /// <summary>
-    /// The share of <paramref name="bandMin"/> the indoor exposure goes down to (<see cref="IndoorExposureMin"/>).
-    /// </summary>
-    float IndoorFloorShare(float bandMin) =>
-        IndoorExposureMin > 0 ? MathF.Min(IndoorExposureFloor, IndoorExposureMin / MathF.Max(bandMin, 1e-4f)) : IndoorExposureFloor;
-    /// <summary>
     /// The adaptation rate (1 / s): <see cref="AdaptiveExposureRate"/> with Adaptive exposure, else the game's.
     /// </summary>
     internal static float Rate(PostOptions o) => o.AdaptiveExposure ? AdaptiveExposureRate : AdaptationRate;
@@ -3437,10 +3397,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
             float mblend = InstantAdaptation || !_adaptedValid || _adaptedFrames < 2 ? 1 : 1 - MathF.Exp(-mdt * Rate(Options));
             (_adaptA, _adaptB) = (_adaptB, _adaptA);
             var mband = ExposureBand();
-            var rooms = RoomMaskNow;
             var mshade = _exposureHold is null ? ShadeExposure : default;
-            float indoor = rooms is null ? 0 : IndoorExposure;
-            _merged.Exposure(mblend, mband, _postColour, _adaptA!, _adaptB!, indoor, IndoorFloorShare(mband.Min), rooms, mshade);
+            _merged.Exposure(mblend, mband, _postColour, _adaptA!, _adaptB!, mshade);
             _adaptedValid = true;
             _adaptedFrames = Math.Min(_adaptedFrames + 1, 2);
             return;
@@ -3466,7 +3424,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         bool pinned = _exposureHold is not null;
         var band = ExposureBand();
         ap.P.Set(ap.Band, band.Min, band.Max);
-        ap.P.Set(ap.Indoor, pinned ? 0 : IndoorExposure, IndoorFloorShare(band.Min));
         var shade = pinned ? default : ShadeExposure;
         ap.P.Set(ap.Shade, shade.Scale, shade.Floor);
         Draw(ap.P, _adaptB!);

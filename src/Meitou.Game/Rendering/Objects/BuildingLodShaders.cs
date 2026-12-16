@@ -323,8 +323,8 @@ static class BuildingLodShaders
             giInterior = mod(floor(vInterior), 2.0) > 0.5;
             // A wall of the shell of a building whose inside is viewed (the instance's half, WorldObjectRenderer.Emit) that does not face the
             // building's middle is seen from the street, whatever hidden part hangs over it (a cornice, a jetty), and so is what faces up (a
-            // plinth, a ledge, the top of a wall the view cuts): lit as the outside and no room's pixel (Gi.RoomMaskPass). Lit as the room, a
-            // ledge under the hidden eaves and a cut wall's top took the room's exposure (light squares and rims on the outside). The mark (surface bit 30) also
+            // plinth, a ledge, the top of a wall the view cuts): lit as the outside. Lit as the room, a
+            // ledge under the hidden eaves and a cut wall's top took the room's light (light squares and rims on the outside). The mark (surface bit 30) also
             // tells the traced sun's rays to pass what the view hides (TracedSunShaders): under hidden floors and eaves these were black; lit
             // without any shadow or probe instead, they were flat and bright in another caster's shadow.
             vec3 shellFace = cross(dFdx(vWorld), dFdy(vWorld));

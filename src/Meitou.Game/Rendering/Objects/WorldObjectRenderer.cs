@@ -1893,16 +1893,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     internal bool RayInterior(ObjectStreamer.Instance inst) => IndoorFurniture(inst);
 
     /// <summary>
-    /// Whether the eye stands inside a building of the interior view, under its cover (<see cref="InteriorVolume.Covered"/>): it then sees
-    /// the rooms from inside, with no floor hidden between it and them (the character editor's bar, a camera brought down into a room).
-    /// </summary>
-    internal bool EyeIndoors(Vector3 eye) =>
-        InteriorView.Count > 0 && InteriorAt(eye) is { } room && InteriorView.ContainsKey(room.PlacementId) && room.Covered(eye);
-
-    /// <summary>
     /// Whether the floor view leaves the instance out of the picture while the rays still hold it (<see cref="LeftOutOfRays"/>): a part or an
-    /// object above the viewed floor of a building in the interior view. What lies under one is a room seen through the cut
-    /// (<c>Gi.RoomMaskPass</c>).
+    /// object above the viewed floor of a building in the interior view.
+    /// (<see cref="Gi.GeometryRecord.Interior"/> bit 1).
     /// </summary>
     internal bool RayHidden(ObjectStreamer.Instance inst) => InteriorHidden(inst.Placed) || StandsAbove(inst);
 

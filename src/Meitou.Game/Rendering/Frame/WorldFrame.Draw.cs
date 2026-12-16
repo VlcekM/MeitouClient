@@ -591,15 +591,6 @@ static partial class WorldFrame
         // The game's exposure (0.55 over the mean luminance, clamped to its band) goes with the game's sky and light.
         post.AutoExposure = (gpu.Sky.MinLuminance, gpu.Sky.MaxLuminance);
         post.ShadeExposure = post.Options.AdaptiveExposure ? ShadeExposure(gpu.Sky, post.Options.AdaptiveExposureStrength) : default;
-
-        // A room lit by its probes (Indoor GI) is as dark as its lamps leave it: the exposure follows it under the game's minimum.
-        if (post is PostProcess exposed)
-        {
-            bool indoors = gpu.GiActive && gpu.Probes is { InteriorEnabled: true } && gpu.Objects is { InteriorView.Count: > 0 };
-            float nightFloor = KenshiLighting.MinLuminance(-1, gpu.Sky.Exposure.Min, gpu.Sky.Exposure.NightDarkness);
-            exposed.IndoorExposure = indoors ? PostProcess.IndoorExposureScale : 0;
-            exposed.IndoorExposureMin = nightFloor * PostProcess.IndoorExposureFloor;
-        }
         post.WaterHeight = render.Water && render.SurfaceHiddenOutside is null && gpu.Water is not null ? WorldWater.Height : null;
         UpdateHeatHaze(gpu, post, sun.Y);
 
@@ -1701,7 +1692,6 @@ static partial class WorldFrame
         var camera = f.Camera;
 
         FinishOpaqueLight(ref f);
-        gpu.Post?.RunRoomMask(ProbesLight(gpu) ? gpu.Gi : null, gpu.Objects?.EyeIndoors(f.Eye) == true);
         StageClock.Lap(StageClock.LampShadows);
 
         post.Context.BeginTransientPhase(TransientPhase.Reflections);
