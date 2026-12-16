@@ -323,6 +323,26 @@ public sealed class ModHost
     internal ModPostPasses PostPasses => _registry.PostPasses;
 
     /// <summary>
+    /// The mods' building event feeds (docs/modding.md "Building event feed"), handed the buildings' changes by the host once a frame.
+    /// </summary>
+    internal ModBuildingEvents BuildingEvents => _registry.BuildingEvents;
+
+    /// <summary>
+    /// Every mod's display-side character pose modifiers (docs/modding.md "Pose modifiers"), in priority order.
+    /// </summary>
+    internal ModPoseModifiers PoseModifiers => _registry.PoseModifiers;
+
+    /// <summary>
+    /// Every mod's display-side camera modifiers (docs/modding.md "Camera modifiers"), in priority order.
+    /// </summary>
+    internal ModCameraModifiers CameraModifiers => _registry.CameraModifiers;
+
+    /// <summary>
+    /// The mods' character stats panel contributors (docs/modding.md "Stats panel content"), which the stats window calls as it builds.
+    /// </summary>
+    internal ModStatsExtensions StatsContent => _registry.StatsContent;
+
+    /// <summary>
     /// The mods' overrides of the look settings (docs/modding.md "Graphics overrides"), laid over the options while the world is drawn.
     /// </summary>
     internal Game.Rendering.Post.GraphicsOverrides Graphics => _registry.Graphics;
@@ -331,6 +351,16 @@ public sealed class ModHost
     /// The mods' display-only ribbon trails (docs/modding.md "Trails"), sampled and handed to the particles by the host once a frame.
     /// </summary>
     internal ModTrails Trails => _registry.Trails;
+
+    /// <summary>
+    /// The mods' display-only terrain decals (docs/modding.md "Terrain decals"), handed to the blood's decal store by the host once a frame.
+    /// </summary>
+    internal ModDecals Decals => _registry.Decals;
+
+    /// <summary>
+    /// The mods' display-only tracer streaks (docs/modding.md "Tracers"), handed to the particles by the host once a frame.
+    /// </summary>
+    internal ModTracers Tracers => _registry.Tracers;
 
     /// <summary>
     /// The mods' active playback audio modulations (docs/modding.md "Audio modulation"), attached to <see cref="Game.Audio.WwisePlayer"/>.

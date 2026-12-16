@@ -10,6 +10,7 @@ using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Objects;
 using Meitou.Game.Rendering.Profiling;
+using Meitou.Modding;
 using Vk = Silk.NET.Vulkan;
 
 namespace Meitou.Game.Rendering.Characters;
@@ -27,6 +28,11 @@ namespace Meitou.Game.Rendering.Characters;
 /// </summary>
 internal sealed unsafe partial class CharacterRenderer : IDisposable
 {
+    /// <summary>
+    /// Display-side character pose modifiers registered by code mods (<see cref="ModContext.AddPoseModifier"/>); null when none.
+    /// </summary>
+    internal ModPoseModifiers? PoseModifiers { get; set; }
+
     /// <summary>
     /// The device everything is drawn on.
     /// </summary>
@@ -1552,11 +1558,17 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// </summary>
     void ChooseReposes()
     {
+        var poseMods = PoseModifiers is { Any: true } pm ? pm : null;
         int inWorld = 0;
         for (int i = 0; i < _liveCount; i++) if (!_live[i].PortraitOnly) inWorld++;
         if (inWorld < ThinFromCharacters)
         {
-            for (int i = 0; i < _liveCount; i++) _live[i].Repose = !_live[i].Frozen && (!_live[i].OffScreen || _live[i].MustPose);
+            for (int i = 0; i < _liveCount; i++)
+            {
+                ref var l = ref _live[i];
+                bool force = ModWantsRepose(in l, poseMods);
+                l.Repose = !l.Frozen && (!l.OffScreen || l.MustPose || force);
+            }
             return;
         }
 
@@ -1570,9 +1582,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         foreach (int i in order)
         {
             ref var l = ref _live[i];
+            bool force = ModWantsRepose(in l, poseMods);
             if (l.OffScreen)
             {
-                l.Repose = l.MustPose;
+                l.Repose = l.MustPose || force;
                 continue;
             }
             int interval = PoseInterval(l.Pixels);
@@ -1582,7 +1595,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             // new period.
             double phase = unchecked((ulong)l.Key * 0x9E3779B97F4A7C15UL) / 18446744073709551616.0;
             long bucket = interval == 1 ? _updateStamp : (long)Math.Floor(_poseSeconds * PoseRateHz / interval + phase);
-            l.Repose = !l.Frozen && (l.MustPose || bucket != l.State.PoseBucket);
+            l.Repose = !l.Frozen && (l.MustPose || force || bucket != l.State.PoseBucket);
             l.State.PoseBucket = bucket;
         }
     }
@@ -1726,8 +1739,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         (state.Bones, state.Previous) = (state.Previous, state.Bones);
         state.Attach.CopyTo(state.PreviousAttach, 0);
 
+        // The code mods' pose modifiers (docs/modding.md "Pose modifiers"): a replacement pose before the skinning, the palette after the sway.
+        bool snap = state.Posed < 0 || l.Snap;
+        var poseMods = PoseModifiers is { Any: true } mods ? mods : null;
+        var poseContext = poseMods is null ? default : PoseContextOf(in l, rig, snap);
+        var bones = poseMods is null ? l.Bones : poseMods.ResolveBonePose(in poseContext, l.Bones);
+
         var scratch = rig.Rent();
-        scratch.Pose(asset.Shape, _layers.AsSpan(l.LayerStart, l.LayerCount), state.Bones, l.Bones, (l.HeadPitch * 0.4f, l.HeadPitch * 0.6f),
+        scratch.Pose(asset.Shape, _layers.AsSpan(l.LayerStart, l.LayerCount), state.Bones, bones, (l.HeadPitch * 0.4f, l.HeadPitch * 0.6f),
             l.UnitMovement);
         foreach (var part in asset.Parts)
             if (part.AttachIndex >= 0) state.Attach[part.AttachIndex] = scratch.TagTransform(part.Bone, part.Offset);
@@ -1736,24 +1755,46 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         Sway(in l, state, scratch);
         rig.Return(scratch);
 
+        poseMods?.ModifyPalette(in poseContext, state.Bones.AsSpan(0, asset.PaletteCount));
+
         if (BigHeadMode.Enabled)
         {
-            bool snap = state.Posed < 0 || l.Snap;
-            BigHeadMode.Apply(asset, state.Bones, state.Attach, in l.World, _motionSeconds, snap, l.Bones is not null, ref state.Bobble);
+            BigHeadMode.Apply(asset, state.Bones, state.Attach, in l.World, _motionSeconds, snap, bones is not null, ref state.Bobble);
         }
         else
         {
             state.Bobble.Valid = false;
         }
 
-        if (state.Posed < 0 || l.Snap)
+        if (snap)
         {
             state.Bones.CopyTo(state.Previous, 0);
             state.Attach.CopyTo(state.PreviousAttach, 0);
         }
         state.Posed = _updateStamp;
-        state.PosedRagdoll = l.Bones;
+        state.PosedRagdoll = bones;
     }
+
+    /// <summary>
+    /// Whether a code mod's pose modifier keeps the unfrozen character <paramref name="l"/> posing this frame
+    /// (<see cref="IPoseModifier.NeedsRepose"/>).
+    /// </summary>
+    static bool ModWantsRepose(in Live l, ModPoseModifiers? mods) => mods is not null && !l.Frozen && mods.NeedsRepose(l.Key);
+
+    /// <summary>
+    /// What the pose modifiers are told of character <paramref name="l"/> being posed on <paramref name="rig"/>.
+    /// </summary>
+    PoseModifierContext PoseContextOf(in Live l, SkeletonRig rig, bool snap) => new()
+    {
+        CharacterKey = l.Key,
+        Rig = rig,
+        World = l.World,
+        Scale = l.Scale,
+        IsInterior = l.Interior,
+        IsPortrait = l.PortraitOnly,
+        Snap = snap,
+        MotionSeconds = _motionSeconds,
+    };
 
     /// <summary>
     /// The hanging gear's swing (<see cref="GearSway"/>, the <c>sway</c> switch): each sway point of a person posed at a readable size, out of a

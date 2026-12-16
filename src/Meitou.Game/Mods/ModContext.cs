@@ -1,6 +1,7 @@
 using HarmonyLib;
 using Meitou.Content;
 using Meitou.Data;
+using Meitou.Data.Ui;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
@@ -656,6 +657,19 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Registers a display-side contributor called when the character stats panel builds its controls (docs/modding.md "Stats panel content"), in
+    /// mod load order, with the shown character's id and the panel's <see cref="UiControl"/> list: the MyGUI stats screen of the Faithful
+    /// interface; the Meitou HUD's stats window does not call it. Zero simulation or <c>World.StateHash</c> impact; a throw disables the
+    /// contributor and logs once.
+    /// </summary>
+    public void AddStatsContent(Action<CharacterId, List<UiControl>> contributor)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(contributor);
+        Pending.StatsContent.Add(contributor);
+    }
+
+    /// <summary>
     /// The resolved combat hits for display (docs/modding.md "Hit feed"): once a frame on the host's thread, the hits of the ticks since the last
     /// frame, oldest first; not called for a frame without any. A tick may be in flight, so <paramref name="view"/> must not touch the world, and the
     /// list is reused: copy what you keep. A throw is logged and the feed gets no more hits.
@@ -718,6 +732,32 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Registers a display-side character pose modifier (docs/modding.md "Pose modifiers"): called during character reposing in ascending
+    /// <see cref="IPoseModifier.Priority"/> order, with zero simulation or <c>World.StateHash</c> impact. <see cref="IPoseModifier.NeedsRepose"/>
+    /// runs on the host thread; <see cref="IPoseModifier.ResolveBonePose"/> and <see cref="IPoseModifier.ModifyPalette"/> may run on worker threads
+    /// in parallel across characters and must be thread-safe. A throw disables the modifier and logs once.
+    /// </summary>
+    public void AddPoseModifier(IPoseModifier modifier)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(modifier);
+        Pending.PoseModifiers.Add(modifier);
+    }
+
+    /// <summary>
+    /// Registers a display-side camera modifier (docs/modding.md "Camera modifiers"): called once per frame on the host thread in ascending
+    /// <see cref="ICameraModifier.Priority"/> order, with scoped <see cref="CameraModifierContext.FieldOfViewOverride"/>, depth-of-field,
+    /// <c>CinematicView</c>, and Photo Mode lifecycle notifications. Zero simulation or <c>World.StateHash</c> impact; a throw disables the
+    /// modifier and logs once.
+    /// </summary>
+    public void AddCameraModifier(ICameraModifier modifier)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(modifier);
+        Pending.CameraModifiers.Add(modifier);
+    }
+
+    /// <summary>
     /// The mod's hook in the game's lighting shaders (docs/modding.md "Lighting hooks"): its switch and the parameters its GLSL reads, set while
     /// the game runs. Null when the manifest declares no <c>lighting</c>, or the game left the hook out (its file is missing or does not pass
     /// the checks: the log says why).
@@ -756,6 +796,25 @@ public sealed class ModContext
         Pending.PostPasses.Add(pass);
         return pass;
     }
+
+    /// <summary>
+    /// Stamps a display-only terrain decal (scorch mark, blood stain, impact mark) at <paramref name="position"/> (docs/modding.md "Terrain
+    /// decals"), <paramref name="size"/> world units across (<see cref="ModDecals.MinSize"/> to <see cref="ModDecals.MaxSize"/>), fading over
+    /// <paramref name="lifeSeconds"/> of game time (<see cref="ModDecals.MinLifeSeconds"/> to <see cref="ModDecals.MaxLifeSeconds"/>).
+    /// <paramref name="abgrColour"/> is packed ABGR (alpha in the top byte, red in the bottom). Capped at <see cref="ModDecals.MaxPerFrame"/> per
+    /// frame; zero simulation or <c>World.StateHash</c> impact. Returns false if a value is not finite or out of range, or the frame cap is reached.
+    /// </summary>
+    public bool AddTerrainDecal(Data.World.TerrainDecalType type, System.Numerics.Vector3 position, System.Numerics.Vector2 direction, float size,
+        uint abgrColour, float lifeSeconds = 99f) =>
+        _registry.Decals.Add(type, position, direction, size, abgrColour, lifeSeconds);
+
+    /// <summary>
+    /// Queues a display-only tracer streak from <paramref name="tail"/> to <paramref name="head"/> for this frame (docs/modding.md "Tracers"; drawn
+    /// at full resolution by <see cref="Game.Rendering.Particles.ParticleRenderer"/>). Capped at <see cref="ModTracers.MaxPerFrame"/> per frame;
+    /// zero simulation or <c>World.StateHash</c> impact. Returns false if parameters are invalid or the frame cap is reached.
+    /// </summary>
+    public bool AddTracer(System.Numerics.Vector3 head, System.Numerics.Vector3 tail, float width, System.Numerics.Vector4 colour) =>
+        _registry.Tracers.Add(head, tail, width, colour);
 
     /// <summary>
     /// Plays a display-only effect on <paramref name="anchor"/> (docs/modding.md "Visual effects"): a world point, a character's bone or held
@@ -851,6 +910,18 @@ public sealed class ModContext
         CheckOpen();
         ArgumentNullException.ThrowIfNull(view);
         Pending.ProjectileFeeds.Add(new ModProjectileFeed(Id, view));
+    }
+
+    /// <summary>
+    /// Subscribes to read-only building lifecycle transitions (placed, completed, destroyed/ruined, repaired, removed) observed on the host
+    /// thread across snapshots (docs/modding.md "Building event feed"; <c>WorldSnapshot.Buildings</c> only, not nests or town buildings).
+    /// Strictly display/host-side: zero simulation or <c>World.StateHash</c> impact. A throw disables the subscriber and logs once.
+    /// </summary>
+    public void AddBuildingEventFeed(Action<IReadOnlyList<BuildingLifecycleEvent>> view)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(view);
+        Pending.BuildingEventFeeds.Add(view);
     }
 
     /// <summary>

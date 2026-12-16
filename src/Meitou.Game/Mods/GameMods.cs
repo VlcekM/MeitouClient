@@ -80,6 +80,19 @@ sealed class GameMods(GameHost host)
     /// The epoch of the world the mods' trails were kept for; a new world drops them.
     /// </summary>
     long _trailsFor;
+    /// <summary>
+    /// The epoch of the world the mods' terrain decals were queued for; a new world drops them.
+    /// </summary>
+    long _decalsFor = -1;
+    /// <summary>
+    /// The epoch of the world the mods' tracers were queued for; a new world drops them.
+    /// </summary>
+    long _tracersFor = -1;
+    /// <summary>
+    /// The epoch of the world and the <see cref="Simulation.WorldSnapshot.BuildingsRevision"/> the building event feed last diffed; a new world
+    /// seeds it again.
+    /// </summary>
+    (long Epoch, long Built) _buildingEventsAt = (-1, -1);
 
     /// <summary>
     /// The enabled mods' names and folders, in load order, read once (<see cref="EnabledModFolders"/>).
@@ -279,6 +292,7 @@ sealed class GameMods(GameHost host)
         Mods.Terrain.Install = host.Install;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
+        if (host.ActiveCharacters is { } characters) characters.PoseModifiers = Mods.PoseModifiers;
         Mods.Graphics.Bind(host.WorldOptions.Post);
 
         // No mod was found with a data phase, so an entry that is one anyway has it where the scan cannot see it.
@@ -299,6 +313,7 @@ sealed class GameMods(GameHost host)
         Mods.Terrain.Install = host.Install;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
+        if (host.ActiveCharacters is { } characters) characters.PoseModifiers = Mods.PoseModifiers;
         Mods.Graphics.Bind(host.WorldOptions.Post);
         KeepModSettings(prepared);
     }
@@ -402,12 +417,13 @@ sealed class GameMods(GameHost host)
         if (Mods.ArrangesFactionList) ui.FactionWindow.ArrangeList = Mods.ArrangeFactionList;
         if (Mods.JobTypeTexts.Count > 0) ui.OrdersPanel.JobTypeTexts = Mods.JobTypeTexts;
         if (Mods.JobTypeLabels.Count > 0) ui.OrdersPanel.JobTypeLabels = Mods.JobTypeLabels;
+        if (Mods.StatsContent.Any) ui.ModStats = Mods.StatsContent;
         foreach (var notice in Mods.Notices) ui.Notice(notice, true);
     }
 
     /// <summary>
-    /// Once a frame before the draw, in both loops (after the blood, the trails and the wakes): the mods' hits, frames, projectiles, effects, trails
-    /// and glows, a pending write of their settings, and their faults' notices.
+    /// Once a frame before the draw, in both loops (after the blood, the trails and the wakes): the mods' hits, frames, projectiles, building events,
+    /// effects, trails, terrain decals, tracers and glows, a pending write of their settings, and their faults' notices.
     /// </summary>
     internal void UpdateModsFrame()
     {
@@ -415,8 +431,11 @@ sealed class GameMods(GameHost host)
         UpdateModHits();
         UpdateModFrames();
         UpdateModProjectiles();
+        UpdateModBuildingEvents();
         UpdateModEffects();
         UpdateModTrails();
+        UpdateModDecals();
+        UpdateModTracers();
         UpdateModGlows();
         WriteModSettings();
         UpdateModFaults();
@@ -508,6 +527,70 @@ sealed class GameMods(GameHost host)
 
         _effectPlayer ??= new ModEffectPlayer(host);
         if (trails.Count > 0 || particles.Ribbons.Count > 0) trails.Advance(particles.LastStep, _effectPlayer, particles.Ribbons);
+    }
+
+    /// <summary>
+    /// Once a frame: drains code mods' display-only terrain decals into <see cref="Effects.BloodDecals.DecalStore"/> (docs/modding.md "Terrain
+    /// decals"); without the store (the Blood setting off) they are dropped, so the queue does not stay full. A new world drops the old one's.
+    /// </summary>
+    void UpdateModDecals()
+    {
+        if (Mods is null) return;
+
+        var decals = Mods.Decals;
+        long epoch = host.Session?.Epoch ?? 0;
+        if (_decalsFor != epoch)
+        {
+            _decalsFor = epoch;
+            decals.Clear();
+        }
+        if (decals.Count == 0) return;
+
+        if (host.BloodDecals?.DecalStore is { } store) decals.Drain(store);
+        else decals.Clear();
+    }
+
+    /// <summary>
+    /// Once a frame, after the bolts' tracers: drains code mods' display-only tracer streaks into
+    /// <see cref="Rendering.Particles.ParticleRenderer.Tracers"/> (docs/modding.md "Tracers"); without the particles they are dropped, so the queue
+    /// does not stay full. A new world drops the old one's.
+    /// </summary>
+    void UpdateModTracers()
+    {
+        if (Mods is null) return;
+
+        var tracers = Mods.Tracers;
+        long epoch = host.Session?.Epoch ?? 0;
+        if (_tracersFor != epoch)
+        {
+            _tracersFor = epoch;
+            tracers.Clear();
+        }
+        if (tracers.Count == 0) return;
+
+        if (host.Gpu?.Particles is { } particles) tracers.Drain(particles.Tracers);
+        else tracers.Clear();
+    }
+
+    /// <summary>
+    /// Once a frame: diffs <see cref="Simulation.WorldSnapshot.Buildings"/> when <c>BuildingsRevision</c> changes and notifies
+    /// <see cref="ModContext.AddBuildingEventFeed"/> subscribers (docs/modding.md "Building event feed").
+    /// </summary>
+    void UpdateModBuildingEvents()
+    {
+        if (Mods is not { BuildingEvents.Any: true } mods || host.Session is not { } session) return;
+
+        var snapshot = session.CurrentSnapshot;
+        var at = (Epoch: session.Epoch, Built: snapshot.BuildingsRevision);
+        if (at.Epoch != _buildingEventsAt.Epoch)
+        {
+            mods.BuildingEvents.Reset();
+            _buildingEventsAt = (at.Epoch, -1);
+        }
+        if (at.Built == _buildingEventsAt.Built) return;
+
+        _buildingEventsAt = at;
+        mods.BuildingEvents.Advance(snapshot.Buildings);
     }
 
     /// <summary>

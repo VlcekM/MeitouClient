@@ -118,6 +118,11 @@ sealed partial class PlayerInterface
     internal Action<Key>? LuaKeyDown;
 
     /// <summary>
+    /// Code mods' character stats panel content contributors (<see cref="Modding.ModContext.AddStatsContent"/>).
+    /// </summary>
+    internal Modding.ModStatsExtensions? ModStats;
+
+    /// <summary>
     /// The interface style, Faithful (the original's layouts) or Meitou.
     /// </summary>
     public UiMode UiMode { get; set; }

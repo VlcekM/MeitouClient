@@ -184,9 +184,26 @@ sealed class ModRegistrations
     /// </summary>
     public List<ModFrameView> Frames { get; } = [];
     /// <summary>
+    /// Display-side character pose modifiers (<see cref="ModContext.AddPoseModifier"/>).
+    /// </summary>
+    public List<IPoseModifier> PoseModifiers { get; } = [];
+    /// <summary>
     /// The post passes, in registration order.
     /// </summary>
     public List<PostPass> PostPasses { get; } = [];
+    /// <summary>
+    /// Display-side camera modifiers (<see cref="ModContext.AddCameraModifier"/>).
+    /// </summary>
+    public List<ICameraModifier> CameraModifiers { get; } = [];
+    /// <summary>
+    /// Read-only building lifecycle feed subscribers (<see cref="ModContext.AddBuildingEventFeed"/>).
+    /// </summary>
+    public List<Action<IReadOnlyList<BuildingLifecycleEvent>>> BuildingEventFeeds { get; } = [];
+    /// <summary>
+    /// Character stats panel content contributors (<see cref="ModContext.AddStatsContent"/>).
+    /// </summary>
+    public List<Action<CharacterId, List<Data.Ui.UiControl>>> StatsContent { get; } = [];
+    /// <summary>
     /// The placement rules.
     /// </summary>
     public List<ModPlacementRule> PlacementRules { get; } = [];
@@ -423,6 +440,22 @@ sealed class ModRegistry
     /// </summary>
     public ModPostPasses PostPasses { get; } = new();
     /// <summary>
+    /// Every mod's display-side character pose modifiers (<see cref="ModContext.AddPoseModifier"/>), in priority order.
+    /// </summary>
+    public ModPoseModifiers PoseModifiers { get; } = new();
+    /// <summary>
+    /// Every mod's display-side camera modifiers (<see cref="ModContext.AddCameraModifier"/>), in priority order.
+    /// </summary>
+    public ModCameraModifiers CameraModifiers { get; } = new();
+    /// <summary>
+    /// Every mod's read-only building lifecycle feed subscribers (<see cref="ModContext.AddBuildingEventFeed"/>).
+    /// </summary>
+    public ModBuildingEvents BuildingEvents { get; } = new();
+    /// <summary>
+    /// Every mod's character stats panel content contributors (<see cref="ModContext.AddStatsContent"/>).
+    /// </summary>
+    public ModStatsExtensions StatsContent { get; } = new();
+    /// <summary>
     /// The mods' overrides of the look settings (<see cref="ModContext.Graphics"/>).
     /// </summary>
     public Game.Rendering.Post.GraphicsOverrides Graphics { get; } = new();
@@ -430,6 +463,14 @@ sealed class ModRegistry
     /// The mods' display-only ribbon trails (<see cref="ModContext.KeepTrail"/>).
     /// </summary>
     public ModTrails Trails { get; } = new();
+    /// <summary>
+    /// Display-only terrain decals queued by code mods (<see cref="ModContext.AddTerrainDecal"/>).
+    /// </summary>
+    public ModDecals Decals { get; } = new();
+    /// <summary>
+    /// Display-only tracer streaks queued by code mods (<see cref="ModContext.AddTracer"/>).
+    /// </summary>
+    public ModTracers Tracers { get; } = new();
     /// <summary>
     /// The record types' names by type number.
     /// </summary>
@@ -545,6 +586,10 @@ sealed class ModRegistry
         SavesWritten.AddRange(r.SavesWritten);
         Frames.AddRange(r.Frames);
         PostPasses.Add(r.PostPasses);
+        PoseModifiers.Add(mod, r.PoseModifiers);
+        CameraModifiers.Add(mod, r.CameraModifiers);
+        BuildingEvents.Add(mod, r.BuildingEventFeeds);
+        StatsContent.Add(mod, r.StatsContent);
         PlacementRules.AddRange(r.PlacementRules);
         if (r.Settings is not null) Settings.Add(r.Settings);
     }
