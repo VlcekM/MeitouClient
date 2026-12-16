@@ -196,11 +196,14 @@ sealed class TitleScreen(GameHost host)
     }
 
     /// <summary>
-    /// <paramref name="kit"/> with the character's saved stumps and prosthetics, as the world loads them (SavedLimbs).
+    /// <paramref name="kit"/> with the character's saved stumps and prosthetics, as the world loads them (SavedLimbs), its hidden prosthetics
+    /// drawn as natural limbs.
     /// </summary>
     static Data.Characters.Loadout WithSavedLimbs(Data.Characters.Loadout kit, SaveCharacter character, GameDatabase db)
     {
-        if (character.Medical is { } medical && character.Platoon.File is { } file) SavedKit.SetLimbs(kit, file, medical, db);
+        if (character.Medical is not { } medical || character.Platoon.File is not { } file) return kit;
+
+        SavedKit.SetLimbs(kit, file, medical, db, SavedKit.ReadHiddenSlots(character.GameState));
         return kit;
     }
 

@@ -536,7 +536,7 @@ internal static class SavedCharacters
         if (sc.Inventory is not null && appearances is { } source
             && SavedKit.LoadoutOf(sc.Appearance, savedItems, data.Db, serial, null, hiddenSlots) is { } kit)
         {
-            SavedKit.SetLimbs(kit, medical, data.Db);
+            SavedKit.SetLimbs(kit, medical, data.Db, hiddenSlots);
             look = source.Create(sc.RecordId, kit, shaved);
         }
 
@@ -551,7 +551,7 @@ internal static class SavedCharacters
 
             if (worn is not null)
             {
-                SavedKit.SetLimbs(worn, medical, data.Db);
+                SavedKit.SetLimbs(worn, medical, data.Db, hiddenSlots);
                 look = again.Create(sc.RecordId, worn, shaved) ?? look;
             }
         }

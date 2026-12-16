@@ -74,6 +74,11 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (e.Screen == "loot" && e.Widget == "LimbsButton") player.InventoryWindows.ToggleLimbs(player.TradeWindows.LootBody());
         else if (e.Screen == "trader" && e.Widget == "ArrangeButton")
             player.Say(new Simulation.Trading.ArrangeStock { Tick = player.Session.CommandTick });
+        else if (InventoryWindows.ScreenKind(e.Screen) is "inventory" or "limbs"
+            && e.Action.StartsWith(InventoryLayout.SlotToggleActionPrefix, StringComparison.Ordinal))
+        {
+            ToggleSlotHidden(e);
+        }
         else if (InventoryWindows.ScreenKind(e.Screen) is "inventory" or "bag")
         {
             if (e.Widget == "OpenBagButton") player.InventoryWindows.ToggleBag(player.InventoryWindows.WindowCharacter(e.Screen));
@@ -83,19 +88,22 @@ sealed class ScreenRouter(PlayerInterface player)
                 bool bag = InventoryWindows.ScreenKind(e.Screen) == "bag";
                 player.Say(new Simulation.Items.ArrangeInventory(lead.Id, bag) { Tick = player.Session.CommandTick });
             }
-            else if (InventoryWindows.ScreenKind(e.Screen) == "inventory"
-                && e.Action.StartsWith(InventoryLayout.SlotToggleActionPrefix, StringComparison.Ordinal)
-                && player.InventoryWindows.WindowCharacter(e.Screen) is { } visOwner
-                && player.IsViewers(visOwner))
-            {
-                string section = e.Action[InventoryLayout.SlotToggleActionPrefix.Length..];
-                if (Simulation.Items.InventoryCommands.IsHideableSlot(section))
-                {
-                    bool hide = !visOwner.HiddenSlots.Contains(section);
-                    player.Say(new Simulation.Items.SetSlotHidden(visOwner.Id, section, hide) { Tick = player.Session.CommandTick });
-                }
-            }
         }
+    }
+
+    /// <summary>
+    /// A slot's visibility toggle pressed in the inventory or limbs window (<see cref="InventoryLayout.AddSlotVisibilityToggles"/>): hides or shows
+    /// that section on the window's character, when it is the viewer's.
+    /// </summary>
+    void ToggleSlotHidden(MyGuiEvent e)
+    {
+        if (player.InventoryWindows.WindowCharacter(e.Screen) is not { } owner || !player.IsViewers(owner)) return;
+
+        string section = e.Action[InventoryLayout.SlotToggleActionPrefix.Length..];
+        if (!Simulation.Items.InventoryCommands.IsHideableSlot(section)) return;
+
+        bool hide = !owner.HiddenSlots.Contains(section);
+        player.Say(new Simulation.Items.SetSlotHidden(owner.Id, section, hide) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -548,7 +556,7 @@ sealed class ScreenRouter(PlayerInterface player)
                 item.Index, clip, charge: item.Charge, colour: item.Colour, rotated: item.Rotated, playerFaction: lead.IsPlayer);
         }
 
-        if (id == "inventory" && player.IsViewers(lead))
+        if (id is "inventory" or "limbs" && player.IsViewers(lead))
             player.InventoryLayout.AddSlotVisibilityToggles(controls, lead);
     }
 

@@ -338,14 +338,21 @@ public static class SavedKit
     /// <summary>
     /// Puts the non-natural limbs of <paramref name="medical"/> (stumps, prosthetics, crushed) and a cut-off head into <paramref name="loadout"/>.
     /// </summary>
-    public static void SetLimbs(Loadout loadout, Bodies.MedicalState? medical, GameDatabase db)
+    public static void SetLimbs(Loadout loadout, Bodies.MedicalState? medical, GameDatabase db) => SetLimbs(loadout, medical, db, null);
+
+    /// <summary>
+    /// As <see cref="SetLimbs(Loadout, Bodies.MedicalState, GameDatabase)"/>, a prosthetic whose section is in <paramref name="hiddenSlots"/>
+    /// drawn as the natural limb (<see cref="ShownLimb"/>).
+    /// </summary>
+    public static void SetLimbs(Loadout loadout, Bodies.MedicalState? medical, GameDatabase db, IReadOnlySet<string>? hiddenSlots)
     {
         for (int k = 0; k < loadout.Limbs.Length; k++)
         {
-            loadout.Limbs[k] = medical?.LimbPart(k) is { Limb: not Bodies.LimbState.Original } p
+            var limb = medical?.LimbPart(k) is { Limb: not Bodies.LimbState.Original } p
                 ? new LoadoutLimb((int)p.Limb, p.Limb == Bodies.LimbState.Replaced && p.Replacement is { } r ? db.Find(r.StringId) : null,
                     Colour: ColourOf(db, p.ReplacementItem?.ColourId))
                 : null;
+            loadout.Limbs[k] = ShownLimb(limb, k, hiddenSlots);
         }
 
         loadout.Decapitated = medical?.Decapitated == true;
@@ -356,7 +363,13 @@ public static class SavedKit
     /// <see cref="Bodies.MedicalState"/>, as <see cref="SavedLimbs.Apply"/> reads them: a replaced slot whose prosthetic record is missing is a
     /// stump.
     /// </summary>
-    public static void SetLimbs(Loadout loadout, SaveFile file, FcsRecord medical, GameDatabase db)
+    public static void SetLimbs(Loadout loadout, SaveFile file, FcsRecord medical, GameDatabase db) => SetLimbs(loadout, file, medical, db, null);
+
+    /// <summary>
+    /// As <see cref="SetLimbs(Loadout, SaveFile, FcsRecord, GameDatabase)"/>, a prosthetic whose section is in <paramref name="hiddenSlots"/>
+    /// drawn as the natural limb (<see cref="ShownLimb"/>).
+    /// </summary>
+    public static void SetLimbs(Loadout loadout, SaveFile file, FcsRecord medical, GameDatabase db, IReadOnlySet<string>? hiddenSlots)
     {
         int bits = medical.Ints.GetValueOrDefault(SaveLimbs.Key);
         var fitted = SaveLimbs.Read(file, medical);
@@ -367,14 +380,25 @@ public static class SavedKit
             var prosthetic = state == 2 && fitted[k] is { } item && db.Find(item.BaseId) is { Type: FcsRecordType.LimbReplacement } record
                 ? record
                 : null;
-            loadout.Limbs[k] = state switch
+            var limb = state switch
             {
                 0 => null,
                 2 when prosthetic is not null => new LoadoutLimb(2, prosthetic, fitted[k]!.Level, ColourOf(db, fitted[k]!.ColourId)),
                 2 => new LoadoutLimb(1),
                 _ => new LoadoutLimb(state),
             };
+            loadout.Limbs[k] = ShownLimb(limb, k, hiddenSlots);
         }
+    }
+
+    /// <summary>
+    /// How limb <paramref name="k"/> is drawn: a prosthetic whose section is hidden (<see cref="CharacterCold.HiddenSlots"/>) as the natural limb
+    /// (null); a stump or crushed limb, which is no gear, as it is.
+    /// </summary>
+    static LoadoutLimb? ShownLimb(LoadoutLimb? limb, int k, IReadOnlySet<string>? hiddenSlots)
+    {
+        if (limb is not { State: (int)Bodies.LimbState.Replaced } || hiddenSlots is null) return limb;
+        return hiddenSlots.Contains(Meitou.Data.Gameplay.Bodies.LimbReplacement.SlotOf(k)) ? null : limb;
     }
 
     /// <summary>

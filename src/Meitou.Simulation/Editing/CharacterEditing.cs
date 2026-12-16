@@ -274,7 +274,7 @@ public static class CharacterEditing
         var kit = SavedKit.LoadoutOf(record, worn, data.Db, look.Loadout?.Seed ?? 0, null, cold.HiddenSlots);
 
         // Stumps and prosthetics stay on the edited look.
-        if (kit is not null) SavedKit.SetLimbs(kit, cold.Medical, data.Db);
+        if (kit is not null) SavedKit.SetLimbs(kit, cold.Medical, data.Db, cold.HiddenSlots);
         if (kit is not null && data.Appearances?.Create(cold.RecordId, kit, cold.Shaved) is { } updated)
         {
             cold.Appearance = updated;

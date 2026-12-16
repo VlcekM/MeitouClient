@@ -315,8 +315,9 @@ sealed class InventoryLayout(PlayerInterface player)
 
     /// <summary>
     /// Adds a small corner visibility toggle button (and a subtle dimming veil when hidden) to every enabled, hideable worn equipment slot of
-    /// <paramref name="lead"/> (vanilla armour/clothing/belt/backpack plus any mod-added <see cref="ModSlots"/>). Shown only on the viewer's own
-    /// character inventory windows, never on looted NPCs or other player factions' characters.
+    /// <paramref name="lead"/> (vanilla armour/clothing/belt/backpack plus any mod-added <see cref="ModSlots"/>, and in the limbs window each open
+    /// prosthetic slot). Shown only on the viewer's own character inventory and limbs windows, never on looted NPCs or other player factions'
+    /// characters.
     /// </summary>
     internal void AddSlotVisibilityToggles(List<UiControl> controls, CharacterSnapshot lead)
     {

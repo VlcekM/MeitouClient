@@ -336,7 +336,7 @@ sealed class CharacterAssembly(PopulationData data)
             is not { } kit)
             return;
 
-        Saving.SavedKit.SetLimbs(kit, cold.Medical, data.Db);
+        Saving.SavedKit.SetLimbs(kit, cold.Medical, data.Db, cold.HiddenSlots);
         if (data.Appearances?.Create(cold.RecordId, kit, cold.Shaved) is { } updated) cold.Appearance = updated;
     }
 
