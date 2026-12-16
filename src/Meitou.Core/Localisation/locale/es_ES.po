@@ -9038,8 +9038,8 @@ msgstr "Alianza ofrecida a {1}."
 msgid "Only me"
 msgstr "Solo yo"
 
-msgid "Only your faction's leaders can end an alliance."
-msgstr "Solo los líderes de tu facción pueden terminar una alianza."
+msgid "Only your faction's leaders can make or end an alliance."
+msgstr "Solo los líderes de tu facción pueden formar o terminar una alianza."
 
 msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
 msgstr "Abre la tienda para que los visitantes puedan comprar mercancía disponible y completar tus órdenes de compra."

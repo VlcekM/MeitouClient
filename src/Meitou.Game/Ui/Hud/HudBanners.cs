@@ -71,9 +71,9 @@ internal sealed class HudBanners
     }
 
     /// <summary>
-    /// What an offer banner shows: its title, the line under it and its Accept button's caption (null: no Accept button).
+    /// What an offer banner shows: its title, the line under it, its Accept button's caption (null: no Accept button) and whether it has Decline.
     /// </summary>
-    readonly record struct OfferBanner(string Title, string Detail, string? Accept);
+    readonly record struct OfferBanner(string Title, string Detail, string? Accept, bool Decline = true);
 
     /// <summary>
     /// Draws all active top banners anchored at <paramref name="placement"/>, shifting below <paramref name="pausedBounds"/> when they overlap.
@@ -492,11 +492,11 @@ internal sealed class HudBanners
     float DrawDiplomacyOffer(KitCanvas canvas, PlayerInterface player, DiplomacySection.OfferAlert alert, int index, float centerX, float cursorY,
         float viewportW, float s)
     {
-        var banner = new OfferBanner(alert.Title, alert.Detail, alert.Accept);
+        var banner = new OfferBanner(alert.Title, alert.Detail, alert.Accept, Decline: alert.DeclineAction is not null);
         var press = DrawOfferBanner(canvas, banner, DiplomacyScope, index, centerX, cursorY, viewportW, s);
 
         if (press == OfferPress.Close) _dismissedOffers.Add((alert.Offer.From, alert.Offer.Expires));
-        else if (press == OfferPress.Decline) player.FactionWindow.Diplomacy.Press(alert.DeclineAction);
+        else if (press == OfferPress.Decline && alert.DeclineAction is { } decline) player.FactionWindow.Diplomacy.Press(decline);
         else if (press == OfferPress.Accept) player.FactionWindow.Diplomacy.Press(alert.AcceptAction);
 
         return cursorY + OfferBannerHeight * s + 8f * s;
@@ -504,7 +504,7 @@ internal sealed class HudBanners
 
     /// <summary>
     /// Draws an offer banner at <paramref name="cursorY"/> centred at <paramref name="centerX"/>: its title over its line, then Accept (when it
-    /// has a caption), Decline and the close button; returns the button pressed this frame. <paramref name="scope"/> and <paramref name="index"/>
+    /// has a caption), Decline (when it has one) and the close button; returns the button pressed this frame. <paramref name="scope"/> and <paramref name="index"/>
     /// tell the buttons of the banner kinds and their rows apart.
     /// </summary>
     static OfferPress DrawOfferBanner(KitCanvas canvas, OfferBanner banner, uint scope, int index, float centerX, float cursorY, float viewportW,
@@ -526,13 +526,15 @@ internal sealed class HudBanners
         float btnH = 28f * s;
         float acceptW = banner.Accept is null ? 0f : MathF.Max(btnW, canvas.Renderer.MeasureText(banner.Accept, 11f * s) + 20f * s);
         var closeR = new UiRect(r.X + r.Width - padX - closeSz, r.Y + (r.Height - closeSz) * 0.5f, closeSz, closeSz);
-        var declineR = new UiRect(closeR.X - gap - btnW, r.Y + (r.Height - btnH) * 0.5f, btnW, btnH);
+        float declineW = banner.Decline ? btnW : 0f;
+        var declineR = new UiRect(closeR.X - gap - declineW, r.Y + (r.Height - btnH) * 0.5f, declineW, btnH);
         var acceptR = new UiRect(declineR.X - gap - acceptW, r.Y + (r.Height - btnH) * 0.5f, acceptW, btnH);
 
         var press = OfferPress.None;
         if (canvas.ForgedButton(KitMotion.Id(scope, index, 0), closeR, "x", fontSize: 11f, uppercase: false, tooltip: Loc.Tr("Close")))
             press = OfferPress.Close;
-        if (canvas.ForgedButton(KitMotion.Id(scope, index, 1), declineR, Loc.Tr("Decline"), danger: true, fontSize: 11f, uppercase: false))
+        var declineId = KitMotion.Id(scope, index, 1);
+        if (banner.Decline && canvas.ForgedButton(declineId, declineR, Loc.Tr("Decline"), danger: true, fontSize: 11f, uppercase: false))
             press = OfferPress.Decline;
         if (banner.Accept is { } accept && canvas.PaperButton(KitMotion.Id(scope, index, 2), acceptR, accept, fontSize: 11f, uppercase: false))
             press = OfferPress.Accept;

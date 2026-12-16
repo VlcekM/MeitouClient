@@ -9850,8 +9850,8 @@ msgstr "已向 {1} 提议结盟。"
 msgid "Only me"
 msgstr "仅自己"
 
-msgid "Only your faction's leaders can end an alliance."
-msgstr "只有派系领袖才能解除同盟。"
+msgid "Only your faction's leaders can make or end an alliance."
+msgstr "只有派系领袖才能缔结或解除同盟。"
 
 msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
 msgstr "开启商店，让来访玩家能够购买库存商品并向你的收购订单出售物品。"

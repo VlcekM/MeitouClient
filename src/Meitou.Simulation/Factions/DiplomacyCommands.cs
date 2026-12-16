@@ -32,8 +32,8 @@ public sealed record WithdrawPeaceCommand(int Faction) : DiplomacyCommand(Factio
 public sealed record DeclinePeaceCommand(int Faction) : DiplomacyCommand(Faction);
 
 /// <summary>
-/// The seat's faction, neutral with <see cref="DiplomacyCommand.Faction"/>, offers it an alliance; when that faction has offered an alliance
-/// already, this accepts it and sets their treaty to allied. An offer lapses after <see cref="PeaceOffers.LifeSeconds"/>.
+/// The seat's faction, neutral with <see cref="DiplomacyCommand.Faction"/>, offers it an alliance (leaders only); when that faction has offered
+/// an alliance already, this accepts it and sets their treaty to allied. An offer lapses after <see cref="PeaceOffers.LifeSeconds"/>.
 /// </summary>
 public sealed record OfferAllianceCommand(int Faction) : DiplomacyCommand(Faction);
 

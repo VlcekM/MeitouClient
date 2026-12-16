@@ -20,17 +20,15 @@ static class Diplomacy
     internal static void Apply(World world, PopulationData data, DiplomacyCommand command)
     {
         if (world.Players.SeatOf(command) is not { Faction: { Exists: true } own } seat) return;
-        if (command is DeclareWarCommand or BreakAllianceCommand && !Leadership.MayDeclareWar(seat))
-        {
-            world.Post(command, command is BreakAllianceCommand
-                ? Loc.Tr("Only your faction's leaders can end an alliance.")
-                : Leadership.WarRefusal());
-            return;
-        }
-
         if (Other(world, own, command.Faction) is not { } other)
         {
             world.Post(command, Loc.Tr("There is no such player faction."));
+            return;
+        }
+
+        if (LeadersOnly(world, own, other, command) is { } refusal && !Leadership.LeadsDiplomacy(seat))
+        {
+            world.Post(command, refusal);
             return;
         }
 
@@ -56,6 +54,19 @@ static class Diplomacy
                 break;
         }
     }
+
+    /// <summary>
+    /// What a seat that does not lead <paramref name="own"/> is told when it gives <paramref name="command"/>; null for a command any member may give.
+    /// War and alliances are the leaders': declaring war, and offering, accepting, withdrawing, declining or ending an alliance.
+    /// </summary>
+    static string? LeadersOnly(World world, PlayerFaction own, PlayerFaction other, DiplomacyCommand command) => command switch
+    {
+        DeclareWarCommand => Leadership.WarRefusal(),
+        OfferAllianceCommand or BreakAllianceCommand => Leadership.AllianceRefusal(),
+        WithdrawPeaceCommand when world.Players.Peace.Find(own.Index, other.Index) is { Alliance: true } => Leadership.AllianceRefusal(),
+        DeclinePeaceCommand when world.Players.Peace.Find(other.Index, own.Index) is { Alliance: true } => Leadership.AllianceRefusal(),
+        _ => null,
+    };
 
     /// <summary>
     /// The host turns mutual war on or off; every human faction is told, and turning it on ends the fights between factions not at war.

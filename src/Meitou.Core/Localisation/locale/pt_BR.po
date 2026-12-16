@@ -9456,8 +9456,8 @@ msgstr "Aliança oferecida a {1}."
 msgid "Only me"
 msgstr "Só eu"
 
-msgid "Only your faction's leaders can end an alliance."
-msgstr "Apenas os líderes da sua facção podem encerrar uma aliança."
+msgid "Only your faction's leaders can make or end an alliance."
+msgstr "Apenas os líderes da sua facção podem formar ou encerrar uma aliança."
 
 msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
 msgstr "Abra a loja para que visitantes possam comprar produtos em estoque e atender às suas ordens de compra."
