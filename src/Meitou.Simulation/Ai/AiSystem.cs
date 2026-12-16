@@ -4291,7 +4291,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (squad.SavedTown is { } saved)
         {
             if (world.Saved is { } placed)
-                (squad.StayTown, squad.StaySince) = saved.Applied(squad.StayTown, h => Saving.CurrentTownSave.TownOf(world, placed, h));
+                (squad.StayTown, squad.StaySince) = saved.Applied(squad.StayTown, h => Saving.CurrentTownSave.TownOf(world, placed, h), world);
             squad.SavedTown = null;
         }
 
@@ -4989,14 +4989,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // from its template (FUN_140272c20 reads currenttown and towntime into the platoon's blackboard).
         if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { SavedTown: { } stay } platoon)
         {
-            if (world.Saved is { } placed) stay.Apply(squad.Ai, h => Saving.CurrentTownSave.TownOf(world, placed, h));
+            if (world.Saved is { } placed) stay.Apply(squad.Ai, h => Saving.CurrentTownSave.TownOf(world, placed, h), world);
             platoon.SavedTown = null;
         }
         if (squad.SavedAi is { } saved)
         {
             _rules.Bind(this, world, squad);
             saved.Apply(squad.Ai, data.Ai, _rules, world.Saved is { } population ? population.CharacterOf : null,
-                world.Saved is { } towns ? h => Saving.WarSave.Town(world, towns, h) : null);
+                world.Saved is { } towns ? h => Saving.WarSave.Town(world, towns, h) : null, world);
             squad.SavedAi = null;
 
             // A saved replacementAI clears the template's packages; the constructor then adds the faction's fallback (FUN_1407ee2d0).

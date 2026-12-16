@@ -383,6 +383,12 @@ saved: the null handle, `carrying` cleared. A clan-owned slave is written with i
 key is left out for it, as for an owner outside the game data); its owner and owner character are the sidecar's `slaveOwners` row, found by the
 slave's handle and applied when the character is made. A squad's memory of a clan (`memory` rows) is read back with the platoon's own keys when its
 squad is made; the rows of NPC squads and slaves whose platoon is not made are kept from save to save.
+A handle naming a clan's outpost (which has none in the original's files) is written null, with the outpost's instance id beside it in the string
+`meitou outpost <handle key>` (`ClanOutpostKeys`), which the load reads where the handle names no town: the war states' campaign towns
+([WAR_SAVESTATE](#war_savestate-type-9-faction-campaigns)) and a platoon's `currenttown`, `mission town` and `target town`
+([platoon blackboard](#platoon-blackboard)). `mission target` gets none: a base defender's is its `mission town`, which the load takes it from.
+Saves written before these keys kept a `currenttown` the record held before (the squad loads in that town, or in none) and a contract's null
+`mission town` and `target town` (its mission town is none, its target town the one its start chose).
 Load (`ClanSave`): after the relation table dropped the previous game's clans and before any faction id is resolved, the mode and each clan are
 restored in order through the entry founding uses (`Clans.Add`: the relation table and the roster together), then its options, rows, the
 treaties, the factions met, town knowledge, research, camps and formation; the clans' squads are made as the player's are, of their clan, and
@@ -1156,10 +1162,10 @@ reads its own keys. Keys are looked up by name: **Observed**, two saves hold eac
 |---|---|---|---|---|
 | `runningAwayMode` | bool | `+0x14c` | set by `FUN_140269320`; while set the update `FUN_1402732b0` makes no package choice or package update; the constructor clears it | not modelled; kept as read |
 | `currentPackage` | string | `+0x48` | the running package's AI_PACKAGE id, "" none | written ([NPC platoons](#npc-platoons-meitou-mapping)) |
-| `target town` | handle | `+0xf0` | the null handle for none | `AiSave`, with a contract |
+| `target town` | handle | `+0xf0` | the null handle for none | `AiSave`, with a contract; a clan's outpost: [clans](#clans) |
 | `towntime` | float | `+0x140` | the game hour (day x 24 + hour) the squad came into `currenttown` (`FUN_1402688d0`) | `CurrentTownSave`, below |
 | `mission data` | string | `+0x100` | a record id (looked up as type 71), "" none | kept as read |
-| `currenttown` | handle | `+0x138` | the town the squad is in (`FUN_1402688d0`, [ai](../game/ai.md#package-classes)), the null handle for none | `CurrentTownSave`, below |
+| `currenttown` | handle | `+0x138` | the town the squad is in (`FUN_1402688d0`, [ai](../game/ai.md#package-classes)), the null handle for none | `CurrentTownSave`, below; a clan's outpost: [clans](#clans) |
 | `jobhr` | float | `+0x218` | the contract's end hour | `AiSave` |
 | `contractjob` | string | `+0x210` | the contract's AI_PACKAGE id, "" none | `AiSave` |
 | `replacementAI` | string | `+0x58` | the `change AI` package id, "" none | `AiSave` |
@@ -1286,9 +1292,9 @@ fight yet); the arrival and announcement hours (Meitou's own, read by nothing bu
 new campaign's (**Observed**, decompile: the load reads no other clock, and the original's carry stamp lives in the assault package, which it
 saves nothing of). **Observed** (headless, real data): the four campaign floats come back equal.
 
-Clans (Meitou, [clans](#clans)): `enemy c<i>` and `req enemysid<i>` hold a clan's id like a faction's. A clan's outpost has no handle in the
-original's files, so its town handles are written null with the outpost's instance id beside them in strings `meitou outpost target c<i>`,
-`meitou outpost home c<i>`, `meitou outpost req targ<i>` and `meitou outpost req home<i>`, which the load reads where the handle names no town.
+Clans (Meitou, [clans](#clans)): `enemy c<i>` and `req enemysid<i>` hold a clan's id like a faction's. A clan's outpost is written as the null
+handle with its instance id beside it ([clans](#clans)): `meitou outpost target c<i>`, `meitou outpost home c<i>`, `meitou outpost req targ<i>` and
+`meitou outpost req home<i>`.
 Saves before #2637 wrote both as none: the load dropped the requests against a clan, and a running campaign's leader walked to the world's
 origin and stood there (**Observed**, a clans server's autosave: a Western Hive and a Nomads campaign in phase 0 with no target and no enemy,
 both platoons at x 0, z 0). The load ends such a campaign, one with neither a target nor a target faction (phase 2 from the load's hour), so

@@ -628,13 +628,7 @@ public sealed class SquadRegistry
             hasher.Add(s.StaySince);
         }
 
-        if (s.SavedTown is not { } saved) return;
-
-        hasher.Add(0x54776E53);   // "TwnS"
-        hasher.Add(saved.Town.Type);
-        hasher.Add(saved.Town.C);
-        hasher.Add(saved.Town.Cs);
-        hasher.Add(saved.Since);
+        s.SavedTown?.Hash(ref hasher);
     }
 
     /// <summary>

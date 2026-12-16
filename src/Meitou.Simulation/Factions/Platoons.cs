@@ -654,7 +654,7 @@ public sealed class PlatoonRegistry
                 h.Add(saved.Pinned);
                 h.Add(saved.Touched);
             }
-            if (p.SavedTown is { } stay) HashSavedTown(ref h, stay);   // likewise, until the AI applies it
+            p.SavedTown?.Hash(ref h);   // likewise, until the AI applies it
         }
     }
 
@@ -704,17 +704,5 @@ public sealed class PlatoonRegistry
         if (p.HoldOwner is { } owner) h.Add(Rng.StableHash(owner));
         if (!p.ModFollowLasting.IsNone) h.Add(p.ModFollowLasting.Value);
         if (p.ModArrived) h.Add(0x41727276);
-    }
-
-    /// <summary>
-    /// Hashes the town and arrival hour a save held, while the AI has not applied them yet.
-    /// </summary>
-    static void HashSavedTown(ref StateHasher h, Saving.CurrentTownSave saved)
-    {
-        h.Add(0x54776E53);   // "TwnS"
-        h.Add(saved.Town.Type);
-        h.Add(saved.Town.C);
-        h.Add(saved.Town.Cs);
-        h.Add(saved.Since);
     }
 }

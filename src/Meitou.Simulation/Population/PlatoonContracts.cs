@@ -62,12 +62,11 @@ static class PlatoonContracts
     }
 
     /// <summary>
-    /// The contract's mission town: the one the squad was hired near, else the one its save names; none without either.
+    /// The contract's mission town: the one the squad was hired near, else the one its save names, a clan's outpost too
+    /// (<see cref="AiSave.MissionTownIn"/>); none without either.
     /// </summary>
     static CampaignTown MissionTownOf(World world, AiSave contract) =>
-        !contract.MissionTown.IsNone ? contract.MissionTown
-        : world.Saved is { } saved ? WarSave.Town(world, saved, contract.MissionTownHand)
-        : CampaignTown.None;
+        contract.MissionTownIn(world, world.Saved is { } saved ? h => WarSave.Town(world, saved, h) : null);
 
     /// <summary>
     /// The goal of a town: its centre and radius (a placed town's, or a player town still standing); standing still for none.

@@ -32,11 +32,11 @@ internal static class WarSave
     /// </summary>
     static readonly string[] Timers = [PhaseStartKey, FightStartKey, ArrivedKey, AnnouncedKey, CarryStartKey];
     /// <summary>
-    /// Meitou's keys naming a clan's outpost by its instance id beside the town handles of a campaign <c>i</c> and a request <c>i</c>: the original's
-    /// files hold no clan outpost, so its handle is written null (docs/formats/save.md "Clans").
+    /// Meitou's keys naming a clan's outpost by its instance id beside the town handles of a campaign <c>i</c> and a request <c>i</c>
+    /// (<see cref="ClanOutpostKeys"/>).
     /// </summary>
-    const string TargetOutpostKey = "meitou outpost target c", HomeOutpostKey = "meitou outpost home c",
-        RequestTargetOutpostKey = "meitou outpost req targ", RequestHomeOutpostKey = "meitou outpost req home";
+    static readonly string TargetOutpostKey = ClanOutpostKeys.KeyOf("target c"), HomeOutpostKey = ClanOutpostKeys.KeyOf("home c"),
+        RequestTargetOutpostKey = ClanOutpostKeys.KeyOf("req targ"), RequestHomeOutpostKey = ClanOutpostKeys.KeyOf("req home");
     /// <summary>
     /// The five int parts of a handle key.
     /// </summary>
@@ -123,8 +123,8 @@ internal static class WarSave
                 Faction = m.Faction,
                 Id = war.Ints.GetValueOrDefault($"id c{i}"),
                 CampaignId = id,
-                Target = Town(world, saved, war, $"target c{i}", TargetOutpostKey + i),
-                Home = Town(world, saved, war, $"home c{i}", HomeOutpostKey + i),
+                Target = Town(world, saved, war, $"target c{i}"),
+                Home = Town(world, saved, war, $"home c{i}"),
                 Enemy = enemy.Length > 0 ? data.FactionIndex(enemy) : -1,
                 Phase = Math.Clamp(war.Ints.GetValueOrDefault($"phase c{i}"), 0, 2),
                 Reached = war.Bools.GetValueOrDefault($"rd c{i}"),
@@ -172,8 +172,8 @@ internal static class WarSave
                 CampaignId = id,
                 Enemy = enemy,
                 Due = war.Floats.GetValueOrDefault($"req time{i}"),
-                Target = Town(world, saved, war, $"req targ{i}", RequestTargetOutpostKey + i),
-                Home = Town(world, saved, war, $"req home{i}", RequestHomeOutpostKey + i),
+                Target = Town(world, saved, war, $"req targ{i}"),
+                Home = Town(world, saved, war, $"req home{i}"),
             });
         }
     }
@@ -245,19 +245,11 @@ internal static class WarSave
     }
 
     /// <summary>
-    /// The campaign town under the handle key <paramref name="hand"/>, else the clan outpost whose instance id <paramref name="outpost"/> holds
-    /// (<see cref="Construction.PlayerTown.SaveInstance"/>; the clans' outposts are made before the war states are read); none when neither
-    /// names a town.
+    /// The campaign town under the handle key <paramref name="hand"/>, else the clan outpost its outpost key names (<see cref="ClanOutpostKeys"/>;
+    /// the clans' outposts are made before the war states are read); none when neither names a town.
     /// </summary>
-    static CampaignTown Town(World world, SavedPopulation saved, FcsRecord war, string hand, string outpost)
-    {
-        var town = Town(world, saved, Hand.Read(war, hand));
-        if (!town.IsNone || war.Strings.GetValueOrDefault(outpost) is not { Length: > 0 } instance) return town;
-
-        foreach (var t in world.Buildings.Towns)
-            if (t.SaveInstance == instance) return CampaignTown.OfPlayer(t.Number);
-        return town;
-    }
+    static CampaignTown Town(World world, SavedPopulation saved, FcsRecord war, string hand) =>
+        ClanOutpostKeys.TownOf(world, Town(world, saved, Hand.Read(war, hand)), ClanOutpostKeys.Read(war, hand));
 
     /// <summary>
     /// Writes each faction's manager into its WAR_SAVESTATE: <c>faction</c>, <c>fwc id</c>, <c>updatetime</c>, the running campaigns, the requests,
@@ -320,10 +312,10 @@ internal static class WarSave
             {
                 var a = m.Actives[i];
                 war.Strings[$"dat c{i}"] = a.CampaignId;
-                WriteTown(war, a.Target, $"target c{i}", TargetOutpostKey + i);
+                WriteTown(war, a.Target, $"target c{i}");
                 war.Strings[$"enemy c{i}"] = FactionId(a.Enemy);
                 PlatoonHand(a.Leader).Write(war, $"leader c{i}");
-                WriteTown(war, a.Home, $"home c{i}", HomeOutpostKey + i);
+                WriteTown(war, a.Home, $"home c{i}");
                 war.Ints[$"phase c{i}"] = a.Phase;
                 war.Ints[$"id c{i}"] = a.Id;
                 war.Bools[$"rd c{i}"] = a.Reached;
@@ -353,8 +345,8 @@ internal static class WarSave
                 war.Strings[$"req sid{i}"] = r.CampaignId;
                 war.Strings[$"req enemysid{i}"] = FactionId(r.Enemy);
                 war.Floats[$"req time{i}"] = (float)r.Due;
-                WriteTown(war, r.Target, $"req targ{i}", RequestTargetOutpostKey + i);
-                WriteTown(war, r.Home, $"req home{i}", RequestHomeOutpostKey + i);
+                WriteTown(war, r.Target, $"req targ{i}");
+                WriteTown(war, r.Home, $"req home{i}");
             }
 
             string[] strings = ["req sid", "req enemysid", RequestTargetOutpostKey, RequestHomeOutpostKey];
@@ -414,26 +406,13 @@ internal static class WarSave
         }
 
         /// <summary>
-        /// Writes a campaign town's handle under <paramref name="hand"/> and, for a clan's outpost, its instance id under <paramref name="outpost"/>
-        /// (removed for any other town).
+        /// Writes a campaign town's handle under <paramref name="hand"/> and, for a clan's outpost, its instance id beside it (removed for any other
+        /// town, <see cref="ClanOutpostKeys"/>).
         /// </summary>
-        void WriteTown(FcsRecord war, CampaignTown t, string hand, string outpost)
+        void WriteTown(FcsRecord war, CampaignTown t, string hand)
         {
             TownHand(t).Write(war, hand);
-
-            if (ClanOutpost(t) is { } instance) war.Strings[outpost] = instance;
-            else war.Strings.Remove(outpost);
-        }
-
-        /// <summary>
-        /// The instance id of a clan's outpost, given now when it has none yet (the clans' sidecar, written after the war states, keeps it); null for
-        /// any other town.
-        /// </summary>
-        string? ClanOutpost(CampaignTown t)
-        {
-            if (t.Site >= 0 || world.Buildings.FindTown(t.PlayerTown) is not { } town || !data.Relations.IsClan(town.Owner)) return null;
-
-            return town.SaveInstance ??= ClanBuildingSave.FreshInstance(world, data.Relations.Record(town.Owner).Id);
+            ClanOutpostKeys.Write(war, hand, ClanOutpostKeys.InstanceOf(world, data, t));
         }
 
         /// <summary>
