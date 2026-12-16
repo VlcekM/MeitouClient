@@ -189,6 +189,7 @@ sealed class StatsWindow(PlayerInterface player)
         }
 
         AddStatDescription(controls);
+        if (lead is not null && player.ModStats is { Any: true } modStats) modStats.Contribute(lead.Id, controls);
     }
 
     /// <summary>

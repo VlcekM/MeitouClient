@@ -332,6 +332,7 @@ public sealed class ModHost
     /// Every mod's display-side camera modifiers (<see cref="ModContext.AddCameraModifier"/>), in priority order.
     /// </summary>
     internal ModCameraModifiers CameraModifiers => _registry.CameraModifiers;
+    internal ModStatsExtensions StatsContent => _registry.StatsContent;
 
     /// <summary>
     /// The mods' overrides of the look settings (docs/modding.md "Graphics overrides"), laid over the options while the world is drawn.

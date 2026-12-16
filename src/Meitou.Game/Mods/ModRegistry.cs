@@ -199,6 +199,10 @@ sealed class ModRegistrations
     /// Read-only building lifecycle feed subscribers (<see cref="ModContext.AddBuildingEventFeed"/>).
     /// </summary>
     public List<Action<IReadOnlyList<BuildingLifecycleEvent>>> BuildingEventFeeds { get; } = [];
+    /// <summary>
+    /// Character stats panel content contributors (<see cref="ModContext.AddStatsContent"/>).
+    /// </summary>
+    public List<Action<CharacterId, List<Data.Ui.UiControl>>> StatsContent { get; } = [];
     /// The placement rules.
     /// </summary>
     public List<ModPlacementRule> PlacementRules { get; } = [];
@@ -447,6 +451,10 @@ sealed class ModRegistry
     /// </summary>
     public ModBuildingEvents BuildingEvents { get; } = new();
     /// <summary>
+    /// Every mod's character stats panel content contributors (<see cref="ModContext.AddStatsContent"/>).
+    /// </summary>
+    public ModStatsExtensions StatsContent { get; } = new();
+    /// <summary>
     /// The mods' overrides of the look settings (<see cref="ModContext.Graphics"/>).
     /// </summary>
     public Game.Rendering.Post.GraphicsOverrides Graphics { get; } = new();
@@ -580,6 +588,7 @@ sealed class ModRegistry
         PoseModifiers.Add(mod, r.PoseModifiers);
         CameraModifiers.Add(mod, r.CameraModifiers);
         BuildingEvents.Add(mod, r.BuildingEventFeeds);
+        StatsContent.Add(mod, r.StatsContent);
         PlacementRules.AddRange(r.PlacementRules);
         if (r.Settings is not null) Settings.Add(r.Settings);
     }

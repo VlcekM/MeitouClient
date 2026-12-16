@@ -237,6 +237,12 @@ public sealed partial class ModFrame
     public bool IsOpen(string id) => Ui.FaithfulScreens.IsOpen(id);
 
     /// <summary>
+    /// The active NPC conversation shown in the dialogue window, or null when no conversation is open.
+    /// </summary>
+    public Simulation.Dialogue.ConversationView? ActiveDialogue =>
+        Ui.DialogueWindow.ConversationShown ? _host.Session.CurrentSnapshot.Conversation : null;
+
+    /// <summary>
     /// The player's keys and buttons for a game action (or a mod's key action), as the Controls page binds them.
     /// </summary>
     public IReadOnlyList<Binding> Bindings(InputAction action) => _host.Session.Bindings.Get(action);
