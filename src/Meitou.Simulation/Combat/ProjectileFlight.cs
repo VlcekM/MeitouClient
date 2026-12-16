@@ -69,6 +69,11 @@ struct Projectile
     public Meitou.Data.Gameplay.Combat.AmmoData? Ammo;
 
     /// <summary>
+    /// Meitou: a mod's bolt's own tracer length (<see cref="ModBolt.TracerLength"/>); null for every other. Display only, so not hashed.
+    /// </summary>
+    public float? TracerLength;
+
+    /// <summary>
     /// Adds the bolt's simulated fields to the state hash (the ammunition only when it has Meitou fields, so base-game bolts hash as before).
     /// </summary>
     internal readonly void Hash(ref StateHasher h)
@@ -216,6 +221,7 @@ sealed class ProjectileFlight
             {
                 Shooter = new CharacterId(p.Shooter, p.ShooterGeneration),
                 Speed = p.Stuck ? 0 : p.Speed,
+                TracerLength = p.TracerLength,
             };
         }
 

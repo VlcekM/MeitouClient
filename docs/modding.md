@@ -1549,15 +1549,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     `until` + 1 (`long.MaxValue`: until cleared). A seat's clip; a mod's handiwork, set every tick it works.
   - `CharacterCold.CarriedTurret = new CarriedTurret(key, building) { Position, Yaw }`: the character is the gunner of a turret no building
     site holds, where the mod has it this tick, at efficiency 1, also in a fight.
-  - <a id="shots"></a>`CombatSystem.ModShot(world, new ModBolt(shooter, target, from, direction, speed, range, damage) { Mesh, Turret })`
+  - <a id="shots"></a>`CombatSystem.ModShot(world, new ModBolt(shooter, target, from, direction, speed, range, damage) { Mesh, Turret, TracerLength })`
     fires a bolt in a character's name, for a gun the mod aims and times itself. It is that character's bolt: the game flies it, and its hit,
     friendly fire, XP, crime and relation rules are a crossbow bolt's, through the hit filters and observers (`CombatHitSource.Projectile`).
     The numbers are final (the mod applies its own deviation and height rules; `RangedFormulas` and `TurretFormulas` hold the game's).
     `Turret` makes it a turret's: the Turrets level, a player shooter's Assault and the target's alert, which puts the shooter on the
     target's engaged list until the mod calls `ModShotOver(world, shooter, target)` (it aims elsewhere or left its gun). It returns the
     bolt's number (the projectile snapshot's `Id`, the hit's `Sequence`), -1 when nothing was fired (a shooter or target missing or not
-    alive, no direction or speed). No sound is played unless `ShootSound` names one of the game's turret shots. Serial phases; the bolt
-    flies from the next tick and is not saved, as no bolt is.
+    alive, no direction or speed). No sound is played unless `ShootSound` names one of the game's turret shots. `TracerLength` (units)
+    is the length of its [tracer](game/combat.md#bolt-visuals) instead of the game's 0.2 s of flight (a short streak for a bullet), carried to
+    the projectile snapshot; display only, neither hashed nor saved. Serial phases; the bolt flies from the next tick and is not saved, as
+    no bolt is.
     The rest of a turret's rules are there for such a gun too, each as the game's turret has it: `GunTarget(world, gunner, position, yaw,
     range, current)` chooses the target (the gunner's senses and Shoot At order, the engagement and `Turret` target score filters),
     `GunAim(world, target, muzzle, shotSpeed)` is the led aim point, `GunLineClear(world, gunner, target, from, to, reach)` the fire

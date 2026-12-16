@@ -23,4 +23,10 @@ public readonly record struct ModBolt(int Shooter, int Target, Vector3 From, Vec
     /// The game's turret shot sound played where it starts (a GUN_DATA's <c>shoot sound</c> number); null: none, the sound is the mod's.
     /// </summary>
     public int? ShootSound { get; init; }
+
+    /// <summary>
+    /// The length in units of the tracer drawn behind it in flight (the Meitou <c>tracers</c> switch); null: the game's, 0.2 s of its flight.
+    /// Display only: neither hashed nor saved.
+    /// </summary>
+    public float? TracerLength { get; init; }
 }
