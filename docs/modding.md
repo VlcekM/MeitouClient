@@ -1168,6 +1168,15 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   put back the stock `fcs.def` and so remove the lines (add them again). The editor keeps a field `fcs.def` does not declare through a load and a
   save, so a record keeps its fields when someone without the lines saves it, unless its Cleanup window's "Remove deprecated fields" is run ([FCS
   data](formats/fcs-mod.md#editor-and-undeclared-fields)). Without the editor, write the records with `FcsWriter` (`src/Meitou.Data/Fcs`).
+- **Limb surgery:** `LimbSurgery` (`Meitou.Simulation.Bodies`) takes limbs off and fits prosthetics on purpose, with everything the game's own cut or
+  fitting does besides (look, closed boots, a lost leg's knock-out, the lost-limb line). A limb is named by its slot (0 left arm, 1 right arm, 2 left
+  leg, 3 right leg). `Amputate(world, context.Population, patient, limbSlot, how)` cuts off an original or crushed limb, of the dead too; `how`
+  (`LimbAmputation`, the game's cut by default) sets `By` (who cuts), `BloodLoss` (default the game's roll, 5 to 30), `Bleeding` (share of the
+  game's wound, 0 none), `TreatedStump` (left bandaged), `DropLimb`, `Experience` (toughness) and `Cause`. `Detach(world, patient, limbSlot, out
+  limb, by)` takes a prosthetic off without blood loss and hands its item over to place; `Fit(world, population, patient, limb)` fits one, taken out
+  of its inventory first, on a stump. False when refused, with nothing changed. Limb observers are told `LimbCause.Surgery` and `By`. Who may
+  operate, where, at what skill and for how long is the mod's. Serial phases only. Engine API, not in the original. **Verified** by
+  `LimbSurgeryTests`.
 - **Character refresh:** `CharacterRefresh.Refresh(context.Population, cold, kind)` (`Meitou.Simulation.Bodies`) makes a character's derived
   state again after a mod changed what it is made from: `CharacterRefreshKind.Equipment` the fighter from the inventory (guard and encumbrance
   kept), the drawn weapon following the new kit, the worn gear's colours and the look, as every engine path that moves worn items does (a
@@ -2777,9 +2786,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `Other`. Not saved. **Verified** by `TaskStartTests` (set free, got out, lifted out, laid in a bed) and `CharacterObserverTests` (the
   notice, and a hold a mod clears). A lost limb's `LimbChange`
   says how the engine cut it off (`Cause`, `LimbCause`): `Blow` (a landed blow, bolt or execution; `By` is the attacker), `Wound` (a wound
-  worsening, at the Frequent dismemberment setting), `Eaten` (an animal eating a downed character), `Rack` (a torture rack); anything else (a
-  mod or script setting the state or calling `MedicalState.Sever`, a prosthetic taken off, a loaded save) is `Other`. Not saved. **Verified** by
-  `CharacterObserverTests` (a blow, the rack and a mod's change). Engine API, not in the original.
+  worsening, at the Frequent dismemberment setting), `Eaten` (an animal eating a downed character), `Rack` (a torture rack),
+  `Surgery` (a mod's `LimbSurgery`, a prosthetic taken off by it too; `By` is who the mod names); anything else (a mod or script setting the state or
+  calling `MedicalState.Sever`, a prosthetic taken off, a loaded save) is `Other`. Not saved. **Verified** by `CharacterObserverTests` (a blow, the
+  rack and a mod's change). Engine API, not in the original.
 - **Dialogue choices** (`IDialogueChoiceFilter`, `IDialogueChoiceObserver`): any `ITickSystem` implementing `IDialogueChoiceFilter` is asked
   serially before `DialogueSystem.Choose` runs a player's reply; returning `true` claims the choice (ending the conversation without running
   vanilla effects or advancing). `IDialogueChoiceObserver.ChoicePicked` runs serially for every non-bail choice. Faulting hooks are disabled for

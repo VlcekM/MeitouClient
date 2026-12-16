@@ -659,7 +659,7 @@ static class DebugCheats
         MedicalState medical)
     {
         var id = table.IdOf(slot);
-        if (data is not null && Body(world, data, id) is ({ } body, var ctx))
+        if (data is not null && MedicalBody.Of(world, data, id) is ({ } body, var ctx))
         {
             if (body.RestoreLimbs()) assembly?.RefreshEquipment(cold);
             body.Heal(ctx);
@@ -760,7 +760,7 @@ static class DebugCheats
     static bool Hurt(World world, PopulationData data, CharacterId id, float cut, string? partId)
     {
         var table = world.Characters;
-        if (Body(world, data, id) is not ({ } medical, var ctx) || DamagePart(medical, ctx, partId) is not (var part and >= 0)
+        if (MedicalBody.Of(world, data, id) is not ({ } medical, var ctx) || DamagePart(medical, ctx, partId) is not (var part and >= 0)
             || !table.TryResolveNext(id, out int slot))
             return false;
 
@@ -782,63 +782,39 @@ static class DebugCheats
     }
 
     /// <summary>
+    /// The cut of <see cref="DebugRemoveLimb"/>: the game's, without XP and not told to observers as surgery.
+    /// </summary>
+    static readonly LimbAmputation DebugCut = new() { Cause = LimbCause.Other, Experience = false };
+
+    /// <summary>
     /// Removes the named limb (or every limb when <see cref="DebugRemoveLimb.Part"/> is null) on each target character.
     /// </summary>
     static void RemoveLimb(World world, PopulationData data, DebugRemoveLimb command)
     {
-        var table = world.Characters;
         foreach (var id in command.Characters)
         {
-            if (Body(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot)) continue;
-            if (table.Cold(slot) is not { } cold) continue;
+            if (MedicalBody.Of(world, data, id) is not ({ } medical, _)) continue;
 
-            if (command.Part is { } partId)
+            foreach (var part in medical.Parts)
             {
-                int index = DamagePart(medical, ctx, partId);
-                if (index >= 0) RemoveLimbPart(world, slot, cold, medical, index, ctx);
-                continue;
+                if (command.Part is null || part.Template.StringId == command.Part) RemoveLimb(world, data, id, part.Template.LimbSlot);
             }
-
-            for (int i = 0; i < medical.Parts.Count; i++)
-                RemoveLimbPart(world, slot, cold, medical, i, ctx);
         }
     }
 
     /// <summary>
-    /// Removes one limb part: a prosthetic is unequipped and dropped, an original or crushed limb is severed, and a stump or non-limb is skipped.
+    /// Removes one limb: a prosthetic is taken off and dropped, an original or crushed limb is cut off, and a stump or non-limb is skipped.
     /// </summary>
-    static void RemoveLimbPart(World world, int slot, CharacterCold cold, MedicalState medical, int partIndex, in MedicalContext ctx)
+    static void RemoveLimb(World world, PopulationData data, CharacterId id, int limbSlot)
     {
-        var part = medical.Parts[partIndex];
-        if (part.Template.LimbSlot < 0 || part.Limb == LimbState.Stump) return;
-
-        var table = world.Characters;
-        if (part.Limb == LimbState.Replaced)
+        if (!LimbSurgery.Detach(world, id, limbSlot, out var prosthetic))
         {
-            if (medical.RemoveReplacement(part.Template.LimbSlot) is { } prosthetic)
-            {
-                cold.Inventory?.Items.Remove(prosthetic);
-                world.GroundItems.Drop(prosthetic, table.Next[slot].Position, 0);
-            }
-
-            table.LimbsChanged.Enqueue((slot, part.Template.LimbSlot, false));
+            LimbSurgery.Amputate(world, data, id, limbSlot, DebugCut);
             return;
         }
 
-        var events = new List<MedicalEvent>();
-        medical.SeverLimb(partIndex, ctx, events);
-        foreach (var e in events)
-        {
-            if (e.Kind is MedicalEventKind.Died or MedicalEventKind.KnockedOut)
-            {
-                TaskStart.Stand(table, slot);
-                table.Next[slot].Velocity = Vector3.Zero;
-            }
-            else if (e.Kind == MedicalEventKind.PartSevered)
-            {
-                LimbCut.Apply(world, slot, cold, medical, e, xp: null, limbDrops: true);
-            }
-        }
+        if (prosthetic is not null && world.Characters.TryResolveNext(id, out int slot))
+            world.GroundItems.Drop(prosthetic, world.Characters.Next[slot].Position, 0);
     }
 
     /// <summary>
@@ -1156,7 +1132,7 @@ static class DebugCheats
         var table = world.Characters;
         foreach (var id in heal.Characters)
         {
-            if (Body(world, data, id) is ({ } medical, var ctx))
+            if (MedicalBody.Of(world, data, id) is ({ } medical, var ctx))
             {
                 // The look and kit follow the limbs (boots, two-handed holds), as after a prosthetic is fitted.
                 if (heal.Limbs && medical.RestoreLimbs() && table.TryResolveNext(id, out int healed))
@@ -1175,7 +1151,7 @@ static class DebugCheats
         var table = world.Characters;
         foreach (var id in command.Characters)
         {
-            if (Body(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot)) continue;
+            if (MedicalBody.Of(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot)) continue;
             if (table.Cold(slot) is not { } cold) continue;
 
             bool wasDecapitated = medical.Decapitated;
@@ -1636,22 +1612,5 @@ static class DebugCheats
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// A character's medical state and the context its damage is worked out in; null without a medical state and race.
-    /// </summary>
-    static (MedicalState, MedicalContext)? Body(World world, PopulationData data, CharacterId id)
-    {
-        var table = world.Characters;
-        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { Medical: { } medical, Race: { } race } cold) return null;
-        return (medical, new MedicalContext(data.Bodies.Constants, data.Bodies.Options, race)
-        {
-            Toughness = cold.Stats?.ScaledToughness ?? 0,
-            Strength = cold.Stats?.Strength ?? 50,
-            HasStats = cold.Stats is not null,
-            Seed = world.Seed,
-            CharacterKey = Rng.Key(table.IdOf(slot)),
-        });
     }
 }

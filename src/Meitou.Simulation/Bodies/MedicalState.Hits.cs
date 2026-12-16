@@ -262,27 +262,55 @@ public sealed partial class MedicalState
     /// </summary>
     internal void Sever(int part, LimbCause cause, in MedicalContext ctx, List<MedicalEvent>? events = null)
     {
+        Sever(part, cause, CharacterId.None, 5 + 25 * NextRoll(ctx), ctx.Constants.BleedRate * SeveredWound, events);
+    }
+
+    /// <summary>
+    /// The wound of a severed limb, times <c>bleed rate</c> (<see cref="Sever(int, in MedicalContext, List{MedicalEvent})"/>).
+    /// </summary>
+    const float SeveredWound = 200;
+
+    /// <summary>
+    /// Makes the part a stump, taking <paramref name="blood"/> and leaving a wound of strength <paramref name="wound"/> (none at 0 or less).
+    /// </summary>
+    void Sever(int part, LimbCause cause, CharacterId by, float blood, float wound, List<MedicalEvent>? events)
+    {
         var p = Parts[part];
         p.LossCause = cause;
-        p.LossBy = CharacterId.None;
+        p.LossBy = by;
         p.Limb = LimbState.Stump;
         p.Replacement = null;
-        Blood -= 5 + 25 * NextRoll(ctx);
-        _wounds.Add(ctx.Constants.BleedRate * 200);
+        Blood -= blood;
+        if (wound > 0) _wounds.Add(wound);
         events?.Add(new MedicalEvent(MedicalEventKind.PartSevered, part) { Conscious = !Incapacitated });
     }
 
     /// <summary>
-    /// Cuts limb <paramref name="part"/> off directly (debug menu's Remove limb): severs it, drops its flesh to the freshly severed stump level
-    /// (-M), and runs <see cref="LegCollapse"/> when a leg is lost while standing.
+    /// Cuts limb <paramref name="part"/> off outside a hit (<see cref="LimbSurgery.Amputate"/>): severs it as <paramref name="how"/> says, leaves a
+    /// treated stump or one at the freshly severed level (-M), and runs <see cref="LegCollapse"/> when a leg is lost while standing.
     /// </summary>
-    internal void SeverLimb(int part, in MedicalContext ctx, List<MedicalEvent>? events = null)
+    internal void Amputate(int part, LimbAmputation how, in MedicalContext ctx, List<MedicalEvent>? events = null)
     {
-        Sever(part, LimbCause.Other, ctx, events);
+        float blood = how.BloodLoss is { } given ? (given > 0 ? given : 0) : 5 + 25 * NextRoll(ctx);
+        Sever(part, how.Cause, how.By, blood, ctx.Constants.BleedRate * SeveredWound * how.Bleeding, events);
+
         var p = Parts[part];
-        p.Flesh = MathF.Min(p.Flesh, -p.MaxHp);
-        p.WasDown = true;
+        if (how.TreatedStump) TreatStump(p);
+        else p.Flesh = MathF.Min(p.Flesh, -p.MaxHp);
+        p.WasDown = p.IsDown;
+
         LegCollapse(events);
+    }
+
+    /// <summary>
+    /// The state of a stump that has been treated: flesh 0, the treated pool 5 and nothing else on it.
+    /// </summary>
+    static void TreatStump(HealthPart p)
+    {
+        p.Flesh = 0;
+        p.Bandage = 5;
+        p.Stun = 0;
+        p.Rig = 0;
     }
 
     /// <summary>
@@ -407,8 +435,7 @@ public sealed partial class MedicalState
         if (p.Template.LimbSlot is >= 0 and < 4 && (value < -max || p.Limb != LimbState.Original))
         {
             p.Limb = LimbState.Stump;
-            p.Flesh = 0;
-            p.Bandage = 5;
+            TreatStump(p);
         }
         else
         {
