@@ -447,6 +447,11 @@ public static partial class SaveCapture
         /// The platoon records whose squad is in a nest, with the nest's wild site: their <c>currenttown</c> is written once the nests are.
         /// </summary>
         public readonly List<(FcsRecord Record, int Site)> NestTowns = [];
+        /// <summary>
+        /// Every squad's memory as <see cref="Dialogue.SquadMemory.Snapshots"/> gave it when the first squad's was asked (null until then): a capture
+        /// changes no memory, so one pass over it serves every squad (<see cref="SnapshotOf"/>).
+        /// </summary>
+        public Dictionary<int, SquadMemoryData>? Memories { get; set; }
     }
 
     /// <summary>
@@ -508,6 +513,19 @@ public static partial class SaveCapture
     /// The squads' memories of the world's dialogue system; null without one.
     /// </summary>
     static Dialogue.SquadMemory? MemoryOf(World world) => world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
+
+    /// <summary>
+    /// A squad's memory as the capture writes it (<see cref="Dialogue.SquadMemory.Snapshot"/>; null: none, or no memory): taken from the capture's
+    /// one pass over the memory (<see cref="MemoryPass.Memories"/>), else asked of the memory.
+    /// </summary>
+    static SquadMemoryData? SnapshotOf(World world, int squad)
+    {
+        if (squad < 0 || MemoryOf(world) is not { } memory) return null;
+        if (s_memoryPass is not { } pass) return memory.Snapshot(squad);
+
+        pass.Memories ??= memory.Snapshots();
+        return pass.Memories.GetValueOrDefault(squad);
+    }
 
     /// <summary>
     /// Puts a squad's memory (null: none, which clears the record's) on a platoon record once the capture has written every
@@ -855,16 +873,20 @@ public static partial class SaveCapture
         string playerFactionId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : FactionData.PlayerId;
         string playerFactionName = world.Player.FactionName ?? (data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Name : "Nameless");
         var playerState = game.Factions.FirstOrDefault(f => f.Id == playerFactionId);
+        var clanIds = ClanSave.ClanIds(data);
         var player = new SidePlatoons(world.Player.Faction, playerFactionId, playerFactionName, playerState,
-            false, loaded?.SpawnedSlots ?? [], loaded?.PlayerPlatoons ?? [], SquadManagement.PlayerSquads(world), ClanSave.ClanIds(data));
-        WriteSide(builder, world, data, loaded, options, clock, buildings, races, player, written);
+            false, loaded?.SpawnedSlots ?? [], loaded?.PlayerPlatoons ?? [], SquadManagement.PlayerSquads(world), clanIds);
+
+        // Every platoon added or removed from here on goes through the sides' writers, which keep the name index in step.
+        var names = new PlatoonNames(game);
+        WriteSide(builder, world, data, loaded, options, clock, buildings, races, player, names, written);
         game.Camera.Squads = SquadManagement.LedSquads(world).Count;
         game.Camera.Members = SquadManagement.FactionHeads(world);
 
         foreach (var clan in world.Players.Factions.Where(f => data.Relations.IsClan(f.Index)))
         {
-            var side = ClanSide(world, data, loaded, clan);
-            WriteSide(builder, world, data, loaded, options, clock, buildings, races, side, []);
+            var side = ClanSide(world, data, loaded, clan, clanIds);
+            WriteSide(builder, world, data, loaded, options, clock, buildings, races, side, names, []);
         }
 
         return written;
@@ -873,8 +895,9 @@ public static partial class SaveCapture
     /// <summary>
     /// The platoons of a clan in a capture: named after the clan (as renamed), with none of the player faction's state, and only its own
     /// loaded platoons and spawned slots (passing every clan's would copy other clans' squads into this one and drop their original slots).
+    /// <paramref name="clanIds"/> is <see cref="ClanSave.ClanIds"/>.
     /// </summary>
-    static SidePlatoons ClanSide(World world, PopulationData data, LoadedSave? loaded, PlayerFaction clan)
+    static SidePlatoons ClanSide(World world, PopulationData data, LoadedSave? loaded, PlayerFaction clan, HashSet<string> clanIds)
     {
         var record = data.Relations.Record(clan.Index);
         List<LoadedPlatoon> clanLoaded = loaded is null
@@ -885,15 +908,16 @@ public static partial class SaveCapture
             ? []
             : [.. loaded.ClanSpawnedSlots.Where(s => names.Contains(s.Platoon))];
         return new SidePlatoons(clan.Index, record.Id, clan.FactionName ?? record.Name, null, true, spawned,
-            clanLoaded, SquadManagement.PlayerSquads(world, clan), ClanSave.ClanIds(data));
+            clanLoaded, SquadManagement.PlayerSquads(world, clan), clanIds);
     }
 
     /// <summary>
-    /// The squads of one faction (<paramref name="side"/>) as platoons with their characters, written into <paramref name="written"/> by id.
+    /// The squads of one faction (<paramref name="side"/>) as platoons with their characters, written into <paramref name="written"/> by id; the
+    /// platoons it adds and removes are told to <paramref name="names"/>.
     /// </summary>
     static void WriteSide(
         SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, SaveCaptureOptions options, SaveClock clock,
-        IReadOnlyDictionary<string, FcsRecord> buildings, Dictionary<string, RaceData?> races, SidePlatoons side,
+        IReadOnlyDictionary<string, FcsRecord> buildings, Dictionary<string, RaceData?> races, SidePlatoons side, PlatoonNames names,
         Dictionary<CharacterId, SaveCharacter> written)
     {
         var table = world.Characters;
@@ -915,7 +939,7 @@ public static partial class SaveCapture
 
             var alive = SideMembers(squad, table, side, data.Relations);
 
-            var platoon = PlayerPlatoon(builder, world, squad, alive, index, kept, side);
+            var platoon = PlayerPlatoon(builder, world, squad, alive, index, kept, side, names);
             var inOrder = new List<SaveCharacter>(alive.Count);
             foreach (var id in alive)
             {
@@ -940,8 +964,8 @@ public static partial class SaveCapture
             NoteSlaves(platoon.Record, squad.Id);
         }
 
-        DropGone(builder, side.Spawned, seen);
-        DropDeleted(builder, world, side.Loaded, kept);
+        DropGone(builder, names, side.Spawned, seen);
+        DropDeleted(builder, world, names, side.Loaded, kept);
     }
 
     /// <summary>
@@ -987,21 +1011,25 @@ public static partial class SaveCapture
     /// carry the platoon with it), else a new one; placed at its first member, its memory noted, and named as the tabs show it.
     /// </summary>
     static SavePlatoon PlayerPlatoon(SaveBuilder builder, World world, Squad squad, List<CharacterId> alive, int index, HashSet<string> kept,
-        SidePlatoons side)
+        SidePlatoons side, PlatoonNames names)
     {
-        var game = builder.Game;
         var table = world.Characters;
         string? name = squad.SaveName
             ?? (index < 0 && !squad.Dead ? alive.Select(m => table.Cold(m.Slot)!.Save?.PlatoonName).FirstOrDefault(n => n is not null) : null);
-        var platoon = name is null || kept.Contains(name) ? null : game.Platoons.FirstOrDefault(p => p.Name == name && side.Owns(p));
+        var platoon = name is null || kept.Contains(name) ? null : names.First(name, side.Owns);
         var at = alive.Count > 0 ? table.Previous[alive[0].Slot].Position : squad.Position;
         if (platoon is null)
+        {
             platoon = builder.AddPlatoon(FreshName(builder, side.State, side.FactionName), side.FactionName, side.FactionId, squad.TemplateId, at);
+            names.Add(platoon);
+        }
         else
+        {
             platoon.Position = at;
+        }
 
         kept.Add(platoon.Name);
-        NoteMemory(platoon.Record, MemoryOf(world)?.Snapshot(squad.Id));
+        NoteMemory(platoon.Record, SnapshotOf(world, squad.Id));
         AutonomySave.Write(platoon.Record, squad);
         FormationSave.Write(platoon.Record, squad);
         ModSquadSave.Write(platoon.Record, squad);
@@ -1032,14 +1060,14 @@ public static partial class SaveCapture
     /// <summary>
     /// Characters of a loaded platoon that the world had and now has no more (killed, left the squad): gone from the file.
     /// </summary>
-    static void DropGone(SaveBuilder builder, HashSet<(string Platoon, int Slot)> spawned, HashSet<(string Platoon, int Slot)> seen)
+    static void DropGone(SaveBuilder builder, PlatoonNames names, HashSet<(string Platoon, int Slot)> spawned,
+        HashSet<(string Platoon, int Slot)> seen)
     {
-        var game = builder.Game;
         foreach (var (platoonName, slot) in spawned)
         {
             if (seen.Contains((platoonName, slot))) continue;
 
-            var platoon = game.Platoons.FirstOrDefault(p => p.Name == platoonName);
+            var platoon = names.First(platoonName);
             var sc = platoon?.Characters.FirstOrDefault(c => c.Handle.I == slot);
             if (platoon is not null && sc is not null) builder.RemoveCharacter(platoon, sc);
         }
@@ -1048,17 +1076,22 @@ public static partial class SaveCapture
     /// <summary>
     /// A loaded player squad removed since (DELETE on the squads screen): its platoon goes, as the original destroys it (FUN_1406ba9d0).
     /// </summary>
-    static void DropDeleted(SaveBuilder builder, World world, IReadOnlyList<LoadedPlatoon> loaded, HashSet<string> kept)
+    static void DropDeleted(SaveBuilder builder, World world, PlatoonNames names, IReadOnlyList<LoadedPlatoon> loaded, HashSet<string> kept)
     {
-        var game = builder.Game;
         foreach (var lp in loaded)
         {
-            if (!kept.Contains(lp.Platoon.Name) && world.Squads.Find(lp.Squad.Id) is null
-                && game.Platoons.FirstOrDefault(p => p.Name == lp.Platoon.Name) is { } gone)
-            {
-                builder.RemovePlatoon(gone);
-            }
+            if (!kept.Contains(lp.Platoon.Name) && world.Squads.Find(lp.Squad.Id) is null && names.First(lp.Platoon.Name) is { } gone)
+                RemovePlatoon(builder, names, gone);
         }
+    }
+
+    /// <summary>
+    /// Removes a platoon from the save (<see cref="SaveBuilder.RemovePlatoon"/>) and from <paramref name="names"/>.
+    /// </summary>
+    static void RemovePlatoon(SaveBuilder builder, PlatoonNames names, SavePlatoon platoon)
+    {
+        builder.RemovePlatoon(platoon);
+        names.Remove(platoon);
     }
 
     /// <summary>
@@ -1461,7 +1494,7 @@ public static partial class SaveCapture
             }
 
             if (p is not null) WriteMovedOut(builder.Game, world, data, platoon.Record, sp, p, squad);
-            if (squad is not null) NoteMemory(platoon.Record, MemoryOf(world)?.Snapshot(squad.Id));
+            if (squad is not null) NoteMemory(platoon.Record, SnapshotOf(world, squad.Id));
             else if (sp.MemorySet) NoteMemory(platoon.Record, sp.Memory);
             WriteSavedMembers(builder, world, data, options, clock, buildings, races, platoon, sp, squad);
             SetCharCount(platoon);
@@ -2005,7 +2038,7 @@ public static partial class SaveCapture
             var written = WritePlatoon(
                 HomeOf(squad, roamer), squad.Faction, squad.TemplateId, squad.Money, roamer is { Pinned: false }, squad.HomeBuilding,
                 squad.Ai?.Current?.Id ?? roamer?.Package,
-                members, squad.Shop, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, memory: MemoryOf(_world)?.Snapshot(squad.Id),
+                members, squad.Shop, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, memory: SnapshotOf(_world, squad.Id),
                 imprisoned: roamer?.Imprisoned ?? false, dead: roamer?.Dead ?? declared, intact: roamer?.IntactFlag ?? squad.Ai?.Intact ?? true,
                 at: roamer is null ? default : Ground(_world, roamer.Position), into: into,
                 missionTown: squad.Ai is { } board && Ai.AiSystem.BoardMoves(board) && PopulationSystem.MissionSite(board) is >= 0 and var mission
@@ -2336,14 +2369,15 @@ public static partial class SaveCapture
     /// </summary>
     static void WriteRoaming(SaveBuilder builder, World world, LoadedSave loaded)
     {
+        var names = new PlatoonNames(builder.Game);
         foreach (var (id, name) in loaded.RoamingPlatoons)
         {
-            var platoon = builder.Game.Platoons.FirstOrDefault(x => x.Name == name);
+            var platoon = names.First(name);
             if (platoon is null) continue;
 
             if (world.Platoons.Find(id) is not { } p)
             {
-                if (!platoon.IsLoaded && platoon.Characters.Count == 0) builder.RemovePlatoon(platoon);
+                if (!platoon.IsLoaded && platoon.Characters.Count == 0) RemovePlatoon(builder, names, platoon);
                 continue;
             }
 

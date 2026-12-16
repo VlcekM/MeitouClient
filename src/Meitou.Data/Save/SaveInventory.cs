@@ -316,9 +316,16 @@ public static class SaveInventory
     /// <summary>
     /// The records an INVENTORY_STATE reaches: its items and, through containers, their contents' states and items (not the state itself).
     /// </summary>
-    internal static HashSet<string> Reachable(SaveFile file, FcsRecord inventory)
+    internal static HashSet<string> Reachable(SaveFile file, FcsRecord inventory) => Reachable(file, inventory, out _);
+
+    /// <summary>
+    /// <see cref="Reachable(SaveFile, FcsRecord)"/>, with the file's records by string id it walked them through (the first of each id; null when
+    /// the inventory links nothing).
+    /// </summary>
+    static HashSet<string> Reachable(SaveFile file, FcsRecord inventory, out Dictionary<string, FcsRecord>? records)
     {
         var found = new HashSet<string>(StringComparer.Ordinal);
+        records = null;
         if (inventory.Instances.Count == 0) return found;
 
         var byId = new Dictionary<string, FcsRecord>(file.Records.Count, StringComparer.Ordinal);
@@ -329,7 +336,20 @@ public static class SaveInventory
                 if (found.Add(i.Target) && byId.TryGetValue(i.Target, out var next)) Walk(next);
         }
         Walk(inventory);
+        records = byId;
         return found;
+    }
+
+    /// <summary>
+    /// The records of the ids <paramref name="old"/> that the file holds (<paramref name="byId"/>, its records by string id), by string id.
+    /// </summary>
+    static Dictionary<string, FcsRecord> OldRecords(HashSet<string> old, Dictionary<string, FcsRecord> byId)
+    {
+        var records = new Dictionary<string, FcsRecord>(old.Count, StringComparer.Ordinal);
+        foreach (string id in old)
+            if (byId.TryGetValue(id, out var r)) records[id] = r;
+
+        return records;
     }
 
     /// <summary>
@@ -384,7 +404,7 @@ public static class SaveInventory
     static FcsRecord RecordOf(SaveItem item)
     {
         var r = new FcsRecord { Type = (int)FcsRecordType.InventoryItemState, Name = "0" };
-        r.Reserve(ints: 16, floats: 3, bools: 3, strings: 8);
+        ReserveItem(r, item.Source);
         if (item.Source is { } s)
         {
             foreach (var (k, v) in s.Strings) r.Strings[k] = v;
@@ -442,6 +462,25 @@ public static class SaveInventory
     }
 
     /// <summary>
+    /// Room in an item's record for the keys <see cref="RecordOf"/> gives it: a new item's key set, or its source's keys and a few written over
+    /// them, so the copy does not grow the record's tables again and again. The order of the keys is untouched.
+    /// </summary>
+    static void ReserveItem(FcsRecord r, FcsRecord? source)
+    {
+        if (source is null)
+        {
+            r.Reserve(ints: 16, floats: 3, bools: 3, strings: 8);
+            return;
+        }
+
+        r.Reserve(
+            ints: Math.Max(16, source.Ints.Count + 2),
+            floats: Math.Max(3, source.Floats.Count + 2),
+            bools: Math.Max(3, source.Bools.Count + 2),
+            strings: Math.Max(8, source.Strings.Count + 2));
+    }
+
+    /// <summary>
     /// Writes Meitou's string <paramref name="key"/> when <paramref name="value"/> is not empty, else removes it.
     /// </summary>
     static void WriteMeitouString(FcsRecord r, string key, string value)
@@ -477,11 +516,10 @@ public static class SaveInventory
     {
         if (inventory.Instances.Count == 0 && items.Count == 0) return;
 
-        var old = Reachable(file, inventory);
-        var oldRecords = old.Count == 0 ? null : file.Records
-            .Where(r => old.Contains(r.StringId))
-            .ToDictionary(r => r.StringId, StringComparer.Ordinal);
-        var reused = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
+        // The old records are looked up through the index the walk made, not by a second scan of the whole file for each character.
+        var old = Reachable(file, inventory, out var byId);
+        var oldRecords = old.Count == 0 ? null : OldRecords(old, byId!);
+        var reused = new Dictionary<string, FcsRecord>(old.Count, StringComparer.Ordinal);
         var added = new List<FcsRecord>();
         int? next = null;
 

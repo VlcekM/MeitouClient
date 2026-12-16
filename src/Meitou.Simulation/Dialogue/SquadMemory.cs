@@ -348,21 +348,69 @@ public sealed class SquadMemory
         SquadMemoryData? data = null;
         foreach (var ((q, who), e) in _entries)
             if (q == squad) (data ??= new()).Entries.Add(new SquadMemoryData.Item(who, e.Time, e.Long, e.Short));
-        foreach (int faction in FactionsOf(squad))
-        {
-            var held = _player.GetValueOrDefault((faction, squad)) is { } e
-                ? new SquadMemoryData.Item(CharacterId.None, e.Time, e.Long, e.Short)
-                : (SquadMemoryData.Item?)null;
-            bool tempAlly = _tempPlayerAlly.Contains((faction, squad));
-            if (faction == 0)
-            {
-                if (held is not null) (data ??= new()).Player = held;
-                if (tempAlly) (data ??= new()).TempAlly = true;
-            }
-            else (data ??= new()).Others.Add(new SquadMemoryData.FactionItem(faction, held, tempAlly));
-        }
+        foreach (int faction in FactionsOf(squad)) AddFaction(data ??= new(), faction, squad);
 
         return data;
+    }
+
+    /// <summary>
+    /// Every squad's <see cref="Snapshot"/> at once, by squad (a squad with nothing has none): one pass over the memory, where a
+    /// <see cref="Snapshot"/> per squad walks all of it each time. Each squad's data is what its <see cref="Snapshot"/> would be.
+    /// </summary>
+    internal Dictionary<int, SquadMemoryData> Snapshots()
+    {
+        var all = new Dictionary<int, SquadMemoryData>();
+        foreach (var ((squad, who), e) in _entries)
+            if (squad >= 0) DataOf(all, squad).Entries.Add(new SquadMemoryData.Item(who, e.Time, e.Long, e.Short));
+
+        foreach (var (squad, faction) in SquadFactions()) AddFaction(DataOf(all, squad), faction, squad);
+
+        return all;
+    }
+
+    /// <summary>
+    /// The squad's data in <paramref name="all"/>, made when it has none yet.
+    /// </summary>
+    static SquadMemoryData DataOf(Dictionary<int, SquadMemoryData> all, int squad)
+    {
+        if (!all.TryGetValue(squad, out var data)) all[squad] = data = new SquadMemoryData();
+        return data;
+    }
+
+    /// <summary>
+    /// What the squad keeps for one human faction that holds an entry or a TEMP_ALLY flag for it (<see cref="FactionsOf"/>), into
+    /// <paramref name="data"/>: the first faction's as <see cref="SquadMemoryData.Player"/> and <see cref="SquadMemoryData.TempAlly"/>, any other's as
+    /// an item of <see cref="SquadMemoryData.Others"/>.
+    /// </summary>
+    void AddFaction(SquadMemoryData data, int faction, int squad)
+    {
+        var held = _player.GetValueOrDefault((faction, squad)) is { } e
+            ? new SquadMemoryData.Item(CharacterId.None, e.Time, e.Long, e.Short)
+            : (SquadMemoryData.Item?)null;
+        bool tempAlly = _tempPlayerAlly.Contains((faction, squad));
+        if (faction != 0)
+        {
+            data.Others.Add(new SquadMemoryData.FactionItem(faction, held, tempAlly));
+            return;
+        }
+
+        if (held is not null) data.Player = held;
+        if (tempAlly) data.TempAlly = true;
+    }
+
+    /// <summary>
+    /// Every (squad, human faction) pair of a squad not below 0 with an entry or a TEMP_ALLY flag for that faction, sorted by squad, then faction:
+    /// each squad's factions in <see cref="FactionsOf"/>'s order.
+    /// </summary>
+    SortedSet<(int Squad, int Faction)> SquadFactions()
+    {
+        var pairs = new SortedSet<(int Squad, int Faction)>();
+        foreach (var (faction, squad) in _player.Keys)
+            if (squad >= 0) pairs.Add((squad, faction));
+        foreach (var (faction, squad) in _tempPlayerAlly)
+            if (squad >= 0) pairs.Add((squad, faction));
+
+        return pairs;
     }
 
     /// <summary>

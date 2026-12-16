@@ -55,6 +55,7 @@ public sealed class SaveKeys
     public FcsRecord ToRecord(FcsRecordType type, string stringId)
     {
         var record = new FcsRecord { Type = (int)type, Name = "0", StringId = stringId };
+        record.Reserve(Ints.Count, Floats.Count, Bools.Count, Strings.Count);
         foreach (var (k, v) in Ints) record.Ints[k] = v;
         foreach (var (k, v) in Floats) record.Floats[k] = v;
         foreach (var (k, v) in Bools) record.Bools[k] = v;

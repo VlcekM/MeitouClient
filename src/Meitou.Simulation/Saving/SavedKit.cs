@@ -231,10 +231,18 @@ public static class SavedKit
     }
 
     /// <summary>
-    /// The inventory as saved items, a container with its contents; each keeps the record it was read from (<see cref="ItemInstance.Saved"/>).
+    /// The inventory as saved items, a container with its contents; each keeps the record it was read from (<see cref="ItemInstance.Saved"/>). Made
+    /// straight into a list of the inventory's size, which a save asks of every character it writes.
     /// </summary>
-    public static List<SaveItem> FromInventory(Inventory inventory) =>
-        [.. inventory.Items.Where(i => !InventoryCommands.IsLimbSection(i.Section)).Select(FromItem)];
+    public static List<SaveItem> FromInventory(Inventory inventory)
+    {
+        var all = inventory.Items;
+        var items = new List<SaveItem>(all.Count);
+        foreach (var i in all)
+            if (!InventoryCommands.IsLimbSection(i.Section)) items.Add(FromItem(i));
+
+        return items;
+    }
 
     /// <summary>
     /// The saved item of <paramref name="i"/>, under its own section.
