@@ -60,6 +60,16 @@ internal sealed class LootGoals
         /// The ground items being picked up now.
         /// </summary>
         public HashSet<int>? Claimed;
+        /// <summary>
+        /// The free weapons on the ground (<see cref="CarrySystem.FreeGroundWeapons"/>), collected only in the sweep.
+        /// </summary>
+        public List<Items.GroundItem>? Weapons;
+        /// <summary>
+        /// Whether the look is the sweep's (<see cref="Look"/>): nothing changes between its characters, so row 8's finder tests the candidates
+        /// collected once (<see cref="Weapons"/>, <see cref="Bodies"/>). The act-outs' step looks between goal ends, where the finder reads every
+        /// ground item and slot as they are.
+        /// </summary>
+        public bool Sweep;
     }
 
     /// <summary>
@@ -71,7 +81,7 @@ internal sealed class LootGoals
     internal void Look(World world, CarrySystem carry, int every)
     {
         var table = world.Characters;
-        var scratch = new LookScratch();
+        var scratch = new LookScratch { Sweep = true };
         for (int s = 0; s < table.HighWater; s++)
         {
             if (world.Turn(s, every)) LookAt(world, carry, s, ref scratch);
@@ -134,7 +144,14 @@ internal sealed class LootGoals
 
         scratch.Looted ??= CarrySystem.Looting(table);
         scratch.Claimed ??= carry.Claimed(world);
-        var (item, body) = carry.FindWeapon(world, population.Data, table, slot, cold, scratch.Looted, scratch.Claimed);
+        if (scratch.Sweep)
+        {
+            scratch.Weapons ??= CarrySystem.FreeGroundWeapons(world);
+            scratch.Bodies ??= carry.LootableBodies(world);
+        }
+
+        var bodies = scratch.Sweep ? scratch.Bodies : null;
+        var (item, body) = carry.FindWeapon(world, population.Data, table, slot, cold, scratch.Looted, scratch.Claimed, scratch.Weapons, bodies);
         var id = table.IdOf(slot);
         if (item >= 0) _weapons[slot] = new Pick(id, CharacterId.None, item, world.GroundItems.Find(item)!.Position);
         else if (body >= 0) _weapons[slot] = new Pick(id, table.IdOf(body), -1, table.Next[body].Position);

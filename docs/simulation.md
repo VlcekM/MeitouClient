@@ -1960,7 +1960,9 @@ not down; Trade on an own animal too) ends above the grid ([animals](game/animal
   weapon that weighs 42 keeps row 8's pick: the nearest free ground weapon within 100 (in a town only an unowned or enemy-owned one), else a dead body with a weapon,
   else a downed living non-ally with one (player side only with `BanditsLoot`, not one its squad loves). The start picks the ground weapon up (row 3, `PickUps`) or
   loots the body as above (row 42's loot task); the goal is done when the pick-up or loot ends. Engine choices: the body loot takes more than the weapon; the nearest
-  body, not the sensed-list order; accessibility left to the walk.
+  body, not the sensed-list order; accessibility left to the walk. Engine: the look's sweep (`LootGoals.Look`) changes nothing between its characters, so both finders test
+  candidates collected once a pass, in the order a full scan reads them (the lootable characters by slot, `CarrySystem.LootableBodies`; the free ground weapons in the
+  registry's order, `CarrySystem.FreeGroundWeapons`); row 8's finder at the look after an act-out's end and for the 8 FIND_WEAPON order reads every slot and ground item as they are.
 
 ## Ragdolls
 

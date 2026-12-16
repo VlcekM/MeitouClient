@@ -60,21 +60,53 @@ public sealed partial class CarrySystem
     /// the nearest free weapon on the ground (in a town only one nobody owns or an enemy of the looter does); else a dead body with a weapon; else a
     /// downed living one not of an allied faction, not of the player's side unless <see cref="PlayerFaction.BanditsLoot"/>, that it does not love.
     /// Engine choices: the nearest of the body passes (the original takes its sensed-list order); the accessibility tests are left to the walk. (-1,
-    /// -1): none.
+    /// -1): none. A pass that asks for many characters while nothing changes between them hands in what the passes test, collected once
+    /// (<paramref name="ground"/>: <see cref="FreeGroundWeapons"/>, <paramref name="bodies"/>: <see cref="LootableBodies"/>); with null a pass reads
+    /// every ground item or every slot, with the same answer.
     /// </summary>
     internal (int Item, int Body) FindWeapon(World world, PopulationData data, CharacterTable table, int slot, CharacterCold cold,
-        HashSet<int> taken, HashSet<int> claimed)
+        HashSet<int> taken, HashSet<int> claimed, IReadOnlyList<Items.GroundItem>? ground = null, IReadOnlyList<int>? bodies = null)
     {
-        var next = table.Next;
-        var at = new Vector2(next[slot].Position.X, next[slot].Position.Z);
-        float range2 = FindWeaponRange * FindWeaponRange;
-        bool inTown = !AiSystem.TownAt(data, world, next[slot].Position).IsNone;
+        int item = GroundWeapon(world, data, slot, cold, claimed, ground ?? world.GroundItems.All);
+        if (item >= 0) return (item, -1);
+
+        return (-1, BodyWithWeapon(world, table, slot, cold, taken, bodies));
+    }
+
+    /// <summary>
+    /// The weapons lying on the ground in no item slot, in the registry's order: what <see cref="FindWeapon"/>'s ground pass takes of
+    /// <see cref="Items.GroundItems.All"/>, collected once a pass.
+    /// </summary>
+    internal static List<Items.GroundItem> FreeGroundWeapons(World world)
+    {
+        var all = world.GroundItems.All;
+        var weapons = new List<Items.GroundItem>();
+        for (int k = 0; k < all.Count; k++)
+        {
+            if (all[k].Item.Type == FcsRecordType.Weapon && all[k].Slot is null) weapons.Add(all[k]);
+        }
+
+        return weapons;
+    }
+
+    /// <summary>
+    /// <see cref="FindWeapon"/>'s ground pass over <paramref name="ground"/> (in the registry's order): the id of the nearest free weapon within
+    /// <see cref="FindWeaponRange"/> that nobody walks to; -1: none.
+    /// </summary>
+    static int GroundWeapon(World world, PopulationData data, int slot, CharacterCold cold, HashSet<int> claimed,
+        IReadOnlyList<Items.GroundItem> ground)
+    {
+        var position = world.Characters.Next[slot].Position;
+        var at = new Vector2(position.X, position.Z);
+        bool inTown = !AiSystem.TownAt(data, world, position).IsNone;
         var sight = world.Sight;
         int item = -1;
-        float best = range2;
-        foreach (var g in world.GroundItems.All)
+        float best = FindWeaponRange * FindWeaponRange;
+        for (int k = 0; k < ground.Count; k++)
         {
+            var g = ground[k];
             if (g.Item.Type != FcsRecordType.Weapon || g.Slot is not null || claimed.Contains(g.Id)) continue;
+
             float d2 = Vector2.DistanceSquared(at, new Vector2(g.Position.X, g.Position.Z));
             if (d2 > best) continue;
 
@@ -84,28 +116,47 @@ public sealed partial class CarrySystem
                 || g.OwnedBy >= 0
                     && !(data.Relations.Knows(cold.Faction) && AggroSystem.IsEnemy(data.Relations, cold.Faction, g.OwnedBy))))
                 continue;
+
             (item, best) = (g.Id, d2);
         }
-        if (item >= 0) return (item, -1);
+
+        return item;
+    }
+
+    /// <summary>
+    /// <see cref="FindWeapon"/>'s body passes over <paramref name="bodies"/> (lootable characters in slot order; null: every slot): the nearest
+    /// dead body with a weapon within <see cref="FindWeaponRange"/>, else the nearest downed living one the looter may take from; -1: none.
+    /// </summary>
+    int BodyWithWeapon(World world, CharacterTable table, int slot, CharacterCold cold, HashSet<int> taken, IReadOnlyList<int>? bodies)
+    {
+        var next = table.Next;
+        var at = new Vector2(next[slot].Position.X, next[slot].Position.Z);
         var memory = world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
         int dead = -1, down = -1;
-        float dead2 = range2, down2 = range2;
-        for (int s = 0; s < table.HighWater; s++)
+        float dead2 = FindWeaponRange * FindWeaponRange, down2 = dead2;
+        int count = bodies?.Count ?? table.HighWater;
+        for (int k = 0; k < count; k++)
         {
+            // A slot the list leaves out is not alive or not lootable, which this test passes over too.
+            int s = bodies is null ? k : bodies[k];
             if (s == slot || !next[s].Alive || taken.Contains(s) || table.Cold(s) is not { } body || !CanBeLooted(body)
                 || !body.CarriedBy.IsNone || body.IsImprisoned || !HasWeapon(body) || body.Fighter is { IsAnimal: true })
                 continue;
+
             float d2 = Vector2.DistanceSquared(at, new Vector2(next[s].Position.X, next[s].Position.Z));
             if (body.Medical!.Dead)
             {
                 if (d2 <= dead2) (dead, dead2) = (s, d2);
                 continue;
             }
+
             if (d2 > down2 || Friendly(cold, body) || KeptFromBandits(world, body)) continue;
             if (memory?.Find(world, cold.SquadId, table.IdOf(s)) is { } known && (known.Long & Dialogue.MemoryTag.LoveMask) != 0) continue;
+
             (down, down2) = (s, d2);
         }
-        return (-1, dead >= 0 ? dead : down);
+
+        return dead >= 0 ? dead : down;
     }
 
     /// <summary>
