@@ -1614,7 +1614,7 @@ sealed partial class PlayerInterface
         }
         if (ModScreenPointerDown(p, MouseButton.Left)) return true;
         if (InventoryWindows.InventoryPointerDown(p)) return true;
-        if (FaithfulScreens.HitTest(p) is { } scrollHit && ScrollBars.ScrollThumbDown(scrollHit.Screen, scrollHit.Control, p)) return true;
+        if (ScreenThumbDown(p)) return true;
         if (ItemsWindow.PointerDown(p)) return true;
         if (WorldMap.MapPointerDown(p, MouseButton.Left)) return true;
         if (SquadWindows.SquadPointerDown(p)) return true;
@@ -1643,6 +1643,12 @@ sealed partial class PlayerInterface
     /// </summary>
     bool ModScreenPointerDown(Vector2 p, MouseButton button) =>
         _uiHost.HasScreenControls && FaithfulScreens.HitTest(p) is { } hit && _uiHost.PressScreen(hit.Screen, hit.Control.Name, p, button);
+
+    /// <summary>
+    /// A press on a scrollbar thumb of a faithful screen, modal ones too (the message box's text, #2684), which the inventory's press leaves
+    /// while a modal is open (<see cref="Ui.ScrollBars.ScrollThumbDown"/>).
+    /// </summary>
+    bool ScreenThumbDown(Vector2 p) => FaithfulScreens.HitTest(p) is { } hit && ScrollBars.ScrollThumbDown(hit.Screen, hit.Control, p);
 
     /// <summary>
     /// A press of another button than the left on an extension's node asking for it (<see cref="UiPointerEvents.Buttons"/>): on a popup overlay,

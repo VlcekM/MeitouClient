@@ -688,8 +688,9 @@ sealed class FrontendScreens(PlayerInterface player)
     }
 
     /// <summary>
-    /// A button of the message box: ButtonA confirms, ButtonB takes the middle choice when there is one; any button closes it. The split stack
-    /// dialog's slider and arrows only change its amount; the rename dialog's text box only its text.
+    /// A button of the message box: ButtonA confirms, ButtonB takes the middle choice when there is one; any of its three buttons closes it, other
+    /// widgets (the text's scrollbar) do not. The split stack dialog's slider and arrows only change its amount; the rename dialog's text box only
+    /// its text.
     /// </summary>
     void MessageAction(MyGuiEvent e)
     {
@@ -1329,8 +1330,8 @@ sealed class FrontendScreens(PlayerInterface player)
     }
 
     /// <summary>
-    /// Adds a vertical scrollbar to Faithful UI's <c>MessageText</c> when its wrapped body overflows its box height (e.g. long multiplayer mod
-    /// mismatch lists, #2684), resetting scroll position when a new confirmation opens.
+    /// Adds a vertical scrollbar to Faithful UI's <c>MessageText</c> when its wrapped body overflows its box (a long multiplayer mod mismatch list,
+    /// #2684); a new confirmation starts at the top.
     /// </summary>
     void ScrollMessageText(List<UiControl> controls)
     {
@@ -1350,51 +1351,74 @@ sealed class FrontendScreens(PlayerInterface player)
         if (textIdx < 0) textIdx = controls.FindIndex(c => c.Name == "MessageText");
         if (textIdx < 0) return;
 
-        var textCtrl = controls[textIdx];
-        var view = textCtrl.Bounds;
+        var text = controls[textIdx];
         float bar = 17f * player.UiScale;
-        if (view.Width <= bar + 10f || view.Height <= 10f)
-        {
-            player.ScrollBars.ForgetView("message");
-            return;
-        }
-
-        var measured = textCtrl with { Bounds = view with { Width = view.Width - bar } };
-        float content = player.UiTextHeight(measured, player.StandardPixels);
-        float maximum = content > view.Height + 0.5f ? content - view.Height : 0f;
+        float maximum = MessageOverflow(text, bar, out float content);
         if (maximum <= 0f)
         {
             player.ScrollBars.ForgetView("message");
             return;
         }
 
+        var view = text.Bounds;
         float scroll = Math.Clamp(player.ScrollBars.InventoryScroll.GetValueOrDefault("message"), 0f, maximum);
         player.ScrollBars.ViewSteps["message"] = MathF.Max(24f * player.UiScale, player.StandardPixels * 2f);
         player.ScrollBars.InventoryScroll["message"] = scroll;
         player.ScrollBars.InventoryViews["message"] = (view, maximum);
 
-        var narrowed = view with { Width = view.Width - bar };
-        var clip = textCtrl.Clip is { } existing ? view.Intersect(existing) : view;
-        string scrollStr = scroll.ToString(CultureInfo.InvariantCulture);
+        ScrollMessageControls(controls, text, bar, scroll);
+        var track = new UiRect(view.X + view.Width - bar, view.Y, bar, view.Height);
+        player.ScrollBars.AddScrollBar("message", controls, track, view.Height, content, scroll, maximum, text.Clip);
+    }
+
+    /// <summary>
+    /// How far the message text <paramref name="text"/>, wrapped beside a bar <paramref name="bar"/> wide, overflows its box (0: it fits, or the box
+    /// is too small for a bar); its wrapped height in <paramref name="content"/>.
+    /// </summary>
+    float MessageOverflow(UiControl text, float bar, out float content)
+    {
+        var view = text.Bounds;
+        content = 0f;
+        if (view.Width <= bar + 10f || view.Height <= 10f) return 0f;
+
+        var measured = text with { Bounds = view with { Width = view.Width - bar } };
+        content = player.UiTextHeight(measured, player.StandardPixels);
+        return content > view.Height + 0.5f ? content - view.Height : 0f;
+    }
+
+    /// <summary>
+    /// Narrows the message text's controls (<see cref="IsMessageText"/>) beside the bar, clips them to the box of <paramref name="text"/> and
+    /// shows them scrolled by <paramref name="scroll"/>, top-aligned.
+    /// </summary>
+    static void ScrollMessageControls(List<UiControl> controls, UiControl text, float bar, float scroll)
+    {
+        var view = text.Bounds;
+        float narrowed = view.Width - bar;
+        var clip = text.Clip is { } existing ? view.Intersect(existing) : view;
+        string shown = scroll.ToString(CultureInfo.InvariantCulture);
         for (int i = 0; i < controls.Count; i++)
         {
-            if (controls[i].Name != "MessageText" && controls[i].Properties.GetValueOrDefault("CaptionOwner") != "MessageText") continue;
-            var props = new Dictionary<string, string>(controls[i].Properties)
+            var c = controls[i];
+            if (!IsMessageText(c)) continue;
+
+            var props = new Dictionary<string, string>(c.Properties)
             {
                 ["TextAlign"] = "Left Top",
-                ["TextScroll"] = scrollStr,
+                ["TextScroll"] = shown,
             };
-            controls[i] = controls[i] with
+            controls[i] = c with
             {
-                Bounds = controls[i].Bounds with { Width = MathF.Min(controls[i].Bounds.Width, narrowed.Width) },
+                Bounds = c.Bounds with { Width = MathF.Min(c.Bounds.Width, narrowed) },
                 Clip = clip,
                 Properties = props,
             };
         }
-
-        var track = new UiRect(view.X + view.Width - bar, view.Y, bar, view.Height);
-        player.ScrollBars.AddScrollBar("message", controls, track, view.Height, content, scroll, maximum, textCtrl.Clip);
     }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is the message box's text or a caption part drawn for it (<c>CaptionOwner</c> <c>MessageText</c>).
+    /// </summary>
+    static bool IsMessageText(UiControl c) => c.Name == "MessageText" || c.Properties.GetValueOrDefault("CaptionOwner") == "MessageText";
 
     /// <summary>
     /// The start's lines (FUN_140916620): difficulty, cash, play style as the record has them (not translated), then its description.
