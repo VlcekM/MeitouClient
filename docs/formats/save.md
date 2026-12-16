@@ -844,6 +844,12 @@ random stream apart from its TOWN pick. **Observed** (headless, those three base
 150, 0) + the started ones (3, 3, 4, 4); reloaded with another launch seed, all 325 nests (TOWN and position) and every nest squad's nest equal those before.
 A rolled nest that loads but makes no squad is not written (rolled again). Older Meitou saves' `meitou-nest:` camp states are still read.
 
+A saved nest is filed under the group of the cell it stands in, but any group's roll finds it: a spot pushed out of a town can land in another group's cell. Such a
+nest moves to the rolling group and takes its place there; if its cell's group was laid out first, it stays there and that group rolls one nest fewer. A later entry
+of the same TOWN within 1 of an earlier one is a twin: its platoons go to the earlier one's site, and it gets no site, camp or items of its own. Twins come from
+older Meitou saves, whose load missed such a nest and wrote it again as a new entry (#2653). **Observed** (a multiplayer server's save after several restarts):
+five `Nest of Beak Things` entries at one spot 3 × Mourn's radius out, in another group's cell, with 125 eggs on its 22 places.
+
 ### Zone files
 
 **When** (**Verified** by code): `ZoneMapContent::deactivate` (`FUN_1409fe980`) saves a zone (`FUN_14036dde0`) into the save file system's working folder when it

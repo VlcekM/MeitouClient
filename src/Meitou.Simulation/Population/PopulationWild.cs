@@ -280,18 +280,49 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The save's wild platoons to their sites (a nest platoon to the site of its nest, a homeless one to the sector it stands in), and the nests the
-    /// save's player knows (their states' <c>discovered</c> / <c>explored</c>) to the map.
+    /// The save's wild platoons to their sites (a nest platoon to the site of its nest, a twin's to the nest it repeats, a homeless one to the sector
+    /// it stands in), and the nests the save's player knows (their states' <c>discovered</c> / <c>explored</c>) to the map.
     /// </summary>
     void BindSavedWild(World world, Saving.SavedPopulation saved)
     {
+        var twins = SavedTwins(saved.Nests);
+        var byInstance = SitesByInstance(twins);
+        BindWildPlatoons(saved, byInstance);
+        KnowSavedNests(world, saved, byInstance);
+
+        foreach (var nest in saved.Nests)
+        {
+            if (!twins.ContainsKey(nest) && byInstance.TryGetValue(nest.Instance, out int site))
+            {
+                _nestSaveIds[site] = (nest.Instance, nest.Handle);
+                NestPools(world, _wildSites![site]);   // a save's nest grows from now on, visited or not (rolled ones exist once they load)
+            }
+        }
+    }
+
+    /// <summary>
+    /// The site of each saved nest by its town-list instance; a twin (<paramref name="twins"/>) is the site of the nest it repeats.
+    /// </summary>
+    Dictionary<string, int> SitesByInstance(Dictionary<Saving.SavedNest, Saving.SavedNest> twins)
+    {
         var byInstance = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var site in _wildSites!)
+            if (site.SaveInstance is { } instance) byInstance.TryAdd(instance, site.Index);
+
+        foreach (var (twin, first) in twins)
+            if (byInstance.TryGetValue(first.Instance, out int kept)) byInstance.TryAdd(twin.Instance, kept);
+
+        return byInstance;
+    }
+
+    /// <summary>
+    /// The save's wild platoons to their sites: a nest platoon to its nest's (<paramref name="byInstance"/>), a homeless one to the sector it stands in.
+    /// </summary>
+    void BindWildPlatoons(Saving.SavedPopulation saved, Dictionary<string, int> byInstance)
+    {
         var sectorOf = new Dictionary<ZoneCoordinate, int>();
         foreach (var site in _wildSites!)
-        {
-            if (site.SaveInstance is { } instance) byInstance.TryAdd(instance, site.Index);
             if (site is { Kind: WildKind.Sector, Retired: false }) sectorOf.TryAdd(site.Zone, site.Index);
-        }
 
         foreach (var sp in saved.Platoons)
         {
@@ -299,26 +330,51 @@ public sealed partial class PopulationSystem
             if (kind == WildKind.Nest) sp.WildSite = sp.Nest is { } n && byInstance.TryGetValue(n.Instance, out int s) ? s : -1;
             else sp.WildSite = sectorOf.TryGetValue(WorldLayout.ZoneOf(sp.Source.Position.X, sp.Source.Position.Z), out int s) ? s : -1;
         }
+    }
 
+    /// <summary>
+    /// The save's twin nests, each to the nest it repeats: the same TOWN within 1 (X/Z) of an earlier nest of the save. A save made before #2653's fix
+    /// holds one when a nest's roll had missed its saved nest (<c>WildSiteBuilder.Claim</c>) and made it again; each twin had its own camp, items and
+    /// squads. They load as the one nest.
+    /// </summary>
+    static Dictionary<Saving.SavedNest, Saving.SavedNest> SavedTwins(IReadOnlyList<Saving.SavedNest>? saved)
+    {
+        var twins = new Dictionary<Saving.SavedNest, Saving.SavedNest>(ReferenceEqualityComparer.Instance);
+        var kept = new List<Saving.SavedNest>();
+        foreach (var n in saved ?? [])
+        {
+            if (kept.Find(k => SameSpot(k, n)) is { } first) twins[n] = first;
+            else kept.Add(n);
+        }
+
+        return twins;
+    }
+
+    /// <summary>
+    /// Whether two saved nests are the same TOWN within 1 (X/Z) of each other.
+    /// </summary>
+    static bool SameSpot(Saving.SavedNest a, Saving.SavedNest b)
+    {
+        var d = new Vector2(a.Position.X - b.Position.X, a.Position.Z - b.Position.Z);
+        return a.TownId == b.TownId && d.LengthSquared() < 1;
+    }
+
+    /// <summary>
+    /// The nests the save's player knows (their states' <c>discovered</c> / <c>explored</c>) to the map.
+    /// </summary>
+    void KnowSavedNests(World world, Saving.SavedPopulation saved, Dictionary<string, int> byInstance)
+    {
+        var sites = _wildSites!;
         foreach (var nest in saved.Nests)
         {
             var state = nest.State;
             var flags = (state.Bools.GetValueOrDefault("discovered") ? TownKnowledge.Discovered : 0)
                 | (state.Bools.GetValueOrDefault("explored") ? TownKnowledge.Explored : 0)
                 | (state.Bools.GetValueOrDefault("recently discovered") ? TownKnowledge.Recent : 0);
-            if (flags == 0 || !byInstance.TryGetValue(nest.Instance, out int site) || _wildSites[site].Nest is not { } town) continue;
-            var faction = _wildSites[site].Faction >= 0 ? _data.FactionRecord(_wildSites[site].Faction) : null;
+            if (flags == 0 || !byInstance.TryGetValue(nest.Instance, out int site) || sites[site].Nest is not { } town) continue;
+            var faction = sites[site].Faction >= 0 ? _data.FactionRecord(sites[site].Faction) : null;
             world.Player.KnowCamp(new CampView(site, town.Id, town.Name, faction?.Id ?? town.Faction ?? "", faction?.NotReal ?? false, nest.Position,
                 flags), flags);
-        }
-
-        foreach (var nest in saved.Nests)
-        {
-            if (byInstance.TryGetValue(nest.Instance, out int site))
-            {
-                _nestSaveIds[site] = (nest.Instance, nest.Handle);
-                NestPools(world, _wildSites[site]);   // a save's nest grows from now on, visited or not (rolled ones exist once they load)
-            }
         }
     }
 
@@ -493,6 +549,21 @@ public sealed partial class PopulationSystem
         readonly Dictionary<int, List<Saving.SavedNest>> _savedOf = new();
 
         /// <summary>
+        /// The group each saved nest is filed under (the group of the cell it stands in; -1: none).
+        /// </summary>
+        readonly Dictionary<Saving.SavedNest, int> _filed = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>
+        /// A save's nests (its <see cref="SavedTwins"/> left out), in the save's order.
+        /// </summary>
+        readonly List<Saving.SavedNest> _saved = [];
+
+        /// <summary>
+        /// The saved nests a roll took over (<see cref="Claim"/>).
+        /// </summary>
+        readonly HashSet<Saving.SavedNest> _claimed = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>
         /// The site index of each saved nest added, until a roll takes it over.
         /// </summary>
         readonly Dictionary<Saving.SavedNest, int> _savedSite = new(ReferenceEqualityComparer.Instance);
@@ -540,17 +611,22 @@ public sealed partial class PopulationSystem
         }
 
         /// <summary>
-        /// Files a save's nests by the group of the cell they stand in (-1: outside every group; they are kept all the same).
+        /// Files a save's nests by the group of the cell they stand in (-1: outside every group; they are kept all the same), each nest once
+        /// (<see cref="SavedTwins"/>).
         /// </summary>
         public void NoteSaved(IReadOnlyList<Saving.SavedNest>? saved)
         {
+            var twins = SavedTwins(saved);
             foreach (var n in saved ?? [])
             {
-                if (_data.Db.Find(n.TownId) is not { Type: Meitou.Data.Fcs.FcsRecordType.Town }) continue;
+                if (twins.ContainsKey(n) || _data.Db.Find(n.TownId) is not { Type: Meitou.Data.Fcs.FcsRecordType.Town }) continue;
+
                 var (cx, cz) = WeatherAreas.CellOf(n.Position.X, n.Position.Z);
                 int g = _biomes.FileGroupOf(cx, cz);
                 if (!_savedOf.TryGetValue(g, out var list)) _savedOf[g] = list = [];
                 list.Add(n);
+                _filed[n] = g;
+                _saved.Add(n);
             }
         }
 
@@ -587,14 +663,14 @@ public sealed partial class PopulationSystem
             // The roll runs in a fixed order as for a world without a save and leaves out each roll whose nest the save holds (a saved nest stands at
             // one of its spots, or its marker: a Meitou save writes a rolled nest at the spot it loaded at), until the group has its count. A save
             // holds only the nests made so far (docs/formats/save.md "Nests"), so whichever of them it holds, the others come out as before: a
-            // left-out roll takes no room, a held one is never rolled twice, and the saved nest takes over that roll's key. A roll whose cell has no
-            // dry spot makes nothing, so the rolls go on past the count, up to the original's 10 sector draws a nest (FUN_1408f6350); marker
-            // rolls draw without repeats, one per marker.
+            // left-out roll takes no room, a held one is never rolled twice, and the saved nest takes over that roll's key, whatever group the save
+            // filed it under (Claim). A roll whose cell has no dry spot makes nothing, so the rolls go on past the count, up to the original's 10
+            // sector draws a nest (FUN_1408f6350); marker rolls draw without repeats, one per marker.
             int room = count - mine.Count;
             int rolls = markers is null ? count * NestDraws : count;
             for (int i = 0; i < rolls && room > 0; i++)
             {
-                if (RollNest(g, group, mine, markers, groupKey, i, anyCell: false)) room--;
+                if (RollNest(g, group, markers, groupKey, i, anyCell: false)) room--;
             }
 
             // A nest whose 10 draws found no sector takes a random one of the group, a town's too (FUN_1408f6350's fallback), so a group whose
@@ -604,15 +680,16 @@ public sealed partial class PopulationSystem
 
             for (int i = rolls; i < rolls + count * NestDraws && room > 0; i++)
             {
-                if (RollNest(g, group, mine, markers, groupKey, i, anyCell: true)) room--;
+                if (RollNest(g, group, markers, groupKey, i, anyCell: true)) room--;
             }
         }
 
         /// <summary>
         /// One roll of a group's nest: its spots (a marker, else up to 8 in a random cell that takes a nest, <see cref="CellTakesNest"/>), then a
-        /// saved nest there takes it over, else a town is picked. <paramref name="anyCell"/>: the fallback's roll, which takes any cell.
+        /// saved nest there takes it over (<see cref="Claim"/>), else a town is picked. <paramref name="anyCell"/>: the fallback's roll, which takes
+        /// any cell. Returns whether the roll takes a place of the group's count.
         /// </summary>
-        bool RollNest(int g, BiomeGroupData group, List<Saving.SavedNest> mine, List<TownSite>? markers, ulong groupKey, int i, bool anyCell)
+        bool RollNest(int g, BiomeGroupData group, List<TownSite>? markers, ulong groupKey, int i, bool anyCell)
         {
             ulong key = Rng.Mix(groupKey ^ (ulong)i << 16);
             ulong pick = 0, place = SeedSalts.NestPlace;
@@ -644,12 +721,7 @@ public sealed partial class PopulationSystem
             }
 
             float near = markers is not null ? 100 : 1;
-            if (mine.FirstOrDefault(n => spots.Any(s => Vector2.DistanceSquared(s, new Vector2(n.Position.X, n.Position.Z)) < near * near))
-                is { } held)
-            {
-                if (_savedSite.Remove(held, out int at)) _sites[at] = _sites[at] with { Key = key };
-                return false;
-            }
+            if (SavedAt(spots, near) is { } held) return Claim(held, g, key);
 
             // After the save's nest took its roll: that nest is its cell's own town, and may stand in a town's zone.
             if (!anyCell && cell is var (x, z) && !CellTakesNest(x, z)) return false;
@@ -695,16 +767,48 @@ public sealed partial class PopulationSystem
         bool Refused(Vector2 p) => _terrain is not null && _terrain(p.X, p.Y) < SpawnFloor || !_biomes.FileIsPainted(p.X, p.Y);
 
         /// <summary>
-        /// A saved nest added as a site of the group.
+        /// A saved nest added as a site of the group: keyed by <paramref name="rollKey"/>, the roll it takes over, else by its instance until a
+        /// roll takes it over.
         /// </summary>
-        void AddSaved(Saving.SavedNest n, int g)
+        void AddSaved(Saving.SavedNest n, int g, ulong? rollKey = null)
         {
-            _savedSite[n] = _sites.Count;
+            if (rollKey is null) _savedSite[n] = _sites.Count;
+
             var town = TownData.From(_data.Db.Find(n.TownId)!);
             int faction = town.Faction is { } f ? _data.FactionIndex(f) : -1;
             _sites.Add(new WildSite(_sites.Count, WildKind.Nest, WorldLayout.ZoneOf(n.Position.X, n.Position.Z), g, town, faction,
                 [new Vector2(n.Position.X, n.Position.Z)], n.Instance,
-                Rng.Mix(SeedSalts.NestLayout ^ Rng.StableHash(n.Instance))));
+                rollKey ?? Rng.Mix(SeedSalts.NestLayout ^ Rng.StableHash(n.Instance))));
+        }
+
+        /// <summary>
+        /// The save's nest standing at one of <paramref name="spots"/> (within <paramref name="near"/>), whatever group it is filed under; null
+        /// for none.
+        /// </summary>
+        Saving.SavedNest? SavedAt(List<Vector2> spots, float near) =>
+            _saved.FirstOrDefault(n => spots.Any(s => Vector2.DistanceSquared(s, new Vector2(n.Position.X, n.Position.Z)) < near * near));
+
+        /// <summary>
+        /// The save's nest <paramref name="held"/> takes over roll <paramref name="key"/> of group <paramref name="g"/>; returns whether it takes a
+        /// place of that group's count. A nest stands in the cell its roll drew unless the spot was pushed out of a town, which can carry it into
+        /// another group's cell, the group it is filed under (#2653: the roll missed it and made a twin at every load). Such a nest moves to the
+        /// rolling group and takes its place there; one whose group was laid out already stays a site of that group, which rolled one nest fewer.
+        /// A nest taken over before takes nothing.
+        /// </summary>
+        bool Claim(Saving.SavedNest held, int g, ulong key)
+        {
+            if (!_claimed.Add(held)) return false;
+
+            int filed = _filed[held];
+            if (_savedSite.Remove(held, out int at))
+            {
+                _sites[at] = _sites[at] with { Key = key };
+                return filed != g;
+            }
+
+            _savedOf[filed].Remove(held);
+            AddSaved(held, g, key);
+            return true;
         }
 
         /// <summary>

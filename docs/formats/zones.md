@@ -272,7 +272,8 @@ A TOWN with `debris`, `debris building` or `loot spawn` lists lays them out when
 TownBase, Town, Nest and TownNull), which seeds `rand()` from the town's position xor `0xdeadbeef` (a layout fixed by the place). **Verified** (decompile):
 - `debris` (NEST_ITEM link, v0..v1 the count, v2 the scale per cent, 0 = 1): `FUN_140937510`. An item **with a `physics file`** is a real item (3 records in the base game: Beak Thing
   Egg, Crab Egg, Gurgler Egg, each `trade item`, values 7000 / 400 / 400): for each of the count, `cluster min`..`cluster max` copies, each at the centre plus a random direction
-  times 0..`cluster range`, on the ground; only when the flag byte +0xa8 of the object the zone's slot 25 returns allows it (Meitou: always). Any other (13 records:
+  times 0..`cluster range`, on the ground (`Nest of Beak Things`: rebirth.mod's 1..10 clusters of 1..3 eggs within 40, so 1 to 30 eggs, 11 on average; **Observed**:
+an original save's three nests hold 10, 11 and 1, and Meitou's lay on a multiplayer server 1 to 21, about 12 on average, by `persist` handle over 45 nests); only when the flag byte +0xa8 of the object the zone's slot 25 returns allows it (Meitou: always). Any other (13 records:
   bones, dung, trash, carpets, awnings; `trade item` mostly set, value 0..25) is a mesh node from `ground mesh` (else `mesh`; with `number of meshes` above 1 a numbered
   variant) at a random yaw within `size radius` of the centre, plus cluster copies; the item's own `cluster` links then repeat this with their v0..v1 and v2. Heights:
   [nest furniture](../game/factions-squads-towns.md) (a home's ray from 1000 over the point before, else the terrain). Meitou draws these (`NestDebris.cs`).
