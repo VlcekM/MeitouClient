@@ -101,6 +101,9 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
   - Squad (`SquadDock`): left in its default area (bottom-centre, not moved sideways or resized) it is centred on the free span between the
     inspector's and command dock's placed boxes that reach its bottom edge, 8 units from each, and takes no more columns than fit there; the
     two docks differ in width, so centring on the screen put large squads under the command dock (#2413). A moved or resized dock keeps its box.
+    A portrait dragged onto another (past the drag threshold) reorders the squad as the squads window does (`MoveToSquadCommand`, any seat): it
+    takes that member's place, with Shift the two swap; the target shows a light rim and wash, the dragged tile fades and a copy follows the
+    pointer (#2672). Clicks are unchanged.
   - Outpost card (`OutpostDock`): shows only while the camera pivot is in a town of the player's faction or one holding a building the
     player owns, as the original's town panel ([Town panel](game/ui-screens.md#town-panel)); a new game has none until a house is bought (**Observed**, the same run: the card appeared with the purchase).
   - Stats window (`MeitouStatsWindow`): 900×692 draggable floating plate rendered natively on `KitCanvas` while `FaithfulScreens.IsOpen("stats")` is true (`MyGuiScreenHost` omits it in Meitou mode), with a 160ms fade-and-glide open animation (100ms close fade). Draggable parchment header (character name + close), 4 top Attribute cards, 4 scrollable Skills column wells with 2px XP hairlines, effective modifier deltas (`+N`/`-N`), inline race XP bonuses (`+N%`/`-N%`, matched to delta size), and a two-pane bottom detail well (232 logical px tall: Next level bar + scrollable Stats Affected on the left; Training + wrapped Description on the right, scrolled together). Works on both Vulkan and Metal (Metal untested).

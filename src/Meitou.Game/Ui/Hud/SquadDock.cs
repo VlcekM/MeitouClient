@@ -16,7 +16,8 @@ namespace Meitou.Game.Ui.Hud;
 /// Bottom-center native Meitou Squad dock.
 /// Supports Solid vs Frameless backgrounds, Tabs Top / Tabs Bottom / Stepper squad switchers, off-screen <see cref="SquadTabAlerts"/> combat pulses,
 /// live <c>PortraitAtlas</c> tiles (standard 68x60 up to 9 members, compact 60x52 multi-row grid with wheel scroll for large squads),
-/// click / Shift-click selection, double-click camera focus, and mod portrait overlays / squad tab badges. A right press on a tile never reaches the
+/// click / Shift-click selection, double-click camera focus, a portrait dragged onto another to reorder the squad (<see cref="SquadDockDrag"/>),
+/// and mod portrait overlays / squad tab badges. A right press on a tile never reaches the
 /// dock: it is the portrait's hold for the context menu, as on the classic bar (<c>PlayerInterface.PortraitRightDown</c>).
 /// </summary>
 internal sealed class SquadDock
@@ -69,6 +70,11 @@ internal sealed class SquadDock
     readonly List<(UiRect Rect, CharacterId Id)> _tiles = [];
 
     /// <summary>
+    /// A portrait pressed or dragged onto another to reorder the squad.
+    /// </summary>
+    readonly SquadDockDrag _drag = new();
+
+    /// <summary>
     /// Stable retained-slice ID for the bottom-center squad dock.
     /// </summary>
     const ulong DockCacheId = 0xD0C3_0001UL;
@@ -90,6 +96,7 @@ internal sealed class SquadDock
         if (!placement.Visible)
         {
             _tiles.Clear();
+            _drag.Cancel();
             return;
         }
 
@@ -98,6 +105,7 @@ internal sealed class SquadDock
         if (squads.Count == 0 && members.Count == 0)
         {
             _tiles.Clear();
+            _drag.Cancel();
             LastBounds = default;
             return;
         }
@@ -176,7 +184,7 @@ internal sealed class SquadDock
 
         var ptr = canvas.Input.Pointer;
         ulong squadScrollId = KitMotion.Id(0x210u);
-        bool canCache = cacheAllowed && drawPortraitOverlay is null && drawTabBadge is null
+        bool canCache = cacheAllowed && drawPortraitOverlay is null && drawTabBadge is null && !_drag.Active
             && !bounds.Contains(ptr.X, ptr.Y) && player.SquadTabAlerts.AlertingTabs().Count == 0;
         bool recording = false;
         if (canCache)
@@ -242,6 +250,7 @@ internal sealed class SquadDock
         var cam = player.Session.Camera.Current;
         int cellSize = player.PortraitBar.PortraitSize;
         var cells = player.PortraitBar.MemberCellsById();
+        _drag.Track(canvas.Input);
         for (int i = 0; i < members.Count; i++)
         {
             int col = i % cols;
@@ -280,12 +289,23 @@ internal sealed class SquadDock
                 ? HudHotkeyTips.For(canvas, tileR, player, shownName, InputAction.SelectMember1 + i, onlyWhenBound: true)
                 : null;
 
+            // The dragged member's tile stays in its place, faded, while a copy follows the pointer
+            ulong tileId = KitMotion.Id(0x220u, i);
+            bool dragged = _drag.Drags(m.Id);
+            if (dragged) canvas.Renderer.PushOpacity(0.35f);
             var (clicked, dbl, _) = canvas.PortraitTile(
-                KitMotion.Id(0x220u, i), tileR, frameH * s, tex, uv, flipV: true,
+                tileId, tileR, frameH * s, tex, uv, flipV: true,
                 shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip, isIdle);
+            if (dragged) canvas.Renderer.PopOpacity();
 
-            drawPortraitOverlay?.Invoke(m, new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s));
-            _tiles.Add((totalRows > visibleRows ? tileR.Intersect(gridR) : tileR, m.Id));
+            var frameR = new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s);
+            var hitR = totalRows > visibleRows ? tileR.Intersect(gridR) : tileR;
+            drawPortraitOverlay?.Invoke(m, frameR);
+            _drag.DrawDropMark(canvas, m.Id, hitR, frameR);
+            _tiles.Add((hitR, m.Id));
+
+            if (canvas.Input.LeftJustPressed && canvas.Input.ActiveId == tileId) _drag.Press(m.Id, canvas.Input.Pointer);
+            _drag.Picture(m.Id, tex, uv);
 
             if (dbl)
             {
@@ -304,7 +324,27 @@ internal sealed class SquadDock
         }
 
         if (recording) canvas.Renderer.EndDock();
+
+        EndDrag(canvas, player, new Vector2(tileW, frameH) * s);
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// While the button is held draws the dragged portrait at the pointer (<paramref name="frame"/> sized); once let go drops it on the portrait
+    /// under the pointer (<see cref="SquadDockDrag.Release"/>).
+    /// </summary>
+    void EndDrag(KitCanvas canvas, PlayerInterface player, Vector2 frame)
+    {
+        if (!_drag.Active) return;
+
+        if (canvas.Input.LeftDown)
+        {
+            _drag.DrawGhost(canvas, frame);
+            return;
+        }
+
+        var target = canvas.Input.BlockedByWindow ? null : MemberAt(canvas.Input.Pointer);
+        _drag.Release(player, target, canvas.Input.ShiftHeld);
     }
 
     /// <summary>
@@ -337,9 +377,13 @@ internal sealed class SquadDock
 
     /// <summary>
     /// Forgets last frame's portrait tiles: called at the start of every HUD frame, so a frame that does not draw the dock (the HUD hidden) leaves
-    /// none for <see cref="MemberAt"/>.
+    /// none for <see cref="MemberAt"/>, and a portrait drag ends unmade.
     /// </summary>
-    public void ForgetTiles() => _tiles.Clear();
+    public void ForgetTiles()
+    {
+        _tiles.Clear();
+        _drag.Cancel();
+    }
 
     /// <summary>
     /// The free span (screen X, left and right) of a dock left in its default area (bottom-centre, not moved sideways, not resized) between the
