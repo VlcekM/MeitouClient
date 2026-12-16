@@ -71,7 +71,8 @@ public static class LimbSurgery
         ArgumentNullException.ThrowIfNull(data);
 
         var table = world.Characters;
-        if (table.Phase == TablePhase.Parallel || MedicalBody.Of(world, data, patient) is not ({ } medical, var ctx)) return false;
+        if (table.Phase == TablePhase.Parallel || MedicalBody.Of(world, data, patient) is not ({ } medical, var ctx))
+            return false;
         if (!table.TryResolveNext(patient, out int slot) || table.Cold(slot) is not { } cold) return false;
 
         int part = PartOf(medical, limbSlot);
@@ -85,7 +86,8 @@ public static class LimbSurgery
         foreach (var e in events)
         {
             if (e.Kind == MedicalEventKind.KnockedOut) PutDown(table, slot);
-            else if (e.Kind == MedicalEventKind.PartSevered) LimbCut.Apply(world, slot, cold, medical, e, xp, how.DropLimb);
+            else if (e.Kind == MedicalEventKind.PartSevered)
+                LimbCut.Apply(world, slot, cold, medical, e, xp, how.DropLimb);
         }
 
         return true;
@@ -128,9 +130,11 @@ public static class LimbSurgery
         ArgumentNullException.ThrowIfNull(limb);
 
         var table = world.Characters;
-        if (table.Phase == TablePhase.Parallel || limb.Quantity != 1 || !table.TryResolveNext(patient, out int slot)) return false;
+        if (table.Phase == TablePhase.Parallel || limb.Quantity != 1 || !table.TryResolveNext(patient, out int slot))
+            return false;
         if (table.Cold(slot) is not { Inventory: { } inventory } cold) return false;
-        if (inventory.All().Contains(limb) || InventoryCommands.TryFitLimb(inventory, limb, cold, data.Items) != true) return false;
+        if (inventory.All().Contains(limb) || InventoryCommands.TryFitLimb(inventory, limb, cold, data.Items) != true)
+            return false;
 
         table.LimbsChanged.Enqueue((slot, InventoryCommands.LimbSlotOf(limb.Section), false));
 
@@ -146,6 +150,7 @@ public static class LimbSurgery
 
         for (int i = 0; i < medical.Parts.Count; i++)
             if (medical.Parts[i].Template.LimbSlot == limbSlot) return i;
+
         return -1;
     }
 

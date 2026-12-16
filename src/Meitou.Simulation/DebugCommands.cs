@@ -212,7 +212,7 @@ public sealed record DebugDamage(IReadOnlyList<CharacterId> Characters, float Cu
 
 /// <summary>
 /// Removes the limb whose template string id is <see cref="Part"/> (or every limb when null) on each character: an original or crushed limb is
-/// severed as a cut-off (<see cref="MedicalState.SeverLimb"/>), a fitted prosthetic is taken off and dropped, and a stump is skipped.
+/// severed as a cut-off (<see cref="LimbSurgery.Amputate"/>), a fitted prosthetic is taken off and dropped, and a stump is skipped.
 /// </summary>
 public sealed record DebugRemoveLimb(IReadOnlyList<CharacterId> Characters, string? Part = null) : DebugCommand;
 
@@ -578,6 +578,11 @@ public sealed record DebugClearBuilding(string Key) : DebugCommand
 static class DebugCheats
 {
     /// <summary>
+    /// The cut of <see cref="DebugRemoveLimb"/>: the game's, without XP and not told to observers as surgery.
+    /// </summary>
+    static readonly LimbAmputation DebugCut = new() { Cause = LimbCause.Other, Experience = false };
+
+    /// <summary>
     /// The value every stat gets with "Set stats to 1000": 10 x the normal maximum of 100.
     /// </summary>
     public const float Stat1000 = 1000;
@@ -782,11 +787,6 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// The cut of <see cref="DebugRemoveLimb"/>: the game's, without XP and not told to observers as surgery.
-    /// </summary>
-    static readonly LimbAmputation DebugCut = new() { Cause = LimbCause.Other, Experience = false };
-
-    /// <summary>
     /// Removes the named limb (or every limb when <see cref="DebugRemoveLimb.Part"/> is null) on each target character.
     /// </summary>
     static void RemoveLimb(World world, PopulationData data, DebugRemoveLimb command)
@@ -797,7 +797,8 @@ static class DebugCheats
 
             foreach (var part in medical.Parts)
             {
-                if (command.Part is null || part.Template.StringId == command.Part) RemoveLimb(world, data, id, part.Template.LimbSlot);
+                if (command.Part is null || part.Template.StringId == command.Part)
+                    RemoveLimb(world, data, id, part.Template.LimbSlot);
             }
         }
     }
@@ -1151,7 +1152,8 @@ static class DebugCheats
         var table = world.Characters;
         foreach (var id in command.Characters)
         {
-            if (MedicalBody.Of(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot)) continue;
+            if (MedicalBody.Of(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot))
+                continue;
             if (table.Cold(slot) is not { } cold) continue;
 
             bool wasDecapitated = medical.Decapitated;

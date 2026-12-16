@@ -11,6 +11,11 @@ public sealed partial class MedicalState
     #region Hits
 
     /// <summary>
+    /// The wound of a severed limb, times <c>bleed rate</c> (<see cref="Sever(int, in MedicalContext, List{MedicalEvent})"/>).
+    /// </summary>
+    const float SeveredWound = 200;
+
+    /// <summary>
     /// The game's F10 debug heal (Meitou only, not the original's): every part whole (no wear, stun, bandage or splint), full blood, no wounds and no
     /// KO time left and awake (also a character playing dead). A dead character stays dead; a stump or crushed limb stays one
     /// (<see cref="RestoreLimbs"/> gives it back).
@@ -262,13 +267,13 @@ public sealed partial class MedicalState
     /// </summary>
     internal void Sever(int part, LimbCause cause, in MedicalContext ctx, List<MedicalEvent>? events = null)
     {
-        Sever(part, cause, CharacterId.None, 5 + 25 * NextRoll(ctx), ctx.Constants.BleedRate * SeveredWound, events);
+        Sever(part, cause, CharacterId.None, SeveredBlood(ctx), ctx.Constants.BleedRate * SeveredWound, events);
     }
 
     /// <summary>
-    /// The wound of a severed limb, times <c>bleed rate</c> (<see cref="Sever(int, in MedicalContext, List{MedicalEvent})"/>).
+    /// The blood a severed limb takes: rand(5, 30) (<see cref="Sever(int, in MedicalContext, List{MedicalEvent})"/>).
     /// </summary>
-    const float SeveredWound = 200;
+    float SeveredBlood(in MedicalContext ctx) => 5 + 25 * NextRoll(ctx);
 
     /// <summary>
     /// Makes the part a stump, taking <paramref name="blood"/> and leaving a wound of strength <paramref name="wound"/> (none at 0 or less).
@@ -291,7 +296,9 @@ public sealed partial class MedicalState
     /// </summary>
     internal void Amputate(int part, LimbAmputation how, in MedicalContext ctx, List<MedicalEvent>? events = null)
     {
-        float blood = how.BloodLoss is { } given ? (given > 0 ? given : 0) : 5 + 25 * NextRoll(ctx);
+        float blood = how.BloodLoss is { } given
+            ? (given > 0 ? given : 0)
+            : SeveredBlood(ctx);
         Sever(part, how.Cause, how.By, blood, ctx.Constants.BleedRate * SeveredWound * how.Bleeding, events);
 
         var p = Parts[part];

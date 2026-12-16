@@ -13,7 +13,8 @@ internal static class MedicalBody
     public static (MedicalState, MedicalContext)? Of(World world, PopulationData data, CharacterId id)
     {
         var table = world.Characters;
-        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { Medical: { } medical, Race: { } race } cold) return null;
+        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { Medical: { } medical, Race: { } race } cold)
+            return null;
 
         return (medical, new MedicalContext(data.Bodies.Constants, data.Bodies.Options, race)
         {
