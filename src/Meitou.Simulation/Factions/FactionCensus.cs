@@ -54,18 +54,13 @@ internal sealed class FactionCensus
     /// </summary>
     static void CountSquads(World world, Dictionary<PlayerFaction, FactionCensus> counted)
     {
-        var byIndex = new Dictionary<int, (PlayerFaction Faction, FactionCensus Census)>();
+        var byIndex = new Dictionary<int, List<Squad>>();
         foreach (var (faction, census) in counted)
         {
-            if (faction.Exists) byIndex[faction.Index] = (faction, census);
+            if (faction.Exists) byIndex[faction.Index] = census.PlayerSquads;
         }
 
-        foreach (var squad in world.Squads.All)
-        {
-            if (byIndex.TryGetValue(squad.Faction, out var found) && SquadManagement.Mine(found.Faction, squad)) found.Census.PlayerSquads.Add(squad);
-        }
-
-        foreach (var census in counted.Values) SquadManagement.InOrder(census.PlayerSquads);
+        SquadManagement.SortOut(world, byIndex);
     }
 
     /// <summary>

@@ -135,6 +135,21 @@ public static class SquadManagement
     }
 
     /// <summary>
+    /// Fills <paramref name="lists"/> (by human faction index, each list empty) with <see cref="PlayerSquads(World, PlayerFaction)"/> of the faction
+    /// of each index, from one pass over the world's squads where asking each faction alone walks them all for every faction: each squad a faction
+    /// may own (<see cref="OwnKind"/>) into its faction's list in the world's order, then each list put <see cref="InOrder"/>.
+    /// </summary>
+    internal static void SortOut(World world, Dictionary<int, List<Squad>> lists)
+    {
+        foreach (var squad in world.Squads.All)
+        {
+            if (OwnKind(squad) && lists.TryGetValue(squad.Faction, out var list)) list.Add(squad);
+        }
+
+        foreach (var list in lists.Values) InOrder(list);
+    }
+
+    /// <summary>
     /// Puts squads in the player's order: by their place in it, then by id.
     /// </summary>
     internal static void InOrder(List<Squad> squads) =>
@@ -152,9 +167,30 @@ public static class SquadManagement
     public static List<Squad> LedSquads(World world, PlayerFaction faction)
     {
         var list = PlayerSquads(world, faction);
-        list.RemoveAll(s => s.Independent);
+        DropIndependent(list);
         return list;
     }
+
+    /// <summary>
+    /// <see cref="LedSquads(World, PlayerFaction)"/> of every human faction, by faction index, from one pass over the squads (<see cref="SortOut"/>).
+    /// </summary>
+    static Dictionary<int, List<Squad>> LedSquadsByFaction(World world)
+    {
+        var lists = new Dictionary<int, List<Squad>>();
+        foreach (var faction in world.Players.Factions)
+        {
+            if (faction.Exists) lists.TryAdd(faction.Index, []);
+        }
+
+        SortOut(world, lists);
+        foreach (var list in lists.Values) DropIndependent(list);
+        return lists;
+    }
+
+    /// <summary>
+    /// Takes the squads the player does not lead (<see cref="Squad.Independent"/>) out of <paramref name="squads"/>.
+    /// </summary>
+    static void DropIndependent(List<Squad> squads) => squads.RemoveAll(static s => s.Independent);
 
     /// <summary>
     /// The player's characters alive, every one (the dismiss rule's count).
@@ -261,7 +297,16 @@ public static class SquadManagement
     /// </summary>
     internal static void KeepActive(World world)
     {
-        foreach (var seat in world.Players.Seats) KeepActive(world, seat);
+        // The factions' led squads are sorted out once, by the first seat that needs them, for every seat after it: picking a seat's active squad
+        // changes no squad.
+        Dictionary<int, List<Squad>>? led = null;
+        foreach (var seat in world.Players.Seats)
+        {
+            if (!NeedsActive(world, seat, out bool controlled)) continue;
+
+            led ??= LedSquadsByFaction(world);
+            PickActive(seat, led.GetValueOrDefault(seat.Faction.Index) ?? LedSquads(world, seat.Faction), controlled);
+        }
     }
 
     /// <summary>
@@ -283,14 +328,31 @@ public static class SquadManagement
     /// </summary>
     static void KeepActive(World world, PlayerSeat seat)
     {
+        if (NeedsActive(world, seat, out bool controlled)) PickActive(seat, LedSquads(world, seat.Faction), controlled);
+    }
+
+    /// <summary>
+    /// Whether <see cref="KeepActive(World, PlayerSeat)"/> must pick the seat's active squad: its faction exists and the active squad is gone, not
+    /// the seat's to control or has no members. <paramref name="controlled"/>: whether the seat controls the active squad.
+    /// </summary>
+    static bool NeedsActive(World world, PlayerSeat seat, out bool controlled)
+    {
+        controlled = false;
         var faction = seat.Faction;
-        if (!faction.Exists) return;
+        if (!faction.Exists) return false;
 
         var active = Own(world, faction, seat.Squad);
-        bool controlled = active is not null && seat.MayControl(active.Id);
-        if (controlled && active!.Members.Count > 0) return;
+        controlled = active is not null && seat.MayControl(active.Id);
+        return !controlled || active!.Members.Count == 0;
+    }
 
-        var squads = LedSquads(world, faction).Where(q => seat.MayControl(q.Id)).ToList();
+    /// <summary>
+    /// Puts the seat on the first of its faction's led squads <paramref name="led"/> (in order) it may control that has members; when none has,
+    /// a controlled active squad stays, else the first it may control (none: -1). <paramref name="led"/> is only read.
+    /// </summary>
+    static void PickActive(PlayerSeat seat, List<Squad> led, bool controlled)
+    {
+        var squads = led.Where(q => seat.MayControl(q.Id)).ToList();
         var next = squads.FirstOrDefault(q => q.Members.Count > 0);
         if (next is not null || !controlled) seat.Squad = (next ?? squads.FirstOrDefault())?.Id ?? -1;
     }
@@ -625,7 +687,12 @@ public static class SquadManagement
     /// <summary>
     /// Whether a squad is the faction's: of its faction, no platoon's and not the squad of the dead.
     /// </summary>
-    internal static bool Mine(PlayerFaction faction, Squad s) => s.Faction == faction.Index && s.PlatoonId < 0 && !s.Dead;
+    internal static bool Mine(PlayerFaction faction, Squad s) => s.Faction == faction.Index && OwnKind(s);
+
+    /// <summary>
+    /// Whether a squad is one its faction can own as <see cref="Mine"/> asks, the faction aside: no platoon's and not the squad of the dead.
+    /// </summary>
+    static bool OwnKind(Squad s) => s.PlatoonId < 0 && !s.Dead;
 
     /// <summary>
     /// The death handler's player rule (<c>FUN_1407a6200</c>): a character of the player's faction that has died leaves its squad (the next member
@@ -635,7 +702,56 @@ public static class SquadManagement
     /// </summary>
     internal static void BuryDead(World world, GameDatabase? db, bool announce)
     {
-        foreach (var faction in world.Players.Factions) BuryDead(world, db, faction, announce);
+        if (FactionsWithDead(world) is not { } marked) return;
+
+        foreach (var faction in world.Players.Factions)
+        {
+            if (marked.Contains(faction.Index)) BuryDead(world, db, faction, announce);
+        }
+    }
+
+    /// <summary>
+    /// The indexes of the human factions whose own squads (<see cref="Mine"/>) hold a member to bury (<see cref="ToBury"/>), from one pass over the
+    /// squads; null for none, as on most ticks. <see cref="BuryDead(World, GameDatabase?, PlayerFaction, bool)"/> does nothing for any other faction,
+    /// and one faction's burial makes nobody in another's squads one to bury (it only moves its own dead into its squad of the dead).
+    /// </summary>
+    static HashSet<int>? FactionsWithDead(World world)
+    {
+        HashSet<int>? marked = null;
+        var table = world.Characters;
+        foreach (var squad in world.Squads.All)
+        {
+            if (!OwnKind(squad) || marked?.Contains(squad.Faction) == true || world.Players.Of(squad.Faction) is null) continue;
+
+            if (HoldsDead(table, squad)) (marked ??= []).Add(squad.Faction);
+        }
+
+        return marked;
+    }
+
+    /// <summary>
+    /// Whether a member of <paramref name="squad"/> is one to bury (<see cref="ToBury"/>, for the squad's faction).
+    /// </summary>
+    static bool HoldsDead(CharacterTable table, Squad squad)
+    {
+        foreach (var id in squad.Members)
+        {
+            if (ToBury(table, id, squad.Faction, out _) is not null) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The row of member <paramref name="id"/> of a squad of human faction <paramref name="faction"/> when it leaves for the squad of the dead: it
+    /// resolves (<paramref name="slot"/>), has died, and is a player character or of that faction; else null.
+    /// </summary>
+    static CharacterCold? ToBury(CharacterTable table, CharacterId id, int faction, out int slot)
+    {
+        if (!table.TryResolveNext(id, out slot) || table.Cold(slot) is not { DiedTick: >= 0 } cold || !cold.IsPlayer && cold.Faction != faction)
+            return null;
+
+        return cold;
     }
 
     /// <summary>
@@ -653,8 +769,7 @@ public static class SquadManagement
             for (int i = squad.Members.Count - 1; i >= 0; i--)
             {
                 var id = squad.Members[i];
-                if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { DiedTick: >= 0 } cold
-                    || !cold.IsPlayer && cold.Faction != faction.Index) continue;
+                if (ToBury(table, id, faction.Index, out int slot) is not { } cold) continue;
                 dead ??= DeadSquad(world, faction, db, table.Next[slot].Position);
                 squad.Members.RemoveAt(i);
                 dead.Members.Add(id);
