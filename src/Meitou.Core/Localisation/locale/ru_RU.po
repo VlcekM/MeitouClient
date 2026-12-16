@@ -10043,11 +10043,5 @@ msgstr "Администратор сервера вернул ваш Meitou {1}
 msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
 msgstr "Пока вас не было в сети, администратор сервера вернул ваш Meitou {1} в общий пул: теперь это {2}."
 
-msgid "Separate work spots"
-msgstr "Отдельные рабочие места"
-
-msgid "Each worker at a machine for two or more, such as a mine, works from a work spot of its own. The game sends every worker to the spot nearest it, so two can work standing inside one another."
-msgstr "Каждый рабочий у машины на двоих и больше, например у шахты, работает со своего рабочего места. Игра отправляет каждого рабочего к ближайшему месту, поэтому двое могут работать, стоя друг в друге."
-
 msgid "Waiting for coworkers"
 msgstr "Ждёт напарников"

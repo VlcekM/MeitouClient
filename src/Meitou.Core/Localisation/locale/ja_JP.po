@@ -10035,11 +10035,5 @@ msgstr "サーバー管理者があなたの Meitou {1} を共有プールに戻
 msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
 msgstr "あなたがオフラインの間に、サーバー管理者があなたの Meitou {1} を共有プールに戻しました。現在は {2} です。"
 
-msgid "Separate work spots"
-msgstr "作業位置を分ける"
-
-msgid "Each worker at a machine for two or more, such as a mine, works from a work spot of its own. The game sends every worker to the spot nearest it, so two can work standing inside one another."
-msgstr "鉱山など二人以上で使う機械では、作業者がそれぞれ自分の作業位置で働きます。ゲームでは作業者全員が最も近い位置へ向かうため、二人が重なったまま働くことがあります。"
-
 msgid "Waiting for coworkers"
 msgstr "同僚を待っています"

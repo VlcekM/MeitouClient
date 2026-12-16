@@ -1,10 +1,12 @@
 using System.Numerics;
+using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
+using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
@@ -22,8 +24,8 @@ using SimWorld = Meitou.Simulation.World;
 namespace Meitou.Tests.Simulation;
 
 /// <summary>
-/// Furniture used by several at once (docs/modding.md "Furniture use", docs/game/buildings-production.md "Work spots"): own work spots at machines,
-/// a code mod's node priorities, clips, private nodes and minimum crew, on machines, seats and beds.
+/// Furniture a code mod registered for use by several at once (docs/modding.md "Furniture use", docs/game/buildings-production.md "Work spots"):
+/// own work spots, node priorities, clips, private nodes, minimum crew and clips in step, on machines, seats and beds; any other stays as the game.
 /// </summary>
 public class FurnitureUseTests
 {
@@ -80,7 +82,7 @@ public class FurnitureUseTests
             return id;
         }
 
-        static GameDatabase Database(int operators)
+        internal static GameDatabase Database(int operators)
         {
             var node = SyntheticTown.Rec("70-f", FcsRecordType.Building, "Use node");
             node.Bools["is node"] = true;
@@ -161,12 +163,13 @@ public class FurnitureUseTests
     // ------------------------------------------------------------------ own work spots
 
     /// <summary>
-    /// Two workers who start beside one node of a mine for two each work from a node of their own (the game sends both to the nearest).
+    /// Two workers who start beside one node of a mod's mine for two each work from a node of their own (the game sends both to the nearest).
     /// </summary>
     [Fact]
     public void Workers_at_a_machine_for_two_take_a_node_each()
     {
         using var rig = new Rig();
+        rig.Furniture[Mine] = new(Mine, []);
         var first = rig.Spawn(new(-15, 0, 40));
         var second = rig.Spawn(new(-14, 0, 42));
         rig.Order(first, second);
@@ -176,16 +179,19 @@ public class FurnitureUseTests
         On(MineNodes[0], rig.Flat(first, MineAt));
         On(MineNodes[1], rig.Flat(second, MineAt));
         Assert.True(rig.Cold(first).Operating && rig.Cold(second).Operating);
+
+        // Their clips run from one clock, so they move in step.
+        Assert.NotNull(rig.Cold(first).OperateClipStart);
+        Assert.Equal(rig.Cold(first).OperateClipStart, rig.Cold(second).OperateClipStart);
     }
 
     /// <summary>
-    /// With "Separate work spots" off both work by the node nearest them, as in the game.
+    /// A machine for two that no mod registered keeps the game's rule: both work by the node nearest them, nobody put on a node of its own.
     /// </summary>
     [Fact]
-    public void Without_the_switch_both_work_at_the_nearest_node()
+    public void An_unregistered_machine_for_two_keeps_the_games_rule()
     {
         using var rig = new Rig();
-        rig.World.WorkSpotFix = false;
         var first = rig.Spawn(new(-15, 0, 40));
         var second = rig.Spawn(new(-14, 0, 42));
         rig.Order(first, second);
@@ -198,23 +204,9 @@ public class FurnitureUseTests
             Assert.True(Vector2.Distance(at, Flat(MineNodes[0])) < Vector2.Distance(at, Flat(MineNodes[1])), $"{at}");
         }
 
+        Assert.NotEqual(Flat(MineNodes[1]), rig.Flat(second, MineAt));
         Assert.True(rig.Cold(first).Operating && rig.Cold(second).Operating);
-    }
-
-    /// <summary>
-    /// A machine for one keeps the game's rule whatever nodes it has: nobody is put on a node.
-    /// </summary>
-    [Fact]
-    public void A_machine_for_one_keeps_the_games_rule()
-    {
-        using var rig = new Rig(operators: 1);
-        var worker = rig.Spawn(new(-15, 0, 40));
-        rig.Order(worker);
-
-        rig.Run();
-
-        Assert.True(rig.Cold(worker).Operating);
-        Assert.NotEqual(Flat(MineNodes[0]), rig.Flat(worker, MineAt));
+        Assert.Null(rig.Cold(first).OperateClipStart);
     }
 
     // ------------------------------------------------------------------ a mod's machine
@@ -377,6 +369,8 @@ public class FurnitureUseTests
         On(BenchNodes[1], rig.Flat(first, BenchAt));
         On(BenchNodes[2], rig.Flat(second, BenchAt));
         Assert.Equal(("chess left", "chess right"), (rig.Cold(first).OperateClip, rig.Cold(second).OperateClip));
+        Assert.NotNull(rig.Cold(first).OperateClipStart);
+        Assert.Equal(rig.Cold(first).OperateClipStart, rig.Cold(second).OperateClipStart);
         Assert.Equal(SeatAnswer.Seated, rig.Sit(rig.Spawn(new(0, 0, 5), from: BenchAt)));
         Assert.Equal(SeatAnswer.Taken, rig.Sit(rig.Spawn(new(0, 0, 6), from: BenchAt)));
     }
@@ -442,6 +436,8 @@ public class FurnitureUseTests
         Assert.Equal(at + left, world.Characters.Next[second.Slot].Position);
         Assert.Equal("little spoon", world.Characters.Cold(first.Slot)!.OperateClip);
         Assert.Equal("big spoon", world.Characters.Cold(second.Slot)!.OperateClip);
+        Assert.Equal(world.Tick, world.Characters.Cold(first.Slot)!.OperateClipStart);
+        Assert.Equal(world.Characters.Cold(first.Slot)!.OperateClipStart, world.Characters.Cold(second.Slot)!.OperateClipStart);
 
         Assert.True(world.Fixtures.LeaveBed(world, first));
         world.Fixtures.HoldCaged(world);
@@ -464,5 +460,21 @@ public class FurnitureUseTests
         Assert.NotNull(new FurnitureUse("b", []) { WaitSeconds = float.NaN }.Refusal());
         Assert.NotNull(new FurnitureUse("b", [null!]).Refusal());
         Assert.Equal(new FurnitureNode(), new FurnitureUse("b", [new FurnitureNode { Priority = 3 }]).Node(1));
+    }
+
+    /// <summary>
+    /// A minimum crew above the building's <c>max operators</c> is refused at registration: nobody would ever work the machine.
+    /// </summary>
+    [Fact]
+    public void A_minimum_crew_above_max_operators_is_refused()
+    {
+        var context = new ModContext(new LoadedMod(new ModInfo("Saws", "mods/Saws/Saws.mod", ModSource.Local),
+                new CodeModManifest("saws", ModApi.Version, ["Saws.dll"], "Saws.Mod")),
+            new ModRegistry(), Rig.Database(operators: 2), null!, () => null, null);
+
+        var refused = Assert.Throws<ArgumentException>(() => context.SetFurnitureUse(new FurnitureUse(Mine, []) { MinUsers = 3 }));
+
+        Assert.Contains("max operators 2", refused.Message);
+        context.SetFurnitureUse(new FurnitureUse(Mine, []) { MinUsers = 2 });
     }
 }

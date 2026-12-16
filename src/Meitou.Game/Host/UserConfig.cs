@@ -881,11 +881,6 @@ sealed class UserConfig
     /// </summary>
     public bool FixSeatBeds { get; set; } = true;
     /// <summary>
-    /// Each operator of a machine for two or more works from a use node of its own (Fixes settings; off: each at the node nearest it, as the game
-    /// does; <c>World.WorkSpotFix</c>).
-    /// </summary>
-    public bool FixWorkSpots { get; set; } = true;
-    /// <summary>
     /// A bed with no use nodes that shares its mattress part and clip with one that has some (a mod's copy of the base Bed) lies its sleeper at that
     /// bed's nodes (Fixes settings; off: on the bed's position marker, across the foot of the bed, as the game does; <c>World.BedNodeFix</c>).
     /// </summary>

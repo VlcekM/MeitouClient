@@ -10035,11 +10035,5 @@ msgstr "서버 관리자가 당신의 Meitou {1}을(를) 공용 풀로 되돌렸
 msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
 msgstr "당신이 오프라인인 동안 서버 관리자가 당신의 Meitou {1}을(를) 공용 풀로 되돌렸습니다. 이제 {2}입니다."
 
-msgid "Separate work spots"
-msgstr "작업 위치 분리"
-
-msgid "Each worker at a machine for two or more, such as a mine, works from a work spot of its own. The game sends every worker to the spot nearest it, so two can work standing inside one another."
-msgstr "광산처럼 두 명 이상이 쓰는 기계에서 작업자마다 자기 작업 위치에서 일합니다. 게임은 모든 작업자를 가장 가까운 위치로 보내므로 두 명이 겹쳐 선 채로 일할 수 있습니다."
-
 msgid "Waiting for coworkers"
 msgstr "동료를 기다리는 중"

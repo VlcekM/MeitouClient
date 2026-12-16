@@ -19,7 +19,8 @@ using SimWorld = Meitou.Simulation.World;
 namespace Meitou.Tests.Simulation;
 
 /// <summary>
-/// A seat whose <c>max operators</c> is above 1 sits each character at a use node of its own (Meitou, docs/game/ai-tasks.md "Shared seats").
+/// A seat a code mod registered (<see cref="FurnitureUse"/>) sits each character at a use node of its own, up to its <c>max operators</c> (Meitou,
+/// docs/game/ai-tasks.md "Shared seats"); any other seat keeps the original's one sitter at its origin.
 /// </summary>
 public class SharedSeatTests
 {
@@ -33,7 +34,8 @@ public class SharedSeatTests
     static readonly Vector3 BenchAt = new(1000, 300, 2000);
 
     /// <summary>
-    /// A finished bench with <paramref name="operators"/> <c>max operators</c> and the first <paramref name="nodes"/> of <see cref="Nodes"/>.
+    /// A finished bench with <paramref name="operators"/> <c>max operators</c> and the first <paramref name="nodes"/> of <see cref="Nodes"/>, a code
+    /// mod's furniture when <paramref name="registered"/>.
     /// </summary>
     sealed class Rig : IDisposable
     {
@@ -42,11 +44,14 @@ public class SharedSeatTests
         readonly ProductionSystem _production;
         readonly Squad _squad;
 
-        public Rig(int operators, int nodes = 3, float yaw = 0)
+        public Rig(int operators, int nodes = 3, float yaw = 0, bool registered = true)
         {
             var db = Database(operators, nodes);
             var walk = new OpenGroundWalkability(SyntheticTown.Ground);
-            _production = new ProductionSystem(db, BaseGame, BodyOptions.Default, new ItemFactory(db, BaseGame), null);
+            _production = new ProductionSystem(db, BaseGame, BodyOptions.Default, new ItemFactory(db, BaseGame), null)
+            {
+                Furniture = registered ? new Dictionary<string, FurnitureUse> { ["72-s"] = new("72-s", []) } : null,
+            };
             World = new SimWorld(new WorldSettings { Seed = 5, PublishSnapshots = false }, walk,
                 [new PlayerSystem(), new MovementSystem(new PathService(walk, true)), _production]);
             World.Player.Faction = PlayerFaction;
@@ -168,18 +173,19 @@ public class SharedSeatTests
     }
 
     /// <summary>
-    /// A seat for one keeps the original's place, its origin, whatever nodes it has (the base Bench).
+    /// A seat no mod registered keeps the original's rule, though it has <c>max operators</c> 3 and three nodes: one sitter, at its origin.
     /// </summary>
     [Fact]
-    public void A_seat_for_one_is_sat_on_at_its_origin()
+    public void An_unregistered_seat_seats_one_at_its_origin()
     {
-        using var rig = new Rig(operators: 1);
+        using var rig = new Rig(operators: 3, registered: false);
         var sitter = rig.Spawn(new(8, 0, 2));
-        rig.Sit(sitter);
+        Assert.Equal(SeatAnswer.Seated, rig.Sit(sitter));
 
         rig.Run();
 
         Near(Vector3.Zero, rig.At(sitter));
+        Assert.Equal(SeatAnswer.Taken, rig.Sit(rig.Spawn(new(0, 0, 6))));
     }
 
     /// <summary>

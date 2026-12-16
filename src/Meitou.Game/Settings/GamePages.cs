@@ -959,11 +959,6 @@ sealed class GamePages(SettingsMenu menu)
             + "The game seats it on the furniture's middle, so it lies across the foot of the bed.",
             Toggle: new("Beds used as seats", () => menu.Config.FixSeatBeds,
                 v => menu.SetWorldSwitch(WorldSwitch.SeatBeds, v), Remaster: true, OnOff: true)));
-        result.Add(new("Separate work spots",
-            "Each worker at a machine for two or more, such as a mine, works from a work spot of its own. "
-            + "The game sends every worker to the spot nearest it, so two can work standing inside one another.",
-            Toggle: new("Separate work spots", () => menu.Config.FixWorkSpots,
-                v => menu.SetWorldSwitch(WorldSwitch.WorkSpots, v), Remaster: true, OnOff: true)));
         result.Add(new("Sleepers lie along mod beds",
             "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. "
             + "The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed.",

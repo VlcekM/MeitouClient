@@ -1315,7 +1315,11 @@ public sealed class AnimationSystem(
             wanted.Add((lain, 1));
             (a.HeldIndex, a.HeldRate, a.HeldFlat) = (lain, BedRate, true);
             if (cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (-1, false);   // Task_GetOutOfBed plays the bed clip backwards (FUN_140348480)
-            else ModTiming(a, cold, lain, tick);
+            else
+            {
+                ModTiming(a, cold, lain, tick);
+                FurnitureTiming(a, cold, lain, tick);
+            }
         }
 
         // Out cold in a cage: its `animation KO` (the Cage's foetal; the out-of-combat pick @ 140520500, docs/animation.md "In a bed or a cage").
@@ -1377,6 +1381,7 @@ public sealed class AnimationSystem(
             // In a bed (the only place the sleep task holds a clip): the bed's flat rate.
             if (task == CharacterTask.Sleep && !cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (BedRate, true);
             if (!cold.LeavingBed) ModTiming(a, cold, held, tick);
+            if (!cold.LeavingBed && task is CharacterTask.Operate or CharacterTask.Sleep) FurnitureTiming(a, cold, held, tick);
 
             wanted.Add((held, 1));
             a.Idle = -1;
@@ -1542,8 +1547,28 @@ public sealed class AnimationSystem(
 
         var mod = cold.ModClip!.Value;
         if (mod.Rate is { } rate) (a.HeldRate, a.HeldFlat) = (MathF.Max(rate, 0), true);
-        if (mod.Start is not { } start) return;
+        if (mod.Start is { } start) TimeFrom(a, held, start, tick);
+    }
 
+    /// <summary>
+    /// The shared timing of a code mod's furniture (<see cref="CharacterCold.OperateClipStart"/>, docs/modding.md "Furniture use"): the clip's time
+    /// is the world's seconds since the start at the clip's own speed, so its users play in step. An operator plays it at rate 1, not by its skill,
+    /// which would pull a crew apart; a sleeper keeps the bed's flat rate. Nothing while a mod's clip holds (<see cref="ModTiming"/>).
+    /// </summary>
+    void FurnitureTiming(CharacterAnimation a, CharacterCold cold, int held, long tick)
+    {
+        if (held < 0 || cold.OperateClipStart is not { } start || ModHeld(cold, tick) >= 0) return;
+
+        if (!a.HeldFlat) a.HeldRate = 1;
+        TimeFrom(a, held, start, tick);
+    }
+
+    /// <summary>
+    /// Sets the held clip's time to the world's seconds since <paramref name="start"/> at its rate (a flat one as it is, else times the clip's
+    /// <c>play speed</c>), so characters given one start play in step.
+    /// </summary>
+    void TimeFrom(CharacterAnimation a, int held, long start, long tick)
+    {
         float speed = Library.Definitions[held].PlaySpeed;
         float perSecond = a.HeldFlat ? a.HeldRate : (speed > 0 ? speed : 1) * a.HeldRate;
         a.HeldTime = MathF.Max(tick - start, 0) * _tickSeconds * MathF.Max(perSecond, 0);

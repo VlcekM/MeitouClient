@@ -1851,6 +1851,13 @@ public sealed class CharacterCold
     public long? CoworkersSince { get; set; }
 
     /// <summary>
+    /// The tick from which the character plays <see cref="OperateClip"/> in step with the others at the same code mod's furniture (docs/modding.md
+    /// "Furniture use"): the clip's time is the seconds since then at the clip's own speed (a bed's at its flat rate), so every user is at the same
+    /// point of its clip. Null anywhere else: the clip runs on its own. Derived, not saved or hashed.
+    /// </summary>
+    public long? OperateClipStart { get; set; }
+
+    /// <summary>
     /// The whole-body clip (an ANIMATION record name) a captor holds while it works a captive standing (<see cref="Kidnap.CaptiveSystem"/>: "chop
     /// down static", "eat", "medic"); null: none. Derived, not hashed.
     /// </summary>

@@ -850,20 +850,19 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     const float OwnSpotReach = 3;
 
     /// <summary>
-    /// The use nodes of a machine that gives each operator a spot of its own (<see cref="WorkSpots"/>), null for any other: a code mod's furniture
-    /// with use nodes (<see cref="FurnitureUse"/>), and with <see cref="World.WorkSpotFix"/> a machine for two or more with two or more nodes. Not a
-    /// turret, rock, automatic machine or seat (<see cref="SharedSeats"/>), nor one stowed in a carrier.
+    /// The use nodes of a machine that gives each operator a spot of its own (<see cref="WorkSpots"/>), null for any other: only a code mod's furniture
+    /// with use nodes (<see cref="FurnitureUse"/>); every other machine keeps the original's nearest node. Not a turret, rock, automatic machine or
+    /// seat (<see cref="SharedSeats"/>), nor one stowed in a carrier.
     /// </summary>
-    Vector3[]? OwnSpotNodes(World world, BuildSite site, Machine m)
+    Vector3[]? OwnSpotNodes(BuildSite site, Machine m)
     {
         if (site.Stowed || IsSeat(m) || m.Data.IsAutomatic || m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction) return null;
         if (_naturalBounds.ContainsKey(site.Id)) return null;
 
-        var nodes = _useNodes.GetOrAdd(site.Record, ReadUseNodes, _db);
-        if (nodes.Length == 0) return null;
-        if (FurnitureOf(site.Record) is not null) return nodes;
+        if (FurnitureOf(site.Record) is null) return null;
 
-        return world.WorkSpotFix && m.Data.MaxOperators >= 2 && nodes.Length >= 2 ? nodes : null;
+        var nodes = _useNodes.GetOrAdd(site.Record, ReadUseNodes, _db);
+        return nodes.Length == 0 ? null : nodes;
     }
 
     /// <summary>
@@ -876,7 +875,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         full = false;
         var table = world.Characters;
         if (table.Next[slot].Task != (byte)CharacterTask.Operate || table.Cold(slot)?.OperateSite != site.Id) return null;
-        if (OwnSpotNodes(world, site, m) is not { } nodes) return null;
+        if (OwnSpotNodes(site, m) is not { } nodes) return null;
 
         int node = _workSpots.Hold(world, slot, site, nodes, FurnitureOf(site.Record), claim);
         full = node < 0;
@@ -1252,6 +1251,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         cold.HaulFetch = null;
         cold.Operating = false;
         cold.CoworkersSince = null;
+        cold.OperateClipStart = null;
         cold.HaulTo = null;
         cold.HaulItem = null;
     }
@@ -1281,6 +1281,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         cold.HaulFetch = null;
         cold.Operating = false;
         cold.CoworkersSince = null;
+        cold.OperateClipStart = null;
         cold.HaulTo = null;
         cold.HaulItem = null;
 
@@ -1311,6 +1312,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         cold.HaulFetch = null;
         cold.Operating = false;
         cold.CoworkersSince = null;
+        cold.OperateClipStart = null;
         cold.HaulTo = null;
         cold.HaulItem = null;
     }
@@ -1370,6 +1372,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 cold.HaulFetch = null;
                 cold.Operating = false;
                 cold.CoworkersSince = null;
+                cold.OperateClipStart = null;
                 if (cold.StaggeredUntil > world.Tick) continue;   // a stagger interrupts the work
                 continue;
             }
@@ -1848,6 +1851,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     readonly List<(int Slot, int Node)> _holderScratch = [];
 
     /// <summary>
+    /// Each mod machine's or seat's clip clock (<see cref="ClipClock"/>): the tick its users' clips started from and the last tick one was used.
+    /// </summary>
+    readonly Dictionary<string, (long Start, long Last)> _clipClocks = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Whether the operator waits at a mod's machine for coworkers (docs/modding.md "Furniture use"): fewer than its
     /// <see cref="FurnitureUse.MinUsers"/> stand at their spots, so it stands idle at its own, with no work or experience. A worker sent by its job
     /// list gives up after <see cref="FurnitureUse.WaitSeconds"/>: it leaves the machine out for <see cref="ConstructionSystem.UnreachableSeconds"/>
@@ -1869,6 +1877,21 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         cold.NoteUnreachable(site.Id, world.Tick + (long)MathF.Ceiling(ConstructionSystem.UnreachableSeconds / world.TickSeconds));
         End(world, i);
         return true;
+    }
+
+    /// <summary>
+    /// The tick a code mod's machine or seat plays its users' clips from (<see cref="CharacterCold.OperateClipStart"/>, docs/modding.md "Furniture
+    /// use"), so its crew moves in step: kept while someone used it in the tick before, else started now. Null for any other machine or seat,
+    /// whose users play their clips on their own. Serial phases only.
+    /// </summary>
+    long? ClipClock(World world, BuildSite site)
+    {
+        if (FurnitureOf(site.Record) is null) return null;
+
+        long tick = world.Tick;
+        long start = _clipClocks.TryGetValue(site.Id, out var clock) && clock.Last >= tick - 1 ? clock.Start : tick;
+        _clipClocks[site.Id] = (start, tick);
+        return start;
     }
 
     /// <summary>
@@ -1929,6 +1952,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         StandAtWork(world, i, ref n, cold, site, m);
         m.Operators++;
         cold.Operating = WorkStep(world, i, cold, m, dt, contributions);
+        cold.OperateClipStart = cold.Operating ? ClipClock(world, site) : null;
         if (m.Farm is null || cold.Operating) OperatingXp(world, cold, m.Data.Stat, dt);
     }
 

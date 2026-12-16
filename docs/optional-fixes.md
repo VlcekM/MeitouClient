@@ -204,15 +204,6 @@ original's behaviour), or is to get one.
   Bed and Town Furniture Variety's 103 `Camp Bed (lived-in, ...)` copies have no such donor and stay as they are, and so does a bed with nodes. Off keeps
   the original's lie spot.
 
-## Workers inside one another
-
-- **Original** (**Verified**, [work distance](game/buildings-production.md#work-distance)): an operator walks to the use node nearest it
-  (`getPositionMarker`) and works once within the `use range` of that node; nothing tests the other operators, so two workers of a machine for two
-  (a mine, a quarry, the processors and refineries) that start on the same side stand at one node, inside one another.
-- **Fix** (Fixes setting "Separate work spots", `World.WorkSpotFix`, on by default; Meitou's, not the original's behaviour): each operator of a
-  machine for two or more with two or more nodes holds a node of its own and works from it ([work spots](game/buildings-production.md#work-spots)).
-  A lone worker still goes to the nearest node; a machine without nodes keeps the reach rule. Off keeps the original's rule.
-
 ## One-armed brawlers never strike (#2189)
 
 - **Original** (**Observed**: decompile of the chooser `FUN_140888030` / `FUN_1408876d0`, limbs `FUN_140886030`, arm bytes `FUN_140649320`, and a headless

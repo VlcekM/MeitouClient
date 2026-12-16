@@ -10848,11 +10848,5 @@ msgstr "服务器管理员已将你的 Meitou {1} 归还到公共池：它现在
 msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
 msgstr "你离线期间，服务器管理员已将你的 Meitou {1} 归还到公共池：它现在是 {2}。"
 
-msgid "Separate work spots"
-msgstr "分开的工作位置"
-
-msgid "Each worker at a machine for two or more, such as a mine, works from a work spot of its own. The game sends every worker to the spot nearest it, so two can work standing inside one another."
-msgstr "在需要两人或以上操作的机器（例如矿井）旁，每个工人都在自己的工作位置上工作。游戏会让每个工人前往离自己最近的位置，因此两人可能重叠在一起工作。"
-
 msgid "Waiting for coworkers"
 msgstr "正在等待同伴"

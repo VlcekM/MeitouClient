@@ -758,6 +758,7 @@ public sealed partial class ProductionSystem
         n.Velocity = default;
         m.Operators++;
         cold.Operating = true;
+        cold.OperateClipStart = ClipClock(world, site);
     }
 
     /// <summary>

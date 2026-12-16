@@ -8,11 +8,10 @@ using Meitou.Simulation.Movement;
 namespace Meitou.Simulation.Production;
 
 /// <summary>
-/// The places of a seat that holds more than one (Meitou, engine choice; docs/game/ai-tasks.md "Shared seats"): with <c>max operators</c> above 1
-/// and two or more use nodes, each sitter sits at a node of its own, as a shared bed's sleepers lie (docs/game/locks.md "Beds"). The original puts
-/// every sitter on the seat's origin; every base seat holds one, so the original's seats are sat on as before. A code mod's seat
-/// (<see cref="FurnitureUse"/>) puts even a lone sitter on a node, picked by priority then distance (<see cref="FurnitureNodes"/>), its private
-/// nodes only for its owner's faction; its <c>max operators</c> still caps the sitters.
+/// The places of a seat a code mod registered (<see cref="FurnitureUse"/>; Meitou, docs/game/ai-tasks.md "Shared seats"): each sitter, even a lone
+/// one, sits at a use node of its own, picked by priority then distance (<see cref="FurnitureNodes"/>), its private nodes only for its owner's
+/// faction, as a registered bed's sleepers lie (docs/game/locks.md "Beds"); its <c>max operators</c> still caps the sitters. Every other seat
+/// keeps the original's: every sitter on the seat's origin.
 /// </summary>
 sealed class SharedSeats(SeatBeds records, Func<string, FurnitureUse?> furniture)
 {
@@ -91,14 +90,14 @@ sealed class SharedSeats(SeatBeds records, Func<string, FurnitureUse?> furniture
     }
 
     /// <summary>
-    /// The seat's use nodes when its sitters each have one (a mod's seat with any, a seat for two or more with two or more); null for an ordinary seat.
+    /// The seat's use nodes when its sitters each have one (a code mod's seat with any, <see cref="FurnitureUse"/>); null for any other seat, which
+    /// keeps the original's one sitter at its origin.
     /// </summary>
     UseNode[]? NodesOf(BuildSite site, MachineData data)
     {
-        if (!data.IsSeat || records.NodesOf(site.Record) is not { Length: > 0 } nodes) return null;
-        if (furniture(site.Record) is not null) return nodes;
+        if (!data.IsSeat || furniture(site.Record) is null) return null;
 
-        return data.MaxOperators > 1 && nodes.Length > 1 ? nodes : null;
+        return records.NodesOf(site.Record) is { Length: > 0 } nodes ? nodes : null;
     }
 
     /// <summary>

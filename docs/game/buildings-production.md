@@ -288,14 +288,14 @@ was delivered. The panel's Dismantle refunds the same way (`confirmDismantle` ru
 
 ### Work spots
 
-Meitou (engine choice, `WorkSpots`; switch "Separate work spots", `World.WorkSpotFix`, on by default, [optional fixes](../optional-fixes.md#workers-inside-one-another)):
-at a machine for two or more (`max operators` 2+) with two or more use nodes, and at any machine a code mod registered
-([furniture use](../modding.md#furniture-use)), each operator holds a use node of its own while its operate task runs on the machine: the free node
-nearest it when it starts, or by the mod's priority levels. It walks to that node (on the machine's floor under it, else at the machine's height) and
-is there within 3 of it on X/Z, or within the `use range` once its walk has ended short; it is then put on the node, facing the machine. A
-turret, rock, automatic machine or seat ([shared seats](ai-tasks.md#shared-seats)) is left out, and with every node held the rule above applies.
-Holds are not saved or hashed: after a load the operators take nodes again in slot order, each the nearest free one. With the switch off each operator
-uses the node nearest it, as in the original, so two can work standing in one another. **Verified** by `FurnitureUseTests`.
+Meitou (engine API, `WorkSpots`): at a machine a code mod registered ([furniture use](../modding.md#furniture-use)), each operator holds a use node
+of its own while its operate task runs on the machine: the free node by the mod's priority levels, then the nearest. It walks to that node (on the
+machine's floor under it, else at the machine's height) and is there within 3 of it on X/Z, or within the `use range` once its walk has ended short;
+it is then put on the node, facing the machine. A turret, rock, automatic machine or seat ([shared seats](ai-tasks.md#shared-seats)) is left out, and
+with every node held the rule above applies. Holds are not saved or hashed: after a load the operators take nodes again in slot order, each the
+nearest free one. Every other machine keeps the original's rule: each operator uses the node nearest it, so two can work standing in one another.
+**Verified** by `FurnitureUseTests`.
+
 ### Placement
 
 Build-mode object `DAT_14212de48`; the ghost (class `PreviewBuilding`, subclasses `_Wall`, `_Resource`, `_Ceiling`,

@@ -6,8 +6,8 @@ namespace Meitou.Simulation.Production;
 
 /// <summary>
 /// Which operator holds which use node of a machine that gives each one a spot of its own (Meitou, docs/game/buildings-production.md "Work
-/// spots"): a code mod's furniture (<see cref="FurnitureUse"/>), and with <see cref="World.WorkSpotFix"/> a game machine for two or more with two
-/// or more use nodes. The original walks every operator to the use node nearest it, so two can work standing in one another. A hold lasts while
+/// spots"): only a code mod's furniture (<see cref="FurnitureUse"/>). The original walks every operator to the use node nearest it, so two can
+/// work standing in one another, and every other machine keeps that. A hold lasts while
 /// its holder runs the operate task on the machine; not saved or hashed: after a load the operators take their nodes again in slot order, each the
 /// nearest free one, which is the one it stood at.
 /// </summary>

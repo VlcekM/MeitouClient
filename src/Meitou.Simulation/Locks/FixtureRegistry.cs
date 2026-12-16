@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
@@ -1183,40 +1182,16 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// <see cref="LieSpot(Fixture, Vector3, double, bool)"/> for <paramref name="sleeper"/>: in a bed that holds more than one (Meitou, engine choice;
-    /// the original lies each sleeper at the node nearest itself, so two can share one, "Beds"), the occupants take nodes in entry order, each
-    /// the nearest one no earlier occupant took, and <paramref name="sleeper"/> the nearest one left; with none left, the original's rule. Every
-    /// base bed holds one, so the original's beds lie as before.
+    /// <see cref="LieSpot(Fixture, Vector3, double, bool)"/> for <paramref name="sleeper"/>; in a bed a code mod registered (docs/modding.md "Furniture
+    /// use", Meitou) each sleeper lies at a node of its own (<see cref="ModLieSpot"/>). Every other bed keeps the original's rule: each sleeper at the
+    /// node nearest itself, so two in a bed for two can share one ("Beds").
     /// </summary>
     static (Vector3 At, float Yaw) LieSpot(World world, Fixture bed, CharacterId sleeper, Vector3 from, bool borrowNodes)
     {
         var use = world.SystemOf<Production.ProductionSystem>()?.FurnitureOf(bed.RecordId);
         if (use is not null && ModLieSpot(world, bed, sleeper, from, borrowNodes, use) is { } own) return (own.At, own.Yaw);
 
-        var now = world.GameHours;
-        if (bed.Capacity < 2 || bed.Bed.NodesFor(borrowNodes) is not { Length: >= 2 } nodes) return LieSpot(bed, from, now, borrowNodes);
-
-        var occupants = bed.Occupants;
-        if (occupants.Count == 0 || occupants[0] == sleeper) return LieSpot(bed, from, now, borrowNodes);
-
-        // One word for an ordinary bed. Bound the stack even for a building with thousands of modded use nodes.
-        int words = (nodes.Length - 1) / 64 + 1;
-        ulong[]? rented = null;
-        Span<ulong> taken = words <= 16 ? stackalloc ulong[words] : (rented = ArrayPool<ulong>.Shared.Rent(words));
-        try
-        {
-            taken.Clear();
-            int count = TakeEarlierNodes(world.Characters, bed, occupants, sleeper, nodes, taken);
-            if (count == 0 || count == nodes.Length) return LieSpot(bed, from, now, borrowNodes);
-
-            int best = NearestIndex(bed, nodes, from, taken, now);
-            if (best < 0) best = NearestIndex(bed, nodes, from, taken);
-            return best < 0 ? LieSpot(bed, from, now, borrowNodes) : NodeSpot(bed, nodes, best);
-        }
-        finally
-        {
-            if (rented is not null) ArrayPool<ulong>.Shared.Return(rented);
-        }
+        return LieSpot(bed, from, world.GameHours, borrowNodes);
     }
 
     /// <summary>
@@ -1234,17 +1209,21 @@ public sealed partial class FixtureRegistry
         Span<bool> taken = nodes.Length <= 256 ? stackalloc bool[nodes.Length] : new bool[nodes.Length];
         Span<float> distance = nodes.Length <= 256 ? stackalloc float[nodes.Length] : new float[nodes.Length];
 
-        // A sleeper lying on a node keeps it, though a free one of a lower priority level opened since; the rest take theirs in entry order.
-        foreach (var other in bed.Occupants)
+        // A sleeper lying on a node keeps it, though a free one of a lower priority level opened since; the rest take theirs in entry order. By
+        // index: a foreach over the read-only list would allocate an enumerator each tick (HoldSleepers).
+        var occupants = bed.Occupants;
+        for (int k = 0; k < occupants.Count; k++)
         {
+            var other = occupants[k];
             if (other == sleeper || !Holds(table, bed, other) || !table.TryResolveNext(other, out int s)) continue;
             if (OnNode(bed, nodes, table.Next[s].Position) is >= 0 and var on) taken[on] = true;
         }
 
         if (OnNode(bed, nodes, from) is >= 0 and var mine && !taken[mine]) return Spot(mine);
 
-        foreach (var other in bed.Occupants)
+        for (int k = 0; k < occupants.Count; k++)
         {
+            var other = occupants[k];
             if (other == sleeper) break;
             if (!Holds(table, bed, other) || !table.TryResolveNext(other, out int s) || OnNode(bed, nodes, table.Next[s].Position) >= 0) continue;
 
@@ -1312,26 +1291,21 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Marks one bit per node taken by an earlier sleeper, each claiming the nearest node still free in entry order.
+    /// The tick <paramref name="sleeper"/> plays its clip from in a code mod's bed (<see cref="CharacterCold.OperateClipStart"/>, docs/modding.md
+    /// "Furniture use"): another sleeper's there, so they breathe in step, else now. Null in any other bed.
     /// </summary>
-    static int TakeEarlierNodes(CharacterTable table, Fixture bed, IReadOnlyList<CharacterId> occupants, CharacterId sleeper,
-        UseNode[] nodes, Span<ulong> taken)
+    static long? SleepClock(World world, Fixture bed, CharacterId sleeper)
     {
-        int count = 0;
-        for (int i = 0; i < occupants.Count && count < nodes.Length; i++)
+        if (world.SystemOf<Production.ProductionSystem>()?.FurnitureOf(bed.RecordId) is null) return null;
+
+        var table = world.Characters;
+        foreach (var other in bed.Occupants)
         {
-            var other = occupants[i];
-            if (other == sleeper) break;
-            if (!Holds(table, bed, other) || !table.TryResolveNext(other, out int s)) continue;
-
-            int node = NearestIndex(bed, nodes, table.Next[s].Position, taken);
-            if (node < 0) continue;
-
-            taken[node / 64] |= 1UL << (node % 64);
-            count++;
+            if (other == sleeper || !table.TryResolveNext(other, out int s)) continue;
+            if (table.Cold(s) is { InSomething: HeldState.Bed, OperateClipStart: { } start } c && c.InWhat == bed.Id) return start;
         }
 
-        return count;
+        return world.Tick;
     }
 
     /// <summary>
@@ -1441,14 +1415,14 @@ public sealed partial class FixtureRegistry
         if (nodes is not { Length: > 0 }) return null;
 
         // every node skipped: node 0
-        int best = NearestIndex(f, nodes, from, default, now);
+        int best = NearestIndex(f, nodes, from, now);
         return NodeSpot(f, nodes, best < 0 ? 0 : best);
     }
 
     /// <summary>
-    /// The nearest use node in the world (squared 3D distance), skipping taken nodes and, when a time is given, bad nodes. -1 if none remain.
+    /// The nearest use node in the world (squared 3D distance), skipping bad nodes when a time is given. -1 if none remain.
     /// </summary>
-    static int NearestIndex(Fixture f, UseNode[] nodes, Vector3 from, ReadOnlySpan<ulong> taken, double? now = null)
+    static int NearestIndex(Fixture f, UseNode[] nodes, Vector3 from, double? now = null)
     {
         bool skipBad = now.HasValue && f.BadNodes is { Count: > 0 };
         var turn = f.Turn;
@@ -1456,7 +1430,6 @@ public sealed partial class FixtureRegistry
         float bestD = float.MaxValue;
         for (int i = 0; i < nodes.Length; i++)
         {
-            if (!taken.IsEmpty && (taken[i / 64] & (1UL << (i % 64))) != 0) continue;
             if (skipBad && IsBad(f, i, now.GetValueOrDefault())) continue;
 
             float d = Vector3.DistanceSquared(f.Position + Vector3.Transform(nodes[i].At, turn), from);
@@ -1635,6 +1608,7 @@ public sealed partial class FixtureRegistry
                 var (at, yaw) = LieSpot(world, f, id, next[s].Position, BorrowBedNodes);
                 table.Place(s, at, yaw, CharacterTask.Sleep);
                 c.OperateClip = SleepClip(world, f, id, at, BorrowBedNodes);
+                c.OperateClipStart = SleepClock(world, f, id);
                 if (c.Animation is { } shown) shown.Count = 0;
             }
         }
@@ -2880,6 +2854,7 @@ public sealed partial class FixtureRegistry
         TaskStart.Step(table, s, CharacterTask.Sleep);
         table.Next[s].Velocity = Vector3.Zero;
         c.OperateClip = SleepClip(world, bed, sleeper, at, BorrowBedNodes);
+        c.OperateClipStart = SleepClock(world, bed, sleeper);
         return true;
     }
 
@@ -2938,6 +2913,7 @@ public sealed partial class FixtureRegistry
 
         if (c.InWhat is { } id && Find(id) is { } bed) bed.RemoveOccupant(sleeper);
         Clear(c);
+        c.OperateClipStart = null;
         StandBeside(world, s);
         DropBedPose(c);
         return true;

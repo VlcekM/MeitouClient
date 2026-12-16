@@ -520,10 +520,9 @@ Meitou registers them as outdoor fixtures using their level placement and bed ma
   functionality's (the machines' `+0x3ac` rule, `FUN_1402a3750`; every base bed has 1), below 1 read as 1 (engine choice).
   `FixtureRegistry.IsFree` is room for a newcomer, `IsFreeFor` slot 158 with X; every bed path (orders, put-in, the bed searches, the trips'
   reservations `BedSystem.Reserved`) tests them. The original lies each sleeper at the node nearest to itself ("Lie spot"), with no test of the
-  other's node, so two may share one. Meitou (engine choice, `FixtureRegistry.LieSpot` with a sleeper): in a bed holding more than one with 2+ nodes,
-  the occupants take nodes in entry order, each the nearest none before it took; with none left, the original's rule. Base beds hold one, so lie as before.
-  A code mod's bed ([furniture use](../modding.md#furniture-use)): a sleeper lying on a node keeps it; the rest take nodes in entry order by the mod's
-  priority levels, then distance, private nodes only for the owner's faction, each playing its node's clip (`FixtureRegistry.ModLieSpot`).
+  other's node, so two may share one; Meitou keeps that for every bed but a code mod's. A code mod's bed ([furniture use](../modding.md#furniture-use),
+  `FixtureRegistry.ModLieSpot`): a sleeper lying on a node keeps it; the rest take nodes in entry order by the mod's priority levels, then distance,
+  private nodes only for the owner's faction, each playing its node's clip in step with the others (with none left, the original's rule).
 - **Task_UseBed** (98 USE_BED, 100 GET_PUT_IN_BED, 258 USE_BED_ORDER; slots 1 `FUN_140357d00`, 2 `FUN_140351770`, 5 `FUN_140347950`, 6 `FUN_140347ba0`):
   the character is put at the bed's position marker and plays its clip (below, "Lie spot"); with the task's flag +0xa0 the start first
   checks rent (`FUN_140357ad0`: a negative cost is passed on to the payment only when the bed has a parent building, slot 59) and power; with the flag clear

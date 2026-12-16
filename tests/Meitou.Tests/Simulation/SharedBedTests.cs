@@ -9,13 +9,15 @@ using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Production;
 using SimWorld = Meitou.Simulation.World;
 using static Meitou.Tests.Bodies.BodyFixtures;
 
 namespace Meitou.Tests.Simulation;
 
 /// <summary>
-/// A bed that holds two (<c>max operators</c> 2) lies each sleeper at a use node of its own (Meitou, docs/game/locks.md "Beds").
+/// A bed a code mod registered (<see cref="FurnitureUse"/>) lies each sleeper at a use node of its own (Meitou, docs/game/locks.md "Beds"); any
+/// other bed keeps the original's rule.
 /// </summary>
 public class SharedBedTests
 {
@@ -37,9 +39,10 @@ public class SharedBedTests
     }
 
     /// <summary>
-    /// A finished player bed with <paramref name="operators"/> <c>max operators</c> and use nodes at <see cref="Left"/> and <see cref="Right"/>.
+    /// A finished player bed with <paramref name="operators"/> <c>max operators</c> and use nodes at <see cref="Left"/> and <see cref="Right"/>, a
+    /// code mod's furniture when <paramref name="registered"/>.
     /// </summary>
-    static BedWorld Rig(int operators, int nodes = 2)
+    static BedWorld Rig(int operators, int nodes = 2, bool registered = true)
     {
         var node = SyntheticTown.Rec("70-b", FcsRecordType.Building, "Use node");
         node.Bools["is node"] = true;
@@ -58,8 +61,12 @@ public class SharedBedTests
 
         var data = ArrestTests.Town([node, function, bed]);
 
+        var production = new ProductionSystem(data)
+        {
+            Furniture = registered ? new Dictionary<string, FurnitureUse> { ["72-b"] = new("72-b", []) } : null,
+        };
         var world = new SimWorld(new WorldSettings { Seed = 3, PublishSnapshots = false }, new OpenGroundWalkability((_, _) => 150),
-            [new PlayerSystem()]);
+            [new PlayerSystem(), production]);
         var site = new BuildSite
         {
             Id = world.Buildings.NewId(WorldLayout.ZoneOf(BedAt.X, BedAt.Z)), Record = "72-b", Position = BedAt, Owner = data.PlayerFaction,
@@ -96,6 +103,24 @@ public class SharedBedTests
 
         Assert.Equal(BedAt + Left, rig.At(first));
         Assert.Equal(BedAt + Right, rig.At(second));
+    }
+
+    /// <summary>
+    /// A bed for two that no mod registered keeps the original's rule: both sleepers lie at the node nearest them.
+    /// </summary>
+    [Fact]
+    public void An_unregistered_bed_for_two_keeps_the_nearest_node()
+    {
+        using var rig = Rig(operators: 2, registered: false);
+        var first = Spawn(rig.World, BedAt + new Vector3(-40, 0, 0));
+        var second = Spawn(rig.World, BedAt + new Vector3(-30, 0, 0));
+
+        Assert.True(rig.World.Fixtures.EnterBed(rig.World, first, rig.Bed));
+        Assert.True(rig.World.Fixtures.EnterBed(rig.World, second, rig.Bed));
+
+        Assert.Equal(BedAt + Left, rig.At(first));
+        Assert.Equal(BedAt + Left, rig.At(second));
+        Assert.Null(rig.World.Characters.Cold(second.Slot)!.OperateClipStart);
     }
 
     /// <summary>

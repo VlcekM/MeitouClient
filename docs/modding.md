@@ -2832,7 +2832,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `FurnitureNode { Priority, Clip, Private, FaceNode }` per use node of the record, in instance id order (the order the engine reads them); a node
   past the list's end takes the defaults. One use per record: a second call, or a later mod's in load order, replaces the earlier (logged).
   Refused (`ArgumentException`): what `FurnitureUse.Refusal()` names (a blank record id, a null node, `MinUsers` below 1, `WaitSeconds` outside
-  0 to 3600). What it does, on the registered record only:
+  0 to 3600), and a `MinUsers` above the building's `max operators` (the BUILDING's, else its functionality's; base machines mostly take 1, so a
+  mod raises it in its [data phase](#data-phase) first). What it does, on the registered record only; every other machine, seat and bed works as
+  in the original, whatever its `max operators` and nodes:
   - Each user is put at a use node of its own: a machine's operator ([work spots](game/buildings-production.md#work-spots)), a seat's sitter (even a
     lone one, up to the seat's `max operators`), a bed's sleeper (up to the bed's). A user takes, of the free nodes it may use, those of the
     lowest `Priority` (default 0), the nearest of them; so a higher level is used only once every lower node is taken, and all 0 keep the nearest
@@ -2848,6 +2850,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     for coworkers" (`ProductionSystem.WaitingForCoworkers`, `CharacterCold.CoworkersSince`). A crew that drops below it pauses, the machine's
     progress kept. One sent by its job list waits `WaitSeconds` (default 30 game seconds), then leaves the machine out for 20 s, as after an
     unreachable walk, and goes on to its next job; one sent by an order waits until the order ends.
+  - Its users play their clips in step: the machine or seat keeps a clock, started when its first user begins after nobody used it in the tick
+    before (`CharacterCold.OperateClipStart`); a bed's sleeper takes the clock of one already lying there. The clip's time is the seconds since
+    then, an operator's at the clip's own `play speed` (not by skill, which would pull a crew apart), a sleeper's at the bed's flat rate. A mod's
+    own clip (`ModClip`) still comes first.
   - Past the minimum each operator adds its share of the machine's rate as at any machine. `ProductionSystem.FurnitureUsers(world, siteId, list)`
     fills `list` with a `FurnitureUser(Character, Node, Arrived)` for every operator or sitter of that machine or seat (`Node` -1: none of its
     own), for a mod to add what a larger crew does (faster work, a bonus). Serial phases only (a system's tick).

@@ -626,16 +626,22 @@ public sealed class ModContext
     /// <see cref="Simulation.Production.FurnitureUse.Building"/> puts each user at a use node of its own, picked by the node's priority level and then
     /// distance, plays each node's clip and keeps private nodes for its owner's faction; a machine works only once
     /// <see cref="Simulation.Production.FurnitureUse.MinUsers"/> stand at their nodes. One use per record: a second call, or a later mod's in load
-    /// order, replaces the earlier. Refused: what <see cref="Simulation.Production.FurnitureUse.Refusal"/> names, and a record that is no BUILDING of the
-    /// loaded data.
+    /// order, replaces the earlier. Refused: what <see cref="Simulation.Production.FurnitureUse.Refusal"/> names, a record that is no BUILDING of the
+    /// loaded data, and a <see cref="Simulation.Production.FurnitureUse.MinUsers"/> above the building's <c>max operators</c>.
     /// </summary>
     public void SetFurnitureUse(Simulation.Production.FurnitureUse use)
     {
         CheckOpen();
         ArgumentNullException.ThrowIfNull(use);
         if (use.Refusal() is { } refusal) throw new ArgumentException(refusal, nameof(use));
-        if (Data.Find(use.Building) is not { Type: global::Meitou.Data.Fcs.FcsRecordType.Building })
+        if (Data.Find(use.Building) is not { Type: global::Meitou.Data.Fcs.FcsRecordType.Building } building)
             throw new ArgumentException($"'{use.Building}' is not a BUILDING of the loaded data.", nameof(use));
+        if (global::Meitou.Data.Gameplay.Construction.MachineData.From(Data, building) is { } machine && use.MinUsers > machine.MaxOperators)
+        {
+            int most = machine.MaxOperators;
+            throw new ArgumentException($"MinUsers {use.MinUsers} is above the max operators {most} of '{use.Building}', so nobody would work it.",
+                nameof(use));
+        }
 
         Pending.Furniture[use.Building] = use with { Nodes = [.. use.Nodes] };
     }

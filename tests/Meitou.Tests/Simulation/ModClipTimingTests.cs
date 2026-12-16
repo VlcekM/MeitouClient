@@ -1,6 +1,8 @@
 using System.Numerics;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carriers;
 using Meitou.Simulation.Movement;
 using SimWorld = Meitou.Simulation.World;
@@ -91,6 +93,55 @@ public class ModClipTimingTests
     public void PlainClipKeepsItsOwnTime()
     {
         Assert.Equal(10 * TickSeconds, Advance(System(), new CharacterCold { ModClip = new ModClip("hold", long.MaxValue) }), 3);
+    }
+
+    /// <summary>
+    /// An operator at a code mod's machine with <paramref name="skill"/> in its stat, its crew's clip clock started at <paramref name="start"/>
+    /// (null: none).
+    /// </summary>
+    static CharacterCold Operator(float skill, long? start)
+    {
+        var stats = new CharacterStats();
+        stats[StatsEnumerated.Labouring] = skill;
+        return new CharacterCold
+        {
+            Stats = stats, Operating = true, OperateClip = "hold", OperateFunctionality = "61-f", OperateStat = (int)StatsEnumerated.Labouring,
+            OperateClipStart = start,
+        };
+    }
+
+    /// <summary>
+    /// A held clip's time after updating an operate task from tick <paramref name="from"/> to <paramref name="to"/>.
+    /// </summary>
+    static float OperateTime(AnimationSystem system, CharacterCold cold, long from, long to)
+    {
+        var a = new CharacterAnimation();
+        for (long tick = from; tick <= to; tick++) system.Update(a, cold, 0, TickSeconds, 1, 2, tick, task: CharacterTask.Operate);
+
+        int held = Library.IndexOf("hold");
+        for (int k = 0; k < a.Count; k++)
+            if (a.Layers[k].Definition == held) return a.Layers[k].Time;
+
+        throw new InvalidOperationException("the held clip is not playing");
+    }
+
+    /// <summary>
+    /// A crew at a code mod's furniture plays its clips in step from the shared clock at the clip's own speed, whatever each one's skill and
+    /// whenever it began; without the clock a skilled operator's clip runs faster than an unskilled one's.
+    /// </summary>
+    [Fact]
+    public void A_crew_clock_plays_operators_in_step()
+    {
+        var system = System();
+        float novice = OperateTime(system, Operator(0, 100), 100, 160);
+        float expert = OperateTime(system, Operator(90, 100), 130, 160);
+
+        Assert.Equal(60 * TickSeconds, novice, 3);
+        Assert.Equal(novice, expert, 3);
+
+        float alone = OperateTime(system, Operator(0, null), 100, 160);
+        float skilled = OperateTime(system, Operator(90, null), 100, 160);
+        Assert.NotEqual(alone, skilled, 2);
     }
 
     /// <summary>
