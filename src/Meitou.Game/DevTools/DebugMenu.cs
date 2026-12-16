@@ -35,8 +35,9 @@ namespace Meitou.Game.DevTools;
 /// from the selection; Items opens the Items window (<see cref="DebugItemsWindow"/>), Spawn the Spawn window (<see cref="DebugSpawnWindow"/>).
 /// Recruit takes the inspected character (a click on another faction's character shows it in the HUD and keeps the squad's selection), else the
 /// first selected: it adds it to the player's faction and active squad when it has a dialogue line that makes it join and the squad has room, then
-/// opens the character editor on it. The Cheats category holds the one-time actions (Heal, Heal fully, Set hunger, Clear bounties, Give item) and the five debug switches (Gigachad mode, Auto heal,
-/// Move instantly, One-punch man mode, No stumbling; they apply to player characters, the hits they land or take, or player-issued moves) and Guard
+/// opens the character editor on it. The Cheats category holds the one-time actions (Heal, Heal fully, Set hunger, Clear bounties, Give item) and the
+/// seven debug switches (Gigachad mode, Auto heal, Move instantly, One-punch man mode, No stumbling, 1s build, 1s craft; they apply to player
+/// characters, the hits they land or take, player-issued moves, or their build and craft work) and Guard
 /// (<see cref="DebugGuard"/>: kills hostiles within 30 m of the lead and heals the player's characters; it switches itself off when a game loads).
 /// "Teleport on map" is a switch too: while on, a click on the open map sends the selected characters there. Clear bounties clears the selected
 /// characters' (else every player character's), all or one faction's.
@@ -167,6 +168,21 @@ sealed class DebugMenu(GameHost host)
         /// Resuscitates dead targets back to life and restores their squad and unique state.
         /// </summary>
         Resuscitate,
+
+        /// <summary>
+        /// Switches "1s build": a player character's build work finishes a site in a second.
+        /// </summary>
+        FastBuild,
+
+        /// <summary>
+        /// Switches "1s craft": a player character's work at a crafting bench makes an item in a second.
+        /// </summary>
+        FastCraft,
+
+        /// <summary>
+        /// Discovers every town on the map.
+        /// </summary>
+        DiscoverTowns,
     }
 
     /// <summary>
@@ -177,7 +193,7 @@ sealed class DebugMenu(GameHost host)
         "Teleport selected here", "Spawn NPC (hostile)", "Give item (name x5 q80)", "Money (+/- cats)", "Heal", "Heal fully (restore limbs)",
         "Damage (cut)", "Force hits to", "Damage multiplier", "Unlock all research", "Clear bounties", "Gigachad mode (stats 1000)", "Auto heal",
             "Move instantly", "One-punch man mode", "No stumbling", "Guard (kill + heal in radius)", "Explosion level", "Explode at target",
-            "Explode on click", "Recruit", "Set hunger (1-300)", "Remove limb", "Resuscitate",
+            "Explode on click", "Recruit", "Set hunger (1-300)", "Remove limb", "Resuscitate", "1s build", "1s craft", "Discover all towns",
     ];
 
     /// <summary>
@@ -193,7 +209,7 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     DebugCategory[] DebugCategories()
     {
-        var worldRows = new List<int> { (int)DebugRow.Teleport, (int)DebugRow.SpawnNpc };
+        var worldRows = new List<int> { (int)DebugRow.Teleport, (int)DebugRow.SpawnNpc, (int)DebugRow.DiscoverTowns };
         var tools = new List<int>();
         var overlays = new List<int>();
         if (DebugToolsOn && !OnServer)
@@ -225,7 +241,7 @@ sealed class DebugMenu(GameHost host)
                 (int)DebugRow.ExplodeLevel, (int)DebugRow.Explode, (int)DebugRow.ExplodeClick]),
             new("Cheats", [(int)DebugRow.StatsTo1000, (int)DebugRow.OnePunch, (int)DebugRow.AutoHeal, (int)DebugRow.Heal,
                 (int)DebugRow.HealFully, (int)DebugRow.Resuscitate, (int)DebugRow.SetHunger, (int)DebugRow.Guard, (int)DebugRow.InstantMove,
-                (int)DebugRow.NoStumble, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
+                (int)DebugRow.NoStumble, (int)DebugRow.FastBuild, (int)DebugRow.FastCraft, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
         };
         if (OnServer) return ServerCategories(categories);
 
@@ -797,7 +813,7 @@ sealed class DebugMenu(GameHost host)
         : (DebugRow)row is not (DebugRow.Teleport or DebugRow.Heal or DebugRow.HealFully or DebugRow.Resuscitate or DebugRow.RemoveLimb
             or DebugRow.ForceHits or DebugRow.UnlockResearch or DebugRow.ClearBounties or DebugRow.StatsTo1000 or DebugRow.AutoHeal
             or DebugRow.InstantMove or DebugRow.OnePunch or DebugRow.NoStumble or DebugRow.Guard or DebugRow.ExplodeLevel or DebugRow.Explode
-            or DebugRow.ExplodeClick or DebugRow.Recruit));
+            or DebugRow.ExplodeClick or DebugRow.Recruit or DebugRow.FastBuild or DebugRow.FastCraft or DebugRow.DiscoverTowns));
 
     /// <summary>
     /// The rows that open the body part list (or the bounties' factions): Damage and Remove limb read the snapshot's health parts on a server's
@@ -1392,6 +1408,9 @@ sealed class DebugMenu(GameHost host)
             case DebugRow.UnlockResearch:
                 session.Enqueue(new DebugUnlockResearch { Tick = tick });
                 return "every research finished";
+            case DebugRow.DiscoverTowns:
+                session.Enqueue(new DebugDiscoverTowns { Tick = tick });
+                return "every town discovered";
             default:
                 return DebugSwitchApply(row, field, tick);
         }
@@ -1483,8 +1502,8 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
-    /// The faction-wide switch rows (stats 1000, auto heal, instant move, one punch, no stumbling): <paramref name="field"/> sets or toggles the
-    /// switch the seat's view shows and queues it; any other row returns an empty string.
+    /// The faction-wide switch rows (stats 1000, auto heal, instant move, one punch, no stumbling, 1s build, 1s craft): <paramref name="field"/>
+    /// sets or toggles the switch the seat's view shows and queues it; any other row returns an empty string.
     /// </summary>
     private string DebugSwitchApply(DebugRow row, string field, long tick)
     {
@@ -1512,6 +1531,14 @@ sealed class DebugMenu(GameHost host)
                 bool stumbleOff = Toggled(field, view.NoStumble);
                 host.Session.Enqueue(new DebugNoStumble(stumbleOff) { Tick = tick });
                 return stumbleOff ? "no stumbling on: hits no longer stagger your characters" : "no stumbling off";
+            case DebugRow.FastBuild:
+                bool buildOn = Toggled(field, view.FastBuild);
+                host.Session.Enqueue(new DebugFastBuild(buildOn) { Tick = tick });
+                return buildOn ? "1s build on: a build takes a second of work, materials still needed" : "1s build off";
+            case DebugRow.FastCraft:
+                bool craftOn = Toggled(field, view.FastCraft);
+                host.Session.Enqueue(new DebugFastCraft(craftOn) { Tick = tick });
+                return craftOn ? "1s craft on: a craft takes a second of work, materials still needed" : "1s craft off";
         }
         return "";
     }
@@ -2044,6 +2071,14 @@ sealed class DebugMenu(GameHost host)
                 case DebugRow.NoStumble:
                     value = OnOff(view.NoStumble);
                     rowOn = view.NoStumble;
+                    break;
+                case DebugRow.FastBuild:
+                    value = OnOff(view.FastBuild);
+                    rowOn = view.FastBuild;
+                    break;
+                case DebugRow.FastCraft:
+                    value = OnOff(view.FastCraft);
+                    rowOn = view.FastCraft;
                     break;
                 case DebugRow.Recruit:
                     value = OnServer ? "Enter: recruit" : "Enter: recruit and edit";

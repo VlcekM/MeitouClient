@@ -1734,7 +1734,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (m.Data.IsCrafting)
         {
             m.Smith = world.Characters.IdOf(i);
-            return CraftStep(world, m, skill, s, dt);
+            bool fast = world.Players.OfCharacter(cold) is { FastCraft: true };
+            return CraftStep(world, m, skill, s, dt, fast);
         }
 
         if (m.Farm is null) return ProduceStep(world, m, s, dt);

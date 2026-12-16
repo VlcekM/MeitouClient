@@ -177,6 +177,18 @@ public sealed class PlayerFaction
     public bool NoStumble { get; set; }
 
     /// <summary>
+    /// The debug "1s build" is on: a player character's build work finishes a site in a second, materials still needed
+    /// (<see cref="DebugCheats.FastWorkSeconds"/>). Not saved and not hashed: a loaded game starts with it off.
+    /// </summary>
+    public bool FastBuild { get; set; }
+
+    /// <summary>
+    /// The debug "1s craft" is on: a player character's work at a crafting bench makes an item in a second, inputs still needed
+    /// (<see cref="DebugCheats.FastWorkSeconds"/>). Not saved and not hashed: a loaded game starts with it off.
+    /// </summary>
+    public bool FastCraft { get; set; }
+
+    /// <summary>
     /// The debug guard is on (<see cref="DebugGuard"/>): kills hostiles within <see cref="GuardRadius"/> of the lead and heals the player's
     /// characters. Not saved: a loaded game starts with it off.
     /// </summary>

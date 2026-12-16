@@ -54,9 +54,10 @@ public static class MapItems
         var pool = new List<(int Site, float Weight)>();
         foreach (var link in map.GetReferences("towns"))
         {
-            var candidates = data.Sites.Where(s => s.Town.Id == link.TargetStringId
-                    && s.Town.Type is not (TownType.Nest or TownType.NestMarker or TownType.Null)
-                && (s.Index >= known.Count || (known[s.Index] & TownKnowledge.Discovered) == 0)).Select(s => s.Index).ToList();
+            var candidates = data.Sites
+                .Where(s => s.Town.Id == link.TargetStringId && OnMap(s) && !Discovered(known, s))
+                .Select(s => s.Index)
+                .ToList();
             int count = link.Values.Value0;
             while (count > 0 && count < candidates.Count) candidates.RemoveAt(Rng.Int(Next(), candidates.Count));
             foreach (var site in candidates) pool.Add((site, Math.Max(0, link.Values.Value1)));
@@ -79,4 +80,15 @@ public static class MapItems
         }
         return chosen;
     }
+
+    /// <summary>
+    /// Whether a map can reveal <paramref name="site"/>: a placed town, not a nest.
+    /// </summary>
+    internal static bool OnMap(TownSite site) => site.Town.Type is not (TownType.Nest or TownType.NestMarker or TownType.Null);
+
+    /// <summary>
+    /// Whether <paramref name="known"/> has <paramref name="site"/> discovered.
+    /// </summary>
+    internal static bool Discovered(IReadOnlyList<TownKnowledge> known, TownSite site) =>
+        site.Index < known.Count && (known[site.Index] & TownKnowledge.Discovered) != 0;
 }

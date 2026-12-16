@@ -127,6 +127,16 @@ public sealed record SeatView
     public bool NoStumble { get; init; }
 
     /// <summary>
+    /// Debug: a build takes a second (<see cref="PlayerFaction.FastBuild"/>).
+    /// </summary>
+    public bool FastBuild { get; init; }
+
+    /// <summary>
+    /// Debug: a craft takes a second (<see cref="PlayerFaction.FastCraft"/>).
+    /// </summary>
+    public bool FastCraft { get; init; }
+
+    /// <summary>
     /// Debug: guard mode (<see cref="PlayerFaction.Guard"/>), its radius and whether it guards animals.
     /// </summary>
     public bool Guard { get; init; }
@@ -177,6 +187,8 @@ public sealed record SeatView
             AutoHeal = faction.AutoHeal,
             OnePunch = faction.OnePunch,
             NoStumble = faction.NoStumble,
+            FastBuild = faction.FastBuild,
+            FastCraft = faction.FastCraft,
             Guard = faction.Guard,
             GuardRadius = faction.GuardRadius,
             GuardAnimals = faction.GuardAnimals,

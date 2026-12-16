@@ -192,6 +192,24 @@ public sealed class PlayerState
     }
 
     /// <summary>
+    /// The faction's <see cref="PlayerFaction.FastBuild"/>.
+    /// </summary>
+    public bool FastBuild
+    {
+        get => Seat.Faction.FastBuild;
+        set => Seat.Faction.FastBuild = value;
+    }
+
+    /// <summary>
+    /// The faction's <see cref="PlayerFaction.FastCraft"/>.
+    /// </summary>
+    public bool FastCraft
+    {
+        get => Seat.Faction.FastCraft;
+        set => Seat.Faction.FastCraft = value;
+    }
+
+    /// <summary>
     /// The faction's <see cref="PlayerFaction.Guard"/>.
     /// </summary>
     public bool Guard

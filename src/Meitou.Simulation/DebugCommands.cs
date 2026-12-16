@@ -120,6 +120,23 @@ public sealed record DebugOnePunch(bool On) : DebugCommand;
 public sealed record DebugNoStumble(bool On) : DebugCommand;
 
 /// <summary>
+/// Turns the debug "1s build" on or off (<see cref="PlayerState.FastBuild"/>): while on, a player character's build work finishes a site in
+/// <see cref="DebugCheats.FastWorkSeconds"/>.
+/// </summary>
+public sealed record DebugFastBuild(bool On) : DebugCommand;
+
+/// <summary>
+/// Turns the debug "1s craft" on or off (<see cref="PlayerState.FastCraft"/>): while on, a player character's work at a crafting bench makes an item
+/// in <see cref="DebugCheats.FastWorkSeconds"/>.
+/// </summary>
+public sealed record DebugFastCraft(bool On) : DebugCommand;
+
+/// <summary>
+/// Discovers every placed town (not nests) for the giving seat's faction, as reading a map does: each new one is marked recently discovered.
+/// </summary>
+public sealed record DebugDiscoverTowns : DebugCommand;
+
+/// <summary>
 /// The console's gigachad mode: "Set stats to 1000" and "Auto heal" together (<see cref="PlayerState.StatsTo1000"/>,
 /// <see cref="PlayerState.AutoHeal"/>).
 /// </summary>
@@ -607,6 +624,11 @@ static class DebugCheats
     public const float OnePunchDamage = 10000;
 
     /// <summary>
+    /// How long one player character's work takes with "1s build" (a whole site) or "1s craft" (one item), in seconds.
+    /// </summary>
+    public const float FastWorkSeconds = 1;
+
+    /// <summary>
     /// The "Set stats to 1000" upkeep (<see cref="PlayerSystem.SlowWorld"/>, every tick): raises the stats of each living player character of a
     /// faction with the cheat on that is not yet raised. A character that is dead, no longer a player character or met while its faction's cheat is off
     /// gets its own stats back, so nothing raised outlives the cheat, a death or a squad change; the save writes the kept values
@@ -1038,6 +1060,9 @@ static class DebugCheats
             case DebugSay say:
                 if (table.TryResolveNext(say.Speaker, out _)) world.Bark(say.Speaker, say.Text);
                 break;
+            case DebugDiscoverTowns discover when data is not null:
+                DiscoverTowns(world, data, discover);
+                break;
             case DebugUnlockResearch unlock when data is not null:
                 world.Post(unlock, $"Research unlocked: {FactionOf(world, unlock).Research.CompleteAll(data.Db)} finished.");
                 break;
@@ -1082,6 +1107,12 @@ static class DebugCheats
             case DebugNoStumble noStumble:
                 faction.NoStumble = noStumble.On;
                 break;
+            case DebugFastBuild fastBuild:
+                faction.FastBuild = fastBuild.On;
+                break;
+            case DebugFastCraft fastCraft:
+                faction.FastCraft = fastCraft.On;
+                break;
             case DebugGigachadmode chad:
                 (faction.StatsTo1000, faction.AutoHeal) = (chad.On, chad.On);
                 StatsTick(world, force: true);   // on: boosted and healed at once; off: every raised character gets its stats back
@@ -1091,6 +1122,25 @@ static class DebugCheats
                 (faction.Guard, faction.GuardRadius, faction.GuardAnimals) = (guard.On, guard.Radius, guard.Animals);
                 break;
         }
+    }
+
+    /// <summary>
+    /// The debug menu's Discover all towns row: every placed town the giving seat's faction has not discovered becomes discovered and recently
+    /// discovered (not explored, so walking in still meets its faction), as a map item's do (<see cref="Items.MapItems.Read"/>); nests are left out.
+    /// </summary>
+    static void DiscoverTowns(World world, PopulationData data, DebugDiscoverTowns discover)
+    {
+        var faction = FactionOf(world, discover);
+        int found = 0;
+        foreach (var site in data.Sites)
+        {
+            if (!Items.MapItems.OnMap(site) || Items.MapItems.Discovered(faction.Towns, site)) continue;
+
+            faction.Know(site.Index, TownKnowledge.Discovered | TownKnowledge.Recent);
+            found++;
+        }
+
+        world.Post(discover, $"{found} location(s) added to the map.");
     }
 
     /// <summary>

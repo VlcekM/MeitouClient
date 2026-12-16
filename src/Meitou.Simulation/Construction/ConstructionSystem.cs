@@ -2123,7 +2123,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         site.BuilderCounter++;
         float scaled = amount * Settings.BuildingSpeed * _constants.BuildSpeed * Falloff[Math.Min(k, CounterCap)];
         if (Data(site.Record) is { IsDoor: true }) scaled *= DoorWorkFactor;   // the door byte (+0x1a0) of a DoorStuff building, FUN_1405595a0
-        site.Progress = site.Rate > 0 ? site.Progress + site.Rate * scaled : site.Target;
+        site.Progress = world.Players.OfCharacter(cold) is { FastBuild: true } ? FastBuildProgress(site, dt)
+            : site.Rate > 0 ? site.Progress + site.Rate * scaled
+            : site.Target;
         if (site.Progress > 0) SetBroken(world, site, false);
         world.Buildings.Touch();
         cold.UseSkill(StatsEnumerated.Engineering, world.Tick);
@@ -2134,6 +2136,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (site.Complete) site.Progress = MathF.Min(site.Progress, site.Target);
         if (site.Progress >= site.Target && !site.Complete) Finish(world, site);
         else SyncChildren(world, site);
+    }
+
+    /// <summary>
+    /// The site's progress after a tick of build work with the debug "1s build" (<see cref="PlayerFaction.FastBuild"/>): the whole target in
+    /// <see cref="DebugCheats.FastWorkSeconds"/>, an unfinished site no further than its delivered materials.
+    /// </summary>
+    static float FastBuildProgress(BuildSite site, float dt)
+    {
+        float next = site.Progress + site.Target * dt / DebugCheats.FastWorkSeconds;
+        float cap = site.Complete ? site.Target : MathF.Max(site.Progress, site.Deliverable);
+        return MathF.Min(next, cap);
     }
 
     /// <summary>
