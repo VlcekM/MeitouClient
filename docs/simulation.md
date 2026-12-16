@@ -1314,6 +1314,9 @@ saved with the clans ([save](formats/save.md#clans)). UI, both styles, in clans 
 row is tagged New offer while it has an offer open to the viewer's faction, else At war or Allied. Opening the row (the Meitou UI's expanded row under
 its players; the faithful list's line selects it and the information panel shows it) gives its lines (`DiplomacySection`): its treaty and Declare war
 (pressed twice), Offer peace, Withdraw offer, or Accept peace and Decline, and alliance offers between neutral factions (**Engine**).
+The Meitou HUD also alerts each open peace, alliance or war offer made to the viewer's faction: a banner under the faction invites (at most
+three, a chime when one first shows) with the row's Accept (Declare war back pressed twice, leaders only), Decline, and a close button that hides it
+until a new offer replaces it (**Engine**).
 
 #### Mutual war
 

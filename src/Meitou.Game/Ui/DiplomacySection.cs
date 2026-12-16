@@ -13,7 +13,8 @@ namespace Meitou.Game.Ui;
 /// peace and Decline for an offer made to the viewer's faction; with mutual war the same for war (Declare war back and Decline, Withdraw war); alliance
 /// offers between neutral factions; Get dropped for each of the viewer's characters it carries while not at war; and the server's PvP zone. It reads
 /// the snapshot (<see cref="WorldSnapshot.HumanFactions"/>, <see cref="WorldSnapshot.Treaties"/>, <see cref="SeatView.PeaceOffers"/>) and sends
-/// <see cref="DiplomacyCommand"/>s and <see cref="ReleaseCarriedCommand"/>s.
+/// <see cref="DiplomacyCommand"/>s and <see cref="ReleaseCarriedCommand"/>s. An offer made to the viewer's faction is also a HUD alert
+/// (<see cref="Alerts"/>) with the same Accept and Decline.
 /// </summary>
 sealed class DiplomacySection(PlayerInterface player)
 {
@@ -239,6 +240,59 @@ sealed class DiplomacySection(PlayerInterface player)
     /// How a treaty other than war is named.
     /// </summary>
     static string TreatyName(FactionTreaty treaty) => treaty == FactionTreaty.Allied ? Loc.Tr("Allied") : Loc.Tr("Neutral");
+
+    #endregion
+
+    #region Offer alerts
+
+    /// <summary>
+    /// The HUD alert of an open offer to the viewer's faction: the offer, its title and the line under it, the Accept button's caption (null: the
+    /// viewer may not accept it) and the actions <see cref="Press"/> takes for Accept and Decline.
+    /// </summary>
+    internal readonly record struct OfferAlert(PeaceOffer Offer, string Title, string Detail, string? Accept, string AcceptAction,
+        string DeclineAction);
+
+    /// <summary>
+    /// The alerts of the open peace, alliance and war offers other human factions made the viewer's, oldest first; none while <see cref="Shown"/> is
+    /// false for the offering faction. Accept does what the faction row's button does: the same command, and Declare war back pressed twice.
+    /// </summary>
+    internal IEnumerable<OfferAlert> Alerts(WorldSnapshot snapshot)
+    {
+        int own = snapshot.Viewer.Faction;
+        foreach (var offer in snapshot.Viewer.PeaceOffers)
+        {
+            if (offer.To != own || offer.Expires <= snapshot.Tick || !Shown(snapshot, offer.From)) continue;
+
+            yield return Alert(snapshot, offer);
+        }
+    }
+
+    /// <summary>
+    /// The alert of <paramref name="offer"/>, made to the viewer's faction.
+    /// </summary>
+    OfferAlert Alert(WorldSnapshot snapshot, PeaceOffer offer)
+    {
+        string name = player.ShownFactionName(offer.From) ?? "";
+        string action = ActionPrefix + "{0}:" + offer.From.ToString(CultureInfo.InvariantCulture);
+        string decline = Verb(action, "peace-decline");
+        if (offer.Alliance)
+        {
+            string allianceTitle = Loc.Tr("Alliance offer: {1}", name);
+            return new(offer, allianceTitle, Loc.Tr("They offer an alliance."), Loc.Tr("Accept alliance"), Verb(action, "alliance"), decline);
+        }
+
+        if (!offer.War)
+        {
+            string peaceTitle = Loc.Tr("Peace offer: {1}", name);
+            return new(offer, peaceTitle, Loc.Tr("They offer to end the war."), Loc.Tr("Accept peace"), Verb(action, "peace"), decline);
+        }
+
+        string title = Loc.Tr("War offer: {1}", name);
+        if (!ClanSection.LeadsFaction(snapshot)) return new(offer, title, Leadership.WarRefusal(), null, "", decline);
+
+        string accept = _armedWar == offer.From ? Loc.Tr("Confirm war") : Loc.Tr("Declare war back");
+        return new(offer, title, Loc.Tr("The war starts when you declare it too."), accept, Verb(action, "war"), decline);
+    }
 
     #endregion
 

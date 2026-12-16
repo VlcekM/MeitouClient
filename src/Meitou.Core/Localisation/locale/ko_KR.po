@@ -9962,3 +9962,21 @@ msgstr "노예상이 노예 값을 지불함"
 
 msgid "A slaver can pay for every character you offer in the Selling Slaves window. In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold."
 msgstr "노예 판매 창에서 내놓은 모든 캐릭터의 값을 노예상이 지불할 수 있습니다. 게임에서는 창이 노예상 자신의 돈을 확인하는데, 대부분의 노예상은 돈이 없어서 아무도 팔 수 없습니다."
+
+msgid "Alliance offer: {1}"
+msgstr "동맹 제안: {1}"
+
+msgid "They offer an alliance."
+msgstr "동맹을 제안합니다."
+
+msgid "Peace offer: {1}"
+msgstr "평화 제안: {1}"
+
+msgid "They offer to end the war."
+msgstr "전쟁을 끝내자고 제안합니다."
+
+msgid "War offer: {1}"
+msgstr "전쟁 선포: {1}"
+
+msgid "The war starts when you declare it too."
+msgstr "이쪽도 선포하면 전쟁이 시작됩니다."

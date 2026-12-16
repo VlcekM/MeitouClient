@@ -9966,3 +9966,21 @@ msgstr "Sklavenhändler zahlen für Sklaven"
 
 msgid "A slaver can pay for every character you offer in the Selling Slaves window. In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold."
 msgstr "Ein Sklavenhändler kann für jede Figur bezahlen, die du im Fenster „Sklaven verkaufen“ anbietest. Im Spiel prüft das Fenster das eigene Geld des Sklavenhändlers, und die meisten Sklavenhändler haben keins, sodass niemand verkauft werden kann."
+
+msgid "Alliance offer: {1}"
+msgstr "Bündnisangebot: {1}"
+
+msgid "They offer an alliance."
+msgstr "Sie bieten ein Bündnis an."
+
+msgid "Peace offer: {1}"
+msgstr "Friedensangebot: {1}"
+
+msgid "They offer to end the war."
+msgstr "Sie bieten an, den Krieg zu beenden."
+
+msgid "War offer: {1}"
+msgstr "Kriegserklärung: {1}"
+
+msgid "The war starts when you declare it too."
+msgstr "Der Krieg beginnt, wenn ihr ihn ebenfalls erklärt."

@@ -9,7 +9,8 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Top-center native Meitou banners: <c>Paused</c> plate (with glowing pip), <c>Loading...</c> zone hold plate, the Restart button while the
-/// player's characters are all down, Meitou-styled <see cref="BiomeBanner"/> fade plate, and <see cref="MessageRoller"/> event feed plate.
+/// player's characters are all down, the multiplayer trade, faction invite, diplomacy offer and town shops banners, Meitou-styled
+/// <see cref="BiomeBanner"/> fade plate, and <see cref="MessageRoller"/> event feed plate.
 /// </summary>
 internal sealed class HudBanners
 {
@@ -22,6 +23,57 @@ internal sealed class HudBanners
     /// Faction invitations locally dismissed with the close button (keyed by sender seat and expiry tick so a fresh invite shows again).
     /// </summary>
     readonly HashSet<(int From, long Expires)> _dismissedInvites = [];
+
+    /// <summary>
+    /// Diplomacy offers locally dismissed with the close button (keyed by offering faction and expiry tick, so a new offer shows again).
+    /// </summary>
+    readonly HashSet<(int From, long Expires)> _dismissedOffers = [];
+
+    /// <summary>
+    /// Diplomacy offers whose banner has chimed (keyed as <see cref="_dismissedOffers"/>), so each chimes once.
+    /// </summary>
+    readonly HashSet<(int From, long Expires)> _announcedOffers = [];
+
+    /// <summary>
+    /// The button scopes of the invite and diplomacy offer banners (<see cref="KitMotion.Id(uint, int, int)"/>).
+    /// </summary>
+    const uint InviteScope = 0xC4E0u, DiplomacyScope = 0xC500u;
+
+    /// <summary>
+    /// An offer banner's height before the scale.
+    /// </summary>
+    const float OfferBannerHeight = 46f;
+
+    /// <summary>
+    /// The button of an offer banner pressed this frame.
+    /// </summary>
+    enum OfferPress
+    {
+        /// <summary>
+        /// None.
+        /// </summary>
+        None,
+
+        /// <summary>
+        /// Accept.
+        /// </summary>
+        Accept,
+
+        /// <summary>
+        /// Decline.
+        /// </summary>
+        Decline,
+
+        /// <summary>
+        /// The close button: the banner hides, the offer stays.
+        /// </summary>
+        Close,
+    }
+
+    /// <summary>
+    /// What an offer banner shows: its title, the line under it and its Accept button's caption (null: no Accept button).
+    /// </summary>
+    readonly record struct OfferBanner(string Title, string Detail, string? Accept);
 
     /// <summary>
     /// Draws all active top banners anchored at <paramref name="placement"/>, shifting below <paramref name="pausedBounds"/> when they overlap.
@@ -70,6 +122,9 @@ internal sealed class HudBanners
 
         // 4. Incoming faction invitations (closeable without declining)
         cursorY = DrawFactionInvites(canvas, player, centerX, cursorY, viewportW, s);
+
+        // 4b. Peace, alliance and war offers to the viewer's faction (closeable without declining)
+        cursorY = DrawDiplomacyOffers(canvas, player, centerX, cursorY, viewportW, s);
 
         // 5. Player shops of the town the viewer's characters entered (multiplayer)
         if (player.TownShops.Current is { } shops) cursorY = DrawTownShops(canvas, player.TownShops, shops, centerX, cursorY, s);
@@ -391,8 +446,72 @@ internal sealed class HudBanners
     float DrawFactionInviteBanner(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, Simulation.Player.ClanInvite invite, int index,
         float centerX, float cursorY, float viewportW, float s)
     {
+        string factionName = ResolveInviteFactionName(player, snap, invite.Faction);
+        string senderName = ResolveInviteSenderName(snap, invite.From);
+        var banner = new OfferBanner(Loc.Tr("Faction invite") + ": " + factionName, Loc.Tr("Invited by {1}", senderName), Loc.Tr("Accept"));
+        var press = DrawOfferBanner(canvas, banner, InviteScope, index, centerX, cursorY, viewportW, s);
+
+        if (press == OfferPress.Close) _dismissedInvites.Add((invite.From, invite.Expires));
+        else if (press == OfferPress.Decline) player.Say(new ClanDeclineCommand(invite.From) { Tick = player.Session.CommandTick });
+        else if (press == OfferPress.Accept)
+            player.Say(new ClanAcceptCommand(invite.From, ClanSection.CharactersToBring(snap)) { Tick = player.Session.CommandTick });
+
+        return cursorY + OfferBannerHeight * s + 8f * s;
+    }
+
+    /// <summary>
+    /// Draws a closeable banner for each open peace, alliance or war offer to the viewer's faction (<see cref="DiplomacySection.Alerts"/>) not
+    /// dismissed by the player, at most three, chiming as a new tutorial does when a new one shows; returns the stack's next top.
+    /// </summary>
+    float DrawDiplomacyOffers(KitCanvas canvas, PlayerInterface player, float centerX, float cursorY, float viewportW, float s)
+    {
+        var snap = player.Session.CurrentSnapshot;
+        var diplomacy = player.FactionWindow.Diplomacy;
+        if (_dismissedOffers.Count > 0) _dismissedOffers.RemoveWhere(k => k.Expires <= snap.Tick);
+        if (_announcedOffers.Count > 0) _announcedOffers.RemoveWhere(k => k.Expires <= snap.Tick);
+
+        int shown = 0;
+        foreach (var alert in diplomacy.Alerts(snap))
+        {
+            var key = (alert.Offer.From, alert.Offer.Expires);
+            if (_dismissedOffers.Contains(key)) continue;
+            if (shown == 3) break;
+
+            if (_announcedOffers.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
+            cursorY = DrawDiplomacyOffer(canvas, player, alert, shown, centerX, cursorY, viewportW, s);
+            shown++;
+        }
+
+        return cursorY;
+    }
+
+    /// <summary>
+    /// Draws one offer's banner: Accept and Decline press the faction row's buttons (<see cref="DiplomacySection.Press(string)"/>), the close
+    /// button hides it until a new offer replaces it.
+    /// </summary>
+    float DrawDiplomacyOffer(KitCanvas canvas, PlayerInterface player, DiplomacySection.OfferAlert alert, int index, float centerX, float cursorY,
+        float viewportW, float s)
+    {
+        var banner = new OfferBanner(alert.Title, alert.Detail, alert.Accept);
+        var press = DrawOfferBanner(canvas, banner, DiplomacyScope, index, centerX, cursorY, viewportW, s);
+
+        if (press == OfferPress.Close) _dismissedOffers.Add((alert.Offer.From, alert.Offer.Expires));
+        else if (press == OfferPress.Decline) player.FactionWindow.Diplomacy.Press(alert.DeclineAction);
+        else if (press == OfferPress.Accept) player.FactionWindow.Diplomacy.Press(alert.AcceptAction);
+
+        return cursorY + OfferBannerHeight * s + 8f * s;
+    }
+
+    /// <summary>
+    /// Draws an offer banner at <paramref name="cursorY"/> centred at <paramref name="centerX"/>: its title over its line, then Accept (when it
+    /// has a caption), Decline and the close button; returns the button pressed this frame. <paramref name="scope"/> and <paramref name="index"/>
+    /// tell the buttons of the banner kinds and their rows apart.
+    /// </summary>
+    static OfferPress DrawOfferBanner(KitCanvas canvas, OfferBanner banner, uint scope, int index, float centerX, float cursorY, float viewportW,
+        float s)
+    {
         float w = MathF.Min(viewportW * 0.78f, 460f * s);
-        float h = 46f * s;
+        float h = OfferBannerHeight * s;
         var r = new UiRect(centerX - w * 0.5f, cursorY, w, h);
         canvas.Input.RegisterHitArea(r);
 
@@ -405,21 +524,31 @@ internal sealed class HudBanners
         float closeSz = 24f * s;
         float btnW = 72f * s;
         float btnH = 28f * s;
+        float acceptW = banner.Accept is null ? 0f : MathF.Max(btnW, canvas.Renderer.MeasureText(banner.Accept, 11f * s) + 20f * s);
         var closeR = new UiRect(r.X + r.Width - padX - closeSz, r.Y + (r.Height - closeSz) * 0.5f, closeSz, closeSz);
         var declineR = new UiRect(closeR.X - gap - btnW, r.Y + (r.Height - btnH) * 0.5f, btnW, btnH);
-        var acceptR = new UiRect(declineR.X - gap - btnW, r.Y + (r.Height - btnH) * 0.5f, btnW, btnH);
+        var acceptR = new UiRect(declineR.X - gap - acceptW, r.Y + (r.Height - btnH) * 0.5f, acceptW, btnH);
 
-        if (canvas.ForgedButton(KitMotion.Id(0xC4E0u, index), closeR, "x", fontSize: 11f, uppercase: false, tooltip: Loc.Tr("Close")))
-            _dismissedInvites.Add((invite.From, invite.Expires));
-
-        if (canvas.ForgedButton(KitMotion.Id(0xC4E8u, index), declineR, Loc.Tr("Decline"), danger: true, fontSize: 11f, uppercase: false))
-            player.Say(new ClanDeclineCommand(invite.From) { Tick = player.Session.CommandTick });
-
-        if (canvas.PaperButton(KitMotion.Id(0xC4F0u, index), acceptR, Loc.Tr("Accept"), fontSize: 11f, uppercase: false))
-            player.Say(new ClanAcceptCommand(invite.From, ClanSection.CharactersToBring(snap)) { Tick = player.Session.CommandTick });
+        var press = OfferPress.None;
+        if (canvas.ForgedButton(KitMotion.Id(scope, index, 0), closeR, "x", fontSize: 11f, uppercase: false, tooltip: Loc.Tr("Close")))
+            press = OfferPress.Close;
+        if (canvas.ForgedButton(KitMotion.Id(scope, index, 1), declineR, Loc.Tr("Decline"), danger: true, fontSize: 11f, uppercase: false))
+            press = OfferPress.Decline;
+        if (banner.Accept is { } accept && canvas.PaperButton(KitMotion.Id(scope, index, 2), acceptR, accept, fontSize: 11f, uppercase: false))
+            press = OfferPress.Accept;
 
         float textX = r.X + padX;
-        float textMaxW = MathF.Max(40f, acceptR.X - textX - 10f * s);
+        float textRight = banner.Accept is null ? declineR.X : acceptR.X;
+        DrawOfferText(canvas, banner, textX, MathF.Max(40f, textRight - textX - 10f * s), r, s);
+
+        return press;
+    }
+
+    /// <summary>
+    /// The offer banner's title over its line, cut to <paramref name="textMaxW"/> and centred in <paramref name="r"/>'s height.
+    /// </summary>
+    static void DrawOfferText(KitCanvas canvas, OfferBanner banner, float textX, float textMaxW, UiRect r, float s)
+    {
         float titlePx = 12.5f * s;
         float subPx = 11f * s;
         float titleH = canvas.Renderer.LineHeight(titlePx);
@@ -427,16 +556,11 @@ internal sealed class HudBanners
         float lineGap = 2f * s;
         float blockTop = r.Y + (r.Height - (titleH + lineGap + subH)) * 0.5f;
 
-        string factionName = ResolveInviteFactionName(player, snap, invite.Faction);
-        string senderName = ResolveInviteSenderName(snap, invite.From);
-
-        string titleText = canvas.Renderer.FitText(Loc.Tr("Faction invite") + ": " + factionName, textMaxW, titlePx);
+        string titleText = canvas.Renderer.FitText(banner.Title, textMaxW, titlePx);
         canvas.Renderer.DrawText(titleText, textX, blockTop, titlePx, canvas.Tokens.PaperLight);
 
-        string subText = canvas.Renderer.FitText(Loc.Tr("Invited by {1}", senderName), textMaxW, subPx);
+        string subText = canvas.Renderer.FitText(banner.Detail, textMaxW, subPx);
         canvas.Renderer.DrawText(subText, textX, blockTop + titleH + lineGap, subPx, canvas.Tokens.BrassLight);
-
-        return cursorY + h + 8f * s;
     }
 
     /// <summary>

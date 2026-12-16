@@ -9966,3 +9966,21 @@ msgstr "Gli schiavisti pagano gli schiavi"
 
 msgid "A slaver can pay for every character you offer in the Selling Slaves window. In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold."
 msgstr "Uno schiavista può pagare ogni personaggio che offri nella finestra Vendi schiavi. Nel gioco la finestra controlla il denaro dello schiavista stesso, e la maggior parte degli schiavisti non ne ha, quindi non si può vendere nessuno."
+
+msgid "Alliance offer: {1}"
+msgstr "Offerta di alleanza: {1}"
+
+msgid "They offer an alliance."
+msgstr "Offrono un'alleanza."
+
+msgid "Peace offer: {1}"
+msgstr "Offerta di pace: {1}"
+
+msgid "They offer to end the war."
+msgstr "Offrono di porre fine alla guerra."
+
+msgid "War offer: {1}"
+msgstr "Dichiarazione di guerra: {1}"
+
+msgid "The war starts when you declare it too."
+msgstr "La guerra inizia quando la dichiari anche tu."

@@ -9970,3 +9970,21 @@ msgstr "Работорговцы платят за рабов"
 
 msgid "A slaver can pay for every character you offer in the Selling Slaves window. In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold."
 msgstr "Работорговец может заплатить за каждого персонажа, которого вы предлагаете в окне продажи рабов. В игре окно проверяет деньги самого работорговца, а у большинства работорговцев их нет, поэтому продать никого нельзя."
+
+msgid "Alliance offer: {1}"
+msgstr "Предложение союза: {1}"
+
+msgid "They offer an alliance."
+msgstr "Они предлагают союз."
+
+msgid "Peace offer: {1}"
+msgstr "Предложение мира: {1}"
+
+msgid "They offer to end the war."
+msgstr "Они предлагают закончить войну."
+
+msgid "War offer: {1}"
+msgstr "Объявление войны: {1}"
+
+msgid "The war starts when you declare it too."
+msgstr "Война начнётся, когда вы тоже её объявите."

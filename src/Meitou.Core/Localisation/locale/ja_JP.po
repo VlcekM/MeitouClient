@@ -9962,3 +9962,21 @@ msgstr "奴隷商人が奴隷の代金を払う"
 
 msgid "A slaver can pay for every character you offer in the Selling Slaves window. In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold."
 msgstr "奴隷売却ウィンドウで差し出したキャラクター全員の代金を、奴隷商人が支払えるようになります。ゲームではウィンドウが奴隷商人自身の所持金を確認しますが、ほとんどの奴隷商人はお金を持っていないため、誰も売れません。"
+
+msgid "Alliance offer: {1}"
+msgstr "同盟の申し出: {1}"
+
+msgid "They offer an alliance."
+msgstr "同盟を申し出ています。"
+
+msgid "Peace offer: {1}"
+msgstr "和平の申し出: {1}"
+
+msgid "They offer to end the war."
+msgstr "戦争の終結を申し出ています。"
+
+msgid "War offer: {1}"
+msgstr "宣戦布告: {1}"
+
+msgid "The war starts when you declare it too."
+msgstr "こちらも宣戦布告すると戦争が始まります。"
