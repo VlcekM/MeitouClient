@@ -45,6 +45,22 @@ internal static class CharacterIk
     const float FootDownRate = 35f, FootNormalRate = 25f, PelvisRate = 28f, BodyTiltRate = 18f, BodyHeightRate = 22f;
 
     /// <summary>
+    /// How far (share of the leg's length, about 1 cm on a person) a biped's foot may stay off its ground before the leg starts to follow, and where
+    /// it follows fully: a nearly straight leg 0.8 % shorter bends its knee by 15 degrees, so floors a few degrees off level had people crouching.
+    /// </summary>
+    const float FootSlack = 0.010f, FootSlackEnd = 0.030f;
+
+    /// <summary>
+    /// How far down and up (share of the leg's length) a biped's whole body follows the ground both feet share.
+    /// </summary>
+    const float MaxSharedDrop = 0.40f, MaxSharedLift = 0.35f;
+
+    /// <summary>
+    /// Smoothing rate (1/s) of the ground both feet share: slower than a stride, so a run over rough ground does not bob the body.
+    /// </summary>
+    const float SharedRate = 6f;
+
+    /// <summary>
     /// Maximum game-time step before snapping state (returning on screen, load, long pause jump).
     /// </summary>
     const float LongGap = 0.25f;
@@ -68,6 +84,11 @@ internal static class CharacterIk
         /// Smoothed model-space vertical pelvis/root offset.
         /// </summary>
         public float PelvisOffsetY;
+
+        /// <summary>
+        /// Smoothed ground height both of a biped's feet share, over the character's (world units).
+        /// </summary>
+        public float SharedGroundY;
 
         /// <summary>
         /// Smoothed model-space lateral pelvis weight-shift offset.
@@ -122,6 +143,7 @@ internal static class CharacterIk
             At = double.NaN;
             PelvisOffsetY = 0;
             PelvisShiftX = 0;
+            SharedGroundY = 0;
             BodyNormal = Vector3.UnitY;
             Array.Clear(LegValid);
         }
@@ -134,7 +156,7 @@ internal static class CharacterIk
     {
         public bool Active, Hit;
         public Vector3 ProbeWorld, AnimFootWorld, GroundNormal;
-        public float GroundY, TargetFootWorldY, FootDeltaY, PlantWeight, StrideWeight, LegLength, SoleClearance;
+        public float GroundY, TargetFootWorldY, FootDeltaY, OwnDeltaY, PlantWeight, StrideWeight, LegLength, SoleClearance;
     }
 
     #endregion
@@ -342,6 +364,7 @@ internal static class CharacterIk
         }
         if (activeCount == 0) return;
         avgLegLen /= activeCount;
+        float sharedY = ShareGround(probes, rootWorld.Y, avgLegLen * scale, dt, snapNow, state) / scale;
 
         // 1. Measure each leg's pre-balance animated hip-to-foot extension so upright straight-legged stances are never forced to crouch.
         Span<float> animReaches = stackalloc float[legCount];
@@ -359,7 +382,7 @@ internal static class CharacterIk
 
         // 4. Reach-based pelvis height (drops only for genuine reach deficit beyond the leg's straight standing extension, or lifts gently within
         //    spare reach to minimise uphill knee bend) + subtle lateral weight shift.
-        ComputeBipedPelvisTargets(scratch, ikRig, probes, animReaches, invWorld, scale, avgLegLen, weight, state, out float targetPelvisY,
+        ComputeBipedPelvisTargets(scratch, ikRig, probes, animReaches, invWorld, scale, sharedY, avgLegLen, weight, state, out float targetPelvisY,
             out float targetShiftX);
         if (snapNow)
         {
@@ -387,13 +410,51 @@ internal static class CharacterIk
     }
 
     /// <summary>
+    /// Splits the feet's ground heights into what both share, which the whole body follows with the animation's pose kept (the surface drawn is
+    /// seldom exactly at the height the simulation stands on), and each foot's own difference, left out while small (<see cref="FootSlack"/>).
+    /// Returns the shared height over the character's (world units).
+    /// </summary>
+    static float ShareGround(Span<LegProbe> probes, float rootY, float legLength, float dt, bool snapNow, State state)
+    {
+        float target = Math.Clamp(SharedHeight(probes, rootY), -MaxSharedDrop * legLength, MaxSharedLift * legLength);
+        state.SharedGroundY = snapNow ? target : state.SharedGroundY + (target - state.SharedGroundY) * ExpBlend(dt, SharedRate);
+
+        foreach (ref var p in probes)
+        {
+            if (!p.Active || !p.Hit) continue;
+            float own = p.FootDeltaY - state.SharedGroundY;
+            p.OwnDeltaY = own * SmoothStep(FootSlack * legLength, FootSlackEnd * legLength, MathF.Abs(own));
+            p.FootDeltaY = state.SharedGroundY + p.OwnDeltaY;
+            p.TargetFootWorldY = p.AnimFootWorld.Y + p.FootDeltaY;
+        }
+        return state.SharedGroundY;
+    }
+
+    /// <summary>
+    /// The ground height over <paramref name="rootY"/> that every active foot has at least: the smallest of them on the same side, 0 for one above
+    /// and one below or a foot without ground.
+    /// </summary>
+    static float SharedHeight(ReadOnlySpan<LegProbe> probes, float rootY)
+    {
+        float low = float.MaxValue, high = float.MinValue;
+        foreach (ref readonly var p in probes)
+        {
+            if (!p.Active) continue;
+            if (!p.Hit) return 0;
+            low = MathF.Min(low, p.GroundY - rootY);
+            high = MathF.Max(high, p.GroundY - rootY);
+        }
+        return low > 0 ? low : high < 0 ? high : 0;
+    }
+
+    /// <summary>
     /// Computes desired biped pelvis vertical offset and lateral weight shift from post-roll hip sockets and active foot probes: preserves straight
-    /// supporting legs without forcing a crouch, dropping the pelvis only for genuine reach deficit and lifting gently within spare reach when an
-    /// uphill foot rises.
+    /// supporting legs without forcing a crouch, following the ground both feet share (<paramref name="sharedY"/>), dropping further only for genuine
+    /// reach deficit and lifting gently within spare reach when an uphill foot rises.
     /// </summary>
     static void ComputeBipedPelvisTargets(
         PoseScratch scratch, CharacterIkRig ikRig, ReadOnlySpan<LegProbe> probes, ReadOnlySpan<float> animReaches, in Matrix4x4 invWorld,
-        float scale, float avgLegLen, float weight, State state, out float pelvisY, out float shiftX)
+        float scale, float sharedY, float avgLegLen, float weight, State state, out float pelvisY, out float shiftX)
     {
         float maxDropNeeded = 0;
         float minSpareReach = float.MaxValue;
@@ -414,10 +475,10 @@ internal static class CharacterIk
 
             float dx = targetModel.X - hip.X;
             float dz = targetModel.Z - hip.Z;
-            // Allow at least the animation's own straight-leg extension (up to 99.4%) so upright standing poses never slouch on flat or gentle slopes.
-            float comfortReach = MathF.Min(MathF.Max(animReaches[k], 0.988f * p.LegLength), 0.994f * p.LegLength);
+            // Allow the animation's own extension however straight: the standing idles hold the leg at 99.99%.
+            float comfortReach = MathF.Max(animReaches[k], 0.988f * p.LegLength);
             float maxVert = MathF.Sqrt(MathF.Max(comfortReach * comfortReach - (dx * dx + dz * dz), 0));
-            float neededVert = hip.Y - targetModel.Y;
+            float neededVert = hip.Y + sharedY - targetModel.Y;
 
             // Only drop the pelvis when the leg genuinely cannot reach its target at natural straight-leg extension.
             float dropNeeded = MathF.Max(neededVert - maxVert, 0) * p.PlantWeight;
@@ -426,8 +487,8 @@ internal static class CharacterIk
             float spare = MathF.Max(maxVert - neededVert, 0);
             if (p.PlantWeight > 0.25f && spare < minSpareReach) minSpareReach = spare;
 
-            if (p.FootDeltaY > maxDelta) maxDelta = p.FootDeltaY;
-            sumDelta += p.FootDeltaY;
+            if (p.OwnDeltaY > maxDelta) maxDelta = p.OwnDeltaY;
+            sumDelta += p.OwnDeltaY;
             if (p.PlantWeight < minPlant) minPlant = p.PlantWeight;
             if (p.PlantWeight > maxPlant) maxPlant = p.PlantWeight;
         }
@@ -448,30 +509,43 @@ internal static class CharacterIk
             if (desiredLift > 0) raw = MathF.Min(MathF.Min(desiredLift * minPlant, minSpareReach), 0.16f * avgLegLen);
         }
 
-        // Guard against forcing an impossible crouch when the other foot is very high, and protect seated/deep-crouch poses from dropping into seats.
-        float maxDrop = 0.40f * avgLegLen;
-        if (state.ShapedPelvisY > 1f)
-        {
-            float pelvisRatio = scratch.DerivedPosition[ikRig.Pelvis].Y / state.ShapedPelvisY;
-            if (pelvisRatio < 0.72f) maxDrop *= SmoothStep(0.45f, 0.72f, pelvisRatio);
-        }
-        if (maxDelta > 0)
-        {
-            float headRoom = MathF.Max(0.26f * avgLegLen - maxDelta / scale, 0);
-            maxDrop = MathF.Min(maxDrop, MathF.Max(headRoom, 0.20f * avgLegLen));
-        }
+        float upright = Upright(scratch, ikRig, state);
+        if (sharedY < 0) sharedY *= upright;
+        float maxDrop = MaxPelvisDrop(avgLegLen, maxDelta / scale) * upright;
 
-        pelvisY = Math.Clamp(raw, -maxDrop, 0.16f * avgLegLen) * weight;
+        pelvisY = (sharedY + Math.Clamp(raw, -maxDrop, 0.16f * avgLegLen)) * weight;
+        shiftX = LateralShift(ikRig, probes, scale) * weight;
+    }
 
-        // Subtle lateral hip shift toward the lower supporting leg when both feet are planted at different heights.
-        shiftX = 0;
-        if (probes.Length >= 2 && probes[0].Hit && probes[1].Hit)
-        {
-            float hDiff = (probes[0].TargetFootWorldY - probes[1].TargetFootWorldY) / scale;
-            float bothPlanted = MathF.Min(probes[0].PlantWeight, probes[1].PlantWeight);
-            float sideSign = ikRig.Legs[0].Side != 0 ? ikRig.Legs[0].Side : 1f;
-            shiftX = Math.Clamp(-hDiff * sideSign * 0.05f * bothPlanted, -0.18f, 0.18f) * weight;
-        }
+    /// <summary>
+    /// How far the pose stands up (1) rather than sits or crouches deeply (0), from the pelvis's height: a seated one must not drop into its seat.
+    /// </summary>
+    static float Upright(PoseScratch scratch, CharacterIkRig ikRig, State state) =>
+        state.ShapedPelvisY > 1f ? SmoothStep(0.45f, 0.72f, scratch.DerivedPosition[ikRig.Pelvis].Y / state.ShapedPelvisY) : 1f;
+
+    /// <summary>
+    /// The most the hips may drop (model units): less when the other foot is <paramref name="highest"/> over its place, against an impossible crouch.
+    /// </summary>
+    static float MaxPelvisDrop(float legLength, float highest)
+    {
+        float maxDrop = 0.40f * legLength;
+        if (highest <= 0) return maxDrop;
+
+        float headRoom = MathF.Max(0.26f * legLength - highest, 0);
+        return MathF.Min(maxDrop, MathF.Max(headRoom, 0.20f * legLength));
+    }
+
+    /// <summary>
+    /// A subtle hip shift (model units) toward the lower supporting leg when both feet are planted on ground of different heights.
+    /// </summary>
+    static float LateralShift(CharacterIkRig ikRig, ReadOnlySpan<LegProbe> probes, float scale)
+    {
+        if (probes.Length < 2 || !probes[0].Hit || !probes[1].Hit) return 0;
+
+        float hDiff = (probes[0].OwnDeltaY - probes[1].OwnDeltaY) / scale;
+        float bothPlanted = MathF.Min(probes[0].PlantWeight, probes[1].PlantWeight);
+        float sideSign = ikRig.Legs[0].Side != 0 ? ikRig.Legs[0].Side : 1f;
+        return Math.Clamp(-hDiff * sideSign * 0.05f * bothPlanted, -0.18f, 0.18f);
     }
 
     /// <summary>
@@ -492,7 +566,7 @@ internal static class CharacterIk
         if (bothPlanted > 1e-3f)
         {
             float sideSign = ikRig.Legs[0].Side != 0 ? ikRig.Legs[0].Side : 1f;
-            float hDiff = (probes[0].TargetFootWorldY - probes[1].TargetFootWorldY) * sideSign / scale;
+            float hDiff = (probes[0].OwnDeltaY - probes[1].OwnDeltaY) * sideSign / scale;
             hipRoll = Math.Clamp(MathF.Atan2(hDiff, ikRig.HipWidth) * 0.16f, -0.09f, 0.09f) * bothPlanted * weight;
         }
 
@@ -672,7 +746,7 @@ internal static class CharacterIk
 
             float dx = targetModel.X - hip.X;
             float dz = targetModel.Z - hip.Z;
-            float comfortReach = MathF.Min(MathF.Max(animReaches[k], 0.96f * p.LegLength), 0.985f * p.LegLength);
+            float comfortReach = MathF.Max(animReaches[k], 0.96f * p.LegLength);
             float maxVert = MathF.Sqrt(MathF.Max(comfortReach * comfortReach - (dx * dx + dz * dz), 0));
             float neededVert = hip.Y - targetModel.Y;
             float drop = MathF.Max(neededVert - maxVert, 0) * p.PlantWeight;
@@ -869,7 +943,8 @@ internal static class CharacterIk
         float rawDist = toTarget.Length();
         if (rawDist < 1e-4f) return;
 
-        float dist = SoftClampReach(rawDist, len1, len2);
+        float dist = SoftClampReach(rawDist, len1 + len2, 0.986f, 0.998f, Vector3.Distance(a, c));
+        dist = MathF.Max(dist, MathF.Abs(len1 - len2) + 0.02f * (len1 + len2));
         var uAT = toTarget / rawDist;
 
         // Bend direction: follow the animated knee plane when bent, smoothly blending to the anatomical local pole hint when nearly straight.
@@ -919,15 +994,8 @@ internal static class CharacterIk
         float rawDist = toTarget.Length();
         if (rawDist < 1e-4f) return;
 
-        float softStart = 0.975f * totalLen;
-        float maxDist = 0.996f * totalLen;
-        float dist = rawDist;
-        if (dist > softStart)
-        {
-            float excess = (dist - softStart) / (maxDist - softStart);
-            dist = softStart + (maxDist - softStart) * (1f - MathF.Exp(-excess));
-        }
-        dist = Math.Clamp(dist, 0.08f * totalLen, maxDist);
+        float dist = SoftClampReach(rawDist, totalLen, 0.975f, 0.996f, Vector3.Distance(origin, pts[count - 1]));
+        dist = MathF.Max(dist, 0.08f * totalLen);
         var clampedTarget = origin + toTarget * (dist / rawDist);
 
         // Preserve the limb's animated bend plane so multi-joint animal/spider legs never flip sideways.
@@ -994,21 +1062,17 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// Smooth C1 reach clamp for a 2-bone leg: exact below 98.6% extension (so upright standing legs stay straight and tall without slouching),
-    /// smoothly asymptoting toward 99.8% so knees never pop or hyperextend.
+    /// Smooth C1 reach clamp for a leg of length <paramref name="length"/>: exact up to <paramref name="softStart"/> of it and up to the animation's
+    /// own extension <paramref name="animated"/> (never bending a leg the animation holds straighter), then nearing <paramref name="max"/> of it so
+    /// knees never pop or hyperextend.
     /// </summary>
-    static float SoftClampReach(float dist, float len1, float len2)
+    static float SoftClampReach(float dist, float length, float softStart, float max, float animated)
     {
-        float sum = len1 + len2;
-        float minDist = MathF.Abs(len1 - len2) + 0.02f * sum;
-        float softStart = 0.986f * sum;
-        float maxDist = 0.998f * sum;
-        if (dist > softStart)
-        {
-            float excess = (dist - softStart) / (maxDist - softStart);
-            dist = softStart + (maxDist - softStart) * (1f - MathF.Exp(-excess));
-        }
-        return Math.Clamp(dist, minDist, maxDist);
+        float start = MathF.Max(softStart * length, animated);
+        if (dist <= start) return dist;
+
+        float room = max * length - start;
+        return room <= 1e-5f ? start : start + room * (1f - MathF.Exp(-(dist - start) / room));
     }
 
     /// <summary>

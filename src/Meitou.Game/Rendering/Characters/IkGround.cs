@@ -72,23 +72,32 @@ internal sealed class IkGround
     /// </summary>
     public void Capture(TerrainRenderer? terrain, WorldObjects? objects, Vector3 centre, float radius)
     {
-        _surfaces.Clear();
-        _useGrid = false;
         if (terrain is null)
         {
+            _surfaces.Clear();
+            _useGrid = false;
             Ready = false;
             return;
         }
 
-        _terrain = terrain.Snapshot();
-        Ready = true;
-
+        Capture(terrain.Snapshot());
         if (objects is null || radius <= 0) return;
 
         objects.Floors.CollectNear(centre, radius, _surfaces);
         objects.FeatureFloors.CollectNear(centre, radius, _surfaces);
 
         if (_surfaces.Count > GridThreshold) BuildGrid(centre, radius);
+    }
+
+    /// <summary>
+    /// Takes <paramref name="terrain"/> as the whole ground, without buildings or features.
+    /// </summary>
+    public void Capture(in HeightSnapshot terrain)
+    {
+        _surfaces.Clear();
+        _useGrid = false;
+        _terrain = terrain;
+        Ready = true;
     }
 
     /// <summary>
