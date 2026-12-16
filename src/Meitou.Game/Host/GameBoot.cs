@@ -631,6 +631,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             SoakClock = () => host.Session.Clock.GameSeconds,
             MotionClock = () => host.Session.Clock.GameSeconds + host.Session.SimulationAlpha * host.Session.Simulation.TickSeconds,
             RainWetness = () => host.Gpu.Surfaces?.Wetness ?? 0,
+            PoseModifiers = host.Modding?.Mods?.PoseModifiers,
         };
     }
 

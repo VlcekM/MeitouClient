@@ -184,6 +184,10 @@ sealed class ModRegistrations
     /// </summary>
     public List<ModFrameView> Frames { get; } = [];
     /// <summary>
+    /// Display-side character pose modifiers (<see cref="ModContext.AddPoseModifier"/>).
+    /// </summary>
+    public List<IPoseModifier> PoseModifiers { get; } = [];
+    /// <summary>
     /// The post passes, in registration order.
     /// </summary>
     public List<PostPass> PostPasses { get; } = [];
@@ -423,6 +427,10 @@ sealed class ModRegistry
     /// </summary>
     public ModPostPasses PostPasses { get; } = new();
     /// <summary>
+    /// Every mod's display-side character pose modifiers (<see cref="ModContext.AddPoseModifier"/>), in priority order.
+    /// </summary>
+    public ModPoseModifiers PoseModifiers { get; } = new();
+    /// <summary>
     /// The mods' overrides of the look settings (<see cref="ModContext.Graphics"/>).
     /// </summary>
     public Game.Rendering.Post.GraphicsOverrides Graphics { get; } = new();
@@ -545,6 +553,7 @@ sealed class ModRegistry
         SavesWritten.AddRange(r.SavesWritten);
         Frames.AddRange(r.Frames);
         PostPasses.Add(r.PostPasses);
+        PoseModifiers.Add(mod, r.PoseModifiers);
         PlacementRules.AddRange(r.PlacementRules);
         if (r.Settings is not null) Settings.Add(r.Settings);
     }
