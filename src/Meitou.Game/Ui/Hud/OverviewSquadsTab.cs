@@ -66,7 +66,7 @@ internal sealed class OverviewSquadsTab
         var squads = snapshot.PlayerSquads;
         var limits = player.SquadWindows.SquadLimits?.Invoke();
         int maxSquadSize = limits?.MaxSquadSize ?? 20;
-        int maxFactionSize = limits?.MaxFactionSize ?? 30;
+        int maxFactionSize = player.SquadWindows.FactionHeadCap(snapshot);
 
         // Portrait atlas index and player character lookup
         var cellIndex = player.PortraitBar.MemberCellsById();

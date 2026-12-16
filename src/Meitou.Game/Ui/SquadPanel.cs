@@ -87,6 +87,21 @@ sealed class SquadPanel(PlayerInterface player)
     public Func<Simulation.Bodies.BodyFactory?>? SquadLimits { get; set; }
 
     /// <summary>
+    /// The most characters the viewer's faction may hold, as the squads screens show it
+    /// (<see cref="SquadManagement.HeadCap(ServerScaling?, int, int)"/>): on a server the server's cap for the faction's seats in
+    /// <paramref name="snapshot"/>, else <c>max faction size</c>. A client knows only that it plays on a server, so it takes the default server
+    /// settings, whose caps no server option changes.
+    /// </summary>
+    internal int FactionHeadCap(WorldSnapshot snapshot)
+    {
+        int maxFactionSize = SquadLimits?.Invoke()?.MaxFactionSize ?? Host.UserConfig.DefaultMaxFactionSize;
+        var server = player.Chat.OnServer ? ServerScaling.Default : null;
+        int seats = snapshot.Players.Count(seat => seat.Faction == snapshot.Viewer.Faction);
+
+        return SquadManagement.HeadCap(server, seats, maxFactionSize);
+    }
+
+    /// <summary>
     /// The overview is open on its Squads tab.
     /// </summary>
     internal bool SquadsShown => player.FaithfulScreens.IsOpen("overview") && player.FaithfulScreens.GetTab("overview", "TabsMain") == SquadsTab;
@@ -139,8 +154,8 @@ sealed class SquadPanel(PlayerInterface player)
     /// </summary>
     internal void BindSquadsTab(UiBindings b)
     {
-        var limits = SquadLimits?.Invoke();
-        b.Text["FactionSizeText"] = $"{player.Session.CurrentSnapshot.CappedHeads}/{limits?.MaxFactionSize ?? 30}";
+        var snapshot = player.Session.CurrentSnapshot;
+        b.Text["FactionSizeText"] = $"{snapshot.CappedHeads}/{FactionHeadCap(snapshot)}";
         b.Text["NewSquadButton"] = "ADD SQUAD";
         b.Text["lbSquadsDismiss"] = "DISMISS";
         b.Actions["NewSquadButton"] = "squad-new";

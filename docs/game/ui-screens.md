@@ -1520,7 +1520,7 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
   `Kenshi_SquadsPanel_PortraitCharacter` cell per member: cells keep their size, as many to a row as fit, filled in rows, and a box whose rows
   do not fit gets a scroll bar inside it (**Observed**, 1.0.68 at 1680 x 1050: a squad of 25 showed rows of 9, 9 and 7 with the box's scroll
   bar; Meitou scrolls a row a wheel step). `FactionSizeText`: Meitou shows the faction's count
-  against `max faction size`.
+  against `max faction size`, on a server against the server's cap for the faction ([simulation](../simulation.md), "Caps").
 - The constructors pass the translated captions through a locale transform taken to be upper-casing (the box's "Delete" matches its layout's "DELETE"; not seen in a run): `NewSquadButton` "ADD SQUAD", `lbSquadsDismiss` "DISMISS" (the layout's
   "NEW SQUAD" / "DRAG HERE TO DISMISS" are replaced).
 - ADD SQUAD (`FUN_140491b50`): below `max squads` boxes a new empty platoon of "blank squad" at the player interface's node position (`FUN_1407f4910`; Meitou:

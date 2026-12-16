@@ -257,7 +257,14 @@ public static class SquadManagement
     /// which replaces it (<see cref="ServerScaling.CharacterCap"/>: a clan's with several seats, else a solo seat's).
     /// </summary>
     public static int HeadCap(World world, PlayerFaction faction, int maxFactionSize) =>
-        world.Settings.Server is { } server ? server.CharacterCap(world.Players.SeatsOf(faction)) : maxFactionSize;
+        HeadCap(world.Settings.Server, world.Players.SeatsOf(faction), maxFactionSize);
+
+    /// <summary>
+    /// The head cap of a human faction played by <paramref name="seats"/> seats under the server settings <paramref name="server"/> (null: not a
+    /// server, <paramref name="maxFactionSize"/>): the one rule the world holds the faction under and a client's squads screens show.
+    /// </summary>
+    public static int HeadCap(ServerScaling? server, int seats, int maxFactionSize) =>
+        server is { } rules ? rules.CharacterCap(seats) : maxFactionSize;
 
     /// <summary>
     /// A new, empty squad of the player's faction at <paramref name="at"/>, of the SQUAD_TEMPLATE "blank squad" (the original's <c>FUN_1407f4420</c>
