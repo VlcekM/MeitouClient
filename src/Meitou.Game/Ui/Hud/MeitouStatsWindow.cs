@@ -165,7 +165,8 @@ internal sealed class MeitouStatsWindow
 
         var lead = player.Selected().FirstOrDefault();
         float slideY = (1f - ease) * OpenSlidePx * s;
-        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY);
+        MeitouPanelHelpers.AdvanceHeaderDrag(canvas, s, ref _dragging, ref _dragOffset, _dragStartMouse, _dragStartOffset);
+        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY, canvas.Input.Pointer);
         if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
 
         canvas.Renderer.PushOpacity(ease);
@@ -215,7 +216,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Computes the clamped screen-space window, header and body rectangles, seated above the bottom HUD by default.
     /// </summary>
-    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY)
+    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY, Vector2 pointer)
     {
         float w = LogicalWidth * s;
         float h = LogicalHeight * s;
@@ -228,8 +229,10 @@ internal sealed class MeitouStatsWindow
         float maxX = MathF.Max(margin, viewportW - w - margin);
         float maxY = MathF.Max(margin, viewportH - headH - margin);
 
-        float x = MathF.Round(Math.Clamp(defaultX + _dragOffset.X * s, margin, maxX));
-        float y = MathF.Round(Math.Clamp(defaultY + _dragOffset.Y * s, margin, maxY) + slideY);
+        var (x, baseY) = MeitouPanelHelpers.ClampDraggedPosition(
+            defaultX, defaultY, margin, maxX, margin, maxY, s,
+            pointer, _dragging, ref _dragOffset, ref _dragStartMouse, ref _dragStartOffset);
+        float y = MathF.Round(baseY + slideY);
 
         var winR = new UiRect(x, y, w, h);
         var headR = new UiRect(x, y, w, headH);
@@ -254,7 +257,8 @@ internal sealed class MeitouStatsWindow
             return true;
         }
 
-        HandleHeaderDrag(canvas, new UiRect(headR.X, headR.Y, closeR.X - headR.X - 6f * s, headR.Height), s);
+        MeitouPanelHelpers.BeginHeaderDrag(canvas, KitMotion.Id(0x6101u), new UiRect(headR.X, headR.Y, closeR.X - headR.X - 6f * s, headR.Height),
+            ref _dragging, _dragOffset, ref _dragStartMouse, ref _dragStartOffset);
 
         float padX = 14f * s;
         string title = lead is not null ? player.ShownName(lead, ShownPlace.Panel) : Loc.Tr("Stats");
@@ -265,27 +269,6 @@ internal sealed class MeitouStatsWindow
             headR.Y + (headR.Height - canvas.Renderer.LineHeight(titlePx)) * 0.5f, titlePx, canvas.Tokens.Secondary);
 
         return false;
-    }
-
-    /// <summary>
-    /// Updates header drag state when the user grabs the parchment title bar.
-    /// </summary>
-    void HandleHeaderDrag(KitCanvas canvas, UiRect dragArea, float s)
-    {
-        var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x6101u), dragArea, silent: true);
-        if (pressed && !_dragging)
-        {
-            _dragging = true;
-            _dragStartMouse = canvas.Input.Pointer;
-            _dragStartOffset = _dragOffset;
-        }
-
-        if (!_dragging) return;
-
-        if (canvas.Input.LeftDown)
-            _dragOffset = _dragStartOffset + (canvas.Input.Pointer - _dragStartMouse) / MathF.Max(s, 0.1f);
-        else
-            _dragging = false;
     }
 
     #endregion

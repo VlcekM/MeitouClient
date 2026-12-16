@@ -38,6 +38,10 @@ sealed class SettingsWindow(SettingsMenu menu)
     /// The window's offset when the current drag began, in the menu's units.
     /// </summary>
     Vector2 _dragStartOffset;
+    /// <summary>
+    /// The most recent pointer position reported during an active drag, used to re-anchor clamped axes without dead travel.
+    /// </summary>
+    Vector2 _lastDragAt;
 
     /// <summary>
     /// Stopwatch timestamp of the last title-bar press, for double-click detection.
@@ -156,11 +160,20 @@ sealed class SettingsWindow(SettingsMenu menu)
     {
         float w = MathF.Round(menu.WindowWidth * scale), h = MathF.Round(menu.WindowHeight * scale);
         float centerX = (width - w) / 2, centerY = (height - h) / 2;
-        float freeX = Math.Clamp(centerX + _offset.X * scale, 0, Math.Max(0, width - w));
-        float freeY = Math.Clamp(centerY + _offset.Y * scale, 0, Math.Max(0, height - h));
+        float rawX = centerX + _offset.X * scale, rawY = centerY + _offset.Y * scale;
+        float freeX = Math.Clamp(rawX, 0, Math.Max(0, width - w));
+        float freeY = Math.Clamp(rawY, 0, Math.Max(0, height - h));
 
         float dock = menu.Dock;
-        if (!Minimized && dock <= 0.001f && scale > 0) _offset = new((freeX - centerX) / scale, (freeY - centerY) / scale);
+        if (!Minimized && dock <= 0.001f && scale > 0)
+        {
+            _offset = new((freeX - centerX) / scale, (freeY - centerY) / scale);
+            if (_dragGrab is { } grab && (freeX != rawX || freeY != rawY))
+            {
+                _dragStartOffset = new(freeX != rawX ? _offset.X : _dragStartOffset.X, freeY != rawY ? _offset.Y : _dragStartOffset.Y);
+                _dragGrab = new(freeX != rawX ? _lastDragAt.X : grab.X, freeY != rawY ? _lastDragAt.Y : grab.Y);
+            }
+        }
 
         float dockMargin = MathF.Round(12 * scale);
         float leftDockX = Math.Clamp(dockMargin, 0, Math.Max(0, width - w));
@@ -171,10 +184,19 @@ sealed class SettingsWindow(SettingsMenu menu)
         float y = freeY + (dockY - freeY) * dock;
 
         float barW = MathF.Round(MinimizedWidth * scale), barH = MathF.Round(MinimizedHeight * scale);
-        float barX = Math.Clamp(centerX + _offset.X * scale, 0, Math.Max(0, width - barW));
-        float barY = Math.Clamp(centerY + _offset.Y * scale, 0, Math.Max(0, height - barH));
+        float rawBarX = centerX + _offset.X * scale, rawBarY = centerY + _offset.Y * scale;
+        float barX = Math.Clamp(rawBarX, 0, Math.Max(0, width - barW));
+        float barY = Math.Clamp(rawBarY, 0, Math.Max(0, height - barH));
 
-        if (Minimized && scale > 0) _offset = new((barX - centerX) / scale, (barY - centerY) / scale);
+        if (Minimized && scale > 0)
+        {
+            _offset = new((barX - centerX) / scale, (barY - centerY) / scale);
+            if (_dragGrab is { } barGrab && (barX != rawBarX || barY != rawBarY))
+            {
+                _dragStartOffset = new(barX != rawBarX ? _offset.X : _dragStartOffset.X, barY != rawBarY ? _offset.Y : _dragStartOffset.Y);
+                _dragGrab = new(barX != rawBarX ? _lastDragAt.X : barGrab.X, barY != rawBarY ? _lastDragAt.Y : barGrab.Y);
+            }
+        }
 
         MinimizedBounds = new(MathF.Round(barX), MathF.Round(barY), barW, barH);
 
@@ -204,6 +226,7 @@ sealed class SettingsWindow(SettingsMenu menu)
         }
 
         _dragGrab = at;
+        _lastDragAt = at;
         _dragStartOffset = _offset;
         return true;
     }
@@ -215,6 +238,7 @@ sealed class SettingsWindow(SettingsMenu menu)
     {
         if (_dragGrab is not { } grab || menu.Scale <= 0) return;
 
+        _lastDragAt = at;
         _offset = _dragStartOffset + (at - grab) / menu.Scale;
     }
 

@@ -449,6 +449,76 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
+    /// Advances an active native Meitou window header drag before bounds resolution so the current frame's pointer drives clamping directly
+    /// with zero frame lag, ending the drag when the left button is released.
+    /// </summary>
+    internal static void AdvanceHeaderDrag(KitCanvas canvas, float scale, ref bool dragging, ref Vector2 dragOffset,
+        Vector2 dragStartMouse, Vector2 dragStartOffset)
+    {
+        if (!dragging) return;
+        if (canvas.Input.LeftDown)
+            dragOffset = dragStartOffset + (canvas.Input.Pointer - dragStartMouse) / MathF.Max(scale, 0.1f);
+        else
+            dragging = false;
+    }
+
+    /// <summary>
+    /// Starts a native Meitou window header drag when the left button is pressed inside <paramref name="dragArea"/>.
+    /// </summary>
+    internal static void BeginHeaderDrag(KitCanvas canvas, ulong id, UiRect dragArea, ref bool dragging,
+        Vector2 dragOffset, ref Vector2 dragStartMouse, ref Vector2 dragStartOffset)
+    {
+        var (_, pressed, _, _, _) = canvas.Input.Interact(id, dragArea, silent: true);
+        if (pressed && !dragging)
+        {
+            dragging = true;
+            dragStartMouse = canvas.Input.Pointer;
+            dragStartOffset = dragOffset;
+        }
+    }
+
+    /// <summary>
+    /// The one way a draggable native Meitou window resolves its clamped top-left position from its logical drag offset:
+    /// clamps <paramref name="dragOffset"/> back to the reachable viewport bounds and re-anchors an active drag on any clamped axis
+    /// so dragging past a screen edge never builds up dead mouse travel when pulling back (never clamp only the drawn position while
+    /// leaving <c>_dragOffset</c> unbounded).
+    /// </summary>
+    internal static (float X, float Y) ClampDraggedPosition(
+        float defaultX, float defaultY, float minX, float maxX, float minY, float maxY, float scale,
+        Vector2 pointer, bool dragging, ref Vector2 dragOffset, ref Vector2 dragStartMouse, ref Vector2 dragStartOffset)
+    {
+        float rawX = defaultX + dragOffset.X * scale;
+        float rawY = defaultY + dragOffset.Y * scale;
+        float x = Math.Clamp(rawX, minX, maxX);
+        float y = Math.Clamp(rawY, minY, maxY);
+        if (scale > 0.001f)
+        {
+            if (x != rawX)
+            {
+                float clampedOffX = (x - defaultX) / scale;
+                dragOffset = dragOffset with { X = clampedOffX };
+                if (dragging)
+                {
+                    dragStartOffset = dragStartOffset with { X = clampedOffX };
+                    dragStartMouse = dragStartMouse with { X = pointer.X };
+                }
+            }
+            if (y != rawY)
+            {
+                float clampedOffY = (y - defaultY) / scale;
+                dragOffset = dragOffset with { Y = clampedOffY };
+                if (dragging)
+                {
+                    dragStartOffset = dragStartOffset with { Y = clampedOffY };
+                    dragStartMouse = dragStartMouse with { Y = pointer.Y };
+                }
+            }
+        }
+
+        return (MathF.Round(x), MathF.Round(y));
+    }
+
+    /// <summary>
     /// Formats a whole integer using invariant culture.
     /// </summary>
     public static string Whole(int v) => v.ToString(CultureInfo.InvariantCulture);

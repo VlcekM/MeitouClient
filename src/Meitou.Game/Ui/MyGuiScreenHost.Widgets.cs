@@ -854,8 +854,15 @@ public sealed partial class MyGuiScreenHost
         }
 
         s.Dragged = true;
+        float rawX = x, rawY = y;
         (x, y) = OnScreen(s, vp, size, x, y);
         s.Offset = new Vector2(x, y) - origin;
+        if (x != rawX || y != rawY)
+        {
+            var anchorAt = new Vector2(x != rawX ? p.X : d.At.X, y != rawY ? p.Y : d.At.Y);
+            var anchorOff = new Vector2(x != rawX ? s.Offset.X : d.Offset.X, y != rawY ? s.Offset.Y : d.Offset.Y);
+            _drag = (d.Screen, anchorAt, anchorOff);
+        }
     }
 
     /// <summary>

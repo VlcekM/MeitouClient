@@ -368,11 +368,21 @@ internal sealed class HudEditOverlay
             return;
         }
 
-        float nx = _dragStartScreen.X + (canvas.Input.Pointer.X - _dragStartMouse.X);
-        float ny = _dragStartScreen.Y + (canvas.Input.Pointer.Y - _dragStartMouse.Y);
+        float rawNx = _dragStartScreen.X + (canvas.Input.Pointer.X - _dragStartMouse.X);
+        float rawNy = _dragStartScreen.Y + (canvas.Input.Pointer.Y - _dragStartMouse.Y);
 
-        nx = Math.Clamp(nx, 0f, MathF.Max(0f, viewportW - r.Width));
-        ny = Math.Clamp(ny, 0f, MathF.Max(0f, viewportH - r.Height));
+        float nx = Math.Clamp(rawNx, 0f, MathF.Max(0f, viewportW - r.Width));
+        float ny = Math.Clamp(rawNy, 0f, MathF.Max(0f, viewportH - r.Height));
+        if (nx != rawNx)
+        {
+            _dragStartScreen = _dragStartScreen with { X = nx };
+            _dragStartMouse = _dragStartMouse with { X = canvas.Input.Pointer.X };
+        }
+        if (ny != rawNy)
+        {
+            _dragStartScreen = _dragStartScreen with { Y = ny };
+            _dragStartMouse = _dragStartMouse with { Y = canvas.Input.Pointer.Y };
+        }
 
         if (SnapEnabled)
         {
