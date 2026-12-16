@@ -150,6 +150,46 @@ public sealed partial class ModFrame
     public bool UiVisible => Ui.UiVisible && !Ui.TitleOpen;
 
     /// <summary>
+    /// Whether the title screen is currently open.
+    /// </summary>
+    public bool TitleOpen => Ui.TitleOpen;
+
+    /// <summary>
+    /// Whether build mode (building placement or editing) is currently active.
+    /// </summary>
+    public bool BuildModeActive => Ui.Build.Active;
+
+    /// <summary>
+    /// Whether a right-click context menu is currently open.
+    /// </summary>
+    public bool ContextMenuOpen => Ui.ContextMenuWindow.OpenMenu is not null;
+
+    /// <summary>
+    /// Whether an NPC dialogue conversation window is currently shown.
+    /// </summary>
+    public bool DialogueOpen => Ui.DialogueWindow.ConversationShown;
+
+    /// <summary>
+    /// Whether the player is currently right-click steering the selected squad.
+    /// </summary>
+    public bool Steering => Ui.Steering;
+
+    /// <summary>
+    /// Whether Photo Mode is currently active.
+    /// </summary>
+    public bool PhotoModeActive => _host.Photo?.Active == true;
+
+    /// <summary>
+    /// Whether a modal screen or the developer console is currently open.
+    /// </summary>
+    public bool ModalOpen => Ui.ModalOpen || _host.DevConsoleHost.ConsoleOpen;
+
+    /// <summary>
+    /// Whether a text input box (UI field, chat, developer console, or Photo Mode preset name) currently holds keyboard focus.
+    /// </summary>
+    public bool TextInputFocused => Ui.UiEditing || _host.DevConsoleHost.ConsoleOpen || _host.Photo?.Typing is not null;
+
+    /// <summary>
     /// The camera's eye in the world.
     /// </summary>
     public Vector3 CameraEye => _host.Session.Camera.Current.Eye;
