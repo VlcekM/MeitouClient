@@ -10032,3 +10032,9 @@ msgstr "La guerra empieza cuando también la declares."
 
 msgid "Age"
 msgstr "Edad"
+
+msgid "A server admin returned your Meitou {1} to the pool: it is now {2}."
+msgstr "Un administrador del servidor devolvió tu Meitou {1} al fondo común: ahora es {2}."
+
+msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
+msgstr "Mientras estabas desconectado, un administrador del servidor devolvió tu Meitou {1} al fondo común: ahora es {2}."

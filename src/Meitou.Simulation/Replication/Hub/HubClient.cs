@@ -123,6 +123,11 @@ sealed class HubClient(IConnection connection)
     }
 
     /// <summary>
+    /// Whether the client sent a seat interest message (tick thread): its world runs, so a message for its faction posted now reaches its player.
+    /// </summary>
+    public bool Interested { get; set; }
+
+    /// <summary>
     /// The clock (<see cref="Stopwatch.GetTimestamp"/>) when the connection was made, or when it last started joining (a new world sends every client
     /// back to joining): joining times out from it.
     /// </summary>

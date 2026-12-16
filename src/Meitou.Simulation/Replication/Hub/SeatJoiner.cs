@@ -33,7 +33,8 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     public void NewWorld() => _modeSet = false;
 
     /// <summary>
-    /// Moves every client that is joining one step on: its seat found, or its join asked for, or refused when it takes too long.
+    /// Moves every client that is joining one step on: its seat found, or its join asked for, or refused when it takes too long; then the Meitou
+    /// returns' notices owed reach the players whose client has the world (<see cref="Trading.MeitouReturns.Deliver"/>).
     /// </summary>
     public void Step(World world, IReadOnlyList<HubClient> clients, int epoch, int sendRate)
     {
@@ -46,7 +47,18 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         }
 
         foreach (var client in clients.Where(c => c.Phase != ClientPhase.Active)) CheckTimeout(client);
+        world.MeitouLimit.Returns.Deliver(world, ReadySeats(clients));
     }
+
+    /// <summary>
+    /// The seats of the clients that play and run the world (their first whole frame sent and a seat interest message back), so a message posted
+    /// now reaches them.
+    /// </summary>
+    static IEnumerable<PlayerSeat> ReadySeats(IReadOnlyList<HubClient> clients) =>
+        clients
+            .Where(c => c.Phase == ClientPhase.Active && !c.NeedsResync && c.Interested)
+            .Select(c => c.Seat)
+            .OfType<PlayerSeat>();
 
     /// <summary>
     /// Puts the roster in the configured mode, once, while the host holds the only seat; and turns mutual war on when configured, once per world.
@@ -133,6 +145,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         seat.Away = false;
         world.SystemOf<Population.PopulationSystem>()?.WakeSleepers(world, seat.Faction);
         world.ReturnDeparted();
+        world.MeitouLimit.Returns.Sweep(world);
         Population.SessionCommands.EnsureCoopCreator(world);
         client.Seat = seat;
         client.FactionIndex = seat.Faction.Index;

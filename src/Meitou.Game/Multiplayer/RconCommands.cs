@@ -14,7 +14,7 @@ namespace Meitou.Game.Multiplayer;
 /// <summary>
 /// Operator commands executed over Source RCON (<see cref="RconServer"/>, docs/dedicated-server.md "RCON") and the web console: server
 /// administration (status, players, bans, moderation with name or identity lookup, announcements, saves, loads and graceful stop), the cheats
-/// (<see cref="RconCheats"/>) and the world edits (<see cref="RconWorldEdits"/>), separate from the debug control channel. Always called on the frame
+/// (<see cref="RconCheats"/>), the world edits (<see cref="RconWorldEdits"/>) and the Meitou limit's commands (<see cref="RconMeitous"/>), separate from the debug control channel. Always called on the frame
 /// thread.
 /// </summary>
 /// <param name="host">The game.</param>
@@ -58,9 +58,14 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         word => host.DevConsoleHost.ForceSimWeather(word));
 
     /// <summary>
+    /// The commands on the server's Meitou limit.
+    /// </summary>
+    readonly RconMeitous _meitous = new(() => Scope(host));
+
+    /// <summary>
     /// The read-only cheat and world-edit commands, which <see cref="Audit"/> does not record.
     /// </summary>
-    static readonly string[] Queries = ["characters", "towns"];
+    static readonly string[] Queries = ["characters", "towns", "meitous"];
 
     /// <summary>
     /// Records a cheat or world edit that was carried out (the web console's history, docs/dedicated-server.md "History"); null: none.
@@ -145,7 +150,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     {
         try
         {
-            return _cheats.TryRun(cmd, args, out reply) || _edits.TryRun(cmd, args, out reply);
+            return _cheats.TryRun(cmd, args, out reply) || _edits.TryRun(cmd, args, out reply) || _meitous.TryRun(cmd, args, out reply);
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or KeyNotFoundException or NullReferenceException
             or IndexOutOfRangeException)
@@ -168,6 +173,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         var entries = HelpEntries
             .Concat(RconCheats.HelpEntries)
             .Concat(RconWorldEdits.HelpEntries)
+            .Concat(RconMeitous.HelpEntries)
             .ToArray();
         if (topic.Length > 0)
         {

@@ -67,12 +67,9 @@ sealed class CopyRegister<T>(string mark, Action<T>? forgotten = null) : ICopyRe
     }
 
     /// <summary>
-    /// Takes every copy out of the register, without counting it as gone, that <paramref name="seen"/> does not hold.
+    /// Takes the copy <paramref name="id"/> out of the register without counting it as gone (its item not at hand).
     /// </summary>
-    public void KeepOnly(HashSet<ulong> seen)
-    {
-        foreach (ulong id in _copies.Keys.Where(id => !seen.Contains(id)).ToList()) _copies.Remove(id);
-    }
+    public void Remove(ulong id) => _copies.Remove(id);
 
     /// <summary>
     /// Takes <paramref name="item"/>'s copy out of the register without counting it as gone (a blueprint read and used up).
@@ -80,6 +77,15 @@ sealed class CopyRegister<T>(string mark, Action<T>? forgotten = null) : ICopyRe
     public void Untrack(ItemInstance item)
     {
         if (IdOf(item.Tags) is { } id) _copies.Remove(id);
+    }
+
+    /// <summary>
+    /// Takes <paramref name="item"/>'s copy out of the register, as <see cref="Untrack"/>, and its id mark off the item: it is no tracked copy now.
+    /// </summary>
+    public void Release(ItemInstance item)
+    {
+        Untrack(item);
+        item.Tags = ItemTags.With(item.Tags, mark, null);
     }
 
     /// <inheritdoc/>

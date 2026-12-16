@@ -412,6 +412,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         seat.FormationDrag = message.FormationDrag;
         seat.SquadFormations = message.SquadFormations;
         client.WantedStreams = message.Wanted;
+        client.Interested = true;
     }
 
     /// <summary>

@@ -193,6 +193,16 @@ public sealed class GroundItems
     }
 
     /// <summary>
+    /// An item on the ground was changed where it lies (a weapon a server admin returned to the Meitou pool): the published list is made again.
+    /// Serial phases only.
+    /// </summary>
+    internal void NoteItemChanged()
+    {
+        CheckSerial();
+        Revision++;
+    }
+
+    /// <summary>
     /// Takes the item at <paramref name="index"/> off the ground for good (the limit's oldest), telling the registers of tracked copies
     /// (<see cref="Trading.ItemsGone"/>).
     /// </summary>

@@ -12,9 +12,12 @@ namespace Meitou.Simulation.Trading;
 /// world makes at Meitou grade while its kind has a living copy is made an Edge Type 3 instead (<see cref="Downgrade"/>).
 /// <list type="bullet">
 /// <item>The living copies are tracked as the lost blueprint recovery tracks its blueprints (<see cref="CopyRegister{T}"/>): an id mark on each and
-/// a saved table, a copy leaving the world for good freeing its kind (<see cref="ItemsGone"/>). The world is also read (<see cref="ItemCensus"/>) at
-/// the first new Meitou-grade weapon of a tick: it counts the copies no mark is on (a save's characters not made yet, weapons from before the limit
-/// that a load did not reach), and a tracked copy it does not find leaves the register.</item>
+/// a saved table, a copy leaving the world for good freeing its kind (<see cref="ItemsGone"/>). The table is authoritative: a copy the world does
+/// not hold now (on a character or in a container not loaded) keeps its kind. The world is also read (<see cref="ItemCensus"/>) at the first new
+/// Meitou-grade weapon of a tick: it counts the copies no mark is on (a save's characters not made yet, weapons from before the limit that a load
+/// did not reach).</item>
+/// <item>A server admin may return a copy to the pool (<see cref="MeitouReturns"/>): its kind is free at once, and the weapon is made an Edge
+/// Type 3 now or when it is next found.</item>
 /// <item>Told of each item the world makes (<see cref="ItemCreatedObservers"/>: shop fills and restocks, loot, a new character's kit, crafting, a
 /// start's supplies), and by the loose-item slots, the unique respawn's special items, dialogue gifts and the debug and admin commands.</item>
 /// </list>
@@ -52,14 +55,24 @@ sealed class MeitouLimit
     readonly Dictionary<ItemKind, List<object>> _found = [];
 
     /// <summary>
-    /// The copy ids the last read found on the world's items; the register keeps only these.
+    /// The returned copies the last read found, with their holders, for <see cref="MeitouReturns.Settle"/>.
     /// </summary>
-    readonly HashSet<ulong> _seen = [];
+    readonly List<(ItemInstance Item, object Holder)> _returned = [];
 
     /// <summary>
     /// The register of tracked copies, told of items that leave the world (<see cref="ItemsGone"/>).
     /// </summary>
     internal ICopyRegister Register => _copies;
+
+    /// <summary>
+    /// The living copies tracked, by id in ascending order.
+    /// </summary>
+    internal IEnumerable<KeyValuePair<ulong, ItemKind>> Copies => _copies.Copies;
+
+    /// <summary>
+    /// The copies a server admin returned to the pool, and the notices their players are owed (<see cref="MeitouReturns"/>).
+    /// </summary>
+    internal MeitouReturns Returns { get; } = new();
 
     /// <summary>
     /// A new item (not the items in it): a Meitou-grade weapon whose kind has a living copy becomes an Edge Type 3 (true: a worn one's fighter
@@ -71,7 +84,7 @@ sealed class MeitouLimit
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return false;
 
         var kind = ItemKind.Of(item);
-        var found = FoundOf(world, data.Db, kind);
+        var found = FoundOf(world, data, kind);
         if (found.Exists(c => !ReferenceEquals(c, item)) || _copies.Values.Contains(kind))
         {
             found.Remove(item);
@@ -85,12 +98,44 @@ sealed class MeitouLimit
     }
 
     /// <summary>
-    /// After a load: every Meitou-grade weapon in the world that is not tracked yet is (a save from before the limit, or one the server made
-    /// without it), so an existing world starts with its copies counted. Nothing without the limit.
+    /// After a load: the copies an admin returned that the world holds now are made Edge Type 3 (<see cref="MeitouReturns.Sweep"/>), and every
+    /// Meitou-grade weapon in the world that is not tracked yet is tracked (a save from before the limit, or one the server made without it), so an
+    /// existing world starts with its copies counted. Nothing more without the limit.
     /// </summary>
     internal void Adopt(World world)
     {
+        Returns.Sweep(world);
         if (world.LimitsMeitou) ItemCensus.Walk(world, AdoptItem, static _ => { });
+    }
+
+    /// <summary>
+    /// The copy id stored marks <paramref name="tags"/> hold (null: none).
+    /// </summary>
+    internal ulong? CopyIdOf(string tags) => _copies.IdOf(tags);
+
+    /// <summary>
+    /// Takes the copy <paramref name="id"/> out of the register, its weapon not at hand: its kind is free at once (a returned copy not found).
+    /// </summary>
+    internal void Forget(ulong id)
+    {
+        _copies.Remove(id);
+        _tick = -1;
+    }
+
+    /// <summary>
+    /// Makes the copy <paramref name="item"/> (tracked, or returned before it was found) an Edge Type 3 (<see cref="Downgrade"/>): it loses its mark
+    /// and leaves the register, so its kind may be made at Meitou grade again; the name of its new model, or null (nothing changed) when the data
+    /// has none.
+    /// </summary>
+    internal string? Release(GameDatabase db, ItemInstance item)
+    {
+        if (Downgrade(db, item) is not { } edge) return null;
+
+        _copies.Release(item);
+
+        // The weapons found at this tick's read hold the copy no longer.
+        _tick = -1;
+        return edge.Name;
     }
 
     /// <summary>
@@ -114,9 +159,9 @@ sealed class MeitouLimit
     /// <summary>
     /// The Meitou-grade weapons of <paramref name="kind"/> the world holds, the world read first at a new tick.
     /// </summary>
-    List<object> FoundOf(World world, GameDatabase db, ItemKind kind)
+    List<object> FoundOf(World world, PopulationData data, ItemKind kind)
     {
-        if (_tick != world.Tick) Read(world, db);
+        if (_tick != world.Tick) Read(world, data);
 
         return ListOf(kind);
     }
@@ -132,27 +177,27 @@ sealed class MeitouLimit
     }
 
     /// <summary>
-    /// Takes the Meitou-grade weapons the world holds now; a tracked copy none of them is (one whose leaving no notice told of, one made and never
-    /// placed) leaves the register, so it never holds its kind.
+    /// Takes the Meitou-grade weapons the world holds now; a copy an admin returned that is found here is made an Edge Type 3 instead
+    /// (<see cref="MeitouReturns.Settle"/>).
     /// </summary>
-    void Read(World world, GameDatabase db)
+    void Read(World world, PopulationData data)
     {
         _tick = world.Tick;
         _found.Clear();
-        _seen.Clear();
-        ItemCensus.Walk(world, NoteItem, saved => NoteSaved(db, saved));
-        _copies.KeepOnly(_seen);
+        _returned.Clear();
+        ItemCensus.Walk(world, NoteItem, (saved, _) => NoteSaved(data.Db, saved));
+        Returns.Settle(world, data, _returned);
     }
 
     /// <summary>
-    /// Notes an item of the world when it is a Meitou-grade weapon.
+    /// Notes an item of the world when it is a Meitou-grade weapon, apart when it is a returned copy.
     /// </summary>
-    void NoteItem(ItemInstance item)
+    void NoteItem(ItemInstance item, object holder)
     {
         if (!IsMeitou(item)) return;
 
-        ListOf(ItemKind.Of(item)).Add(item);
-        if (_copies.IdOf(item.Tags) is { } id) _seen.Add(id);
+        if (Returns.IsReturned(_copies.IdOf(item.Tags))) _returned.Add((item, holder));
+        else ListOf(ItemKind.Of(item)).Add(item);
     }
 
     /// <summary>
@@ -161,18 +206,21 @@ sealed class MeitouLimit
     void NoteSaved(GameDatabase db, SaveItem item)
     {
         if (!IsMeitouLevel(item.Level) || db.Find(item.BaseId) is not { Type: FcsRecordType.Weapon }) return;
+        if (Returns.IsReturned(_copies.IdOf(item.ModTag))) return;
 
         ListOf(ItemKind.Of(item.BaseId, true, item.MaterialId, item.CompanyId)).Add(item);
-        if (_copies.IdOf(item.ModTag) is { } id) _seen.Add(id);
     }
 
     /// <summary>
     /// Makes <paramref name="item"/> the <c>PLAYER_WEAPONS</c> Edge Type 3 a weaponsmith makes (<see cref="DebugGiveItem.Grade"/> at
-    /// <see cref="EdgeLevel"/>); left as it is when the data has no such model.
+    /// <see cref="EdgeLevel"/>); left as it is when the data has no such model. The model given, or null for none.
     /// </summary>
-    static void Downgrade(GameDatabase db, ItemInstance item)
+    static (string Model, string Name, int Level)? Downgrade(GameDatabase db, ItemInstance item)
     {
-        if (DebugGiveItem.Grade(db, EdgeLevel) is { } edge) DebugGiveItem.SetGrade(item, edge);
+        if (DebugGiveItem.Grade(db, EdgeLevel) is not { } edge) return null;
+
+        DebugGiveItem.SetGrade(item, edge);
+        return edge;
     }
 
     #endregion
@@ -189,7 +237,7 @@ sealed class MeitouLimit
         var copies = _copies.Copies
             .Select(static c => new SaveMeitouLimit.Copy(c.Key, c.Value.Record, c.Value.Material, c.Value.Company))
             .ToList();
-        return new SaveMeitouLimit.Contents(_copies.NextId, copies);
+        return new SaveMeitouLimit.Contents(_copies.NextId, copies, Returns.WriteReturned(), Returns.WriteNotices());
     }
 
     /// <summary>
@@ -201,6 +249,7 @@ sealed class MeitouLimit
         _found.Clear();
         var copies = contents?.Copies.Select(static c => (c.Id, new ItemKind(c.Record, c.Model, c.Maker))) ?? [];
         _copies.Load(contents?.NextCopy ?? 1, copies);
+        Returns.Load(contents?.Returned ?? [], contents?.Notices ?? []);
     }
 
     #endregion

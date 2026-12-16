@@ -303,10 +303,13 @@ Meitou only (optional "Blood on weapons and gear", [blood-decals.md](../game/blo
 
 Meitou only (a server's [Meitou limit](../simulation.md#meitou-limit-meitou-only)): `meitou-meitou-limit.json` at the save folder's root, written
 with the other files (`SaveMeitouLimit`, `SaveGame.MeitouLimit`) once the limit tracked a copy (never in single player or with
-`--no-meitou-limit` from the start); a clone keeps it. UTF-8 JSON `{ "format": 1, "nextCopy", "copies": [ { "id", "record", "model", "maker" } ] }`:
-ids are 16 hex digits, each the id a living copy carries under the item mark `#meitou` (its save key `meitou mod tag #meitou`), with
-its kind: the weapon record, model and maker. Missing, unreadable or another format reads as no copies; the load then tracks the weapons the
-world holds.
+`--no-meitou-limit` from the start); a clone keeps it. UTF-8 JSON `{ "format": 1, "nextCopy", "copies": [ { "id", "record", "model", "maker" } ],
+"returned": [ id ], "notices": [ { "player", "weapon", "model", "offline" } ] }`: ids are 16 hex digits, each the id a living copy carries
+under the item mark `#meitou` (its save key `meitou mod tag #meitou`), with its kind: the weapon record, model and maker. `returned` are the
+copies an admin returned to the pool before their weapons were found (made Edge Type 3 when found); `notices` the returns a player (by
+identity) is still to be told of, with the weapon's name, the model's name it was given and whether to say "while you were offline". A file
+without either key has none.
+Missing, unreadable or another format reads as no copies; the load then tracks the weapons the world holds.
 
 ### Terrain patches
 
