@@ -1549,7 +1549,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     `until` + 1 (`long.MaxValue`: until cleared). A seat's clip; a mod's handiwork, set every tick it works.
   - `CharacterCold.CarriedTurret = new CarriedTurret(key, building) { Position, Yaw }`: the character is the gunner of a turret no building
     site holds, where the mod has it this tick, at efficiency 1, also in a fight.
-  - <a id="shots"></a>`CombatSystem.ModShot(world, new ModBolt(shooter, target, from, direction, speed, range, damage) { Mesh, Turret, TracerLength })`
+  - <a id="shots"></a>`CombatSystem.ModShot(world, new ModBolt(shooter, target, from, direction, speed, range, damage)
+    { Mesh, Turret, TracerLength })`
     fires a bolt in a character's name, for a gun the mod aims and times itself. It is that character's bolt: the game flies it, and its hit,
     friendly fire, XP, crime and relation rules are a crossbow bolt's, through the hit filters and observers (`CombatHitSource.Projectile`).
     The numbers are final (the mod applies its own deviation and height rules; `RangedFormulas` and `TurretFormulas` hold the game's).
