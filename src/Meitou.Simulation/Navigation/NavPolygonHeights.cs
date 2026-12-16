@@ -27,9 +27,10 @@ internal static class NavPolygonHeights
     const float HeightReach = 25;
 
     /// <summary>
-    /// How near (units) the heightmap every sample of a polygon has to be for the polygon to stand on the terrain
-    /// (<see cref="HeightGrid.OnTerrain"/>; engine choice: the spans come from the terrain's 36-unit triangles, the heightmap's 18-unit samples
-    /// differ from them by a few units on curved ground).
+    /// How near (units) the heightmap (<see cref="HeightGrid.OnTerrain"/>), else the terrain triangles the mesh is built from
+    /// (<see cref="HeightGrid.OnTerrainTriangles"/>), every sample of a polygon has to be for the polygon to read its height there and keep no samples
+    /// (engine choice: the spans come from the 36-unit triangles, which the heightmap's 18-unit samples leave by a few units on curved ground; a
+    /// span stands up to a cell's slope and half a height cell off them).
     /// </summary>
     const float TerrainMatch = 3;
 
@@ -101,7 +102,8 @@ internal static class NavPolygonHeights
 
     /// <summary>
     /// Gives the polygons whose surface leaves their plane by more than <see cref="HeightKeep"/> their height samples
-    /// (<see cref="ZoneNavMesh.Heights"/>). The zone's polygons are the tiles' in tile order (<see cref="NavTileStitcher"/>).
+    /// (<see cref="ZoneNavMesh.Heights"/>), as floats until <see cref="Settle"/>. The zone's polygons are the tiles' in tile order
+    /// (<see cref="NavTileStitcher"/>).
     /// </summary>
     internal static void AddDetail(ZoneNavMesh mesh, RcPolyMesh?[] meshes, HeightGrid?[]?[] details, HeightWindow? ground)
     {
@@ -128,31 +130,87 @@ internal static class NavPolygonHeights
     }
 
     /// <summary>
+    /// Settles the heights a built zone keeps once its pruning has read them: a grid whose samples inside its polygon all lie within
+    /// <see cref="TerrainMatch"/> of the terrain triangles over <paramref name="ground"/> becomes <see cref="HeightGrid.OnTerrainTriangles"/>, and
+    /// the grids left are packed into one buffer (<see cref="HeightGrid.Pack"/>). The pruning runs before the mesh has its terrain, so it reads
+    /// these polygons' samples, not their plane.
+    /// </summary>
+    internal static void Settle(ZoneNavMesh mesh, HeightWindow? ground)
+    {
+        if (mesh.Heights is not { } heights) return;
+
+        for (int p = 0; p < heights.Length; p++)
+        {
+            if (ground is not null && heights[p] is { IsMarker: false } grid && OnTriangles(mesh, p, grid, ground))
+                heights[p] = HeightGrid.OnTerrainTriangles;
+        }
+
+        HeightGrid.Pack(heights);
+    }
+
+    /// <summary>
     /// The heights a polygon keeps: none when its samples stay within <see cref="HeightKeep"/> of its plane, <see cref="HeightGrid.OnTerrain"/>
-    /// when every sample inside it is on the terrain, else its samples.
+    /// when every sample inside it is within <see cref="TerrainMatch"/> of the heightmap, else its samples.
     /// </summary>
     static HeightGrid? KeptHeights(ZoneNavMesh mesh, int polygon, HeightGrid grid, HeightWindow? ground)
     {
         float off = 0;
         bool onTerrain = ground is not null;
-        for (int j = 0; j < grid.Rows; j++)
+        foreach (var (x, y, z) in InsideSamples(mesh, polygon, grid))
         {
-            for (int i = 0; i < grid.Columns; i++)
-            {
-                float y = grid.Values[j * grid.Columns + i];
-                float x = grid.X0 + i * grid.Step, z = grid.Z0 + j * grid.Step;
-                if (float.IsNaN(y) || !mesh.Contains(polygon, x, z)) continue;
-
-                off = MathF.Max(off, MathF.Abs(y - mesh.HeightAt(polygon, x, z)));
-                if (onTerrain && !(ground!.TryHeightAt(x, z, out float t) && MathF.Abs(MathF.Max(t, WorldWater.Height) - y) <= TerrainMatch))
-                    onTerrain = false;
-            }
+            off = MathF.Max(off, MathF.Abs(y - mesh.HeightAt(polygon, x, z)));
+            if (onTerrain && !NearHeightmap(ground!, x, y, z)) onTerrain = false;
         }
 
         if (off <= HeightKeep) return null;
 
         return onTerrain ? HeightGrid.OnTerrain : grid;
     }
+
+    /// <summary>
+    /// Whether every sample of <paramref name="grid"/> inside its polygon lies within <see cref="TerrainMatch"/> of the terrain triangles.
+    /// </summary>
+    static bool OnTriangles(ZoneNavMesh mesh, int polygon, HeightGrid grid, HeightWindow ground)
+    {
+        foreach (var (x, y, z) in InsideSamples(mesh, polygon, grid))
+        {
+            if (!NearTriangles(ground, x, y, z)) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The samples of a polygon's float grid (world X, height, Z) that have a height and lie inside the polygon seen from above: the ones the keep
+    /// tests weigh.
+    /// </summary>
+    static IEnumerable<(float X, float Y, float Z)> InsideSamples(ZoneNavMesh mesh, int polygon, HeightGrid grid)
+    {
+        var values = grid.Values;
+        for (int j = 0; j < grid.Rows; j++)
+        {
+            for (int i = 0; i < grid.Columns; i++)
+            {
+                float y = values[j * grid.Columns + i];
+                float x = grid.X0 + i * grid.Step, z = grid.Z0 + j * grid.Step;
+                if (!float.IsNaN(y) && mesh.Contains(polygon, x, z)) yield return (x, y, z);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether height <paramref name="y"/> at (<paramref name="x"/>, <paramref name="z"/>) is within <see cref="TerrainMatch"/> of the heightmap
+    /// (the water's height over the sea), as <see cref="ZoneNavMesh.HeightAt"/> reads <see cref="HeightGrid.OnTerrain"/>.
+    /// </summary>
+    static bool NearHeightmap(HeightWindow ground, float x, float y, float z) =>
+        ground.TryHeightAt(x, z, out float t) && MathF.Abs(MathF.Max(t, WorldWater.Height) - y) <= TerrainMatch;
+
+    /// <summary>
+    /// Whether height <paramref name="y"/> at (<paramref name="x"/>, <paramref name="z"/>) is within <see cref="TerrainMatch"/> of the terrain
+    /// triangles, as <see cref="ZoneNavMesh.HeightAt"/> reads <see cref="HeightGrid.OnTerrainTriangles"/>.
+    /// </summary>
+    static bool NearTriangles(HeightWindow ground, float x, float y, float z) =>
+        NavTerrainTriangles.TryHeightAt(ground, x, z, out float t) && MathF.Abs(t - y) <= TerrainMatch;
 
     /// <summary>
     /// Each sample of a polygon's box (<see cref="Sample"/>): the walkable span of its regions nearest its <paramref name="planeAt"/> (in cells),

@@ -577,15 +577,8 @@ public sealed class ZoneNavMesh
     /// </summary>
     public float HeightAt(int polygon, float x, float z)
     {
-        if (Heights?[polygon] is { } grid)
-        {
-            if (grid == HeightGrid.OnTerrain)
-            {
-                if (Terrain is { } terrain && terrain.TryHeightAt(x, z, out float ground))
-                    return MathF.Max(ground, Data.World.WorldWater.Height);
-            }
-            else if (grid.TryHeightAt(x, z, out float sampled)) return sampled;
-        }
+        if (Heights?[polygon] is { } grid && TryGridHeight(grid, x, z, out float own)) return own;
+
         var p = Polygons[polygon];
         // The polygon is convex and nearly planar: interpolate over the fan triangle containing the point.
         var a = Vertices[p[0]];
@@ -608,6 +601,24 @@ public sealed class ZoneNavMesh
             }
         }
         return y;
+    }
+
+    /// <summary>
+    /// A polygon's height at (x, z) from its <see cref="Heights"/> entry: the heightmap for <see cref="HeightGrid.OnTerrain"/>, the terrain
+    /// triangles for <see cref="HeightGrid.OnTerrainTriangles"/> (both off <see cref="Terrain"/>, false without it), else its samples.
+    /// </summary>
+    bool TryGridHeight(HeightGrid grid, float x, float z, out float height)
+    {
+        height = 0;
+        if (grid == HeightGrid.OnTerrainTriangles)
+            return Terrain is { } triangles && NavTerrainTriangles.TryHeightAt(triangles, x, z, out height);
+
+        if (grid != HeightGrid.OnTerrain) return grid.TryHeightAt(x, z, out height);
+
+        if (Terrain is not { } terrain || !terrain.TryHeightAt(x, z, out float ground)) return false;
+
+        height = MathF.Max(ground, Data.World.WorldWater.Height);
+        return true;
     }
 
     /// <summary>
@@ -684,9 +695,11 @@ public sealed class ZoneNavMesh
 
 /// <summary>
 /// The heights of one polygon's surface every <see cref="Step"/> units from (<see cref="X0"/>, <see cref="Z0"/>), row-major, NaN where the
-/// heightfield had none of the polygon's own surface (docs/game/pathfinding.md, "Heights").
+/// heightfield had none of the polygon's own surface (docs/game/pathfinding.md, "Heights"). A tile's build keeps them as floats; the grids a built
+/// mesh keeps are packed (<see cref="Pack"/>) into one buffer of 16-bit codes (a zone's exterior and each interior one, a zone read from the cache
+/// one), each grid's codes spread evenly between its own lowest and highest height.
 /// </summary>
-public sealed class HeightGrid(float x0, float z0, float step, int columns, int rows, float[] values)
+public sealed class HeightGrid
 {
     /// <summary>
     /// For a polygon lying on the terrain: its height is the zone's heightmap (<see cref="ZoneNavMesh.Terrain"/>, the water's height over the sea),
@@ -695,34 +708,98 @@ public sealed class HeightGrid(float x0, float z0, float step, int columns, int 
     public static readonly HeightGrid OnTerrain = new(0, 0, 1, 0, 0, []);
 
     /// <summary>
+    /// For a polygon lying on the terrain triangles the navmesh is built from (<see cref="NavTerrainTriangles"/>, every second heightmap sample, over
+    /// the sea the water's height): its height is theirs, read off <see cref="ZoneNavMesh.Terrain"/>, no samples kept.
+    /// </summary>
+    public static readonly HeightGrid OnTerrainTriangles = new(0, 0, 1, 0, 0, []);
+
+    /// <summary>
+    /// The code of a sample without a height.
+    /// </summary>
+    const ushort NoHeight = ushort.MaxValue;
+
+    /// <summary>
+    /// The highest code of a height: the grid's highest height.
+    /// </summary>
+    const int TopCode = ushort.MaxValue - 1;
+
+    /// <summary>
+    /// The heights as floats (a grid of a tile's build); null for a packed grid.
+    /// </summary>
+    readonly float[]? _values;
+
+    /// <summary>
+    /// The buffer a packed grid's codes are in (shared by the grids of a zone); null for a float grid.
+    /// </summary>
+    readonly ushort[]? _codes;
+
+    /// <summary>
+    /// Where a packed grid's codes start in <see cref="_codes"/>.
+    /// </summary>
+    readonly int _offset;
+
+    /// <summary>
+    /// A packed grid's lowest height, code 0.
+    /// </summary>
+    readonly float _low;
+
+    /// <summary>
+    /// A packed grid's height per code step: its height range over <see cref="TopCode"/>.
+    /// </summary>
+    readonly float _scale;
+
+    /// <summary>
+    /// A grid of <paramref name="columns"/> x <paramref name="rows"/> float heights.
+    /// </summary>
+    public HeightGrid(float x0, float z0, float step, int columns, int rows, float[] values)
+    {
+        (X0, Z0, Step, Columns, Rows) = (x0, z0, step, columns, rows);
+        _values = values;
+    }
+
+    /// <summary>
+    /// A packed grid whose codes start at <paramref name="offset"/> in <paramref name="codes"/>.
+    /// </summary>
+    HeightGrid(float x0, float z0, float step, int columns, int rows, ushort[] codes, int offset, float low, float scale)
+    {
+        (X0, Z0, Step, Columns, Rows) = (x0, z0, step, columns, rows);
+        (_codes, _offset, _low, _scale) = (codes, offset, low, scale);
+    }
+
+    /// <summary>
     /// The world X of the first sample.
     /// </summary>
-    public float X0 { get; } = x0;
+    public float X0 { get; }
     /// <summary>
     /// The world Z of the first sample.
     /// </summary>
-    public float Z0 { get; } = z0;
+    public float Z0 { get; }
     /// <summary>
     /// Units between samples.
     /// </summary>
-    public float Step { get; } = step;
+    public float Step { get; }
     /// <summary>
     /// Samples per row (along X).
     /// </summary>
-    public int Columns { get; } = columns;
+    public int Columns { get; }
     /// <summary>
     /// Rows of samples (along Z).
     /// </summary>
-    public int Rows { get; } = rows;
+    public int Rows { get; }
     /// <summary>
-    /// The heights, row-major; NaN where the polygon's own surface had none.
+    /// The heights, row-major; NaN where the polygon's own surface had none. A packed grid decodes a new array on every call.
     /// </summary>
-    public float[] Values { get; } = values;
+    public float[] Values => _values ?? Decoded();
     /// <summary>
     /// While the zone is built: per sample, whether it is a span of the polygon's own region (not the span nearest its plane); null once built or
     /// loaded.
     /// </summary>
     internal bool[]? Own { get; set; }
+
+    /// <summary>
+    /// Whether this grid is one of the markers (<see cref="OnTerrain"/>, <see cref="OnTerrainTriangles"/>), which keep no samples.
+    /// </summary>
+    internal bool IsMarker => ReferenceEquals(this, OnTerrain) || ReferenceEquals(this, OnTerrainTriangles);
 
     /// <summary>
     /// The height at (x, z) between the four samples round it, those that have none left out; false when none of the four has one.
@@ -735,10 +812,10 @@ public sealed class HeightGrid(float x0, float z0, float step, int columns, int 
         int i1 = Math.Min(i + 1, Columns - 1), j1 = Math.Min(j + 1, Rows - 1);
         float sum = 0, weight = 0, plain = 0;
         int found = 0;
-        Add(Values[j * Columns + i], (1 - fu) * (1 - fv));
-        Add(Values[j * Columns + i1], fu * (1 - fv));
-        Add(Values[j1 * Columns + i], (1 - fu) * fv);
-        Add(Values[j1 * Columns + i1], fu * fv);
+        Add(Sample(j * Columns + i), (1 - fu) * (1 - fv));
+        Add(Sample(j * Columns + i1), fu * (1 - fv));
+        Add(Sample(j1 * Columns + i), (1 - fu) * fv);
+        Add(Sample(j1 * Columns + i1), fu * fv);
         height = weight > 1e-4f ? sum / weight : found > 0 ? plain / found : 0;
         return found > 0;
 
@@ -749,6 +826,110 @@ public sealed class HeightGrid(float x0, float z0, float step, int columns, int 
             weight += w;
             plain += h;
             found++;
+        }
+    }
+
+    /// <summary>
+    /// The height of sample <paramref name="k"/> (row-major), NaN where it has none.
+    /// </summary>
+    float Sample(int k) => _values is { } values ? values[k] : Decode(_codes![_offset + k]);
+
+    /// <summary>
+    /// A packed grid's height of a code.
+    /// </summary>
+    float Decode(ushort code) => code == NoHeight ? float.NaN : _low + code * _scale;
+
+    /// <summary>
+    /// A packed grid's heights as a new float array.
+    /// </summary>
+    float[] Decoded()
+    {
+        var values = new float[Columns * Rows];
+        for (int k = 0; k < values.Length; k++) values[k] = Sample(k);
+
+        return values;
+    }
+
+    /// <summary>
+    /// Replaces every float grid of <paramref name="grids"/> (one per polygon of a mesh) with a packed one, all of them sharing one buffer of codes:
+    /// one array a mesh rather than one a polygon. A height comes back within its grid's height range / (2 x <see cref="TopCode"/>) of the float
+    /// (docs/game/pathfinding.md, "Polygon heights").
+    /// </summary>
+    internal static void Pack(HeightGrid?[] grids)
+    {
+        var codes = new ushort[SampleCount(grids)];
+        int offset = 0;
+        for (int p = 0; p < grids.Length; p++)
+        {
+            if (grids[p] is not { _values: { } values } grid || grid.IsMarker) continue;
+
+            var span = codes.AsSpan(offset, values.Length);
+            Encode(values, span, out float low, out float scale);
+            grids[p] = new HeightGrid(grid.X0, grid.Z0, grid.Step, grid.Columns, grid.Rows, codes, offset, low, scale);
+            offset += values.Length;
+        }
+    }
+
+    /// <summary>
+    /// A packed grid over <paramref name="codes"/> (a zone's buffer) from <paramref name="offset"/>, as <see cref="NavMeshCache"/> reads it.
+    /// </summary>
+    internal static HeightGrid Packed(float x0, float z0, float step, int columns, int rows, ushort[] codes, int offset, float low, float scale) =>
+        new(x0, z0, step, columns, rows, codes, offset, low, scale);
+
+    /// <summary>
+    /// The samples the grids of <paramref name="grids"/> that keep samples (not the markers) hold together.
+    /// </summary>
+    internal static int SampleCount(HeightGrid?[] grids)
+    {
+        int count = 0;
+        foreach (var grid in grids)
+        {
+            if (grid is not null && !grid.IsMarker) count += grid.Columns * grid.Rows;
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// This grid's codes with their lowest height and height per code step, as <see cref="NavMeshCache"/> writes them; a float grid is encoded
+    /// into a new array.
+    /// </summary>
+    internal ReadOnlySpan<ushort> Codes(out float low, out float scale)
+    {
+        if (_codes is { } codes)
+        {
+            (low, scale) = (_low, _scale);
+            return codes.AsSpan(_offset, Columns * Rows);
+        }
+
+        var encoded = new ushort[Columns * Rows];
+        Encode(_values!, encoded, out low, out scale);
+        return encoded;
+    }
+
+    /// <summary>
+    /// The codes of <paramref name="values"/>: <see cref="NoHeight"/> for NaN, else spread evenly from 0 at the lowest height to
+    /// <see cref="TopCode"/> at the highest, rounded to the nearest.
+    /// </summary>
+    static void Encode(ReadOnlySpan<float> values, Span<ushort> codes, out float low, out float scale)
+    {
+        float high = float.MinValue;
+        low = float.MaxValue;
+        foreach (float v in values)
+        {
+            if (float.IsNaN(v)) continue;
+
+            low = MathF.Min(low, v);
+            high = MathF.Max(high, v);
+        }
+
+        if (high < low) low = high = 0;
+        scale = (high - low) / TopCode;
+
+        for (int k = 0; k < values.Length; k++)
+        {
+            if (float.IsNaN(values[k])) codes[k] = NoHeight;
+            else codes[k] = scale > 0 ? (ushort)Math.Clamp((int)MathF.Round((values[k] - low) / scale), 0, TopCode) : (ushort)0;
         }
     }
 }

@@ -195,6 +195,8 @@ internal static class ZoneNavMeshBuilder
 
         watch.Restart();
         mesh = Prune(mesh, g, s);
+        NavPolygonHeights.Settle(mesh, g.Ground);
+        mesh.Terrain ??= g.Ground;
         times.Prune = watch.Elapsed.TotalMilliseconds;
 
         times.Total = total.Elapsed.TotalMilliseconds;

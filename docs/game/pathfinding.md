@@ -1022,9 +1022,17 @@ upper walkways (y 1271..1301), which ours narrows to 4-unit strips between secti
 4,924 vertices on 36-unit nodes within 1.5 of the sample) and its 40° cut is ours (0 of 7,000 samples over 40° covered in either), so the
 corner-touching triangles are a join question, not a slope one.
 **Polygon heights** (engine choice): a polygon's plane can be ~25 off its surface (Recast polygons span ramps and terrain folds), so each tile samples
-its walkable spans every 2 cells (`HeightGrid`, bilinear); a polygon keeps the grid only when a sample leaves its plane by more than 2, and one
-whose samples all lie within 3 of the heightmap (or the water) keeps just a marker and reads the heightmap. **Observed** (headless probe, 20000 random
-points against the nearest walkable collision or terrain): mesh heights more than 5 off went from 14.4 to 2.1 % (24.27), 11 to 0.7 % (20.32) and
+its walkable spans every 2 cells (`HeightGrid`, bilinear); a polygon keeps the grid only when a sample leaves its plane by more than 2, and one whose
+samples all lie within 3 of the heightmap (or the water) keeps just a marker and reads the heightmap; else one whose samples all lie within 3 of the
+terrain triangles the mesh is built from (`NavTerrainTriangles`: every second sample, the a-d diagonal, corners raised to the water) keeps another
+marker and reads those (swapped in after the build's seed pruning, which reads the samples). The spans come from those triangles, which the 18-unit
+bilinear heightmap leaves by more than 3 on curved ground: **Observed** (233 zones' cache files of format 9, before this marker, every fifth file of a
+local cache, read with the install's `fullmap.tif` by a scratch script; samples inside the polygon): of 244,154 exterior polygons with a grid, 174,233
+lie within 3 of the triangles, holding 84 % of the 1,121 MB of grid floats (interiors' grids included); over all of them the median worst sample is
+1.2 off the triangles and 5.3 off the heightmap. The grids kept are packed into one array of 16-bit codes per built mesh (a zone's exterior, each
+interior; one per zone once loaded from the cache), each grid's codes spread from its lowest to its highest height (NaN its own code): a height comes
+back within its grid's range / 131,068 (0.0035 for the largest range seen, 451) plus float rounding. **Observed** (headless probe, 20000 random points
+against the nearest walkable collision or terrain): mesh heights more than 5 off went from 14.4 to 2.1 % (24.27), 11 to 0.7 % (20.32) and
 9.3 to 0.5 % (18.35), at 1.5..3.3 MB of samples per zone. DotRecast leaves the region 0 on polygons merged across regions (most of the large
 watershed ones); their regions are taken from the spans at their corners, and each sample takes the span of those nearest the plane, however far.
 **Observed** (`HubNavigationTests`, Hub to Squin): sampled only within 25 of the plane, a large slope polygon west of the Hub had no heights and the
