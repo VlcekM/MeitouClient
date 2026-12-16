@@ -67,12 +67,18 @@ public sealed unsafe class DlssUpscaler : IUpscaler
     bool _warnedVram;
 
     /// <summary>
+    /// <see cref="Streamline.DlssEvaluateFailures"/> when the upscaler was made: a count past it means NGX refused one of our evaluations.
+    /// </summary>
+    readonly int _refusalsBefore;
+
+    /// <summary>
     /// Allocates the upscale viewport.
     /// </summary>
     DlssUpscaler(Streamline sl, GpuContext ctx)
     {
         this._sl = sl;
         this._ctx = ctx;
+        _refusalsBefore = Streamline.DlssEvaluateFailures;
         _viewport = (ViewportHandle*)NativeMemory.AllocZeroed((nuint)sizeof(ViewportHandle));
         *_viewport = new ViewportHandle { StructType = ViewportType, StructVersion = 1, Value = Streamline.UpscaleViewport };
     }
@@ -125,6 +131,7 @@ public sealed unsafe class DlssUpscaler : IUpscaler
     public bool Dispatch(UpscaleInputs i)
     {
         if (_failed || !SetOptions(i)) return false;
+        if (Refused()) return Fail("NGX refused the last evaluation (its output was never written)");
 
         // The render size moves within a mode (0.89 and 0.83 are both Quality), so the name follows it, not the options.
         if (_named != (i.RenderWidth, i.RenderHeight))
@@ -206,6 +213,7 @@ public sealed unsafe class DlssUpscaler : IUpscaler
             void* input = _viewport;
             r = _sl.EvaluateFeature(FeatureDlss, token, &input, 1, list.Handle.Handle);
             if (!Succeeded(r)) return Fail($"slEvaluateFeature failed ({r})");
+            if (Refused()) return Fail("NGX refused the evaluation (its output is not written)");
 
             // MEITOU_DLSS_FAIL_AT=n: report a failure after the n-th evaluation was recorded, as Streamline's out-of-memory warning once did
             // (test hook for the fallback path).
@@ -261,6 +269,12 @@ public sealed unsafe class DlssUpscaler : IUpscaler
 
         return true;
     }
+
+    /// <summary>
+    /// Whether NGX refused an evaluation since the upscaler was made. <c>slEvaluateFeature</c> returns ok for it and only logs the error, and the
+    /// unwritten output kept a stale picture under the interface on every frame (issue #2630, 0xbad00005).
+    /// </summary>
+    bool Refused() => Streamline.DlssEvaluateFailures != _refusalsBefore;
 
     /// <summary>
     /// Logs <paramref name="message"/> and turns DLSS off for the rest of the run; false.

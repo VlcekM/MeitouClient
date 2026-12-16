@@ -18,7 +18,10 @@ Do not clamp before HDR lighting/composite. Texture mip bias log2(render/display
 Motion uses previous camera/depth plus moving-object/grass paths; near/far depth reconstruction
 must use the corresponding projection. `sun-motion` adds clock-driven sky motion near the sun.
 Reset temporal histories after cuts, target resize or incompatible setting changes.
-DLSS (the default) where Streamline (Windows) or NGX (Linux) reports it unsupported runs FSR, then TAA. TAA zeroes NaN/Inf
+DLSS (the default) where Streamline (Windows) or NGX (Linux) reports it unsupported runs FSR, then TAA. A failed DLSS call turns
+DLSS off for the run and falls back to TAA. **Observed** (#2630): NGX can refuse every evaluation (0xbad00005) while
+`slEvaluateFeature` returns ok, only logging "[sl.dlss] NGX evaluate feature failed", and the unwritten output showed a stale picture
+under the interface; that log error counts as a failed call. TAA zeroes NaN/Inf
 in its inputs and output: GLSL `max` need not drop NaN (AMD keeps it), and one in the history spreads.
 For FSR/DLSS the merged velocity kernel zeroes them in the scene colour in place and in the motion
 (Observed: the FSR fallback on an RX 9070 XT still flickered without it).
