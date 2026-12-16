@@ -60,8 +60,10 @@ sealed class ModEffectPlayer(GameHost host) : IModEffectSink, IEffectFrameSource
     {
         if (host.Gpu?.Particles is not { } particles || EffectFrames.Locate(request.Anchor, this, request.Age) is not { } frame) return null;
         bool keepLocal = request.Anchor.Kind is EffectAnchorKind.Bone or EffectAnchorKind.Weapon or EffectAnchorKind.Projectile;
-        return particles.Burst(request.System, frame.At, frame.Turn, request.Seconds, recolour: request.Tint, stretch: frame.Stretch,
+        var unit = particles.Burst(request.System, frame.At, frame.Turn, request.Seconds, recolour: request.Tint, stretch: frame.Stretch,
             keepLocal: keepLocal, scatters: request.Anchor.SceneLit);
+        if (unit is not null) unit.FullResolution = request.Anchor.FullResolution;
+        return unit;
     }
 
     /// <summary>

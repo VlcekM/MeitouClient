@@ -784,6 +784,24 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Stamps a display-only terrain decal (scorch mark, blood stain, impact mark) at <paramref name="position"/>, fading over
+    /// <paramref name="lifeSeconds"/> of game time (clamped to [<see cref="ModDecals.MinLifeSeconds"/>, <see cref="ModDecals.MaxLifeSeconds"/>]).
+    /// <paramref name="abgrColour"/> is packed ABGR (alpha in the top byte, red in the bottom). Capped at <see cref="ModDecals.MaxPerFrame"/> per
+    /// frame; zero simulation or <c>World.StateHash</c> impact. Returns false if parameters are invalid or the frame cap is reached.
+    /// </summary>
+    public bool AddTerrainDecal(Data.World.TerrainDecalType type, System.Numerics.Vector3 position, System.Numerics.Vector2 direction, float size,
+        uint abgrColour, float lifeSeconds = 99f) =>
+        _registry.Decals.Add(type, position, direction, size, abgrColour, lifeSeconds);
+
+    /// <summary>
+    /// Queues a display-only tracer streak from <paramref name="tail"/> to <paramref name="head"/> for this frame (drawn at full resolution by
+    /// <see cref="Game.Rendering.Particles.ParticleRenderer"/>). Capped at <see cref="ModTracers.MaxPerFrame"/> per frame; zero simulation or
+    /// <c>World.StateHash</c> impact. Returns false if parameters are invalid or the frame cap is reached.
+    /// </summary>
+    public bool AddTracer(System.Numerics.Vector3 head, System.Numerics.Vector3 tail, float width, System.Numerics.Vector4 colour) =>
+        _registry.Tracers.Add(head, tail, width, colour);
+
+    /// <summary>
     /// Plays a display-only effect on <paramref name="anchor"/> (docs/modding.md "Visual effects"): a world point, a character's bone or held
     /// weapon, or a building, the system's origin at the anchor, its axes turned to the anchor's frame and its emitters scaled by its stretch,
     /// following it while it emits; while the anchor cannot be located (not drawn, weapon sheathed, building gone) it pauses, until its lifetime

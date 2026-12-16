@@ -341,6 +341,8 @@ public sealed class ModHost
     /// The mods' display-only ribbon trails (docs/modding.md "Trails"), sampled and handed to the particles by the host once a frame.
     /// </summary>
     internal ModTrails Trails => _registry.Trails;
+    internal ModDecals Decals => _registry.Decals;
+    internal ModTracers Tracers => _registry.Tracers;
 
     /// <summary>
     /// The mods' active playback audio modulations (docs/modding.md "Audio modulation"), attached to <see cref="Game.Audio.WwisePlayer"/>.

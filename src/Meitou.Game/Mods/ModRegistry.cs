@@ -447,6 +447,14 @@ sealed class ModRegistry
     /// </summary>
     public ModTrails Trails { get; } = new();
     /// <summary>
+    /// Display-only terrain decals queued by code mods (<see cref="ModContext.AddTerrainDecal"/>).
+    /// </summary>
+    public ModDecals Decals { get; } = new();
+    /// <summary>
+    /// Display-only tracer streaks queued by code mods (<see cref="ModContext.AddTracer"/>).
+    /// </summary>
+    public ModTracers Tracers { get; } = new();
+    /// <summary>
     /// The record types' names by type number.
     /// </summary>
     public Dictionary<int, string> RecordTypes { get; } = [];
