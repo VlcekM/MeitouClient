@@ -7920,6 +7920,30 @@ msgstr "시작 마을"
 msgid "Random friendly town"
 msgstr "무작위 우호 마을"
 
+msgid "Click the map to pick where the squad starts. Drag to pan, scroll to zoom."
+msgstr "지도를 클릭해 분대가 시작할 곳을 고르세요. 드래그로 이동, 휠로 확대/축소합니다."
+
+msgid "Use this place"
+msgstr "이 장소 사용"
+
+msgid "No place picked yet."
+msgstr "아직 고른 장소가 없습니다."
+
+msgid "{1}: too near the edge of the world."
+msgstr "{1}: 세계의 가장자리에 너무 가깝습니다."
+
+msgid "{1}: deep water."
+msgstr "{1}: 깊은 물입니다."
+
+msgid "{1}: shut in by cliffs; the squad could not walk out."
+msgstr "{1}: 절벽에 갇혀 분대가 빠져나갈 수 없습니다."
+
+msgid "{1}: open ground."
+msgstr "{1}: 트인 땅입니다."
+
+msgid "Pick the start place on the map."
+msgstr "지도에서 시작 장소를 고릅니다."
+
 msgid "As rolled"
 msgstr "무작위 그대로"
 

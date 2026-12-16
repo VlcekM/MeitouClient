@@ -8741,6 +8741,30 @@ msgstr "起始城镇"
 msgid "Random friendly town"
 msgstr "随机友好城镇"
 
+msgid "Click the map to pick where the squad starts. Drag to pan, scroll to zoom."
+msgstr "点击地图选择小队的起始位置。拖动以平移，滚轮缩放。"
+
+msgid "Use this place"
+msgstr "使用此地点"
+
+msgid "No place picked yet."
+msgstr "尚未选择地点。"
+
+msgid "{1}: too near the edge of the world."
+msgstr "{1}：离世界边缘太近。"
+
+msgid "{1}: deep water."
+msgstr "{1}：深水。"
+
+msgid "{1}: shut in by cliffs; the squad could not walk out."
+msgstr "{1}：被悬崖围住，小队无法走出。"
+
+msgid "{1}: open ground."
+msgstr "{1}：开阔地面。"
+
+msgid "Pick the start place on the map."
+msgstr "在地图上选择起始地点。"
+
 msgid "As rolled"
 msgstr "保持随机"
 

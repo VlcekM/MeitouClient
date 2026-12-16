@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Construction;
 
@@ -36,6 +37,11 @@ public sealed record CustomStart
     /// real faction, not bandits, not hostile to the player).
     /// </summary>
     public string? Town { get; init; }
+
+    /// <summary>
+    /// The world X/Z the squad starts at, picked on the map (the start's <c>force start pos</c>, so <see cref="Town"/> is not drawn); null: a town.
+    /// </summary>
+    public Vector2? Position { get; init; }
 
     /// <summary>
     /// Starting tech level (0 keeps the base start's research; 1 to <see cref="MaxTechLevel"/> unlocks all non-blueprint research up to that level).
@@ -80,9 +86,10 @@ public sealed record CustomStart
             BaseName = name,
             Description = description,
             Money = Math.Max(0, Money),
-            ForceStartPos = false,
+            ForceStartPos = Position is not null,
+            StartPosition = Position ?? baseStart.StartPosition,
             Squad = squad,
-            Towns = Town is null ? [] : [new RecordLink(Town, 0, 0, 0)],
+            Towns = Town is null || Position is not null ? [] : [new RecordLink(Town, 0, 0, 0)],
             Research = research,
             FactionRelations = StartRelations(baseStart),
             Kit = sharedKit,

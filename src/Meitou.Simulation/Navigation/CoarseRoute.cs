@@ -63,7 +63,7 @@ public sealed class CoarseRoute
     /// <summary>
     /// The rise over <see cref="SlopeStep"/> of the steepest walkable slope.
     /// </summary>
-    static readonly float SteepestRise = StrictMathF.Tan(MaxSlopeDegrees * MathF.PI / 180) * SlopeStep;
+    internal static readonly float SteepestRise =StrictMathF.Tan(MaxSlopeDegrees * MathF.PI / 180) * SlopeStep;
 
     /// <summary>
     /// Bit 8 of a cell: it lies under the water.
@@ -394,7 +394,7 @@ public sealed class CoarseRoute
     /// Whether the terrain (the water surface where it is lower) between <paramref name="a"/> and <paramref name="b"/> rises or falls more than
     /// <paramref name="rise"/> per <see cref="SlopeStep"/> between any two samples.
     /// </summary>
-    static bool TooSteep(Func<float, float, float> terrain, Vector2 a, Vector2 b, float rise)
+    internal static bool TooSteep(Func<float, float, float> terrain, Vector2 a, Vector2 b, float rise)
     {
         int steps = Math.Max(1, (int)MathF.Ceiling(Vector2.Distance(a, b) / SlopeStep));
         float previous = MathF.Max(terrain(a.X, a.Y), WorldWater.Height);

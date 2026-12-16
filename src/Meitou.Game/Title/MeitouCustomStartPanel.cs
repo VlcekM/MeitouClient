@@ -138,6 +138,11 @@ internal sealed class MeitouCustomStartPanel
     readonly CustomStartRelations _relations = new();
 
     /// <summary>
+    /// The start place picked on the map, which takes the start town's place.
+    /// </summary>
+    readonly CustomStartMapPicker _mapPicker = new();
+
+    /// <summary>
     /// The start-off of the current choices on top of the default start (the Wanderer, else the first); null without game data or starts.
     /// </summary>
     public NewGameStart? Build(PlayerInterface player)
@@ -151,6 +156,7 @@ internal sealed class MeitouCustomStartPanel
             Characters = kits.Count,
             Money = _cash,
             Town = _town,
+            Position = _mapPicker.Place,
             TechLevel = _techLevel,
             MemberKits = kits,
             Relations = _relations.Overrides,
@@ -194,6 +200,11 @@ internal sealed class MeitouCustomStartPanel
     static readonly ulong IdOptionScroll = KitMotion.Id(0x8406u);
     static readonly ulong IdTechLevel = KitMotion.Id(0x8407u);
     static readonly ulong IdTownButton = KitMotion.Id(0x8408u);
+
+    /// <summary>
+    /// Opens the start place map (<see cref="CustomStartMapPicker"/>).
+    /// </summary>
+    static readonly ulong IdMapButton = KitMotion.Id(0x84E3u);
 
     /// <summary>
     /// Selects the squad member to edit.
@@ -282,6 +293,12 @@ internal sealed class MeitouCustomStartPanel
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         TrimMembers(MaxCharacters(player));
+        if (_mapPicker.IsOpen)
+        {
+            _mapPicker.Draw(canvas, player, r, s);
+            return;
+        }
+
         if (InventoryShown && SlotShut(player, _activeSlot)) Activate(canvas, CustomStartSlot.Race);
 
         float worldH = 48f * s;
@@ -341,7 +358,7 @@ internal sealed class MeitouCustomStartPanel
     }
 
     /// <summary>
-    /// The Start town caption and button; clicking it opens the town list on the right.
+    /// The Start town caption and button, which opens the town list on the right (or names the place picked on the map), beside the Map button.
     /// </summary>
     void DrawTownSelector(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
@@ -350,10 +367,21 @@ internal sealed class MeitouCustomStartPanel
         canvas.Renderer.DrawText(Loc.Tr("Start town"), r.X + 2f * s, r.Y, captionPx,
             active ? canvas.Tokens.BrassLight : canvas.Tokens.GreyedBright, 0.4f * s, uppercase: true);
 
-        var btnR = new UiRect(r.X, r.Y + canvas.Renderer.LineHeight(captionPx) + 3f * s, r.Width, 28f * s);
-        string townName = canvas.Renderer.FitText(PickName(player, CustomStartSlot.Town), btnR.Width - 16f * s, 12f * s);
+        float mapW = 64f * s;
+        float gap = 6f * s;
+        var btnR = new UiRect(r.X, r.Y + canvas.Renderer.LineHeight(captionPx) + 3f * s, r.Width - mapW - gap, 28f * s);
+        string label = _mapPicker.PlaceName() ?? PickName(player, CustomStartSlot.Town);
+        string townName = canvas.Renderer.FitText(label, btnR.Width - 16f * s, 12f * s);
         if (canvas.ForgedButton(IdTownButton, btnR, townName, selected: active, fontSize: 12f) && !active)
             Activate(canvas, CustomStartSlot.Town);
+
+        var mapR = new UiRect(btnR.X + btnR.Width + gap, btnR.Y, mapW, btnR.Height);
+        string mapTip = Loc.Tr("Pick the start place on the map.");
+        bool picked = _mapPicker.Place is not null;
+        if (!canvas.ForgedButton(IdMapButton, mapR, Loc.Tr("Map"), selected: picked, fontSize: 11.5f, tooltip: mapTip)) return;
+
+        if (OwnsEdit(canvas.Input)) canvas.Input.CancelEdit();
+        _mapPicker.Open();
     }
 
     /// <summary>
@@ -714,6 +742,7 @@ internal sealed class MeitouCustomStartPanel
         if (_activeSlot == CustomStartSlot.Town)
         {
             _town = id;
+            _mapPicker.Clear();
             return;
         }
 

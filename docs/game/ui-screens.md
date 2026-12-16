@@ -173,7 +173,11 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
 - **Clock**: day 1 (set by the reset), 10:00.
 - **Meitou custom start** (`CustomStart`, the Meitou UI's new-game dialog): the Wanderer start with its squad made of its CHARACTER (the Wanderer squad's
   leader) once per squad member, the chosen cash, optional starting tech level (1 to 6 unlocks all non-blueprint RESEARCH records up to that level), and
-  the chosen TOWN as its town list (none: the fallback draw above). Each member can carry its own `StartKit` (`NewGameStart.MemberKits`, falling back
+  the chosen TOWN as its town list (none: the fallback draw above), or in its place a point picked on the map (`CustomStart.Position`) as its
+  `force start pos`. The map takes a point only on open ground (`OpenGround`, engine choice): inside the map less its outermost zone, less than
+  `DeepWaterDepth` (15) under the water, and joined to ground 1500 units away by steps no steeper than the coarse route's 40° walkable slope
+  (terrain only; rocks and buildings are left to the spawn's walkable search round the point). Each member can carry its own `StartKit`
+  (`NewGameStart.MemberKits`, falling back
   to the shared `Kit`): optional playable RACE override, individual stat levels (1-100, falling back to the shared level or roll), armour grade
   quality (armour, crossbow and `PLAYER_WEAPONS` weapon model), primary weapon (hip if <= 7 x 1 and no sidearm, else back), hip sidearm, crossbow (with
   bolts), armour slots (head, shirt, body, legs, boots) and backpack. Each chosen gear item goes into the character's rolled loadout before the look and

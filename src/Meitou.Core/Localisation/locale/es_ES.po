@@ -7923,6 +7923,30 @@ msgstr "Ciudad inicial"
 msgid "Random friendly town"
 msgstr "Ciudad amistosa al azar"
 
+msgid "Click the map to pick where the squad starts. Drag to pan, scroll to zoom."
+msgstr "Haz clic en el mapa para elegir dónde empieza el escuadrón. Arrastra para desplazar, usa la rueda para hacer zoom."
+
+msgid "Use this place"
+msgstr "Usar este lugar"
+
+msgid "No place picked yet."
+msgstr "Aún no se ha elegido ningún lugar."
+
+msgid "{1}: too near the edge of the world."
+msgstr "{1}: demasiado cerca del borde del mundo."
+
+msgid "{1}: deep water."
+msgstr "{1}: aguas profundas."
+
+msgid "{1}: shut in by cliffs; the squad could not walk out."
+msgstr "{1}: rodeado de acantilados; el escuadrón no podría salir."
+
+msgid "{1}: open ground."
+msgstr "{1}: terreno abierto."
+
+msgid "Pick the start place on the map."
+msgstr "Elegir el lugar de inicio en el mapa."
+
 msgid "As rolled"
 msgstr "Según lo generado"
 

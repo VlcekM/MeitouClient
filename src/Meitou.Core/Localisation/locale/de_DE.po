@@ -7923,6 +7923,30 @@ msgstr "Startstadt"
 msgid "Random friendly town"
 msgstr "Zufällige freundliche Stadt"
 
+msgid "Click the map to pick where the squad starts. Drag to pan, scroll to zoom."
+msgstr "Klicke auf die Karte, um den Startort des Trupps zu wählen. Ziehen zum Verschieben, Mausrad zum Zoomen."
+
+msgid "Use this place"
+msgstr "Diesen Ort nehmen"
+
+msgid "No place picked yet."
+msgstr "Noch kein Ort gewählt."
+
+msgid "{1}: too near the edge of the world."
+msgstr "{1}: zu nah am Rand der Welt."
+
+msgid "{1}: deep water."
+msgstr "{1}: tiefes Wasser."
+
+msgid "{1}: shut in by cliffs; the squad could not walk out."
+msgstr "{1}: von Klippen eingeschlossen; der Trupp käme nicht heraus."
+
+msgid "{1}: open ground."
+msgstr "{1}: offenes Gelände."
+
+msgid "Pick the start place on the map."
+msgstr "Startort auf der Karte wählen."
+
 msgid "As rolled"
 msgstr "Wie ausgewürfelt"
 

@@ -7926,6 +7926,30 @@ msgstr "Стартовый город"
 msgid "Random friendly town"
 msgstr "Случайный дружественный город"
 
+msgid "Click the map to pick where the squad starts. Drag to pan, scroll to zoom."
+msgstr "Щёлкните по карте, чтобы выбрать, где начнёт отряд. Перетаскивайте для сдвига, колесо — масштаб."
+
+msgid "Use this place"
+msgstr "Выбрать это место"
+
+msgid "No place picked yet."
+msgstr "Место ещё не выбрано."
+
+msgid "{1}: too near the edge of the world."
+msgstr "{1}: слишком близко к краю мира."
+
+msgid "{1}: deep water."
+msgstr "{1}: глубокая вода."
+
+msgid "{1}: shut in by cliffs; the squad could not walk out."
+msgstr "{1}: окружено скалами; отряд не сможет выйти."
+
+msgid "{1}: open ground."
+msgstr "{1}: открытая местность."
+
+msgid "Pick the start place on the map."
+msgstr "Выбрать место старта на карте."
+
 msgid "As rolled"
 msgstr "Как выпало"
 

@@ -7923,6 +7923,30 @@ msgstr "Ville de départ"
 msgid "Random friendly town"
 msgstr "Ville amicale au hasard"
 
+msgid "Click the map to pick where the squad starts. Drag to pan, scroll to zoom."
+msgstr "Cliquez sur la carte pour choisir où l'escouade commence. Faites glisser pour déplacer, molette pour zoomer."
+
+msgid "Use this place"
+msgstr "Utiliser ce lieu"
+
+msgid "No place picked yet."
+msgstr "Aucun lieu choisi pour l'instant."
+
+msgid "{1}: too near the edge of the world."
+msgstr "{1} : trop près du bord du monde."
+
+msgid "{1}: deep water."
+msgstr "{1} : eau profonde."
+
+msgid "{1}: shut in by cliffs; the squad could not walk out."
+msgstr "{1} : cerné par des falaises ; l'escouade ne pourrait pas en sortir."
+
+msgid "{1}: open ground."
+msgstr "{1} : terrain dégagé."
+
+msgid "Pick the start place on the map."
+msgstr "Choisir le lieu de départ sur la carte."
+
 msgid "As rolled"
 msgstr "Tel que tiré"
 
