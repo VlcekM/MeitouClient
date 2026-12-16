@@ -1528,7 +1528,9 @@ Character slot 35 `FUN_140792200`: the location building's slot 0x118, a gateway
 is `getGateCode` at its first door's outer marker, or at its position when it has no door, e.g. a ruin (**Verified**, `FUN_140555fd0`; a building
 with a parent takes the parent's). Each interior polygon carries its building's placement key (`ZoneNavMesh.BuildingIds` / `BuildingOf`) and
 each zone the point its buildings read their code at (`ZoneNavMesh.CodePoints`: the outer marker by `GateDoorMarkers.Outer`, else the
-placement), so an interior split by a zone border takes one code (`GateInteriorCodes`). `NavSystem.LabelGates` runs on the pool whenever zone meshes go live or unload; `LockSystem` applies the result
+placement), so an interior split by a zone border takes one code (`GateInteriorCodes`). `NavSystem.LabelGates` runs on the pool whenever zone meshes go live or unload, and takes a connection test's answer from the labelling before
+while the zones that search read are unchanged (`GateConnectionMemo`, [simulation](../simulation.md#server-scaling) "Navmesh on a server": the same codes);
+`LockSystem` applies the result
 (`GateRegionsCommand`, not hashed or saved): door 0's `Fixture.GateCode` takes the first code, the building the second, and Town slot 96 reads both
 from the last labelling that listed the gate. Before the first labelling a
 building's code is -1 (the lock system knows no navmesh face). **Observed** (`NavGateRegions.Label` over Meitou's meshes, 3 x 3 zones around each

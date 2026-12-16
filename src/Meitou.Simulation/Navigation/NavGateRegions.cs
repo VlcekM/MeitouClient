@@ -73,13 +73,25 @@ public sealed class NavGateRegions : IGateRegions
     /// (<see cref="ZoneNavMesh.GateSides"/>), by zone (X, then Z) and then as gathered, each building once. The connection tests keep
     /// <paramref name="footprint"/> clear: the default race's <c>pathfind footprint radius</c> (<c>FUN_1402ef4a0</c>).
     /// </summary>
-    public static NavGateRegions Label(NavWorld world, float footprint = GateCodeFlood.DefaultFootprint)
+    public static NavGateRegions Label(NavWorld world, float footprint = GateCodeFlood.DefaultFootprint) => Label(world, footprint, null);
+
+    /// <summary>
+    /// <see cref="Label(NavWorld, float)"/> whose connection tests take the answers <paramref name="connections"/> still holds from earlier
+    /// labellings and leave it this one's (null: every test is searched for). The codes are the same either way.
+    /// </summary>
+    internal static NavGateRegions Label(NavWorld world, float footprint, GateConnectionMemo? connections)
     {
         var gates = GatesOf(world);
-        if (gates.Count == 0) return new NavGateRegions(world, [], GateInteriorCodes.Of(world, []), [], [], []);
+        connections?.Begin(footprint);
+        if (gates.Count == 0)
+        {
+            connections?.End();
+            return new NavGateRegions(world, [], GateInteriorCodes.Of(world, []), [], [], []);
+        }
 
-        var pass = new GateCodePass(world, gates, footprint);
+        var pass = new GateCodePass(world, gates, footprint, connections);
         pass.Run();
+        connections?.End();
         var links = gates.Select((g, i) => new GateLink(g.Building, [pass.First[i], pass.Second[i]])).ToList();
         return new NavGateRegions(world, pass.Codes, GateInteriorCodes.Of(world, pass.Codes), gates, links, pass.Log);
     }

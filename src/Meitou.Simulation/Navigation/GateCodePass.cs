@@ -23,12 +23,13 @@ internal sealed class GateCodePass
     readonly List<int> _failed = [];
 
     /// <summary>
-    /// A pass over <paramref name="world"/> for <paramref name="gates"/>; its connection tests keep <paramref name="footprint"/> clear.
+    /// A pass over <paramref name="world"/> for <paramref name="gates"/>; its connection tests keep <paramref name="footprint"/> clear and
+    /// take the answers <paramref name="connections"/> still holds from earlier passes (null: every test is searched for).
     /// </summary>
-    public GateCodePass(NavWorld world, List<GateSide> gates, float footprint)
+    public GateCodePass(NavWorld world, List<GateSide> gates, float footprint, GateConnectionMemo? connections = null)
     {
         _gates = gates;
-        _flood = new GateCodeFlood(world, footprint);
+        _flood = new GateCodeFlood(world, footprint, connections);
         First = new int[gates.Count];
         Second = new int[gates.Count];
     }

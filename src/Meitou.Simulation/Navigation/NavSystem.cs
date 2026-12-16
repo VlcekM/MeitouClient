@@ -606,6 +606,16 @@ public sealed class NavSystem : IDisposable
     readonly object _labelGate = new();
 
     /// <summary>
+    /// The connection tests of the labellings so far, taken again where the zones they read did not change (under <see cref="_labelGate"/>).
+    /// </summary>
+    readonly GateConnectionMemo _connections = new();
+
+    /// <summary>
+    /// A labelling that takes this many seconds or more is logged, with how many of its connection tests it had to search for.
+    /// </summary>
+    const double SlowLabellingSeconds = 1;
+
+    /// <summary>
     /// The footprint radius the gate-code pass's connection tests keep clear: RACE <c>17-gamedata.quack</c>'s (Greenlander, the default race)
     /// <c>pathfind footprint radius</c>, as <c>FUN_1402ef4a0</c> reads it.
     /// </summary>
@@ -614,14 +624,28 @@ public sealed class NavSystem : IDisposable
 
     /// <summary>
     /// The gate codes of the meshes loaded now (<see cref="NavGateRegions"/>: the gate-code pass over the gates their zones hold). Slow (floods over
-    /// the loaded navmesh): call it off the simulation thread. One labelling at a time.
+    /// the loaded navmesh, and a path search for each connection test a navmesh change reached since the last labelling,
+    /// <see cref="GateConnectionMemo"/>): call it off the simulation thread. One labelling at a time.
     /// </summary>
     public NavGateRegions LabelGates()
     {
         lock (_labelGate)
         {
-            return NavGateRegions.Label(Walkability.World, GateFootprint);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var regions = NavGateRegions.Label(Walkability.World, GateFootprint, _connections);
+            if (watch.Elapsed.TotalSeconds >= SlowLabellingSeconds) LogSlowLabelling(regions, watch.Elapsed.TotalSeconds);
+
+            return regions;
         }
+    }
+
+    /// <summary>
+    /// Logs a labelling that took <paramref name="seconds"/>.
+    /// </summary>
+    void LogSlowLabelling(NavGateRegions regions, double seconds)
+    {
+        Console.WriteLine($"navmesh   gate labelling took {seconds:0.0} s: {regions.Gates.Count} gate(s), {_connections.Searched} of " +
+            $"{_connections.Asked} connection tests searched");
     }
 
     #endregion

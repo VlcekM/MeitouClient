@@ -32,25 +32,90 @@ internal sealed class GateCodeFlood
     readonly NavAgent _agent;
 
     /// <summary>
-    /// The walks over <paramref name="world"/>; the connection search keeps <paramref name="footprint"/> clear.
+    /// The connection tests remembered from earlier passes; null: every test is searched for.
     /// </summary>
-    public GateCodeFlood(NavWorld world, float footprint)
+    readonly GateConnectionMemo? _memo;
+
+    /// <summary>
+    /// The zone slots the last connection search reached (a scratch set).
+    /// </summary>
+    readonly HashSet<int> _searched = [];
+
+    /// <summary>
+    /// The walks over <paramref name="world"/>; the connection search keeps <paramref name="footprint"/> clear, and a test
+    /// <paramref name="memo"/> still holds the answer of is not searched for again.
+    /// </summary>
+    public GateCodeFlood(NavWorld world, float footprint, GateConnectionMemo? memo = null)
     {
         _world = world;
         _query = new NavQuery(world);
         _agent = new NavAgent { Radius = footprint, DoorsClosed = true };
+        _memo = memo;
     }
 
     /// <summary>
     /// <c>FUN_1402ec580</c>: whether a path search under the gate filter, for the footprint, joins the faces at <paramref name="a"/> and
-    /// <paramref name="b"/> within the search's iterations; false when either point finds no face (<c>FUN_1402ea530</c>).
+    /// <paramref name="b"/> within the search's iterations; false when either point finds no face (<c>FUN_1402ea530</c>). The answer of an
+    /// earlier pass is taken while the zones that search read are as they were (<see cref="GateConnectionMemo"/>).
     /// </summary>
     public bool Connected(Vector3 a, Vector3 b)
     {
+        if (_memo is null) return Search(a, b, null);
+        if (_memo.TryGet(_world, a, b, out bool known)) return known;
+
+        _memo.Reading.Clear();
+        bool connected = Search(a, b, _memo.Reading);
+        _memo.Put(_world, a, b, connected);
+        return connected;
+    }
+
+    /// <summary>
+    /// The connection test itself. The zones its answer comes from are added to <paramref name="read"/> (null: not wanted): the 3 x 3 blocks
+    /// the two points' faces are looked for in (<see cref="GateFaces.TryFaceAbove"/>) and the zones the search reached.
+    /// </summary>
+    bool Search(Vector3 a, Vector3 b, HashSet<ZoneCoordinate>? read)
+    {
+        if (read is not null)
+        {
+            AddBlock(read, a);
+            AddBlock(read, b);
+        }
+
         if (!GateFaces.TryFaceAbove(_world, a, out var from) || !GateFaces.TryFaceAbove(_world, b, out var to)) return false;
         if (from == to) return true;
 
-        return _query.FindCorridor(from, a, to, b, _agent) is not null;
+        bool found = _query.FindCorridor(from, a, to, b, _agent) is not null;
+        if (read is not null) AddSearched(read);
+
+        return found;
+    }
+
+    /// <summary>
+    /// Adds the zone of <paramref name="at"/> and the eight round it, loaded or not.
+    /// </summary>
+    static void AddBlock(HashSet<ZoneCoordinate> read, Vector3 at)
+    {
+        var zone = WorldLayout.ZoneOf(at.X, at.Z);
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+                read.Add(new ZoneCoordinate(zone.X + dx, zone.Y + dz));
+        }
+    }
+
+    /// <summary>
+    /// Adds the zones the search just run reached (<see cref="NavQuery.AddZonesOfLastSearch"/>). A zone's stamp covers its mesh, its links
+    /// and the meshes next to it (<see cref="NavWorld.StampOf"/>), which is all the search read while it expanded that zone's polygons.
+    /// </summary>
+    void AddSearched(HashSet<ZoneCoordinate> read)
+    {
+        _searched.Clear();
+        NavQuery.AddZonesOfLastSearch(_searched);
+        foreach (int slot in _searched)
+        {
+            var mesh = _world.Mesh(slot);
+            read.Add(new ZoneCoordinate(mesh.ZoneX, mesh.ZoneZ));
+        }
     }
 
     /// <summary>

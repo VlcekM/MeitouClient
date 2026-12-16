@@ -337,8 +337,9 @@ sealed class NavStreamer(GameHost host)
     Task<NavGateRegions>? _gateLabelling;
 
     /// <summary>
-    /// On a server, the seconds between the starts of two gate labellings at least (engine choice): a labelling floods every loaded mesh, about
-    /// 2 ms a loaded zone on a pool thread, and the whole continent is loaded there (docs/simulation.md "Server scaling").
+    /// On a server, the seconds between the starts of two gate labellings at least (engine choice): a labelling floods the loaded meshes and
+    /// searches again for the connection tests the navmesh changes reached (<see cref="GateConnectionMemo"/>) on a pool thread, and hundreds
+    /// of zones are loaded there (docs/simulation.md "Server scaling").
     /// </summary>
     const double ServerRelabelSeconds = 10;
 
@@ -346,6 +347,11 @@ sealed class NavStreamer(GameHost host)
     /// When the last gate labelling started (a <see cref="Stopwatch"/> timestamp).
     /// </summary>
     long _lastLabelling;
+
+    /// <summary>
+    /// How long the last gate labelling took, from its start to the frame that took its result (seconds).
+    /// </summary>
+    double _labellingSeconds;
 
     /// <summary>
     /// The last gate codes made; null before the first.
@@ -365,6 +371,7 @@ sealed class NavStreamer(GameHost host)
     {
         if (_gateLabelling is { IsCompleted: true } done)
         {
+            _labellingSeconds = Stopwatch.GetElapsedTime(_lastLabelling).TotalSeconds;
             if (done.Status == TaskStatus.RanToCompletion)
             {
                 _gateRegions = done.Result;
@@ -393,9 +400,12 @@ sealed class NavStreamer(GameHost host)
     }
 
     /// <summary>
-    /// Whether a gate labelling may start now: always in a single player's game, on a server <see cref="ServerRelabelSeconds"/> after the last.
+    /// Whether a gate labelling may start now: always in a single player's game; on a server <see cref="ServerRelabelSeconds"/> after the last
+    /// one started and, when that one took longer than half of them, twice its time after (engine choice), so the labellings take about half a
+    /// pool thread at most, however much of the navmesh changed.
     /// </summary>
-    bool RelabelDue() => Server is null || Stopwatch.GetElapsedTime(_lastLabelling).TotalSeconds >= ServerRelabelSeconds;
+    bool RelabelDue() =>
+        Server is null || Stopwatch.GetElapsedTime(_lastLabelling).TotalSeconds >= Math.Max(ServerRelabelSeconds, 2 * _labellingSeconds);
 
     #endregion
 }

@@ -342,6 +342,24 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     }
 
     /// <summary>
+    /// Adds to <paramref name="into"/> the zone slots of the polygons the last search on this thread reached, expanded or not: a search reads
+    /// the mesh and the links of the zones it expands polygons in, and of their neighbours only what lies across those links.
+    /// </summary>
+    internal static void AddZonesOfLastSearch(HashSet<int> into)
+    {
+        if (s_searchScratch is not { } s) return;
+
+        int last = -1;
+        foreach (var node in s.Nodes.Values)
+        {
+            if (node.Ref.Zone == last) continue;
+
+            last = node.Ref.Zone;
+            into.Add(last);
+        }
+    }
+
+    /// <summary>
     /// A path to <paramref name="to"/>, or, when the goal cannot be reached (or is off the mesh), to the reachable point nearest it: the first part
     /// of a long route, whose end is then left to the next query (docs/game/pathfinding.md, "Long routes").
     /// </summary>
