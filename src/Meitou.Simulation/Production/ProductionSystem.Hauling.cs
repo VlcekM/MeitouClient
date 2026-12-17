@@ -70,18 +70,15 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// An operator's take of its machine's output (row 92): a full one (with <paramref name="autoHaul"/> any) only when some storage or machine
-    /// takes it, and only as much as that target wants (<see cref="TakeCount"/>); without one the machine stays full, unless the operator carries
-    /// it (<see cref="CarriesUnstored"/>: all of it that fits, and it works on). True when any moved.
+    /// takes it, and only as much as that target wants (<see cref="TakeCount"/>); without one the machine stays full. True when any moved.
     /// </summary>
     bool TakeFullOutput(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, bool autoHaul)
     {
         if (m.Output is not { Count: > 0 } output || !(output.Full || autoHaul)) return false;
-        if (_items.Create(output.Recipe.Item, 1) is not { } unit) return false;
+        if (_items.Create(output.Recipe.Item, 1) is not { } unit || StorageFor(world, site, unit, cold, at) is not { } target) return false;
 
         int before = output.Count;
-        var target = StorageFor(world, site, unit, cold, at);
-        if (target is not null) TakeOutput(m, unit.Record, TakeCount(world, cold, at, m, unit, target, before), inv);
-        else if (!autoHaul && CarriesUnstored(world, cold, unit)) TakeOutput(m, unit.Record, before, inv);
+        TakeOutput(m, unit.Record, TakeCount(world, cold, at, m, unit, target, before), inv);
 
         return output.Count != before;
     }

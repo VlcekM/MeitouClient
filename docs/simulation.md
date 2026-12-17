@@ -3080,7 +3080,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   (`--nav`, 3,300 ticks): state hashes identical.
 - **Hauling** (`ProductionSystem.Hauling.cs`, `ProductionSettings.AutoHaul`, default on; facts in
   [buildings-production](game/buildings-production.md#hauling)). An operator at its machine first puts carried items
-  into empty input room. It takes a full output only when a storage will accept it (else the machine stays full; with "Workers carry what no storage takes", Meitou, `World.CarryUnstoredOutput`, on, it takes all of it that fits its inventory and works on, #2428) and
+  into empty input room. It takes a full output only when a storage will accept it (else the machine stays full and its job is skipped, as in the game, #2428) and
   carries it to the nearest storage (function 2 or 13) that accepts it and has room, or machine of the finder's mask and another record whose input of it has room (its inputs get it), of the worker's faction (the player's too for one of its side, `FUN_14059acd0`, `StoresFor`, [storage pick](game/buildings-production.md#hauling)); or it fetches an empty input's item from the nearest storage holding it, else the nearest machine of another record whose output holds it (a well's water for a farm). A
   storage accepts an item when `itemtype limit` matches and `limit inventory` (a function 2 storage's only) is empty or lists it; `stackable bonus
   mult` scales its stacks. The player's drops into a storage follow the same rule ("does not take").

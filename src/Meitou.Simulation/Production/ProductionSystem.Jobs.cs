@@ -1213,27 +1213,16 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Why the output has no room for the operator's work (null: it has room, the operator can haul it away, <see cref="Unhauled"/>, or carry it
-    /// with no storage, <see cref="CarriesUnstored"/>).
+    /// Why the output has no room for the operator's work (null: it has room, or the operator can haul it away, <see cref="Unhauled"/>). The game's
+    /// take moves only what the town's storages take, so with none its operator stands idle at the full machine (#2428).
     /// </summary>
     JobStuck? NoRoom(World world, BuildSite site, Machine m, CharacterCold cold)
     {
         if (m.Output is not { } o) return Nothing;
         if (!o.Full) return null;
 
-        var one = _items.Create(o.Recipe.Item, 1);
-        if (CarriesUnstored(world, cold, one)) return null;
-
-        return Unhauled(world, site, cold, one);
+        return Unhauled(world, site, cold, _items.Create(o.Recipe.Item, 1));
     }
-
-    /// <summary>
-    /// Whether an operator takes a unit <paramref name="one"/> of a full output into its own inventory whether or not a storage takes it
-    /// (<see cref="World.CarryUnstoredOutput"/>, Meitou, with AutoHaul): a unit fits its inventory or backpack. The game's take moves only what
-    /// the town's storages take, so its operator stands idle at the full machine (#2428).
-    /// </summary>
-    bool CarriesUnstored(World world, CharacterCold cold, ItemInstance? one) =>
-        world.CarryUnstoredOutput && Settings.AutoHaul && one is not null && cold.Inventory is { } inv && inv.HasRoomFor(one);
 
     /// <summary>
     /// Why the operator cannot haul a unit <paramref name="one"/> of a full output or bench away (null: it can): only with AutoHaul (else the

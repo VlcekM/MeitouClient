@@ -729,9 +729,6 @@ public class ProductionTests
     public void A_job_list_runs_the_first_job_that_can_run_and_goes_back_to_a_higher_one()
     {
         using var rig = new Rig(Database(), Constants, [Well, Well]);
-
-        // The game's rule: a full output no storage takes blocks the job (Meitou's switch would have the worker carry it).
-        rig.World.CarryUnstoredOutput = false;
         var w = rig.Add(0, StatsEnumerated.Labouring, Unit);
         rig.World.RunTick();
         rig.World.Commands.Enqueue(new AddJob([w], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[0]) { Tick = rig.World.Tick });

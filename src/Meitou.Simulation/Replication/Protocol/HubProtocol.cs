@@ -519,8 +519,9 @@ public static class HubProtocol
     /// Version 50: the maps a faction has read under Learn in place (<see cref="Player.SeatView.MapsRead"/>).
     /// Version 51: a trade row's and term's item (<see cref="Trading.ExchangeRow.Item"/>, <see cref="Trading.ExchangeTerm.Item"/>).
     /// Version 52: optional <see cref="MoveRoutes"/> trailers on any <see cref="Player.OrderCommand"/>.
+    /// Version 53: the world rules without the switch "Workers carry what no storage takes" (#2764).
     /// </summary>
-    public const int Version = 52;
+    public const int Version = 53;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

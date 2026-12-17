@@ -8881,12 +8881,6 @@ msgstr "드래그하여 색조 조정"
 msgid "Server"
 msgstr "서버"
 
-msgid "Workers carry what no storage takes"
-msgstr "창고가 받지 않는 산출물도 작업자가 들고 있기"
-
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful(게임과 동일): 산출물을 받는 창고가 없으면 작업자는 가득 찬 농장, 광산, 기계 앞에서 멈춥니다. Meitou: 작업자가 산출물을 직접 들고 인벤토리가 가득 찰 때까지 계속 일합니다."
-
 msgid "Race"
 msgstr "종족"
 

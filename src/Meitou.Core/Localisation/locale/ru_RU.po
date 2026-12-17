@@ -8887,12 +8887,6 @@ msgstr "Потяните, чтобы изменить оттенок"
 msgid "Server"
 msgstr "Сервер"
 
-msgid "Workers carry what no storage takes"
-msgstr "Работники носят то, что не берёт ни один склад"
-
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, как в игре: работник останавливается у заполненной фермы, шахты или машины, если её продукцию не берёт ни один склад. Meitou: он сам носит продукцию и продолжает работать, пока инвентарь не заполнится."
-
 msgid "Race"
 msgstr "Раса"
 

@@ -8884,12 +8884,6 @@ msgstr "Faire glisser pour régler la teinte"
 msgid "Server"
 msgstr "Serveur"
 
-msgid "Workers carry what no storage takes"
-msgstr "Les ouvriers portent ce qu'aucun entrepôt ne prend"
-
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, comme dans le jeu : un ouvrier s'arrête devant une ferme, une mine ou une machine pleine quand aucun entrepôt ne prend sa production. Meitou : il porte lui-même la production et continue de travailler jusqu'à ce que son inventaire soit plein."
-
 msgid "Race"
 msgstr "Race"
 
