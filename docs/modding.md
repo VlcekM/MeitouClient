@@ -2440,11 +2440,22 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   so their place unloads when nothing else keeps it, and while the far cadence runs they stand still away from the camera and the led
   characters (a town that sleeps while the player is away; the mod catches it up itself when it wakes, for example in `IWorldReady` or when
   the player comes near). Saved with the squad; a load without the owner mod running wakes it, with a notice. Engine API, not in the original.
+- **Spawn customization** (`Meitou.Simulation.Population`, engine API, not in the original): a registered tick system implementing
+  `ISpawnCustomizer` is asked `Customize(in SpawnContext context, SpawnOptions current)` before a fresh character's race, gender, appearance, and
+  animal age are rolled across town residents, bar squads, roaming and mod platoons, wild squads, campaigns, slave squads, vendor and unique
+  respawns, sandbox template spawns, and `SpawnIntoPlayerSquad` (player-configured new-game starts and single-record sandbox debug spawns are
+  excluded). Called on spawn events only (not per tick), potentially from background population
+  build threads, so implementations must be thread-safe and pure (read immutable snapshots updated during a serial phase). Customizers stack in
+  registration order; returning null or `current` leaves the spawn unchanged with zero allocation. A customizer that throws or returns a non-finite
+  or negative `Age` is disabled from the next tick and its fault enters the state hash. Zero allocation and skipped with a single check when no
+  customizer is registered.
 - **World hooks** (engine API, not in the original; serial phases): `PopulationSystem.RequestCampaign` queues a
   FACTION_CAMPAIGN against a town as a dialogue trigger does (the request pass then applies the game's gates); `PopulationSystem.SpawnPlatoon`
   adds an unloaded platoon of a SQUAD_TEMPLATE at a walkable point in a ring round a point, with a purse (and, with `maxMembers` above 0, at most that
   many members: the plan's first members, leader first, then whole slave squads that fit, kept whenever its squad is made again, saved and
-  hashed), that loads like a roaming one, is
+  hashed); the `SpawnPlatoon(..., SpawnOptions)` overload takes the shared `SpawnOptions` record (`Money`, `MaxMembers`, `Female`, `AllowedRaces`,
+  `RaceOverrides`), persisting its look overrides on `Platoon.SpawnOverrides` (saved and hashed only when set) so unloaded or regenerated mod
+  platoons keep them; it loads like a roaming one, is
   kept off screen whatever the keep switches say (and stays loaded while a member lies knocked out in the loaded zones,
   [roaming](simulation.md#off-screen-tier)), is saved also before it first loads and loads back as the same roaming squad (-1 and nothing
   added when no walkable point is found); platoon ids are given anew at every load, so `Platoon.ModTags[context.Id]` holds one tag per mod
@@ -2459,7 +2470,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   added NPC would be lost at the next save or unload (`SpawnPlatoon` adds NPCs). `SpawnIntoPlayerSquad(world, squadId, recordId, at, age)`
   makes an ANIMAL_CHARACTER at that age, its stats multiplier and size ([animals](game/animals.md#ageing)), where the four-argument call
   makes the adult of age 1; a CHARACTER ignores the age; `SpawnIntoPlayerSquad(world, squadId, recordId, at, new SpawnOptions(Age, IgnoreCaps))`
-  with `IgnoreCaps` skips the squad and faction size caps, as the original's birth through `createRandomCharacter` checks none. It returns the character's id, or none and adds nothing for another squad, another
+  with `IgnoreCaps` skips the squad and faction size caps, as the original's birth through `createRandomCharacter` checks none, and also honors
+  `SpawnOptions`'s look overrides (`Female`, `AllowedRaces`, `RaceOverrides`: `AllowedRaces` narrows the candidate race pools while preserving
+  relative weights and falls back to the normal race roll when no candidate matches; `RaceOverrides` supplies explicit `RaceWeight(RaceId, Weight)`
+  entries). It returns the character's id, or none and adds nothing for another squad, another
   record type, a point that is not finite or not walkable, an age that is not finite or below 0, a unique already claimed, or the recruit's caps
   (`max squad size`, `max faction size`); `PopulationSystem.JoinPlayerSquad(world, character, squadId)` moves a living character that is not the
   player's (a traveller who settles) into a living player squad as a recruit joins (the player's faction, orders and class; no AI, jobs or uniform

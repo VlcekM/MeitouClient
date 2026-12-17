@@ -261,6 +261,12 @@ public sealed record CharacterOptions
     public IReadOnlyList<GameReference>? RaceOverride { get; init; }
 
     /// <summary>
+    /// With <see cref="Seed"/>: optional set of allowed RACE string ids that narrows the candidate pool (race override, CHARACTER races, or faction
+    /// races) while preserving relative weights; falls back to the normal race roll when no candidate matches.
+    /// </summary>
+    public IReadOnlySet<string>? AllowedRaces { get; init; }
+
+    /// <summary>
     /// With <see cref="Seed"/>: the squad template's <c>crossbow levels</c>, around which a rolled crossbow's grade spreads (1 with no template,
     /// <see cref="SquadTemplate.CrossbowLevelsOf"/>).
     /// </summary>
@@ -539,7 +545,8 @@ public sealed class CharacterAppearance
     static Loadout? RollLoadout(GameDatabase db, string installRoot, GameRecord record, CharacterOptions options, GameRecord? faction)
     {
         return options.Loadout ?? (options.Seed is { } seed
-            ? CharacterGenerator.Generate(db, installRoot, record, seed, options.Female, faction, options.RaceOverride, options.CrossbowLevels)
+            ? CharacterGenerator.Generate(db, installRoot, record, seed, options.Female, faction, options.RaceOverride, options.CrossbowLevels,
+                options.AllowedRaces)
             : null);
     }
 

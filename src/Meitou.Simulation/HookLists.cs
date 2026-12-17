@@ -119,11 +119,12 @@ sealed class ParallelHooks<T>(uint tag, string what) where T : class
     {
         for (int i = 0; i < _faults.Length; i++)
         {
-            if (_faults[i] == long.MaxValue) continue;
+            long faultTick = Volatile.Read(ref _faults[i]);
+            if (faultTick == long.MaxValue) continue;
 
             hash.Add(tag);
             hash.Add(_hooks[i].SystemIndex);
-            hash.Add(_faults[i]);
+            hash.Add(faultTick);
         }
     }
 }

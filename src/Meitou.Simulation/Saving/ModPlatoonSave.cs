@@ -26,6 +26,12 @@ public static class ModPlatoonSave
     public const string CapKey = "meitou mod cap";
 
     /// <summary>
+    /// The PLATOON keys of a mod spawn's look overrides (<see cref="Platoon.SpawnOverrides"/>): gender bool, allowed RACE references, and weighted
+    /// RACE override references (value 0 is the weight).
+    /// </summary>
+    public const string FemaleKey = "meitou mod female", RacesKey = "meitou mod races", RaceOverridesKey = "meitou mod race overrides";
+
+    /// <summary>
     /// The PLATOON keys of a hold a mod took in its name (<see cref="Platoon.HoldOwner"/>).
     /// </summary>
     public const string HoldKey = "meitou mod hold", GoalKey = "meitou mod goal", FollowKey = "meitou mod follow", ArrivedKey = "meitou mod arrived";
@@ -48,6 +54,8 @@ public static class ModPlatoonSave
 
         if (platoon.ModSpawned && platoon.MemberCap > 0) record.Ints[CapKey] = platoon.MemberCap;
         else record.Ints.Remove(CapKey);
+
+        WriteSpawnOverrides(record, platoon);
 
         if (platoon.ModTag.Length > 0) record.Strings[TagKey] = platoon.ModTag;
         else record.Strings.Remove(TagKey);
@@ -86,6 +94,7 @@ public static class ModPlatoonSave
     public static void Read(FcsRecord record, Platoon platoon)
     {
         ModTagSave.Read(record, platoon.ModTags);
+        platoon.SpawnOverrides = platoon.ModSpawned ? ReadSpawnOverrides(record) : null;
         if (record.Strings.GetValueOrDefault(HoldKey) is not { Length: > 0 } owner) return;
 
         platoon.Held = true;
@@ -112,5 +121,75 @@ public static class ModPlatoonSave
         if (platoon.ModGoal is { } goal) record.Vector3S[GoalKey] = new(goal.X, 0, goal.Y);
         if (!platoon.ModFollowLasting.IsNone) record.Strings[FollowKey] = platoon.ModFollowLasting.ToString();
         if (platoon.ModArrived) record.Bools[ArrivedKey] = true;
+    }
+
+    /// <summary>
+    /// Writes a mod spawn's look overrides, or removes their keys when none are set.
+    /// </summary>
+    static void WriteSpawnOverrides(FcsRecord record, Platoon platoon)
+    {
+        record.Bools.Remove(FemaleKey);
+        record.References.Remove(RacesKey);
+        record.References.Remove(RaceOverridesKey);
+        if (!platoon.ModSpawned || platoon.SpawnOverrides is not { HasLookOverrides: true } overrides) return;
+
+        var normalized = overrides.CanonicalAllowedRaces is not null || overrides.AllowedRaces is null
+            ? overrides
+            : overrides.NormalizeLookOverrides();
+        if (normalized is null) return;
+
+        if (normalized.Female is { } female) record.Bools[FemaleKey] = female;
+        if (normalized.CanonicalAllowedRaces is { Length: > 0 } allowed)
+        {
+            var list = new List<FcsReference>(allowed.Length);
+            foreach (var id in allowed) list.Add(new FcsReference(id, 0, 0, 0));
+            record.References[RacesKey] = list;
+        }
+        if (normalized.RaceOverrides is { Count: > 0 } raceOverrides)
+        {
+            var list = new List<FcsReference>(raceOverrides.Count);
+            foreach (var rw in raceOverrides)
+            {
+                if (rw.Weight > 0 && !string.IsNullOrEmpty(rw.RaceId)) list.Add(new FcsReference(rw.RaceId, rw.Weight, 0, 0));
+            }
+            if (list.Count > 0) record.References[RaceOverridesKey] = list;
+        }
+    }
+
+    /// <summary>
+    /// Reads a mod spawn's saved look overrides; null when none are present.
+    /// </summary>
+    static Population.SpawnOptions? ReadSpawnOverrides(FcsRecord record)
+    {
+        bool? female = record.Bools.TryGetValue(FemaleKey, out bool f) ? f : null;
+        HashSet<string>? allowed = null;
+        if (record.References.TryGetValue(RacesKey, out var raceRefs) && raceRefs.Count > 0)
+        {
+            allowed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var r in raceRefs)
+            {
+                if (!string.IsNullOrEmpty(r.TargetStringId)) allowed.Add(r.TargetStringId);
+            }
+        }
+        List<Population.RaceWeight>? raceOverrides = null;
+        if (record.References.TryGetValue(RaceOverridesKey, out var overrideRefs) && overrideRefs.Count > 0)
+        {
+            raceOverrides = new List<Population.RaceWeight>(overrideRefs.Count);
+            foreach (var r in overrideRefs)
+            {
+                if (r.Value0 > 0 && !string.IsNullOrEmpty(r.TargetStringId))
+                    raceOverrides.Add(new Population.RaceWeight(r.TargetStringId, r.Value0));
+            }
+        }
+
+        if (female is null && (allowed is null || allowed.Count == 0) && (raceOverrides is null || raceOverrides.Count == 0))
+            return null;
+
+        return new Population.SpawnOptions
+        {
+            Female = female,
+            AllowedRaces = allowed,
+            RaceOverrides = raceOverrides,
+        }.NormalizeLookOverrides();
     }
 }
