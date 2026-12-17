@@ -42,7 +42,7 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     public bool IsNotice => Channel is null;
 
     /// <summary>
-    /// Whether this is a notice of a player joining or leaving (<see cref="SeatPresence"/>), drawn yellow.
+    /// Whether this is a notice of a player joining or leaving (<see cref="SeatPresence"/>), drawn orange.
     /// </summary>
     public bool IsPresence { get; init; }
 
