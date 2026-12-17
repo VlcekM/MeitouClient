@@ -209,7 +209,8 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
 
     /// <summary>
     /// The foliage collision's triangles (<see cref="ZoneGeometryGatherer.FoliageTriangles"/>) and the cutters' posts
-    /// (<see cref="ZoneGeometryGatherer.CutterPosts"/>), each gathered and kept per zone like <see cref="Buildings"/>, the first time they are asked for.
+    /// (<see cref="ZoneGeometryGatherer.CutterPosts"/>), each gathered and kept per zone like <see cref="Buildings"/>, the first time they are asked
+    /// for.
     /// </summary>
     public bool Foliage(Vector3 min, Vector3 max, List<Vector3> triangles)
     {

@@ -561,6 +561,13 @@ internal sealed class WorldLamps : IDisposable
     #region Binning
 
     /// <summary>
+    /// Cached enclosing convex footprints simplified to at most <see cref="MaxRoomEdges"/> edges for rooms whose trigger hull exceeds the
+    /// shader's edge limit, keyed by <see cref="InteriorVolume"/> so unloaded rooms are collected automatically and steady-state frames allocate
+    /// nothing.
+    /// </summary>
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<InteriorVolume, Vector2[]> _simplifiedRooms = new();
+
+    /// <summary>
     /// Bins the lamps around <paramref name="eye"/> for this frame (the pulsing and shimmering ones at their power now). <paramref name="daylight"/>
     /// is the game's daylight factor (<see cref="WorldLights.DaylightFactor"/>): night-only lamps are left out above
     /// <see cref="WorldLights.NightDaylightLimit"/> (interior ones only without <see cref="InteriorAllDay"/>).
@@ -707,18 +714,12 @@ internal sealed class WorldLamps : IDisposable
     }
 
     /// <summary>
-    /// Cached enclosing convex footprints simplified to at most <see cref="MaxRoomEdges"/> edges for rooms whose trigger hull exceeds the
-    /// shader's edge limit, keyed by <see cref="InteriorVolume"/> so unloaded rooms are collected automatically and steady-state frames allocate
-    /// nothing.
-    /// </summary>
-    readonly System.Runtime.CompilerServices.ConditionalWeakTable<InteriorVolume, Vector2[]> _simplifiedRooms = new();
-
-    /// <summary>
     /// The footprint uploaded for <paramref name="room"/>: its own when it has at most <see cref="MaxRoomEdges"/> edges, else a cached enclosing
     /// convex polygon simplified to <see cref="MaxRoomEdges"/> edges.
     /// </summary>
-    Vector2[] RoomFootprint(InteriorVolume room) =>
-        room.Footprint.Length <= MaxRoomEdges ? room.Footprint : _simplifiedRooms.GetValue(room, static r => SimplifyEnclosingHull(r.Footprint, MaxRoomEdges));
+    Vector2[] RoomFootprint(InteriorVolume room) => room.Footprint.Length <= MaxRoomEdges
+        ? room.Footprint
+        : _simplifiedRooms.GetValue(room, static r => SimplifyEnclosingHull(r.Footprint, MaxRoomEdges));
 
     /// <summary>
     /// Reduces a counter-clockwise convex polygon <paramref name="hull"/> to an enclosing convex polygon with at most <paramref name="maxEdges"/>
@@ -728,6 +729,7 @@ internal sealed class WorldLamps : IDisposable
     internal static Vector2[] SimplifyEnclosingHull(Vector2[] hull, int maxEdges)
     {
         if (hull.Length <= maxEdges || maxEdges < 3) return hull;
+
         var verts = new List<Vector2>(hull);
         while (verts.Count > maxEdges)
         {

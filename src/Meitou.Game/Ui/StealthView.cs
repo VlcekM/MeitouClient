@@ -187,7 +187,9 @@ sealed class StealthView(PlayerInterface player)
             if (!hasModTags && (!c.IsPlayer || c.Name.Length == 0)) continue;
 
             bool own = player.IsViewers(c);
-            if (!hasModTags && !own && (!player.ShowNames || player.Viewer.Mode != PlayerMode.FreeClans || player.PlayerTagRange <= 0 || !IsDrawn(c.Id))) continue;
+            if (!hasModTags && !own
+                && (!player.ShowNames || player.Viewer.Mode != PlayerMode.FreeClans || player.PlayerTagRange <= 0 || !IsDrawn(c.Id)))
+                continue;
             if (hasModTags && !own && !IsDrawn(c.Id)) continue;
 
             // FUN_1406e8100: a carried character's position is its carrier's feet (FUN_1405ce680) and its tag is lifted by one text-box height
@@ -241,7 +243,16 @@ sealed class StealthView(PlayerInterface player)
         float under = carried ? height : 0;
         float y = head.Y - 4 * scale - height - under;
         float stealthX = head.X - icons / 2;
-        float lightX = stealthX + layoutWidth * StealthIconShare;
+        AddSneakIconsAt(controls, c, state, n, stealthX, stealthX + layoutWidth * StealthIconShare, y);
+    }
+
+    /// <summary>
+    /// The stealth icon at <paramref name="stealthX"/> and the light-level icon at <paramref name="lightX"/>, on a tag whose top is
+    /// <paramref name="y"/>.
+    /// </summary>
+    void AddSneakIconsAt(List<UiControl> controls, CharacterSnapshot c, StealthExposure state, int n, float stealthX, float lightX, float y)
+    {
+        float layoutWidth = player.Width * NameTagWidth, height = TagHeight;
         var stealthBox = new UiRect(stealthX, y + height * 0.09375f, layoutWidth * StealthIconShare, height * 0.84375f);
         var lightBox = new UiRect(lightX, y, layoutWidth * LightIconShare, height);
         AddSneakIcons(controls, c, state, n, stealthBox, lightBox);
@@ -276,12 +287,7 @@ sealed class StealthView(PlayerInterface player)
         for (int i = 0; i < lines.Count; i++)
             AddSubtitle(controls, lines[i], $"{n}-{i}", head.X, y + height + i * SubtitleHeight);
 
-        if (own && c.Stealth is { } state)
-        {
-            var stealthBox = new UiRect(x, y + height * 0.09375f, layoutWidth * StealthIconShare, height * 0.84375f);
-            var lightBox = new UiRect(x + width - layoutWidth * LightIconShare, y, layoutWidth * LightIconShare, height);
-            AddSneakIcons(controls, c, state, n, stealthBox, lightBox);
-        }
+        if (own && c.Stealth is { } state) AddSneakIconsAt(controls, c, state, n, x, x + width - layoutWidth * LightIconShare, y);
     }
 
     /// <summary>
@@ -453,6 +459,9 @@ sealed class StealthView(PlayerInterface player)
         controls.Add(new($"nametag-sub-{key}", "TextBox", box, line.Text, "", "", true, style, Vector4.Zero, Pickable: false));
     }
 
+    /// <summary>
+    /// A colour's red, green and blue, each clamped to 0..1, as the text box style's "r g b".
+    /// </summary>
     static string FormatRgb(Vector4 c) =>
         FormattableString.Invariant($"{Math.Clamp(c.X, 0, 1)} {Math.Clamp(c.Y, 0, 1)} {Math.Clamp(c.Z, 0, 1)}");
 

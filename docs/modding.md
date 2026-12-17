@@ -1178,7 +1178,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     are no longer drawn there. `cold.LookBulgeLayers` lists each layer on a character (mod, bulges, strength, drawn) for diagnostics. Display
     only: not hashed or saved; set them again after a load. Engine API, not in the original.
   - **Verified** by `OgreMeshBulgeTests` (order kept out and in, all round, stretched and along a bone, normals, falloff, layers in load order
-    with strengths and steps, faulted mods, the mesh cache key); not yet seen in a running game.
+    with strengths and steps, faulted mods, the mesh cache key).
 - **Medical meters:** `AddMedicalMeter(label)` returns a `ModMeter` (`ModMeters`, `src/Meitou.Simulation/Bodies`): a bar on the medical panel after
   Hunger, in registration order. The mod's system sets a character's `MeterReading(Green, Value) { Yellow, Red, Arrows, Tooltip }` in the tick with
   `meter.Set(cold, reading)` (the character's own partition in a parallel phase) and hides it with `Clear`; layers are width fractions clamped to
@@ -2504,7 +2504,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `PlayerTown.ModTags[context.Id]` hold one tag per mod the same way, saved with the squad and on the outpost's town state; `PopulationSystem.SpawnIntoPlayerSquad` makes one
   character of a CHARACTER or ANIMAL_CHARACTER record as a new game makes the player's (a look rolled for the player's faction, body,
   starting items, name; a unique claimed as any spawn claims it) and adds it, standing idle on the ground at a walkable point, to a living
-  player squad, leading it when it has no leader. Only player squads: an NPC squad loaded from a save keeps only the save's members, so an
+  squad of any player faction (the host's or a multiplayer clan's, `SquadManagement.IsPlayerSquad`), leading it when it has no leader. Only player squads: an NPC squad loaded from a save keeps only the save's members, so an
   added NPC would be lost at the next save or unload (`SpawnPlatoon` adds NPCs). `SpawnIntoPlayerSquad(world, squadId, recordId, at, age)`
   makes an ANIMAL_CHARACTER at that age, its stats multiplier and size ([animals](game/animals.md#ageing)), where the four-argument call
   makes the adult of age 1; a CHARACTER ignores the age; `SpawnIntoPlayerSquad(world, squadId, recordId, at, new SpawnOptions(Age, IgnoreCaps))`
@@ -2514,7 +2514,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   entries). It returns the character's id, or none and adds nothing for another squad, another
   record type, a point that is not finite or not walkable, an age that is not finite or below 0, a unique already claimed, or the recruit's caps
   (`max squad size`, `max faction size`); `PopulationSystem.JoinPlayerSquad(world, character, squadId)` moves a living character that is not the
-  player's (a traveller who settles) into a living player squad as a recruit joins (the player's faction, orders and class; no AI, jobs or uniform
+  player's (a traveller who settles) into such a squad as a recruit joins (that squad's player faction, orders and class; no AI, jobs or uniform
   marks; written as a new member at the next save), leading it when it has no leader, and returns false, changing nothing, for another squad or
   character or at the same caps; a squad kept out of the faction size count (`SetSquadUncounted`) has only the squad cap for both;
   `PopulationSystem.Defect(world, character, faction, squadId)` moves a living, free NPC (not caged, not a slave) to another NPC faction

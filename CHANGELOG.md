@@ -5,7 +5,6 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 
 ## v0.33.0
 
-- Mods: list SavageBulldog's multiplayer Cannibalism, Nitoryu and Sparring ports as endorsed alternatives
 - Multiplayer: protocol 48, a server and its players all need 0.33.0
 - Multiplayer: servers keep one copy of each Meitou (extras become Edge Type 3; `--no-meitou-limit` turns it off), with RCON `meitous` and `returnmeitou` (#2660)
 - Multiplayer diplomacy: Meitou HUD alerts peace, alliance and war offers with Accept/Decline buttons; alliance actions are clan leaders only (#2568)

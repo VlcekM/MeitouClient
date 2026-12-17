@@ -64,6 +64,7 @@ public sealed class WorldEmitters(WwisePlayer player)
     /// The next emitter's game object id.
     /// </summary>
     ulong _next = FirstObject;
+
     /// <summary>
     /// The gain on the machines' sounds (<see cref="MachineGain"/>).
     /// </summary>
@@ -252,8 +253,8 @@ public sealed class WorldEmitters(WwisePlayer player)
     }
 
     /// <summary>
-    /// Gives the emitter its game object: registers it, sets its <c>Emitters</c> switch, places it, gives a machine's the <see cref="MachineGain"/> and
-    /// sends its intensity when that is not 0.
+    /// Gives the emitter its game object: registers it, sets its <c>Emitters</c> switch, places it, gives a machine's the
+    /// <see cref="MachineGain"/> and sends its intensity when that is not 0.
     /// </summary>
     void Register(Emitter e)
     {

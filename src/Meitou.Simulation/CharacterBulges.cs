@@ -3,7 +3,8 @@ using Meitou.Data.Characters;
 namespace Meitou.Simulation;
 
 /// <summary>
-/// A character's display-only look edits by layer (<see cref="ModLookBulges.Order"/>, load order), each with its strength. No list already published to a rendering worker is ever changed.
+/// A character's display-only look edits by layer (<see cref="ModLookBulges.Order"/>, load order), each with its strength. No list already
+/// published to a rendering worker is ever changed.
 /// </summary>
 internal sealed class CharacterBulges
 {

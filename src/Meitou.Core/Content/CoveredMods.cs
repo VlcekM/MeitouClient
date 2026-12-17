@@ -386,7 +386,8 @@ public static class CoveredMods
         "Sparring", [new(3776308916, 1788023150)], "[MeitouClient] Sparring Port", "MeitouSparringPort", 3857271598, "SavageBulldog");
 
     /// <summary>
-    /// enth's "Nitoryu: Dual Wielding Combat System" (workshop 3812165089, matched against its 2026-10-18 update), with SavageBulldog's multiplayer port.
+    /// enth's "Nitoryu: Dual Wielding Combat System" (workshop 3812165089, matched against its 2026-10-18 update), with SavageBulldog's
+    /// multiplayer port.
     /// </summary>
     static readonly EndorsedPort NitoryuMultiplayer = new(
         "Nitoryu", [new(3812165089, 1792351233)], "[MeitouClient] Nitoryu Port", "MeitouNitoryuPort", 3857167195, "SavageBulldog");

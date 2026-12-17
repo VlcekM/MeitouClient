@@ -1052,7 +1052,7 @@ public sealed partial class PopulationSystem
             int cap = pools.Ded ? 0 : (int)MathF.Floor(pools.Roaming.Current);
             var counts = new int[site.Nest!.RoamingSquads.Count];
             for (int i = 0; hold is not null && i < counts.Length; i++) counts[i] = hold.Templates.GetValueOrDefault(site.Nest.RoamingSquads[i].Id);
-            var customizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+            var customizers = CustomizersOf(world);
             long tick = world.Tick;
             var budget = new NestBudget(cap, (hold?.Members ?? 0) + remade, counts, 0, 64, 64, Guard: true);
             if (_work is null) SpawnWild(world, BuildNest(site, loadId, seed, walk, regions, players, budget, customizers, tick));
@@ -1066,12 +1066,18 @@ public sealed partial class PopulationSystem
         state.Planned = Math.Max(0, Math.Min(share, held + room) - held);
 
         var worldShare = WorldShareOf(world);
-        var sectorCustomizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+        var sectorCustomizers = CustomizersOf(world);
         long sectorTick = world.Tick;
-        if (_work is null) SpawnWild(world, BuildSector(site, loadId, seed, walk, regions, players, hold, worldShare, room: room,
-            customizers: sectorCustomizers, tick: sectorTick));
-        else _work.Add(() => _builtWild.Enqueue(BuildSector(site, loadId, seed, walk, regions, players, hold, worldShare, room: room,
-            customizers: sectorCustomizers, tick: sectorTick)));
+        if (_work is null)
+        {
+            SpawnWild(world, BuildSector(site, loadId, seed, walk, regions, players, hold, worldShare, room: room,
+                customizers: sectorCustomizers, tick: sectorTick));
+        }
+        else
+        {
+            _work.Add(() => _builtWild.Enqueue(BuildSector(site, loadId, seed, walk, regions, players, hold, worldShare, room: room,
+                customizers: sectorCustomizers, tick: sectorTick)));
+        }
     }
 
     /// <summary>
@@ -1346,7 +1352,8 @@ public sealed partial class PopulationSystem
             int faction = _data.SpawnFactionOf(template);
             if (PlaceInSector(minX, minZ, maxX, maxZ, faction, seed, key, walk, regions, players, spawn: true) is not { } spot) continue;
             var owner = faction >= 0 ? _data.FactionRecord(faction) : null;
-            if (BuildOne(template, faction, owner, key, seed, spot, customizers: customizers, tick: tick) is { } one) squads.Add(one with { Grounded = true });
+            if (BuildOne(template, faction, owner, key, seed, spot, customizers: customizers, tick: tick) is { } one)
+                squads.Add(one with { Grounded = true });
         }
 
         return topUp >= 0
@@ -1588,8 +1595,8 @@ public sealed partial class PopulationSystem
             }
 
             if (spot is null) continue;
-            if (BuildOne(template, faction, faction >= 0 ? _data.FactionRecord(faction) : null, key, seed, spot.Value,
-                customizers: customizers, tick: tick) is not { } one) continue;
+            var owner = faction >= 0 ? _data.FactionRecord(faction) : null;
+            if (BuildOne(template, faction, owner, key, seed, spot.Value, customizers: customizers, tick: tick) is not { } one) continue;
             squads.Add(one with { Grounded = true });
             members += one.Plan.TotalMembers;
         }

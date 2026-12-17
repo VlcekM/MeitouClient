@@ -171,7 +171,9 @@ public static class OgreMeshBulge
         if (data.Find(OgreVertexSemantic.Position) is not { Type: OgreVertexElementType.Float3 } position) return 0;
         if (!data.Buffers.TryGetValue(position.Source, out var positions)) return 0;
 
-        var normal = data.Find(OgreVertexSemantic.Normal) is { Type: OgreVertexElementType.Float3 } n && data.Buffers.ContainsKey(n.Source) ? n : null;
+        var normal = data.Find(OgreVertexSemantic.Normal) is { Type: OgreVertexElementType.Float3 } n && data.Buffers.ContainsKey(n.Source)
+            ? n
+            : null;
         int moved = 0;
         for (int v = 0; v < data.VertexCount; v++)
         {

@@ -107,6 +107,8 @@ sealed class NameTagOverrides
     /// </summary>
     public UiNameTagOverride? For(in UiNameTagContext initial, Action<UiDiagnostic>? report)
     {
+        // Its own walk, apart from UiHookSources.Walk (which copies the list on each call): this runs per character per frame, so it reads the
+        // cached snapshot and drops a faulted source the same way.
         var snapshot = _snapshot;
         if (snapshot.Length == 0) return null;
 

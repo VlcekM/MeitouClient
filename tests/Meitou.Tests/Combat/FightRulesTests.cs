@@ -117,8 +117,8 @@ public class FightRulesTests
     }
 
     /// <summary>
-    /// Stumble clips stay recorded in <see cref="CombatSlot.StumbleClip"/> after <see cref="CombatSlot.StunUntil"/> passes; <see cref="CombatSystem.HeldBy"/>
-    /// must unblock mod moves once <c>tick >= StunUntil</c>, matching every other stumble check in the simulation.
+    /// Stumble clips stay recorded in <see cref="CombatSlot.StumbleClip"/> after <see cref="CombatSlot.StunUntil"/> passes;
+    /// <see cref="CombatSystem.HeldBy"/> must unblock mod moves once <c>tick >= StunUntil</c>, matching every other stumble check in the simulation.
     /// </summary>
     [Fact]
     public void HeldBy_unblocks_mod_moves_once_stumble_expires()

@@ -138,7 +138,8 @@ public class SpawnCustomizationTests(ITestOutputHelper output)
 
         // Move camera onto the platoon so it activates and realizes characters with the persisted overrides.
         appearances.Calls.Clear();
-        w.Commands.Enqueue(new FocusCommand(new Vector3(p.Position.X, SyntheticTown.Ground(p.Position.X, p.Position.Y), p.Position.Y)) { Tick = w.Tick + 1 });
+        var focus = new Vector3(p.Position.X, SyntheticTown.Ground(p.Position.X, p.Position.Y), p.Position.Y);
+        w.Commands.Enqueue(new FocusCommand(focus) { Tick = w.Tick + 1 });
         for (int i = 0; i < 40 && p.State != PlatoonState.Loaded; i++) w.RunTicks(15);
 
         Assert.Equal(PlatoonState.Loaded, p.State);

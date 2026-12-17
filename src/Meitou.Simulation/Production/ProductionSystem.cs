@@ -741,17 +741,22 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
                 break;
             case TaskType.OperateStorage:
-                TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Haul, TaskType.OperateStorage, TaskSource.Order) { Site = order.Site is { } haulSite ? CanonicalSiteId(world, haulSite) : null });
+                string? haulSite = CanonicalSiteOf(world, order.Site);
+                TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Haul, TaskType.OperateStorage, TaskSource.Order) { Site = haulSite });
                 break;
             default:
-                {
-                    string? targetSite = order.Site is { } opSite ? CanonicalSiteId(world, opSite) : null;
-                    if (table.Cold(slot)!.OperateSite != targetSite)
-                        TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, order.Row, TaskSource.Order) { Site = targetSite });
-                    break;
-                }
+                string? targetSite = CanonicalSiteOf(world, order.Site);
+                if (table.Cold(slot)!.OperateSite != targetSite)
+                    TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, order.Row, TaskSource.Order) { Site = targetSite });
+
+                break;
         }
     }
+
+    /// <summary>
+    /// <see cref="CanonicalSiteId"/> of an order's site; null when the order names none.
+    /// </summary>
+    string? CanonicalSiteOf(World world, string? id) => id is null ? null : CanonicalSiteId(world, id);
 
     /// <summary>
     /// A turret site's post (its functionality's <c>use range</c> and <c>gun turret</c>): a town turret's own (its level state's floor and mount,
@@ -1259,12 +1264,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 if (cold.HaulSite is not null) { cold.HaulSite = null; cold.HaulFetch = null; }
                 continue;
             }
-            if (IsNatural(id))
-            {
-                string canonical = CanonicalSiteId(world, id);
-                if (!ReferenceEquals(canonical, id)) { cold.OperateSite = id = canonical; }
-            }
 
+            id = CanonicalOperateSite(world, cold, id);
             if (n.Task != (byte)CharacterTask.Operate)
             {
                 cold.OperateSite = null;
@@ -1291,6 +1292,19 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (world.Machines.Count == 0) _sweep = false;
+    }
+
+    /// <summary>
+    /// Moves an operator's natural rock site onto the zone-saved building standing at that rock (<see cref="CanonicalSiteId"/>); the site id it
+    /// works at.
+    /// </summary>
+    string CanonicalOperateSite(World world, CharacterCold cold, string id)
+    {
+        if (!IsNatural(id)) return id;
+
+        string canonical = CanonicalSiteId(world, id);
+        if (!ReferenceEquals(canonical, id)) cold.OperateSite = canonical;
+        return canonical;
     }
 
     /// <summary>
@@ -3391,6 +3405,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             world.Post(put, refused);
             return false;
         }
+
         if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type))
         {
             world.Post(put, $"{ShownText.Record(m.Data.Id, m.Data.Name)} does not take {item.ShownName()}.");

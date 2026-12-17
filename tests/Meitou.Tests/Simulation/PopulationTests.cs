@@ -385,11 +385,20 @@ public class PopulationTests
         var clan = world.Players.AddFaction(clanFaction);
         Assert.NotEqual(world.Players.Factions[0].Index, clan.Index);
 
-        var clanSquad = new Squad { Id = world.Squads.NextId(), TemplateId = "", Name = "Clan Settlers", Faction = clan.Index, Position = SyntheticTown.Centre };
+        var clanSquad = new Squad
+        {
+            Id = world.Squads.NextId(), TemplateId = "", Name = "Clan Settlers", Faction = clan.Index, Position = SyntheticTown.Centre,
+        };
         world.Squads.Add(clanSquad);
-        var deadClanSquad = new Squad { Id = world.Squads.NextId(), TemplateId = "", Name = "Dead", Faction = clan.Index, Dead = true, Position = SyntheticTown.Centre };
+        var deadClanSquad = new Squad
+        {
+            Id = world.Squads.NextId(), TemplateId = "", Name = "Dead", Faction = clan.Index, Dead = true, Position = SyntheticTown.Centre,
+        };
         world.Squads.Add(deadClanSquad);
-        var platoonClanSquad = new Squad { Id = world.Squads.NextId(), TemplateId = "", Name = "Platoon", Faction = clan.Index, PlatoonId = 0, Position = SyntheticTown.Centre };
+        var platoonClanSquad = new Squad
+        {
+            Id = world.Squads.NextId(), TemplateId = "", Name = "Platoon", Faction = clan.Index, PlatoonId = 0, Position = SyntheticTown.Centre,
+        };
         world.Squads.Add(platoonClanSquad);
 
         var at = new Vector2(SyntheticTown.Centre.X, SyntheticTown.Centre.Z);

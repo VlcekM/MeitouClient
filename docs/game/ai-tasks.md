@@ -1863,7 +1863,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   `Squatters` of signal 17, stay at their ruins' campfires and stools, within 120 of where they started), and the furniture its residents' nest stood round it counts
   ([zones](../formats/zones.md#nest-debris-and-loot); a ruin has no interior of its own). Meitou: `HomeSpotKind.Chair` (spots), `Training` and `Workstation`
   (MINE, RESEARCH, REFINERY, CRAFTING pieces of the interior layout; `TownBuilding.Furniture`), then the nest's pieces (`NestBuildings.FurnitureOf`), of `Blackboard.OwnHome`
-  are the candidates; `TownPlaceClaims.HasStayingFurniture` is the desire (0 without any), members draw a free
+  are the candidates; the desire is 1 for a member that claimed a free piece and can reach it (`Blackboard.StaySeatClaims`), else 0, so
+  squadmates left without one take another goal rather than stand idle on the home's origin (#2498; an engine choice beside the distinct claims), members draw a free
   piece at random (`FreeFurniture`; distinct pieces per member is the engine's claim, **Observed**), sit on a chair, stand at a dummy, or stand at a workstation facing it at the machine's work clip and
   hunger rate (`PretendOperate`: 221's look). At a dummy or workstation it stands as 87's town workers do ([work
   distance](buildings-production.md#work-distance), `AiSystem.AtPiece`, and `PlanContext.At` uses the same reach for a claimed pretended piece so

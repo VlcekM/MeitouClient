@@ -44,6 +44,7 @@ public sealed partial class ProductionSystem
         }
 
         string siteId = CanonicalSiteId(world, add.Site);
+
         // A door's repair with Shift gives the engineer job on the door (FUN_1407fc6e0's 95, whose job is 125).
         bool door = world.Fixtures.Find(siteId) is { Kind: Locks.FixtureKind.Door };
         bool corpseDisposal = add.Type == TaskType.FeedCorpseIntoMachine && OrderedMachine(world, siteId) is not null;

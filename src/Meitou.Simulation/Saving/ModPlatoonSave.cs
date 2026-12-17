@@ -26,10 +26,19 @@ public static class ModPlatoonSave
     public const string CapKey = "meitou mod cap";
 
     /// <summary>
-    /// The PLATOON keys of a mod spawn's look overrides (<see cref="Platoon.SpawnOverrides"/>): gender bool, allowed RACE references, and weighted
-    /// RACE override references (value 0 is the weight).
+    /// The PLATOON bool of a mod spawn's gender override (<see cref="Platoon.SpawnOverrides"/>).
     /// </summary>
-    public const string FemaleKey = "meitou mod female", RacesKey = "meitou mod races", RaceOverridesKey = "meitou mod race overrides";
+    public const string FemaleKey = "meitou mod female";
+
+    /// <summary>
+    /// The PLATOON references of a mod spawn's allowed RACEs (<see cref="Platoon.SpawnOverrides"/>).
+    /// </summary>
+    public const string RacesKey = "meitou mod races";
+
+    /// <summary>
+    /// The PLATOON references of a mod spawn's weighted RACE overrides (<see cref="Platoon.SpawnOverrides"/>; value 0 is the weight).
+    /// </summary>
+    public const string RaceOverridesKey = "meitou mod race overrides";
 
     /// <summary>
     /// The PLATOON keys of a hold a mod took in its name (<see cref="Platoon.HoldOwner"/>).

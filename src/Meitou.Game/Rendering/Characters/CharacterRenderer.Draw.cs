@@ -843,8 +843,7 @@ internal sealed unsafe partial class CharacterRenderer
             uint gearFlags = 0;
             var instance = new CharInstance
             {
-                Model = GlowModel(part, in l, part.IsBody || part.Material.Bloody ? WithBlood(model, l.Blood) : GearModel(part, in l, model, ref gearFlags),
-                    ref gearFlags),
+                Model = GlowModel(part, in l, PartModel(part, in l, model, ref gearFlags), ref gearFlags),
                 BoneBase = (uint)l.BoneBase,
                 Material = (uint)part.Material.Slot,
                 Flags = (interior ? 1u : 0u) | l.Soak | HiddenFlags(part, l.Asset) | gearFlags,
@@ -1155,8 +1154,7 @@ internal sealed unsafe partial class CharacterRenderer
         uint gearFlags = 0;
         var instance = new CharInstance
         {
-            Model = GlowModel(part, in l, part.IsBody || part.Material.Bloody ? WithBlood(f.Model, l.Blood) : GearModel(part, in l, f.Model, ref gearFlags),
-                ref gearFlags),
+            Model = GlowModel(part, in l, PartModel(part, in l, f.Model, ref gearFlags), ref gearFlags),
             BoneBase = (uint)l.BoneBase,
             Material = (uint)part.Material.Slot,
             Flags = (l.Interior ? 1u : 0u) | l.Soak | HiddenFlags(part, l.Asset) | gearFlags,
@@ -1372,6 +1370,13 @@ internal sealed unsafe partial class CharacterRenderer
         if (l.Surface is { } values && slot is { } s) values.TryGetValue((part.Material.SurfaceHook - 1, s), out v);
         (previous.M14, previous.M24, previous.M34, previous.M44) = (v.X, v.Y, v.Z, v.W);
     }
+
+    /// <summary>
+    /// A part's matrix with its blood: the body's amounts on the body and on a bloody part (a stump, docs/game/blood-decals.md "On the body"),
+    /// else the gear blood (<see cref="GearModel"/>).
+    /// </summary>
+    static Matrix4x4 PartModel(AssetPart part, in Live l, Matrix4x4 model, ref uint gearFlags) =>
+        part.IsBody || part.Material.Bloody ? WithBlood(model, l.Blood) : GearModel(part, in l, model, ref gearFlags);
 
     /// <summary>
     /// The matrix with the body's blood amounts in the w of its four rows (the vertex program reads only their xyz): two parts a float, part 2j in

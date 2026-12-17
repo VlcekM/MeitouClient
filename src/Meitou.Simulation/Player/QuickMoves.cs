@@ -155,8 +155,9 @@ sealed class QuickMoves(PopulationData? data)
 
     /// <summary>
     /// A right click into another player character's open window (<c>FUN_140713d20</c>): units into its bag window first when open, then its slots,
-    /// then its grid (<see cref="InventoryCommands.MoveInto"/>), money into the purse instead (<see cref="PlayerSystem.CashTaken"/>); only within the item move's reach of the clicked character
-    /// (<see cref="ItemMoveReach.CharactersNear"/>, "Out of trading range."), as a drag between the two windows. A worn bag with contents stays.
+    /// then its grid (<see cref="InventoryCommands.MoveInto"/>), money into the purse instead (<see cref="PlayerSystem.CashTaken"/>); only within
+    /// the item move's reach of the clicked character (<see cref="ItemMoveReach.CharactersNear"/>, "Out of trading range."), as a drag between the
+    /// two windows. A worn bag with contents stays.
     /// </summary>
     void QuickMoveInto(World world, QuickMoveItem quick, int source, CharacterCold from, Inventory holder, ItemInstance item)
     {

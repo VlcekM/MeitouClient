@@ -16,7 +16,8 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
   to the nearest loaded building of that id, #2017; its own placement still sets its power and emitter id). Their direct light is
   clipped to its convex footprint and height range with a0.5-unit surface tolerance, no clipping while the lamps are traced (the rays stop the light at the walls; **Observed** bar set: the hull trimmed the wall round a door into a dark polygon) (see [zones](formats/zones.md#interior-masks)). Untraced, a surface lit as an interior (the room's walls and furniture, `giInterior`) takes its room's lamps 40 units past the footprint (`WorldLamps.RoomInteriorSlack`, `LAMP_ROOM_SLACK`); the rest keep the tight tolerance, so the street stays dark (**Observed**, the Storm House's teal tubes, lamp shadows off: the dark polygon round the doorway gone, the street through the door unchanged).
   **Observed** (#1799's save, lamp shadows off): two player-built Ceiling Lamps raise the wooden floor inside by 119 of 255 mean brightness and the
-  ground beside the house by under 1 (59 before the fixtures took their parent's mask). Masks above 32 edges are unsupported; direct lamps have
+  ground beside the house by under 1 (59 before the fixtures took their parent's mask). A mask above 32 edges is replaced by an enclosing convex hull of 32 (`WorldLamps.SimplifyEnclosingHull`: the edge
+  whose removal adds the smallest triangle goes first, its neighbours extended to meet), so its room's lamps still light it; direct lamps have
   no occluder shadows within that hull.
   - Night-only lamps (`WorldLightRule.Night`: every building not indoors, [lights](formats/lights.md#when-a-light-is-on)) are left out while the daylight factor is above 0.1;
     the rest are always on. The `interiorlamps` switch (Meitou, default) keeps interior-layout lamps on by day too; Faithful: night only.

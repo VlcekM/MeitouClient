@@ -351,10 +351,10 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
-    /// Raises the character's ledger entry of booking faction <paramref name="key"/> (named <paramref name="name"/>; <see cref="BountyLedger.NoFaction"/>
-    /// for the original's null key) by <paramref name="amount"/>,
-    /// no higher than <see cref="int.MaxValue"/>, and stamps the time of its last raise (<c>FUN_140853e20</c>: added and stamped unconditionally, no
-    /// crime bit), as dialogue's assigned bounty and a mod's do. Returns the entry.
+    /// Raises the character's ledger entry of booking faction <paramref name="key"/> (named <paramref name="name"/>;
+    /// <see cref="BountyLedger.NoFaction"/> for the original's null key) by <paramref name="amount"/>, no higher than <see cref="int.MaxValue"/>,
+    /// and stamps the time of its last raise (<c>FUN_140853e20</c>: added and stamped unconditionally, no crime bit), as dialogue's assigned
+    /// bounty and a mod's do. Returns the entry.
     /// </summary>
     internal static BountyEntry Raise(World world, CharacterCold c, int key, string name, int amount)
     {
@@ -1284,8 +1284,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
-    /// The bounty lines of a character for the HUD (<see cref="BountyBook.Lines"/>); <paramref name="local"/> is the local key (<see cref="LocalKey(World,
-    /// int)"/>), by default none (-1: no line is local).
+    /// The bounty lines of a character for the HUD (<see cref="BountyBook.Lines"/>); <paramref name="local"/> is the local key
+    /// (<see cref="LocalKey(World, int)"/>), by default none (-1: no line is local).
     /// </summary>
     public static IReadOnlyList<BountyLine> Lines(CharacterCold c, long tick, float tickSeconds, int local = -1) =>
         BountyBook.Lines(c, tick, tickSeconds, local);

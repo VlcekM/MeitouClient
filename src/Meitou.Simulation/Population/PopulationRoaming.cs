@@ -1294,12 +1294,14 @@ public sealed partial class PopulationSystem
         }
 
         var overrides = p.SpawnOverrides;
-        var customizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+        var customizers = CustomizersOf(world);
         long tick = world.Tick;
         int siteIndex = p.Origin;
         if (_work is null)
-            FinishRoamer(world, new BuiltRoamer(id, BuildRoamer(p.TemplateId, p.Faction, p.Key, seed, position, p.MemberCap, overrides, siteIndex,
-                customizers, tick)));
+        {
+            var built = BuildRoamer(p.TemplateId, p.Faction, p.Key, seed, position, p.MemberCap, overrides, siteIndex, customizers, tick);
+            FinishRoamer(world, new BuiltRoamer(id, built));
+        }
         else
         {
             string template = p.TemplateId;
@@ -1824,7 +1826,7 @@ public sealed partial class PopulationSystem
         var role = squad.Leader.IsNone ? SquadRole.Leader : SquadRole.Squad1;
         ulong key = Rng.Mix(SeedSalts.ModMember ^ Rng.Key(next));
         int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.PlayerLook) & 0x7FFFFFFF);
-        var customizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+        var customizers = CustomizersOf(world);
         var look = CreateLook(record.StringId, _data.FactionRecord(squad.Faction).Id, squad.Faction, lookSeed, templateId: null, siteIndex: -1,
             isPlayer: true, isAnimal: animal, options, customizers, world.Tick, out var resolved);
         float age = animal ? (resolved?.Age ?? options.Age) : 1;

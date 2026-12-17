@@ -36,9 +36,14 @@ sealed class IdleSeatPolicy : IHookHolder
     readonly ParallelHooks<IIdleSeatFilter> _hooks = new(0x49534541, "idle seat filter");
 
     /// <summary>
-    /// The sites with an explicit operator, and the town seats operated through a code mod's row.
+    /// The sites with an explicit operator.
     /// </summary>
-    readonly HashSet<string> _operators = new(StringComparer.Ordinal), _modOperators = new(StringComparer.Ordinal);
+    readonly HashSet<string> _operators = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The town seats operated through a code mod's row.
+    /// </summary>
+    readonly HashSet<string> _modOperators = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Registers a system that implements the filter.
@@ -63,7 +68,8 @@ sealed class IdleSeatPolicy : IHookHolder
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!table.Next[i].Alive || table.Next[i].Task != (byte)CharacterTask.Operate
-                || table.Cold(i) is not { OperateSite: { } site } cold) continue;
+                || table.Cold(i) is not { OperateSite: { } site } cold)
+                continue;
 
             _operators.Add(site);
             if (cold.Running is { } run && (int)run.Row >= SimulationExtensions.FirstModCode) _modOperators.Add(site);
@@ -89,11 +95,7 @@ sealed class IdleSeatPolicy : IHookHolder
     internal bool Allows(World world, CharacterId character, TownBuilding building, HomeSpot spot)
     {
         if (spot.Kind is not (HomeSpotKind.Chair or HomeSpotKind.ThroneSeat or HomeSpotKind.Training)) return true;
-
-        if (building.RuntimeKey is { } key)
-        {
-            if (world.Buildings.Find(key) is not { } site || !BuiltSeatOpen(world, site) || _operators.Contains(key)) return false;
-        }
+        if (building.RuntimeKey is { } key && !BuiltSeatFree(world, key)) return false;
 
         if (spot.Kind is not (HomeSpotKind.Chair or HomeSpotKind.ThroneSeat)) return true;
         if (!_hooks.Active && _modOperators.Count == 0) return true;
@@ -112,6 +114,12 @@ sealed class IdleSeatPolicy : IHookHolder
 
         return allowed;
     }
+
+    /// <summary>
+    /// Whether the built piece <paramref name="key"/> stands open to idle sitting (<see cref="BuiltSeatOpen"/>) with no explicit operator.
+    /// </summary>
+    bool BuiltSeatFree(World world, string key) =>
+        world.Buildings.Find(key) is { } site && BuiltSeatOpen(world, site) && !_operators.Contains(key);
 
     /// <summary>
     /// A filter's answer, with a failure leaving the previous verdict unchanged.

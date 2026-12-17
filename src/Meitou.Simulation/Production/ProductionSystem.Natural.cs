@@ -72,6 +72,10 @@ public sealed partial class ProductionSystem
     /// steady-state per-tick checks are O(1) and zero-allocation.
     /// </summary>
     readonly Dictionary<string, string> _canonicalSites = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The <see cref="BuildingRegistry.Revision"/> <see cref="_canonicalSites"/> was filled at (-1: never).
+    /// </summary>
     long _canonicalRevision = -1;
 
     /// <summary>
@@ -111,8 +115,10 @@ public sealed partial class ProductionSystem
         record = default;
         position = default;
         if (!IsNatural(id)) return false;
+
         int at = id.LastIndexOf('@');
         if (at <= NaturalPrefix.Length) return false;
+
         var span = id.AsSpan(at + 1);
         int c1 = span.IndexOf(',');
         if (c1 <= 0) return false;
@@ -136,6 +142,7 @@ public sealed partial class ProductionSystem
     internal string CanonicalSiteId(World world, string id)
     {
         if (!IsNatural(id)) return id;
+
         long rev = world.Buildings.Revision;
         if (_canonicalRevision != rev)
         {

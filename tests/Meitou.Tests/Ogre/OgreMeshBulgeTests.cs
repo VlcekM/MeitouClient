@@ -381,7 +381,8 @@ public sealed class OgreMeshBulgeTests
         Assert.Equal(Vector3.UnitY + Vector3.UnitX, placed.Centre, new VectorClose());
         Assert.Equal(Vector3.UnitX, placed.Forward, new VectorClose());
         Assert.True(OgreMeshBulge.Move(placed.Centre + Vector3.UnitX * 2, placed) != placed.Centre + Vector3.UnitX * 2);
-        Assert.Equal(placed.Centre + Vector3.UnitZ * 2, OgreMeshBulge.Move(placed.Centre + Vector3.UnitZ * 2, placed with { Forward = Vector3.Zero }));
+        var ahead = placed.Centre + Vector3.UnitZ * 2;
+        Assert.Equal(ahead, OgreMeshBulge.Move(ahead, placed with { Forward = Vector3.Zero }));
 
         var modelAxes = Assert.Single(MeshEdits.Of(null, look.WithBulges([arm with { AlongBone = false }]), rig)!.Bulges!);
         Assert.Equal(Vector3.UnitY + Vector3.UnitZ, modelAxes.Centre);

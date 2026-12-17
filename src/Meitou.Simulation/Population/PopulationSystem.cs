@@ -1095,7 +1095,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // code mod's guests (docs/game/factions-squads-towns.md "Town residents").
         var owned = _data.PlayerOwnedIn(world, site.Index);
         var admit = _data.ResidentAdmit(site.Index, _data.PlayerFactionAt(world, site.Index));
-        var customizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+        var customizers = CustomizersOf(world);
         long tick = world.Tick;
         if (_work is null)
         {
@@ -1858,7 +1858,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         var faction = (uint)squad.Faction < (uint)_data.Factions.Count ? _data.FactionRecord(squad.Faction) : null;
         ulong key = Rng.Mix(SeedSalts.PrisonerSquad ^ homeKey ^ (ulong)entry << 48);
-        var customizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+        var customizers = CustomizersOf(world);
         var built = BuildOne(SquadTemplate.From(record), squad.Faction, faction, key, world.Seed, owner.Position,
             siteIndex: squad.Town, customizers: customizers, tick: world.Tick);
         return built is null ? null : built with { NearY = owner.NearY };
@@ -1999,20 +1999,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             int faction = plan.Template.Faction is { } tf && _data.FactionIndex(tf) is var fi and >= 0 ? fi : squad.Faction;
             string? lookFaction = (uint)faction < (uint)_data.Factions.Count ? _data.FactionRecord(faction).Id : null;
             var members = new List<BuiltMember>();
-            var customizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+            var customizers = CustomizersOf(world);
             int siteIndex = site?.Index ?? -1;
             foreach (var m in plan.Members)
             {
-                var memberPlan = m;
-                var initial = customizers is { Active: true } && memberPlan.IsAnimal && memberPlan.Age != 1
-                    ? SpawnOptions.Default with { Age = memberPlan.Age }
-                    : null;
+                var initial = customizers is { Active: true } && m.IsAnimal && m.Age != 1 ? SpawnOptions.Default with { Age = m.Age } : null;
                 int lookSeed = (int)(Rng.Hash(world.Seed, ownerKey, RngPurpose.Spawn, SeedSalts.SlaveLook + (ulong)n++) & 0x7FFFFFFF);
-                var look = CreateLook(memberPlan.RecordId, lookFaction, faction, lookSeed, plan.Template.Id, siteIndex, isPlayer: false,
-                    memberPlan.IsAnimal, initial, customizers, world.Tick, out var resolved);
-                if (memberPlan.IsAnimal && resolved is not null && resolved.Age != (initial?.Age ?? memberPlan.Age))
-                    memberPlan = memberPlan with { Age = resolved.Age };
-                members.Add(new BuiltMember(memberPlan, look));
+                members.Add(BuildMember(m, lookFaction, faction, lookSeed, plan.Template.Id, siteIndex, initial, customizers, world.Tick));
             }
 
             int platoonId = withPlatoon ? world.Platoons.NextId() : -1;
@@ -2321,7 +2314,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (replacements.Count == 0 || _data.Db.Find(replacements[0].TargetStringId) is null) continue;
             string replacement = replacements[0].TargetStringId;
             string? faction = built.Faction >= 0 && built.Faction < _data.Factions.Count ? _data.FactionRecord(built.Faction).Id : null;
-            var customizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+            var customizers = CustomizersOf(world);
             int repSeed = (int)(Rng.Hash(world.Seed, Rng.StableHash(replacement) ^ (ulong)squadId << 32, RngPurpose.Spawn,
                 SeedSalts.MemberLook + (ulong)i) & 0x7FFFFFFF);
             var look = member.Plan.IsAnimal

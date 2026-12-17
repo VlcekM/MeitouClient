@@ -720,7 +720,7 @@ public sealed partial class PopulationSystem
         ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
         var member = new MemberPlan(recordId, role, next.Slot, default, false, 1);
         int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
-        var customizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+        var customizers = CustomizersOf(world);
         var look = CreateLook(recordId, _data.FactionRecord(faction).Id, faction, lookSeed, templateId, site.Index, isPlayer: false, isAnimal: false,
             options: null, customizers, world.Tick, out _);
         var plan = new SquadPlan(template, [member], [], []);
@@ -789,7 +789,7 @@ public sealed partial class PopulationSystem
         ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
         var member = new MemberPlan(recordId, role, next.Slot, default, false, 1);
         int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
-        var customizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+        var customizers = CustomizersOf(world);
         var look = CreateLook(recordId, _data.FactionRecord(squad.Faction).Id, squad.Faction, lookSeed, squad.TemplateId, squad.Town,
             isPlayer: false, isAnimal: false, options: null, customizers, world.Tick, out _);
         var plan = new SquadPlan(TemplateOf(squad), [member], [], []);
@@ -898,13 +898,13 @@ public sealed partial class PopulationSystem
     /// </summary>
     (BuiltSquad? Built, ulong Key) RollTemplate(World world, Platoon p)
     {
-        var customizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+        var customizers = CustomizersOf(world);
         long tick = world.Tick;
         for (int t = 0; t < 8; t++)
         {
             ulong key = Rng.Mix(SeedSalts.RoamingPool ^ (ulong)p.Id << 8 ^ (ulong)world.Tick << 24 ^ (ulong)t << 56);
-            if (BuildRoamer(p.TemplateId, p.Faction, key, world.Seed, p.Position, p.MemberCap, p.SpawnOverrides, p.Origin, customizers, tick) is { } built)
-                return (built, key);
+            var built = BuildRoamer(p.TemplateId, p.Faction, key, world.Seed, p.Position, p.MemberCap, p.SpawnOverrides, p.Origin, customizers, tick);
+            if (built is not null) return (built, key);
         }
 
         return (null, 0);
@@ -1200,7 +1200,7 @@ public sealed partial class PopulationSystem
         var walk = world.Walkability;
         var regions = RegionsOf(world);
         var spots = players;
-        var customizers = world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+        var customizers = CustomizersOf(world);
         long tick = world.Tick;
         if (_work is null)
             SpawnWild(world, BuildNest(site, loadId, seed, walk, regions, spots, budget, customizers, tick));

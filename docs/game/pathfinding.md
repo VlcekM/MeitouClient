@@ -807,8 +807,8 @@ zones holding a building with an interior stopping at a different step.
 When no step links and the zone's own seeds keep none of the door's exterior polygons, the door joins those pruned polygons (`JoinFromNextZone`): its
 approach can be kept only from the next zone ([zone borders](#zone-borders)), whose closure spreads from its seeds over links to the rooms; the
 build's carry does not cross the link (as a doorless join's), and it needs a portal's overlap where the approach step does. **Observed** (#2744, a
-player's Small Shack in 25.34 whose doorway lies on the border with 25.35, its porch ramp reaching the ground only in 25.35): the door joined nothing
-and no path led in or out with the door open; now paths lead in, out and to the back room, and none with the door locked. The step links no door in
+player's Small Shack in 25.34 whose doorway lies on the border with 25.35, its porch ramp reaching the ground only in 25.35): with this step paths
+lead in, out and to the back room with the door open, and none with it locked; without it the door joins nothing and no path leads in or out. The step links no door in
 the 18 zones this section names (`meitou-tools navmesh --verbose`, plain install).
 **Door painters** (engine choice): in an interior a door painter that does not reach `DoorHullDepth` (4) into the hull is swept toward the door's inner
 marker, at most `DoorHullReach` (12), until it does (`ZoneGeometryGatherer.ReachIntoHull`; the original shifts its painters 5 along one local axis, Generator below). **Observed** (`meitou-tools navmesh`): Heft's bar, the Outpost s-III `47.16:241-Newwworld-INGAME`, has its

@@ -1823,7 +1823,10 @@ squad mates' backpacks; bites of 50) and NPCs are fed by their hunger floor, not
 Inventory moves validate snapshot identity, bounds, occupancy, stack limits and equipment
 type/armour slot. Weapon sections are 10×2 (back) and 7×1 (hip); other equipment slots hold
 one compatible item (the belt: an ITEM with `slot` 14, the lanterns, [lights](formats/lights.md#carried-lanterns)). These are engine constraints, not a complete original-game rule set.
-Backpacks move intact between pockets and their attachment slot; a bag goes inside a bag, a building's or a container's grid only empty ("Container cannot be placed here unless it is empty.": the original's building grid is a `backpack_content` section, [machine inventory sections](formats/save.md#folder-and-state-mapping); `InventoryCommands.SiteGridRefusal`). Equipment moves refresh worn appearance and combat gear; pocket armour
+Backpacks move intact between pockets and their attachment slot; a bag goes inside a bag, a building's or a container's grid only empty
+("Container cannot be placed here unless it is empty.": the original's building grid is a `backpack_content` section,
+[machine inventory sections](formats/save.md#folder-and-state-mapping); `InventoryCommands.SiteGridRefusal`). Equipment moves refresh worn
+appearance and combat gear; pocket armour
 does not grant worn bonuses. Race limits apply to every equipment and prosthetic slot of a character (drag, right click, trade, loot, captive clothing; `ItemInstance.WearableBy`, rule in [holding an item](game/ui-screens.md#6-inventory-trade-dialogue-build)); worn items are never taken off for it. `InventoryCommands.Arrange` and `Inventory.AddTo` follow the original's ARRANGE and auto-add; a limited storage's
 stacks start from 1 (`Inventory.Limited`). Rules: [holding an item](game/ui-screens.md#6-inventory-trade-dialogue-build).
 
@@ -2883,7 +2886,8 @@ optional), `EdgeGap` (site, point -> gap to its footprint hull; the host's).
   `2000 + (i << 16) + 2k` and `+1`, r = the footprint radius, at least `Reach` (engine: the original's bounding box is
   not in the sim). A destroyed flag (a save's, or a wall line hit to 0) turns a player-built building into a ruin on the next tick; a town house waits for Repair
   (**Verified** rule: progress 0.4 x target, delivered floor(delivered x U[0.3, 0.5) + 0.5)).
-- Engineer job (125, run by the [job lists](#production)): `EngineerWork` scores the faction's sites that `NeedsWork`,
+- Engineer job (125, run by the [job lists](#production)): `EngineerWork` scores the faction's sites (an obedient slave's: its owner's, which
+  its material sources follow too, `ConstructionSystem.WorkOwner`) that `NeedsWork`,
   not paused, destroyed, attached or being dismantled, and the doors needing repair of its complete ones and of the town houses it owns (at the leaf),
   `max(2 (1 - d^2/9000^2), 0.0001) / (n + 1)` (d 3D, n others working it), skipping a stalled site the character carries
   nothing for and `Source` cannot feed; `StartBuilding` sends it there (a door: the door repair). Without the job nobody builds unordered (the original has no other auto-build).

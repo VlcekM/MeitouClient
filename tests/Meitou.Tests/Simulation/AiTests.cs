@@ -244,7 +244,10 @@ public class AiTests
         using var world = new SimWorld(new WorldSettings { Seed = 5, StartHours = 12, MinPartitionSize = 1 }, walk,
             [new PlayerSystem(), ai, new MovementSystem(new PathService(walk, true))]);
 
-        var squad = new Squad { Id = 1, TemplateId = template.StringId, Faction = data.FactionIndex("10-t"), Town = 0, HomeBuilding = house, Position = house.Position };
+        var squad = new Squad
+        {
+            Id = 1, TemplateId = template.StringId, Faction = data.FactionIndex("10-t"), Town = 0, HomeBuilding = house, Position = house.Position,
+        };
         for (int i = 0; i < 3; i++)
         {
             var id = world.Characters.Spawn(

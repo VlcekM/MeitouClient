@@ -59,6 +59,9 @@ internal sealed record MeshEdits(ArmourClipFix.Spec? Fit, MeshBulge[]? Bulges)
     public bool Equals(MeshEdits? other) =>
         other is not null && Equals(Fit, other.Fit) && (Bulges ?? []).AsSpan().SequenceEqual(other.Bulges ?? []);
 
+    /// <summary>
+    /// The hash of the fit and of every bulge in order, matching <see cref="Equals(MeshEdits?)"/>.
+    /// </summary>
     public override int GetHashCode()
     {
         var hash = new HashCode();

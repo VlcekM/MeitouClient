@@ -337,6 +337,10 @@ public sealed class Platoon
     /// and hashed only when set.
     /// </summary>
     public int MemberCap { get; set; }
+
+    /// <summary>
+    /// The normalized look overrides behind <see cref="SpawnOverrides"/>.
+    /// </summary>
     Population.SpawnOptions? _spawnOverrides;
 
     /// <summary>

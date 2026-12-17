@@ -4,7 +4,7 @@ A runbook for playing and developing Meitou on a Mac.
 
 ## 1. What you need
 
-- macOS on Apple silicon. Tested on 14.6.1.
+- macOS on Apple silicon (**Observed** working on 14.6.1).
 - [Homebrew](https://brew.sh)
 - .NET 11 SDK (Meitou's `global.json` pins it)
 - git
@@ -45,7 +45,7 @@ Meitou only finds Kenshi automatically in a Windows Steam library. On a Mac, set
 export KENSHI_PATH="$HOME/games/kenshi"
 ```
 
-`kenshiPath` in `meitou.local.json` also works
+`kenshiPath` in a `meitou.local.json` also works.
 
 ## 4. Option 1: Play the Game
 
@@ -61,8 +61,8 @@ The launcher keeps its settings and installed versions in `~/Library/Application
 
 ```bash
 mkdir -p ~/repos && cd ~/repos
-git clone https://github.com/Meitou-Modding-Ecosystem/MeitouClientSandbox.git
-cd MeitouClientSandbox
+git clone https://github.com/VlcekM/MeitouClient.git
+cd MeitouClient
 ```
 
 Build and run with the macOS dev script, which produces `src/Meitou.Game/bin/Release/MeitouClient.app`:
@@ -71,10 +71,10 @@ Build and run with the macOS dev script, which produces `src/Meitou.Game/bin/Rel
 tools/scripts/meitou-dev-macos.sh --help
 ```
 
-Any game flag can be passed through it, for example `--continue` or `--list-starts`. See `docs/launch-options.md` for the full list, including the flags for starting a new game and using a custom mods `.cfg` *(check their exact names there)*.
+Any game flag can be passed through it, for example `--continue`, `--new-game [start]` or `--mods-cfg <file>`; [launch options](launch-options.md) lists them all.
 
 The game writes `log.txt` next to the executable, inside `MeitouClient.app/Contents/MacOS/`. macOS crash reports land in `~/Library/Logs/DiagnosticReports/`.
 
 ## 6. Known macOS issues
 
-- **Debug menu key:** on Metal, plain F10 opens graphics settings, so the debug menu is **Control+F10**. On a Mac laptop, also hold **Fn** (Control+Fn+F10), or turn on *System Settings > Keyboard > Keyboard Shortcuts > Function Keys > Use F1, F2, etc. keys as standard function keys*. The in-game help text still says F10.
+- **Debug menu key:** on Metal, plain F10 opens graphics settings, so the debug menu is **Control+F10**. On a Mac laptop, also hold **Fn** (Control+Fn+F10), or turn on *System Settings > Keyboard > Keyboard Shortcuts > Function Keys > Use F1, F2, etc. keys as standard function keys*.

@@ -1286,7 +1286,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             // Static guard's finder (FUN_14099edd0, Verified; 38 and 268 both register it, 268 with the indoors flag; 157 has its own, FUN_14099f1a0)
             // returns 0.5 on its normal exit; only its visitor branch (the guard post nearest a neutral stranger in the home) returns 1.
             // Staying home needs a free piece of the home's staying furniture claimed for this member (TownPlaceClaims.ClaimSeats): without one,
-            // returning 1 sends seatless squadmates to clump idle on the hut origin instead of letting them fall through to wandering/patrolling (#2498).
+            // returning 1 sends seatless squadmates to clump idle on the hut origin instead of letting them fall through to wandering or patrolling
+            // (#2498).
             AiBehaviour.Post when type == TaskType.StayInHome =>
                 board.StaySeatClaims.Contains(self.Slot) && !mind.SeatUnreachable ? 1 : 0,
             AiBehaviour.Post when type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly =>

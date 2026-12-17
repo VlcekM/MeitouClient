@@ -65,7 +65,8 @@ public sealed class NameTagOverridesTests(ITestOutputHelper output)
 
         using var badThrow = host.Register(new Ext("bad-throw", r => r.AddNameTagOverrides(_ => throw new InvalidOperationException("boom"))));
         using var badBlank = host.Register(new Ext("bad-blank", r => r.AddNameTagOverrides(_ => new UiNameTagOverride { Caption = "   " })));
-        using var badColour = host.Register(new Ext("bad-colour", r => r.AddNameTagOverrides(_ => new UiNameTagOverride { TextColour = new Vector4(float.NaN, 0, 0, 1) })));
+        var nanColour = new UiNameTagOverride { TextColour = new Vector4(float.NaN, 0, 0, 1) };
+        using var badColour = host.Register(new Ext("bad-colour", r => r.AddNameTagOverrides(_ => nanColour)));
         using var good = host.Register(new Ext("good", r => r.AddNameTagOverrides(_ => new UiNameTagOverride { Visible = true })));
 
         var ctx = new UiNameTagContext(Sample("Scout", isPlayer: false), false, false, true, false, null, null, null, null);

@@ -353,7 +353,8 @@ public sealed class OutpostSeatsTests
     {
         var site = new BuildSite
         {
-            Id = id, Record = record, Materials = [], Position = position ?? new Vector3(10, 0, 10), Complete = true, Owner = 0, Town = town, Parent = parent,
+            Id = id, Record = record, Materials = [], Position = position ?? new Vector3(10, 0, 10), Complete = true, Owner = 0, Town = town,
+            Parent = parent,
         };
         world.Buildings.Add(site);
         return site;

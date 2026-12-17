@@ -500,7 +500,8 @@ public sealed partial class CaptiveSystem
 
     /// <summary>
     /// Each update of <c>Task_CuffTarget</c> (<c>FUN_14034af20</c>, <b>Verified</b>): a captive in slave state 0 with no perceived local bounty,
-    /// whose squad's faction is the player's or anti-slavery, makes the cuffer the culprit of a pending Enslaving crime against the captive's faction.
+    /// whose squad's faction is the player's or anti-slavery, makes the cuffer the culprit of a pending Enslaving crime against the captive's
+    /// faction.
     /// </summary>
     void EnslavingCrime(World world, int w, int c, CharacterCold cc)
     {

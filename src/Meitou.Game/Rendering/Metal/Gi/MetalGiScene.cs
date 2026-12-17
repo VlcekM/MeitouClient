@@ -741,6 +741,8 @@ internal sealed unsafe class MetalGiScene : IDisposable
         if (same) return;
 
         bytes.CopyTo(new Span<byte>((void*)slot.Instances.Contents, MaxInstances * InstanceBytes));
+
+        // The matrix layout stays unset: column major is its default, and macOS 14 lacks the setter (an unrecognised selector).
         var descriptor = new MTLInstanceAccelerationStructureDescriptor
         {
             InstanceCount = (ulong)_instances.Count,

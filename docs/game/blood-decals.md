@@ -117,7 +117,8 @@ characters carry blood on their skin, not only on the ground.
   reads its vertex's part (colour Y bits 16-19, `CharacterContent.MarkBody`) and passes the amount on. **Observed**: a vertex's part is the part claimed by its heaviest bone or its
   nearest named ancestor (as the hidden limbs are, `LimbHideOf`), numbered in the health parts' order (`BodyPartTemplate.PartOrder`, the order `bloodAmount` is indexed in). The
   race's `combat anatomy` order is a different one: numbering by it put the left arm's blood on the head (sandbox render).
-- Stump: a limb-replacement item without a material wears the body material and reads its severed limb's per-part blood amount from the instance (`WithBlood`), so a freshly severed stump is bloody and a healed stump is clean.
+- Stump: a limb-replacement item without a material wears the body material and reads its severed limb's per-part blood amount from the
+  instance (`CharacterRenderer.PartModel`), so a freshly severed stump is bloody and a healed one clean (#2722).
 - Fallen limb: `Debris` draws a race's `severed limbs` items with the debris renderer, falling and at rest, instead of as a world object: the MATERIAL record's
   texture map, the race's blood colour, blood with the cut end solid, and the Meitou skin's scattering (the same table and rule per race as the body; the curvature baked by
   `CharacterContent.MarkCurvature`), the cut character's skin tone through the colour map (`FallSource.SkinTone`, set in `PopulationSystem.DropSeveredLimb`, not saved: a limb read from a

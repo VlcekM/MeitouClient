@@ -600,7 +600,8 @@ public interface IRagdollEnvironment
     bool VisitFoliage<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor => true;
     /// <summary>
     /// Whether the collision of the buildings, map features and foliage placed in <paramref name="zone"/> has been read (a failed reading counts as
-    /// read, with none), starting the reading when it was not asked for yet. A zone loads only once this holds. Environments that always know theirs answer true.
+    /// read, with none), starting the reading when it was not asked for yet. A zone loads only once this holds. Environments that always know
+    /// theirs answer true.
     /// </summary>
     bool ZoneRead(ZoneCoordinate zone) => true;
     /// <summary>

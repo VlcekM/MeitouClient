@@ -85,8 +85,9 @@ public sealed partial class PopulationSystem
                 for (int k = 0; k < entries[e].V0; k++)
                 {
                     ulong key = Rng.Mix((ulong)site.Index << 40 ^ (ulong)e << 20 ^ (uint)k);
-                    if (BuildOne(template, factionIndex, faction, key, seed, Place(site, seed, key, walk),
-                        siteIndex: site.Index, customizers: customizers, tick: tick) is { } one) squads.Add(one);
+                    var at = Place(site, seed, key, walk);
+                    var one = BuildOne(template, factionIndex, faction, key, seed, at, siteIndex: site.Index, customizers: customizers, tick: tick);
+                    if (one is not null) squads.Add(one);
                 }
             }
         }
@@ -192,6 +193,26 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// The world's spawn customizers when any is registered (<see cref="ISpawnCustomizer"/>), else null, so a spawn skips asking with one check.
+    /// </summary>
+    static SpawnCustomizers? CustomizersOf(World world) => world.SpawnCustomizers.Active ? world.SpawnCustomizers : null;
+
+    /// <summary>
+    /// One planned member with its rolled look (<see cref="CreateLook"/>, from <paramref name="initial"/>): an animal takes the age the
+    /// customizers answered when it differs from the one they started from (<paramref name="initial"/>'s, else the plan's). An animal gets its
+    /// species' shared look (<see cref="GeneratedAppearances"/>).
+    /// </summary>
+    BuiltMember BuildMember(MemberPlan plan, string? lookFaction, int faction, int lookSeed, string? templateId, int siteIndex,
+        SpawnOptions? initial, SpawnCustomizers? customizers, long tick)
+    {
+        var look = CreateLook(plan.RecordId, lookFaction, faction, lookSeed, templateId, siteIndex, isPlayer: false, plan.IsAnimal, initial,
+            customizers, tick, out var resolved);
+        if (plan.IsAnimal && resolved is not null && resolved.Age != (initial?.Age ?? plan.Age)) plan = plan with { Age = resolved.Age };
+
+        return new BuiltMember(plan, look);
+    }
+
+    /// <summary>
     /// One squad: its plan from the factory (cut to <paramref name="cap"/> members when above 0, a code mod's spawn) and a rolled look for every
     /// human member. Pure given its arguments (any thread).
     /// </summary>
@@ -209,17 +230,10 @@ public sealed partial class PopulationSystem
         int n = 0;
         foreach (var m in plan.Members)
         {
-            var memberPlan = m;
-            var initial = customizers is { Active: true } && memberPlan.IsAnimal && (spawnOverrides is null || spawnOverrides.Age != memberPlan.Age)
-                ? (spawnOverrides ?? SpawnOptions.Default) with { Age = memberPlan.Age }
-                : spawnOverrides;
+            bool ageAsked = customizers is { Active: true } && m.IsAnimal && (spawnOverrides is null || spawnOverrides.Age != m.Age);
+            var initial = ageAsked ? (spawnOverrides ?? SpawnOptions.Default) with { Age = m.Age } : spawnOverrides;
             int lookSeed = (int)(Rng.Hash(seed, key, RngPurpose.Spawn, SeedSalts.MemberLook + (ulong)n) & 0x7FFFFFFF);
-            var look = CreateLook(memberPlan.RecordId, lookFaction, squadFaction, lookSeed, template.Id, siteIndex, isPlayer: false,
-                memberPlan.IsAnimal, initial, customizers, tick, out var resolved);
-            if (memberPlan.IsAnimal && resolved is not null && resolved.Age != (initial?.Age ?? memberPlan.Age))
-                memberPlan = memberPlan with { Age = resolved.Age };
-
-            members.Add(new BuiltMember(memberPlan, look));
+            members.Add(BuildMember(m, lookFaction, squadFaction, lookSeed, template.Id, siteIndex, initial, customizers, tick));
             n++;
         }
 
