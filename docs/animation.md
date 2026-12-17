@@ -157,8 +157,17 @@ replaces the body skeleton's clip of the same name (Immersive non-combat animati
 The base game uses none (one ANIMATION_FILE, `base animations`, that no race names); mods add theirs to every race: in a
 large modded install 355 of 573 ANIMATION clips exist only in linked files (**Observed**). Meitou: `AnimationFiles`,
 `CharacterRigs.Rig(name, appearance)` (`SkeletonRig.Clip`: linked files, then the own skeleton's animations, then the skeletons its file's
-animation links name, depth first: [animation links](formats/ogre-skeleton.md#animation-links)); `AnimationLengths.ForPerson` gives a body's clip lengths and root tracks the same way (its race's and record's found files, then its sex's base skeleton — `guard5`, `stance3`, `ma 2strike` and `badpunch` differ in length between male and female — then the shared table), so a synched clip wraps where the drawn clip ends; the name-only table (`Of` on the loaded table) keeps the base skeletons' clips and adds the files' others.
-Tie order: list order (engine choice). With `preprocess` set (default `true` in `fcs.def`, checked at `@ 1408725d3`), the startup preprocessing (below) also runs over the file's skeletons (`@ 140871f00`); clips from `preprocess = false` files skip track deletion and override marking while keeping runtime `relocates`. Meitou's `AnimationMask.Find` resolves by exact record `StringId` when supplied and prefers enabled records over `disabled` ones, matching startup duplicate-record handling (`@ 140872120`).
+animation links name, depth first: [animation links](formats/ogre-skeleton.md#animation-links)); `AnimationLengths.ForPerson` gives a
+body's clip lengths and root tracks the same way (its race's and record's found files, then its sex's base skeleton, then the shared table), so
+a synched clip wraps where the drawn clip ends; the name-only table (`Of` on the loaded table) keeps the base skeletons' clips and adds the
+files' others. **Verified** (the install's `male_skeleton.skeleton` and `female_skeleton.skeleton` read with `OgreSkeletonReader`): of the clips
+both have, only `guard5`, `stance3`, `ma 2strike` and `badpunch` differ in length (male 0.03 / 0.03 / 1.9 / 1.5 s, female 3.37 / 3.77 / 2.9 /
+1.47 s).
+Tie order: list order (engine choice). With `preprocess` set (default `true` in `fcs.def`, read at `@ 1408725d3`, **Verified**), the startup
+preprocessing (below) also runs over the file's skeletons (`@ 140871f00`); the clips of a `preprocess = false` file keep their tracks and
+override marks, and still take the runtime `relocates`. A mask is found by its record's exact string id when the layer names one
+(`AnimationMask.Find`), and an enabled record wins over a `disabled` one of the same name, as the startup's handling of duplicate records
+(`@ 140872120`, **Verified**).
 
 **Observed** (workshop items 3148075501 `Many_Races_Animation_Patch.mod` and 3380056396 `CBT Many Animations to Multiple Species.mod`,
 read with `FcsReader`): multi-race animation patches hold stub records under other mods' string ids, flagged new, every field at the
