@@ -61,7 +61,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// <summary>
     /// The small foliage the traced sun adds: from this radius, at most this many instances (<see cref="GiScene"/>'s).
     /// </summary>
-    const float SmallFoliageMinSize = 6;
+    const float SmallFoliageMinSize = 0.5f;
 
     /// <summary>
     /// See <see cref="SmallFoliageMinSize"/>.
@@ -490,13 +490,20 @@ internal sealed unsafe class MetalGiScene : IDisposable
     (bool Casters, float Angle) _foliageCasters;
 
     /// <summary>
-    /// The foliage block's instances, with this frame's textures in their records (rebuilt when stale: every 120 updates, when the eye moved 250
-    /// units, when the foliage changed, soon after a block that lacked meshes).
+    /// How far the eye may move from where the block was gathered before it is gathered again; small foliage is gathered as seen from anywhere that
+    /// close (<see cref="GiScene"/>'s travel slack, without its commit cells).
+    /// </summary>
+    const float FoliageMoveLimit = 250;
+
+    /// <summary>
+    /// The foliage block's instances, with this frame's textures in their records (rebuilt when stale: every 120 updates, when the eye moved
+    /// <see cref="FoliageMoveLimit"/> units, when the foliage changed, soon after a block that lacked meshes).
     /// </summary>
     void AddFoliageBlock(Vector3 eye, FoliageRenderer foliage)
     {
         var s = _foliageState;
-        bool stale = _frame - s.Frame >= 120 || Vector3.DistanceSquared(eye, s.Eye) > 250f * 250f || foliage.RayGeneration != s.Generation
+        bool stale = _frame - s.Frame >= 120 || Vector3.DistanceSquared(eye, s.Eye) > FoliageMoveLimit * FoliageMoveLimit
+            || foliage.RayGeneration != s.Generation
             || !s.Complete && _frame - s.Frame >= 2 || _foliageCasters.Casters != Casters
             || Casters && MathF.Abs(CasterAngle - _foliageCasters.Angle) > 0.15f * _foliageCasters.Angle;
         if (stale) RebuildFoliage(eye, foliage);
@@ -552,7 +559,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
         if (Casters)
         {
             _rayFoliage.Clear();
-            foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), SmallFoliageMinSize, _rayFoliage, FoliageMinSize, CasterAngle);
+            foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), SmallFoliageMinSize, _rayFoliage, FoliageMinSize, CasterAngle, FoliageMoveLimit);
             _rayFoliage.Sort((a, b) => a.Distance.CompareTo(b.Distance));
             complete &= GatherFoliage(TracedSunShaders.SmallFoliage, FoliageReserve + SmallFoliageInstances);
         }

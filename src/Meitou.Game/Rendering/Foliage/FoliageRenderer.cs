@@ -4859,16 +4859,16 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
     /// <summary>
     /// Adds every laid-out instance whose bounding radius is at least <paramref name="minRadius"/> and whose bounding sphere comes within
-    /// <paramref name="range"/> of <paramref name="eye"/> (<see cref="FoliageRayScene.Instances"/>, with its <paramref name="belowRadius"/> and
-    /// <paramref name="minAngle"/>), none past the range its group is drawn to (<see cref="RangeOf"/>), each at the level it is drawn at from
-    /// <paramref name="eye"/> (<see cref="RayLevel"/>). Render thread.
+    /// <paramref name="range"/> of <paramref name="eye"/> (<see cref="FoliageRayScene.Instances"/>, with its <paramref name="belowRadius"/>,
+    /// <paramref name="minAngle"/> and <paramref name="slack"/>), none past the range its group is drawn to (<see cref="RangeOf"/>), each at the
+    /// level it is drawn at from <paramref name="eye"/> (<see cref="RayLevel"/>). Render thread.
     /// </summary>
     internal void RayInstances(Vector3 eye, float range, float minRadius,
         List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into,
-        float belowRadius = float.PositiveInfinity, float minAngle = 0)
+        float belowRadius = float.PositiveInfinity, float minAngle = 0, float slack = 0)
     {
         _rayEye = eye;
-        _rays.Instances(eye, range, minRadius, into, belowRadius, minAngle, DrawnRange, RayLevel);
+        _rays.Instances(eye, range, minRadius, into, belowRadius, minAngle, DrawnRange, RayLevel, slack);
     }
 
     /// <summary>

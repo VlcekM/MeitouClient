@@ -235,7 +235,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// Foliage under <see cref="FoliageMinSize"/> traced for the sun alone: this radius and up, this far from the eye (past the traced range by the
     /// scene's commit step).
     /// </summary>
-    const float TracedFoliageMinSize = 6;
+    const float TracedFoliageMinSize = 0.5f;
 
     /// <summary>
     /// Instances kept for the small foliage and for the grass, and records the small foliage may leave free (a foliage block past the records is not
@@ -1419,14 +1419,26 @@ internal sealed unsafe class GiScene : IDisposable
     bool _foliageCasters;
 
     /// <summary>
-    /// Whether the foliage block is due again: every 120 updates, on a commit (else when the eye moved 250 units), when the foliage changed, and soon
-    /// after a block that lacked meshes; also when <see cref="Casters"/> or, with it, the caster angle changed.
+    /// How far the eye may move from where the foliage block was gathered before it is gathered again.
+    /// </summary>
+    const float FoliageMoveLimit = 250;
+
+    /// <summary>
+    /// How far the eye can be from where the block was gathered: the move limit, and with <see cref="LazyScene"/> the diagonal of the cell it may
+    /// cross without a commit. Small foliage is gathered as it would be seen from anywhere that close (<see cref="FoliageRayScene.Instances"/>), else
+    /// a rock that came within its size on screen after the gathering (the camera zoomed in, or walked up to it) cast nothing until the next one.
+    /// </summary>
+    float SmallFoliageSlack => ReuseTop && LazyScene ? FoliageMoveLimit + EpochSize * 1.7321f : FoliageMoveLimit;
+
+    /// <summary>
+    /// Whether the foliage block is due again: every 120 updates, on a commit (else when the eye moved <see cref="FoliageMoveLimit"/> units), when
+    /// the foliage changed, and soon after a block that lacked meshes; also when <see cref="Casters"/> or, with it, the caster angle changed.
     /// </summary>
     bool FoliageStale(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit) =>
         _foliageCasters != Casters
         || _frame - _foliageFrame >= 120
         || (Casters && MathF.Abs(CasterAngle - _foliageAngle) > 0.15f * _foliageAngle)
-        || (lazy ? commit : Vector3.DistanceSquared(eye, _foliageEye) > 250f * 250f)
+        || (lazy ? commit : Vector3.DistanceSquared(eye, _foliageEye) > FoliageMoveLimit * FoliageMoveLimit)
         || foliage.RayGeneration != _foliageGeneration
         || foliage.AppearGeneration != _foliageAppearGeneration && _frame - _foliageFrame >= AppearRebuildFrames
         || !_foliageComplete && _frame - _foliageFrame >= 2;
@@ -1472,7 +1484,8 @@ internal sealed unsafe class GiScene : IDisposable
         _rayFoliage.Clear();
 
         // The largest on screen first while the budget lasts (the list's distance is the distance over the radius).
-        foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), TracedFoliageMinSize, _rayFoliage, FoliageMinSize, _foliageAngle = CasterAngle);
+        foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), TracedFoliageMinSize, _rayFoliage, FoliageMinSize, _foliageAngle = CasterAngle,
+            SmallFoliageSlack);
         _rayFoliage.Sort((a, b) => a.Distance.CompareTo(b.Distance));
         foreach (var (mesh, transform, _, sphere, appeared) in _rayFoliage)
         {
