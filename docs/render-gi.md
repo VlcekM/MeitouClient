@@ -38,7 +38,10 @@ Terrain rays cull back faces; objects/foliage are double-sided. **Verified** Ray
 Structure geometry records and hit-fetch addresses must refresh when mesh buffers are replaced;
 source geometry lifetime and built acceleration-structure lifetime differ. Hit records carry
 vertex/index addresses/stride/kind plus texture indices/cutout threshold. Alpha-tested foliage
-uses candidate-hit coverage; null/unresident textures need valid fallback. Lamps add diffuse
+uses candidate-hit coverage, and so does an object's part its material cuts (`WorldObjectRenderer.RayCut`, the record's `SunMap`, with or without
+the traced sun; `GiShaders.HitCutout` `solid`): taken whole, a web over a Southern Hive hut kept the sky from the doorway under it, near black
+(**Observed** 2026-12-15, 14:00, paused, before and after builds: mean luminance of the doorway's half of the view 32 before, 41 after, 43 with
+Indirect light off). Null/unresident textures need valid fallback. Lamps add diffuse
 light at hits, enabling bounce lighting.
 
 ## Probes
