@@ -692,7 +692,7 @@ internal sealed class OverviewSquadsTab
             _portraitDrag = null;
             if (!draggingPortrait)
             {
-                player.Select([pd.Character], canvas.Input.ShiftHeld);
+                player.Select([pd.Character], canvas.Input.ShiftHeld, toggle: true);
             }
             else if (overDismiss)
             {

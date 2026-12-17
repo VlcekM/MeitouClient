@@ -313,7 +313,7 @@ internal sealed class SquadDock
             }
             else if (clicked)
             {
-                player.Select([m.Id], canvas.Input.ShiftHeld);
+                player.Select([m.Id], canvas.Input.ShiftHeld, toggle: true);   // Shift toggles, as the squad bar's (FUN_140413cd0)
             }
         }
 

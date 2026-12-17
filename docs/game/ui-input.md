@@ -589,7 +589,8 @@ vfunc `0x130` on it.
 
 Shift toggles (**Verified**): on a single player character a Shift-click in the world (`FUN_140800250` -> `FUN_1407fb410` -> `FUN_1407f9000`), a Shift-click on a squad-bar portrait
 (`FUN_140413cd0`) or Shift with a number key (`FUN_140788100` -> `FUN_1407f90b0` -> `FUN_1407f8f60`) takes it out of the selection when it is in it and the selection holds two or more
-(`FUN_1407f7f20`'s removal branch); alone it stays; one not in it joins. Box select and select_all only add. Meitou: `SelectCommand.Toggle`.
+(`FUN_1407f7f20`'s removal branch); alone it stays; one not in it joins. Box select and select_all only add. Meitou: `SelectCommand.Toggle`, on these
+paths and on the Meitou HUD dock's portraits and the squads screen's portrait click (both tabs) alike (#2730).
 
 Meitou (Advanced → Box select inspects, `BoxSelectInspects`, default on; engine choice, the original's box takes the player's characters alone): a
 drag box with none of the player's characters in it but with another faction's drawn character shows the one whose middle projects nearest the box's

@@ -497,7 +497,7 @@ sealed class SquadPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The button let go over the squads screen: a portrait that did not move selects its character; one dragged onto a portrait goes in at its place
+    /// The button let go over the squads screen: a portrait that did not move selects its character (Shift toggles); one dragged onto a portrait goes in at its place
     /// (Shift: they swap), onto a squad box at its end, onto DRAG HERE TO DISMISS asks to dismiss it. A squad box dropped on another takes its place
     /// in the order.
     /// </summary>
@@ -516,7 +516,7 @@ sealed class SquadPanel(PlayerInterface player)
         {
             if (Vector2.Distance(drag.From, p) < PlayerInterface.DragThreshold)
             {
-                player.Select([drag.Character], shift);
+                player.Select([drag.Character], shift, toggle: true);
                 return;
             }
 
