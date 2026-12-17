@@ -804,6 +804,12 @@ through does not make the rooms look reachable. **Observed** (zone 39.7, the sam
 stair top meets the street over 1.4, would otherwise be entered by paths and never left; it keeps only its pruned door polygon's link. Without mods, a
 build logging each door's stopping step under both rules found none of the 815 doors (262 with door polygons on both sides of the pruning) in the 315
 zones holding a building with an interior stopping at a different step.
+When no step links and the zone's own seeds keep none of the door's exterior polygons, the door joins those pruned polygons (`JoinFromNextZone`): its
+approach can be kept only from the next zone ([zone borders](#zone-borders)), whose closure spreads from its seeds over links to the rooms; the
+build's carry does not cross the link (as a doorless join's), and it needs a portal's overlap where the approach step does. **Observed** (#2744, a
+player's Small Shack in 25.34 whose doorway lies on the border with 25.35, its porch ramp reaching the ground only in 25.35): the door joined nothing
+and no path led in or out with the door open; now paths lead in, out and to the back room, and none with the door locked. The step links no door in
+the 18 zones this section names (`meitou-tools navmesh --verbose`, plain install).
 **Door painters** (engine choice): in an interior a door painter that does not reach `DoorHullDepth` (4) into the hull is swept toward the door's inner
 marker, at most `DoorHullReach` (12), until it does (`ZoneGeometryGatherer.ReachIntoHull`; the original shifts its painters 5 along one local axis, Generator below). **Observed** (`meitou-tools navmesh`): Heft's bar, the Outpost s-III `47.16:241-Newwworld-INGAME`, has its
 leaf 2..3 outside the hull; its interior had no door polygons and no join, an island (issue #130), and now paths from the street reach its ramp and
@@ -883,7 +889,7 @@ at 1166.4; the original has no faces on the riser and a hole over the cap, the g
 over 15 zones (`--compare`) ours only −371, original only +139 (0.5 %); towns' interiors ours only −19.3k, original only +1.75k. Without the
 filter the towns' ours only falls 70.6k but original only rises 9.1k, so some low obstacle the original walks over (which) needs it.
 **Unseeded interiors** (engine choice): an interior is joined whatever its own pruning kept, to exterior polygons the exterior's pruning kept
-(a doorless interior's hull join also to ground it did not keep, "Ruin joins"), and
+(a doorless interior's hull join also to ground it did not keep, "Ruin joins"; a door's last step to its own pruned exterior polygons, "Door joins"), and
 every region joined to a kept polygon is kept (`NavInteriors.CarryKeep`, not over narrow exterior edges: "Narrow portals"); exterior polygons stay
 limited to kept ones, else a door joined to a pruned landing satisfied the door and skipped the doorway's kept ground (Storm House Lagoon `40.41:10-`,
 Metal Wallhouse `51.43:1281-Dialogue-INGAME`).
@@ -924,7 +930,7 @@ at x -63936, -63990,17000 → -63900,17000: 577 → 90 (#392, #585: -63923,17015
 17330,115450: 676 → 100 (#415); 41.58 at z 120384: 659 → 90 (#416); 51.55 at x 90432: 841 → 74 (#419); 51.56 at z 114048: 1019 → 85 (#420);
 Flats Lagoon's deck stair on the border of 35.42 and 36.42, 18445,48200 → 18380,48160 at y 401: 414 → 76 (#408). There the stair's strip in
 35.42 now also joins the stair in 36.42 along its side.
-**Zone borders** (engine choice): each zone is pruned by its own seeds and cached that way; when the loaded set changes, every loaded zone's kept set is
+<a id="zone-borders"></a>**Zone borders** (engine choice): each zone is pruned by its own seeds and cached that way; when the loaded set changes, every loaded zone's kept set is
 resolved again (`ZoneKeptClosure.Resolve`): its own, plus every region with an open edge on the zone's border line at ground level (edge middle within
 `SeedPruner.BorderGroundSlack` 30 of the terrain, or the water height over it; roofs and walkways crossing the border stay pruned) toward a side whose
 neighbour is not loaded, plus what the loaded neighbours' kept border edges reach (points on them seed the neighbour's full mesh, and back, until nothing
