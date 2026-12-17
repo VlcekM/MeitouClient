@@ -28,7 +28,8 @@ sealed class OutpostSeats(PopulationData data)
     /// <summary>
     /// The seats of outpost <paramref name="number"/> (<see cref="TownPlaces.Seats"/>, each piece its stand-in's seat 0) and the faction owning
     /// each (<see cref="TownPlaces.SeatOwners"/>: the building it stands in, else its own), in the order of the player's buildings; their sites are
-    /// noted in <paramref name="seen"/>.
+    /// noted in <paramref name="seen"/>. A piece closed to the public itself (<see cref="BuildSite.Public"/>, a code mod's private seat) is left
+    /// out in an open building too.
     /// </summary>
     public (List<SeatClaim> Seats, Dictionary<TownBuilding, int> Owners) Of(World world, int number, HashSet<string> seen)
     {
@@ -39,7 +40,7 @@ sealed class OutpostSeats(PopulationData data)
         {
             if (!site.Complete || site.Destroyed || !TownPlaceIndex.InOutpost(world, site, number)) continue;
             var building = site.Parent is { } parent ? world.Buildings.Find(parent) : site;
-            if (building is null || !Open(world, building) || StandIn(world, site) is not { } piece) continue;
+            if (building is null || !site.Public || !Open(world, building) || StandIn(world, site) is not { } piece) continue;
 
             seats.Add(new SeatClaim(piece, 0));
             owners[piece] = building.Owner;

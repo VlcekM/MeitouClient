@@ -3529,7 +3529,8 @@ Meitou only (the original's AI plans for no player squad; asked for as the RE_Ke
     gate guards the nearest gate this way and its other members take none of its posts.
   - **Sitting** (275) and **reigning** (255), while the member stands within the outpost's radius (an outpost inside a placed town's radius
     offers none: the placed town is taken first): the complete chairs and thrones the player built there in a public building whose doors are
-    not all locked, or standing on their own (`OutpostSeats`; owner the building each stands in, else its own; a chair facing its table as the
+    not all locked, or standing on their own, each public itself too (`BuildSite.Public`, true unless set, so a code mod can keep a seat for its
+    own sitters; `OutpostSeats`; owner the building each stands in, else its own; a chair facing its table as the
     player's chair does), never training dummies (the members are on the player's side), and not one a character operates by an order or
     job. The town and owner gates are a placed town's (player side: a town of the player's faction). The player's characters come first: the
     player's Use order and Sit job do not count a member's sitting as using the chair (`SquadAutonomy.YieldsSeat`), and a member whose piece a
