@@ -1958,14 +1958,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// The path of a worker ended short of its target (<c>FUN_14059c6d0</c>, "Task impossible: X can't get to Y"): the site, or the loose item it
     /// fetches, is ignored for <see cref="UnreachableSeconds"/> (readers: <see cref="EngineerWork"/>, <see cref="Source"/>). A fetcher of a loose
-    /// item picks another source (<see cref="FetchFailed"/>); a worker of the site itself ends the work, as the plan step ends a task whose target
-    /// the movement cannot reach (<c>FUN_14050d970</c>, <b>Verified</b>, docs/game/combat.md), so the engineer job picks another site. True when the
-    /// worker left its goal.
+    /// item picks another source, and one on a later stop of <see cref="FetchOnward"/>'s takes its load back (<see cref="FetchFailed"/>); a worker
+    /// of the site itself ends the work, as the plan step ends a task whose target the movement cannot reach (<c>FUN_14050d970</c>, <b>Verified</b>,
+    /// docs/game/combat.md), so the engineer job picks another site. True when the worker left its goal.
     /// </summary>
     bool NoteUnreachable(World world, int slot, CharacterCold cold, BuildSite site)
     {
         bool fetch = world.Characters.Next[slot].Task == (byte)CharacterTask.FetchMaterials;
-        string? key = !fetch ? site.Id : cold.FetchItem is { } item ? LooseSource.Key(item) : null;
+        string? key = !fetch ? site.Id
+            : cold.FetchItem is { } item ? LooseSource.Key(item)
+            : Onward(world, cold, site) ? cold.FetchSite
+            : null;
         if (key is null) return false;
         IgnoreTarget(world, cold, key);
 
@@ -2439,11 +2442,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <see cref="MaterialStore"/>), else the nearest player machine whose output holds it.
     /// The buildings are those of the builder's town (<see cref="FixtureRegistry.TownCandidates"/>). Engine choices: no per-material memory of the
     /// last source (the original's is a cache emptied at each AI update, so it changes no answer), the exact record (the original also lets any
-    /// record of the same type stand in for a non-ITEM material).
+    /// record of the same type stand in for a non-ITEM material). With <paramref name="beyondCarried"/> (<see cref="FetchOnward"/>), a material the
+    /// builder already carries all the site owes of is passed over, and the ranges are measured from the site, so a chain of stops stays near it.
     /// </summary>
-    MaterialSource? Source(World world, int slot, CharacterCold cold, BuildSite site)
+    MaterialSource? Source(World world, int slot, CharacterCold cold, BuildSite site, bool beyondCarried = false)
     {
-        var at = world.Characters.Next[slot].Position;
+        var at = beyondCarried ? site.Position : world.Characters.Next[slot].Position;
 
         // The buildings are those of the builder's town (FUN_1408cbea0); a world with no town data has no such limit.
         var data = world.SystemOf<PopulationSystem>()?.Data;
@@ -2452,6 +2456,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         {
             if (material.Required <= material.Delivered) continue;
             string want = material.Item;
+            if (beyondCarried && cold.Inventory is { } inv && Short(site, inv, want) <= 0) continue;
             if (LooseSource.Nearest(world, data, cold, at, want) is { } loose) return new MaterialSource(null, loose.Id, want);
 
             if ((MaterialStore(world, cold, at, want, inTown) ?? MaterialMachine(world, cold, at, want, inTown)) is { } from)
@@ -2573,25 +2578,42 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// A fetcher at its source: a loose item goes into the inventory whole (what does not fit stays on the ground, <c>Task_Pickup</c>); a building
     /// gives up to <see cref="PickupUnits"/> units, or with <see cref="World.FetchAllFix"/> the units the site still owes, while the character has
     /// room (<b>Verified</b>, <c>Task_EmptyMachine</c> update <c>FUN_14033cd10</c>; the original takes the first record the building lists, Meitou the
-    /// material). With something taken it goes back to the site, else the work ends.
+    /// material). With something taken it goes on (<see cref="FetchOnward"/>); with nothing taken but something the site owes carried (with
+    /// <see cref="World.FetchAllFix"/>: a later stop of <see cref="FetchOnward"/>'s, emptied meanwhile) it goes on as well, else the work ends.
     /// </summary>
     void FetchStep(World world, int slot, CharacterCold cold, BuildSite site)
     {
-        var table = world.Characters;
         int taken = 0;
         if (cold.Inventory is { } inv && cold.FetchRecord is { } record)
         {
             if (cold.FetchItem is { } id && world.GroundItems.Find(id) is { } loose) taken = PickUpLoose(world, slot, inv, id, loose);
             else if (cold.FetchSite is { } from && world.Machines.Find(from) is { } m)
             {
-                int limit = world.FetchAllFix ? Owed(site, record) - Count(inv, record) : PickupUnits;
+                int limit = world.FetchAllFix ? Short(site, inv, record) : PickupUnits;
                 taken = TakeFrom(world, m, inv, record, limit);
             }
         }
 
-        if (taken > 0) BackToSite(table, slot, cold);
+        if (taken > 0) FetchOnward(world, slot, cold, site);
+        else if (Onward(world, cold, site)) FetchOnward(world, slot, cold, site);
         else if (cold.FetchRecord is { } wanted && !HasRoom(cold, wanted)) NoRoom(world, slot, cold);
         else End(world, slot);
+    }
+
+    /// <summary>
+    /// A fetcher that took something: with <see cref="World.FetchAllFix"/> it goes on to the next source of what the site still owes beyond what it
+    /// carries while a unit of that fits (#2805), so stock spread over several storages is one trip, not one per storage; else, or with no such
+    /// source, back to the site. The original takes 2 units from one building a trip.
+    /// </summary>
+    void FetchOnward(World world, int slot, CharacterCold cold, BuildSite site)
+    {
+        if (world.FetchAllFix && Source(world, slot, cold, site, beyondCarried: true) is { } next && HasRoom(cold, next.Record))
+        {
+            Fetch(world, slot, cold, next);
+            return;
+        }
+
+        BackToSite(world.Characters, slot, cold);
     }
 
     /// <summary>
@@ -2693,6 +2715,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (taken > 0) world.Machines.Touch();
         return taken;
     }
+
+    /// <summary>
+    /// The units of <paramref name="record"/> the site still owes beyond what <paramref name="inv"/> carries: what a fetch with
+    /// <see cref="World.FetchAllFix"/> takes and goes on for.
+    /// </summary>
+    static int Short(BuildSite site, Inventory inv, string record) => Owed(site, record) - Count(inv, record);
+
+    /// <summary>
+    /// Whether a fetcher is on a later stop of <see cref="FetchOnward"/>'s: the fix is on and it carries something the site owes.
+    /// </summary>
+    static bool Onward(World world, CharacterCold cold, BuildSite site) => world.FetchAllFix && Carries(cold, site);
 
     /// <summary>
     /// The whole units of <paramref name="record"/> the site still owes (required less delivered, over all its entries of that record).

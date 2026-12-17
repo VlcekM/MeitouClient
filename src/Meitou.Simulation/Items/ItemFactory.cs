@@ -25,9 +25,12 @@ public sealed class ItemFactory(GameDatabase db, GameConstants constants, Func<M
     public GameConstants Constants { get; } = constants;
 
     /// <summary>
-    /// The carrying and eating facts of record <paramref name="recordId"/>, cached; null for an unknown record.
+    /// The carrying and eating facts of record <paramref name="recordId"/>, cached; null for an unknown record and for a VENDOR_LIST, which the
+    /// original's item factory makes no item of (<c>FUN_140580750</c> returns at once for type 49, <b>Verified</b> by decompile), so a list a mod
+    /// names where an item belongs gives nothing, new or loaded (#2806).
     /// </summary>
-    public ItemInfo? Info(string recordId) => _infos.GetOrAdd(recordId, id => Db.Find(id) is { } r ? ItemInfo.From(r) : null);
+    public ItemInfo? Info(string recordId) =>
+        _infos.GetOrAdd(recordId, id => Db.Find(id) is { Type: not FcsRecordType.VendorList } r ? ItemInfo.From(r) : null);
 
     /// <summary>
     /// The prosthetic data of each record asked for so far.
@@ -283,10 +286,10 @@ public sealed class ItemFactory(GameDatabase db, GameConstants constants, Func<M
     /// <summary>
     /// The inventory of a new character: what the generator rolled to wear and carry (clothing in its slot's section, a backpack, the crossbow and
     /// weapons at hip/back), then a blueprint per CHARACTER <c>blueprints</c> entry, then the CHARACTER record's <c>inventory</c> list (an ITEM
-    /// reference whose first value is the quantity; entries with 0 never spawn, <b>Observed</b>), and last its <c>death items</c> the same way,
-    /// marked <see cref="ItemInstance.Death"/> (docs/game/animals.md "Death items"). With a <paramref name="seed"/> (a new character's, keyed by
-    /// <paramref name="key"/>) a single unit of the <c>inventory</c> list that holds more than one charge starts with a random part of them; without
-    /// one the items start full.
+    /// reference whose first value is the quantity; entries with 0 never spawn, <b>Observed</b>; not an animal's, <see cref="AddRecordInventory"/>),
+    /// and last its <c>death items</c> the same way, marked <see cref="ItemInstance.Death"/> (docs/game/animals.md "Death items"). With a
+    /// <paramref name="seed"/> (a new character's, keyed by <paramref name="key"/>) a single unit of the <c>inventory</c> list that holds more than
+    /// one charge starts with a random part of them; without one the items start full.
     /// </summary>
     public Inventory Build(GameRecord? character, Data.Characters.Loadout? loadout, ulong? seed = null, ulong key = 0)
     {
@@ -320,23 +323,7 @@ public sealed class ItemFactory(GameDatabase db, GameConstants constants, Func<M
                 if (r.Values.Value0 > 0 && Db.Find(r.TargetStringId) is { Type: FcsRecordType.Research } research
                         && Blueprint(research) is { } blueprint)
                     inventory.Add(blueprint);
-        if (character is not null)
-        {
-            int index = 0;
-            foreach (var r in character.GetReferences("inventory"))
-            {
-                index++;
-                if (r.Values.Value0 <= 0) continue;
-                if (Create(r.TargetStringId, r.Values.Value0) is not { } item) continue;
-
-                // A person's single starting unit that holds more than one charge starts part used (CharacterHuman::setupInventorySections,
-                // Verified): a whole number in [1, trunc(max)]. An animal's list is not rolled.
-                if (seed is { } s && character.Type != FcsRecordType.AnimalCharacter && r.Values.Value0 == 1 && item.Charges > 1)
-                    item.Charges = 1
-                            + Rng.Int(Rng.Hash(s, key, RngPurpose.Spawn, 0x496E_764C_6F61_6400UL + (ulong)index), Math.Max((int)item.MaxCharges, 1));
-                inventory.Add(item);
-            }
-        }
+        if (character is { Type: not FcsRecordType.AnimalCharacter }) AddRecordInventory(inventory, character, seed, key);
         if (loadout?.Crossbow is { } bow) AddAmmo(inventory, bow.Weapon);
         if (character is not null)
             foreach (var r in character.GetReferences("death items"))
@@ -349,6 +336,29 @@ public sealed class ItemFactory(GameDatabase db, GameConstants constants, Func<M
                 inventory.Items.Add(item);
             }
         return inventory;
+    }
+
+    /// <summary>
+    /// A person's CHARACTER <c>inventory</c> list (<see cref="Build"/>): each ITEM reference with a first value above 0 made in that quantity, a single
+    /// unit holding more than one charge part used. An ANIMAL_CHARACTER's list is no item list: it fills only the animal's worn bag, as vendor lists
+    /// (<see cref="PackLoad"/>; <c>FUN_14062a130</c> reads it for nothing else, <b>Verified</b> by decompile).
+    /// </summary>
+    void AddRecordInventory(Inventory inventory, GameRecord character, ulong? seed, ulong key)
+    {
+        int index = 0;
+        foreach (var r in character.GetReferences("inventory"))
+        {
+            index++;
+            if (r.Values.Value0 <= 0) continue;
+            if (Create(r.TargetStringId, r.Values.Value0) is not { } item) continue;
+
+            // A person's single starting unit that holds more than one charge starts part used (CharacterHuman::setupInventorySections,
+            // Verified): a whole number in [1, trunc(max)].
+            if (seed is { } s && r.Values.Value0 == 1 && item.Charges > 1)
+                item.Charges = 1
+                        + Rng.Int(Rng.Hash(s, key, RngPurpose.Spawn, 0x496E_764C_6F61_6400UL + (ulong)index), Math.Max((int)item.MaxCharges, 1));
+            inventory.Add(item);
+        }
     }
 
     /// <summary>
