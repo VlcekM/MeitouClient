@@ -660,8 +660,8 @@ public sealed unsafe class SkyRenderer : IDisposable
     public bool KenshiHaze { get; set; } = true;
 
     /// <summary>
-    /// Kenshi's far distance D (<c>view distance × 10</c>, set from the install at world build, <c>WorldGpuBuilder</c>; 50000 until then); its haze ramps in between 0.06 D and 0.6 D.
-    /// Independent of the viewer's far clip: past it the game's own formula goes on.
+    /// Kenshi's far distance D (<c>view distance × 10</c>, set from the install at world build, <c>WorldGpuBuilder</c>; 50000 until then); its haze
+    /// ramps in between 0.06 D and 0.6 D. Independent of the viewer's far clip: past it the game's own formula goes on.
     /// </summary>
     public float HazeDistance { get; set; } = Meitou.Data.World.KenshiHaze.FarDistance(Meitou.Data.World.KenshiHaze.ViewDistanceSetting);
 
