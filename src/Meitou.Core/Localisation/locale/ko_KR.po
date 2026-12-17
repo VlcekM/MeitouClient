@@ -10043,3 +10043,21 @@ msgstr "기계 음량"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "가동 중인 기계의 웅웅거림과 갈리는 소리의 음량: 드릴, 우물, 발전기, 풍력 발전기, 배터리, 가공기, 증류기, 베틀, 작업대, 램프 (게임: 100%)."
+
+msgid "Research town buildings"
+msgstr "마을 건물 연구 가능"
+
+msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "늪지 마을의 집, 발판, 통로, 금속 벽집과 창고, 하이브 공동 오두막처럼 게임에서 마을에만 있는 건물이 같은 크기 건물의 연구로 해금되며, 가격은 게임 자체 건물에 맞춰집니다. 이미 모드가 해금하는 건물은 그 모드에 맡깁니다. 끄면 게임처럼 제공되지 않으며, 이미 지은 건물은 남습니다."
+
+msgid "Swamp High Walkway Long"
+msgstr "늪지 긴 고가 통로"
+
+msgid "Swamp High Walkway Support"
+msgstr "늪지 고가 통로 지지대"
+
+msgid "Swamp Water Tank"
+msgstr "늪지 물탱크"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "하이브 출입구 마개 {1}"

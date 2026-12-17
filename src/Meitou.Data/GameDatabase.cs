@@ -41,7 +41,8 @@ public sealed class GameDatabase
 
     /// <summary>
     /// Ids of the records a built-in feature of Meitou added or completed after the files (the copper drills,
-    /// <see cref="Gameplay.Construction.CopperDrills"/>), which its setting may keep out of play; a record a data file defined whole is not listed.
+    /// <see cref="Gameplay.Construction.CopperDrills"/>, and the stock town buildings' copies, <see cref="Gameplay.Construction.StockBuildings"/>),
+    /// which its setting may keep out of play; a record a data file defined whole is not listed.
     /// </summary>
     public IReadOnlySet<string> BuiltInRecords => _builtIn;
 
@@ -168,6 +169,7 @@ public sealed class GameDatabase
         db.AddWallMasters();
         db.AddGearBlueprints();
         Gameplay.Construction.CopperDrills.Add(db);
+        Gameplay.Construction.StockBuildings.Add(db);
         return db;
     }
 

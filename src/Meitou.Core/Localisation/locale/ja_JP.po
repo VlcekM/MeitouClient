@@ -10043,3 +10043,21 @@ msgstr "機械の音量"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "稼働中の機械のうなりや研削音の音量：ドリル、井戸、発電機、風力発電機、バッテリー、加工機、蒸留器、織機、作業台、ランプ（ゲーム：100%）。"
+
+msgid "Research town buildings"
+msgstr "町の建物を研究可能に"
+
+msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "沼地の町の家・足場・通路、メタル・ウォールハウスと倉庫、ハイヴの共同小屋など、ゲームでは町にしかない建物が、同じ大きさの建物の研究で解放され、価格はゲーム本来の建物に見合ったものになります。すでにMODが解放している建物はそのMODに任せます。オフにすると、ゲームと同じく提供されません。建設済みのものは残ります。"
+
+msgid "Swamp High Walkway Long"
+msgstr "沼地の長い高架通路"
+
+msgid "Swamp High Walkway Support"
+msgstr "沼地の高架通路の支柱"
+
+msgid "Swamp Water Tank"
+msgstr "沼地の貯水タンク"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "ハイヴの扉栓 {1}"

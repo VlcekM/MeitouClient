@@ -10047,3 +10047,21 @@ msgstr "Volume dei macchinari"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "Volume del ronzio e della macinatura dei macchinari in funzione: trivelle, pozzi, generatori, generatori eolici, batterie, lavoratrici, distillatori, telai, banchi da lavoro e lampade (il gioco: 100%)."
+
+msgid "Research town buildings"
+msgstr "Edifici di città ricercabili"
+
+msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Gli edifici che il gioco dà solo alle città, come le case, le piattaforme e le passerelle delle città della palude, la Casa-muro di metallo e il Magazzino e la Capanna comune dell'alveare, si sbloccano con la ricerca degli edifici della loro dimensione, a prezzi in linea con quelli del gioco. Quello che una mod sblocca già è lasciato a quella mod. Disattivato, non vengono offerti, come nel gioco; quelli già costruiti restano."
+
+msgid "Swamp High Walkway Long"
+msgstr "Passerella alta lunga della palude"
+
+msgid "Swamp High Walkway Support"
+msgstr "Sostegno della passerella alta della palude"
+
+msgid "Swamp Water Tank"
+msgstr "Serbatoio d'acqua della palude"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "Tappo di porta dell'alveare {1}"

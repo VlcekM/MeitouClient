@@ -974,8 +974,30 @@ rewords their descriptions; Meitou leaves them as they are.
 - Meitou fills in only what the data files did not set, so with the mod loaded its records stand unchanged, and a translation of it loaded without
   it (which creates the drills from their names alone) gets the rest. A drill whose functionality came from Meitou is in `GameDatabase.BuiltInRecords`.
 - Setting "Copper drills" (Advanced, on by default, `World.CopperDrills`): off, the build menu and placement leave out the drills in
-  `BuiltInRecords` (`ResearchState.Offered`); drills already built keep working, and drills a data mod defines are offered either way.
+  `BuiltInRecords` (`ResearchState.Offered`), and so do the research screen and blueprint tooltips; drills already built keep working, and drills
+  a data mod defines are offered either way.
 - Erei's mod and its seven translations are covered mods (`CoveredMods.CopperDrills`): enabling one turns the setting on, with a notice.
+
+### Stock town buildings
+
+The towns' complete buildings that the player cannot build: no research's `enable buildings` lists the swamp towns' Swamp Shack, Store, House and
+Dome, their platforms, walkways, Shade Cover, Lookout Tower, Fence and water tank ("Tank unused"), the Metal Wallhouse and Metal Warehouse, the Hive
+Commune Hut with its three doorway plugs, or the Hive Queen Throne (**Verified**, the merged gamedata.base, Newwworld.mod, Dialogue.mod and
+rebirth.mod read through `GameDatabase`). Their own costs (50 Building Material on most) were never paid by a player.
+
+- `StockBuildings` (run by `GameDatabase.Load` after `CopperDrills`) adds a copy of each, id `<town id>.STOCK`, with every field of the town record,
+  a price set against the player's houses by walkable floor area (Small Shack 5 Building Material, Storm House 16, Longhouse 24, L-House 35,
+  Snailhouse 40), and the copy of another copied building where it referred to one (the plugs' `snaps to` the hut). It lists the copy in the
+  `enable buildings` of the research for player buildings of that size or kind (Small House, Medium or Large Building Shells, Makeshift Walls, Item
+  Storage, Random Furniture). The town records are untouched, so towns and their sale prices stay as the game has them.
+- A town building some research already lists, from a data file or a code mod's data phase, is left to that mod: its copy is still made, so a save
+  holding one keeps it, but no research lists it, nor a copy that refers to it (the plugs, when a mod unlocks the hut). A copy id a research
+  already lists is that mod's unlock and no switch holds it back.
+- Setting "Research town buildings" (Advanced, off by default, `World.StockBuildings`): off, the build menu, placement, wall pieces and upgrades
+  leave the copies out (`ResearchState.Offered`), and so do the research screen and blueprint tooltips; copies already built stay. The level editor
+  never lists them (it lists the town records). A built copy is a record the original game does not have, so a save with one loaded there loses it.
+- `BuiltInBuildings.Withheld` is the one test of whether a switch holds back a copper drill or a copy (`HiddenUnlock` for a research's unlock
+  lists).
 
 ## Crafting
 

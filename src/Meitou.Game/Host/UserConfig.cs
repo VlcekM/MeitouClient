@@ -1029,6 +1029,12 @@ sealed class UserConfig
     /// </summary>
     public bool CopperDrills { get; set; } = true;
     /// <summary>
+    /// The stock town buildings Meitou adds (the swamp towns' buildings, the Metal Wallhouse and Warehouse, the Hive Commune Hut and its pieces) are
+    /// offered once their research is done (Advanced settings, off by default and left alone by the Faithful and Meitou looks: not offered, as in
+    /// the game; <c>World.StockBuildings</c>).
+    /// </summary>
+    public bool StockBuildings { get; set; }
+    /// <summary>
     /// Other buildings' parts (the Hub's wall in the Shinobi Thieves tower) are cut inside a building in the interior view (Fixes settings; off:
     /// drawn, as the game does; docs/render-interior-cut.md).
     /// </summary>

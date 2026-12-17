@@ -2842,6 +2842,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         state.Version = research.Version;
         state.Machines = machines;
         state.ShownRevision = ShownText.Revision;
+        state.Switches = (world.CopperDrills, world.StockBuildings);
         return state.Published = BuildResearchView(world, faction);
     }
 
@@ -2916,13 +2917,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The research view last published when it is still good for <paramref name="world"/>, else null: nothing the view reads changed
     /// (<see cref="RecordResearchInputs"/>, whatever the other machines did, so an idle faction's view is not built again), or nothing changed in
-    /// the research state, the machines, the benches (<paramref name="benches"/>: the focus zone key and <see cref="BenchStockKey"/>) or the shown
-    /// text, or only what moves often did within a second.
+    /// the research state, the machines, the benches (<paramref name="benches"/>: the focus zone key and <see cref="BenchStockKey"/>), the shown
+    /// text or the switches that hold back buildings Meitou added (<see cref="ResearchViewState.Switches"/>), or only what moves often did within a
+    /// second.
     /// </summary>
     ResearchSnapshot? CurrentResearchView(World world, ResearchViewState state, ResearchState research, (int Focus, int Stock) benches,
         (long Version, long Worked) machines, (int, int, int, int, long) lists)
     {
         if (state.Published is null || state.ShownRevision != ShownText.Revision) return null;
+        if (state.Switches != (world.CopperDrills, world.StockBuildings)) return null;
         if (state.InputsUnchanged()) return state.Published;
         if (state.FocusKey != benches.Focus || state.Stock != benches.Stock) return null;
         if (state.Version == research.Version && state.Machines == machines) return state.Published;
@@ -2945,8 +2948,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var state = faction.Research;
         var queue = state.Queue.Select(q => QueueEntry(state, q.Id, q.Seconds)).ToArray();
         var stock = StockOf(world, faction);
-        var available = all.Where(r => Available(state, r)).Select(r => ResearchOptionOf(stock, faction, r)).ToArray();
-        var tree = BuildResearchTree(stock, faction, all);
+        var available = all.Where(r => Available(state, r)).Select(r => ResearchOptionOf(world, stock, faction, r)).ToArray();
+        var tree = BuildResearchTree(world, stock, faction, all);
         return new ResearchSnapshot(state.TechLevel, state.BenchLevel, queue, state.Rate, available)
         {
             Finished = state.Completed.Count,
@@ -2973,7 +2976,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Builds the full tech tree nodes for every non-blueprint-only research plus any blueprint-only research that is either learned or required by
     /// a non-blueprint-only research.
     /// </summary>
-    ResearchTreeNode[] BuildResearchTree(BenchStock stock, PlayerFaction faction, List<ResearchData> all)
+    ResearchTreeNode[] BuildResearchTree(World world, BenchStock stock, PlayerFaction faction, List<ResearchData> all)
     {
         var state = faction.Research;
         var requiredByVisible = new HashSet<string>(StringComparer.Ordinal);
@@ -2990,7 +2993,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (r.BlueprintOnly && !state.IsDone(r.Id) && !requiredByVisible.Contains(r.Id)) continue;
             if (r.Name.StartsWith('_') && !requiredByVisible.Contains(r.Id)) continue;
 
-            nodes.Add(ResearchTreeNodeOf(stock, faction, r));
+            nodes.Add(ResearchTreeNodeOf(world, stock, faction, r));
         }
 
         return [.. nodes];
@@ -2999,7 +3002,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// Builds a single <see cref="ResearchTreeNode"/> describing <paramref name="r"/>'s current repetition, state, prerequisites, costs, and unlocks.
     /// </summary>
-    ResearchTreeNode ResearchTreeNodeOf(BenchStock stock, PlayerFaction faction, ResearchData r)
+    ResearchTreeNode ResearchTreeNodeOf(World world, BenchStock stock, PlayerFaction faction, ResearchData r)
     {
         var state = faction.Research;
         int maxRepeats = Math.Max(1, r.Repeats);
@@ -3036,10 +3039,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             .Where(req => _db.Find(req) is { Type: FcsRecordType.Research })
             .ToArray();
 
-        var rawUnlocks = r.UnlocksAt(shownTimes)
-            .Select(u => (u.Field, u.Id, Name: _db.Find(u.Id)?.ShownName()))
-            .Where(u => u.Name is not null)
-            .ToArray();
+        var rawUnlocks = ShownUnlocks(world, r, shownTimes);
 
         return new ResearchTreeNode(r.Id, name, category, level, hours, timesDone, maxRepeats, progress, nodeState,
             r.IsLevelUpgrade, r.BlueprintOnly, affordable, benchTooLow, reqsUnmet)
@@ -3049,11 +3049,28 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             Paid = paid,
             Cost = exhausted || paid ? [] : ResearchCost(stock, r, shownTimes),
             Requirements = ResearchRequirements(state, r, shownTimes),
-            Unlocks = [.. rawUnlocks.Select(u => (u.Field, u.Name!))],
+            Unlocks = [.. rawUnlocks.Select(u => (u.Field, u.Name))],
             UnlockPreviews = [.. rawUnlocks.Select(u => u.Field == "enable weapon model"
-                ? new ResearchUnlockPreview(u.Field, u.Name!, WeaponModelGrade(u.Id), SampleWeaponId(), u.Id)
-                : new ResearchUnlockPreview(u.Field, u.Name!, null, u.Id))],
+                ? new ResearchUnlockPreview(u.Field, u.Name, WeaponModelGrade(u.Id), SampleWeaponId(), u.Id)
+                : new ResearchUnlockPreview(u.Field, u.Name, null, u.Id))],
         };
+    }
+
+    /// <summary>
+    /// What research <paramref name="r"/>'s repetition <paramref name="times"/> unlocks as the research screen lists it: each record with a name,
+    /// as the mods' text sources show it, without the buildings Meitou added that <paramref name="world"/>'s switches hold back
+    /// (<see cref="BuiltInBuildings.Withheld"/>).
+    /// </summary>
+    (string Field, string Id, string Name)[] ShownUnlocks(World world, ResearchData r, int times)
+    {
+        var shown = new List<(string Field, string Id, string Name)>();
+        foreach (var (field, id) in r.UnlocksAt(times))
+        {
+            if (BuiltInBuildings.HiddenUnlock(_db, field, id, world.CopperDrills, world.StockBuildings)) continue;
+            if (_db.Find(id)?.ShownName() is { } name) shown.Add((field, id, name));
+        }
+
+        return [.. shown];
     }
 
     /// <summary>
@@ -3105,7 +3122,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Research <paramref name="r"/> as the host offers it: its level and hours at the current repeat, whether the benches hold its cost, its progress
     /// and its texts as the mods' text sources show them.
     /// </summary>
-    ResearchOption ResearchOptionOf(BenchStock stock, PlayerFaction faction, ResearchData r)
+    ResearchOption ResearchOptionOf(World world, BenchStock stock, PlayerFaction faction, ResearchData r)
     {
         var state = faction.Research;
         int times = state.Times(r.Id);
@@ -3123,9 +3140,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             Cost = paid ? [] : ResearchCost(stock, r, times),
             Requirements = ResearchRequirements(state, r, times),
             RequirementsUnmet = !MetForQueue(state, r),
-            Unlocks = [.. r.UnlocksAt(times).Select(u => (u.Field, Name: _db.Find(u.Id)?.ShownName()))
-                .Where(u => u.Name is not null)
-                .Select(u => (u.Field, u.Name!))],
+            Unlocks = [.. ShownUnlocks(world, r, times).Select(u => (u.Field, u.Name))],
         };
     }
 

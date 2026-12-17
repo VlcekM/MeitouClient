@@ -10856,3 +10856,21 @@ msgstr "机器音量"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "运转中机器的嗡嗡声和研磨声的音量：钻机、水井、发电机、风力发电机、电池、加工机、蒸馏器、织布机、工作台和灯（游戏：100%）。"
+
+msgid "Research town buildings"
+msgstr "城镇建筑可研究"
+
+msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "游戏中只有城镇才有的建筑，例如沼泽城镇的房屋、平台和走道、金属墙屋和仓库以及蜂巢公社小屋，会随同等大小建筑的研究解锁，价格与游戏自身的建筑相当。已由模组解锁的建筑交由该模组处理。关闭时，与游戏中一样不提供；已建成的保留。"
+
+msgid "Swamp High Walkway Long"
+msgstr "沼泽长高架走道"
+
+msgid "Swamp High Walkway Support"
+msgstr "沼泽高架走道支柱"
+
+msgid "Swamp Water Tank"
+msgstr "沼泽水箱"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "蜂巢门塞 {1}"

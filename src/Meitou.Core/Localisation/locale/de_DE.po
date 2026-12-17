@@ -10047,3 +10047,21 @@ msgstr "Maschinenlautstärke"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "Lautstärke des Summens und Mahlens arbeitender Maschinen: Bohrer, Brunnen, Generatoren, Windgeneratoren, Batterien, Verarbeiter, Destillen, Webstühle, Werkbänke und Lampen (das Spiel: 100 %)."
+
+msgid "Research town buildings"
+msgstr "Stadtgebäude erforschbar"
+
+msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Gebäude, die das Spiel nur Städten gibt, etwa die Häuser, Plattformen und Stege der Sumpfstädte, das Metall-Wandhaus und das Lagerhaus und die Gemeinschaftshütte des Schwarms, werden mit der Forschung für Gebäude ihrer Größe freigeschaltet, zu Preisen im Rahmen der spieleigenen. Eines, das eine Mod bereits freischaltet, bleibt dieser Mod überlassen. Aus werden sie nicht angeboten, wie im Spiel; bereits gebaute bleiben."
+
+msgid "Swamp High Walkway Long"
+msgstr "Langer hoher Sumpfsteg"
+
+msgid "Swamp High Walkway Support"
+msgstr "Stütze für hohen Sumpfsteg"
+
+msgid "Swamp Water Tank"
+msgstr "Sumpf-Wassertank"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "Türverschluss des Schwarms {1}"

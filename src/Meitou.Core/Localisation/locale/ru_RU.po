@@ -10051,3 +10051,21 @@ msgstr "Громкость механизмов"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "Громкость гула и скрежета работающих механизмов: буров, колодцев, генераторов, ветрогенераторов, аккумуляторов, переработчиков, перегонных кубов, ткацких станков, верстаков и ламп (игра: 100%)."
+
+msgid "Research town buildings"
+msgstr "Городские постройки через исследования"
+
+msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Постройки, которые в игре есть только у городов, например дома, платформы и мостки болотных городов, металлический дом-стена и склад и общинная хижина улья, открываются исследованием построек своего размера и стоят в меру собственных построек игры. Постройку, которую уже открывает мод, оставляют этому моду. Если выключено, они не предлагаются, как в игре; уже построенные остаются."
+
+msgid "Swamp High Walkway Long"
+msgstr "Длинные высокие болотные мостки"
+
+msgid "Swamp High Walkway Support"
+msgstr "Опора высоких болотных мостков"
+
+msgid "Swamp Water Tank"
+msgstr "Болотный бак для воды"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "Дверная пробка улья {1}"

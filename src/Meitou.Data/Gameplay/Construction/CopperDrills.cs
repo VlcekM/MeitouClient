@@ -56,16 +56,10 @@ public static class CopperDrills
 
     /// <summary>
     /// <paramref name="unlocked"/> without the drills Meitou added (<see cref="GameDatabase.BuiltInRecords"/>): what the build menu offers with the
-    /// Copper drills setting off. The set itself when it holds none of them.
+    /// Copper drills setting off (<see cref="BuiltInBuildings.Offered"/>). The set itself when it holds none of them.
     /// </summary>
-    public static IReadOnlySet<string> Without(GameDatabase db, IReadOnlySet<string> unlocked)
-    {
-        if (!Ids.Any(id => unlocked.Contains(id) && db.BuiltInRecords.Contains(id))) return unlocked;
-
-        var offered = new HashSet<string>(unlocked, StringComparer.Ordinal);
-        offered.ExceptWith(Ids.Where(db.BuiltInRecords.Contains));
-        return offered;
-    }
+    public static IReadOnlySet<string> Without(GameDatabase db, IReadOnlySet<string> unlocked) =>
+        BuiltInBuildings.Offered(db, unlocked, copperDrills: false, stockBuildings: true);
 
     /// <summary>
     /// Adds the drills the data files did not complete and lists them in <see cref="GameDatabase.BuiltInRecords"/>; a tier whose Ore Drill is gone is

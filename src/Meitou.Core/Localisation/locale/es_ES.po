@@ -10047,3 +10047,21 @@ msgstr "Volumen de las máquinas"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "Volumen del zumbido y el chirrido de las máquinas en marcha: taladros, pozos, generadores, generadores eólicos, baterías, procesadoras, alambiques, telares, bancos de trabajo y lámparas (el juego: 100%)."
+
+msgid "Research town buildings"
+msgstr "Edificios de ciudad investigables"
+
+msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Los edificios que el juego solo da a las ciudades, como las casas, plataformas y pasarelas de las ciudades del pantano, la Casa muralla de metal y el Almacén y la Cabaña comunal de la colmena, se desbloquean con la investigación de los edificios de su tamaño, a precios acordes con los del juego. El que un mod ya desbloquea se deja a ese mod. Desactivado, no se ofrecen, como en el juego; los ya construidos se quedan."
+
+msgid "Swamp High Walkway Long"
+msgstr "Pasarela alta larga del pantano"
+
+msgid "Swamp High Walkway Support"
+msgstr "Soporte de pasarela alta del pantano"
+
+msgid "Swamp Water Tank"
+msgstr "Tanque de agua del pantano"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "Tapón de puerta de la colmena {1}"
