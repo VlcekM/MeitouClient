@@ -952,13 +952,13 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a live squad portrait tile with hover lift, selection scale/rim, and status pip.
+    /// Draws a live squad portrait tile with hover lift, selection scale/bar, combat/hurt crimson glow, hit flash, and pulsing under-attack name.
     /// Returns interaction results for selection, camera focus, and context menu.
     /// </summary>
     public (bool Clicked, bool DoubleClicked, bool RightClicked) PortraitTile(
         ulong id, UiRect tileR, float frameH, SampledTexture? portraitTex, Vector4 portraitUv, bool flipV,
         string name, bool selected, bool solidDock, bool isHurt, bool isCombat, bool isDowned,
-        string portraitEdgeMode = "fade", string? tooltip = null, bool isIdle = false)
+        string portraitEdgeMode = "fade", string? tooltip = null, bool isIdle = false, bool isUnderAttack = false, float hitFlash = 0f)
     {
         var (hovered, _, clicked, dbl, right) = Input.Interact(id, tileR, tooltip, focusable: true);
         float hoverT = Motion.Approach(id, hovered ? 1f : 0f, KitMotion.HoverTau);
@@ -968,21 +968,26 @@ internal sealed class KitCanvas
         float rad = Tokens.RadiusPortrait * Scale;
         bool isOverflow = portraitEdgeMode.Equals("overflow", StringComparison.OrdinalIgnoreCase);
         bool isClip = portraitEdgeMode.Equals("clip", StringComparison.OrdinalIgnoreCase);
+        bool alert = isHurt || isCombat || isUnderAttack;
+        float alertPulse = Motion.Pulse(isHurt ? 2.8f : 2.2f);
+        float clampedFlash = Math.Clamp(hitFlash, 0f, 1f);
 
         Vector4? rimCol = !solidDock
             ? null
-            : selected
-                ? UiTokens.Hex(0xe8d5a8, 0.96f)
-                : isCombat
-                    ? UiTokens.Rgba(239, 90, 66, 0.72f + 0.28f * Motion.Pulse(2.0f))
-                    : isHurt
-                        ? Tokens.BadBright with { W = 0.65f }
-                        : isIdle
-                            ? UiTokens.Hex(0xe8a838, 0.92f)
-                            : hovered
-                                ? Tokens.PaperLight with { W = 0.45f }
-                                : Tokens.Main with { W = 0.20f };
-        float rimWidth = selected ? 2.2f * Scale : isIdle && !isCombat && !isHurt ? 1.8f * Scale : 1f;
+            : clampedFlash > 0.1f
+                ? UiTokens.Rgba(255, 76, 62, 0.78f + 0.22f * clampedFlash)
+                : isHurt
+                    ? UiTokens.Rgba(235, 62, 48, 0.72f + 0.28f * alertPulse)
+                    : isCombat || isUnderAttack
+                        ? UiTokens.Rgba(239, 90, 66, 0.72f + 0.28f * alertPulse)
+                        : selected
+                            ? UiTokens.Hex(0xe8d5a8, 0.96f)
+                            : isIdle
+                                ? UiTokens.Hex(0xe8a838, 0.92f)
+                                : hovered
+                                    ? Tokens.PaperLight with { W = 0.45f }
+                                    : Tokens.Main with { W = 0.20f };
+        float rimWidth = selected || isHurt || clampedFlash > 0.1f ? 2.2f * Scale : isIdle && !alert ? 1.8f * Scale : 1f;
 
         var atlas = Renderer.Atlas;
         if (solidDock)
@@ -993,13 +998,28 @@ internal sealed class KitCanvas
             else
                 Renderer.RadialGradient(frameR, UiTokens.Rgba(68, 58, 48, 0.94f), UiTokens.Rgba(38, 32, 26, 0.96f), rad);
 
-            if (isIdle && !isCombat && !isHurt)
+            if (alert || clampedFlash > 0.01f)
+            {
+                float alpha = MathF.Max(clampedFlash * 0.65f, isHurt ? 0.34f + 0.26f * alertPulse : 0.22f + 0.20f * alertPulse);
+                Renderer.RadialGradient(frameR, UiTokens.Rgba(225, 38, 32, alpha), UiTokens.Rgba(225, 38, 32, 0f), rad);
+            }
+            else if (isIdle)
+            {
                 Renderer.RadialGradient(frameR, UiTokens.Rgba(232, 168, 56, 0.22f), UiTokens.Rgba(232, 168, 56, 0f), rad);
+            }
         }
-        else if (isCombat)
+        else if (alert || clampedFlash > 0.01f)
         {
-            float pulse = 0.28f + 0.28f * Motion.Pulse(2.0f);
-            Renderer.RadialGradient(frameR, UiTokens.Rgba(239, 90, 66, pulse), UiTokens.Rgba(239, 90, 66, 0f));
+            // Expand the crimson halo slightly beyond frameR so it clearly outlines the portrait silhouette over bright terrain
+            float padX = frameR.Width * 0.18f;
+            float padY = frameR.Height * 0.16f;
+            var glowR = new UiRect(frameR.X - padX, frameR.Y - padY, frameR.Width + padX * 2f, frameR.Height + padY * 2f);
+            float baseAlpha = isHurt ? 0.60f + 0.30f * alertPulse : 0.48f + 0.30f * alertPulse;
+            float alpha = MathF.Min(0.95f, MathF.Max(baseAlpha, 0.55f + 0.40f * clampedFlash));
+            var glowCol = isHurt || clampedFlash > 0.15f
+                ? UiTokens.Rgba(228, 36, 30, alpha)
+                : UiTokens.Rgba(239, 68, 46, alpha);
+            Renderer.RadialGradient(glowR, glowCol, glowCol with { W = 0f });
         }
         else if (selected)
         {
@@ -1040,7 +1060,10 @@ internal sealed class KitCanvas
             float sideFade = isClip || isOverflow ? 0f : (solidDock ? 0.09f : 0.16f);
             float topFade = isClip || isOverflow ? 0f : (solidDock ? 0.05f : 0.08f);
 
-            var tint = isDowned ? new Vector4(0.55f, 0.52f, 0.50f, 0.85f) : Vector4.One;
+            var baseTint = isDowned ? new Vector4(0.55f, 0.52f, 0.50f, 0.85f) : Vector4.One;
+            var tint = clampedFlash > 0.01f
+                ? Vector4.Lerp(baseTint, new Vector4(1.0f, 0.45f, 0.40f, baseTint.W), clampedFlash * 0.72f)
+                : baseTint;
             Renderer.Texture(tex, drawR, uv, tint, solidDock && !isOverflow ? rad : 0f, flipV,
                 solidDock && !isOverflow ? rimCol : null,
                 solidDock && !isOverflow ? rimWidth : 0f,
@@ -1061,29 +1084,25 @@ internal sealed class KitCanvas
             Renderer.Rect(new UiRect(barX, barY, barW, barH), UiTokens.Hex(0xe8d5a8, 0.94f), 1.25f * Scale);
         }
 
-        // Caption below portrait with optional hurt / combat / idle pip
-        float capY = frameR.Y + frameR.Height + (solidDock ? 3f : 3f) * Scale;
+        // Caption below portrait; pulses with warm red when under attack or freshly hit
+        float capY = frameR.Y + frameR.Height + 3f * Scale;
         float fontPx = tileR.Width >= 90f * Scale ? 13f * Scale : 12f * Scale;
-        bool showPip = isCombat || isHurt || isIdle;
-        float pipSize = 5f * Scale;
-        float pipSpace = showPip ? pipSize + 4f * Scale : 0f;
-        string fitted = Renderer.FitText(name, MathF.Max(12f, tileR.Width - pipSpace), fontPx);
+        string fitted = Renderer.FitText(name, MathF.Max(12f, tileR.Width), fontPx);
         float textW = Renderer.MeasureText(fitted, fontPx);
-        float totalW = pipSpace + textW;
-        float startX = tileR.X + (tileR.Width - totalW) * 0.5f;
+        float startX = tileR.X + (tileR.Width - textW) * 0.5f;
 
-        if (showPip)
+        var baseNameCol = selected ? UiTokens.Hex(0xfff5e0) : isIdle && !alert ? UiTokens.Hex(0xf2cf85) : Tokens.Main;
+        Vector4 nameCol;
+        if (alert || clampedFlash > 0.01f)
         {
-            float py = capY + (Renderer.LineHeight(fontPx) - pipSize) * 0.5f;
-            var pipCol = isCombat ? UiTokens.Hex(0xef5a42) : isHurt ? Tokens.BadBright : UiTokens.Hex(0xe8a838);
-            if (isCombat)
-                Renderer.RadialGradient(new UiRect(startX - 3f * Scale, py - 3f * Scale, pipSize + 6f * Scale, pipSize + 6f * Scale),
-                    pipCol with { W = 0.7f }, pipCol with { W = 0f }, pipSize);
-            Renderer.Rect(new UiRect(startX, py, pipSize, pipSize), pipCol, pipSize * 0.5f);
-            startX += pipSpace;
+            float redMix = MathF.Max(clampedFlash, 0.30f + 0.58f * alertPulse);
+            nameCol = Vector4.Lerp(baseNameCol, UiTokens.Hex(0xff5242), redMix);
+        }
+        else
+        {
+            nameCol = baseNameCol;
         }
 
-        var nameCol = selected ? UiTokens.Hex(0xfff5e0) : isHurt ? UiTokens.Hex(0xf2a291) : isIdle ? UiTokens.Hex(0xf2cf85) : Tokens.Main;
         Renderer.DrawText(fitted, startX, capY, fontPx, nameCol);
         FocusRingIfFocused(id, frameR, rad);
         return (clicked, dbl, right);
