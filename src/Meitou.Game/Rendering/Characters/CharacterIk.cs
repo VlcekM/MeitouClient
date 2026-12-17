@@ -269,7 +269,7 @@ internal static class CharacterIk
 
         state.ShapedRig = rig;
         state.ShapedFor = shape;
-        state.ShapedFootY = new float[n];
+        if (state.ShapedFootY.Length != n) state.ShapedFootY = new float[n];
 
         if (shape is null)
         {
