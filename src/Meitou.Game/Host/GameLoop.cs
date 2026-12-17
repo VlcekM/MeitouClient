@@ -251,6 +251,10 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool _frameGenTried;
     /// <summary>
+    /// The window got the focus back: the next frame goes out without AMD's frame generation, which restarts its frame pacing.
+    /// </summary>
+    bool _frameGenPacingRestart;
+    /// <summary>
     /// The headless run's backbuffer.
     /// </summary>
     GpuTexture? _headlessTarget;
@@ -792,6 +796,7 @@ sealed class GameLoop(GameHost host)
         host.Player.ScreenAction += OnScreenAction;
         if (_window is not null) _window.FocusChanged += focused =>
         {
+            if (focused && !_windowFocused) _frameGenPacingRestart = true;
             _windowFocused = focused;
             if (!focused)
             {
@@ -1982,7 +1987,11 @@ sealed class GameLoop(GameHost host)
         bool frameGenWanted = _frameGenerationLoaded != FrameGenerationMethod.Off
             && !host.Transitions.Covered && !host.Transitions.TitleHidesWorld && !host.ScreenshotRequested && !host.FeedbackCapture.FeedbackShotRequested && takeFile is null
             && !_photo.WorldMarksShown;   // photo mode's marks and gizmos follow the real frames only (PhotoMode.WorldMarksShown)
-        _frameGen?.BeginFrame(frameGenWanted, size.X, size.Y);
+
+        // Back from another window, one frame without AMD's frame generation restarts its pacing (docs/render-post.md, "Frame generation").
+        bool pacingRestart = _frameGenPacingRestart && _frameGen is FrameGeneration;
+        _frameGenPacingRestart = false;
+        _frameGen?.BeginFrame(frameGenWanted && !pacingRestart, size.X, size.Y);
         host.Gpu.Post!.FrameGen = _frameGen;
         // The interface draws into a transparent layer of its own, laid over the backbuffer just before the present.
         _uiLayer ??= new UiLayer(_display.Context);

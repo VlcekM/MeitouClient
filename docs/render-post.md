@@ -95,6 +95,12 @@ swapchain code needs Vulkan headers 1.3.237+, so the script uses Khronos' 1.3.29
   (-render width, +render height), jitter y negated, view-space-to-metres 0.1 as for the upscalers.
 - **Frame id:** steps by 1 per rendered frame; any other step restarts the interpolation (`ffx_framegeneration.h`), so it skips one
   after a cut, after frames without frame generation and on a new context. Off under the loading screen and for screenshots.
+- **Pacing:** AMD's swapchain spaces each rendered frame's two presents by half the running average of the last 10 frame intervals, and the
+  game's present waits on them, so the rate holds itself; the average starts afresh only after a gap over 0.1 s or when frame generation is
+  turned on (a new pacing thread; FFX 1.1.4 `FrameInterpolationSwapchainVK.cpp`, `interpolationThread`, **Verified** by reading the source).
+  Slow frames while the window is in the background (10-60 fps) so kept the rate low after the return (**Observed**, #2762, Linux, RTX
+  5060 Ti: about 15 fps after 10 s away, until frame generation was turned off and on). When the window gets the focus back, one frame goes
+  out without it, which turns AMD's off and on (`GameLoop.PrepareTargets`).
 - **Generation rect:** left zero, which the SDK's provider turns into the whole display (**Verified**, SDK 1.1.4
   `ffx_provider_framegeneration.cpp`).
 - **Layouts:** at the end of the present the replacement back buffer is left in shader-read layout, which AMD's UI composition
