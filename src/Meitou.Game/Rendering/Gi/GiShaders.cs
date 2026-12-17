@@ -363,15 +363,15 @@ static class GiShaders
             return rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
         }
         // Linear-space bounce chromaticity (when Linear lighting is on, linear > 0.5): Kenshi's diffuse maps are gamma-encoded, which washes coloured
-        // surfaces toward grey; lifting chromaticity by pow(c, 1.55) scaled back to c's luminance preserves neutral greys and energy while giving
-        // sand, clay and foliage bounces rich linear-like colour without oversaturating red soils or character skin.
+        // surfaces toward grey; lifting chromaticity by pow(c, 2.0) scaled back to c's luminance preserves neutral greys and stays strictly passive
+        // (<= 0.98 per channel for multi-bounce energy stability) while giving desert sand, clay and foliage rich linear-like bounce colour.
         vec3 giBounceAlbedo(vec3 c, float linear)
         {
             if (linear <= 0.5) return c;
-            vec3 lin = pow(max(c, vec3(0.0)), vec3(1.55));
+            vec3 lin = pow(max(c, vec3(0.0)), vec3(2.0));
             const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
             float lGam = dot(c, lum), lLin = dot(lin, lum);
-            return lLin > 1e-4 ? min(lin * (lGam / lLin), vec3(1.20)) : c;
+            return lLin > 1e-4 ? min(lin * (lGam / lLin), vec3(0.98)) : c;
         }
         """;
 
@@ -424,7 +424,7 @@ static class GiShaders
                 TRACE(shadow)
                 if (rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT)
                     sun = {{F(MathF.PI * (1 - Meitou.Data.World.KenshiLighting.DielectricSpecular))}} * nl * sunLight.rgb * amHit.a * 2.0;
-                {{(bounce ? "if (sunLight.w > 0.5) sun *= 1.55;" : "")}}
+                {{(bounce ? "if (sunLight.w > 0.5) sun *= 2.50;" : "")}}
                 if (sun.r + sun.g + sun.b > 0.0) sun *= SUN_MOVER_SHADOW(hit, n, l);
             }
             {{(bounce ? "colour = giBounceAlbedo(colour, sunLight.w);" : "")}}
