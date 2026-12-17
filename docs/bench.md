@@ -159,8 +159,9 @@ render-thread spikes of 12-45 ms in the same frames, none of them in a frame tha
 **Observed** (same machine and save, windowed 1920x1080 pixels, Medium-tier graphics, native, vsync off): every
 segment ran at 59-60 fps with p50 16.7 ms while the GPU was busy 13.0-13.5 ms and the render thread 3-3.5 ms; the rest
 was the `nextDrawable` wait (9.5-13.9 ms in `MEITOU_METAL_TRACE`). With display sync off a window (also
-`--hidden-window`) still gets drawables at the 60 Hz refresh, so windowed vsync-off Metal numbers are capped at the
-display rate; full screen is not (66-74 fps above).
+`--hidden-window`) still gets drawables at the 60 Hz refresh, so a loop that presents every frame is capped at the
+display rate in a window; full screen is not (66-74 fps above). A benchmark no longer presents every frame
+([present pacing](metal-backend.md#present-pacing)), so its numbers are the same in a window, behind other windows and in full screen.
 
 `frames.csv` has one row per frame: interval, loop sections (`BenchLap`), render-thread stages (`StageClock`), GPU stages, world tick steps
 and the slowest system (the world's `TickProfile`, as F12's sim rows), video memory (`vram_mb`, Vulkan, read every 30 frames), GC counts, bytes and pause (`BenchGcListener`: the

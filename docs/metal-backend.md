@@ -527,7 +527,7 @@ including the MetalFX preset (which owns the render scale), VSync, frame limit a
 minimised) is no longer paced by AppKit, display sync on as well, so the frame rate ran unbounded. `MetalDisplay.InBackground`
 (`isKeyWindow`, `occlusionState`) detects it and `BackgroundPacing` sets the loop's pace then: 30 fps without vsync (the frame limit when
 lower), with vsync a whole number of refreshes nearest 30 (60 Hz: 30, 120 Hz: 30, 144 Hz: 28.8; the screen's `maximumFramesPerSecond`).
-Stills and `--play-bench` keep their normal pacing. The frontend shell is in: the staged Meitou title (or the faithful title image), New Game with the
+Stills and benchmarks keep their normal pacing ([Present pacing](#present-pacing)). The frontend shell is in: the staged Meitou title (or the faithful title image), New Game with the
 start chooser, save/load slots and confirmations, the in-game Esc menu, the loading screen and sky transitions, and the
 audio system (main theme, interface sounds, ambience, music and world emitters, with the saved volume sliders).
 Photo mode (P, [viewer](viewer.md#photo-mode)) runs on the shared `PhotoMode`, wired in `MetalGameLoop`'s `Photo mode` region and its
@@ -1046,6 +1046,27 @@ screen after 50 ms and in its Space 0.6 s later; the loading screen's first fram
 1.45 s (inside the first game frame's draw), every loading step under 0.9 s. The start's objects and foliage settle for 5.8 s under
 about 150 loading frames; the first game frame then takes about 2.5 s under the still loading screen. Before rule 5's ticks the first game frame held the thread
 for 9.7 s, and before rule 1 full screen was entered only once the game loop ran, from a wait that handled no events for 2 s.
+
+### Present pacing
+
+A window's compositor takes one of the layer's three drawables a refresh, with display sync off too, so a loop that presents every frame waits in
+`nextDrawable` and runs at the refresh rate; only a full-screen window the system scans out directly is free of it, and it loses that while a
+notification or another overlay is on screen. `MetalDisplay.PresentPeriod` spaces the presents instead: a frame that comes sooner is drawn and not
+presented, and takes no drawable. A benchmark sets it (`MetalGameLoop.PresentPeriod`, `BackgroundPacing.BenchmarkPresentPeriod`): one present a
+refresh in front, 20 a second while the window is not in front. Play presents every frame as before.
+**Observed** (M6, a 60 Hz screen, the `shark-flyby` benchmark, vsync off): at Low a background window ran at 60.0 fps presenting every frame
+and at 182 with the pacing, a window in front and full screen at 185; at High full screen 56.7 fps and a background window 54 to 55, where a
+full-screen run that had lost the direct scan-out sat at 16.7 ms a frame through its lighter half. Two drawables instead of three also lift the
+cap (161 fps at Low) but left 46 to 71 frames over 33 ms a run at High against 1 to 3.
+
+### Headless
+
+`--headless` on Metal is the game loop with its window never shown: the window is made hidden and sized so that its picture is `--size` in pixels
+(`MetalDisplay.SizeInPixels`: a Retina screen has 2 pixels a point), no frame is presented (`PresentPeriod` infinite: a hidden window's layer
+gives no drawable, and asking waits a second), vsync is off, the frame limit is 30 unless `--fps-limit` gives one (0: none) and the background
+pacing does not apply. The pointer is the control channel's (`mouse`, `click`), screenshots are the loop's own picture, and there is no sound. The
+app still has its Dock icon. **Observed** (M6, a new game, `--size` default): the log's window 960x540 points and 1920x1080 pixels, a
+screenshot of 1920x1080, `mouse` and `click` answered, 30 fps, and 90 fps with `--fps-limit 0` at 3840x2160; the `shark-flyby` benchmark at Low 183 fps.
 
 ## Constraints
 
