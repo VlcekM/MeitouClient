@@ -187,6 +187,12 @@ and keeps those leg ragdoll bits on; the character tick `FUN_1405d00b0` sets pos
   `FUN_140649320` makes none there, and furniture entry `FUN_140330600` releases the ragdoll. So a wake in a bed or a cage gives no 65 or 52, and the one-per-tick
   repeat ends when `Task_GetUp`'s start asks the ragdoll off. Meitou: `BodyOrders` gives the order once at the wake, none in a bed or a cage
   ([simulation](../simulation.md#order-queue)).
+  The KO byte (`+0x161`) is cleared by `reassessCollapseMode` (`FUN_140649320`) in the medical step of `FUN_1405d00b0`, which comes after this
+  push (**Verified**, decompile; its other callers are first aid, splinting, the torture rack and a bite). **Observed** (1.0.65 harness, a town
+  with a periodic round of about 40 frames at 59 fps; the player's lone character, run speed 218, its KO timer poked to 5-15 s and a leg poked
+  below the KO point while out; four runs, one at speed 3): posture 4 held after the KO byte cleared, and task 52 started 25 to 36 frames later. The mover's
+  top speed (`+0x640` → `+0xb4`) read the crawl speed 5 before the get-up let go, and a move order clicked every few frames was taken at
+  the release and crawled at 4.4 to 4.8 from its first frame. Meitou starts the get-up on the wake's tick (`RagdollSystem.Remask`).
 - The posture is not saved: neither the character writer (`FUN_1406280a0`) nor the medical writer (`FUN_14064ea50`) has a
   key for it; the health panel (`MedicalSystem::getMedicalGUIData`) shows "Staying low" for 1 and "Playing dead..." for 3.
 - Meitou: `MedicalState.StayingLow` (not saved), `MedicalState.Prone` (posture ≠ 0) read wherever posture ≠ 0 is; set on
