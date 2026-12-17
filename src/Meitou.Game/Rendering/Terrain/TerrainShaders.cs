@@ -74,10 +74,9 @@ static partial class TerrainShaders
         float gridHeightExact(sampler2D s, vec2 p, vec4 rect, vec2 cells)
         {
             vec2 t = clamp((p - rect.xy) / (rect.zw - rect.xy), 0.0, 1.0) * cells, cell = min(floor(t), cells - 1.0), f = t - cell;
-            ivec2 q = ivec2(cell);
-            float h00 = texelFetch(s, q, 0).r, h10 = texelFetch(s, q + ivec2(1, 0), 0).r;
-            float h01 = texelFetch(s, q + ivec2(0, 1), 0).r, h11 = texelFetch(s, q + ivec2(1, 1), 0).r;
-            return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y) * 9800.0;
+            // One gather at the corner the four texels share: w and z are the row of cell, x and y the row after it.
+            vec4 h = textureGather(s, (cell + 1.0) / vec2(textureSize(s, 0)), 0);
+            return mix(mix(h.w, h.z, f.x), mix(h.x, h.y, f.x), f.y) * 9800.0;
         }
         float terrainHeightExact(vec2 p)
         {
@@ -2481,9 +2480,11 @@ static partial class TerrainShaders
             float shoreY = wetKnown ? terrainHeightExact(vWorld.xz) - wetUnder : vWorld.y;
             makeWet(albedo, wetAmount, 1.0 - albedo.a + absorbance, uWaterHeight - shoreY, 2.0);
             // The wet world's puddles (Meitou, the "Rain drops and puddles" row), above the water line only.
-            if (uWetWorld > 0.5 && wetAmount > 0.2 && shoreY > uWaterHeight + 2.0)
+            // The hollow's thirteen heights are read only where wetGround goes on to use them.
+            float puddlesShown = 1.0 - smoothstep(1200.0, 3000.0, distance);
+            if (uWetWorld > 0.5 && wetAmount > 0.2 && shoreY > uWaterHeight + 2.0 && wetGroundShows(n, wetAmount, puddlesShown))
                 wetGround(vWorld, n, absorbance, wetAmount, uWeatherWet.y, max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz))),
-                    wetHollow(vWorld.xz) + clamp(wetUnder / 1.5, -0.3, 0.3), 1.0 - smoothstep(1200.0, 3000.0, distance), shadingNormal, albedo);
+                    wetHollow(vWorld.xz) + clamp(wetUnder / 1.5, -0.3, 0.3), puddlesShown, shadingNormal, albedo);
 
             #if !defined(RELIEF_PASS) && !defined(MATERIAL_BAKE)
             if (!uFeature && uCliffDisplace.x > 0.0 && distance < uCliffDisplace.y)

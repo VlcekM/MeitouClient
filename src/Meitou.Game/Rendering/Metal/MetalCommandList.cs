@@ -1167,6 +1167,19 @@ public sealed class MetalCommandList : IGpuCommandList
     }
 
     /// <summary>
+    /// Copies every mip level of <paramref name="layerCount"/> consecutive array slices in one blit (the encoder's multi-slice
+    /// <c>copyFromTexture</c>), not a copy per slice and level.
+    /// </summary>
+    public void CopyTextureLayers(GpuTexture src, int srcFirstLayer, GpuTexture dst, int dstFirstLayer, int layerCount)
+    {
+        if (layerCount <= 0) return;
+
+        int levels = Math.Min(src.Desc.Levels, dst.Desc.Levels);
+        OpenBlit().CopyFromTexture(_ctx.TextureAt(src), (ulong)srcFirstLayer, 0, _ctx.TextureAt(dst), (ulong)dstFirstLayer, 0, (ulong)layerCount,
+            (ulong)levels);
+    }
+
+    /// <summary>
     /// Copies <paramref name="levelCount"/> consecutive mip levels of layer 0 from <paramref name="src"/> into <paramref name="dst"/> (the blit
     /// encoder's <c>copyFromTexture</c>).
     /// </summary>

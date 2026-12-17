@@ -174,6 +174,11 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     /// </summary>
     readonly List<MetalTexture?> _textures = [null];
     /// <summary>
+    /// Taken to write <see cref="_textures"/>, which <see cref="CreateTextureOffThread"/> adds to from a worker. Reads stay unlocked: a list grows by
+    /// copying into a new array, so an index already handed out reads the same entry from either.
+    /// </summary>
+    readonly Lock _texturesGate = new();
+    /// <summary>
     /// Live texture views by <see cref="GpuView"/> index; slot 0 is the null handle.
     /// </summary>
     readonly List<MetalTextureView?> _views = [null];
@@ -623,7 +628,35 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     readonly DeferredReleaseQueue _deferredDeletes = new();
 
     /// <inheritdoc/>
-    public GpuTexture CreateTexture(TextureDesc desc)
+    public GpuTexture CreateTexture(TextureDesc desc) => AddTexture(NewImage(desc), desc);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>newTexture</c> may be called on any thread; the worker's autoreleased objects go with a pool of its own.
+    /// </remarks>
+    public GpuTexture? CreateTextureOffThread(TextureDesc desc)
+    {
+        using var pool = new NSAutoreleasePool();
+        return AddTexture(NewImage(desc), desc);
+    }
+
+    /// <summary>
+    /// Adds <paramref name="image"/> to the live textures.
+    /// </summary>
+    GpuTexture AddTexture(MTLTexture image, TextureDesc desc)
+    {
+        var texture = new MetalTexture { Image = image, Desc = desc };
+        lock (_texturesGate)
+        {
+            _textures.Add(texture);
+            return new GpuTexture(this, desc, _textures.Count - 1);
+        }
+    }
+
+    /// <summary>
+    /// A new Metal texture for <paramref name="desc"/>, labelled with its name. Any thread.
+    /// </summary>
+    MTLTexture NewImage(TextureDesc desc)
     {
         var d = new MTLTextureDescriptor();
         int samples = Math.Max(1, desc.Samples);
@@ -679,25 +712,24 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         d.Dispose();
         if (desc.Name.Length > 0) image.Label = (NSString)desc.Name;
 
-        var texture = new MetalTexture { Image = image, Desc = desc };
-        _textures.Add(texture);
-        return new GpuTexture(this, desc, _textures.Count - 1);
+        return image;
     }
 
     /// <summary>
     /// The store action of a render pass attachment. Always <see cref="MTLStoreAction.Store"/> but where nothing reads the result: the GI surface
-    /// target while the GI resolve is off (<see cref="StoreSurface"/>; the lit programs write it all the same) and a multisampled depth (the
-    /// reflection's: cleared by its one pass and never resolved). Those stay in tile memory.
+    /// target while the GI resolve is off (<see cref="StoreSurface"/>; the lit programs write it all the same) and a multisampled depth no pass
+    /// samples (cleared by its one pass and never resolved). Those stay in tile memory. A multisampled depth that is sampled is stored: the
+    /// reflection's, which its fog volume pass reads (not stored, that pass read nothing and laid no fog over the reflection).
     /// </summary>
     internal MTLStoreAction StoreActionFor(GpuView view, bool depth)
     {
         var of = _views[view.Index]!.Of;
-        if (depth && of.Desc.Samples > 1 && !of.Desc.Use.HasFlag(TextureUse.Sampled)) return MTLStoreAction.DontCare;
+        bool unresolvedDepth = depth && of.Desc.Samples > 1 && !of.Desc.Use.HasFlag(TextureUse.Sampled);
+        if (unresolvedDepth) return MTLStoreAction.DontCare;
         if (StoreAll) return MTLStoreAction.Store;
 
         bool albedo = !StoreSurface && _albedo is { } a && ReferenceEquals(of, _textures[a.Index]);
-        bool unresolvedDepth = depth && of.Desc.Samples > 1;
-        return albedo || unresolvedDepth ? MTLStoreAction.DontCare : MTLStoreAction.Store;
+        return albedo ? MTLStoreAction.DontCare : MTLStoreAction.Store;
     }
 
     /// <inheritdoc/>
@@ -796,7 +828,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
 
         of.Views.Clear();
         of.ViewCache.Clear();
-        _textures[texture.Index] = null;
+        lock (_texturesGate) _textures[texture.Index] = null;
 
         // A texture view retains its parent. Releasing both at once while an earlier command buffer still names either can
         // fault the driver; retain the command buffer that could name them and retire the texture once it completes.

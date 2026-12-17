@@ -97,6 +97,13 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly ReflectedProgram _colourMesh, _colourSolidMesh, _depthMesh, _prepassMesh, _prepassSolidMesh, _grassProgram, _grassMotionProgram;
 
     /// <summary>
+    /// <see cref="_colourMesh"/> and <see cref="_colourSolidMesh"/> with the texture feedback writes (null without <see cref="_feedback"/>): drawn
+    /// only by the view that samples the feedback (<see cref="FeedbackView"/>). A fragment program that stores to a buffer is tested for depth
+    /// after it ran unless it forces the early tests, which the one with the discards cannot, so every other view keeps the programs without.
+    /// </summary>
+    readonly ReflectedProgram? _colourMeshFeedback, _colourSolidMeshFeedback;
+
+    /// <summary>
     /// The foliage textures (meshes, leaves, grass sprites and colour maps).
     /// </summary>
     readonly WorldTextureCache _textures;
@@ -341,8 +348,6 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         this._levels = levels;
         this._assets = assets;
         _feedback = feedback is { Enabled: true } ? feedback : null;
-        bool fb = _feedback is not null;
-        GpuSetLayout[] fbOwn = fb ? [_feedback!.SetLayout] : [];
         var watch = Stopwatch.StartNew();
         _catalog = FoliageCatalog.Load(db);
         if (!LoadCaches.Disabled)
@@ -351,10 +356,19 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LayoutCache = null; }
         }
         _nativeFrame = new NativeFrame(gpu);
-        _colourMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(feedback: fb),
-            "foliage meshes", FoliageShaders.InstanceLocation, fbOwn);
+        _colourMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(),
+            "foliage meshes", FoliageShaders.InstanceLocation);
         _colourSolidMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(),
-            FoliageShaders.MeshFragmentNative(solid: true, feedback: fb), "foliage meshes solid", FoliageShaders.InstanceLocation, fbOwn);
+            FoliageShaders.MeshFragmentNative(solid: true), "foliage meshes solid", FoliageShaders.InstanceLocation);
+        if (_feedback is not null)
+        {
+            GpuSetLayout[] feedbackSet = [_feedback.SetLayout];
+            _colourMeshFeedback = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(),
+                FoliageShaders.MeshFragmentNative(feedback: true), "foliage meshes feedback", FoliageShaders.InstanceLocation, feedbackSet);
+            _colourSolidMeshFeedback = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(),
+                FoliageShaders.MeshFragmentNative(solid: true, feedback: true), "foliage meshes solid feedback", FoliageShaders.InstanceLocation,
+                feedbackSet);
+        }
         _depthMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshDepthNative(),
             "foliage mesh depth", FoliageShaders.InstanceLocation);
         _prepassMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(),
@@ -855,13 +869,13 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         StartLayouts(layouts, eye);
         NearestMissingMesh = float.PositiveInfinity;
 
-        UpdateGrass(eye, _guard?.Pressure == true ? [] : keptPoints, settling);
+        UpdateGrassPages(eye, settling, keptPoints);
         PumpMeshes();
         PumpLods();
         Prune();
         TrimResident(eye, force: settling);
         _textures.Pump(wait: settling, max: settling ? 64 : Covered ? 8 : 1);
-        RunUploads(watch, budget);
+        RunUploadSteps(watch, budget);
         FlushMessages();
         UpdateImpostors(eye, settling);
         PollTimers(wait: false);
@@ -1124,6 +1138,25 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         // Needed but not started yet (the workers are busy); a kept point's zones not counted, so a far squad member does not hold up the loading
         // screen.
         _zonesWaiting = _wanted.Count - started - keptWaiting;
+    }
+
+    /// <summary>
+    /// <see cref="UpdateGrass"/> with its pages' writes in one command buffer (<see cref="IGpuUploads.Scope"/>): a batch each for the pages
+    /// freed and written on a zone change used up Metal's 64 and held the render thread for 16 to 41 ms.
+    /// </summary>
+    void UpdateGrassPages(Vector3 eye, bool settling, IReadOnlyList<Vector3> keptPoints)
+    {
+        using var scope = Gpu.Uploads.Scope();
+        UpdateGrass(eye, _guard?.Pressure == true ? [] : keptPoints, settling);
+    }
+
+    /// <summary>
+    /// <see cref="RunUploads"/> with the steps' writes in one command buffer, as <see cref="UpdateGrassPages"/>.
+    /// </summary>
+    void RunUploadSteps(Stopwatch watch, double budget)
+    {
+        using var scope = Gpu.Uploads.Scope();
+        RunUploads(watch, budget);
     }
 
     /// <summary>
@@ -2541,11 +2574,26 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         if (prepass)
         {
             RecordMeshes(_prepassMesh, MeshPass.Prepass, viewProjection, eye, light, fogColour, fogDistance, coverage);
-            RecordMeshes(_colourSolidMesh, MeshPass.Equal, viewProjection, eye, light, fogColour, fogDistance, coverage);
+            RecordMeshes(ColourSolidMesh, MeshPass.Equal, viewProjection, eye, light, fogColour, fogDistance, coverage);
         }
-        else RecordMeshes(_depthPass ? _depthMesh : _colourMesh, _depthPass ? MeshPass.Depth : MeshPass.Colour, viewProjection, eye, light,
+        else RecordMeshes(_depthPass ? _depthMesh : ColourMesh, _depthPass ? MeshPass.Depth : MeshPass.Colour, viewProjection, eye, light,
                 fogColour, fogDistance, coverage);
     }
+
+    /// <summary>
+    /// Whether this view's colour draws write the texture feedback: the main view's scene pass on a frame that samples it.
+    /// </summary>
+    bool FeedbackView => _feedback is { ActiveThisFrame: true } && !_depthPass;
+
+    /// <summary>
+    /// The colour program with the discards for this view (<see cref="FeedbackView"/>).
+    /// </summary>
+    ReflectedProgram ColourMesh => FeedbackView ? _colourMeshFeedback! : _colourMesh;
+
+    /// <summary>
+    /// The colour program without the discards for this view (<see cref="FeedbackView"/>).
+    /// </summary>
+    ReflectedProgram ColourSolidMesh => FeedbackView ? _colourSolidMeshFeedback! : _colourSolidMesh;
 
     /// <summary>
     /// <see cref="Draw"/> step 5: TERRAIN-mode rocks through the terrain's own mesh path: the GPU's placements and arguments, or the CPU's
@@ -2993,6 +3041,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     void PlaceWorkGroups(WorldRenderOptions options, TerrainRenderer terrain)
     {
         var cull = _gpuCull!;
+
+        // One command buffer for all the groups' records: a batch each (many groups on a zone change) used up Metal's 64 and held the render
+        // thread for 19 to 53 ms. It ends here, before the dispatches reading the arena are committed.
+        using var scope = Gpu.Uploads.Scope();
         bool placed;
         do
         {
@@ -3722,8 +3774,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         int segment = SegmentId(depth ? DepthKind : prepass ? PrepassKind : equal ? EqualKind : ColourKind, p, targets, state);
         var job = _meshJobs.Rent();
         (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, p, 0);
-        if (!depth && !prepass && _feedback is not null)
-            (job.FeedbackSet, job.FeedbackProgA, job.FeedbackProgB) = (_feedback.Set, _colourMesh.P.Index, _colourSolidMesh.P.Index);
+        if (!depth && !prepass && FeedbackView)
+            (job.FeedbackSet, job.FeedbackProgA, job.FeedbackProgB) =
+                (_feedback!.Set, _colourMeshFeedback!.P.Index, _colourSolidMeshFeedback!.P.Index);
         else
             (job.FeedbackSet, job.FeedbackProgA, job.FeedbackProgB) = (default, -1, -1);
         var view = new ViewConstants { ViewProjection = Projected(viewProjection, eye), Eye = eye, LightDir = light, FogColour = fogColour,
@@ -3766,7 +3819,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
         // The prepass splits the same way: the empty program for the fully visible instances of a part without a cut-out, the dither (and the
         // cut-out) program for the rest.
-        var solidMesh = prepass ? _prepassSolidMesh : _colourSolidMesh;
+        var solidMesh = prepass ? _prepassSolidMesh : ColourSolidMesh;
         int solidSegment = splitView ? SegmentId(prepass ? PrepassSolidKind : SolidKind, solidMesh.P, targets, state) : 0;
         foreach (ref readonly var d in CollectionsMarshal.AsSpan(_meshDraws))
         {
@@ -4851,6 +4904,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         _textures.Dispose();
         _colourMesh.Dispose();
         _colourSolidMesh.Dispose();
+        _colourMeshFeedback?.Dispose();
+        _colourSolidMeshFeedback?.Dispose();
         _depthMesh.Dispose();
         _prepassMesh.Dispose();
         _prepassSolidMesh.Dispose();

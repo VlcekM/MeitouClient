@@ -77,6 +77,10 @@ Meitou reflection skips unnecessary casters/shadows and shortens object/foliage 
 dimensions, High uses three quarters, and Ultra and Extreme use full size. Both backends use 4x MSAA by default (`--reflection-samples 1` disables it; the "Reflection samples" row, off to 8x, remakes the targets live); level 2 reflects
 characters, level 3 placed objects and level 4 foliage. Fog in reflection must evaluate reflected world geometry
 against the appropriate air/water bounds; ordinary camera fog cannot be applied indiscriminately.
+The placed fog volumes are laid over the reflection by a pass that reads its depth (`ReflectionPass.RunFog`), the multisampled one with MSAA
+on, so that target must outlive its pass: Metal stores it (`MetalContext.StoreActionFor`). **Observed** (2026-12-17, M6, Metal, the swamp
+town of the `shark-flyby` benchmark paused, a low view over its water, 4x reflection MSAA): with the depth not stored the water mirrored
+open sky and clouds under the fog; stored, it mirrors the fog as it does with MSAA off.
 
 ## Edges
 

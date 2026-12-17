@@ -36,6 +36,7 @@ static class WorldGpuBuilder
         Func<(ulong Used, ulong Budget)>? vramSample = null)
     {
         var b = new GpuBuild(context, install, scene, assets, o, step, wait);
+        LeanLighting.NoProbes = !ProbesWanted(context, o);
         context.Samplers.MaxAnisotropy = o.Anisotropy;
         ApplyTextureQuality(o);
         bool withTextures = !o.NoTextures && terrainTextures;
@@ -445,6 +446,13 @@ static class WorldGpuBuilder
     }
 
     /// <summary>
+    /// Whether the world made on <paramref name="context"/> with <paramref name="o"/> gets probe GI: asked for, on a device with ray queries. Both
+    /// backends make their probes by this (<see cref="CreateGi"/>, Metal's game loop), and the lit programs are built for it
+    /// (<see cref="LeanLighting.NoProbes"/>).
+    /// </summary>
+    internal static bool ProbesWanted(IGpuContext context, WorldOptions o) => o.Gi && context.HasRayQuery;
+
+    /// <summary>
     /// The ray-traced global illumination: its scene, the debug view and the probes, on a device with ray queries.
     /// </summary>
     static void CreateGi(WorldGpu gpu, GpuContext context, WorldOptions o)
@@ -463,7 +471,7 @@ static class WorldGpuBuilder
             gpu.GiDebug = o.GiDebug;
             Console.WriteLine($"gi        debug view {o.GiDebug}");
         }
-        if (o.Gi)
+        if (ProbesWanted(context, o))
         {
             gpu.Probes = new Gi.GiProbes(context) { Enabled = o.GiProbes, InteriorEnabled = o.InteriorGi };
             Console.WriteLine($"gi        {gpu.Probes.Describe()}");

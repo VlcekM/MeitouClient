@@ -44,7 +44,9 @@ Metal untested).
   and 4/4/6 (8192², up to 12, up to 16, over 16 GiB; 2). Biome parameter texels 13 and 14 hold `tier * 256 + slot` (-1: none). Compressed
   levels over 4 MB (4K and 8K level 0) upload in bands of 4-texel block rows, about 4 MB each. A resize (`ResizeNear`, `PreserveNearSlots`)
   copies the still-wanted and most recently used slots GPU-to-GPU, every level (`IGpuCommandList.CopyTextureLayer`), so nothing falls back to
-  512² or is decoded again. Free slots are reused: first those a promotion left, then those of the least recently needed pairs that do not
+  512² or is decoded again; its arrays are made off the render thread ([Resizes off the render thread](#resizes-off-the-render-thread)) and
+  swapped in once nothing is in flight for the tier. A held shrink goes down to the most slots wanted during its 30 s (`NearTier.ShrinkPeak`),
+  not to the last frame's want. Free slots are reused: first those a promotion left, then those of the least recently needed pairs that do not
   want the tier.
 - **GPU visibility feedback** (`TerrainFeedback`, on devices with fragment stores and atomics, `IGpuContext.HasFragmentStoresAndAtomics`):
   the main view's terrain resolve pass (`TERRAIN_FEEDBACK`) raises each sampled layer's far-array level, as `floor((8 - lod) * 16)`, with
@@ -318,12 +320,14 @@ world-space pages and the relief march of a patch pixel runs over them: one read
 are then shaded at the point the march gives, as after their own march, so colour, normals and gloss are the layers' own.
 - **Pages**: 7 levels, level k's texel 0.0078125 x 2^k units; a level is cut into pages of 224² texels with a border of 16 (the neighbours'
   texels: a filtered read and a short march stay in the page). The pool allocates lazily on first parallax demand and resizes dynamically in
-  128-page (32 MiB) steps up to a cap of 2048 pages (1024 on budgets up to 12 GiB, 512 up to 6 GiB; 0 MiB when parallax is off or unused),
-  storing three 2D arrays (whole height R8 over `BakeSpan` = parallax depth x max depth x cliff scale, fine relief R16 over half that span, and
-  sun self-shadow R8) plus two deviation maps. Pool resizes copy live pages GPU-to-GPU (`IGpuCommandList.CopyTextureLayer`) so baked pages
-  survive growth or shrinking (shrinking waits 30 s of sustained lower demand) without re-baking. A table per level (64² pages round the eye,
-  toroidal, RGBA8: the slot + 1) gives a page's layer. Pressure (VramGuard) releases the pool and the layers march. **Observed** (RTX 4090,
-  2560×1440, The Hub, Sho-Battai, Squin): 97 to 129 MiB, 0 with parallax off.
+  128-page (32 MiB) steps, to the demand plus 32 pages (`GrowAhead`), up to a cap of 2048 pages (1024 on budgets up to 12 GiB, 512 up to
+  6 GiB; 0 MiB when parallax is off or unused), storing three 2D arrays (whole height R8 over `BakeSpan` = parallax depth x max depth x cliff
+  scale, fine relief R16 over half that span, and sun self-shadow R8) plus two deviation maps. The pool and each new size are made off the
+  render thread ([Resizes off the render thread](#resizes-off-the-render-thread)); the swap copies live pages GPU-to-GPU
+  (`IGpuCommandList.CopyTextureLayers`) so baked pages survive growth or shrinking (shrinking waits 30 s of sustained lower demand) without
+  re-baking. Until the pool is made no page is read; while a larger one is made a page with no slot is not baked, as at the cap. A table per
+  level (64² pages round the eye, toroidal, RGBA8: the slot + 1) gives a page's layer. Pressure (VramGuard) releases the pool and the layers
+  march. **Observed** (RTX 4090, 2560×1440, The Hub, Sho-Battai, Squin): 97 to 129 MiB, 0 with parallax off.
 - **Which pages**: each frame the pages inside the view whose pixels read their level (the level of the distance band they lie in, with the
   upscaler's texture bias less half a level), nearest the focus first; 8 new pages a frame, 4 baked again; a page no frame of the last 90 wanted
   gives its slot. Whole levels round the eye (the cache before) held the fine ones over a few metres only: at 1440p native no pixel read them.
@@ -354,7 +358,16 @@ are then shaded at the point the march gives, as after their own march, so colou
   touches (uncompressed, no mips): half a level coarser 1.13, 1.89, 2.20, 2.54, 1.19, 2.40 ms with 8 to 18 % less of the picture's Laplacian
   energy on the ground. A pixel without a page next to pixels with one costs both paths (the same views with 15 to 25 % of the ground
   uncovered, in specks: 1.50 and 4.24 ms): a level taken from the footprint differs from one displaced triangle to the next.
-- **Metal**: the same code, untested there.
+- **Metal**: off by default (`MetalGameLoop`; `MEITOU_METAL_MATERIAL_CACHE=1` turns it on for comparing): there it costs more than the
+  layers' march and its picture differs. **Observed** (2026-12-17, Apple M6, Metal, `shark-flyby` High, full screen 1920x1080, three runs on
+  and two off): 49.2 -> 51.6 frames a second, the GPU's median frame 19.9 -> 19.1 ms, in the low pass over the town 22.0 -> 19.6 ms (its
+  90th percentile 27.8 -> 21.8) and 100 MiB less video memory. In that pass the view asks for new pages faster than they are baked: all
+  8 a frame are baked, 2400 in 300 frames with about 300 wanted and 1000 held; with 2 a frame the run costs what it costs without the
+  cache, so where the cache's march runs it saves nothing over the layers' there. **Observed** (the same build, a new game paused at its
+  first ticks at 11:00, five views of the squad from zoom 20 to 400, 2560x1920): with the cache 7 to 12 % of the pixels of the three
+  close views differ by more than 3 % from the layers' march, the ground torn into slices along the view; two runs of the layers' march
+  differ on 0.2 to 0.7 %.
+  **Observed** (Radeon 8060S, Vulkan, the same benchmark full screen, three runs each): 71.7 frames a second with the cache, 72.6 without.
 
 ## Simple material
 
@@ -428,6 +441,20 @@ immediately needed by adjacent zones or a new mip level. Cold load/settle and st
 are separate performance measures. Height-window changes invalidate dependent bakes/probe bases.
 A [terrain patch](game/terrain-patches.md) change re-reads the changed rectangles and the drawn window, patches the whole-world grid in a
 new array, then re-bakes the material cache there and bumps `HeightSnapshot.Version` for the GI grid, shore field and far terrain shadow.
+
+### Resizes off the render thread
+
+The material cache's pool and the near arrays are resized without allocating on the render thread (`OffThreadTextures`): the new arrays are
+made on a streaming thread (`IGpuContext.CreateTextureOffThread`: a large array is a dedicated allocation of its own), the old ones stay in use,
+and the frame after they are made the render thread records their layout, the GPU copy of the live layers (on the frame's upload commands,
+after every bake and upload of the frames before) and the swap. One size is made at a time; a shrink the demand outgrows before it is made, a
+release, a disable and the renderer's disposal drop it, and a dropped set is freed once made. The far arrays still grow on the render thread
+(during loading). The resize log lines are written from a streaming thread (`BackgroundWork.Log`). Metal makes the textures on the worker in an
+autorelease pool of its own and copies all layers and levels in one blit (`MetalCommandList.CopyTextureLayers`); untested on a Mac.
+**Observed** (Radeon 8060S, Vulkan, `--benchmark high --benchmark-scenario shark-flyby`, full screen, three runs each, frames after the settle):
+resizing on the render thread, 11.3 frames over 33 ms and 6.3 over 50 ms a run, 99.9th percentile 50.5 ms, the resize laps 25 to 52 ms (of
+which 10 to 16 ms the resize's log line); off it, 1.0 and 0, 27.6 ms (before dynamic sizing 1.0, 0, 26.4 ms), no resize lap over 7 ms. A pool
+size took 5 to 53 ms on the worker and its swap 0.3 to 4 ms, most of it the copy's recording.
 
 ## Validation
 

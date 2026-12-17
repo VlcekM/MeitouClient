@@ -24,9 +24,13 @@ public static class VolumetricClouds
     /// </summary>
     public const float Extinction = 0.0012f, ShadowSpan = 320000;
     /// <summary>
-    /// Texels per side of the noise volume, of a padded atlas tile, and of the 8 × 8 tile atlas.
+    /// Texels per side of the noise volume, of a padded atlas tile, and of the 8 × 8 tile atlas; the atlas's rows with the weather tile under it.
     /// </summary>
-    public const int NoiseSize = 64, TileSize = NoiseSize + 2, AtlasSize = TileSize * 8;
+    public const int NoiseSize = 64, TileSize = NoiseSize + 2, AtlasSize = TileSize * 8, AtlasHeight = TileSize * 9;
+    /// <summary>
+    /// The height in the noise volume (0..1) the weather is read at: a fixed one, so the weather is a 2D map over the volume's x and z.
+    /// </summary>
+    public const float WeatherHeight = 0.37f;
 
     /// <summary>
     /// Intersection with the horizontal cloud slab, including views inside or above it.
@@ -94,7 +98,8 @@ public static class VolumetricClouds
     }
 
     /// <summary>
-    /// A padded 8x8 slice atlas. R: four-octave shape noise; G: cellular erosion; B: broad weather noise.
+    /// A padded 8x8 slice atlas. R: four-octave shape noise; G: cellular erosion; B: broad weather noise. Under it one more padded tile, the
+    /// weather map (<see cref="WriteWeather"/>).
     /// </summary>
     public static byte[] CreateAtlas()
     {
@@ -112,7 +117,7 @@ public static class VolumetricClouds
                 volume[i + 3] = 255;
             }
         });
-        var atlas = new byte[AtlasSize * AtlasSize * 4];
+        var atlas = new byte[AtlasSize * AtlasHeight * 4];
         for (int z = 0; z < NoiseSize; z++) for (int y = 0; y < TileSize; y++) for (int x = 0; x < TileSize; x++)
         {
             int sx = (x - 1 + NoiseSize) % NoiseSize, sy = (y - 1 + NoiseSize) % NoiseSize;
@@ -120,6 +125,31 @@ public static class VolumetricClouds
             int dst = (((z / 8 * TileSize + y) * AtlasSize) + z % 8 * TileSize + x) * 4;
             volume.AsSpan(src, 4).CopyTo(atlas.AsSpan(dst, 4));
         }
+        WriteWeather(volume, atlas);
         return atlas;
+    }
+
+    /// <summary>
+    /// The weather map into the atlas's last tile row: the volume's B channel at <see cref="WeatherHeight"/> (between two of its rows, as a
+    /// filtered read there mixes them) over x (the tile's columns) and z (its rows), so one read gives what two slices' reads did. In 16 bits:
+    /// R the value's whole 255ths, G the rest in 255ths of one, which filter as the value does (value = R + G / 255).
+    /// </summary>
+    static void WriteWeather(byte[] volume, byte[] atlas)
+    {
+        float at = WeatherHeight * NoiseSize;   // a read at a texel's index mixes it with the next by the fraction (the tiles' 1.5 offset)
+        int row = (int)MathF.Floor(at);
+        float mix = at - row;
+        for (int y = 0; y < TileSize; y++) for (int x = 0; x < TileSize; x++)
+        {
+            int sx = (x - 1 + NoiseSize) % NoiseSize, sz = (y - 1 + NoiseSize) % NoiseSize;
+            float low = volume[((sz * NoiseSize + row) * NoiseSize + sx) * 4 + 2];
+            float high = volume[((sz * NoiseSize + (row + 1) % NoiseSize) * NoiseSize + sx) * 4 + 2];
+            float value = low + (high - low) * mix;
+            int whole = (int)MathF.Floor(value);
+            int dst = ((8 * TileSize + y) * AtlasSize + x) * 4;
+            atlas[dst] = (byte)whole;
+            atlas[dst + 1] = (byte)MathF.Round((value - whole) * 255);
+            atlas[dst + 3] = 255;
+        }
     }
 }

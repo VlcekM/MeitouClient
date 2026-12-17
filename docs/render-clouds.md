@@ -10,10 +10,13 @@ Slab base `Cloud height (Meitou)` slider (4000..40000, default 12000; `SkyRender
 changing it restarts the histories; shadows project to the same base.
 **Verified tests:** slab12000..19000, intersections below/inside/above/parallel, distance cap;
 periodic64³ noise packed8x8 padded66² slices, negative coordinates and borders. R shape/G erosion/
-B weather noise; two atlas reads interpolate slices. Weather density/sky colour/wind/transitions
+B weather noise; two atlas reads interpolate slices. The weather is only read at height 0.37: that slice is a ninth tile row (atlas 528x594,
+`VolumetricClouds.WriteWeather`), its value split over R (whole 255ths) and G (the remainder), so one bilinear read gives what the two
+slice reads gave (**Observed**: both lookups computed on the CPU at 2 M points differ by at most 6.2e-6). Weather density/sky colour/wind/transitions
 are original inputs; engine coverage differs (overcast above0.75). Wind shift period120000,
 frequencies divide it; wrapping cannot jump density, pause freezes motion.
-No cover skips the shape; over the last 0.08 of cover the shape's threshold rises by up to 0.2 (0.83 at none, above 99.9 % of
+No cover skips the shape, a height profile under the threshold skips it too (the shape is at most 1) and no body skips the erosion: the
+same density with fewer reads. Over the last 0.08 of cover the shape's threshold rises by up to 0.2 (0.83 at none, above 99.9 % of
 the shape). A cutoff at cover 0.01 let high shape values make a body just above it and cut it there, a straight edge along the
 weather's slowly varying contour (**Observed**, the title scene; reproduced by a CPU port of the march).
 
@@ -37,6 +40,10 @@ neighbourhood the streaks fall to TAA's level (**Observed**, the live title scen
 Round the sun (the velocity pass's sun term) only the pixel's own opacity counts, so the sun keeps its motion; stars and planets
 within the reach move with the cloud.
 Fog-hidden rays can skip marching; full-sky skip requires every direction conservatively hidden.
+The reflection skips them too (`uFogSkip.w`): its fog pass lays the placed volumes along the reflected ray from the water plane, so the
+test starts there. **Observed** (2026-12-17, M6, Metal, `shark-flyby` High full screen, a swamp town under placed fog): the mirrored march
+1.9/1.5/0.9 -> 0.4/0.3/0.3 ms GPU in the benchmark's three moving segments, 52.8 -> 55.1 frames a second; six paused views there with the
+skip on, off and on differ no more between on and off than between the two on (0.08-0.09 % of pixels over 3 %).
 Clock rewind/weather changes must refresh sky/fog histories and not retain stale colour.
 
 Cloud shadows:512² map over320000 units, texel-snapped, integrates density toward real sun.
