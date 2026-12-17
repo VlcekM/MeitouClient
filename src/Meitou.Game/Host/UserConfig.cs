@@ -1514,37 +1514,38 @@ sealed class UserConfig
 
     /// <summary>
     /// This config as indented JSON for a feedback report: omits <c>multiplayer</c> (server addresses and MOTD) and <c>feedback</c> (remembered
-    /// Discord name when unticked), and hides the player's user folder in every text (<see cref="UserName.Hide"/>).
+    /// Discord name when unticked), and hides the player's user folder and save names in every text (<see cref="SaveNames.Hide"/>:
+    /// <c>continueSave</c>'s save). The file on disk is not changed.
     /// </summary>
-    internal string FeedbackJson()
+    internal string FeedbackJson(SaveNames names)
     {
         var node = JsonSerializer.SerializeToNode(this, Json)!.AsObject();
         node.Remove("multiplayer");
         node.Remove("feedback");
-        HideUserName(node);
+        HideTexts(node, names);
         return node.ToJsonString(Json);
     }
 
     /// <summary>
-    /// Hides the user folder in each text under <paramref name="node"/>: done on the values, as the written JSON doubles the backslashes the
-    /// folder's Windows form is matched with.
+    /// Hides the user folder and save names in each text under <paramref name="node"/>: done on the values, as the written JSON doubles the
+    /// backslashes the paths' Windows form is matched with.
     /// </summary>
-    static void HideUserName(JsonNode? node)
+    static void HideTexts(JsonNode? node, SaveNames names)
     {
         if (node is JsonObject obj)
         {
             foreach (var (key, child) in obj.ToList())
             {
-                if (child is JsonValue v && v.TryGetValue(out string? text)) obj[key] = UserName.Hide(text);
-                else HideUserName(child);
+                if (child is JsonValue v && v.TryGetValue(out string? text)) obj[key] = names.Hide(text);
+                else HideTexts(child, names);
             }
         }
         else if (node is JsonArray array)
         {
             for (int i = 0; i < array.Count; i++)
             {
-                if (array[i] is JsonValue v && v.TryGetValue(out string? text)) array[i] = UserName.Hide(text);
-                else HideUserName(array[i]);
+                if (array[i] is JsonValue v && v.TryGetValue(out string? text)) array[i] = names.Hide(text);
+                else HideTexts(array[i], names);
             }
         }
     }

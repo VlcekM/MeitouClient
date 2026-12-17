@@ -601,7 +601,7 @@ static class Program
             return 1;
         }
 
-        Console.WriteLine($"continue  {newest.Name} ({newest.Source}, {newest.ModifiedUtc.ToLocalTime():g})");
+        Console.WriteLine($"continue  {newest.Folder} ({newest.Source}, {newest.ModifiedUtc.ToLocalTime():g})");
         game.Load = newest.Folder;
         return null;
     }

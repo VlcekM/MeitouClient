@@ -326,9 +326,11 @@ sealed class FeedbackCapture(GameHost host)
         }
         var entries = Data.LoadOrder.FromInstall(host.Install).Entries;
         string[] mods = [.. entries.Select(e => e.Name)];
+        string? load = host.GameOptions.Load;
+        var names = new SaveNames(host.Install, [load, host.Saves.LoadedFolder, host.Config.ContinueSave], load);
         var package = new FeedbackPackage(form, BuildVersion.Tag, BuildVersion.Commit, FeedbackSender.Platform(), mods, WorkshopIds(entries),
             form.Screenshot ? _feedbackPicture : null, form.Navmesh ? _feedbackNavPicture : null, _feedbackLocation, saveFolder, saveWritten,
-            Logs(), _feedbackMode, host.Config.FeedbackJson(), serverSave);
+            Logs(), names, _feedbackMode, host.Config.FeedbackJson(names), serverSave);
         _feedbackStatus = _feedbackStatusShown = saveFolder is not null ? "Saving the game..." : "Sending...";
         host.Player.FeedbackPanel.FeedbackProgress(_feedbackStatus);
         host.Player.FeedbackPanel.FeedbackSending = true;
