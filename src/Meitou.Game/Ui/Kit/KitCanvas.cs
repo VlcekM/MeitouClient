@@ -1123,13 +1123,13 @@ internal sealed class KitCanvas
         float inset = 2f * Scale;
         if (needsHealing)
         {
-            float crossSize = (frameR.Width < 70f * Scale ? 9.5f : 11f) * Scale;
+            float crossSize = (frameR.Width < 70f * Scale ? 14f : 17f) * Scale;
             float cx = frameR.X + frameR.Width - crossSize - inset;
             DrawCrossIcon(new UiRect(cx, frameR.Y + inset, crossSize, crossSize));
             return;
         }
 
-        float sleepSize = (frameR.Width < 70f * Scale ? 13f : 15f) * Scale;
+        float sleepSize = (frameR.Width < 70f * Scale ? 19f : 22f) * Scale;
         float sx = frameR.X + frameR.Width - sleepSize - inset - 2f * Scale;
         DrawSleepIcon(new UiRect(sx, frameR.Y + inset, sleepSize + 2f * Scale, sleepSize));
     }
