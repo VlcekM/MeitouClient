@@ -9997,6 +9997,15 @@ msgstr "Sin un nombre de Discord o una cuenta de GitHub no podremos preguntarte 
 msgid "You have {1} mods: please check that none of them causes this before sending."
 msgstr "Tienes {1} mods: antes de enviarlo, comprueba que ninguno de ellos lo causa."
 
+msgid "Mods active"
+msgstr "Mods activos"
+
+msgid "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending."
+msgstr "Tienes mods activos y un mod podría causar este error. Ayuda comprobar antes de enviarlo si también ocurre sin mods."
+
+msgid "Go back"
+msgstr "Volver"
+
 msgid "Attach a save ({1})"
 msgstr "Adjuntar una partida guardada ({1})"
 

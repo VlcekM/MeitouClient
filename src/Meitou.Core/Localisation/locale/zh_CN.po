@@ -10806,6 +10806,15 @@ msgstr "如果没有 Discord 名称或 GitHub 账号，我们就无法就此报�
 msgid "You have {1} mods: please check that none of them causes this before sending."
 msgstr "你有 {1} 个模组：发送前请确认它们都不是原因。"
 
+msgid "Mods active"
+msgstr "已启用模组"
+
+msgid "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending."
+msgstr "你启用了模组，这个错误可能是某个模组造成的。发送前请检查不使用模组时是否也会发生，这会很有帮助。"
+
+msgid "Go back"
+msgstr "返回"
+
 msgid "Attach a save ({1})"
 msgstr "附上存档（{1}）"
 

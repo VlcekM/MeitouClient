@@ -9993,6 +9993,15 @@ msgstr "Discord の名前も GitHub アカウントもないと、このレポ�
 msgid "You have {1} mods: please check that none of them causes this before sending."
 msgstr "Mod が {1} 個あります。送信する前に、どれも原因でないことを確認してください。"
 
+msgid "Mods active"
+msgstr "Mod が有効"
+
+msgid "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending."
+msgstr "Mod が有効になっており、Mod がこのバグの原因かもしれません。送信する前に、Mod なしでも起きるか確認していただけると助かります。"
+
+msgid "Go back"
+msgstr "戻る"
+
 msgid "Attach a save ({1})"
 msgstr "セーブを添付（{1}）"
 

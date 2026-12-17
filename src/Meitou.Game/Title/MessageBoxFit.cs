@@ -89,9 +89,10 @@ sealed class MessageBoxFit(PlayerInterface player)
     (int Width, int Height, float Scale) Viewport => (player.Width, player.Height, player.InterfaceScale);
 
     /// <summary>
-    /// The width the window's client has (its template's Client part), else the window's own.
+    /// The width the window's client has (its template's Client part), else the window's own; the feedback form's fit asks it too
+    /// (<see cref="Meitou.Game.Ui.FeedbackFormFit"/>).
     /// </summary>
-    static float ClientWidth(List<UiControl> controls, UiControl root)
+    internal static float ClientWidth(List<UiControl> controls, UiControl root)
     {
         var client = controls.FirstOrDefault(c => c.Properties.GetValueOrDefault("TemplateOwner") == root.Name
             && c.Properties.GetValueOrDefault("TemplatePart") == "Client");

@@ -51,9 +51,18 @@ default on) hides it during play except with the Esc menu open; `FeedbackPanel`,
 three required: Send stays off until one is chosen, chosen anew for each report), ticks for a screenshot, a navmesh screenshot and a save, and the
 player's Discord name and GitHub account (64 chars each, each ticked by default). log.txt and the action and dialogue logs (log_actions.txt and
 log_dialogue.txt, [simulation](simulation.md#action-log)) always go along, those that exist. A red note above the status warns when neither a
-Discord name nor a GitHub account will be sent (the report may be closed if the player cannot be asked about it), and when the loaded data
-holds 100 mods or more (`FeedbackPanel.ManyMods`: the data files beside the core ones, `GameDatabase.Files`, read from memory) that the player
-should check none of them causes it. The ticks, the name and the account are kept in meitou.user.json (`feedback`) and saved on each send.
+Discord name nor a GitHub account will be sent (the report may be closed if the player cannot be asked about it), and when 100 mods or more
+are active (`FeedbackPanel.ManyMods`) that the player should check none of them causes it. The mods active are counted when the form opens
+(`FeedbackCapture.LoadedMods`): the loaded data files beside the core ones (`LoadOrder.BaseFiles`; `GameDatabase.Files`, read from memory) and the loaded code mods whose `.mod` file is not among them. Sending a Bug with any mod
+active first asks "Mods active" (a mod may cause it; check whether it also happens without mods): "Send anyway" sends, "Go back" returns to
+the form as it was (text, kind, ticks and the screenshot kept); a Feature request or Other is never asked, nor a bug without mods. Each question
+(this one and the newer version's, below, asked first) is asked once until the form is opened again. The ticks, the name and the account are kept
+in meitou.user.json (`feedback`) and saved on each send. The form is one layout in both UI styles; the logs line wraps over two lines, and
+`FeedbackFormFit` measures the arranged form each frame as the painter draws it: a one-line label or button caption wider than its box widens
+the window, a wrapped text taller than its box widens it too and, once the window is as wide as the viewport less 24 px, makes it taller. The
+size only grows, is kept for that viewport and interface scale, and starts again from the layout's (0.36 × 0.84 of the screen) when the form
+opens (Meitou's choice, as `MessageBoxFit` for the message box). **Observed** (the Faithful form's pictures at 1920 × 1080 and 1280 × 720 in English,
+German and Russian, the Meitou form's in German): the logs line does not fit on one line of the window in any of them.
 In multiplayer (host or client) the camera's location and the navmesh screenshot are sent as in singleplayer, and the save is the server's: once the
 report has its upload token and the other attachments are up, the game asks the server with the host request `FeedbackSave` (the token as its
 text; `ReplicaConnection.AskHost`). Any seated player may ask, at most once a minute (`HubSettings.FeedbackSaveInterval`); the server

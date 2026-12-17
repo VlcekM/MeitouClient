@@ -9993,6 +9993,15 @@ msgstr "Discord 이름이나 GitHub 계정이 없으면 이 보고에 대해 물
 msgid "You have {1} mods: please check that none of them causes this before sending."
 msgstr "모드가 {1}개 있습니다. 보내기 전에 그중 어느 것도 원인이 아닌지 확인해 주세요."
 
+msgid "Mods active"
+msgstr "모드 활성화됨"
+
+msgid "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending."
+msgstr "모드가 활성화되어 있어 모드가 이 버그의 원인일 수 있습니다. 보내기 전에 모드 없이도 일어나는지 확인해 주시면 도움이 됩니다."
+
+msgid "Go back"
+msgstr "돌아가기"
+
 msgid "Attach a save ({1})"
 msgstr "저장 파일 첨부 ({1})"
 

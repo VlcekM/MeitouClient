@@ -139,9 +139,15 @@ sealed class FeedbackCapture(GameHost host)
     }
 
     /// <summary>
-    /// The mods in the loaded data (the data files beside <see cref="Data.LoadOrder.BaseFiles"/>), kept in memory since the game started.
+    /// The mods in the loaded data (the data files beside <see cref="Data.LoadOrder.BaseFiles"/>), kept in memory since the game started, and the
+    /// loaded code mods whose <c>.mod</c> file is not among them, each counted once.
     /// </summary>
-    int LoadedMods() => host.Scene.Database?.Files.Count(f => !Data.LoadOrder.BaseFiles.Contains(f)) ?? 0;
+    int LoadedMods()
+    {
+        var dataMods = host.Scene.Database?.Files.Where(f => !Data.LoadOrder.BaseFiles.Contains(f)) ?? [];
+        var codeMods = (host.Modding.Mods?.Mods ?? []).Select(m => m.Info.Name + ".mod");
+        return dataMods.Union(codeMods, StringComparer.OrdinalIgnoreCase).Count();
+    }
 
     /// <summary>
     /// The feedback frame was drawn: <paramref name="rgba"/> is its picture (rows from the top; null when it could not be read). The form opens; for
