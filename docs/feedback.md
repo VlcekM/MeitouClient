@@ -27,7 +27,9 @@ legacy, data jsonb, summary). A session is one scenario at one tier benchmarked 
 - `GET /bench/data` → `{sessions: [{id, at, handle, machine, platform, scenario, target, tier, version, legacy, data}]}`, newest
   first, cached 60 s (a write clears it; one request rebuilds it, the rest wait). Cut to what the page draws (`BenchFeed`, row by row): a
   run keeps `scenario`, `startedAt`, `resolution`, `game`, `hardware` and each group's own values; a legacy row drops its `cpu_*_ms` and
-  `gpu_*_ms` stage columns. Stage timings stay in the database only: served whole, the 36 MB answer ran the 512 MB service out of memory.
+  `gpu_*_ms` stage columns: served whole, the 36 MB answer ran the 512 MB service out of memory.
+- `GET /bench/session/{id}` → `{id, data}`, one session's stored `data` whole (stage timings included), `404` when there is none; cached
+  an hour. The page fetches it when a chart dot is clicked.
 - `GET /bench/targets` → `{targets: [{tag, version, kind, publishedAt}]}`, newest first: every full release (`release`) and every nightly
   whose notes start with `Daily build` (`daily`, the 17:00 UTC run of nightly.yml); `503 {error}` while GitHub was never read. The benchmarks
   page hides sessions on other builds (off target) until its Builds toggle is set to All builds; legacy kit commits are always shown.
@@ -35,7 +37,9 @@ legacy, data jsonb, summary). A session is one scenario at one tier benchmarked 
   benchmark version and its first build (`since`, compared by publish time; a range whose build is not yet published holds nothing); a performance regression or optimisation, or a new benchmark
   version, gets a new item. A range's builds are drawn together, a dot per machine, platform and build at an X from a hash of the machine
   id, the same in every scenario, tier and segment. The fingerprint is stored but not shown. Its machine table filters, pages 20 rows and draws only the checked rows when any are.
-- Both GETs send `Access-Control-Allow-Origin` for `https://meitou.kenshi.wiki` and `http://localhost:4321` (`Vary: Origin`).
+  A click on a dot opens that session in a dialog: both runs' metrics, the selected group's stage times of run 2 or run 1 (CPU and GPU
+  p50/p99, costliest first, the stages that took no time left out; the old kit's `cpu_<stage>_p50_ms` columns alike) and the machine.
+- The GETs send `Access-Control-Allow-Origin` for `https://meitou.kenshi.wiki` and `http://localhost:4321` (`Vary: Origin`).
 - Admin `POST /admin/bench/legacy` `{sessions: [...]}` (the `/bench/data` fields plus `fingerprint`, `data` whole; the id ignored; at most 64 MB) replaces every
   legacy session in one transaction → `{imported}`. `meitou-tools bench-import [--commit 1e317e343~1] (--url <service> --token <admin>
   | --dry)`, run in the repo, builds them from the old Python kit's files in git history: one session per machine, 8-digit commit

@@ -222,6 +222,15 @@ sealed class Bench(Store store, Releases releases, Reporters reporters)
     }
 
     /// <summary>
+    /// <c>GET /bench/session/{id}</c> as JSON text: <c>{id, data}</c>, the session's runs whole (with each group's per-stage timings, which
+    /// <see cref="Data"/> leaves out) or a legacy session's CSV rows; null when there is no such session.
+    /// </summary>
+    public async Task<string?> Session(long id)
+    {
+        return await store.BenchSessionData(id) is { } data ? $"{{\"id\":{id},\"data\":{data}}}" : null;
+    }
+
+    /// <summary>
     /// The cached sessions while fresh, else null.
     /// </summary>
     byte[]? Cached() => _cache is { } c && DateTimeOffset.UtcNow - c.At < CacheFor ? c.Json : null;

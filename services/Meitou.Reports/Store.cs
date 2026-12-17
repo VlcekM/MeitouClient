@@ -339,6 +339,16 @@ sealed class Store(NpgsqlDataSource db)
     }
 
     /// <summary>
+    /// The stored runs (or legacy rows) of session <paramref name="id"/> as JSON text, null when there is no such session.
+    /// </summary>
+    public async Task<string?> BenchSessionData(long id)
+    {
+        await using var cmd = db.CreateCommand("select data::text from bench_session where id = $1");
+        cmd.Parameters.Add(new() { Value = id });
+        return await cmd.ExecuteScalarAsync() as string;
+    }
+
+    /// <summary>
     /// Deletes the non-legacy sessions of <paramref name="row"/>'s sender and key past the newest <see cref="SessionsPerKey"/> − 1.
     /// </summary>
     static async Task TrimBenchSessions(NpgsqlConnection connection, BenchRow row)

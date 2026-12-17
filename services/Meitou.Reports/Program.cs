@@ -131,6 +131,14 @@ static void MapBench(WebApplication app)
         ctx.Response.Headers.CacheControl = "public, max-age=60";
         return Results.Bytes(await bench.Data(), "application/json; charset=utf-8");
     });
+    app.MapGet("/bench/session/{id:long}", async (long id, HttpContext ctx, Bench bench) =>
+    {
+        AllowSite(ctx);
+        if (await bench.Session(id) is not { } json) return Results.NotFound();
+
+        ctx.Response.Headers.CacheControl = "public, max-age=3600";
+        return Results.Content(json, "application/json; charset=utf-8");
+    });
     app.MapGet("/bench/targets", async (HttpContext ctx, Releases releases) =>
     {
         AllowSite(ctx);
