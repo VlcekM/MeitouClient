@@ -471,7 +471,7 @@ internal sealed class OverviewTechTreeTab
 
         float effScale = _zoom * s;
         var ptr = canvas.Input.Pointer;
-        bool ptrInView = !canvas.Input.BlockedByWindow && viewR.Contains(ptr.X, ptr.Y);
+        bool ptrInView = canvas.Input.Hovers(viewR);
 
         // Pre-pass: detect hovered node before drawing edges so edges highlight the hovered node's full lineage on the same frame!
         int hoveredLayoutIdx = -1;
@@ -1058,13 +1058,11 @@ internal sealed class OverviewTechTreeTab
                     canvas.Renderer.Rect(barR, canvas.Tokens.Good, 1f * s);
                 }
 
-                var hitR = new UiRect(rowR.X, rowR.Y, rowR.Width - 42f * s, rowR.Height).Intersect(innerR);
-                var (_, pressed, clicked, _, _) = hitR.Width > 0f && hitR.Height > 0f
-                    ? canvas.Input.Interact(KitMotion.Id(0x78D0u, i), hitR, silent: true)
-                    : (false, false, false, false, false);
+                var hitR = new UiRect(rowR.X, rowR.Y, rowR.Width - 42f * s, rowR.Height);
+                var (_, pressed, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(0x78D0u, i), hitR, silent: true);
                 if (pressed && _dragQueueIndex < 0) _dragQueueIndex = i;
                 if (clicked) JumpToNode(research.Tree, qid);
-                if (_dragQueueIndex >= 0 && rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)) dropTarget = i;
+                if (_dragQueueIndex >= 0 && canvas.Input.PointerIn(rowR)) dropTarget = i;
 
                 float px = 11.5f * s;
                 float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
@@ -1851,7 +1849,7 @@ internal sealed class OverviewTechTreeTab
     {
         var input = canvas.Input;
         var ptr = input.Pointer;
-        bool inside = !input.BlockedByWindow && viewR.Contains(ptr.X, ptr.Y);
+        bool inside = input.Hovers(viewR);
 
         float wheel = input.ConsumeWheel(viewR);
         if (MathF.Abs(wheel) > 0.001f)

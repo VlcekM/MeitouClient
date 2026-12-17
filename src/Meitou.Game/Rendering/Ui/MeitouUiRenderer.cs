@@ -447,6 +447,19 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// The current scissor clip (all pushed clips intersected) in the space widgets are laid out in, the current offset taken back off as hit
+    /// rects never carry it; null when none is pushed. The kit's hit test keeps widgets drawn under it from taking the pointer outside it
+    /// (<see cref="Meitou.Game.Ui.Kit.KitInput.PointerIn"/>).
+    /// </summary>
+    public UiRect? CurrentClip => _clips.Count == 0 ? null : ClipWithoutOffset(_clips.Peek());
+
+    /// <summary>
+    /// <paramref name="clip"/> moved back by the current offset.
+    /// </summary>
+    UiRect ClipWithoutOffset(UiRect clip) =>
+        _offset == Vector2.Zero ? clip : new UiRect(clip.X - _offset.X, clip.Y - _offset.Y, clip.Width, clip.Height);
+
+    /// <summary>
     /// Pushes an opacity multiplier (<c>0..1</c>) combined with the current opacity for subsequent draws.
     /// </summary>
     public void PushOpacity(float opacity)

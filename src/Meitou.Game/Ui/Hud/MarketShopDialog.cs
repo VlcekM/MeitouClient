@@ -298,7 +298,7 @@ internal sealed class MarketShopDialog
         canvas.Renderer.DrawText(priceText, priceX, ty, px, isBuyOrder ? canvas.Tokens.BrassLight : canvas.Tokens.Good);
         canvas.Renderer.DrawText(qtyText, qtyX, ty, px, canvas.Tokens.GreyedBright);
 
-        if (rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+        if (canvas.Input.PointerIn(rowR))
         {
             canvas.Input.HoveredTooltip = OverviewMarketTab.OrderTooltip(order);
             canvas.Input.HoveredRect = rowR;

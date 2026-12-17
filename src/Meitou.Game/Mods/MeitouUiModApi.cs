@@ -555,7 +555,7 @@ internal sealed class ModKitCanvasAdapter(KitCanvas canvas) : IMeitouCanvas
     /// <inheritdoc />
     public void Tooltip(UiRect rect, string text)
     {
-        if (rect.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+        if (canvas.Input.PointerIn(rect))
         {
             canvas.Input.HoveredTooltip = text;
             canvas.Input.HoveredRect = rect;

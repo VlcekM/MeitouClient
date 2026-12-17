@@ -173,7 +173,7 @@ internal sealed class BuildingInspector
     {
         ulong scrollId = KitMotion.Id(0x165u);
         float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
-        bool inArea = BeginClip(canvas, area, out bool prevBlocked);
+        bool inArea = BeginClip(canvas, area);
 
         float y = area.Y - scroll;
         for (int r = 0; r < _actionRows.Count; r++)
@@ -195,7 +195,7 @@ internal sealed class BuildingInspector
             y += buttonH + gap;
         }
 
-        EndClip(canvas, prevBlocked);
+        canvas.Renderer.PopClip();
         canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
     }
 
@@ -263,7 +263,7 @@ internal sealed class BuildingInspector
     {
         ulong scrollId = KitMotion.Id(0x167u);
         float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
-        bool inArea = BeginClip(canvas, area, out bool prevBlocked);
+        bool inArea = BeginClip(canvas, area);
 
         float y = area.Y - scroll;
         for (int i = 0; i < _rows.Count; i++)
@@ -274,7 +274,7 @@ internal sealed class BuildingInspector
             y += h;
         }
 
-        EndClip(canvas, prevBlocked);
+        canvas.Renderer.PopClip();
         canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
     }
 
@@ -356,7 +356,7 @@ internal sealed class BuildingInspector
         float contentH = bars.Count > 0 ? bars.Count * rowH + (bars.Count - 1) * rowGap : 0f;
         ulong scrollId = KitMotion.Id(0x175u);
         float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
-        bool inArea = BeginClip(canvas, area, out bool prevBlocked);
+        bool inArea = BeginClip(canvas, area);
 
         float y = area.Y - scroll;
         float valueW = 42f * s;
@@ -380,7 +380,7 @@ internal sealed class BuildingInspector
             y += rowH + rowGap;
         }
 
-        EndClip(canvas, prevBlocked);
+        canvas.Renderer.PopClip();
         canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
     }
 
@@ -422,7 +422,7 @@ internal sealed class BuildingInspector
         float contentH = extended.Length * rowH;
         ulong scrollId = KitMotion.Id(0x178u);
         float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, viewHeight: inner.Height, barPadY: 4f * s, barHitW: 12f * s);
-        bool inWell = BeginClip(canvas, inner, out bool prevBlocked);
+        bool inWell = BeginClip(canvas, inner);
 
         float y = inner.Y - scroll;
         for (int i = 0; i < extended.Length; i++)
@@ -438,29 +438,19 @@ internal sealed class BuildingInspector
             y += rowH;
         }
 
-        EndClip(canvas, prevBlocked);
+        canvas.Renderer.PopClip();
         canvas.Scrollbar(scrollId, wellR, contentH, inner.Height, insetRight: 3f, padY: 4f);
     }
 
     /// <summary>
-    /// Begins a clipped scroll region and blocks widget interaction while the pointer lies outside <paramref name="area"/>.
+    /// Begins a clipped scroll region (the kit keeps its widgets from taking the pointer outside it, <see cref="KitInput.PointerIn"/>); whether
+    /// the pointer hovers it, so tooltips are built only then. The caller pops the clip.
     /// </summary>
-    static bool BeginClip(KitCanvas canvas, UiRect area, out bool prevBlocked)
+    static bool BeginClip(KitCanvas canvas, UiRect area)
     {
-        prevBlocked = canvas.Input.BlockedByWindow;
-        bool inArea = !prevBlocked && area.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
-        if (!inArea) canvas.Input.BlockedByWindow = true;
+        bool inArea = canvas.Input.Hovers(area);
         canvas.Renderer.PushClip(area);
         return inArea;
-    }
-
-    /// <summary>
-    /// Ends a clipped scroll region begun by <see cref="BeginClip"/>.
-    /// </summary>
-    static void EndClip(KitCanvas canvas, bool prevBlocked)
-    {
-        canvas.Renderer.PopClip();
-        canvas.Input.BlockedByWindow = prevBlocked;
     }
 
     /// <summary>

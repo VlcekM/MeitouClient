@@ -57,7 +57,8 @@ internal sealed class KitCanvas
     public float Scale { get; set; } = 1f;
 
     /// <summary>
-    /// Creates a kit canvas bound to <paramref name="renderer"/>, <paramref name="tokens"/>, <paramref name="motion"/>, and <paramref name="input"/>.
+    /// Creates a kit canvas bound to <paramref name="renderer"/>, <paramref name="tokens"/>, <paramref name="motion"/>, and <paramref name="input"/>;
+    /// the input hit-tests against the renderer's clip (<see cref="KitInput.VisibleClip"/>).
     /// </summary>
     public KitCanvas(MeitouUiRenderer renderer, UiTokens tokens, KitMotion motion, KitInput input)
     {
@@ -65,6 +66,7 @@ internal sealed class KitCanvas
         Tokens = tokens;
         Motion = motion;
         Input = input;
+        input.VisibleClip = () => renderer.CurrentClip;
     }
 
     #endregion
@@ -848,7 +850,7 @@ internal sealed class KitCanvas
         if (valueR.Width > 0 && !string.IsNullOrEmpty(spec.ValueText))
             DrawRightText(spec.ValueText, valueR, fontPx, Tokens.PaperLight);
 
-        if (!string.IsNullOrEmpty(spec.Tooltip) && trackR.Contains(Input.Pointer.X, Input.Pointer.Y))
+        if (!string.IsNullOrEmpty(spec.Tooltip) && Input.PointerIn(trackR))
         {
             Input.HoveredTooltip = spec.Tooltip;
             Input.HoveredRect = trackR;
@@ -870,7 +872,7 @@ internal sealed class KitCanvas
         if (fittedLbl != "...") Renderer.DrawText(fittedLbl, r.X, ty, px, Tokens.Main);
         Renderer.DrawText(fittedVal, r.X + r.Width - valW, ty, px, valueColour ?? Tokens.PaperLight);
 
-        if (!string.IsNullOrEmpty(tooltip) && r.Contains(Input.Pointer.X, Input.Pointer.Y))
+        if (!string.IsNullOrEmpty(tooltip) && Input.PointerIn(r))
         {
             Input.HoveredTooltip = tooltip;
             Input.HoveredRect = r;
@@ -898,7 +900,7 @@ internal sealed class KitCanvas
         float maxLblW = MathF.Max(10f, r.Width - baseW - deltaLaneW - 6f * Scale);
         string fittedLbl = Renderer.FitText(label, maxLblW, lblPx, 0.5f * Scale, uppercase: true);
 
-        bool hovered = r.Contains(Input.Pointer.X, Input.Pointer.Y);
+        bool hovered = Input.PointerIn(r);
         var valueColour = colourValue && !string.IsNullOrEmpty(deltaText) ? (deltaGood ? Tokens.Good : Tokens.BadBright) : Tokens.PaperLight;
         Renderer.DrawText(fittedLbl, r.X, lTy, lblPx, hovered ? Tokens.PaperLight : UiTokens.Hex(0xa89f8a), 0.5f * Scale);
         Renderer.DrawText(baseValue, r.X + r.Width - deltaLaneW - baseW, ty, valPx, valueColour);
@@ -1089,7 +1091,7 @@ internal sealed class KitCanvas
             var (_, _, _, dbl, _) = Input.Interact(id, r, null, focusable: true, silent: true);
             if (dbl)
                 Input.SelectEditWord(Renderer.HitCharIndex(shown, px, Input.Pointer.X - tx));
-            else if (Input.LeftJustPressed && r.Contains(Input.Pointer.X, Input.Pointer.Y))
+            else if (Input.LeftJustPressed && Input.PointerIn(r))
                 Input.PlaceEditCaret(Renderer.HitCharIndex(shown, px, Input.Pointer.X - tx), Input.ShiftHeld, startDrag: true);
             else if (Input.EditDragging && Input.LeftDown)
                 Input.PlaceEditCaret(Renderer.HitCharIndex(shown, px, Input.Pointer.X - tx), extend: true);

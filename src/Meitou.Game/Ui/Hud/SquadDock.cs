@@ -284,7 +284,7 @@ internal sealed class SquadDock
             bool isIdle = player.PortraitBar.HighlightIdlePortraits && !isHurt && PortraitBar.IsIdle(m);
 
             string shownName = player.ShownName(m, ShownPlace.Squad);
-            bool inGrid = totalRows <= visibleRows || gridR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+            bool inGrid = totalRows <= visibleRows || canvas.Input.PointerIn(gridR);
             string? portraitTip = i < 10 && inGrid
                 ? HudHotkeyTips.For(canvas, tileR, player, shownName, InputAction.SelectMember1 + i, onlyWhenBound: true)
                 : null;

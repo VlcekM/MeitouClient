@@ -219,7 +219,7 @@ internal static class MeitouPanelHelpers
                 }
 
                 var rowR = new UiRect(innerR.X, y, innerR.Width, step);
-                if (rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y) && !string.IsNullOrEmpty(line.Tooltip))
+                if (canvas.Input.PointerIn(rowR) && !string.IsNullOrEmpty(line.Tooltip))
                 {
                     canvas.Input.HoveredTooltip = line.Tooltip;
                     canvas.Input.HoveredRect = rowR;

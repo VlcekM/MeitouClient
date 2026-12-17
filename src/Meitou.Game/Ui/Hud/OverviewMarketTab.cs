@@ -336,7 +336,7 @@ internal sealed class OverviewMarketTab
                 canvas.Renderer.Rect(slotR, Vector4.Zero, 2f * s, rim, 1f);
             }
 
-            if (slotR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+            if (canvas.Input.PointerIn(slotR))
             {
                 canvas.Input.HoveredTooltip = OrderTooltip(order);
                 canvas.Input.HoveredRect = slotR;
