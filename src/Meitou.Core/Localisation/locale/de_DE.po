@@ -9943,57 +9943,6 @@ msgstr "das Spiel blendet seine Dunstfarbe per Rampe über die Entfernung über 
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "Verteilt den Dunst und einen dünnen Staub in der Luft, sodass nahes Land wie durch echte Luft aufgehellt und weicher wird."
 
-msgid "Ground normal maps"
-msgstr "Bodennormalmaps"
-
-msgid "as shipped"
-msgstr "wie ausgeliefert"
-
-msgid "mirrored maps fixed"
-msgstr "gespiegelte Maps korrigiert"
-
-msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
-msgstr "das Spiel beleuchtet einige Boden-Normalmaps, etwa die des Sandes, gespiegelt, weil sie mit Rot als Neigung gegen das u der Textur erstellt sind, sodass Sandwellen wie weiche Flecken aussehen; Meitou erkennt diese Maps daran, ob ihre Neigungen im Bezugssystem des Spiels eine Fläche bilden, und dreht ihren Rotkanal um"
-
-msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
-msgstr "Beleuchtet die gespiegelten Normalmaps des Bodens richtig herum, damit Sandwellen ihre Form behalten."
-
-msgid "Water surface shadows"
-msgstr "Wasseroberflächenschatten"
-
-msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
-msgstr "Wirft Sonnen- und Wolkenschatten auf Wasseroberfläche, Glanzlichter und Kaustiken."
-
-msgid "Physical water shading"
-msgstr "Physikalische Wasserschattierung"
-
-msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
-msgstr "Physikalische Einfachstreuung und Absorption, abwärtsgerichtete Sonnenabschwächung, GGX-Sonnenglanz und sanfter Uferglanz."
-
-msgid "Clouds in water reflections"
-msgstr "Wolken in Wasserreflexionen"
-
-msgid "Include volumetric clouds and weather fog in the reflected sky."
-msgstr "Bezieht volumetrische Wolken und Wetternebel in den gespiegelten Himmel ein."
-
-msgid "Optical wave caustics"
-msgstr "Optische Wellenkaustiken"
-
-msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
-msgstr "Bündelt Sonnenlicht über die Wellenkrümmung optisch auf dem Grund statt scrollender Texturen."
-
-msgid "Water algae and scum"
-msgstr "Wasseralgen und Schlammschicht"
-
-msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
-msgstr "Zeichnet treibende Algen und Schlammschichten auf Sumpf- und trübem Wasser, beleuchtet und verschattet."
-
-msgid "Underwater view"
-msgstr "Unterwasseransicht"
-
-msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
-msgstr "Schattiert die Szene unter der Wasseroberfläche mit Snell-Fenster, Totalreflexion und Lichtstrahlen."
-
 msgid "GI bounce intensity (1 = physical)"
 msgstr "GI-Rückstrahlung: Intensität (1 = physikalisch)"
 

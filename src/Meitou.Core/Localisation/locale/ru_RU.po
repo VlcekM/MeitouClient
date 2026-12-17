@@ -9947,57 +9947,6 @@ msgstr "игра накладывает цвет дымки на местнос�
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "Распределяет дымку и тонкую пыль в воздухе, так что ближняя местность светлеет и смягчается, как в настоящем воздухе."
 
-msgid "Ground normal maps"
-msgstr "Карты нормалей земли"
-
-msgid "as shipped"
-msgstr "как в оригинале"
-
-msgid "mirrored maps fixed"
-msgstr "зеркальные карты исправлены"
-
-msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
-msgstr "игра освещает зеркально некоторые карты нормалей земли, например песка, потому что они созданы с красным как наклоном по оси u текстуры, и рябь на песке выглядит мягкими пятнами; Meitou находит такие карты по тому, образуют ли их наклоны поверхность в системе координат игры, и переворачивает их красный канал"
-
-msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
-msgstr "Освещает зеркальные карты нормалей земли правильной стороной, чтобы рябь на песке сохраняла форму."
-
-msgid "Water surface shadows"
-msgstr "Тени на поверхности воды"
-
-msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
-msgstr "Отбрасывает тени от солнца и облаков на поверхность воды, блики и каустику."
-
-msgid "Physical water shading"
-msgstr "Физическое затенение воды"
-
-msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
-msgstr "Физическое поглощение с однократным рассеянием, ослабление нисходящего света, солнечный блик GGX и плавный блеск у берега."
-
-msgid "Clouds in water reflections"
-msgstr "Облака в отражениях воды"
-
-msgid "Include volumetric clouds and weather fog in the reflected sky."
-msgstr "Включает объёмные облака и погодный туман в отражённом небе."
-
-msgid "Optical wave caustics"
-msgstr "Оптическая каустика волн"
-
-msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
-msgstr "Фокусирует солнечный свет на дне по кривизне волн вместо прокручиваемых текстур."
-
-msgid "Water algae and scum"
-msgstr "Водоросли и ряска на воде"
-
-msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
-msgstr "Отображает плавающие водоросли и ряску на болотах и мутной воде с освещением и тенями."
-
-msgid "Underwater view"
-msgstr "Подводный вид"
-
-msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
-msgstr "Отрисовывает сцену под поверхностью воды с окном Снеллиуса, полным внутренним отражением и лучами света."
-
 msgid "GI bounce intensity (1 = physical)"
 msgstr "Яркость отражённого света GI (1 = физическая)"
 

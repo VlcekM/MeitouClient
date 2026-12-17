@@ -9939,57 +9939,6 @@ msgstr "게임은 거리에 따른 램프로 안개 색을 땅 위에 덧입힙�
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "안개와 옅은 먼지를 공기 중에 퍼뜨려, 가까운 땅이 실제 공기를 통해 보듯 밝고 부드러워집니다."
 
-msgid "Ground normal maps"
-msgstr "지면 노멀 맵"
-
-msgid "as shipped"
-msgstr "원작 그대로"
-
-msgid "mirrored maps fixed"
-msgstr "뒤집힌 맵 수정"
-
-msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
-msgstr "게임은 빨강을 텍스처 u 방향의 기울기로 만든 일부 지면 노멀 맵(모래 등)을 좌우가 뒤집힌 채로 비추어, 모래 물결이 부드러운 얼룩처럼 보입니다. Meitou는 기울기가 게임의 좌표계에서 하나의 면을 이루는지로 그런 맵을 찾아 빨강 채널을 뒤집습니다"
-
-msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
-msgstr "뒤집힌 지면 노멀 맵을 올바른 방향으로 비추어 모래 물결이 제 모양을 유지하게 합니다."
-
-msgid "Water surface shadows"
-msgstr "수면 그림자"
-
-msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
-msgstr "태양과 구름 그림자를 수면, 태양 반짝임, 커스틱스에 드리웁니다."
-
-msgid "Physical water shading"
-msgstr "물리 기반 수면 셰이딩"
-
-msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
-msgstr "물리적 단일 산란 흡수, 하향 태양광 감쇠, GGX 태양 반짝임, 부드러운 해안 광택을 적용합니다."
-
-msgid "Clouds in water reflections"
-msgstr "수면 반사의 구름"
-
-msgid "Include volumetric clouds and weather fog in the reflected sky."
-msgstr "반사되는 하늘에 볼류메트릭 구름과 날씨 안개를 포함합니다."
-
-msgid "Optical wave caustics"
-msgstr "광학 파도 커스틱스"
-
-msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
-msgstr "스크롤 텍스처 대신 파도의 곡률로 바닥에 태양광을 광학적으로 집광합니다."
-
-msgid "Water algae and scum"
-msgstr "수면 조류 및 부유물"
-
-msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
-msgstr "늪과 탁한 물 위의 부유 조류와 부유물을 조명과 그림자와 함께 그립니다."
-
-msgid "Underwater view"
-msgstr "수중 시점"
-
-msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
-msgstr "수면 아래 장면을 스넬의 창, 전반사, 수중 빛줄기와 함께 렌더링합니다."
-
 msgid "GI bounce intensity (1 = physical)"
 msgstr "GI 반사광 강도 (1 = 물리적)"
 
