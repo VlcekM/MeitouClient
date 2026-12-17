@@ -1517,6 +1517,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   runs). Several mods may each use their own files at once. A source that throws or gives a marker with a group the marker set lacks (with an
   image: a group neither empty nor in the set), a point, tint or size not finite, a size not above 0 or a zoom level outside 0 to 2 is logged
   once and dropped.
+- **Overhead name tags:** `registration.AddNameTagOverrides(context => override)` controls and customises overhead character name tags in both
+  UI styles (`StealthView.AddNameTags` and `StealthView.TagClearance`, so speech bubbles adjust clearance to match). The source runs on the host
+  thread each frame for each living, on-screen character within tag range (skipping characters hidden by stealth or undrawn non-viewer
+  characters), so it must be cheap and must not touch the world. `UiNameTagContext` gives `Character` (`CharacterSnapshot`), `DefaultVisible`
+  (whether the game shows the tag by default), `Own`, `ShowNames`, and the effective `Visible`, `Caption`, `TextColour`, `Subtitle` and
+  `SubtitleColour` after earlier sources. `UiNameTagOverride` answers `Visible` (true forces the tag on even for non-player characters such as
+  player-owned slaves, quest targets or bounties; false hides it), `Caption` (display-only replacement, at most 200 characters), `TextColour`
+  (RGB 0 to 1), `Subtitle` (extra line under the tag, at most 200 characters) and `SubtitleColour` (RGB 0 to 1); any null field keeps the
+  previous value. Sources apply in registration order with zero per-character heap allocation; a source that throws or returns a blank/overlong
+  text or non-finite colour is logged once and dropped. Without a source nothing is asked.
 - **Map marker filter:** `UiRegistration.AddMapMarkerFilter(filter)` filters the game's own world map markers: `filter` gets a
   `UiMapMarkerAsk` for each place (towns, villages, camps, nests, ruins, the player's outposts; their New Discovered mark and label go with
   them), tracked squad, player character, another clan's character on a server host's or admin's map and the camera each frame the map is

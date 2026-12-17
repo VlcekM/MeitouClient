@@ -2508,7 +2508,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     static float? OwnSource(World world, CharacterCold cold, Production.Machine m, Vector3 at, Func<Vector3, bool>? inTown)
     {
-        if (world.Buildings.Find(m.Site) is not { Complete: true } building || !building.PublicUse && building.Owner != cold.Faction)
+        if (world.Buildings.Find(m.Site) is not { Complete: true } building || !building.PublicUse && building.Owner != WorkOwner(cold))
             return null;
 
         float d = Vector3.DistanceSquared(building.Position, at);
@@ -2966,12 +2966,19 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
+    /// The faction whose sites, town houses and material sources <paramref name="cold"/> works for: its master's faction while an obedient slave
+    /// (<c>SlaveState == 1</c>), else its own faction.
+    /// </summary>
+    static int WorkOwner(CharacterCold cold) => cold is { SlaveState: 1, SlaveOwner: >= 0 } ? cold.SlaveOwner : cold.Faction;
+
+    /// <summary>
     /// <see cref="EngineerWork"/>'s pick and its score (0 with none).
     /// </summary>
     (EngineerTarget? Work, float Score) EngineerPick(World world, int slot)
     {
         var reg = world.Buildings;
         var cold = world.Characters.Cold(slot)!;
+        int owner = WorkOwner(cold);
         EngineerTarget? best = null;
         float bestScore = 0;
 
@@ -2980,14 +2987,14 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         for (int i = 0; i < reg.All.Count; i++)
         {
             var site = reg.All[i];
-            if (site.Owner != cold.Faction) continue;
+            if (site.Owner != owner) continue;
 
             if (site.NeedsWork && EngineerCandidate(world, cold, site)) WeighSite(world, slot, cold, site, ref best, ref bestScore);
             WeighDoors(world, slot, cold, site.Id, ref best, ref bestScore);
         }
 
         // The town houses the faction owns are its buildings too; one that is a site was weighed above.
-        foreach (var house in world.Fixtures.OwnedPropertyKeys(cold.Faction))
+        foreach (var house in world.Fixtures.OwnedPropertyKeys(owner))
         {
             if (reg.Find(house) is null) WeighDoors(world, slot, cold, house, ref best, ref bestScore);
         }
