@@ -1404,8 +1404,11 @@ its inventory cell shows (`ExchangeRow.Item`, `ExchangeTerm.Item`), in both UI s
 Select a completed indoor Shop Counter to trade; its panel offers Trade only while the world has two or more human factions (a host alone on a
 save, or a shared co-op game, has one). The faction owner enables it and sets per-item prices and buy limits from sample
 goods in the counter or selected inventories; active sale prices and buy orders are listed in the right column with Clear / Remove
-actions. Zero stops a listing. Customers within 20 units buy or sell one unit per click, including at closed outposts. The counter holds
-stock and deliveries. The faction treasury pays and receives cats. Orders and offers last for the current world session.
+actions. Zero stops a listing. Customers within 20 units buy or sell one unit per click, including at closed outposts: the first selected
+character with an open inventory within 20 units of the counter that holds the item (selling) or has room for it (buying) trades. A click that
+trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
+offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
+buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. The counter holds stock and deliveries. The faction treasury pays and receives cats. Orders and offers last for the current world session.
 [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players. The trade window of a counter is titled
 with its shop's name (`PlayerShops.NameOf`): the building's custom name, which its owner sets with the building panel's Rename, else its name.
 
