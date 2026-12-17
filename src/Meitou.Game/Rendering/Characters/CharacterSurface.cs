@@ -311,11 +311,12 @@ static class CharacterSurface
             skinRoughnessBias = 0.0;
             skinFuzz = 0.0;
             skinPoreResolved = 0.0;
-            if (skin <= 0.01) return;
+            // Compute bind-space derivatives before the per-fragment skin branch so quad derivatives stay defined along clothing/eye seams.
             float scale = length(vAxisX);
             float pixel = max(length(dFdx(vBind)), length(dFdy(vBind))) * scale;
+            if (skin <= 0.01) return;
             vec3 p = vBind * scale;
-            float wetAmt = view.fogDistance > 0.0 ? max(vInterior == 0u ? uWeatherWet.x : 0.0, soak) : 0.0;
+            float wetAmt = view.fogDistance > 0.0 && uWeatherWet.w <= vWorld.y ? max(vInterior == 0u ? uWeatherWet.x : 0.0, soak) : 0.0;
 
             // Multi-scale moisture/oil patches (12 cm, 3.5 cm, 1 cm): breaks up makeWet's uniform 0.50 gloss between damp (~0.26) and slick (~0.60).
             float finePatch = 1.0 - smoothstep(0.015, 0.05, pixel);
@@ -329,20 +330,27 @@ static class CharacterSurface
             }
             skinRoughnessBias = (0.5 - patchNoise) * mix(0.08, 0.14, wetFilm) * skin;
 
-            // Fine human skin micro-texture (0.9 mm micro-grain and 0.3 mm pores only — no coarse mm bumps), gently projected onto the tangent plane.
+            // Fine human skin micro-texture (0.9 mm micro-grain and 0.3 mm pores only, no coarse mm bumps), gently projected onto the tangent plane.
             float microFade = 1.0 - smoothstep(0.0025, 0.009, pixel);
             float poreFade = 1.0 - smoothstep(0.0008, 0.003, pixel);
             skinPoreResolved = poreFade * skin;
             if (microFade > 0.0 || poreFade > 0.0)
             {
-                vec3 X = vAxisX / max(scale, 1e-6), Y = normalize(vColour.xyz), Z = normalize(cross(X, Y));
-                vec3 nb = vec3(dot(n, X), dot(n, Y), dot(n, Z));
-                vec3 grad = vec3(0.0);
-                if (microFade > 0.0) grad += skinNoiseGrad(p / 0.009) * (0.055 * microFade);
-                if (poreFade > 0.0) grad += skinNoiseGrad(p / 0.003) * (0.095 * poreFade);
-                grad *= mix(1.0, 0.75, wetFilm) * skin;
-                grad -= nb * dot(grad, nb);
-                n = normalize(n - (X * grad.x + Y * grad.y + Z * grad.z));
+                float yLen = length(vColour.xyz);
+                vec3 X = vAxisX / max(scale, 1e-6), Y = yLen > 1e-6 ? vColour.xyz / yLen : vec3(0.0, 1.0, 0.0);
+                vec3 rawZ = cross(X, Y);
+                float zLen = length(rawZ);
+                if (zLen > 1e-6)
+                {
+                    vec3 Z = rawZ / zLen;
+                    vec3 nb = vec3(dot(n, X), dot(n, Y), dot(n, Z));
+                    vec3 grad = vec3(0.0);
+                    if (microFade > 0.0) grad += skinNoiseGrad(p / 0.009) * (0.055 * microFade);
+                    if (poreFade > 0.0) grad += skinNoiseGrad(p / 0.003) * (0.095 * poreFade);
+                    grad *= mix(1.0, 0.75, wetFilm) * skin;
+                    grad -= nb * dot(grad, nb);
+                    n = normalize(n - (X * grad.x + Y * grad.y + Z * grad.z));
+                }
             }
             skinFuzz = skin * mix(0.20, 0.08, wetFilm);
         }
