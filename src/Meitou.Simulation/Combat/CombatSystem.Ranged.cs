@@ -814,7 +814,7 @@ public sealed partial class CombatSystem : IProjectileSource
             Ammo = ammo,
         });
         ShotAt(world, t, ac.Faction);
-        Sound(world, SoundKind.Shot, a, -1, prev[a].Position);
+        Sound(world, SoundKind.Shot, a, -1, prev[a].Position, item: x.Data.StringId);
     }
 
     /// <summary>

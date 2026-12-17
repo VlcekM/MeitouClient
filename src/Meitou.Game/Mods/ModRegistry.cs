@@ -200,6 +200,10 @@ sealed class ModRegistrations
     /// </summary>
     public List<ICameraModifier> CameraModifiers { get; } = [];
     /// <summary>
+    /// Shot sound filters (<see cref="ModContext.AddShotSound"/>).
+    /// </summary>
+    public List<ModShotSoundFilter> ShotSounds { get; } = [];
+    /// <summary>
     /// Read-only building lifecycle feed subscribers (<see cref="ModContext.AddBuildingEventFeed"/>).
     /// </summary>
     public List<Action<IReadOnlyList<BuildingLifecycleEvent>>> BuildingEventFeeds { get; } = [];
@@ -452,6 +456,10 @@ sealed class ModRegistry
     /// </summary>
     public ModCameraModifiers CameraModifiers { get; } = new();
     /// <summary>
+    /// Every mod's shot sound filters (<see cref="ModContext.AddShotSound"/>), in load order.
+    /// </summary>
+    public ModShotSounds ShotSounds { get; } = new();
+    /// <summary>
     /// Every mod's read-only building lifecycle feed subscribers (<see cref="ModContext.AddBuildingEventFeed"/>).
     /// </summary>
     public ModBuildingEvents BuildingEvents { get; } = new();
@@ -593,6 +601,7 @@ sealed class ModRegistry
         PostPasses.Add(r.PostPasses);
         PoseModifiers.Add(mod, r.PoseModifiers);
         CameraModifiers.Add(mod, r.CameraModifiers);
+        ShotSounds.Add(mod, r.ShotSounds);
         BuildingEvents.Add(mod, r.BuildingEventFeeds);
         StatsContent.Add(mod, r.StatsContent);
         PlacementRules.AddRange(r.PlacementRules);
