@@ -62,10 +62,11 @@ gives is skipped, so the command line wins. A switch set in the file cannot be t
 a file that is not JSON (comments and trailing commas are allowed) ends the start with exit code 2. A server the Host game window starts
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
 
-Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendRate`, `motd`, `freezeOffline`, `noOfflineRaids`, `offlineCagesOpen`,
-`forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
-`vendorRespawn`, `dailyRestock`, `perPlayerVendorCats`, `bossRespawn`, `nestRespawn`, `lootRespawn`,
-`uniqueRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouLimit`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`, `noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
+Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendRate`, `motd`, `freezeOffline`,
+`noOfflineRaids`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `mutualWar`, `pvpZone`, `learnInPlace`,
+`interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `vendorRespawn`, `dailyRestock`, `perPlayerVendorCats`, `bossRespawn`,
+`nestRespawn`, `lootRespawn`, `uniqueRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouLimit`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`,
+`noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
 
 ```json
 { "playerMode": "clans", "maxPlayers": 8, "freezeOffline": true, "interactionTime": 0.5, "motd": "Welcome!" }

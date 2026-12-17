@@ -5,8 +5,8 @@ using System.Net.Sockets;
 namespace Meitou.Simulation.Replication.Transport;
 
 /// <summary>
-/// Accepts TCP clients on a port (both IPv4 and IPv6 where the system has IPv6): each is a <see cref="TcpConnection"/> that waits for
-/// <see cref="TryAccept"/>.
+/// Accepts TCP clients on a port (both IPv4 and IPv6 where the system has IPv6; one address when bound to it): each is a <see cref="TcpConnection"/>
+/// that waits for <see cref="TryAccept"/>.
 /// </summary>
 public sealed class TcpServerListener : IListener
 {
@@ -16,6 +16,11 @@ public sealed class TcpServerListener : IListener
     /// The listening socket.
     /// </summary>
     readonly Socket _socket;
+
+    /// <summary>
+    /// The address listened on; null: every address.
+    /// </summary>
+    readonly IPAddress? _bind;
 
     /// <summary>
     /// The bounds each accepted connection gets.
@@ -41,10 +46,17 @@ public sealed class TcpServerListener : IListener
     /// Starts listening on <paramref name="port"/> (0: any free port, then <see cref="Port"/> says which); with <paramref name="loopbackOnly"/>,
     /// binds only to IPv4 loopback (<c>127.0.0.1</c>) so only local clients can connect.
     /// </summary>
-    public TcpServerListener(int port, TcpOptions? options, bool loopbackOnly)
+    public TcpServerListener(int port, TcpOptions? options, bool loopbackOnly) : this(port, options, loopbackOnly ? IPAddress.Loopback : null) { }
+
+    /// <summary>
+    /// Starts listening on <paramref name="port"/> (0: any free port, then <see cref="Port"/> says which) at <paramref name="bind"/>
+    /// (null, <c>0.0.0.0</c> or <c>::</c>: every address; <see cref="Transports.SpecificBind"/>).
+    /// </summary>
+    public TcpServerListener(int port, TcpOptions? options, IPAddress? bind)
     {
         _options = options ?? new TcpOptions();
-        _socket = OpenSocket(port, loopbackOnly);
+        _bind = Transports.SpecificBind(bind);
+        _socket = OpenSocket(port, _bind);
         Port = ((IPEndPoint)_socket.LocalEndPoint!).Port;
         _ = Task.Run(AcceptLoop);
     }
@@ -55,35 +67,30 @@ public sealed class TcpServerListener : IListener
     public int Port { get; }
 
     /// <summary>
-    /// "tcp:" and the port.
+    /// "tcp:" and the port (the address and port when bound to one).
     /// </summary>
-    public string Endpoint => $"tcp:{Port}";
+    public string Endpoint => Transports.EndpointText("tcp", _bind, Port);
 
     /// <summary>
-    /// A socket bound to <paramref name="port"/> on every address (IPv6 dual-mode; IPv4 only where the system has none), or on <c>127.0.0.1</c> only
-    /// when <paramref name="loopbackOnly"/> is true.
+    /// A socket bound to <paramref name="port"/> on every address (IPv6 dual-mode; IPv4 only where the system has none), or on
+    /// <paramref name="bind"/> only when it is set.
     /// </summary>
-    static Socket OpenSocket(int port, bool loopbackOnly)
+    static Socket OpenSocket(int port, IPAddress? bind)
     {
-        Socket socket;
-        if (loopbackOnly)
+        var address = bind ?? (Socket.OSSupportsIPv6 ? IPAddress.IPv6Any : IPAddress.Any);
+        var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+        try
         {
-            socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-            socket.Bind(new IPEndPoint(IPAddress.Loopback, port));
+            if (bind is null && address.AddressFamily == AddressFamily.InterNetworkV6) socket.DualMode = true;
+            socket.Bind(new IPEndPoint(address, port));
+            socket.Listen(128);
+            return socket;
         }
-        else if (Socket.OSSupportsIPv6)
+        catch
         {
-            socket = new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp) { DualMode = true };
-            socket.Bind(new IPEndPoint(IPAddress.IPv6Any, port));
+            socket.Dispose();
+            throw;
         }
-        else
-        {
-            socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-            socket.Bind(new IPEndPoint(IPAddress.Any, port));
-        }
-
-        socket.Listen(128);
-        return socket;
     }
 
     /// <summary>

@@ -22,7 +22,8 @@ static class ServerConfigFile
     /// </summary>
     static readonly (string Option, bool TakesValue)[] Options =
     [
-        ("--listen", true), ("--transport", true), ("--player-mode", true), ("--max-players", true), ("--pause-when-empty", false),
+        ("--listen", true), ("--listen-bind", true), ("--transport", true), ("--player-mode", true), ("--max-players", true),
+        ("--pause-when-empty", false),
         ("--release-normal-speed", true),
         ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--offline-cages-open", false),
         ("--force-camera-leash", false), ("--no-camera-leash", false), ("--free-building-moves", false),
