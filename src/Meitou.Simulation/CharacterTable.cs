@@ -369,6 +369,12 @@ public sealed class CharacterCold
     public CharacterAnimation? Animation { get; set; }
 
     /// <summary>
+    /// Compact animation intent published when a dedicated server runs the animation proxy (<see cref="ServerScaling.AnimationProxy"/>); null
+    /// otherwise. Runtime-only: not hashed, not saved.
+    /// </summary>
+    public Movement.AnimationIntent? AnimationIntent { get; set; }
+
+    /// <summary>
     /// The backing value of <see cref="DrawnWeapon"/>.
     /// </summary>
     Data.Gameplay.WeaponKinds _drawnWeapon;

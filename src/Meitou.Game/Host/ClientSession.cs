@@ -101,6 +101,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     public virtual bool Predicts => false;
 
     /// <summary>
+    /// A purely visual world-space offset added to <paramref name="id"/> while it stands free on its feet (a replica's start-of-walk prediction);
+    /// zero for a session that runs its world.
+    /// </summary>
+    public virtual Vector3 VisualOffset(CharacterId id) => Vector3.Zero;
+
+    /// <summary>
     /// How long the interface waits for the world to apply a held-item command before it shows the world's held item again, in seconds.
     /// </summary>
     public virtual double HeldWaitSeconds => 1;

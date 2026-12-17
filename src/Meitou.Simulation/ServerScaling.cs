@@ -332,6 +332,17 @@ public sealed record ServerScaling
 
     #endregion
 
+    #region Animation
+
+    /// <summary>
+    /// The server runs a lightweight animation proxy (facing, strafing, stumbles, get-up, posture timers, root motion and compact
+    /// <see cref="Movement.AnimationIntent"/>), leaving multi-layer blending to replicas (<see cref="Replication.ReplicaAnimations"/>). Off: the server
+    /// runs the full animation system as a single player's game does.
+    /// </summary>
+    public bool AnimationProxy { get; init; } = true;
+
+    #endregion
+
     #region Replication
 
     /// <summary>

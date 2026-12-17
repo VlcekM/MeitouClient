@@ -84,11 +84,22 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const int MaxModSlots = 256;
 
     /// <summary>
+    /// Proposed client routes for non-move <see cref="OrderCommand"/>s arriving this tick, keyed by character.
+    /// </summary>
+    readonly Dictionary<CharacterId, byte[]> _incomingOrderRoutes = [];
+
+    /// <summary>
+    /// Takes and removes the incoming client route for <paramref name="id"/>, if one arrived with an order this tick.
+    /// </summary>
+    internal byte[]? TakeIncomingRoute(CharacterId id) => _incomingOrderRoutes.Remove(id, out var route) ? route : null;
+
+    /// <summary>
     /// Takes the path answers in, then this tick's movement commands (repaths, sandbox settings, follow and move orders), and rebuilds the squads'
     /// formations that changed (serial).
     /// </summary>
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
+        _incomingOrderRoutes.Clear();
         ApplyAnswers(world);
         var table = world.Characters;
 
@@ -98,6 +109,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             else if (command is SandboxMovement sandbox) ApplySandbox(table, sandbox);
             else if (command is FollowOrder follow) GiveFollow(world, follow);
             else if (command is MoveOrder order) GiveMove(world, order);
+            else if (command is OrderCommand { Seat: > 0, Routes: { Count: > 0 } routes } && world.Settings.Server is not null)
+                StoreIncomingRoutes(routes);
             else if (command is SquadFormationSlots slots) SetModSlots(world, slots);
         }
 
@@ -544,13 +557,21 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (world.SystemOf<Player.PlayerSystem>() is null && world.Players.SeatOf(order) is { } seat)
             Player.OrderGiver.AssignSpeedGroup(world, seat, slots);
 
-        var routes = world.Settings.Server is not null && order.Seat > 0 && !order.Queued ? order.Routes : null;
+        var routes = world.Settings.Server is not null && order.Seat > 0 ? order.Routes : null;
         for (int k = 0; k < slots.Count; k++)
         {
             int slot = slots[k];
             var route = routes?.GetValueOrDefault(new CharacterId(slot, table.Next[slot].Generation));
             GiveMoveTo(world, slot, points[k], order.Queued, facings[k], route);
         }
+    }
+
+    /// <summary>
+    /// Records <paramref name="routes"/> from an arriving non-move <see cref="OrderCommand"/> for <see cref="PlayerOrders.Give"/> to consume this tick.
+    /// </summary>
+    void StoreIncomingRoutes(IReadOnlyDictionary<CharacterId, byte[]> routes)
+    {
+        foreach (var (id, route) in routes) _incomingOrderRoutes[id] = route;
     }
 
     /// <summary>
@@ -901,6 +922,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     public void Schedule(World world)
     {
+        _incomingOrderRoutes.Clear();
         Fights ??= world.Systems.OfType<CombatSystem>().FirstOrDefault();
         _carriers = world.CarrierSpaces;
         var table = world.Characters;
@@ -943,7 +965,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var splice = SpliceTarget(next, cold);
         var to = splice ?? new Vector3(next.Goal.X, GoalHeight(world.Walkability, next.Goal, nearY, onFloor), next.Goal.Y);
 
-        var route = splice is null && cold.OrderMove && next.Task == (byte)CharacterTask.GoTo ? cold.MoveRoute : null;
+        var route = splice is null ? cold.MoveRoute : null;
         cold.MoveRoute = null;
 
         cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, cold), next.Position, to,

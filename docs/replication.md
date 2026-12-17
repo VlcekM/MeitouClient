@@ -672,7 +672,8 @@ events are fed to `ReplicaSessionEvents` stamped with the frame's tick (`FeedDer
 | `Blood` splash | a hit reaction | no |
 | `Blood` explosion marks | a bomb's burst cannot be told from the state | yes (`Bursts` stream) |
 | `Floater` (damage, XP, `Ate {1}`...), `CombatHit` | the exact numbers are the server's | yes |
-| `Sound` Alert, Victory, TurretShot, Shot, BoltHit, BoltStuck, Eat, FedToMachine, PickedUp, mods' `PostSound` | AI and machine states, or posted by code | yes |
+| `Sound` Alert, WallBroken, Shot, BoltStuck | animal `Threatened` rising, building `Destroyed` rising, `CrossbowShots` dropping, projectile `Stuck` rising | no |
+| `Sound` Victory, TurretShot, BoltHit, Eat, FedToMachine, PickedUp, Unlocked, Locked, mods' `PostSound` | AI, armour/actor states, or posted by code | yes |
 | `Message`, `Said`, `Knockout`, `ModFault` | factions' news, dialogue lines, mod faults (out of view or faction level) | yes |
 
 **Observed** (a search of the simulation and the interface): no popup is posted when a character goes unconscious or dies; the `Knockout` notice is the stealth knock-out try's result, which the server alone knows (kept), so no popup is derived.
@@ -930,6 +931,7 @@ the towns' player shops and their signs (`PlayerShops`, `ShopSigns`, `SetShopSig
 (`PlayerShopListing.TownOwner`). Version 42 adds the floor of a shop sign's spot (`ShopSignSpot.Floor`). Version 44 adds a cooperative joiner's own creation squad
 (`SeatView.CreationMembers`): every new player of a shared-faction server after the first gets the start's squad of its own and the character editor on it.
 Version 46 adds a player's feedback save (`HostRequestKind.FeedbackSave`; `HostResult.Failed`, `Off`, `TooLarge`; `WorldRules.NoFeedbackSaves`; "Host and join").
+Version 52 adds `CharacterSnapshot.AnimationIntent` (`ServerScaling.AnimationProxy`), moves `CharacterSnapshot.Skills` to `SnapshotBucket.Derived`, and allows `MoveRoutes` trailers on any `OrderCommand`.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1096,6 +1098,10 @@ manager counted 424 KB/s sent in 390 datagrams/s (1.1 KB each) and 4.3 KB/s rece
 Every run kept 256 to 297 frames/s with no failed frame, no closed link and no dropped send. A lost datagram holds back the ordered stream until it is sent again; with the library's own 2.1 round trips the
 1% and 5% rows were 767 and 1326 ms (1.3: 529 and 1064 ms; 1.0 in two runs: 262 to 427 and 792 to 827 ms), hence the default of 1.0. A killed bot process (`kill -9`, no disconnect datagram): the hub's next log line, 19 s later, showed 0 clients (the 10 s timeout plus the log's 10 s step), and the 20 bots started again took the
 20 seats they had.
+
+## Animations on a replica
+
+**Engine.** With `ServerScaling.AnimationProxy` (on by default; `--animation-proxy off` disables it), a `--server` runs only gameplay-coupled animation steps (`DrawYaw` for `SightMap`, `Strafing` for fight footwork, relocating root motion, `HoldsStill` and posture end timers `FinishStandUp`/`FinishCrouch`/`FinishBedExit`) and publishes compact `CharacterSnapshot.AnimationIntent` (`Public`) with `Animations` empty. `ReplicaAnimations` (`ReplicaSession.Animations`) runs `AnimationSystem.StepRemote` locally per character before `ReplicaRagdolls` and `ReplicaDerivedEvents`, populating `Animations` from the snapshot and intent.
 
 ## Ragdolls on a replica
 

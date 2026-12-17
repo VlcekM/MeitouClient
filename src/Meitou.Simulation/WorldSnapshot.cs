@@ -555,6 +555,12 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<AnimationLayer> Animations { get; internal set; } = [];
     /// <summary>
+    /// Compact animation intent published by a server running with <see cref="ServerScaling.AnimationProxy"/> (null otherwise), from which a replica
+    /// runs <see cref="Movement.AnimationSystem"/> locally.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public Movement.AnimationIntent? AnimationIntent { get; internal set; }
+    /// <summary>
     /// The list <see cref="Animations"/> is published into when the animation system runs the character: owned by this snapshot, refilled on each
     /// publish.
     /// </summary>
@@ -721,7 +727,7 @@ public sealed class CharacterSnapshot
     /// <summary>
     /// A selected character's trained stats (the host formats them); null for the others and for a character without stats.
     /// </summary>
-    [SnapshotBucket(SnapshotBucket.Seat)]
+    [SnapshotBucket(SnapshotBucket.Derived)]
     public SkillSummary? Skills { get; internal set; }
     /// <summary>
     /// A selected or inspected character's skills, by stat (empty for the others).

@@ -237,6 +237,11 @@ sealed class GameOptions
     /// </summary>
     public bool? RagdollProxy;
     /// <summary>
+    /// <c>--animation-proxy</c>: with <c>--server</c>, whether the server runs the lightweight animation proxy (<see cref="Simulation.ServerScaling.AnimationProxy"/>);
+    /// null: the server settings' default.
+    /// </summary>
+    public bool? AnimationProxy;
+    /// <summary>
     /// <c>--listen</c>: with <c>--server</c>, the port the replication hub accepts clients on (docs/replication.md "Transport and fan-out"); null: none.
     /// </summary>
     public int? Listen;
@@ -596,6 +601,7 @@ sealed class GameOptions
           --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
           --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
           --ragdoll-proxy <on|off>   with --server: a whole-body ragdoll is one root body on the server, limbs and carried bodies are the replicas' own (default on)
+          --animation-proxy <on|off> with --server: lightweight animation proxy on the server, multi-layer blending on replicas (default on)
           --ui <faithful|meitou>      UI mode, independent of graphics; also available in the settings (default meitou; --low-end: faithful)
           --ui-showcase              with --screenshot: capture HUD, inventory, stats, map, menus, a trade with the nearest trader and a conversation in either UI mode
           --ui-panel <name>          with --screenshot: open one HUD/panel for the picture (hud, hud-expanded, inventory, stats, overview, menu, title, ...)
@@ -1144,6 +1150,7 @@ sealed class GameOptions
             NavZoneBudget = StopWithHost ? Simulation.ServerScaling.NoNavZoneBudget : defaults.NavZoneBudget,
             SendRate = SendRate ?? defaults.SendRate,
             RootProxy = RagdollProxy ?? defaults.RootProxy,
+            AnimationProxy = AnimationProxy ?? defaults.AnimationProxy,
         };
     }
 
@@ -1267,6 +1274,9 @@ sealed class GameOptions
                 break;
             case "--ragdoll-proxy":
                 g.RagdollProxy = ParseOnOff(Next(), "--ragdoll-proxy");
+                break;
+            case "--animation-proxy":
+                g.AnimationProxy = ParseOnOff(Next(), "--animation-proxy");
                 break;
             default:
                 return false;

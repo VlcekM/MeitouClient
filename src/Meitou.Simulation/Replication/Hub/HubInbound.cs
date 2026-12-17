@@ -370,7 +370,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             return;
         }
 
-        if (command is MoveOrder move && MoveRoutes.Read(_reader) is { } routes) command = move with { Routes = routes };
+        if (command is Player.OrderCommand order && MoveRoutes.Read(_reader) is { } routes) command = order with { Routes = routes };
 
         bool taken = _gate.Admit(world, command!, client.IsAdmin, out var admitted) == CommandVerdict.Accepted;
         if (taken) world.Commands.Enqueue(admitted);

@@ -1,14 +1,20 @@
 using System.Diagnostics;
+using Meitou.Game.Ui;
 using Meitou.Simulation;
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Items;
+using Meitou.Simulation.Movement;
+using Meitou.Simulation.Movement.Formations;
+using Meitou.Simulation.Player;
+using Meitou.Simulation.Production;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Host.Replica;
 
 /// <summary>
-/// What a replica shows of its seat's selection and inspected character before the server's snapshot does (docs/replication.md "Responsiveness"). The
-/// commands the player gave (<see cref="SelectCommand"/>, <see cref="InspectCommand"/>) are kept until the server has applied them; the shown frame is
-/// the server's with those commands played over its selection by the rules <c>PlayerSystem.Select</c> applies. A command ends when a snapshot of a tick
-/// after the one the server read its ping at has come (the server's own selection shows from then on, whatever it says), or on a timeout.
+/// What a replica shows of its seat's local commands before the server's snapshot does (docs/replication.md "Responsiveness"): selection, inspection,
+/// character orders, run speed, active squad, squad formation/AI toggles, machine power/repeat/storage priority, and hidden equipment slots. Pending
+/// commands are replayed over each server frame until a snapshot past the command's ping tick arrives, or on a timeout.
 /// </summary>
 sealed class SeatEcho
 {
@@ -40,9 +46,20 @@ sealed class SeatEcho
     public bool Active => _pending.Count > 0;
 
     /// <summary>
-    /// Whether <paramref name="command"/> is one the echo shows (a change of the selection or of the inspected character).
+    /// Whether <paramref name="command"/> is one the echo shows ahead of the server's snapshot.
     /// </summary>
-    public static bool Echoes(SimCommand command) => command is SelectCommand or InspectCommand;
+    public static bool Echoes(SimCommand command) => command is SelectCommand
+        or InspectCommand
+        or OrdersCommand
+        or RunSpeedCommand
+        or ActiveSquadCommand
+        or SquadShapeCommand
+        or SquadAiCommand
+        or SquadFormationCommand
+        or SetMachinePower
+        or RepeatCrafts
+        or SetStoragePriority
+        or SetSlotHidden;
 
     /// <summary>
     /// Keeps <paramref name="command"/>, sent just before ping <paramref name="ping"/>, until the server shows it.
@@ -94,7 +111,38 @@ sealed class SeatEcho
     #region Showing
 
     /// <summary>
-    /// The seat's selection and inspected character at a moment: the selected characters in the order they were selected, and the inspected one.
+    /// Pending local edits to one machine's snapshot fields.
+    /// </summary>
+    sealed class MachinePatch
+    {
+        /// <summary>
+        /// Pending power switch, if changed.
+        /// </summary>
+        public bool? PowerOn { get; set; }
+
+        /// <summary>
+        /// Pending battery draw switch, if changed.
+        /// </summary>
+        public bool? GetsBattery { get; set; }
+
+        /// <summary>
+        /// Pending craft repeat switch, if changed.
+        /// </summary>
+        public bool? Repeat { get; set; }
+
+        /// <summary>
+        /// Pending storage put priority, if changed.
+        /// </summary>
+        public StoragePriority? PutPriority { get; set; }
+
+        /// <summary>
+        /// Pending storage take priority, if changed.
+        /// </summary>
+        public StoragePriority? TakePriority { get; set; }
+    }
+
+    /// <summary>
+    /// The seat's echoed state at a moment, starting from a server snapshot and folded forward through pending commands.
     /// </summary>
     sealed class Facts
     {
@@ -107,6 +155,51 @@ sealed class SeatEcho
         /// The inspected character, or none.
         /// </summary>
         public CharacterId Inspected { get; set; } = CharacterId.None;
+
+        /// <summary>
+        /// Active squad id.
+        /// </summary>
+        public int ActiveSquad { get; set; } = -1;
+
+        /// <summary>
+        /// Faction squad AI flags.
+        /// </summary>
+        public SquadAi SquadAi { get; set; }
+
+        /// <summary>
+        /// Faction follow formation enum value.
+        /// </summary>
+        public int FactionFormation { get; set; }
+
+        /// <summary>
+        /// Echoed character order flags by character id.
+        /// </summary>
+        public Dictionary<CharacterId, CharacterOrders> Orders { get; } = [];
+
+        /// <summary>
+        /// Echoed character run speed modes by character id.
+        /// </summary>
+        public Dictionary<CharacterId, byte> RunSpeed { get; } = [];
+
+        /// <summary>
+        /// Echoed <see cref="BodyStatus.StayingLow"/> overrides by character id.
+        /// </summary>
+        public Dictionary<CharacterId, bool> StayingLow { get; } = [];
+
+        /// <summary>
+        /// Echoed hidden equipment slot toggles by character id and section name.
+        /// </summary>
+        public Dictionary<CharacterId, Dictionary<string, bool>> HiddenSlots { get; } = [];
+
+        /// <summary>
+        /// Echoed squad shape and leader-ahead overrides by squad id.
+        /// </summary>
+        public Dictionary<int, (FormationShape Shape, bool LeaderAhead)> SquadShapes { get; } = [];
+
+        /// <summary>
+        /// Echoed machine state patches by site id.
+        /// </summary>
+        public Dictionary<string, MachinePatch> Machines { get; } = [];
     }
 
     /// <summary>
@@ -120,7 +213,7 @@ sealed class SeatEcho
         var snapshot = frame.Current;
         var facts = FactsOf(snapshot);
         var own = snapshot.Characters.Where(c => c.IsPlayer && c.Faction == snapshot.Viewer.Faction).ToDictionary(c => c.Id);
-        foreach (var echoed in _pending) Fold(facts, echoed.Command, own);
+        foreach (var echoed in _pending) Fold(facts, echoed.Command, snapshot, own);
 
         var shown = Patched(snapshot, facts, details);
         return ReferenceEquals(shown, snapshot) ? frame : frame with { Current = shown };
@@ -136,18 +229,28 @@ sealed class SeatEcho
             if (selection.Seat == snapshot.Viewer.SeatId) facts.Selection.AddRange(selection.Selected);
 
         if (facts.Selection.Count == 0) facts = FactsOf(snapshot);
-        foreach (var echoed in _pending) Fold(facts, echoed.Command, own);
-        facts.Selection.Reverse();
+        foreach (var echoed in _pending)
+        {
+            if (echoed.Command is SelectCommand select) Select(facts, select, own);
+            else if (echoed.Command is InspectCommand inspect) facts.Inspected = inspect.Target;
+        }
 
+        facts.Selection.Reverse();
         return facts.Selection;
     }
 
     /// <summary>
-    /// The current selection and inspection for replaying commands.
+    /// The current echoed facts seeded from <paramref name="snapshot"/> for replaying commands.
     /// </summary>
     static Facts FactsOf(WorldSnapshot snapshot)
     {
-        var facts = new Facts();
+        var facts = new Facts
+        {
+            ActiveSquad = snapshot.ActiveSquad,
+            SquadAi = snapshot.SquadAi,
+            FactionFormation = snapshot.FactionFormation,
+        };
+
         foreach (var c in snapshot.Characters)
         {
             if (c.Selected && c.FirstSelected) facts.Selection.Insert(0, c.Id);
@@ -160,10 +263,35 @@ sealed class SeatEcho
     }
 
     /// <summary>
-    /// <paramref name="snapshot"/> with its characters' selection flags as <paramref name="facts"/> say, and the panels <paramref name="details"/> holds
-    /// on those selected or inspected ahead of the server; characters that already agree are the same objects, and the snapshot itself when all do.
+    /// <paramref name="snapshot"/> patched with all echoed changes in <paramref name="facts"/>, keeping unchanged objects identical.
     /// </summary>
     static WorldSnapshot Patched(WorldSnapshot snapshot, Facts facts, SeatDetailMemory details)
+    {
+        var characters = PatchCharacters(snapshot, facts, details);
+        var squads = PatchSquads(snapshot, facts);
+        var machines = PatchMachines(snapshot, facts);
+
+        bool topChanged = facts.ActiveSquad != snapshot.ActiveSquad
+            || facts.SquadAi != snapshot.SquadAi
+            || facts.FactionFormation != snapshot.FactionFormation;
+
+        if (characters is null && squads is null && machines is null && !topChanged) return snapshot;
+
+        return snapshot with
+        {
+            Characters = characters ?? snapshot.Characters,
+            PlayerSquads = squads ?? snapshot.PlayerSquads,
+            Machines = machines ?? snapshot.Machines,
+            ActiveSquad = facts.ActiveSquad,
+            SquadAi = facts.SquadAi,
+            FactionFormation = facts.FactionFormation,
+        };
+    }
+
+    /// <summary>
+    /// Patches character selection, panels, orders, run speed, staying-low posture, and hidden equipment slots.
+    /// </summary>
+    static CharacterSnapshot[]? PatchCharacters(WorldSnapshot snapshot, Facts facts, SeatDetailMemory details)
     {
         var selected = facts.Selection.ToHashSet();
         var first = facts.Selection.Count > 0 ? facts.Selection[0] : CharacterId.None;
@@ -173,17 +301,128 @@ sealed class SeatEcho
         {
             var c = snapshot.Characters[i];
             bool isSelected = selected.Contains(c.Id), isFirst = isSelected && c.Id == first, isInspected = c.Id == facts.Inspected;
-            if (c.Selected == isSelected && c.FirstSelected == isFirst && c.Inspected == isInspected) continue;
+            bool selectChanged = c.Selected != isSelected || c.FirstSelected != isFirst || c.Inspected != isInspected;
+            bool hasOrders = facts.Orders.TryGetValue(c.Id, out var orders) && orders != c.Orders;
+            bool hasSpeed = facts.RunSpeed.TryGetValue(c.Id, out var speed) && speed != c.RunSpeed;
+            bool hasLow = facts.StayingLow.TryGetValue(c.Id, out var low) && c.Body is { } b && b.StayingLow != low;
+            bool hasHidden = facts.HiddenSlots.TryGetValue(c.Id, out var hiddenMap);
+
+            if (!selectChanged && !hasOrders && !hasSpeed && !hasLow && !hasHidden) continue;
 
             shown ??= [.. snapshot.Characters];
             var copy = c.Copy();
             (copy.Selected, copy.FirstSelected, copy.Inspected) = (isSelected, isFirst, isInspected);
             if (isSelected || isInspected) details.Fill(c, copy);
 
+            if (hasOrders) copy.Orders = orders;
+            if (hasSpeed) copy.RunSpeed = speed;
+            if (hasLow && copy.Body is { } body) copy.Body = body with { StayingLow = low };
+            if (hasHidden) copy.HiddenSlots = ApplyHiddenSlots(copy.HiddenSlots, hiddenMap!);
+
             shown[i] = copy;
         }
 
-        return shown is null ? snapshot : snapshot with { Characters = shown };
+        return shown;
+    }
+
+    /// <summary>
+    /// Applies pending hidden-slot toggles on top of <paramref name="current"/>.
+    /// </summary>
+    static IReadOnlyList<string> ApplyHiddenSlots(IReadOnlyList<string> current, Dictionary<string, bool> toggles)
+    {
+        List<string>? updated = null;
+        foreach (var (section, hidden) in toggles)
+        {
+            var list = updated ?? [.. current];
+            int idx = list.IndexOf(section);
+            if (hidden && idx < 0)
+            {
+                list.Add(section);
+                updated = list;
+            }
+            else if (!hidden && idx >= 0)
+            {
+                list.RemoveAt(idx);
+                updated = list;
+            }
+        }
+
+        return updated ?? current;
+    }
+
+    /// <summary>
+    /// Patches squad formation shape and leader-ahead flags when echoed.
+    /// </summary>
+    static SquadView[]? PatchSquads(WorldSnapshot snapshot, Facts facts)
+    {
+        if (facts.SquadShapes.Count == 0) return null;
+
+        SquadView[]? shown = null;
+        for (int i = 0; i < snapshot.PlayerSquads.Count; i++)
+        {
+            var s = snapshot.PlayerSquads[i];
+            if (!facts.SquadShapes.TryGetValue(s.Id, out var shape)) continue;
+            if (s.Shape == shape.Shape && s.LeaderAhead == shape.LeaderAhead) continue;
+
+            shown ??= [.. snapshot.PlayerSquads];
+            shown[i] = s with { Shape = shape.Shape, LeaderAhead = shape.LeaderAhead };
+        }
+
+        return shown;
+    }
+
+    /// <summary>
+    /// Patches machine power, wind power, craft repeat, and storage priorities when echoed.
+    /// </summary>
+    static MachineSnapshot[]? PatchMachines(WorldSnapshot snapshot, Facts facts)
+    {
+        if (facts.Machines.Count == 0) return null;
+
+        MachineSnapshot[]? shown = null;
+        for (int i = 0; i < snapshot.Machines.Count; i++)
+        {
+            var m = snapshot.Machines[i];
+            if (!facts.Machines.TryGetValue(m.Site, out var patch)) continue;
+
+            var updated = ApplyMachinePatch(m, patch);
+            if (ReferenceEquals(updated, m)) continue;
+
+            shown ??= [.. snapshot.Machines];
+            shown[i] = updated;
+        }
+
+        return shown;
+    }
+
+    /// <summary>
+    /// Applies <paramref name="patch"/> to <paramref name="m"/>, returning <paramref name="m"/> unchanged if nothing differs.
+    /// </summary>
+    static MachineSnapshot ApplyMachinePatch(MachineSnapshot m, MachinePatch patch)
+    {
+        var power = m.Power;
+        if (power is { } p)
+        {
+            bool powerOn = patch.PowerOn ?? p.PowerOn;
+            bool getsBattery = patch.GetsBattery is { } b && p.Kind == PowerKind.Consumer ? b : p.GetsBattery;
+            if (powerOn != p.PowerOn || getsBattery != p.GetsBattery) power = p with { PowerOn = powerOn, GetsBattery = getsBattery };
+        }
+
+        var wind = m.Wind;
+        if (wind is { } w && patch.PowerOn is { } windOn && windOn != w.PowerOn)
+            wind = w with { PowerOn = windOn };
+
+        var craft = m.Craft;
+        if (craft is { } c && patch.Repeat is { } repeat && repeat != c.Repeat)
+            craft = c with { Repeat = repeat };
+
+        var put = m.IsStorage && patch.PutPriority is { } putP ? putP : m.PutPriority;
+        var take = m.IsStorage && patch.TakePriority is { } takeP ? takeP : m.TakePriority;
+
+        if (Nullable.Equals(power, m.Power) && Nullable.Equals(wind, m.Wind) && ReferenceEquals(craft, m.Craft)
+            && put == m.PutPriority && take == m.TakePriority)
+            return m;
+
+        return m with { Power = power, Wind = wind, Craft = craft, PutPriority = put, TakePriority = take };
     }
 
     #endregion
@@ -191,14 +430,50 @@ sealed class SeatEcho
     #region Rules
 
     /// <summary>
-    /// Plays <paramref name="command"/> over <paramref name="facts"/> as the server's player system does (<c>PlayerSystem.Select</c>,
-    /// <c>PlayerSystem.ApplyViewCommand</c>): the same steps in the same order, over the viewer's own characters (<paramref name="own"/>, which the
-    /// snapshot shows). What the snapshot cannot say (a squad the player does not lead) the server's answer settles when the command ends.
+    /// Plays <paramref name="command"/> over <paramref name="facts"/> by the server's exact rules (<c>PlayerSystem</c>, <c>Orders.Apply</c>,
+    /// <c>SquadManagement</c>, <c>ProductionSystem</c>).
     /// </summary>
-    static void Fold(Facts facts, SimCommand command, Dictionary<CharacterId, CharacterSnapshot> own)
+    static void Fold(Facts facts, SimCommand command, WorldSnapshot snapshot, Dictionary<CharacterId, CharacterSnapshot> own)
     {
-        if (command is InspectCommand inspect) facts.Inspected = inspect.Target;
-        else if (command is SelectCommand select) Select(facts, select, own);
+        switch (command)
+        {
+            case InspectCommand inspect:
+                facts.Inspected = inspect.Target;
+                break;
+            case SelectCommand select:
+                Select(facts, select, own);
+                break;
+            case OrdersCommand orders:
+                ApplyOrders(facts, orders, own);
+                break;
+            case RunSpeedCommand speed:
+                ApplyRunSpeed(facts, speed, own);
+                break;
+            case ActiveSquadCommand active:
+                ApplyActiveSquad(facts, active, snapshot);
+                break;
+            case SquadShapeCommand shape:
+                ApplySquadShape(facts, shape, snapshot);
+                break;
+            case SquadAiCommand ai:
+                facts.SquadAi = ai.On ? facts.SquadAi | ai.Option : facts.SquadAi & ~ai.Option;
+                break;
+            case SquadFormationCommand formation:
+                facts.FactionFormation = (int)formation.Formation;
+                break;
+            case SetMachinePower power:
+                ApplyMachinePower(facts, power, snapshot);
+                break;
+            case RepeatCrafts repeat:
+                ApplyRepeatCrafts(facts, repeat, snapshot);
+                break;
+            case SetStoragePriority priority:
+                ApplyStoragePriority(facts, priority, snapshot);
+                break;
+            case SetSlotHidden hidden:
+                ApplySlotHidden(facts, hidden, own);
+                break;
+        }
     }
 
     /// <summary>
@@ -233,6 +508,211 @@ sealed class SeatEcho
         {
             if (!selection.Contains(id)) selection.Add(id);
         }
+    }
+
+    /// <summary>
+    /// Mirrors <c>Orders.Apply</c> for <see cref="OrdersCommand"/>: toggles or sets order bits and stands up one staying low when Sneak turns off.
+    /// </summary>
+    static void ApplyOrders(Facts facts, OrdersCommand set, Dictionary<CharacterId, CharacterSnapshot> own)
+    {
+        bool? on = set.On;
+        foreach (var id in Targets(facts, set.Characters, own))
+        {
+            var current = facts.Orders.TryGetValue(id, out var existing) ? existing : own[id].Orders;
+            on ??= (current & set.Order) == 0;
+            facts.Orders[id] = on.Value ? current | set.Order : current & ~set.Order;
+            if ((set.Order & CharacterOrders.Sneak) != 0 && !on.Value && own[id].Body is not null)
+                facts.StayingLow[id] = false;
+        }
+    }
+
+    /// <summary>
+    /// Mirrors <c>Orders.Apply</c> for <see cref="RunSpeedCommand"/>: steps speed mode or stands up characters staying low without stepping.
+    /// </summary>
+    static void ApplyRunSpeed(Facts facts, RunSpeedCommand speed, Dictionary<CharacterId, CharacterSnapshot> own)
+    {
+        var targets = Targets(facts, speed.Characters, own);
+        int step = speed.Step;
+        foreach (var id in targets)
+        {
+            if (IsStayingLow(facts, own[id]) && own[id].Body is { Crawling: false }) step = 0;
+        }
+
+        int? mode = null;
+        foreach (var id in targets)
+        {
+            byte current = facts.RunSpeed.TryGetValue(id, out var existing) ? existing : own[id].RunSpeed;
+            mode ??= ((current + step) % SpeedMode.Count + SpeedMode.Count) % SpeedMode.Count;
+
+            if (IsStayingLow(facts, own[id]) && own[id].Body is { Crawling: false })
+            {
+                facts.StayingLow[id] = false;
+                continue;
+            }
+
+            facts.RunSpeed[id] = (byte)mode.Value;
+        }
+    }
+
+    /// <summary>
+    /// Mirrors <c>SquadManagement</c> for <see cref="ActiveSquadCommand"/> (direct squad switch or Tab next-squad cycle).
+    /// </summary>
+    static void ApplyActiveSquad(Facts facts, ActiveSquadCommand active, WorldSnapshot snapshot)
+    {
+        bool owns = ClanSection.OwnsFaction(snapshot);
+        int seat = snapshot.Viewer.SeatId;
+        var squads = snapshot.PlayerSquads;
+
+        if (active.Squad < 0)
+        {
+            if (squads.Count < 2) return;
+
+            int at = -1;
+            for (int i = 0; i < squads.Count; i++)
+            {
+                if (squads[i].Id != facts.ActiveSquad) continue;
+                at = i;
+                break;
+            }
+
+            for (int k = 1; k < squads.Count; k++)
+            {
+                var next = squads[(at + k + squads.Count) % squads.Count];
+                if (next.Members.Count > 0 && next.ControlledBy(seat, owns))
+                {
+                    facts.ActiveSquad = next.Id;
+                    return;
+                }
+            }
+
+            return;
+        }
+
+        foreach (var squad in squads)
+        {
+            if (squad.Id == active.Squad && squad.ControlledBy(seat, owns))
+            {
+                facts.ActiveSquad = squad.Id;
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Mirrors <c>SquadManagement.Reshape</c> for <see cref="SquadShapeCommand"/>.
+    /// </summary>
+    static void ApplySquadShape(Facts facts, SquadShapeCommand shape, WorldSnapshot snapshot)
+    {
+        bool owns = ClanSection.OwnsFaction(snapshot);
+        int seat = snapshot.Viewer.SeatId;
+        foreach (var squad in snapshot.PlayerSquads)
+        {
+            if (squad.Id != shape.Squad || !squad.ControlledBy(seat, owns)) continue;
+
+            var current = facts.SquadShapes.TryGetValue(squad.Id, out var prev) ? prev : (squad.Shape, squad.LeaderAhead);
+            var nextShape = shape.Shape is { } chosen && Enum.IsDefined(chosen) ? chosen : current.Shape;
+            bool nextAhead = shape.LeaderAhead ?? current.LeaderAhead;
+            facts.SquadShapes[squad.Id] = (nextShape, nextAhead);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Mirrors <c>ProductionSystem</c> for <see cref="SetMachinePower"/> when the site is owned by the viewer's faction.
+    /// </summary>
+    static void ApplyMachinePower(Facts facts, SetMachinePower set, WorldSnapshot snapshot)
+    {
+        if (!OwnsSite(snapshot, set.Site)) return;
+
+        var patch = PatchFor(facts, set.Site);
+        if (set.PowerOn is { } on) patch.PowerOn = on;
+        if (set.GetsBattery is { } battery) patch.GetsBattery = battery;
+    }
+
+    /// <summary>
+    /// Mirrors <c>ProductionSystem</c> for <see cref="RepeatCrafts"/>.
+    /// </summary>
+    static void ApplyRepeatCrafts(Facts facts, RepeatCrafts repeat, WorldSnapshot snapshot)
+    {
+        foreach (var m in snapshot.Machines)
+        {
+            if (m.Site != repeat.Site || m.Craft is null) continue;
+
+            PatchFor(facts, repeat.Site).Repeat = repeat.Repeat;
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Mirrors <c>ProductionSystem.SetStoragePriority</c> for <see cref="SetStoragePriority"/>.
+    /// </summary>
+    static void ApplyStoragePriority(Facts facts, SetStoragePriority set, WorldSnapshot snapshot)
+    {
+        if (!Enum.IsDefined(set.Level) || !Enum.IsDefined(set.Use)) return;
+        if (!OwnsSite(snapshot, set.Site)) return;
+
+        var patch = PatchFor(facts, set.Site);
+        if (set.Use == StorageUse.Put) patch.PutPriority = set.Level;
+        else if (set.Use == StorageUse.Take) patch.TakePriority = set.Level;
+    }
+
+    /// <summary>
+    /// Mirrors <c>PlayerSystem</c> for <see cref="SetSlotHidden"/>.
+    /// </summary>
+    static void ApplySlotHidden(Facts facts, SetSlotHidden toggle, Dictionary<CharacterId, CharacterSnapshot> own)
+    {
+        if (!own.ContainsKey(toggle.Character) || !InventoryCommands.IsHideableSlot(toggle.Section)) return;
+
+        if (!facts.HiddenSlots.TryGetValue(toggle.Character, out var map))
+            facts.HiddenSlots[toggle.Character] = map = [];
+
+        map[toggle.Section] = toggle.Hidden;
+    }
+
+    /// <summary>
+    /// The own characters addressed by a command: its list when non-empty, else the current echoed selection.
+    /// </summary>
+    static List<CharacterId> Targets(Facts facts, IReadOnlyList<CharacterId> list, Dictionary<CharacterId, CharacterSnapshot> own)
+    {
+        var source = list.Count == 0 ? (IReadOnlyList<CharacterId>)facts.Selection : list;
+        var result = new List<CharacterId>(source.Count);
+        foreach (var id in source)
+        {
+            if (own.ContainsKey(id)) result.Add(id);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is currently staying low under <paramref name="facts"/>.
+    /// </summary>
+    static bool IsStayingLow(Facts facts, CharacterSnapshot c) =>
+        facts.StayingLow.TryGetValue(c.Id, out bool low) ? low : c.Body?.StayingLow == true;
+
+    /// <summary>
+    /// Gets or creates the <see cref="MachinePatch"/> for <paramref name="site"/>.
+    /// </summary>
+    static MachinePatch PatchFor(Facts facts, string site)
+    {
+        if (!facts.Machines.TryGetValue(site, out var patch))
+            facts.Machines[site] = patch = new MachinePatch();
+
+        return patch;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is owned by the viewer's faction according to <paramref name="snapshot"/>.
+    /// </summary>
+    static bool OwnsSite(WorldSnapshot snapshot, string site)
+    {
+        int faction = snapshot.Viewer.Faction;
+        foreach (var b in snapshot.Buildings)
+            if (b.Id == site) return b.Owner == faction && b.Complete;
+        foreach (var w in snapshot.WorkSites)
+            if (w.Id == site) return w.Owner == faction;
+
+        return snapshot.InspectedOwnMachine == site;
     }
 
     #endregion
