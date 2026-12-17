@@ -751,6 +751,32 @@ public sealed unsafe class SkyRenderer : IDisposable
         KenshiLighting.EnvironmentFactor(KenshiLighting.LightDirection(Vector3.UnitY)) * AmbientFor(1));
 
     /// <summary>
+    /// The ambient brightness factor for <c>Ambient</c> particle sprites (weather dust clouds and storm sheets): follows Kenshi's curve by day and
+    /// tracks the actual night ambient and planetshine irradiance (including <see cref="AmbientStrength"/> and <see cref="NightAmbientStrength"/>)
+    /// below the horizon so night dust clouds never glow above darkened terrain and buildings.
+    /// </summary>
+    public float ParticleAmbient(bool lit)
+    {
+        if (!_state.Valid) return 1f;
+
+        float sunY = _state.Sun.Y;
+        float kenshi = KenshiLighting.EnvironmentFactor(KenshiLighting.LightDirection(_state.Sun));
+        float night = 1f - Math.Clamp(sunY * 5f, 0f, 1f);
+        float dayAmbient = MathF.Max(AmbientStrength, 0f);
+        if (!lit) return Math.Clamp(kenshi * dayAmbient * (1f + (MathF.Max(NightAmbientStrength, 0f) - 1f) * night), 0f, 2f);
+
+        // Upward sky irradiance luminance (irradiance cube up face * dielectric diffuse factor).
+        const float skyUpLuma = 1.151f;
+        const float diffuseSun = MathF.PI * (1f - KenshiLighting.DielectricSpecular);
+        float noonSun = diffuseSun * Meitou.Data.World.Planetshine.Luminance(KenshiLighting.SunLight(Vector3.UnitY));
+        float nowSun = diffuseSun * Meitou.Data.World.Planetshine.Luminance(_state.SunLight);
+        float noonTotal = noonSun + skyUpLuma * KenshiLighting.EnvironmentFactor(Vector3.UnitY);
+        float nowTotal = nowSun + skyUpLuma * _state.Environment * (1 + _state.AmbientShape.Y);
+        float nightRatio = noonTotal > 1e-4f ? nowTotal / noonTotal : kenshi;
+        return Math.Clamp(kenshi * dayAmbient + (nightRatio - kenshi * dayAmbient) * night, 0f, 2f);
+    }
+
+    /// <summary>
     /// The sun height the shadow pass tests against its cut-off (<see cref="ShadowPass.MinSunHeight"/>): the real sun's, but while the planet is
     /// lighting the land (planetshine on, some light of it) never under the horizon, so the shadows go on all night along the published direction.
     /// </summary>
