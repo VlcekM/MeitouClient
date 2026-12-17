@@ -4,7 +4,9 @@ Every command-line option and environment variable read by the project's executa
 
 ### How Meitou finds settings and your Kenshi install
 
-- User settings are saved in `meitou.user.json`; a dedicated server's options can also be kept in `meitou.server.json`
+- User settings are saved in `meitou.user.json` in Meitou's data folder (`MEITOU_DATA_DIR`, default `%LocalAppData%\Meitou`,
+  `~/.local/share/Meitou`, or `~/Library/Application Support/Meitou`; an existing file in the working directory or next to the executable is
+  migrated there on first run). A dedicated server's options can also be kept in `meitou.server.json`
   ([server config](dedicated-server.md#server-config)).
 - Meitou looks for your Kenshi installation in this order:
   1. The `KENSHI_PATH` environment variable.
@@ -452,7 +454,7 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `MEITOU_DIAG_NO_GROW` | `src/Meitou.Game/Rendering/Gpu/FrameLoop.cs` | `1`: diagnostic (issue #319) - prevents terrain layer arrays and grass buffers from growing. |
 | `MEITOU_DIAG_FAULT` | `src/Meitou.Game/Rendering/Gpu/Core/DeviceFault.cs` | `1`: diagnostic (issue #319) - tracks GPU addresses (`VK_EXT_device_address_binding_report`) and pass markers for device-lost crash reports, and logs freed character texture accesses (`diagnostic #319:`). |
 | `MEITOU_VRAM_GUARD` | `src/Meitou.Game/Rendering/Frame/WorldGpuBuilder.cs`, `MetalGameLoop.cs` | `0`: disables the VRAM pressure guard (enabled by default). |
-| `MEITOU_DATA_DIR` | `src/Meitou.Core/Content/DataFolder.cs` | Meitou's data folder: saves, photo presets, camera shots and the caches (default `%LOCALAPPDATA%\Meitou`); the launcher sets it to the install folder ([launcher](launcher.md#data-folder)). Ignored unless a fully qualified path. |
+| `MEITOU_DATA_DIR` | `src/Meitou.Core/Content/DataFolder.cs` | Meitou's data folder: `meitou.user.json`, look presets, tutorial state, saves, photo presets, camera shots and the caches (default `%LOCALAPPDATA%\Meitou`); the launcher sets it to the install folder ([launcher](launcher.md#data-folder)). Ignored unless a fully qualified path. |
 | `MEITOU_OBJECT_LOD_CACHE` | `src/Meitou.Game/Rendering/Objects/ObjectLodGen.cs` | Custom folder for the object LOD cache (default under `%LOCALAPPDATA%\Meitou`). |
 | `MEITOU_CHARACTER_LOD_CACHE` | `src/Meitou.Game/Rendering/Characters/CharacterContent.cs` | Custom folder for the character LOD cache. |
 | `MEITOU_IMPOSTOR_CACHE` | `src/Meitou.Game/Rendering/Impostors/ImpostorCache.cs` | Custom folder for the impostor cache. |
