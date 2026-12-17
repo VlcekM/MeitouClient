@@ -76,7 +76,7 @@ settings. Six live toggleable features (`WaterFeatures`, Settings > Water & refl
 **Observed** (hidden Vulkan 5K captures, afternoon sun with volumetric clouds, Howler Maze lake, Shem oasis and southern Swamp): all six toggles switch live with clean A/B differences (cliff/reed shadows on water, GGX glint and soft shoreline sheen, volumetric clouds appearing/disappearing in lake reflections, crisp optical caustic filaments on shallow Shem sand, subtle `SwampSCUM` algae patches in the Swamp without darkening clear Shem pools, and rippled Snell's window with underwater seabed caustics below Y 100); Metal untested.
 **Observed** cost (RTX 3060 Laptop, 1080p, default settings, Shark in rain at zoom 120, each switch flipped in one session, two sessions): every
 water switch within the runs' noise (0.15 ms of a 17.4 ms GPU frame); against the commit before them, the terrain pass 6.37-6.45 ms -> 6.70-6.79 ms in
-that rain, the water pass 0.28 ms both.
+that rain (the puddles' tessellation; with its hollow table, [weather](formats/weather.md), within the noise of it), the water pass 0.28 ms both.
 
 Metal uses the same native bindless water programs (including the underwater pass) as
 Vulkan; there is no Metal-only water fragment. The reflected scene remains mirrored around Y100
