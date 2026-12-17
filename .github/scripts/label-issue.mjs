@@ -1,6 +1,6 @@
 // Labels a new issue: Claude Haiku 5.5 reads the title and text, picks one area label from .github/labels.json (the ones marked `area`; an
 // issue that has one keeps it) and says whether bug, parity and multiplayer fit, then looks for an earlier issue it repeats: a shortlist
-// from the titles and opening words of the open and recently updated issues, then a verdict over their text. A repeat gets the
+// from the titles and opening words of the open and recently updated issues (not those closed as fixed), then a verdict over their text. A repeat gets the
 // `possible duplicate` label and one comment naming the earlier issue. The issue is the one the event opened, or each of ISSUES
 // (space-separated numbers, from a run by hand); DRY_RUN=true prints what would change instead. ANTHROPIC_API_KEY, GITHUB_TOKEN,
 // GITHUB_EVENT_PATH.
@@ -101,9 +101,12 @@ async function flagDuplicate(issue) {
   await write(`/repos/{repo}/issues/${issue.number}/comments`, { body: `Possible duplicate of #${original}.` });
 }
 
-/** The number of an earlier issue the issue repeats, or null: the shortlist from titles, then the verdict over their text. */
+/**
+ * The number of an earlier issue the issue repeats, or null: the shortlist from titles, then the verdict over their text. An issue closed as
+ * fixed is never the one repeated: a new report of its problem says the fix did not hold, which is work of its own.
+ */
 async function duplicateOf(issue) {
-  const before = earlier.filter((e) => e.number < issue.number);
+  const before = earlier.filter((e) => e.number < issue.number && e.state_reason !== 'completed');
   const listed = new Map(before.map((e) => [e.number, e]));
   const lines = before.map(titleLine).join('\n');
   const listing = `# New issue\n\n${issueText(issue, 3000)}\n\n# Earlier issues\n\n${lines}`;
