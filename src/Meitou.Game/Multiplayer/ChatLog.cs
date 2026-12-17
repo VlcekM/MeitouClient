@@ -27,7 +27,7 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     public bool HasMeitou { get; init; }
 
     /// <summary>
-    /// Whether the server itself said it (its operator's announcement or its own news), named "Server" and drawn yellow.
+    /// Whether the server itself said it (its operator's announcement or its own news), named "Server" and drawn orange.
     /// </summary>
     public bool IsServer { get; init; }
 

@@ -15,7 +15,7 @@ namespace Meitou.Game.Multiplayer;
 /// <param name="Tag">The channel's letter (<see cref="ChatInk.Letter"/>; empty: none), in the monospace font.</param>
 /// <param name="TagInk">The tag's colour.</param>
 /// <param name="Name">The sender's name and its colon (empty: none).</param>
-/// <param name="NameInk">The name's colour (<see cref="ChatInk.NameOf"/>: yellow for the server or a Meitou carrier, blue for an admin).</param>
+/// <param name="NameInk">The name's colour (<see cref="ChatInk.NameOf"/>: orange for the server, yellow for a Meitou carrier, blue for an admin).</param>
 /// <param name="Entry">The index of the entry it is of.</param>
 /// <param name="Mentions">The (parts of) the entry's mentions (<see cref="ChatEntry.Mentions"/>) <paramref name="Text"/> holds, where it holds them, in
 /// order: each drawn in its colour, one of this player also bold and underlined; null: none.</param>
