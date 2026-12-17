@@ -65,10 +65,11 @@ scaled by −render size; inputs need sampled use, the output storage use, all l
 K for Quality, M for Performance, L for Ultra Performance: each headless screenshot is byte-identical to the one with
 that preset set and differs from K's (repeat runs are identical).
 The Display page's "DLSS preset" (under Anti-aliasing/upscaling, shown only while that is DLSS) picks Default, J, K, L or M (Streamline/NGX 0, 10..13; `UpscaleOptions.DlssPresets`), applied at once
-(Streamline: options set again; NGX: feature remade); `MEITOU_DLSS_PRESET` overrides it. DLSS gets our exposure, not its own measure: a 1 x 1
-R32F (`UpscaleExposure.cs`) holding the composite's scale, `Exposure` x 0.55 / last frame's adapted luminance (the adaptation runs
-after the upscaler), tagged as Streamline's exposure buffer (13) / NGX's `ExposureTexture`, auto exposure off. NVIDIA's guide names auto exposure
-as a cause of ghosting in high-contrast scenes.
+(Streamline: options set again; NGX: feature remade); `MEITOU_DLSS_PRESET` overrides it. DLSS measures its own exposure (`UseAutoExposure = 1`
+on Streamline, `FlagAutoExposure` on NGX, matching FSR's `EnableAutoExposure`). **Verified** (2026-12-10, RTX 4090, title screen, 2560×1440,
+DLSS 310 Preset K): passing Meitou's arithmetic-mean HDR exposure (`0.55 / adapted`, ~0.72 under a bright sky) under-exposed dark surfaces and
+made Preset K/J accumulate static 1-pixel white dots over 15–60 s (lower scales worsened it monotonically), while DLSS auto-exposure stayed clean
+over 60 s.
 
 ## Frame generation
 
