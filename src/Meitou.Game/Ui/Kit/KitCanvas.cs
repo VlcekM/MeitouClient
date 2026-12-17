@@ -1163,28 +1163,28 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a small floating white medical cross with a subtle dark shadow for injured or bleeding characters that need healing.
+    /// Draws a small floating pixel-snapped white medical cross with a 1px dark shadow for injured or bleeding characters that need healing.
     /// </summary>
     void DrawCrossIcon(UiRect r)
     {
-        float sh = MathF.Max(0.8f, 1.0f * Scale);
-        DrawCrossShape(new UiRect(r.X + sh * 0.8f, r.Y + sh, r.Width, r.Height), UiTokens.Rgba(10, 8, 7, 0.85f));
-        DrawCrossShape(r, UiTokens.Hex(0xf8f4ec));
+        // Same integer unit for arm thickness and each arm's length (3*u x u) at integer pixels so all 4 arms are strictly equal.
+        int u = Math.Max(2, (int)MathF.Round(r.Width * 0.27f));
+        int len = u * 3;
+        float ox = MathF.Round(r.X + (r.Width - len) * 0.5f);
+        float oy = MathF.Round(r.Y + (r.Height - len) * 0.5f);
+        int sh = Math.Max(1, (int)MathF.Round(Scale));
+
+        DrawCrossShape(ox + sh, oy + sh, u, len, UiTokens.Rgba(10, 8, 7, 0.85f));
+        DrawCrossShape(ox, oy, u, len, UiTokens.Hex(0xf8f4ec));
     }
 
     /// <summary>
-    /// Draws a crisp medical cross filling <paramref name="r"/> from two centered perpendicular bars.
+    /// Draws a pixel-exact symmetric cross of size <paramref name="len"/>x<paramref name="len"/> with arm thickness <paramref name="u"/>.
     /// </summary>
-    void DrawCrossShape(UiRect r, Vector4 colour)
+    void DrawCrossShape(float ox, float oy, int u, int len, Vector4 colour)
     {
-        float armLen = r.Width * 0.88f;
-        float armThick = MathF.Max(2.0f, r.Width * 0.30f);
-        float cx = r.X + r.Width * 0.5f;
-        float cy = r.Y + r.Height * 0.5f;
-        float cr = MathF.Max(0.5f, 0.8f * Scale);
-
-        Renderer.Rect(new UiRect(cx - armLen * 0.5f, cy - armThick * 0.5f, armLen, armThick), colour, cr);
-        Renderer.Rect(new UiRect(cx - armThick * 0.5f, cy - armLen * 0.5f, armThick, armLen), colour, cr);
+        Renderer.Rect(new UiRect(ox, oy + u, len, u), colour);
+        Renderer.Rect(new UiRect(ox + u, oy, u, len), colour);
     }
 
     /// <summary>
