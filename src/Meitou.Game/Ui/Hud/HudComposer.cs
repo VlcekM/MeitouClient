@@ -721,11 +721,12 @@ internal sealed class HudComposer : IDisposable
         bool drewPlayers = _playersWindow.Draw(_canvas, player, width, height);
         bool drewContext = _contextMenu.Draw(_canvas, player, controls, baseScale);
         bool drewMessage = !feedback.HiddenInShot("message") && _messageBox.Draw(_canvas, player, width, height, baseScale);
+        bool drewFeedback = _myGuiScreens.DrawFeedbackButton(_canvas, player, controls, baseScale);
 
         _input.BlockedByWindow = prevBlocked;
 
         bool drewAny = drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewMultiplayer
-            || drewHostMenu || drewPlayers || drewContext || drewMessage;
+            || drewHostMenu || drewPlayers || drewContext || drewMessage || drewFeedback;
         if (flush && drewAny)
             _renderer.Flush(target);
     }
