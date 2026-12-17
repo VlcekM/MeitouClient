@@ -2060,6 +2060,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
+    /// Whether building <paramref name="placementId"/> is currently closed (not in <see cref="InteriorView"/> and not an open construction site).
+    /// </summary>
+    internal bool IsClosedBuilding(string placementId) =>
+        !InteriorView.ContainsKey(placementId) && _construction?.ContainsKey(placementId) != true;
+
+    /// <summary>
     /// Whether a building placed inside another (<see cref="PlacedMesh.Contained"/>) is hidden: the building whose hull holds it shows its outside
     /// (not in the interior view; a construction site is open). Game: closing an interior hides its contained objects, in every view, except those
     /// flagged outside, which a player's placed building is when nothing of the building stands over it (<see cref="PlacedMesh.OutsideWhenUncovered"/>,
@@ -2076,7 +2082,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     {
         if (outsideWhenUncovered && !answer.Covered) return false;
 
-        return answer.Building is { } holder && holder != placement && !InteriorView.ContainsKey(holder) && _construction?.ContainsKey(holder) != true;
+        return answer.Building is { } holder && holder != placement && IsClosedBuilding(holder);
     }
 
     /// <summary>

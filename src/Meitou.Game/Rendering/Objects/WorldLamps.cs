@@ -786,6 +786,10 @@ internal sealed class WorldLamps : IDisposable
         // An unloaded or degenerate room must not turn its lights into unbounded outdoor lamps.
         if (owner is not null && (room is null || room.Footprint.Length < 3 || RoomFootprint(room).Length > MaxRoomEdges)) return;
 
+        // A closed building's indoor lamps stay off (matches original FUN_14054b130); uncovered rooftop lights stay lit.
+        if (room is not null && objects is not null && objects.IsClosedBuilding(room.PlacementId) && (l.Interior || room.Covered(l.Position)))
+            return;
+
         float dx = l.Position.X - eye.X, dz = l.Position.Z - eye.Z;
         float outside = MathF.Max(MathF.Sqrt(dx * dx + dz * dz) - l.Radius, 0);
         _candidates.Add((i, room, outside, CellCount(l, x0, z0)));
