@@ -1228,7 +1228,8 @@ not do. Code: `src/Meitou.Data/Parity` (manifest, builder, diff, plan, verifier,
   entry; a mod that does not match is reported and nothing restarts. Nothing a server sends is ever downloaded or run: a code mod's DLLs run only when Steam delivered the item,
   its digests are the server's, and the restarted game enables it as any code mod ([modding](modding.md#what-servers-check)).
 - **Re-exec**: `ModSession.WriteModsCfg` writes `<data folder>/mp-session/mods.cfg` (the server's mods in its order, CRLF) and `Relaunch` starts the game again with this run's
-  arguments, its `--mods-cfg`, `--connect` and `--player-id` replaced (`--mods-cfg <that file> --connect <address> --player-id <id>`), once this run has ended and its window is
+  arguments, its `--mods-cfg`, join and `--player-id` replaced (`--mods-cfg <that file> <join> --player-id <id>`; the join is made as the refused one was: `+connect <target>`
+  again, so a Steam lobby is looked up again and its host joined over the Steam transport, else `--connect <address>` with its `--transport`), once this run has ended and its window is
   closed: on Linux and macOS `execve` replaces the process with .NET's view of the environment (same process id, so a unit that runs the game stays up; nothing of the old
   memory is kept), on Windows the log is closed, the memory collected and the new process started and waited for. A refusal to a join from the title restarts with
   `MEITOU_RETURN_TO_TITLE=1` ("Host and join"), so a failed join or lost link goes back to the title, on the player's own mods; a refused `--connect` run's restart keeps exit code 3. The player's own `data/mods.cfg` is never written. A run already on the session list is not offered the

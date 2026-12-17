@@ -12,18 +12,19 @@ namespace Meitou.Game.Host.Replica;
 /// <param name="Differences">What differs (<see cref="ModParityDiff.Compare"/>).</param>
 /// <param name="Plan">What the client can fetch or switch.</param>
 /// <param name="Address">The server's address as given to <c>--connect</c>.</param>
+/// <param name="Join">The options that join the server as this attempt did (<see cref="Relaunch.JoinOptions"/>).</param>
 /// <param name="PlayerId">The player id the client joined as.</param>
 /// <param name="Install">The Kenshi install.</param>
 sealed record ModParityRefusal(
     ModParityManifest Server, ModParityManifest Local, IReadOnlyList<ModParityDifference> Differences, ModSyncPlan Plan, string Address,
-    string PlayerId, GameInstall Install)
+    IReadOnlyList<string> Join, string PlayerId, GameInstall Install)
 {
     /// <summary>
-    /// The refusal for the manifest bytes <paramref name="serverManifest"/> a server sent; null, with the reason logged, when they are not a manifest or
-    /// equal the client's (nothing differs).
+    /// The refusal for the manifest bytes <paramref name="serverManifest"/> a server sent to the join <paramref name="join"/>
+    /// (<see cref="Relaunch.JoinOptions"/>); null, with the reason logged, when they are not a manifest or equal the client's (nothing differs).
     /// </summary>
     public static ModParityRefusal? TryCreate(
-        byte[] serverManifest, ModParityManifest local, string address, string playerId, GameInstall install)
+        byte[] serverManifest, ModParityManifest local, string address, IReadOnlyList<string> join, string playerId, GameInstall install)
     {
         if (!ModParityManifest.TryDecode(serverManifest, out var server, out string? problem))
         {
@@ -33,7 +34,7 @@ sealed record ModParityRefusal(
 
         var differences = ModParityDiff.Compare(server!, local);
         var plan = ModSyncPlan.For(differences, ModSyncVerifier.InstalledAsServer(install, server!));
-        return new ModParityRefusal(server!, local, differences, plan, address, playerId, install);
+        return new ModParityRefusal(server!, local, differences, plan, address, join, playerId, install);
     }
 
     /// <summary>
