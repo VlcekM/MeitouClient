@@ -16,6 +16,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Product>MeitouClient</Product>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <!-- No commit hash in a development build: Source Link puts it into every project's generated AssemblyInfo (the informational version) and
+         .sourcelink.json, both compiler inputs, so each commit recompiled every project. The release scripts (they pass BuildGitTag) keep it;
+         the game reports its commit through BuildVersion. -->
+    <EnableSourceControlManagerQueries Condition="'$(BuildGitTag)' == ''">false</EnableSourceControlManagerQueries>
     <!-- The Metal backend (src/Meitou.Game/Rendering/Metal) compiles on macOS only (SharpMetal P/Invokes libobjc); -p:MeitouMetal=true compiles it elsewhere. -->
     <MeitouMetal Condition="'$(MeitouMetal)' == ''">$([MSBuild]::IsOSPlatform('OSX'))</MeitouMetal>
   </PropertyGroup>
