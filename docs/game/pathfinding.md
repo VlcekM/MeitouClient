@@ -1072,7 +1072,14 @@ water costs; a step whose centre line crosses a building's footprint hull costs 
 walls and towns where open ground allows (a 5.5k-unit wall is walked round; 8× crossed it); the player's buildings are a second layer,
 redrawn on the pool when one is added or removed; IGNORE `path mode`, gateways, destroyed buildings and WALKABLE ones that are features or
 under the agent height, i.e. bridges, walkboards, pontoons, platforms, are left out; WALKABLE covers walls and houses too, **Verified**
-against the placed records). Map features cost the same: a feature is no convex block (Mourn's tube arches over the town), so it is sampled every 48 units
+against the placed records). In the player's layer a step that meets one of the player's gateways' footprints (`BuildingFootprints.Gateways`)
+crosses none of the player's buildings (engine choice): a cell is wider than a gate, so a step through it can meet a wall piece beside or on
+it, and such a gate cost as much as its wall. **Observed** (#2776's save of a multiplayer server, The Shrub, a player outpost walled in two
+rings with six open Defensive Gate II, `path-check` and walks): from its centre (-54370, 7062) a move to Stack (-56046, -13188), past
+`LongRouteReach`, left by the south-west gate straight out and round the west wall (length 28,923), where the north gate of the inner ring
+and the north-east gate of the outer one give about 24,000 by the same query's lengths; goals within the reach went by the north gates. The
+south-west gate is the only one with no wall piece within 60 of its placement; each north gate has a Defensive Wall Connector placed on it.
+The level data's gates are not opened (its towns are walked round, its roads run through their gates). Map features cost the same: a feature is no convex block (Mourn's tube arches over the town), so it is sampled every 48 units
 (`BuildingFootprints.FeatureObstacles`), a sample solid where the navmesh's inside rule holds (the nearest face over the terrain faces up) and the top is more
 than the agent height over it; each row's run of samples is one rectangle. **Observed** (`meitou-tools navmesh --route`, base game and the three mods: 7,255
 building footprints, 17,085 feature rectangles, sampled in 1.2 s): across Rebirth west to east (-49500,-56080 → -45500,-56080) the samples of the route

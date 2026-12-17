@@ -10,11 +10,12 @@ namespace Meitou.Simulation.Navigation;
 /// Long trips across zones whose navmesh is not loaded (a move order on the map): A* over a coarse grid of the whole world built from the terrain
 /// alone. A step between two cells is barred where the terrain between them is steeper than <see cref="MaxSlopeDegrees"/>; cells under the water cost
 /// the agent's water cost for their depth. A step that crosses a building's footprint (the level data's walls and buildings, and the player's:
-/// <see cref="SetPlayerObstacles"/>) costs <see cref="BuildingCost"/> times as much, so routes go round towns and walls where open ground allows and
-/// still through them where not (a coarse cell is wider than a gate). Foliage is not in it: the navmesh path near the walker refines the route as its
-/// zones load (<see cref="NavmeshWalkability"/>). Engine choice, not the original's (which routes over its pre-built navmesh tiles,
-/// docs/game/pathfinding.md). Thread-safety: the grid is built once on first use; long queries are serialised on one search buffer, short ones
-/// (<see cref="ShortSearch"/>) on another.
+/// <see cref="SetPlayerObstacles(IReadOnlyList{Vector2[]}, IReadOnlyList{Vector2[]})"/>) costs <see cref="BuildingCost"/> times as much, so routes
+/// go round towns and walls where open ground allows and still through them where not (a coarse cell is wider than a gate; a step through one of
+/// the player's gates is free). Foliage is not in it: the navmesh path near the walker refines the route as its zones load
+/// (<see cref="NavmeshWalkability"/>). Engine choice, not the original's (which routes over its pre-built navmesh tiles, docs/game/pathfinding.md).
+/// Thread-safety: the grid is built once on first use; long queries are serialised on one search buffer, short ones (<see cref="ShortSearch"/>) on
+/// another.
 /// </summary>
 public sealed class CoarseRoute
 {
@@ -104,11 +105,13 @@ public sealed class CoarseRoute
     /// </summary>
     byte[] _crossings = [];
     /// <summary>
-    /// The player's buildings' crossings (same layout as <see cref="_crossings"/>), replaced whole by <see cref="SetPlayerObstacles"/>.
+    /// The player's buildings' crossings (same layout as <see cref="_crossings"/>), replaced whole by
+    /// <see cref="SetPlayerObstacles(IReadOnlyList{Vector2[]}, IReadOnlyList{Vector2[]})"/>.
     /// </summary>
     volatile byte[] _playerCrossings = [];
     /// <summary>
-    /// The player's buildings' footprints the last <see cref="SetPlayerObstacles"/> gave, for <see cref="CrossesPlayerBuildings"/>.
+    /// The player's buildings' footprints the last <see cref="SetPlayerObstacles(IReadOnlyList{Vector2[]}, IReadOnlyList{Vector2[]})"/> gave, for
+    /// <see cref="CrossesPlayerBuildings"/>.
     /// </summary>
     volatile Vector2[][] _playerHulls = [];
 
@@ -171,11 +174,20 @@ public sealed class CoarseRoute
     }
 
     /// <summary>
-    /// Sets the player's buildings (footprints as for the constructor's obstacles), replacing the last set; the next search sees them.
+    /// Sets the player's buildings (footprints as for the constructor's obstacles) with no gateways, replacing the last set; the next search sees
+    /// them.
     /// </summary>
-    public void SetPlayerObstacles(IReadOnlyList<Vector2[]> hulls)
+    public void SetPlayerObstacles(IReadOnlyList<Vector2[]> hulls) => SetPlayerObstacles(hulls, []);
+
+    /// <summary>
+    /// Sets the player's buildings (footprints as for the constructor's obstacles) and their gateways' footprints, replacing the last set; the next
+    /// search sees them. A step that meets a gateway's footprint crosses none of these buildings (engine choice): a coarse cell is wider than a
+    /// gate, so a step through one can meet a wall piece beside or on it. A walker in a town walled in two rings, whose gates there each had a wall
+    /// connector placed on them, left by the one gate with none, leading straight out, several thousand units round (<b>Observed</b>, #2703).
+    /// </summary>
+    public void SetPlayerObstacles(IReadOnlyList<Vector2[]> hulls, IReadOnlyList<Vector2[]> gateways)
     {
-        _playerCrossings = hulls.Count == 0 ? [] : Crossings(hulls);
+        _playerCrossings = hulls.Count == 0 ? [] : Crossings(hulls, gateways);
         _playerHulls = [.. hulls.Where(h => h.Length >= 3)];
     }
 
@@ -242,7 +254,8 @@ public sealed class CoarseRoute
         });
 
         SetReverseSteps(result, 0, 0, Side - 1, Side - 1);
-        _crossings = Crossings(_obstacles?.Invoke() ?? []);
+        // No gate of the level data's is opened: its towns are walked round where open ground allows, and its roads run through their gates.
+        _crossings = Crossings(_obstacles?.Invoke() ?? [], []);
         _obstacles = null;
         return result;
     }
@@ -290,40 +303,64 @@ public sealed class CoarseRoute
     }
 
     /// <summary>
-    /// For every step, whether the segment between the two cell centres meets one of the footprints.
+    /// For every step, whether the segment between the two cell centres meets one of the footprints <paramref name="hulls"/> and none of the
+    /// <paramref name="gateways"/>' (a step through a gate is no crossing; the player's layer, as SetPlayerObstacles says).
     /// </summary>
-    static byte[] Crossings(IReadOnlyList<Vector2[]> hulls)
+    static byte[] Crossings(IReadOnlyList<Vector2[]> hulls, IReadOnlyList<Vector2[]> gateways)
     {
         var result = new byte[Side * Side];
         foreach (var hull in hulls)
         {
-            if (hull.Length < 3) continue;
-            var min = new Vector2(float.MaxValue);
-            var max = new Vector2(float.MinValue);
-            foreach (var p in hull)
+            foreach (var (cell, k, next) in StepsMeeting(hull))
             {
-                min = Vector2.Min(min, p);
-                max = Vector2.Max(max, p);
+                result[cell] |= (byte)(1 << k);
+                result[next] |= (byte)(1 << (k + 4));
             }
-
-            // Every step with an end within a cell of the hull's box (a step reaches one cell out, the (-1, 1) one from the column to the right).
-            int x0 = Math.Max(0, CellOf(min.X) - 1);
-            int x1 = Math.Min(Side - 1, CellOf(max.X) + 1);
-            int z0 = Math.Max(0, CellOf(min.Y) - 1);
-            int z1 = CellOf(max.Y);
-            for (int z = z0; z <= z1; z++)
-                for (int x = x0; x <= x1; x++)
-                    for (int k = 0; k < 4; k++)
-                    {
-                        var (dx, dz) = Directions[k];
-                        int nx = x + dx, nz = z + dz;
-                        if (nx < 0 || nz < 0 || nx >= Side || nz >= Side || !Meets(Centre(x, z), Centre(nx, nz), hull))
-                            continue;
-                        result[z * Side + x] |= (byte)(1 << k);
-                        result[nz * Side + nx] |= (byte)(1 << (k + 4));
-                    }
         }
+
+        foreach (var gateway in gateways)
+        {
+            foreach (var (cell, k, next) in StepsMeeting(gateway))
+            {
+                result[cell] &= (byte)(0xFF ^ (1 << k));
+                result[next] &= (byte)(0xFF ^ (1 << (k + 4)));
+            }
+        }
+
         return result;
+    }
+
+    /// <summary>
+    /// The steps whose segment between the two cell centres meets the convex footprint <paramref name="hull"/>: the cell, the step's direction k
+    /// (0..3) and the cell it leads to. None for a hull of fewer than three corners.
+    /// </summary>
+    static IEnumerable<(int Cell, int K, int Next)> StepsMeeting(Vector2[] hull)
+    {
+        if (hull.Length < 3) yield break;
+
+        var min = new Vector2(float.MaxValue);
+        var max = new Vector2(float.MinValue);
+        foreach (var p in hull)
+        {
+            min = Vector2.Min(min, p);
+            max = Vector2.Max(max, p);
+        }
+
+        // Every step with an end within a cell of the hull's box (a step reaches one cell out, the (-1, 1) one from the column to the right).
+        int x0 = Math.Max(0, CellOf(min.X) - 1);
+        int x1 = Math.Min(Side - 1, CellOf(max.X) + 1);
+        int z0 = Math.Max(0, CellOf(min.Y) - 1);
+        int z1 = CellOf(max.Y);
+        for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+                for (int k = 0; k < 4; k++)
+                {
+                    var (dx, dz) = Directions[k];
+                    int nx = x + dx, nz = z + dz;
+                    if (nx < 0 || nz < 0 || nx >= Side || nz >= Side || !Meets(Centre(x, z), Centre(nx, nz), hull))
+                        continue;
+                    yield return (z * Side + x, k, nz * Side + nx);
+                }
     }
 
     /// <summary>
