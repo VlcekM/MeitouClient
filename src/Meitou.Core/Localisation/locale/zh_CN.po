@@ -10859,3 +10859,6 @@ msgstr "机器音量"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "运转中机器的嗡嗡声和研磨声的音量：钻机、水井、发电机、风力发电机、电池、加工机、蒸馏器、织布机、工作台和灯（游戏：100%）。"
+
+msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
+msgstr "Meitou 需要支持 Vulkan 1.3 的显卡，但没有找到可用的显卡。请更新显卡驱动；部分较旧的显卡无法运行 Meitou。log.txt 列出了每个图形设备及其未被使用的原因。"

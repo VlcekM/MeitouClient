@@ -254,7 +254,7 @@ public sealed unsafe class VulkanDisplay : IDisposable
     {
         foreach (var c in Device.Candidates)
         {
-            Console.WriteLine($"gpu       {GpuChoice.Describe(c, c.Index == Device.CandidateIndex)}");
+            Console.WriteLine(GpuChoice.LogLine(c, c.Index == Device.CandidateIndex));
         }
 
         if (Device.GpuProblem is { } problem) Console.WriteLine($"gpu       the GPU asked for is not in use: {problem}");

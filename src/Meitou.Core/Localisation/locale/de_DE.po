@@ -10050,3 +10050,6 @@ msgstr "Maschinenlautstärke"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "Lautstärke des Summens und Mahlens arbeitender Maschinen: Bohrer, Brunnen, Generatoren, Windgeneratoren, Batterien, Verarbeiter, Destillen, Webstühle, Werkbänke und Lampen (das Spiel: 100 %)."
+
+msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
+msgstr "Meitou braucht eine Grafikkarte mit Vulkan 1.3 und hat keine gefunden, die es nutzen kann. Aktualisiere den Treiber deiner Grafikkarte; manche älteren Karten können Meitou nicht ausführen. log.txt listet jedes Grafikgerät auf und warum es übersprungen wurde."
