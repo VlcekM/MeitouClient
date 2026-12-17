@@ -177,8 +177,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `observe` | `observe [--radius <m>] [--full] \| observe --brief [--changed]` |
 | `operate` | `operate <building id>` |
 | `order` | `order move <x> <z> [--queue] [--top] [--wait <s> [--stuck <s>]] [--id <c:slot.gen>] \| order attack <id> \| order open <container> \| order turret <site>` (`--id`: that one character, whatever its faction, an NPC or an animal, instead of the selection; not with `--wait`; `--top`: to the highest walkable surface at x z, a carrier's open floor or a roof walk; open: the selected characters open a container, a fixture id or a mod container's key; turret: they man the turret site) |
-| `path-check` | `path-check <x1> <z1> <x2> <z2> \| path-check --id <c:slot.gen> <x> <z>` (`path`: the points found, x y z; an end given as x z stands on the highest surface there) |
-| `navview` | `navview <off\|meitou\|original\|both>` (the navmesh view, Shift+F11) |
+| `path-check` | `path-check <x1> <z1> <x2> <z2> \| path-check --id <c:slot.gen> <x> <z>` |
 | `pause` | `pause` |
 | `pickup` | `pickup <item id \| nearest>` |
 | `place-building` | `place-building <building record id or name> <x> <z> [yawDegrees] [heightAboveGround] [--interior <layout>] [--exterior <layout>]` |

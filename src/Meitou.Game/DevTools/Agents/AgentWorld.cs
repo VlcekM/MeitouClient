@@ -1256,29 +1256,6 @@ sealed class AgentWorld(GameHost host)
             + "walking character uses, doors as they are now) whether a path exists, without walking: reachable, path length and, when none exists, "
             + "the doors that block it (the nearest-first doors on the way that are closed to paths, with lock, open, broken state); "
             + "blockedBy is only searched inside the query's own zone mesh", ControlPathCheck);
-        add("navview", "navview <off|meitou|original|both>", "debug: the navmesh view (Shift+F11) set to the given step", ControlNavView);
-    }
-
-    /// <summary>
-    /// The <c>navview</c> command: steps the navmesh view (Shift+F11) until it shows the asked one.
-    /// </summary>
-    void ControlNavView(IReadOnlyList<string> args, DevConsole con)
-    {
-        if (!Loaded(con)) return;
-        if (args.Count < 1 || !Enum.TryParse<DebugOverlays.NavView>(args[0], true, out var view))
-        {
-            con.Error("usage: navview <off|meitou|original|both>");
-            return;
-        }
-
-        for (int i = 0; i < 4 && host.DebugOverlays.NavViewMode != view; i++) host.DebugOverlays.ToggleNavOverlay();
-        if (host.DebugOverlays.NavViewMode != view)
-        {
-            con.Error("navview: no navmesh view in this run");
-            return;
-        }
-
-        con.Print("navview " + view.ToString().ToLowerInvariant());
     }
 
     /// <summary>
@@ -1381,7 +1358,6 @@ sealed class AgentWorld(GameHost host)
                 var end = cutOff ? pathEnd : path.Points[^1];
                 w.WriteNumber("ends_short_by", Math.Round(Vector2.Distance(new(end.X, end.Z), new(to.X, to.Z)), 1));
                 if (cutOff) w.WriteBoolean("provisional", true);
-                WritePathPoints(w, path);
             }
             if (!reachable)
             {
@@ -1414,24 +1390,6 @@ sealed class AgentWorld(GameHost host)
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
-    }
-
-    /// <summary>
-    /// The <c>path-check</c> reply's <c>path</c>: every point as x, y, z, rounded to a tenth.
-    /// </summary>
-    static void WritePathPoints(Utf8JsonWriter w, PathResult path)
-    {
-        w.WriteStartArray("path");
-        foreach (var p in path.Points)
-        {
-            w.WriteStartArray();
-            w.WriteNumberValue(Math.Round(p.X, 1));
-            w.WriteNumberValue(Math.Round(p.Y, 1));
-            w.WriteNumberValue(Math.Round(p.Z, 1));
-            w.WriteEndArray();
-        }
-
-        w.WriteEndArray();
     }
 
     /// <summary>

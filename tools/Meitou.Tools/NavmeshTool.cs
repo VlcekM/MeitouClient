@@ -684,43 +684,26 @@ static class NavmeshTool
     }
 
     /// <summary>
-    /// <c>--probe x,z</c>: the original tile's polygons over the point, its exterior's then its interior groups'.
+    /// <c>--probe x,z</c>: the original tile's polygons over the point.
     /// </summary>
     static IEnumerable<string> ProbeOriginal(GameInstall install, ZoneGeometry g, float x, float z)
     {
-        if (OriginalNavTiles.LoadExterior(install, g.Zone) is not { } original)
+        if (OriginalNavTiles.LoadExterior(install, g.Zone) is { } original)
         {
-            yield return "no original tile";
-            yield break;
-        }
-
-        foreach (var (p, y) in PolygonsOver(original.Vertices, original.Polygons, x, z))
-            yield return $"original polygon {p} y {y:0.0}";
-
-        foreach (var group in OriginalNavTiles.LoadInteriors(install, g.Zone))
-        {
-            foreach (var (p, y) in PolygonsOver(group.Vertices, group.Polygons, x, z))
-                yield return $"original interior {group.Uid} polygon {p} y {y:0.0}";
-        }
-    }
-
-    /// <summary>
-    /// The polygons whose plan holds (x, z), with their height there.
-    /// </summary>
-    static IEnumerable<(int Polygon, float Y)> PolygonsOver(Vector3[] vertices, int[][] polygons, float x, float z)
-    {
-        for (int p = 0; p < polygons.Length; p++)
-        {
-            var poly = polygons[p];
-            for (int k = 1; k + 1 < poly.Length; k++)
+            for (int p = 0; p < original.Polygons.Length; p++)
             {
-                if (InTriangle(x, z, vertices[poly[0]], vertices[poly[k]], vertices[poly[k + 1]], out float y))
+                var poly = original.Polygons[p];
+                for (int k = 1; k + 1 < poly.Length; k++)
                 {
-                    yield return (p, y);
-                    break;
+                    if (InTriangle(x, z, original.Vertices[poly[0]], original.Vertices[poly[k]], original.Vertices[poly[k + 1]], out float y))
+                    {
+                        yield return $"original polygon {p} y {y:0.0}";
+                        break;
+                    }
                 }
             }
         }
+        else yield return "no original tile";
     }
 
     /// <summary>

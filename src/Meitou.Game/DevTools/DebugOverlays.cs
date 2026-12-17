@@ -201,11 +201,6 @@ sealed class DebugOverlays(GameHost host)
     readonly ConcurrentDictionary<ZoneCoordinate, OriginalNavMesh?> _originalTiles = new();
 
     /// <summary>
-    /// The original's interior groups read so far, per tile (empty: the install has none).
-    /// </summary>
-    readonly ConcurrentDictionary<ZoneCoordinate, List<OriginalInterior>> _originalInteriors = new();
-
-    /// <summary>
     /// Steps the navmesh view (off, Meitou's, the original's, both) and says which on the console; nothing without a navmesh.
     /// </summary>
     internal void ToggleNavOverlay()
@@ -274,9 +269,6 @@ sealed class DebugOverlays(GameHost host)
             {
                 if (_originalTiles.GetOrAdd(zone, z => OriginalNavTiles.LoadExterior(host.Install, z)) is { } mesh)
                     AddOriginalMesh(mesh, fill, edges, ref origin);
-
-                foreach (var group in _originalInteriors.GetOrAdd(zone, z => OriginalNavTiles.LoadInteriors(host.Install, z)))
-                    AddOriginalInterior(group, fill, edges, ref origin);
             }
         }
         return (origin ?? Vector3.Zero, [.. fill], [.. edges]);
@@ -341,30 +333,6 @@ sealed class DebugOverlays(GameHost host)
                     _ => new Vector4(0.95f, 0.3f, 0.85f, 0.3f),
                 };
                 Line(edges, m.Vertices[poly[k]] - o, m.Vertices[poly[(k + 1) % poly.Length]] - o, edge, OriginalOverlayLift);
-            }
-        }
-    }
-
-    /// <summary>
-    /// One of the original's interior groups, drawn as its exterior is; the group keeps no edge kinds, so every edge is drawn faint.
-    /// </summary>
-    static void AddOriginalInterior(OriginalInterior g, List<float> fill, List<float> edges, ref Vector3? origin)
-    {
-        if (g.Vertices.Length == 0) return;
-
-        var o = origin ??= Round(g.Vertices[0]);
-        for (int p = 0; p < g.Polygons.Length; p++)
-        {
-            var poly = g.Polygons[p];
-            if (poly.Length < 3) continue;
-
-            float shade = Shade(p);
-            Fan(fill, g.Vertices, poly, o, new(0.95f * shade, 0.25f * shade, 0.85f * shade, 0.18f), OriginalOverlayLift);
-            for (int k = 0; k < poly.Length; k++)
-            {
-                var from = g.Vertices[poly[k]] - o;
-                var to = g.Vertices[poly[(k + 1) % poly.Length]] - o;
-                Line(edges, from, to, new(0.95f, 0.3f, 0.85f, 0.3f), OriginalOverlayLift);
             }
         }
     }
