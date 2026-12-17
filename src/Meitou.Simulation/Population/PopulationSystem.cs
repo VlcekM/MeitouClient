@@ -2189,8 +2189,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // start CHARACTER entry, so not IsAnimal); every person's plan carries 1.
         _assembly.Attach(table.PeekNextId(), cold, ref hot, record, race, world.Seed, plan.Age);
 
-        // A new pack animal's bag takes its squad's goods (FUN_14062a130, Verified).
-        if (plan.IsAnimal && record is not null && cold.Inventory is { } carried)
+        // A new animal's bag takes its squad's goods (FUN_14062a130, Verified): every ANIMAL_CHARACTER, a template's animal slot, a start squad's
+        // or a town's animal member alike.
+        if (record is { Type: FcsRecordType.AnimalCharacter } && cold.Inventory is { } carried)
         {
             ulong key = Rng.Key(table.PeekNextId());
             Items.PackLoad.Fill(_data, world.VendorTables, carried, record, built.Plan.Template, built.Home is null, squad.Faction, world.Seed, key);
