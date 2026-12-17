@@ -75,6 +75,12 @@ sealed class UseableLines(PlayerInterface player)
     internal bool IsSkeletonBed(string? record) => DataOf(record) is { Function: SkeletonBedFunction };
 
     /// <summary>
+    /// Whether a built piece has the autonomous seating privacy toggle (chair, throne or training dummy).
+    /// </summary>
+    internal bool IsIdleSeat(string? record) => DataOf(record) is
+        { Function: Data.World.TownBuildings.ChairFunction or Data.World.TownBuildings.ThroneFunction or Data.World.TownBuildings.TrainingFunction };
+
+    /// <summary>
     /// Adds the section 6 lines of a UseableStuff, StorageBuilding or LightBuilding, in a town or not (the panel's town guard passes for any placed
     /// building): Workers (slot 155), then Max Skill Level for a training dummy, else Efficiency and Max efficiency (slot 154), then a consumer's
     /// Power (slot 153). Left out: a bed's, and a consumer's with no power view (<c>ProductionSystem.LevelPowerOf</c>).

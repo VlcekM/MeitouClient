@@ -3529,12 +3529,15 @@ Meitou only (the original's AI plans for no player squad; asked for as the RE_Ke
     gate guards the nearest gate this way and its other members take none of its posts.
   - **Sitting** (275) and **reigning** (255), while the member stands within the outpost's radius (an outpost inside a placed town's radius
     offers none: the placed town is taken first): the complete chairs and thrones the player built there in a public building whose doors are
-    not all locked, or standing on their own, each public itself too (`BuildSite.Public`, true unless set, so a code mod can keep a seat for its
-    own sitters; `OutpostSeats`; owner the building each stands in, else its own; a chair facing its table as the
-    player's chair does), never training dummies (the members are on the player's side), and not one a character operates by an order or
-    job. The town and owner gates are a placed town's (player side: a town of the player's faction). The player's characters come first: the
-    player's Use order and Sit job do not count a member's sitting as using the chair (`SquadAutonomy.YieldsSeat`), and a member whose piece a
-    character takes that way gets up at once.
+    not all locked, or standing on their own, each public itself too (`BuildSite.Public`, true unless set; the seat's Open to public toggle;
+    `OutpostSeats`; owner the building each stands in, else its own; a chair facing its table as the player's chair does), never training
+    dummies (the members are on the player's side). The town and owner gates are a placed town's (player side: a town of the player's faction).
+    A character operating a piece by an order or job reserves it while walking there too. The player's characters come first: the player's Use
+    order and Sit job do not count a member's sitting as using the chair (`SquadAutonomy.YieldsSeat`).
+    `IdleSeatPolicy` checks these permissions at discovery, claim and act-out; the serial schedule drops invalid holds and cancels their AI walks or
+    sitting tasks before movement, independent of the package cadence. Code mods may also reserve chairs and thrones from any autonomous seating
+    goal (including placed-town and bar/home furniture) with the `IIdleSeatFilter` ([modding](modding.md) "Autonomous seat reservations");
+    explicit mod seating reserves them while walking but is not blocked by the idle rules.
 - **Outpost work**: the outpost's complete, standing buildings of the workers' functions (MINE, RESEARCH, REFINERY, CRAFTING) are its workplaces for
   goals 189 / 190, stand-ins known by their site id (`TownPlaceIndex.OutpostWorkplaces`), but a research bench while no research is current (the
   finder's `couldIOperate`, slot `0x500`, refuses it through `dontNeedWorkRightNow`, `FUN_1402995e0`, **Verified**), and `AiSystem.PickWork` / `HoldsWork` skip a growing watered farm in a town or outpost (`FarmBuilding::dontNeedWorkRightNow` `FUN_1400f6e00`, `ProductionSystem.FarmNeedsNoWork`, **Verified**); the player-flag gate lets the

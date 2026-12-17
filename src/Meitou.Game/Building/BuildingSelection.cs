@@ -641,9 +641,10 @@ sealed class BuildingSelection(PlayerInterface player)
         bool playerSite, List<PlayerInterface.HudLine> stats)
     {
         // Not on a player-built site under construction; an owned town house has it while being repaired too.
-        if (mine && site is not { LevelPlacement: null, TownBuilt: false, Complete: false }
+        bool idleSeat = playerSite && site is { Complete: true } && Useable.IsIdleSeat(site.Record);
+        if (mine && (idleSeat || site is not { LevelPlacement: null, TownBuilt: false, Complete: false }
             && (playerSite ? site?.TownName : focus.Town) is { Length: > 0 }
-            && (site?.Record ?? focus.Record) is { } record && DataOf(record) is { HasInterior: true })
+            && (site?.Record ?? focus.Record) is { } record && DataOf(record) is { HasInterior: true }))
         {
             // The player's building with an interior in a town (the original's +0x1f0): a Kenshi_Button2 toggle of width 0.3, Public in Good,
             // Private in BadBright (slots 82 / 83).

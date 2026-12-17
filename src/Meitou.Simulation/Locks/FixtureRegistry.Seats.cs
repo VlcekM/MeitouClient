@@ -64,6 +64,33 @@ public sealed partial class FixtureRegistry
             ? p.Building.Tables : [];
 
     /// <summary>
+    /// The id of a chair or throne in a town building's layout, using the same numbering as registration. Null for an unregistered kind or spot.
+    /// </summary>
+    internal static string? SeatIdOf(TownBuilding building, HomeSpot spot)
+    {
+        int index = 0;
+        for (int i = 0; i < building.SeatCount; i++)
+        {
+            var candidate = building.SeatAt(i);
+            if (!IsRegisterableSeat(candidate)) continue;
+            if (candidate == spot) return SeatId(building, index);
+            index++;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The chairs and thrones that get a town seat id.
+    /// </summary>
+    static bool IsRegisterableSeat(HomeSpot spot) => spot.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && spot.Record is not null;
+
+    /// <summary>
+    /// The stable id of the numbered town seat.
+    /// </summary>
+    static string SeatId(TownBuilding building, int index) => $"{building.Key}@seat{index.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>
     /// Registers a town building's chairs and thrones as seats, numbered in the building's order.
     /// </summary>
     void RegisterSeats(TownBuilding building, int site, int owner)
@@ -71,9 +98,9 @@ public sealed partial class FixtureRegistry
         int index = 0;
         foreach (var spot in building.Spots.Concat(building.Furniture))
         {
-            if (spot.Kind is not (HomeSpotKind.Chair or HomeSpotKind.ThroneSeat) || spot.Record is null) continue;
-            string id = $"{building.Key}@seat{(index++).ToString(CultureInfo.InvariantCulture)}";
-            _seatSpots[id] = new(id, building.Key, spot.Record, spot.Position, owner, spot.Yaw) { PlacementYaw = spot.PlacementYaw,
+            if (!IsRegisterableSeat(spot)) continue;
+            string id = SeatId(building, index++);
+            _seatSpots[id] = new(id, building.Key, spot.Record!, spot.Position, owner, spot.Yaw) { PlacementYaw = spot.PlacementYaw,
                     FaithfulYaw = spot.FaithfulYaw, Site = site };
         }
 

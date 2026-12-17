@@ -2726,10 +2726,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   character on the operate task, so a seated NPC stays seated, only Self preservation takes it over, and the AI takes it back
   once the seat ends; a goal's sitter is the goal's until another goal wins (`End(Displaced)`, the seat stopped). A player character seated
   outside a goal is decided again at its next choice (an order, a job, a goal that wins); one a goal seated stays while the goal holds it.
-  How it ends: the walk reserves nothing from the AI's own sitters, and they always win: whenever one rests on the seat's origin (one that got
-  there first, or one arriving later on a sitting-around or throne claim it already held) the task ends `Done` and the mod's character stands
-  where it sat. Once it sits, a relaxing or staying-home member passes over that chair of its bar or home; another claim may still send a
-  townsperson there, with that result. The task also ends `Done` when the seat
+  A successful explicit seating holds the seat against autonomous sitting, including during the walk; the next schedule drops an idle claim on it.
+  Mod-directed use does not test the seat's public flag or the idle-seat filters below. If an existing town sitter makes `CanSit` answer `Taken`,
+  reserve the seat against autonomous use and retry after its claim has been released. Explicit users still compete through `CanSit` / `SitOn`.
+  The task ends `Done` if another non-yielding resting character occupies the seat, or when the seat
   or its building is gone (destroyed, dismantled, its town unloaded); `Replaced` by any start (an order, a fight, a job, another mod's seat; do
   not seat again a character another start took); `Stopped` by `TaskStart.End(world, slot, TaskEnd.Stopped)`, which is how the mod stands it
   up. Seating a character already on that row's operate task again (another seat) starts it anew with no `End`: the handler sees a second
@@ -2743,6 +2743,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   answers `NotASeat` (one still at its seat sits at once). Without a call nothing changes; a seat that had no machine gets the one the Use order
   makes (`World.Machines`, hashed; a town seat's is not saved, a built chair's is saved with its building, as the Use order's). Engine API, not
   in the original.
+- **Autonomous seat reservations** (`Meitou.Simulation.Ai.IIdleSeatFilter`): register the system through `ModContext.AddSystem`.
+  `Allows(World, in IdleSeatAsk)` is asked for each chair or throne considered or held by sitting around (275), reigning (255),
+  bar relaxation or staying home. `Seat` is the built site's id or the town layout seat id used by `CanSit` / `SitOn` (null for a spot
+  without a seat id); `Building` and `Spot` also identify the location, and `Character` identifies the prospective sitter.
+  Return false to keep the seat for a mod's own guests or another activity; keep reservation state in the mod, and release it when done.
+  All registered filters are asked in system order with the accumulated `Allowed` answer; any refusal wins, so one mod cannot undo another.
+  The filter runs on any thread, concurrently: pure reads of tick-settled state only. A throw keeps the previous answer and disables the
+  filter from the next tick; faults enter the state hash. Keep reservations in serial phases, save them with the mod if they should persist,
+  and do not use `CanSit` or `SitOn` inside the filter. This is not an exclusive reservation between explicit users.
+  For a built seat in an outpost, `BuildSite.Public = false` (the owner can set it with the Open to public toggle) is a persistent, unconditional
+  idle-seat opt-out; its containing building must also be public and open. `PublicUse` is the independent production and storage access
+  flag, private by default; it is not used for idle sitting. Private homes in placed towns keep their resident seating behavior unless a filter
+  reserves a seat. Existing autonomous seat claims are revalidated before movement each tick; new claims are found on the package cadence.
 - **Character loaded.** Register `ICharacterLoadedObserver` (`Meitou.Simulation.Bodies`) through `ModContext.AddSystem`.
   `Loaded(World, in CharacterLoaded)` receives a live `CharacterId` (slot and generation) in this world. In the callback,
   `world.Characters.IsAlive(notice.Character)` checks the committed generation. Read hot state from `Previous[slot]` and the name,

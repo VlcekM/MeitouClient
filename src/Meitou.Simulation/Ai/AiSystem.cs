@@ -341,6 +341,15 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
+    /// After all systems' serial schedules, checks the AI's held seats before the chooser or movement can use them.
+    /// </summary>
+    internal void RevalidateSeats(World world)
+    {
+        world.IdleSeats.StampOperators(world);
+        _claims.RevalidateSeats(world);
+    }
+
+    /// <summary>
     /// The parallel think: each character with a mind, on its turn or when asked (its look's <see cref="ChooserRow.Due"/>, its replan bit, an order
     /// that held it until now), runs the chooser (<see cref="ThinkOne"/>; writes its own slot only), told whether the original's replan request is
     /// pending (<see cref="AiMind.ReplanAsked"/>, used up here as the original's update uses <c>+0x1b0</c>, but not while no update runs).
@@ -3301,6 +3310,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             claim = board.SitClaims.TryGetValue(slot, out var sitting);
             if (claim) claimed = sitting.Spot;
+            if (claim && !world.IdleSeats.Allows(world, world.Characters.IdOf(slot), sitting.Building, claimed))
+            {
+                AbandonSeat(world, slot, sitting: true);
+                return;
+            }
 
             // A piece the player built that a character took by an order or job since the claim: given up at once, so two never share it.
             if (claim && TownPlaceClaims.TakenByOrder(world, sitting))
@@ -3310,7 +3324,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 return;
             }
         }
-        else claim = board.SeatClaims.TryGetValue(slot, out claimed);
+        else
+        {
+            claim = board.SeatClaims.TryGetValue(slot, out claimed);
+            if (claim && board.SeatClaimBuildings.TryGetValue(slot, out var building)
+                && !world.IdleSeats.Allows(world, world.Characters.IdOf(slot), building, claimed))
+            {
+                AbandonSeat(world, slot, sitting: false);
+                return;
+            }
+        }
 
         if (!claim)
         {
@@ -3339,6 +3362,30 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         if (pretended) PretendOperate(world, slot, mind, claimed);
         Become(world, slot, pretended || StandsAtTable(board, type) ? CharacterTask.Idle : CharacterTask.Rest);
+    }
+
+    /// <summary>
+    /// Abandons the AI's own seat task, standing up or cancelling its walk, without touching a player's order or a mod's explicit task.
+    /// Privacy is not a pathfinding failure: the chooser may take another seat as soon as the next claim is available.
+    /// </summary>
+    internal static void AbandonSeat(World world, int slot, bool sitting)
+    {
+        if ((uint)slot >= (uint)world.Characters.HighWater || !world.Characters.Next[slot].Alive
+            || world.Characters.Cold(slot) is not { Ai: { } mind, Running: { Source: TaskSource.Goal } running } cold) return;
+
+        ref readonly var n = ref world.Characters.Next[slot];
+        var type = mind.Goal?.Task.Type;
+        if (running.Row != type || !running.Runs((CharacterTask)n.Task) || !Holds(in n, cold)) return;
+        if (mind.PlayerSide && !mind.Owns(running)) return;
+        bool ownsSeat = sitting ? type is TaskType.SitAround or TaskType.SitOnThrone
+            : (type is TaskType.RelaxInTownPackage or TaskType.StayInHome) && (mind.Behaviour is AiBehaviour.Relax or AiBehaviour.Sit);
+        if (!ownsSeat) return;
+
+        mind.ClearSeatPose();
+        mind.PretendAt = null;
+        mind.Walking = false;
+        mind.Replan = true;
+        Become(world, slot, CharacterTask.Idle);
     }
 
     /// <summary>
@@ -4177,6 +4224,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         SendRequests(world);
         world.Profile.Part("ai requests");
         var cadence = new PackageCadence(world, Settings.PackageEveryTicks);
+        if (cadence.Reserves || cadence.Spread) RevalidateSeats(world);
 
         // Each town's turrets are claimed once per cadence, by the squads in squad order (derived, not hashed).
         if (cadence.Reserves) ReserveClaims(world, cadence);

@@ -228,6 +228,7 @@ sealed class TownPlaceClaims(PopulationData data)
         _kept.Clear();
         foreach (var (slot, spot) in board.SeatClaims) _kept[slot] = spot;
         board.SeatClaims.Clear();
+        board.SeatClaimBuildings.Clear();
         board.UnpoweredSeats.Clear();
         if (board.Home is null && board.OwnHome is null) return;
 
@@ -279,24 +280,29 @@ sealed class TownPlaceClaims(PopulationData data)
         var seats = SeatsOf(world, building);
         var taken = TakenOf(building);
         int had = kept ? seats.IndexOf(old) : -1;
+        if (had >= 0 && !world.IdleSeats.Allows(world, id, building, seats.At(had)))
+        {
+            taken.Remove(had);
+            had = -1;
+        }
         if (had >= 0 && (Operated(world, seats.At(had).Position) || DummyUsed(seats.At(had)))) had = -1;
         bool staying = StaysAt(old.Kind) && mind.Goal?.Task.Type == TaskType.StayInHome && !redraw;
         if (had >= 0 && (relaxes || staying))
         {
             taken.Add(had);
-            Claim(world, board, slot, old);
+            Claim(world, board, slot, building, old);
             return;
         }
 
         // A redraw may draw its own piece again: the reservation of the seats held last pass keeps it from the others only.
         if (had >= 0) taken.Remove(had);
 
-        int seat = relaxes ? BarSeat(building, board.BarTable, taken) : FreeFurniture(world, seats, taken, id);
+        int seat = relaxes ? BarSeat(world, id, building, board.BarTable, taken) : FreeFurniture(world, building, seats, taken, id);
         if (seat < 0 && relaxes && building.IsOutdoorTable) board.SeatClaims[slot] = OutdoorTableSpot(building);
         if (seat < 0) return;
 
         taken.Add(seat);
-        Claim(world, board, slot, seats.At(seat));
+        Claim(world, board, slot, building, seats.At(seat));
     }
 
     /// <summary>
@@ -321,9 +327,10 @@ sealed class TownPlaceClaims(PopulationData data)
     /// staying home leads to 221, whose list B needs 93 BUILDING_HAS_POWER (<c>FUN_140596ab0</c>) and no row provides it, so the original plans
     /// nothing there and another goal wins (docs/game/ai-tasks.md "Town goals").
     /// </summary>
-    static void Claim(World world, Blackboard board, int slot, HomeSpot spot)
+    static void Claim(World world, Blackboard board, int slot, TownBuilding building, HomeSpot spot)
     {
         board.SeatClaims[slot] = spot;
+        board.SeatClaimBuildings[slot] = building;
         if (spot is not { Kind: HomeSpotKind.Workstation, Piece: { } piece }) return;
 
         if (world.SystemOf<Production.ProductionSystem>()?.PiecePowered(world, piece) == false) board.UnpoweredSeats.Add(slot);
@@ -333,12 +340,12 @@ sealed class TownPlaceClaims(PopulationData data)
     /// A free seat of the bar for a relaxing member, nearest the squad's table (engine choice; an outdoor table has no seats): a chair, else a bar
     /// node, else a general node; -1: none.
     /// </summary>
-    static int BarSeat(TownBuilding bar, int table, HashSet<int> taken)
+    static int BarSeat(World world, CharacterId who, TownBuilding bar, int table, HashSet<int> taken)
     {
         Vector3 near = table < bar.Tables.Count ? bar.Tables[table] : bar.Position;
-        int seat = FreeSeat(bar, taken, HomeSpotKind.Chair, near);
-        if (seat < 0) seat = FreeSeat(bar, taken, HomeSpotKind.Bar, near);
-        if (seat < 0) seat = FreeSeat(bar, taken, HomeSpotKind.General, near);
+        int seat = FreeSeat(world, who, bar, taken, HomeSpotKind.Chair, near);
+        if (seat < 0) seat = FreeSeat(world, who, bar, taken, HomeSpotKind.Bar, near);
+        if (seat < 0) seat = FreeSeat(world, who, bar, taken, HomeSpotKind.General, near);
         return seat;
     }
 
@@ -508,7 +515,8 @@ sealed class TownPlaceClaims(PopulationData data)
             // Only reigning open: the throne furniture alone (BF_THRONE, mask 0x1000000 of FUN_1408cbd50); sitting around also takes chairs and
             // dummies.
             bool Takes(HomeSpotKind kind) => around ? Sittable(kind, !withPlayer) : kind == HomeSpotKind.ThroneSeat;
-            if (had && Mine(old.Building) && Takes(old.Spot.Kind) && !DummyUsed(old.Spot) && !TakenByOrder(world, old))
+            if (had && Mine(old.Building) && Takes(old.Spot.Kind) && !DummyUsed(old.Spot) && !TakenByOrder(world, old)
+                && world.IdleSeats.Allows(world, id, old.Building, old.Spot))
             {
                 TakenOf(old.Building).Add(old.Index);
                 board.SitClaims[s] = old;
@@ -522,7 +530,8 @@ sealed class TownPlaceClaims(PopulationData data)
             {
                 var seat = seats.Seats[i];
                 if (!Takes(seat.Spot.Kind) || !Mine(seat.Building) || DummyUsed(seat.Spot)
-                    || _seatTaken.TryGetValue(seat.Building, out var taken) && taken.Contains(seat.Index) || TakenByOrder(world, seat))
+                    || _seatTaken.TryGetValue(seat.Building, out var taken) && taken.Contains(seat.Index) || TakenByOrder(world, seat)
+                    || !world.IdleSeats.Allows(world, id, seat.Building, seat.Spot))
                     continue;
 
                 float d = Vector3.DistanceSquared(seat.Spot.Position, at);
@@ -1047,17 +1056,18 @@ sealed class TownPlaceClaims(PopulationData data)
     /// A piece staying home takes, drawn at random from those no one claimed (the finder draws from its list, <c>FUN_1409fb020</c> with
     /// <c>FUN_1409b3b40</c>), a new draw at each pass (the roll keyed by the tick); -1: none free.
     /// </summary>
-    static int FreeFurniture(World world, HomeSeats seats, HashSet<int> taken, CharacterId who)
+    static int FreeFurniture(World world, TownBuilding building, HomeSeats seats, HashSet<int> taken, CharacterId who)
     {
+        bool Free(int i) => !taken.Contains(i) && StaysAt(seats.At(i).Kind) && world.IdleSeats.Allows(world, who, building, seats.At(i));
         int free = 0;
         for (int i = 0; i < seats.Count; i++)
-            if (!taken.Contains(i) && StaysAt(seats.At(i).Kind)) free++;
+            if (Free(i)) free++;
         if (free == 0) return -1;
 
         ulong salt = SeedSalts.AiTarget ^ 0x43 ^ (ulong)world.Tick << 8;
         int pick = Rng.Int(Rng.Hash(world.Seed, Rng.Key(who), RngPurpose.Think, salt), free);
         for (int i = 0; i < seats.Count; i++)
-            if (!taken.Contains(i) && StaysAt(seats.At(i).Kind) && pick-- == 0) return i;
+            if (Free(i) && pick-- == 0) return i;
         return -1;
     }
 
@@ -1065,13 +1075,13 @@ sealed class TownPlaceClaims(PopulationData data)
     /// The first free spot of <paramref name="kind"/> in <paramref name="bar"/>, or with <paramref name="near"/> the nearest free one to it; -1:
     /// none.
     /// </summary>
-    static int FreeSeat(TownBuilding bar, HashSet<int> taken, HomeSpotKind kind, Vector3? near = null)
+    static int FreeSeat(World world, CharacterId who, TownBuilding bar, HashSet<int> taken, HomeSpotKind kind, Vector3? near = null)
     {
         int best = -1;
         float bestD = float.MaxValue;
         for (int i = 0; i < bar.Spots.Count; i++)
         {
-            if (bar.Spots[i].Kind != kind || taken.Contains(i)) continue;
+            if (bar.Spots[i].Kind != kind || taken.Contains(i) || !world.IdleSeats.Allows(world, who, bar, bar.Spots[i])) continue;
             if (near is not { } p) return i;
             float d = Vector3.DistanceSquared(bar.Spots[i].Position, p);
             if (d < bestD) (best, bestD) = (i, d);
@@ -1079,6 +1089,49 @@ sealed class TownPlaceClaims(PopulationData data)
 
         return best;
     }
+
+    #endregion
+
+    #region Live seat validation
+
+    /// <summary>
+    /// Drops invalid claims before characters think or move, including a chair closed while its sitter is en route. This runs on every schedule,
+    /// independently of the package cadence; reservations and the character's own seated task are released together.
+    /// </summary>
+    internal void RevalidateSeats(World world)
+    {
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.Ai is not { } board) continue;
+
+            // Removing a Dictionary entry does not invalidate its enumerator.
+            foreach (var (slot, claim) in board.SitClaims)
+            {
+                if (!Alive(world, slot) || world.IdleSeats.Allows(world, world.Characters.IdOf(slot), claim.Building, claim.Spot)) continue;
+
+                TakenOf(claim.Building).Remove(claim.Index);
+                board.SitClaims.Remove(slot);
+                AiSystem.AbandonSeat(world, slot, sitting: true);
+            }
+
+            foreach (var (slot, spot) in board.SeatClaims)
+            {
+                if (!board.SeatClaimBuildings.TryGetValue(slot, out var building)) continue;
+                if (!Alive(world, slot) || world.IdleSeats.Allows(world, world.Characters.IdOf(slot), building, spot)) continue;
+
+                Release(world, board, spot);
+                board.SeatClaims.Remove(slot);
+                board.SeatClaimBuildings.Remove(slot);
+                board.UnpoweredSeats.Remove(slot);
+                AiSystem.AbandonSeat(world, slot, sitting: false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a claim's character slot still holds a living character.
+    /// </summary>
+    static bool Alive(World world, int slot) => (uint)slot < (uint)world.Characters.HighWater && world.Characters.Next[slot].Alive;
 
     #endregion
 
