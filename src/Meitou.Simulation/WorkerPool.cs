@@ -258,9 +258,10 @@ public sealed class WorkerPool : IDisposable
     static bool SpinForDone(Job job)
     {
         long end = Stopwatch.GetTimestamp() + CallerSpinTicks;
+        int spins = 0;
         while (Volatile.Read(ref job.Done) < job.Count)
         {
-            if (Stopwatch.GetTimestamp() >= end) return false;
+            if ((++spins & 15) == 0 && Stopwatch.GetTimestamp() >= end) return false;
 
             Thread.SpinWait(SpinIterations);
         }
@@ -275,11 +276,12 @@ public sealed class WorkerPool : IDisposable
     Job? SpinForJob(Job last)
     {
         long end = Stopwatch.GetTimestamp() + HelperSpinTicks;
+        int spins = 0;
         while (!_stopping)
         {
             var job = Volatile.Read(ref _job);
             if (job.Offers(last)) return job;
-            if (Stopwatch.GetTimestamp() >= end) return null;
+            if ((++spins & 15) == 0 && Stopwatch.GetTimestamp() >= end) return null;
 
             Thread.SpinWait(SpinIterations);
         }

@@ -826,8 +826,7 @@ public sealed partial class PopulationSystem
     /// or a save's platoon whose record holds the hand. Never test <see cref="Platoon.SeparatedFrom"/> alone, which a save's platoon does not set.
     /// </summary>
     internal static bool SplitOff(Platoon p) =>
-        p.SeparatedFrom >= 0 || p.SeparatedFromSquad >= 0
-        || p.Saved is { } sp && !Meitou.Data.Save.Hand.Read(sp.Source.Record, "separated").IsNull;
+        p.SeparatedFrom >= 0 || p.SeparatedFromSquad >= 0 || p.Saved is { SplitOff: true };
 
     /// <summary>
     /// The living members of a save's platoon: not dead in the save nor since, not gone.

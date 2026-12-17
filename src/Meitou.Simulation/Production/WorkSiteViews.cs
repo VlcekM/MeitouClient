@@ -47,17 +47,28 @@ sealed class WorkSiteViews
     WorkSiteSnapshot[] _published = [];
 
     /// <summary>
+    /// Scratch buffer for <see cref="Of"/> so unchanged publishes allocate nothing.
+    /// </summary>
+    readonly List<WorkSiteSnapshot> _scratch = [];
+
+    /// <summary>
     /// The snapshot of each of <paramref name="ids"/> <paramref name="resolve"/> finds, in order: the last list while every site is the same.
     /// </summary>
     public IReadOnlyList<WorkSiteSnapshot> Of(List<string> ids, Func<string, WorkSiteSnapshot?> resolve)
     {
-        var fresh = new List<WorkSiteSnapshot>(ids.Count);
+        _scratch.Clear();
         foreach (var id in ids)
-            if (resolve(id) is { } site) fresh.Add(site);
+            if (resolve(id) is { } site) _scratch.Add(site);
 
-        if (fresh.SequenceEqual(_published)) return _published;
+        if (_scratch.Count == _published.Length)
+        {
+            bool same = true;
+            for (int i = 0; i < _scratch.Count; i++)
+                if (_scratch[i] != _published[i]) { same = false; break; }
+            if (same) return _published;
+        }
 
-        _published = [.. fresh];
+        _published = [.. _scratch];
         return _published;
     }
 

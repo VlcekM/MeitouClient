@@ -24,10 +24,15 @@ public sealed partial class CaptiveSystem
     /// <see cref="MedicalState.StretchLimbs"/> runs. When the last frame stretched and this one has nothing left to stretch, the rack makes its
     /// output (<c>vfunc_184</c> with the progress it showed); else the machine's output progress shows how far the body is stretched.
     /// </summary>
+    /// <summary>
+    /// Reused event list for <see cref="StepRack"/>.
+    /// </summary>
+    readonly List<MedicalEvent> _rackEvents = [];
+
     void StepRacks(World world)
     {
-        foreach (var rack in world.Fixtures.All)
-            if (rack.Rack) StepRack(world, rack, world.TickSeconds);
+        foreach (var rack in world.Fixtures.Racks)
+            StepRack(world, rack, world.TickSeconds);
     }
 
     /// <summary>
@@ -55,12 +60,12 @@ public sealed partial class CaptiveSystem
         }
         else
         {
-            var events = new List<MedicalEvent>();
+            _rackEvents.Clear();
             bool wasDead = cc.Medical!.Dead;
             HealthObservers.Before(world, c);
-            var stretch = cc.Medical.StretchLimbs(dt, ContextOf(world, c, cc), data.BodyOptions.Dismemberment != Dismemberment.Never, events);
+            var stretch = cc.Medical.StretchLimbs(dt, ContextOf(world, c, cc), data.BodyOptions.Dismemberment != Dismemberment.Never, _rackEvents);
             HealthObservers.After(world, c, HealthChangeKind.Rack);
-            ApplyBodyEvents(world, c, cc.Medical, events, limbDrops: true);
+            ApplyBodyEvents(world, c, cc.Medical, _rackEvents, limbDrops: true);
             // the rack names no killer
             if (!wasDead) DeathObservers.Report(world, c, CharacterId.None, DeathSite.Rack);
             busy = stretch.Busy;

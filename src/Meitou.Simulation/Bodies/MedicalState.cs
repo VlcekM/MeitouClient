@@ -178,6 +178,34 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
+    /// Cached <see cref="LegsDown"/> result, valid while <see cref="_legsDownKnown"/> and the part version sum and KO point match.
+    /// </summary>
+    (int Version, float KoPoint, bool Down) _legsDownCache;
+    /// <summary>
+    /// Whether <see cref="_legsDownCache"/> holds a valid entry.
+    /// </summary>
+    bool _legsDownKnown;
+
+    /// <summary>
+    /// Cached part-only base aid need of <see cref="FirstAidNeeds"/>, valid while <see cref="_aidBaseKnown"/> and the part version sum and race match.
+    /// </summary>
+    (int Version, RaceData? Race, float Organic, float Robot) _aidBaseCache;
+    /// <summary>
+    /// Whether <see cref="_aidBaseCache"/> holds a valid entry.
+    /// </summary>
+    bool _aidBaseKnown;
+
+    /// <summary>
+    /// Sum of <see cref="HealthPart.Version"/> across all parts (monotonic per change).
+    /// </summary>
+    int PartVersionSum()
+    {
+        int version = 0;
+        foreach (var p in _parts) version += p.Version;
+        return version;
+    }
+
+    /// <summary>
     /// A leg is down by <see cref="HealthPart.LegDown"/> whether or not the character is conscious (the original's flag +0x160 is set by the tick
     /// either way); needs the KO point known.
     /// </summary>
@@ -186,8 +214,27 @@ public sealed partial class MedicalState
         get
         {
             if (!HasStatsObject || !_legKoKnown) return false;
-            foreach (var p in _parts) if (p.IsLeg && p.LegDown(LegKoPoint)) return true;
-            return false;
+
+            int version = PartVersionSum();
+            float ko = LegKoPoint;
+            lock (_summaryLock)
+            {
+                if (_legsDownKnown && _legsDownCache.Version == version && _legsDownCache.KoPoint.Equals(ko)) return _legsDownCache.Down;
+
+                bool down = false;
+                foreach (var p in _parts)
+                {
+                    if (p.IsLeg && p.LegDown(ko))
+                    {
+                        down = true;
+                        break;
+                    }
+                }
+
+                _legsDownCache = (version, ko, down);
+                _legsDownKnown = true;
+                return down;
+            }
         }
     }
 
@@ -480,8 +527,7 @@ public sealed partial class MedicalState
     {
         get
         {
-            int version = 0;
-            foreach (var p in _parts) version += p.Version;
+            int version = PartVersionSum();
             lock (_summaryLock)
             {
                 if (_summaryKnown && _summary.Version == version) return _summary;

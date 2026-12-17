@@ -504,7 +504,13 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     internal static MachineSnapshot Of(Machine m, ItemFactory items, bool storageItems = true, StorageHolders? holders = null)
     {
         string Name(string record) => items.Info(record) is { } info ? ShownText.Record(record, info.Name) : record;
-        var inputs = m.Inputs.Select(i => InputView(m, i, items)).ToArray();
+        MachineSlotView[] inputs;
+        if (m.Inputs.Length == 0) inputs = [];
+        else
+        {
+            inputs = new MachineSlotView[m.Inputs.Length];
+            for (int k = 0; k < m.Inputs.Length; k++) inputs[k] = InputView(m, m.Inputs[k], items);
+        }
         MachineSlotView? output = m.Output is { } o ? OutputView(o, items) : null;
         InventoryView? storage = storageItems && m.Storage is { } s ? StorageView(s, m.Site, holders) : null;
         FarmView? farm = m.Farm is { } f && m.Data.Farm is { } fd

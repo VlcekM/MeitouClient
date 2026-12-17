@@ -581,6 +581,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     float _discoverClock;
 
     /// <summary>
+    /// The player characters of a <see cref="Discover"/> check, grouped by human faction ordinal in one pass over the character table.
+    /// </summary>
+    List<(Vector2 At, ZoneCoordinate Zone)>[] _viewersByFaction = [];
+
+    /// <summary>
     /// Towns and camps a player character comes within <see cref="ExploreRange"/> of become discovered and explored, and their faction known; ones
     /// not yet discovered within <see cref="DiscoverRangeOf"/> become discovered, with a "Discovered" message for a town (none for nests and camps).
     /// A character counts only for places within one zone of it: a place's own zone or, for a town, one of its <see cref="TownSite.Coverage"/> zones
@@ -588,21 +593,63 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void Discover(World world)
     {
-        foreach (var player in world.Players.Factions) Discover(world, player);
+        var factions = world.Players.Factions;
+        if (factions.Count == 1)
+        {
+            Discover(world, factions[0], null);
+            return;
+        }
+
+        GatherAllViewers(world, factions.Count);
+        foreach (var player in factions) Discover(world, player, _viewersByFaction[player.Ordinal]);
+    }
+
+    /// <summary>
+    /// Fills <see cref="_viewersByFaction"/> for every human faction in one pass over <see cref="CharacterTable.Previous"/>.
+    /// </summary>
+    void GatherAllViewers(World world, int count)
+    {
+        if (_viewersByFaction.Length < count)
+        {
+            int old = _viewersByFaction.Length;
+            Array.Resize(ref _viewersByFaction, count);
+            for (int k = old; k < count; k++) _viewersByFaction[k] = [];
+        }
+
+        for (int k = 0; k < count; k++) _viewersByFaction[k].Clear();
+
+        var table = world.Characters;
+        var prev = table.Previous;
+        for (int i = 0; i < table.HighWater; i++)
+        {
+            if (prev[i].Alive && table.Cold(i) is { IsPlayer: true } cold && world.Players.OfCharacter(cold) is { } player)
+                _viewersByFaction[player.Ordinal].Add(Viewer(prev[i].Position));
+        }
     }
 
     /// <summary>
     /// <see cref="Discover(World)"/> for what faction <paramref name="player"/>'s characters find (the camera focus counts for the
     /// first player's only).
     /// </summary>
-    void Discover(World world, PlayerFaction player)
+    void Discover(World world, PlayerFaction player, List<(Vector2 At, ZoneCoordinate Zone)>? preGathered)
     {
         // Not during the new game's character creation: the original's "Discovered" messages come after CONFIRM (its world waits for the editor).
         if (!player.Exists || player.InCreation) return;
 
-        GatherViewers(world, player);
-        DiscoverTowns(world, player);
-        DiscoverNests(world, player);
+        if (preGathered is not null)
+        {
+            _viewers.Clear();
+            _viewers.AddRange(preGathered);
+            if (player == world.Players.Factions[0]) AddFocusViewer(world);
+        }
+        else
+            GatherViewers(world, player);
+
+        if (_viewers.Count > 0)
+        {
+            DiscoverTowns(world, player);
+            DiscoverNests(world, player);
+        }
 
         // A camp known from a save gets its place once its nest has loaded (never when the wild layout gives that site another nest).
         foreach (var camp in player.Camps)

@@ -611,8 +611,13 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// A storage's inventory holding <paramref name="record"/> in its main grid.
     /// </summary>
-    internal static bool StorageHolds(Inventory storage, string record) =>
-        storage.Items.Any(i => i.Record == record && i.Quantity > 0 && i.Section == "main");
+    internal static bool StorageHolds(Inventory storage, string record)
+    {
+        foreach (var i in storage.Items)
+            if (i.Record == record && i.Quantity > 0 && i.Section == "main") return true;
+
+        return false;
+    }
 
     /// <summary>
     /// A producer whose output holds <paramref name="record"/>.

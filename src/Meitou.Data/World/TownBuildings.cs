@@ -213,9 +213,13 @@ public sealed record TownBuilding(string InstanceId, string BuildingId, string N
     /// </summary>
     public ZoneCoordinate Zone { get; init; }
     /// <summary>
+    /// Cached value of <see cref="Key"/> once computed from <see cref="Zone"/> and <see cref="InstanceId"/>.
+    /// </summary>
+    string? _key;
+    /// <summary>
     /// Its run-time name (<see cref="BuildingKey"/>): what fixtures, doors and the renderer's placements know it by.
     /// </summary>
-    public string Key => RuntimeKey ?? BuildingKey.Of(Zone, InstanceId);
+    public string Key => RuntimeKey ?? (_key ??= BuildingKey.Of(Zone, InstanceId));
     /// <summary>
     /// The run-time name of a building that is no level placement (a player-built one, known by its instance id alone); null: the zone's key.
     /// </summary>

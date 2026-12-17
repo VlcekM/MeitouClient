@@ -581,6 +581,11 @@ public sealed class PopulationData
     int _siteFactionsVersion;
 
     /// <summary>
+    /// Monotonic version bumped whenever a site's town or replacement changes (<see cref="SetReplacement"/>).
+    /// </summary>
+    internal int SitesVersion => _siteFactionsVersion;
+
+    /// <summary>
     /// The placed towns in a grid for the nearest-town question (<see cref="TownSiteIndex"/>), made again when a site's town was replaced. The parallel
     /// phases may ask: two threads at worst make it twice.
     /// </summary>

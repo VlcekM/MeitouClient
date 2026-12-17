@@ -319,6 +319,27 @@ public sealed class CharacterAppearance
     public bool Female { get; private init; }
 
     /// <summary>
+    /// Cached result of <see cref="CharacterShape.MovementScaleOf"/>; <see cref="float.NaN"/> before first read.
+    /// </summary>
+    float _movementScale = float.NaN;
+
+    /// <summary>
+    /// Cached movement scale from <see cref="Body"/> (<see cref="CharacterShape.MovementScaleOf"/>).
+    /// </summary>
+    internal float MovementScale
+    {
+        get
+        {
+            if (!float.IsNaN(_movementScale)) return _movementScale;
+            if (Body is not { } body) return _movementScale = 1;
+
+            float h = body.Floats.TryGetValue("Height", out var height) ? height : 100;
+            float l = body.Floats.TryGetValue("Leg length", out var leg) ? leg : 100;
+            return _movementScale = h * 0.01f + l * 0.01f - 1;
+        }
+    }
+
+    /// <summary>
     /// Its appearance: the loadout's, else the body file (.bod2) read for it; null when none.
     /// </summary>
     public AppearanceFile? Body { get; private init; }

@@ -113,7 +113,7 @@ sealed class SmithViewCache(GameDatabase db)
     Dictionary<string, CraftSmithView> Published()
     {
         _entries.Clear();
-        var map = new Dictionary<string, CraftSmithView>(StringComparer.Ordinal);
+        var map = new Dictionary<string, CraftSmithView>(_fresh.Count, StringComparer.Ordinal);
 
         foreach (var (site, entry) in _fresh)
         {

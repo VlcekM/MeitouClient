@@ -381,7 +381,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     {
         foreach (var p in world.Platoons.All)
         {
-            if (p.State == PlatoonState.Loaded || !HomePlatoon(world, p) || RoleIn(p.TemplateId, recordId) is null) continue;
+            if (p.State == PlatoonState.Loaded || RoleIn(p.TemplateId, recordId) is null || !HomePlatoon(world, p)) continue;
 
             if (p.Regenerate) p.AwaitsLeave = false;
             return true;
@@ -398,7 +398,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     {
         if (p is not { Origin: >= 0, Pinned: true, Dead: false, Guest: false, Campaign: null, Faction: >= 0 }) return false;
 
-        return !PopulationSystem.SplitOff(p) && !data.IsPlayerFaction(world, p.Faction);
+        return !data.IsPlayerFaction(world, p.Faction) && !PopulationSystem.SplitOff(p);
     }
 
     #endregion

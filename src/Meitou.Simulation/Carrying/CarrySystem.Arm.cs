@@ -75,12 +75,13 @@ public sealed partial class CarrySystem
 
     /// <summary>
     /// The weapons lying on the ground in no item slot, in the registry's order: what <see cref="FindWeapon"/>'s ground pass takes of
-    /// <see cref="Items.GroundItems.All"/>, collected once a pass.
+    /// <see cref="Items.GroundItems.All"/>, collected once a pass into <paramref name="into"/> (or a new list when null).
     /// </summary>
-    internal static List<Items.GroundItem> FreeGroundWeapons(World world)
+    internal static List<Items.GroundItem> FreeGroundWeapons(World world, List<Items.GroundItem>? into = null)
     {
         var all = world.GroundItems.All;
-        var weapons = new List<Items.GroundItem>();
+        var weapons = into ?? [];
+        weapons.Clear();
         for (int k = 0; k < all.Count; k++)
         {
             if (all[k].Item.Type == FcsRecordType.Weapon && all[k].Slot is null) weapons.Add(all[k]);
