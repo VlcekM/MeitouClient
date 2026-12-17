@@ -1745,7 +1745,7 @@ public sealed partial class PopulationSystem
     public CharacterId SpawnIntoPlayerSquad(World world, int squadId, string recordId, Vector2 at, SpawnOptions options)
     {
         if (world.Characters.Phase == TablePhase.Parallel) return CharacterId.None;
-        if (world.Squads.Find(squadId) is not { } squad || !SquadManagement.PlayerSquads(world).Contains(squad)) return CharacterId.None;
+        if (world.Squads.Find(squadId) is not { } squad || !SquadManagement.IsPlayerSquad(world, squad)) return CharacterId.None;
         if (!float.IsFinite(at.X) || !float.IsFinite(at.Y) || !world.Walkability.IsWalkable(at.X, at.Y)) return CharacterId.None;
 
         var effective = options ?? SpawnOptions.Default;
@@ -1775,7 +1775,7 @@ public sealed partial class PopulationSystem
     public bool JoinPlayerSquad(World world, CharacterId character, int squadId)
     {
         if (world.Characters.Phase == TablePhase.Parallel) return false;
-        if (world.Squads.Find(squadId) is not { } squad || !SquadManagement.PlayerSquads(world).Contains(squad)) return false;
+        if (world.Squads.Find(squadId) is not { } squad || !SquadManagement.IsPlayerSquad(world, squad)) return false;
 
         var table = world.Characters;
         if (!table.TryResolveNext(character, out int slot) || table.Cold(slot) is not { IsPlayer: false, DiedTick: < 0, IsImprisoned: false })

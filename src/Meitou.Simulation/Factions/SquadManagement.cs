@@ -697,6 +697,13 @@ public static class SquadManagement
     internal static bool Mine(PlayerFaction faction, Squad s) => s.Faction == faction.Index && OwnKind(s);
 
     /// <summary>
+    /// The one way to test whether <paramref name="squad"/> is a living squad of any active (non-dissolved) human player faction (the host's or a
+    /// multiplayer clan); never call <c>PlayerSquads(world).Contains(squad)</c>, which only checks <c>Factions[0]</c> and allocates a list.
+    /// </summary>
+    internal static bool IsPlayerSquad(World world, Squad squad) =>
+        world.Players.Of(squad.Faction) is { Exists: true, Dissolved: false } faction && Mine(faction, squad);
+
+    /// <summary>
     /// Whether a squad is one its faction can own as <see cref="Mine"/> asks, the faction aside: no platoon's and not the squad of the dead.
     /// </summary>
     static bool OwnKind(Squad s) => s.PlatoonId < 0 && !s.Dead;
