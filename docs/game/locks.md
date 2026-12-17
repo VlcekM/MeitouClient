@@ -143,7 +143,9 @@ A locked shackle cannot be unequipped: "This item is locked in place and cannot 
 Same targets as picking; Task_CutLock / Task_BruteForceLock share the shackle tasks' update (**Verified** vtables).
 
 - **Cut** (`Task_CutShackles` slot 2, **Observed**): needs `hasTools` (state 122). Each update: hardness -=
-  `clamp(0.01 x a x b, 0.05, 0.2) x dt x 2`, where a is the stat-based multiplier `FUN_1406457e0(stats, 1, 1)` (**Verified**, `FUN_140359f80`: the hunger term only, no limb, light or damage terms) and b the strength stat; the break test below uses every term (`FUN_140338090`). Meitou: `Lockpicking.CutStrength`. At <= 0 the
+  `clamp(0.01 x a x b, 0.05, 0.2) x dt x 2`, where `a` is `FUN_1406457e0(medical, 1, 1, 1, 0, 1, 0, 1)` (hunger, limbs, robotics and gear, same as
+  `FUN_140338090`, **Verified** disassembly of `FUN_140359f80` at `0x14035a277..0x14035a29b`) and `b` is strength x scale; the break test below uses
+  the same effective strength. Meitou: `Lockpicking.Strength`. At <= 0 the
   best tool is consumed (a tool: ITEM `item function` 9, e.g. Hacksaw; `hasTools` `FUN_1405989e0` tests item `+0x124 == 9`, **Verified**) (aborts if none), the lock's broken flag is set, "Shackles broken!" (also for locks).
   **Animation** (**Verified** `FUN_140359f80`): every update first plays the clip Task_PickLock picks (`FUN_140520bc0`: the `animation lockpick` of the cage the cutter is held in, else `medic`) at the same lockpicking-skill speed, through the record's own layer (`FUN_1405b7ac0`), so a cutter plays the picker's clip. Meitou: `LockSystem.StampCutWork` on all three cut paths (an order, shackles, a door on the way; #2090).
   The bar's caption is "Cutting: {1,num}" with the hardness x 10 as a whole number, set each update like the pick's (`FUN_1406e4910`, **Verified** `FUN_140359f80`; no fill is set there). Meitou: `World.CutBar`, the fill empty, for locks and shackles (#656: a safe of hardness 60 takes 270 s at strength 11 and showed nothing). Same crime rule as picking (2 for own-target / buildings, 7 for another character).

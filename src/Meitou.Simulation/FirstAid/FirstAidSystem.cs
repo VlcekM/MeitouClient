@@ -511,10 +511,10 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         if (!table.TryResolveNext(patient, out int p) || table.Cold(p) is not { Medical: { } med, Race: { } race } other) return 0;
 
         var cold = table.Cold(medic)!;
-        if (cold.Medical is not { Incapacitated: false } own || other.InCombat || cold.Stats is not { } stats) return 0;
+        if (cold.Medical is not { Incapacitated: false } || other.InCombat || cold.Stats is not { } stats) return 0;
         if (SplintKit(cold) is not { } kit) return 0;
 
-        float skill = MathF.Min(stats[StatsEnumerated.Medic] * own.StatMultiplier(StatsEnumerated.Medic), Items.Info(kit.Record)?.Quality ?? 0);
+        float skill = MathF.Min(stats[StatsEnumerated.Medic], Items.Info(kit.Record)?.Quality ?? 0);
         if (!med.NeedsSplint(race, skill)) return 0;
         if (cold.Faction == other.Faction) return SplintWeight;
 

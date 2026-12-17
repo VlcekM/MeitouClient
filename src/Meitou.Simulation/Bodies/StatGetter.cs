@@ -44,9 +44,11 @@ public static class StatGetter
         if (c.Medical is not { } medical) return stored;
 
         var factors = (c.Fighter?.Factors ?? StatFactors.None) with { Stun = medical.DustStatFactor };
-        if (stat is StatsEnumerated.Strength or StatsEnumerated.Dexterity) return stored * medical.StatMultiplier(stat, BodyUse, factors);
+        bool animal = c.Animal is not null;
+        if (stat is StatsEnumerated.Strength or StatsEnumerated.Dexterity)
+            return stored * medical.StatMultiplier(stat, BodyUse, factors, exemptFromWear: animal);
 
         if (stat == StatsEnumerated.Perception) stored += c.Fighter?.PerceptionBonus ?? 0;
-        return stored * medical.StatMultiplier(stat, StatUse.All, factors);
+        return stored * medical.StatMultiplier(stat, StatUse.All, factors, exemptFromWear: animal);
     }
 }

@@ -28,16 +28,19 @@ is stored as0.75; continuous base0.02*dt, event base0.075. Caller clamps are not
 
 Effective-stat multiplier (`FUN_1406457e0`): H=lerp(h0,1,clamp(hunger-1,0,1)),
 L=lerp(l0,1,limb), m=H*L; optional light factor lerp(p0,1,clamp(2.5*P,0,1)); output
-clamp(lerp(f0,1,m),0,1), then requested limb-item/gear factors. **Verified** (decompile): P is the
-character's light level (Character +0xd8, [perception](perception.md#sight); the multiplier also sets
+clamp(lerp(f0,1,m),0,1), then requested limb-item/gear factors. **Verified** (disassembly of `FUN_1406457e0`, `FUN_140644b90`, `FUN_140644e60`,
+`FUN_140649320`, `FUN_1409b0f40`): P is the character's light level (Character +0xd8, [perception](perception.md#sight); the multiplier also sets
 +0xdc, the resample request), so crafting, science, perception and crossbows suffer in the dark and a
-light of 0.4 or more costs nothing. Building and dismantling read the raw Engineering instead (no multiplier, `FUN_14034a440`, `FUN_1403518c0`). Limb aggregates: A best arm, Hd head, T lowest torso health
-fraction. Perception/friendly-fire add the dust storm factor ([gear factors](#gear-factors)). Table
-preserves each stat row; fall-through matters. Limb-item product includes0.66 if either arm disabled.
+light of 0.4 or more costs nothing. Building and dismantling read the raw Engineering instead (no multiplier, `FUN_14034a440`, `FUN_1403518c0`).
+Limb aggregates (`FUN_140644e60`): A best arm (starts at -1, forced to 1 for animals via vfunc 0x248), Hd head, T lowest torso health fraction
+(starts at 100); each reads unclamped `part + 0x60` (`(h - s + rig) / M`, negative below 0 HP) and `lerp` (`FUN_1409b0f40`) does not clamp `t`, so
+negative part HP can push the result below `f0` down to 0 before the final `[0, 1]` clamp. Perception/friendly-fire add the dust storm factor
+([gear factors](#gear-factors)). Table preserves each stat row; fall-through matters. Limb-item product (`FUN_140644b90`, jump table at
+`0x140644cf8`/`0x140644ce8`) includes 0.66 if either arm is disabled (`+0x165`/`+0x166`, set by `FUN_140649320` -> `FUN_140644450` for stumps,
+crushed limbs and arms below 0; never disabled on animals) for stats 1, 2, 6, 9, 10, 11, 18, 19, 22, 23, 30, 35 and 37.
 **Verified** in game (#46: `CharStats::getStat` with and without the multiplier, new games, hunger 3 to 1.0,
 head 0.75, arms 0.5, torso 0.5): H, L, m=H*L, the output lerp, the aggregates and every row's h0/l0/f0 and
-`limb` column except stealth; the stored value never changes. Not tested: p0, the x0.01 and 0.66 arm terms,
-gear factors, hunger below 1. The general stat getter `FUN_140884ac0` asks for every term (but sends stealth
+`limb` column except stealth; the stored value never changes. The general stat getter `FUN_140884ac0` asks for every term (but sends stealth
 [elsewhere](#effective-stealth)); dexterity and strength readers (`FUN_140883a80`, `FUN_140883ba0`, ...) for all
 but light and dust. Meitou: `MedicalState.Light` from `SightMap.Light` each tick.
 
@@ -73,10 +76,15 @@ takes the gear's `ranged skill mult`), the friendly-fire avoidance `FUN_14044030
 play rates inline the strength and dexterity branches (`FUN_140338090`, `FUN_140883a80`, `FUN_140883ba0`, `FUN_140883c60`, `FUN_140883d10`).
 Their weapon skill is vslot 0x18: `CharStats` (vtable `0x141724288`, `FUN_1408a8bb0`) the float at `+0x1f8`, the bound weapon's skill, raw;
 `CharStatsAnimal` (vtable `0x1416f9e68`, `FUN_1406414a0`) martial arts x scale; both share slot 0x10 = strength x scale (`FUN_140641480`). The
-ratings take no multiplier: attack (`FUN_140884ee0`) (`+0x120` + its int bonus) x the owner's slot 0x398 (1 for a person, an animal's age); fists
-(`FUN_140884e00`) the same with martial arts; defence (`FUN_140884f50`, the block contest `FUN_1408862d0`) the stored `+0x124`, no scale; dodge
-(`FUN_140885190`) the stored `+0xf0` and the gear's `+0x38`, no scale; toughness `+0x90` x `+0x34`. Meitou: `CombatSystem.Eff` is `StatGetter.Get`,
-`CombatSystem.WeaponSkillLevel` vslot 0x18, `AttackRating`, `DefenceRating`, `UnarmedRating`, `DodgeRating`, `CharacterStats.ScaledToughness`.
+ratings take no multiplier: attack (`FUN_140884ee0`, `FUN_140884e80`) (`+0x120` + its int bonus) x the owner's slot 0x398 (1 for a person, an
+animal's age); fists (`FUN_140884e00`) the same with raw martial arts (`+0x10c`) and encumbrance `lerp(e, 0.2, 1)`; defence (`FUN_140884f50`, the
+block contest `FUN_1408862d0`) the stored `+0x124`, no scale; dodge (`FUN_140885190`) the stored `+0xf0`, encumbrance, leg injury and the gear's
+`+0x38`, no scale; toughness `+0x90` x `+0x34`. **Verified** (binary xrefs of `FUN_1406457e0` and `FUN_140884ac0` in 1.0.68): the `FUN_1406457e0`
+rows for MeleeAttack (2), MeleeDefence (19) and MartialArts (30) are never called by combat ratings or the HUD (`FUN_140892120`): MartialArts (30)
+is only multiplied in carrying-escape (`FUN_1408858c0`) and `reCalculateNaturalWeapon` (`FUN_14062acf0`, whose fists damage multipliers unarmed
+damage `FUN_1408868b0` overwrites); MeleeDefence (19) only as target resistance in stealth KO (`FUN_1408852f0`) and kidnapping (`FUN_140885600`);
+MeleeAttack (2) nowhere in gameplay. Meitou: `CombatSystem.Eff` is `StatGetter.Get`, `CombatSystem.WeaponSkillLevel` vslot 0x18, `AttackRating`,
+`DefenceRating`, `UnarmedRating`, `DodgeRating`, `CharacterStats.ScaledToughness`.
 
 ### Gear factors
 
@@ -433,8 +441,8 @@ counts as health in the fraction, the down (h-s+rig<0) and sever tests, so a spl
 - Order 249 refuses without such a kit ("I don't have a splint kit."). The job 250 "Splint Rigging" (finder `FUN_14099e240`, may pick the medic
   itself): [perma-jobs](ai-tasks.md#perma-jobs); Meitou runs it as a splint treatment (`FirstAidSystem.FindSplint`, the decision step's job).
 - Meitou: `SplintOrder` (the Treat task with `TreatSplint`), `MedicalState.NeedsSplint` / `Splint`, `FirstAidSystem.OwnKit` (own kit,
-  fewest charges); dt as for first aid. Left as they are: Meitou's splint skill is `stat x StatMultiplier`, where the rig
-  task passes the raw CharStats+0x98 (**Verified**); XP only when rig is added.
+  fewest charges); dt as for first aid. Both `Splint` and `SplintOrderDesire` pass the raw Medic stat (`FUN_14034ef20`, `FUN_14099e240`, **Verified**);
+  XP only when rig is added.
 
 ### The stat list
 
@@ -545,9 +553,8 @@ Medic (added straight, no curve) does not stop this way; a per-event gain (0.075
 
 ### Effective stats: injuries and hunger
 
-Decoded cases (hex constants converted). `limb`, h0, l0 and f0 are **Verified** in game for every row (#46,
-[above](#stats-and-xp)); p0, the arm-disabled terms and `extra` stay **Observed** (hand-decoded from a switch with
-fall-through cases):
+**Verified** (disassembly of `FUN_1406457e0` jump table at `0x140645cf8`/`0x140645cb4` and `FUN_140644b90` at `0x140644cf8`/`0x140644ce8`, plus
+in-game check #46 [above](#stats-and-xp)):
 
 | Stats | `limb` | h0 | l0 | f0 | p0 | extra |
 | --- | --- | --- | --- | --- | --- | --- |

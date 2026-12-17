@@ -167,24 +167,16 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
     }
 
     /// <summary>
-    /// The effective strength the cut and break tests use (stat x the CharStats scale +0x34, FUN_140641480: 1 for people, the age for animals).
+    /// The effective strength the cut and break tests use (<c>FUN_140359f80</c>, <c>FUN_140338090</c>): <see cref="StatGetter.Get"/> for
+    /// <see cref="StatsEnumerated.Strength"/> (hunger, limbs, robotics and gear terms, times the stats' scale).
     /// </summary>
-    static float Strength(CharacterCold c)
-            => (c.Stats?[StatsEnumerated.Strength] ?? 0) * (c.Stats?.Scale ?? 1) * (c.Medical?.StatMultiplier(StatsEnumerated.Strength) ?? 1);
-
-    /// <summary>
-    /// The strength the cut tasks use (<c>FUN_140359f80</c>): the stat times the multiplier asked with the hunger term only (<c>FUN_1406457e0(stats,
-    /// 1, 1)</c>), no limb, light or damage terms.
-    /// </summary>
-    static float CutStrength(CharacterCold c)
-            => (c.Stats?[StatsEnumerated.Strength] ?? 0) * (c.Stats?.Scale
-                    ?? 1) * (c.Medical?.StatMultiplier(StatsEnumerated.Strength, StatUse.Hunger) ?? 1);
+    static float Strength(CharacterCold c) => StatGetter.Get(c, StatsEnumerated.Strength, unmodified: false);
 
     /// <summary>
     /// The hardness one update of cutting takes off: <c>clamp(0.01 x strength, 0.05, 0.2) x dt x 2</c> (Task_CutShackles 185, Task_CutLock 285,
-    /// <b>Observed</b>), over the worked time.
+    /// <b>Verified</b> <c>FUN_140359f80</c>), over the worked time.
     /// </summary>
-    static float CutAmount(World world, CharacterCold c, float dt) => Math.Clamp(0.01f * CutStrength(c), 0.05f, 0.2f) * Worked(world, dt) * 2;
+    static float CutAmount(World world, CharacterCold c, float dt) => Math.Clamp(0.01f * Strength(c), 0.05f, 0.2f) * Worked(world, dt) * 2;
 
     /// <summary>
     /// The time an update of <paramref name="dt"/> game seconds works a lock for: <paramref name="dt"/> over the server's
@@ -294,9 +286,7 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
         var c = world.Characters.Cold(picker);
         if (c is null || target.Lock is not { } l || l.Broken) return false;
         Crime(world, picker, c, target, crimes);
-        float strength = (c.Stats?[StatsEnumerated.Strength] ?? 0) * (c.Stats?.Scale ?? 1) * (c.Medical?.StatMultiplier(StatsEnumerated.Strength)
-                ?? 1);
-        if (strength <= 3 * l.Hardness) return false;
+        if (Strength(c) <= 3 * l.Hardness) return false;
         l.Hardness = 0;
         l.Broken = true;
         if (target.Kind == FixtureKind.Door) target.DoorBroken = true;

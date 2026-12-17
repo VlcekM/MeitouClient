@@ -508,9 +508,11 @@ public sealed partial class MedicalState
     public bool BothArmsWork => ArmWorks(left: true) && ArmWorks(left: false);
 
     /// <summary>
-    /// The aggregates of <c>FUN_140644e60</c>; <paramref name="exemptFromWear"/> gives the arm aggregate 1.0 (characters with the slot-0x248 object).
+    /// The aggregates of <c>FUN_140644e60</c>; <paramref name="exemptFromWear"/> gives the arm aggregate 1.0 and working arms (animals, slot-0x248,
+    /// <c>FUN_140644450</c>).
     /// </summary>
-    public BodyAggregates Aggregates(bool exemptFromWear = false) => exemptFromWear ? Summary.Aggregates with { Arm = 1 } : Summary.Aggregates;
+    public BodyAggregates Aggregates(bool exemptFromWear = false) =>
+        exemptFromWear ? Summary.Aggregates with { Arm = 1, LeftArmDisabled = false, RightArmDisabled = false } : Summary.Aggregates;
 
     /// <summary>
     /// The lowest part fraction (1 for a body without parts), the way <c>Enumerable.Min</c> reads floats: a NaN wins.
@@ -576,36 +578,34 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
-    /// The parts' figures for the stat multipliers: the best arm, the head, the worst torso part (each 1 when there is none) and which arms are down.
+    /// The parts' figures for the stat multipliers (<c>FUN_140644e60</c>, <c>FUN_140649320</c>): the best arm (unclamped, floored at -1), the head
+    /// (unclamped; 1 when the race has none), the worst torso part (unclamped; 1 when there is none), and which arms are disabled (including stumps
+    /// and crushed limbs via <see cref="ArmWorks"/>).
     /// </summary>
     BodyAggregates ComputeAggregates()
     {
-        float arm = 0, head = 1, torso = float.MaxValue;
-        bool anyArm = false, anyTorso = false, left = false, right = false;
+        float arm = -1, head = 1, torso = 100;
+        bool anyArm = false, anyTorso = false;
         foreach (var p in _parts)
         {
-            float f = Math.Clamp(p.Fraction, 0, 1);
+            float f = p.Fraction;
             switch (p.Template.Type)
             {
                 case BodyPartType.Arm:
                     anyArm = true;
-                    arm = MathF.Max(arm, f);
-                    if (p.Template.Collapses && p.IsDown)
-                    {
-                        if (p.Template.Side == BodySide.Left) left = true;
-                        else if (p.Template.Side == BodySide.Right) right = true;
-                    }
+                    if (f > arm) arm = f;
                     break;
                 case BodyPartType.Head:
                     head = f;
                     break;
                 case BodyPartType.Torso:
                     anyTorso = true;
-                    torso = MathF.Min(torso, f);
+                    if (f < torso) torso = f;
                     break;
             }
         }
-        return new BodyAggregates(!anyArm ? 1 : arm, head, anyTorso ? torso : 1, left, right);
+
+        return new BodyAggregates(!anyArm ? 1 : arm, head, anyTorso ? torso : 1, !ArmWorks(left: true), !ArmWorks(left: false));
     }
 
     /// <summary>

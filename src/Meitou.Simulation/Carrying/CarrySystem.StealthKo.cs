@@ -445,8 +445,7 @@ public sealed partial class CarrySystem
                 Strength = target.Stats?.Strength ?? 50,
                 HasStats = target.Stats is not null,
             };
-            float assassination = (cold.Stats?[StatsEnumerated.Assassination] ?? 0)
-                * (cold.Medical?.StatMultiplier(StatsEnumerated.Assassination) ?? 1);
+            float assassination = StatGetter.Get(cold, StatsEnumerated.Assassination, unmodified: false);
             medical.KnockOut(medical.PutDownKoSeconds(ctx, assassination * 0.01f));
 
             // The hit only sets the KO time (FUN_14034cd80, Verified): a sleeper stays in its bed, as it would not if its Sleep task ended (#994).
