@@ -58,16 +58,34 @@ sealed class WindWaveMaps : IDisposable
     #region Simulation
 
     /// <summary>
-    /// The largest cascade's tile (metres); the others are smaller by <see cref="WindWavesParameters.CascadeScale"/> each (250, 47.8, 9.14 and
-    /// 1.75 m).
+    /// The largest cascade's tile (metres); the others are smaller by <see cref="WindWavesParameters.CascadeScale"/> each (1000, 191, 36.6 and
+    /// 6.99 m). WaveWorks' own period: its Beaufort table's foam settings hold only there (at 250 m the foam covered half the sea at 4.3 m/s
+    /// and a twentieth at 9.3).
     /// </summary>
-    public const float Period = 250;
+    public const float Period = 1000;
 
     /// <summary>
-    /// How far the wind must turn (radians) or change (a fraction of its speed) before the spectrum is computed again: <see cref="OceanWaves"/>'s
-    /// thresholds.
+    /// How fast the sea follows the weather's wind, per game second: its speed (m/s) and its heading (radians). The weather's wind moves in
+    /// steps (a region's update, the camera crossing into another region); the sea takes about a minute from calm to the strongest wind.
     /// </summary>
-    const float RespectrumAngle = OceanWaves.RebuildAngle, RespectrumChange = OceanWaves.RebuildChange;
+    const float SeaSpeedRate = 0.25f, SeaTurnRate = 0.03f;
+
+    /// <summary>
+    /// How far the sea's wind moves (m/s, radians) before the spectrum is computed again: steps too small to see, so the waves change without
+    /// a jump, and at <see cref="SeaSpeedRate"/> a new spectrum every twelfth step at most.
+    /// </summary>
+    const float SpectrumSpeedStep = 0.1f, SpectrumTurnStep = 0.01f;
+
+    /// <summary>
+    /// The strongest wind the sea is made for (m/s): Beaufort force 6, a significant height of about 3 m. The weather's wind goes to 20 m/s,
+    /// which over the 1000 m period gives a storm's 6 m sea; the game has no storms.
+    /// </summary>
+    public const float MaxSeaWind = 12.3f;
+
+    /// <summary>
+    /// The longest the sea follows the wind for in one update (game seconds): a jump of the clock is not a storm arriving at once.
+    /// </summary>
+    const float FollowSeconds = 1;
 
     /// <summary>
     /// World units per metre.
@@ -98,6 +116,16 @@ sealed class WindWaveMaps : IDisposable
     /// See <see cref="_windDirection"/>.
     /// </summary>
     float _windSpeed = -1;
+
+    /// <summary>
+    /// The sea's wind: the weather's, followed at <see cref="SeaSpeedRate"/> and <see cref="SeaTurnRate"/>.
+    /// </summary>
+    Vector2 _seaDirection;
+
+    /// <summary>
+    /// See <see cref="_seaDirection"/>.
+    /// </summary>
+    float _seaSpeed;
 
     /// <summary>
     /// The spectrum changed since <see cref="SignificantHeight"/> was measured.
@@ -133,6 +161,22 @@ sealed class WindWaveMaps : IDisposable
     /// The significant wave height of the spectrum shown (units): 4 √(the heights' variance over the cascades' tiles); 0 before the first step.
     /// </summary>
     public float SignificantHeight { get; private set; }
+
+    /// <summary>
+    /// The height of the last step's surface over the world point (<paramref name="x"/>, <paramref name="z"/>), in units above the still water:
+    /// the point of the surface the waves' sideways motion brought there (four steps of the search). 0 before the first step. On the thread
+    /// that records the steps.
+    /// </summary>
+    public float HeightAt(float x, float z)
+    {
+        if (!Ready) return 0;
+
+        Span<Vector2> position = [new Vector2(x, z) / UnitsPerMetre];
+        Span<Vector4> surface = stackalloc Vector4[1];
+        if (_simulation.QueryDisplacements(position, surface, 4) != WindWavesResult.Success) return 0;
+
+        return surface[0].Z * UnitsPerMetre;
+    }
 
     /// <summary>
     /// The steps simulated so far (a paused game makes none), and their CPU time (stopwatch ticks).
@@ -214,20 +258,40 @@ sealed class WindWaveMaps : IDisposable
     }
 
     /// <summary>
-    /// Takes the game clock and the weather's wind (direction it blows to, speed in units per second). The spectrum follows the wind only when it
-    /// has turned or changed as far as <see cref="OceanWaves"/> needs to rebuild its own; the first call takes it as it is.
+    /// Takes the game clock and the weather's wind (direction it blows to, speed in units per second). The sea's wind follows it at a limited
+    /// rate (<see cref="Follow"/>), and the spectrum follows the sea's wind in steps too small to see; the first call takes the wind as it is.
     /// </summary>
     public void Update(double gameHours, Vector2 windDirection, float windSpeed)
     {
-        _seconds = gameHours * WaveSet.SecondsPerGameHour;
+        double seconds = gameHours * WaveSet.SecondsPerGameHour;
+        float elapsed = (float)Math.Clamp(seconds - _seconds, 0, FollowSeconds);
+        _seconds = seconds;
         var direction = windDirection.LengthSquared() > 1e-8f ? Vector2.Normalize(windDirection) : Vector2.UnitX;
-        float wind = OceanSpectrum.WindMetres(windSpeed);
-        if (_windSpeed >= 0 && !WindMoved(direction, wind)) return;
+        float wind = MathF.Min(OceanSpectrum.WindMetres(windSpeed), MaxSeaWind);
+        if (_windSpeed < 0) (_seaDirection, _seaSpeed) = (direction, wind);
+        else Follow(direction, wind, elapsed);
 
-        (_windDirection, _windSpeed) = (direction, wind);
-        _settings.BaseSpectrum.WindDirection = direction;
-        _settings.BaseSpectrum.WindSpeed = Beaufort(wind);
+        if (_windSpeed >= 0 && !WindMoved(_seaDirection, _seaSpeed)) return;
+
+        (_windDirection, _windSpeed) = (_seaDirection, _seaSpeed);
+        _settings.BaseSpectrum.WindDirection = _seaDirection;
+        _settings.BaseSpectrum.WindSpeed = Beaufort(_seaSpeed);
         _heightStale = true;
+    }
+
+    /// <summary>
+    /// Moves the sea's wind towards the weather's over <paramref name="elapsed"/> game seconds: the speed by <see cref="SeaSpeedRate"/>, the
+    /// heading the shorter way round by <see cref="SeaTurnRate"/>.
+    /// </summary>
+    void Follow(Vector2 direction, float wind, float elapsed)
+    {
+        _seaSpeed += Math.Clamp(wind - _seaSpeed, -SeaSpeedRate * elapsed, SeaSpeedRate * elapsed);
+
+        float cross = _seaDirection.X * direction.Y - _seaDirection.Y * direction.X;
+        float angle = MathF.Atan2(cross, Vector2.Dot(_seaDirection, direction));
+        float turn = Math.Clamp(angle, -SeaTurnRate * elapsed, SeaTurnRate * elapsed);
+        (float sin, float cos) = MathF.SinCos(turn);
+        _seaDirection = Vector2.Normalize(new Vector2(_seaDirection.X * cos - _seaDirection.Y * sin, _seaDirection.X * sin + _seaDirection.Y * cos));
     }
 
     /// <summary>
@@ -248,12 +312,12 @@ sealed class WindWaveMaps : IDisposable
     }
 
     /// <summary>
-    /// Whether the wind has turned or changed far enough from the one the spectrum was made for.
+    /// Whether the wind has turned or changed a step from the one the spectrum was made for.
     /// </summary>
     bool WindMoved(Vector2 direction, float wind)
     {
         float turn = MathF.Acos(Math.Clamp(Vector2.Dot(direction, _windDirection), -1, 1));
-        return turn > RespectrumAngle || MathF.Abs(wind - _windSpeed) > RespectrumChange * _windSpeed;
+        return turn > SpectrumTurnStep || MathF.Abs(wind - _windSpeed) > SpectrumSpeedStep;
     }
 
     /// <summary>

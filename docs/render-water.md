@@ -13,20 +13,28 @@ AMD integrated GPU at 1280x720, Faithful water, no reflection): drawn as four co
 default 1024 segments (a vertex every 0.6 % of its distance from the eye, about 8 pixels at 1080p; 256 was 30); `--water-grid 256` reduces geometry with visible quality differences (Graphics > World > Water: "Water grid segments" and "Water wave resolution" (the FFT size), read at start-up). The waves a vertex carries are those its spacing can hold, so their shape at a world point depends on the eye's distance: **Observed** (an open beach, paused, the same moment with 256 and 1024 segments): at 256 the swell 150 to 300 units out was long smooth crests where 1024 draws the choppy waves, and breakers' crests changed shape as the camera moved (the user). The rings are spaced for the eye's height over
 the highest the surface reaches (h, `GridHeight`; 0 within it): grid radius r lies r − h²/4r from the eye's foot (those within h/2 meet there), so
 the spacing is the step times sqrt(radius² + h²), the distance to the eye h above (the vertex stage's `spacing`, which picks the waves a vertex
-carries). The grid's triangles are drawn in 16 slices round the eye, in each from the outer rings in (the eye's fan last): the water writes no
-depth, so a displaced crest in front of water further out must be drawn after it, else the water behind a wave showed through it. A ray of the
-picture stays in one slice (the grid is round the eye), so the slices' order does not matter.
+carries). The grid's triangles are drawn in bands of 8 ring pairs (5 % of their distance deep) from the outer rings in, in a band its 16 slices
+round the eye one after the other, the eye's fan last: the water writes no depth, so a displaced crest in front of water further out must be
+drawn after it, else the water behind a wave showed through it. A slice cannot be drawn whole before the next: the waves move the surface
+sideways across the slices' borders, and the far water of one slice then covered the near crests of the other (**Observed**, M6, Metal, a
+12.3 m/s sea seen from low over the water: light patches in columns at the borders towards the horizon). **Observed** (four paused views
+there): bands of 8 pairs and of 1 differ by 9 to 41 pixels of 2 million, two runs of one build by 6 to 38; slice by slice differed from
+them by 180 to 760.
 ### Open waves
 
 `WindWaveMaps`: the wind waves of NVIDIA WaveWorks 2.2, its CPU backend ported to C# (`Water/WindWaves/`, bit-identical to the
 original's ARM64 build in the port's own harness; [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md)).
-- Four cascades over tiles of 250, 47.8, 9.14 and 1.75 m (each 5.23 times the next), each keeping its own band of wave numbers; 256²
+- Four cascades over tiles of 1000, 191, 36.6 and 6.99 m (each 5.23 times the next), each keeping its own band of wave numbers; 256²
   (WaveWorks' High) at the wave resolution 256, else 128² (Normal: `--water-ocean 64` is taken as 128). JONSWAP spectrum of the weather's
   wind (`OceanSpectrum.WindMetres`, 1.5 to 20 m/s), fetch 30 km, peaking 3.3, full wind dependency, no swell, lateral multiplier
   `Choppiness` (1), no UV warping.
 - One step per change of the game clock (none while paused), its time the game clock in seconds; the tasks run on the thread pool, the render
-  thread taking some, and nothing is allocated per step. The wind reaches the spectrum only when it has turned by more than 0.17 rad or
-  changed by more than 12% (`OceanWaves`' thresholds); that step computes the spectrum again and the surface changes at once (no blend).
+  thread taking some, and nothing is allocated per step. The sea's wind follows the weather's (which moves in steps: a region's
+  wind update, the camera entering another region) by at most 0.25 m/s and 0.03 rad a game second, and the spectrum is computed again
+  whenever the sea's wind has moved 0.1 m/s or 0.01 rad: steps too small to see, so there is no blend. **Observed** (M6, Metal, the open sea
+  east of Bark, the weather's wind forced from 2 to 20 m/s and turned 120°): the sea's wind arrived after 72 s, the significant height rose
+  from 2.7 to 58.6 units without a jump between shots 5 s apart; at 20 m/s the Bark coast's sheltered bay stayed calm and no wave cut
+  through the land.
 - Each step's displacements (RGBA16F, metres; the simulation's x, y are the world's x, z, its z the height) go through the frame's constant ring
   into a four-layer array with mips, read by the vertex stage only. Two compute kernels ported from WaveWorks' HLSL
   (`WindWaves_BlurFoamAndCalculateGradientsAndMoments` without the moments, `WindWaves_InjectAndBlurFoam`), each one dispatch over the four
@@ -36,11 +44,29 @@ original's ARM64 build in the port's own harness; [THIRD_PARTY_NOTICES](../THIRD
   peaking and amplitude, the choppiness and the five foam settings are that table's for the force.
 - Shaders: the units (×10) and axes (`xzy`) are converted in the shader; a cascade's UV is the position over its tile plus half a texel
   (WaveWorks' offset). Vertices choose mips by their spacing. The fragment adds the gradients to its normal's slopes; its foam is the larger
-  of the whitecaps, (Σ (1 − J) · 0.5^c − the whitecaps threshold) × 10 (WaveWorks' threshold over the period, 0.76 at 250 m), and 0.75 of
+  of the whitecaps, (Σ (1 − J) · 0.5^c − the whitecaps threshold) × 10 (WaveWorks' threshold over the period, 0.50 from 9.3 m/s up), and 0.75 of
   the foam energy as WaveWorks' sample combines it (100 times the product over the cascades, the finer ones easing to 0.7 / √5.23 from 30
   tiles away); both times the open-water scale. No crest glow: the swell passes its fixed heights over whole stretches of sea (**Observed**: pale blotches from above).
-- **Observed** (M6, Metal, 1080p High, the open sea east of Bark, clear weather forced, 60 s): 64.1 frames a second against 73.1 with the
-  legacy waves; the profiler's water stage 5.9 ms against 4.0. The CPU step took 1.0 ms (about 29 steps a game second; the exit log's
+- The sea's wind is capped at 12.3 m/s (`WindWaveMaps.MaxSeaWind`, Beaufort force 6, a significant height of about 3 m): the weather's
+  wind goes to 20 m/s, which over this period is a storm's 6 m sea.
+- Further from the coast the wind waves are higher (`oceanScale`, `WaterRenderer.OffshoreGrowth`): by up to 30 %, from 600 units off the
+  shore to the shore field's farthest distance, 4000; the grid's reach allows for it. **Observed** (M6, Metal, the Bark coast from above
+  at 12.3 m/s): low water off the beach, whitecaps further out.
+- Bodies ride the waves (drawing only; the simulation's water is flat): a body as deep in the water as a swimmer is drawn
+  (`CharacterFeed.WaveLift`: none down to waist-deep, 6 units, all from 15; a downed body or a ragdoll, which is not lowered into the water
+  and floats by its bones, by the depth of the water under it instead) is drawn higher by the surface's height over its place
+  (`WaterRenderer.WaveLift`): the wind waves' height from the last step on the CPU (`WindWaveMaps.HeightAt`, the port's displacement query,
+  four steps of its search) times the vertex stage's scales, with the shore field's distance and exposure from a copy of the shown field kept
+  for it (`ShoreField.TrySample`, every fourth texel) and the river map's weight. **Observed** (M6, Metal, six swimmers in a 12.3 m/s sea
+  east of Bark): each at the surface, on crests and in troughs; unconscious bodies followed there by the camera stayed in the surface. The contact
+  waves' water level does not follow.
+- The period is WaveWorks' own 1000 m: the table's foam settings are for its texel sizes. **Observed** (the port and both kernels run on the
+  CPU, 20 s of steps, the fragment's foam amount at 40 000 points with every cascade at full weight): at 1000 m the foamed share of the sea
+  is 0.01 % at 4.3 m/s, 0.07 % at 6.7, 0.9 % at 9.3, 2.9 % at 12.3, 12 % at 15.5 and 16 % at 20; at 250 m it was 50 %, 31 %, 5.7 %, 13 %,
+  38 % and 36 %. In the game (M6, Metal, the open sea east of Bark from above): no foam at 4.3 and 6.7 m/s, single patches at 9.3, more at
+  each of 12.3, 15.5 and 20.
+- **Observed** (M6, Metal, 1080p High, the open sea east of Bark, clear weather forced, 60 s): 67.5 frames a second against 73.1 with the
+  legacy waves; the profiler's water stage 5.0 ms against 4.0. The CPU step took 0.9 ms (about 29 steps a game second; the exit log's
   `wind waves:` line).
 
 Legacy waves (`--water-legacy-waves`, `OceanWaves`; a fallback to be removed): three 256² FFT cascades over 250/47/9 m tiles with separate
@@ -189,8 +215,8 @@ transmission is zero and swash faded. Higher clarity restores the copy. Do not i
 from terrain/reflection visibility. `WaterRenderer.Lean` (on; only the model viewer's `--ab water-lean` turns it off) isolates
 shader/copy skips; geometry quality is independent. A scene with no nearby water can skip water work, with conservative bounds.
 
-Grid in view (`WaterRenderer.DrawGrid`, switch `RingsInView`): each slice's indices run ring by ring from the farthest in, so one
-index run per slice draws the rings between the nearest and the farthest ground distance at which the picture's rays (5 % wider) cross the slab the
+Grid in view (`WaterRenderer.DrawGrid`, switch `RingsInView`): the indices run band by band from the farthest in (`PolarGrid`), and in each band a slice's
+run (joined with its neighbour's where they follow one another) draws the rings between the nearest and the farthest ground distance at which the picture's rays (5 % wider) cross the slab the
 surface stays in (water level ± the reach, `GridReach`: twice the sum of the shown ocean's significant height (`WindWaveMaps.SignificantHeight`:
 4 √ of the heights' variance summed over the cascades' tiles, measured on the CPU after each spectrum change; legacy `OceanSpectrum.SignificantHeight`:
 4 √(2 Σ |h0|²), the larger of the two spectra while one blends in) times the choppiness, the breakers' largest hump (3.65 × `Shore.W`: 1.92 the largest

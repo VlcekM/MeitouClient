@@ -47,7 +47,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// The block <see cref="WaterConstants"/> mirrors. It is already placed, so <see cref="NativeShaders.Port"/> leaves it alone.
     /// </summary>
-    const string ConstantsBlock = """
+    internal const string ConstantsBlock = """
         layout(std140, set = 2, binding = 0) uniform WaterConstants
         {
             vec4 params;          // water height, half world, grid step, animation time
@@ -102,7 +102,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// The C# side of <see cref="ConstantsBlock"/> (std140).
     /// </summary>
     [StructLayout(LayoutKind.Explicit, Size = 560)]
-    struct WaterConstants
+    internal struct WaterConstants
     {
         /// <summary>
         /// The water height, the half world, the grid step and the animation time.
@@ -684,7 +684,13 @@ public sealed unsafe class WaterRenderer : IDisposable
         // How much of the open sea's waves reach p: none in the shallows and on the shore (the breakers take over), fewer in sheltered water.
         float oceanScale(Shore s)
         {
-            return smoothstep(0.5, 20.0, s.depth) * smoothstep(-10.0, 150.0, s.dist) * mix(0.3, 1.0, max(s.open, smoothstep(400.0, 1500.0, s.dist))) * (1.0 - s.river);
+            float scale = smoothstep(0.5, 20.0, s.depth) * smoothstep(-10.0, 150.0, s.dist) * mix(0.3, 1.0, max(s.open, smoothstep(400.0, 1500.0, s.dist))) * (1.0 - s.river);
+            // Further from the coast the wind waves have had longer to grow: up to 30 % more from 600 units out to the shore field's farthest
+            // distance, 4000 (WaterRenderer.OffshoreGrowth).
+            #ifndef LEGACY_WAVES
+            scale *= 1.0 + 0.3 * smoothstep(600.0, 4000.0, s.dist);
+            #endif
+            return scale;
         }
 
         // A breaker's height over its phase: a front (g below 0.5, the shore side) that steepens as it nears the break, and a long back.
@@ -1592,6 +1598,11 @@ public sealed unsafe class WaterRenderer : IDisposable
     const int GridSlices = 16;
 
     /// <summary>
+    /// The ring pairs of a band of the grid's indices (<see cref="PolarGrid"/>): 8 rings are 5 % of their distance from the eye.
+    /// </summary>
+    const int GridBandPairs = 8;
+
+    /// <summary>
     /// The most <see cref="GridReach"/> can be (units), the fixed reach it replaced. The strongest wind (<see cref="OceanSpectrum.MaxWind"/>: a
     /// significant height of 21 units) with the strongest breakers (20) and the ripples comes to about 90.
     /// </summary>
@@ -1606,7 +1617,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     float GridReach()
     {
         float ocean = _ocean is { } waves ? waves.SignificantHeight * MathF.Max(1, waves.Choppiness)
-            : _windWaves is { } wind ? wind.SignificantHeight * MathF.Max(1, wind.Choppiness)
+            : _windWaves is { } wind ? wind.SignificantHeight * MathF.Max(1, wind.Choppiness) * (1 + OffshoreGrowth)
             : 0;
         var shore = _waves.Shore;
         float breakers = MathF.Max(1.92f * 1.9f * shore.W, 1.92f * shore.Y);
@@ -2205,17 +2216,23 @@ public sealed unsafe class WaterRenderer : IDisposable
         uint V(int ring, int s) => (uint)(1 + ring * segments + (s % segments));
         int slices = Slices(segments), wide = segments / slices;
 
-        // Slice by slice, each the same number of indices. In a slice far rings first, the eye's fan last: the water writes no depth, so where a
-        // displaced crest stands in front of water further out the nearer triangle must come later to cover it (drawn near first, the water behind
-        // a wave showed through it). The grid is round the eye, so a ray of the picture stays in one slice and the slices' order does not matter.
-        for (int slice = 0; slice < slices; slice++)
-        {
-            int s0 = slice * wide, s1 = s0 + wide;
-            for (int ring = radii.Length - 2; ring >= 0; ring--)
-                for (int s = s0; s < s1; s++)
-                    indices.AddRange([V(ring, s), V(ring, s + 1), V(ring + 1, s + 1), V(ring, s), V(ring + 1, s + 1), V(ring + 1, s)]);
-            for (int s = s0; s < s1; s++) indices.AddRange([0u, V(0, s + 1), V(0, s)]);
-        }
+        // Band by band from the farthest in, GridBandPairs ring pairs each; in a band slice by slice, a slice's rings far first; the eye's fan
+        // last, slice by slice. The water writes no depth, so where a displaced crest stands in front of water further out the nearer triangle
+        // must come later to cover it (drawn near first, the water behind a wave showed through it). The waves also move the surface sideways,
+        // across the slices' borders, so a slice cannot be drawn whole before the next (the far water of one covered the near crests of the
+        // other: light patches in columns towards the horizon): only within a band, a twentieth of its distance deep, do the slices follow
+        // one another.
+        int pairs = radii.Length - 1;
+        for (int top = pairs - 1; top >= 0; top -= GridBandPairs)
+            for (int slice = 0; slice < slices; slice++)
+            {
+                int s0 = slice * wide, s1 = s0 + wide;
+                for (int ring = top; ring > top - GridBandPairs && ring >= 0; ring--)
+                    for (int s = s0; s < s1; s++)
+                        indices.AddRange([V(ring, s), V(ring, s + 1), V(ring + 1, s + 1), V(ring, s), V(ring + 1, s + 1), V(ring + 1, s)]);
+            }
+
+        for (int s = 0; s < segments; s++) indices.AddRange([0u, V(0, s + 1), V(0, s)]);
 
         return (positions, indices.ToArray());
     }
@@ -2264,13 +2281,50 @@ public sealed unsafe class WaterRenderer : IDisposable
         double GridRadius(double d) => double.IsPositiveInfinity(d) ? d : (d + Math.Sqrt(d * d + h * h)) / 2;
         double near = Math.Max(GridRadius(w.Near), h / 2), outer = GridRadius(extent);
 
-        int slices = Slices(_gridSegments);
-        uint block = _gridIndexCount / (uint)slices;
+        int slices = Slices(_gridSegments), wide = _gridSegments / slices;
+        Span<(int Lo, int Hi, bool Fan)> rings = stackalloc (int, int, bool)[slices];
         for (int slice = 0; slice < slices; slice++)
+            rings[slice] = SliceRings(near, GridRadius(SliceFar(w, slice, slices)), outer);
+
+        DrawBands(cmd, rings, wide);
+    }
+
+    /// <summary>
+    /// Draws the ring pairs <paramref name="rings"/> gives for each slice in the order of the grid's indices (<see cref="PolarGrid"/>): band by
+    /// band from the farthest, then the fans; runs of indices that follow one another go in one draw.
+    /// </summary>
+    void DrawBands(IGpuCommandList cmd, ReadOnlySpan<(int Lo, int Hi, bool Fan)> rings, int wide)
+    {
+        int pairs = _gridRadii.Length - 1, slices = rings.Length;
+        uint perPair = 6 * (uint)wide, first = 0, count = 0;
+        void Add(uint from, uint length)
         {
-            var (first, count) = SliceRun(near, GridRadius(SliceFar(w, slice, slices)), outer, _gridSegments / slices);
-            if (count > 0) cmd.DrawIndexed(count, firstIndex: (uint)slice * block + first);
+            if (count > 0 && first + count != from)
+            {
+                cmd.DrawIndexed(count, firstIndex: first);
+                count = 0;
+            }
+
+            if (count == 0) first = from;
+            count += length;
         }
+
+        for (int top = pairs - 1; top >= 0; top -= GridBandPairs)
+        {
+            int bottom = Math.Max(top - GridBandPairs + 1, 0);
+            uint bandStart = perPair * (uint)slices * (uint)(pairs - 1 - top), sliceBlock = perPair * (uint)(top - bottom + 1);
+            for (int slice = 0; slice < slices; slice++)
+            {
+                int hi = Math.Min(rings[slice].Hi, top), lo = Math.Max(rings[slice].Lo, bottom);
+                if (hi >= lo) Add(bandStart + sliceBlock * (uint)slice + perPair * (uint)(top - hi), perPair * (uint)(hi - lo + 1));
+            }
+        }
+
+        uint fans = perPair * (uint)slices * (uint)pairs, fan = 3 * (uint)wide;
+        for (int slice = 0; slice < slices; slice++)
+            if (rings[slice].Fan) Add(fans + fan * (uint)slice, fan);
+
+        if (count > 0) cmd.DrawIndexed(count, firstIndex: first);
     }
 
     /// <summary>
@@ -2354,12 +2408,12 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
-    /// A slice's run of indices (from its first, <see cref="PolarGrid"/>: its rings from the farthest in, then the eye's fan) for the ring pairs
-    /// between grid radii <paramref name="near"/> and <paramref name="far"/>, the outer ring at <paramref name="extent"/>; the fan with
-    /// the nearest pair, or alone when the eye's ring is within reach. A ring pair holds a point at ground distance d only if its outer ring is at
-    /// least that far and its inner one no farther, to within a segment's sag (a 50th is far more).
+    /// A slice's ring pairs (the lowest and the highest; none: the highest below the lowest) between grid radii <paramref name="near"/> and
+    /// <paramref name="far"/>, the outer ring at <paramref name="extent"/>, and whether the eye's fan is drawn: with the nearest pair, or alone
+    /// when the eye's ring is within reach. A ring pair holds a point at ground distance d only if its outer ring is at least that far and its
+    /// inner one no farther, to within a segment's sag (a 50th is far more).
     /// </summary>
-    (uint First, uint Count) SliceRun(double near, double far, double extent, int wide)
+    (int Lo, int Hi, bool Fan) SliceRings(double near, double far, double extent)
     {
         near *= 0.98;
         far *= 1.02;
@@ -2373,12 +2427,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         }
 
         bool fan = _gridRadii[0] >= near && near <= far;
-        uint perPair = 6 * (uint)wide, first, count;
-        if (hi < lo) (first, count) = (perPair * (uint)pairs, 0);
-        else (first, count) = (perPair * (uint)(pairs - 1 - hi), perPair * (uint)(hi - lo + 1));
-        if (fan && (hi < lo || lo == 0)) count += 3 * (uint)wide;
-
-        return (first, count);
+        return (lo, hi, fan && (hi < lo || lo == 0));
     }
 
     /// <summary>
@@ -2673,6 +2722,54 @@ public sealed unsafe class WaterRenderer : IDisposable
     #endregion
 
     #region Motion
+
+    /// <summary>
+    /// How much higher the wind waves are far from the coast than near it (<c>oceanScale</c> in the shaders: from 600 units out to 4000).
+    /// </summary>
+    const float OffshoreGrowth = 0.3f;
+
+    /// <summary>
+    /// How far the open waves lift the water's surface at a world point (units; 0 with the Faithful water, the legacy waves, before the first
+    /// step or shore field): the wind waves' height there times the vertex stage's scales (<c>oceanScale</c> and the fade with the eye's
+    /// distance in <see cref="MeitouVertex"/>), so a body drawn that much higher rides the surface. <paramref name="terrainY"/> is the ground
+    /// under the point. Render thread only.
+    /// </summary>
+    internal float WaveLift(float x, float z, float terrainY)
+    {
+        if (!Meitou || _windWaves is not { Ready: true } waves || _shore is not { } shore) return 0;
+        if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) >= WorldLayout.HalfWorldSize || !shore.TrySample(x, z, out float distance, out float open)) return 0;
+
+        float eye = Vector3.Distance(new Vector3(x, WorldWater.Height, z), _trackEye);
+        float scale = Smooth(0.5f, 20, WorldWater.Height - terrainY) * Smooth(-10, 150, distance)
+            * float.Lerp(0.3f, 1, MathF.Max(open, Smooth(400, 1500, distance))) * (1 - RiverAt(x, z)) * (1 - Smooth(WaveFadeStart, WaveFadeEnd, eye)) * (1 + OffshoreGrowth * Smooth(600, 4000, distance));
+
+        return scale > 0 ? waves.HeightAt(x, z) * scale : 0;
+    }
+
+    /// <summary>
+    /// GLSL's smoothstep.
+    /// </summary>
+    static float Smooth(float from, float to, float value)
+    {
+        float t = Math.Clamp((value - from) / (to - from), 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    /// <summary>
+    /// How much a world point is in a river, 0 to 1: the river map's nearest texel, as <c>shoreAt</c> reads it (the weight, faded where the
+    /// direction is short).
+    /// </summary>
+    float RiverAt(float x, float z)
+    {
+        if (_source.River is not { } river) return 0;
+
+        int size = _source.RiverSize;
+        float half = (float)WorldLayout.HalfWorldSize;
+        int u = Math.Clamp((int)((x + half) / (2 * half) * size), 0, size - 1), v = Math.Clamp((int)((z + half) / (2 * half) * size), 0, size - 1);
+        int at = (v * size + u) * 4;
+        var flow = new Vector2(river[at], river[at + 1]) / 255 * 2 - Vector2.One;
+        return river[at + 3] / 255f * Smooth(0.2f, 0.6f, flow.Length());
+    }
 
     /// <summary>
     /// The eye distance past which the fragment stage reads no ocean texture: the open waves' detail fades from 9000 to 14000 units (<c>open</c> in

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Meitou.Data.Characters;
+using Meitou.Data.World;
 using Meitou.Game.Editor;
 using Meitou.Game.Host.Photo;
 using Meitou.Game.Rendering.Characters;
@@ -8,6 +9,7 @@ using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Session;
 
@@ -64,9 +66,28 @@ sealed class CharacterFeed(GameHost host)
         var at = PreviousById.TryGetValue(c.Id, out var before)
             ? Interp.Lerp(before.Position, c.Position, host.Session.SimulationAlpha)
             : c.Position;
+        at.Y += WaveLift(c, at);
         return at + (c.Carry is { } carry
             ? CharacterPoseBlending.MixCarry(before?.Carry, carry, host.Session.SimulationAlpha).World(Vector3.Zero, c.Yaw).Position
             : Vector3.Zero);
+    }
+
+    /// <summary>
+    /// How far the water's open waves lift <paramref name="c"/>'s body at <paramref name="at"/>: the surface's height there
+    /// (<see cref="Rendering.Water.WaterRenderer.WaveLift"/>) for one as deep in the water as a swimmer is drawn, none down to waist-deep. A
+    /// downed body or a ragdoll is not lowered into the water (it lies at the water's level and floats by its bones): it takes the depth of
+    /// the water under it instead. Drawing only: the simulation's water is flat.
+    /// </summary>
+    float WaveLift(CharacterSnapshot c, Vector3 at)
+    {
+        bool adrift = c.Down || c.Ragdoll is not null;
+        float under = WorldWater.Height - at.Y;
+        if (adrift ? under < -Speed.WaterSlack : under <= Speed.WaistWaterDepth) return 0;
+        if (host.Gpu?.Water is not { } water || host.SimWalkability is not { } ground) return 0;
+
+        float bed = ground.TerrainHeight(at.X, at.Z), deep = adrift ? WorldWater.Height - bed : under;
+        float share = Math.Clamp((deep - Speed.WaistWaterDepth) / (Speed.DeepWaterDepth - Speed.WaistWaterDepth), 0, 1);
+        return share > 0 ? water.WaveLift(at.X, at.Z, bed) * share : 0;
     }
 
     /// <summary>
@@ -282,6 +303,7 @@ sealed class CharacterFeed(GameHost host)
                     yaw = Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(found), CharacterPoseBlending.DrawnYaw(c), alpha);
                 }
             }
+            position.Y += WaveLift(c, position);
             Quaternion? rotation = null;
             if (c.Carry is { } carry)
             {
@@ -568,6 +590,7 @@ sealed class CharacterFeed(GameHost host)
                 yaw = Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(found), CharacterPoseBlending.DrawnYaw(c), alpha);
             }
         }
+        position.Y += WaveLift(c, position);
         Quaternion? rotation = null;
         if (c.Carry is { } carry)
         {
