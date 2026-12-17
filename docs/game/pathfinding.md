@@ -813,9 +813,8 @@ about two steps lower (373).
 moves onto that polygon's facing edge (its nearer end within `HullJoinDistance` in plan, else the nearest point of it), when within the climb in
 height and every interior polygon at the corner stays convex; exterior corners never move (tiles and zones share them). The two meshes are
 cut at one surface but outlined apart: on that stair the exterior's last edge and the interior's first stood 1..2 apart in plan and 3.9 apart in
-height at one end, a wedge in the debug view. The original cuts both with the same planes. **Observed** (`navmesh --base`): corners moved
-31 of 33 offered in 18.35, 48 of 48 in 20.32, 53 of 55 in 47.16 (largest move 4.2); `--compare-interiors` over 18.35, 20.32, 21.42, 27.22,
-28.60, 43.11, 47.16 still reaches 82/82.
+height at one end. The original cuts both with the same planes. **Observed** (`navmesh --base`, 18.35, 20.32, 47.16): 132 of 136 corners
+offered moved, by 4.2 at most.
 A step ends the search only when it links one of the door's polygons that the interior's own seed pruning kept (any of them when it kept none of that
 door's, for example in an interior no seed reaches); links from the others are still made. An obstacle across a doorway can cut a piece of the door's
 polygons off the rest: that piece is pruned, can face the ground while the kept door polygons face only the obstacle's cut, and its link alone left
@@ -955,24 +954,19 @@ at x -63936, -63990,17000 → -63900,17000: 577 → 90 (#392, #585: -63923,17015
 17330,115450: 676 → 100 (#415); 41.58 at z 120384: 659 → 90 (#416); 51.55 at x 90432: 841 → 74 (#419); 51.56 at z 114048: 1019 → 85 (#420);
 Flats Lagoon's deck stair on the border of 35.42 and 36.42, 18445,48200 → 18380,48160 at y 401: 414 → 76 (#408). There the stair's strip in
 35.42 now also joins the stair in 36.42 along its side.
-A tile's border edge keeps the raw outline points where its height leaves the straight edge by more than the climb, farthest first
-(`NavContourJoints.KeepBorderHeights`), and every tile keeps the corners Recast drops on its edge (RC_BORDER_VERTEX,
-`NavContourJoints.KeepBorderVertices`; engine choices). The original builds a zone as one mesh, so it has no seams inside a zone (its border
-simplification also bounds height, `maxBorderHeightError`, "Generator"). **Observed** (Squin's Watchtower `18.35:29-rebirth-INGAME`, tile line
-x -61632, z 16128..16340, `navmesh --path`, live `path-check` and the debug view): the west edge ran straight from 341.6 to 345.1 over ground dipping
-to 324, and the east tile's corner at the dip (z 16312) was dropped, so its polygons fanned to a corner 2 off the line and stood near vertical.
-The surfaces parted by 5.1..5.8 over the edge pair's last 4 units at the stair foot, so `BorderSurfacesMeet` refused the whole 124-unit pair and
-walkers from the west went round by z 16212: -61700,16300 → -61580,16300 203 → 112, ground to the Watchtower's ground floor (-61680,16330 →
--61545,16310 `--to-y 372`) 351 → 160. Near-vertical kept polygons (normal.y < 0.34): 18.35 98 → 79, 20.32 119 → 99, 14.23 128 → 98,
-21.42 82 → 70; `--compare 18,35 20,32`: area in both 205,130 → 205,370 and 277,494 → 277,484, original-only 684 → 444 and 725 → 735.
-Recast's contour ear-clipper (`BuildPolyMesh`) still fans collinear vertices along a tile edge to a nearby notch a few cells in (shortest 2D diagonal),
-leaving long near-vertical sliver triangles on curved ground. Each tile is triangulated (`nvp = 3`), its internal diagonals within each region and area
-are flipped to constrained 2D Delaunay (exact integer in-circle test in cell X/Z), and adjacent same-region triangles are greedily merged back into
-convex polygons up to 6 vertices (`NavDelaunayMesh.Build`; engine choice). **Observed** (`meitou-tools navmesh` across zones 18.35, 20.32, 14.23 and
-21.42): long near-vertical kept polygons (normal.y < 0.34, longest edge ≥ 30) drop 34 → 14 (exterior 24 → 4; the strip at x -61632, z 14114..14384
-and x -62784, z 14400..14506 gone), 52 → 20, 47 → 8 (exterior 40 → 3) and 40 → 11; steep plan area drops 1,298 → 564, 2,543 → 371, 2,465 → 976 and
-1,673 → 687; total polygons drop 2.6..3.2 % (18.35 10,531 → 10,254; 20.32 8,178 → 7,955; 14.23 9,832 → 9,551; 21.42 6,915 → 6,694); `--compare 18,35 20,32`
-both 205,372 and 277,483, original-only 442 and 736; `--base --compare-interiors` across 7 zones keeps 82/82 interiors reached.
+<a id="tile-seams"></a>**Tile seams** (engine choices): a tile's border edge keeps the raw outline points where its height leaves the straight
+edge by more than the climb, farthest first (`NavContourJoints.KeepBorderHeights`), and every tile keeps the corners Recast drops on its edge
+(RC_BORDER_VERTEX, `NavContourJoints.KeepBorderVertices`). The original builds a zone as one mesh, so it has no seams inside a zone (its
+border simplification also bounds height, `maxBorderHeightError`, "Generator"). **Observed** (Squin's Watchtower `18.35:29-rebirth-INGAME`,
+tile line x -61632, z 16128..16340, `navmesh --path`): the west edge ran straight from 341.6 to 345.1 over ground dipping to 324, and the east
+tile dropped its corner at the dip, so the surfaces parted by over 5 at the stair foot, `BorderSurfacesMeet` refused the whole 124-unit edge
+pair and a walker from the west went round (-61700,16300 → -61580,16300: path 203 → 112; to the Watchtower's ground floor 351 → 160).
+Recast's ear-clipper (`BuildPolyMesh`) fans collinear vertices along a tile edge to a notch a few cells in, which leaves long near-vertical
+slivers on curved ground. So each tile is triangulated (`nvp = 3`), its internal diagonals within one region and area are flipped to
+constrained 2D Delaunay (exact integer in-circle test in cell x/z) and adjacent triangles of one region are merged back greedily into convex
+polygons of up to 6 vertices (`NavDelaunayMesh.Build`). **Observed** (`meitou-tools navmesh`, zones 18.35, 20.32, 14.23, 21.42): long
+near-vertical polygons (normal.y < 0.34, an edge of 30 or more) 34 → 14, 52 → 20, 47 → 8 and 40 → 11, polygons 2.6 to 3.2 % fewer;
+`--base --compare-interiors` over 7 zones still reaches 82 of 82 interiors.
 <a id="zone-borders"></a>**Zone borders** (engine choice): each zone is pruned by its own seeds and cached that way; when the loaded set changes, every loaded zone's kept set is
 resolved again (`ZoneKeptClosure.Resolve`): its own, plus every region with an open edge on the zone's border line at ground level (edge middle within
 `SeedPruner.BorderGroundSlack` 30 of the terrain, or the water height over it; roofs and walkways crossing the border stay pruned) toward a side whose
@@ -1015,7 +1009,7 @@ seed keeps nothing (no largest-region fallback) and is kept through the closure 
 19.29/20.29, scratch NavSystem probe): the Y-House `2-Newwworld-INGAME` (x−55338, border x−55296) and Old Storm House `14-` have their
 doors in 20.29; built only in 19.29 they had no door join and their 20.29 half was invisible to point queries. Now a path from the
 street reaches the door and the far end of the Y-House. Doorless interiors on a border (20.32/21.32 `20-`, `26-Newwworld`) lose their
-fallback island. Such a part, like every tile ("Tile seams"), keeps the contour vertices Recast drops on the tile's edge (RC_BORDER_VERTEX; `NavContourJoints.KeepBorderVertices`):
+fallback island. Such a part, like every tile ([tile seams](#tile-seams)), keeps the contour vertices Recast drops on the tile's edge (RC_BORDER_VERTEX; `NavContourJoints.KeepBorderVertices`):
 where two regions met on the border line, the dropped vertex ran the neighbouring region's edge off the line to its next vertex, so the two parts
 touched at one point, which neither the closure's border seeds nor the border links take. **Observed** (#1720, Ancient Lab `28.43:2-rebirth-INGAME`
 over 28.43/28.42, `meitou-tools navmesh --compare-interiors 28,43 --around 1`): its stair rises in 28.42 and its top met floor 1 in 28.43 at a
@@ -1422,8 +1416,8 @@ from the settings (`FUN_140dda150`, not traced). Meitou: building shapes walkabl
 
 ### Meitou debug view
 
-Shift+F11 in the game (`DebugOverlays`, `NavmeshOverlayRenderer`; control channel `navview`) steps off, Meitou's mesh, the original's cached
-tiles, exterior and interior groups (interior edges all drawn faint: the groups keep no edge kinds) (`OriginalNavTiles`, [tagfile](../formats/havok-tagfile.md#navmesh-tiles)), both; for the zones the walkers use now (`NavmeshWalkability.World`), 3 (original 4) units
+Shift+F11 in the game (`DebugOverlays`, `NavmeshOverlayRenderer`) steps off, Meitou's mesh, the original's cached exterior tiles
+(`OriginalNavTiles`, [tagfile](../formats/havok-tagfile.md#navmesh-tiles)), both; for the zones the walkers use now (`NavmeshWalkability.World`), 3 (original 4) units
 above the mesh, over the finished picture and fainter where the scene hides it. Meitou: polygons cyan (door polygons blue, seed-pruned red), mesh ends
 yellow. Original: polygons magenta, ends orange, edges joined to the next tile violet. Rebuilt on a worker when the world or view changes.
 **Observed** (Hub, zone 20.32): the original's polygons are large and simplified, building footprints are holes (interiors separate), and rock and cliff
