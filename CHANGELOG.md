@@ -3,6 +3,42 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.34.0
+
+- Multiplayer: protocol 56, a server and its players all need 0.34.0
+- Multiplayer: per-player Clans character cap (default 10) and separate Co-op faction/squad size settings across host UI, CLI and config
+- Multiplayer: remove server Meitou limit; highlight Meitou carriers yellow in chat with a tooltip (`--no-meitou-chat-highlight` turns it off)
+- Multiplayer: `--listen-bind` server option and local client loopback binding; host menu save reports Saved or failed when written (#2752)
+- Multiplayer: server announcements and join/leave notices draw in orange in chat; mod-sync restart rejoins via the original lobby or transport (#2749)
+- Multiplayer: per-faction `Haul to storage` reach (Private/Ally/Public) for automatic picks of other clans' public storage (#2776)
+- Multiplayer: Squad AI `Heal Players` option treats other players' downed characters without healing random NPCs (#2779)
+- Multiplayer: per-faction hostile flags, alarm throttling, dialogue locks, Stealth KO retaliation and spot-meter sneaking vs rival clans (#2683, #2741, #2775)
+- Multiplayer: offload animation, derived sounds/skills, walk prediction and hazard-only particles to replicas, plus server tick and replication optimizations
+- Multiplayer: trade window shows item grades and tooltips (#2760); shop counters say why a click trades nothing (#2801) and hide Trade for solo hosts (#2739)
+- Multiplayer: `Learn in place` reads each map record once per faction (#2789); fix shift-medic robotics, robot food fetching and duplicate mines (#2704, #2708, #2713)
+- Gameplay: optional `Research town buildings` setting makes town-only buildings researchable; remove `Workers carry what no storage takes` (#2764)
+- Gameplay: match original health/injury stat penalties across HUD, medical totals, lock cutting, splinting and stealth KO, plus 2x/5x XP budgets (#2792)
+- Gameplay: unique bosses respawn with their wiped squad (#2820); animal inventory lists fill only their bag and vendor lists never drop as items (#2806)
+- Gameplay: `Builders fetch all they need` gathers from every storage in one trip (#2805); carried characters forward orders to their carrier (#2796)
+- Gameplay: bed sleepers take Pick Up (#2785), window drops land outside (#2783), top-shelf pickups stay on their floor (#2802) and chests no longer vanish (#2610)
+- Gameplay: fix knockout wake sliding (#2748), healed stump blood (#2722), one-armed Weapon I (#2716, #2720), `StayInHome` clumping and indoor lamp hulls (#2498)
+- Gameplay: looted money converts to cats (#2745), bolts stop at foliage (#2763), private seats block idle sitting (#2756, #2771) and filled bags stay out of grids
+- Gameplay: fix doorless-home intruder exits (#2705), prison sentences across cages (#2757), null-faction bounties (#2754), tool drops (#2772) and bubble chains (#2755)
+- Gameplay: Faction colour Apply works while paused (#2690); F10 adds `Discover all towns`, `1s build` and `1s craft`; level editor moves short wall pieces alone
+- Navmesh: tile seams keep border heights and corners, interior joins weld to exterior and Delaunay flipping removes sliver strips (fixes Squin Watchtower)
+- Navmesh: open-tube capsules keep interior ground (#2769), foliage cutters stop over objects (#2791), border doors join (#2744), gates pass routes (#2703) and Unstuck avoids traps (#2736, #2737)
+- Animation & characters: fix blending, masking, preprocessing, looping and clip-length parity (synced in MP); add glowing eyes, skin micro-detail and wet-film breakup
+- Rendering: DLSS auto-exposure stops progressive speckles on Transformer presets; FSR 3 frame gen fixes focus-restore pacing (#2762) and Linux hangs (#2777)
+- Rendering & Metal: off-thread texture resizing, Metal upload batching, terrain material cache gating, macOS 14 GI fix and clean exit when no Vulkan 1.3 GPU is found
+- Audio: `Machine volume` slider in Audio settings for working machines' hum and grinding
+- Meitou UI: squad portrait hit flash, combat/hurt glow, pulsing names and optional status icons (healing cross, zzz; off by default with squad bar toggle)
+- Meitou UI: restyled biome banner with top vignette and animated underline, combined armour in limb tooltips (#2835) and refined inspector stat spacing
+- Meitou UI: clip pointer hits so scrolled-out jobs no longer eat Build clicks (#2829), `Shift`-click portrait deselect (#2730) and `FEEDBACK` button (#2765)
+- UI & settings: HUD Edit Mode bar stays above docks (#2767), empty research canvas clears selection (#2818), Faithful custom-start preview works (#2738) and `Effective stat values` defaults on
+- Settings & feedback: store `meitou.user.json` in `DataFolder`, migrate `fixColouriseAll` (#2690), hash custom save names (#2829), warn on modded reports (#2770) and launcher mod check (#2797)
+- Code mods: `AddLookBulges` layered body-reshaping hook, `ISpawnCustomizer` pre-spawn hook, `UiRegistration.AddNameTagOverrides` and SavageBulldog's MP port endorsements
+- Code mods: clan squad support for `SpawnIntoPlayerSquad`/`JoinPlayerSquad`, obedient slaves in `ConstructionSystem`, post-stumble `HeldBy` and bed-sleeper `Amputate`
+
 ## v0.33.0
 
 - Multiplayer: protocol 48, a server and its players all need 0.33.0

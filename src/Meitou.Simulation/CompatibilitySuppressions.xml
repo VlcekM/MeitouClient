@@ -17,4 +17,16 @@
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Meitou.Simulation.World.set_CarryUnstoredOutput(System.Boolean)</Target>
   </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Simulation.ServerScaling.get_NoMeitouLimit</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Simulation.ServerScaling.set_NoMeitouLimit(System.Boolean)</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Simulation.World.get_LimitsMeitou</Target>
+  </Suppression>
 </Suppressions>
