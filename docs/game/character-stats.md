@@ -326,11 +326,12 @@ little off the middle toward the jaw and the face and up to 0.033 to a side (eng
 `CharacterSnapshot.Knockdown`, [ragdolls](ragdolls.md#initial-state)) plus 3 to 7 units aside over its drop when cut off a standing body (a drop of 15 units, `StandingDrop`; the share of that reach its own drop
 is of 15 when cut lower, so a head cut on a block drops by it), tumbling over the way it flies at 2.5 to 5.5 rad/s (0.1 more per unit/s) about an axis up to 24 degrees off. Where it touches, the speed into the surface
 is taken (a landing faster than 12 units/s gives 0.12 of it back), friction 0.7 takes the slide at the contact point, and it loses spin at 4 and speed at 3 per second, a lying head 0.3 of gravity off both each second besides (it holds on a slope up to about 15 degrees); a slow head perched on an end or on its face (its weight more than 1.1 times as far from the surface as it can be) is turned
-the way that lets it down at 25 rad/s2, and it rests once it is under 0.5 units/s and 0.9 rad/s for 0.25 s lying, which is on a side (the ellipsoid's shortest axis upright), after 1 s slow without lying (wedged), or after 12 s.
-**Observed** (the same script on slopes): asked to lie as low as it could instead of within 1.1, a head on a slope never rested (0 of 20 at 4 degrees) and crept downhill at 0.03 to 0.16 units/s; without the hold
-3 of 20 rested on 15 degrees (the others rolled about 65 units in 12 s), with it 20 of 20 on 0 to 15 degrees (at rest 0.8 to 1.2 s after landing in the middle case) and 7 of 20 on 22. **Observed** (the same
-step in a script, 120 random starts from a block, a standing body and near the ground): every head ends on a side, the highest rebound 0.21 units, at rest about 2 s after landing, never slow for more than 0.16 s
-before its last rest. Its surface is the walkable ground (sandbox floor, terrain with its slope from the heights 0.5 to each side, building floor) or a body lying there (spheres round its bones, as last drawn; not its own
+the way that lets it down at 25 rad/s2, and it rests once it is under 0.5 units/s and 0.9 rad/s for 0.25 s lying (its weight within 1.1 times
+its lowest: on a side, or tipped toward a cheek), after 1 s slow without lying (wedged), after 2 s under twice those (a head rocking down a gentle
+slope), or after 12 s. **Verified** (`HeadBodyTests`, heads thrown as `Decapitation` throws them from a standing body): on level ground none of
+120 rests on an end or its face or bounces half a unit; on 10 degrees all 20 rest. **Observed** (the same throws, 20 heads per slope): all rest on
+0 to 15 degrees, the slowest 4.3 s after landing; 7 of 20 on 22 degrees and none on 30, which roll on; without the 2 s rule 1 or 2 of 20 crept on
+at 0.2 to 0.6 units/s on 5 and 10 degrees until the 12 s limit stopped them. Its surface is the walkable ground (sandbox floor, terrain with its slope from the heights 0.5 to each side, building floor) or a body lying there (spheres round its bones, as last drawn; not its own
 neck and head, nothing above where it fell from). It is no item and not saved: a load or new game clears the heads (a corpse loaded headless drops none); past the
 dropped-items limit the oldest goes. Both caps are made with each person's body mesh on the loading worker (`CharacterContent.CapMesh`) and uploaded on first use.
 Saved as `meitou decapitated` ([save](../formats/save.md#limbs-medical_state-limbs)).

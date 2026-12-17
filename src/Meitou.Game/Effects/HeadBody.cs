@@ -45,6 +45,12 @@ sealed class HeadBody
     /// slope up to about 15 degrees and rolls down a steeper one. Drag alone, which fades with the speed, never stops a head on a slope.
     /// </summary>
     const float Hold = 0.3f;
+    /// <summary>
+    /// A head that stays under this many times the rest speed and spin for this long rests, though it rocks over them now and then: on a gentle
+    /// slope a head lying a little off its lowest can be tipped and creep downhill at a few tenths of a unit a second without ever staying under
+    /// them (1 or 2 of 20 heads cut from a standing body on 5 to 10 degrees, until the fall's time limit stopped them).
+    /// </summary>
+    const float Creep = 2, CreepSeconds = 2;
 
     /// <summary>
     /// Where its weight is, and its speed (units/s).
@@ -77,9 +83,10 @@ sealed class HeadBody
     /// </summary>
     readonly float _lowest;
     /// <summary>
-    /// The seconds it has been slow and lying, and the seconds it has been slow.
+    /// The seconds it has been slow and lying, the seconds it has been slow, and the seconds it has been under <see cref="Creep"/> times
+    /// the rest speed and spin.
     /// </summary>
-    float _still, _slow;
+    float _still, _slow, _creeping;
 
     /// <summary>
     /// A head whose ellipsoid has its middle at <paramref name="middle"/>, the axes <paramref name="frame"/> and the half sizes
@@ -177,6 +184,14 @@ sealed class HeadBody
         Velocity *= MathF.Exp(-SlideDrag * dt);
         bool lying = -Vector3.Dot(Reach(normal, Turn), normal) <= _lowest * Lying;
         if (lying) (Velocity, Spin) = (Slowed(Velocity, Hold * Debris.FallGravity * dt), Slowed(Spin, Hold * Debris.FallGravity * dt));
+
+        bool creeping = Velocity.Length() < Creep * RestSpeed && Spin.Length() < Creep * RestSpin;
+        _creeping = creeping ? _creeping + dt : 0;
+        if (_creeping >= CreepSeconds)
+        {
+            (Velocity, Spin, Resting) = (Vector3.Zero, Vector3.Zero, true);
+            return;
+        }
 
         if (Velocity.Length() > RestSpeed || Spin.Length() > RestSpin)
         {
