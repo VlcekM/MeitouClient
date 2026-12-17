@@ -1279,18 +1279,22 @@ public sealed unsafe class WaterRenderer : IDisposable
             else colour = mix(body, reflected, fPbr ? schlick : schlick * gloss);
             float glintWeight = fPbr ? 0.30 : 0.25;
             colour += min(spec, fPbr ? 12.0 : 4.0) * uGlintColour * glintWeight * waterSunVis * (swash ? 0.25 : 1.0) + pb.y * waterColour;
+            vec2 nDx = dFdx(n.xz), nDy = dFdy(n.xz);
             // Biome floating algae and scum (flowmap.b * scumNormal.a, scumAlbedo.a = gloss, per-biome texture array layer in uScumIndex.r).
+            // Footprints from the plane's own derivatives: inside these branches implicit ones are undefined along a patch's edge.
             if (fScum && pb.w > 0.0)
             {
-                float flowB = texture(uFlowMap, map).b;
-                vec4 scIdx = texture(uScumIndex, map);
+                vec2 mapDx = dpx / (2.0 * uHalfWorld), mapDy = dpy / (2.0 * uHalfWorld);
+                float flowB = textureGrad(uFlowMap, map, mapDx, mapDy).b;
+                vec4 scIdx = textureGrad(uScumIndex, map, mapDx, mapDy);
                 float slot = floor(scIdx.r * 255.0 + 0.5);
                 if (flowB > 0.01 && slot >= 1.0 && scIdx.g > 0.01)
                 {
                     float layer = slot - 1.0;
                     vec2 scumUv = p * pb.w + n.xz * (scIdx.b * 0.12);
-                    vec4 sc = texture(uScumMap, vec3(scumUv, layer));
-                    vec4 snTex = texture(uScumNormal, vec3(scumUv, layer));
+                    vec2 scumDx = dpx * pb.w + nDx * (scIdx.b * 0.12), scumDy = dpy * pb.w + nDy * (scIdx.b * 0.12);
+                    vec4 sc = textureGrad(uScumMap, vec3(scumUv, layer), scumDx, scumDy);
+                    vec4 snTex = textureGrad(uScumNormal, vec3(scumUv, layer), scumDx, scumDy);
                     float scumMask = clamp(flowB * snTex.a * scIdx.g, 0.0, 1.0) * (1.0 - smoothstep(2500.0, 5000.0, dist));
                     if (scumMask > 0.004)
                     {
@@ -2359,7 +2363,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     {
         if (!Meitou || _meitou is null || _grid is not null) return;
 
-        bool farOnly = float.IsFinite(NearestWater) && NearestWater > WaveFadeEnd;
+        bool farOnly = !_eyeUnderwater && float.IsFinite(NearestWater) && NearestWater > WaveFadeEnd;
         if (farOnly)
         {
             if (_gridBuildTask is null)
@@ -3116,7 +3120,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// Whether heavy GPU water maps and polar grid are needed this frame (water visible in view, underwater, or reflections disabled so water
     /// presence is unknown).
     /// </summary>
-    bool WaterWanted => float.IsFinite(NearestWater) || (float.IsNaN(NearestWater) && !ReflectionWarm);
+    bool WaterWanted => _eyeUnderwater || float.IsFinite(NearestWater) || (float.IsNaN(NearestWater) && !ReflectionWarm);
 
     /// <summary>
     /// The Tab panel's "Water clarity x" (Meitou water; not in the game): the biome's absorption per unit of depth is divided by it, so
@@ -3366,7 +3370,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// Whether the ocean's FFT has anything to feed this frame: water within <see cref="OceanFadeEnd"/> is in view, underwater, or unknown outside
     /// pipeline warm-up.
     /// </summary>
-    bool OceanWanted => (float.IsFinite(NearestWater) && NearestWater <= OceanFadeEnd)
+    bool OceanWanted => _eyeUnderwater || (float.IsFinite(NearestWater) && NearestWater <= OceanFadeEnd)
         || (float.IsNaN(NearestWater) && !ReflectionWarm);
 
     #endregion
