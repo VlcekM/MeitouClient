@@ -715,4 +715,91 @@ public class FirstAidTests
 
         Assert.Equal(1, maxTreating);
     }
+
+    /// <summary>
+    /// #2704: in multiplayer, shift-clicking Medic must inspect the commanding seat's active squad (not seat 0's) so a joined client whose squad
+    /// includes a robot receives the Robotics job even when the host's squad has no robot.
+    /// </summary>
+    [Fact]
+    public void Multiplayer_seat_shift_medic_checks_commanding_seats_active_squad_for_robotics()
+    {
+        using var rig = new Rig(ai: false);
+        var hostHuman = rig.Add(1000, 2000, player: true, squad: 0, medic: 50, kits: "72-t");
+
+        // Second player seat (joined multiplayer client) with its own faction and active squad containing a robot.
+        var clientFaction = rig.World.Players.AddFaction(5);
+        var clientSeat = rig.World.Players.AddSeat(clientFaction);
+        var clientSquad = new Squad { Id = 10, TemplateId = "t", Faction = clientFaction.Index };
+        rig.World.Squads.Add(clientSquad);
+        clientSeat.Squad = clientSquad.Id;
+
+        var robotRace = Human with { IsRobot = true, HungerRate = 0 };
+        var clientMedic = rig.Add(1200, 2000, player: false, squad: 10, medic: 50, kits: "72-t");
+        rig.Cold(clientMedic).Faction = clientFaction.Index;
+        rig.Cold(clientMedic).IsPlayer = true;
+
+        var clientRobot = rig.Add(1220, 2000, player: false, squad: 10, medic: 10);
+        rig.Cold(clientRobot).Faction = clientFaction.Index;
+        rig.Cold(clientRobot).IsPlayer = true;
+        rig.Cold(clientRobot).Race = robotRace;
+
+        rig.Say(new MedicJobCommand([clientMedic], Job: true) { Tick = rig.World.Tick, Seat = 1 });
+        rig.World.RunTicks(2);
+
+        var jobs = rig.Cold(clientMedic).Jobs;
+        Assert.Contains(jobs, j => j.Type == TaskType.JobMedic);
+        Assert.Contains(jobs, j => j.Type == TaskType.JobRepairRobot);
+        Assert.Contains(jobs, j => j.Type == TaskType.SplintJob);
+
+        // Host's own human-only squad still receives Medic + Splint without Robotics.
+        rig.Say(new MedicJobCommand([hostHuman], Job: true) { Tick = rig.World.Tick, Seat = 0 });
+        rig.World.RunTicks(2);
+        Assert.DoesNotContain(rig.Cold(hostHuman).Jobs, j => j.Type == TaskType.JobRepairRobot);
+    }
+
+    /// <summary>
+    /// #2713: robots never eat or desire food (even with low hunger and food in their inventory).
+    /// </summary>
+    [Fact]
+    public void Robots_never_eat_or_want_food()
+    {
+        var db = KitDatabase();
+        var foodRec = new FcsRecord { StringId = "food-1", Flags = 0x10, Name = "Dried Meat", RecordType = FcsRecordType.Item };
+        foodRec.Ints["item function"] = FeedSystem.FoodFunction;
+        foodRec.Ints["inventory footprint width"] = 1;
+        foodRec.Ints["inventory footprint height"] = 1;
+        foodRec.Floats["charges"] = 15;
+        foodRec.Floats["weight kg"] = 0.2f;
+        var foodFile = new FcsFile();
+        foodFile.Records.Add(foodRec);
+        db.Apply(foodFile, "food.mod");
+        var items = new ItemFactory(db, BaseGame);
+        var feed = new FeedSystem(items, new FeedSettings { CheckEveryTicks = 1 });
+        var walk = new OpenGroundWalkability(SyntheticTown.Ground);
+        using var world = new SimWorld(new WorldSettings { Seed = 5, PublishSnapshots = false, MinPartitionSize = 1 }, walk,
+            [new PlayerSystem(), feed, new BodySystem(BaseGame, BodyOptions.Default)]);
+
+        var robotRace = Human with { IsRobot = true, HungerRate = 0 };
+        var inv = new Inventory();
+        inv.Add(items.Create("food-1")!);
+        var med = MedicalState.Create(robotRace, 50);
+        med.Hunger = 1.0f;
+        var robot = world.Characters.Spawn(new CharacterHot { Position = new Vector3(1000, 0, 2000), Alive = true }, new CharacterCold
+        {
+            Name = "Zan",
+            Faction = world.Player.Faction,
+            IsPlayer = true,
+            SquadId = 0,
+            Race = robotRace,
+            Medical = med,
+            Inventory = inv,
+        }, 0);
+        var cold = world.Characters.Cold(robot.Slot)!;
+
+        Assert.Equal(0f, FeedSystem.EatDesire(world, robot.Slot, cold));
+        world.RunTicks(5);
+        Assert.Single(inv.Items);
+        Assert.Equal(15f, inv.Items[0].Charges);
+        Assert.Equal(0f, med.Fed);
+    }
 }

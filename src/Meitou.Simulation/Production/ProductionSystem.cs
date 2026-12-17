@@ -539,7 +539,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     break;
                 case OperateOrder order:
                     {
-                        var site = Site(world, order.Site) ?? TownMachineSite(world, order.Site);
+                        string siteId = CanonicalSiteId(world, order.Site);
+                        var site = Site(world, siteId) ?? TownMachineSite(world, siteId);
                         if (site is not { Complete: true } || (Ensure(world, site) is not { } machine)) break;
                         var table = world.Characters;
 
@@ -682,7 +683,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var cold = world.Characters.Cold(slot)!;
         if (order.Row == TaskType.Prospecting) return Able(cold) && cold.WaterState != 3 ? OrderCheck.Run : OrderCheck.Blocked();
-        if (order.Site is not { } id || Site(world, id) is not { Complete: true } site || world.Machines.Find(id) is not { } m
+        if (order.Site is not { } rawId) return OrderCheck.Gone;
+        string id = CanonicalSiteId(world, rawId);
+        if (Site(world, id) is not { Complete: true } site || world.Machines.Find(id) is not { } m
             || order.Row == TaskType.UseTurret && TurretPostOf(site) is null) return OrderCheck.Gone;
         if (order.Row == TaskType.OperateStorage)
         {
@@ -720,7 +723,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void IOrderOwner.Restored(World world, OrderEntry order)
     {
-        if (order.Site is { } id && Site(world, id) is { Complete: true } site) Ensure(world, site);
+        if (order.Site is { } rawId && Site(world, CanonicalSiteId(world, rawId)) is { Complete: true } site) Ensure(world, site);
     }
 
     /// <summary>
@@ -738,13 +741,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
                 break;
             case TaskType.OperateStorage:
-                TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Haul, TaskType.OperateStorage, TaskSource.Order) { Site = order.Site });
+                TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Haul, TaskType.OperateStorage, TaskSource.Order) { Site = order.Site is { } haulSite ? CanonicalSiteId(world, haulSite) : null });
                 break;
             default:
-                if (table.Cold(slot)!.OperateSite != order.Site)
-                    TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, order.Row, TaskSource.Order) { Site = order.Site });
-
-                break;
+                {
+                    string? targetSite = order.Site is { } opSite ? CanonicalSiteId(world, opSite) : null;
+                    if (table.Cold(slot)!.OperateSite != targetSite)
+                        TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, order.Row, TaskSource.Order) { Site = targetSite });
+                    break;
+                }
         }
     }
 
@@ -1245,6 +1250,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 // A hauler an order took off its job.
                 if (cold.HaulSite is not null) { cold.HaulSite = null; cold.HaulFetch = null; }
                 continue;
+            }
+            if (IsNatural(id))
+            {
+                string canonical = CanonicalSiteId(world, id);
+                if (!ReferenceEquals(canonical, id)) { cold.OperateSite = id = canonical; }
             }
 
             if (n.Task != (byte)CharacterTask.Operate)

@@ -89,7 +89,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
         var state = table.Next;
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (!state[i].Alive || table.Cold(i) is not { Medical: { Dead: false } med, Race: { } race, Inventory: { } own } cold)
+            if (!state[i].Alive || table.Cold(i) is not { Medical: { Dead: false } med, Race: { IsRobot: false } race, Inventory: { } own } cold)
                 continue;
             bool animal = !med.HasStatsObject;
             bool playerOwn = world.Players.Includes(cold);
@@ -135,7 +135,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// </summary>
     internal static float EatDesire(World world, int slot, CharacterCold c)
     {
-        if (c is not { Medical: { Dead: false } med, Race: { } race }) return 0;
+        if (c is not { Medical: { Dead: false } med, Race: { IsRobot: false } race }) return 0;
         if (!WantsFood(world, c, med) || med.Fed > 0 || !(med.Hunger < HungryBelow) || med.Hunger > FoodOnGroundBelow) return 0;
 
         var senses = CharacterFacts.Senses(world, slot);

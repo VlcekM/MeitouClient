@@ -830,6 +830,40 @@ public class ProductionTests
         Assert.Equal(0, dry.Inputs[0].Level);
     }
 
+    /// <summary>
+    /// #2708: a natural rock id whose record and X/Z match a complete zone-saved building canonicalizes to that building's id so workers are never
+    /// split across two machines for the same physical rock, and RestoreRock skips creating a duplicate natural machine.
+    /// </summary>
+    [Fact]
+    public void Natural_rock_id_canonicalizes_to_matching_zone_saved_building()
+    {
+        using var rig = new Rig(Database(), Constants, [Well]);
+        var saved = new BuildSite
+        {
+            Id = "765-zone21.25-INGAME",
+            Record = Well,
+            Name = "Iron Resource",
+            Position = new Vector3(-48139.35f, 328.02f, -28106.11f),
+            Owner = rig.World.Player.Faction,
+            Materials = [],
+            Complete = true,
+        };
+        rig.World.Buildings.Add(saved);
+
+        string naturalId = ProductionSystem.NaturalId(Well, new Vector3(-48140f, 314.39f, -28107f));
+        Assert.Equal(saved.Id, rig.Production.CanonicalSiteId(rig.World, naturalId));
+        Assert.Null(rig.Production.RestoreRock(rig.World, naturalId, rig.World.Player.Faction, 0));
+
+        // AddJob targeting the natural rock id stores the canonical zone-saved building id instead.
+        var worker = rig.Add(0, StatsEnumerated.Labouring, 50);
+        rig.World.Commands.Enqueue(new AddJob([worker], Meitou.Data.Gameplay.Ai.TaskType.OperateMachinery, naturalId) { Tick = rig.World.Tick });
+        rig.World.RunTicks(2);
+
+        var jobs = rig.World.Characters.Cold(worker.Slot)!.Jobs;
+        Assert.Contains(jobs, j => j.Type == Meitou.Data.Gameplay.Ai.TaskType.OperateMachinery && j.Site == saved.Id);
+        Assert.DoesNotContain(jobs, j => j.Site == naturalId);
+    }
+
     #endregion
 
     #region Production holds
