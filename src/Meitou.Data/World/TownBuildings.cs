@@ -213,13 +213,15 @@ public sealed record TownBuilding(string InstanceId, string BuildingId, string N
     /// </summary>
     public ZoneCoordinate Zone { get; init; }
     /// <summary>
-    /// Cached value of <see cref="Key"/> once computed from <see cref="Zone"/> and <see cref="InstanceId"/>.
+    /// <see cref="Key"/> of each building once computed from <see cref="Zone"/> and <see cref="InstanceId"/>, by the building itself: kept off the
+    /// record, whose equality and copies take in every field (a cached field changed a building's hash when its key was first read, and a copy
+    /// with another zone kept the old key), and off the wire.
     /// </summary>
-    string? _key;
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TownBuilding, string> KeysByBuilding = new();
     /// <summary>
     /// Its run-time name (<see cref="BuildingKey"/>): what fixtures, doors and the renderer's placements know it by.
     /// </summary>
-    public string Key => RuntimeKey ?? (_key ??= BuildingKey.Of(Zone, InstanceId));
+    public string Key => RuntimeKey ?? KeysByBuilding.GetValue(this, static b => BuildingKey.Of(b.Zone, b.InstanceId));
     /// <summary>
     /// The run-time name of a building that is no level placement (a player-built one, known by its instance id alone); null: the zone's key.
     /// </summary>
