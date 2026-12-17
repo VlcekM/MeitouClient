@@ -66,6 +66,11 @@ public sealed partial class WwisePlayer
         /// The object's own switch values by group id (override the global states for the sounds playing on it).
         /// </summary>
         public readonly Dictionary<uint, uint> Switches = [];
+        /// <summary>
+        /// The host's gain on everything the object plays, dry and sent (<see cref="SetObjectGain"/>; 1: as the banks have it). Written by the host,
+        /// read by the audio thread each block.
+        /// </summary>
+        public volatile float Gain = 1;
 
         /// <summary>
         /// Places the object (any thread).
@@ -104,6 +109,13 @@ public sealed partial class WwisePlayer
     /// exists does nothing.
     /// </summary>
     public void RegisterObject(ulong id) => ObjectState(id);
+
+    /// <summary>
+    /// Scales everything the object plays, dry and sent, from the next block on: Meitou's own control for a player setting (the Audio settings'
+    /// Machine volume, <see cref="WorldEmitters.MachineGain"/>, the only caller), not a Wwise call. 0 silences, 1 (the default) leaves the banks'
+    /// level; a value that is not finite counts as 1. Cheap: no command is queued.
+    /// </summary>
+    internal void SetObjectGain(ulong id, float gain) => ObjectState(id).Gain = float.IsFinite(gain) ? Math.Max(0, gain) : 1;
 
     /// <summary>
     /// Forgets the object and ends everything playing on it at once (what Wwise does when a game object is unregistered); its position, switches and

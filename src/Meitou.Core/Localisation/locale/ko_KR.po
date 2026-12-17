@@ -10034,3 +10034,9 @@ msgstr "서버 관리자가 당신의 Meitou {1}을(를) 공용 풀로 되돌렸
 
 msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
 msgstr "당신이 오프라인인 동안 서버 관리자가 당신의 Meitou {1}을(를) 공용 풀로 되돌렸습니다. 이제 {2}입니다."
+
+msgid "Machine volume"
+msgstr "기계 음량"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "가동 중인 기계의 웅웅거림과 갈리는 소리의 음량: 드릴, 우물, 발전기, 풍력 발전기, 배터리, 가공기, 증류기, 베틀, 작업대, 램프 (게임: 100%)."

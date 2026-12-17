@@ -77,7 +77,8 @@ sealed class WorldAudio(GameHost host)
         UpdateEffectEmitters(Emitters!);
         _foliageEmitters.Update(Emitters!, eye);
         host.CorpseFlies.UpdateCorpseFlyEmitters(Emitters!);
-        Emitters!.Update(eye);
+        Emitters!.MachineGain = Math.Clamp(host.Config.Audio?.Machine ?? 1, 0, 1);
+        Emitters.Update(eye);
         _doorSounds!.FixBreak = host.Config.FixDoorBreak;
         UpdateDoorSounds(eye);
     }

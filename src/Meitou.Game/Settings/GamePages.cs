@@ -213,6 +213,7 @@ sealed class GamePages(SettingsMenu menu)
         Volume("Sfx volume", a => a.Sfx, (a, v) => a with { Sfx = v }),
         Volume("UI volume", a => a.Ui, (a, v) => a with { Ui = v }),
         Volume("VO volume", a => a.Vo, (a, v) => a with { Vo = v }),
+        Volume("Machine volume", a => a.Machine, (a, v) => a with { Machine = v }, faithful: 1),
         new("Music frequency", AudioSettings.MinFrequency, AudioSettings.MaxFrequency,
             () => (menu.Config.Audio ??= new()).MusicFrequency,
             v =>
@@ -283,16 +284,17 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// A volume slider 0..1 shown as a percentage, marked at the game's 0.5; a change calls <see cref="SettingsMenu.AudioChanged"/>.
+    /// A volume slider 0..1 shown as a percentage, marked at the game's value (<paramref name="faithful"/>: 0.5, the original's volumes' default);
+    /// a change calls <see cref="SettingsMenu.AudioChanged"/>.
     /// </summary>
-    Slider Volume(string label, Func<AudioSettings, float> get, Func<AudioSettings, float, AudioSettings> set) =>
+    Slider Volume(string label, Func<AudioSettings, float> get, Func<AudioSettings, float, AudioSettings> set, float faithful = 0.5f) =>
         new(label, 0, 1, () => get(menu.Config.Audio ??= new()),
             v =>
             {
                 menu.Config.Audio = set(menu.Config.Audio ?? new(), Math.Clamp(v, 0, 1));
                 menu.AudioChanged?.Invoke();
             },
-            "0.00", Text: v => $"{v * 100:0}%", Faithful: 0.5f, Scale: 100);
+            "0.00", Text: v => $"{v * 100:0}%", Faithful: faithful, Scale: 100);
 
     /// <summary>
     /// The attackers per target slider, 1 to 5; a change goes to <see cref="SettingsMenu.AttackSlotsChanged"/>.
@@ -779,6 +781,8 @@ sealed class GamePages(SettingsMenu menu)
             "Volume of combat, building and other sound effects.",
             "Volume of the interface sounds.",
             "Volume of the voices.",
+            "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, "
+            + "benches and lamps (the game: 100%).",
             "Average minutes of silence between pieces of biome music.",
             "The most sounds heard at once: the loudest play, quieter ones wait silently and come back when they are loud enough. Lower it if big "
             + "fights stutter; All mixes every sound.",
