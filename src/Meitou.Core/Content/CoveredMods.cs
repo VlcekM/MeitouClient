@@ -374,6 +374,24 @@ public static class CoveredMods
         "xp_info", [new(3795213616, 1788472284)], "[Meitou Client] XP Info Port", "XpInfo", 3844431170, "dxseba");
 
     /// <summary>
+    /// luckyren's "Cannibalism" (workshop 3797113265, matched against its 2026-09-08 update), with SavageBulldog's multiplayer port.
+    /// </summary>
+    static readonly EndorsedPort CannibalismMultiplayer = new(
+        "CannibalismTask", [new(3797113265, 1788868831)], "[MeitouClient] Cannibalism Port", "MeitouCannibalismPort", 3856990942, "SavageBulldog");
+
+    /// <summary>
+    /// Lingyang crow's "Sparring" (workshop 3776308916, matched against its 2026-08-29 update), with SavageBulldog's multiplayer port.
+    /// </summary>
+    static readonly EndorsedPort SparringMultiplayer = new(
+        "Sparring", [new(3776308916, 1788023150)], "[MeitouClient] Sparring Port", "MeitouSparringPort", 3857271598, "SavageBulldog");
+
+    /// <summary>
+    /// enth's "Nitoryu: Dual Wielding Combat System" (workshop 3812165089, matched against its 2026-10-18 update), with SavageBulldog's multiplayer port.
+    /// </summary>
+    static readonly EndorsedPort NitoryuMultiplayer = new(
+        "Nitoryu", [new(3812165089, 1792351233)], "[MeitouClient] Nitoryu Port", "MeitouNitoryuPort", 3857167195, "SavageBulldog");
+
+    /// <summary>
     /// Steam Workshop ports Meitou endorses. For originals with alternatives, the first entry is the default offer.
     /// </summary>
     public static IReadOnlyList<EndorsedPort> Endorsed { get; } =
@@ -430,6 +448,8 @@ public static class CoveredMods
         new(null, [new(3841482484)], "[Meitou Client] Transmog Port", null, 3845651204, "dxseba"),
         new(null, [new(3799167934)], "[Meitou Client] Uncap Defence Port", null, 3845651234, "dxseba"),
         new("Sparring", [new(3776308916)], "[Meitou] Sparring", "SparringMeitou", 3842016392, "BeatTheCount"),
+
+        CannibalismMultiplayer, SparringMultiplayer, NitoryuMultiplayer,
     ];
 
     /// <summary>

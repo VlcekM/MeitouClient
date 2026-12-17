@@ -1208,6 +1208,9 @@ URL:Meitou join link
 [Meitou Client] Weapon Dodge & Guard Port
 [Meitou Client] Work for Cats Port
 [Meitou Client] XP Info Port
+[MeitouClient] Cannibalism Port
+[MeitouClient] Nitoryu Port
+[MeitouClient] Sparring Port
 [MeitouClient] Execution
 [Meitou] Proving Grounds
 [Meitou] Sparring
@@ -1239,6 +1242,7 @@ walk lower
 walk upper
 world Y pos
 yyyy-MM-dd HH:mm
+Nitoryu
 Extra Inventory Sections Plugin
 Go Prone
 Guild Escort Contracts
