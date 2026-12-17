@@ -146,11 +146,16 @@ static partial class TerrainShaders
         {
             vCliffBlend = vec2(0.5);
             vec2 p = uNode.xy + aGrid * (uNode.z / uNode.w);
-            float d = distance(vec3(p.x, terrainHeight(p), p.y), uEye);
+            float h = terrainHeight(p);
+            float d = distance(vec3(p.x, h, p.y), uEye);
             float k = uMorph.x >= 1e30 ? 0.0 : clamp((d - uMorph.x) / (uMorph.y - uMorph.x), 0.0, 1.0);
-            vec2 g = aGrid - mod(aGrid, 2.0) * k;
-            p = uNode.xy + g * (uNode.z / uNode.w);
-            vWorld = vec3(p.x, terrainHeight(p), p.y);
+            vec2 off = mod(aGrid, 2.0);
+            if (k > 0.0 && (off.x != 0.0 || off.y != 0.0))
+            {
+                p = uNode.xy + (aGrid - off * k) * (uNode.z / uNode.w);
+                h = terrainHeight(p);
+            }
+            vWorld = vec3(p.x, h, p.y);
             vNormal = vWorld;   // patches: the undisplaced point (the material's coordinates, as the tessellated twin's); the normal comes from the height field
             gl_Position = uViewProjection * vec4(vWorld, 1.0);
         }
@@ -448,11 +453,16 @@ static partial class TerrainShaders
         void main()
         {
             vec2 p = uNode.xy + aGrid * (uNode.z / uNode.w);
-            float d = distance(vec3(p.x, terrainHeight(p), p.y), uEye);
+            float h = terrainHeight(p);
+            float d = distance(vec3(p.x, h, p.y), uEye);
             float k = uMorph.x >= 1e30 ? 0.0 : clamp((d - uMorph.x) / (uMorph.y - uMorph.x), 0.0, 1.0);
-            vec2 g = aGrid - mod(aGrid, 2.0) * k;
-            p = uNode.xy + g * (uNode.z / uNode.w);
-            vcWorld = vec3(p.x, terrainHeight(p), p.y);
+            vec2 off = mod(aGrid, 2.0);
+            if (k > 0.0 && (off.x != 0.0 || off.y != 0.0))
+            {
+                p = uNode.xy + (aGrid - off * k) * (uNode.z / uNode.w);
+                h = terrainHeight(p);
+            }
+            vcWorld = vec3(p.x, h, p.y);
             float ground, cliff, cliffCover = 0.0, absorb;
             vec3 n;
             bool ranRelief = false;

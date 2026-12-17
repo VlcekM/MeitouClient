@@ -602,7 +602,9 @@ sealed class MaterialCache : IDisposable
         if (want > _slots.Length)
         {
             (_shrinkSince, _shrinkPeak) = (0, 0);
-            StartResize(want, t);
+            // Grow geometrically above 256 pages (256 -> 512 -> 1024 -> 2048) to avoid repeated 128-page pool reallocations during flights.
+            int grown = _slots.Length >= 256 ? Math.Min(_maxPages, Math.Max(want, _slots.Length * 2)) : want;
+            StartResize(grown, t);
             return;
         }
         if (want != 0 && want > _slots.Length - PageStep)

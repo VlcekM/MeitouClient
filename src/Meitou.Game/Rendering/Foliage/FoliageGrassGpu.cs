@@ -64,6 +64,12 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     bool _ownsKernels;
 
     /// <summary>
+    /// Whether this store owns the cull/order compute kernels and <see cref="_scratch"/> (handed off on resize so growing never recompiles shaders
+    /// or reallocates the 64 MB scratch ring).
+    /// </summary>
+    bool _ownsKernels;
+
+    /// <summary>
     /// The pages hidden behind the last frame's surfaces are left out of the main view (docs/render-foliage.md; <c>MEITOU_GRASS_OCCLUSION=0</c>
     /// turns it off, for comparing).
     /// </summary>
@@ -115,7 +121,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     {
         this._ctx = ctx;
         SlotCapacity = slotCapacity;
-        if (from is { _ownsKernels: true })
+        if (from is { _ownsKernels: true, _cull: not null })
         {
             (_cull, _order, _cullPipe, _orderPipe) = (from._cull, from._order, from._cullPipe, from._orderPipe);
             (_cullBindings, _orderBindings, _scratch) = (from._cullBindings, from._orderBindings, from._scratch);
@@ -164,16 +170,19 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     {
         if (_ownsKernels)
         {
-            foreach (var p in new[] { _cull, _order })
-                if (p is not null)
-                {
-                    _ctx.Pipelines.Forget(p.Value);
-                    _ctx.Shaders.Dispose(p.Value);
-                }
+            if (_cull is { } cull)
+            {
+                _ctx.Pipelines.Forget(cull);
+                _ctx.Shaders.Dispose(cull);
+            }
+            if (_order is { } order)
+            {
+                _ctx.Pipelines.Forget(order);
+                _ctx.Shaders.Dispose(order);
+            }
             _scratch?.Dispose();
             _ownsKernels = false;
         }
-
         _arena.Dispose();
         _slots.Dispose();
         _prefixes.Dispose();

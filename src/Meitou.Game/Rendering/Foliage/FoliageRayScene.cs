@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
@@ -161,7 +162,8 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     public void Instances(Vector3 eye, float range, float minRadius,
         List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into,
         float belowRadius = float.PositiveInfinity, float minAngle = 0, Func<FoliageGroup, float>? drawn = null,
-        Func<FoliageZoneState, float>? zoneMargin = null, RayLodView lod = default, float slack = 0, int limit = int.MaxValue)
+        Func<FoliageZoneState, float>? zoneMargin = null, RayLodView lod = default, float slack = 0, int limit = int.MaxValue,
+        bool sortTop = true)
     {
         if (limit <= 0) return;
 
@@ -170,7 +172,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
         _orders.Clear();
 
         ScanZones(eye, range, (minRadius, belowRadius, minAngle, slack), drawn, zoneMargin);
-        EmitTop(_hits, _orders, into, lod, limit);
+        EmitTop(_hits, _orders, into, lod, limit, sortTop);
     }
 
     /// <summary>
@@ -181,7 +183,8 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     public void InstancesPair(Vector3 eye, float range, float bigMinRadius, float smallMinRadius, float smallMinAngle,
         List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> bigInto, int bigLimit,
         List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> smallInto, int smallLimit,
-        Func<FoliageGroup, float>? drawn = null, Func<FoliageZoneState, float>? zoneMargin = null, RayLodView lod = default, float smallSlack = 0)
+        Func<FoliageGroup, float>? drawn = null, Func<FoliageZoneState, float>? zoneMargin = null, RayLodView lod = default, float smallSlack = 0,
+        bool sortTop = true)
     {
         if (bigLimit <= 0 && smallLimit <= 0) return;
 
@@ -192,8 +195,8 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
         _smallOrders.Clear();
 
         ScanZonesPair(eye, range, (bigMinRadius, smallMinRadius, smallMinAngle, smallSlack), drawn, zoneMargin);
-        if (bigLimit > 0) EmitTop(_hits, _orders, bigInto, lod, bigLimit);
-        if (smallLimit > 0) EmitTop(_smallHits, _smallOrders, smallInto, lod, smallLimit);
+        if (bigLimit > 0) EmitTop(_hits, _orders, bigInto, lod, bigLimit, sortTop);
+        if (smallLimit > 0) EmitTop(_smallHits, _smallOrders, smallInto, lod, smallLimit, sortTop);
     }
 
     /// <summary>
@@ -244,7 +247,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
 
                 int groupIndex = _groups.Count;
                 _groups.Add((g, mesh, FoliageRenderer.AppearedAt(g)));
-                var spheres = g.EnsureSpheres().AsSpan();
+                var spheres = g.EnsureSpheres();
                 if (canBig && !canSmall) ScanGroupBig(spheres, groupIndex, eye, groupRange, bigMin);
                 else if (!canBig) ScanGroupSmall(spheres, groupIndex, eye, groupRange, smallMin, bigMin, smallAngle, smallSlack, maxAngleDistance);
                 else ScanGroupBoth(spheres, groupIndex, eye, groupRange, bigMin, smallMin, smallAngle, smallSlack, maxAngleDistance);
@@ -253,18 +256,48 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     }
 
     /// <summary>
-    /// Scans a pure big-foliage group's compact spheres into <see cref="_hits"/> and <see cref="_orders"/>.
+    /// Scans a pure big-foliage group's SoA spheres into <see cref="_hits"/> and <see cref="_orders"/> using 8-wide SIMD culling.
     /// </summary>
-    void ScanGroupBig(ReadOnlySpan<Vector4> spheres, int groupIndex, Vector3 eye, float range, float bigMin)
+    void ScanGroupBig(FoliageGroup.SphereSoA spheres, int groupIndex, Vector3 eye, float range, float bigMin)
     {
-        for (int i = 0; i < spheres.Length; i++)
+        float[] xs = spheres.X, ys = spheres.Y, zs = spheres.Z, rs = spheres.R;
+        int n = xs.Length, i = 0;
+        if (Vector256.IsHardwareAccelerated && n >= 8)
         {
-            var s = spheres[i];
-            float w = s.W;
+            var ex = Vector256.Create(eye.X);
+            var ey = Vector256.Create(eye.Y);
+            var ez = Vector256.Create(eye.Z);
+            var vRange = Vector256.Create(range);
+            var vBigMin = Vector256.Create(bigMin);
+            int limit = n - 8;
+            for (; i <= limit; i += 8)
+            {
+                var r = Vector256.Create(rs, i);
+                var dx = Vector256.Create(xs, i) - ex;
+                var dy = Vector256.Create(ys, i) - ey;
+                var dz = Vector256.Create(zs, i) - ez;
+                var distSq = dx * dx + dy * dy + dz * dz;
+                var maxC = vRange + r;
+                uint mask = Vector256.ExtractMostSignificantBits(
+                    Vector256.BitwiseAnd(Vector256.GreaterThanOrEqual(r, vBigMin), Vector256.LessThanOrEqual(distSq, maxC * maxC)));
+                while (mask != 0u)
+                {
+                    int lane = BitOperations.TrailingZeroCount(mask);
+                    mask &= mask - 1u;
+                    int idx = i + lane;
+                    float d = MathF.Sqrt(distSq.GetElement(lane)) - rs[idx];
+                    _orders.Add(new RayOrder(d, _hits.Count));
+                    _hits.Add((groupIndex, idx, d));
+                }
+            }
+        }
+        for (; i < n; i++)
+        {
+            float w = rs[i];
             if (w < bigMin) continue;
 
             float maxCenter = range + w;
-            float dx = s.X - eye.X, dy = s.Y - eye.Y, dz = s.Z - eye.Z;
+            float dx = xs[i] - eye.X, dy = ys[i] - eye.Y, dz = zs[i] - eye.Z;
             float distSq = dx * dx + dy * dy + dz * dz;
             if (distSq > maxCenter * maxCenter) continue;
 
@@ -275,48 +308,132 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     }
 
     /// <summary>
-    /// Scans a pure small-foliage group's compact spheres into <see cref="_smallHits"/> and <see cref="_smallOrders"/>.
+    /// Scans a pure small-foliage group's SoA spheres into <see cref="_smallHits"/> and <see cref="_smallOrders"/> using 8-wide SIMD culling.
     /// </summary>
-    void ScanGroupSmall(ReadOnlySpan<Vector4> spheres, int groupIndex, Vector3 eye, float range, float smallMin, float bigMin,
+    void ScanGroupSmall(FoliageGroup.SphereSoA spheres, int groupIndex, Vector3 eye, float range, float smallMin, float bigMin,
         float smallAngle, float smallSlack, float maxAngleDistance)
     {
-        for (int i = 0; i < spheres.Length; i++)
+        float[] xs = spheres.X, ys = spheres.Y, zs = spheres.Z, rs = spheres.R;
+        int n = xs.Length, i = 0;
+        bool angled = smallAngle > 0;
+        if (Vector256.IsHardwareAccelerated && n >= 8)
         {
-            var s = spheres[i];
-            float w = s.W;
+            var ex = Vector256.Create(eye.X);
+            var ey = Vector256.Create(eye.Y);
+            var ez = Vector256.Create(eye.Z);
+            var vRange = Vector256.Create(range);
+            var vSmallMin = Vector256.Create(smallMin);
+            var vBigMin = Vector256.Create(bigMin);
+            var vMaxAng = Vector256.Create(maxAngleDistance);
+            var vSlack = Vector256.Create(smallSlack);
+            int limit = n - 8;
+            for (; i <= limit; i += 8)
+            {
+                var r = Vector256.Create(rs, i);
+                var radOk = Vector256.BitwiseAnd(Vector256.GreaterThanOrEqual(r, vSmallMin), Vector256.LessThan(r, vBigMin));
+                var maxC = vRange + r;
+                if (angled) maxC = Vector256.Min(maxC, r * vMaxAng + vSlack);
+                var dx = Vector256.Create(xs, i) - ex;
+                var dy = Vector256.Create(ys, i) - ey;
+                var dz = Vector256.Create(zs, i) - ez;
+                var distSq = dx * dx + dy * dy + dz * dz;
+                uint mask = Vector256.ExtractMostSignificantBits(Vector256.BitwiseAnd(radOk, Vector256.LessThanOrEqual(distSq, maxC * maxC)));
+                while (mask != 0u)
+                {
+                    int lane = BitOperations.TrailingZeroCount(mask);
+                    mask &= mask - 1u;
+                    int idx = i + lane;
+                    float w = rs[idx];
+                    float d = MathF.Sqrt(distSq.GetElement(lane)) - w;
+                    float key = angled ? MathF.Max(d, 0f) / w : d;
+                    _smallOrders.Add(new RayOrder(key, _smallHits.Count));
+                    _smallHits.Add((groupIndex, idx, d));
+                }
+            }
+        }
+        for (; i < n; i++)
+        {
+            float w = rs[i];
             if (w < smallMin || w >= bigMin) continue;
 
             float maxCenter = range + w;
-            if (smallAngle > 0) maxCenter = MathF.Min(maxCenter, w * maxAngleDistance + smallSlack);
+            if (angled) maxCenter = MathF.Min(maxCenter, w * maxAngleDistance + smallSlack);
 
-            float dx = s.X - eye.X, dy = s.Y - eye.Y, dz = s.Z - eye.Z;
+            float dx = xs[i] - eye.X, dy = ys[i] - eye.Y, dz = zs[i] - eye.Z;
             float distSq = dx * dx + dy * dy + dz * dz;
             if (distSq > maxCenter * maxCenter) continue;
 
             float d = MathF.Sqrt(distSq) - w;
-            float key = smallAngle > 0 ? MathF.Max(d, 0f) / w : d;
+            float key = angled ? MathF.Max(d, 0f) / w : d;
             _smallOrders.Add(new RayOrder(key, _smallHits.Count));
             _smallHits.Add((groupIndex, i, d));
         }
     }
 
     /// <summary>
-    /// Scans a mixed group whose instances span both big and small foliage radii.
+    /// Scans a mixed group whose instances span both big and small foliage radii using 8-wide SIMD culling.
     /// </summary>
-    void ScanGroupBoth(ReadOnlySpan<Vector4> spheres, int groupIndex, Vector3 eye, float range, float bigMin, float smallMin,
+    void ScanGroupBoth(FoliageGroup.SphereSoA spheres, int groupIndex, Vector3 eye, float range, float bigMin, float smallMin,
         float smallAngle, float smallSlack, float maxAngleDistance)
     {
-        for (int i = 0; i < spheres.Length; i++)
+        float[] xs = spheres.X, ys = spheres.Y, zs = spheres.Z, rs = spheres.R;
+        int n = xs.Length, i = 0;
+        bool angled = smallAngle > 0;
+        if (Vector256.IsHardwareAccelerated && n >= 8)
         {
-            var s = spheres[i];
-            float w = s.W;
+            var ex = Vector256.Create(eye.X);
+            var ey = Vector256.Create(eye.Y);
+            var ez = Vector256.Create(eye.Z);
+            var vRange = Vector256.Create(range);
+            var vSmallMin = Vector256.Create(smallMin);
+            var vBigMin = Vector256.Create(bigMin);
+            var vMaxAng = Vector256.Create(maxAngleDistance);
+            var vSlack = Vector256.Create(smallSlack);
+            int limit = n - 8;
+            for (; i <= limit; i += 8)
+            {
+                var r = Vector256.Create(rs, i);
+                var isBig = Vector256.GreaterThanOrEqual(r, vBigMin);
+                var maxC = vRange + r;
+                if (angled)
+                    maxC = Vector256.ConditionalSelect(isBig, maxC, Vector256.Min(maxC, r * vMaxAng + vSlack));
+                var dx = Vector256.Create(xs, i) - ex;
+                var dy = Vector256.Create(ys, i) - ey;
+                var dz = Vector256.Create(zs, i) - ez;
+                var distSq = dx * dx + dy * dy + dz * dz;
+                uint mask = Vector256.ExtractMostSignificantBits(
+                    Vector256.BitwiseAnd(Vector256.GreaterThanOrEqual(r, vSmallMin), Vector256.LessThanOrEqual(distSq, maxC * maxC)));
+                while (mask != 0u)
+                {
+                    int lane = BitOperations.TrailingZeroCount(mask);
+                    mask &= mask - 1u;
+                    int idx = i + lane;
+                    float w = rs[idx];
+                    float d = MathF.Sqrt(distSq.GetElement(lane)) - w;
+                    if (w >= bigMin)
+                    {
+                        _orders.Add(new RayOrder(d, _hits.Count));
+                        _hits.Add((groupIndex, idx, d));
+                    }
+                    else
+                    {
+                        float key = angled ? MathF.Max(d, 0f) / w : d;
+                        _smallOrders.Add(new RayOrder(key, _smallHits.Count));
+                        _smallHits.Add((groupIndex, idx, d));
+                    }
+                }
+            }
+        }
+        for (; i < n; i++)
+        {
+            float w = rs[i];
             if (w < smallMin) continue;
 
             bool big = w >= bigMin;
             float maxCenter = range + w;
-            if (!big && smallAngle > 0) maxCenter = MathF.Min(maxCenter, w * maxAngleDistance + smallSlack);
+            if (!big && angled) maxCenter = MathF.Min(maxCenter, w * maxAngleDistance + smallSlack);
 
-            float dx = s.X - eye.X, dy = s.Y - eye.Y, dz = s.Z - eye.Z;
+            float dx = xs[i] - eye.X, dy = ys[i] - eye.Y, dz = zs[i] - eye.Z;
             float distSq = dx * dx + dy * dy + dz * dz;
             if (distSq > maxCenter * maxCenter) continue;
 
@@ -328,7 +445,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
             }
             else
             {
-                float key = smallAngle > 0 ? MathF.Max(d, 0f) / w : d;
+                float key = angled ? MathF.Max(d, 0f) / w : d;
                 _smallOrders.Add(new RayOrder(key, _smallHits.Count));
                 _smallHits.Add((groupIndex, i, d));
             }
@@ -378,47 +495,74 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     }
 
     /// <summary>
-    /// Scans one group's compact spheres into <see cref="_hits"/> and <see cref="_orders"/> without touching its 96-byte records until selection.
+    /// Scans one group's SoA spheres into <see cref="_hits"/> and <see cref="_orders"/> using 8-wide SIMD culling.
     /// </summary>
-    void ScanGroup(Vector4[] spheres, int groupIndex, Vector3 eye,
+    void ScanGroup(FoliageGroup.SphereSoA spheres, int groupIndex, Vector3 eye,
         (float Range, float MinRadius, float BelowRadius, float MinAngle, float Slack, float MaxAngleDistance) limits)
     {
         var (range, minRadius, belowRadius, minAngle, slack, maxAngleDistance) = limits;
-        var span = spheres.AsSpan();
-
-        for (int i = 0; i < span.Length; i++)
+        float[] xs = spheres.X, ys = spheres.Y, zs = spheres.Z, rs = spheres.R;
+        int n = xs.Length, i = 0;
+        bool angled = minAngle > 0;
+        if (Vector256.IsHardwareAccelerated && n >= 8)
         {
-            var s = span[i];
-            float w = s.W;
+            var ex = Vector256.Create(eye.X);
+            var ey = Vector256.Create(eye.Y);
+            var ez = Vector256.Create(eye.Z);
+            var vRange = Vector256.Create(range);
+            var vMinR = Vector256.Create(minRadius);
+            var vBelowR = Vector256.Create(belowRadius);
+            var vMaxAng = Vector256.Create(maxAngleDistance);
+            var vSlack = Vector256.Create(slack);
+            int limit = n - 8;
+            for (; i <= limit; i += 8)
+            {
+                var r = Vector256.Create(rs, i);
+                var radOk = Vector256.BitwiseAnd(Vector256.GreaterThanOrEqual(r, vMinR), Vector256.LessThan(r, vBelowR));
+                var maxC = vRange + r;
+                if (angled) maxC = Vector256.Min(maxC, r * vMaxAng + vSlack);
+                var dx = Vector256.Create(xs, i) - ex;
+                var dy = Vector256.Create(ys, i) - ey;
+                var dz = Vector256.Create(zs, i) - ez;
+                var distSq = dx * dx + dy * dy + dz * dz;
+                uint mask = Vector256.ExtractMostSignificantBits(Vector256.BitwiseAnd(radOk, Vector256.LessThanOrEqual(distSq, maxC * maxC)));
+                while (mask != 0u)
+                {
+                    int lane = BitOperations.TrailingZeroCount(mask);
+                    mask &= mask - 1u;
+                    int idx = i + lane;
+                    float w = rs[idx];
+                    float d = MathF.Sqrt(distSq.GetElement(lane)) - w;
+                    _orders.Add(new RayOrder(angled ? MathF.Max(d, 0f) / w : d, _hits.Count));
+                    _hits.Add((groupIndex, idx, d));
+                }
+            }
+        }
+        for (; i < n; i++)
+        {
+            float w = rs[i];
             if (w < minRadius || w >= belowRadius) continue;
 
             float maxCenter = range + w;
-            if (minAngle > 0) maxCenter = MathF.Min(maxCenter, w * maxAngleDistance + slack);
+            if (angled) maxCenter = MathF.Min(maxCenter, w * maxAngleDistance + slack);
 
-            float dx = s.X - eye.X, dy = s.Y - eye.Y, dz = s.Z - eye.Z;
+            float dx = xs[i] - eye.X, dy = ys[i] - eye.Y, dz = zs[i] - eye.Z;
             float distSq = dx * dx + dy * dy + dz * dz;
             if (distSq > maxCenter * maxCenter) continue;
 
             float d = MathF.Sqrt(distSq) - w;
-            if (minAngle <= 0)
-            {
-                _orders.Add(new RayOrder(d, _hits.Count));
-                _hits.Add((groupIndex, i, d));
-            }
-            else
-            {
-                _orders.Add(new RayOrder(MathF.Max(d, 0f) / w, _hits.Count));
-                _hits.Add((groupIndex, i, d));
-            }
+            _orders.Add(new RayOrder(angled ? MathF.Max(d, 0f) / w : d, _hits.Count));
+            _hits.Add((groupIndex, i, d));
         }
     }
 
     /// <summary>
-    /// Partitions and sorts the top <paramref name="limit"/> candidates from <paramref name="hitList"/> / <paramref name="orderList"/>, resolves
-    /// their generated rock levels, and appends them to <paramref name="into"/>.
+    /// Partitions (and when <paramref name="sortTop"/> is set, sorts) the top <paramref name="limit"/> candidates from
+    /// <paramref name="hitList"/> / <paramref name="orderList"/>, resolves their generated rock levels, and appends them to <paramref name="into"/>.
     /// </summary>
     void EmitTop(List<(int Group, int Instance, float Distance)> hitList, List<RayOrder> orderList,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into, RayLodView lod, int limit)
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into, RayLodView lod, int limit,
+        bool sortTop = true)
     {
         if (orderList.Count == 0) return;
 
@@ -427,7 +571,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
         if (orders.Length > take) SelectTop(orders, take);
 
         var top = orders[..take];
-        top.Sort();
+        if (sortTop) top.Sort();
 
         var groups = CollectionsMarshal.AsSpan(_groups);
         var hits = CollectionsMarshal.AsSpan(hitList);

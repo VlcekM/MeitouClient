@@ -54,10 +54,42 @@ sealed class FoliageGroup
     public bool SpheresReady;
 
     /// <summary>
-    /// Compact 16-byte copy of each instance's bounding sphere (matching <see cref="Instances"/> order), lazily built for ray-scene scans so they
-    /// stream 16 bytes per instance instead of striding across 96-byte <see cref="FoliageInstanceRecord"/> structs.
+    /// Structure-of-arrays bounding spheres (X, Y, Z, radius) matching <see cref="Instances"/> order so SIMD scans stream 8 spheres per vector
+    /// without striding across 96-byte <see cref="FoliageInstanceRecord"/> structs or shuffles.
     /// </summary>
-    public Vector4[]? Spheres;
+    internal sealed class SphereSoA(float[] x, float[] y, float[] z, float[] r)
+    {
+        /// <summary>
+        /// Sphere centre X coordinates.
+        /// </summary>
+        public readonly float[] X = x;
+
+        /// <summary>
+        /// Sphere centre Y coordinates.
+        /// </summary>
+        public readonly float[] Y = y;
+
+        /// <summary>
+        /// Sphere centre Z coordinates.
+        /// </summary>
+        public readonly float[] Z = z;
+
+        /// <summary>
+        /// Sphere radii.
+        /// </summary>
+        public readonly float[] R = r;
+
+        /// <summary>
+        /// Number of spheres stored.
+        /// </summary>
+        public int Count => X.Length;
+    }
+
+    /// <summary>
+    /// Compact structure-of-arrays copy of each instance's bounding sphere (matching <see cref="Instances"/> order), lazily built for SIMD
+    /// ray-scene and distance scans.
+    /// </summary>
+    public SphereSoA? Spheres;
 
     /// <summary>
     /// Where <see cref="Instances"/> are in the GPU cull's arena, and the arena generation they were placed in (0: never).
@@ -111,16 +143,24 @@ sealed class FoliageGroup
     public object? RockBiomes;
 
     /// <summary>
-    /// Returns the compact bounding-sphere array matching <see cref="Instances"/>, building it on first use or after a reorder.
+    /// Returns the compact structure-of-arrays bounding spheres matching <see cref="Instances"/>, building them on first use or after a reorder.
     /// </summary>
-    public Vector4[] EnsureSpheres()
+    public SphereSoA EnsureSpheres()
     {
         var instances = Instances;
-        if (Spheres is { } existing && existing.Length == instances.Length) return existing;
+        if (Spheres is { } existing && existing.Count == instances.Length) return existing;
 
-        var compact = new Vector4[instances.Length];
-        for (int i = 0; i < instances.Length; i++) compact[i] = instances[i].Sphere;
-        return Spheres = compact;
+        int n = instances.Length;
+        float[] xs = new float[n], ys = new float[n], zs = new float[n], rs = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            var s = instances[i].Sphere;
+            xs[i] = s.X;
+            ys[i] = s.Y;
+            zs[i] = s.Z;
+            rs[i] = s.W;
+        }
+        return Spheres = new SphereSoA(xs, ys, zs, rs);
     }
 
     /// <summary>
@@ -133,18 +173,22 @@ sealed class FoliageGroup
         var max = new Vector3(float.MinValue);
         (MinRadius, MaxRadius) = (float.MaxValue, 0);
         var span = Instances.AsSpan();
-        var compact = new Vector4[span.Length];
-        for (int i = 0; i < span.Length; i++)
+        int n = span.Length;
+        float[] xs = new float[n], ys = new float[n], zs = new float[n], rs = new float[n];
+        for (int i = 0; i < n; i++)
         {
             var s = span[i].Sphere;
-            compact[i] = s;
+            xs[i] = s.X;
+            ys[i] = s.Y;
+            zs[i] = s.Z;
+            rs[i] = s.W;
             (MinRadius, MaxRadius) = (Math.Min(MinRadius, s.W), Math.Max(MaxRadius, s.W));
             var c = new Vector3(s.X, s.Y, s.Z);
             min = Vector3.Min(min, c - new Vector3(s.W + 1));
             max = Vector3.Max(max, c + new Vector3(s.W + 1));
         }
 
-        Spheres = compact;
+        Spheres = new SphereSoA(xs, ys, zs, rs);
         (BoundMin, BoundMax, BoundsReady) = (min, max, true);
     }
 }

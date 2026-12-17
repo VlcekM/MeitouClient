@@ -517,13 +517,8 @@ static class TracedSunShaders
         }
 
         // One ray a pixel to the sun's centre, the same every frame: x what of the sun reaches the pixel, y how far its blocker is (0: none). The disc's size is the filter's.
-        vec2 visibility(ivec2 px)
+        vec2 visibility(ivec2 px, uvec4 surface)
         {
-            uvec4 surface = texelFetch(uSurface, px, 0);
-            if ((surface.w & 65536u) == 0u) return vec2(1.0, 0.0);
-            vec3 term = texelFetch(uTerm, px, 0).rgb;
-            if (max(term.r, max(term.g, term.b)) < 1e-5) return vec2(1.0, 0.0);   // no sun here to shadow: the back of a shape, the night
-
             vec3 at = pointAt(px);
             float dist = length(at);
             float pixel = dist * p.size.w;
@@ -582,9 +577,10 @@ static class TracedSunShaders
             // pixel, or turned away from the sun: its term is 0) is no receiver (alpha -1): the filter neither reads it nor spreads it, or a ripple's far slope, unasked and so
             // "lit", would light its sunward neighbours inside a shadow, and a caster's dark side the ground at its foot.
             uvec4 surface = texelFetch(uSurface, px, 0);
+            if ((surface.w & 65536u) == 0u) { imageStore(uOut, px, vec4(1.0, -1.0, 0.0, 0.0)); return; }
             vec3 term = texelFetch(uTerm, px, 0).rgb;
-            if ((surface.w & 65536u) == 0u || max(term.r, max(term.g, term.b)) < 1e-5) { imageStore(uOut, px, vec4(1.0, -1.0, 0.0, 0.0)); return; }
-            vec2 v = visibility(px);
+            if (max(term.r, max(term.g, term.b)) < 1e-5) { imageStore(uOut, px, vec4(1.0, -1.0, 0.0, 0.0)); return; }
+            vec2 v = visibility(px, surface);
             // On a character a shadow's edge is at least BodyPenumbra wide: light spreads that far under skin, and the low-poly body's own shadows are polygons.
             float spread = v.y == {{F(PenumbraFilter.Kept)}} ? v.y : v.y * p.eye.w;
             if (v.y > 0.0 && ((surface.w >> 17u) & 3u) == 3u) spread = max(spread, {{F(BodyPenumbra)}});

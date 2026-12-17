@@ -1115,10 +1115,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         _markedSets.Clear();
         _markedMeshes.Clear();
         if (_streamer.Ahead is { } arrival) MarkArrival(arrival, eye, now);
+        float realZoneMax = RealRange + ObjectStreamer.RequestMargin + 2000f;
+        float standZoneMax = DistantReach + ObjectStreamer.RequestMargin + 2000f;
         foreach (var zone in _streamer.AllZones)
         {
-            foreach (var inst in zone.Real) MarkInstance(inst, RealRange, eye, now);
-            if (!NoDistant) foreach (var inst in zone.Stand) MarkInstance(inst, DistantReach, eye, now);
+            float zoneDist = _streamer.NearZoneXZ(zone, eye);
+            if (zoneDist < realZoneMax)
+                foreach (var inst in zone.Real) MarkInstance(inst, RealRange, eye, now);
+            if (!NoDistant && zoneDist < standZoneMax)
+                foreach (var inst in zone.Stand) MarkInstance(inst, DistantReach, eye, now);
         }
         if (_streamer.LandmarkZone is { } landmarkZone)
         {

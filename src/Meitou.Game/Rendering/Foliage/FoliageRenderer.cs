@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Ogre;
@@ -2183,9 +2184,12 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 // In range but unloaded (or never loaded after an unload): decode it again, wherever the camera looks.
                 if (!a.Resident) Reload(a, eyeZone);
                 if (!a.HasBounds) continue;
+                bool behindCone = g.BoundsReady && PrewarmCone.HasForward(EyeForward)
+                    && !PrewarmCone.Contains((g.BoundMin + g.BoundMax) * 0.5f,
+                        Vector3.Distance(g.BoundMin, g.BoundMax) * 0.5f, eye, EyeForward);
                 float near = g.BoundsReady ? BoxDistance(g.BoundMin, g.BoundMax, eye) : eyeZone, scale = Math.Max(g.MaxScale, 1e-6f);
-                if (g.BoundsReady && g.SpheresReady && near < 1500f && g.Instances.Length > 0)
-                    near = MathF.Max(near, NearestSphereDistance(g.Instances, eye));
+                if (!behindCone && g.BoundsReady && g.SpheresReady && near < 1500f && g.Instances.Length > 0)
+                    near = MathF.Max(near, NearestSphereDistance(g.EnsureSpheres(), eye));
                 if (float.IsFinite(keptZone))
                 {
                     float kept = keptZone;
@@ -2197,9 +2201,6 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                     }
                     near = MathF.Min(near, MathF.Max(kept, KeptViewDistance));
                 }
-                bool behindCone = g.BoundsReady && PrewarmCone.HasForward(EyeForward)
-                    && !PrewarmCone.Contains((g.BoundMin + g.BoundMax) * 0.5f,
-                        Vector3.Distance(g.BoundMin, g.BoundMax) * 0.5f, eye, EyeForward);
                 bool impostorOnly = Impostors && a.Impostor?.Textures is not null && near > DistanceFor(a) * 1.25f;
                 Offer(a.MainMaterial, impostorOnly || behindCone ? 1e6f : near / (a.MainTexel * scale));
                 Offer(a.LeavesMaterial, impostorOnly || behindCone ? 1e6f : near / (a.LeavesTexel * scale));
@@ -2216,9 +2217,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         {
             if (!a.Resident || (now - a.LastUsed) / 1000.0 <= (_guard is { Pressure: true } ? Math.Min(IdleSeconds, GuardIdleSeconds) : IdleSeconds))
                 continue;
-            foreach (var m in new[] { a.Main, a.Leaves })
-                if (m is not null) DeleteMesh(m);
+            if (a.Main is not null) DeleteMesh(a.Main);
+            if (a.Leaves is not null) DeleteMesh(a.Leaves);
             a.Main = a.Leaves = null;
+            a.RayMesh = null;
             DropLods(a);
             a.Resident = false;
             _residentMeshBytes -= a.Bytes;
@@ -2228,18 +2230,40 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// Distance from <paramref name="eye"/> to the nearest instance sphere surface in <paramref name="instances"/> (clamped at 0; used when the
-    /// camera sits inside a zone-wide foliage bounding box whose instances only ring the town perimeter).
+    /// Distance from <paramref name="eye"/> to the nearest instance sphere surface in <paramref name="spheres"/> (clamped at 0; used when the
+    /// camera sits inside a zone-wide foliage bounding box whose instances only ring the town perimeter), vectorized 8-wide with <see cref="Vector256{T}"/>.
     /// </summary>
-    static float NearestSphereDistance(FoliageInstanceRecord[] instances, Vector3 eye)
+    static float NearestSphereDistance(FoliageGroup.SphereSoA spheres, Vector3 eye)
     {
+        float[] xs = spheres.X, ys = spheres.Y, zs = spheres.Z, rs = spheres.R;
+        int n = xs.Length, i = 0;
         float best = float.PositiveInfinity;
-        var origin = new Vector4(eye, 0f);
-        for (int i = 0; i < instances.Length; i++)
+        if (Vector256.IsHardwareAccelerated && n >= 8)
         {
-            var s = instances[i].Sphere;
-            var diff = s - origin;
-            float d = MathF.Sqrt(diff.X * diff.X + diff.Y * diff.Y + diff.Z * diff.Z) - s.W;
+            var ex = Vector256.Create(eye.X);
+            var ey = Vector256.Create(eye.Y);
+            var ez = Vector256.Create(eye.Z);
+            var vBest = Vector256.Create(float.PositiveInfinity);
+            int limit = n - 8;
+            for (; i <= limit; i += 8)
+            {
+                var dx = Vector256.Create(xs, i) - ex;
+                var dy = Vector256.Create(ys, i) - ey;
+                var dz = Vector256.Create(zs, i) - ez;
+                var d = Vector256.Sqrt(dx * dx + dy * dy + dz * dz) - Vector256.Create(rs, i);
+                vBest = Vector256.Min(vBest, d);
+            }
+            for (int lane = 0; lane < 8; lane++)
+            {
+                float v = vBest.GetElement(lane);
+                if (v < best) best = v;
+            }
+            if (best <= 0f) return 0f;
+        }
+        for (; i < n; i++)
+        {
+            float dx = xs[i] - eye.X, dy = ys[i] - eye.Y, dz = zs[i] - eye.Z;
+            float d = MathF.Sqrt(dx * dx + dy * dy + dz * dz) - rs[i];
             if (d < best)
             {
                 best = d;
@@ -4921,10 +4945,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     internal void RayInstances(Vector3 eye, float range, float minRadius,
         List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into,
-        float belowRadius = float.PositiveInfinity, float minAngle = 0, float slack = 0, int limit = int.MaxValue)
+        float belowRadius = float.PositiveInfinity, float minAngle = 0, float slack = 0, int limit = int.MaxValue, bool sortTop = true)
     {
         _rays.Instances(eye, range, minRadius, into, belowRadius, minAngle, _drawnRange ??= DrawnRange, _zoneMargin ??= ZoneMargin,
-            CurrentRayLod(), slack, limit);
+            CurrentRayLod(), slack, limit, sortTop);
     }
 
     /// <summary>
@@ -4935,10 +4959,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     internal void RayInstancesPair(Vector3 eye, float range, float bigMinRadius, float smallMinRadius, float smallMinAngle,
         List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> bigInto, int bigLimit,
         List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> smallInto, int smallLimit,
-        float smallSlack = 0)
+        float smallSlack = 0, bool sortTop = true)
     {
         _rays.InstancesPair(eye, range, bigMinRadius, smallMinRadius, smallMinAngle, bigInto, bigLimit, smallInto, smallLimit,
-            _drawnRange ??= DrawnRange, _zoneMargin ??= ZoneMargin, CurrentRayLod(), smallSlack);
+            _drawnRange ??= DrawnRange, _zoneMargin ??= ZoneMargin, CurrentRayLod(), smallSlack, sortTop);
     }
 
     /// <summary>

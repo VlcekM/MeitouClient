@@ -104,7 +104,7 @@ static class GtaoShaders
         float horizon(ivec2 t, vec3 p, vec3 view, float radius, float low, float best, int level)
         {
             if (any(lessThan(t, ivec2(0))) || any(greaterThanEqual(t, ivec2(uSize)))) return best;
-            float packed = texelFetch(uPacked, min(t >> level, textureSize(uPacked, level) - 1), level).r;
+            float packed = texelFetch(uPacked, min(t >> level, max(ivec2(uSize) >> level, ivec2(1)) - 1), level).r;
             if (packed == 0.0) return best;
             vec3 v = offsetAt(t, abs(packed)) - p;
             float len = length(v);
@@ -360,19 +360,26 @@ static class GtaoShaders
             vec3 nc;
             bool centreNormal = blurNormal(vUv, nc);
 
+            const float BLUR_W[4] = float[4](0.95760328, 0.84089642, 0.67712777, 0.5);
+            float invSharp = 1.0 / (c.g * 0.056);
             float sum = c.r, weights = 1.0;
             for (int i = 1; i <= 4; i++)
+            {
+                float gw = BLUR_W[i - 1];
                 for (int side = -1; side <= 1; side += 2)
                 {
                     vec2 uv = vUv + uStep * float(i * side);
                     vec2 t = texture(uAo, uv).rg;
                     if (t.g >= 60000.0) continue;
-                    float w = clamp(1.0 - abs(t.g - c.g) / (c.g * 0.056), 0.0, 1.0) * exp2(-float(i * i) / 16.0);
+                    float dw = 1.0 - abs(t.g - c.g) * invSharp;
+                    if (dw <= 0.0) continue;
                     vec3 n;
-                    if (centreNormal && blurNormal(uv, n) && dot(n, nc) < 0.866) w = 0.0;
+                    if (centreNormal && blurNormal(uv, n) && dot(n, nc) < 0.866) continue;
+                    float w = min(dw, 1.0) * gw;
                     sum += t.r * w;
                     weights += w;
                 }
+            }
 
             float ao = sum / weights;
             if (uCharacterAo < 1.0) ao = mix(ao, 1.0, texture(uMask, vUv).a * (1.0 - uCharacterAo));
