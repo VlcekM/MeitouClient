@@ -806,7 +806,15 @@ doc names (13.23, 14.23, 18.35, 18.39, 19.29, 20.32, 21.42, 38.29, 47.16) that i
 When neither joins, the interior polygons connected to the door polygons within 32 units of them join the exterior polygons their open
 edges face: a raised sill reached by steps that cross the hull, the lower part the exterior's and the upper part the interior's. A
 Watchtower's door stair (18.35 `27-`/`29-`, 47.16 `2425-`) lies under its mask's underside, so it is the exterior's up to the doorway
-(Carvers) and the door joins door polygons directly, as every door in 18.35 and 47.16 does (**Observed**, `navmesh --verbose`).
+(Carvers) and the door joins door polygons directly, as every door in 18.35 and 47.16 does (**Observed**, `navmesh --verbose`). **Observed**
+(18.35 `29-`, `--probe` up the stair): the original's exterior stair reaches 375 at the doorway; ours hands over to the interior's door polygons
+about two steps lower (373).
+<a id="welded-joins"></a>**Welded joins** (engine choice, `InteriorSeamWeld`): each corner of an interior edge linked to an exterior polygon
+moves onto that polygon's facing edge (its nearer end within `HullJoinDistance` in plan, else the nearest point of it), when within the climb in
+height and every interior polygon at the corner stays convex; exterior corners never move (tiles and zones share them). The two meshes are
+cut at one surface but outlined apart: on that stair the exterior's last edge and the interior's first stood 1..2 apart in plan and 3.9 apart in
+height at one end. The original cuts both with the same planes. **Observed** (`navmesh --base`, 18.35, 20.32, 47.16): 132 of 136 corners
+offered moved, by 4.2 at most.
 A step ends the search only when it links one of the door's polygons that the interior's own seed pruning kept (any of them when it kept none of that
 door's, for example in an interior no seed reaches); links from the others are still made. An obstacle across a doorway can cut a piece of the door's
 polygons off the rest: that piece is pruned, can face the ground while the kept door polygons face only the obstacle's cut, and its link alone left
@@ -946,6 +954,19 @@ at x -63936, -63990,17000 → -63900,17000: 577 → 90 (#392, #585: -63923,17015
 17330,115450: 676 → 100 (#415); 41.58 at z 120384: 659 → 90 (#416); 51.55 at x 90432: 841 → 74 (#419); 51.56 at z 114048: 1019 → 85 (#420);
 Flats Lagoon's deck stair on the border of 35.42 and 36.42, 18445,48200 → 18380,48160 at y 401: 414 → 76 (#408). There the stair's strip in
 35.42 now also joins the stair in 36.42 along its side.
+<a id="tile-seams"></a>**Tile seams** (engine choices): a tile's border edge keeps the raw outline points where its height leaves the straight
+edge by more than the climb, farthest first (`NavContourJoints.KeepBorderHeights`), and every tile keeps the corners Recast drops on its edge
+(RC_BORDER_VERTEX, `NavContourJoints.KeepBorderVertices`). The original builds a zone as one mesh, so it has no seams inside a zone (its
+border simplification also bounds height, `maxBorderHeightError`, "Generator"). **Observed** (Squin's Watchtower `18.35:29-rebirth-INGAME`,
+tile line x -61632, z 16128..16340, `navmesh --path`): the west edge ran straight from 341.6 to 345.1 over ground dipping to 324, and the east
+tile dropped its corner at the dip, so the surfaces parted by over 5 at the stair foot, `BorderSurfacesMeet` refused the whole 124-unit edge
+pair and a walker from the west went round (-61700,16300 → -61580,16300: path 203 → 112; to the Watchtower's ground floor 351 → 160).
+Recast's ear-clipper (`BuildPolyMesh`) fans collinear vertices along a tile edge to a notch a few cells in, which leaves long near-vertical
+slivers on curved ground. So each tile is triangulated (`nvp = 3`), its internal diagonals within one region and area are flipped to
+constrained 2D Delaunay (exact integer in-circle test in cell x/z) and adjacent triangles of one region are merged back greedily into convex
+polygons of up to 6 vertices (`NavDelaunayMesh.Build`). **Observed** (`meitou-tools navmesh`, zones 18.35, 20.32, 14.23, 21.42): long
+near-vertical polygons (normal.y < 0.34, an edge of 30 or more) 34 → 14, 52 → 20, 47 → 8 and 40 → 11, polygons 2.6 to 3.2 % fewer;
+`--base --compare-interiors` over 7 zones still reaches 82 of 82 interiors.
 <a id="zone-borders"></a>**Zone borders** (engine choice): each zone is pruned by its own seeds and cached that way; when the loaded set changes, every loaded zone's kept set is
 resolved again (`ZoneKeptClosure.Resolve`): its own, plus every region with an open edge on the zone's border line at ground level (edge middle within
 `SeedPruner.BorderGroundSlack` 30 of the terrain, or the water height over it; roofs and walkways crossing the border stay pruned) toward a side whose
@@ -988,7 +1009,7 @@ seed keeps nothing (no largest-region fallback) and is kept through the closure 
 19.29/20.29, scratch NavSystem probe): the Y-House `2-Newwworld-INGAME` (x−55338, border x−55296) and Old Storm House `14-` have their
 doors in 20.29; built only in 19.29 they had no door join and their 20.29 half was invisible to point queries. Now a path from the
 street reaches the door and the far end of the Y-House. Doorless interiors on a border (20.32/21.32 `20-`, `26-Newwworld`) lose their
-fallback island. Such a part keeps the contour vertices Recast drops on the tile's edge (RC_BORDER_VERTEX; `NavBuildSettings.KeepBorderVertices`):
+fallback island. Such a part, like every tile ([tile seams](#tile-seams)), keeps the contour vertices Recast drops on the tile's edge (RC_BORDER_VERTEX; `NavContourJoints.KeepBorderVertices`):
 where two regions met on the border line, the dropped vertex ran the neighbouring region's edge off the line to its next vertex, so the two parts
 touched at one point, which neither the closure's border seeds nor the border links take. **Observed** (#1720, Ancient Lab `28.43:2-rebirth-INGAME`
 over 28.43/28.42, `meitou-tools navmesh --compare-interiors 28,43 --around 1`): its stair rises in 28.42 and its top met floor 1 in 28.43 at a
@@ -1373,7 +1394,7 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
   | +0x14c | characterWidthUsage | 1 BLOCK_EDGES | 1 | narrow passages are marked blocked; the mesh is not shrunk (2 = SHRINK_NAV_MESH not used) |
   | +0x14d | enableSimplification | true | true | |
   | +0x150 | simplification.maxBorderSimplifyArea | 1.0 | | |
-  | +0x16c | simplification.maxBorderHeightError | (0.1 in job type 1) | | |
+  | +0x16c | simplification.maxBorderHeightError | 1.5 (15 units); 0.1 in job type 1 | 1.5 | the constructor `FUN_140de2fa0` sets 1.5 (**Verified**, decompile) |
   | +0x170 | simplification.maxBorderDistanceError | 1.0 | | ~`maxSimplificationError` |
   | +0x178 | simplification.useHeightPartitioning | false | | |
   | +0x17c | simplification.maxPartitionHeightError | 4.0 | | |
