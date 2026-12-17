@@ -2158,8 +2158,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   typed, and is not copied to the clipboard, but is kept as plain text like the other values). `SubGroup` puts a setting under a sub-group header of that name (its
   own fold, at its first setting's place); `VisibleWhen` names a public `bool` property of the same object and hides the setting while it is false,
   so a switch can hide its dependents (the page reads it every frame; a throw from it is logged and the setting stays shown). Both are optional; a
-  `VisibleWhen` that is not such a property refuses the mod; a game older than both fails reading the attribute, so
-  a mod using them sets `gameVersion`. Another type, a number without a range, a list whose value is not one of its options, a
+  `VisibleWhen` that is not such a property refuses the mod; `Secret` on anything but a free text refuses it too. A game older than
+  `SubGroup`, `VisibleWhen` or `Secret` fails reading the attribute, so a mod using them sets `gameVersion`. Another type, a number without a range, a list whose value is not one of its options, a
   struct (the page would change a copy) or no marked property refuses the mod. The player's values are kept in `meitou.user.json` (`modSettings`: mod
   id, key, invariant text; a default is not kept) and set on the object before `AddSettings` returns, a number clamped to its range, a value that is
   not one of the setting's (or not finite) ignored with a log line; the values the object had are the defaults Reset and Restore defaults put back as
