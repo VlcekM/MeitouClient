@@ -801,7 +801,7 @@ public sealed partial class World
         var talk = f.Talk;
 
         s.Id = id;
-        s.Appearance = cold?.Appearance;
+        s.Appearance = cold?.DrawnAppearance(ModFaults);
         s.Lean = cold is { InSomething: Locks.HeldState.Bed, InWhat: { } lainIn } && Fixtures.Find(lainIn) is { } bed
             ? Locks.FixtureRegistry.LeanOf(bed)
             : cold?.ModHold?.Lean;

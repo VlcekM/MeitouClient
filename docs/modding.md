@@ -1151,6 +1151,33 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   built again whenever it changes (an editor change, equipment, a load), so a source answers from the look alone. It may run on any thread: quick,
   no world state, the same answer for the same arguments; a throw, a pose weight that is not a number, a body without a mesh or a tint out of
   its ranges adds nothing to that look and is logged once. Engine API, not in the original.
+- <a id="look-bulges"></a>**Look bulges:** in `Initialize`, `context.AddLookBulges()` returns the mod's own layer (`ModLookBulges`,
+  `src/Meitou.Simulation`; only from there); a mod may add several (muscle, weight). In a serial phase its systems call `layer.Set(cold, bulges)`
+  with a list of `LookBulge(Bone, Offset, Radius, Push) { Direction, Stretch, AlongBone }` (`src/Meitou.Data/Characters`), `layer.Clear(cold)`
+  to take them off (null or `[]` too), and `layer.Of(cold)` to read them back. Set copies the list and ignores the same list again; a bulge
+  without a bone throws, and one that can move nothing (`LookBulge.Problem()`: a value not a number, a radius or stretch not positive, a
+  direction neither zero nor at least 1e-6 long) is left out and logged once per mod. The drawn look combines every layer in load order, each
+  layer's bulges in its own order, so mods never undo each other's.
+  - `layer.SetStrength(cold, s)` multiplies each push of the layer by `s` (default 1; 0 draws none; negative turns the pushes around), read back
+    by `StrengthOf`; set the shapes once and grow them by strength. `layer.Steps = n` rounds strengths to 1/n, so a growing strength rebuilds
+    the look only at each step.
+  - Each bulge is centred `Offset` from `Bone`'s bind position and reaches `Radius`, scaled by `Stretch` per axis (default (1, 1, 1), a ball; a
+    longer axis makes an ellipsoid). Its axes are the model's (+Y up, +Z forward), or with `AlongBone` the bone's own as it lies in the bind
+    pose, so one ellipsoid follows an arm bone on any race's skeleton. `Direction` (default +Z) picks the side it moves: a vertex moves along
+    its ray from the centre by `Push` times its facing (the cosine to `Direction`, none behind) times (1 - t)², t its share of the reach;
+    exactly zero moves every side alike.
+  - Positive `Push` moves the surface out, negative draws it in; either is capped at 0.45 of the shortest reach. Inward moves also shrink to
+    nothing at the centre, so the deepest pull is about 0.13 of the reach (a third of the way out) against 0.45 at the centre outward.
+  - Along every ray from the centre the new distance grows with the old, so the body and every part worn on the shared skeleton keep their
+    order point by point, and clip far less than moving them apart would. It is not a guarantee between meshes: a triangle is flat between
+    its vertices, so a dense body can still poke through a coarse garment whose vertices lie outside the reach. Parts on a bone (weapons,
+    hats on the head bone) keep their shape. Normals follow the surface.
+  - The snapshot publishes the combined `CharacterAppearance.Bulges`; a changed layer or look is built again on a worker, keyed by the bulges
+    (one that pushes nothing makes no mesh), so change them in steps, not every tick. Once a mod's tick system faults in a world, its layers
+    are no longer drawn there. `cold.LookBulgeLayers` lists each layer on a character (mod, bulges, strength, drawn) for diagnostics. Display
+    only: not hashed or saved; set them again after a load. Engine API, not in the original.
+  - **Verified** by `OgreMeshBulgeTests` (order kept out and in, all round, stretched and along a bone, normals, falloff, layers in load order
+    with strengths and steps, faulted mods, the mesh cache key); not yet seen in a running game.
 - **Medical meters:** `AddMedicalMeter(label)` returns a `ModMeter` (`ModMeters`, `src/Meitou.Simulation/Bodies`): a bar on the medical panel after
   Hunger, in registration order. The mod's system sets a character's `MeterReading(Green, Value) { Yellow, Red, Arrows, Tooltip }` in the tick with
   `meter.Set(cold, reading)` (the character's own partition in a parallel phase) and hides it with `Clear`; layers are width fractions clamped to

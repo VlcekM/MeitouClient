@@ -120,6 +120,26 @@ sealed class ModSystemFaults
     public bool IsStopped(int index) => (uint)index < (uint)_states.Length && Volatile.Read(ref _states[index]) == Stopped;
 
     /// <summary>
+    /// How many systems have faulted so far: it changes whenever one more does.
+    /// </summary>
+    public int Count => Volatile.Read(ref _faults);
+
+    /// <summary>
+    /// Whether a system of the mod <paramref name="mod"/> has faulted (its look bulge layers are no longer drawn, <see cref="ModLookBulges"/>).
+    /// </summary>
+    public bool HasFaulted(string mod)
+    {
+        if (Count == 0) return false;
+
+        for (int k = 0; k < _states.Length; k++)
+        {
+            if (_factories[k]?.Owner == mod && Volatile.Read(ref _states[k]) != Running) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Queues a notice for the player about another mod fault (a mod's goal, <see cref="Ai.ModGoal"/>, or job contributor); the host shows it once.
     /// </summary>
     public void Notify(string notice) => _notices.Enqueue(notice);

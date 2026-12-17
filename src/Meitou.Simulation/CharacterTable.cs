@@ -1023,6 +1023,57 @@ public sealed class CharacterCold
     public Carriers.ModClip? ModClip { get; set; }
 
     /// <summary>
+    /// The layers of look bulges on this character (<see cref="ModLookBulges"/>); null while it has none.
+    /// </summary>
+    CharacterBulges? _bulges;
+
+    /// <summary>
+    /// The bulges of layer <paramref name="layer"/>; empty for none.
+    /// </summary>
+    internal IReadOnlyList<LookBulge> BulgesOf(int layer) => _bulges?.Get(layer) ?? [];
+
+    /// <summary>
+    /// Replaces layer <paramref name="layer"/>'s bulges (null or empty: removes it), keeping the bulge state only while a layer has some.
+    /// </summary>
+    internal void SetBulges(int layer, IReadOnlyList<LookBulge>? bulges)
+    {
+        if (bulges is not { Count: > 0 })
+        {
+            if (_bulges is not null && _bulges.Remove(layer)) _bulges = null;
+            return;
+        }
+
+        (_bulges ??= new()).Set(layer, bulges);
+    }
+
+    /// <summary>
+    /// Layer <paramref name="layer"/>'s strength; 1 when none is set.
+    /// </summary>
+    internal float BulgeStrengthOf(int layer) => _bulges?.StrengthOf(layer) ?? 1;
+
+    /// <summary>
+    /// Sets layer <paramref name="layer"/>'s strength (<see cref="ModLookBulges.SetStrength"/>).
+    /// </summary>
+    internal void SetBulgeStrength(int layer, float strength) => (_bulges ??= new()).SetStrength(layer, strength);
+
+    /// <summary>
+    /// Which layers of look bulges are on this character, in drawing order, with their mod, bulge count, strength and whether they are drawn
+    /// (docs/modding.md "Look bulges"); read only, empty for none. Every layer counts as drawn outside a world's publish.
+    /// </summary>
+    public IReadOnlyList<LookBulgeLayer> LookBulgeLayers => _bulges?.Layers(null) ?? [];
+
+    /// <summary>
+    /// The snapshot's look with every layer's bulges, reused until the appearance or a layer changes.
+    /// </summary>
+    public CharacterAppearance? DrawnAppearance() => DrawnAppearance(null);
+
+    /// <summary>
+    /// <see cref="DrawnAppearance()"/> leaving out the layers of mods that have faulted in <paramref name="faults"/> (the world's).
+    /// </summary>
+    internal CharacterAppearance? DrawnAppearance(ModSystemFaults? faults) =>
+        Appearance is { } look && _bulges is not null ? _bulges.Draw(look, faults) : Appearance;
+
+    /// <summary>
     /// The turret a mod has the character man from where it is (null: none; Meitou's, docs/modding.md "Carriers").
     /// </summary>
     public Carriers.CarriedTurret? CarriedTurret { get; set; }

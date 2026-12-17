@@ -497,6 +497,18 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// A layer of look bulges for this mod (docs/modding.md "Look bulges"): its systems set each character's list on it with
+    /// <see cref="Simulation.ModLookBulges.Set"/>, and the drawn look combines every mod's layer in load order. A mod may add several.
+    /// </summary>
+    public Simulation.ModLookBulges AddLookBulges()
+    {
+        CheckOpen();
+        var layer = new Simulation.ModLookBulges(Id);
+        Pending.LookBulges.Add(layer);
+        return layer;
+    }
+
+    /// <summary>
     /// A skill (docs/modding.md "Skills") listed at the foot of its <see cref="Simulation.Bodies.ModSkill.Column"/> on the stats window (under its
     /// <see cref="Simulation.Bodies.ModSkill.Group"/>'s heading when it names one), with its own description pane; the mod's systems read, set and
     /// train each character's level through it, and saves keep the levels. An id another skill has refuses it; a column of more lines than it
