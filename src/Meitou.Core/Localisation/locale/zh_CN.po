@@ -10898,3 +10898,9 @@ msgstr "存放位置"
 
 msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
 msgstr "你的角色自行选择用来存放或取用物品的仓库。私有：仅限你的派系。盟友：也包括盟友派系设为公开的仓库。公开：任何公开的仓库。命令和工作不受限制。"
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "暗杀击晕失败会引发反击"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "对清醒且非友好的NPC暗杀击晕失败时，对方会将你视为威胁并反击或逃跑。原版游戏中，不举报犯罪的中立NPC在对话触发敌对前会无视失败的尝试。"

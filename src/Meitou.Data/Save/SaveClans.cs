@@ -104,6 +104,11 @@ public sealed class SaveClans
     /// </summary>
     public List<SaveMapPin> Pins { get; } = [];
 
+    /// <summary>
+    /// Per-clan dialogue locks set on NPCs in <c>FreeClans</c> mode (character handle, clan id, DIALOGUE string id and locked flag).
+    /// </summary>
+    public List<SaveClanDialogueLock> DialogueLocks { get; } = [];
+
     #endregion
 
     #region Files
@@ -537,6 +542,11 @@ public sealed class SaveClan
     /// The clan's claimed rocks and their machines, as the rock machine keys (<c>RockMachineSave</c>); null: none.
     /// </summary>
     public SaveKeys? Rocks { get; set; }
+
+    /// <summary>
+    /// The game hour each dialogue node with a repetition limit was last used for this clan in <c>FreeClans</c> mode (written only when not empty).
+    /// </summary>
+    public SortedDictionary<string, float> LineUses { get; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>

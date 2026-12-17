@@ -1417,6 +1417,12 @@ public sealed class CharacterCold
     public SortedDictionary<string, bool>? DialogueLocks { get; set; }
 
     /// <summary>
+    /// The dialogues this character has locked or unlocked for clans after the first in <see cref="Player.PlayerMode.FreeClans"/>
+    /// ((human faction ordinal, DIALOGUE string id) → locked; saved in the clans' sidecar); null: none changed. Hashed only while set.
+    /// </summary>
+    public SortedDictionary<(int Faction, string Dialogue), bool>? ClanDialogueLocks { get; set; }
+
+    /// <summary>
     /// The original's <c>Character+0x2f8</c> (save key <c>in something</c>): in a bed or imprisoned in a cage or restraint, with <see cref="InWhat"/>
     /// the <see cref="Locks.Fixture.Id"/> it is in (null: not known, e.g. a loaded prisoner whose cage the world has not mapped). Set by
     /// <see cref="Locks.FixtureRegistry"/>, serial phases only.
@@ -2694,6 +2700,17 @@ public sealed class CharacterTable
             hasher.Add(0x4C6F6B73);
             foreach (var (dialogue, locked) in locks)
             {
+                hasher.Add(Rng.StableHash(dialogue));
+                hasher.Add(locked);
+            }
+        }
+
+        if (k.ClanDialogueLocks is { Count: > 0 } clanLocks)
+        {
+            hasher.Add(0x434C6F6B);
+            foreach (var ((faction, dialogue), locked) in clanLocks)
+            {
+                hasher.Add(faction);
                 hasher.Add(Rng.StableHash(dialogue));
                 hasher.Add(locked);
             }

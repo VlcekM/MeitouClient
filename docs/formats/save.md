@@ -371,7 +371,8 @@ or has a faction whose owner is not the host's seat or that has leaders
   the player faction has met (its own `known` list in `quick.save` is the original's and names none).
   Optional keys (a reader that lacks one finds none; the format stays 1), each left out while empty. At the root: `bindings` (`{ player, faction }`:
   an opaque player id, on a server the player's identity (`key_…`, `steam_…`; docs/replication.md "Identity"), and the id of the faction it plays), `slaveOwners` (`{ slave, clan, slaver }`: a clan-owned slave's handle as five ints, the
-  clan's id and the owner character's handle) and `memory` (`{ platoon, clan, time?, long?, short?, tempAlly? }`: what the squad of the platoon
+  clan's id and the owner character's handle), `dialogueLocks` (`{ character, clan, dialogue, locked }`: a character handle, clan id, DIALOGUE string
+  id and lock state set in `FreeClans`), `memory` (`{ platoon, clan, time?, long?, short?, tempAlly? }`: what the squad of the platoon
   record with that string id remembers of the clan, the keys of `SquadMemory`) and `roles` (`{ faction, owner?, leaders }`: a human faction's id, its owner's
   and its other leaders' member keys; [ownership and leadership](../simulation.md#ownership-and-leadership)) and `haulReach` (`{ faction, reach }`: a
   human faction's id, the player faction's too, and its Haul to storage, `HaulReach` 1 ally or 2 public; Private, the default and what a save without the
@@ -380,8 +381,9 @@ or has a faction whose owner is not the host's seat or that has leaders
   record and the `TownKnowledge` flags), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state, items? }`,
   the buildings the clan built; `items` what its machine holds, each `{ keys, contents? }`: the key bag of the INVENTORY_ITEM_STATE the original's
   writer makes of the player's item, in the "Machine inventory sections", a container item's contents nested), `properties` (`{ building, state }`,
-  level buildings it owns, by building key), `rocks` and `mapsRead` (the MAP_ITEM ids the clan read under
-  [Learn in place](../game/loot-recovery.md#learn-in-place)). Every `state` and `rocks` is a key bag (`ints`, `floats`, `bools`, `strings`) holding
+  level buildings it owns, by building key), `rocks`, `mapsRead` (the MAP_ITEM ids the clan read under
+  [Learn in place](../game/loot-recovery.md#learn-in-place)) and `lineUses` (map of dialogue node string id to last-used game hour for that clan in
+  `FreeClans`). Every `state` and `rocks` is a key bag (`ints`, `floats`, `bools`, `strings`) holding
   the keys the original's writer gives the player's record of that kind (`GAMESTATE_TOWN` of an outpost, `GAMESTATE_BUILDING` of a site or house with
   `owner faction ID` the clan's, a site's machine keys, `meitou container` contents and `current shots`, `meitou taken over`, the rebuild site's keys
   and the doors' owners; the `meitou rock<i>` keys of `RockMachineSave`), read back by the same readers: a clan's buildings name their outpost by its
@@ -398,8 +400,9 @@ back first (`SaveGame.AdoptClanPlatoons`), so the loaded records are updated, no
 other side (carry partner, slave owner, order and job target, memory, stolen item's owner, uniques) is written as for a character that is not
 saved: the null handle, `carrying` cleared. A clan-owned slave is written with its state in the original's file as every slave (the `meitou slave owner`
 key is left out for it, as for an owner outside the game data); its owner and owner character are the sidecar's `slaveOwners` row, found by the
-slave's handle and applied when the character is made. A squad's memory of a clan (`memory` rows) is read back with the platoon's own keys when its
-squad is made; the rows of NPC squads and slaves whose platoon is not made are kept from save to save.
+slave's handle and applied when the character is made. A squad's memory of a clan (`memory` rows) and per-clan dialogue locks (`dialogueLocks` rows)
+are read back when their squad or character is made; the rows of NPC squads, slaves and characters whose platoon is not made are kept from save to
+save.
 A handle naming a clan's outpost (which has none in the original's files) is written null, with the outpost's instance id beside it in the string
 `meitou outpost <handle key>` (`ClanOutpostKeys`), which the load reads where the handle names no town: the war states' campaign towns
 ([WAR_SAVESTATE](#war_savestate-type-9-faction-campaigns)) and a platoon's `currenttown`, `mission town` and `target town`

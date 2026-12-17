@@ -1226,6 +1226,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         list.RemoveRange(w, list.Count - w);
         if (b.Witnessed.Count > 0) Rewitness(b, s.World, s.Faction);
+        if (b.Provoked.Count > 0) Reprovoke(b, s.World);
         VisitKin(ref s);
         VisitFighters(ref s);
         VisitShared(ref s);
@@ -1450,6 +1451,47 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         b.Witnessed.RemoveRange(kept, b.Witnessed.Count - kept);
+    }
+
+    /// <summary>
+    /// Records a direct provocation on <paramref name="looker"/> by <paramref name="target"/> until <paramref name="until"/> (Meitou fix,
+    /// <see cref="World.StealthKoRetaliationFix"/>): pushes as <see cref="Threaten"/> does, puts <paramref name="target"/> onto
+    /// <see cref="SenseBlock.ThreatList"/> at once and keeps it there across sense passes until <paramref name="until"/> while still sensed
+    /// (<see cref="SenseBlock.Provoked"/>). Serial phases only.
+    /// </summary>
+    internal void Provoke(World world, int looker, int target, long until)
+    {
+        Threaten(world, looker, target);
+        if ((uint)looker >= (uint)_slots.Length || _slots[looker].Senses is not { } b) return;
+
+        var id = world.Characters.IdOf(target);
+        int k = b.Provoked.FindIndex(p => p.Id == id);
+        if (k >= 0) b.Provoked[k] = (id, Math.Max(b.Provoked[k].Until, until));
+        else b.Provoked.Add((id, until));
+
+        if (!b.ThreatList.Contains(id)) b.ThreatList.Add(id);
+    }
+
+    /// <summary>
+    /// Keeps active provocation entries (<see cref="SenseBlock.Provoked"/>) that are still alive, up and sensed on <see cref="SenseBlock.ThreatList"/>
+    /// after a sense pass refilled it.
+    /// </summary>
+    static void Reprovoke(SenseBlock b, World world)
+    {
+        var prev = world.Characters.Previous;
+        int kept = 0;
+        for (int k = 0; k < b.Provoked.Count; k++)
+        {
+            var (id, until) = b.Provoked[k];
+            bool stands = until >= world.Tick && (uint)id.Slot < (uint)prev.Length && prev[id.Slot].Alive && prev[id.Slot].Generation == id.Generation;
+            if (!stands || world.Characters.Cold(id.Slot) is not { } culprit || CharacterFacts.Down(culprit)) continue;
+            if (!b.TryGet(id, out var entry) || !entry.Now) continue;
+
+            b.Provoked[kept++] = (id, until);
+            if (!b.ThreatList.Contains(id)) b.ThreatList.Add(id);
+        }
+
+        b.Provoked.RemoveRange(kept, b.Provoked.Count - kept);
     }
 
     /// <summary>

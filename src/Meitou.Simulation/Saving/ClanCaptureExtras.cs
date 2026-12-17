@@ -17,6 +17,11 @@ sealed class ClanCaptureExtras
     public List<SaveClanSlave> SlaveOwners { get; } = [];
 
     /// <summary>
+    /// The per-clan dialogue locks written on characters, by handle.
+    /// </summary>
+    public List<SaveClanDialogueLock> DialogueLocks { get; } = [];
+
+    /// <summary>
     /// The handles (container and slot) of the characters written this capture, which the slave rows of the loaded save do not outlive.
     /// </summary>
     public HashSet<(int C, int I)> WrittenCharacters { get; } = [];
@@ -60,6 +65,23 @@ sealed class ClanCaptureExtras
 
             var slaver = !owner.IsNone && handles.TryGetValue(owner, out var ownerHand) ? ownerHand : Hand.Null;
             SlaveOwners.Add(new SaveClanSlave(hand, data.FactionRecord(slave.SlaveOwner).Id, slaver));
+        }
+    }
+
+    /// <summary>
+    /// Notes the per-clan dialogue locks written on characters: each character's handle, the clan's faction id, the dialogue id and the lock flag.
+    /// </summary>
+    public void NoteDialogueLocks(IEnumerable<CharacterCold> locked, IReadOnlyDictionary<CharacterCold, Hand> coldHandles, string[] rosterIds)
+    {
+        foreach (var cold in locked)
+        {
+            if (cold.ClanDialogueLocks is not { Count: > 0 } locks || !coldHandles.TryGetValue(cold, out var hand)) continue;
+
+            foreach (var ((ordinal, dialogue), flag) in locks)
+            {
+                if (ordinal > 0 && ordinal < rosterIds.Length && rosterIds[ordinal].Length > 0)
+                    DialogueLocks.Add(new SaveClanDialogueLock(hand, rosterIds[ordinal], dialogue, flag));
+            }
         }
     }
 }

@@ -10089,3 +10089,9 @@ msgstr "Stocker dans"
 
 msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
 msgstr "Le stockage que vos personnages choisissent d'eux-mêmes pour ranger ou chercher des objets. Privé : seulement celui de votre faction. Allié : aussi les stockages que des factions alliées ont rendus publics. Public : tout stockage public. Les ordres et les tâches ne sont pas limités."
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "Un assommage furtif raté provoque une riposte"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "Un PNJ éveillé et non allié que vous ne parvenez pas à assommer vous considère comme une menace et riposte ou s'enfuit. Dans le jeu, les PNJ neutres qui ne signalent pas les crimes ignorent les tentatives ratées tant que leur discours ne déclenche pas d'hostilité."

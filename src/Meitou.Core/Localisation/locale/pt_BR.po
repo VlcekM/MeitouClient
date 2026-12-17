@@ -10505,3 +10505,9 @@ msgstr "Armazenar em"
 
 msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
 msgstr "Qual armazém seus personagens escolhem sozinhos para guardar ou buscar itens. Privado: só os da sua facção. Aliado: também os armazéns que facções aliadas marcaram como públicos. Público: qualquer armazém público. Ordens e trabalhos não são limitados."
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "Nocaute furtivo falho provoca retaliação"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "Um NPC acordado e não aliado que você falha em nocautear com assassinato passa a tratá-lo como ameaça e revida ou foge. No jogo, NPCs neutros que não registram crimes ignoram tentativas falhas até que sua fala ative hostilidade."

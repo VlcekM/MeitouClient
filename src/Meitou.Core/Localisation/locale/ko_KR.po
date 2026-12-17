@@ -10085,3 +10085,9 @@ msgstr "보관 장소"
 
 msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
 msgstr "캐릭터가 물건을 넣거나 가져올 때 스스로 고르는 보관함. 비공개: 자기 세력의 것만. 동맹: 동맹 세력이 공개한 보관함도. 공개: 공개된 모든 보관함. 명령과 작업은 제한되지 않습니다."
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "암살 실패 시 반격 유발"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "깨어 있는 비우호적 NPC에게 암살을 실패하면 상대가 당신을 위협으로 간주해 반격하거나 도주합니다. 원작에서는 범죄를 신고하지 않는 중립 NPC가 대사로 적대하기 전까지 실패한 시도를 무시합니다."

@@ -1096,6 +1096,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold.",
             Toggle: new("Slavers pay for slaves", () => menu.Config.FixSlaveSale,
                 v => menu.SetWorldSwitch(WorldSwitch.SlaveSale, v), Remaster: true, OnOff: true)));
+        result.Add(new("Failed stealth KO provokes retaliation",
+            "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. "
+            + "In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility.",
+            Toggle: new("Failed stealth KO provokes retaliation", () => menu.Config.FixStealthKoRetaliation,
+                v => menu.SetWorldSwitch(WorldSwitch.StealthKoRetaliation, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

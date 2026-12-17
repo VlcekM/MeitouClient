@@ -692,6 +692,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool SlaveSaleFix { get; set; } = true;
     /// <summary>
+    /// A failed stealth knock-out provokes an awake, non-friendly NPC victim into treating the attacker as an active threat for 32 Self preservation
+    /// (<see cref="Carrying.CarrySystem"/>, <see cref="Aggro.AggroSystem.Provoke"/>; Fixes settings, Meitou, #2683); off, neutral NPCs that book no
+    /// crimes ignore missed attempts unless their speech triggers hostility, as in the game (docs/optional-fixes.md "Failed stealth KO ignored by neutral NPCs").
+    /// </summary>
+    public bool StealthKoRetaliationFix { get; set; } = true;
+    /// <summary>
     /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint or map item is read
     /// where it lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, they are taken and read as in the game.
     /// </summary>

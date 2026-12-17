@@ -10089,3 +10089,9 @@ msgstr "Deposita in"
 
 msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
 msgstr "Quale magazzino scelgono da soli i tuoi personaggi per riporre o prendere oggetti. Privato: solo quelli della tua fazione. Alleato: anche i magazzini che le fazioni alleate hanno reso pubblici. Pubblico: qualsiasi magazzino pubblico. Ordini e lavori non sono limitati."
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "Un KO furtivo fallito provoca reazione"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "Un PNG sveglio e non alleato che non riesci a stordire con l'assassinio ti considera una minaccia e reagisce o fugge. Nel gioco, i PNG neutrali che non segnalano crimini ignorano i tentativi falliti finché il loro dialogo non scatena l'ostilità."

@@ -418,6 +418,11 @@ public static partial class SaveCapture
         /// </summary>
         public readonly List<(CharacterCold Slave, CharacterId Owner)> ClanSlaves = [];
         /// <summary>
+        /// The characters written that hold per-clan dialogue locks (<see cref="CharacterCold.ClanDialogueLocks"/>), which the clans' sidecar keeps
+        /// (<see cref="ClanCaptureExtras.DialogueLocks"/>).
+        /// </summary>
+        public readonly List<CharacterCold> ClanDialogueLocks = [];
+        /// <summary>
         /// The handle each character written got, by its cold state (a stored member has no id).
         /// </summary>
         public readonly Dictionary<CharacterCold, Hand> ColdHandles = new(ReferenceEqualityComparer.Instance);
@@ -1213,6 +1218,7 @@ public static partial class SaveCapture
         // so the save changes no later roll. A stored character's (no id) keeps the record's.
         int? personality = id.IsNone ? null : Dialogue.Personality.Peek(world, data.Db, id, cold, data.FactionId(cold.Faction));
         DialogueSave.Write(g, cold, personality);
+        if (cold.ClanDialogueLocks is { Count: > 0 }) s_memoryPass?.ClanDialogueLocks.Add(cold);
         CorpseSave.Write(g, cold, clock, world.Tick, world.TickSeconds);
         if (orders) Orders.Write(g, cold);
         // An NPC's job list too, while it has one (the original's records hold NPCs' 57 and 187, docs/game/ai-tasks.md "Perma-jobs").

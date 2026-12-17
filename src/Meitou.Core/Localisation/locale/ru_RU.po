@@ -10093,3 +10093,9 @@ msgstr "Куда складывать"
 
 msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
 msgstr "Какой склад ваши персонажи сами выбирают, чтобы убрать или взять вещи. Личный: только склады вашей фракции. Союзник: также склады, которые союзные фракции сделали общими. Общий: любой общий склад. Приказы и работы не ограничены."
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "Неудачное оглушение вызывает ответную реакцию"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "Бодрствующий недружественный НИП, которого не удалось оглушить скрытной атакой, воспринимает вас как угрозу и отвечает боем или убегает. В оригинальной игре нейтральные НИПы, не сообщающие о преступлениях, игнорируют неудачные попытки, пока их речь не вызовет враждебность."

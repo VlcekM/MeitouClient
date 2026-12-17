@@ -160,6 +160,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.SlaveSaleFix, (w, on) => w.SlaveSaleFix = on);
 
     /// <summary>
+    /// "Failed stealth KO provokes retaliation" (<see cref="UserConfig.FixStealthKoRetaliation"/>, <see cref="World.StealthKoRetaliationFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch StealthKoRetaliation = new(c => c.FixStealthKoRetaliation, (c, on) => c.FixStealthKoRetaliation = on,
+        w => w.StealthKoRetaliationFix, (w, on) => w.StealthKoRetaliationFix = on);
+
+    /// <summary>
     /// "Talk across shop counters" (<see cref="UserConfig.CounterTalk"/>, <see cref="World.CounterTalk"/>).
     /// </summary>
     internal static readonly WorldSwitch CounterTalk = new(c => c.CounterTalk, (c, on) => c.CounterTalk = on,
@@ -209,7 +215,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
-        SlaveSale, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
+        SlaveSale, StealthKoRetaliation, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
         CopperDrills, StockBuildings,
     ];
 

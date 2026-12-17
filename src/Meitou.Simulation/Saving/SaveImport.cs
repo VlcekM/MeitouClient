@@ -348,6 +348,7 @@ public static class SaveImport
         if (game.Clans is not { } clans) return;
 
         clans.SlaveOwners.Clear();
+        clans.DialogueLocks.Clear();
         clans.Memory.Clear();
         bool keepBuildings = (options & ImportOptions.Buildings) != 0;
         bool keepResearch = (options & ImportOptions.Research) != 0;
@@ -356,6 +357,7 @@ public static class SaveImport
         foreach (var clan in clans.Clans)
         {
             clan.Camps.Clear();
+            clan.LineUses.Clear();
             if (!keepBuildings)
             {
                 clan.Outposts.Clear();

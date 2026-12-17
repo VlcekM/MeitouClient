@@ -1004,6 +1004,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixSlaveSale { get; set; } = true;
     /// <summary>
+    /// An awake, non-friendly NPC victim of a failed stealth knock-out treats the attacker as an active threat (Fixes settings,
+    /// <see cref="Simulation.World.StealthKoRetaliationFix"/>; off: neutral NPCs that book no crimes ignore missed attempts unless their speech
+    /// triggers hostility, as in the game; docs/optional-fixes.md "Failed stealth KO ignored by neutral NPCs").
+    /// </summary>
+    public bool FixStealthKoRetaliation { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

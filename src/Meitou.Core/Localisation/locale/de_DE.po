@@ -10089,3 +10089,9 @@ msgstr "Einlagern in"
 
 msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
 msgstr "Welches Lager deine Charaktere von sich aus wählen, um Gegenstände wegzuräumen oder zu holen. Privat: nur die deiner Fraktion. Verbündet: auch Lager, die verbündete Fraktionen öffentlich gemacht haben. Öffentlich: jedes öffentliche Lager. Befehle und Jobs sind nicht eingeschränkt."
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "Fehlgeschlagener heimlicher K.O. provoziert Gegenwehr"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "Ein wacher, nicht verbündeter NSC, den du beim Meucheln nicht ausschalten kannst, behandelt dich als Bedrohung und kämpft zurück oder flieht. Im Spiel ignorieren neutrale NSCs, die keine Verbrechen melden, fehlgeschlagene Versuche, bis ihr Dialog Feindseligkeit auslöst."

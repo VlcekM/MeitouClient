@@ -87,6 +87,7 @@ public sealed class PendingCapture
         _clans = ClanSave.Freeze(world, data, game.Clans);
         _extras = new ClanCaptureExtras();
         _extras.NoteSlaves(pass.ClanSlaves, pass.ColdHandles, pass.Handles, data);
+        _extras.NoteDialogueLocks(pass.ClanDialogueLocks, pass.ColdHandles, _clans.RosterIds);
         _settled = pass.SlaveLists.Count == 0 ? null : SettledSlaves(pass);
     }
 

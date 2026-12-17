@@ -10085,3 +10085,9 @@ msgstr "保管先"
 
 msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
 msgstr "キャラクターが物をしまう・取りに行くときに自分で選ぶ保管庫。非公開：自分の勢力のものだけ。同盟：同盟勢力が公開にした保管庫も。公開：公開されたすべての保管庫。命令と仕事は制限されません。"
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "暗殺失敗時に反撃を誘発する"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "起きている非友好的なNPCへの暗殺に失敗すると、相手はあなたを脅威とみなして反撃するか逃走します。原作では、犯罪を通報しない中立NPCは会話で敵対するまで失敗した暗殺を無視します。"

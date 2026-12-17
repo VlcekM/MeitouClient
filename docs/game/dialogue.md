@@ -533,7 +533,9 @@ and `FUN_140859680` returns before every reaction past the animal one, the TEMP_
 writes), so a character seems to keep it after a package swap. Meitou: `Perception.SightSystem` (its own system, run while the dialogue's event
 lines are on) on the turns of `BodySystem.UpdateTurn` over the senses of `AggroSystem`, the in-view flag `MedicalClock.InView`,
 `DialogueSystem.HasSightLines` (the character's dialogue set for its current role has a root for one of those events, also read by the bandit fight
-tag); the crime events in `SightCrimes`, cut in by `DialogueSystem.CutIn`. Without a sight pass (no dialogue system, or its event lines off) the
+tag); the crime events in `SightCrimes`, cut in by `DialogueSystem.CutIn`. In `FreeClans` mode, `SightSystem` also treats a human target tagged
+`TEMP_ENEMY` by the looker's squad as eligible for event 66 and ignores sensed enemies belonging only to other human factions when gating event 3,
+so neutral-faction bosses such as Cat-Lon still fire their encounter speech when provoked or visited by another clan (#2683). Without a sight pass (no dialogue system, or its event lines off) the
 arrest and crime systems keep engine fallbacks: the escapee's arrest, slave catching's escape tag and event 36, the witnesses' trespass. A fired
 event is refused while its 1.0 cooldown runs ([firing an event](#firing-an-event)). No start-of-game delay was found. **Observed** (user, vanilla): a new
 game in the Hub, the barman greets the player character only after it walks into the bar. Meitou (`SightSystem` quiet pairs): the pairs an NPC senses
@@ -601,10 +603,13 @@ the most used.
 - `repetition limit` last-use time lives on the shared line, so **the cooldown is global across characters**. It is **saved** on the CAMERA record,
   one float per used node with a limit, keyed by its string id ([save](../formats/save.md#camera-type-56-id-1051-the-world-record)), so a once-only
   line stays said across a save and a load; an import resets them ([import](../formats/save.md#importing-a-game-savemanagerimportgame-fun_140378a30)).
-  Meitou: `Saving/LineUseSave`.
+  Meitou: `Saving/LineUseSave`; in `FreeClans` mode, line uses for clans after the first are scoped per clan (`DialogueSystem._clanLastUse`, saved
+  under `lineUses` in [Clans](../formats/save.md#clans)) so one clan cannot put boss or encounter lines on cooldown for other clans.
 - `chance permanent` rolls are per character; not written by `Character::serialise` (fcs.def's "saved forever" was not found).
 - **Locks** are per character (default the DIALOGUE's `locked`) and **saved** in the character's save record as pairs `lok0`, `lok1`, ...:
-  the string is the DIALOGUE string id, the bool of the same key "locked" (writer `FUN_140679900`, reader `FUN_14067f780`).
+  the string is the DIALOGUE string id, the bool of the same key "locked" (writer `FUN_140679900`, reader `FUN_14067f780`). In `FreeClans` mode,
+  locks for clans after the first are scoped per clan (`CharacterCold.ClanDialogueLocks`, saved under `dialogueLocks` in
+  [Clans](../formats/save.md#clans)).
 - `one at a time` (**Verified**, `FUN_140678f30`): fails while any member of the conversation owner's squad (owner included) has a live conversation, open window or bubble chain rooted at this node (`DialogueSystem.RootLive`).
 - Per-event counters and last targets are memory only.
 - The [squad memory](#squad-memory) is saved on the platoon (`FUN_140678cb0` reads `taglong`, `tagshort`, `tagtime` per index).

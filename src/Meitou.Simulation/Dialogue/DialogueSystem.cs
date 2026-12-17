@@ -191,9 +191,21 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// </summary>
     readonly DialogueDatabase _dialogue;
     /// <summary>
-    /// The game hour each line was last used, by line id (global, as the original's).
+    /// Orders per-clan dialogue keys by human faction ordinal, then node string id.
+    /// </summary>
+    internal static readonly Comparer<(int Faction, string Id)> ClanKeyComparer = Comparer<(int Faction, string Id)>.Create((a, b) =>
+        a.Faction != b.Faction ? a.Faction.CompareTo(b.Faction) : string.CompareOrdinal(a.Id, b.Id));
+
+    /// <summary>
+    /// The game hour each line was last used, by line id (global, as the original's; in <see cref="PlayerMode.FreeClans"/>, for the first human
+    /// faction and non-human conversations).
     /// </summary>
     readonly SortedDictionary<string, double> _lastUse = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Per clan (<see cref="PlayerFaction.Ordinal"/> &gt; 0) in <see cref="PlayerMode.FreeClans"/>: the game hour each line was last used for that
+    /// clan (saved in the clans' sidecar).
+    /// </summary>
+    readonly SortedDictionary<(int Faction, string Line), double> _clanLastUse = new(ClanKeyComparer);
     /// <summary>
     /// The permanent chance rolls per character and line: whether it passed.
     /// </summary>
@@ -1064,9 +1076,42 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// </summary>
     void MarkUsed(World world, Conversation c, DialogueNode line, IReadOnlyList<DialogueNode> through)
     {
-        _lastUse[line.StringId] = world.GameHours;
-        foreach (var node in through) _lastUse[node.StringId] = world.GameHours;
-        if (c.Root is { } root) _lastUse[root.StringId] = world.GameHours;
+        int scope = ClanScope(world, Cold(world, c.Npc), Cold(world, c.Player));
+        double now = world.GameHours;
+        StampUse(scope, line.StringId, now);
+        foreach (var node in through) StampUse(scope, node.StringId, now);
+        if (c.Root is { } root) StampUse(scope, root.StringId, now);
+    }
+
+    /// <summary>
+    /// The human faction ordinal that scopes dialogue cooldowns and locks in <see cref="PlayerMode.FreeClans"/>: the target's clan ordinal when it
+    /// is a clan after the first, else the speaker's, else 0 (the first faction, non-human conversations, or <see cref="PlayerMode.SharedCoop"/>).
+    /// </summary>
+    internal static int ClanScope(World world, CharacterCold? mc, CharacterCold? tc)
+    {
+        if (world.Players.Mode != PlayerMode.FreeClans) return 0;
+
+        if (tc is not null && world.Players.OfCharacter(tc) is { Ordinal: > 0 } targetClan) return targetClan.Ordinal;
+        if (mc is not null && world.Players.OfCharacter(mc) is { Ordinal: > 0 } speakerClan) return speakerClan.Ordinal;
+        return 0;
+    }
+
+    /// <summary>
+    /// Looks up the game hour <paramref name="id"/> was last used for the conversation's scope (<see cref="ClanScope"/>).
+    /// </summary>
+    bool TryLastUse(World world, CharacterCold? mc, CharacterCold? tc, string id, out double hours)
+    {
+        int scope = ClanScope(world, mc, tc);
+        return scope > 0 ? _clanLastUse.TryGetValue((scope, id), out hours) : _lastUse.TryGetValue(id, out hours);
+    }
+
+    /// <summary>
+    /// Stamps <paramref name="id"/> used at <paramref name="hours"/> for <paramref name="scope"/> (0: global; &gt; 0: that clan's table).
+    /// </summary>
+    void StampUse(int scope, string id, double hours)
+    {
+        if (scope > 0) _clanLastUse[(scope, id)] = hours;
+        else _lastUse[id] = hours;
     }
 
     /// <summary>
@@ -1078,6 +1123,25 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// Sets the game hour <paramref name="id"/> was last used (a load's <see cref="Saving.LineUseSave"/>).
     /// </summary>
     internal void SetLastUse(string id, double hours) => _lastUse[id] = hours;
+
+    /// <summary>
+    /// The game hour each line, root and word swap was last used for clan <paramref name="ordinal"/> (&gt; 0; saved in the clans' sidecar).
+    /// </summary>
+    internal IEnumerable<(string Id, double Hours)> ClanLastUses(int ordinal)
+    {
+        foreach (var ((faction, line), hours) in _clanLastUse)
+        {
+            if (faction == ordinal) yield return (line, hours);
+        }
+    }
+
+    /// <summary>
+    /// Sets the game hour <paramref name="id"/> was last used for clan <paramref name="ordinal"/> (a clans sidecar load).
+    /// </summary>
+    internal void SetClanLastUse(int ordinal, string id, double hours)
+    {
+        if (ordinal > 0) _clanLastUse[(ordinal, id)] = hours;
+    }
 
     /// <summary>
     /// The next dialogue roll of <paramref name="who"/>'s (counted by <see cref="_rolls"/>).
@@ -1180,8 +1244,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// </summary>
     public void Hash(ref StateHasher hasher)
     {
-        if (_lastUse.Count == 0 && _permanent.Count == 0 && _counters.Count == 0 && Memory.IsEmpty && _interrupts.Count == 0 && _bubbles.Count == 0
-            && _delivered.Count == 0
+        if (_lastUse.Count == 0 && _clanLastUse.Count == 0 && _permanent.Count == 0 && _counters.Count == 0 && Memory.IsEmpty
+            && _interrupts.Count == 0 && _bubbles.Count == 0 && _delivered.Count == 0
             && _eventCooldown.Count == 0 && _npcApproaches.Count == 0 && _downCount == 0 && _starters.Count == 0
             && _followers.Count == 0 && _stalkers.Count == 0 && _opens.Count == 0 && _talks.Count == 0)
         {
@@ -1193,6 +1257,16 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         {
             hasher.Add(Rng.StableHash(line));
             hasher.Add(hours);
+        }
+        if (_clanLastUse.Count > 0)
+        {
+            hasher.Add(0x434C6173);
+            foreach (var ((faction, line), hours) in _clanLastUse)
+            {
+                hasher.Add(faction);
+                hasher.Add(Rng.StableHash(line));
+                hasher.Add(hours);
+            }
         }
         foreach (var ((who, line), passed) in _permanent)
         {

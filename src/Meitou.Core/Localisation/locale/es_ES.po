@@ -10089,3 +10089,9 @@ msgstr "Almacenar en"
 
 msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
 msgstr "Qué almacén eligen tus personajes por su cuenta para guardar o recoger objetos. Privado: solo los de tu facción. Aliado: también los almacenes que las facciones aliadas marcaron como públicos. Público: cualquier almacén público. Las órdenes y los trabajos no se limitan."
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "Un golpe sigiloso fallido provoca represalias"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "Un PNJ despierto y no aliado al que no logras noquear con asesinato te trata como una amenaza y contraataca o huye. En el juego, los PNJ neutrales que no denuncian crímenes ignoran los intentos fallidos hasta que su diálogo desencadena hostilidad."

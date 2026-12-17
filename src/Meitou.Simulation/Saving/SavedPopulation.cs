@@ -315,6 +315,10 @@ public sealed class SavedPopulation
     /// What squads remember of the clans, by platoon record id, from the clans' sidecar: the rows are merged into the memory read from the platoon.
     /// </summary>
     public Dictionary<string, List<Dialogue.SquadMemoryData.FactionItem>> ClanMemory { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Per-clan dialogue locks held on NPCs, by character handle (container and slot), from the clans' sidecar.
+    /// </summary>
+    public Dictionary<(int C, int I), List<(int Ordinal, string Dialogue, bool Locked)>> ClanDialogueLocks { get; } = [];
 
     /// <summary>
     /// The character a handle of the save names, when it is in the world (null otherwise).
@@ -372,6 +376,17 @@ public sealed class SavedPopulation
         // As SlaveSave.Read does for an owner it knows: the owner character when the row names one, else it is looked for among the squads.
         link.SlaverLost = owned.Slaver.IsNull && cold.SlaveState == 1;
         if (!owned.Slaver.IsNull) link.Slaver = owned.Slaver;
+    }
+
+    /// <summary>
+    /// Applies the per-clan dialogue locks saved in the clans' sidecar for <paramref name="sc"/> onto <paramref name="cold"/>.
+    /// </summary>
+    public void ApplyClanDialogueLocks(SaveCharacter sc, CharacterCold cold)
+    {
+        if (!ClanDialogueLocks.TryGetValue((sc.Handle.C, sc.Handle.I), out var locks)) return;
+
+        var map = cold.ClanDialogueLocks ??= new(Dialogue.DialogueSystem.ClanKeyComparer);
+        foreach (var (ordinal, dialogue, locked) in locks) map[(ordinal, dialogue)] = locked;
     }
 
     /// <summary>
@@ -707,6 +722,7 @@ internal static class SavedCharacters
             cold.Shaved = made.GetBool("shaved");
 
         DialogueSave.Read(sc.GameState, cold);
+        context.ApplyClanDialogueLocks(sc, cold);
         if (cold.IsPlayer && sc.GameState is { } orders) Orders.Read(orders, cold);
 
         // The loader turns the saved toggles back on through setStandingOrder, and Hold's sets the hold point to where the character stands.
