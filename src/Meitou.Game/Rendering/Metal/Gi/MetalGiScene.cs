@@ -324,12 +324,12 @@ internal sealed unsafe class MetalGiScene : IDisposable
             record.Texture = objects.RayTexture(inst.Materials!, entry.Parts[k]);
             record.Emitter = emitter;
             record.Interior = interior;
-            if (Casters) (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
+            (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
             cut |= record.SunCut > 0;
             _records.Add(record);
         }
 
-        // A part its material cuts makes the instance report candidates, whose records hold the map for the sun.
+        // A part its material cuts makes the instance report candidates, whose records hold the map for the sun and the GI's rays.
         Add(entry, world, TracedSunShaders.Objects, cut ? NoCulling | NotOpaque : NoCulling, first);
         if (Casters) NoteStill(entry, (int)first, inst.Centre, inst.Radius);
     }

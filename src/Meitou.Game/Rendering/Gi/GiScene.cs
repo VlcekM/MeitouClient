@@ -50,7 +50,7 @@ public struct GeometryRecord
     public uint Emitter;
 
     /// <summary>
-    /// For the traced sun alone (the probes see these parts whole, as ever): the map that cuts a part of an object.
+    /// The map that cuts a part of an object, for the traced sun and the GI's rays (<c>solid</c>).
     /// </summary>
     public uint SunMap;
 
@@ -1023,8 +1023,8 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
-    /// An object's instance and its records. With the traced sun a part cut by its map makes the instance report candidates, whose records hold the
-    /// map for the sun.
+    /// An object's instance and its records. A part cut by its map makes the instance report candidates, whose records hold the map for the sun and
+    /// the GI's rays.
     /// </summary>
     void AddObject(ObjectStreamer.Instance inst, MeshEntry entry, WorldObjectRenderer objects, WorldLamps? lamps)
     {
@@ -1042,7 +1042,7 @@ internal sealed unsafe class GiScene : IDisposable
             record.Texture = objects.RayTexture(inst.Materials!, entry.Parts[k]);
             record.Emitter = lamps?.Emitter(inst.Placed.PlacementId) ?? 0;
             record.Interior = (objects.RayInterior(inst) ? 1u : 0u) | (objects.RayHidden(inst) ? 2u : 0u) | fade;
-            if (Casters) (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
+            (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
             cut |= record.SunCut > 0;
             _records.Add(record);
         }

@@ -55,13 +55,17 @@ static class GiShaders
             vec2 uc = TexCoord(offsetBy(g.vertices, tri.z * g.stride + {{GpuVertex.UvOffset}}u)).v;
             return ua * (1.0 - bary.x - bary.y) + ub * bary.x + uc * bary.y;
         }
-        // A candidate hit on a cut-out geometry (leaves): kept where its map's alpha reaches the threshold, as the draws cut it.
+        // A candidate hit on a cut-out geometry (leaves; an object's part its material cuts, the sun's map: a web, a fence's slats): kept where its map's
+        // alpha reaches the threshold, as the draws cut it. Taken whole, a web over a hive hut's door kept the sky from the room under it.
         bool solid(int record, int primitive, vec2 bary)
         {
             Geometry g = geometries[record];
-            if (g.alphaThreshold <= 0.0 || g.alphaMap == 0u) return true;
+            bool part = g.kind == {{GeometryRecord.Object}}u && g.alphaMap == 0u;
+            uint map = part ? g.sunMap : g.alphaMap;
+            float cut = part ? g.sunCut : g.alphaThreshold;
+            if (cut <= 0.0 || map == 0u) return true;
             uvec3 tri = Triangle(offsetBy(g.indices, uint(primitive) * 12u)).v;
-            return textureLod(textures2D[nonuniformEXT(g.alphaMap)], hitUv(g, tri, bary), 2.0).a >= g.alphaThreshold;
+            return textureLod(textures2D[nonuniformEXT(map)], hitUv(g, tri, bary), 2.0).a >= cut;
         }
         """;
 
