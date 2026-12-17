@@ -5,24 +5,25 @@ using Meitou.Data.Characters;
 namespace Meitou.Game.Rendering.Characters;
 
 /// <summary>
-/// How procedural terrain IK (<see cref="CharacterIk"/>) treats a character instance.
+/// How procedural terrain IK (<see cref="CharacterIk"/>) treats a character instance. None is the default: an instance gets the IK only from a
+/// producer that sets it (the world's characters, the title's fighters), never a preview or a staged scene posed over ground it was not captured for.
 /// </summary>
 internal enum CharacterIkMode : byte
 {
     /// <summary>
+    /// Disabled (beds, cages, carried, anchored, character editor, portraits, frozen heads, previews).
+    /// </summary>
+    None = 0,
+
+    /// <summary>
     /// Full procedural leg IK, pelvis adjustment, spine balance and terrain slope alignment.
     /// </summary>
-    Full = 0,
+    Full = 1,
 
     /// <summary>
     /// Root slope alignment only (crawling or grounded lying characters without a ragdoll).
     /// </summary>
-    GroundAlign = 1,
-
-    /// <summary>
-    /// Disabled (beds, cages, carried, anchored, character editor, portraits, frozen heads).
-    /// </summary>
-    None = 2,
+    GroundAlign = 2,
 }
 
 /// <summary>

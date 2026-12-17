@@ -758,7 +758,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
     /// <summary>
     /// Captures the terrain height snapshot and nearby building/feature surfaces for this frame's procedural character IK (<see cref="CharacterIk"/>).
-    /// Call on the render thread before <see cref="Update"/>.
+    /// Call on the render thread before <see cref="Update"/>, which uses it once.
     /// </summary>
     public void PrepareGround(Terrain.TerrainRenderer? terrain, WorldObjects? objects, Vector3 centre)
     {
@@ -1295,6 +1295,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
         // 2. The bone palettes, posed in parallel straight into the frame's memory.
         PoseLive(eye, boneTotal, partTotal);
+        _ikGround.Expire();
         PoseIcons();
         ApplyStageDye();
         StageClock.Part(StageClock.PartPose);

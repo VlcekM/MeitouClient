@@ -90,6 +90,12 @@ internal sealed class IkGround
     }
 
     /// <summary>
+    /// Ends this frame's capture: a later update that captured nothing (a preview or the editor's stage posed by the same renderer) samples no
+    /// ground instead of the last world frame's.
+    /// </summary>
+    public void Expire() => Ready = false;
+
+    /// <summary>
     /// Takes <paramref name="terrain"/> as the whole ground, without buildings or features.
     /// </summary>
     public void Capture(in HeightSnapshot terrain)

@@ -167,7 +167,7 @@ public readonly record struct CharacterInstance(long Key, CharacterAppearance Ap
     public long? FreezeFrom { get; init; }
 
     /// <summary>
-    /// How procedural full-body IK and terrain alignment treats this instance (<see cref="Characters.CharacterIkMode.Full"/> by default).
+    /// How procedural full-body IK and terrain alignment treats this instance (<see cref="Characters.CharacterIkMode.None"/> by default).
     /// </summary>
     internal Characters.CharacterIkMode Ik { get; init; }
 }
