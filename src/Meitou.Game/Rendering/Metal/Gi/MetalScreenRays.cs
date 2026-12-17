@@ -91,7 +91,7 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
         var jobs = UploadSpan(people.GatherJobs);
         e.SetBuffer(jobs.Buffer, jobs.Offset, 21);
 
-        float fill = probes.InteriorEnabled ? Math.Clamp(probes.InteriorGain - 1, 0, 1) : 0;
+        float fill = CharacterLightShaders.FillFor(probes.InteriorEnabled, probes.InteriorGain);
         var push = new CharacterLightShaders.GatherPush
         {
             Jobs = (uint)people.GatherJobs.Length, Total = (uint)people.LightCounts.Slots, Fill = fill, Contact = screenContact ? 1u : 0u,

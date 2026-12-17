@@ -290,6 +290,14 @@ static class CharacterLightShaders
     }
 
     /// <summary>
+    /// <see cref="GatherPush.Fill"/> for the probes' Indoor GI switch and indoor gain. With the switch off an indoor character's pixels take the
+    /// game's ambient as outdoors (<c>kenshiLight</c>'s <c>useGi</c>), so its gather does too (-1): taken as a room's with no fill, its rays' light
+    /// over an open ambient of nearly nothing reached the ratio's cap, and the character was drawn at 4 times the ambient (**Observed**, the south
+    /// hive's throne room in rain: 108 of 255 against 66 with the switch on, 29 with Indirect light off).
+    /// </summary>
+    public static float FillFor(bool interiorEnabled, float interiorGain) => interiorEnabled ? Math.Clamp(interiorGain - 1, 0, 1) : -1;
+
+    /// <summary>
     /// The gather's push constants.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -301,7 +309,7 @@ static class CharacterLightShaders
         public uint Jobs, Total;
 
         /// <summary>
-        /// The rooms' fill (GiProbes.InteriorGain - 1, 0 to 1).
+        /// The rooms' fill (GiProbes.InteriorGain - 1, 0 to 1); below 0 with Indoor GI off (<see cref="FillFor"/>).
         /// </summary>
         public float Fill;
 
@@ -653,8 +661,9 @@ static class CharacterLightShaders
             float radius = sqrt((float(i) + 0.5) / {{Rays}}.0), phi = float(i) * 2.3999632;
             vec3 dir = tx * (radius * cos(phi)) + ty * (radius * sin(phi)) + normal * sqrt(1.0 - radius * radius);
 
-            gatherIndoors = job.anchor.w > 0.5;
-            gatherFillShare = pc.fill;
+            // Indoors as the character's pixels are lit: with Indoor GI off (fill below 0) they take the game's ambient, as outdoors (FillFor).
+            gatherIndoors = job.anchor.w > 0.5 && pc.fill >= 0.0;
+            gatherFillShare = max(pc.fill, 0.0);
             float env = lightDir.w;
             vec3 fill = skyIrradiance(normal) * {{GiShaders.F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(at).rgb * env;
             vec3 open = openAmbient(at, normal, fill);

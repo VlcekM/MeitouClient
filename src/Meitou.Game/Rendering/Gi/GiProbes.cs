@@ -1231,7 +1231,7 @@ internal sealed unsafe class GiProbes : IDisposable
         writes[12] = Sampled(18, &tiles);
         for (int i = 0; i < 3; i++) writes[13 + i] = Buffer((uint)(19 + i), DescriptorType.StorageBuffer, &buffers[i]);
 
-        float fill = InteriorEnabled ? Math.Clamp(InteriorGain - 1, 0, 1) : 0;
+        float fill = CharacterLightShaders.FillFor(InteriorEnabled, InteriorGain);
         var push = new CharacterLightShaders.GatherPush
         {
             Jobs = (uint)people.GatherJobs.Length, Total = (uint)people.LightCounts.Slots, Fill = fill, Contact = screenContact ? 1u : 0u,
