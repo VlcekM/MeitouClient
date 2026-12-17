@@ -88,6 +88,24 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
+    /// Draws a soft top-center vignette behind the biome banner, mirroring <see cref="Vignette"/> along the top edge and fading cleanly with
+    /// <paramref name="alpha"/>.
+    /// </summary>
+    public void TopVignette(float viewportW, float alpha, float centerX = -1f, float spanW = 0f, float reachY = 0f)
+    {
+        float a = Math.Clamp(alpha, 0f, 1f);
+        if (a <= 0.001f) return;
+
+        var v = Tokens.Vignette;
+        var clear = v with { W = 0f };
+        float cx = centerX < 0f ? viewportW * 0.5f : centerX;
+        float centerW = MathF.Max(MathF.Max(780f * Scale, spanW * 1.95f), viewportW * 0.62f);
+        float centerH = MathF.Max(360f * Scale, reachY * 2.4f);
+        var centerRect = new UiRect(cx - centerW * 0.5f, -centerH * 0.34f, centerW, centerH);
+        Renderer.RadialGradient(centerRect, v with { W = 0.66f * a }, clear, 0f, new Vector2(0f, -centerH * 0.16f));
+    }
+
+    /// <summary>
     /// Draws a floating Meitou rust plate (<c>.m-plate</c>) with analytical drop shadow, tiled rust grain, vertical tint, and 1px inner rim.
     /// </summary>
     public void Plate(UiRect r, float radius = -1f, Vector2 tileOffset = default, float? rimAlpha = null, bool dropShadow = true)

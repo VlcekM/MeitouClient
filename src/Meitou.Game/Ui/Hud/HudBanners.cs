@@ -9,8 +9,8 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Top-center native Meitou banners: <c>Paused</c> plate (with glowing pip), <c>Loading...</c> zone hold plate, the Restart button while the
-/// player's characters are all down, the multiplayer trade, faction invite, diplomacy offer and town shops banners, Meitou-styled
-/// <see cref="BiomeBanner"/> fade plate, and <see cref="MessageRoller"/> event feed plate.
+/// player's characters are all down, the multiplayer trade, faction invite, diplomacy offer and town shops banners, floating
+/// <see cref="BiomeBanner"/> title with animated bottom underline, and <see cref="MessageRoller"/> event feed plate.
 /// </summary>
 internal sealed class HudBanners
 {
@@ -76,6 +76,32 @@ internal sealed class HudBanners
     readonly record struct OfferBanner(string Title, string Detail, string? Accept, bool Decline = true);
 
     /// <summary>
+    /// Draws the fading top-center vignette behind the biome banner (drawn before docks, mirroring the bottom squad vignette).
+    /// </summary>
+    public void DrawBackdrop(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
+        float baseScale)
+    {
+        if (!placement.Visible) return;
+
+        var banner = player.BiomeBanner;
+        if (!banner.BiomeShown || banner.BiomeAlpha <= 0.005f || string.IsNullOrEmpty(banner.BiomeName)) return;
+
+        float prevScale = canvas.Scale;
+        float s = baseScale * placement.Scale;
+        canvas.Scale = s;
+
+        var anchor = placement.ResolveRect(viewportW, viewportH, 220f, 30f, baseScale);
+        float centerX = anchor.X + anchor.Width * 0.5f;
+        float fontPx = 76f * s;
+        float textW = canvas.Renderer.MeasureBannerText(banner.BiomeName, fontPx, 2f * s, uppercase: false);
+        float spanW = MathF.Min(MathF.Max(260f * s, textW + 48f * s), viewportW * 0.88f);
+        float reachY = anchor.Y + 128f * s;
+        canvas.TopVignette(viewportW, SmoothAlpha(banner.BiomeAlpha), centerX, spanW, reachY);
+
+        canvas.Scale = prevScale;
+    }
+
+    /// <summary>
     /// Draws all active top banners anchored at <paramref name="placement"/>, shifting below <paramref name="pausedBounds"/> when they overlap.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH, float baseScale,
@@ -129,31 +155,68 @@ internal sealed class HudBanners
         // 5. Player shops of the town the viewer's characters entered (multiplayer)
         if (player.TownShops.Current is { } shops) cursorY = DrawTownShops(canvas, player.TownShops, shops, centerX, cursorY, s);
 
-        // 4. BiomeBanner fade plate, in the Paused banner's stamp font and size
-        if (player.BiomeBanner.BiomeShown && player.BiomeBanner.BiomeAlpha > 0.01f && !string.IsNullOrEmpty(player.BiomeBanner.BiomeName))
-        {
-            float a = Math.Clamp(player.BiomeBanner.BiomeAlpha, 0f, 1f);
-            string biome = player.BiomeBanner.BiomeName;
-            float fontPx = 52f * s;
-            float spacing = 2.5f * s;
-            float textW = canvas.Renderer.MeasureBannerText(biome, fontPx, spacing);
-            float w = MathF.Min(MathF.Max(256f * s, textW + 48f * s), viewportW * 0.9f);
-            float h = 64f * s;
-            var r = new UiRect(centerX - w * 0.5f, cursorY + 6f * s, w, h);
+        // 6. BiomeBanner floating title in the base-game stamp style with an animated expanding/contracting bottom line
+        if (player.BiomeBanner.BiomeShown && player.BiomeBanner.BiomeAlpha > 0.005f && !string.IsNullOrEmpty(player.BiomeBanner.BiomeName))
+            cursorY = DrawBiomeBanner(canvas, player.BiomeBanner, centerX, cursorY, viewportW, s);
 
-            float prevPlateOpacity = canvas.Tokens.PlateOpacity;
-            canvas.Tokens.PlateOpacity = prevPlateOpacity * a;
-            canvas.Plate(r, dropShadow: a > 0.4f);
-            canvas.Tokens.PlateOpacity = prevPlateOpacity;
-            canvas.Renderer.DrawBannerText(biome, r, fontPx, canvas.Tokens.PaperLight with { W = a }, letterSpacing: spacing);
-            cursorY += h + 14f * s;
-        }
-
-        // 4. MessageRoller event feed plate
+        // 7. MessageRoller event feed plate
         if (player.MessageRoller.CurrentNotice is { } notice && player.MessageRoller.NoticeAlpha > 0.01f)
             DrawNotice(canvas, notice, Math.Clamp(player.MessageRoller.NoticeAlpha, 0f, 1f), centerX, cursorY, viewportW, s);
 
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// Smoothstep easing for the biome banner's opacity fade-in and fade-out.
+    /// </summary>
+    static float SmoothAlpha(float rawAlpha)
+    {
+        float a = Math.Clamp(rawAlpha, 0f, 1f);
+        return a * a * (3f - 2f * a);
+    }
+
+    /// <summary>
+    /// Draws the floating biome title (no plate, small-caps stamp font with drop shadow) and the single bottom underline that expands from centre
+    /// on enter and contracts back on exit.
+    /// </summary>
+    static float DrawBiomeBanner(KitCanvas canvas, BiomeBanner banner, float centerX, float cursorY, float viewportW, float s)
+    {
+        float a = SmoothAlpha(banner.BiomeAlpha);
+        string biome = banner.BiomeName;
+        float fontPx = 76f * s;
+        float spacing = 2f * s;
+        float maxW = viewportW * 0.88f;
+        float textW = canvas.Renderer.MeasureBannerText(biome, fontPx, spacing, uppercase: false);
+        float boxW = MathF.Min(maxW, textW + 24f * s);
+        float textH = 74f * s;
+        var textR = new UiRect(centerX - boxW * 0.5f, cursorY + 12f * s, boxW, textH);
+
+        canvas.Renderer.DrawBannerText(biome, textR, fontPx, canvas.Tokens.PaperLight with { W = a }, letterSpacing: spacing, shadow: true,
+            uppercase: false);
+
+        float lineH = 7f * s;
+        float shownW = MathF.Min(textW, maxW - 16f * s);
+        float fullLineW = MathF.Min(MathF.Max(260f * s, shownW + 48f * s), maxW);
+        float lineW = fullLineW * banner.BiomeLineExpand;
+        if (lineW > 1f)
+        {
+            float lineY = textR.Y + textR.Height - 4f * s;
+            var lineR = new UiRect(centerX - lineW * 0.5f, lineY, lineW, lineH);
+            var shadowR = new UiRect(lineR.X + 1.2f * s, lineR.Y + 1.8f * s, lineR.Width, lineR.Height);
+            var atlas = canvas.Renderer.Atlas;
+            if (atlas.HasAtlas && atlas.BiomeLine.Valid)
+            {
+                canvas.Renderer.Sprite(atlas.BiomeLine, shadowR, new Vector4(0f, 0f, 0f, 0.55f * a));
+                canvas.Renderer.Sprite(atlas.BiomeLine, lineR, canvas.Tokens.PaperLight with { W = a });
+            }
+            else
+            {
+                canvas.Renderer.Rect(shadowR, new Vector4(0f, 0f, 0f, 0.45f * a));
+                canvas.Renderer.Rect(lineR, canvas.Tokens.PaperLight with { W = a * 0.88f });
+            }
+        }
+
+        return textR.Y + textH + lineH + 14f * s;
     }
 
     /// <summary>

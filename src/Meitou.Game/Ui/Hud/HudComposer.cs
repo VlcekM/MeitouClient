@@ -530,6 +530,7 @@ internal sealed class HudComposer : IDisposable
         if (vignette && !solidSquad) _canvas.Vignette(width, height);
 
         var layout = Layout;
+        _banners.DrawBackdrop(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale);
         var ctx = new MeitouHudContext(
             player.Session.CurrentSnapshot,
             player.Lead(),

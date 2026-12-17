@@ -21,6 +21,11 @@ sealed class BiomeBanner(PlayerInterface player)
     const float BiomeHoldSeconds = 5, BiomeCooldownSeconds = 30;
 
     /// <summary>
+    /// Duration (in seconds) of the Meitou HUD bottom line's expand-on-enter and contract-on-exit animations.
+    /// </summary>
+    const float LineExpandSeconds = 0.80f, LineContractSeconds = 0.85f;
+
+    /// <summary>
     /// The host's BIOME_GROUP at a world position: its string id and name; null when there is no weather or areas map.
     /// </summary>
     public Func<float, float, (string Id, string Name)?>? RegionAt { get; set; }
@@ -49,6 +54,28 @@ sealed class BiomeBanner(PlayerInterface player)
     /// The current biome banner opacity (<c>0..1</c>).
     /// </summary>
     internal float BiomeAlpha => _biomeAlpha;
+
+    /// <summary>
+    /// Eased <c>0..1</c> width factor for the Meitou HUD's animated bottom underline: expands outward from centre on enter, holds at 1, and
+    /// contracts back to centre as the banner fades out.
+    /// </summary>
+    internal float BiomeLineExpand
+    {
+        get
+        {
+            if (!BiomeShown) return 0f;
+            if (_biomeHold > 0f)
+            {
+                float t = Math.Clamp((BiomeHoldSeconds - _biomeHold) / LineExpandSeconds, 0f, 1f);
+                float inv = 1f - t;
+                return 1f - inv * inv * inv;
+            }
+
+            float u = Math.Clamp((1f - Math.Clamp(_biomeAlpha, 0f, 1f)) / LineContractSeconds, 0f, 1f);
+            float ease = u < 0.5f ? 4f * u * u * u : 1f - MathF.Pow(-2f * u + 2f, 3f) * 0.5f;
+            return 1f - ease;
+        }
+    }
 
     /// <summary>
     /// The seconds the banner still holds, the seconds until another may start, and its alpha.
