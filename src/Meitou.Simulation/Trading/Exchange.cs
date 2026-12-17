@@ -294,7 +294,13 @@ internal sealed class Exchange
             return;
         }
 
-        if (!_open.TryGetValue(seat, out var panel) || panel.View.Revision != command.Revision || !panel.Valid(seat)) return;
+        if (!_open.TryGetValue(seat, out var panel)) return;
+        if (panel.View.Revision != command.Revision || !panel.Valid(seat))
+        {
+            // A counter's button pressed on a menu that changed or closed since (another trade rebuilt it, the shop went): nothing trades.
+            if (panel.View.Shop && !command.OfferHeld) world.Post(seat.Faction, Loc.Tr("The offer is no longer open."));
+            return;
+        }
 
         if (command.OfferHeld)
         {
@@ -1499,42 +1505,86 @@ sealed class Counter(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Trades one unit at the quoted price only while still in reach, funded, and (for buy orders) matching the quality requirement.
+    /// Trades one unit at the quoted price only while still in reach, funded, and (for buy orders) matching the quality requirement; a trade it
+    /// refuses tells the customer's faction why (<see cref="Terms"/>, <see cref="Hand"/>).
     /// </summary>
     void Fill(World world, PlayerSeat seat, BuildSite site, Inventory stock, ItemInstance item, BuyOrderKey orderKey, int price, bool buy)
     {
-        if (!Enabled) return;
-
-        BuyOrder bid = default;
-        if (buy)
-        {
-            if (_prices.GetValueOrDefault(item.Record) != price) return;
-        }
-        else
-        {
-            if (!_orders.TryGetValue(orderKey, out bid) || bid.Price != price || bid.Count <= 0) return;
-            if (!ShopQuality.Matches(item, orderKey.QualityGrade, orderKey.ExactQuality)) return;
-        }
-
         var payer = buy ? seat.Faction : owner;
         var seller = buy ? owner : seat.Faction;
-        if (payer.Money < price || seller.Money > long.MaxValue - price) return;
-
-        foreach (var id in seat.Selection.Where(id => Clans.Movable(world.Characters, seat, id)))
+        if (Terms(item, orderKey, price, buy, payer, seller, out var bid) is { } refused)
         {
-            if (InventoryCommands.MainClosed(world.Characters.Cold(id.Slot))) continue;
-            if (Vector3.DistanceSquared(world.Characters.Next[id.Slot].Position, site.Position) > 400) continue;
-            if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag) continue;
-
-            var source = buy ? stock : bag;
-            var destination = buy ? bag : stock;
-            if (!Goods(source).Contains(item) || !destination.Add(Unit(item))) continue;
-
-            source.RemoveOne(item);
-            payer.Money -= price;
-            seller.Money += price;
-            if (!buy) _orders[orderKey] = bid with { Count = bid.Count - 1 };
+            world.Post(seat.Faction, refused);
             return;
         }
+
+        if (Hand(world, seat, site, stock, item, buy) is { } unhanded)
+        {
+            world.Post(seat.Faction, unhanded);
+            return;
+        }
+
+        payer.Money -= price;
+        seller.Money += price;
+        if (!buy) _orders[orderKey] = bid with { Count = bid.Count - 1 };
+    }
+
+    /// <summary>
+    /// Why the counter's terms refuse a trade now: the shop closed, the price or buy order changed since the menu was built (or the item no longer
+    /// meets the order's quality), or the payer short of cats; null when they stand. <paramref name="bid"/> is the buy order a sale fills.
+    /// </summary>
+    string? Terms(ItemInstance item, BuyOrderKey orderKey, int price, bool buy, PlayerFaction payer, PlayerFaction seller, out BuyOrder bid)
+    {
+        bid = default;
+        if (!Enabled) return Loc.Tr("This shop is closed.");
+
+        bool changed = buy
+            ? _prices.GetValueOrDefault(item.Record) != price
+            : !_orders.TryGetValue(orderKey, out bid) || bid.Price != price || bid.Count <= 0
+                || !ShopQuality.Matches(item, orderKey.QualityGrade, orderKey.ExactQuality);
+        if (changed) return Loc.Tr("The offer is no longer open.");
+
+        // the base game's own lines, as the trade window posts them (HeldItems), translated by its catalog
+        if (payer.Money < price) return buy ? "You can't afford that." : "The shopkeeper can't afford that.";
+        if (seller.Money > long.MaxValue - price) return Loc.Tr("The offer is no longer open.");
+
+        return null;
+    }
+
+    /// <summary>
+    /// Moves one unit between the counter and the first of the customer's selected characters with an open inventory within 20 of the counter
+    /// that holds it (selling) or has room for it (buying); null when moved, else why not: no such character selected, none in reach, no room,
+    /// or the unit gone (the counter sold out of it, or no one in reach holds it any more).
+    /// </summary>
+    string? Hand(World world, PlayerSeat seat, BuildSite site, Inventory stock, ItemInstance item, bool buy)
+    {
+        bool any = false, near = false, full = false;
+        foreach (var id in seat.Selection.Where(id => Clans.Movable(world.Characters, seat, id)))
+        {
+            var cold = world.Characters.Cold(id.Slot);
+            if (InventoryCommands.MainClosed(cold) || cold?.Inventory is not { } bag) continue;
+
+            any = true;
+            if (Vector3.DistanceSquared(world.Characters.Next[id.Slot].Position, site.Position) > 400) continue;
+
+            near = true;
+            var source = buy ? stock : bag;
+            var destination = buy ? bag : stock;
+            if (!Goods(source).Contains(item)) continue;
+            if (!destination.Add(Unit(item)))
+            {
+                full = true;
+                continue;
+            }
+
+            source.RemoveOne(item);
+            return null;
+        }
+
+        if (!any) return Loc.Tr("No character selected");
+        if (!near) return Loc.Tr("It is too far away.");
+        if (full) return buy ? Loc.Tr("No room to carry {1}.", item.ShownName()) : Loc.Tr("{1} storage is full.", item.ShownName());
+
+        return Loc.Tr("The offer is no longer open.");
     }
 }
