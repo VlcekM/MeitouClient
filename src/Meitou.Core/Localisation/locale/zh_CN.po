@@ -3369,6 +3369,9 @@ msgstr "与 {1} 不兼容"
 msgid "Built for Meitou {1} (checked when the game starts)"
 msgstr "为 Meitou {1} 构建（游戏启动时检查）"
 
+msgid "Built for Meitou {1}"
+msgstr "为 Meitou {1} 构建"
+
 msgid "Will not load: {1}"
 msgstr "不会加载：{1}"
 

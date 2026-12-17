@@ -2431,6 +2431,9 @@ msgstr "Incompatível com {1}"
 msgid "Built for Meitou {1} (checked when the game starts)"
 msgstr "Feito para o Meitou {1} (verificado quando o jogo inicia)"
 
+msgid "Built for Meitou {1}"
+msgstr "Feito para o Meitou {1}"
+
 msgid "Will not load: {1}"
 msgstr "Não será carregado: {1}"
 

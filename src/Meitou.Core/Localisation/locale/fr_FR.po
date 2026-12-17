@@ -575,6 +575,9 @@ msgstr "Les bâtiments, rochers et personnages bloquent la lumière des lampes. 
 msgid "Built for Meitou {1} (checked when the game starts)"
 msgstr "Conçu pour Meitou {1} (vérifié au lancement du jeu)"
 
+msgid "Built for Meitou {1}"
+msgstr "Conçu pour Meitou {1}"
+
 msgid "Built in"
 msgstr "Intégré"
 

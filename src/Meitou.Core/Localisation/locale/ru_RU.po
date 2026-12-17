@@ -575,6 +575,9 @@ msgstr "Здания, скалы и персонажи заслоняют све
 msgid "Built for Meitou {1} (checked when the game starts)"
 msgstr "Создан для Meitou {1} (проверяется при запуске игры)"
 
+msgid "Built for Meitou {1}"
+msgstr "Создан для Meitou {1}"
+
 msgid "Built in"
 msgstr "Встроенный"
 
