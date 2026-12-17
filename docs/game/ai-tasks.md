@@ -1408,6 +1408,17 @@ and the Alt 207 (call sites `1407fc7c1`, `1407fc9ea`, `1407fcdb0`, `1407fd066`),
 straight to `FUN_1407f9e20` with 1 and is appended, as is 235 Shoot At (`FUN_1407fb410`). `FUN_1405c95b0` (would push 1
 Moving) is dead code: its only reference is a thunk nothing calls.
 
+A carried character's order is its carrier's. **Verified** (decompile of both givers): `FUN_1407f9e20` and `FUN_1407fae70` swap each selected
+character whose carried byte `+0x3d4` is set for the character its carrier handle `+0x380` names (`FUN_140798090`) when that one passes the giver's
+faction test (`+0x250`), before the getting-up test and the order; `FUN_1407fae70` then measures from the carrier. The quick right click's lead
+(`FUN_1407f4ba0`, the selected character nearest the target) takes no such swap. So with only a carried body selected a ground click walks its
+carrier there with it (**Observed** in the original 1.0.68: one squad member carrying another, the carried one selected alone). With the carrier
+selected as well the original gives the carrier the order twice; Meitou once (engine choice). Meitou: `PlayerRoster.Ordered` swaps for every giver's
+order (`OrderGiver.ToCarriers`, a carrier the order's seat may order), and the interface's picks read the same swap on the snapshot
+(`PlayerInterface.OrderTakers`): the nearest character a one-character order goes to, formation places, the medic, shackle and lockpick rows, and a
+bed or cage click while a selected character's carrier carries it lays the body in (Put in Bed, Put in Cage; [ui-input](ui-input.md) "Building hover
+and click").
+
 ### What clears the queue
 
 **Verified**. The order queue and the second list are emptied (the job list is kept in every case) by:

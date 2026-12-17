@@ -31,7 +31,11 @@ sealed class MovePrediction
 
         long deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 250;
         var own = latest.Characters.Where(c => c.IsPlayer && c.Faction == latest.Viewer.Faction).ToDictionary(c => c.Id);
-        var who = move.Characters.Count == 0 ? echo.OrderedSelection(shown, own) : move.Characters;
+
+        // The server swaps a carried member for its carrier before it reverses an implicit move's selection (OrderGiver.ToCarriers).
+        IReadOnlyList<CharacterId> who = move.Characters.Count == 0
+            ? [.. Enumerable.Reverse(PlayerInterface.Takers([.. Enumerable.Reverse(echo.OrderedSelection(shown, own))], own.GetValueOrDefault))]
+            : PlayerInterface.Takers(move.Characters, own.GetValueOrDefault);
         if (who.Count == 0) return null;
 
         var kept = who.Select(id => move.Points?.ContainsKey(id) == true).ToArray();
