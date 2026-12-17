@@ -490,7 +490,7 @@ static class CharacterLightShaders
                 if (!inside)
                 {
                     moverDraw = fract(float(i) * 0.7548776662 + 0.11);
-        {{GiShaders.HitShadeAt("3.0")}}
+        {{GiShaders.HitShadeAt("3.0", bounce: true)}}
                     lamps *= gatherMoverLamps(hit, n);
                     if (g.kind == {{GeometryRecord.Character}}u)
                     {
