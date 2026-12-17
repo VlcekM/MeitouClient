@@ -77,6 +77,11 @@ internal static class MeitouPanelHelpers
     public static bool ClippedAway(UiControl c) => c.Clip is { } clip && (clip.Width <= 0f || clip.Height <= 0f);
 
     /// <summary>
+    /// The one way the native painters tell a control too small to draw (half a pixel or less either way); never test its bounds' size inline.
+    /// </summary>
+    public static bool TooSmall(UiControl c) => c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f;
+
+    /// <summary>
     /// Draws a weathered dark iron-umber recessed well (warmer and more legible than flat pitch black).
     /// </summary>
     public static void DrawWarmWell(KitCanvas canvas, UiRect r, float radius = 4f)
