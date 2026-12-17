@@ -826,7 +826,7 @@ index ca9bc37..ad0cae7 100644
  /// Maximum supported number of simultaneously bound SRVs.
  ///
 diff --git a/sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK.cpp b/sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK.cpp
-index 5c47b25..9a8b70d 100644
+index 5c47b25..4e7bf7f 100644
 --- a/sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK.cpp
 +++ b/sdk/src/backends/vk/FrameInterpolationSwapchain/FrameInterpolationSwapchainVK.cpp
 @@ -660,7 +660,7 @@ FfxErrorCode ffxConfigureFrameInterpolationSwapchainVK(FfxSwapchain gameSwapChai
@@ -875,7 +875,39 @@ index 5c47b25..9a8b70d 100644
          case VK_STRUCTURE_TYPE_SWAPCHAIN_COUNTER_CREATE_INFO_EXT:
              FFX_USE_PNEXT_AS_IS(swapchainCounter, VkSwapchainCounterCreateInfoEXT);
              break;
-@@ -2823,7 +2828,8 @@ VkResult FrameInterpolationSwapChainVK::submitCompositionOnGameQueue(const Pacin
+@@ -2650,9 +2655,11 @@ VkResult FrameInterpolationSwapChainVK::queuePresent(VkQueue queue, const VkPres
+         uint32_t imageIndex = 0;
+         VkSemaphore acquireSemaphore = VK_NULL_HANDLE;
+         
+-        VkResult res = presentInfo.acquireNextRealImage(imageIndex, acquireSemaphore);
+-        FFX_ASSERT_MESSAGE_FORMAT(res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR || res == VK_ERROR_OUT_OF_DATE_KHR || res == VK_NOT_READY || res == VK_TIMEOUT, "[queuePresent] acquiring next image failed with error %d", res);
+-        if (res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR)
++        // Meitou: the acquire's result has a name of its own; it used to shadow the outer res, so the present's result (suboptimal, out of
++        // date) never reached the caller and the swapchain was never made again.
++        VkResult acquireRes = presentInfo.acquireNextRealImage(imageIndex, acquireSemaphore);
++        FFX_ASSERT_MESSAGE_FORMAT(acquireRes == VK_SUCCESS || acquireRes == VK_SUBOPTIMAL_KHR || acquireRes == VK_ERROR_OUT_OF_DATE_KHR || acquireRes == VK_NOT_READY || acquireRes == VK_TIMEOUT, "[queuePresent] acquiring next image failed with error %d", acquireRes);
++        if (acquireRes == VK_SUCCESS || acquireRes == VK_SUBOPTIMAL_KHR)
+         {
+             // composition queue should wait until the image is available to render into it
+             if (presentInfo.compositionMode == FGSwapchainCompositionMode::eComposeOnPresentQueue)
+@@ -2684,7 +2691,16 @@ VkResult FrameInterpolationSwapChainVK::queuePresent(VkQueue queue, const VkPres
+         {
+             // no image was acquired. Skip present. Just signal the replacement buffer semaphore for it to be used at a later point
+             gameQueueSignal.add(presentInfo.replacementBufferSemaphore, ++framesSentForPresentation);
++
++            // Meitou: the present semaphore too, as the presenter threads do for a frame they skip: waitForPresents (turning frame
++            // generation on, destroying the swapchain) waits for it to reach framesSentForPresentation, and hung forever otherwise.
++            gameQueueSignal.add(presentInfo.presentSemaphore, framesSentForPresentation);
++            presentInfo.lastPresentSemaphoreValue = framesSentForPresentation;
+             presentInfo.gameQueue.submit(VK_NULL_HANDLE, gameQueueWait, gameQueueSignal);
++
++            // Meitou: an out-of-date swapchain goes back to the caller, who makes it again; else every later acquire fails the same way.
++            if (acquireRes == VK_ERROR_OUT_OF_DATE_KHR)
++                res = acquireRes;
+         }
+     }
+ 
+@@ -2823,7 +2839,8 @@ VkResult FrameInterpolationSwapChainVK::submitCompositionOnGameQueue(const Pacin
          // if no frame was presented, we still need to update the semaphore
          if (toWait.count > 0)
          {
