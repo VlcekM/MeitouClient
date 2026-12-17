@@ -311,8 +311,8 @@ public sealed partial class DialogueSystem
             // (Character::canAssignBounties, Verified).
             case DialogueActions.AssignBounty when tc is not null && mc is not null && effect.Value <= 0 && Arrests is { } booker
                 && _data.Db.Find(mc.RecordId)?.GetBool("assigns bounties") == true && world.Characters.TryResolveNext(target, out int culprit):
-                // for the law faction (getLawEnforcementFaction)
-                booker.Crimes.Book(world, culprit, booker.Crimes.Factions.BookingOf(mc.Faction), me);
+                // for the speaker's faction, which Book keys through its booking faction (getLawEnforcementFaction; none: the null key)
+                booker.Crimes.Book(world, culprit, mc.Faction, me);
                 break;
             case DialogueActions.CrimeAlarm when tc is not null && mc is not null && Arrests is { } law
                 && world.Characters.TryResolveNext(me, out int alarmer) && world.Characters.TryResolveNext(target, out int alarmed):
@@ -344,13 +344,19 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// <c>DA_ASSIGN_BOUNTY</c> with an amount (<c>FUN_140853e20</c>, <b>Verified</b>): marks the target's pending crime booked, then adds the amount
-    /// to the speaker's faction's booking entry (none kept without one) and stamps the time of its last raise (<see cref="Crime.CrimeSystem.Raise"/>),
-    /// reported as a booking with the speaker as the witness (<see cref="Crime.CrimeEventKind.Booked"/>).
+    /// to the speaker's faction's booking entry and stamps the time of its last raise (<see cref="Crime.CrimeSystem.Raise"/>), reported as a booking
+    /// with the speaker as the witness (<see cref="Crime.CrimeEventKind.Booked"/>). A faction with no booking faction raises the null key's entry
+    /// (<see cref="Crime.BountyLedger.NoFaction"/>), reported as no booking.
     /// </summary>
     void AssignBounty(World world, int amount, CharacterId me, CharacterCold mc, CharacterId target, CharacterCold tc)
     {
         if (tc.Pending is { } pending) pending.Booked = true;
-        if (Crime.CrimeFactions.BookingKey(_data.Relations, mc.Faction) is not (var key and >= 0)) return;
+        int key = Crime.CrimeFactions.BookingKey(_data.Relations, mc.Faction);
+        if (key < 0)
+        {
+            Crime.CrimeSystem.Raise(world, tc, Crime.BountyLedger.NoFaction, "", amount);
+            return;
+        }
 
         var entry = Crime.CrimeSystem.Raise(world, tc, key, _data.FactionRecord(key).Name, amount);
         if (!world.Characters.TryResolveNext(target, out int culprit)) return;

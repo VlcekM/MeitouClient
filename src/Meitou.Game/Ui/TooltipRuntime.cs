@@ -704,6 +704,9 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         foreach (var bounty in bounties)
         {
+            // The null key's entry has no row (the loop skips a null key); it counts only for the largest and the local bounty.
+            if (bounty.FactionIndex == Simulation.Crime.BountyLedger.NoFaction) continue;
+
             string tone = bounty.Local ? MainTag : GreyTag, wanted = bounty.Local ? "" : GreyTag;
             rows.Add((tone + player.ShownFactionName(bounty.Faction), tone + Loc.Tr("c.{1,num}", bounty.Amount)));
             var crimes = bounty.Crimes.Split(", ", StringSplitOptions.RemoveEmptyEntries);
@@ -731,7 +734,8 @@ sealed class TooltipRuntime(PlayerInterface player)
         // The original appends the expiry to the turn-in line after a line break; a row of its own here, so its colour tag leads it.
         if (bounties.FirstOrDefault(v => v.Local) is { Amount: > 0 } local)
         {
-            if (!everyExpiry) rows.Add((Expiry(local), ""));
+            // The Meitou UI's per-faction expiry has no row for the null key, so a local null-key bounty takes it here.
+            if (!everyExpiry || local.FactionIndex == Simulation.Crime.BountyLedger.NoFaction) rows.Add((Expiry(local), ""));
         }
         else rows.Add((MainTag + Loc.Tr("This character is not wanted by the local faction"), ""));
 

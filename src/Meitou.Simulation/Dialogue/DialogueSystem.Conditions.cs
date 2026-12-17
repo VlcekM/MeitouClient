@@ -198,7 +198,8 @@ public sealed partial class DialogueSystem
                     && (body.Bounties?.BookedAmount(_data.Relations, meF) ?? 0) > 0);
             case 14: return Bool(dc, s.IsImprisoned);
             case 33: return Bool(dc, CopsAround(world, me));
-            case 40: return Num2(dc, s.RecentlyWanted > 0 || s.Recognition >= 1 ? s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0 : 0);
+            // Perceived (FUN_140853fd0, never the null key's entry) and actual (FUN_140854080) bounty.
+            case 40: return Num2(dc, s.RecentlyWanted > 0 || s.Recognition >= 1 ? s.Bounties?.PerceivedAmount(_data.Relations, meF) ?? 0 : 0);
             // Carrying nobody it is the value's negation (value 0 true); carrying someone only value 1 can pass (FUN_140676950 case 0x2e).
             case 46:
                 return Cold(world, s.Carrying) is not { } carried ? !b

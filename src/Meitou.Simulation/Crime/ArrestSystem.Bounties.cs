@@ -616,12 +616,12 @@ public sealed partial class ArrestSystem : IOrderOwner
 
     /// <summary>
     /// A bounty the target carries that the guard sees (goal 204's finder, <c>FUN_140853fd0</c>, <b>Verified</b>): the entry of the guard's booking
-    /// faction is above 0, and either the target is recently wanted (the status marker above 0) or it is down and the guard regards it as an enemy
-    /// (<see cref="Enemy"/>, the guard's vfunc <c>0x3e8</c> with 1).
+    /// faction is above 0 (<see cref="BountyLedger.PerceivedAmount"/>: never the null key's), and either the target is recently wanted (the status
+    /// marker above 0) or it is down and the guard regards it as an enemy (<see cref="Enemy"/>, the guard's vfunc <c>0x3e8</c> with 1).
     /// </summary>
     internal bool PerceivedBounty(World world, int g, CharacterCold guard, int t, CharacterCold target)
     {
-        if ((target.Bounties?.BookedAmount(Crimes.Relations, guard.Faction) ?? 0) <= 0) return false;
+        if ((target.Bounties?.PerceivedAmount(Crimes.Relations, guard.Faction) ?? 0) <= 0) return false;
         if (target.RecentlyWanted > 0) return true;
 
         return target.Medical is { Incapacitated: true } && Enemy(world, g, guard, t, target);

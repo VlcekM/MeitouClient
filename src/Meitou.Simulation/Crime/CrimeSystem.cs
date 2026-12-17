@@ -328,7 +328,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         var table = world.Characters;
         if (table.Phase == TablePhase.Parallel || !table.TryResolveNext(character, out int slot)) return 0;
-        if (table.Cold(slot) is not { Bounties: { } ledger } c || ledger.Of(Factions.BookingOf(faction)) is not { } entry) return 0;
+        int key = Factions.BookingOf(faction);
+        if (key < 0 || table.Cold(slot) is not { Bounties: { } ledger } c || ledger.Of(key) is not { } entry) return 0;
 
         ClearBounty(world, slot, c, ledger, entry, CrimeEndReason.Pardoned);
         return entry.Amount;
@@ -337,7 +338,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// <summary>
     /// A mod's bounty on the character in <paramref name="slot"/>: <see cref="Raise"/> on <paramref name="faction"/>'s booking faction, reported as
     /// a booking with no crime, no witness and no victim (the character's pending crime, if any, is not this booking's). Null, changing nothing,
-    /// when the faction has no booking faction (the original's entry has a null key nothing reads).
+    /// when the faction has no booking faction: a mod's bounty never goes under the null key (<see cref="BountyLedger.NoFaction"/>).
     /// </summary>
     BountyEntry? AddBounty(World world, int slot, CharacterCold c, int faction, int amount)
     {
@@ -350,7 +351,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
-    /// Raises the character's ledger entry of booking faction <paramref name="key"/> (named <paramref name="name"/>) by <paramref name="amount"/>,
+    /// Raises the character's ledger entry of booking faction <paramref name="key"/> (named <paramref name="name"/>; <see cref="BountyLedger.NoFaction"/>
+    /// for the original's null key) by <paramref name="amount"/>,
     /// no higher than <see cref="int.MaxValue"/>, and stamps the time of its last raise (<c>FUN_140853e20</c>: added and stamped unconditionally, no
     /// crime bit), as dialogue's assigned bounty and a mod's do. Returns the entry.
     /// </summary>
@@ -1282,7 +1284,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
-    /// The bounty lines of a character for the HUD (<see cref="BountyBook.Lines"/>).
+    /// The bounty lines of a character for the HUD (<see cref="BountyBook.Lines"/>); <paramref name="local"/> is the local key (<see cref="LocalKey(World,
+    /// int)"/>), by default none (-1: no line is local).
     /// </summary>
     public static IReadOnlyList<BountyLine> Lines(CharacterCold c, long tick, float tickSeconds, int local = -1) =>
         BountyBook.Lines(c, tick, tickSeconds, local);
@@ -1341,6 +1344,39 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     internal static CampaignTown StandingTown(World world, int slot) => StandingTown(world, slot, world.Characters.Next[slot].Position);
 
     /// <summary>
+    /// The one way to find the ledger key a booking or a bounty lookup for a character uses (the game's <c>FUN_140852010</c>, <b>Verified</b>): the
+    /// booking key (<see cref="CrimeFactions.BookingOf"/>) of its cage's owner while imprisoned in a cage that resolves, else of
+    /// <paramref name="faction"/> when one is given (0 or more), else of the owner of the town it stands in at <paramref name="at"/>
+    /// (<see cref="StandingTown(World, int, Vector3)"/>); the null key (<see cref="BountyLedger.NoFaction"/>) outside towns, in worlds without
+    /// towns or when that faction books no bounties. Never pick the cage, the faction or the town by hand. Pure: safe in parallel phases.
+    /// </summary>
+    internal static int KeyOf(World world, int slot, int faction, Vector3 at)
+    {
+        if (world.Characters.Cold(slot) is not { } c) return BountyLedger.NoFaction;
+
+        var data = TownData(world);
+        int owner = c.IsImprisoned && c.InWhat is { } cage && world.Fixtures.Find(cage) is { } f ? f.Owner
+            : faction >= 0 ? faction
+            : data is not null ? StandingTown(world, slot, at).Owner(world, data) : -1;
+        if (owner < 0) return BountyLedger.NoFaction;
+
+        int key = world.SystemOf<CrimeSystem>() is { } crimes ? crimes.Factions.BookingOf(owner)
+            : data is not null ? CrimeFactions.BookingKey(data.Relations, owner) : -1;
+        return key >= 0 ? key : BountyLedger.NoFaction;
+    }
+
+    /// <summary>
+    /// A character's local bounty key at <paramref name="at"/>: <see cref="KeyOf"/> asked with no faction (docs/game/ui-screens.md section 4).
+    /// Never compare a ledger entry with the town's faction itself.
+    /// </summary>
+    internal static int LocalKey(World world, int slot, Vector3 at) => KeyOf(world, slot, -1, at);
+
+    /// <summary>
+    /// <see cref="LocalKey(World, int, Vector3)"/> at the character's current position.
+    /// </summary>
+    internal static int LocalKey(World world, int slot) => LocalKey(world, slot, world.Characters.Next[slot].Position);
+
+    /// <summary>
     /// The town data the crime rules read towns from: the arrest system's, else the population's; null in worlds without towns.
     /// </summary>
     static PopulationData? TownData(World world) => world.SystemOf<ArrestSystem>()?.Towns ?? world.SystemOf<PopulationSystem>()?.Data;
@@ -1367,13 +1403,16 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// <summary>
     /// Removes <paramref name="entry"/> from the ledger of the character in <paramref name="slot"/> other than by expiry (a fine, a bail, a release,
     /// dialogue, the debug menu), the ledger going once empty, and reports it (<see cref="CrimeEventKind.Cleared"/>, with the entry's faction and
-    /// amount). Serial phases.
+    /// amount; not for the null key's, <see cref="BountyLedger.NoFaction"/>). Serial phases.
     /// </summary>
     internal static void ClearBounty(World world, int slot, CharacterCold c, BountyLedger ledger, BountyEntry entry,
         CrimeEndReason reason, CampaignTown? town = null)
     {
         ledger.Remove(entry);
         if (ledger.Count == 0 && ReferenceEquals(c.Bounties, ledger)) c.Bounties = null;
+
+        // The null key's entry was never booked, so its end is not reported either.
+        if (entry.Faction == BountyLedger.NoFaction) return;
 
         world.SystemOf<CrimeSystem>()?.Report(world, CrimeEventKind.Cleared, slot, CrimeCode.None, entry.Faction, entry.Amount, CharacterId.None,
             null, reason, town);
