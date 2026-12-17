@@ -245,6 +245,31 @@ public class FurnitureUseTests
         Assert.True(rig.Cold(worker).Operating);
     }
 
+    /// <summary>
+    /// On a hillside each worker stands on the ground at its node, not at the machine's height: at one whose node lies in a hole of the walkable
+    /// surface, and at one whose node is further up the slope than the machine's own height limit (45).
+    /// </summary>
+    [Theory]
+    [InlineData(2, 5)]
+    [InlineData(4, 0)]
+    public void Workers_on_a_hillside_stand_on_the_ground(float rise, float hole)
+    {
+        float Slope(float x, float z) => MineAt.Y + (z - MineAt.Z) * rise;
+        using var rig = new Rig(ground: new HoledGround(Slope, Flat(MineAt + MineNodes[0]), hole));
+        rig.Furniture[Mine] = new(Mine, []) { MinUsers = 2 };
+        CharacterId[] workers = [rig.Spawn(new(-15, 40 * rise, 40)), rig.Spawn(new(15, 40 * rise, 40))];
+        rig.Order(workers);
+
+        rig.Run(800);
+
+        for (int i = 0; i < workers.Length; i++)
+        {
+            On(MineNodes[i], rig.Flat(workers[i], MineAt));
+            Assert.Equal(MineAt.Y + MineNodes[i].Z * rise, rig.World.Characters.Next[workers[i].Slot].Position.Y, 0.1f);
+            Assert.True(rig.Cold(workers[i]).Operating);
+        }
+    }
+
     // ------------------------------------------------------------------ a mod's machine
 
     /// <summary>

@@ -297,9 +297,10 @@ was delivered. The panel's Dismantle refunds the same way (`confirmDismantle` ru
 ### Work spots
 
 Meitou (engine API, `WorkSpots`): at a machine a code mod registered ([furniture use](../modding.md#furniture-use)), each operator holds a use node
-of its own while its operate task runs on the machine: the free node by the mod's priority levels, then the nearest. It walks to that node (on the
-machine's floor under it, else at the machine's height) and is there within 3 of it on X/Z, or within the `use range` once its walk has ended short;
-it is then put on the node, facing the machine. A turret, rock, automatic machine or seat ([shared seats](ai-tasks.md#shared-seats)) is left out, and
+of its own while its operate task runs on the machine: the free node by the mod's priority levels, then the nearest. It walks to that node (outdoors on
+the ground there, however far a slope puts it above or below the machine; indoors on the machine's floor under it, else at the machine's height) and
+is there within 3 of it on X/Z, or within the `use range` once its walk to it has ended short, as at a node off the walkable surface; it is then put
+on the node, facing the machine. A turret, rock, automatic machine or seat ([shared seats](ai-tasks.md#shared-seats)) is left out, and
 with every node held the rule above applies. Holds are not saved or hashed: an operator standing on a free node takes that one first, so after a
 load each takes again the node it stood at. Every other machine keeps the original's rule: each operator uses the node nearest it, so two can work standing in one another.
 **Verified** by `FurnitureUseTests`.

@@ -931,8 +931,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// The use node the operator at <paramref name="slot"/> holds at its machine and the place it works from (on the machine's floor under the node,
-    /// else at the machine's height), the node taken now when it holds none and <paramref name="claim"/>; null when the machine gives no own spots,
+    /// The use node the operator at <paramref name="slot"/> holds at its machine and the place it works from (on the floor under the node,
+    /// <see cref="SpotHeight"/>), the node taken now when it holds none and <paramref name="claim"/>; null when the machine gives no own spots,
     /// is not the one it operates (a hauler's storage) or has no node left for it (<paramref name="full"/>).
     /// </summary>
     (int Node, Vector3 At)? OwnSpot(World world, int slot, BuildSite site, Machine m, bool claim, out bool full)
@@ -949,15 +949,26 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (full) return null;
 
         var at = WorkSpots.Place(site, nodes[node]);
+        return (node, at with { Y = SpotHeight(world, site, at) });
+    }
+
+    /// <summary>
+    /// The height an operator stands at on its machine's node at <paramref name="at"/>: outdoors the ground's there, however far a slope puts it
+    /// above or below the machine and also where the machine cuts a hole in the walkable surface; else the machine's floor under the node, or
+    /// the machine's own height without one.
+    /// </summary>
+    static float SpotHeight(World world, BuildSite site, Vector3 at)
+    {
+        if (SiteReach.OutdoorGround(site)) return world.Walkability.GroundHeight(at.X, at.Z, site.Position.Y);
+
         float limit = SiteReach.HeightLimit(world.Fixtures.DoorsByBuilding[site.Id].Any(), SiteReach.InBuilding(site));
-        float y = SiteReach.OnFloor(world.Walkability, at.X, at.Z, site.Position.Y, limit, out float floor) ? floor : site.Position.Y;
-        return (node, at with { Y = y });
+        return SiteReach.OnFloor(world.Walkability, at.X, at.Z, site.Position.Y, limit, out float floor) ? floor : site.Position.Y;
     }
 
     /// <summary>
     /// Whether the operator at <paramref name="slot"/> is at its machine: at its own spot when the machine gives one (within
-    /// <see cref="OwnSpotReach"/>, or within the use range once its walk there has ended short, <paramref name="walkEnded"/>), else by
-    /// <see cref="AtSite"/>.
+    /// <see cref="OwnSpotReach"/>, or within the use range once its walk there has ended short, <paramref name="walkEnded"/>) and at the spot's
+    /// height, else by <see cref="AtSite"/>.
     /// </summary>
     bool AtWork(World world, int slot, in CharacterHot n, BuildSite site, Machine m, bool walkEnded)
     {
@@ -968,7 +979,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (gap >= OwnSpotReach && !endedShort) return false;
 
         bool door = world.Fixtures.DoorsByBuilding[site.Id].Any(), inside = SiteReach.InBuilding(site);
-        return SiteReach.AtHeight(n, site, door) && (!inside || SameRoom(world.Walkability, n.Position, spot.At));
+        return SiteReach.AtHeight(n, site, spot.At.Y, door) && (!inside || SameRoom(world.Walkability, n.Position, spot.At));
     }
 
     /// <summary>
