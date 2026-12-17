@@ -50,6 +50,16 @@ sealed class FoliageLoadedZones
     }
 
     /// <summary>
+    /// Forgets the block and every zone asked for: the next <see cref="Refresh"/> starts round the camera, as the original's first load does.
+    /// </summary>
+    public void Reset()
+    {
+        _centre = null;
+        _now.Clear();
+        _lastAsked.Clear();
+    }
+
+    /// <summary>
     /// Whether the original has foliage in <paramref name="zone"/>: asked for now or within the linger.
     /// </summary>
     public bool Contains(ZoneCoordinate zone) =>
@@ -65,23 +75,14 @@ sealed class FoliageLoadedZones
     /// </summary>
     ZoneCoordinate Recentre(Vector3 eye)
     {
-        var here = WorldLayout.ZoneOf(eye.X, eye.Z);
-        if (_centre is not { } centre) return (_centre = here).Value;
-
-        var middle = ZoneActivation.CentreOf(centre);
-        bool moved = MathF.Abs(eye.X - middle.X) > ZoneActivation.RecentreDistance || MathF.Abs(eye.Z - middle.Y) > ZoneActivation.RecentreDistance;
-        return moved ? (_centre = here).Value : centre;
+        if (ZoneActivation.Recentres(_centre, eye)) _centre = WorldLayout.ZoneOf(eye.X, eye.Z);
+        return _centre!.Value;
     }
 
     /// <summary>
     /// The 3 x 3 zones round <paramref name="centre"/> into the asked set.
     /// </summary>
-    void AddBlock(ZoneCoordinate centre)
-    {
-        for (int dz = -1; dz <= 1; dz++)
-            for (int dx = -1; dx <= 1; dx++)
-                _now.Add(new ZoneCoordinate(centre.X + dx, centre.Y + dz));
-    }
+    void AddBlock(ZoneCoordinate centre) => ZoneActivation.AddZones(centre, centre, 1, _now);
 
     /// <summary>
     /// Forgets the zones whose linger is over.

@@ -867,6 +867,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         FollowTerrain();
         AcceptLayouts();
         if (OnlyLoadedZones) _loadedZones.Refresh(eye, settling ? [] : Kept, settling ? null : Ahead);
+        else _loadedZones.Reset();   // the range switch turned back off later starts from the camera, not from where it was left
         DropFarZones(eye, settling, nearReach, farReach);
         if (_updates % 120 == 0) _gpuCull?.TrimArena();
 
