@@ -1735,44 +1735,29 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// <c>FUN_140857500</c>). A sneaking target of another side fills the spot meters of a looker that keeps them (<see cref="Scan.Meters"/>,
     /// exposing the sneaker), and counts as seen in view only once its meter was full before this look, or when it is the looker's own fight target
     /// (engine choice: a chaser does not lose its quarry to the meter). Any other target is seen by the sight test, ending with the sight ray where
-    /// <see cref="SightRay.Applies"/> asks for it.
+    /// <see cref="SightRay.Applies"/> asks for it. The squad's shared sightings come first, as in the original, but not for a sneaking character of a
+    /// human clan off the looker's side, which goes through the meter (engine, multiplayer). The meter's watcher level is the look's verdict: seen
+    /// is <see cref="StealthExposure.Detected"/>.
     /// </summary>
     static bool SenseOne(ref Scan s, int slot, CharacterCold c, out bool seen, out bool heard)
     {
         ref readonly var other = ref s.Table.Previous[slot];
         bool sneaking = (c.Orders & CharacterOrders.Sneak) != 0;
         float stealth = sneaking ? Orders.Stealth(c) : -1;
+        bool metered = sneaking && c.Faction != s.Faction
+            && !(s.Player && c.IsPlayer && s.Aggro.SameSide(s.Side, s.World.Players.OfCharacter(c)));
         heard = false;
+
+        // Engine (multiplayer, #2775): a rival human clan's sneaker is spotted through the meter as an NPC spots the player's, so the squad's
+        // shared sightings do not stand in for it; one the squad saw before it sneaked must be spotted again.
+        var shared = metered && c.IsPlayer ? null : s.SharedSquad;
 
         // A character in the squad's shared sightings is seen within twice the range, and not at all beyond it: can-see's first test, before the
         // place test, the cone, the spot meter and the ray (FUN_140857b10, Verified).
-        if (s.SharedSquad is { } squad && s.Shared.Holds(squad, new CharacterId(slot, other.Generation), s.SharedAges))
+        if (shared is not null && s.Shared.Holds(shared, new CharacterId(slot, other.Generation), s.SharedAges))
             seen = Vector3.Distance(s.Eye, other.Position) < s.SharedReach;
-        else if (sneaking && c.Faction != s.Faction && !(s.Player && c.IsPlayer && s.Aggro.SameSide(s.Side, s.World.Players.OfCharacter(c))))
-        {
-            float v = s.Sight.Sees(s.Self, slot, s.Eye, other.Position, s.Outdoor, stealth);
-            if (v > 0 && !SightRay.Clear(s.World, s.Fights?.Buildings, s.Self, s.Eye, other.Position)) v = 0;
-
-            // A looker whose task has no alertness (in bed, asleep on the floor) fills no meter and sees no sneaker (FUN_140856cb0).
-            float alertness = s.Cold is { } looker ? Orders.Alertness(looker) : Orders.SpotAlertness;
-            if (alertness <= 0) v = 0;
-
-            bool full = SpotOf(s.Spots, slot, other.Generation) > 1;
-
-            if (s.Meters)
-            {
-                if (v > 0 && !Sighted(s.Sightings!, slot))
-                    s.Sightings!.Add(new Sighting(slot, other.Generation, Orders.SpotSeconds(v, stealth, alertness)));
-
-                if (Vector3.DistanceSquared(other.Position, s.Eye) <= s.Range * s.Range)
-                {
-                    s.Effects!.Emit(s.Self, slot, ExposureEffect,
-                        (float)(full && v > 0 ? StealthExposure.Detected : v > 0 ? StealthExposure.Noticed : StealthExposure.Near));
-                }
-            }
-
-            seen = v > 0 && (full || slot == s.FightTarget);
-        }
+        else if (metered)
+            seen = SpotsSneaker(ref s, slot, other.Generation, other.Position, stealth);
         else
         {
             seen = s.Sight.Sees(s.Self, slot, s.Eye, other.Position, s.Outdoor, stealth) > 0;
@@ -1798,6 +1783,40 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (seen) s.SharedSeen?.Add(new CharacterId(slot, other.Generation));
 
         return seen || heard;
+    }
+
+    /// <summary>
+    /// Whether the looker sees the sneaker in <paramref name="slot"/> (at <paramref name="at"/>) through its spot meter (<c>FUN_140856cb0</c>): in view
+    /// and its meter full before this look, or its own fight target in view. Fills the meter of a looker that keeps them (<see cref="Scan.Meters"/>)
+    /// and puts the looker on the sneaker's watcher list at the look's verdict (<see cref="ExposureEffect"/>): seen is
+    /// <see cref="StealthExposure.Detected"/>, so the sneaker's arrows, its reveal to a rival clan (<see cref="Replication.StealthMasks"/>) and what
+    /// the looker acts on agree.
+    /// </summary>
+    static bool SpotsSneaker(ref Scan s, int slot, int generation, Vector3 at, float stealth)
+    {
+        float v = s.Sight.Sees(s.Self, slot, s.Eye, at, s.Outdoor, stealth);
+        if (v > 0 && !SightRay.Clear(s.World, s.Fights?.Buildings, s.Self, s.Eye, at)) v = 0;
+
+        // A looker whose task has no alertness (in bed, asleep on the floor) fills no meter and sees no sneaker (FUN_140856cb0).
+        float alertness = s.Cold is { } looker ? Orders.Alertness(looker) : Orders.SpotAlertness;
+        if (alertness <= 0) v = 0;
+
+        bool full = SpotOf(s.Spots, slot, generation) > 1;
+        bool seen = v > 0 && (full || slot == s.FightTarget);
+
+        if (s.Meters && v > 0 && !Sighted(s.Sightings!, slot))
+            s.Sightings!.Add(new Sighting(slot, generation, Orders.SpotSeconds(v, stealth, alertness)));
+
+        // A looker that keeps no meters but sees it all the same (a meter still full from before) detects it too.
+        if ((s.Meters || seen) && s.Effects is { } effects && Vector3.DistanceSquared(at, s.Eye) <= s.Range * s.Range)
+        {
+            var level = seen
+                ? StealthExposure.Detected
+                : v > 0 ? StealthExposure.Noticed : StealthExposure.Near;
+            effects.Emit(s.Self, slot, ExposureEffect, (float)level);
+        }
+
+        return seen;
     }
 
     /// <summary>

@@ -11,7 +11,9 @@ namespace Meitou.Simulation.Replication;
 /// <see cref="AggroSystem"/> keeps no spot meter between them, <c>SameSide</c>), or when one of its characters has the sneaker spotted: the sneaker's
 /// watcher list (<see cref="CharacterCold.Watchers"/>, the entries of the last <see cref="AggroSystem.WatcherSeconds"/> seconds, kept for a looker that is
 /// not carried) names a looker of that faction at <see cref="StealthExposure.Detected"/>, which is the spot meter full (a looker that only
-/// <see cref="StealthExposure.Noticed"/> it has not seen it yet). The raw meter is not read: it stays full for minutes once the sneaker is out of view.
+/// <see cref="StealthExposure.Noticed"/> it has not seen it yet). That entry is the look's verdict: a human clan's looker spots another clan's sneaker
+/// through the meter as an NPC does, its squad's shared sightings left out, so the faction sees it while one of its characters does (and the list's
+/// last seconds). The raw meter is not read: it stays full for minutes once the sneaker is out of view.
 /// A faction that is not on the sneaker's side gets the record without its <see cref="CharacterSnapshot.Stealth"/>, <see cref="CharacterSnapshot.Light"/>
 /// and <see cref="CharacterSnapshot.Watchers"/>: those are the sneaker's own side's.
 /// </summary>
