@@ -665,6 +665,9 @@ msgstr "Figur {1} von {2} wollte in Wänden erscheinen!"
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "Figuren mit dem Sanitäterjob heilen auch niedergestreckte Figuren nicht feindlicher Fraktionen"
 
+msgid "Characters with the medic job will also heal downed characters of other players' factions that are not hostile"
+msgstr "Figuren mit dem Sanitäterjob heilen auch niedergestreckte Figuren nicht feindlicher Fraktionen anderer Spieler"
+
 msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr "Charaktere mit dem Sanitäter-Job heilen auch nicht verbündete Charaktere, die deine Charaktere tragen"
 
@@ -1493,6 +1496,9 @@ msgstr "Getragene heilen"
 
 msgid "Heal Neutrals"
 msgstr "Neutrale heilen"
+
+msgid "Heal Players"
+msgstr "Spieler heilen"
 
 msgid "Healing far away"
 msgstr "Heilung in der Ferne"

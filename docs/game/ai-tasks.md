@@ -2203,9 +2203,11 @@ feed, eject on; heal, help off (on in 4), rescue, stay, shootfirst off. Meitou: 
 place of these (`SquadAiRules.For`, [modding](../modding.md#registration-surface)); a squad without them reads these, as every character does in the original. Readers (**Verified** by decompile):
 - **Heal Allies** (+0x110): the medic finder's other-faction test, pass 1 only ([Medic jobs](#medic-jobs)); "Characters with the medic job will also heal characters of allied factions".
 - Meitou-only lines after the nine (not in the original): **Heal Neutrals**, a player medic's pass 2 takes any free downed stranger that is no enemy and not carried by one, without the
-  `heals strangers`, class and `FUN_14059a670` tests; **Heal All**, the same with enemies too; **Heal Carried**, on by default (the original's pass 4, [Medic jobs](#medic-jobs)):
+  `heals strangers`, class and `FUN_14059a670` tests; **Heal All**, the same with enemies too; **Heal Players**, the same for a stranger of another
+  player faction only (a clan's or the host's, started and not dissolved, never the medic's own: other players' characters without random ones);
+  **Heal Carried**, on by default (the original's pass 4, [Medic jobs](#medic-jobs)):
   unticked (`SquadAi.SkipCarried`), a player medic's pass 4 skips a carried patient of a faction neither its own nor allied (#1562). CAMERA bools
-  `meitou heal neutrals` / `meitou heal all` / `meitou skip carried`, written only while on; the
+  `meitou heal neutrals` / `meitou heal all` / `meitou heal players` / `meitou skip carried`, written only while on; the
   tab's lines shrink to fit the original panel. Code mods' tick buttons come after these ([modding](../modding.md#registration-surface), squad AI tab options) and shrink
   the lines the same way.
 - **Help Allies** (+0x111): the protect-allies finder `FUN_14099ca10` (goals 15, 288; its same-town twin `FUN_14099cf80` is never registered) (sensed (1, 0x208), seen or heard): for a

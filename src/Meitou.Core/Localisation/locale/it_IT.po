@@ -665,6 +665,9 @@ msgstr "Il personaggio {1} di {2} ha tentato di comparire dentro i muri!"
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "I personaggi con il lavoro di medico curano anche i personaggi a terra di fazioni non ostili"
 
+msgid "Characters with the medic job will also heal downed characters of other players' factions that are not hostile"
+msgstr "I personaggi con il lavoro di medico curano anche i personaggi a terra delle fazioni non ostili di altri giocatori"
+
 msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr "I personaggi con il lavoro di medico cureranno anche i personaggi non alleati che i tuoi personaggi stanno trasportando"
 
@@ -1493,6 +1496,9 @@ msgstr "Cura i trasportati"
 
 msgid "Heal Neutrals"
 msgstr "Cura i neutrali"
+
+msgid "Heal Players"
+msgstr "Cura i giocatori"
 
 msgid "Healing far away"
 msgstr "Guarigione a distanza"

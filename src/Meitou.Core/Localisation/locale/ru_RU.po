@@ -665,6 +665,9 @@ msgstr "Персонаж {1} из {2} пытался появиться внут
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "Персонажи с работой медика будут лечить и упавших персонажей невраждебных фракций"
 
+msgid "Characters with the medic job will also heal downed characters of other players' factions that are not hostile"
+msgstr "Персонажи с работой медика будут лечить и упавших персонажей невраждебных фракций других игроков"
+
 msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr "Персонажи с работой медика будут лечить и несоюзных персонажей, которых несут ваши персонажи"
 
@@ -1493,6 +1496,9 @@ msgstr "Лечить переносимых"
 
 msgid "Heal Neutrals"
 msgstr "Лечить нейтральных"
+
+msgid "Heal Players"
+msgstr "Лечить игроков"
 
 msgid "Healing far away"
 msgstr "Лечение вдали"
