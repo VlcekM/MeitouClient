@@ -639,8 +639,8 @@ static partial class TerrainShaders
                 }
                 float dispY = ground * uDisplace * fade;
                 if (uTrailMesh > 0.0) dispY += trailMesh(vNormal.xz, segment) * fade;
-                // Wet world puddles fill the displaced troughs up to the puddle's own water surface so the water sits flat instead of draping over
-                // the sand ripples, while crests above that height still rise cleanly out of the water as islands (C0 at the shoreline).
+                // Wet world puddles flatten the displaced mesh strictly inside open water (matching wetGround's +/-0.3 hollow clamp and 30 cm
+                // outline) so dry ground and soaked rims keep 100% of their tessellated relief while puddles sit level.
                 if (uWetWorld > 0.5 && uWeatherWet.x > 0.2)
                 {
                     float even = smoothstep(0.975, 0.997, n.y);
@@ -649,8 +649,14 @@ static partial class TerrainShaders
                     if (even > 0.0 && shown > 0.0 && shore > 0.0)
                     {
                         float baseOver = wetPuddleBase(p.xz, even, absorb, uWeatherWet.x, wetHollow(p.xz));
-                        float waterDisp = clamp(baseOver * 1.5, -1.2, 1.2) * fade;
-                        dispY = mix(dispY, max(dispY, waterDisp), shown * shore);
+                        float outline = 0.1 * (wetNoise(vec3(p.x, 0.0, p.z) / 3.0) - 0.5) * (1.0 - smoothstep(1.5, 3.0, segment));
+                        float over = baseOver - outline + clamp(-dispY / 1.5, -0.3, 0.3);
+                        float water = smoothstep(0.02, 0.08, over);
+                        if (water > 0.0)
+                        {
+                            float waterDisp = clamp(baseOver * 1.5, -0.45, 0.45) * fade;
+                            dispY = mix(dispY, waterDisp, water * shown * shore);
+                        }
                     }
                 }
                 float cliffCap = max(uDisplace, uCliffDisplace.x) * 1.4;
@@ -2514,7 +2520,7 @@ static partial class TerrainShaders
             float puddleWater = 0.0;
             if (uWetWorld > 0.5 && wetAmount > 0.2 && shoreY > uWaterHeight + 2.0 && wetGroundShows(n, wetAmount, puddlesShown))
                 puddleWater = wetGround(vWorld, n, absorbance, wetAmount, uWeatherWet.y, max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz))),
-                    wetHollow(vWorld.xz) + clamp(wetUnder / 1.5, -0.8, 0.8), puddlesShown, shadingNormal, albedo);
+                    wetHollow(vWorld.xz) + clamp(wetUnder / 1.5, -0.3, 0.3), puddlesShown, shadingNormal, albedo);
 
             #if !defined(RELIEF_PASS) && !defined(MATERIAL_BAKE)
             if (!uFeature && uCliffDisplace.x > 0.0 && distance < uCliffDisplace.y)
