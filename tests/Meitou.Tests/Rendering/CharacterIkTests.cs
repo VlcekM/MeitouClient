@@ -8,8 +8,8 @@ using Meitou.Game.Rendering.Terrain;
 namespace Meitou.Tests.Rendering;
 
 /// <summary>
-/// The full-body IK (<see cref="CharacterIk"/>) leaves the animation's pose alone where the ground asks for nothing, on a made-up person whose legs
-/// are held straight as in the game's standing idles.
+/// The full-body IK (<see cref="CharacterIk"/>) leaves the animation's pose alone where the ground asks for nothing and sets each foot on a slope, on a
+/// made-up person whose legs are held straight as in the game's standing idles.
 /// </summary>
 public class CharacterIkTests
 {
@@ -49,10 +49,39 @@ public class CharacterIkTests
         Assert.True(KneeBend(after, "R") < 1, $"right knee {KneeBend(after, "R")}");
     }
 
+    [Fact]
+    public void An_instance_that_asks_for_no_mode_keeps_the_animations_pose_on_a_slope()
+    {
+        Assert.Equal(CharacterIkMode.None, default(Meitou.Game.Rendering.Frame.CharacterInstance).Ik);
+
+        var (before, after) = Solve(15, Flat, default);
+
+        for (int h = 0; h < before.DerivedPosition.Length; h++)
+            Assert.Equal(before.DerivedPosition[h], after.DerivedPosition[h]);
+    }
+
+    [Fact]
+    public void On_a_twenty_degree_slope_each_foot_follows_the_ground_under_it()
+    {
+        var (before, after) = Solve(20, Flat);
+        float rise = MathF.Tan(20 * MathF.PI / 180);
+
+        float Lift(string side)
+        {
+            int foot = after.Rig.Handle($"Bip01 {side} Foot")!.Value;
+            return after.DerivedPosition[foot].Y - before.DerivedPosition[foot].Y;
+        }
+
+        // The feet stand 2 units apart along X (the slope's direction): the uphill one rises over the downhill one by the ground's own rise (each
+        // foot's own difference, 4 % of the leg here, is past the 3 % from which the IK follows it in full).
+        float spread = Lift("L") - Lift("R");
+        Assert.True(MathF.Abs(spread - 2 * rise) < 0.05f, $"left over right {spread}, ground {2 * rise}");
+    }
+
     /// <summary>
     /// The person posed at the world's centre on ground rising along X by <paramref name="degrees"/>, without and with the IK.
     /// </summary>
-    static (PoseScratch Before, PoseScratch After) Solve(float degrees, float characterY)
+    static (PoseScratch Before, PoseScratch After) Solve(float degrees, float characterY, CharacterIkMode mode = CharacterIkMode.Full)
     {
         var rig = new SkeletonRig(Person());
         var (before, after) = (new PoseScratch(rig), new PoseScratch(rig));
@@ -62,7 +91,7 @@ public class CharacterIkTests
         var ground = new IkGround();
         ground.Capture(Ground(degrees));
         var world = Matrix4x4.CreateTranslation(0, characterY, 0);
-        CharacterIk.Solve(after, rig, null, in world, 1, 0, 17, 500, CharacterIkMode.Full, null, true, 0, ground, new CharacterIk.State());
+        CharacterIk.Solve(after, rig, null, in world, 1, 0, 17, 500, mode, null, true, 0, ground, new CharacterIk.State());
         return (before, after);
     }
 
