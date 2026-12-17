@@ -290,6 +290,11 @@ internal sealed unsafe class GiScene : IDisposable
     readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> _rayFoliage = [];
 
     /// <summary>
+    /// The small foliage candidates collected alongside <see cref="_rayFoliage"/> in a single zone scan (reused between rebuilds).
+    /// </summary>
+    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> _raySmallFoliage = [];
+
+    /// <summary>
     /// When each instance of the foliage block became drawable (<c>FoliageRenderer.AppearedAt</c>).
     /// </summary>
     readonly List<long> _foliageAppeared = [];
@@ -302,7 +307,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// <summary>
     /// The fewest updates between two gatherings that only new plants ask for (a zone's meshes come in over several frames).
     /// </summary>
-    const int AppearRebuildFrames = 6;
+    const int AppearRebuildFrames = 15;
 
     /// <summary>
     /// The eye of this <see cref="Update"/>: the casters' shown share is measured from it (<c>WorldObjectRenderer.RayWeight</c>).
@@ -1473,7 +1478,7 @@ internal sealed unsafe class GiScene : IDisposable
         || _foliageFrame < 0
         || MathF.Abs(Range - _foliageRange) > 100f
         || (Casters && MathF.Abs(CasterAngle - _foliageAngle) > 0.15f * _foliageAngle)
-        || (lazy ? commit && Vector3.DistanceSquared(eye, _foliageEye) > 128f * 128f : Vector3.DistanceSquared(eye, _foliageEye) > FoliageMoveLimit * FoliageMoveLimit)
+        || (lazy ? commit && Vector3.DistanceSquared(eye, _foliageEye) > 256f * 256f : Vector3.DistanceSquared(eye, _foliageEye) > FoliageMoveLimit * FoliageMoveLimit)
         || HasDisposedFoliage()
         || _frame - _foliageFrame >= AppearRebuildFrames
             && foliage.RayStamp(_foliageEye, FoliageGatherRange(_foliageCasters, _foliageRange)) != _foliageAppearStamp
@@ -1500,7 +1505,15 @@ internal sealed unsafe class GiScene : IDisposable
         float gatherRange = FoliageGatherRange(Casters, Range);
         int room = MaxInstances - 2048 - (Casters ? SmallFoliageInstances + GrassInstances + TracedCharacters.MaxCharacters : 0);
         (_foliageNewest, _foliageAppearStamp) = (0, foliage.RayStamp(eye, gatherRange));
-        foliage.RayInstances(eye, gatherRange, FoliageMinSize, _rayFoliage, limit: room + 2048);
+        _raySmallFoliage.Clear();
+        if (Casters)
+        {
+            _foliageAngle = CasterAngle;
+            foliage.RayInstancesPair(eye, gatherRange, FoliageMinSize, TracedFoliageMinSize, _foliageAngle,
+                _rayFoliage, room + 2048, _raySmallFoliage, SmallFoliageInstances + 2048, SmallFoliageSlack);
+        }
+        else foliage.RayInstances(eye, gatherRange, FoliageMinSize, _rayFoliage, limit: room + 2048);
+
         (_foliageOrigin, _foliageEye, _foliageFrame, _foliageComplete, _foliageCasters, _foliageRange) =
             (Origin, eye, _frame, true, Casters, Range);
 
@@ -1510,21 +1523,16 @@ internal sealed unsafe class GiScene : IDisposable
             AddFoliage(mesh, transform, sphere, TracedSunShaders.Foliage, appeared);
         }
 
-        if (Casters) AddSmallFoliage(eye, foliage, room + SmallFoliageInstances);
+        if (Casters) AddSmallFoliage(room + SmallFoliageInstances);
         FoliageInstances = _foliageBlock.Count;
     }
 
     /// <summary>
     /// The foliage the probes leave out, for the sun alone: a bush casts a shadow as a tree does.
     /// </summary>
-    void AddSmallFoliage(Vector3 eye, FoliageRenderer foliage, int room)
+    void AddSmallFoliage(int room)
     {
-        _rayFoliage.Clear();
-
-        // The largest on screen first while the budget lasts (the list's distance is the distance over the radius).
-        foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), TracedFoliageMinSize, _rayFoliage, FoliageMinSize,
-            _foliageAngle = CasterAngle, SmallFoliageSlack, limit: SmallFoliageInstances + 2048);
-        foreach (var (mesh, transform, _, sphere, appeared) in _rayFoliage)
+        foreach (var (mesh, transform, _, sphere, appeared) in _raySmallFoliage)
         {
             if (_foliageBlock.Count >= room || _foliageRecords.Count >= MaxRecords - RecordsKept) break;
             AddFoliage(mesh, transform, sphere, TracedSunShaders.SmallFoliage, appeared);

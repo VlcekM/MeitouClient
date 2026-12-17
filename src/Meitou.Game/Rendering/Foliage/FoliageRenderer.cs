@@ -3040,6 +3040,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 var order = Enumerable.Range(0, instances.Length).OrderBy(i => Row(instances[i])).ToArray();
                 var copy = (FoliageInstanceRecord[])instances.Clone();
                 for (int i = 0; i < order.Length; i++) instances[i] = copy[order[i]];
+                g.Spheres = null;
             }
             var segments = new List<(int, int, int)>();
             for (int i = 0; i < instances.Length;)
@@ -4916,6 +4917,20 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     {
         _rays.Instances(eye, range, minRadius, into, belowRadius, minAngle, _drawnRange ??= DrawnRange, _zoneMargin ??= ZoneMargin,
             CurrentRayLod(), slack, limit);
+    }
+
+    /// <summary>
+    /// Collects both big (<paramref name="bigMinRadius"/> and above) and small (<paramref name="smallMinRadius"/> up to
+    /// <paramref name="bigMinRadius"/>, spanning at least <paramref name="smallMinAngle"/> with <paramref name="smallSlack"/> travel slack) traced
+    /// foliage instances in a single pass over ready zones. Render thread.
+    /// </summary>
+    internal void RayInstancesPair(Vector3 eye, float range, float bigMinRadius, float smallMinRadius, float smallMinAngle,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> bigInto, int bigLimit,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> smallInto, int smallLimit,
+        float smallSlack = 0)
+    {
+        _rays.InstancesPair(eye, range, bigMinRadius, smallMinRadius, smallMinAngle, bigInto, bigLimit, smallInto, smallLimit,
+            _drawnRange ??= DrawnRange, _zoneMargin ??= ZoneMargin, CurrentRayLod(), smallSlack);
     }
 
     /// <summary>

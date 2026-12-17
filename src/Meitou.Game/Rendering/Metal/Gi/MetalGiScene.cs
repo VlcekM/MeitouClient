@@ -472,7 +472,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// <summary>
     /// The fewest updates between two gatherings that only newly resident plants ask for.
     /// </summary>
-    const int AppearRebuildFrames = 6;
+    const int AppearRebuildFrames = 15;
 
     /// <summary>
     /// The foliage block: rebuilt now and then (the foliage does not move), not every frame (the walk over every zone is not cheap).
@@ -488,6 +488,11 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// The candidates of a rebuild.
     /// </summary>
     readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> _rayFoliage = [];
+
+    /// <summary>
+    /// The small foliage candidates collected alongside <see cref="_rayFoliage"/> in a single zone scan.
+    /// </summary>
+    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> _raySmallFoliage = [];
 
     /// <summary>
     /// The eye, update and residency stamp the block was gathered at, and whether every mesh had its structure.
@@ -576,31 +581,32 @@ internal sealed unsafe class MetalGiScene : IDisposable
         // The traced sun's trees reach as far as its shadows, nearest first while the budget lasts; the probes' rays are shorter than either.
         float range = Casters ? MathF.Max(FoliageRange, Range) : FoliageRange;
         ulong stamp = foliage.RayStamp(eye, range);
-        foliage.RayInstances(eye, range, FoliageMinSize, _rayFoliage, limit: FoliageReserve + 2048);
-        bool complete = GatherFoliage(TracedSunShaders.Foliage, FoliageReserve);
-
-        // The foliage the probes leave out, for the sun alone (a bush casts a shadow as a tree does): the largest on screen first.
+        _raySmallFoliage.Clear();
         if (Casters)
         {
-            _rayFoliage.Clear();
-            foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), SmallFoliageMinSize, _rayFoliage, FoliageMinSize, CasterAngle, FoliageMoveLimit,
-                limit: SmallFoliageInstances + 2048);
-            complete &= GatherFoliage(TracedSunShaders.SmallFoliage, FoliageReserve + SmallFoliageInstances);
+            foliage.RayInstancesPair(eye, range, FoliageMinSize, SmallFoliageMinSize, CasterAngle,
+                _rayFoliage, FoliageReserve + 2048, _raySmallFoliage, SmallFoliageInstances + 2048, FoliageMoveLimit);
         }
+        else foliage.RayInstances(eye, range, FoliageMinSize, _rayFoliage, limit: FoliageReserve + 2048);
+
+        bool complete = GatherFoliage(_rayFoliage, TracedSunShaders.Foliage, FoliageReserve);
+
+        // The foliage the probes leave out, for the sun alone (a bush casts a shadow as a tree does): the largest on screen first.
+        if (Casters) complete &= GatherFoliage(_raySmallFoliage, TracedSunShaders.SmallFoliage, FoliageReserve + SmallFoliageInstances);
 
         _foliageState = (eye, _frame, stamp, complete);
         _foliageCasters = (Casters, CasterAngle, Range);
     }
 
     /// <summary>
-    /// The candidates of <see cref="_rayFoliage"/> into the block under <paramref name="mask"/> while it holds fewer than <paramref name="room"/>;
+    /// The candidates of <paramref name="source"/> into the block under <paramref name="mask"/> while it holds fewer than <paramref name="room"/>;
     /// false when a mesh's structure was not built yet.
     /// </summary>
-    bool GatherFoliage(byte mask, int room)
+    bool GatherFoliage(List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> source, byte mask, int room)
     {
         bool complete = true;
 
-        foreach (var (mesh, transform, _, sphere, _) in _rayFoliage)
+        foreach (var (mesh, transform, _, sphere, _) in source)
         {
             if (_foliage.Count >= room) break;
 

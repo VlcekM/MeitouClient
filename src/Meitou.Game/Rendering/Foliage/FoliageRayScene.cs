@@ -126,6 +126,16 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     readonly List<RayOrder> _orders = [];
 
     /// <summary>
+    /// Scratch: the matching small-foliage instances of a combined <see cref="InstancesPair"/> call.
+    /// </summary>
+    readonly List<(int Group, int Instance, float Distance)> _smallHits = [];
+
+    /// <summary>
+    /// Scratch: the sort keys of <see cref="_smallHits"/>, partitioned and sorted over the small-foliage budget.
+    /// </summary>
+    readonly List<RayOrder> _smallOrders = [];
+
+    /// <summary>
     /// Counts the foliage meshes deleted: kept for diagnostics and external checks.
     /// </summary>
     public int Generation { get; private set; }
@@ -160,7 +170,169 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
         _orders.Clear();
 
         ScanZones(eye, range, (minRadius, belowRadius, minAngle, slack), drawn, zoneMargin);
-        EmitTop(into, lod, limit);
+        EmitTop(_hits, _orders, into, lod, limit);
+    }
+
+    /// <summary>
+    /// Collects both big (<paramref name="bigMinRadius"/> and above, nearest first) and small (<paramref name="smallMinRadius"/> up to
+    /// <paramref name="bigMinRadius"/>, at least <paramref name="smallMinAngle"/> angular radius with <paramref name="smallSlack"/> travel slack,
+    /// largest on screen first) instances within <paramref name="range"/> of <paramref name="eye"/> in a single pass over ready zones. Render thread.
+    /// </summary>
+    public void InstancesPair(Vector3 eye, float range, float bigMinRadius, float smallMinRadius, float smallMinAngle,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> bigInto, int bigLimit,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> smallInto, int smallLimit,
+        Func<FoliageGroup, float>? drawn = null, Func<FoliageZoneState, float>? zoneMargin = null, RayLodView lod = default, float smallSlack = 0)
+    {
+        if (bigLimit <= 0 && smallLimit <= 0) return;
+
+        _groups.Clear();
+        _hits.Clear();
+        _orders.Clear();
+        _smallHits.Clear();
+        _smallOrders.Clear();
+
+        ScanZonesPair(eye, range, (bigMinRadius, smallMinRadius, smallMinAngle, smallSlack), drawn, zoneMargin);
+        if (bigLimit > 0) EmitTop(_hits, _orders, bigInto, lod, bigLimit);
+        if (smallLimit > 0) EmitTop(_smallHits, _smallOrders, smallInto, lod, smallLimit);
+    }
+
+    /// <summary>
+    /// Collects big and small candidates across ready zones in one pass, skipping groups whose radius or distance range excludes both buckets.
+    /// </summary>
+    void ScanZonesPair(Vector3 eye, float range, (float BigMin, float SmallMin, float SmallAngle, float SmallSlack) limits,
+        Func<FoliageGroup, float>? drawn, Func<FoliageZoneState, float>? zoneMargin)
+    {
+        var (bigMin, smallMin, smallAngle, smallSlack) = limits;
+        float maxAngleDistance = smallAngle > 0 ? 1f + 1f / smallAngle : 0f;
+
+        foreach (var zone in zones.Values)
+        {
+            if (!zone.Ready) continue;
+
+            float margin = zoneMargin is null ? Math.Max(zone.Margin, 2048f) : zoneMargin(zone);
+            float zoneDist = FoliageRenderer.BoxDistance(zone.X0, zone.Z0, WorldLayout.ZoneSize, eye);
+            if (zoneDist > range + margin) continue;
+
+            float minZoneDist = MathF.Max(zoneDist - margin, 0f);
+            foreach (var g in zone.Groups)
+            {
+                var a = g.Asset;
+                if (!a.Resident || a.Main is null) continue;
+
+                float maxPossibleRadius = a.Radius * g.MaxScale;
+                if (maxPossibleRadius < smallMin) continue;
+
+                float groupRange = drawn is null ? range : MathF.Min(range, drawn(g));
+                if (minZoneDist > groupRange) continue;
+
+                bool zoneCanBig = maxPossibleRadius >= bigMin;
+                bool zoneCanSmall = smallAngle <= 0 || maxPossibleRadius >= smallAngle * (minZoneDist - smallSlack);
+                if (!zoneCanBig && !zoneCanSmall) continue;
+                if (!Bounded(g) || g.MaxRadius < smallMin) continue;
+
+                bool canBig = g.MaxRadius >= bigMin;
+                bool canSmall = g.MinRadius < bigMin;
+                if (!canBig && !canSmall) continue;
+
+                var nearest = Vector3.Clamp(eye, g.BoundMin, g.BoundMax);
+                float groupDistance = Vector3.Distance(nearest, eye);
+                if (groupDistance > groupRange) continue;
+
+                if (canSmall && smallAngle > 0 && g.MaxRadius < smallAngle * (groupDistance - smallSlack)) canSmall = false;
+                if (!canBig && !canSmall) continue;
+                if (MeshFor(a) is not { } mesh) continue;
+
+                int groupIndex = _groups.Count;
+                _groups.Add((g, mesh, FoliageRenderer.AppearedAt(g)));
+                var spheres = g.EnsureSpheres().AsSpan();
+                if (canBig && !canSmall) ScanGroupBig(spheres, groupIndex, eye, groupRange, bigMin);
+                else if (!canBig) ScanGroupSmall(spheres, groupIndex, eye, groupRange, smallMin, bigMin, smallAngle, smallSlack, maxAngleDistance);
+                else ScanGroupBoth(spheres, groupIndex, eye, groupRange, bigMin, smallMin, smallAngle, smallSlack, maxAngleDistance);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Scans a pure big-foliage group's compact spheres into <see cref="_hits"/> and <see cref="_orders"/>.
+    /// </summary>
+    void ScanGroupBig(ReadOnlySpan<Vector4> spheres, int groupIndex, Vector3 eye, float range, float bigMin)
+    {
+        for (int i = 0; i < spheres.Length; i++)
+        {
+            var s = spheres[i];
+            float w = s.W;
+            if (w < bigMin) continue;
+
+            float maxCenter = range + w;
+            float dx = s.X - eye.X, dy = s.Y - eye.Y, dz = s.Z - eye.Z;
+            float distSq = dx * dx + dy * dy + dz * dz;
+            if (distSq > maxCenter * maxCenter) continue;
+
+            float d = MathF.Sqrt(distSq) - w;
+            _orders.Add(new RayOrder(d, _hits.Count));
+            _hits.Add((groupIndex, i, d));
+        }
+    }
+
+    /// <summary>
+    /// Scans a pure small-foliage group's compact spheres into <see cref="_smallHits"/> and <see cref="_smallOrders"/>.
+    /// </summary>
+    void ScanGroupSmall(ReadOnlySpan<Vector4> spheres, int groupIndex, Vector3 eye, float range, float smallMin, float bigMin,
+        float smallAngle, float smallSlack, float maxAngleDistance)
+    {
+        for (int i = 0; i < spheres.Length; i++)
+        {
+            var s = spheres[i];
+            float w = s.W;
+            if (w < smallMin || w >= bigMin) continue;
+
+            float maxCenter = range + w;
+            if (smallAngle > 0) maxCenter = MathF.Min(maxCenter, w * maxAngleDistance + smallSlack);
+
+            float dx = s.X - eye.X, dy = s.Y - eye.Y, dz = s.Z - eye.Z;
+            float distSq = dx * dx + dy * dy + dz * dz;
+            if (distSq > maxCenter * maxCenter) continue;
+
+            float d = MathF.Sqrt(distSq) - w;
+            float key = smallAngle > 0 ? MathF.Max(d, 0f) / w : d;
+            _smallOrders.Add(new RayOrder(key, _smallHits.Count));
+            _smallHits.Add((groupIndex, i, d));
+        }
+    }
+
+    /// <summary>
+    /// Scans a mixed group whose instances span both big and small foliage radii.
+    /// </summary>
+    void ScanGroupBoth(ReadOnlySpan<Vector4> spheres, int groupIndex, Vector3 eye, float range, float bigMin, float smallMin,
+        float smallAngle, float smallSlack, float maxAngleDistance)
+    {
+        for (int i = 0; i < spheres.Length; i++)
+        {
+            var s = spheres[i];
+            float w = s.W;
+            if (w < smallMin) continue;
+
+            bool big = w >= bigMin;
+            float maxCenter = range + w;
+            if (!big && smallAngle > 0) maxCenter = MathF.Min(maxCenter, w * maxAngleDistance + smallSlack);
+
+            float dx = s.X - eye.X, dy = s.Y - eye.Y, dz = s.Z - eye.Z;
+            float distSq = dx * dx + dy * dy + dz * dz;
+            if (distSq > maxCenter * maxCenter) continue;
+
+            float d = MathF.Sqrt(distSq) - w;
+            if (big)
+            {
+                _orders.Add(new RayOrder(d, _hits.Count));
+                _hits.Add((groupIndex, i, d));
+            }
+            else
+            {
+                float key = smallAngle > 0 ? MathF.Max(d, 0f) / w : d;
+                _smallOrders.Add(new RayOrder(key, _smallHits.Count));
+                _smallHits.Add((groupIndex, i, d));
+            }
+        }
     }
 
     /// <summary>
@@ -200,23 +372,23 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
 
                 int groupIndex = _groups.Count;
                 _groups.Add((g, mesh, FoliageRenderer.AppearedAt(g)));
-                ScanGroup(g.Instances, groupIndex, eye, (groupRange, minRadius, belowRadius, minAngle, slack, maxAngleDistance));
+                ScanGroup(g.EnsureSpheres(), groupIndex, eye, (groupRange, minRadius, belowRadius, minAngle, slack, maxAngleDistance));
             }
         }
     }
 
     /// <summary>
-    /// Scans one group's spheres into <see cref="_hits"/> and <see cref="_orders"/> without touching its 64-byte transforms until selection.
+    /// Scans one group's compact spheres into <see cref="_hits"/> and <see cref="_orders"/> without touching its 96-byte records until selection.
     /// </summary>
-    void ScanGroup(FoliageInstanceRecord[] instances, int groupIndex, Vector3 eye,
+    void ScanGroup(Vector4[] spheres, int groupIndex, Vector3 eye,
         (float Range, float MinRadius, float BelowRadius, float MinAngle, float Slack, float MaxAngleDistance) limits)
     {
         var (range, minRadius, belowRadius, minAngle, slack, maxAngleDistance) = limits;
-        var span = instances.AsSpan();
+        var span = spheres.AsSpan();
 
         for (int i = 0; i < span.Length; i++)
         {
-            var s = span[i].Sphere;
+            var s = span[i];
             float w = s.W;
             if (w < minRadius || w >= belowRadius) continue;
 
@@ -228,14 +400,12 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
             if (distSq > maxCenter * maxCenter) continue;
 
             float d = MathF.Sqrt(distSq) - w;
-            if (d > range) continue;
-
             if (minAngle <= 0)
             {
                 _orders.Add(new RayOrder(d, _hits.Count));
                 _hits.Add((groupIndex, i, d));
             }
-            else if (w >= minAngle * (d - slack))
+            else
             {
                 _orders.Add(new RayOrder(MathF.Max(d, 0f) / w, _hits.Count));
                 _hits.Add((groupIndex, i, d));
@@ -244,22 +414,23 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     }
 
     /// <summary>
-    /// Partitions and sorts the top <paramref name="limit"/> candidates, resolves their generated rock levels, and appends them to
-    /// <paramref name="into"/>.
+    /// Partitions and sorts the top <paramref name="limit"/> candidates from <paramref name="hitList"/> / <paramref name="orderList"/>, resolves
+    /// their generated rock levels, and appends them to <paramref name="into"/>.
     /// </summary>
-    void EmitTop(List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into, RayLodView lod, int limit)
+    void EmitTop(List<(int Group, int Instance, float Distance)> hitList, List<RayOrder> orderList,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into, RayLodView lod, int limit)
     {
-        if (_orders.Count == 0) return;
+        if (orderList.Count == 0) return;
 
-        int take = Math.Min(_orders.Count, limit);
-        var orders = CollectionsMarshal.AsSpan(_orders);
+        int take = Math.Min(orderList.Count, limit);
+        var orders = CollectionsMarshal.AsSpan(orderList);
         if (orders.Length > take) SelectTop(orders, take);
 
         var top = orders[..take];
         top.Sort();
 
         var groups = CollectionsMarshal.AsSpan(_groups);
-        var hits = CollectionsMarshal.AsSpan(_hits);
+        var hits = CollectionsMarshal.AsSpan(hitList);
         for (int i = 0; i < top.Length; i++)
         {
             var order = top[i];

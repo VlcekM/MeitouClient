@@ -54,6 +54,12 @@ sealed class FoliageGroup
     public bool SpheresReady;
 
     /// <summary>
+    /// Compact 16-byte copy of each instance's bounding sphere (matching <see cref="Instances"/> order), lazily built for ray-scene scans so they
+    /// stream 16 bytes per instance instead of striding across 96-byte <see cref="FoliageInstanceRecord"/> structs.
+    /// </summary>
+    public Vector4[]? Spheres;
+
+    /// <summary>
     /// Where <see cref="Instances"/> are in the GPU cull's arena, and the arena generation they were placed in (0: never).
     /// </summary>
     public ArenaRange Arena;
@@ -105,20 +111,40 @@ sealed class FoliageGroup
     public object? RockBiomes;
 
     /// <summary>
-    /// Sets <see cref="BoundMin"/>, <see cref="BoundMax"/>, <see cref="MinRadius"/> and <see cref="MaxRadius"/> from the instances' spheres.
+    /// Returns the compact bounding-sphere array matching <see cref="Instances"/>, building it on first use or after a reorder.
+    /// </summary>
+    public Vector4[] EnsureSpheres()
+    {
+        var instances = Instances;
+        if (Spheres is { } existing && existing.Length == instances.Length) return existing;
+
+        var compact = new Vector4[instances.Length];
+        for (int i = 0; i < instances.Length; i++) compact[i] = instances[i].Sphere;
+        return Spheres = compact;
+    }
+
+    /// <summary>
+    /// Sets <see cref="BoundMin"/>, <see cref="BoundMax"/>, <see cref="MinRadius"/> and <see cref="MaxRadius"/> from the instances' spheres, and
+    /// populates <see cref="Spheres"/> in the same pass.
     /// </summary>
     public void ComputeBounds()
     {
         var min = new Vector3(float.MaxValue);
         var max = new Vector3(float.MinValue);
         (MinRadius, MaxRadius) = (float.MaxValue, 0);
-        foreach (ref readonly var r in Instances.AsSpan())
+        var span = Instances.AsSpan();
+        var compact = new Vector4[span.Length];
+        for (int i = 0; i < span.Length; i++)
         {
-            (MinRadius, MaxRadius) = (Math.Min(MinRadius, r.Sphere.W), Math.Max(MaxRadius, r.Sphere.W));
-            var c = new Vector3(r.Sphere.X, r.Sphere.Y, r.Sphere.Z);
-            min = Vector3.Min(min, c - new Vector3(r.Sphere.W + 1));
-            max = Vector3.Max(max, c + new Vector3(r.Sphere.W + 1));
+            var s = span[i].Sphere;
+            compact[i] = s;
+            (MinRadius, MaxRadius) = (Math.Min(MinRadius, s.W), Math.Max(MaxRadius, s.W));
+            var c = new Vector3(s.X, s.Y, s.Z);
+            min = Vector3.Min(min, c - new Vector3(s.W + 1));
+            max = Vector3.Max(max, c + new Vector3(s.W + 1));
         }
+
+        Spheres = compact;
         (BoundMin, BoundMax, BoundsReady) = (min, max, true);
     }
 }
