@@ -44,9 +44,10 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     public const int RaysPerCell = 32;
 
     /// <summary>
-    /// The subsets a new cell traces in its first frame; from as many on the resolve takes it fully.
+    /// The subsets a new cell traces in its first frame (64 rays stratified); from as many on the resolve takes it fully. Keeping this at 2 instead
+    /// of 4 halves the ray burst when zooming out or orbiting the camera into new cells.
     /// </summary>
-    public const int FirstSubsets = 4;
+    public const int FirstSubsets = 2;
 
     /// <summary>
     /// A subset traced again whose light moved by more than this share of the cell's drops the cell's other subsets (a sudden change of light),
@@ -82,9 +83,10 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     public const float MatchFloor = 0.25f;
 
     /// <summary>
-    /// The rays' length, about a near probe cell: the probes are the radiance past it.
+    /// The rays' length (~43 m): wide enough for shaded building walls to reach sunlit sand across a street or plaza directly rather than falling
+    /// back to coarse probes.
     /// </summary>
-    public const float Reach = 150;
+    public const float Reach = 450;
 
     /// <summary>
     /// Beyond this eye distance no cells; the resolve fades back to the probes over its last quarter.

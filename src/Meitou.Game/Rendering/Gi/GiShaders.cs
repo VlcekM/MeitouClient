@@ -362,6 +362,17 @@ static class GiShaders
             }
             return rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
         }
+        // Linear-space bounce chromaticity (when Linear lighting is on, linear > 0.5): Kenshi's diffuse maps are gamma-encoded, which washes
+        // coloured surfaces toward grey; lifting chromaticity by pow(c, 1.55) scaled back to c's luminance preserves neutral greys and energy while
+        // giving sand, clay and foliage bounces rich colour without oversaturating red soils into brick.
+        vec3 giBounceAlbedo(vec3 c, float linear)
+        {
+            if (linear <= 0.5) return c;
+            vec3 lin = pow(max(c, vec3(0.0)), vec3(1.55));
+            const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
+            float lGam = dot(c, lum), lLin = dot(lin, lum);
+            return lLin > 1e-4 ? min(lin * (lGam / lLin), vec3(1.2)) : c;
+        }
         """;
 
     /// <summary>
@@ -369,12 +380,14 @@ static class GiShaders
     /// and the record <c>g</c>, the hit's <c>colour</c>, <c>sun</c>, <c>ambient</c> and <c>lamps</c>; its radiance towards the ray is <c>colour *
     /// (sun + ambient + lamps)</c>.
     /// </summary>
-    internal static readonly string HitShade = HitShadeAt("4.0");
+    internal static readonly string HitShade = HitShadeAt("4.0", bounce: true);
 
     /// <summary>
     /// What a ray finds at its hit, its textures read at mip <paramref name="lod"/>: the probes want a coarse one, a reflection a fine one.
+    /// With <paramref name="bounce"/> true (indirect bounces, not mirror reflections), linear-lighting runs use linear bounce chromaticity and
+    /// sunlight bounce contrast so sunlit sand and stone carry their colour onto shaded walls.
     /// </summary>
-    static string HitShadeAt(string lod) => $$"""
+    internal static string HitShadeAt(string lod, bool bounce = false) => $$"""
             uvec3 tri = Triangle(offsetBy(g.indices, uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true)) * 12u)).v;
             vec3 a = Position(offsetBy(g.vertices, tri.x * g.stride)).v;
             vec3 b = Position(offsetBy(g.vertices, tri.y * g.stride)).v;
@@ -411,8 +424,10 @@ static class GiShaders
                 TRACE(shadow)
                 if (rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT)
                     sun = {{F(MathF.PI * (1 - Meitou.Data.World.KenshiLighting.DielectricSpecular))}} * nl * sunLight.rgb * amHit.a * 2.0;
+                {{(bounce ? "if (sunLight.w > 0.5) sun *= 1.45;" : "")}}
                 if (sun.r + sun.g + sun.b > 0.0) sun *= SUN_MOVER_SHADOW(hit, n, l);
             }
+            {{(bounce ? "colour = giBounceAlbedo(colour, sunLight.w);" : "")}}
             vec4 bounce = giIrradiance(hit, n, -dir, HIT_INTERIOR);
             // The share the probes do not cover is the sky's ambient outdoors. A hit on an interior takes what probes it has in full, and nothing where it has
             // none: a room's dense grid is short and its coarse probes sit in the walls, and the sky's ambient on the upper walls lit the whole room with it, cold.

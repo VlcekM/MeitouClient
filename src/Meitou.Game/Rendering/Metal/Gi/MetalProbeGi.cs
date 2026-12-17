@@ -617,7 +617,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     void WriteConstants(int phase, WorldLamps? lamps)
     {
         var g = _ctx.Globals;
-        bool ground = g.Texture("uWeatherGround")?.Invoke() is { IsNull: false };
+        bool ground = !GiProbes.GroundTexture(g).IsNull;
         var constants = new GiProbes.Constants
         {
             Params = new Vector4(1, phase, Phases, UpdateHysteresis(Phases)),
@@ -629,7 +629,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
             Room1 = _room[1],
             Rotation = RandomRotation(),
             Origin = new Vector4(_scene.Origin, Updates),
-            SunLight = new Vector4(Read<Vector3>(g, "uAtmoSunLight"), 0),
+            SunLight = new Vector4(Read<Vector3>(g, "uAtmoSunLight"), Sky.LightModel.Linear ? 1f : 0f),
             LightDir = Read<Vector4>(g, "uAtmoLight"),
             Maps = Read<Vector4>(g, "uAtmoMaps"),
             SkyShape = Read<Vector4>(g, "uAtmoAmbientShape"),
@@ -752,7 +752,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
         BindSampled(e, program, 6, bases);
         BindSampled(e, program, 7, Global("uAtmoIrradiance", cube: true));
         BindSampled(e, program, 8, Global("uAtmoAmbientMap", cube: false));
-        var ground = _ctx.Globals.Texture("uWeatherGround")?.Invoke() ?? default;
+        var ground = GiProbes.GroundTexture(_ctx.Globals);
         BindSampled(e, program, 9, ground.IsNull ? bases : ground);
         BindSampled(e, program, 15, Global("uAtmoClouds", cube: false));
         BindSampled(e, program, 16, Global("uAtmoCloudsTile", cube: false));

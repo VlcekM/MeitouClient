@@ -478,8 +478,10 @@ static class GiCacheShaders
             // light is followed.
             uint stride = max(vFrame.w, 1u), turn = (vFrame.x + seed % stride) / stride;
             bool due = (vFrame.x + seed % stride) % stride == 0u;
-            // A new (or just changed) cell traces its first subsets at once (the ones before this turn's, which the turns after do not repeat).
-            int subsets = bitCount(mask) < {{GiCache.FirstSubsets}} ? {{GiCache.FirstSubsets}} : due ? 1 : 0;
+            // A new (or just changed) cell traces its first subsets at once (the ones before this turn's, which the turns after do not repeat);
+            // when zooming out or turning fast brings thousands of new cells in at once, cap them to one subset so frame times stay smooth.
+            int initSubsets = gl_NumWorkGroups.x > 2048u ? 1 : {{GiCache.FirstSubsets}};
+            int subsets = bitCount(mask) < {{GiCache.FirstSubsets}} ? initSubsets : due ? 1 : 0;
             for (int j = 0; j < subsets; j++)
             {
                 uint k = ((stride == 1u ? vFrame.z : turn % RING) + RING - uint(j)) % RING;

@@ -691,8 +691,9 @@ public sealed unsafe class TerrainRenderer : IDisposable
         g.PublishUniform("uFineCells", () => new Vector2(_fine.Columns - 1f, _fine.Rows - 1f));
         g.PublishUniform("uFineBand", () => _fineBand);
         g.PublishUniform("uHasFine", () => 1);
-        // The whole-world ground colour: the weather's dust takes its colour from it (docs/formats/weather.md "Dust").
+        // The whole-world ground colour: the weather's dust takes its colour from it (docs/formats/weather.md "Dust"); GI reads the tinted copy.
         g.Publish("uWeatherGround", () => _textures?.Textures.Ground is { } ground ? ground.Sampled() : default);
+        g.Publish("uGiGround", () => _textures?.GiGround is { } ground ? ground.Sampled() : default);
     }
 
     #endregion

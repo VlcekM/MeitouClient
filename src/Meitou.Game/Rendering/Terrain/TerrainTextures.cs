@@ -74,7 +74,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// windows, the ground colour and the world colour (null until made, or when they could not be). Near layer arrays live on <see cref="_tiers"/>.
     /// </summary>
     TerrainTexture? _diffuseFar, _normalFar, _heightArray, _reliefTexture, _paramTexture, _cellTexture, _blendTexture,
-        _overlayTexture, _colourTexture, _groundTexture, _worldColourTexture;
+        _overlayTexture, _colourTexture, _groundTexture, _giGroundTexture, _worldColourTexture;
 
     /// <summary>
     /// How soft each ground texture is, for the marks feet and bodies leave (the ground trails).
@@ -313,9 +313,10 @@ public sealed unsafe class TerrainTextures : IDisposable
         internal RgbaImage? Blend;
 
         /// <summary>
-        /// The ground colour baked from the blend map, and the world colour map box-filtered from the colour tiles.
+        /// The ground colour baked from the blend map, its colour-map-tinted copy for GI bounces, and the world colour map box-filtered from the
+        /// colour tiles.
         /// </summary>
-        internal byte[]? Ground, WorldColour;
+        internal byte[]? Ground, GiGround, WorldColour;
 
         /// <summary>
         /// The world colour map's side.
@@ -340,6 +341,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         {
             Blend = null;
             Ground = null;
+            GiGround = null;
             WorldColour = null;
             BiomeMap = null;
             All = null!;
@@ -360,7 +362,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             tier.Normal?.Dispose();
         }
         foreach (var t in new[] { _diffuseFar, _normalFar, _heightArray, _reliefTexture, _paramTexture, _cellTexture,
-            _blendTexture, _overlayTexture, _colourTexture, _groundTexture, _worldColourTexture, _fieldTexture })
+            _blendTexture, _overlayTexture, _colourTexture, _groundTexture, _giGroundTexture, _worldColourTexture, _fieldTexture })
             t?.Dispose();
         foreach (var m in _mapStandbys)
         {
@@ -3737,6 +3739,8 @@ public sealed unsafe class TerrainTextures : IDisposable
         if (s.Ground is { } ground && s.Blend is { } blend)
         {
             _groundTexture = Rgba8(blend.Width, blend.Height, ground, mipmaps: true, "terrain ground colour");
+            if (s.GiGround is { } giGround)
+                _giGroundTexture = Rgba8(blend.Width, blend.Height, giGround, mipmaps: true, "terrain gi ground colour");
             HasGround = true;
         }
         if (s.WorldColour is { } colour)
@@ -3764,12 +3768,36 @@ public sealed unsafe class TerrainTextures : IDisposable
         if (cache is not null && ReadWorldColour(cache, colourSize * colourSize * 4) is { } cached)
         {
             (s.WorldColour, s.WorldColourSize) = (cached, colourSize);
+            s.GiGround = TintGround(s.Ground, blend.Width, blend.Height, cached, colourSize);
             return;
         }
 
         var colour = ShrinkColourTiles(tiles, colourSize);
         (s.WorldColour, s.WorldColourSize) = (colour, colourSize);
+        s.GiGround = TintGround(s.Ground, blend.Width, blend.Height, colour, colourSize);
         if (cache is not null) WriteWorldColour(cache, colour);
+    }
+
+    /// <summary>
+    /// Tints the whole-world ground map by <paramref name="worldColour"/> × 1.2 (matching <c>TerrainShaders</c>'s far terrain albedo) so GI terrain
+    /// bounces carry the real sand, clay and foliage tints rather than the untinted biome base.
+    /// </summary>
+    static byte[] TintGround(byte[] ground, int width, int height, byte[] worldColour, int colourSize)
+    {
+        var tinted = new byte[ground.Length];
+        for (int y = 0; y < height; y++)
+        {
+            int cy = Math.Clamp((int)((y + 0.5f) * colourSize / height), 0, colourSize - 1);
+            for (int x = 0; x < width; x++)
+            {
+                int cx = Math.Clamp((int)((x + 0.5f) * colourSize / width), 0, colourSize - 1);
+                int gi = (y * width + x) * 4, ci = (cy * colourSize + cx) * 4;
+                for (int k = 0; k < 3; k++)
+                    tinted[gi + k] = (byte)Math.Clamp((int)(ground[gi + k] * (worldColour[ci + k] * (1.2f / 255f)) + 0.5f), 0, 255);
+                tinted[gi + 3] = 255;
+            }
+        }
+        return tinted;
     }
 
     /// <summary>
@@ -3897,6 +3925,11 @@ public sealed unsafe class TerrainTextures : IDisposable
         TerrainTexture? DiffuseHigh, TerrainTexture? NormalHigh, TerrainTexture? Params, TerrainTexture? Cells, TerrainTexture? BlendMap,
         TerrainTexture? Overlay, TerrainTexture? Colour, TerrainTexture? Ground, TerrainTexture? WorldColour, TerrainTexture? Height,
         TerrainTexture? Relief, TerrainTexture? Field, TerrainTexture? DiffuseFar, TerrainTexture? NormalFar, float FarLod);
+
+    /// <summary>
+    /// The whole-world ground colour tinted by the world colour map for GI bounces (falls back to <see cref="_groundTexture"/>).
+    /// </summary>
+    internal TerrainTexture? GiGround => _giGroundTexture ?? _groundTexture;
 
     /// <summary>
     /// The current textures, with the tier-independent far-array level threshold.

@@ -590,9 +590,15 @@ internal sealed unsafe class GiProbes : IDisposable
         constants = _lastConstants;
         if (!_updated) return false;
 
-        HitImages(images, _ctx.Globals.Texture("uWeatherGround")?.Invoke() ?? default, _lastLamps);
+        HitImages(images, GroundTexture(_ctx.Globals), _lastLamps);
         return true;
     }
+
+    /// <summary>
+    /// The ground colour map GI hits read: the colour-map-tinted ground (<c>uGiGround</c>) when published, else <c>uWeatherGround</c>.
+    /// </summary>
+    internal static SampledTexture GroundTexture(FrameGlobals g) =>
+        g.Texture("uGiGround")?.Invoke() is { IsNull: false } tinted ? tinted : g.Texture("uWeatherGround")?.Invoke() ?? default;
 
     /// <summary>
     /// Places each cascade's grid around <paramref name="eye"/> and the room grid around <paramref name="interiorFocus"/> when set, and samples the
@@ -696,7 +702,7 @@ internal sealed unsafe class GiProbes : IDisposable
             Room1 = _room[1],
             Rotation = RandomRotation(),
             Origin = new Vector4(scene.Origin, Updates),
-            SunLight = new Vector4(Read<Vector3>(g, "uAtmoSunLight"), 0),
+            SunLight = new Vector4(Read<Vector3>(g, "uAtmoSunLight"), LightModel.Linear ? 1f : 0f),
             LightDir = Read<Vector4>(g, "uAtmoLight"),
             Maps = Read<Vector4>(g, "uAtmoMaps"),
             SkyShape = Read<Vector4>(g, "uAtmoAmbientShape"),
@@ -707,7 +713,7 @@ internal sealed unsafe class GiProbes : IDisposable
             CloudWind = Read<Vector4>(g, "uAtmoCloudWind"),
             Sun = Read<Vector4>(g, "uAtmoSun"),
         };
-        ground = g.Texture("uWeatherGround")?.Invoke() ?? default;
+        ground = GroundTexture(g);
         constants.Albedo = new Vector4(ObjectAlbedo, ground.IsNull ? 0 : 1);
         (_lastConstants, _lastLamps) = (constants, lamps);
         return _ctx.Frame.Constants.Write<Constants>(new ReadOnlySpan<Constants>(&constants, 1), 256);
