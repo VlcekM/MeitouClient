@@ -3446,8 +3446,7 @@ and stocks a template's special items on a first fill only. Engine rules (`Tradi
   put back with nothing cleared: an artifact for a building drawn among the first ones worth at least as much, by the template each carries
   now, into its first stock container that takes it, strongest lock first (`PutBackArtifact`); a special item into its home's containers, a
   shuffled one first. The containers holding something are locked. A unit no container takes is not made and is found missing again.
-- A unit a player took and still holds is missing all the same, so uniques multiply under this rule, by one set each period at most; a
-  Meitou-grade weapon among them comes back as an Edge Type 3 ([Meitou limit](#meitou-limit-meitou-only)).
+- A unit a player took and still holds is missing all the same, so uniques multiply under this rule, by one set each period at most.
 - Saved: the clock in the town's state ([save keys](formats/save.md)).
 
 **Verified** (2026-12-13, a `--server --no-gpu --new-game` run with unique and nest respawn at 0.05 h, the character outside the building): the
@@ -3458,52 +3457,6 @@ and nothing did over the next four.
 **Verified** for the saved clocks (2026-12-13, the same kind of run with the three options at 3 h): a book taken from that building's opened container
 and an item picked up at the Dust Bandit Camp, saved an hour and a half later (the three keys were in the save's files) and loaded by a new server:
 nothing differed after the load; within four game hours the building held a new roll, a unique book was back and the camp's place had an item.
-
-### Meitou limit (Meitou only)
-
-A dedicated server's rule, on by default (`--no-meitou-limit`, `noMeitouLimit` in [`meitou.server.json`](dedicated-server.md#server-config),
-turns it off; `ServerScaling.NoMeitouLimit`); single player has none. The original makes a weapon at whatever grade its source rolls, so a
-respawned boss, a restocked shop or a [unique respawn](#unique-respawn-meitou-only) makes Meitou weapons again. Engine rules
-(`Trading/MeitouLimit`, serial):
-
-- Each kind of Meitou-grade weapon (grade 5, a level above 80, `ShopQuality.WeaponGrade`) has one living copy: a kind is the record, model and
-  maker (`ItemKind`, as unique respawn counts them).
-- Every new item passes the rule (`MeitouLimit.Admit`), before code mods are told of it (`ItemCreatedObservers`): shop fills and restocks, camp
-  loot and town artifacts, a new character's kit (so a [boss respawn](#boss-respawn-meitou-only) or [vendor respawn](#vendor-respawn-meitou-only)
-  too), crafting, a start's supplies, loose-item slots, the unique respawn's special items, dialogue gifts and the debug and admin commands.
-- A new Meitou-grade weapon whose kind has a living copy is made the `PLAYER_WEAPONS` Edge Type 3 a weaponsmith makes (maker `PLAYER_WEAPONS`,
-  the model of its highest level up to 80, that level). One whose kind has none becomes the living copy. The first of a kind in one fill or kit
-  keeps its grade.
-- Living copies are tracked as the [lost blueprint recovery](game/loot-recovery.md) tracks its blueprints (`CopyRegister`): an id under the item
-  mark `#meitou` and a table of id and kind, saved in `meitou-meitou-limit.json` ([save](formats/save.md#meitou-limit)). A copy that leaves the
-  world for good (its corpse decays or is disposed of, its squad despawns, it is evicted from the ground, a shop's restock clears it) frees its
-  kind (`ItemsGone`, the same notices the recovery hears). A copy sold to a shop lives until that restock.
-- A load tracks every Meitou-grade weapon in the world that has no tracked mark (a save from before the limit, or from a server without it), so
-  an existing server starts counted. At the first new Meitou-grade weapon of a tick the world is also read (`ItemCensus`, the recovery's
-  census): it counts the copies no mark is on (the save's characters not made yet, from their records). An item on a player's mouse is
-  outside the census.
-- The table is authoritative: a tracked copy the census does not find keeps its kind (an NPC platoon kept in the save only, a container of a
-  town not loaded since the load, a player's mouse). A copy lost by a way no notice covers holds its kind until an admin returns it.
-- After a load, a logged-off player's characters are in the character table (made at the load, then out of the world as
-  [logged off](#server-scaling)), so the census reaches their kit. **Observed** (2026-12-16, a clans-mode `--server` with one replica client:
-  two Meitou on the clan's characters, the client gone, `save`, a new server `--load`ing it with no client: `meitous` listed both on their
-  logged-off carriers, a boss of the same kind spawned then carried an Edge Type 3).
-- A worn weapon made an Edge Type 3 in a new character's kit fights as one (the character's equipment is read again).
-- With unique respawn, a town missing its Meitou artifact while the copy is held elsewhere gets an Edge Type 3 back each period, which is not
-  the missing kind.
-- A server admin lists the living copies and where each is (RCON `meitous`) and returns one to the pool (`returnmeitou <copy id>`,
-  `MeitouReturns`, [RCON](dedicated-server.md#rcon)). The copy leaves the table at once, so its kind may be made at Meitou grade again. Its
-  weapon, where the census finds it (a character's kit or bag, a logged-off player's character, a container, a machine, the ground, a shop),
-  is made that Edge Type 3 and loses its mark; a worn one fights as one. A weapon not found now (on a saved character not made yet, in a
-  container not loaded, on a player's mouse) is kept as returned (saved) and made one when next found: by the census reads, after a load
-  and when a player joins.
-- Each player bound to the human faction that held a returned weapon (its character's, or the owner of its container, machine or shop) is
-  told its name and new model: at once when there, with "while you were offline" at their next join when not, or when the weapon was found
-  after its return. A notice waits until the player's client runs the world (its seat interest message), so one shown at login is not
-  lost while the client loads (`SeatJoiner`); the notices owed are saved with the table. **Observed** (2026-12-16, same run: a return
-  while the client was connected showed the plain notice in its log; two returns while it was away showed both "while you were offline"
-  notices once it joined a restarted server; a copy marked returned in a save was an Edge Type 3 after the load, its notice shown, and
-  the next boss of its kind carried a Meitou).
 
 ### No takeovers (Meitou only)
 

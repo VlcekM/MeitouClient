@@ -135,12 +135,6 @@ public sealed class SaveGame
     public byte[]? LootRecovery { get; set; }
 
     /// <summary>
-    /// The bytes of <c>meitou-meitou-limit.json</c> (the Meitou limit's living copies, <see cref="SaveMeitouLimit"/>); null when the save has none
-    /// (single player, a server without the limit, every save made before it, the original's).
-    /// </summary>
-    public byte[]? MeitouLimit { get; set; }
-
-    /// <summary>
     /// The bytes of <c>meitou-mods/character-ids.json</c> (the lasting ids code mods gave characters, <see cref="SaveLastingIds"/>); null when the
     /// save has none (no mod asked for one).
     /// </summary>
@@ -291,7 +285,6 @@ public sealed class SaveGame
         foreach (var (zone, name) in folder.LevelEditFiles) LevelEdits[zone] = folder.ReadAllBytes(name);
         if (folder.Exists(SaveFolder.WeaponBloodName)) WeaponBlood = folder.ReadAllBytes(SaveFolder.WeaponBloodName);
         if (folder.Exists(SaveFolder.LootRecoveryName)) LootRecovery = folder.ReadAllBytes(SaveFolder.LootRecoveryName);
-        if (folder.Exists(SaveFolder.MeitouLimitName)) MeitouLimit = folder.ReadAllBytes(SaveFolder.MeitouLimitName);
         if (folder.Exists(SaveFolder.LastingIdsName)) LastingIds = folder.ReadAllBytes(SaveFolder.LastingIdsName);
         if (folder.Exists(SaveFolder.TerrainPatchesName)) TerrainPatches = folder.ReadAllBytes(SaveFolder.TerrainPatchesName);
         if (folder.Exists(SaveFolder.MapPatchesName)) MapPatches = folder.ReadAllBytes(SaveFolder.MapPatchesName);
@@ -473,7 +466,6 @@ public sealed class SaveGame
         foreach (var (zone, bytes) in LevelEdits) copy.LevelEdits[zone] = bytes.ToArray();
         copy.WeaponBlood = WeaponBlood?.ToArray();
         copy.LootRecovery = LootRecovery?.ToArray();
-        copy.MeitouLimit = MeitouLimit?.ToArray();
         copy.LastingIds = LastingIds?.ToArray();
         copy.TerrainPatches = TerrainPatches?.ToArray();
         copy.MapPatches = MapPatches?.ToArray();

@@ -65,7 +65,7 @@ a file that is not JSON (comments and trailing commas are allowed) ends the star
 Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendRate`, `motd`, `freezeOffline`,
 `noOfflineRaids`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `vendorRespawn`, `dailyRestock`, `perPlayerVendorCats`, `bossRespawn`,
-`nestRespawn`, `lootRespawn`, `uniqueRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouLimit`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`,
+`nestRespawn`, `lootRespawn`, `uniqueRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`,
 `noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
 
 ```json
@@ -111,7 +111,7 @@ Web administration records player characters from the first observed tick in `ch
 The initial entry describes the character at load or first sight. Later entries record tasks, names, combat entry and exit, loss and recovery
 of consciousness, and death. Each includes real time, game time, faction and X/Z. The server assigns saved `LastingId` values so selecting a
 name follows the same character across renames and subsequent saves. History spans saves in that folder and has no automatic expiry.
-Every cheat or world edit an operator carries out ([RCON](#rcon) or the web console; not the read-only `characters`, `towns` and `meitous`) is an `Admin`
+Every cheat or world edit an operator carries out ([RCON](#rcon) or the web console; not the read-only `characters` and `towns`) is an `Admin`
 entry naming no character, its detail the command line.
 
 `GET /api/history` accepts `q` (literal text, case-insensitive), `kind`, `character` (lasting ID) and `before` (exclusive row ID).
@@ -121,7 +121,7 @@ shutdown. An exhausted queue or repeated database errors can lose events and are
 ## RCON
 
 **Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/RconServer.cs`, `RconCommands.cs`, `RconCheats.cs`, `RconWorldEdits.cs`,
-`RconTargets.cs`, `RconMeitous.cs` in the same folder.
+`RconTargets.cs` in the same folder.
 
 A standard Valve Source RCON TCP listener (`mcrcon`, `rcon-cli`, game-server panels) enabled on `--server --listen` when both `--rcon-port <port>`
 (or `rconPort` in `meitou.server.json`) and `MEITOU_RCON_PASSWORD` are set. Binds to `127.0.0.1` by default (`--rcon-bind` / `rconBind` changes the
@@ -183,7 +183,3 @@ Seats are not saved: after a load a player is found only once they have joined a
 - `build "<building>" <x> <z> --player <p> [--yaw <deg>]`: a finished building owned by the player's faction, as the level editor places one;
   `unbuild <building id>`: removes a player-built one and what is mounted in it, without refund
 - `restartclan <player>` (free clans): restarts the player in a new clan, as the title menu's restart does; a clan they were alone in dies and is dissolved
-- `meitous`: the [Meitou limit](simulation.md#meitou-limit-meitou-only)'s tracked copies, one line each: copy id (hex), weapon and model, where it
-  is (carrier, container, machine, ground, shop), and for a player's copy the faction with each bound player online or offline (no last-seen is
-  kept); `returnmeitou <copy id>`: returns that copy to the pool: its kind is free at once, its weapon made an Edge Type 3 now, or when next
-  found if the world does not hold it now, and its players told (at their next join when away)

@@ -5,7 +5,7 @@ namespace Meitou.Simulation.Trading;
 
 /// <summary>
 /// Items leaving the world for good, told to every register of tracked copies (<see cref="CopyRegister{T}"/>): the lost blueprint recovery's
-/// (<see cref="LootRecovery"/>) and the Meitou limit's (<see cref="MeitouLimit"/>).
+/// (<see cref="LootRecovery"/>).
 /// </summary>
 static class ItemsGone
 {
@@ -54,5 +54,5 @@ static class ItemsGone
     /// <summary>
     /// The world's copy registers.
     /// </summary>
-    static ICopyRegister[] Registers(World world) => world.CopyRegisters ??= [world.LootRecovery.Register, world.MeitouLimit.Register];
+    static ICopyRegister[] Registers(World world) => world.CopyRegisters ??= [world.LootRecovery.Register];
 }

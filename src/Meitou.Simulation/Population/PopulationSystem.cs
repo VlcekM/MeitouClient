@@ -2205,10 +2205,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // A new character's bounties, the player's start characters too (economy.md 11.2; engine: not the sandbox's idle spawns).
         if (!idle) cold.Bounties = Crime.SpawnBounties.Roll(_data, record, world.Seed, table.PeekNextId(), world.Tick);
         var id = table.Spawn(hot, cold, world.Tick);
-
-        // A weapon the server's Meitou limit made an Edge Type 3 fights as one (docs/simulation.md "Meitou limit").
-        if (cold.Inventory is { } kit && Items.ItemCreatedObservers.ReportAll(world, Items.ItemCreatedKind.SpawnEquipment, kit.Items, id))
-            _assembly.RefreshEquipment(cold);
+        if (cold.Inventory is { } kit) Items.ItemCreatedObservers.ReportAll(world, Items.ItemCreatedKind.SpawnEquipment, kit.Items, id);
 
         // The name's text tokens, once the character exists (FUN_14062b210 end): a mod's "Trader /GENNAME/".
         if (cold.Name.Contains('/') && world.SystemOf<Dialogue.DialogueSystem>() is { } talk) cold.Name = talk.ExpandName(world, id, cold.Name);

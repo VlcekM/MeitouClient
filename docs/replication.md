@@ -1479,8 +1479,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   `WorldRules`.
 - `blueprintRecovery` (`--blueprint-recovery <days>`, 0 or 1-60, default 0 = never) brings a lost one-time-loot blueprint back once that many
   game days after its last copy went ([recovery](game/loot-recovery.md#recovery)); server only, not in `WorldRules`.
-- `noMeitouLimit` (`--no-meitou-limit`) lets Meitou-grade weapons of one kind exist more than once; without it a server makes a second one an
-  Edge Type 3 ([Meitou limit](simulation.md#meitou-limit-meitou-only)); server only, not in `WorldRules`.
+- `noMeitouChatHighlight` (`--no-meitou-chat-highlight`) turns off the yellow chat name highlight and hover tooltip for players carrying a
+  Meitou-grade weapon ([chat](#chat); on by default); server only, not in `WorldRules`.
 - `noTakeovers` (`--no-takeovers`) keeps every town the version it is, whatever the world states say
   ([no takeovers](simulation.md#no-takeovers-meitou-only)); server only, not in `WorldRules`.
 - `reclaimNotice` (`--reclaim-notice <hours>`, 0-2400, default 24) is the notice a reclaim by [eminent domain](simulation.md#eminent-domain)
@@ -1505,12 +1505,14 @@ Whatever the rules, the characters of players who are not there leave the world 
 `MeitouChatPanel.cs`.
 
 - **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction) and the text. The hub sends `ServerMessage.Chat` (7: channel,
-  sender's name, sender's tag, text, an admin byte, then the speaker's `CharacterId`, none when the sender has no character selected) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
+  sender's name, sender's tag, text, a flags byte with bit 0 admin and bit 1 Meitou carrier, then the speaker's `CharacterId`, none when the sender has no character selected) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
   the sender alone. Read and answered in the hub's message pump, apart from the frames and the world events and not a command (no `CommandTable` key), so it
   works while the world is paused.
 - **Sender.** Taken from the connection, never the message: the seat's name (`PlayerSeat.Name`) and the identity (mute, rate). The identity never goes on the
   wire: the line's tag is the first 8 bytes of an HMAC-SHA256 of it under a key the hub draws at start, in hex, so a player keeps one tag for the server's run
-  through renames and reconnects. The admin byte is 1 when the sender's connection is an admin's at send time (`HubClient.IsAdmin`; the host's always is).
+  through renames and reconnects. Bit 0 of the flags byte is set when the sender's connection is an admin's at send time (`HubClient.IsAdmin`; the host's
+  always is). Bit 1 is set when `HubSettings.MeitouChatHighlight` is on (default; `--no-meitou-chat-highlight` turns it off) and any living controllable
+  character of the sender's faction has a Meitou-grade weapon in its inventory (equipped, grid or bags) or the seat holds one on the mouse.
 - **Checks**, in order: an unknown channel, more than `HubProtocol.MaxChatChars` (300) UTF-16 characters, or nothing left once control characters are made
   spaces and the ends trimmed (`HubModeration.OneLine`) is `BadText`; a muted identity (`HubModeration.IsMuted`) `Muted`; Local without a speaker `NoSpeaker`;
   the rate `TooFast`: per identity `HubSettings.ChatBurst` (5) messages at once, one back each `ChatRefill` (2 s), kept by identity so a reconnect does not
@@ -1548,7 +1550,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
   A message reads `[G] [hh:mm:ss] Name: text`: the first letter of its channel's name in brackets in the channel's colour (`ChatInk.Letter`; the Meitou
   UI names the channel in a tooltip on it), the time it arrived on this computer's clock on the 24-hour clock in a muted colour (`ChatEntry.Time`,
-  `ChatInk.TimePrefix`; the wire carries no time), the sender's name (the server's yellow, an admin's blue, `ChatInk.NameOf`) and the text; a notice has no letter. The
+  `ChatInk.TimePrefix`; the wire carries no time), the sender's name (the server's yellow, a Meitou carrier's yellow with a hover tooltip in the
+  Meitou UI explaining why, an admin's blue, `ChatInk.NameOf`) and the text; a notice has no letter. The
   Meitou UI draws the letter and the time in a monospace system font (`DebugOverlay.SystemMonoFont`: Consolas, DejaVu or Liberation Mono; the UI
   font when none is installed); the Faithful UI in its own. The tip and `/help`'s lines have no time.
 - **Joins and leaves** show as notices ("Host and join", "Join and leave"). When this game's seat first joins a server (not again on a reconnect to it),

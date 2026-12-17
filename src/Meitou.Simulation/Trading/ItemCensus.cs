@@ -7,8 +7,7 @@ namespace Meitou.Simulation.Trading;
 /// Visits every item the world holds (docs/game/loot-recovery.md "Counting copies"): the characters in the table, the living and the dead, the
 /// members of squads stored out of the world, the save's NPC platoons not made yet (their records' items), every registered container (they stay
 /// registered when their town unloads), the machines' storage, the ground and the squad shops' goods, each with the bags inside. The lost blueprint
-/// recovery (<see cref="BlueprintCensus"/>) and the Meitou limit (<see cref="MeitouLimit"/>) count what they look for with it, and the Meitou
-/// returns (<see cref="MeitouReturns"/>) find where each copy is.
+/// recovery (<see cref="BlueprintCensus"/>) counts what it looks for with it.
 /// </summary>
 static class ItemCensus
 {

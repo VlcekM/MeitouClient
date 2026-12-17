@@ -764,17 +764,6 @@ public sealed partial class World : IDisposable
     public bool Landlords => Settings.Server?.NoLandlords != true;
 
     /// <summary>
-    /// Whether the server's Meitou limit is on (Meitou, on for a server unless its <c>--no-meitou-limit</c>, off without one; docs/simulation.md
-    /// "Meitou limit"): a Meitou-grade weapon of a kind with a living copy is made an Edge Type 3 (<see cref="Trading.MeitouLimit"/>).
-    /// </summary>
-    public bool LimitsMeitou => Settings.Server is { NoMeitouLimit: false };
-
-    /// <summary>
-    /// The server's Meitou limit, which every new item passes (<see cref="LimitsMeitou"/>).
-    /// </summary>
-    internal Trading.MeitouLimit MeitouLimit { get; } = new();
-
-    /// <summary>
     /// The registers of tracked item copies items leaving the world are told to (<see cref="Trading.ItemsGone"/>), made at the first.
     /// </summary>
     internal Trading.ICopyRegister[]? CopyRegisters { get; set; }

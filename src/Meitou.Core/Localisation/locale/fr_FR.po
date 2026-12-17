@@ -10048,11 +10048,8 @@ msgstr "La guerre commence quand vous la déclarez à votre tour."
 msgid "Age"
 msgstr "Âge"
 
-msgid "A server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "Un administrateur du serveur a remis votre Meitou {1} dans la réserve commune : c'est désormais {2}."
-
-msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "Pendant que vous étiez hors ligne, un administrateur du serveur a remis votre Meitou {1} dans la réserve commune : c'est désormais {2}."
+msgid "This player is carrying a Meitou weapon"
+msgstr "Ce joueur porte une arme Meitou"
 
 msgid "Machine volume"
 msgstr "Volume des machines"

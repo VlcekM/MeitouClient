@@ -167,8 +167,6 @@ sealed class HeldItems(PopulationData? data)
         if (seat.Held is not null || data is null) return;
         if (DebugGiveItem.Make(data, hold.Record, Math.Max(1, hold.Quantity), hold.Quality, hold.Exact) is not { } made) return;
 
-        world.MeitouLimit.Admit(world, made);
-
         seat.Held = new HeldItem { Item = made, From = ItemOwner.Nowhere, Section = "", Actor = hold.Actor };
     }
 

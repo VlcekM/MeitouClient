@@ -30,7 +30,7 @@ static class ServerConfigFile
         ("--mutual-war", false), ("--pvp-zone", true), ("--learn-in-place", false), ("--interaction-time", true), ("--nav-prebake", true),
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--vendor-respawn", false),
         ("--daily-restock", false), ("--per-player-vendor-cats", false), ("--boss-respawn", true), ("--nest-respawn", true), ("--loot-respawn", true),
-        ("--unique-respawn", true), ("--reclaim-notice", true), ("--no-landlords", false), ("--no-meitou-limit", false),
+        ("--unique-respawn", true), ("--reclaim-notice", true), ("--no-landlords", false), ("--no-meitou-chat-highlight", false),
         ("--blueprint-recovery", true), ("--no-takeovers", false),
         ("--no-player-shops", false), ("--no-feedback-saves", false), ("--max-houses-per-town", true), ("--chat-local-radius", true),
         ("--admin-port", true), ("--admin-bind", true),

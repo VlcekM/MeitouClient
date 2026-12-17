@@ -15,14 +15,15 @@ namespace Meitou.Game.Multiplayer;
 /// <param name="Tag">The channel's letter (<see cref="ChatInk.Letter"/>; empty: none), in the monospace font.</param>
 /// <param name="TagInk">The tag's colour.</param>
 /// <param name="Name">The sender's name and its colon (empty: none).</param>
-/// <param name="NameInk">The name's colour (<see cref="ChatInk.NameOf"/>: blue for an admin).</param>
+/// <param name="NameInk">The name's colour (<see cref="ChatInk.NameOf"/>: yellow for the server or a Meitou carrier, blue for an admin).</param>
 /// <param name="Entry">The index of the entry it is of.</param>
 /// <param name="Mentions">The (parts of) the entry's mentions (<see cref="ChatEntry.Mentions"/>) <paramref name="Text"/> holds, where it holds them, in
 /// order: each drawn in its colour, one of this player also bold and underlined; null: none.</param>
 /// <param name="Time">The entry's time (<see cref="ChatInk.TimePrefix"/>; empty: none), after the tag, in the monospace font.</param>
 /// <param name="Channel">The channel the tag names, in a tooltip while the pointer is on it; null for a notice.</param>
+/// <param name="NameTooltip">The tooltip shown while the pointer is on the sender's name (e.g. why it is yellow); null for none.</param>
 internal readonly record struct ChatRow(string Text, Vector4 Ink, string Tag, Vector4 TagInk, string Name, Vector4 NameInk, int Entry,
-    IReadOnlyList<ChatMention>? Mentions = null, string Time = "", ChatChannel? Channel = null);
+    IReadOnlyList<ChatMention>? Mentions = null, string Time = "", ChatChannel? Channel = null, string? NameTooltip = null);
 
 /// <summary>
 /// The chat's lines as the Meitou UI lays them out (docs/replication.md "Chat"): wrapped into <see cref="ChatRow"/>s and drawn with each span in its
@@ -50,8 +51,7 @@ internal static class ChatRows
         foreach (var row in rows)
         {
             float at = x + DrawHead(canvas, row, x, y, rowH, px, view);
-            renderer.DrawText(row.Name, at, y, px, row.NameInk);
-            at += renderer.MeasureText(row.Name, px);
+            at += DrawName(canvas, row, at, y, rowH, px, view);
             DrawText(renderer, row, at, y, px);
             if (showPlace is not null) LinkPlaces(canvas, row, at, y, rowH, px, view, showPlace);
 
@@ -98,6 +98,26 @@ internal static class ChatRows
             canvas.Input.SetTooltip(tag, ChatLog.ChannelName(channel));
 
         return tagW + timeW;
+    }
+
+    /// <summary>
+    /// Draws <paramref name="row"/>'s sender name from <paramref name="x"/> and sets its tooltip while the pointer is on it inside
+    /// <paramref name="view"/>; returns its width.
+    /// </summary>
+    static float DrawName(KitCanvas canvas, ChatRow row, float x, float y, float rowH, float px, UiRect view)
+    {
+        if (row.Name.Length == 0) return 0f;
+
+        var renderer = canvas.Renderer;
+        renderer.DrawText(row.Name, x, y, px, row.NameInk);
+        float nameW = renderer.MeasureText(row.Name, px);
+        if (row.NameTooltip is { } tip)
+        {
+            var box = new UiRect(x, y, nameW, rowH);
+            if (canvas.Input.Hovers(view) && canvas.Input.Hovers(box)) canvas.Input.SetTooltip(box, tip);
+        }
+
+        return nameW;
     }
 
     /// <summary>
@@ -191,6 +211,7 @@ internal static class ChatRows
         var mentions = entry.Mentions.Select(m => m with { Start = head.Length + m.Start }).ToList();
         var lines = renderer.WrapText(full, width - MonoExcess(renderer, tag + time, px), px);
         var (tagInk, nameInk) = (Ink(ChatInk.Tag(channel)), Ink(ChatInk.NameOf(entry)));
+        string? nameTooltip = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
         int cursor = 0;
         for (int i = 0; i < lines.Count; i++)
         {
@@ -198,7 +219,7 @@ internal static class ChatRows
             int cut = spans ? head.Length : 0;
             var rowMentions = Locate(full, ref cursor, lines[i], mentions, cut);
             var row = new ChatRow(lines[i][cut..], Ink(ChatInk.Text), "", tagInk, "", nameInk, index, rowMentions);
-            rows.Add(spans ? row with { Tag = tag, Name = name, Time = time, Channel = channel } : row);
+            rows.Add(spans ? row with { Tag = tag, Name = name, Time = time, Channel = channel, NameTooltip = nameTooltip } : row);
         }
     }
 

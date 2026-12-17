@@ -271,7 +271,6 @@ a loaded record; `bluff`, `climbing`, `doctor` and `tracking` are not written fo
   meitou-terrain.dat         Meitou only: terrain patches      (see Terrain patches)
   meitou-maps.dat            Meitou only: map patches          (see Map patches)
   meitou-loot-recovery.json  Meitou only: lost blueprint recovery ([loot-recovery](../game/loot-recovery.md#recovery))
-  meitou-meitou-limit.json   Meitou only: a server's living Meitou-grade weapons  (see Meitou limit)
   meitou-house-market.json   Meitou only: house market, eminent domain, leases  (see House market)
   meitou-screenshot.png      Meitou only: save preview (<=640x360 PNG, ignored by original)
 ```
@@ -297,19 +296,6 @@ An import (`SaveImport.Filter`) builds a new save without them, so mods start fr
 ### Weapon blood
 
 Meitou only (optional "Blood on weapons and gear", [blood-decals.md](../game/blood-decals.md#on-weapons-and-gear-meitou)): `meitou-weapon-blood.json` at the save folder's root, written with the other files (`SaveWeaponBlood`, `SaveGame.WeaponBlood`), kept by a clone, not a field of any original file. UTF-8 JSON `{ "format": 1, "weapons": [ { "hand": [type, C, CS, I, S], "amount", "wet", "colour": [r, g, b], "back", "worn": [8 levels] } ] }`: `hand` is the character's save handle (the identity that survives a load), `amount` 0..1, `wet` 0..1, `colour` the victim's blood (0..1), `worn` (optional) the stain the character's worn items keep on each of the body's first 8 parts (0..1). An entry with only worn stains has an amount of 0; an entry with neither is dropped. Older files have no `worn` and read as before, and older builds skip it. Missing, unreadable or another format reads as no entries. **Observed** (2026-11-12, a scratch save written and read back, win-x64).
-
-
-### Meitou limit
-
-Meitou only (a server's [Meitou limit](../simulation.md#meitou-limit-meitou-only)): `meitou-meitou-limit.json` at the save folder's root, written
-with the other files (`SaveMeitouLimit`, `SaveGame.MeitouLimit`) once the limit tracked a copy (never in single player or with
-`--no-meitou-limit` from the start); a clone keeps it. UTF-8 JSON `{ "format": 1, "nextCopy", "copies": [ { "id", "record", "model", "maker" } ],
-"returned": [ id ], "notices": [ { "player", "weapon", "model", "offline" } ] }`: ids are 16 hex digits, each the id a living copy carries
-under the item mark `#meitou` (its save key `meitou mod tag #meitou`), with its kind: the weapon record, model and maker. `returned` are the
-copies an admin returned to the pool before their weapons were found (made Edge Type 3 when found); `notices` the returns a player (by
-identity) is still to be told of, with the weapon's name, the model's name it was given and whether to say "while you were offline". A file
-without either key has none.
-Missing, unreadable or another format reads as no copies; the load then tracks the weapons the world holds.
 
 ### Terrain patches
 

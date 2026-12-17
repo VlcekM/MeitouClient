@@ -10052,11 +10052,8 @@ msgstr "Война начнётся, когда вы тоже её объяви�
 msgid "Age"
 msgstr "Возраст"
 
-msgid "A server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "Администратор сервера вернул ваш Meitou {1} в общий пул: теперь это {2}."
-
-msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "Пока вас не было в сети, администратор сервера вернул ваш Meitou {1} в общий пул: теперь это {2}."
+msgid "This player is carrying a Meitou weapon"
+msgstr "У этого игрока с собой оружие Meitou"
 
 msgid "Machine volume"
 msgstr "Громкость механизмов"

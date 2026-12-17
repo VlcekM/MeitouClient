@@ -10044,11 +10044,8 @@ msgstr "こちらも宣戦布告すると戦争が始まります。"
 msgid "Age"
 msgstr "年齢"
 
-msgid "A server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "サーバー管理者があなたの Meitou {1} を共有プールに戻しました。現在は {2} です。"
-
-msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "あなたがオフラインの間に、サーバー管理者があなたの Meitou {1} を共有プールに戻しました。現在は {2} です。"
+msgid "This player is carrying a Meitou weapon"
+msgstr "このプレイヤーは Meitou 武器を所持しています"
 
 msgid "Machine volume"
 msgstr "機械の音量"

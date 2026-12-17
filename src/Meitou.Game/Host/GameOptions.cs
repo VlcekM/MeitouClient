@@ -134,10 +134,10 @@ sealed class GameOptions
     public bool NoLandlords { get; set; }
 
     /// <summary>
-    /// No Meitou limit: Meitou-grade weapons of one kind may exist more than once (<c>--no-meitou-limit</c>, with <c>--server</c>;
-    /// <see cref="Simulation.ServerScaling.NoMeitouLimit"/>).
+    /// Turn off the yellow chat name highlight for players carrying a Meitou-grade weapon (<c>--no-meitou-chat-highlight</c>, with <c>--listen</c>;
+    /// <see cref="Simulation.Replication.Hub.HubSettings.MeitouChatHighlight"/>).
     /// </summary>
-    public bool NoMeitouLimit { get; set; }
+    public bool NoMeitouChatHighlight { get; set; }
 
     /// <summary>
     /// The most houses one human faction may own or rent in one town (<c>--max-houses-per-town</c>, with <c>--server</c>;
@@ -576,7 +576,7 @@ sealed class GameOptions
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
-          --no-meitou-limit          with --server: Meitou-grade weapons of one kind may exist more than once (default: a second is Edge Type 3)
+          --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
           --max-houses-per-town <n>  with --server: the most houses one clan may own or rent in one town, 0-1000 (default 0: no cap)
           --chat-local-radius <units> with --listen: how far Local chat carries from the speaker, 1-100000 world units (default 2250, the camera leash)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
@@ -929,8 +929,8 @@ sealed class GameOptions
             case "--no-landlords":
                 g.NoLandlords = true;
                 break;
-            case "--no-meitou-limit":
-                g.NoMeitouLimit = true;
+            case "--no-meitou-chat-highlight":
+                g.NoMeitouChatHighlight = true;
                 break;
             case "--max-houses-per-town":
                 g.MaxHousesPerTown = ParseHouseCap(Next());
@@ -1141,7 +1141,6 @@ sealed class GameOptions
             NoTakeovers = NoTakeovers,
             NoFeedbackSaves = NoFeedbackSaves,
             NoLandlords = NoLandlords,
-            NoMeitouLimit = NoMeitouLimit,
             MaxHousesPerTown = MaxHousesPerTown,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,

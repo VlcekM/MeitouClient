@@ -162,15 +162,13 @@ internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
     }
 
     /// <summary>
-    /// Makes a home's missing special item, unique as a fill makes it and held to the server's Meitou limit (<see cref="MeitouLimit"/>), and
-    /// places it in the home's containers.
+    /// Makes a home's missing special item, unique as a fill makes it, and places it in the home's containers.
     /// </summary>
     void PutBackSpecial(World world, Lost lost, ref RandomStream rng)
     {
         if (trade.Market(world).Items.Create(lost.Record, lost.Units) is not { } item) return;
 
         item.Unique = true;
-        world.MeitouLimit.Admit(world, item);
         HomeStock.PlaceShuffled(lost.Home!.Boxes, item, ref rng);
         TradeSystem.LockFilled(lost.Home.Boxes);
     }

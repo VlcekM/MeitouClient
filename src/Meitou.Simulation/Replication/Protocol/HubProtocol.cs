@@ -443,6 +443,12 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     /// Whether the sender's connection is an admin's (the host's is) when the hub delivered the line; the chat shows the name in blue.
     /// </summary>
     public bool IsAdmin { get; init; }
+
+    /// <summary>
+    /// Whether the sender had a Meitou-grade weapon in any of their characters' inventories when the hub delivered the line (when the server's
+    /// Meitou chat highlight is on); the chat shows the name in yellow with a tooltip explaining why.
+    /// </summary>
+    public bool HasMeitou { get; init; }
 }
 
 /// <summary>
@@ -523,8 +529,9 @@ public static class HubProtocol
     /// Version 53: <see cref="CharacterSnapshot.FightsPlayer"/> is a faction member (the faction overlay's flags), true only for the faction whose
     /// character the NPC fights.
     /// Version 53: a faction's Haul to storage (<see cref="WorldSnapshot.HaulReach"/>, <see cref="Player.HaulReachCommand"/>).
+    /// Version 54: whether a chat line's sender carries a Meitou-grade weapon (<see cref="ChatLine.HasMeitou"/>, bit 1 of the chat flags byte).
     /// </summary>
-    public const int Version = 53;
+    public const int Version = 54;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -793,7 +800,7 @@ public static class HubProtocol
         writer.WriteString(line.Sender);
         writer.WriteString(line.SenderTag);
         writer.WriteString(line.Text);
-        writer.WriteByte(line.IsAdmin ? (byte)1 : (byte)0);
+        writer.WriteByte((byte)((line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0)));
         writer.WriteCharacterId(line.Speaker);
     }
 
@@ -804,7 +811,8 @@ public static class HubProtocol
     {
         var channel = (ChatChannel)reader.ReadByte();
         var line = new ChatLine(channel, reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
-        line = line with { IsAdmin = reader.ReadByte() != 0 };
+        byte flags = reader.ReadByte();
+        line = line with { IsAdmin = (flags & 1) != 0, HasMeitou = (flags & 2) != 0 };
 
         return line with { Speaker = reader.ReadCharacterId() };
     }

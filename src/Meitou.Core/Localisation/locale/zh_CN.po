@@ -10857,11 +10857,8 @@ msgstr "你方也宣战后战争才会开始。"
 msgid "Age"
 msgstr "年龄"
 
-msgid "A server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "服务器管理员已将你的 Meitou {1} 归还到公共池：它现在是 {2}。"
-
-msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "你离线期间，服务器管理员已将你的 Meitou {1} 归还到公共池：它现在是 {2}。"
+msgid "This player is carrying a Meitou weapon"
+msgstr "该玩家随身携带了一件 Meitou 武器"
 
 msgid "Machine volume"
 msgstr "机器音量"

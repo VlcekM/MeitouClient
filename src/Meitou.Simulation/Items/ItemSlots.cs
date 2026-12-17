@@ -474,7 +474,6 @@ public sealed class ItemSlots
             return;
         }
 
-        world.MeitouLimit.Admit(world, item);
         float yaw = group.RandomYaw ? rng.NextFloat() * MathF.Tau : s.Yaw;
         bool kept = Kept(type);
         int placed = world.GroundItems.Place(item, s.Position, yaw, kept ? s.Id : null, s.Owner);

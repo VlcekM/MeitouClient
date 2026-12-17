@@ -147,6 +147,12 @@ public sealed record HubSettings
     public const float LocalRange = 1000;
 
     /// <summary>
+    /// Whether players with a Meitou-grade weapon in any of their characters' inventories have their name highlighted yellow in chat with an
+    /// explanatory tooltip (docs/replication.md "Chat"; on by default, off with <c>--no-meitou-chat-highlight</c>).
+    /// </summary>
+    public bool MeitouChatHighlight { get; init; } = true;
+
+    /// <summary>
     /// The most chat messages a player may send at once before the rate holds them back (<see cref="ChatRefill"/> gives one back).
     /// </summary>
     public int ChatBurst { get; init; } = 5;

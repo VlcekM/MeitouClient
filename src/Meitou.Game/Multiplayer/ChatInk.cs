@@ -32,10 +32,16 @@ static class ChatInk
     public const string AdminTag = "0.38 0.62 1";
 
     /// <summary>
-    /// The colour of the name of <paramref name="entry"/>'s sender: yellow (a join's) for the server, <see cref="AdminTag"/> for an admin, else
-    /// <see cref="Name"/>.
+    /// The name of a player carrying a Meitou-grade weapon (yellow).
+    /// </summary>
+    public const string MeitouHolder = Presence;
+
+    /// <summary>
+    /// The colour of the name of <paramref name="entry"/>'s sender: yellow for the server or a player carrying a Meitou-grade weapon
+    /// (<see cref="MeitouHolder"/>), <see cref="AdminTag"/> for an admin, else <see cref="Name"/>.
     /// </summary>
     public static string NameOf(ChatEntry entry) => entry.IsServer ? Presence
+        : entry.HasMeitou ? MeitouHolder
         : entry.IsAdmin ? AdminTag
         : Name;
 
