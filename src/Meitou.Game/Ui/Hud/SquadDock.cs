@@ -106,7 +106,7 @@ internal sealed class SquadDock
         float baseScale, bool solidDock, string tabMode, string alignMode, string vAlignMode, string portraitEdgeMode,
         SampledTexture? portraitAtlas, int atlasW, int atlasH,
         Action<CharacterSnapshot, UiRect>? drawPortraitOverlay = null, Action<SquadView, UiRect>? drawTabBadge = null,
-        bool cacheAllowed = false, ulong themeHash = 0, ReadOnlySpan<UiRect> neighbours = default, bool showStatusIcons = true)
+        bool cacheAllowed = false, ulong themeHash = 0, ReadOnlySpan<UiRect> neighbours = default, bool showStatusIcons = false)
     {
         if (!placement.Visible)
         {

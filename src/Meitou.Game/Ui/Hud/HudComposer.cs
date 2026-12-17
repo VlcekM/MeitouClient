@@ -366,7 +366,7 @@ internal sealed class HudComposer : IDisposable
         string? prevSquadAlign = cfg?.HudSquadAlign;
         string? prevSquadVAlign = cfg?.HudSquadVAlign;
         string? prevSquadEdge = cfg?.HudSquadPortraitEdge;
-        bool prevSquadStatusIcons = cfg?.HudSquadStatusIcons ?? true;
+        bool prevSquadStatusIcons = cfg?.HudSquadStatusIcons ?? false;
         bool prevVignette = cfg?.HudVignette ?? true;
         RunSpeedLabelMode prevRunSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
@@ -513,7 +513,7 @@ internal sealed class HudComposer : IDisposable
         string squadAlign = cfg?.HudSquadAlign ?? "center";
         string squadVAlign = cfg?.HudSquadVAlign ?? "center";
         string squadPortraitEdge = cfg?.HudSquadPortraitEdge ?? "fade";
-        bool squadStatusIcons = cfg?.HudSquadStatusIcons ?? true;
+        bool squadStatusIcons = cfg?.HudSquadStatusIcons ?? false;
         RunSpeedLabelMode runSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
         _canvas.Tokens = ThemeTokens;
