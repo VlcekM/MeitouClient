@@ -66,6 +66,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The control channel's client, built with the game and put beside it (meitou-ctl, docs/agent-playtest.md "The client"); none of its
+         code is used here. -->
+    <ProjectReference Include="..\Meitou.Ctl\Meitou.Ctl.csproj" ReferenceOutputAssembly="false" OutputItemType="Content"
+                      CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="4" />
     <!-- GC threads not pinned to CPUs 0-3 (HeapCount pins them by default): a pinned thread waiting for its busy core stalled 1 in ~40 collections 100-290 ms (docs/engine.md "GC"). -->
     <RuntimeHostConfigurationOption Include="System.GC.NoAffinitize" Value="true" />

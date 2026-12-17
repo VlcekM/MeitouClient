@@ -78,7 +78,7 @@ machine (`Machine.ShownView`), put on top for the seats that show it.
 Item grids (**engine choice**, `World.GridShown`): of the selection, the first by slot (the inventory window's default), the lead and the selected
 loot or container opener get a `CharacterSnapshot.ItemGrid`. The open loot's body, the trade's held customer and characters with pinned windows
 (`ShowInventoryCommand`) also get grids. A newly shown character has its grid in the same publish, paused too.
-`PlayerState.AllSelectedGrids` (set each frame by the host while the control directory, `--exec` or the console is active) publishes every selected
+`PlayerState.AllSelectedGrids` (set each frame by the host while the control channel, `--exec` or the console is active) publishes every selected
 one's, as the agent's orders read the whole selection.
 
 ### Tick ahead

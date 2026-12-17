@@ -125,7 +125,7 @@ sealed class HeadlessGameLoop(GameHost host)
         while (!_quit && Frame()) { }
 
         ShutDown();
-        return host.AgentChannel.ControlExitCode;
+        return host.AgentChannel.CloseControl();
     }
 
     /// <summary>

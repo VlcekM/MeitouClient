@@ -522,6 +522,11 @@ sealed class GameOptions
     /// </summary>
     public string? ControlDir;
     /// <summary>
+    /// <c>--control-socket</c> (or MEITOU_CONTROL_SOCKET): the local socket an external agent sends the same command lines to and reads the same
+    /// result lines from, a Unix socket's path or a loopback TCP port, see AgentSocket.
+    /// </summary>
+    public string? ControlSocket;
+    /// <summary>
     /// <c>--exec "a; b"</c> (alias <c>--setup</c>): console commands run once, in order, after the world has loaded and settled (AgentChannel); the
     /// first failing command stops the list and fails the run (exit code 3).
     /// </summary>
@@ -712,6 +717,7 @@ sealed class GameOptions
           --benchmark-baseline       the benchmarks' fixed graphics: a 1920x1080 window, the Medium tier, no GI, ground parallax or tessellation, no upscaler, SMAA;
                                      like --low-end, the saved graphics are neither applied nor overwritten
           --control-dir <dir>        agent channel (debug): polls <dir>/cmd (lines "<id> <console command>"), appends results to <dir>/out; also MEITOU_CONTROL_DIR
+          --control-socket <path|port>  agent channel (debug) on a local socket: the same lines in, the same result lines out; a Unix socket's path or a loopback TCP port; also MEITOU_CONTROL_SOCKET
           --exec "<cmd; cmd>"        console commands run once, in order, after the world has loaded and settled (state.screen world, a selected character, the simulation has ticked; same as wait-ready --world); also --setup.
                                      The first failing command is printed ("setup failed: ...") and skips the rest; the run then exits with code 3 (with --screenshot-after at once, no picture).
           --screenshot-after <s>     after the setup: wait s real seconds (the game keeps rendering), save one frame and quit; exit 0, 3 setup command failed (no picture), 4 picture not written
@@ -1475,6 +1481,9 @@ sealed class GameOptions
         {
             case "--control-dir":
                 g.ControlDir = Next();
+                break;
+            case "--control-socket":
+                g.ControlSocket = Next();
                 break;
             case "--screenshot-after":
                 g.ShotAfter = double.Parse(Next(), CultureInfo.InvariantCulture);

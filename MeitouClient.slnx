@@ -10,6 +10,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Meitou.Core/Meitou.Core.csproj" />
+    <Project Path="src/Meitou.Ctl/Meitou.Ctl.csproj" />
     <Project Path="src/Meitou.Data/Meitou.Data.csproj" />
     <Project Path="src/Meitou.Game/Meitou.Game.csproj" />
     <Project Path="src/Meitou.Lua/Meitou.Lua.csproj" />

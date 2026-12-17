@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The control channel's client (docs/agent-playtest.md "The client"): no reference to the engine, so it starts in a few milliseconds. The game
+       project references it, so every build and publish of the game has it beside the game's executable. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>meitou-ctl</AssemblyName>
+    <RootNamespace>Meitou.Ctl</RootNamespace>
+    <!-- Publishable ahead of time (-p:PublishAot=true with a runtime): trim/AOT analyzer warnings here are build errors. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+</Project>

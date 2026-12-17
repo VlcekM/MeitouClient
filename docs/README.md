@@ -20,6 +20,7 @@ Not built, by design: the original's in-game level editor and fog editor (`Kensh
 - [character-viewer](character-viewer.md)
 - [characters](characters.md)
 - [impostors](impostors.md)
+- [agent-playtest](agent-playtest.md): driving the running game over the control channel (the socket, `meitou-ctl`, the folder)
 - [launch-options](launch-options.md): every command-line option and environment variable
 - [launcher](launcher.md): game release installer, mod list and presets
 - [feedback](feedback.md): the in-game feedback button and its service, issue forms and the Haiku area labels

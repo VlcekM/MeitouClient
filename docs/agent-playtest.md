@@ -2,47 +2,120 @@
 
 Self-contained guide for any AI model (Claude, Codex or another) that wants to start, drive, test and play Meitou through the agent-playtest control channel. It assumes nothing outside this repository.
 
-Read it fully once (about 300 lines), then use the tables as a reference. Every command here is copy-paste; names are exact.
+Read sections 1-6 and 11 once, then use the tables as a reference. Every command here is copy-paste; names are exact.
 
 ## 1. What it is
-- **agent-playtest** is a debug text channel in the Meitou game client (C#/.NET Vulkan reimplementation of Kenshi). The game polls a folder, the *control dir*: you write one command line into `<dir>/cmd`, the game answers with one JSON line in `<dir>/out`. The same channel gives you everything a player has (orders, camera, UI clicks, build, trade) plus debug aids (`tp`, `give`, `spawn-at`, `heal`, `kill`, `step`).
+- **agent-playtest** is a debug text channel in the Meitou game client (C#/.NET reimplementation of Kenshi). You send one command line and the game answers with one JSON line, over a local socket (`--control-socket`, recommended) or through a polled folder, the *control dir* (`<dir>/cmd` in, `<dir>/out` out); [section 4](#4-the-control-channel) has both. The same channel gives you everything a player has (orders, camera, UI clicks, build, trade) plus debug aids (`tp`, `give`, `spawn-at`, `heal`, `kill`, `step`).
 - Actions go out as the same simulation commands the player's input produces, to the SELECTED characters (`select c:0.0` first).
-- The channel is code in the game (`--control-dir`, `--exec`, `--screenshot-after`; see `--help`); **only builds that contain it have it**, a normal build ignores the flags. It is a debug feature, not for benchmarks or release play.
-- Build to use: any build of the branch that carries the channel; check with `./MeitouClient --help | grep control-dir`.
-- Replies: `{"id":<n>,"ok":true,"data":<json>}` or `{"id":<n>,"ok":false,"error":"refused: <why>"}`. The game also appends event lines (no `id`, `{"event":"screen"|"loaded"|"selection"...,"seq":n}`) to `out`: skip them.
+- The channel is code in the game (`--control-socket`, `--control-dir`, `--exec`, `--screenshot-after`; see `--help`); **only builds that contain it have it**, a normal build ignores the flags. It is a debug feature, not for benchmarks or release play.
+- Build to use: any build that carries the channel; check with `./MeitouClient --help | grep control-socket`.
+- Replies: `{"id":<n>,"ok":true,"data":<json>}` or `{"id":<n>,"ok":false,"error":"refused: <why>"}`. Event lines (no `id`, `{"event":"screen"|"loaded"|"selection"...,"seq":n}`) are separate: `meitou-ctl` prints them only with `--events`, and a reader of `out` skips them.
 
 ## 2. Prerequisites and where files live
 | Need | Detail |
 |---|---|
 | Game install | the original Kenshi data (the game reads it; `KENSHI_PATH` or `meitou.local.json`, see `docs/launch-options.md`) |
 | Tools | bash, jq, python3 (wiki tool), optionally `magick` (shrink screenshots), `gpu-screen-recorder` (films) |
-| Control dir | any empty folder, **absolute path** (the game's working directory is the build folder; a relative path ends up there) |
+| Control dir | for the folder transport, `asks.log` and the default `shot.png`: any empty folder, **absolute path** (the game's working directory is the build folder; a relative path ends up there) |
 | Saves | native: `~/.local/share/Meitou/save`; Windows build under Proton: the save folder inside the Wine prefix. `quickload` of a save outside the save folder replies ok and does nothing: start with `--load <save folder>` instead |
-| Logs | `<dir>/out` (replies and events), `<dir>/asks.log` (player lines, section 9) |
-| Scripts | `mt-ctl`, `mt-run`, `persona`, `ask-watch.sh` are helper scripts kept outside this branch; you do not need them: section 4 gives the protocol and a 15-line client. The `wiki` tool is in this branch: `tools/playtest/wiki` (section 8) |
+| Logs | `<dir>/out` (the folder transport's replies and events), `<dir>/asks.log` (player lines, section 9) |
+| Scripts | `meitou-ctl`, the socket's client, is built with the game ([the client](#the-client)); the folder needs three lines of shell (section 4). The `wiki` tool: `tools/playtest/wiki` (section 8) |
 
 ## 3. Starting a game
-Rules first (all models): **one game at a time on the machine**; check `pgrep -a MeitouClient` before you start; never stop a process you did not start (kill by pid, never `pkill -f` with text that is also in your own command line); **`--no-gpu` by default**, `--headless` when you need a picture, windowed only when the user asks; no benchmarks or timing runs with the channel on.
+Rules first (all models): **one game at a time on the machine**; check `pgrep -fl MeitouClient` before you start; never stop a process you did not start (kill by pid, never `pkill -f` with text that is also in your own command line); **`--no-gpu` by default**, `--headless` when you need a picture, windowed only when the user asks; no benchmarks or timing runs with the channel on.
 ```
-D=/tmp/ctl-$$; mkdir -p "$D"; rm -f "$D"/cmd "$D"/out    # absolute path
-cd <game dir>/<build folder>
+dotnet build src/Meitou.Game -c Release                  # the game and meitou-ctl beside it
+B=$PWD/src/Meitou.Game/bin/Release/net11.0; D=/tmp/ctl-$$; mkdir -p "$D"
+c() { "$B/meitou-ctl" -s "$D/sock" "$@"; }               # the `c` of this guide's examples
 # --no-gpu is the default (--headless for pictures, --windowed only on request); --low-end forces the plain "Faithful" UI
-./MeitouClient --no-gpu --low-end --texture-quality 4 --load "<save folder>" --control-dir "$D" &  echo $! > $D/game.pid
-# wait until `state` answers with screen "world" (section 4), then drive it; end with:  c quit
+cd "$B"
+./MeitouClient --no-gpu --low-end --texture-quality 4 --load "<save folder>" --control-socket "$D/sock" > "$D/game.log" 2>&1 &
+echo $! > "$D/game.pid"
+c -c 180 --steady state                                  # answers once the world is loaded and running
+# drive it (c select ..., c order ..., c observe); end with:  c quit
 ```
 | Start option | Use |
 |---|---|
-| `--control-dir <dir>` (or env `MEITOU_CONTROL_DIR`) | enables the channel |
+| `--control-socket <path\|port>` (or env `MEITOU_CONTROL_SOCKET`) | enables the channel on a local socket (recommended, [the socket](#the-socket)) |
+| `--control-dir <dir>` (or env `MEITOU_CONTROL_DIR`) | enables the channel on a folder; also where `shot.png` and the channel's files go |
 | `--load <save folder>` / `--new-game [start]` | what to play (a Kenshi save loads too) |
 | `--exec "cmd; cmd"` (alias `--setup`) | run commands once after the world has loaded and settled; first failing one stops the rest, exit code 3 |
 | `--screenshot-after <s>` [`--screenshot-out <png>`] | after the setup wait s seconds, save one frame, quit; exit 0, 3 setup failed, 4 no picture. Default file `<dir>/shot.png` |
 | `--no-gpu` | the default: no graphics device, window or sound; no pictures, the pointer only through the channel ([launch options](launch-options.md#without-a-gpu)) |
-| `--headless`, `--windowed`, `--low-end` | drawn offscreen, for pictures / a window (only on request) / plain UI |
+| `--headless`, `--windowed`, `--low-end` | drawn offscreen, for pictures (on macOS with `--renderer metal`) / a window (only on request) / plain UI |
 Timing seen: window in about 5 s, a save loaded at about 18 s, other characters appear about 300 ticks after load. A game that you started and that gets no answer for 10 minutes while a person is supposed to test: stop it by its pid.
 Which data: a test normally runs on both the modded copy and a clean copy, one after the other, never at once (project rule; record which case shows a result).
 
 ## 4. The control channel
-Protocol (this is all `mt-ctl` does): take a unique id, write `<id> <command>` to a temp file and `mv` it to `<dir>/cmd` (never write `cmd` in place; wait while `cmd` still exists, the game deletes it after reading, polling every 0.25 s), then wait for the line starting `{"id":<id>,` in `<dir>/out`. A `cmd` the game may not read (another user's, mode 0600) is deleted unread with a
+Two transports carry the same commands, replies and events: a local socket and a folder. **Use the socket where you can**:
+- a client knows at once that no game listens, and that the game went away, and within half a minute that it hangs (the folder leaves it waiting
+  for a reply that never comes);
+- a command runs on the next frame and its reply comes back on the connection: no `cmd` file to wait on, no `out` to search (the folder is
+  polled every 0.25 s, and a client polls `out` on top of that);
+- replies are the connection's own, so two clients cannot take each other's and ids need no care;
+- `meitou-ctl`, built with the game, replaces the helper every script otherwise carries.
+
+The folder stays supported and needs nothing but a shell: use it where a socket cannot be reached (a container's volume, a Windows build under
+Proton driven from the host) or where `out` is wanted as a log of the whole run. Both can be open at once.
+
+### The socket
+`--control-socket <path|port>` (or env `MEITOU_CONTROL_SOCKET`; off unless given, with or without `--control-dir`) opens the channel on a
+local stream socket (`AgentSocket`): a Unix socket at the path, made for its user alone, or with a number a TCP port on 127.0.0.1. A client
+connects, sends `<id> <command>` lines and reads JSON lines: the same commands, replies and events as the folder's.
+- A Unix socket's path may be about a hundred bytes at most: keep it short or use a port.
+- The first line of a connection is `{"event":"hello","seq":<last event>,"t":<s>,"data":{"pid":<game>,"steady":<bool>}}`. A refused connection
+  means no game listens; the connection closing means the game went away.
+- Every second the game's frame sends each connection an `alive` line of the same form (socket only: not in `out`, no `seq` of its own). A
+  connection that hears nothing, not even that, has a game that hangs: a waiting command alone cannot tell that from a long one. `steady` is
+  true once a world has been loaded, its frames running, for 5 s, and its change is sent at once; a game that starts or loads holds single
+  frames for many seconds, so only a steady game's silence means a hang.
+- A reply goes only to the connection its command came from, so ids need to be unique within a connection only (two connections, or a
+  connection and the folder, may use the same id at once); events go to every connection and to `out`. The folder's commands are answered in
+  `out` as before.
+- Lines are run on the next frame, not at the folder's 0.25 s poll, at most 16 of a connection a frame and for 8 ms a frame in all (the rest
+  waits for the next), so one client's burst holds neither the others nor the game; events and `wait-for` are still checked every 0.25 s.
+  Of what a connection had sent when it ended 16 lines still run and the rest is dropped. Only a complete line runs: what a connection sent
+  before closing without a line end is dropped, and a connection that sends a line over 64 KiB, or leaves 8192 lines unread, is closed.
+- `--no-gpu` opens the channel once the world is loaded, so a client never sees `"screen":"loading"` there.
+- The game deletes the Unix socket's file when it ends and replaces one left by a game that is gone; it refuses a path another game listens on
+  or one that holds another file (`control   cannot open the socket`), and runs on without the socket.
+
+### The client
+`meitou-ctl` (`meitou-ctl.exe` on Windows; `src/Meitou.Ctl`) is the socket's client. It is next to the game's executable in every build and
+published folder: building the game builds it (`dotnet build src/Meitou.Game -c Release` leaves both in `src/Meitou.Game/bin/Release/net11.0/`).
+It takes the socket from `-s <path|port>` or `MEITOU_CONTROL_SOCKET`, a path on Windows too.
+
+| Call | Does |
+|---|---|
+| `meitou-ctl <command...>` | sends one command and prints its reply |
+| `meitou-ctl -` | sends each line of standard input as a command (ids 1, 2, ...) over one connection, prints the replies as they come and ends after the last; a reply is matched to its line by the id, as a waiting command is answered after later ones |
+| `meitou-ctl --events` | prints the events until the game goes away; with a command or `-`, the events as well as the replies |
+
+- The client's options come before the command; everything from the command's first word on goes to the game. The words are joined with
+  single spaces, so a command that needs its quotes goes through `meitou-ctl -`, which sends each line as it is.
+- `-c <seconds>` keeps trying to connect, for a game still starting. With `--steady` nothing is sent until the game is steady, within what is
+  left of those seconds (exit 3 otherwise): `meitou-ctl -c 180 --steady state` is the wait for a game to be ready. `state`'s screen and
+  `wait-for loaded=true` are not: a `--headless` start shows the world for a moment before its loading screen.
+- `-t <seconds>` (default 60) is the longest wait for a reply, so give a `wait-for` or `--wait` longer than that a longer `-t`.
+- `--stall <seconds>` (default 30, 0 never): a steady game that sends nothing for this long, its `alive` lines included, hangs, and the client
+  ends at once whatever it waits for; a game that is not steady gets twice as long. `alive` lines are not printed.
+- Exit code: 0 every reply ok, 1 an error reply, 2 no game or it went away, 3 no reply in time, 4 the game hangs, 64 wrong arguments. After 2
+  the game is gone: start it again. After 4 stop it by its pid first. Replies and events go to
+  standard output, the client's own messages to the error stream.
+- A script that sends many commands keeps one `meitou-ctl -` open (a pipe or a coprocess) and saves the start of a process per command.
+
+**Observed** (macOS with Metal `--headless`, Windows 11 with Vulkan `--headless`, both with `--no-gpu`; a Unix socket's path and a port on
+each): every exit code above; replies kept apart for one id pending on two connections and in the folder; a line without an end not run;
+during 3000 lines sent at once another connection answered in 18-58 ms and the 3000 came back in order in 6.5-12 s; a 70 KiB line and
+12000 unread replies each closed their connection only; of 12000 `help` lines from a connection that then closed 16 ran, and while another
+sent as many and stayed the game ran on and others were answered in 54-140 ms (macOS). A call takes 33-35 ms on macOS and 82 ms on Windows, the client's start included;
+a line through one `meitou-ctl -` 2.3 ms and 4.5 ms. `alive` came once a second through starts and loads, the longest silence 1.0-4.6 s,
+once 31 s on the first `--headless` start of a new build on Windows; `steady` turned true 5-8 s after the world appeared. With the game's
+process suspended (both systems), a client waiting on a long `wait-for` and a `--events` beside it ended with exit 4 after their `--stall`
+(29.7-29.9 s at the default, 4.7-4.9 s at 5), a 45 s wait on a running game was answered by the game, and the resumed game answered again.
+
+### The folder
+Protocol: take a unique id, write `<id> <command>` to a temp file and `mv` it to `<dir>/cmd` (never write `cmd` in place; wait while `cmd` still exists, the game deletes it after reading, polling every 0.25 s), then wait for the line starting `{"id":<id>,` in `<dir>/out`. A `cmd` the game may not read (another user's, mode 0600) is deleted unread with a
 `control` log line and gets no reply: give it to the game's user.
 ```
 c() { local id=$(date +%s%N) i; while [ -e "$D/cmd" ]; do sleep 0.1; done
@@ -51,7 +124,9 @@ c() { local id=$(date +%s%N) i; while [ -e "$D/cmd" ]; do sleep 0.1; done
 c state | jq .data.screen            # "world" when the save is loaded
 c help                                # one usage line per command; `c help <name>` for one
 ```
-- Exit codes of the `c` helper: 0 ok reply, 1 error reply, 2 timeout. Use a small timeout (3 s) for instant commands; commands with `--wait <s>` or `wait-for ... timeout=<s>` need a larger one for that call. Readiness: poll `state` until `.data.screen == "world"`.
+- Exit codes of this folder helper (not `meitou-ctl`'s): 0 ok reply, 1 error reply, 2 timeout. Use a small timeout (3 s) for instant commands; commands with `--wait <s>` or `wait-for ... timeout=<s>` need a larger one for that call. Readiness: poll `state` until `.data.screen == "world"`.
+
+### Scripts and waiting (both transports)
 - A "script" is just a list of commands you send one after the other, stopping at the first error reply; `hold <s>` between lines is pacing only. Do not use `sleep` for waiting on game state: use `wait-for`.
 - `wait-for <key>=<value> [timeout=<s>]`: keys `screen`, `settings-page`, `loaded`, `widget`, `no-widget`, `mode`; replies at once if true, else after the timeout with an error. `step <n>` (paused game only) runs n ticks (30 per game second) synchronously.
 - `screenshot <png path>` saves a frame; use a **absolute** path, shrink it (`magick x.png -resize '1280x1280>' -quality 85 x.jpg`) and look only when the picture is the question.
@@ -70,7 +145,7 @@ faction id, treaty); on a replica its `players[]` carry no identity ("Moderation
 load seats the saved clan of that id); `seat-select` and `seat-move` are given as that seat, so the world refuses another faction's
 characters. Each replies with what the world did once it has applied the command (a paused game steps that one tick, as
 `order move --wait` does): the seat that joined, the characters taken and the ones refused, or an error when nothing was done. A name with
-spaces needs quotes on the command line (the `c` helper drops them; write the line into `cmd` yourself).
+spaces needs quotes on the command line (`meitou-ctl -` keeps them; the folder helper drops them: write the line into `cmd` yourself).
 Observed 2026-12-09 on a mid-game save: a Wanderer clan joined about 80 km from the host's squad, walked to its seat's move order, and the host's
 characters ignored seat 1's.
 
@@ -96,7 +171,7 @@ world say "this session has no world: it is a replica's" ([replication](replicat
 
 ### Server and bots
 A multiplayer server runs as `--server --no-gpu --low-end --texture-quality 4 --load <save folder> --listen <port> --player-mode clans`. A dedicated
-server ignores `--control-dir` (`AgentChannel.InitControl`; one started with `--stop-with-host` keeps it); `--exec` runs on both.
+server ignores `--control-dir` and `--control-socket` (`AgentChannel.InitControl`; one started with `--stop-with-host` keeps it); `--exec` runs on both.
 The hub's line (clients, KB/s, encode, fan-out and pump ms, the world's tick ms) and the `tickprof` line after it (ms a tick by phase, system and part,
 [dedicated server](dedicated-server.md#log)) are in the game's output every 10 s; `seats` lists the connected players' seats (`bot-NNNN` names are in `player`;
 a seat of a client that left stays, away). A client is who its data folder's key says (docs/replication.md "Identity"): two clients on one data folder are one player, the
@@ -393,9 +468,9 @@ Recorder (use the window's real size and position; Linux, `gpu-screen-recorder`)
 | Pitfall | Detail |
 |---|---|
 | Fresh load is empty | no other characters for about 300 ticks: `step 300` (paused) or wait before the first `observe` |
-| `--wait-ready` is early | answers before the world loads: use `--world`, or poll `state` for `screen == "world"`, or `wait-for loaded=true` |
+| Ready too early | `state` and `wait-for loaded=true` can answer before a `--headless` start's load: use `meitou-ctl -c <s> --steady` |
 | Relative control dir | ends up under the build folder: use an absolute path |
-| `order move --wait` | the wait exceeds a 3 s client timeout (`no reply within 3s`): raise it for that call |
+| `order move --wait` | a wait longer than the client's timeout (`-t`, 60 s) ends the client first: raise it for that call |
 | `give` is a tick late | while running, the next tick applies it (paused: at once); `build` right after may be refused |
 | `heal` and KO | `heal` ended a knock-out in some runs, not in another: reload if it stays `ko`; `wake` ends a KO without healing |
 | Rebel Farmers | listed as neutrals but attack an unarmed lead (a camp stands near a spot some old notes use) |

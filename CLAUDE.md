@@ -29,7 +29,8 @@ drop-in replacement that runs original content and mods unchanged.
 ## Layout
 
 - `src`: Core (shared with the launcher), Data (formats and pure rules), Simulation (the headless world: never references Game), Lua (the
-  sandboxed KenshiLua runtime on MoonSharp), Game (the executable `MeitouClient`). Tests, tools and the viewer reference Game.
+  sandboxed KenshiLua runtime on MoonSharp), Game (the executable `MeitouClient`), Ctl (`meitou-ctl`, the control socket's
+  client: references nothing, built with Game). Tests, tools and the viewer reference Game.
   Metal code compiles where `MeitouMetal` is set (macOS).
 - `analyzers`: Roslyn analyzers the build runs on src and the launcher (wired in `Directory.Build.targets`): the localisation rules MEI0001
   (`$"..."` text), MEI0002 (missing translation) and MEI0003 (catalog entry entered twice).

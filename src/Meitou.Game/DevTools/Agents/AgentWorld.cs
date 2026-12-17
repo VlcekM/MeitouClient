@@ -725,7 +725,7 @@ sealed class AgentWorld(GameHost host)
         mv.Yaw1 = goal.YawBy is { } by ? mv.Yaw0 + by
             : goal.Yaw is { } ya ? mv.Yaw0 + Simulation.Session.Interp.WrapAngle(ya - mv.Yaw0)
             : mv.Yaw0;
-        if (host.AgentChannel.ControlDir is not null)
+        if (host.AgentChannel.Active)
         {
             mv.Id = host.AgentChannel.CurrentControlId;
             host.AgentChannel.ControlReplyDeferred = true;

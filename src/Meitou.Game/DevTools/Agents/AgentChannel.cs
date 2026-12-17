@@ -28,6 +28,16 @@ sealed class AgentChannel(GameHost host)
     internal string? ControlDir, ExecPending;
 
     /// <summary>
+    /// The socket (<c>--control-socket</c>, else <c>MEITOU_CONTROL_SOCKET</c>; null without one or when it could not be opened).
+    /// </summary>
+    AgentSocket? _socket;
+
+    /// <summary>
+    /// A client can reach the channel: the control directory or the socket.
+    /// </summary>
+    internal bool Active => ControlDir is not null || _socket is not null;
+
+    /// <summary>
     /// When the world was first seen loaded (for the setup's settle wait), and the exit code the run ends with (0, or 3 when a setup command failed).
     /// </summary>
     long _setupLoadedAt, _shotDueAt;
@@ -46,6 +56,32 @@ sealed class AgentChannel(GameHost host)
     /// The Stopwatch time of the next command file poll (every 0.25 s).
     /// </summary>
     long _nextControlPoll;
+
+    /// <summary>
+    /// The time a frame gives the socket's lines: a burst of slow commands is spread over frames instead of holding one.
+    /// </summary>
+    static readonly TimeSpan SocketFrameBudget = TimeSpan.FromMilliseconds(8);
+
+    /// <summary>
+    /// The Stopwatch time of the socket's next <c>alive</c> line (one a second).
+    /// </summary>
+    long _nextSocketAlive;
+
+    /// <summary>
+    /// The seconds a world must have been loaded, its frames running, before the socket calls the game steady: a start and a load hold
+    /// single frames for seconds before and after the loading screen.
+    /// </summary>
+    const double SteadyAfter = 5;
+
+    /// <summary>
+    /// The Stopwatch time since which the world has been loaded; 0 while it is not.
+    /// </summary>
+    long _socketLoadedSince;
+
+    /// <summary>
+    /// Whether the socket's last <c>alive</c> line called the game steady; read off the game thread for <c>hello</c>.
+    /// </summary>
+    volatile bool _socketSteady;
 
     /// <summary>
     /// The last command file failure logged (null after a good read), so a file that keeps failing is logged once, not every poll.
@@ -140,7 +176,7 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
-    /// Reads the control directory (made when missing) and the <c>--exec</c> list.
+    /// Reads the control directory (made when missing), opens the socket and reads the <c>--exec</c> list.
     /// </summary>
     internal void InitControl()
     {
@@ -148,13 +184,58 @@ sealed class AgentChannel(GameHost host)
         ControlDir = dedicated ? null : host.GameOptions.ControlDir ?? Environment.GetEnvironmentVariable("MEITOU_CONTROL_DIR");
         if (string.IsNullOrEmpty(ControlDir)) ControlDir = null;
         else Directory.CreateDirectory(ControlDir);
+        string? socket = dedicated ? null : host.GameOptions.ControlSocket ?? Environment.GetEnvironmentVariable("MEITOU_CONTROL_SOCKET");
+        if (!string.IsNullOrEmpty(socket)) _socket = AgentSocket.Open(socket, SocketHello);
         ExecPending = host.GameOptions.Exec;
     }
 
     /// <summary>
-    /// Whether the agent's orders can run: the control directory, <c>--exec</c> or the open console.
+    /// Closes the socket as the run ends; the run's exit code (<see cref="ControlExitCode"/>).
     /// </summary>
-    internal bool OrdersCanRun => ControlDir is not null || host.GameOptions.Exec is not null || host.DevConsoleHost.ConsoleOpen;
+    internal int CloseControl()
+    {
+        _socket?.Dispose();
+        _socket = null;
+        return ControlExitCode;
+    }
+
+    /// <summary>
+    /// The first line a socket's connection gets, in the events' form: the game's process id and the last event's number. Called off the game
+    /// thread.
+    /// </summary>
+    string SocketHello() => SocketLine("hello");
+
+    /// <summary>
+    /// A line of the socket's own in the events' form, <paramref name="kind"/> <c>hello</c> or <c>alive</c>: the game's process id, whether it
+    /// is steady, and the last event's number (it takes none itself, and is not written to <c>out</c>).
+    /// </summary>
+    string SocketLine(string kind) =>
+        $"{{\"event\":\"{kind}\",\"seq\":{Interlocked.Read(ref _controlSeq)},\"t\":{ControlNow().ToString(System.Globalization.CultureInfo.InvariantCulture)},"
+        + $"\"data\":{{\"pid\":{Environment.ProcessId},\"steady\":{(_socketSteady ? "true" : "false")}}}}}";
+
+    /// <summary>
+    /// Once a second, from the frame: tells the socket's connections that the game still runs its frames. A client that hears nothing for
+    /// several seconds knows the game hangs, where a waiting command alone would look the same as a long one. That holds for a steady game
+    /// only (<see cref="SteadyAfter"/>), so the line says whether it is one, and at once when it stops being one.
+    /// </summary>
+    void SocketAlive(AgentSocket socket)
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (!WorldLoaded()) _socketLoadedSince = 0;
+        else if (_socketLoadedSince == 0) _socketLoadedSince = now;
+
+        bool steady = _socketLoadedSince != 0 && Stopwatch.GetElapsedTime(_socketLoadedSince, now).TotalSeconds >= SteadyAfter;
+        if (now < _nextSocketAlive && steady == _socketSteady) return;
+
+        _nextSocketAlive = now + Stopwatch.Frequency;
+        _socketSteady = steady;
+        socket.Broadcast(SocketLine("alive"));
+    }
+
+    /// <summary>
+    /// Whether the agent's orders can run: the control directory or socket, <c>--exec</c> or the open console.
+    /// </summary>
+    internal bool OrdersCanRun => Active || host.GameOptions.Exec is not null || host.DevConsoleHost.ConsoleOpen;
 
     /// <summary>
     /// Once per frame: while the agent's orders can run (<see cref="OrdersCanRun"/>) every selected character's grid is published, as they read
@@ -168,7 +249,7 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
-    /// Once per frame: the one-shot <c>--exec</c> after the load, then the command file at most every 0.25 s.
+    /// Once per frame: the one-shot <c>--exec</c> after the load, the socket's lines, then the command file at most every 0.25 s.
     /// </summary>
     internal void PollControl()
     {
@@ -191,7 +272,7 @@ sealed class AgentChannel(GameHost host)
         // a failed setup ends a screenshot run at once
         if (ControlExitCode != 0 && host.GameOptions.ShotAfter is not null) host.DevConsoleHost.ControlQuit = true;
         PumpAutoShot();
-        if (ControlDir is null) return;
+        if (!Active) return;
 
         for (int i = _controlSettles.Count - 1; i >= 0; i--)
         {
@@ -201,14 +282,37 @@ sealed class AgentChannel(GameHost host)
             ControlWrite(st.Id, true, st.Text, st.Data, ControlSnapshot() is var after
                 && (after.Screens != st.Before.Screens || after.Page != st.Before.Page));
         }
+        if (_socket is { } socket)
+        {
+            SocketAlive(socket);
+            RunSocketLines(socket);
+        }
         if (Stopwatch.GetTimestamp() < _nextControlPoll) return;
 
         _nextControlPoll = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4;
         ControlTick();
-        var lines = TakeControlLines()
-            .Select(l => l.Trim())
-            .Where(l => l.Length > 0);
-        foreach (string line in lines)
+        if (ControlDir is not null) RunControlLines(TakeControlLines());
+    }
+
+    /// <summary>
+    /// Runs the socket's lines of this frame for at most <see cref="SocketFrameBudget"/>; the lines not reached stay with the socket.
+    /// </summary>
+    void RunSocketLines(AgentSocket socket)
+    {
+        long started = Stopwatch.GetTimestamp();
+        foreach (string line in socket.TakeLines())
+        {
+            RunControlLines([line]);
+            if (Stopwatch.GetElapsedTime(started) >= SocketFrameBudget) break;
+        }
+    }
+
+    /// <summary>
+    /// Runs the command lines <paramref name="lines"/>, each <c>&lt;id&gt; &lt;console command&gt;</c>; empty ones are skipped.
+    /// </summary>
+    void RunControlLines(IEnumerable<string> lines)
+    {
+        foreach (string line in lines.Select(l => l.Trim()).Where(l => l.Length > 0))
         {
             int space = line.IndexOf(' ');
             RunControlLine(space < 0 ? line : line[..space], space < 0 ? "" : line[(space + 1)..].Trim());
@@ -326,9 +430,9 @@ sealed class AgentChannel(GameHost host)
             bool ok = RunControlLine("exec", part);
             if (ok && ControlReplyDeferred)
             {
-                if (ControlDir is null)
+                if (!Active)
                 {
-                    Console.WriteLine($"setup     '{part}' answers later and needs --control-dir to be waited on");
+                    Console.WriteLine($"setup     '{part}' answers later and needs --control-dir or --control-socket to be waited on");
                     ok = false;
                 }
                 else
@@ -362,7 +466,7 @@ sealed class AgentChannel(GameHost host)
     /// </summary>
     bool SetupSettled()
     {
-        if (host.Transitions.Covered || host.Player.TitleOpen)
+        if (!WorldLoaded())
         {
             _setupLoadedAt = 0;
             return false;
@@ -395,7 +499,7 @@ sealed class AgentChannel(GameHost host)
         }
 
         string result = string.Join(" | ", output);
-        if (failed) Console.WriteLine($"control   {id} {command}: {result}");
+        if (failed) Console.WriteLine($"control   {_socket?.ClientId(id) ?? id} {command}: {result}");
         if (!failed && ShotWaitId == id && ShotPath is not null) return true;   // the screenshot's frame writes this one
         // wait-for answers later
         if (ControlReplyDeferred)
@@ -404,7 +508,7 @@ sealed class AgentChannel(GameHost host)
             return !failed;
         }
 
-        if (!failed && ControlDir is not null && (command.StartsWith("ui-click", StringComparison.Ordinal)
+        if (!failed && Active && (command.StartsWith("ui-click", StringComparison.Ordinal)
             || command.StartsWith("ui-open", StringComparison.Ordinal)))
             _controlSettles.Add(new ControlSettle(id, result, ControlData, before));   // reply after a few frames with "changed"
         else ControlWrite(id, !failed, result, ControlData);
@@ -419,7 +523,7 @@ sealed class AgentChannel(GameHost host)
     internal void PrintData(DevConsole con, string json)
     {
         ControlData = json;
-        con.Print(ControlDir is null ? json : $"{json.Length} bytes of JSON");
+        con.Print(Active ? $"{json.Length} bytes of JSON" : json);
     }
 
     /// <summary>
@@ -442,10 +546,15 @@ sealed class AgentChannel(GameHost host)
     /// </summary>
     ControlSnap ControlSnapshot()
     {
-        bool loaded = !host.Transitions.Covered && !host.Player.TitleOpen;
+        bool loaded = WorldLoaded();
         return new ControlSnap(string.Join(',', ControlScreenSet()), ControlScreen(), SettingsPanel is { Visible: true } p ? p.PageName : "", loaded,
             host.Player.UiMode.ToString(), loaded ? host.Player.SelectedIds().Count : 0);
     }
+
+    /// <summary>
+    /// Whether a world is loaded and shown: no loading screen over it and not the title.
+    /// </summary>
+    bool WorldLoaded() => !host.Transitions.Covered && !host.Player.TitleOpen;
 
     /// <summary>
     /// Every poll tick: diff the snapshot into events, then check the pending wait-for conditions.
@@ -499,7 +608,7 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
-    /// Appends event <paramref name="kind"/> to <c>out</c>: its sequence number, time and the data <paramref name="data"/> writes.
+    /// Appends event <paramref name="kind"/> to <c>out</c> and sends it to the socket's connections: its sequence number, time and the data <paramref name="data"/> writes.
     /// </summary>
     void ControlEvent(string kind, Action<Utf8JsonWriter> data)
     {
@@ -515,9 +624,21 @@ sealed class AgentChannel(GameHost host)
             w.WriteEndObject();
             w.WriteEndObject();
         }
+        string line = System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        AppendOut(line);
+        _socket?.Broadcast(line);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="line"/> to the control directory's <c>out</c>; nothing without the directory.
+    /// </summary>
+    void AppendOut(string line)
+    {
+        if (ControlDir is null) return;
+
         try
         {
-            File.AppendAllText(Path.Combine(ControlDir!, "out"), System.Text.Encoding.UTF8.GetString(stream.ToArray()) + "\n");
+            File.AppendAllText(Path.Combine(ControlDir, "out"), line + "\n");
         }
         catch (IOException e)
         {
@@ -557,7 +678,8 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
-    /// Appends one reply object to out: id (a number when it is one), ok, data (the raw JSON given, else {"text":..}) and, on failure, error.
+    /// Writes one reply object: id (a number when it is one), ok, data (the raw JSON given, else {"text":..}) and, on failure, error. It goes
+    /// to the socket's connection the command came from, else to <c>out</c>.
     /// </summary>
     internal void ControlWrite(string id, bool ok, string text, string? dataJson = null, bool? changed = null)
     {
@@ -570,14 +692,15 @@ sealed class AgentChannel(GameHost host)
             _execWaitingFor = null;
             if (!ok) ExecFailed(waited);
         }
-        if (ControlDir is null) return;
+        if (!Active) return;
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))
         {
             w.WriteStartObject();
-            if (long.TryParse(id, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long n))
+            string shown = _socket?.ClientId(id) ?? id;   // a socket's command runs under a ticket
+            if (long.TryParse(shown, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long n))
                 w.WriteNumber("id", n);
-            else w.WriteString("id", id);
+            else w.WriteString("id", shown);
             w.WriteBoolean("ok", ok);
             if (!ok) w.WriteString("error", text);
             if (dataJson is not null)
@@ -595,14 +718,8 @@ sealed class AgentChannel(GameHost host)
             if (changed is { } ch) w.WriteBoolean("changed", ch);
             w.WriteEndObject();
         }
-        try
-        {
-            File.AppendAllText(Path.Combine(ControlDir, "out"), System.Text.Encoding.UTF8.GetString(stream.ToArray()) + "\n");
-        }
-        catch (IOException e)
-        {
-            Console.WriteLine($"control   cannot write out: {e.Message}");
-        }
+        string line = System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        if (_socket?.Reply(id, line) != true) AppendOut(line);
     }
 
     /// <summary>

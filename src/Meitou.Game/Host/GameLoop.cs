@@ -358,7 +358,7 @@ sealed class GameLoop(GameHost host)
 
         // A benchmark whose script did not finish (the window closed) wrote no result.json.
         if (host.GameOptions.Benchmark is not null && !host.PlayBench.Completed) return 1;
-        return host.AgentChannel.ControlExitCode;
+        return host.AgentChannel.CloseControl();
     }
 
     // ---- start-up ----
