@@ -56,7 +56,7 @@ static class CharacterLightShaders
     public const int MinSeenRays = 4;
 
     /// <summary>
-    /// The most a surfel's light is of its open ambient (<see cref="Gather"/>): where the probes leave next to none, a little light the rays
+    /// The most a surfel's light is of its open ambient, both encoded (<see cref="Gather"/>): where the probes leave next to none, a little light the rays
     /// bring is many times it.
     /// </summary>
     public const float MaxRatio = 4f;
@@ -560,7 +560,7 @@ static class CharacterLightShaders
             vec3 keptLight = sums.rgb / max(kept.rgb, vec3(1e-6));
             vec3 seenLight = seen.rgb / max(opened, vec3(1e-6));
             vec3 currLight = mix(seenLight, keptLight, smoothstep({{MinSeenRays - 2}}.0, {{MinSeenRays + 2}}.0, kept.a));
-            currLight = min(currLight, vec3({{GiShaders.F(MaxRatio)}}));
+            currLight = min(giEncode(currLight), vec3({{GiShaders.F(MaxRatio)}}));
 
             vec3 light = currLight;
             float share = currShare;
@@ -666,7 +666,7 @@ static class CharacterLightShaders
             gatherFillShare = max(pc.fill, 0.0);
             float env = lightDir.w;
             vec3 fill = skyIrradiance(normal) * {{GiShaders.F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(at).rgb * env;
-            vec3 open = openAmbient(at, normal, fill);
+            vec3 open = giDecode(openAmbient(at, normal, fill));
             vec3 world = at + normal * {{TracedSunShaders.BodyContactText}};
             rayQueryEXT rq;
             rayQueryInitializeEXT(rq, uScene, gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask | TracedSunShaders.Characters}}, world - origin.xyz, {{TracedSunShaders.BodyContactText}}, dir, rayLength.x);
@@ -674,7 +674,7 @@ static class CharacterLightShaders
             vec3 brought = vec3(0.0);
             float covering = 0.0, sees = 1.0, weight = 1.0;
             if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
-                brought = gatherFill(skyIrradiance(dir) * {{GiShaders.F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(at).rgb * env, fill);
+                brought = giDecode(gatherFill(skyIrradiance(dir) * {{GiShaders.F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(at).rgb * env, fill));
             else
             {
                 float t = rayQueryGetIntersectionTEXT(rq, true);
@@ -701,9 +701,9 @@ static class CharacterLightShaders
                     {
                         vec4 there = characterLightAt(g, tri, rayQueryGetIntersectionBarycentricsEXT(rq, true));
                         if (there.a > {{GiShaders.F(KnownShare)}}) ambient *= there.rgb / there.a;
-                        brought = colour * (sun + ambient + lamps);
+                        brought = giBounceLight(colour, sun, ambient, lamps);
                     }
-                    else brought = gatherFill(colour * (sun + ambient + lamps), fill);
+                    else brought = giDecode(gatherFill(giEncode(giBounceLight(colour, sun, ambient, lamps)), fill));
                 }
             }
 
