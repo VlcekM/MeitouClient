@@ -68,7 +68,7 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     (Dismantle, pause, doors, mod buttons) in the grid under the rows; a click runs `PlayerInterface.ExecuteUiAction`, the For sale button asks
     for confirmation, [house purchase](simulation.md#town-house-purchases)). **Observed** (headless run on a new game's save in Stack: a
     Small Shack for c.1,500, the confirmation, the purchase). Its stat rows show each stat's trained level and change to the effective value as
-    the stats window does (`MeitouStatsWindow.ReadStat`, `HudStatLine.Stat`); with `Effective stat values` (`HudEffectiveStats`, default off,
+    the stats window does (`MeitouStatsWindow.ReadStat`, `HudStatLine.Stat`); with `Effective stat values` (`HudEffectiveStats`, default on,
     nested under Meitou UI in Settings -> Interface and on the Inspector in Edit HUD mode) they instead show the effective total coloured by its
     modifier, matching the Faithful panel and original Kenshi.
     Edit-mode options: `Rib cage` / `Clean bars`, `Bar colours: Paper` (default, the game's paper bar textures) / `Colour` (`HudBarColours`;

@@ -142,7 +142,7 @@ sealed class UserConfig
     /// retyped or read with a new meaning, and convert older files in <see cref="Migrate"/>. A Tab panel slider whose numbering changes
     /// takes a new label instead (<c>WorldFrame.UpscalerSliders</c>), so its old value is not misread.
     /// </summary>
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
     /// <summary>
     /// The default of <see cref="CharacterFlightSeconds"/>, and the distance from the view a squad member must be past for a double click to
     /// fly there.
@@ -432,7 +432,7 @@ sealed class UserConfig
     /// Whether the Meitou HUD Left Inspector shows effective stat totals coloured by modifier (matching original Kenshi) instead of trained base levels.
     /// </summary>
     [BenchmarkNeutral]
-    public bool HudEffectiveStats { get; set; }
+    public bool HudEffectiveStats { get; set; } = true;
 
     /// <summary>
     /// Active Meitou UI theme ID (<c>meitou</c> default, built-in or mod-supplied).
@@ -1754,6 +1754,15 @@ sealed class UserConfig
         if (from < 7) MigrateMetalSwitchNames(json);
         if (from < 8) MigrateArmourClipping(json);
         if (from < 9) MigrateDyeAllGear(json);
+        if (from < 10) MigrateEffectiveStats(json);
+    }
+
+    /// <summary>
+    /// Layout 10 turns effective stat values on by default: a file's off (the earlier default, which every file wrote) becomes on.
+    /// </summary>
+    static void MigrateEffectiveStats(JsonObject json)
+    {
+        if (json["hudEffectiveStats"] is JsonValue value && value.TryGetValue(out bool on) && !on) json["hudEffectiveStats"] = true;
     }
 
     /// <summary>

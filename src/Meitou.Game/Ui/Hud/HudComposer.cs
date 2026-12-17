@@ -360,7 +360,7 @@ internal sealed class HudComposer : IDisposable
         string? prevBarColours = cfg?.HudBarColours;
         bool prevKatana = cfg?.HudKatanaDecor ?? true;
         bool prevStatHairlines = cfg?.HudStatHairlines ?? true;
-        bool prevEffectiveStats = cfg?.HudEffectiveStats ?? false;
+        bool prevEffectiveStats = cfg?.HudEffectiveStats ?? true;
         string? prevSquadBg = cfg?.HudSquadBackground;
         string? prevSquadTabs = cfg?.HudSquadTabs;
         string? prevSquadAlign = cfg?.HudSquadAlign;
@@ -505,7 +505,7 @@ internal sealed class HudComposer : IDisposable
         bool colourBars = string.Equals(cfg?.HudBarColours, "colour", StringComparison.OrdinalIgnoreCase);
         bool katana = cfg?.HudKatanaDecor ?? true;
         bool statHairlines = cfg?.HudStatHairlines ?? true;
-        bool effectiveStats = cfg?.HudEffectiveStats ?? false;
+        bool effectiveStats = cfg?.HudEffectiveStats ?? true;
         bool solidSquad = string.Equals(cfg?.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase);
         string squadTabs = cfg?.HudSquadTabs ?? "bottom";
         string squadAlign = cfg?.HudSquadAlign ?? "center";
