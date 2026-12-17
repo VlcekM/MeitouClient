@@ -457,6 +457,11 @@ sealed unsafe class TracedCharacters : IDisposable
         public long Gathered = -1;
 
         /// <summary>
+        /// The character's anchor when its surfels were last gathered.
+        /// </summary>
+        public Vector3 GatheredAnchor;
+
+        /// <summary>
         /// Whether its buffers are cleared (a new entry's are, before its first skinning: no light known yet).
         /// </summary>
         public bool Cleared;
@@ -930,9 +935,13 @@ sealed unsafe class TracedCharacters : IDisposable
 
         foreach (var (c, entry, _, skin) in _shown)
         {
-            int period = CharacterLightShaders.Period(c.Radius, c.Distance, !skin);
-            if (!CharacterLightShaders.Due(c.Key, frame, entry.Gathered, period)) continue;
-            if (AddLightJobs(c, entry, frame)) entry.Gathered = frame;
+            if (!CharacterLightShaders.ShouldGather(c.Key, frame, entry.Gathered, c.Anchor, entry.GatheredAnchor, c.Radius, c.Distance, skin))
+                continue;
+            if (AddLightJobs(c, entry, frame))
+            {
+                entry.Gathered = frame;
+                entry.GatheredAnchor = c.Anchor;
+            }
         }
     }
 

@@ -167,6 +167,11 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
         public long Gathered = -1;
 
         /// <summary>
+        /// The character's anchor when its surfels were last gathered.
+        /// </summary>
+        public Vector3 GatheredAnchor;
+
+        /// <summary>
         /// Whether its vertices and light were cleared (before the first skinning: they hold no light yet).
         /// </summary>
         public bool Cleared;
@@ -512,10 +517,13 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
         foreach (var (c, entry, _, skin) in _shown)
         {
             if (entry.Structure is null) continue;
-
-            int period = CharacterLightShaders.Period(c.Radius, c.Distance, !skin);
-            if (!CharacterLightShaders.Due(c.Key, _frame, entry.Gathered, period)) continue;
-            if (AddLightJobs(c, entry)) entry.Gathered = _frame;
+            if (!CharacterLightShaders.ShouldGather(c.Key, _frame, entry.Gathered, c.Anchor, entry.GatheredAnchor, c.Radius, c.Distance, skin))
+                continue;
+            if (AddLightJobs(c, entry))
+            {
+                entry.Gathered = _frame;
+                entry.GatheredAnchor = c.Anchor;
+            }
         }
     }
 

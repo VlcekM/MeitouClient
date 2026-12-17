@@ -122,6 +122,23 @@ static class CharacterLightShaders
         long turn = (long)(((ulong)key * 0x9E3779B97F4A7C15UL) >> 56);
         return gathered < 0 || (frame - gathered >= period && ((frame + turn) & (period - 1)) == 0) || frame - gathered >= 2 * period;
     }
+
+    /// <summary>
+    /// Whether a character at <paramref name="anchor"/> (last gathered at <paramref name="gatheredAnchor"/>) should gather surfels in
+    /// <paramref name="frame"/>: never gathered, moved past 4 units since its last gather (prevents carrying stale shadow darkness into sunlit
+    /// ground), or its normal turn (a moving character is never treated as held even when animation LOD throttles its pose).
+    /// </summary>
+    public static bool ShouldGather(long key, long frame, long gathered, Vector3 anchor, Vector3 gatheredAnchor, float radius, float distance,
+        bool skinned)
+    {
+        if (gathered < 0) return true;
+
+        float movedSq = Vector3.DistanceSquared(anchor, gatheredAnchor);
+        if (movedSq > 16f) return true;
+
+        bool held = !skinned && movedSq <= 0.25f;
+        return Due(key, frame, gathered, Period(radius, distance, held));
+    }
     /// <summary>
     /// The map kernels' push constants.
     /// </summary>
