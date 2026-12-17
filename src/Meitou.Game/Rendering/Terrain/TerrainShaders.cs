@@ -27,7 +27,12 @@ static partial class TerrainShaders
     /// Terrain height anywhere in the world: a coarse whole-world grid, replaced by the loaded region's finer grid inside the region (blended over a
     /// band at its edge so the height stays continuous). Shared by the terrain and water shaders.
     /// </summary>
-    public const string HeightFunctions = """
+    public const string HeightFunctions = HeightUniforms + HeightCode;
+
+    /// <summary>
+    /// The uniforms <see cref="HeightCode"/> reads (<see cref="PuddleHollow"/>'s kernel declares its own under the same names).
+    /// </summary>
+    const string HeightUniforms = """
         uniform sampler2D uHeightCoarse;   // whole world, R16: raw / 65535
         uniform vec4 uCoarseRect;          // world x0, z0, x1, z1 of the first and last samples
         uniform vec2 uCoarseCells;         // samples - 1 along X and Z
@@ -37,6 +42,12 @@ static partial class TerrainShaders
         uniform float uFineBand;           // world units over which the region fades into the coarse grid
         uniform bool uHasFine;
 
+        """;
+
+    /// <summary>
+    /// <see cref="HeightFunctions"/>' functions.
+    /// </summary>
+    public const string HeightCode = """
         float gridHeight(sampler2D s, vec2 p, vec4 rect, vec2 cells)
         {
             vec2 t = (p - rect.xy) / (rect.zw - rect.xy);

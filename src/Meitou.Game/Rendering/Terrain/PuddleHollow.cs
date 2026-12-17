@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data.World;
-using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Sky;
 
@@ -10,8 +9,9 @@ namespace Meitou.Game.Rendering.Terrain;
 /// <summary>
 /// The wet world's puddle hollow (<c>TerrainShaders</c> <c>wetHollow</c>, <see cref="WetPuddles.Hollow"/>) baked round the eye into an R16 table
 /// (docs/formats/weather.md "Wet world"): the terrain's tessellation and fragment stages read one texel where they read thirteen heights. The hollow
-/// depends on the heights alone, so the table is made on a worker while the puddles show, again once the eye has moved <see cref="Recentre"/> from
-/// its centre or the heights changed; until it is in, and outside it, the shaders compute the hollow as before.
+/// depends on the heights alone, so a compute pass writes the table in place, in the frame's pre-frame commands, while the puddles show: again once
+/// the eye has moved <see cref="Recentre"/> from its centre or the heights changed. Before the first, and outside it, the shaders compute the hollow
+/// as before. Render thread only.
 /// </summary>
 internal sealed class PuddleHollow(IGpuContext gpu) : IDisposable
 {
@@ -32,17 +32,51 @@ internal sealed class PuddleHollow(IGpuContext gpu) : IDisposable
     const float Recentre = 1200;
 
     /// <summary>
+    /// Invocations per side of a workgroup.
+    /// </summary>
+    const int Group = 16;
+
+    /// <summary>
     /// The rectangle the shaders take for no table: every point falls outside it.
     /// </summary>
     public static readonly Vector4 None = new(-2e9f, -2e9f, -1e9f, -1e9f);
 
     /// <summary>
-    /// One table made on a worker: its texels (hollow + 0.5, row-major, rows along +Z), rectangle, centre and the heights it was made from.
+    /// The heights the kernel reads: the terrain's two height textures and their <see cref="TerrainShaders.HeightFunctions"/> values (the cells
+    /// coarse in xy, fine in zw), and what tells one set of heights from another (the fine window and the heights version).
     /// </summary>
-    readonly record struct Baked(ushort[] Data, Vector4 Rect, Vector2 Centre, HeightWindow Fine, int Version);
+    public readonly record struct Heights(TerrainTexture Coarse, TerrainTexture Fine, Vector4 CoarseRect, Vector4 FineRect, Vector4 Cells,
+        float FineBand, HeightWindow Window, int Version);
 
     /// <summary>
-    /// The table drawn now; null before the first.
+    /// The kernel's push constants (std430, 64 bytes).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    struct Push
+    {
+        /// <summary>
+        /// <c>uCoarseRect</c> and <c>uFineRect</c>.
+        /// </summary>
+        public Vector4 CoarseRect, FineRect;
+
+        /// <summary>
+        /// <c>uCoarseCells</c> (xy) and <c>uFineCells</c> (zw).
+        /// </summary>
+        public Vector4 Cells;
+
+        /// <summary>
+        /// The table's world x0, z0, <see cref="Texel"/> and <c>uFineBand</c>.
+        /// </summary>
+        public Vector4 Origin;
+    }
+
+    /// <summary>
+    /// The kernel and its pipeline, made with the first table.
+    /// </summary>
+    (GpuProgram Program, GpuComputePipeline Pipeline)? _kernel;
+
+    /// <summary>
+    /// The table, made with the first one and written in place after.
     /// </summary>
     TerrainTexture? _texture;
 
@@ -54,7 +88,7 @@ internal sealed class PuddleHollow(IGpuContext gpu) : IDisposable
     /// <summary>
     /// The fine window the drawn table was made from.
     /// </summary>
-    HeightWindow? _fine;
+    HeightWindow? _window;
 
     /// <summary>
     /// The heights version the drawn table was made from.
@@ -62,14 +96,9 @@ internal sealed class PuddleHollow(IGpuContext gpu) : IDisposable
     int _version;
 
     /// <summary>
-    /// The table being made, if any.
-    /// </summary>
-    Task<Baked>? _job;
-
-    /// <summary>
     /// The drawn table; null before the first.
     /// </summary>
-    public TerrainTexture? Texture => _texture;
+    public TerrainTexture? Texture => Rect == None ? null : _texture;
 
     /// <summary>
     /// The drawn table's world x0, z0, x1, z1 (texel edges); <see cref="None"/> before the first.
@@ -77,81 +106,122 @@ internal sealed class PuddleHollow(IGpuContext gpu) : IDisposable
     public Vector4 Rect { get; private set; } = None;
 
     /// <summary>
-    /// Once a frame on the render thread: takes a finished table (the one it replaces goes to <paramref name="retire"/>) and, while
-    /// <paramref name="wanted"/> (puddles can show), starts a new one when the drawn one is missing, far from <paramref name="eye"/> or made from
-    /// other heights.
+    /// Once a frame on the render thread, a frame open and no pass recording: while <paramref name="wanted"/> (puddles can show), records the
+    /// table round <paramref name="eye"/> when the drawn one is missing, far from it or made from other heights.
     /// </summary>
-    public void Update(Vector3 eye, bool wanted, HeightSnapshot heights, Action<TerrainTexture> retire)
+    public void Update(Vector3 eye, bool wanted, in Heights heights)
     {
-        if (_job is { IsCompleted: true } job) Take(job, retire);
-        if (!wanted || _job is not null || Current(eye, heights)) return;
+        if (!wanted || Current(eye, heights)) return;
 
         var centre = new Vector2(eye.X, eye.Z);
-        _job = BackgroundWork.Run(() => Bake(heights, centre));
+        float half = Size * Texel / 2;
+        float x0 = MathF.Floor((centre.X - half) / Texel) * Texel, z0 = MathF.Floor((centre.Y - half) / Texel) * Texel;
+        Record(heights, x0, z0);
+
+        Rect = new Vector4(x0, z0, x0 + Size * Texel, z0 + Size * Texel);
+        (_centre, _window, _version) = (centre, heights.Window, heights.Version);
     }
 
     /// <summary>
-    /// Frees the drawn table.
+    /// Frees the table and the kernel.
     /// </summary>
-    public void Dispose() => _texture?.Dispose();
+    public void Dispose()
+    {
+        _texture?.Dispose();
+        if (_kernel is { } k) gpu.Shaders.Dispose(k.Program);
+    }
 
     /// <summary>
     /// The drawn table still serves: made from these heights, its centre within <see cref="Recentre"/> of the eye.
     /// </summary>
-    bool Current(Vector3 eye, HeightSnapshot heights) =>
-        _texture is not null && heights.Version == _version && ReferenceEquals(heights.Fine, _fine)
+    bool Current(Vector3 eye, in Heights heights) =>
+        Rect != None && heights.Version == _version && ReferenceEquals(heights.Window, _window)
         && Vector2.Distance(_centre, new Vector2(eye.X, eye.Z)) < Recentre;
 
     /// <summary>
-    /// Uploads a finished table and draws it from now on (a failed one is dropped: the next update starts another).
+    /// Records the kernel over the table with its corner at (<paramref name="x0"/>, <paramref name="z0"/>) into the frame's pre-frame commands.
+    /// The last frames' draws read the table: the pass waits for them.
     /// </summary>
-    void Take(Task<Baked> job, Action<TerrainTexture> retire)
+    void Record(in Heights heights, float x0, float z0)
     {
-        _job = null;
-        if (!job.IsCompletedSuccessfully) return;
-
-        var baked = job.Result;
-        using (var batch = gpu.Uploads.Begin())
+        var (program, pipeline) = Kernel();
+        var table = Table();
+        var push = new Push
         {
-            var t = batch.Create(new TextureDesc(InternalFormat.R16, Size, Size, Name: "puddle hollow"));
-            batch.Write(t, 0, 0, new PixelRect(0, 0, Size, Size), MemoryMarshal.AsBytes(baked.Data.AsSpan()));
-            if (_texture is not null) retire(_texture);
-            _texture = new TerrainTexture(gpu, t, TextureMinFilter.Linear, TextureMagFilter.Linear, TextureWrapMode.ClampToEdge);
-        }
+            CoarseRect = heights.CoarseRect,
+            FineRect = heights.FineRect,
+            Cells = heights.Cells,
+            Origin = new Vector4(x0, z0, Texel, heights.FineBand),
+        };
+        Span<GpuBinding> bindings =
+        [
+            GpuBinding.Sampled(0, heights.Coarse.Sampled()),
+            GpuBinding.Sampled(1, heights.Fine.Sampled()),
+            GpuBinding.StorageImage(2, new SampledTexture(default, table.Texture.View())),
+        ];
 
-        Rect = baked.Rect;
-        (_centre, _fine, _version) = (baked.Centre, baked.Fine, baked.Version);
+        var cmd = gpu.Frame.PreFrame;
+        cmd.BeginLabel("puddle hollow");
+        cmd.Order();
+        cmd.BindPipeline(pipeline);
+        cmd.BindProgramResources(program, 0, bindings);
+        cmd.PushConstants(program, GpuStage.Compute, in push);
+        cmd.Dispatch(Size / Group, Size / Group);
+        cmd.Order();
+        cmd.EndLabel();
     }
 
     /// <summary>
-    /// The table centred on <paramref name="centre"/> (its corner on the texel grid), each texel the hollow at its centre, on half the cores.
+    /// The kernel and its pipeline, made the first time.
     /// </summary>
-    static Baked Bake(HeightSnapshot heights, Vector2 centre)
+    (GpuProgram Program, GpuComputePipeline Pipeline) Kernel()
     {
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        float half = Size * Texel / 2;
-        float x0 = MathF.Floor((centre.X - half) / Texel) * Texel, z0 = MathF.Floor((centre.Y - half) / Texel) * Texel;
-        var data = new ushort[Size * Size];
-        Func<float, float, float> height = heights.HeightAt;
-        // Off the background scheduler (its threads run the streaming): the default pool, half the cores.
-        var options = new ParallelOptions { TaskScheduler = TaskScheduler.Default, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
-        Parallel.For(0, Size, options, row => BakeRow(data, row, x0, z0, height));
+        if (_kernel is { } k) return k;
 
-        var rect = new Vector4(x0, z0, x0 + Size * Texel, z0 + Size * Texel);
-        BackgroundWork.Log($"terrain   puddle hollow table at {centre.X:F0}, {centre.Y:F0} in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:F0} ms");
-        return new Baked(data, rect, centre, heights.Fine, heights.Version);
+        var program = gpu.Shaders.Compute(Source, "puddle hollow");
+        var made = (program, gpu.Pipelines.Get(new ComputePipelineDesc(program, "puddle hollow")));
+        _kernel = made;
+        return made;
     }
 
     /// <summary>
-    /// One row of the table: hollow + 0.5 (the hollow runs -0.5 to 0.5) as 16-bit unorm.
+    /// The table's texture, made the first time.
     /// </summary>
-    static void BakeRow(ushort[] data, int row, float x0, float z0, Func<float, float, float> height)
+    TerrainTexture Table()
     {
-        float z = z0 + (row + 0.5f) * Texel;
-        for (int i = 0; i < Size; i++)
-        {
-            float hollow = WetPuddles.Hollow(height, x0 + (i + 0.5f) * Texel, z);
-            data[row * Size + i] = (ushort)MathF.Round(Math.Clamp(hollow + 0.5f, 0, 1) * 65535);
-        }
+        if (_texture is not null) return _texture;
+
+        var desc = new TextureDesc(InternalFormat.R16, Size, Size, Use: TextureUse.Sampled | TextureUse.Storage, Name: "puddle hollow");
+        return _texture = new TerrainTexture(gpu, gpu.CreateTexture(desc), TextureMinFilter.Linear, TextureMagFilter.Linear,
+            TextureWrapMode.ClampToEdge);
     }
+
+    /// <summary>
+    /// The kernel: <c>wetHollow</c> at each texel's centre, + 0.5 (the hollow runs -0.5 to 0.5) into the R16 table. The height functions read
+    /// their uniforms from the push block; <c>texture</c> takes the top level (a compute stage has no derivatives).
+    /// </summary>
+    static readonly string Source = $$"""
+        #version 450
+        layout(local_size_x = {{Group}}, local_size_y = {{Group}}) in;
+        layout(set = 0, binding = 0) uniform sampler2D uHeightCoarse;
+        layout(set = 0, binding = 1) uniform sampler2D uHeightFine;
+        layout(set = 0, binding = 2, r16) uniform writeonly image2D uTable;
+        layout(push_constant) uniform Push { vec4 coarseRect; vec4 fineRect; vec4 cells; vec4 origin; } pc;
+        #define uCoarseRect pc.coarseRect
+        #define uFineRect pc.fineRect
+        #define uCoarseCells pc.cells.xy
+        #define uFineCells pc.cells.zw
+        #define uFineBand pc.origin.w
+        #define uHasFine true
+        #define texture(s, uv) textureLod(s, uv, 0.0)
+
+        """ + TerrainShaders.HeightCode + """
+
+        void main()
+        {
+            ivec2 t = ivec2(gl_GlobalInvocationID.xy);
+            vec2 p = pc.origin.xy + (vec2(t) + 0.5) * pc.origin.z;
+            imageStore(uTable, t, vec4(clamp(wetHollow(p) + 0.5, 0.0, 1.0), 0.0, 0.0, 1.0));
+        }
+        """;
 }

@@ -411,11 +411,15 @@ public sealed unsafe class TerrainRenderer : IDisposable
     }
 
     /// <summary>
-    /// Once a frame: keeps the puddle hollow table round <paramref name="eye"/> while <paramref name="wanted"/> (the wet world's puddles can show); a
-    /// replaced table is freed after the frames in flight.
+    /// Once a frame, before the frame's passes: keeps the puddle hollow table round <paramref name="eye"/> while <paramref name="wanted"/> (the wet
+    /// world's puddles can show).
     /// </summary>
-    internal void UpdatePuddleHollow(Vector3 eye, bool wanted) =>
-        _puddleHollow.Update(eye, wanted, Snapshot(), texture => _retired.Add((texture, _frameNumber)));
+    internal void UpdatePuddleHollow(Vector3 eye, bool wanted)
+    {
+        var cells = new Vector4(_coarseSize - 1f, _coarseSize - 1f, _fine.Columns - 1f, _fine.Rows - 1f);
+        var heights = new PuddleHollow.Heights(_coarseTexture, _fineTexture, CoarseRect, FineRect, cells, _fineBand, _fine, _heightsVersion);
+        _puddleHollow.Update(eye, wanted, heights);
+    }
 
     /// <summary>
     /// The window the fine height texture currently holds.

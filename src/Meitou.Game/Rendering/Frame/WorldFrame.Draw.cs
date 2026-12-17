@@ -239,6 +239,8 @@ static partial class WorldFrame
     /// </summary>
     static void DrawPicture(ref FrameState f)
     {
+        // Its compute pass goes into the pre-frame commands, which Metal may record into the frame's own list: before any pass is open.
+        f.Gpu.Terrain.UpdatePuddleHollow(f.Eye, f.Gpu.Surfaces is { WetWorld: true, Wetness: > 0.2f });
         DrawReflection(ref f);
         StageClock.Lap(4);
         DrawSky(ref f);
@@ -1301,7 +1303,6 @@ static partial class WorldFrame
         post.Options.LensAutoFocus = camera.FocusDistance is null;
         post.Options.LensAperture = camera.Aperture ?? post.Options.DofAperture;
         f.Gpu.Terrain.BeginFrame();
-        f.Gpu.Terrain.UpdatePuddleHollow(f.Eye, f.Gpu.Surfaces is { WetWorld: true, Wetness: > 0.2f });
 
         var projection = camera.Projection(f.Aspect, near, far);
         var jittered = Jitter.Apply(projection, f.Jitter, f.RenderWidth, f.RenderHeight);
