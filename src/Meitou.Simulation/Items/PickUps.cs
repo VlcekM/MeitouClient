@@ -48,7 +48,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
             walker.Shackles = null;
             (walker.PickingUpItem, walker.FetchingFood) = (item, false);
             if (request.Task == CharacterTask.GoTo)
-                MovementSystem.GoToFloor(world, slot, MovementSystem.FloorApproach(world, request.Point), MoveStart.Start(walker));
+                MovementSystem.GoToFloor(world, slot, MovementSystem.ItemApproach(world, request.Point), MoveStart.Start(walker));
             return;
         }
         var seat = WalkSeat(world, walker, request.Site);
@@ -100,8 +100,9 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     public const float PickUpReach = 15;
 
     /// <summary>
-    /// And within this height of it: the original's <c>isAtLocation</c> height (<c>DAT_141683188</c> 20, docs/game/ai-tasks.md "isAtLocation for a
-    /// point target"), so an item on the storey above or below is not taken through the floor.
+    /// And within this height of it (engine choice, #901): an item on the level above or below is not taken through the floor. The original's
+    /// arrival at a loose item tests no height (docs/game/buildings-production.md "Work distance"); its walk to the floor under the item is
+    /// <see cref="MovementSystem.ItemApproach"/>.
     /// </summary>
     public const float PickUpHeight = 20;
 
@@ -157,8 +158,10 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
         }
         if (best < 0) return;
         if (walkOnly && world.SystemOf<MovementSystem>() is { } movement)
-            PlayerOrders.Give(world, best, new OrderEntry(Meitou.Data.Gameplay.Ai.TaskType.MoveCusOrdered, movement) { Point = item.Position },
-                    order.Queued);
+        {
+            var at = MovementSystem.ItemApproach(world, item.Position);
+            PlayerOrders.Give(world, best, new OrderEntry(Meitou.Data.Gameplay.Ai.TaskType.MoveCusOrdered, movement) { Point = at }, order.Queued);
+        }
         else if (!walkOnly)
         {
             var pick = new GroundPick(item.Id, item.Item);

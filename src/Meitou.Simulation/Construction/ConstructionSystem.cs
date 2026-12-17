@@ -1680,11 +1680,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// Sends the worker toward its goal: for a site, to its work spot (<see cref="SiteSpot"/>), which <see cref="Arrived"/> then passes; for a ground
-    /// item, to the item. The spot's height is the walk's floor: a site upstairs is walked to, not stood under (#353).
+    /// item, to the floor it lies on or over (<see cref="MovementSystem.ItemApproach"/>). The spot's height is the walk's floor: a site upstairs is
+    /// walked to, not stood under (#353).
     /// </summary>
     void WalkTo(World world, ref CharacterHot n, CharacterCold cold, (Vector3 At, BuildSite? Site, float Reach) goal)
     {
-        var spot = goal.Site is { } site ? SiteSpot(world, site, goal.Reach, n.Position) : goal.At;
+        var spot = goal.Site is { } site ? SiteSpot(world, site, goal.Reach, n.Position) : MovementSystem.ItemApproach(world, goal.At);
         n.Goal = new Vector2(spot.X, spot.Z);
         (cold.GoalHeight, cold.GoalHeightAt) = (spot.Y, n.Goal);
         n.Flags |= (ushort)MoveFlags.NeedPath;
