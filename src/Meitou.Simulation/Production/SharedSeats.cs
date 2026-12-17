@@ -48,10 +48,15 @@ sealed class SharedSeats(SeatBeds records, Func<string, FurnitureUse?> furniture
 
         var use = furniture(site.Record);
         var turn = SimRotation.AroundY(PlacementYaw(world, site));
+        var from = world.Characters.Next[slot].Position;
+
+        // One seated since the tick before (its clip clock runs; not saved) stays on its node without looking at the others: a scan of every
+        // character per sitter per tick. Its first tick, and the first after a load, scan, so two loaded onto one node part.
+        if (world.Characters.Cold(slot)?.OperateClipStart is not null && OnNode(site, nodes, turn, from) is >= 0 and var kept)
+            return Spot(site, nodes, turn, facing, kept);
+
         Span<bool> taken = nodes.Length <= StackNodes ? stackalloc bool[nodes.Length] : new bool[nodes.Length];
         MarkTaken(world.Characters, slot, site, nodes, turn, taken);
-
-        var from = world.Characters.Next[slot].Position;
         int faction = world.Characters.Cold(slot)?.Faction ?? -1;
 
         // A seated one keeps its node, though a free one of a lower priority level opened since.
@@ -83,7 +88,14 @@ sealed class SharedSeats(SeatBeds records, Func<string, FurnitureUse?> furniture
     {
         if (NodesOf(site, data) is not { } nodes) return -1;
 
-        var turn = SimRotation.AroundY(PlacementYaw(world, site));
+        return OnNode(site, nodes, SimRotation.AroundY(PlacementYaw(world, site)), at);
+    }
+
+    /// <summary>
+    /// The use node a sitter at <paramref name="at"/> is on, -1 for none.
+    /// </summary>
+    static int OnNode(BuildSite site, UseNode[] nodes, Matrix4x4 turn, Vector3 at)
+    {
         for (int i = 0; i < nodes.Length; i++)
             if (Vector3.DistanceSquared(Place(site, nodes[i], turn), at) < OnNodeSq) return i;
         return -1;

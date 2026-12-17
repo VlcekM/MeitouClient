@@ -7,9 +7,9 @@ namespace Meitou.Simulation.Production;
 /// <summary>
 /// Which operator holds which use node of a machine that gives each one a spot of its own (Meitou, docs/game/buildings-production.md "Work
 /// spots"): only a code mod's furniture (<see cref="FurnitureUse"/>). The original walks every operator to the use node nearest it, so two can
-/// work standing in one another, and every other machine keeps that. A hold lasts while
-/// its holder runs the operate task on the machine; not saved or hashed: after a load the operators take their nodes again in slot order, each the
-/// nearest free one, which is the one it stood at.
+/// work standing in one another, and every other machine keeps that. A hold lasts while its holder runs the operate task on the machine; not saved
+/// or hashed: an operator standing on a free node takes that one first, as a seat's sitter and a bed's sleeper keep theirs, so after a load each
+/// takes again the node it stood at, whatever its priority level.
 /// </summary>
 sealed class WorkSpots
 {
@@ -17,6 +17,11 @@ sealed class WorkSpots
     /// The most nodes whose distances go on the stack.
     /// </summary>
     const int StackNodes = 256;
+
+    /// <summary>
+    /// The squared X/Z distance within which an operator stands on a node: it is put exactly there (<c>StandAtWork</c>), so only rounding counts.
+    /// </summary>
+    const float OnNodeSq = 0.01f;
 
     /// <summary>
     /// Each machine's node holders by node index (<see cref="CharacterId.None"/>: free), by site id.
@@ -61,6 +66,11 @@ sealed class WorkSpots
     }
 
     /// <summary>
+    /// Forgets a machine's holders (its site is gone).
+    /// </summary>
+    public void Forget(string siteId) => _holders.Remove(siteId);
+
+    /// <summary>
     /// The machine's holders that still run the operate task on it, with their node, into <paramref name="into"/> (cleared first).
     /// </summary>
     public void HoldersAt(World world, string siteId, List<(int Slot, int Node)> into)
@@ -84,7 +94,8 @@ sealed class WorkSpots
         _holders.TryGetValue(siteId, out var holders) && holders.Length == nodes ? holders : null;
 
     /// <summary>
-    /// The node <see cref="FurnitureNodes.Pick"/> takes for the character of those no live holder has and its faction may use.
+    /// The node the character takes of those no live holder has and its faction may use: the one it stands on, else the one
+    /// <see cref="FurnitureNodes.Pick"/> takes.
     /// </summary>
     static int PickFree(World world, int slot, BuildSite site, Vector3[] nodes, FurnitureUse? use, CharacterId[]? holders)
     {
@@ -100,8 +111,16 @@ sealed class WorkSpots
                 : Vector3.DistanceSquared(Place(site, nodes[i]), from);
         }
 
+        for (int i = 0; i < nodes.Length; i++)
+            if (float.IsFinite(distance[i]) && FlatSq(Place(site, nodes[i]) - from) < OnNodeSq) return i;
+
         return FurnitureNodes.Pick(use, distance);
     }
+
+    /// <summary>
+    /// The squared length of <paramref name="v"/> on X/Z: an operator stands on the floor under its node.
+    /// </summary>
+    static float FlatSq(Vector3 v) => v.X * v.X + v.Z * v.Z;
 
     /// <summary>
     /// Whether <paramref name="id"/> is alive and runs the operate task on <paramref name="siteId"/>.

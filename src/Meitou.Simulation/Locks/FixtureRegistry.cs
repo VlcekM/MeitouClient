@@ -1202,7 +1202,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     static (Vector3 At, float Yaw) LieSpot(World world, Fixture bed, CharacterId sleeper, Vector3 from, bool borrowNodes)
     {
-        var use = world.SystemOf<Production.ProductionSystem>()?.FurnitureOf(bed.RecordId);
+        var use = world.Fixtures.ModFurniture(world, bed.RecordId);
         if (use is not null && ModLieSpot(world, bed, sleeper, from, borrowNodes, use) is { } own) return (own.At, own.Yaw);
 
         return LieSpot(bed, from, world.GameHours, borrowNodes);
@@ -1298,7 +1298,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     static string? SleepClip(World world, Fixture bed, CharacterId sleeper, Vector3 from, bool borrowNodes)
     {
-        if (world.SystemOf<Production.ProductionSystem>()?.FurnitureOf(bed.RecordId) is not { } use) return bed.Bed.Clip;
+        if (world.Fixtures.ModFurniture(world, bed.RecordId) is not { } use) return bed.Bed.Clip;
 
         int node = ModLieSpot(world, bed, sleeper, from, borrowNodes, use)?.Node ?? -1;
         return Production.FurnitureNodes.ClipAt(use, node, bed.Bed.Clip);
@@ -1310,11 +1310,13 @@ public sealed partial class FixtureRegistry
     /// </summary>
     static long? SleepClock(World world, Fixture bed, CharacterId sleeper)
     {
-        if (world.SystemOf<Production.ProductionSystem>()?.FurnitureOf(bed.RecordId) is null) return null;
+        if (world.Fixtures.ModFurniture(world, bed.RecordId) is null) return null;
 
         var table = world.Characters;
-        foreach (var other in bed.Occupants)
+        var occupants = bed.Occupants;
+        for (int k = 0; k < occupants.Count; k++)
         {
+            var other = occupants[k];
             if (other == sleeper || !table.TryResolveNext(other, out int s)) continue;
             if (table.Cold(s) is { InSomething: HeldState.Bed, OperateClipStart: { } start } c && c.InWhat == bed.Id) return start;
         }
@@ -2042,6 +2044,36 @@ public sealed partial class FixtureRegistry
     /// Meitou, on by default); off, such a bed is lain in at its position marker, as the game does (docs/game/locks.md "Beds").
     /// </summary>
     public bool BorrowBedNodes { get; set; } = true;
+
+    /// <summary>
+    /// The world's production system, which holds the code mods' furniture uses (<see cref="ModFurniture"/>), looked up once; null: none.
+    /// </summary>
+    Production.ProductionSystem? _production;
+
+    /// <summary>
+    /// Whether <see cref="_production"/> was looked up.
+    /// </summary>
+    bool _productionLooked;
+
+    /// <summary>
+    /// A code mod's use of BUILDING record <paramref name="record"/> (docs/modding.md "Furniture use"); null when none, at the cost of a count
+    /// test when no mod registers furniture.
+    /// </summary>
+    internal Production.FurnitureUse? ModFurniture(World world, string record) => ProductionOf(world)?.FurnitureOf(record);
+
+    /// <summary>
+    /// How far from its origin a code mod's shared seat seats anyone (<see cref="Production.ProductionSystem.SharedSeatReach"/>); 0 for none.
+    /// </summary>
+    internal float SharedSeatReach(World world) => ProductionOf(world)?.SharedSeatReach ?? 0;
+
+    /// <summary>
+    /// <see cref="_production"/>, looked up the first time.
+    /// </summary>
+    Production.ProductionSystem? ProductionOf(World world)
+    {
+        if (!_productionLooked) (_production, _productionLooked) = (world.SystemOf<Production.ProductionSystem>(), true);
+        return _production;
+    }
 
     /// <summary>
     /// Raised (serially) by every <see cref="Imprison"/> once the captive is held and its sentence set: where a captive's bounty is claimed

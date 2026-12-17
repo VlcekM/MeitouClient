@@ -2884,13 +2884,15 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `FurnitureNode { Priority, Clip, Private, FaceNode }` per use node of the record, in instance id order (the order the engine reads them); a node
   past the list's end takes the defaults. One use per record: a second call, or a later mod's in load order, replaces the earlier (logged).
   Refused (`ArgumentException`): what `FurnitureUse.Refusal()` names (a blank record id, a null node, `MinUsers` below 1, `WaitSeconds` outside
-  0 to 3600), and a `MinUsers` above the building's `max operators` (the BUILDING's, else its functionality's; base machines mostly take 1, so a
-  mod raises it in its [data phase](#data-phase) first). What it does, on the registered record only; every other machine, seat and bed works as
+  0 to 3600), and a `MinUsers` above 1 and above the building's `max operators` (the BUILDING's, else its functionality's; base machines mostly
+  take 1, so a mod raises it in its [data phase](#data-phase) first) or above its use nodes, as each operator of a crew holds one. Private nodes
+  count for the owner's faction only, so a crew of another faction may still fall short. What it does, on the registered record only; every other machine, seat and bed works as
   in the original, whatever its `max operators` and nodes:
   - Each user is put at a use node of its own: a machine's operator ([work spots](game/buildings-production.md#work-spots)), a seat's sitter (even a
     lone one, up to the seat's `max operators`), a bed's sleeper (up to the bed's). A user takes, of the free nodes it may use, those of the
     lowest `Priority` (default 0), the nearest of them; so a higher level is used only once every lower node is taken, and all 0 keep the nearest
-    free node. A user keeps its node: one that frees later on a lower level does not move it.
+    free node. A user keeps its node: one that frees later on a lower level does not move it, and one standing on a free node (after a load)
+    takes that one first.
   - `Clip`: the ANIMATION record name the user at that node plays in place of the machine's or seat's animation or the bed's sleeping clip (null:
     the furniture's own). `FaceNode`: a machine's operator faces the node's own way (the instance's rotation, as a sleeper does) instead of the
     machine; a sitter always turns by its node.
@@ -2909,8 +2911,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   - Past the minimum each operator adds its share of the machine's rate as at any machine. `ProductionSystem.FurnitureUsers(world, siteId, list)`
     fills `list` with a `FurnitureUser(Character, Node, Arrived)` for every operator or sitter of that machine or seat (`Node` -1: none of its
     own), for a mod to add what a larger crew does (faster work, a bonus). Serial phases only (a system's tick).
-  Not saved or hashed: registrations come from the mods each run, and the node holds are taken again after a load, each operator the free node
-  nearest it, which is the one it stood at. Engine API, not in the original.
+  Not saved or hashed: registrations come from the mods each run; after a load each user takes again the node it stands on, and a crew's wait
+  for coworkers (`WaitSeconds`) and its clip clock start over. Engine API, not in the original.
 - **Autonomous seat reservations** (`Meitou.Simulation.Ai.IIdleSeatFilter`): register the system through `ModContext.AddSystem`.
   `Allows(World, in IdleSeatAsk)` is asked for each chair or throne considered or held by sitting around (275), reigning (255),
   bar relaxation or staying home. `Seat` is the built site's id or the town layout seat id used by `CanSit` / `SitOn` (null for a spot

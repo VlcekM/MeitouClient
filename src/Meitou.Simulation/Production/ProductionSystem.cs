@@ -196,6 +196,42 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     internal FurnitureUse? FurnitureOf(string record) => Furniture is { Count: > 0 } all ? all.GetValueOrDefault(record) : null;
 
     /// <summary>
+    /// <see cref="SharedSeatReach"/> once worked out (NaN: not yet; a float is read and written whole, so any thread may work it out).
+    /// </summary>
+    float _sharedSeatReach = float.NaN;
+
+    /// <summary>
+    /// How far from its origin a code mod's shared seat seats anyone (<see cref="SharedSeats"/>): its farthest use node on X/Z, plus the 1 of a
+    /// seat's own spot (<c>TownPlaceClaims.Operated</c>); 0 when no mod registered a seat. Worked out the first time, once the mods registered.
+    /// </summary>
+    internal float SharedSeatReach
+    {
+        get
+        {
+            float reach = Volatile.Read(ref _sharedSeatReach);
+            if (float.IsNaN(reach)) Volatile.Write(ref _sharedSeatReach, reach = FarthestSeatNode());
+            return reach;
+        }
+    }
+
+    /// <summary>
+    /// The X/Z distance of the farthest use node of the code mods' seats from their origin, plus 1; 0 with none.
+    /// </summary>
+    float FarthestSeatNode()
+    {
+        if (Furniture is not { Count: > 0 } all) return 0;
+
+        float farthest = -1;
+        foreach (var record in all.Keys)
+        {
+            if (Data(record) is not { IsSeat: true }) continue;
+            foreach (var node in _seatBeds.NodesOf(record)) farthest = MathF.Max(farthest, new Vector2(node.At.X, node.At.Z).Length());
+        }
+
+        return farthest < 0 ? 0 : farthest + 1;
+    }
+
+    /// <summary>
     /// What a BUILDING does once built (null for one that neither works nor stores); read once.
     /// </summary>
     public MachineData? Data(string record) =>
@@ -332,6 +368,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         {
             DropAll(world, m);
             world.Machines.Remove(m.Site);
+            ForgetFurniture(m.Site);
             _sweep = true;
         }
     }
@@ -418,6 +455,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         {
             DropAll(world, old);
             world.Machines.Remove(old.Site);
+            ForgetFurniture(old.Site);
             _sweep = true;
             return;
         }
@@ -884,10 +922,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     Vector3[]? OwnSpotNodes(BuildSite site, Machine m)
     {
+        if (FurnitureOf(site.Record) is null) return null;
         if (site.Stowed || IsSeat(m) || m.Data.IsAutomatic || m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction) return null;
         if (_naturalBounds.ContainsKey(site.Id)) return null;
-
-        if (FurnitureOf(site.Record) is null) return null;
 
         var nodes = _useNodes.GetOrAdd(site.Record, ReadUseNodes, _db);
         return nodes.Length == 0 ? null : nodes;
@@ -901,6 +938,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     (int Node, Vector3 At)? OwnSpot(World world, int slot, BuildSite site, Machine m, bool claim, out bool full)
     {
         full = false;
+        if (FurnitureOf(site.Record) is null) return null;
+
         var table = world.Characters;
         if (table.Next[slot].Task != (byte)CharacterTask.Operate || table.Cold(slot)?.OperateSite != site.Id) return null;
         if (OwnSpotNodes(site, m) is not { } nodes) return null;
@@ -1950,6 +1989,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         cold.NoteUnreachable(site.Id, world.Tick + (long)MathF.Ceiling(ConstructionSystem.UnreachableSeconds / world.TickSeconds));
         End(world, i);
         return true;
+    }
+
+    /// <summary>
+    /// Forgets what a gone machine or seat kept for a code mod's furniture: its node holders, crew count and clip clock.
+    /// </summary>
+    void ForgetFurniture(string siteId)
+    {
+        _workSpots.Forget(siteId);
+        _crews.Remove(siteId);
+        _clipClocks.Remove(siteId);
     }
 
     /// <summary>

@@ -420,26 +420,29 @@ sealed class TownPlaceClaims(PopulationData data)
     }
 
     /// <summary>
-    /// How far from its origin a shared seat's sitters are looked for (<see cref="Production.SharedSeats"/>; the base Bench's outer nodes are 7 off).
-    /// </summary>
-    const float SharedSeatReach = 40;
-
-    /// <summary>
-    /// Whether a character working a machine (<see cref="CharacterTask.Operate"/>) is on the spot, as of the last tick; one at its own place of the
-    /// shared seat that stands there counts too.
+    /// Whether a character working a machine (<see cref="CharacterTask.Operate"/>) is on the spot, as of the last tick. Where a code mod registered
+    /// a shared seat (<see cref="Production.SharedSeats"/>), one sitting at its own place of such a seat that stands there counts too, looked for
+    /// as far as the farthest node of those seats; with none registered the search stays the spot's own 1.
     /// </summary>
     internal static bool Operated(World world, Vector3 at)
     {
+        float reach = world.Fixtures.SharedSeatReach(world);
         var scan = new OperatorScan { World = world, Table = world.Characters, At = at };
-        world.Grid.Query(at.X, at.Z, SharedSeatReach, ref scan, static (int other, ref OperatorScan st) =>
+        world.Grid.Query(at.X, at.Z, MathF.Max(reach, 1), ref scan, static (int other, ref OperatorScan st) =>
         {
             var prev = st.Table.Previous;
             if (st.Found || (uint)other >= (uint)prev.Length || !prev[other].Alive || prev[other].Task != (byte)CharacterTask.Operate) return;
-            st.Found = OnSpot(prev[other].Position, st.At)
-                || st.Table.Cold(other) is { Operating: true, OperateSite: { } seat } && SeatOrigin(st.World, seat) is { } origin && OnSpot(origin, st.At);
+            st.Found = OnSpot(prev[other].Position, st.At) || AtSharedSeat(st.World, st.Table.Cold(other), st.At);
         });
         return scan.Found;
     }
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> sits on a code mod's seat standing at <paramref name="at"/> (its clip clock runs only at registered
+    /// furniture, so no other operator's seat is looked up).
+    /// </summary>
+    static bool AtSharedSeat(World world, CharacterCold? cold, Vector3 at) =>
+        cold is { Operating: true, OperateClipStart: not null, OperateSite: { } seat } && SeatOrigin(world, seat) is { } origin && OnSpot(origin, at);
 
     /// <summary>
     /// Whether <paramref name="at"/> is on <paramref name="spot"/>: within 1 flat and on its floor.

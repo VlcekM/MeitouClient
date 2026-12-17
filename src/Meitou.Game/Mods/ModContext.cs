@@ -639,7 +639,8 @@ public sealed class ModContext
     /// distance, plays each node's clip and keeps private nodes for its owner's faction; a machine works only once
     /// <see cref="Simulation.Production.FurnitureUse.MinUsers"/> stand at their nodes. One use per record: a second call, or a later mod's in load
     /// order, replaces the earlier. Refused: what <see cref="Simulation.Production.FurnitureUse.Refusal"/> names, a record that is no BUILDING of the
-    /// loaded data, and a <see cref="Simulation.Production.FurnitureUse.MinUsers"/> above the building's <c>max operators</c>.
+    /// loaded data, and a <see cref="Simulation.Production.FurnitureUse.MinUsers"/> above 1 and above the building's <c>max operators</c> or its use
+    /// nodes, as nobody could ever work it.
     /// </summary>
     public void SetFurnitureUse(Simulation.Production.FurnitureUse use)
     {
@@ -648,14 +649,28 @@ public sealed class ModContext
         if (use.Refusal() is { } refusal) throw new ArgumentException(refusal, nameof(use));
         if (Data.Find(use.Building) is not { Type: global::Meitou.Data.Fcs.FcsRecordType.Building } building)
             throw new ArgumentException($"'{use.Building}' is not a BUILDING of the loaded data.", nameof(use));
-        if (global::Meitou.Data.Gameplay.Construction.MachineData.From(Data, building) is { } machine && use.MinUsers > machine.MaxOperators)
-        {
-            int most = machine.MaxOperators;
-            throw new ArgumentException($"MinUsers {use.MinUsers} is above the max operators {most} of '{use.Building}', so nobody would work it.",
-                nameof(use));
-        }
+        CheckCrew(use, building);
 
         Pending.Furniture[use.Building] = use with { Nodes = [.. use.Nodes] };
+    }
+
+    /// <summary>
+    /// Refuses a minimum crew <paramref name="building"/> could never gather: more than its <c>max operators</c>, or than its use nodes (each
+    /// operator of a crew holds one). A minimum of 1 always passes.
+    /// </summary>
+    void CheckCrew(Simulation.Production.FurnitureUse use, GameRecord building)
+    {
+        if (use.MinUsers <= 1) return;
+
+        int most = global::Meitou.Data.Gameplay.Construction.MachineData.From(Data, building)?.MaxOperators ?? 0;
+        if (use.MinUsers > most)
+            throw new ArgumentException($"MinUsers {use.MinUsers} is above the max operators {most} of '{use.Building}', so nobody would work it.",
+                nameof(use));
+
+        int nodes = Simulation.Locks.FixtureRegistry.UseNodes(Data, building)?.Length ?? 0;
+        if (use.MinUsers > nodes)
+            throw new ArgumentException($"MinUsers {use.MinUsers} is above the {nodes} use nodes of '{use.Building}', so nobody would work it.",
+                nameof(use));
     }
 
     /// <summary>

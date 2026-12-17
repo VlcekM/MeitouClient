@@ -102,6 +102,8 @@ public class SharedSeatTests
             return id;
         }
 
+        public ProductionSystem Production => _production;
+
         public SeatAnswer Sit(CharacterId id) =>
             _production.SitOn(World, id.Slot, Bench, (TaskType)SimulationExtensions.FirstModCode, TaskSource.Goal);
 
@@ -209,6 +211,20 @@ public class SharedSeatTests
 
         Near(Nodes[1], rig.At(second));
         Near(Nodes[0], rig.At(third));
+    }
+
+    /// <summary>
+    /// The AI's claims look for a shared seat's sitters only as far as the registered seats' farthest node plus 1, and on the spot alone when no
+    /// mod registered a seat.
+    /// </summary>
+    [Fact]
+    public void Claims_look_only_as_far_as_the_registered_seats()
+    {
+        using var shared = new Rig(operators: 2);
+        using var plain = new Rig(operators: 2, registered: false);
+
+        Assert.Equal(7, shared.Production.SharedSeatReach, 3);
+        Assert.Equal(0, plain.Production.SharedSeatReach);
     }
 
     /// <summary>

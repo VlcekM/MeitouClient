@@ -235,6 +235,24 @@ public class FurnitureUseTests
     }
 
     /// <summary>
+    /// An operator standing on a free node takes it, though a lower level is free: after a load one who held a higher node while the lower was
+    /// busy keeps the node it stood at.
+    /// </summary>
+    [Fact]
+    public void An_operator_on_a_free_node_keeps_it()
+    {
+        using var rig = new Rig(operators: 3);
+        rig.Furniture[Mine] = new FurnitureUse(Mine, [new FurnitureNode { Priority = 1 }, new FurnitureNode(), new FurnitureNode()]);
+        var worker = rig.Spawn(MineNodes[0] with { Y = 0 });
+        rig.Order(worker);
+
+        rig.Run(60);
+
+        On(MineNodes[0], rig.Flat(worker, MineAt));
+        Assert.True(rig.Cold(worker).Operating);
+    }
+
+    /// <summary>
     /// Each worker plays its node's clip; a node without one plays the machine's.
     /// </summary>
     [Fact]
@@ -476,5 +494,22 @@ public class FurnitureUseTests
 
         Assert.Contains("max operators 2", refused.Message);
         context.SetFurnitureUse(new FurnitureUse(Mine, []) { MinUsers = 2 });
+    }
+
+    /// <summary>
+    /// A minimum crew above the record's use nodes is refused too: each operator of a crew holds a node, so the crew could never gather. A bench
+    /// with no use node of its own still takes the default minimum of 1.
+    /// </summary>
+    [Fact]
+    public void A_minimum_crew_above_the_nodes_is_refused()
+    {
+        var context = new ModContext(new LoadedMod(new ModInfo("Saws", "mods/Saws/Saws.mod", ModSource.Local),
+                new CodeModManifest("saws", ModApi.Version, ["Saws.dll"], "Saws.Mod")),
+            new ModRegistry(), Rig.Database(operators: 5), null!, () => null, null);
+
+        var refused = Assert.Throws<ArgumentException>(() => context.SetFurnitureUse(new FurnitureUse(Mine, []) { MinUsers = 4 }));
+
+        Assert.Contains("3 use nodes", refused.Message);
+        context.SetFurnitureUse(new FurnitureUse(Mine, []) { MinUsers = 3 });
     }
 }
