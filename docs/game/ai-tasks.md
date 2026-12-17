@@ -1408,6 +1408,17 @@ and the Alt 207 (call sites `1407fc7c1`, `1407fc9ea`, `1407fcdb0`, `1407fd066`),
 straight to `FUN_1407f9e20` with 1 and is appended, as is 235 Shoot At (`FUN_1407fb410`). `FUN_1405c95b0` (would push 1
 Moving) is dead code: its only reference is a thunk nothing calls.
 
+A carried character's order is its carrier's. **Verified** (decompile of both givers): `FUN_1407f9e20` and `FUN_1407fae70` swap each selected
+character whose carried byte `+0x3d4` is set for the character its carrier handle `+0x380` names (`FUN_140798090`) when that one passes the giver's
+faction test (`+0x250`), before the getting-up test and the order; `FUN_1407fae70` then measures from the carrier. The quick right click's lead
+(`FUN_1407f4ba0`, the selected character nearest the target) takes no such swap. So with only a carried body selected a ground click walks its
+carrier there with it (**Observed** in the original 1.0.68: one squad member carrying another, the carried one selected alone). With the carrier
+selected as well the original gives the carrier the order twice; Meitou once (engine choice). Meitou: `PlayerRoster.Ordered` swaps for every giver's
+order (`OrderGiver.ToCarriers`, a carrier the order's seat may order), and the interface's picks read the same swap on the snapshot
+(`PlayerInterface.OrderTakers`): the nearest character a one-character order goes to, formation places, the medic, shackle and lockpick rows, and a
+bed or cage click while a selected character's carrier carries it lays the body in (Put in Bed, Put in Cage; [ui-input](ui-input.md) "Building hover
+and click").
+
 ### What clears the queue
 
 **Verified**. The order queue and the second list are emptied (the job list is kept in every case) by:
@@ -2209,9 +2220,11 @@ feed, eject on; heal, help off (on in 4), rescue, stay, shootfirst off. Meitou: 
 place of these (`SquadAiRules.For`, [modding](../modding.md#registration-surface)); a squad without them reads these, as every character does in the original. Readers (**Verified** by decompile):
 - **Heal Allies** (+0x110): the medic finder's other-faction test, pass 1 only ([Medic jobs](#medic-jobs)); "Characters with the medic job will also heal characters of allied factions".
 - Meitou-only lines after the nine (not in the original): **Heal Neutrals**, a player medic's pass 2 takes any free downed stranger that is no enemy and not carried by one, without the
-  `heals strangers`, class and `FUN_14059a670` tests; **Heal All**, the same with enemies too; **Heal Carried**, on by default (the original's pass 4, [Medic jobs](#medic-jobs)):
+  `heals strangers`, class and `FUN_14059a670` tests; **Heal All**, the same with enemies too; **Heal Players**, the same for a stranger of another
+  player faction only (a clan's or the host's, started and not dissolved, never the medic's own: other players' characters without random ones);
+  **Heal Carried**, on by default (the original's pass 4, [Medic jobs](#medic-jobs)):
   unticked (`SquadAi.SkipCarried`), a player medic's pass 4 skips a carried patient of a faction neither its own nor allied (#1562). CAMERA bools
-  `meitou heal neutrals` / `meitou heal all` / `meitou skip carried`, written only while on; the
+  `meitou heal neutrals` / `meitou heal all` / `meitou heal players` / `meitou skip carried`, written only while on; the
   tab's lines shrink to fit the original panel. Code mods' tick buttons come after these ([modding](../modding.md#registration-surface), squad AI tab options) and shrink
   the lines the same way.
 - **Help Allies** (+0x111): the protect-allies finder `FUN_14099ca10` (goals 15, 288; its same-town twin `FUN_14099cf80` is never registered) (sensed (1, 0x208), seen or heard): for a

@@ -2895,6 +2895,9 @@ msgstr "从你角色所在的建筑望进去时，穿过它的其他建筑构件
 msgid "Heal Neutrals"
 msgstr "治疗中立者"
 
+msgid "Heal Players"
+msgstr "治疗玩家"
+
 msgid "Heal All"
 msgstr "治疗所有人"
 
@@ -2903,6 +2906,9 @@ msgstr "治疗被搬运者"
 
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "有医疗工作的角色也会救治非敌对派系中倒下的人"
+
+msgid "Characters with the medic job will also heal downed characters of other players' factions that are not hostile"
+msgstr "有医疗工作的角色也会救治其他玩家的非敌对派系中倒下的人"
 
 msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr "拥有医疗工作的角色也会治疗你的角色正在搬运的非盟友角色"
@@ -3368,6 +3374,9 @@ msgstr "与 {1} 不兼容"
 
 msgid "Built for Meitou {1} (checked when the game starts)"
 msgstr "为 Meitou {1} 构建（游戏启动时检查）"
+
+msgid "Built for Meitou {1}"
+msgstr "为 Meitou {1} 构建"
 
 msgid "Will not load: {1}"
 msgstr "不会加载：{1}"
@@ -10859,3 +10868,27 @@ msgstr "机器音量"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "运转中机器的嗡嗡声和研磨声的音量：钻机、水井、发电机、风力发电机、电池、加工机、蒸馏器、织布机、工作台和灯（游戏：100%）。"
+
+msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
+msgstr "Meitou 需要支持 Vulkan 1.3 的显卡，但没有找到可用的显卡。请更新显卡驱动；部分较旧的显卡无法运行 Meitou。log.txt 列出了每个图形设备及其未被使用的原因。"
+
+msgid "Research town buildings"
+msgstr "城镇建筑可研究"
+
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "游戏自带但没有任何研究能解锁的建筑和家具（如沼泽与泻湖的房屋、蜂巢公社小屋、旧储物箱和商店柜台、笼子、火把和第五级城墙）会随同等大小或用途的玩家建筑研究解锁，价格与游戏本身相符。已被模组解锁的交由该模组处理。关闭时，与游戏一样不提供；已建成的保留。"
+
+msgid "Swamp High Walkway Long"
+msgstr "沼泽长高架走道"
+
+msgid "Swamp High Walkway Support"
+msgstr "沼泽高架走道支柱"
+
+msgid "Swamp Water Tank"
+msgstr "沼泽水箱"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "蜂巢门塞 {1}"
+
+msgid "Barrel Table {1}"
+msgstr "木桶桌 {1}"

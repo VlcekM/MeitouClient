@@ -117,7 +117,9 @@ while the character has room, then ends. Meitou takes the material instead of th
 `Builders fetch all they need`, on by default; `World.FetchAllFix`, #1545): the builder takes the units of the material the site still owes
 (required - delivered over its entries of that record, rounded up), less what it already carries, while it has room, so a farm upgrade or an
 Iron Plates wall is one trip instead of one per 2 units; builders sharing a site each take the full amount (engine choice), the surplus staying
-in their inventories. Under the same fix a full delivery bar hands over every carried unit the site owes, not one per material (#1999): fed
+in their inventories, and a builder that took something goes on to the next source of what the site still owes beyond what it carries while a
+unit of it fits, so stock spread over several storages is one trip (#2805; `ConstructionSystem.FetchOnward`). Under the same fix a full
+delivery bar hands over every carried unit the site owes, not one per material (#1999): fed
 one unit per 5 s, the load un-stalled the site for a moment after each unit, and the other Engineer-job characters, the storage emptied for them,
 walked to it and back each time (`ConstructionSystem.Give`).
 **No room** (**Verified**, the TaskData rows and `FUN_14059bd80`): 247's list B needs 82 `gotInventoryRoomForResources`, which no row provides
@@ -189,6 +191,12 @@ location (**Verified**). At an object it is
   |dy| < 35 (**Verified** `FUN_14059c6d0`; 7 is `DAT_141e3c5d0`, a writable global, its initial value). The isAtLocation state (AI slot 11
   `FUN_1405a2450`) takes this branch for every row's character target (**Verified**). Meitou: lifting and looting (`CarrySystem.ReachOf`, the step 7 x 2
   being `CarrySettings.Reach` 14, `CharacterFacts.Down` the ragdoll test, a caged body the cage's reach) and first aid ([Medic jobs](ai-tasks.md), Reach) count from the target's radius. A body in a bed lies over the hole the bed cuts in the floor, so the walk ends beside the bed at about 15 (#1706).
+- For a town (type 13) X/Z distance below 100, a platoon (type 34) below 200. For a loose item (`typeIsAnItem`, slot 0x28, and not in an
+  inventory, +0xd8): X/Z distance below 7 x 3 = 21 while moving, 7 x 6 = 42 once stopped, with **no height test**; an item in an inventory goes
+  through its owner and then below 7 x 2 (**Verified**, `FUN_14059c6d0` decompile and disassembly, constants 3, 6, 100 and 200 read from the
+  exe). **Observed** (original, an outpost's round storage room, a top-shelf item 22.7 over the floor and 20.3 under the floor above): Alt-click
+  pick-ups of two such items were taken where the character stood, with no walk. Meitou keeps its pick-up reach and a height limit (`PickUps.InReach`,
+  engine choice, [ground items](../simulation.md)) and walks to the floor under the item (`MovementSystem.ItemApproach`).
 - Otherwise not; once the path has ended at the target it logs "Task impossible: X can't get to Y". There is no settle slack.
 - That notice (**Verified**, `FUN_14059c6d0`, also the failure handlers `FUN_14033da80` / `FUN_140332150`) calls `FUN_140796ed0`: the target's handle goes into the AI's ignore map (AI +0x20 -> +0x218) with the timer 20.0, and the squad blackboard is told. Readers skip the handle: the loose-item source finder `FUN_14059d000` (before the ownership test), the engineer finder `FUN_1409a6900` (first condition), the turret finder `FUN_1405b0da0`, the corpse-machine finder ([ai-tasks](ai-tasks.md)). Meitou `ConstructionSystem.NoteUnreachable` (`CharacterCold.Ignored`, not saved): a builder whose path ended short ignores that site, repair door or loose item for 20 s; a fetcher of a loose item (or one whose source is gone) decides again where it stands, as the planner replans row 2: to its site when the site is no longer stalled or it carries a material for it, else to another source, else the work ends (`FetchFailed`; walking back empty-handed only sent it for the same item again, #1487); a builder of the site itself or a door repairer ends the work (the plan step ends a task whose target the movement cannot reach, [combat](combat.md#combat-stance)), so the engineer job picks another site.
 
@@ -281,7 +289,7 @@ random points in the building's bounds, `m` = CONSTANTS `min dismantle materials
 `g_Constants+0x134`): one item per unit, x and z uniform within the bounding box (`+0x27c`) at the building's own height,
 then moved to the nearest navmesh point within 100 units (for furniture only when its record's `path mode` > 0); with none, furniture keeps
 its height (or the terrain's `FUN_1409b32f0`, if higher) and other buildings take the ground under the spot (a ray from 300 above). Meitou
-(`ConstructionSystem.RefundSpot`): the walkable floor within 12 round the spot and 5 of the building's height (`FloorNear`), else the same
+(`ConstructionSystem.ItemSpot`): the walkable floor within 12 round the spot and 5 of the building's height (`FloorNear`), else the same
 fallbacks; furniture cuts holes in the floor's mesh, so the ground under the spot lies below an indoor floor (#2662). Cancelling an unbuilt site is a dismantle and returns 60-100 % of what
 was delivered. The panel's Dismantle refunds the same way (`confirmDismantle` runs slot 73 with `FLT_MAX`, **Verified** by code).
 
@@ -993,8 +1001,39 @@ rewords their descriptions; Meitou leaves them as they are.
 - Meitou fills in only what the data files did not set, so with the mod loaded its records stand unchanged, and a translation of it loaded without
   it (which creates the drills from their names alone) gets the rest. A drill whose functionality came from Meitou is in `GameDatabase.BuiltInRecords`.
 - Setting "Copper drills" (Advanced, on by default, `World.CopperDrills`): off, the build menu and placement leave out the drills in
-  `BuiltInRecords` (`ResearchState.Offered`); drills already built keep working, and drills a data mod defines are offered either way.
+  `BuiltInRecords` (`ResearchState.Offered`), and so do the research screen and blueprint tooltips; drills already built keep working, and drills
+  a data mod defines are offered either way.
 - Erei's mod and its seven translations are covered mods (`CoveredMods.CopperDrills`): enabling one turns the setting on, with a notice.
+
+### Stock town buildings
+
+379 base-game BUILDING records with a `building category` are listed in no research's `enable buildings` (**Verified**, the merged gamedata.base,
+Newwworld.mod, Dialogue.mod and rebirth.mod read through `GameDatabase`): the swamp towns' huts, platforms and walkways, the Lagoon and old houses,
+the Metal Wallhouse and Warehouse, the Hive Commune Hut, tier V walls, old storage boxes and shop counters, cages, torches, furniture, and also doors,
+wall pieces, signs, ruins, wrecks, nodes and town landmarks. Many carry placeholder costs no player ever paid (50 Building Material on every swamp
+building, 300 on a stool or a partition, 120 on a fence).
+
+- `StockBuildings` (run by `GameDatabase.Load` after `CopperDrills`) lists the complete, usable ones in the `enable buildings` of the research that
+  unlocks the player's buildings of that size or use (Small House, Medium or Large Building Shells, Makeshift, Defensive or Strong Defensive Walls,
+  the storage, furniture, beds, cooking, brewing, lighting, imprisonment and corpse disposal research, Building Materials, Advanced Stone Mining,
+  Scrap Tent; never a start research, which a start with its own research list never finishes). Left out: records with no walkable way in (Moor
+  houses, Tallhouse, Raised House, Double House, Outpost Prison and the Outpost s- buildings), machines whose data does not do what they look like
+  (indoor farms that grow wheat, ore mines with no node, electric lights that draw no power, oil machines with no function), pieces that look usable
+  but have no function, signs, landmarks, pieces of other buildings, and broken records.
+- A record whose own price is in line with the player's buildings of its kind is listed itself, so upgrade chains keep working (Defensive Wall and
+  Gate IV to V, Stone Mine VI to VII, Basic Wall to Concrete Wall). One whose price is a placeholder, or whose name is a file name, gets a copy
+  instead, id `<town id>.STOCK`, with every field of the record, a new price and, where it referred to another copied building, that building's copy
+  (the Hive doorway plugs' `snaps to` the hut). A house's price is set against the player's houses by walkable floor area (Small Shack 5 Building
+  Material, Storm House 16, Longhouse 24, L-House 35, Snailhouse 40); furniture, cages and machines copy the price of the player's piece of the same
+  use. Records are never changed, so towns and their sale prices stay as the game has them.
+- A building some research already lists, from a data file or a code mod's data phase, is left to that mod: nothing more lists it, nor anything of the
+  table that refers to it unless that is a mod's unlock too; its copy is still made, so a save holding one keeps it.
+- Setting "Research town buildings" (Advanced, off by default, `World.StockBuildings`): off, the build menu, placement, wall pieces and upgrades leave
+  out every building the pass listed (`ResearchState.Offered`), and so do the research screen and blueprint tooltips; ones already built stay. The
+  level editor never lists the copies (it lists the town records). A built copy is a record the original game does not have, so a save with one loaded
+  there loses it.
+- `BuiltInBuildings.Withheld` is the one test of whether a switch holds back a copper drill or a stock town building (`HiddenUnlock` for a research's
+  unlock lists); the pass puts each building it listed and each copy into `GameDatabase.BuiltInRecords`.
 
 ## Crafting
 

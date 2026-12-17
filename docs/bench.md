@@ -106,7 +106,7 @@ numbers from untraced runs.
 Segments: settle, idle, orbit, zoom to the farthest, pan, a 30 s travel at 3000 units/s, return, time x2 and x5, talk, trade, container, doors, pick-up, paths (a squad or each member sent 20-200 m in a random direction every 0.5 s), walk,
 fight (six spawned enemies, `--scene-npc`), loot, the panels opened cold then warm (with limbs and build), a grazing horizon view, the overview, flights (each player character in turn, twice, 6 s each, as a double click on its portrait: a character flight when they are on).
 Each interaction targets the nearest candidate within 150 m and retries every 3 s; a modal message box is closed and logged.
-Graphics are the saved settings (`meitou.user.json` in the working directory, else beside the executable): a saved `graphicsPreset` the
+Graphics are the saved settings (`meitou.user.json` in the data folder, `MEITOU_DATA_DIR`, else migrated from the working directory or beside the executable): a saved `graphicsPreset` the
 settings do not sit at is applied at start, with the indirect light the tier's (off below Ultra), but the anti-aliasing and render scale
 stay as saved (the launcher benchmark pins TAA at scale 1). The log's `settings` line names what the run drew with ([native-ui](native-ui.md)).
 `MEITOU_BENCH_ONLY=settle,zoom` keeps only the named segments (the run is deterministic from the save, so a hitch comes back at its tick).
@@ -139,7 +139,7 @@ Loading the same autosave and resaving after 300 headless ticks gave matching SH
   not applied on Metal, so its numbers do not compare with Vulkan benchmark runs. The GPU foliage cull is the Metal default
   ([metal-gpu-cull-plan](metal-gpu-cull-plan.md)); the Metal numbers below were taken before it became the default.
 - The Metal loop saves vsync, frame limit, full screen, upscaler and graphics at exit whatever the run's options were:
-  point a bench run at a copy of `meitou.user.json` (the file is read from the working directory first).
+  point a bench run at a copy of `meitou.user.json` via `MEITOU_DATA_DIR`.
 
 **Observed** (2026-11-12, Mac mini M6 12-core GPU, 24 GB, macOS 27.2; frozen save `bench-bases-2026-10-27`,
 `settle,idle,orbit,zoom,pan`; full screen 3840x2160, scene 1920x1080, MetalFX temporal 0.50, vsync off; two runs):
@@ -159,8 +159,9 @@ render-thread spikes of 12-45 ms in the same frames, none of them in a frame tha
 **Observed** (same machine and save, windowed 1920x1080 pixels, Medium-tier graphics, native, vsync off): every
 segment ran at 59-60 fps with p50 16.7 ms while the GPU was busy 13.0-13.5 ms and the render thread 3-3.5 ms; the rest
 was the `nextDrawable` wait (9.5-13.9 ms in `MEITOU_METAL_TRACE`). With display sync off a window (also
-`--hidden-window`) still gets drawables at the 60 Hz refresh, so windowed vsync-off Metal numbers are capped at the
-display rate; full screen is not (66-74 fps above).
+`--hidden-window`) still gets drawables at the 60 Hz refresh, so a loop that presents every frame is capped at the
+display rate in a window; full screen is not (66-74 fps above). A benchmark no longer presents every frame
+([present pacing](metal-backend.md#present-pacing)), so its numbers are the same in a window, behind other windows and in full screen.
 
 `frames.csv` has one row per frame: interval, loop sections (`BenchLap`), render-thread stages (`StageClock`), GPU stages, world tick steps
 and the slowest system (the world's `TickProfile`, as F12's sim rows), video memory (`vram_mb`, Vulkan, read every 30 frames), GC counts, bytes and pause (`BenchGcListener`: the

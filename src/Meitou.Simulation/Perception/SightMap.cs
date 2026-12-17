@@ -196,9 +196,9 @@ public sealed class SightMap
     /// </summary>
     long _sitesRevision = -1;
     /// <summary>
-    /// Counts the rooms coming and going (a lamp in a town building takes its room).
+    /// Counts the rooms coming and going (a lamp in a town building takes its room); starts at 1 so <c>default(Probe)</c> never matches.
     /// </summary>
-    int _roomsRevision;
+    int _roomsRevision = 1;
     /// <summary>
     /// The <see cref="_roomsRevision"/> that <see cref="_siteLamps"/> were built for.
     /// </summary>
@@ -403,6 +403,7 @@ public sealed class SightMap
                 && carrier < _count)
             {
                 (_place[s], _onTop[s]) = (_place[carrier], _onTop[carrier]);
+                _probed[s] = default;
             }
         }
         RefreshSites(world);
@@ -443,7 +444,6 @@ public sealed class SightMap
     {
         var table = world.Characters;
         var prev = table.Previous;
-        int was = _place[s];
         _place[s] = -1;
         _low[s] = prev[s].Alive && table.Cold(s)?.Medical is { Prone: true };
         _player[s] = prev[s].Alive && table.Cold(s) is { IsPlayer: true };
@@ -462,23 +462,26 @@ public sealed class SightMap
             _place[s] = _roomOf.GetValueOrDefault(fixture.Building, -1);
             _onTop[s] = false;
             _floorOf[s] = FloorOfFixture(fixture);
-            if (_place[s] != was) _probed[s] = default;
+            _probed[s] = default;
+        }
+        else if (_probed[s] is var probed && probed.RoomsRevision == _roomsRevision && probed.Generation == prev[s].Generation && probed.At == at)
+        {
+            _place[s] = probed.Room;
         }
         else if (RoomAt(at) is var r and >= 0)
         {
             _place[s] = r;
 
             // The overhead and floor queries are triangle searches: kept while the character stays put in the same room.
-            var key = new Probe(at, r, prev[s].Generation);
-            if (r != was || _probed[s] != key)
-            {
-                // A building that enforces its ceiling has nobody on top above its ground floor; elsewhere the overhead query decides.
-                _floorOf[s] = _rooms[r].EnforcesCeiling ? _rooms[r].Volume.FloorAt(at) : UnsetFloor;
-                _onTop[s] = OnTop(_rooms[r], at, _floorOf[s]);
-                _probed[s] = key;
-            }
+            _floorOf[s] = _rooms[r].EnforcesCeiling ? _rooms[r].Volume.FloorAt(at) : UnsetFloor;
+            _onTop[s] = OnTop(_rooms[r], at, _floorOf[s]);
+            _probed[s] = new Probe(at, r, prev[s].Generation, _roomsRevision);
         }
-        else _onTop[s] = false;
+        else
+        {
+            _onTop[s] = false;
+            _probed[s] = new Probe(at, -1, prev[s].Generation, _roomsRevision);
+        }
     }
 
     /// <summary>
@@ -535,7 +538,7 @@ public sealed class SightMap
     /// <summary>
     /// Where a character's overhead and floor queries were last made (<see cref="SightMap._floorOf"/> <see cref="UnsetFloor"/>: not asked yet there).
     /// </summary>
-    readonly record struct Probe(Vector3 At, int Room, int Generation);
+    readonly record struct Probe(Vector3 At, int Room, int Generation, int RoomsRevision);
     /// <summary>
     /// Each character's last overhead and floor query.
     /// </summary>

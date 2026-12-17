@@ -6,8 +6,9 @@ namespace Meitou.Simulation.Bodies;
 /// for the effects the simulation needs from them: a character inside a medical budget gets the frame time added to its medical time a second time
 /// (<c>FUN_1405cfd90</c>), so the medical rates run 1 to 2 x dt (docs/game/character-stats.md "Time"); its sight pass takes its next sensed
 /// character on that turn (slot <c>0x278</c>, <see cref="HadTurn"/>, docs/game/dialogue.md "Sight"); and the medical and periodic turns time
-/// when a change of the top speed reaches the stats and the mover (<see cref="TopSpeedDelay"/>). One tick stands for one frame of that loop and the
-/// occupied slots in slot order for its character list; each medical turn adds <see cref="World.TickSeconds"/> to
+/// when a change of the top speed reaches the stats and the mover (<see cref="TopSpeedDelay"/>). One <see cref="World.FrameTick"/> stands for one
+/// frame of that loop (every tick at 1x, the last of each <see cref="World.SpeedSteps"/> ticks at speed) and the occupied slots in slot order for
+/// its character list; each medical turn adds the frame's time (<see cref="World.TickSeconds"/> x <see cref="World.SpeedSteps"/>) to
 /// <see cref="CharacterCold.MedicalBudgetSeconds"/>. Serial, once a tick, before the body step.
 /// </summary>
 public sealed class MedicalTimeBudget
@@ -28,9 +29,9 @@ public sealed class MedicalTimeBudget
     public const int PeriodicTurns = 8;
 
     /// <summary>
-    /// Target length of one periodic round on a multiplayer server (ticks): keeps movement speed updates (Sneak, encumbrance, gear, injuries)
-    /// responsive when multiple players' loaded zones raise the alive count (#2394), while staying wide enough that movement XP does not round away
-    /// (#1968).
+    /// Target length of one periodic round on a multiplayer server (frames, ticks at 1x): keeps movement speed updates (Sneak, encumbrance, gear,
+    /// injuries) responsive when multiple players' loaded zones raise the alive count (#2394), while staying wide enough that movement XP does not
+    /// round away (#1968).
     /// </summary>
     public const int ServerPeriodicRoundTicks = 12;
 
@@ -78,7 +79,7 @@ public sealed class MedicalTimeBudget
 
     /// <summary>
     /// The periodic updates this frame: <see cref="PeriodicTurns"/> in single-player (vanilla parity), scaled on a server so a full round finishes
-    /// within <see cref="ServerPeriodicRoundTicks"/> ticks regardless of world population (#2394).
+    /// within <see cref="ServerPeriodicRoundTicks"/> frames (ticks at 1x) regardless of world population (#2394).
     /// </summary>
     public static int PeriodicTurnsFor(World world, int listed) =>
         world.Settings.Server is null ? PeriodicTurns : Math.Max(PeriodicTurns, (listed + ServerPeriodicRoundTicks - 1) / ServerPeriodicRoundTicks);
@@ -96,12 +97,20 @@ public sealed class MedicalTimeBudget
         (uint)slot < (uint)_inView.Length && _inView[slot] is { Seen: true } seen && seen.Generation == generation ? seen.InView : null;
 
     /// <summary>
-    /// One frame of the budgets over the occupied slots: who gets a medical turn gets a tick of extra medical time; the job runs the medical turns
-    /// before the periodic ones (<c>FUN_140787940</c>'s list order).
+    /// One frame of the budgets over the occupied slots, on a <see cref="World.FrameTick"/>: who gets a medical turn gets the frame's time again as
+    /// medical time; the job runs the medical turns before the periodic ones (<c>FUN_140787940</c>'s list order). Between frames nobody has a turn,
+    /// and the in-view flags stay the last frame's, as in the original.
     /// </summary>
     public void Run(World world)
     {
         var table = world.Characters;
+        if (!world.FrameTick)
+        {
+            // Between the frames of a speed step nobody has a turn (World.FrameTick).
+            Array.Clear(_turns);
+            return;
+        }
+
         int listed = table.Count;
         var unflaggedRound = new Round(_unflaggedCursor, UnflaggedTurns);
         var flaggedRound = new Round(_flaggedCursor, FlaggedTurns(_flaggedLastFrame));
@@ -122,7 +131,7 @@ public sealed class MedicalTimeBudget
             bool turn = flag ? flaggedRound.Take(position, listed) : unflaggedRound.Take(position, listed);
             _turns[i] = turn;
             if (flag) flagged++;
-            if (turn && cold.Medical is { Dead: false }) cold.MedicalBudgetSeconds += world.TickSeconds;
+            if (turn && cold.Medical is { Dead: false }) cold.MedicalBudgetSeconds += world.FrameSeconds(world.TickSeconds);
             if (turn) TopSpeedDelay.MedicalTurn(cold, flag);
             if (periodicRound.Take(position, listed)) PeriodicTurn(cold);
             position++;

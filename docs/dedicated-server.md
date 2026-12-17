@@ -55,17 +55,18 @@ and two per parallel job. The line's form:
 
 **Engine**. Code: `src/Meitou.Game/Host/ServerConfigFile.cs`.
 
-`meitou.server.json`, looked for as `meitou.user.json` is (the working directory, then next to the executable), holds a `--server` run's options:
+`meitou.server.json`, looked for in the data folder (`MEITOU_DATA_DIR`), then the working directory, then next to the executable, holds a `--server` run's options:
 each key is a server launch option in camelCase (`--freeze-offline` is `freezeOffline`), a switch `true` or `false`, an option with a value a string
 or a number. Its options are put on the command line ahead of the given ones and checked as they are; a key whose option the command line also
 gives is skipped, so the command line wins. A switch set in the file cannot be turned off from the command line. An unknown key, a wrong value or
 a file that is not JSON (comments and trailing commas are allowed) ends the start with exit code 2. A server the Host game window starts
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
 
-Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendRate`, `motd`, `freezeOffline`, `noOfflineRaids`, `offlineCagesOpen`,
-`forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
-`vendorRespawn`, `dailyRestock`, `perPlayerVendorCats`, `bossRespawn`, `nestRespawn`, `lootRespawn`,
-`uniqueRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouLimit`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`, `noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
+Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendRate`, `motd`, `freezeOffline`,
+`noOfflineRaids`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `mutualWar`, `pvpZone`, `learnInPlace`,
+`interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `vendorRespawn`, `dailyRestock`, `perPlayerVendorCats`, `bossRespawn`,
+`nestRespawn`, `lootRespawn`, `uniqueRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouLimit`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`,
+`noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
 
 ```json
 { "playerMode": "clans", "maxPlayers": 8, "freezeOffline": true, "interactionTime": 0.5, "motd": "Welcome!" }

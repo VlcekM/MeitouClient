@@ -47,6 +47,21 @@ sealed class PointerView(PlayerInterface player)
     long _pointerStamp;
 
     /// <summary>
+    /// The snapshot the pointer was last picked against, and the pointed character's talk and friendly facts then.
+    /// </summary>
+    WorldSnapshot? _pointerSnapshot;
+
+    /// <summary>
+    /// The pointed character's <see cref="CharacterSnapshot.CanTalk"/> when last picked.
+    /// </summary>
+    bool _pointerCanTalk;
+
+    /// <summary>
+    /// The pointed character's <see cref="CharacterSnapshot.RegardsLeadFriendly"/> when last picked.
+    /// </summary>
+    bool _pointerRegardsFriendly;
+
+    /// <summary>
     /// The real seconds a pointer pick holds while only the world moves (3 ticks at 1x): game ticks would run out every frame at 5x.
     /// </summary>
     const double RepickSeconds = 0.1;
@@ -157,7 +172,7 @@ sealed class PointerView(PlayerInterface player)
         if (player.Build.BuildPointer() is { } building) return (-1, player.Mouse, player.CtrlHeld, player.AltHeld, building, null, null);
 
         var snapshot = player.Session.CurrentSnapshot;
-        if (PointerStillValid(snapshot.Tick)) return _pointer;
+        if (PointerStillValid(snapshot)) return _pointer;
 
         player.Picking.BeginShared();
         try
@@ -180,6 +195,10 @@ sealed class PointerView(PlayerInterface player)
         chosen.Target ??= player.Picking.PickWhere(player.Mouse, _ => true);
 
         player.Session.Pointed = chosen.Target ?? CharacterId.None;
+        var pointed = chosen.Target is { } id ? snapshot.Characters.FirstOrDefault(c => c.Id == id) : null;
+        _pointerSnapshot = snapshot;
+        _pointerCanTalk = pointed?.CanTalk ?? false;
+        _pointerRegardsFriendly = pointed?.RegardsLeadFriendly ?? false;
         _pointerView = player.ViewProjection;
         _pointerStamp = Stopwatch.GetTimestamp();
         var hovered = chosen.Target is null ? player.BuildingSelection.PickBuildingAt(player.Mouse) : null;
@@ -188,12 +207,20 @@ sealed class PointerView(PlayerInterface player)
 
     /// <summary>
     /// Whether the last pointer pick still holds, the mouse and modifiers unchanged: within <see cref="CameraRepickSeconds"/> when the view moved,
-    /// else of the same tick (paused) or a later one within <see cref="RepickSeconds"/>.
+    /// else of the same tick (paused) or a later one within <see cref="RepickSeconds"/>, unless the pointed character's talk or friendly facts changed.
     /// </summary>
-    bool PointerStillValid(long tick)
+    bool PointerStillValid(WorldSnapshot snapshot)
     {
+        long tick = snapshot.Tick;
         if (_pointer.Tick < 0 || tick < _pointer.Tick) return false;
         if (_pointer.Mouse != player.Mouse || _pointer.Ctrl != player.CtrlHeld || _pointer.Alt != player.AltHeld) return false;
+
+        if (_pointer.Target is { } id && !ReferenceEquals(snapshot, _pointerSnapshot))
+        {
+            var pointed = snapshot.Characters.FirstOrDefault(c => c.Id == id);
+            if ((pointed?.CanTalk ?? false) != _pointerCanTalk || (pointed?.RegardsLeadFriendly ?? false) != _pointerRegardsFriendly)
+                return false;
+        }
 
         double age = Stopwatch.GetElapsedTime(_pointerStamp).TotalSeconds;
         if (_pointerView != player.ViewProjection) return age < CameraRepickSeconds;

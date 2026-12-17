@@ -56,9 +56,13 @@ internal sealed class MeitouMyGuiScreens
     /// Returns whether a non-screen overlay <paramref name="c"/> (left-edge tutorial strip or top-right Feedback button) is rendered natively by
     /// this class in Meitou UI mode.
     /// </summary>
-    public static bool HandlesOverlayControl(UiControl c) =>
-        c.Name == FeedbackPanel.FeedbackButton
-        || c.Name.StartsWith("tutorial-", StringComparison.Ordinal)
+    public static bool HandlesOverlayControl(UiControl c) => c.Name == FeedbackPanel.FeedbackButton || IsTutorialOverlay(c);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> belongs to the tutorial hint strip or popup (<see cref="DrawOverlays"/>).
+    /// </summary>
+    static bool IsTutorialOverlay(UiControl c) =>
+        c.Name.StartsWith("tutorial-", StringComparison.Ordinal)
         || c.Name.StartsWith("Tutorial", StringComparison.Ordinal);
 
     #endregion
@@ -66,8 +70,8 @@ internal sealed class MeitouMyGuiScreens
     #region Entry Points
 
     /// <summary>
-    /// Draws the left-edge tutorial hint strip, floating tutorial popup (<c>tutorial-window-*</c>), and top-right <c>FEEDBACK</c> button from
-    /// <paramref name="controls"/> onto <paramref name="canvas"/> with smooth slide-in and pop-in animations.
+    /// Draws the left-edge tutorial hint strip and floating tutorial popup (<c>tutorial-window-*</c>) from <paramref name="controls"/> onto
+    /// <paramref name="canvas"/> with smooth slide-in and pop-in animations. The <c>FEEDBACK</c> button is <see cref="DrawFeedbackButton"/>'s.
     /// </summary>
     public bool DrawOverlays(KitCanvas canvas, PlayerInterface player, IReadOnlyList<UiControl> controls, float baseScale)
     {
@@ -89,7 +93,7 @@ internal sealed class MeitouMyGuiScreens
         for (int i = 0; i < controls.Count; i++)
         {
             var c = controls[i];
-            if (!HandlesOverlayControl(c) || c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+            if (!IsTutorialOverlay(c) || MeitouPanelHelpers.TooSmall(c)) continue;
 
             if (c.Name.StartsWith("tutorial-window-", StringComparison.Ordinal))
             {
@@ -99,12 +103,7 @@ internal sealed class MeitouMyGuiScreens
             }
 
             canvas.Input.CoverWith(c);
-            if (c.Name == FeedbackPanel.FeedbackButton)
-            {
-                DrawForgedButton(canvas, c, ptr, mouseDown, primary: false, danger: false, baseScale);
-                drew = true;
-            }
-            else if (c.Name == "tutorial-highlight" || (c.Type == "Widget" && c.Background.W > 0.01f && c.Background.X > 0.7f && c.Background.Y > 0.7f))
+            if (c.Name == "tutorial-highlight" || (c.Type == "Widget" && c.Background.W > 0.01f && c.Background.X > 0.7f && c.Background.Y > 0.7f))
             {
                 // Preserve the pulsing tutorial highlight box with restrained brass tint.
                 var tint = new Vector4(canvas.Tokens.BrassLight.X, canvas.Tokens.BrassLight.Y, canvas.Tokens.BrassLight.Z, MathF.Min(c.Background.W, 0.28f));
@@ -165,6 +164,31 @@ internal sealed class MeitouMyGuiScreens
 
         canvas.Scale = prevScale;
         return drew;
+    }
+
+    /// <summary>
+    /// Draws the top-right <c>FEEDBACK</c> button (<see cref="FeedbackPanel.AddFeedbackButton"/>) from <paramref name="controls"/>: the last of the
+    /// frontend layer, over the HUD, the title menu, the Esc menu and every dialog, wherever the classic screens show it (the Graphics settings'
+    /// hidden HUD included), as its press is taken before anything else; returns whether it was drawn.
+    /// </summary>
+    public bool DrawFeedbackButton(KitCanvas canvas, PlayerInterface player, IReadOnlyList<UiControl> controls, float baseScale)
+    {
+        if (!player.UiVisible) return false;
+
+        // The frame adds the button among its last controls (PlayerInterface.AddFrameControls), so look from the end.
+        for (int i = controls.Count - 1; i >= 0; i--)
+        {
+            var c = controls[i];
+            if (c.Name != FeedbackPanel.FeedbackButton || MeitouPanelHelpers.TooSmall(c)) continue;
+
+            float prevScale = canvas.Scale;
+            canvas.Scale = baseScale;
+            canvas.Input.CoverWith(c);
+            DrawForgedButton(canvas, c, player.Mouse, canvas.Input.LeftDown, primary: false, danger: false, baseScale);
+            canvas.Scale = prevScale;
+            return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -284,7 +308,7 @@ internal sealed class MeitouMyGuiScreens
             var c = controls[i];
             if (c.Type == "ScrollBar") scrollBar = c;
             if (c.Type == "Window" || windowHeaders.Contains(c)) continue;
-            if (c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+            if (MeitouPanelHelpers.TooSmall(c)) continue;
             if (MeitouPanelHelpers.ClippedAway(c)) continue;
 
             if (IsHiddenChrome(c))

@@ -237,9 +237,18 @@ sealed class GameOptions
     /// </summary>
     public bool? RagdollProxy;
     /// <summary>
+    /// <c>--animation-proxy</c>: with <c>--server</c>, whether the server runs the lightweight animation proxy (<see cref="Simulation.ServerScaling.AnimationProxy"/>);
+    /// null: the server settings' default.
+    /// </summary>
+    public bool? AnimationProxy;
+    /// <summary>
     /// <c>--listen</c>: with <c>--server</c>, the port the replication hub accepts clients on (docs/replication.md "Transport and fan-out"); null: none.
     /// </summary>
     public int? Listen;
+    /// <summary>
+    /// <c>--listen-bind</c>: with <c>--listen</c> over UDP or TCP, the IP address the hub's listener binds to; null: every address.
+    /// </summary>
+    public string? ListenBind;
     /// <summary>
     /// The kind of socket link a hub listens on and a client connects over (docs/launch-options.md <c>--transport</c>): TCP for <c>tcp</c>, else UDP (the
     /// default; <c>steam</c> has links of its own). A <c>--connect</c> address with a scheme names its own.
@@ -592,6 +601,7 @@ sealed class GameOptions
           --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
           --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
           --ragdoll-proxy <on|off>   with --server: a whole-body ragdoll is one root body on the server, limbs and carried bodies are the replicas' own (default on)
+          --animation-proxy <on|off> with --server: lightweight animation proxy on the server, multi-layer blending on replicas (default on)
           --ui <faithful|meitou>      UI mode, independent of graphics; also available in the settings (default meitou; --low-end: faithful)
           --ui-showcase              with --screenshot: capture HUD, inventory, stats, map, menus, a trade with the nearest trader and a conversation in either UI mode
           --ui-panel <name>          with --screenshot: open one HUD/panel for the picture (hud, hud-expanded, inventory, stats, overview, menu, title, ...)
@@ -762,10 +772,39 @@ sealed class GameOptions
     /// </summary>
     static void CheckListeners(GameOptions g)
     {
+        CheckListenBind(g);
         CheckListener(g, "rcon", g.RconPort, g.RconBind);
         CheckListener(g, "admin", g.AdminPort, g.AdminBind);
 
         if (g.AdminPort is not null && g.StopWithHost) throw new ArgumentException("--admin-port requires a dedicated server");
+    }
+
+    /// <summary>
+    /// <c>--listen-bind</c> needs <c>--listen</c> over a socket (Steam's links have no address) and an IP address; over UDP an IPv4 one, or
+    /// <c>::</c> for every address (the UDP library binds IPv4 only when bound).
+    /// </summary>
+    static void CheckListenBind(GameOptions g)
+    {
+        if (g.ListenBind is not { } text) return;
+
+        if (g.Listen is null) throw new ArgumentException("--listen-bind needs --listen <port>");
+        if (Steamworks.SteamTransports.Wanted(g)) throw new ArgumentException("--listen-bind binds a udp or tcp listener: drop --transport steam");
+
+        var bind = Transports.SpecificBind(BindAddress("--listen-bind", text));
+        if (bind is { AddressFamily: System.Net.Sockets.AddressFamily.InterNetworkV6 } && g.EffectiveTransport == TransportKind.Udp)
+            throw new ArgumentException($"--listen-bind over udp takes an IPv4 address: {text}");
+    }
+
+    /// <summary>
+    /// The address a <paramref name="option"/> bind value names; an <see cref="ArgumentException"/> unless it is a full IPv4 address (four numbers)
+    /// or an IPv6 one, so a port typed in its place ("27015", which IPAddress would read as 0.0.105.143) is refused.
+    /// </summary>
+    static System.Net.IPAddress BindAddress(string option, string text)
+    {
+        bool full = text.Contains(':') || text.Count(c => c == '.') == 3;
+        if (full && System.Net.IPAddress.TryParse(text, out var address)) return address;
+
+        throw new ArgumentException($"{option} must be an IP address: {text}");
     }
 
     /// <summary>
@@ -777,8 +816,7 @@ sealed class GameOptions
         if (port is null) throw new ArgumentException($"--{name}-bind needs --{name}-port <port>");
         if (g.Listen is null) throw new ArgumentException($"--{name}-port needs --listen <port>");
         if (port is < 1 or > 65535) throw new ArgumentException($"--{name}-port must be 1 to 65535");
-        if (bind is not null && !System.Net.IPAddress.TryParse(bind, out _))
-            throw new ArgumentException($"--{name}-bind must be an IP address: {bind}");
+        if (bind is not null) BindAddress($"--{name}-bind", bind);
     }
 
     /// <summary>
@@ -914,6 +952,9 @@ sealed class GameOptions
                 break;
             case "--listen":
                 g.Listen = int.Parse(Next(), CultureInfo.InvariantCulture);
+                break;
+            case "--listen-bind":
+                g.ListenBind = Next();
                 break;
             case "--send-rate":
                 g.SendRate = Math.Max(1, int.Parse(Next(), CultureInfo.InvariantCulture));
@@ -1109,6 +1150,7 @@ sealed class GameOptions
             NavZoneBudget = StopWithHost ? Simulation.ServerScaling.NoNavZoneBudget : defaults.NavZoneBudget,
             SendRate = SendRate ?? defaults.SendRate,
             RootProxy = RagdollProxy ?? defaults.RootProxy,
+            AnimationProxy = AnimationProxy ?? defaults.AnimationProxy,
         };
     }
 
@@ -1232,6 +1274,9 @@ sealed class GameOptions
                 break;
             case "--ragdoll-proxy":
                 g.RagdollProxy = ParseOnOff(Next(), "--ragdoll-proxy");
+                break;
+            case "--animation-proxy":
+                g.AnimationProxy = ParseOnOff(Next(), "--animation-proxy");
                 break;
             default:
                 return false;

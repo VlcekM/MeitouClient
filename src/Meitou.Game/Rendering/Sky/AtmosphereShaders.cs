@@ -355,10 +355,12 @@ static class AtmosphereShaders
         // pixel and a half wide (the relief moves the level by about 0.2 a unit of ground).
         // Its open water (any water over the ground, not the rim) sets atmoPuddle: kenshiLight reflects the sky the dome draws there (atmoSkyReflection).
         bool atmoPuddle = false;
+        // Whether wetGround changes anything here: level ground, wet enough, puddles shown.
+        bool wetGroundShows(vec3 level, float wet, float shown) { return level.y > 0.975 && wet > 0.2 && shown > 0.0; }
         void wetGround(vec3 world, vec3 level, float absorbance, float wet, float rain, float pixel, float hollow, float shown, inout vec3 n, inout vec4 surface)
         {
+            if (!wetGroundShows(level, wet, shown)) return;
             float even = smoothstep(0.975, 0.997, level.y);
-            if (even <= 0.0 || wet <= 0.2 || shown <= 0.0) return;
             vec3 at = vec3(world.x, 0.0, world.z);
             float low = 0.6 * wetNoise(at / 80.0) + 0.4 * wetNoise(at / 15.0) + 0.1 * (wetNoise(at / 3.0) - 0.5) * (1.0 - smoothstep(1.5, 3.0, pixel)) - hollow;
             float fill = smoothstep(0.2, 1.0, wet) * mix(0.47, 0.3, clamp(absorbance, 0.0, 1.0)) - (1.0 - even) * 0.3;
@@ -639,11 +641,22 @@ static class AtmosphereShaders
         // there too: the characters' gathered light takes back the share the character itself hides (CharacterOcclusionPass.Apply).
         float ambientGlossOut = 0.0;
         int atmoReceiver = 0;
+        // LIGHTING_NO_PROBES (LeanLighting.NoProbes): the world has no probe GI, so uGiParams is what WorldGpuBuilder publishes without them: x 0 and
+        // of z only the reflections' bit 2 and the mods' normals' bit 32. The probes' and the traced sun's lookups are then dead code the compiler
+        // drops; their registers were the program's whether they ran or not. LIGHTING_LEAN is that without the sun shadows too.
+        #ifdef LIGHTING_LEAN
+        #define LIGHTING_NO_PROBES
+        #endif
+        #ifdef LIGHTING_NO_PROBES
+        #define GI_BITS (int(uGiParams.z + 0.5) & 34)
+        #else
+        #define GI_BITS int(uGiParams.z + 0.5)
+        #endif
         // How much of the sun at a world point is written apart (tracedSunOut), on every receiver but the impostors: all of it while the contact shadows take the sun alone (bit 8:
         // with its cascades, PostProcess.ContactSun); while this view traces (uGiParams.z bit 4, uMsFlags.w above 0; the traced sun is the main view's) all of it at every depth.
         float atmoTracedShare(vec3 world)
         {
-            int bits = int(uGiParams.z + 0.5);
+            int bits = GI_BITS;
             if (atmoReceiver < 0) return 0.0;
             if ((bits & 8) != 0) return 1.0;
             if ((bits & 4) == 0 || uMsFlags.w < 0.5) return 0.0;
@@ -667,7 +680,7 @@ static class AtmosphereShaders
             vec3 shadowPoint = world + vec3(0.0, atmoShadowLift, 0.0);
             // LIGHTING_LEAN (LeanLighting): no sun shadows, probes or traced sun this frame, so the term is 0 and the lookups below are dead code
             // the compiler drops; their registers were the program's whether they ran or not.
-            #ifdef LIGHTING_LEAN
+            #ifdef LIGHTING_NO_PROBES
             float tracedShare = 0.0;
             #else
             float tracedShare = atmoTracedShare(world);
@@ -694,7 +707,7 @@ static class AtmosphereShaders
             vec3 tracedSun = vec3(0.0);
             if (tracedShare > 0.0)
             {
-                msTraced = (int(uGiParams.z + 0.5) & 8) == 0;   // the rays hold the cascades' casters; the contact shadows' sun keeps its cascades
+                msTraced = (GI_BITS & 8) == 0;   // the rays hold the cascades' casters; the contact shadows' sun keeps its cascades
                 tracedSun = sunBase * kenshiShadow(shadowPoint, n) * atmoSelfShadow * tracedShare;
                 msTraced = false;
             }
@@ -721,7 +734,7 @@ static class AtmosphereShaders
             // Meitou probe GI: the probes' irradiance (sky seen past the geometry, light bounced off it) in place of the sky's, and the sky's
             // reflection dimmed as much as the probes dim the sky (an occluded corner reflects no sky).
             float specularOcclusion = 1.0;
-            #ifdef LIGHTING_LEAN
+            #ifdef LIGHTING_NO_PROBES
             const bool useGi = false;
             #else
             bool useGi = uGiParams.x > 0.5 && (!giInterior || uGiParams.w > 0.5);
@@ -729,7 +742,7 @@ static class AtmosphereShaders
             #ifdef GI_IN_SHADER
             // The traced lamp shadows' receivers among the fragments that read the probes themselves: while the lamps are traced (uGiParams.z bit 16) a character writes
             // its normal and albedo with bit 19, which the lamp pass alone reads (docs/render-lights.md "Traced lamp shadows").
-            if (atmoReceiver == 3 && (int(uGiParams.z + 0.5) & 16) != 0)
+            if (atmoReceiver == 3 && (GI_BITS & 16) != 0)
             {
                 uvec2 o = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
                 uvec3 c = uvec3(sqrt(clamp(albedo, 0.0, 1.0)) * 255.0 + 0.5);
@@ -745,7 +758,7 @@ static class AtmosphereShaders
             // z is bits: 1 the resolve, 2 the reflections, which want every lit surface and its gloss too (docs/render-gi.md "Reflections"), 4 the traced sun.
             // With the lamps traced and the probes not lighting (16 and 64: no resolve runs) every lit fragment stores its surface marked as the
             // resolve's (bit 8), the lamps' receivers (docs/render-lights.md "Traced lamp shadows").
-            int giFlags = int(uGiParams.z + 0.5);
+            int giFlags = GI_BITS;
             bool lampSurface = !useGi && (giFlags & 80) == 80;
             if (useGi ? (giFlags & 3) != 0 : (giFlags & 2) != 0 || lampSurface)
             {
@@ -787,7 +800,7 @@ static class AtmosphereShaders
             }
             // A code mod's post pass reads the surfaces' normals (uGiParams.z bit 32, docs/modding.md "Post passes"): a fragment that stored none
             // above (no resolve, no reflections, or one that reads the probes itself) stores its own, and nothing else.
-            if ((int(uGiParams.z + 0.5) & 32) != 0 && giAlbedoOut.xy == uvec2(0u)) giAlbedoOut.xy = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
+            if ((GI_BITS & 32) != 0 && giAlbedoOut.xy == uvec2(0u)) giAlbedoOut.xy = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
             vec3 envSpecular = vec3(0.0);
             if (uAtmoMaps.y > 0.5)
             {
@@ -798,7 +811,7 @@ static class AtmosphereShaders
             #ifdef GI_IN_SHADER
             // A character whose light is gathered (bit 19 above): its reflection of the sky takes the hue of its ambient light, which the gather then turns into
             // what its rays found (CharacterOcclusionPass.Apply). The sky's own colour on a face indoors was a blue veil over a room lit warm.
-            if (atmoReceiver == 3 && (int(uGiParams.z + 0.5) & 16) != 0)
+            if (atmoReceiver == 3 && (GI_BITS & 16) != 0)
             {
                 float envLevel = dot(envDiffuse, vec3(0.2126, 0.7152, 0.0722));
                 if (envLevel > 1e-6) envSpecular = envDiffuse * (dot(envSpecular, vec3(0.2126, 0.7152, 0.0722)) / envLevel);

@@ -184,7 +184,8 @@ static class ClanSave
 
     /// <summary>
     /// One clan: what the capture keeps of the player faction (its money, rename, squad AI options, "Bandits loot the player" option, the factions
-    /// met and the town knowledge; its home is found again at every load) and its row for each game data faction, its research, formation and camps.
+    /// met, the maps read and the town knowledge; its home is found again at every load) and its row for each game data faction, its research,
+    /// formation and camps.
     /// </summary>
     static SaveClan ClanOf(PlayerFaction faction, PopulationData data, World world, SaveClans? loaded)
     {
@@ -207,6 +208,7 @@ static class ClanSave
         clan.Camps.AddRange(faction.Camps.Select(c => new SaveClanCamp(c.Site, c.TownId, (int)c.Known)));
         ClanBuildingSave.Capture(world, data, faction, clan, loaded?.Clans.FirstOrDefault(c => c.Id == record.Id));
         clan.Known.AddRange(faction.KnownFactions.Order().Where(f => relations.FactionOf(f) is not null).Select(f => relations.Record(f).Id));
+        clan.MapsRead.AddRange(faction.MapsRead);
         for (int site = 0; site < faction.Towns.Length && site < data.Sites.Count; site++)
         {
             if (faction.Towns[site] != 0 && data.Sites[site].InstanceId.Length > 0)
@@ -329,7 +331,7 @@ static class ClanSave
         data.FactionIndex(clanId) is var index && data.Relations.IsClan(index) ? world.Players.Of(index) : null;
 
     /// <summary>
-    /// The clan's money, rename, dissolution, squad AI options and "Bandits loot the player" option.
+    /// The clan's money, rename, dissolution, squad AI options, "Bandits loot the player" option and maps read.
     /// </summary>
     static void RestoreOptions(SaveClan clan, PlayerFaction faction)
     {
@@ -340,6 +342,7 @@ static class ClanSave
         faction.SquadAi = (SquadAi)clan.SquadAi;
         faction.BanditsLoot = clan.BanditsLoot;
         faction.Formation = clan.Formation;
+        faction.SetMapsRead(clan.MapsRead);
     }
 
     /// <summary>

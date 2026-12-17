@@ -308,7 +308,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Smiths` | Public | each crafting bench's smith |  |
 | `Epoch` | Public | `World.Epoch`: a counter of the worlds the process made | another value after a new game or a load |
 | `Clock` | Public | `ClockView`: the world's `GameHours` and tick length with the host's `ClockMode` (speed, last speed, requested pause, loading hold, speed buttons, sunrise, sunset, days a year); `ToGameClock()` and `ToSimulationClock()` make a replica session's clocks | `World.ClockMode` is an input like `GameHours` (not hashed or saved) that `WorldSession` sets with each tick and each paused step (the paused step publishes again when it changes). Made each publish; a world with no host clock shows 1x running |
-| `Rules` | Public | `WorldRules`: the seed, the 28 `WorldSwitch` flags (the Fixes and gameplay pages), `Luckyren`, `StorageLevelsApply`, `GroundItems.Limit` and a copy of the population's `BodyOptions` (size limits, damage multiplier, experience rates) | the same object while unchanged |
+| `Rules` | Public | `WorldRules`: the seed, the `WorldSwitch` flags (the Fixes and gameplay pages), `Luckyren`, `StorageLevelsApply`, `GroundItems.Limit` and a copy of the population's `BodyOptions` (size limits, damage multiplier, experience rates) | the same object while unchanged |
 | `RulesRevision` | Public | counts the changes of `Rules` |  |
 | `HumanFactions` | Public | every human faction (`PlayerRoster.Factions`): index, string id, the name its players gave it, whether it is a clan | compared with the last list without building one; the same list while unchanged |
 | `Players` | Public | the session's seats: seat number, faction index, the player's name, whether nobody holds it (`SeatListing`; no identity: "Moderation"); the overview's Clan tab lists them | compared with the last list without building one; the same list while unchanged |
@@ -404,7 +404,8 @@ Members of a record, class or struct (`RecordShape`):
   public fields only; wire order is the constructor's parameters, then the settable members (base class first, then by name), then the filled ones: reflection order is not a contract.
 - Computed properties (no setter, no backing field) are skipped. The build **fails** for state the codec cannot reach: a get-only automatic property no constructor
   parameter sets, a non-public field no member stands for (a member whose name is the field's without the underscore stands for it), `object`, an interface or abstract
-  type without registered derived types, a delegate, a ref struct. `[WireIgnore]` on a member or field says the receiver derives it.
+  type without registered derived types, a delegate, a ref struct. `[WireIgnore]` on a member or field says the receiver derives it; so does
+  `[NonSerialized]` on a field, for a cache in `Meitou.Data`, which cannot see `[WireIgnore]`.
 - Layout of a record: first its flags, one bit for each `bool` member and for each member that may be absent (a nullable value, or a reference other than a string:
   its presence), in member order; then the other members in order, an absent one nothing. A struct is a record without the null check.
 - Supported types: the primitives above, enums, `string`, vectors, `CharacterId` and every id struct (as records), `Nullable<T>`, arrays, `IReadOnlyList`, `IReadOnlyCollection`,
@@ -671,7 +672,8 @@ events are fed to `ReplicaSessionEvents` stamped with the frame's tick (`FeedDer
 | `Blood` splash | a hit reaction | no |
 | `Blood` explosion marks | a bomb's burst cannot be told from the state | yes (`Bursts` stream) |
 | `Floater` (damage, XP, `Ate {1}`...), `CombatHit` | the exact numbers are the server's | yes |
-| `Sound` Alert, Victory, TurretShot, Shot, BoltHit, BoltStuck, Eat, FedToMachine, PickedUp, mods' `PostSound` | AI and machine states, or posted by code | yes |
+| `Sound` Alert, WallBroken, Shot, BoltStuck | animal `Threatened` rising, building `Destroyed` rising, `CrossbowShots` dropping, projectile `Stuck` rising | no |
+| `Sound` Victory, TurretShot, BoltHit, Eat, FedToMachine, PickedUp, Unlocked, Locked, mods' `PostSound` | AI, armour/actor states, or posted by code | yes |
 | `Message`, `Said`, `Knockout`, `ModFault` | factions' news, dialogue lines, mod faults (out of view or faction level) | yes |
 
 **Observed** (a search of the simulation and the interface): no popup is posted when a character goes unconscious or dies; the `Knockout` notice is the stealth knock-out try's result, which the server alone knows (kept), so no popup is derived.
@@ -929,6 +931,7 @@ the towns' player shops and their signs (`PlayerShops`, `ShopSigns`, `SetShopSig
 (`PlayerShopListing.TownOwner`). Version 42 adds the floor of a shop sign's spot (`ShopSignSpot.Floor`). Version 44 adds a cooperative joiner's own creation squad
 (`SeatView.CreationMembers`): every new player of a shared-faction server after the first gets the start's squad of its own and the character editor on it.
 Version 46 adds a player's feedback save (`HostRequestKind.FeedbackSave`; `HostResult.Failed`, `Off`, `TooLarge`; `WorldRules.NoFeedbackSaves`; "Host and join").
+Version 52 adds `CharacterSnapshot.AnimationIntent` (`ServerScaling.AnimationProxy`), moves `CharacterSnapshot.Skills` to `SnapshotBucket.Derived`, and allows `MoveRoutes` trailers on any `OrderCommand`.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1042,6 +1045,11 @@ needs a merge for character sets, element lists and the tables. A delta from the
 link of `--listen` and `--connect`; `--transport tcp` keeps the TCP one ([launch options](launch-options.md)). A server listens on one kind; `Transports.Listen` and `Transports.ConnectAsync` map a
 `TransportKind` (`Udp`, `Tcp`) to the links, and `TransportAddress.TryParse` reads `host:port` (the `--transport` kind), `udp://host:port` and `tcp://host:port`.
 
+**Binding.** A listener binds every address unless `--listen-bind` names one (`Transports.SpecificBind`: `0.0.0.0` and `::` are every address,
+an IPv4-mapped one its IPv4 address); the listening line then shows it (`udp:127.0.0.1:27015`). TCP binds that address alone; UDP takes only an
+IPv4 one and leaves IPv6 closed (`UdpHost.Listen`: the library always opens an IPv4 socket and keeps a failed IPv6 bind silent). A UDP client of a
+server on this machine (`127.0.0.1`, `::1`) binds that loopback address, any other client every address.
+
 **Channel.** Every message (hello, frames, commands, interest, queries, replies, keep-alives) is one send on channel 0, `DeliveryMethod.ReliableOrdered`, so the delta scheme of "Zone chunks and overlays" gets what
 it assumes: no message lost, none repeated, in the order sent. The library cuts a message larger than the path's MTU into fragments and joins them (up to 8 MiB: `MaxFragmentsCount` is set from the smallest
 MTU); small messages sent together share a datagram. A message that arrives on another channel or method is ignored. The reliable window is 64 datagrams (a constant of the library), so a link carries at
@@ -1090,6 +1098,10 @@ manager counted 424 KB/s sent in 390 datagrams/s (1.1 KB each) and 4.3 KB/s rece
 Every run kept 256 to 297 frames/s with no failed frame, no closed link and no dropped send. A lost datagram holds back the ordered stream until it is sent again; with the library's own 2.1 round trips the
 1% and 5% rows were 767 and 1326 ms (1.3: 529 and 1064 ms; 1.0 in two runs: 262 to 427 and 792 to 827 ms), hence the default of 1.0. A killed bot process (`kill -9`, no disconnect datagram): the hub's next log line, 19 s later, showed 0 clients (the 10 s timeout plus the log's 10 s step), and the 20 bots started again took the
 20 seats they had.
+
+## Animations on a replica
+
+**Engine.** With `ServerScaling.AnimationProxy` (on by default; `--animation-proxy off` disables it), a `--server` runs only gameplay-coupled animation steps (`DrawYaw` for `SightMap`, `Strafing` for fight footwork, relocating root motion, `HoldsStill` and posture end timers `FinishStandUp`/`FinishCrouch`/`FinishBedExit`) and publishes compact `CharacterSnapshot.AnimationIntent` (`Public`) with `Animations` empty. `ReplicaAnimations` (`ReplicaSession.Animations`) runs `AnimationSystem.StepRemote` locally per character before `ReplicaRagdolls` and `ReplicaDerivedEvents`, populating `Animations` from the snapshot and intent.
 
 ## Ragdolls on a replica
 
@@ -1574,7 +1586,14 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 
 - **Trigger**: `/unstuck` in chat or **Esc > Unstuck** (both UI styles, and the integrated Esc-menu sidebar; shown only on a server) sends `UnstuckCommand` for the seat's selected character(s).
 - **Safeguards**: refuses dead, imprisoned, carried, or in-combat characters. Starting stops the character's orders and runs a 10-game-second wind-up (`CharacterSnapshot.Bar` shows `"Unstucking"`), cancelled with no cooldown spent if the character enters combat, takes a hit (`CombatSlot.HitTick`), dies, is imprisoned, or is picked up. Completing a relocation sets a 5-minute per-character cooldown.
-- **Destination**: nudges the character to the nearest walkable, non-water, non-door navmesh polygon (preferring the same floor and a connected component of at least 4 polygons, inset from polygon edges, nudged at least 6 units when already on a surface). Never lands inside another non-allied human faction's outpost (`PlayerTown` + 20-unit buffer or its enclosed gate code), inside another non-allied human faction's building, inside a locked building the character did not start in, or across a closed gate into an enclosed region; a character trapped inside a foreign player outpost is moved to the nearest open-world spot outside it. Releases beds, chairs, turrets and active ragdolls/proxies on relocation.
+- **Destination**: nudges the character to the nearest walkable, non-water, non-door navmesh polygon (preferring the same floor and ground that goes
+  on into a zone that is not loaded, `NavFrontier.LeadsOut`: never ground closed inside the loaded zones, such as a pocket among rock arches; the
+  original's tiles have such pockets too, **Verified** in `tile28.30.hkt` by joining its faces on shared edges: a 27-face region at about -16100,-6800
+  shares no edge with the rest and has no tile-border edge; inset from polygon edges, nudged at least 6 units when already on a surface). Never lands
+  inside another non-allied human faction's outpost (`PlayerTown` + 20-unit buffer or its enclosed gate code), inside another non-allied human
+  faction's building, inside a locked building the character did not start in, or across a closed gate into an enclosed region; a character trapped
+  inside a foreign player outpost is moved to the nearest open-world spot outside it. Releases beds, chairs, turrets and active ragdolls/proxies on
+  relocation.
 - **Operator**: RCON / web console `unstuck <player|identity> [character|--all]` relocates immediately without wind-up, combat check or cooldown ([RCON](dedicated-server.md#rcon)).
 
 ## Host and join

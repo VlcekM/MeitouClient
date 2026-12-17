@@ -307,6 +307,7 @@ sealed class TutorialManager
         _dirty = false;
         try
         {
+            if (Path.GetDirectoryName(_path) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
             using var w = new BinaryWriter(File.Create(_path));
             w.Write(Magic);
             w.Write((uint)Names.Length);

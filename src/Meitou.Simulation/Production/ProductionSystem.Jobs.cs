@@ -486,13 +486,13 @@ public sealed partial class ProductionSystem
     /// cap (<c>output rate</c>: MkI 6, MkII 11, MkIII 16, whose descriptions promise levels 5, 10 and 15, <b>Observed</b>; the field read as the cap
     /// is +0x1a4, not traced to the record). The gain also depends on the raw stat, not the injured one.
     /// </summary>
-    void Train(ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
+    void Train(World world, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
     {
         if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = StrictMathF.Atan2(site.Position.X - n.Position.X, site.Position.Z - n.Position.Z);
         HoldForTraining(cold, m.Data.Stat);
         m.Operators++;
         cold.Operating = true;
-        TrainingXp(cold, m.Data, dt);
+        TrainingXp(world, cold, m.Data, dt);
     }
 
     /// <summary>
@@ -532,10 +532,10 @@ public sealed partial class ProductionSystem
     /// A training dummy's work step (<c>UseableStuff</c> vfunc 0x4b0, <see cref="Train"/>): <paramref name="data"/>'s <c>stat used</c> rises at
     /// <see cref="TrainingRate"/> up to its cap.
     /// </summary>
-    void TrainingXp(CharacterCold cold, Meitou.Data.Gameplay.Construction.MachineData data, float dt)
+    void TrainingXp(World world, CharacterCold cold, Meitou.Data.Gameplay.Construction.MachineData data, float dt)
     {
         if (cold.Stats is { } stats && cold.Race is { } race)
-            _xp.Capped(stats, race, (Meitou.Data.Gameplay.Bodies.StatsEnumerated)data.Stat, dt, TrainingRate, data.OutputValue);
+            _xp.Capped(stats, race, (Meitou.Data.Gameplay.Bodies.StatsEnumerated)data.Stat, world.FrameSeconds(dt), TrainingRate, data.OutputValue);
     }
 
     /// <summary>

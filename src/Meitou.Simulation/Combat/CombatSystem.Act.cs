@@ -1554,10 +1554,12 @@ public sealed partial class CombatSystem
     /// </summary>
     public void IndexAttackers(World world)
     {
+        int n = world.Characters.HighWater;
         _index.Build(_read, world.Characters, world.Grid);
+        _indexedTick = world.Tick;
+        _indexedSize = n;
 
         // FightersAt's counts, once per target: asked per attacker, a crowd round one target would walk its list once per member.
-        int n = world.Characters.HighWater;
         if (_fightersAt.Length < n) _fightersAt = new int[Math.Max(n, _fightersAt.Length * 2)];
         for (int t = 0; t < n; t++) _fightersAt[t] = _index.AttackersOf(t).IsEmpty ? 0 : CountFightersAt(world, t);
     }

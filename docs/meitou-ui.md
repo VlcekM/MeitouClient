@@ -35,7 +35,8 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 - Only the surface painted last under the pointer shows its tooltip (`KitInput.TopSurface`, kept from the last frame). A dock or window registers
   its hit area (`RegisterHitArea`, `RegisterOverlayHitArea`) before drawing its contents, which covers whatever was painted under the pointer
   before it; code painting faithful controls reports them with `KitInput.CoverWith` (a context menu's plate with `Cover`). A frontend dialog
-  covers the whole screen; the HUD edit mode shows no tooltips.
+  covers the whole screen; the HUD edit mode shows no tooltips. A widget naming an item shows that item's full tooltip with
+  `KitInput.SetItemTooltip` (the trade window's rows); it shows only while no widget painted later sets its own.
 - `MeitouUiRenderer` rounds every rect's edges (rects, plates, wells, 9-slices, sprites; not shadows, lines or rotated icons) to whole framebuffer
   pixels, a non-empty side at least 1px: at a fractional HUD scale an unsnapped edge draws part-transparent and abutting pieces show a seam.
 - One paper (primary) action per screen; everything else is a plate.
@@ -67,7 +68,7 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     (Dismantle, pause, doors, mod buttons) in the grid under the rows; a click runs `PlayerInterface.ExecuteUiAction`, the For sale button asks
     for confirmation, [house purchase](simulation.md#town-house-purchases)). **Observed** (headless run on a new game's save in Stack: a
     Small Shack for c.1,500, the confirmation, the purchase). Its stat rows show each stat's trained level and change to the effective value as
-    the stats window does (`MeitouStatsWindow.ReadStat`, `HudStatLine.Stat`); with `Effective stat values` (`HudEffectiveStats`, default off,
+    the stats window does (`MeitouStatsWindow.ReadStat`, `HudStatLine.Stat`); with `Effective stat values` (`HudEffectiveStats`, default on,
     nested under Meitou UI in Settings -> Interface and on the Inspector in Edit HUD mode) they instead show the effective total coloured by its
     modifier, matching the Faithful panel and original Kenshi.
     Edit-mode options: `Rib cage` / `Clean bars`, `Bar colours: Paper` (default, the game's paper bar textures) / `Colour` (`HudBarColours`;

@@ -634,7 +634,9 @@ public sealed class ReflectionPass : IDisposable
 
         // The sky derives its rays with the backend's clip depths (DEPTH_NEAREST, DEPTH_SKY), so its matrix follows the scene convention.
         var skyProjection = rotation * DepthConvention.Apply(Perspective(camera.FieldOfView, aspect, 1, 1000));
-        sky.PrepareClouds(skyProjection, _width, _height, mirroredEye, reflection: true);
+
+        // The fog pass below hides the sky where the volumes are opaque along the reflected ray: no march there (RunFog).
+        sky.PrepareClouds(skyProjection, _width, _height, mirroredEye, reflection: true, fogVolumes: FogVolumes);
         var cmd = Gpu.BeginNative("reflection");
         bool unlit = NoShadows && !FaithfulShadows;
 

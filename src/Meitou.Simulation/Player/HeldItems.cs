@@ -953,7 +953,7 @@ sealed class HeldItems(PopulationData? data)
     static bool Reaches(World world, PlayerSeat seat, HeldItem held, int s)
     {
         if (held.From.Holder == ItemHolder.Nowhere) return true;
-        if (DropSpot(world, held) is not var (from, _)) return false;
+        if (Beside(world, held) is not var (from, _)) return false;
 
         var at = world.Characters.Next[s].Position;
         float reach = HeldItemTheft.FromPlayerWindow(world, seat, held) ? GiveRange : StealRange;
@@ -966,8 +966,8 @@ sealed class HeldItems(PopulationData? data)
     /// <summary>
     /// Drops the held item on the ground (<c>FUN_1407136a0</c>): out of the player's own windows (a character of the player's faction, a machine, a
     /// container of the player's faction), and with <see cref="World.DropFromLoot"/> (Meitou) out of an open character loot window too
-    /// (<see cref="DropLoot"/>); otherwise it goes back, as the game sends back anything from a non-player window. It lands at the feet of its
-    /// window's character (else of its holder), a little ahead (engine choice), turned at random.
+    /// (<see cref="DropLoot"/>); otherwise it goes back, as the game sends back anything from a non-player window. It lands where
+    /// <see cref="DropSpot"/> says, turned at random.
     /// </summary>
     void DropHeldItem(World world, PlayerSeat seat)
     {
@@ -1015,10 +1015,41 @@ sealed class HeldItems(PopulationData? data)
     }
 
     /// <summary>
-    /// Where a held item lands on the ground: ahead of its window's character, else of its holder (with that character's slot); null when neither is
-    /// about.
+    /// Where a held item lands on the ground, with the slot of the character it lands by (its holder's for a building's window), null when none is
+    /// about. The window's owner drops it (<b>Verified</b>: <c>FUN_1407136a0</c>, and the way back to its origin <c>FUN_14070d860</c> when nothing
+    /// takes it, call the owner's <c>dropItem</c>): a building's machine or container at its own origin, on the floor there
+    /// (<c>UseableStuff::dropItem</c> <c>FUN_14054e630</c>: the floor's height under the origin raised 30, plus 1; Meitou <see cref="AtBuilding"/>),
+    /// so a crop dragged out of a farm lies in the middle of the field (#2783); a character's window, a bag lying on the ground or a mod's container
+    /// (which the engine does not place) <see cref="Beside"/> the character.
     /// </summary>
     static (Vector3 At, int Slot)? DropSpot(World world, HeldItem held)
+    {
+        if (held.From.Holder != ItemHolder.Site || AtBuilding(world, held.From.Site) is not { } at) return Beside(world, held);
+
+        return (at, world.Characters.TryResolveNext(held.Actor, out int actor) ? actor : 0);
+    }
+
+    /// <summary>
+    /// Where an item put down out of building <paramref name="site"/>'s window lies (<see cref="Construction.ConstructionSystem.ItemSpot"/> of its
+    /// origin): a player's site, a town's container, or a machine's site (a town seat or work building, a rock, a training dummy); null for a bag
+    /// on the ground, a mod's container, or none.
+    /// </summary>
+    static Vector3? AtBuilding(World world, string site)
+    {
+        if (GroundBags.IsKey(site) || ContainerSources.Find(world, site) is not null) return null;
+        var placed = world.Buildings.Find(site);
+        if (placed is null && world.Fixtures.Find(site) is { Contents: not null } box)
+            return Construction.ConstructionSystem.ItemSpot(world, box.Position, furniture: true);
+
+        var building = placed ?? world.SystemOf<Production.ProductionSystem>()?.MachineSite(world, site);
+        return building is null ? null : Construction.ConstructionSystem.ItemSpot(world, building.Position, building.Parent is not null);
+    }
+
+    /// <summary>
+    /// Ahead of the held item's window's character (engine choice: its feet, <see cref="AheadOf"/>), else of its holder, with that character's
+    /// slot; null when neither is about. Also where a give's reach is measured from (<see cref="Reaches"/>).
+    /// </summary>
+    static (Vector3 At, int Slot)? Beside(World world, HeldItem held)
     {
         var table = world.Characters;
         int s = held.From.Holder == ItemHolder.Character && table.TryResolveNext(held.From.Character,

@@ -121,32 +121,57 @@ public sealed partial class MedicalState
     public (float Organic, float Robot) FirstAidNeeds(RaceData race, float capacity, float extraBloodLoss)
     {
         if (Dead) return (-0.1f, -0.1f);
-        float vitalOrganic = 100, anyOrganic = 100, vitalRobot = 100, anyRobot = 100;
-        foreach (var p in _parts)
+
+        var (organic, robot) = PartAidBase(race);
+        if (Bleeding > extraBloodLoss * 1.5f)
         {
-            float pct = 100f / p.MaxHp * (p.Flesh + p.Bandage);
-            if (!p.IsRobotic(race))
-            {
-                if (pct < vitalOrganic && p.IsVital) vitalOrganic = pct;
-                if (pct < anyOrganic) anyOrganic = pct;
-            }
-            else
-            {
-                if (pct < vitalRobot && p.IsVital) vitalRobot = pct;
-                if (pct < anyRobot) anyRobot = pct;
-            }
+            float blood = (2f - (Blood / capacity + 1f)) * (Bleeding - extraBloodLoss * 1.5f) * 10f;
+            if (!race.IsRobot && organic < blood && blood > 0.2) organic = blood;
+            if (race.IsRobot && robot < blood && blood > 0.2) robot = blood;
         }
-        static float Scaled(float v)
-        {
-            float x = (float)((double)v * 0.01);
-            return x > 0.999f ? 1 : x;
-        }
-        float blood = (2f - (Blood / capacity + 1f)) * MathF.Max(0, Bleeding - extraBloodLoss * 1.5f) * 10f;
-        float organic = MathF.Max((2f - (Scaled(anyOrganic) + 1f)) * 0.5f, 2f - (Scaled(vitalOrganic) + 1f));
-        float robot = MathF.Max((2f - (Scaled(anyRobot) + 1f)) * 0.5f, 2f - (Scaled(vitalRobot) + 1f));
-        if (!race.IsRobot && organic < blood && blood > 0.2) organic = blood;
-        if (race.IsRobot && robot < blood && blood > 0.2) robot = blood;
+
         return (organic, robot);
+    }
+
+    /// <summary>
+    /// The parts-only organic and robot aid need for <paramref name="race"/>, cached while no part's version changes.
+    /// </summary>
+    (float Organic, float Robot) PartAidBase(RaceData race)
+    {
+        int version = PartVersionSum();
+        lock (_summaryLock)
+        {
+            if (_aidBaseKnown && _aidBaseCache.Version == version && ReferenceEquals(_aidBaseCache.Race, race))
+                return (_aidBaseCache.Organic, _aidBaseCache.Robot);
+
+            float vitalOrganic = 100, anyOrganic = 100, vitalRobot = 100, anyRobot = 100;
+            foreach (var p in _parts)
+            {
+                float pct = 100f / p.MaxHp * (p.Flesh + p.Bandage);
+                if (!p.IsRobotic(race))
+                {
+                    if (pct < vitalOrganic && p.IsVital) vitalOrganic = pct;
+                    if (pct < anyOrganic) anyOrganic = pct;
+                }
+                else
+                {
+                    if (pct < vitalRobot && p.IsVital) vitalRobot = pct;
+                    if (pct < anyRobot) anyRobot = pct;
+                }
+            }
+
+            static float Scaled(float v)
+            {
+                float x = (float)((double)v * 0.01);
+                return x > 0.999f ? 1 : x;
+            }
+
+            float organic = MathF.Max((2f - (Scaled(anyOrganic) + 1f)) * 0.5f, 2f - (Scaled(vitalOrganic) + 1f));
+            float robot = MathF.Max((2f - (Scaled(anyRobot) + 1f)) * 0.5f, 2f - (Scaled(vitalRobot) + 1f));
+            _aidBaseCache = (version, race, organic, robot);
+            _aidBaseKnown = true;
+            return (organic, robot);
+        }
     }
 
     /// <summary>

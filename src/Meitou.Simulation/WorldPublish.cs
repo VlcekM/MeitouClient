@@ -95,6 +95,12 @@ public sealed partial class World
     readonly SlotArrays<StuckBolt> _publishedBolts = new();
 
     /// <summary>
+    /// The <see cref="Tick"/> at which <see cref="Publish"/> last ran (-1 before the first publish), so far-cadence reuse only skips slots that
+    /// have not stepped since the previous publish.
+    /// </summary>
+    long _lastPublishedTick = -1;
+
+    /// <summary>
     /// The buffers <see cref="Snapshot"/>, <see cref="PreviousSnapshot"/> and the snapshot before that were filled from (null:
     /// <see cref="WorldSnapshot.Empty"/>).
     /// </summary>
@@ -215,9 +221,11 @@ public sealed partial class World
         _publishedFocusZone = _production?.FocusZone(this);
         Movement.LookTargets.Gather(this, _looks);
 
-        // A character the far cadence skipped this tick has not changed: the last publish's object stands for it again (docs/simulation.md "Far
-        // cadence").
+        // A character the far cadence skipped since the last publish has not changed: the last publish's object stands for it again
+        // (docs/simulation.md "Far cadence").
         var kept = farShared ? _shownBuffer?.Slots : null;
+        long lastPublished = _lastPublishedTick;
+        var lastStep = _lastStep;
         ParallelFor((state.Length + PublishChunk - 1) / PublishChunk, chunk =>
         {
             var state = table.Previous;
@@ -226,7 +234,8 @@ public sealed partial class World
             {
                 if (!Shown(state, i)) continue;
 
-                if (kept is not null && !Steps(i) && i < kept.Length && kept[i] is { } last && last.Id == new CharacterId(i, state[i].Generation))
+                if (kept is not null && !Steps(i) && lastPublished >= 0 && i < lastStep.Length && lastStep[i] < lastPublished
+                    && i < kept.Length && kept[i] is { } last && last.Id == new CharacterId(i, state[i].Generation))
                 {
                     slots[i] = last;
                     continue;
@@ -247,6 +256,7 @@ public sealed partial class World
         PreviousSnapshot = Snapshot;
         Snapshot = views ? SnapshotOf(list, in facts, in viewerFacts) : MotionOf(list);
         (_publishedFacts, _publishedParts) = (facts, null);
+        _lastPublishedTick = Tick;
         Volatile.Write(ref _publishSerial, _publishSerial + 1);
         prof?.Part("publish views");
     }
@@ -502,7 +512,7 @@ public sealed partial class World
             IndependentSquads = PublishIndependentSquads(census.IndependentSquads),
             FactionHeads = census.Heads,
             CappedHeads = census.Capped,
-            UnlockedBuildings = faction.Research.Offered(CopperDrills),
+            UnlockedBuildings = faction.Research.Offered(CopperDrills, StockBuildings),
             OwnedTownBuildings = Fixtures.OwnedProperties(faction.Index),
             Research = _production?.ResearchView(this, faction) ?? Production.ResearchSnapshot.Empty,
             OwnedTowns = _production?.OwnedTownsView(this, faction) ?? [],
@@ -807,9 +817,18 @@ public sealed partial class World
             : cold?.ModHold?.Lean;
         s.Position = DrawnPosition(cold, state[i].Position);
         s.Yaw = state[i].Yaw;
-        s.Animations = cold?.Animation is { } anim && _animations is not null
-            ? _animations.Publish(anim, s.Layers)
-            : AnimationLayers.For(state[i].Animation, state[i].AnimationTime);
+        if (Settings.Server is { AnimationProxy: true })
+        {
+            s.Animations = [];
+            s.AnimationIntent = cold?.AnimationIntent;
+        }
+        else
+        {
+            s.Animations = cold?.Animation is { } anim && _animations is not null
+                ? _animations.Publish(anim, s.Layers)
+                : AnimationLayers.For(state[i].Animation, state[i].AnimationTime);
+            s.AnimationIntent = null;
+        }
         s.DrawYaw = cold?.Animation is { HasDrawYaw: true } drawn ? drawn.DrawYaw : float.NaN;
         DrawModPose(s, cold);
         s.Faction = cold?.Faction ?? -1;

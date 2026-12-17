@@ -19,7 +19,7 @@ a snapshot (`RunTick(publish, views)`), the pair the host interpolates between; 
 ### Engine choices against the original's frame loop
 
 **Verified** original behaviour (decompile), each a deliberate difference in Meitou; none changes code.
-- **Character update budget** (`FUN_140786e30`, [game loop](game/game-loop.md)): the logic tick (slot 29, `FUN_1405ccd90`) runs for 8 characters a frame round robin; non-priority characters get the update (slot 28, `FUN_1405cf130`) for 6 a frame; the periodic update (slot 80, `FUN_1405d00b0`) goes to the 8 of the logic tick with the time accumulated since their last one (`+0xcc`); the rest only add the frame time to `+0xc8` while the in-view flag `+0x1a9` is clear (`FUN_1405c9f60`:151-152). Meitou steps every character every tick (timing granularity only), except movement XP, which keeps the periodic cadence, and the sneak XP, which pays `+0xc8` ([character stats](game/character-stats.md#xp-below-a-float-step)). Animal growth (`FUN_1405cdf00`) is lumpy there, the total identical.
+- **Character update budget** (`FUN_140786e30`, [game loop](game/game-loop.md)): the logic tick (slot 29, `FUN_1405ccd90`) runs for 8 characters a frame round robin; non-priority characters get the update (slot 28, `FUN_1405cf130`) for 6 a frame; the periodic update (slot 80, `FUN_1405d00b0`) goes to the 8 of the logic tick with the time accumulated since their last one (`+0xcc`); the rest only add the frame time to `+0xc8` while the in-view flag `+0x1a9` is clear (`FUN_1405c9f60`:151-152). Meitou steps every character every tick (timing granularity only), except movement XP, which keeps the periodic cadence, and the sneak XP, which pays `+0xc8` once a frame ([speed steps](#speed-steps)) ([character stats](game/character-stats.md#xp-below-a-float-step)). Animal growth (`FUN_1405cdf00`) is lumpy there, the total identical.
 - **Medical clock** (`FUN_1405c7ae0`, `FUN_1405cfd90`, `FUN_1405c7d40`, `FUN_140652000`): not an engine choice, Meitou runs the original's clock: parts, blood, clotting and the KO timer get the character time its update budget adds up (`MedicalTimeBudget`, [character stats](game/character-stats.md#time)); hunger keeps game time.
 - **Paused growth** (`FUN_140788a00` -> `FUN_140787230` -> `FUN_140786a40`): the character clock (dt x speed) is replaced by 0.01 when not above 0 and is not zeroed by pause; per paused frame one flagged character (`+0x1a9` or carried `+0x3d4`) still gets vfuncs 0xe0, 0xe8, 0x268, so an animal ages 0.01 game-s per rendered frame while paused. Meitou: nothing runs while paused (the host's frames do not reach the simulation; the difference is under a game minute of growth per real minute).
 - **Zone linger timers** (`FUN_140a0b830`): the three timers (`+0x18`, `+0xc4`, `+0xc8`; defaults 4, 6, 5 s) count down with the real, capped, smoothed frame dt (`DAT_142133790`), independent of game speed. Meitou matches while running: `PopulationSystem.LingerSpeed` scales the lingers by the game speed. While paused the world runs no ticks, so its zones stay (the original's timers would run out, unloading zones nobody moves toward).
@@ -32,7 +32,12 @@ take their period through `World.Every`, so each character looks as often per re
 TownDuty, Captive, Kidnap, Crime, FirstAid's auto look and the carry system's rescue, arm and scavenge. A period that also times something (Aggro's sightings,
 the AI's away time) uses the stretched one. The body tick (`BodySystem.Act`) steps a character on its slot's turn with the ticks since its last step, unless
 it is a player character, in combat, incapacitated or bleeding (those step every tick). At 5x reactions come later in game time, as in the original, whose
-one update a frame covers frame time x speed ([game loop](game/game-loop.md#frame-clocks)). 1x and the goldens are unchanged.
+one update a frame covers frame time x speed ([game loop](game/game-loop.md#frame-clocks)). One frame of the original is the last of each `SpeedSteps`
+ticks (`World.FrameTick`): the update budgets (`MedicalTimeBudget`: medical, sight and periodic turns, each medical turn the frame's time, the in-view
+flags) run on it, so sightings, the top speed's delay and a server's periodic round take that many more ticks at speed, as frames do in the original; and an
+XP gain the original pays once a frame pays there with the frame's time (`World.FrameSeconds`: operating, crossbows, turrets, engineering, the training
+dummy, a meal's toughness, first aid, sneaking), so a high stat stops where the original's does at 30 fps at that speed
+([XP below a float step](game/character-stats.md#xp-below-a-float-step)). 1x and the goldens are unchanged.
 
 ### Snapshots
 
@@ -1392,7 +1397,9 @@ without cancelling the deal so the notification widget can reopen it. The left
 column sets offered cats and groups available characters, main-inventory items (one unit per click) and owned town houses or outposts;
 the right column lists what each faction gives with readiness status, inline Remove buttons and pinned Decline / Accept controls. Clicking
 Accept toggles readiness; each change clears both approvals. Acceptance checks both leaders, balances, property fingerprints, faction
-limits, ownership and space on a selected character who stays with the recipient.
+limits, ownership and space on a selected character who stays with the recipient. In both columns, and in a counter's rows naming a stocked or
+sellable item, an item is named with its grade (`ShopQuality.LabelWithGrade`: `Katana [Edge]`) and its row shows the item's full tooltip, the one
+its inventory cell shows (`ExchangeRow.Item`, `ExchangeTerm.Item`), in both UI styles.
 
 Select a completed indoor Shop Counter to trade; its panel offers Trade only while the world has two or more human factions (a host alone on a
 save, or a shared co-op game, has one). The faction owner enables it and sets per-item prices and buy limits from sample
@@ -1799,7 +1806,7 @@ merged data), its yaw, tilted to the terrain slope under it (the heights round t
 5x5x5 lattice of points of its bounds is below the rendered terrain under it. A weapon, modelled along +Y, lies on the flat of its blade. Read items are drawn by their saved position and whole rotation (a save writes a drop's drawn pose; a yaw-only WEAPON, ARMOUR or CONTAINER is laid again: [placement](game/carry-loot.md#dropped-item-placement)). The host adds each as a runtime world-object
 placement of its record's `ground mesh` / `mesh` (else `steel1.mesh`, as the original; a bare weapon's `bare sword` not modelled; `GroundItemSync`, `WorldObjectLayout.Item`). A right click on one (on its collision where it is drawn,
 [collision](formats/collision.md#item-physics); pointer `pick_item`) gives `PickUpItemOrder`: the nearest able selected character walks to it and, within 15 units on the ground plane
-(`PickUps.PickUpReach`) and under 20 of its height (`PickUps.PickUpHeight`, the original's `isAtLocation` height, so not through a floor), or once its walk to the item has finished whatever the height (`isAtLocation` also holds when the mover is done: an item on a high shelf is taken from the floor, #990), puts it in its inventory (`Inventory.Add`), or when it does not fit, wears it in its free equipment slot (`InventoryCommands.TryEquip`; a bag in a free `backpack_attach`, `TryWearBag`); what does not fit
+(`PickUps.PickUpReach`) and under 20 of its height (`PickUps.PickUpHeight`, engine choice: not through a floor; the original's arrival at a loose item tests no height, [work distance](game/buildings-production.md#work-distance)), or once its walk to the item has finished whatever the height (`isAtLocation` also holds when the mover is done: an item on a high shelf is taken from the floor, #990), puts it in its inventory (`Inventory.Add`), or when it does not fit, wears it in its free equipment slot (`InventoryCommands.TryEquip`; a bag in a free `backpack_attach`, `TryWearBag`); what does not fit
 stays on the ground. The Controls setting "Loot into backpack" (`World.TakeIntoBackpack`, off by default: the original has no such option) puts a player character's pick-ups into its backpack first, and its right-click takes from loot, containers and storage as an open bag window does (`BagFirst`). Another order or a stop ends the walk. A picked-up read item keeps its ITEM record's keys in its inventory record. Engine choices.
 
 Town interiors' loose items (`Items/ItemSlots`, the original's rules in [loose items](game/factions-squads-towns.md#loose-items-in-buildings)): each ITEM_PLACEMENT_GROUP of a town
@@ -1956,8 +1963,8 @@ conscious one of another faction not after one of its friends; a turret scores a
 ## Carrying, rescue and looting
 
 `CarrySystem`: serial links, pickup/put-down, dropping on KO/death/attack, rescue jobs and inventory
-looting. Carried bodies follow the carrier and affect load. A lift or loot, and an item pick-up, walks to a floor point within 20 of the body's or item's height (`MovementSystem.FloorApproach`: the floor under it, else
-the nearest floor point within 12 round it, asked at the body's height and then lower) and reaches it within 14 on that floor; a body or item on a counter, table or shelf, over the hole its furniture
+looting. Carried bodies follow the carrier and affect load. A lift or loot walks to a floor point within 20 of the body's height (`MovementSystem.FloorApproach`: the floor under it, else
+the nearest floor point within 12 round it, asked at the body's height and then lower) and reaches it within 14 on that floor; a walk to a loose item (a pick-up, the walk-only order on another faction's item, a builder's fetch) goes to the floor it lies on or over, the highest floor point at most 10 above and 30 below it (`MovementSystem.ItemApproach`: a top-shelf item 22.7 over its floor and 20.3 under the next level is reached from its own floor, #2802); a body or item on a counter, table or shelf, over the hole its furniture
 cuts in the floor, is reached from the floor beside it, not from the storey above (engine choice). The player's Pick Up also lifts an awake own character that carries no one (`CarrySystem.CanBeLifted(World, …)`);
 a Pick Up (Ctrl + right click) on a prisoner in a locked cage lifts no one and posts "The cage is locked." (engine choice; the original's menu offers no pick-up then);
 lifted by a friendly carrier it leaves its fight and task and rides (`CharacterCold.CarriedAwake`) until put down. A body carried awake (lifted so, or come round on the
@@ -2877,7 +2884,7 @@ optional), `EdgeGap` (site, point -> gap to its footprint hull; the host's).
   of it within 1200 of the builder (engine: the nearest), else the nearest player storage holding it, else the nearest
   player machine whose output holds it, both within squared distance 4.246733e7 (the AI's default range mode; engine:
   no town filter, no remembered source, exact record). At a building it takes up to 2 units (`World.FetchAllFix`: what the site
-  still owes of that record, less what it carries) while it has room, a loose item whole (the rest stays); with something taken it walks back as *Build*, else the work ends. *Dismantle*: a complete site first
+  still owes of that record, less what it carries) while it has room, a loose item whole (the rest stays); with something taken it walks back as *Build* (`World.FetchAllFix`: first on to the next source of what the site still owes beyond what it carries, while a unit fits, #2805), with nothing taken but something owed carried back as well, else the work ends. *Dismantle*: a complete site first
   becomes incomplete with progress at most target - 1; then progress -= dt x `lerp(0.05, 4, e/100)` x 4 x rate (no option
   or constant), XP as building; at 0 the delivered materials come back and the site is removed. The `medic` clip plays
   for building and delivering, `stonemine` for dismantling and for a door or wall basher in reach (an animal: its bash technique's clip,
@@ -3185,7 +3192,9 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   goal 15's finder, their weight squared, [precedence](game/ai-tasks.md#precedence)), Rescue Allies (above), Share Food (`FeedSystem`: a player character with no food takes it from a squad mate's backpack within 200,
   only with the option), Feed Animals (off: the player's animals do not eat), Shoot first (`SquadAiRules.ShootsFirstAt`: with no enemy in its
   sights a player turret gunner also takes dangerous neutrals at weight 0.6); Meitou-only Heal Neutrals and Heal All (player medics also treat downed non-hostile
-  strangers, or any downed character) and Heal Carried (on: outside any town they treat carried non-allies, as the original; [squad AI options](game/ai-tasks.md#squad-ai-options)).
+  strangers, or any downed character), Heal Players (only the downed non-hostile characters of other factions people play, a clan's or
+  the host's) and Heal Carried (on: outside any town they treat carried non-allies, as the original;
+  [squad AI options](game/ai-tasks.md#squad-ai-options)).
 - **Saves** (`Saving/MachineSave`, `ResearchSave`). Each building's production and farm keys go into its
   GAMESTATE_BUILDING. Items go into the INVENTORY_STATE the building lists first (a new one `<site>-inventory`), in the original's
   [sections](formats/save.md#folder-and-state-mapping) `in<k + 1>`, `out` and `backpack_content` (a furnace's grid `in1`); older Meitou
@@ -3332,7 +3341,8 @@ after the unique states are refreshed):
 - Due (away for the option's hours), in this order:
   - a town's own NPC squad in the world whose template names it (`leader` as leader, `choosefrom` as leader when it names none, else as member,
     `squad`, `squad2`; not a campaign's, a mod's guest or a captive's split-off squad): it is made there as the vendor respawn makes a vendor
-    (`AdoptSaved`, `SpawnResident` at a node of the home), leading the squad when its post is the leader's;
+    (`AdoptSaved`, `SpawnResident` at a node of the home), leading the squad when its post is the leader's; a home with someone alive comes
+    first, and with no one alive in any (their dead lying) it waits for the squad to be made afresh with it instead of coming back alone;
   - else such a squad out of the world (an unloaded pinned platoon): it waits for the squad to come in, as a loose-item slot waits for its zone
     (a regenerating platoon releases its due uniques before rebuilding, `BeforeRegenerate`);
   - else a started non-player town whose current resident (including housemates) or bar templates name it (`TownHome`, covering solo recruit
@@ -3350,7 +3360,9 @@ after the unique states are refreshed):
   stand-in made meanwhile stays a member.
 - While a unique of its template is away and timed, or held alive/imprisoned by a human player, a town squad with no one alive is kept to be made
   afresh as a `regenerates` one is (`KeptWiped`: the unload's drop, `declareDead`, a save's platoon of only dead, `HoldsAwaited`), so the unique
-  has a squad to come back to.
+  has a squad to come back to; so is one whose unique is among its dead but died since the last look, not timed yet (`LostUnique`: the unique
+  killed last). Once its dead are cleared away it stays a stand-in out of the world (`KeepsEmptied`, as a shop squad waiting for its vendor does)
+  rather than being dropped, and is made afresh at its next activation, with the unique once due.
 - Saved: the clock and the player mark in CAMERA, the old body's mark on the character ([save keys](formats/save.md)), and non-`FormerUnique`
   player uniques are bound back to `world.Uniques` on load (`SaveLoader.LoadPlayerPlatoon`). A save without a clock starts an away unique's at
   the first look after the load.

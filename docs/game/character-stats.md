@@ -149,8 +149,9 @@ with 8 to 11 (**Observed**, by simulating the decoded rule; characters near the 
 **Verified** in game for the KO timer (1.0.65, issue #134, 25 knock-outs over nine runs): it fell 1.44 to 2.0 x dt, steady within a knock-out,
 1.44 to 1.5 in 15 of them, which fits those steps (the readings between, 1.59 to 1.83, fit a flagged count that changed during the knock-out or a frame
 time that differs between the frames with and without a turn; not checked). The part and blood rates share the factor (same sum; not measured). Hunger
-is not on it (game clock). Meitou (`MedicalTimeBudget`, run by `BodySystem.Schedule`): one tick stands for one frame of the loop, the occupied slots in slot
-order for its list (the original's is a hash map's order); a turn adds `TickSeconds` to `CharacterCold.MedicalBudgetSeconds`, which the body step
+is not on it (game clock). Meitou (`MedicalTimeBudget`, run by `BodySystem.Schedule`): one `World.FrameTick` stands for one frame of the loop (every
+tick at 1x, one of each 2 or 5 at speed), the occupied slots in slot order for its list (the original's is a hash map's order); a turn adds the frame's
+time (`TickSeconds` x `World.SpeedSteps`) to `CharacterCold.MedicalBudgetSeconds`, which the body step
 adds to its own time (`MedicalContext.BudgetSeconds`) for the part, blood and KO-timer rates. The share depends only on the counts and the order, not on how long
 a frame is, so the mapping keeps the factor at any frame rate or speed. Flagged: `MedicalClock.InView`, the in-view flag with the original's immunity to off-screen mode (the player's characters, an NPC whose fight
 targets one of them, a campaign leader; [game-loop](game-loop.md#the-character-update-budget)), else on screen by `MedicalClock.OnScreen` (the
@@ -521,23 +522,26 @@ Meitou ("Squad XP" and "Others' XP", Advanced settings, 1x; not the original's):
 - the update time `+0xc4`, one frame's time plus what gathered unvisited ([game loop](game-loop.md#update-time-off-screen)): engineering;
 - the medical clock's sum `+0xc8`: sneaking; the periodic update's sum `+0xcc`: athletics, strength from carrying, swimming (their rows above).
 
-Meitou pays a tick (1/30 s) where the original pays a frame, so its stops are the original's at 30 fps and 1x: at 60 fps the original stops lower, at 5x
-higher (a frame then pays 5 x its time where Meitou runs 5 ticks). The stops at race multiplier 1 (float32 arithmetic of the core; a multiplier under 1 lowers them):
+Meitou pays the original's frame at 30 fps: at 1x each tick (1/30 s), at 2x and 5x once every 2 or 5 ticks with their time (`World.FrameSeconds`
+on `World.FrameTick`; the update budgets run on that tick too, so movement and sneak XP follow, [speed steps](../simulation.md#speed-steps)). So its
+stops are the original's at 30 fps at every speed; at 60 fps the original stops lower. The stops at race multiplier 1 and the cap 101 (float32
+arithmetic of the core, **Verified** by computing every float; a multiplier under 1 lowers them, one over 1 raises them: operating at 2 stops at
+92.17 at 1x):
 
-| Source (amount) | 1/30 s (Meitou) | 1/60 s | 5/60 s |
-| --- | --- | --- | --- |
-| sneaking unobserved (0.2) | 80.5; 86.2 on 2 ticks (a medical turn every tick) | 72.4 | 87.7 |
-| sneaking near / seen (0.9 / 1.5) | 90.8 / 92.9 | 87.0 / 89.9 | 94.2 / 95.5 |
-| thievery, lockpicking (0.1) | 72.4 | 64.0 | 82.5 |
-| operating, reload dexterity (0.5) | 87.7 | 82.5 | 92.2 |
-| engineering (0.5625) | 88.4 | 83.5 | 92.6 |
-| farming (0.75) | 89.9 | 85.7 | 93.6 |
-| turrets / crossbows (1.0 / 1.2) | 91.3 / 92.0 | 87.7 / 88.7 | 94.5 / 95.0 |
-| perception (3.0) | 95.0 | 92.9 | 96.8 |
-| a meal's toughness (10) | 97.2 | 96.1 | 98.3 |
-| training dummy (2; cap 6 / 11 / 16) | 5.9 / 10.8 / 15.7 | 5.9 / 10.7 / 15.5 | |
+| Source (amount) | 1/60 s | 1/30 s (Meitou 1x) | 2/30 s (Meitou 2x) | 5/60 s | 5/30 s (Meitou 5x) |
+| --- | --- | --- | --- | --- | --- |
+| sneaking unobserved (0.2) | 73.1 | 81.3; 87.1 on 2 ticks (a medical turn every tick) | 87.1 | 88.5 | 92.2 |
+| sneaking near / seen (0.9 / 1.5) | 87.8 / 90.8 | 91.7 / 93.8 | 94.4 / 95.9 | 95.1 / 96.4 | 96.8 / 97.8 |
+| thievery, lockpicking (0.1) | 64.0 | 73.1 | 81.3 | 83.4 | 88.5 |
+| operating, reload dexterity (0.5) | 83.4 | 88.5 | 92.2 | 93.1 | 95.4 |
+| engineering (0.5625) | 84.4 | 89.2 | 92.7 | 93.6 | 95.7 |
+| farming (0.75) | 86.6 | 90.8 | 93.8 | 94.6 | 96.4 |
+| turrets / crossbows (1.0 / 1.2) | 88.5 / 89.6 | 92.2 / 92.9 | 94.8 / 95.3 | 95.4 / 95.9 | 97.1 / 97.4 |
+| perception (3.0) | 93.8 | 95.9 | 97.4 | 97.8 | 98.7 |
+| a meal's toughness (10) | 97.1 | 98.2 | 99.0 | 99.2 | 99.8 |
+| training dummy (2; cap 6 / 11 / 16) | 5.9 / 10.7 / 15.5 | 5.9 / 10.8 / 15.7 | 5.9 / 10.8 / 15.8 | 5.9 / 10.8 / 15.8 | 6.0 / 10.9 / 15.8 |
 
-Medic (added straight, no curve) does not stop this way; a per-event gain (0.075 x its factors) only near 99.3 at factor 1.
+Medic (added straight, no curve) does not stop this way; a per-event gain (0.075 x its factors) only near 100.3 at factor 1.
 
 ### Effective stats: injuries and hunger
 

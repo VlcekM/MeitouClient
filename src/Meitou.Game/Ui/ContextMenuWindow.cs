@@ -206,12 +206,13 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// with nobody selected.
     /// </summary>
     internal float? LockChance(Vector3 at, int level) =>
-        NearestSelected(at, player.Selected()) is { } lead ? Lockpicking.Chance(level, lead.LockpickSkill) : null;
+        NearestSelected(at, player.OrderTakers()) is { } lead ? Lockpicking.Chance(level, lead.LockpickSkill) : null;
 
     /// <summary>
     /// A trader's customer, or a talker's: the selected character nearest it that stands and is no animal; null when none does.
     /// </summary>
-    CharacterSnapshot? Customer(CharacterSnapshot trader) => NearestSelected(trader.Position, player.Selected().Where(c => !c.Down && !c.Animal));
+    CharacterSnapshot? Customer(CharacterSnapshot trader) =>
+        NearestSelected(trader.Position, player.OrderTakers().Where(c => !c.Down && !c.Animal));
 
     /// <summary>
     /// Talk To (12) when the target has something to say to the talker: the selected character nearest it that stands and is no animal, as the
@@ -349,7 +350,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         var id = target.Id;
         bool down = target.Down;   // vfunc 0x30, FUN_1405c9e10, from the snapshot
-        var carriers = player.Selected().Where(c => c.Carrying == id).Select(c => c.Id).ToArray();
+        var carriers = player.OrderTakers().Where(c => c.Carrying == id).Select(c => c.Id).ToArray();
 
         // A body carried by someone not of the player's gets no verbs (FUN_1407a6bc0 empties the list; admins still get their pick-up verb). A
         // body carried by a player character gets its branch's verbs (Loot / Trade, no pick-up or throw-out), Put Down for any selected carrier,
@@ -408,11 +409,11 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         // Meitou stand-in for dragging shackles onto a down or caged character's armour slot: a selected character carrying some puts them on,
         // locked.
-        if (target.CanBeShackled && player.Selected().Any(c => c.CarriesShackles))
+        if (target.CanBeShackled && player.OrderTakers().Any(c => c.CarriesShackles))
         {
             verbs.Add(("Put on Shackles", () =>
             {
-                var carriers = player.Selected().Where(c => c.CarriesShackles).Select(c => c.Id).ToArray();
+                var carriers = player.OrderTakers().Where(c => c.CarriesShackles).Select(c => c.Id).ToArray();
                 player.Say(new PutShacklesOrder(carriers, id) { Tick = player.Session.CommandTick });
             }));
         }
@@ -435,8 +436,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// </summary>
     (string, Action) KitVerb(string caption, Action give) => caption switch
     {
-        "First Aid" or "Repairs" => Available(caption, give, player.Selected().Any(c => c.HasMedkit)),
-        "Splint Injuries" => Available(caption, give, player.Selected().Any(c => c.HasSplintKit)),
+        "First Aid" or "Repairs" => Available(caption, give, player.OrderTakers().Any(c => c.HasMedkit)),
+        "Splint Injuries" => Available(caption, give, player.OrderTakers().Any(c => c.HasSplintKit)),
         _ => (caption, give),
     };
 
@@ -518,7 +519,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// </summary>
     internal bool CanAdminPickUp(CharacterSnapshot target) =>
         player.IsServerAdmin && target.IsPlayer && !player.IsViewers(target)
-        && !player.Selected().Any(c => c.Carrying == target.Id);
+        && !player.OrderTakers().Any(c => c.Carrying == target.Id);
 
     /// <summary>
     /// The admin-only pick-up verb for another player's character, highlighted in blue: sends <see cref="PickUpOrder"/> with
@@ -613,7 +614,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
             if (target.StayingLow)
                 verbs.Add(("Stand Up", () => player.Say(new StandUpCommand(selection) { Tick = player.Session.CommandTick })));
 
-            var carriers = player.Selected().Where(c => !c.Carrying.IsNone).Select(c => c.Id).ToArray();
+            var carriers = player.OrderTakers().Where(c => !c.Carrying.IsNone).Select(c => c.Id).ToArray();
             if (carriers.Length > 0 && target.CarriedBy.IsNone) verbs.Add(PutDownVerb(carriers));
 
             return;

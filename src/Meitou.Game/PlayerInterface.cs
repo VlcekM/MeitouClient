@@ -945,6 +945,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         public bool? Switched { get; init; }
 
         /// <summary>
+        /// The item the line names: its full item tooltip, the one its inventory cell shows, in place of <see cref="Tooltip"/>
+        /// (<see cref="AddLines"/>).
+        /// </summary>
+        public InventoryItemView? Item { get; init; }
+
+        /// <summary>
         /// The line's tooltip user strings (the HUD's Fixed tooltip), null for none; a text tooltip wins over rows.
         /// </summary>
         public Dictionary<string, string>? TipProperties => Tooltip is { Length: > 0 } tip ? UiTooltips.TextProperties(Loc.Tr(tip), "fixed")
@@ -982,6 +988,15 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
+    /// The tooltip user strings of a line naming <paramref name="item"/>: its full item tooltip, kept under <paramref name="key"/>.
+    /// </summary>
+    Dictionary<string, string> ItemTipProperties(string key, InventoryItemView item)
+    {
+        TooltipRuntime.ItemTips[key] = Ui.TooltipRuntime.ItemTip.Of(item);
+        return new() { [Ui.TooltipRuntime.ItemTipKey] = key };
+    }
+
+    /// <summary>
     /// Adds a text panel's lines over the arranged widget <paramref name="panel"/>: one row per line from <paramref name="top"/> down, the label
     /// from 3 % of the width, the value right-aligned to 96 %; the value takes <paramref name="valueFont"/> at <paramref name="valuePixels"/> when
     /// given. With <paramref name="view"/> (a scrolled panel's, <see cref="Ui.StatsTextScroll"/>) the rows lie across it and are cut to it. With
@@ -1002,7 +1017,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         for (int i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            var tipProperties = line.TipProperties;
+            var tipProperties = line.Item is { } item ? ItemTipProperties($"{panel}-item-{i}", item) : line.TipProperties;
             // A DatapanelGUI's lines stand on whole pixels, down and across (FUN_1406f9ab0).
             float rowTop = tops?[i] ?? i * rowHeight;
             var row = new UiRect(area.X, area.Y + top + rowTop, area.Width, rowHeight);
@@ -1504,7 +1519,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         var downed = (alt || ctrl) && GroundItemPicks.LabelAt(p) is null ? Picking.PickDowned(p) : null;
         if (alt && downed is { } loot && TakesAll(loot) && SelectedIds() is { Count: > 0 })
             Say(new Simulation.Carrying.LootOrder([], loot) { Tick = Session.CommandTick });
-        else if (ctrl && downed is { } body && Selected().Where(c => c.Carrying == body).Select(c => c.Id).ToArray() is { Length: > 0 } carriers)
+        else if (ctrl && downed is { } body && OrderTakers().Where(c => c.Carrying == body).Select(c => c.Id).ToArray() is { Length: > 0 } carriers)
             Say(new Simulation.Carrying.PutDownOrder(carriers) { Tick = Session.CommandTick });
         else if (ctrl && downed is { } lift && SelectedIds() is { Count: > 0 })
             Say(new Simulation.Carrying.PickUpOrder([], lift) { Tick = Session.CommandTick });
@@ -1629,9 +1644,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         var characters = Session.CurrentSnapshot.Characters;
         if (NearestTo(c, characters, o => selection.Count > 0 ? selection.Contains(o.Id) : IsViewers(o)) is not { } lead) return null;
 
-        // One character's order goes to the nearest selected that stands and is no animal (FUN_1407fae70). With only animals selected (the original's
-        // +0x268: no human among the selection) the click gives only the attack on a standing hostile.
-        var doer = NearestTo(c, characters, o => selection.Contains(o.Id) && !o.Down && !o.Animal)?.Id ?? default;
+        // One character's order goes to the nearest selected that stands and is no animal, a carried one's carrier in its place (FUN_1407fae70).
+        // With only animals selected (the original's +0x268: no human among the selection) the click gives only the attack on a standing hostile.
+        var doer = NearestTo(c, OrderTakers(selection), o => !o.Down && !o.Animal)?.Id ?? default;
         long tick = Session.CommandTick;
         bool give = selection.Count > 0 && characters.Any(o => selection.Contains(o.Id) && !o.Animal);
         bool animalsOnly = selection.Count > 0 && !give;
@@ -2102,6 +2117,63 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             _selectedFor = snapshot;
         }
         return _selected;
+    }
+
+    IReadOnlyList<CharacterSnapshot> _takers = [];
+    /// <summary>
+    /// The snapshot <see cref="_takers"/> was found for.
+    /// </summary>
+    WorldSnapshot? _takersFor;
+
+    /// <summary>
+    /// The characters an order given to the selection goes to (<see cref="OrderTakers(IReadOnlyList{CharacterId})"/>), found once per snapshot. The
+    /// one way the interface reads who carries out an order from the selection; never test <c>Selected()</c> for carriers or doers directly.
+    /// </summary>
+    internal IReadOnlyList<CharacterSnapshot> OrderTakers()
+    {
+        var snapshot = Session.CurrentSnapshot;
+        if (!ReferenceEquals(snapshot, _takersFor))
+        {
+            _takers = OrderTakers(SelectedIds());
+            _takersFor = snapshot;
+        }
+        return _takers;
+    }
+
+    /// <summary>
+    /// The characters an order given to <paramref name="ids"/> goes to, in their order: each one, or its carrier in its place while one of the
+    /// viewer's characters carries it, each once (<see cref="Takers"/> over the viewer's characters).
+    /// </summary>
+    internal IReadOnlyList<CharacterSnapshot> OrderTakers(IReadOnlyList<CharacterId> ids)
+    {
+        var characters = Session.CurrentSnapshot.Characters;
+        var takers = new List<CharacterSnapshot>(ids.Count);
+        foreach (var id in Takers(ids, Viewers))
+            if (characters.FirstOrDefault(o => o.Id == id) is { } c) takers.Add(c);
+
+        return takers;
+
+        CharacterSnapshot? Viewers(CharacterId id) => characters.FirstOrDefault(o => o.Id == id && IsViewers(o));
+    }
+
+    /// <summary>
+    /// <paramref name="ids"/> as the simulation's giver hands an order to them (<see cref="Simulation.Player.OrderGiver.ToCarriers"/>,
+    /// docs/game/ai-tasks.md "Order givers"), read on the snapshot: each one <paramref name="own"/> finds, carried by another it finds, gives way to
+    /// its carrier, each once and in place of the first it stands for. The simulation's copy reads the world's tables and seats; this one the
+    /// snapshot a client holds, so the two stay apart.
+    /// </summary>
+    internal static IReadOnlyList<CharacterId> Takers(IReadOnlyList<CharacterId> ids, Func<CharacterId, CharacterSnapshot?> own)
+    {
+        List<CharacterId>? swapped = null;
+        for (int k = 0; k < ids.Count; k++)
+        {
+            var id = ids[k];
+            var taker = own(id) is { CarriedBy: { IsNone: false } carrier } && own(carrier) is not null ? carrier : id;
+            if (taker != id && swapped is null) swapped = [.. ids.Take(k)];
+            if (swapped is not null && !swapped.Contains(taker)) swapped.Add(taker);
+        }
+
+        return swapped ?? ids;
     }
 
     /// <summary>

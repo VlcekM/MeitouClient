@@ -365,8 +365,10 @@ sealed class GroundItemSync(GameHost host)
     /// </summary>
     internal void UpdateGroundVisibility()
     {
-        HiddenGround.Clear();
-        HiddenGroundKeys.Clear();
+        if (HiddenGround.Count > 0) HiddenGround.Clear();
+        if (HiddenGroundKeys.Count > 0) HiddenGroundKeys.Clear();
+        if (host.Interiors.InteriorFloors.Count == 0 && host.Interiors.Carriers.Hidden.Count == 0) return;
+
         foreach (var (id, pose) in _groundPoses)
         {
             if (host.Interiors.Carriers.Hides(pose.At))

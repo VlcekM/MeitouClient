@@ -523,7 +523,7 @@ public sealed class PlayerState
     #region State hash
 
     /// <summary>
-    /// Adds the hashed state: faction, money, squad, a changed squad AI, the rename, the home, the held item and the selection.
+    /// Adds the hashed state: faction, money, squad, a changed squad AI, the rename, the home, the maps read, the held item and the selection.
     /// </summary>
     internal void Hash(ref StateHasher h) => Hash(ref h, Seat);
 

@@ -190,7 +190,10 @@ decompile), so a grown animal's run slows and starts at a higher speed with its 
   `inventory` list (VENDOR_LISTs too; no base animal has one), puts the list's `items count` items (40 when below 1) into the bag: picks as an item slot's
   ([`FUN_1409540d0`](factions-squads-towns.md#loose-items-in-buildings), for the animal's faction), at most twice as many tries, a pick that does not fit is destroyed. No chance, weight or
   `is trader` test. So the pack animals of any squad with `vendors` carry goods: all a Traders Guild `Caravan` sells ([who trades](economy.md#who-trades)). Meitou: `PackLoad`, not for a
-  homeless trader squad, whose squad stock stands in for its bags.
+  homeless trader squad, whose squad stock stands in for its bags. The animal's `inventory` list gives nothing else: the setup makes no items of its
+  entries, with or without a bag (**Verified** by decompile of `FUN_14062a130`: after the grids and the `backpack` list it reads `inventory` only for
+  this load, then adds the death items), and the item factory makes no item of a VENDOR_LIST (`FUN_140580750` returns at once for type 49). Meitou
+  the same, for every animal, a start squad's and a town's included (`ItemFactory.Build`, `ItemFactory.Info`, `PackLoad`; #2806).
 - The worn backpack's combat terms apply to the animal as to a person (**Observed** for `combat skill bonus`: a Pack Beast wearing the Garru Backpack, -4,
   shows Attack 19 (-4) where its skill gives 23, and a Garru pup with attack 100 at age 0.18 shows 17 (-4); the other terms, `combat speed mult`, `stealth mult`
   and `athletics mult` are not separately verified). Meitou applies the shared refresh through `CharacterAssembly.PackOf`.

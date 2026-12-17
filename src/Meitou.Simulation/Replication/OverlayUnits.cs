@@ -86,7 +86,6 @@ internal static class OverlayUnits
         ElementUnits.Of("Bounties", static c => c.Bounties, static (c, v) => c.Bounties = v),
         CharacterUnit.Value("Disguise", static c => c.Disguise, static (c, v) => c.Disguise = v),
         CharacterUnit.Value("Status", static c => c.Status, static (c, v) => c.Status = v),
-        CharacterUnit.Value("Skills", static c => c.Skills, static (c, v) => c.Skills = v),
         ElementUnits.Of("AllSkills", static c => c.AllSkills, static (c, v) => c.AllSkills = v),
         ElementUnits.Of("StoredSkills", static c => c.StoredSkills, static (c, v) => c.StoredSkills = v),
         CharacterUnit.Value("SkillXpMultipliers", static c => c.SkillXpMultipliers, static (c, v) => c.SkillXpMultipliers = v),

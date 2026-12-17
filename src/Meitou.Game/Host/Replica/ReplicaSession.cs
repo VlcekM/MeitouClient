@@ -156,6 +156,14 @@ public sealed class ReplicaSession : ClientSession
     (MovePrediction Move, uint Ping, long SentAt)? _prediction;
 
     /// <summary>
+    /// Visual walk-start prediction outside the authoritative snapshots (<see cref="WalkPrediction"/>).
+    /// </summary>
+    readonly WalkPrediction _walk = new();
+
+    /// <inheritdoc/>
+    public override Vector3 VisualOffset(CharacterId id) => _walk.OffsetOf(id);
+
+    /// <summary>
     /// The frame the interface and the effects read: the server's with the echo.
     /// </summary>
     ReplicaFrame Shown => _shown ??= ShowFrame();
@@ -195,6 +203,22 @@ public sealed class ReplicaSession : ClientSession
     public override long Epoch => _frame.Epoch;
 
     /// <summary>
+    /// The replica's own animations (docs/replication.md "Animations on a replica"), which run <see cref="Simulation.Movement.AnimationSystem"/>
+    /// locally from the server's compact <see cref="CharacterSnapshot.AnimationIntent"/>; null: the server's layers are shown as they come.
+    /// </summary>
+    public ReplicaAnimations? Animations { get; set; }
+
+    /// <summary>
+    /// The snapshot last shown with the replica's own animations on it (the frame before the newest).
+    /// </summary>
+    WorldSnapshot? _animatedBefore;
+
+    /// <summary>
+    /// The epoch of the frames the animations last ran on.
+    /// </summary>
+    long _animationEpoch;
+
+    /// <summary>
     /// The replica's own ragdolls (docs/replication.md "Ragdolls on a replica"), which put the bones of every whole body, limb and carried body on
     /// the snapshots shown; null: the server's bones are shown as they come.
     /// </summary>
@@ -228,6 +252,7 @@ public sealed class ReplicaSession : ClientSession
         }
 
         if (_echo.Settle(_frame.Tick, _connection.Pings, WaitSeconds)) _shown = null;
+        _walk.Advance(realSeconds, Simulation.IsPaused ? 0 : Simulation.Speed, _frame.Current);
         SettleVote(CurrentSnapshot);
 
         SendInterest();
@@ -291,11 +316,12 @@ public sealed class ReplicaSession : ClientSession
     }
 
     /// <summary>
-    /// Makes <paramref name="latest"/> the shown frame: its ragdolls, the clocks, the ground and the derived effects.
+    /// Makes <paramref name="latest"/> the shown frame: its animations, ragdolls, the clocks, the ground and the derived effects.
     /// </summary>
     void Take(ReplicaFrame latest)
     {
-        _frame = WithRagdolls(latest);
+        var animated = WithAnimations(latest);
+        _frame = WithRagdolls(animated);
         _shown = null;
         if (latest.Epoch != _cameraEpoch) FollowNewWorld(latest);
         else if (latest.Current.Viewer.Faction != _cameraFaction) FollowNewFaction(latest.Current);
@@ -304,7 +330,7 @@ public sealed class ReplicaSession : ClientSession
         _details.Remember(latest.Current);
         SettleVote(latest.Current);
         _ground.Take(latest.Current, latest.Epoch);
-        _derived?.Derive(latest.Current, latest.Epoch);
+        _derived?.Derive(_frame.Current, latest.Epoch);
     }
 
     /// <summary>
@@ -318,6 +344,7 @@ public sealed class ReplicaSession : ClientSession
         _echo.Clear();
         _details.Clear();
         _prediction = null;
+        _walk.Clear();
         (_asked, _withdrawn) = (null, false);
         FollowNewFaction(latest.Current);
     }
@@ -342,6 +369,27 @@ public sealed class ReplicaSession : ClientSession
     {
         var view = Camera.Current;
         Camera.Place(new Vector2(lead.Position.X, lead.Position.Z), view.Yaw, view.Pitch, view.Distance, lead.Position.Y);
+    }
+
+    /// <summary>
+    /// <paramref name="latest"/> with the replica's own animations stepped to its tick and their layers on its snapshot; the pair is the last snapshot
+    /// shown and this one. The frame itself without replica animations (<see cref="Animations"/>).
+    /// </summary>
+    ReplicaFrame WithAnimations(ReplicaFrame latest)
+    {
+        if (Animations is not { } animations) return latest;
+
+        if (latest.Epoch != _animationEpoch)
+        {
+            animations.Reset();
+            (_animationEpoch, _animatedBefore) = (latest.Epoch, null);
+        }
+
+        var shown = animations.Take(latest.Current, latest.Previous);
+        var before = _animatedBefore ?? shown;
+        _animatedBefore = shown;
+
+        return latest with { Previous = before, Current = shown };
     }
 
     /// <summary>
@@ -466,17 +514,28 @@ public sealed class ReplicaSession : ClientSession
         try
         {
             MovePrediction? prediction = null;
-            if (command is MoveOrder { Queued: false } move)
+            if (command is OrderCommand order)
             {
-                prediction = MovePrediction.Plan(move, ServerSnapshot, _frame.Current, _echo, _walkability);
-                if (prediction is not null) command = move with { Routes = prediction.Routes };
+                prediction = MovePrediction.PlanOrder(order, ServerSnapshot, _frame.Current, _echo, _walkability);
+                if (prediction is not null) command = order with { Routes = prediction.Routes };
             }
 
             if (!_connection.Send(command)) return;
             if (SeatEcho.Echoes(command)) Echo(command);
-            if (command is StopCommand or OrderCommand { Queued: false })
+            if (command is StopCommand stop)
+            {
+                _prediction = null;
+                if (stop.Characters.Count > 0) foreach (var id in stop.Characters) _walk.Cancel(id);
+                else _walk.CancelAll();
+
+                _shown = null;
+            }
+            else if (command is OrderCommand { Queued: false })
             {
                 _prediction = prediction is null ? null : (prediction, _connection.SendPing(), Stopwatch.GetTimestamp());
+                if (prediction is not null) _walk.Begin(prediction, _frame.Current);
+                else _walk.CancelAll();
+
                 _shown = null;
             }
         }

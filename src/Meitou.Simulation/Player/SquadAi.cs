@@ -67,6 +67,11 @@ public enum SquadAi : ushort
     /// </summary>
     SkipCarried = 2048,
     /// <summary>
+    /// Heal Players (Meitou-only): player medics also treat downed characters of the other factions people play (a clan's, the host's) that are no
+    /// enemy, and no one else's (<see cref="FirstAid.FirstAidSystem"/> pass 2; <see cref="HealNeutrals"/> takes them anyway).
+    /// </summary>
+    HealPlayers = 4096,
+    /// <summary>
     /// A new game's options (<b>Observed</b>: 511 of the owner's saves; heal and help are on in 4, rescue and shoot first in none).
     /// </summary>
     Defaults = Ditch | Sleep | Sit | Share | Feed,
@@ -103,7 +108,7 @@ public static class SquadAiKeys
     /// The Meitou-only options' CAMERA bools, written only while on.
     /// </summary>
     public static readonly (SquadAi Option, string Key)[] MeitouKeys = [(SquadAi.HealNeutrals, "meitou heal neutrals"),
-            (SquadAi.HealAll, "meitou heal all"), (SquadAi.SkipCarried, "meitou skip carried")];
+            (SquadAi.HealAll, "meitou heal all"), (SquadAi.SkipCarried, "meitou skip carried"), (SquadAi.HealPlayers, "meitou heal players")];
 
     /// <summary>
     /// Writes the options to the CAMERA record: the original's keys always, the Meitou keys only while on (removed while off).

@@ -143,6 +143,16 @@ public sealed partial class FixtureRegistry
     public IReadOnlyList<Fixture> Cages => _cageList ??= [.. _all.Where(f => f.Kind == FixtureKind.Cage)];
 
     /// <summary>
+    /// Every door fixture, in registration order (the doors of <see cref="All"/>).
+    /// </summary>
+    internal IReadOnlyList<Fixture> DoorFixtures => _doorList ??= [.. _all.Where(f => f.Kind == FixtureKind.Door)];
+
+    /// <summary>
+    /// Every torture rack fixture, in registration order.
+    /// </summary>
+    internal IReadOnlyList<Fixture> Racks => _rackList ??= [.. _all.Where(f => f.Rack)];
+
+    /// <summary>
     /// The fixture <paramref name="id"/> (null: none).
     /// </summary>
     public Fixture? Find(string id) => _byId.GetValueOrDefault(id);
@@ -304,6 +314,10 @@ public sealed partial class FixtureRegistry
     /// Every door (null: build it again).
     /// </summary>
     List<Fixture>? _doorList;
+    /// <summary>
+    /// Every torture rack in registration order, rebuilt when the fixtures change (<see cref="DropDerivedLists"/>).
+    /// </summary>
+    List<Fixture>? _rackList;
 
     /// <summary>
     /// Where the containers with an inventory stand, for the host's picking; the list is gathered again (serial phases) when a building registers
@@ -1461,6 +1475,7 @@ public sealed partial class FixtureRegistry
         _bedList = null;
         _cageList = null;
         _doorList = null;
+        _rackList = null;
         _publishedCages = null;
         _dummySpots = null;
     }
@@ -1808,9 +1823,9 @@ public sealed partial class FixtureRegistry
     /// </summary>
     internal void StepDoors(float dt, OfflineProtection? offline, World? world = null)
     {
-        foreach (var f in _all)
+        foreach (var f in DoorFixtures)
         {
-            if (f.Kind != FixtureKind.Door) continue;
+            if (f.Motion is not (DoorMotion.Opening or DoorMotion.Closing)) continue;
             if (offline?.Frozen(f.Owner) == true && (world is null || !world.Players.InnRentals.DoorHasOnlineTenant(world, f))) continue;
             if (f.Motion == DoorMotion.Opening)
             {

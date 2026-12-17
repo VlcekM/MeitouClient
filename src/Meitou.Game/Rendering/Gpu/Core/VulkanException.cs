@@ -3,9 +3,9 @@ using Silk.NET.Vulkan;
 namespace Meitou.Game.Rendering.Gpu.Core;
 
 /// <summary>
-/// A Vulkan call that did not succeed, with its result.
+/// A Vulkan call that did not succeed, with its result; <see cref="NoUsableGpuException"/> when no device can be drawn on.
 /// </summary>
-public sealed class VulkanException(string message, Result result = Result.ErrorUnknown) : Exception(message)
+public class VulkanException(string message, Result result = Result.ErrorUnknown) : Exception(message)
 {
     /// <summary>
     /// The call's result.

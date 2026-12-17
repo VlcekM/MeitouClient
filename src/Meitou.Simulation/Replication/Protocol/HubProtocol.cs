@@ -14,7 +14,7 @@ public enum ClientMessage : byte
     Hello = 1,
 
     /// <summary>
-    /// A command: <see cref="CommandWire"/>'s bytes, then optional <see cref="MoveRoutes"/> for a move.
+    /// A command: <see cref="CommandWire"/>'s bytes, then optional <see cref="MoveRoutes"/> for an order.
     /// </summary>
     Command = 2,
 
@@ -516,8 +516,11 @@ public static class HubProtocol
     /// Version 48: a mod bolt's own tracer length (<see cref="ProjectileSnapshot.TracerLength"/>).
     /// Version 49: the debug "1s build", "1s craft" and "Discover all towns" (<see cref="DebugFastBuild"/>, <see cref="DebugFastCraft"/>,
     /// <see cref="DebugDiscoverTowns"/>, <see cref="Player.SeatView.FastBuild"/>, <see cref="Player.SeatView.FastCraft"/>).
+    /// Version 50: the maps a faction has read under Learn in place (<see cref="Player.SeatView.MapsRead"/>).
+    /// Version 51: a trade row's and term's item (<see cref="Trading.ExchangeRow.Item"/>, <see cref="Trading.ExchangeTerm.Item"/>).
+    /// Version 52: optional <see cref="MoveRoutes"/> trailers on any <see cref="Player.OrderCommand"/>.
     /// </summary>
-    public const int Version = 49;
+    public const int Version = 52;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -657,7 +660,7 @@ public static class HubProtocol
         writer.WriteByte((byte)ClientMessage.Command);
         wire.Encode(writer, command);
 
-        if (command is MoveOrder { Routes: { Count: > 0 } routes }) MoveRoutes.Write(writer, routes);
+        if (command is Player.OrderCommand { Routes: { Count: > 0 } routes }) MoveRoutes.Write(writer, routes);
     }
 
     /// <summary>

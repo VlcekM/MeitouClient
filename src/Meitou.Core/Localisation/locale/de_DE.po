@@ -575,6 +575,9 @@ msgstr "Gebäude, Felsen und Figuren blockieren das Licht der Lampen. Benötigt 
 msgid "Built for Meitou {1} (checked when the game starts)"
 msgstr "Für Meitou {1} gebaut (beim Spielstart geprüft)"
 
+msgid "Built for Meitou {1}"
+msgstr "Für Meitou {1} gebaut"
+
 msgid "Built in"
 msgstr "Eingebaut"
 
@@ -664,6 +667,9 @@ msgstr "Figur {1} von {2} wollte in Wänden erscheinen!"
 
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "Figuren mit dem Sanitäterjob heilen auch niedergestreckte Figuren nicht feindlicher Fraktionen"
+
+msgid "Characters with the medic job will also heal downed characters of other players' factions that are not hostile"
+msgstr "Figuren mit dem Sanitäterjob heilen auch niedergestreckte Figuren nicht feindlicher Fraktionen anderer Spieler"
 
 msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr "Charaktere mit dem Sanitäter-Job heilen auch nicht verbündete Charaktere, die deine Charaktere tragen"
@@ -1493,6 +1499,9 @@ msgstr "Getragene heilen"
 
 msgid "Heal Neutrals"
 msgstr "Neutrale heilen"
+
+msgid "Heal Players"
+msgstr "Spieler heilen"
 
 msgid "Healing far away"
 msgstr "Heilung in der Ferne"
@@ -10050,3 +10059,27 @@ msgstr "Maschinenlautstärke"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "Lautstärke des Summens und Mahlens arbeitender Maschinen: Bohrer, Brunnen, Generatoren, Windgeneratoren, Batterien, Verarbeiter, Destillen, Webstühle, Werkbänke und Lampen (das Spiel: 100 %)."
+
+msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
+msgstr "Meitou braucht eine Grafikkarte mit Vulkan 1.3 und hat keine gefunden, die es nutzen kann. Aktualisiere den Treiber deiner Grafikkarte; manche älteren Karten können Meitou nicht ausführen. log.txt listet jedes Grafikgerät auf und warum es übersprungen wurde."
+
+msgid "Research town buildings"
+msgstr "Stadtgebäude erforschbar"
+
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Gebäude und Möbel aus dem Spiel selbst, die keine Forschung freischaltet, etwa die Sumpf- und Lagunenhäuser, die Gemeinschaftshütte des Schwarms, alte Lager und Ladentheken, Käfige, Fackeln und Mauern der Stufe V, werden mit der Forschung für die Gebäude des Spielers ihrer Größe oder ihres Zwecks freigeschaltet, zu Preisen im Rahmen der spieleigenen. Eines, das eine Mod bereits freischaltet, bleibt dieser Mod überlassen. Aus werden sie nicht angeboten, wie im Spiel; bereits gebaute bleiben."
+
+msgid "Swamp High Walkway Long"
+msgstr "Langer hoher Sumpfsteg"
+
+msgid "Swamp High Walkway Support"
+msgstr "Stütze für hohen Sumpfsteg"
+
+msgid "Swamp Water Tank"
+msgstr "Sumpf-Wassertank"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "Türverschluss des Schwarms {1}"
+
+msgid "Barrel Table {1}"
+msgstr "Fasstisch {1}"

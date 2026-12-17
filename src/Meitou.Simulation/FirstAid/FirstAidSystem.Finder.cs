@@ -408,7 +408,8 @@ public sealed partial class FirstAidSystem
     /// a robot race, not of a not-real faction, not fighting. A free one needs the medic's faction to <c>heal strangers</c>, to be down and to pass
     /// <c>FUN_14059a670</c> (same NPC class unless bandits, or allied); a prisoner needs a cage of the medic's faction and not to be a slave; a
     /// chained slave of the medic's faction counts too. Same building and town; a patient another medic works on is skipped. Meitou-only: a player
-    /// medic with Heal Neutrals takes any free downed stranger not carried by an enemy, with Heal All enemies too.</item>
+    /// medic with Heal Neutrals takes any free downed stranger not carried by an enemy, with Heal All enemies too, with Heal Players such a stranger
+    /// of another played faction (<see cref="SquadAi.HealPlayers"/>).</item>
     /// <item><b>The squad's chained slaves</b> in sight (<see cref="SquadSlave"/>), <b>carried</b> patients of the medic's faction (only while the medic is in no town), then
     /// <b>prisoners in the cages</b> of the medic's faction in its place at a flat 0.25. Meitou-only: a player medic with
     /// <see cref="SquadAi.SkipCarried"/> skips a carried patient of a faction that is neither its own nor allied.</item>
@@ -428,6 +429,7 @@ public sealed partial class FirstAidSystem
         bool healAllies = (options & SquadAi.Heal) != 0;
         bool healAll = cold.IsPlayer && (options & SquadAi.HealAll) != 0, healNeutrals = healAll || cold.IsPlayer
                 && (options & SquadAi.HealNeutrals) != 0;
+        bool healPlayers = cold.IsPlayer && (options & SquadAi.HealPlayers) != 0;
         bool healCarried = !cold.IsPlayer || (options & SquadAi.SkipCarried) == 0;
         bool heals = Relations is { } rel && rel.Knows(cold.Faction) && rel.Record(cold.Faction).HealsStrangers;
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight), range2 = range * range;
@@ -449,7 +451,7 @@ public sealed partial class FirstAidSystem
 
         // Pass 2: strangers, prisoners, chained slaves.
         bool ownsCages = OwnsCages(world, cold);
-        if ((heals || ownsCages || organic || robotic) && Strangers(look, taken, heals, healAll, healNeutrals, ref best, ref bestScore))
+        if ((heals || ownsCages || organic || robotic) && Strangers(look, taken, heals, healAll, healNeutrals, healPlayers, ref best, ref bestScore))
             return (best, bestScore);
 
         if (best >= 0) return (best, bestScore);
@@ -570,6 +572,13 @@ public sealed partial class FirstAidSystem
     }
 
     /// <summary>
+    /// Whether a character is of a player faction other than the medic's, started and not dissolved: Heal Players' patients
+    /// (<see cref="SquadAi.HealPlayers"/>).
+    /// </summary>
+    static bool OtherPlayerFaction(World world, CharacterCold medic, CharacterCold other) =>
+        other.Faction != medic.Faction && world.Players.Of(other.Faction) is { Exists: true, Dissolved: false };
+
+    /// <summary>
     /// Whether a character is carried by an enemy of the medic.
     /// </summary>
     bool CarriedByEnemy(in MedicLook look, CharacterCold other) =>
@@ -656,7 +665,8 @@ public sealed partial class FirstAidSystem
     /// <summary>
     /// Pass 2, the strangers, prisoners and chained slaves; true when the running pair was found, which is then the pick.
     /// </summary>
-    bool Strangers(in MedicLook look, SquadGoals taken, bool heals, bool healAll, bool healNeutrals, ref int best, ref float bestScore)
+    bool Strangers(in MedicLook look, SquadGoals taken, bool heals, bool healAll, bool healNeutrals, bool healPlayers, ref int best,
+        ref float bestScore)
     {
         var world = look.World;
         var table = world.Characters;
@@ -686,8 +696,10 @@ public sealed partial class FirstAidSystem
             if (Allied(world, i, s) && !down && !other.IsImprisoned) continue;   // sensed as an ally only: pass 1's
             bool ok;
 
-            // Heal Neutrals / Heal All (Meitou-only): no faction, class or relation test
-            if (!other.IsImprisoned && healNeutrals && down && !CarriedByEnemy(look, other)) ok = true;
+            // Heal Neutrals / Heal All / Heal Players (Meitou-only): no faction, class or relation test; Heal Players only another player faction's
+            if (!other.IsImprisoned && down && (healNeutrals || healPlayers && OtherPlayerFaction(world, cold, other))
+                && !CarriedByEnemy(look, other))
+                ok = true;
             else if (enemy) continue;
             else if (!other.IsImprisoned)
             {

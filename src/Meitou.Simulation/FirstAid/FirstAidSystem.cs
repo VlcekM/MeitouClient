@@ -820,7 +820,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         // once per part bandaged; only the player's medics use up kits here (FUN_140649a00: faction +0x250)
         if (medicCold.IsPlayer) Drain(world, m, kit, skill, dt, robot, touched);
         medicCold.UseSkill(StatOf(robot), world.Tick);
-        _xp.Medic(stats, race, medicRace, dt, StatOf(robot));
+        _xp.Medic(stats, race, medicRace, world.FrameSeconds(dt), StatOf(robot));
 
         // An unconscious patient's faction is grateful to the medic's (engine choice: every update that bandages; the original's update fires it only
         // when its loop got past the wounds).
@@ -872,7 +872,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         body.CloseWound(dt, woundSkill, woundKit is { } wk ? Items.Info(wk.Item.Record)?.Quality ?? 0 : KitlessQuality, Constants);
         if (woundKit is { } used) Drain(world, m, used, woundSkill, dt, race.IsRobot, 1);
         medicCold.UseSkill(StatOf(race.IsRobot && !kitless), world.Tick);
-        _xp.Medic(stats, race, medicRace, dt, StatOf(race.IsRobot && !kitless));
+        _xp.Medic(stats, race, medicRace, world.FrameSeconds(dt), StatOf(race.IsRobot && !kitless));
     }
 
     /// <summary>
@@ -895,7 +895,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         }
 
         medicCold.UseSkill(StatsEnumerated.Medic, world.Tick);
-        _xp.Medic(stats, race, medicRace, dt, StatsEnumerated.Medic);
+        _xp.Medic(stats, race, medicRace, world.FrameSeconds(dt), StatsEnumerated.Medic);
         Deeds?.FirstAid(world, m, p, dt);
     }
 
@@ -949,7 +949,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
 
         Drain(world, m, kit, skill, dt, false, 1);
         medicCold.UseSkill(StatsEnumerated.Medic, world.Tick);
-        _xp.Medic(stats, race, medicRace, dt, StatsEnumerated.Medic);
+        _xp.Medic(stats, race, medicRace, world.FrameSeconds(dt), StatsEnumerated.Medic);
     }
 
     #endregion

@@ -171,6 +171,22 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _runFullScreen;
 
     /// <summary>
+    /// A headless run's frame limit unless <c>--fps-limit</c> gives one, as the Vulkan loop's.
+    /// </summary>
+    const int HeadlessFpsLimit = 30;
+
+    /// <summary>
+    /// --headless: the window is never shown and no frame is presented; the loop draws its picture for the control channel
+    /// (docs/metal-backend.md "Headless").
+    /// </summary>
+    bool _headless;
+
+    /// <summary>
+    /// The control channel's pointer the loop last passed on in a headless run (<see cref="FeedHeadlessMouse"/>).
+    /// </summary>
+    Vector2? _appliedHeadlessMouse;
+
+    /// <summary>
     /// How often the start's settling objects present a loading frame (<see cref="KeepWindowAlive"/>).
     /// </summary>
     static readonly TimeSpan WaitFramePeriod = TimeSpan.FromMilliseconds(33);
@@ -258,8 +274,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     MetalDisplay OpenDisplay()
     {
         // Same setting as VulkanDisplay: Metal used to always present with display sync, even under --no-vsync.
-        bool vsync = host.GameOptions.VSync ?? host.Config.VSync;
-        _fpsLimit = host.GameOptions.FpsLimit ?? host.Config.FpsLimit;
+        _headless = host.WorldOptions.Headless;
+        bool vsync = !_headless && (host.GameOptions.VSync ?? host.Config.VSync);
+        _fpsLimit = host.GameOptions.FpsLimit ?? (_headless ? HeadlessFpsLimit : host.Config.FpsLimit);
         _sceneRead = host.LoadScene is { } readScene ? Task.Run(readScene) : null;
         _display = new MetalDisplay(WindowOptions.Default with
         {
@@ -272,9 +289,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }, vsync);
 
         _runFullScreen = StartsFullScreen();
-        _display.Show(host.WorldOptions.Background, _runFullScreen);
+        if (_headless) ShowNothing();
+        else _display.Show(host.WorldOptions.Background, _runFullScreen);
         WindowKeepAlive.Use(KeepWindowAlive);
-        if (host.WorldOptions.Screenshot is null && host.GameOptions.Benchmark is null) _display.LoadProgress = LoadFraction;
+        if (host.WorldOptions.Screenshot is null && host.GameOptions.Benchmark is null && !_headless) _display.LoadProgress = LoadFraction;
         return _display;
     }
 
@@ -311,10 +329,20 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
+    /// A headless run's display: the window stays hidden, its picture the size asked for in pixels, and no frame is presented (a hidden
+    /// window's layer has no drawable to give, and a loading frame would wait a second for one).
+    /// </summary>
+    void ShowNothing()
+    {
+        _display.SizeInPixels(host.WorldOptions.Width, host.WorldOptions.Height);
+        _display.PresentPeriod = double.PositiveInfinity;
+    }
+
+    /// <summary>
     /// Whether the run starts in native macOS full screen (a Space of its own): the shared window setting, and always for the launcher
     /// benchmark (<see cref="MetalBenchmark"/>); --windowed keeps the window for one run.
     /// </summary>
-    bool StartsFullScreen() => (host.Config.FullScreen || host.GameOptions.Benchmark is not null) && !host.WorldOptions.Windowed;
+    bool StartsFullScreen() => (host.Config.FullScreen || host.GameOptions.Benchmark is not null) && !host.WorldOptions.Windowed && !_headless;
 
     /// <summary>
     /// The Metal device on the display.
@@ -768,6 +796,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         Console.WriteLine(metalGroundRelief
             ? "metal     ground relief on (MEITOU_METAL_GROUND_RELIEF=0 disables it)"
             : "metal     ground relief off (MEITOU_METAL_GROUND_RELIEF=0)");
+
+        // The terrain material cache stays off here: it costs more than the layers' march it replaces (docs/render-terrain.md "Material cache").
+        // MEITOU_METAL_MATERIAL_CACHE=1 turns it on for an A/B.
+        if (Environment.GetEnvironmentVariable("MEITOU_METAL_MATERIAL_CACHE") != "1") TerrainMaterialCache.Enabled = false;
+
         _worldGpu = WorldFrame.CreateGpu(_ctx, host.Install, host.Scene, host.Assets, host.WorldOptions, interactive: true,
             step: host.Loader.LoadingStep, wait: host.Loader.AwaitLoading,
             terrainTextures: !terrainTexturesOff, particlesEnabled: metalParticles, objectLoadBudget: 0,
@@ -786,11 +819,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void CreateGi()
     {
-        if (!host.WorldOptions.Gi) return;
-
-        if (!_ctx.HasRayQuery)
+        if (!WorldGpuBuilder.ProbesWanted(_ctx, host.WorldOptions))
         {
-            Console.WriteLine("gi        metal off: the GPU has no hardware ray tracing (Apple9 family, M3 and later)");
+            if (host.WorldOptions.Gi) Console.WriteLine("gi        metal off: the GPU has no hardware ray tracing (Apple9 family, M3 and later)");
             return;
         }
 
@@ -2303,6 +2334,26 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
+    /// Headless: the pointer is the control channel's <c>mouse &lt;x&gt; &lt;y&gt;</c> (none until it is given).
+    /// </summary>
+    void FeedHeadlessMouse()
+    {
+        if (!_headless || host.DevConsoleHost.HeadlessMouse is not { } fedMouse || _appliedHeadlessMouse == fedMouse) return;
+
+        _appliedHeadlessMouse = fedMouse;
+        MovePointer(fedMouse);
+    }
+
+    /// <summary>
+    /// The pointer moved to <paramref name="at"/> by the control channel: the input state, then whatever is under it.
+    /// </summary>
+    void MovePointer(Vector2 at)
+    {
+        host.Session.Input.SetMousePosition(at.X, at.Y);
+        if (!host.Transitions.Covered && !PointerMoved(at)) _hud?.MouseMove(at);
+    }
+
+    /// <summary>
     /// The control channel's <c>click</c>, <c>press</c> and <c>release</c>: one step per frame (move, a frame for the ghost and hover to follow,
     /// press, release), through the window's press and release. Nothing without a queued step.
     /// </summary>
@@ -2315,8 +2366,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         switch (kind)
         {
             case 'm':
-                host.Session.Input.SetMousePosition(at.X, at.Y);
-                if (!host.Transitions.Covered && !PointerMoved(at)) _hud?.MouseMove(at);
+                if (_headless) (host.DevConsoleHost.HeadlessMouse, _appliedHeadlessMouse) = (at, at);
+                MovePointer(at);
                 break;
             case 'd':
                 PointerDown(button, at);
@@ -2841,8 +2892,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var (uiWidth, uiHeight) = _upscaling.UiSize(screen.X, screen.Y);
         var size = new Vector2D<int>(uiWidth, uiHeight);
         StepControlPointer();
-        var pointerMouse = _input.Mice.FirstOrDefault();
-        var pointerAt = pointerMouse is null ? Vector2.Zero : Pixels(pointerMouse.Position);
+        FeedHeadlessMouse();
+        var pointerMouse = _headless ? null : _input.Mice.FirstOrDefault();
+        var pointerAt = _headless ? host.DevConsoleHost.HeadlessMouse ?? Vector2.Zero : pointerMouse is null ? Vector2.Zero : Pixels(pointerMouse.Position);
         host.DevConsoleHost.ConsolePointer = pointerAt;
         ShowLoadBar();
         CountFps(dt);
@@ -2930,14 +2982,25 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// <summary>
     /// The seconds a frame should take, 0 for no wait. In front: the frame limit, only without vsync (vsync already paces the present). Not in
     /// front (<see cref="MetalDisplay.InBackground"/>), AppKit stops pacing the presents, so vsync and the limit no longer hold:
-    /// <see cref="BackgroundPacing"/>. A still or a benchmark is paced as in front.
+    /// <see cref="BackgroundPacing"/>. A still, a benchmark or a headless run (its window is never in front) is paced as in front.
     /// </summary>
     double FramePeriod()
     {
-        if (!_still && !_bench.Active && _display.InBackground)
+        if (!_still && !_bench.Active && !_headless && _display.InBackground)
             return BackgroundPacing.Period(_display.VSync, _fpsLimit, _display.RefreshRate);
 
         return !_display.VSync && _fpsLimit > 0 ? 1.0 / _fpsLimit : 0;
+    }
+
+    /// <summary>
+    /// The least seconds between two presents (<see cref="MetalDisplay.PresentPeriod"/>), 0 for every frame. A benchmark draws as fast as it
+    /// can and shows what the screen can take: <see cref="BackgroundPacing.BenchmarkPresentPeriod"/>. A headless run shows nothing.
+    /// </summary>
+    double PresentPeriod()
+    {
+        if (_headless) return double.PositiveInfinity;
+
+        return _bench.Active ? BackgroundPacing.BenchmarkPresentPeriod(_display.InBackground, _display.RefreshRate) : 0;
     }
 
     /// <summary>
@@ -3642,6 +3705,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void PresentFrame(MetalGpuCapture? gpuCapture, long recordStart)
     {
+        _display.PresentPeriod = PresentPeriod();
         _ctx.EndFrame();
         if (gpuCapture is not null)
         {

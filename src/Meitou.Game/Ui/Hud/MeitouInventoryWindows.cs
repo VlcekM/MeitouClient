@@ -112,7 +112,7 @@ internal sealed class MeitouInventoryWindows
             var c = controls[i];
             if (c.Type == "Window" || IsWindowChrome(c)) continue;
             if (progressBars is not null && IsProgressBarPart(c, progressBars)) continue;
-            if (c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+            if (MeitouPanelHelpers.TooSmall(c)) continue;
             if (MeitouPanelHelpers.ClippedAway(c)) continue;
 
             // Clip to the control's clip rect when set

@@ -575,6 +575,9 @@ msgstr "Здания, скалы и персонажи заслоняют све
 msgid "Built for Meitou {1} (checked when the game starts)"
 msgstr "Создан для Meitou {1} (проверяется при запуске игры)"
 
+msgid "Built for Meitou {1}"
+msgstr "Создан для Meitou {1}"
+
 msgid "Built in"
 msgstr "Встроенный"
 
@@ -664,6 +667,9 @@ msgstr "Персонаж {1} из {2} пытался появиться внут
 
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "Персонажи с работой медика будут лечить и упавших персонажей невраждебных фракций"
+
+msgid "Characters with the medic job will also heal downed characters of other players' factions that are not hostile"
+msgstr "Персонажи с работой медика будут лечить и упавших персонажей невраждебных фракций других игроков"
 
 msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr "Персонажи с работой медика будут лечить и несоюзных персонажей, которых несут ваши персонажи"
@@ -1493,6 +1499,9 @@ msgstr "Лечить переносимых"
 
 msgid "Heal Neutrals"
 msgstr "Лечить нейтральных"
+
+msgid "Heal Players"
+msgstr "Лечить игроков"
 
 msgid "Healing far away"
 msgstr "Лечение вдали"
@@ -10054,3 +10063,27 @@ msgstr "Громкость механизмов"
 
 msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
 msgstr "Громкость гула и скрежета работающих механизмов: буров, колодцев, генераторов, ветрогенераторов, аккумуляторов, переработчиков, перегонных кубов, ткацких станков, верстаков и ламп (игра: 100%)."
+
+msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
+msgstr "Meitou нужна видеокарта с Vulkan 1.3, но подходящей не нашлось. Обновите драйвер видеокарты; на некоторых старых видеокартах Meitou не запустится. В log.txt перечислены все графические устройства и причины, по которым они не подошли."
+
+msgid "Research town buildings"
+msgstr "Городские постройки через исследования"
+
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Постройки и мебель самой игры, которые не открывает ни одно исследование, например дома болот и лагуны, общинная хижина улья, старые хранилища и прилавки, клетки, факелы и стены V уровня, открываются исследованием построек игрока того же размера или назначения, по ценам в духе самой игры. То, что уже открывает мод, остаётся этому моду. Если выключено, они не предлагаются, как в игре; уже построенные остаются."
+
+msgid "Swamp High Walkway Long"
+msgstr "Длинные высокие болотные мостки"
+
+msgid "Swamp High Walkway Support"
+msgstr "Опора высоких болотных мостков"
+
+msgid "Swamp Water Tank"
+msgstr "Болотный бак для воды"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "Дверная пробка улья {1}"
+
+msgid "Barrel Table {1}"
+msgstr "Стол из бочки {1}"

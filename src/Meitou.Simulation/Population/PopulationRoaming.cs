@@ -746,7 +746,7 @@ public sealed partial class PopulationSystem
     /// </summary>
     void RemoveWiped(World world, Platoon p, Squad? squad)
     {
-        if (squad is not null && !KeptWiped(p) && ShopVendorRespawn.KeepsEmptied(world, p, squad))
+        if (squad is not null && KeepsEmptied(world, p, squad))
         {
             KeepEmptied(world, p, squad);
             return;
@@ -764,9 +764,19 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// A wiped shop squad kept for its new vendor whose last dead have left it (<see cref="ShopVendorRespawn.KeepsEmptied"/>): it leaves the world
-    /// as a stand-in, as an unload keeps one, its shop and home with it, so its town's load after the day makes it afresh
-    /// (<see cref="ShopVendorRespawn.Holds"/>). A population-made one gets a stored squad to carry its shop.
+    /// Whether a wiped platoon whose last dead have left it stays a stand-in rather than being dropped (Meitou, the server's respawns): a shop squad
+    /// waiting for its new vendor (<see cref="ShopVendorRespawn.KeepsEmptied"/>), or a town's squad marked to be made afresh for a returning
+    /// unique (<see cref="BossRespawn.AwaitsHome"/>), which dropped would leave the unique to come back alone in a squad of its own.
+    /// </summary>
+    bool KeepsEmptied(World world, Platoon p, Squad squad) =>
+        !KeptWiped(p) && ShopVendorRespawn.KeepsEmptied(world, p, squad)
+        || _bosses.AwaitsHome(world, p);
+
+    /// <summary>
+    /// A wiped shop squad kept for its new vendor, or a unique's home kept for its return, whose last dead have left it (<see cref="KeepsEmptied"/>):
+    /// it leaves the world as a stand-in, as an unload keeps one, its shop and home with it, and is made afresh at its next activation (after the
+    /// day for a shop, <see cref="ShopVendorRespawn.Holds"/>; a unique's home within seconds while its town is loaded, the unique with it once due,
+    /// <see cref="BossRespawn.BeforeRegenerate"/>). A population-made one gets a stored squad to carry its shop.
     /// </summary>
     void KeepEmptied(World world, Platoon p, Squad squad)
     {
@@ -1070,7 +1080,7 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Whether no member is a character that is not dead (<c>FUN_1404fed50</c> counts every member but a dead character; a knocked-out one counts).
     /// </summary>
-    static bool AllDead(World world, Squad squad)
+    internal static bool AllDead(World world, Squad squad)
     {
         var table = world.Characters;
         foreach (var m in squad.Members)

@@ -114,7 +114,7 @@ internal sealed class InspectorDock
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
         float baseScale, bool cleanBars, bool katanaDecor, bool statHairlines = true, Action<UiRect, bool>? drawModSections = null,
-        bool cacheAllowed = false, ulong themeHash = 0, bool colourBars = false, bool effectiveStats = false)
+        bool cacheAllowed = false, ulong themeHash = 0, bool colourBars = false, bool effectiveStats = true)
     {
         if (!placement.Visible)
         {

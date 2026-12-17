@@ -19,9 +19,9 @@ public sealed partial class NavmeshWalkability
     /// </summary>
     [ThreadStatic] static List<Wall>? s_wallScratch;
     /// <summary>
-    /// This thread's set of the polygons already visited while gathering walls.
+    /// This thread's list of the polygons already visited while gathering walls across more than one cell.
     /// </summary>
-    [ThreadStatic] static HashSet<int>? s_seenScratch;
+    [ThreadStatic] static List<int>? s_seenScratch;
 
     /// <summary>
     /// One edge of the walkable surface that leads nowhere, on the XZ plane, with its unit normal into the walkable side.
@@ -149,7 +149,6 @@ public sealed partial class NavmeshWalkability
     /// </summary>
     void GatherWalls(NavWorld w, Vector3 from, float reach, List<Wall> walls)
     {
-        var seen = s_seenScratch ??= [];
         var doors = Doors;
         var lo = WorldLayout.ZoneOf(from.X - reach, from.Z - reach);
         var hi = WorldLayout.ZoneOf(from.X + reach, from.Z + reach);
@@ -161,18 +160,31 @@ public sealed partial class NavmeshWalkability
 
                 var m = w.Mesh(slot);
                 var ix = m.Index;
-                seen.Clear();
                 int x0 = ix.Col(from.X - reach - m.BoundsMin.X);
                 int x1 = ix.Col(from.X + reach - m.BoundsMin.X);
                 int z0 = ix.Row(from.Z - reach - m.BoundsMin.Y);
                 int z1 = ix.Row(from.Z + reach - m.BoundsMin.Y);
+                bool multiCell = x0 != x1 || z0 != z1;
+                List<int>? seen = null;
+                if (multiCell)
+                {
+                    seen = s_seenScratch ??= [];
+                    seen.Clear();
+                }
+
                 for (int cz = z0; cz <= z1; cz++)
                 {
                     for (int cx = x0; cx <= x1; cx++)
                     {
                         foreach (int p in ix.Cells[cz * ix.Columns + cx])
                         {
-                            if (!m.Kept[p] || !seen.Add(p) || ClosedDoor(m, p, doors)) continue;
+                            if (!m.Kept[p] || ClosedDoor(m, p, doors)) continue;
+                            if (seen is not null)
+                            {
+                                if (System.Runtime.InteropServices.CollectionsMarshal.AsSpan(seen).Contains(p)) continue;
+
+                                seen.Add(p);
+                            }
 
                             if (from.X < ix.Min[p].X - reach || from.X > ix.Max[p].X + reach || from.Z < ix.Min[p].Y - reach
                                 || from.Z > ix.Max[p].Y + reach)

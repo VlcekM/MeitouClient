@@ -309,7 +309,9 @@ public sealed class SquadMemory
         List<(int Squad, CharacterId Who)>? gone = null;
         foreach (var ((squad, who), e) in _entries)
         {
-            if (_counts[squad] > ForgetAbove && Due(world.GameHours, e.Time, ForgetAfterHours) && !Played(world, who))
+            if (_counts[squad] <= ForgetAbove) continue;
+
+            if (Due(world.GameHours, e.Time, ForgetAfterHours) && !Played(world, who))
             {
                 (gone ??= []).Add((squad, who));
                 continue;
@@ -511,7 +513,11 @@ public sealed class SquadMemory
         if (after == 0) _counts.Remove(squad);
         else _counts[squad] = after;
 
-        if (before <= ForgetAbove && after > ForgetAbove) _crowded++;
+        if (before <= ForgetAbove && after > ForgetAbove)
+        {
+            _crowded++;
+            _entryFloor = double.NegativeInfinity;
+        }
         else if (before > ForgetAbove && after <= ForgetAbove) _crowded--;
     }
 

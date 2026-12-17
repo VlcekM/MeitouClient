@@ -115,7 +115,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     {
         if (!player.NativeMeitouHud || player.HudComposer is not { HoveredTooltip: { Length: > 0 } tip, HoldsMouse: false } hud) return;
 
-        var lines = NativeLines(tip);
+        var lines = hud.HoveredItem is { } item ? ItemLines(ItemTip.Of(item)) : NativeLines(tip);
         if (lines.Count == 0) return;
 
         UiRect? hovered = hud.HoveredRect is { Width: > 0, Height: > 0 } rect ? rect : null;
@@ -1196,11 +1196,14 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// A blueprint's requirement and unlock rows after the prices (<c>FUN_1407ab430</c>, <c>FUN_14079a890</c>, <b>Observed</b>): <c>Requirements:</c>
     /// with each <c>requirements</c> record's name, cyan when finished and BadBright when not (the original packs the first into one row and the
     /// rest, ", "-joined, into a second; Meitou gives each its own row, one tone per value), then a row per <c>enable buildings</c>, <c>enable weapon
-    /// type</c>, <c>enable weapon model</c>, <c>enable armour</c> and <c>enable item</c> reference with the name in Good.
+    /// type</c>, <c>enable weapon model</c>, <c>enable armour</c> and <c>enable item</c> reference with the name in Good, leaving out the
+    /// buildings Meitou added that the world's switches hold back (<see cref="Data.Gameplay.Construction.BuiltInBuildings.HiddenUnlock"/>).
     /// </summary>
     IEnumerable<TooltipLine> UnlockRows(GameRecord research)
     {
         var known = player.Session.CurrentSnapshot.Research.Known;
+        var rules = player.Session.CurrentSnapshot.Rules;
+        var db = player.GameDb?.Invoke();
         bool first = true;
 
         foreach (var req in research.GetReferences("requirements"))
@@ -1221,6 +1224,10 @@ sealed class TooltipRuntime(PlayerInterface player)
         {
             foreach (var r in research.GetReferences(field))
             {
+                bool hidden = db is not null
+                    && Data.Gameplay.Construction.BuiltInBuildings.HiddenUnlock(db, field, r.TargetStringId, rules.CopperDrills, rules.StockBuildings);
+                if (hidden) continue;
+
                 if (player.RecordName?.Invoke(r.TargetStringId) is { Length: > 0 } name)
                     yield return new(Loc.Tr(label), name, TooltipTone.Default, TooltipTone.Good);
             }

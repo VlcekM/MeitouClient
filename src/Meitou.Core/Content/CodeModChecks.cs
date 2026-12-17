@@ -21,6 +21,18 @@ public static class CodeModApi
 }
 
 /// <summary>
+/// A code-mod API range: a game release's (its <c>settings-schema.json</c>, which the launcher judges that release's mods by), or this build's
+/// (<see cref="Current"/>).
+/// </summary>
+public readonly record struct CodeModApiRange(int Oldest, int Newest)
+{
+    /// <summary>
+    /// The range this build loads (<see cref="CodeModApi"/>).
+    /// </summary>
+    public static CodeModApiRange Current => new(CodeModApi.Oldest, CodeModApi.Newest);
+}
+
+/// <summary>
 /// One load pass so far, as the rules see it: the code mods that loaded (in the launcher: will load) and why the others did not. The loader and the
 /// launcher both judge a mod against this, never against the mods merely enabled earlier, so a mod that is refused blocks nothing.
 /// </summary>
@@ -81,11 +93,19 @@ public static class CodeModChecks
     /// Every reason the mod at <paramref name="self"/> of <paramref name="list"/> (load order, disabled mods included) is refused before its code is
     /// opened, judged against what <paramref name="pass"/> has loaded; empty when none.
     /// </summary>
-    public static List<string> Problems(CodeModManifest manifest, int self, IReadOnlyList<CodeModEntry> list, CodeModPass pass, CodeModVersion? game)
+    public static List<string> Problems(CodeModManifest manifest, int self, IReadOnlyList<CodeModEntry> list, CodeModPass pass,
+        CodeModVersion? game) => Problems(manifest, self, list, pass, game, CodeModApiRange.Current);
+
+    /// <summary>
+    /// <see cref="Problems(CodeModManifest, int, IReadOnlyList{CodeModEntry}, CodeModPass, CodeModVersion?)"/> for a game that loads the API
+    /// range <paramref name="api"/>.
+    /// </summary>
+    public static List<string> Problems(CodeModManifest manifest, int self, IReadOnlyList<CodeModEntry> list, CodeModPass pass, CodeModVersion? game,
+        CodeModApiRange api)
     {
         string?[] own =
         [
-            ApiProblem(manifest), GameVersionProblem(manifest, game), DuplicateProblem(manifest, pass),
+            ApiProblem(manifest, api), GameVersionProblem(manifest, game), DuplicateProblem(manifest, pass),
             ConflictProblem(manifest, pass), LoadAfterProblem(manifest, self, list),
         ];
         var lines = own.OfType<string>().ToList();
@@ -97,10 +117,15 @@ public static class CodeModChecks
     /// <summary>
     /// The API range, and the API 2 keys an older manifest may not use.
     /// </summary>
-    public static string? ApiProblem(CodeModManifest manifest)
+    public static string? ApiProblem(CodeModManifest manifest) => ApiProblem(manifest, CodeModApiRange.Current);
+
+    /// <summary>
+    /// <see cref="ApiProblem(CodeModManifest)"/> for a game that loads the API range <paramref name="api"/>.
+    /// </summary>
+    public static string? ApiProblem(CodeModManifest manifest, CodeModApiRange api)
     {
-        if (manifest.ApiVersion is < CodeModApi.Oldest or > CodeModApi.Newest)
-            return $"built for code-mod API {manifest.ApiVersion}; this Meitou runs API {CodeModApi.Oldest} to {CodeModApi.Newest}";
+        if (manifest.ApiVersion < api.Oldest || manifest.ApiVersion > api.Newest)
+            return $"built for code-mod API {manifest.ApiVersion}; this Meitou runs API {api.Oldest} to {api.Newest}";
         var keys = manifest.Api2Keys().ToList();
         if (keys.Count > 0 && manifest.ApiVersion < CodeModApi.Dependencies)
             return $"uses {string.Join(", ", keys)}, which need apiVersion {CodeModApi.Dependencies}; it names {manifest.ApiVersion}";
@@ -197,7 +222,13 @@ public static class CodeModChecks
     /// dependent and blocks no later mod. Passing does not promise a mod runs: its DLLs and initialization are checked only at start.
     /// </summary>
     public static Dictionary<string, List<string>> Check(
-        IReadOnlyList<CodeModEntry> list, CodeModVersion? game = null)
+        IReadOnlyList<CodeModEntry> list, CodeModVersion? game = null) => Check(list, game, CodeModApiRange.Current);
+
+    /// <summary>
+    /// <see cref="Check(IReadOnlyList{CodeModEntry}, CodeModVersion?)"/> for the game release Play starts: its version (<paramref name="game"/>,
+    /// null for none known) and the API range it loads (<paramref name="api"/>), so a launcher older or newer than the game judges by the game's.
+    /// </summary>
+    public static Dictionary<string, List<string>> Check(IReadOnlyList<CodeModEntry> list, CodeModVersion? game, CodeModApiRange api)
     {
         var problems = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var pass = new CodeModPass();
@@ -206,7 +237,7 @@ public static class CodeModChecks
             var entry = list[i];
             if (!entry.Enabled || (entry.Manifest is null && entry.ManifestError is null)) continue;
             var lines = entry.Manifest is { } manifest
-                ? Problems(manifest, i, list, pass, game)
+                ? Problems(manifest, i, list, pass, game, api)
                 : [$"bad {ModList.CodeManifestFile}: {entry.ManifestError}"];
             if (lines.Count > 0)
             {

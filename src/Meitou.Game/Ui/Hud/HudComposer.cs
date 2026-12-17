@@ -280,6 +280,11 @@ internal sealed class HudComposer : IDisposable
     public UiRect HoveredRect => _input.FrameTooltipRect;
 
     /// <summary>
+    /// The item whose full tooltip shows in place of <see cref="HoveredTooltip"/> (<see cref="KitInput.FrameItem"/>); null when none.
+    /// </summary>
+    public Meitou.Simulation.InventoryItemView? HoveredItem => EditOverlay.Active ? null : _input.FrameItem;
+
+    /// <summary>
     /// The kind of surface painted last under the pointer in the last frame (<see cref="KitInput.TopSurface"/>).
     /// </summary>
     public PointerSurface TopSurface => _input.TopSurface;
@@ -355,7 +360,7 @@ internal sealed class HudComposer : IDisposable
         string? prevBarColours = cfg?.HudBarColours;
         bool prevKatana = cfg?.HudKatanaDecor ?? true;
         bool prevStatHairlines = cfg?.HudStatHairlines ?? true;
-        bool prevEffectiveStats = cfg?.HudEffectiveStats ?? false;
+        bool prevEffectiveStats = cfg?.HudEffectiveStats ?? true;
         string? prevSquadBg = cfg?.HudSquadBackground;
         string? prevSquadTabs = cfg?.HudSquadTabs;
         string? prevSquadAlign = cfg?.HudSquadAlign;
@@ -500,7 +505,7 @@ internal sealed class HudComposer : IDisposable
         bool colourBars = string.Equals(cfg?.HudBarColours, "colour", StringComparison.OrdinalIgnoreCase);
         bool katana = cfg?.HudKatanaDecor ?? true;
         bool statHairlines = cfg?.HudStatHairlines ?? true;
-        bool effectiveStats = cfg?.HudEffectiveStats ?? false;
+        bool effectiveStats = cfg?.HudEffectiveStats ?? true;
         bool solidSquad = string.Equals(cfg?.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase);
         string squadTabs = cfg?.HudSquadTabs ?? "bottom";
         string squadAlign = cfg?.HudSquadAlign ?? "center";
@@ -721,11 +726,12 @@ internal sealed class HudComposer : IDisposable
         bool drewPlayers = _playersWindow.Draw(_canvas, player, width, height);
         bool drewContext = _contextMenu.Draw(_canvas, player, controls, baseScale);
         bool drewMessage = !feedback.HiddenInShot("message") && _messageBox.Draw(_canvas, player, width, height, baseScale);
+        bool drewFeedback = _myGuiScreens.DrawFeedbackButton(_canvas, player, controls, baseScale);
 
         _input.BlockedByWindow = prevBlocked;
 
         bool drewAny = drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewMultiplayer
-            || drewHostMenu || drewPlayers || drewContext || drewMessage;
+            || drewHostMenu || drewPlayers || drewContext || drewMessage || drewFeedback;
         if (flush && drewAny)
             _renderer.Flush(target);
     }

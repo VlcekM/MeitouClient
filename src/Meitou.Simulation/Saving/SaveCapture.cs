@@ -214,7 +214,7 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// The camera's view, the clock, money, mods, the squad AI settings, the dialogue line uses and the saved camera position.
+    /// The camera's view, the clock, money, mods, the squad AI settings, the maps read, the dialogue line uses and the saved camera position.
     /// </summary>
     static void WriteCamera(SaveGame game, World world, PopulationData data, SaveClock clock, SaveCaptureOptions options)
     {
@@ -233,6 +233,10 @@ public static partial class SaveCapture
         SquadAiKeys.Write(camera.Record, world.Player.SquadAi);
         camera.Record.Ints[SquadAiKeys.FormationKey] = SquadAiKeys.FormationOf(world, world.Player.Faction, data.Factions);
         camera.Record.Bools["bl"] = world.Player.BanditsLoot;
+        if (world.Player.Seat.Faction.MapsRead is { Count: > 0 } mapsRead)
+            camera.Record.Strings[SaveLoader.MapsReadKey] = string.Join('|', mapsRead);
+        else
+            camera.Record.Strings.Remove(SaveLoader.MapsReadKey);
         BedSave.Write(camera.Record, world);
         LineUseSave.Write(camera.Record, world, data.Dialogue);
         camera.Record.Strings[SaveLoader.SeedKey] = world.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture);

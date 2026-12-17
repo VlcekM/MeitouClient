@@ -142,6 +142,17 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
     internal void OutOfBed(World world, int slot) => Give(world, slot, TaskType.GetOutOfBed);
 
     /// <summary>
+    /// The plan step of an order whose row needs its character out of its bed (a lift's <c>!26</c>, which 28 Standing gives once 116 Getting out
+    /// of bed gave <c>!83</c>; docs/game/ai-tasks.md "Planner"): 116 goes to the front of the queue from the order's start, and the order waits
+    /// unstarted behind it, to be planned again from its start once the character is out (<see cref="PlayerOrders.GiveFront"/>). Serial phases.
+    /// </summary>
+    internal void OutOfBedFirst(World world, int slot)
+    {
+        PlayerOrders.Interrupt(world.Characters.Cold(slot)!);
+        PlayerOrders.GiveFront(world, slot, new OrderEntry(TaskType.GetOutOfBed, this) { Interrupts = true });
+    }
+
+    /// <summary>
     /// Whether the character runs a stagger's stumble now (a pure read, any phase): its task is 147's and the stumble's hold lasts.
     /// </summary>
     public static bool Stumbles(CharacterCold cold, long tick) =>
@@ -158,7 +169,8 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
 
     /// <summary>
     /// Starts the act-out: <c>Task_GetUp</c>'s start ends at once in a bed or a cage (<c>FUN_14033ca10</c>, <b>Verified</b>), so the order leaves;
-    /// 116 gets the sleeper out of its bed first.
+    /// 116 gets the sleeper out of its bed first (<c>Task_GetOutOfBed</c>, <see cref="Locks.FixtureRegistry.GetOutOfBed"/>, which
+    /// <see cref="Locks.BedSystem"/> carries on with while a bed's clip plays backwards).
     /// </summary>
     void IOrderOwner.Start(World world, int slot, OrderEntry order)
     {
@@ -166,7 +178,7 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
         var cold = table.Cold(slot)!;
         bool getUp = order.Row is TaskType.GetUp or TaskType.Aoeu;
         if (getUp && cold.InSomething != Locks.HeldState.None) return;
-        if (order.Row == TaskType.GetOutOfBed && cold.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, table.IdOf(slot));
+        if (order.Row == TaskType.GetOutOfBed && cold.InSomething == Locks.HeldState.Bed) world.Fixtures.GetOutOfBed(world, table.IdOf(slot));
 
         var request = new TaskRequest(CharacterTask.Idle, order.Row, TaskSource.Order) { Forced = order.Forced };
         TaskStart.Start(world, slot, request);

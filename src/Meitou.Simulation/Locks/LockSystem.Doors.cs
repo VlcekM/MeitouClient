@@ -558,9 +558,9 @@ public sealed partial class LockSystem
     void OpenForWalkers(World world)
     {
         var fixtures = world.Fixtures;
-        foreach (var f in fixtures.All)
+        foreach (var f in fixtures.DoorFixtures)
         {
-            if (f.Kind != FixtureKind.Door || f.DoorBroken || f.Motion is DoorMotion.Open or DoorMotion.Opening) continue;
+            if (f.DoorBroken || f.Motion is DoorMotion.Open or DoorMotion.Opening) continue;
             bool frozen = world.Offline.Frozen(f.Owner);
             if (frozen && !world.Players.InnRentals.DoorHasOnlineTenant(world, f) || fixtures.DoorSpotOf(f) is not { } spot) continue;
             var scan = new WalkerScan { World = world, Door = f, Spot = spot, OpenerFaction = -1, OpenerSlot = -1 };
@@ -756,9 +756,9 @@ public sealed partial class LockSystem
     static void HoldAtLeaves(World world)
     {
         var fixtures = world.Fixtures;
-        foreach (var f in fixtures.All)
+        foreach (var f in fixtures.DoorFixtures)
         {
-            if (f.Kind != FixtureKind.Door || f.DoorBroken || f.OpenAmount >= PassableOpen || fixtures.DoorSpotOf(f) is not { } spot)
+            if (f.DoorBroken || f.OpenAmount >= PassableOpen || fixtures.DoorSpotOf(f) is not { } spot)
                 continue;
 
             var scan = new LeafScan { World = world, Spot = spot };

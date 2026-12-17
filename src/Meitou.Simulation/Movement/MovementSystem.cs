@@ -61,6 +61,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const float FloorSlack = 20;
 
     /// <summary>
+    /// How far above a loose item the floor <see cref="ItemApproach"/> walks to may be (engine choice: an item rests on its floor or on furniture
+    /// over it, so only the floor's own unevenness; the level above is 38 or more over the one below at the Hub bar).
+    /// </summary>
+    const float ItemRise = 10;
+
+    /// <summary>
+    /// How far below a loose item the floor <see cref="ItemApproach"/> walks to may be (engine choice: a top shelf, 22.7 over its floor at #2802,
+    /// below the next level; the original's pick-up reach has no height limit, docs/game/buildings-production.md "Work distance").
+    /// </summary>
+    const float ItemDrop = 30;
+
+    /// <summary>
     /// How near a move order's point a building's navmesh lies to be the building the order is on (engine reading: the order carries the point
     /// under the cursor, not the clicked object the original passes).
     /// </summary>
@@ -72,11 +84,22 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const int MaxModSlots = 256;
 
     /// <summary>
+    /// Proposed client routes for non-move <see cref="OrderCommand"/>s arriving this tick, keyed by character.
+    /// </summary>
+    readonly Dictionary<CharacterId, byte[]> _incomingOrderRoutes = [];
+
+    /// <summary>
+    /// Takes and removes the incoming client route for <paramref name="id"/>, if one arrived with an order this tick.
+    /// </summary>
+    internal byte[]? TakeIncomingRoute(CharacterId id) => _incomingOrderRoutes.Remove(id, out var route) ? route : null;
+
+    /// <summary>
     /// Takes the path answers in, then this tick's movement commands (repaths, sandbox settings, follow and move orders), and rebuilds the squads'
     /// formations that changed (serial).
     /// </summary>
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
+        _incomingOrderRoutes.Clear();
         ApplyAnswers(world);
         var table = world.Characters;
 
@@ -86,6 +109,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             else if (command is SandboxMovement sandbox) ApplySandbox(table, sandbox);
             else if (command is FollowOrder follow) GiveFollow(world, follow);
             else if (command is MoveOrder order) GiveMove(world, order);
+            else if (command is OrderCommand { Seat: > 0, Routes: { Count: > 0 } routes } && world.Settings.Server is not null)
+                StoreIncomingRoutes(routes);
             else if (command is SquadFormationSlots slots) SetModSlots(world, slots);
         }
 
@@ -261,18 +286,33 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Where a walker goes to reach a body or an item at <paramref name="at"/>: a floor point (<see cref="IWalkability.FloorNear"/>) within
-    /// <see cref="FloorSlack"/> of its height, asked at its height and then lower. One lying on furniture (a counter, a table, a shelf) is over the
-    /// hole the furniture cuts in the floor, where a walker's height snaps to the storey above or below (<b>Observed</b>: a body 16 over the Hub
-    /// bar's floor, under its upper floor 38 over it, was walked to upstairs and never reached; an item on a Vault shelf 11 over its floor was
-    /// walked to on the storey below, #901). Its own point when no floor is found.
+    /// Where a walker goes to reach a body at <paramref name="at"/>: a floor point (<see cref="FloorWithin"/>) within <see cref="FloorSlack"/> of its
+    /// height. One lying on furniture (a counter, a table) is over the hole the furniture cuts in the floor, where a walker's height snaps to the
+    /// level above or below (<b>Observed</b>: a body 16 over the Hub bar's floor, under its upper floor 38 over it, was walked to upstairs and never
+    /// reached).
     /// </summary>
-    public static Vector3 FloorApproach(World world, Vector3 at)
+    public static Vector3 FloorApproach(World world, Vector3 at) => FloorWithin(world, at, FloorSlack, FloorSlack);
+
+    /// <summary>
+    /// Where a walker goes to take a loose item at <paramref name="at"/>: the floor it lies on or over, a floor point (<see cref="FloorWithin"/>) at
+    /// most <see cref="ItemRise"/> above it and <see cref="ItemDrop"/> below it. The one way a walk to a loose item finds its floor; never walk to the
+    /// item's own point, which the path's goal search puts on whichever level is nearest in height (<b>Observed</b>: an item on a Vault shelf 11 over
+    /// its floor was walked to on the level below, #901; one on a top shelf 22.7 over its floor and 20.3 under the floor above was walked to
+    /// upstairs, #2802).
+    /// </summary>
+    public static Vector3 ItemApproach(World world, Vector3 at) => FloorWithin(world, at, ItemRise, ItemDrop);
+
+    /// <summary>
+    /// A floor point (<see cref="IWalkability.FloorNear"/>) at most <paramref name="rise"/> above <paramref name="at"/> and <paramref name="drop"/>
+    /// below it, asked at its height and then lower, so the highest such floor wins; <paramref name="at"/> itself when there is none.
+    /// </summary>
+    static Vector3 FloorWithin(World world, Vector3 at, float rise, float drop)
     {
         const float slack = FloorSlack;
-        for (float drop = 0; drop <= slack; drop += slack / 2)
+        for (float lower = 0; lower <= slack; lower += slack / 2)
         {
-            if (world.Walkability.FloorNear(at.X, at.Z, at.Y - drop, slack) is { } floor && MathF.Abs(floor.Y - at.Y) <= slack) return floor;
+            if (world.Walkability.FloorNear(at.X, at.Z, at.Y - lower, slack) is not { } floor) continue;
+            if (floor.Y <= at.Y + rise && floor.Y >= at.Y - drop) return floor;
         }
 
         return at;
@@ -517,13 +557,21 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (world.SystemOf<Player.PlayerSystem>() is null && world.Players.SeatOf(order) is { } seat)
             Player.OrderGiver.AssignSpeedGroup(world, seat, slots);
 
-        var routes = world.Settings.Server is not null && order.Seat > 0 && !order.Queued ? order.Routes : null;
+        var routes = world.Settings.Server is not null && order.Seat > 0 ? order.Routes : null;
         for (int k = 0; k < slots.Count; k++)
         {
             int slot = slots[k];
             var route = routes?.GetValueOrDefault(new CharacterId(slot, table.Next[slot].Generation));
             GiveMoveTo(world, slot, points[k], order.Queued, facings[k], route);
         }
+    }
+
+    /// <summary>
+    /// Records <paramref name="routes"/> from an arriving non-move <see cref="OrderCommand"/> for <see cref="PlayerOrders.Give"/> to consume this tick.
+    /// </summary>
+    void StoreIncomingRoutes(IReadOnlyDictionary<CharacterId, byte[]> routes)
+    {
+        foreach (var (id, route) in routes) _incomingOrderRoutes[id] = route;
     }
 
     /// <summary>
@@ -674,7 +722,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad)
     {
-        if (squad.Faction < 0 || !world.FormationDragFor(squad.Faction) || !world.Players.IsPlayed(squad.Faction)) return null;
+        if (squad.Faction < 0 || !world.Players.IsPlayed(squad.Faction) || !world.FormationDragFor(squad.Faction)) return null;
 
         bool advanced = world.SquadFormationsFor(squad.Faction);
         bool own = advanced && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
@@ -874,6 +922,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     public void Schedule(World world)
     {
+        _incomingOrderRoutes.Clear();
         Fights ??= world.Systems.OfType<CombatSystem>().FirstOrDefault();
         _carriers = world.CarrierSpaces;
         var table = world.Characters;
@@ -916,7 +965,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var splice = SpliceTarget(next, cold);
         var to = splice ?? new Vector3(next.Goal.X, GoalHeight(world.Walkability, next.Goal, nearY, onFloor), next.Goal.Y);
 
-        var route = splice is null && cold.OrderMove && next.Task == (byte)CharacterTask.GoTo ? cold.MoveRoute : null;
+        var route = splice is null ? cold.MoveRoute : null;
         cold.MoveRoute = null;
 
         cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, cold), next.Position, to,

@@ -290,6 +290,10 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     internal ProductionSystem.ResolvedSite? Resolved { get; set; }
     /// <summary>
+    /// Cached level-town site index of a town-work machine (<see cref="int.MinValue"/>: not resolved yet, -1: none). Not saved, not hashed.
+    /// </summary>
+    internal int TownSiteIndex { get; set; } = int.MinValue;
+    /// <summary>
     /// The building's machine data.
     /// </summary>
     public required MachineData Data { get; init; }
@@ -306,6 +310,11 @@ public sealed class Machine : IPowerDraw
     /// <see cref="Position"/>'s value.
     /// </summary>
     System.Numerics.Vector3 _position;
+
+    /// <summary>
+    /// Cached index in <see cref="MachineRegistry.All"/> (-1 when not registered).
+    /// </summary>
+    internal int ListIndex { get; set; } = -1;
 
     /// <summary>
     /// Moves it with the carrier carrying its building (serial phases).
@@ -765,6 +774,7 @@ public sealed class MachineRegistry
     /// </summary>
     internal void Add(Machine machine)
     {
+        machine.ListIndex = _all.Count;
         _all.Add(machine);
         _bySite[machine.Site] = machine;
         if (machine.Data.IsSeat) _seats.Add(machine);
@@ -779,9 +789,17 @@ public sealed class MachineRegistry
     /// </summary>
     internal void Replace(Machine machine)
     {
-        int at = _all.FindIndex(m => m.Site == machine.Site);
-        if (at < 0) _all.Add(machine);
-        else _all[at] = machine;
+        int at = _bySite.TryGetValue(machine.Site, out var existing) ? existing.ListIndex : -1;
+        if (at < 0)
+        {
+            machine.ListIndex = _all.Count;
+            _all.Add(machine);
+        }
+        else
+        {
+            machine.ListIndex = at;
+            _all[at] = machine;
+        }
         _bySite[machine.Site] = machine;
         Revision++;
         CollectSeats();
@@ -795,7 +813,18 @@ public sealed class MachineRegistry
     internal bool Remove(string site)
     {
         if (!_bySite.Remove(site, out var m)) return false;
-        _all.Remove(m);
+        int at = m.ListIndex;
+        m.ListIndex = -1;
+        if ((uint)at < (uint)_all.Count && ReferenceEquals(_all[at], m))
+        {
+            _all.RemoveAt(at);
+            for (int i = at; i < _all.Count; i++) _all[i].ListIndex = i;
+        }
+        else
+        {
+            _all.Remove(m);
+            for (int i = 0; i < _all.Count; i++) _all[i].ListIndex = i;
+        }
         Revision++;
         CollectSeats();
         RecountPriorities();
@@ -808,6 +837,7 @@ public sealed class MachineRegistry
     /// </summary>
     internal void Clear()
     {
+        for (int i = 0; i < _all.Count; i++) _all[i].ListIndex = -1;
         _all.Clear();
         _seats.Clear();
         _bySite.Clear();

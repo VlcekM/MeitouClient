@@ -42,6 +42,31 @@ public sealed partial class ProductionSystem
     const float ErrandSight = 1600;
 
     /// <summary>
+    /// Cell width of the spatial index for <see cref="BuildingOwnersAt"/>.
+    /// </summary>
+    const float DoorBuildingCell = 256;
+
+    /// <summary>
+    /// A complete building with doors indexed for <see cref="BuildingOwnersAt"/>.
+    /// </summary>
+    readonly record struct DoorBuilding(Vector3 Position, float Radius, int Owner);
+
+    /// <summary>
+    /// Complete buildings with doors cached for <see cref="BuildingOwnersAt"/>.
+    /// </summary>
+    readonly List<DoorBuilding> _doorBuildings = [];
+
+    /// <summary>
+    /// Spatial grid over <see cref="_doorBuildings"/> by <see cref="DoorBuildingCell"/> coordinates.
+    /// </summary>
+    readonly Dictionary<(int X, int Z), List<int>> _doorBuildingCells = [];
+
+    /// <summary>
+    /// Cache key for <see cref="_doorBuildings"/> and <see cref="_doorBuildingCells"/>.
+    /// </summary>
+    (World? World, long Buildings, long Fixtures, Func<string, float>? Footprint) _doorBuildingsKey;
+
+    /// <summary>
     /// The carry system that lifts and puts down the bodies of the carrying jobs; null: they never run.
     /// </summary>
     public CarrySystem? Carry { get; set; }
@@ -1013,25 +1038,70 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// Adds to <paramref name="owners"/> the owner of every complete building with doors whose footprint holds <paramref name="at"/>, once per such
-    /// building: the factions <see cref="InPlayerBuilding(World, Vector3, int)"/> is true for at that point, found in one pass over the buildings.
+    /// building: the factions <see cref="InPlayerBuilding(World, Vector3, int)"/> is true for at that point, found via the cached spatial grid.
     /// </summary>
     public void BuildingOwnersAt(World world, Vector3 at, List<int> owners)
     {
+        EnsureDoorBuildings(world);
+        if (_doorBuildings.Count == 0) return;
+
+        var cell = ((int)MathF.Floor(at.X / DoorBuildingCell), (int)MathF.Floor(at.Z / DoorBuildingCell));
+        if (!_doorBuildingCells.TryGetValue(cell, out var bucket)) return;
+
+        for (int i = 0; i < bucket.Count; i++)
+        {
+            var b = _doorBuildings[bucket[i]];
+            if (Gap(b.Position, at) <= b.Radius) owners.Add(b.Owner);
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds <see cref="_doorBuildings"/> and <see cref="_doorBuildingCells"/> when buildings, fixtures or footprint settings change.
+    /// </summary>
+    void EnsureDoorBuildings(World world)
+    {
+        var key = (world, world.Buildings.Revision, world.Fixtures.IdsRevision, Settings.Footprint);
+        if (_doorBuildingsKey == key) return;
+
+        _doorBuildingsKey = key;
+        _doorBuildings.Clear();
+        _doorBuildingCells.Clear();
+        if (Settings.Footprint is not { } footprint) return;
+
         var sites = world.Buildings.All;
         for (int i = 0; i < sites.Count; i++)
         {
             var site = sites[i];
-            float radius = Settings.Footprint?.Invoke(site.Record) ?? 0;
-            if (!site.Complete || radius <= 0 || Gap(site.Position, at) > radius || !HasDoor(world, site)) continue;
+            if (!site.Complete) continue;
 
-            owners.Add(site.Owner);
+            float radius = footprint(site.Record);
+            if (radius <= 0 || !HasDoor(world, site)) continue;
+
+            int index = _doorBuildings.Count;
+            _doorBuildings.Add(new DoorBuilding(site.Position, radius, site.Owner));
+
+            int minX = (int)MathF.Floor((site.Position.X - radius) / DoorBuildingCell);
+            int maxX = (int)MathF.Floor((site.Position.X + radius) / DoorBuildingCell);
+            int minZ = (int)MathF.Floor((site.Position.Z - radius) / DoorBuildingCell);
+            int maxZ = (int)MathF.Floor((site.Position.Z + radius) / DoorBuildingCell);
+            for (int x = minX; x <= maxX; x++)
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                if (!_doorBuildingCells.TryGetValue((x, z), out var bucket)) _doorBuildingCells[(x, z)] = bucket = [];
+                bucket.Add(index);
+            }
         }
     }
 
     /// <summary>
     /// Whether the building <paramref name="site"/> has a door fixture.
     /// </summary>
-    static bool HasDoor(World world, BuildSite site) => world.Fixtures.OfBuilding(site.Id).Any(f => f.Kind == FixtureKind.Door);
+    static bool HasDoor(World world, BuildSite site)
+    {
+        foreach (var f in world.Fixtures.OfBuilding(site.Id))
+            if (f.Kind == FixtureKind.Door) return true;
+        return false;
+    }
 
     /// <summary>
     /// Where an intruder is put down (<c>Task_TakeIntruderOutside</c>, <b>Verified</b>: <c>FUN_140335480</c>): the point outside the building's first
