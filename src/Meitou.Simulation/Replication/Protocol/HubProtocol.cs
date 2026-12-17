@@ -517,8 +517,9 @@ public static class HubProtocol
     /// Version 49: the debug "1s build", "1s craft" and "Discover all towns" (<see cref="DebugFastBuild"/>, <see cref="DebugFastCraft"/>,
     /// <see cref="DebugDiscoverTowns"/>, <see cref="Player.SeatView.FastBuild"/>, <see cref="Player.SeatView.FastCraft"/>).
     /// Version 50: the maps a faction has read under Learn in place (<see cref="Player.SeatView.MapsRead"/>).
+    /// Version 51: a trade row's and term's item (<see cref="Trading.ExchangeRow.Item"/>, <see cref="Trading.ExchangeTerm.Item"/>).
     /// </summary>
-    public const int Version = 50;
+    public const int Version = 51;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

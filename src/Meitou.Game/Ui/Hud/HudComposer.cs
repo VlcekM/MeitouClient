@@ -280,6 +280,11 @@ internal sealed class HudComposer : IDisposable
     public UiRect HoveredRect => _input.FrameTooltipRect;
 
     /// <summary>
+    /// The item whose full tooltip shows in place of <see cref="HoveredTooltip"/> (<see cref="KitInput.FrameItem"/>); null when none.
+    /// </summary>
+    public Meitou.Simulation.InventoryItemView? HoveredItem => EditOverlay.Active ? null : _input.FrameItem;
+
+    /// <summary>
     /// The kind of surface painted last under the pointer in the last frame (<see cref="KitInput.TopSurface"/>).
     /// </summary>
     public PointerSurface TopSurface => _input.TopSurface;

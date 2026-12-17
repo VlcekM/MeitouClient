@@ -112,6 +112,16 @@ public static class ShopQuality
     }
 
     /// <summary>
+    /// The one way to name a graded item in a trade row: its name with its grade tag (<c>Samurai Armour [Specialist]</c>, <c>Katana [Edge]</c>),
+    /// or the name alone for an ungraded item; never show a trade row's item by <see cref="ItemInstance.ShownName"/> alone.
+    /// </summary>
+    public static string LabelWithGrade(ItemInstance item)
+    {
+        string grade = ItemGradeLabel(item);
+        return grade.Length > 0 ? Loc.Tr("{1} [{2}]", item.ShownName(), grade) : item.ShownName();
+    }
+
+    /// <summary>
     /// Compact label for the shop owner's quality selector before an item is chosen (armour/limb tier name, with <c>+</c> for minimum match).
     /// </summary>
     public static string SelectorLabel(sbyte grade, bool exact)

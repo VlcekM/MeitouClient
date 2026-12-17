@@ -293,7 +293,8 @@ sealed class OverviewExchangePanel
                 continue;
             }
 
-            if (DrawBarterOfferRow(canvas, player, i, rowR, entry.Title, entry.Detail, entry.Button, entry.Record, entry.Info, entry.Kind, s))
+            if (DrawBarterOfferRow(canvas, player, i, rowR, entry.Title, entry.Detail, entry.Button, entry.Record, entry.Info, entry.Kind, s,
+                view.Rows[entry.RowIndex].Item))
                 Send(player, view, entry.RowIndex);
         }
 
@@ -305,7 +306,7 @@ sealed class OverviewExchangePanel
     /// Draws one offerable character, item, or property row on the left barter column, with an optional Stats/Info inspection button and tooltip.
     /// </summary>
     bool DrawBarterOfferRow(KitCanvas canvas, PlayerInterface player, int index, UiRect rowR, string title, string detail, string button,
-        string record, string info, ExchangeRowKind kind, float s)
+        string record, string info, ExchangeRowKind kind, float s, InventoryItemView? item)
     {
         float offerBtnW = 68f * s;
         bool hasInfo = info.Length > 0;
@@ -318,6 +319,7 @@ sealed class OverviewExchangePanel
         float textRight = rowR.X + rowR.Width - offerBtnW - infoBtnW - btnGap - 8f * s;
         float textW = MathF.Max(20f, textRight - x);
         if (hasInfo) canvas.Input.Interact(KitMotion.Id(BaseId + 0x500u, index), new UiRect(x, rowR.Y, textW, rowR.Height), info, silent: true);
+        canvas.Input.SetItemTooltip(rowR with { Width = textRight - rowR.X }, title, item);
 
         float px = 12f * s;
         float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
@@ -460,7 +462,7 @@ sealed class OverviewExchangePanel
     /// One row in the barter summary list.
     /// </summary>
     readonly record struct SummaryEntry(SummaryKind Kind, string Left, string Right, bool Highlight, bool Danger, int ActionRow, int ActionPrice,
-        string Button, string Record, string Info = "", bool IsCharacter = false);
+        string Button, string Record, string Info = "", bool IsCharacter = false, InventoryItemView? Item = null);
 
     /// <summary>
     /// Visual style of a <see cref="SummaryEntry"/>.
@@ -516,7 +518,7 @@ sealed class OverviewExchangePanel
             string tag = AssetTag(row.Kind, row.Detail);
             bool isChar = row.Kind == ExchangeRowKind.RemoveMember;
             int actionRow = row.Button.Length > 0 ? i : -1;
-            entries.Add(new(SummaryKind.Row, row.Label, tag, false, false, actionRow, 0, row.Button, row.Record, row.Info, isChar));
+            entries.Add(new(SummaryKind.Row, row.Label, tag, false, false, actionRow, 0, row.Button, row.Record, row.Info, isChar, row.Item));
         }
 
         if (myEmpty) entries.Add(new(SummaryKind.Empty, Loc.Tr("Nothing offered yet."), "", false, false, -1, 0, "", ""));
@@ -538,7 +540,8 @@ sealed class OverviewExchangePanel
         {
             otherEmpty = false;
             bool isChar = term.Kind == ExchangeRowKind.OfferMember;
-            entries.Add(new(SummaryKind.Row, term.Label, AssetTag(term.Kind, term.Detail), false, false, -1, 0, "", term.Record, term.Info, isChar));
+            entries.Add(new(SummaryKind.Row, term.Label, AssetTag(term.Kind, term.Detail), false, false, -1, 0, "", term.Record, term.Info, isChar,
+                term.Item));
         }
 
         if (otherEmpty) entries.Add(new(SummaryKind.Empty, Loc.Tr("Nothing offered yet."), "", false, false, -1, 0, "", ""));
@@ -583,6 +586,7 @@ sealed class OverviewExchangePanel
 
         float textW = MathF.Max(20f, textRight - x);
         if (hasInfo) canvas.Input.Interact(id ^ 0x4000u, new UiRect(x, rowR.Y, textW, rowR.Height), entry.Info, silent: true);
+        canvas.Input.SetItemTooltip(rowR with { Width = textRight - rowR.X }, entry.Left, entry.Item);
 
         float px = 12.5f * s;
         float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
@@ -1201,7 +1205,7 @@ sealed class OverviewExchangePanel
 
             var row = view.Rows[rows[i]];
             if (DrawActionRow(canvas, player, KitMotion.Id(BaseId + 0x1C0u, i), rowR, row.Label, row.Detail, row.Button, row.Record, 74f * s, s,
-                row.QualityGrade))
+                row.QualityGrade, row.Item))
                 Send(player, view, rows[i]);
         }
 
@@ -1271,7 +1275,7 @@ sealed class OverviewExchangePanel
             if (entry.RowIndex >= 0)
             {
                 if (DrawActionRow(canvas, player, KitMotion.Id(BaseId + 0x200u, i), rowR, entry.Label, entry.Detail, entry.Button, entry.Record,
-                    74f * s, s, entry.Grade))
+                    74f * s, s, entry.Grade, view.Rows[entry.RowIndex].Item))
                     Send(player, view, entry.RowIndex);
             }
             else
@@ -1317,12 +1321,13 @@ sealed class OverviewExchangePanel
     /// Draws a row with an optional item icon, left label, optional right-aligned detail, and a forged button on the far right; returns true when clicked.
     /// </summary>
     static bool DrawActionRow(KitCanvas canvas, PlayerInterface player, ulong id, UiRect rowR, string label, string detail, string button,
-        string record, float btnW, float s, sbyte qualityGrade = ShopQuality.Any)
+        string record, float btnW, float s, sbyte qualityGrade = ShopQuality.Any, InventoryItemView? item = null)
     {
         float x = rowR.X;
         DrawOptionalIcon(canvas, player, record, rowR, ref x, s);
 
         float textW = MathF.Max(20f, rowR.X + rowR.Width - btnW - 8f * s - x);
+        canvas.Input.SetItemTooltip(rowR with { Width = x + textW - rowR.X }, label, item);
         float px = 12f * s;
         float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
         var detailCol = qualityGrade >= 0 ? MeitouInventoryWindows.ItemQualityColour(qualityGrade) : canvas.Tokens.BrassLight;

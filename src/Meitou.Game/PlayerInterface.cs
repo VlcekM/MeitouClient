@@ -945,6 +945,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         public bool? Switched { get; init; }
 
         /// <summary>
+        /// The item the line names: its full item tooltip, the one its inventory cell shows, in place of <see cref="Tooltip"/>
+        /// (<see cref="AddLines"/>).
+        /// </summary>
+        public InventoryItemView? Item { get; init; }
+
+        /// <summary>
         /// The line's tooltip user strings (the HUD's Fixed tooltip), null for none; a text tooltip wins over rows.
         /// </summary>
         public Dictionary<string, string>? TipProperties => Tooltip is { Length: > 0 } tip ? UiTooltips.TextProperties(Loc.Tr(tip), "fixed")
@@ -982,6 +988,15 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
+    /// The tooltip user strings of a line naming <paramref name="item"/>: its full item tooltip, kept under <paramref name="key"/>.
+    /// </summary>
+    Dictionary<string, string> ItemTipProperties(string key, InventoryItemView item)
+    {
+        TooltipRuntime.ItemTips[key] = Ui.TooltipRuntime.ItemTip.Of(item);
+        return new() { [Ui.TooltipRuntime.ItemTipKey] = key };
+    }
+
+    /// <summary>
     /// Adds a text panel's lines over the arranged widget <paramref name="panel"/>: one row per line from <paramref name="top"/> down, the label
     /// from 3 % of the width, the value right-aligned to 96 %; the value takes <paramref name="valueFont"/> at <paramref name="valuePixels"/> when
     /// given. With <paramref name="view"/> (a scrolled panel's, <see cref="Ui.StatsTextScroll"/>) the rows lie across it and are cut to it. With
@@ -1002,7 +1017,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         for (int i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            var tipProperties = line.TipProperties;
+            var tipProperties = line.Item is { } item ? ItemTipProperties($"{panel}-item-{i}", item) : line.TipProperties;
             // A DatapanelGUI's lines stand on whole pixels, down and across (FUN_1406f9ab0).
             float rowTop = tops?[i] ?? i * rowHeight;
             var row = new UiRect(area.X, area.Y + top + rowTop, area.Width, rowHeight);

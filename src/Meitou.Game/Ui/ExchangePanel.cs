@@ -232,8 +232,8 @@ sealed class ExchangePanel(PlayerInterface player)
             if (row.Kind is not (ExchangeRowKind.RemoveMember or ExchangeRowKind.RemoveItem or ExchangeRowKind.RemoveProperty)) continue;
 
             myEmpty = false;
-            if (row.Button.Length > 0) body.Add(Button(row.Label, row.Button, view.Revision + ":" + i));
-            else body.Add(new("  " + row.Label, row.Detail, PlayerInterface.GreyColour));
+            if (row.Button.Length > 0) body.Add(Button(row.Label, row.Button, view.Revision + ":" + i) with { Item = row.Item });
+            else body.Add(new("  " + row.Label, row.Detail, PlayerInterface.GreyColour) { Item = row.Item });
         }
 
         if (myEmpty) body.Add(new(Loc.Tr("Nothing offered yet."), "", PlayerInterface.GreyColour));
@@ -251,7 +251,7 @@ sealed class ExchangePanel(PlayerInterface player)
         foreach (var term in view.Terms)
         {
             otherEmpty = false;
-            body.Add(new(term.Label, term.Detail));
+            body.Add(new(term.Label, term.Detail) { Item = term.Item });
         }
 
         if (otherEmpty) body.Add(new(Loc.Tr("Nothing offered yet."), "", PlayerInterface.GreyColour));
@@ -330,7 +330,7 @@ sealed class ExchangePanel(PlayerInterface player)
             }
 
             string label = row.Detail.Length > 0 ? row.Label + " · " + row.Detail : row.Label;
-            list.Add(Button(label, row.Button, view.Revision + ":" + i));
+            list.Add(Button(label, row.Button, view.Revision + ":" + i) with { Item = row.Item });
         }
     }
 

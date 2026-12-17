@@ -115,7 +115,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     {
         if (!player.NativeMeitouHud || player.HudComposer is not { HoveredTooltip: { Length: > 0 } tip, HoldsMouse: false } hud) return;
 
-        var lines = NativeLines(tip);
+        var lines = hud.HoveredItem is { } item ? ItemLines(ItemTip.Of(item)) : NativeLines(tip);
         if (lines.Count == 0) return;
 
         UiRect? hovered = hud.HoveredRect is { Width: > 0, Height: > 0 } rect ? rect : null;
