@@ -111,7 +111,8 @@ use every rendered triangle as collision or infer PhysX actor dynamics from appe
 
 Assignment order (`FUN_14055f6e0`:183-330, **Verified**; later tests win): 9 + floor for floors 0..3, else 9; `is unwalkable roof` 27; `is stairs` 15 + floor for floors 0..3, else unchanged; then `passable` or path mode IGNORE: 23 + object floor, else an owner that is `is exterior furniture` / `is interior furniture`: 19 + object floor (object floor 0..3, else 0). The floor is the part's own `building floor` (raw, not clamped), except that a furniture owner's base and stairs groups, and the passable / IGNORE and furniture groups always, use the placed object's floor (int +0xa4, loaded from `floornum` of the placed building's state, 0 without one; `FUN_140552b70`:48-57). Meitou: `BuildingShape.CollisionGroup` (the navmesh gatherer's, and the nest pieces' ground ray, [nest debris](zones.md#nest-debris-and-loot)).
 
-The character's ground ray (`FUN_14065f160`, **Verified**: from 20 units above the feet, straight down) uses mask `0x7de04` (groups 2, 9..12, 14, 15..18) outdoors and `0x7f9e00` (groups 9..12, 15..22) when the
+The character's ground ray (`FUN_14065f160`, **Verified**: from 20 units above the position of the movement's nav agent, or of the feet when
+it has none, straight down; the hit's height becomes the feet's) uses mask `0x7de04` (groups 2, 9..12, 14, 15..18) outdoors and `0x7f9e00` (groups 9..12, 15..22) when the
 character is in a building; the hit's group and BUILDING decide the footstep surface (`interior material` / `exterior material`, [audio](../audio.md#characters-footsteps-combat-voices)). No per-shape physics material is
 consulted (`FUN_14065df80` reads only the group and the hit object).
 
@@ -141,7 +142,7 @@ among the 46 classes whose slot is that function (`RootObjectBase`, the platoons
 | PhysX type | Triangles |
 |---|---|
 | 2 box | its 8 corners and 12 triangles (PhysX utility functions) |
-| 3 capsule | a 16-sided prism around the capsule's axis: radius r, half length h/2 + r, no caps rounding (32 vertices) |
+| 3 capsule | a 16-sided tube around the capsule's axis: radius r, half length h/2 + r, no caps rounding; 32 vertices and 32 triangles, the sides only (both ends open) |
 | 5 convex | the hull (FUN_1403c0c00) |
 | 6 triangle mesh | the mesh's triangles (FUN_1403c0e80) |
 | 0 plane, 1 sphere, 7 height field | nothing |
@@ -150,6 +151,11 @@ among the 46 classes whose slot is that function (`RootObjectBase`, the platoons
 probed every 20 units; `CollisionTriangulator`): one face of the original's tile lies on a side face of Meitou's prism to 0.1 over 94 samples, and
 beyond the upper capsule's end the tile holds the flat end's full-radius top (1546 against Meitou's 1549; a rounded cap would stand ~1386 there).
 So the ring, its phase, the half length h/2 + r and the placement order above are the original's. The `.bin` beside it holds the XML's numbers.
+The ends are open: the capsule branch grows the vertex and triangle arrays by 32 each and writes two triangles per side, sixteen times (**Verified**,
+`FUN_1403c1cf0`). The tile agrees (**Observed**, `tile37.16.hkt` against the gathered geometry, sampled every 8 units): where a closed prism's
+end disc would lie less than 18 over the sand the tile has faces on the sand, where a side does it has none. Meitou's navmesh takes the same open
+tube (`ZoneGeometryGatherer.AddShape`, `CollisionTriangulator.CapsuleTubeIndices`); `CollisionTriangulator` closes the ends with flat fans after the
+tube for its other users (ragdolls, picking, interior volumes). What the original builds from the tube: [pathfinding](../game/pathfinding.md), #2769 under "Map features".
 
 ## Item physics
 

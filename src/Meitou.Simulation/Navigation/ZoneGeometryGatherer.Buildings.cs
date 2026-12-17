@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Physics;
 using Meitou.Data.World;
 
 namespace Meitou.Simulation.Navigation;
@@ -443,7 +444,7 @@ internal sealed partial class ZoneGeometryGatherer
     /// <summary>
     /// Places a prepared shape. <paramref name="walkableSlope"/> 0: a cutting obstacle (all its triangles are <see cref="NavArea.Null"/>); otherwise
     /// a triangle is walkable up to that slope. <paramref name="carve"/>: a convex obstacle also removes the floor inside its volume
-    /// (<see cref="NavSolid"/>).
+    /// (<see cref="NavSolid"/>). A capsule gives its open tube only, never a solid.
     /// </summary>
     /// <param name="meshSolid">A triangle mesh that encloses a volume (a map feature's rock, walkable foliage, an open walkable building such as a
     /// raised ramp or gate) also removes the floor inside it (<see cref="NavMeshSolid"/>).</param>
@@ -451,6 +452,15 @@ internal sealed partial class ZoneGeometryGatherer
     {
         var pts = new Vector3[shape.Vertices.Length];
         for (int i = 0; i < pts.Length; i++) pts[i] = Vector3.Transform(shape.Vertices[i], node);
+
+        // The original's generator takes a capsule as an open tube, no end fans and no solid: the ground inside it stays where the tube lies 18 or
+        // more over it and joins the outside under an open end (docs/game/pathfinding.md, "Map features", #2769).
+        if (shape.Kind == CollisionShapeKind.Capsule)
+        {
+            int[] tube = shape.Indices[..CollisionTriangulator.CapsuleTubeIndices];
+            AddPlaced(g, pts, tube, convex: false, walkableSlope, carve: false, meshSolid: false);
+            return;
+        }
 
         AddPlaced(g, pts, shape.Indices, shape.IsConvex, walkableSlope, carve, meshSolid);
     }

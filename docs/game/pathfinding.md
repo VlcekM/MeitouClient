@@ -690,8 +690,9 @@ House `45.33:606-rebirth-INGAME` was sealed: its seed on the stair foot (907) ke
 8.9 portal, only by claiming it (`--compare-interiors towns`). An earlier
 fallback to the terrain under a door seeded the ground inside a walkable foundation (Defensive Gate IV `2934-Walls2.mod`, zone 24.27: foundation
 Y 65..157 over ground at 138); that ground is now removed as inside a solid (below).
-**Solids** (engine choice): Recast rasterises surfaces, so ground inside a closed solid survives as floor. Every convex shape (box, capsule, hull), walkable
+**Solids** (engine choice): Recast rasterises surfaces, so ground inside a closed solid survives as floor. Every box and convex hull, walkable
 or obstacle, becomes a `NavSolid`; a walkable span whose floor, at its cell's middle, is inside every face plane (1 below the upward ones) is removed.
+A capsule is not one: it is the original's open tube, which keeps the ground inside it (#2769 under "Map features").
 In an interior the building's own obstacle shapes (unwalkable roofs) do not; its furniture's do (`InteriorGatherer.AddInteriorShape`). **Verified**
 (#2240, Tengu's Vault, Ancient Citadel `38.22:11-rebirth-INGAME`, its `Prison` layout's 49 `Prisoner Cage`s on floor 2; the original's interior
 group in `tile38.22` read with `OriginalNavTiles.LoadInteriors`, five points inside each cage's box and in the aisles): the original has no face
@@ -748,11 +749,18 @@ on them ([simulation](../simulation.md)).
 pipeline `Tarsand_Pipeline01` (a 1,436-unit triangle mesh placed in 33.31; 380 of 1,085 top samples, ours 384) and of the fallen
 `FloodedForest_Rotten-Stem02` (three convex boxes; 1,567 of 1,766 within 8, the rest under the original's faces 8..10 lower) as Meitou does
 (`--probe 6791,-5404,200,8`, ground samples: 1,975 both, 1 original only, 255 ours only).
-**Observed** (#2769, `tile37.16.hkt` over `Vast_Centipede_Wreckage`, two capsules, `--probe` every 20 units): over the upper capsule the tile follows
-Meitou's prism within ~20; over the tail capsule its top is three exact planes that touch the prism at the hump and the sides and lie up to 115 under
-it in the middle. The largest runs from the hump down to the sand ~360 along the tail, where Meitou's prism top stays 112 up and walkable for ~300
-more, and under it the tile keeps the sand inside the prism as a second layer, which Meitou removes (Solids, above). The input is the same
-([collision](../formats/collision.md#shape-to-triangles-observed-fun_1403c1cf0)).
+**Observed** (#2769, `Vast_Centipede_Wreckage`, two capsules, its four placements in `tile37.16.hkt`, `tile37.15.hkt` (two) and `tile38.16.hkt`; the
+tiles' faces read as `OriginalNavTiles` does and compared with the gathered geometry, end fans left out, every 8 units): the input is the open tube
+([collision](../formats/collision.md#shape-to-triangles-observed-fun_1403c1cf0)). Inside it the tiles keep the sand wherever the tube lies 25 or more
+over it (96..100 % of the samples; 18..25: 71..93 %) and have none where a side lies less than 18 over it (0..1 %); under a walkable top less than
+18 over the sand they have one layer, under one 18 or more over it two (89..100 %). The inside joins the outside sand under the open end that stands
+over the sand. Meitou's navmesh takes the same tube with no solid (Solids, above), so its 18 of headroom decides the same. In 37.16 the tile's faces
+over the walkable top have their vertices only on the prism's edges at the end rim and where the walkable strips' outer edges (45° round the axis) go into the sand, about 50..100 along the tail from the capsule's centre; faces span
+between them, so over the hump's lower half they lie up to ~110 under the prism (median 33..71), and past the line joining those two points the top's
+faces lie at the sand, where Meitou's prism top stands 80..21 over it and Meitou's walkers stand on it ("Heights", below). **Observed** (harness, the original 1.0.65, a character placed by the
+wreckage and given move orders, its height read every frame): inside the tube it walked 12..21 over the sand, 0..6 under 20 over the tile's face
+under it, and from there to the open sand it went out under the open end; up the hump 2..11 under 20 over the face until that lies above the capsule,
+from there on the capsule's rounded top (204..208 over the sand where the prism stands 252..267).
 **Foliage meshes**: the same inside test applies to the triangle meshes of walkable foliage (FOLIAGE_MESH `walkable`), not to obstacle foliage (engine choice
 from the tiles). **Observed** (`--compare`): in 18.39 (Swamp Village; 371 of 383 foliage shapes are meshes, open below) the water and ground under walkable
 foliage domes (e.g. -60348,34444: water 100 under a face at 205) are ours only; with the test ours-only falls 6.6 → 5.0 %, floors under floors 395 → 286,
