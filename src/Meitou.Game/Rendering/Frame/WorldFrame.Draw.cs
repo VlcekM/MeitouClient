@@ -948,7 +948,9 @@ static partial class WorldFrame
         var light = f.Light;
 
         // Level 0: no pass, the water shows the sky colour.
-        bool reflecting = f.Reflecting = render.Water && render.SurfaceHiddenOutside is null && render.Reflections && gpu.Water is not null && gpu.Reflection is { Level: > 0 };
+        // Under water the underwater pass shows no reflection (DrawUnderwater): no mirrored scene.
+        bool reflecting = f.Reflecting = render.Water && render.SurfaceHiddenOutside is null && render.Reflections && gpu.Water is not null
+            && gpu.Reflection is { Level: > 0 } && !IsUnderwater(in f);
         if (gpu.Reflection is { } setup)
         {
             setup.FaithfulShadows = gpu.Shadow is { Meitou: false };
@@ -1649,8 +1651,14 @@ static partial class WorldFrame
     static void FinishScene(ref FrameState f)
     {
         // The fullscreen underwater pass already composited the submerged scene and light shafts after FinishOpaqueLight + ApplySsao in DrawWater:
-        // running aerial shafts, fog volumes, reflections or SSAO over it stamps above-water horizon silhouettes through the underwater fog.
-        if (IsUnderwater(in f)) return;
+        // running aerial shafts, fog volumes, reflections or SSAO over it stamps above-water horizon silhouettes through the underwater fog. The mip
+        // feedback still ends its scene and the next frame still gets its fog shading rate.
+        if (IsUnderwater(in f))
+        {
+            RecordTextureFeedbackCopy(ref f);
+            f.Post.BuildShadingRate(f.Eye);
+            return;
+        }
 
         var gpu = f.Gpu;
         var post = f.Post;
