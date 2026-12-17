@@ -115,4 +115,65 @@ public class FightRulesTests
             Assert.False(f.WeaponIsBack);
         }
     }
+
+    /// <summary>
+    /// Stumble clips stay recorded in <see cref="CombatSlot.StumbleClip"/> after <see cref="CombatSlot.StunUntil"/> passes; <see cref="CombatSystem.HeldBy"/>
+    /// must unblock mod moves once <c>tick >= StunUntil</c>, matching every other stumble check in the simulation.
+    /// </summary>
+    [Fact]
+    public void HeldBy_unblocks_mod_moves_once_stumble_expires()
+    {
+        var stumbled = CombatSlot.Fresh(0);
+        stumbled.StumbleClip = 7;
+        stumbled.StunUntil = 100;
+        Assert.Equal(ModMoveBlock.Stumbling, CombatSystem.HeldBy(in stumbled, 99));
+        Assert.Equal(ModMoveBlock.None, CombatSystem.HeldBy(in stumbled, 100));
+
+        var stunned = CombatSlot.Fresh(0);
+        stunned.StunUntil = 100;
+        Assert.Equal(ModMoveBlock.Stunned, CombatSystem.HeldBy(in stunned, 99));
+        Assert.Equal(ModMoveBlock.None, CombatSystem.HeldBy(in stunned, 100));
+    }
+
+    /// <summary>
+    /// End-to-end check: after a fighter takes a staggering hit in combat and the stumble expires, <see cref="CombatSystem.ModMoveBlockOf"/>
+    /// returns <see cref="ModMoveBlock.None"/> and <see cref="CombatSystem.ModMove"/> plays again even though <see cref="CombatSlot.StumbleClip"/>
+    /// remains non-negative.
+    /// </summary>
+    [Fact]
+    public void Mod_move_unblocks_after_combat_stumble_expires()
+    {
+        using var world = NewWorld(6, 1, out var combat, new CombatOptions { TickMedical = false });
+        var expected = CombatMove.Clip("mod:swing", 0.5f);
+        var ext = new SimulationExtensions();
+        ext.CombatMoves.Add(new ModCombatMove("test", (_, _, _) => expected));
+        combat.Extensions = ext;
+        combat.StumbleChooser = (_, _, _, _, _) => (7, 0.5f);
+
+        var strong = new Combatant { Attack = 50, WeaponSkill = 50, Dexterity = 50, Strength = 30, Quality = 0.5f };
+        var defender = new Combatant { Defence = 0, Toughness = 30, Attack = 1, WeaponSkill = 1 };
+        var (a, b) = Pair(world, strong, defender);
+
+        // Fight until b is staggered by an interrupting hit.
+        for (int k = 0; k < 600; k++)
+        {
+            world.RunTicks(1);
+            var s = combat.StateOf(b);
+            if (s.StumbleClip >= 0 && world.Tick < s.StunUntil && !s.Down) break;
+        }
+
+        var staggered = combat.StateOf(b);
+        Assert.True(staggered.StumbleClip >= 0 && world.Tick < staggered.StunUntil, "expected defender to stumble in combat");
+        Assert.Equal(ModMoveBlock.Stumbling, combat.ModMoveBlockOf(world, b));
+        Assert.Null(combat.ModMove(world, b, world.Tick));
+
+        // End the fight so b stands idle once the stumble finishes.
+        world.Characters.Cold(a.Slot)!.Medical!.KnockOut(600);
+        int wait = (int)Math.Max(1, staggered.StunUntil - world.Tick + 5);
+        world.RunTicks(wait);
+
+        Assert.True(combat.StateOf(b).StumbleClip >= 0, "StumbleClip stays set after natural stumble expiry");
+        Assert.Equal(ModMoveBlock.None, combat.ModMoveBlockOf(world, b));
+        Assert.Equal(expected, combat.ModMove(world, b, world.Tick));
+    }
 }
