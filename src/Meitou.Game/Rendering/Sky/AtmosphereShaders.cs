@@ -32,6 +32,45 @@ static class AtmosphereShaders
         """;
 
     /// <summary>
+    /// The wet world's integer-hash value noise and base puddle level (above the undisplaced ground, without the relief trough or 30 cm outline):
+    /// shared by <see cref="Functions"/> (<c>wetGround</c>) and the terrain's tessellation evaluation stage (<c>TerrainShaders.PatchEvaluation</c>)
+    /// so the displaced mesh flattens at the exact water height the fragment shades.
+    /// </summary>
+    internal const string WetNoiseFunctions = """
+
+        // Three numbers in 0..1 from a cell's whole coordinates (an integer hash: one of floats repeated across a large surface).
+        vec3 wetHash(vec3 cell, uint salt)
+        {
+            uvec3 v = uvec3(ivec3(cell)) + salt * 0x9E3779B9u;
+            v = v * 1664525u + 1013904223u;
+            v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+            v ^= v >> 16u;
+            v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+            return vec3(v) * (1.0 / 4294967296.0);
+        }
+        // A smooth noise in 0..1 of a position (the hash at the cell's corners, blended).
+        float wetNoise(vec3 p)
+        {
+            vec3 c = floor(p), f = p - c;
+            f = f * f * (3.0 - 2.0 * f);
+            float x00 = mix(wetHash(c, 7u).x, wetHash(c + vec3(1.0, 0.0, 0.0), 7u).x, f.x);
+            float x10 = mix(wetHash(c + vec3(0.0, 1.0, 0.0), 7u).x, wetHash(c + vec3(1.0, 1.0, 0.0), 7u).x, f.x);
+            float x01 = mix(wetHash(c + vec3(0.0, 0.0, 1.0), 7u).x, wetHash(c + vec3(1.0, 0.0, 1.0), 7u).x, f.x);
+            float x11 = mix(wetHash(c + vec3(0.0, 1.0, 1.0), 7u).x, wetHash(c + vec3(1.0, 1.0, 1.0), 7u).x, f.x);
+            return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+        }
+        // How far a puddle's water stands over the ground in noise units (without the 30 cm outline wiggle): 8 m and 1.5 m noises less hollow,
+        // against the weather's fill for this absorbance and slope.
+        float wetPuddleBase(vec2 xz, float even, float absorbance, float wet, float hollow)
+        {
+            vec3 at = vec3(xz.x, 0.0, xz.y);
+            float low = 0.6 * wetNoise(at / 80.0) + 0.4 * wetNoise(at / 15.0) - hollow;
+            float fill = smoothstep(0.2, 1.0, wet) * mix(0.47, 0.3, clamp(absorbance, 0.0, 1.0)) - (1.0 - even) * 0.3;
+            return fill - low;
+        }
+        """;
+
+    /// <summary>
     /// The Meitou night ambient floor (docs/render-sky.md): a texel of the ambient map with its colour raised, hue kept, to the luminance
     /// <c>maps.z - 1</c> (<see cref="SkyRenderer.NightAmbientFloor"/>; 0 by day and in Faithful). <c>maps</c>: the <c>uAtmoMaps</c> values.
     /// </summary>
@@ -170,27 +209,7 @@ static class AtmosphereShaders
         uniform float uWetClock;   // game seconds wrapping at 4096 (WeatherSurfaces.Seconds)
         uniform float uWetWorld;
         uniform vec4 uWetSplash[8];   // the last feet in the puddles: x, z, the wet clock at the step, the strength (0: none)
-        // Three numbers in 0..1 from a cell's whole coordinates (an integer hash: one of floats repeated across a large surface).
-        vec3 wetHash(vec3 cell, uint salt)
-        {
-            uvec3 v = uvec3(ivec3(cell)) + salt * 0x9E3779B9u;
-            v = v * 1664525u + 1013904223u;
-            v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-            v ^= v >> 16u;
-            v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-            return vec3(v) * (1.0 / 4294967296.0);
-        }
-        // A smooth noise in 0..1 of a position (the hash at the cell's corners, blended).
-        float wetNoise(vec3 p)
-        {
-            vec3 c = floor(p), f = p - c;
-            f = f * f * (3.0 - 2.0 * f);
-            float x00 = mix(wetHash(c, 7u).x, wetHash(c + vec3(1.0, 0.0, 0.0), 7u).x, f.x);
-            float x10 = mix(wetHash(c + vec3(0.0, 1.0, 0.0), 7u).x, wetHash(c + vec3(1.0, 1.0, 0.0), 7u).x, f.x);
-            float x01 = mix(wetHash(c + vec3(0.0, 0.0, 1.0), 7u).x, wetHash(c + vec3(1.0, 0.0, 1.0), 7u).x, f.x);
-            float x11 = mix(wetHash(c + vec3(0.0, 1.0, 1.0), 7u).x, wetHash(c + vec3(1.0, 1.0, 1.0), 7u).x, f.x);
-            return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
-        }
+        {{WetNoiseFunctions}}
         // One size of drops standing on a surface: p a position that stays with the surface, in world units (1 = 10 cm); in each cell one drop at most, anywhere
         // in it. n the surface's normal, fall the way down along it (its length the slope), lit the way to the sun along it, all in p's space. As on wet skin and
         // metal no drop is a disc: its outline wobbles, on a slope it hangs (longer above than below), it is a flat cap (it meets the surface at about 40
@@ -365,19 +384,17 @@ static class AtmosphereShaders
         bool atmoPuddle = false;
         // Whether wetGround changes anything here: level ground, wet enough, puddles shown.
         bool wetGroundShows(vec3 level, float wet, float shown) { return level.y > 0.975 && wet > 0.2 && shown > 0.0; }
-        void wetGround(vec3 world, vec3 level, float absorbance, float wet, float rain, float pixel, float hollow, float shown, inout vec3 n, inout vec4 surface)
+        float wetGround(vec3 world, vec3 level, float absorbance, float wet, float rain, float pixel, float hollow, float shown, inout vec3 n, inout vec4 surface)
         {
-            if (!wetGroundShows(level, wet, shown)) return;
+            if (!wetGroundShows(level, wet, shown)) return 0.0;
             float even = smoothstep(0.975, 0.997, level.y);
             vec3 at = vec3(world.x, 0.0, world.z);
-            float low = 0.6 * wetNoise(at / 80.0) + 0.4 * wetNoise(at / 15.0) + 0.1 * (wetNoise(at / 3.0) - 0.5) * (1.0 - smoothstep(1.5, 3.0, pixel)) - hollow;
-            float fill = smoothstep(0.2, 1.0, wet) * mix(0.47, 0.3, clamp(absorbance, 0.0, 1.0)) - (1.0 - even) * 0.3;
-            float over = fill - low;   // how far the water stands over the ground here (in the noise's units)
+            float over = wetPuddleBase(world.xz, even, absorbance, wet, hollow) - 0.1 * (wetNoise(at / 3.0) - 0.5) * (1.0 - smoothstep(1.5, 3.0, pixel));
             float rim = smoothstep(-0.07, 0.0, over) * shown, water = smoothstep(0.0, clamp(0.3 * pixel, 0.025, 0.1), over) * shown;
-            if (rim <= 0.0) return;
+            if (rim <= 0.0) return 0.0;
             surface.rgb *= mix(1.0, 0.8, rim) * mix(1.0, 0.62, smoothstep(0.0, 0.2, over) * water);
             surface.a = mix(mix(surface.a, max(surface.a, 0.6), rim), 0.95, water * water);
-            if (water <= 0.0) return;
+            if (water <= 0.0) return 0.0;
             atmoPuddle = true;
             vec3 up = vec3(0.0, 1.0, 0.0);
             float fine = 1.0 - smoothstep(0.6, 1.5, pixel);
@@ -388,6 +405,7 @@ static class AtmosphereShaders
                 up = normalize(vec3(-s.x, 1.0, -s.y));
             }
             n = normalize(mix(n, up, smoothstep(0.0, 0.5, water)));   // level before it shines: a bumpy mirror along the edge outlined every puddle in white glints
+            return water;
         }
         // objects.hlsl / triplanar.hlsl: how far a surface is covered by dust (0..1). n: its normal, gloss: the diffuse alpha before `specular mult`, amount: dustAmount.x (.y inside).
         float dustCover(vec3 n, float gloss, vec3 world, float amount)
