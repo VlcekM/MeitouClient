@@ -520,6 +520,186 @@ public class HairFitTests
         Assert.True(neckDepth >= 0.04f, $"neck hair clipped into visible neck skin: depth={neckDepth}");
     }
 
+    [Fact]
+    public void HairDeformer_does_not_tuck_temple_hair_into_head_behind_thin_goggle_strap_on_crown_hat()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var body = BuildSphereShell(center, radius: 0.90f, latSteps: 12, lonSteps: 20, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: 5);
+        var bounds = HeadBounds.FromBody(body, HeadOrigin, b => b == 5);
+        var surface = HeadSurface.FromBody(body, HeadOrigin, b => b == 5, skullCenterHint: bounds.SkullCenter);
+        Assert.NotNull(surface);
+
+        // Crown hat with a snug 0.94 upper dome plus a thin horizontal goggle temple strap (0.93 radius, ~5 mm tall) along the side of the head.
+        var hat = BuildZoneFilteredSphere(center, radius: 0.94f, latSteps: 14, lonSteps: 24, keep: dir => dir.Y >= 0.42f);
+        var strap = BuildSideStrap(center, radius: 0.93f, halfHeight: 0.025f, minAz: 0.25f, maxAz: 1.85f, segments: 12);
+        hat.SubMeshes.Add(strap.SubMeshes[0]);
+        var sdf = HeadgearSdfBuilder.Build(hat, bounds)!;
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+
+        // Triangle 0: crown hair covered by the broad 0.94 upper dome.
+        var crown0 = center + Vector3.Normalize(new Vector3(0f, 0.90f, 0.44f)) * 1.02f;
+        var crown1 = center + Vector3.Normalize(new Vector3(0.18f, 0.90f, 0.40f)) * 1.02f;
+        var crown2 = center + Vector3.Normalize(new Vector3(-0.18f, 0.90f, 0.40f)) * 1.02f;
+
+        // Triangle 1: long temple hair lock crossing directly over the thin horizontal goggle strap on the side of the face.
+        var templeOnStrap = center + Vector3.Normalize(new Vector3(0.95f, 0.00f, 0.31f)) * 0.99f;
+        var templeAbove = center + Vector3.Normalize(new Vector3(0.95f, 0.14f, 0.28f)) * 0.99f;
+        var templeBelow = center + Vector3.Normalize(new Vector3(0.95f, -0.22f, 0.22f)) * 0.99f;
+
+        var hair = BuildSkinnedMesh([crown0, crown1, crown2, templeOnStrap, templeAbove, templeBelow],
+            [Vector3.UnitY, Vector3.UnitY, Vector3.UnitY, Vector3.UnitX, Vector3.UnitX, Vector3.UnitX],
+            [Vector2.Zero, Vector2.UnitX, Vector2.UnitY, Vector2.Zero, Vector2.UnitX, Vector2.UnitY],
+            [0, 1, 2, 3, 4, 5], boneIndex: 7);
+
+        _ = HairDeformer.Deform(hair, sdf, bounds, surface, smoothRings: 1);
+
+        var deformed = hair.SubMeshes[0].VertexData!.ReadPositions()!;
+        var stamps = surface.CreateScratch();
+        int stamp = 0;
+
+        // Broad snug crown dome still tucks crown hair strictly inside the 0.94 shell.
+        Assert.True(Vector3.Distance(deformed[0], center) < 0.92f,
+            $"crown hair poked through broad snug dome: r={Vector3.Distance(deformed[0], center)}");
+
+        // Temple hair lock crossing the thin goggle strap must stay strictly outside visible temple skin (never pushed inside the head).
+        float templeDepth = surface.SignedDepth(deformed[3] - HeadOrigin, stamps, ref stamp, out _, out _);
+        Assert.True(templeDepth >= 0.045f, $"temple hair near thin goggle strap sank into head: depth={templeDepth}");
+    }
+
+    [Fact]
+    public void HairDeformer_feathers_rim_transition_smoothly_over_multiple_rings_without_skin_clipping()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var body = BuildSphereShell(center, radius: 0.90f, latSteps: 12, lonSteps: 20, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: 5);
+        var bounds = HeadBounds.FromBody(body, HeadOrigin, b => b == 5);
+        var surface = HeadSurface.FromBody(body, HeadOrigin, b => b == 5, skullCenterHint: bounds.SkullCenter);
+        Assert.NotNull(surface);
+
+        // Cap dome covering upper cranium down to lat = 0.42 rad; hair ribbon exits beneath the rim along +X.
+        var cap = BuildSphereShell(center, radius: 1.15f, latSteps: 10, lonSteps: 20, minLat: 0.42f, maxLat: MathF.PI * 0.5f);
+        var sdf = HeadgearSdfBuilder.Build(cap, bounds)!;
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+
+        float[] lats = [0.54f, 0.34f, 0.16f, -0.02f];
+        var pos = new List<Vector3>();
+        var nrm = new List<Vector3>();
+        var uv = new List<Vector2>();
+        var idx = new List<uint>();
+
+        for (int r = 0; r < lats.Length; r++)
+        {
+            float c = MathF.Cos(lats[r]), s = MathF.Sin(lats[r]);
+            var dirL = Vector3.Normalize(new Vector3(c, s, -0.06f));
+            var dirR = Vector3.Normalize(new Vector3(c, s, 0.06f));
+            pos.Add(center + dirL * 1.50f);
+            pos.Add(center + dirR * 1.50f);
+            nrm.Add(dirL);
+            nrm.Add(dirR);
+            uv.Add(new Vector2(0f, r / 3f));
+            uv.Add(new Vector2(1f, r / 3f));
+        }
+
+        for (int r = 0; r < lats.Length - 1; r++)
+        {
+            uint a = (uint)(r * 2), b = a + 1, c = a + 2, d = a + 3;
+            idx.AddRange([a, c, b, b, c, d]);
+        }
+
+        // Disconnected ponytail triangle far below the rim must remain 100% untouched.
+        uint tailBase = (uint)pos.Count;
+        var tail0 = center + new Vector3(0f, -1.10f, -1.25f);
+        var tail1 = center + new Vector3(-0.12f, -1.55f, -1.35f);
+        var tail2 = center + new Vector3(0.12f, -1.55f, -1.35f);
+        pos.AddRange([tail0, tail1, tail2]);
+        nrm.AddRange([-Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ]);
+        uv.AddRange([Vector2.Zero, Vector2.UnitX, Vector2.UnitY]);
+        idx.AddRange([tailBase, tailBase + 1, tailBase + 2]);
+
+        var hair = BuildSkinnedMesh([.. pos], [.. nrm], [.. uv], [.. idx], boneIndex: 7);
+        _ = HairDeformer.Deform(hair, sdf, bounds, surface);
+
+        var deformed = hair.SubMeshes[0].VertexData!.ReadPositions()!;
+        float d0 = Vector3.Distance(deformed[0], pos[0]);
+        float d1 = Vector3.Distance(deformed[2], pos[2]);
+        float d2 = Vector3.Distance(deformed[4], pos[4]);
+        float d3 = Vector3.Distance(deformed[6], pos[6]);
+
+        Assert.True(d0 > 0.25f, $"expected cap-covered row 0 to compress significantly, got {d0}");
+        float r1 = d1 / d0, r2 = d2 / d0, r3 = d3 / d0;
+        Assert.True(r1 >= 0.25f && r1 <= 0.75f, $"expected smooth ring-1 feathering ratio in [0.25, 0.75], got {r1}");
+        Assert.True(r2 >= 0.05f && r2 < r1, $"expected monotonic ring-2 feathering below ring 1, got r2={r2}, r1={r1}");
+        Assert.True(r3 < r2, $"expected monotonic ring-3 feathering below ring 2, got r3={r3}, r2={r2}");
+
+        var stamps = surface.CreateScratch();
+        int stamp = 0;
+        for (int i = 2; i < 8; i++)
+        {
+            float depth = surface.SignedDepth(deformed[i] - HeadOrigin, stamps, ref stamp, out _, out _);
+            Assert.True(depth >= 0.045f, $"feathered exterior vertex {i} clipped into head skin: depth={depth}");
+        }
+
+        Assert.Equal(tail0, deformed[tailBase]);
+        Assert.Equal(tail1, deformed[tailBase + 1]);
+        Assert.Equal(tail2, deformed[tailBase + 2]);
+    }
+
+    [Fact]
+    public void HairDeformer_prevents_bald_patch_underneath_cap_visor_while_keeping_crown_inside()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var body = BuildSphereShell(center, radius: 0.90f, latSteps: 12, lonSteps: 20, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: 5);
+        var bounds = HeadBounds.FromBody(body, HeadOrigin, b => b == 5);
+        var surface = HeadSurface.FromBody(body, HeadOrigin, b => b == 5, skullCenterHint: bounds.SkullCenter);
+        Assert.NotNull(surface);
+
+        // Snug visored cap: tight 0.945 crown/brow dome down to dir.Y = 0.25 plus a horizontal forward visor bill projecting 6 cm out over the brow.
+        var cap = BuildZoneFilteredSphere(center, radius: 0.945f, latSteps: 14, lonSteps: 24, keep: dir => dir.Y >= 0.25f);
+        var visor = BuildVisorBill(center, baseY: 0.236f, tipY: 0.16f, startZ: 0.90f, endZ: 1.55f, halfWidth: 0.72f);
+        cap.SubMeshes.Add(visor.SubMeshes[0]);
+        var sdf = HeadgearSdfBuilder.Build(cap, bounds)!;
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+
+        // Triangle 0: crown hair covered by the snug 0.945 cap dome.
+        var crown0 = center + Vector3.Normalize(new Vector3(0f, 0.90f, 0.44f)) * 1.04f;
+        var crown1 = center + Vector3.Normalize(new Vector3(0.18f, 0.90f, 0.40f)) * 1.04f;
+        var crown2 = center + Vector3.Normalize(new Vector3(-0.18f, 0.90f, 0.40f)) * 1.04f;
+
+        // Forehead bangs exiting right beneath the visor seam across the curved forehead.
+        var seamL = center + Vector3.Normalize(new Vector3(-0.22f, 0.29f, 0.93f)) * 1.00f;
+        var seamR = center + Vector3.Normalize(new Vector3(0.22f, 0.29f, 0.93f)) * 1.00f;
+        var bangL = center + Vector3.Normalize(new Vector3(-0.24f, 0.08f, 0.97f)) * 0.97f;
+        var bangR = center + Vector3.Normalize(new Vector3(0.24f, 0.08f, 0.97f)) * 0.97f;
+
+        var hair = BuildSkinnedMesh([crown0, crown1, crown2, seamL, seamR, bangL, bangR],
+            [Vector3.UnitY, Vector3.UnitY, Vector3.UnitY, Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ],
+            [Vector2.Zero, Vector2.UnitX, Vector2.UnitY, Vector2.Zero, Vector2.UnitX, Vector2.UnitY, Vector2.One],
+            [0, 1, 2, 3, 5, 4, 4, 5, 6], boneIndex: 7);
+
+        _ = HairDeformer.Deform(hair, sdf, bounds, surface);
+
+        var deformed = hair.SubMeshes[0].VertexData!.ReadPositions()!;
+        var stamps = surface.CreateScratch();
+        int stamp = 0;
+
+        // Snug crown stays strictly inside the 0.945 cap shell.
+        Assert.True(Vector3.Distance(deformed[0], center) < 0.935f,
+            $"crown hair poked through snug cap: r={Vector3.Distance(deformed[0], center)}");
+
+        // Forehead bangs and card midpoints underneath the overhanging visor stay strictly outside the forehead skin (no bald patch).
+        float bangLDepth = surface.SignedDepth(deformed[5] - HeadOrigin, stamps, ref stamp, out _, out _);
+        float bangRDepth = surface.SignedDepth(deformed[6] - HeadOrigin, stamps, ref stamp, out _, out _);
+        float seamExitMidDepth = surface.SignedDepth((deformed[3] + deformed[5]) * 0.5f - HeadOrigin, stamps, ref stamp, out _, out _);
+        float bangSpanMidDepth = surface.SignedDepth((deformed[5] + deformed[6]) * 0.5f - HeadOrigin, stamps, ref stamp, out _, out _);
+
+        Assert.True(bangLDepth >= 0.045f, $"left bang underneath visor sank into forehead: depth={bangLDepth}");
+        Assert.True(bangRDepth >= 0.045f, $"right bang underneath visor sank into forehead: depth={bangRDepth}");
+        Assert.True(seamExitMidDepth > 0f, $"bang exit beneath visor bowed into forehead (bald patch): depth={seamExitMidDepth}");
+        Assert.True(bangSpanMidDepth > 0f, $"bang span beneath visor bowed into forehead (bald patch): depth={bangSpanMidDepth}");
+    }
+
     static GameDatabase BuildMinimalDatabase(bool hatHidesHair, out string characterId)
     {
         const uint newFlag = 0x10;
@@ -770,6 +950,52 @@ public class HairFitTests
         }
 
         return BuildSkinnedMesh([.. positions], [.. normals], [.. uvs], [.. indices], boneIndex: null);
+    }
+
+    static OgreMesh BuildSideStrap(Vector3 center, float radius, float halfHeight, float minAz, float maxAz, int segments)
+    {
+        var positions = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var uvs = new List<Vector2>();
+        var indices = new List<uint>();
+
+        for (int i = 0; i <= segments; i++)
+        {
+            float u = (float)i / segments;
+            float az = minAz + (maxAz - minAz) * u;
+            var dir = new Vector3(MathF.Sin(az), 0f, MathF.Cos(az));
+            positions.Add(center + dir * radius + new Vector3(0f, -halfHeight, 0f));
+            positions.Add(center + dir * radius + new Vector3(0f, halfHeight, 0f));
+            normals.Add(dir);
+            normals.Add(dir);
+            uvs.Add(new Vector2(u, 0f));
+            uvs.Add(new Vector2(u, 1f));
+        }
+
+        for (int i = 0; i < segments; i++)
+        {
+            uint a = (uint)(i * 2);
+            uint b = a + 1;
+            uint c = a + 2;
+            uint d = a + 3;
+            indices.AddRange([a, b, c, b, d, c]);
+        }
+
+        return BuildSkinnedMesh([.. positions], [.. normals], [.. uvs], [.. indices], boneIndex: null);
+    }
+
+    static OgreMesh BuildVisorBill(Vector3 center, float baseY, float tipY, float startZ, float endZ, float halfWidth)
+    {
+        var positions = new[]
+        {
+            center + new Vector3(-halfWidth, baseY, startZ),
+            center + new Vector3(halfWidth, baseY, startZ),
+            center + new Vector3(halfWidth * 0.85f, tipY, endZ),
+            center + new Vector3(-halfWidth * 0.85f, tipY, endZ),
+        };
+        var normals = new[] { Vector3.UnitY, Vector3.UnitY, Vector3.UnitY, Vector3.UnitY };
+        var uvs = new[] { Vector2.Zero, Vector2.UnitX, Vector2.One, Vector2.UnitY };
+        return BuildSkinnedMesh(positions, normals, uvs, [0, 2, 1, 0, 3, 2], boneIndex: null);
     }
 
     static byte[] SerializeSimpleOgreMesh(OgreMesh mesh)

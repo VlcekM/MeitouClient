@@ -52,15 +52,38 @@ public static class HairDeformer
     const float ExactShellClearance = 0.04f;
 
     /// <summary>
+    /// Tighter inward clearance used when tucking under a flush headgear shell whose gap to the skin is narrower than
+    /// <see cref="SkinClearance"/> + <see cref="ExactShellClearance"/> (2.2 mm), minimizing sub-skin tucking behind cap brows and plates.
+    /// </summary>
+    const float SnugShellClearance = 0.022f;
+
+    /// <summary>
     /// Minimum inward clearance enforced for hair-card edge midpoints and centroids bridging across a curved headgear rim or plate (2.5 mm).
     /// </summary>
     const float RimMidpointClearance = 0.025f;
 
     /// <summary>
-    /// Maximum inward tuck depth beneath occluded skin permitted only where a <see cref="HeadgearKind.CrownOrHood"/> shell physically covers the
-    /// vertex (-8 mm).
+    /// Tangent-plane probe radius around a shell-hit vertex used to verify broad opaque headgear occlusion (1.4 cm), separating solid helmet
+    /// plates and bands from thin goggle straps or narrow lens rims.
+    /// </summary>
+    const float OcclusionProbeRadius = 0.14f;
+
+    /// <summary>
+    /// Maximum inward tuck depth beneath occluded skin permitted only where a broad <see cref="HeadgearKind.CrownOrHood"/> shell physically covers
+    /// the vertex (-8 mm).
     /// </summary>
     const float SnugShellTuckDepth = -0.08f;
+
+    /// <summary>
+    /// Exponential edge-length falloff distance for multi-ring harmonic boundary smoothing (5 cm): short edges near a rim or temple bang blend
+    /// smoothly while long edges stretching to hanging ponytails decay rapidly.
+    /// </summary>
+    const float FeatherFalloff = 0.50f;
+
+    /// <summary>
+    /// Harmonic rest stiffness pulling feathered exterior vertices back toward zero displacement so rim transitions taper naturally over 2–3 rings.
+    /// </summary>
+    const float FeatherRestStiffness = 0.45f;
 
     /// <summary>
     /// Minimum normalized skull-ellipsoid radius allowed when tucking hair under an ultra-snug cap when no <see cref="HeadSurface"/> is available.
@@ -76,7 +99,7 @@ public static class HairDeformer
     /// bone weights. Returns the moved-vertex count and per-block interior AO arrays for upload into vertex colour W.
     /// </summary>
     public static HairDeformResult Deform(OgreMesh hair, HeadgearSdf sdf, HeadBounds head, float? maxPush = null, int maxIterations = 8,
-        int smoothRings = 1) =>
+        int smoothRings = 3) =>
         Deform(hair, sdf, head, headSurface: null, maxPush, maxIterations, smoothRings);
 
     /// <summary>
@@ -85,7 +108,7 @@ public static class HairDeformer
     /// forehead skin.
     /// </summary>
     public static HairDeformResult Deform(OgreMesh hair, HeadgearSdf sdf, HeadBounds head, HeadSurface? headSurface, float? maxPush = null,
-        int maxIterations = 8, int smoothRings = 1)
+        int maxIterations = 8, int smoothRings = 3)
     {
         if (!sdf.HasGrid) return new HairDeformResult(0, null);
 
@@ -128,7 +151,6 @@ public static class HairDeformer
         int nw = welded.Positions.Length;
         var localOrig = new Vector3[nw];
         var localNew = new Vector3[nw];
-        var disp = new Vector3[nw];
         var hit = new bool[nw];
 
         var invRadii = Vector3.One / Vector3.Max(head.SkullRadii, new Vector3(0.2f));
@@ -143,15 +165,11 @@ public static class HairDeformer
             localOrig[i] = p0;
             var p = ProjectPoint(p0, sdf, head.SkullCenter, maxPush, stepCap, maxIterations, shellStamps, ref shellStamp, out bool moved);
             localNew[i] = p;
-            disp[i] = p - p0;
             hit[i] = moved;
             if (moved) anyHit = true;
         }
 
         if (!anyHit) return 0;
-
-        if (smoothRings > 0)
-            SmoothBoundary(localOrig, localNew, disp, hit, welded.Adjacency, sdf, maxPush, smoothRings, shellStamps, ref shellStamp);
 
         var clampedLocal = new Vector3[nw];
         var headStamps = headSurface?.CreateScratch();
@@ -163,6 +181,12 @@ public static class HairDeformer
                 ? ClampToHeadSurface(localOrig[i], localNew[i], sdf, head, headSurface, headStamps!, ref headStamp, shellStamps,
                     ref shellStamp, hit[i])
                 : ClampToSkull(localOrig[i], localNew[i], sdf, head, invRadii, shellStamps, ref shellStamp, hit[i]);
+        }
+
+        if (smoothRings > 0)
+        {
+            SmoothTransition(localOrig, clampedLocal, hit, welded.Adjacency, sdf, head, invRadii, headSurface, headStamps, ref headStamp,
+                shellStamps, ref shellStamp, maxPush, smoothRings);
         }
 
         if (headSurface is not null)
@@ -278,14 +302,28 @@ public static class HairDeformer
     }
 
     /// <summary>
-    /// Smooths displacement across <paramref name="rings"/> adjacency hops at the hat-rim boundary so strands exiting beneath a brim curve
-    /// smoothly instead of kinking, while never pulling a displaced vertex back outside the exact headgear shell or into <c>SDF &lt; 0</c>.
+    /// Smooths actual post-clamp displacements across <paramref name="rings"/> edge-length-weighted harmonic relaxation passes so strands exiting
+    /// beneath a cap rim or past goggles curve smoothly instead of forming a squared step, while re-clamping newly feathered vertices outside the
+    /// head skin and never pulling hit vertices back outside the exact headgear shell.
     /// </summary>
-    static void SmoothBoundary(Vector3[] localOrig, Vector3[] localNew, Vector3[] disp, bool[] hit, int[][] adj, HeadgearSdf sdf, float maxPush,
-        int rings, int[]? shellStamps, ref int shellStamp)
+    static void SmoothTransition(Vector3[] localOrig, Vector3[] clampedLocal, bool[] hit, int[][] adj, HeadgearSdf sdf, HeadBounds head,
+        Vector3 invRadii, HeadSurface? headSurface, int[]? headStamps, ref int headStamp, int[]? shellStamps, ref int shellStamp, float maxPush,
+        int rings)
     {
         int nw = localOrig.Length;
-        var cur = disp;
+        var cur = new Vector3[nw];
+        var edgeWeights = new float[nw][];
+
+        for (int i = 0; i < nw; i++)
+        {
+            cur[i] = clampedLocal[i] - localOrig[i];
+            var nb = adj[i];
+            var ew = new float[nb.Length];
+            for (int k = 0; k < nb.Length; k++)
+                ew[k] = MathF.Exp(-Vector3.Distance(localOrig[i], localOrig[nb[k]]) / FeatherFalloff);
+            edgeWeights[i] = ew;
+        }
+
         for (int ring = 0; ring < rings; ring++)
         {
             var nxt = new Vector3[nw];
@@ -298,24 +336,48 @@ public static class HairDeformer
                     continue;
                 }
 
-                var avg = Vector3.Zero;
-                for (int k = 0; k < nb.Length; k++) avg += cur[nb[k]];
-                avg /= nb.Length;
+                var wSumVec = Vector3.Zero;
+                float wSum = 0f;
+                var ew = edgeWeights[i];
+                for (int k = 0; k < nb.Length; k++)
+                {
+                    float w = ew[k];
+                    wSumVec += cur[nb[k]] * w;
+                    wSum += w;
+                }
 
                 if (hit[i])
                 {
-                    var cand = cur[i] * 0.75f + avg * 0.25f;
+                    if (wSum <= 1e-6f)
+                    {
+                        nxt[i] = cur[i];
+                        continue;
+                    }
+
+                    var cand = cur[i] * 0.78f + (wSumVec / wSum) * 0.22f;
                     var candPos = localOrig[i] + cand;
                     bool shellOk = !sdf.ExceedsShell(candPos, ExactShellClearance, shellStamps, ref shellStamp, out _, out _);
-                    nxt[i] = shellOk && sdf.Sample(candPos) >= sdf.Sample(localOrig[i] + cur[i]) - 0.01f ? cand : cur[i];
+                    if (shellOk && sdf.Sample(candPos) >= sdf.Sample(localOrig[i] + cur[i]) - 0.01f)
+                    {
+                        bool allowTuck = sdf.Kind == HeadgearKind.CrownOrHood
+                            && sdf.IsLocallyOccluded(candPos, OcclusionProbeRadius, shellStamps, ref shellStamp);
+                        var safePos = ClampToSkinOnly(localOrig[i], candPos, head, invRadii, headSurface, headStamps, ref headStamp, allowTuck);
+                        nxt[i] = safePos - localOrig[i];
+                    }
+                    else
+                    {
+                        nxt[i] = cur[i];
+                    }
                 }
-                else if (avg.LengthSquared() > 1e-8f)
+                else if (wSumVec.LengthSquared() > 1e-10f)
                 {
-                    // Feather neighbouring vertices just outside the rim inward slightly so cards do not crease sharply at the rim edge.
-                    var feathered = cur[i] * 0.82f + avg * 0.18f;
+                    var feathered = wSumVec / (wSum + FeatherRestStiffness);
                     float mag = feathered.Length();
                     if (mag > maxPush) feathered *= maxPush / mag;
-                    nxt[i] = feathered;
+
+                    var safePos = ClampToSkinOnly(localOrig[i], localOrig[i] + feathered, head, invRadii, headSurface, headStamps, ref headStamp,
+                        allowSnugTuck: false);
+                    nxt[i] = safePos - localOrig[i];
                 }
                 else
                 {
@@ -326,7 +388,38 @@ public static class HairDeformer
             cur = nxt;
         }
 
-        for (int i = 0; i < nw; i++) localNew[i] = localOrig[i] + cur[i];
+        for (int i = 0; i < nw; i++) clampedLocal[i] = localOrig[i] + cur[i];
+    }
+
+    /// <summary>
+    /// Clamps <paramref name="p"/> outside <paramref name="headSurface"/> (or <paramref name="head"/>'s ellipsoid fallback) while preserving
+    /// originally embedded scalp roots.
+    /// </summary>
+    static Vector3 ClampToSkinOnly(Vector3 p0, Vector3 p, HeadBounds head, Vector3 invRadii, HeadSurface? headSurface, int[]? headStamps,
+        ref int headStamp, bool allowSnugTuck)
+    {
+        if (headSurface is not null && headStamps is not null)
+        {
+            float s0 = headSurface.SignedDepth(p0, headStamps, ref headStamp, out _, out _);
+            float minClearance = MathF.Min(SkinClearance, s0);
+            float floor = allowSnugTuck ? MathF.Min(minClearance, SnugShellTuckDepth) : minClearance;
+            var clamped = p;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float s = headSurface.SignedDepth(clamped, headStamps, ref headStamp, out _, out var surfNrm);
+                if (s >= floor) break;
+                clamped += surfNrm * (floor - s);
+            }
+
+            return clamped;
+        }
+
+        var u0 = (p0 - head.SkullCenter) * invRadii;
+        var u = (p - head.SkullCenter) * invRadii;
+        float r0 = u0.Length();
+        float r = u.Length();
+        float minR = allowSnugTuck ? MathF.Min(MathF.Min(1.0f, r0), SnugCrownMinRadius) : MathF.Min(1.0f, r0);
+        return r >= minR || r < 1e-5f ? p : head.SkullCenter + u * (minR / r) / invRadii;
     }
 
     /// <summary>
@@ -352,10 +445,11 @@ public static class HairDeformer
         }
 
         if (wasHit && sdf.Kind == HeadgearKind.CrownOrHood
-            && sdf.ExceedsShell(clamped, ExactShellClearance, shellStamps, ref shellStamp, out float hitDist, out float distFromSkull))
+            && sdf.ExceedsShell(clamped, ExactShellClearance, shellStamps, ref shellStamp, out float hitDist, out float distFromSkull)
+            && sdf.IsLocallyOccluded(clamped, OcclusionProbeRadius, shellStamps, ref shellStamp))
         {
             var target = clamped;
-            float pull = distFromSkull - MathF.Max(0.25f, hitDist - ExactShellClearance);
+            float pull = distFromSkull - MathF.Max(0.25f, hitDist - SnugShellClearance);
             if (pull > 0f && distFromSkull > 1e-4f) target = clamped - (clamped - head.SkullCenter) * (pull / distFromSkull);
 
             float tuckFloor = MathF.Min(minClearance, SnugShellTuckDepth);
@@ -426,24 +520,30 @@ public static class HairDeformer
         if (s >= target || s0 <= s + 0.005f) return false;
 
         float lift = MathF.Min(target - s, 0.08f);
-        if (sdf.ExceedsShell(curMid + surfNrm * lift, ExactShellClearance, shellStamps, ref shellStamp, out _, out _)) return false;
+        var lifted = curMid + surfNrm * lift;
+        if (sdf.ExceedsShell(lifted, SnugShellClearance, shellStamps, ref shellStamp, out _, out _)
+            && sdf.IsLocallyOccluded(lifted, OcclusionProbeRadius, shellStamps, ref shellStamp))
+        {
+            return false;
+        }
 
         int movedCount = (moved[v0] ? 1 : 0) + (moved[v1] ? 1 : 0) + (v2 >= 0 && moved[v2] ? 1 : 0);
         int totalCount = v2 >= 0 ? 3 : 2;
-        float vertexLift = movedCount > 0 ? MathF.Min(lift * totalCount / movedCount, 0.10f) : lift;
+        float movedLift = movedCount > 0 ? MathF.Min(lift * totalCount / movedCount, 0.10f) : lift;
+        float rimLift = MathF.Min(lift, 0.04f);
 
-        AccumulateLift(v0, moved, surfNrm, vertexLift, liftDirSum, liftMax);
-        AccumulateLift(v1, moved, surfNrm, vertexLift, liftDirSum, liftMax);
-        if (v2 >= 0) AccumulateLift(v2, moved, surfNrm, vertexLift, liftDirSum, liftMax);
+        AccumulateLift(v0, moved[v0] ? movedLift : rimLift, surfNrm, liftDirSum, liftMax);
+        AccumulateLift(v1, moved[v1] ? movedLift : rimLift, surfNrm, liftDirSum, liftMax);
+        if (v2 >= 0) AccumulateLift(v2, moved[v2] ? movedLift : rimLift, surfNrm, liftDirSum, liftMax);
         return true;
     }
 
     /// <summary>
-    /// Accumulates an outward lift direction and maximum lift distance on <paramref name="v"/> if <paramref name="v"/> was moved.
+    /// Accumulates an outward lift direction and maximum lift distance on <paramref name="v"/>.
     /// </summary>
-    static void AccumulateLift(int v, bool[] moved, Vector3 normal, float lift, Vector3[] liftDirSum, float[] liftMax)
+    static void AccumulateLift(int v, float lift, Vector3 normal, Vector3[] liftDirSum, float[] liftMax)
     {
-        if (!moved[v]) return;
+        if (lift <= 0f) return;
         liftDirSum[v] += normal * lift;
         if (lift > liftMax[v]) liftMax[v] = lift;
     }
@@ -491,7 +591,9 @@ public static class HairDeformer
                 {
                     float s0 = headSurface.SignedDepth(localOrig[i], headStamps, ref headStamp, out _, out _);
                     float minClear = MathF.Min(SkinClearance, s0);
-                    float floor = hit[i] ? MathF.Min(minClear, SnugShellTuckDepth) : minClear;
+                    float floor = hit[i] && sdf.IsLocallyOccluded(clampedLocal[i], OcclusionProbeRadius, shellStamps, ref shellStamp)
+                        ? MathF.Min(minClear, SnugShellTuckDepth)
+                        : minClear;
                     float s = headSurface.SignedDepth(cand, headStamps, ref headStamp, out _, out var surfNrm);
                     if (s < floor) cand += surfNrm * (floor - s);
                 }
@@ -510,7 +612,7 @@ public static class HairDeformer
     {
         if (!sdf.ExceedsShell(curMid, RimMidpointClearance, shellStamps, ref shellStamp, out float hitDist, out float distFromSkull))
             return false;
-        if (distFromSkull < 1e-4f) return false;
+        if (distFromSkull < 1e-4f || !sdf.IsLocallyOccluded(curMid, OcclusionProbeRadius, shellStamps, ref shellStamp)) return false;
 
         float pen = distFromSkull - MathF.Max(0.25f, hitDist - RimMidpointClearance);
         float tuck = MathF.Min(pen + 0.01f, 0.18f);

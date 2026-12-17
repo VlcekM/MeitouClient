@@ -551,6 +551,44 @@ public sealed class HeadgearSdf
         TryRayShellHit(p, clearance + 0.05f, stamps, ref stamp, out hitDist, out distFromSkull) && distFromSkull > hitDist - clearance;
 
     /// <summary>
+    /// Whether the headgear shell forms a broad flush opaque surface around <paramref name="p"/> (at least 3 of 4 tangent-offset rays at
+    /// <paramref name="probeRadius"/> hit within <paramref name="maxShellGap"/> beyond <paramref name="p"/>), distinguishing solid flush helmet
+    /// plates/bands from thin goggle straps, narrow lens rims, or overhanging cap visors.
+    /// </summary>
+    internal bool IsLocallyOccluded(Vector3 p, float probeRadius, int[]? stamps, ref int stamp, float maxShellGap = 0.08f)
+    {
+        var fromSkull = p - SkullCenter;
+        float dist = fromSkull.Length();
+        if (_shell is null || stamps is null || dist < 1e-4f) return false;
+
+        var dir = fromSkull / dist;
+        var refAxis = MathF.Abs(dir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+        var t1 = Vector3.Normalize(Vector3.Cross(refAxis, dir)) * probeRadius;
+        var t2 = Vector3.Cross(dir, t1);
+        float reach = dist + maxShellGap;
+
+        int hits = 0;
+        if (ProbeShell(p + t1, reach, stamps, ref stamp)) hits++;
+        if (ProbeShell(p - t1, reach, stamps, ref stamp)) hits++;
+        if (ProbeShell(p + t2, reach, stamps, ref stamp)) hits++;
+        if (ProbeShell(p - t2, reach, stamps, ref stamp)) hits++;
+        return hits >= 3;
+    }
+
+    /// <summary>
+    /// Whether the ray from <see cref="SkullCenter"/> through <paramref name="q"/> hits <see cref="_shell"/> within <paramref name="reach"/>.
+    /// </summary>
+    bool ProbeShell(Vector3 q, float reach, int[] stamps, ref int stamp)
+    {
+        var delta = q - SkullCenter;
+        float lenSq = delta.LengthSquared();
+        if (lenSq < 1e-8f) return false;
+
+        var dir = delta / MathF.Sqrt(lenSq);
+        return _shell!.NearestRayHit(SkullCenter, dir, reach, stamps, ref stamp) < reach;
+    }
+
+    /// <summary>
     /// Trilinearly interpolates <see cref="_grid"/> at a point known to lie inside [<see cref="BoundsMin"/>, <see cref="BoundsMax"/>].
     /// </summary>
     float SampleInsideBox(Vector3 p)
