@@ -185,6 +185,11 @@ public sealed record WorldRules
     public bool CopperDrills { get; init; }
 
     /// <summary>
+    /// <see cref="World.StockBuildings"/>.
+    /// </summary>
+    public bool StockBuildings { get; init; }
+
+    /// <summary>
     /// <see cref="World.TakeIntoBackpack"/>.
     /// </summary>
     public bool TakeIntoBackpack { get; init; }
@@ -264,6 +269,7 @@ public sealed record WorldRules
         FullHaulLoads = world.FullHaulLoads,
         CarryUnstoredOutput = world.CarryUnstoredOutput,
         CopperDrills = world.CopperDrills,
+        StockBuildings = world.StockBuildings,
         TakeIntoBackpack = world.TakeIntoBackpack,
         DropFromLoot = world.DropFromLoot,
         Luckyren = world.Luckyren,

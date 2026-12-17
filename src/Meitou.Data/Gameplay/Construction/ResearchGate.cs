@@ -38,6 +38,18 @@ public static class ResearchGate
     }
 
     /// <summary>
+    /// Lists <paramref name="building"/> in the <c>enable buildings</c> of RESEARCH <paramref name="research"/> (repetition 0, as Erei's copper drill
+    /// mod does), unless an entry is there or the research is gone: the one way Meitou's own passes unlock a building (<see cref="CopperDrills"/>,
+    /// <see cref="StockBuildings"/>).
+    /// </summary>
+    internal static void Enable(GameDatabase db, string research, string building)
+    {
+        if (db.Find(research) is not { Type: FcsRecordType.Research } record) return;
+
+        record.ReferenceList("enable buildings").TryAdd(building, new ReferenceValues(0, 0, 0));
+    }
+
+    /// <summary>
     /// The BUILDING ids the completed research unlocks (ids of other records or unknown research are ignored). <paramref name="completed"/> holds a
     /// research id once per finished repetition. With <c>repeats</c> above 0 an <c>enable buildings</c> entry unlocks once repetition v0 is finished;
     /// without repeats every entry unlocks when the research is (<b>Verified</b>, <c>FUN_1408320a0</c>, <c>FUN_140831e60</c>).

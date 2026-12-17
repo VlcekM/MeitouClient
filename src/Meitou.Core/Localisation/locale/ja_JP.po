@@ -10055,3 +10055,24 @@ msgstr "稼働中の機械のうなりや研削音の音量：ドリル、井戸
 
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitouには Vulkan 1.3 対応のグラフィックカードが必要ですが、使えるものが見つかりませんでした。グラフィックカードのドライバーを更新してください。古いカードでは Meitou を実行できない場合があります。log.txt に各グラフィックデバイスと、それが使われなかった理由が記録されています。"
+
+msgid "Research town buildings"
+msgstr "町の建物を研究可能に"
+
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "どの研究でも解放されないゲーム本来の建物や家具（沼地やラグーンの家、ハイヴの共同小屋、古い収納や店のカウンター、檻、松明、ティアVの防壁など）が、同じ大きさや用途のプレイヤー建物の研究で、ゲーム本来に沿った価格で解放されます。既にModが解放しているものはそのModに任せます。オフにすると、ゲームと同じく提供されません。建設済みのものは残ります。"
+
+msgid "Swamp High Walkway Long"
+msgstr "沼地の長い高架通路"
+
+msgid "Swamp High Walkway Support"
+msgstr "沼地の高架通路の支柱"
+
+msgid "Swamp Water Tank"
+msgstr "沼地の貯水タンク"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "ハイヴの扉栓 {1}"
+
+msgid "Barrel Table {1}"
+msgstr "樽テーブル {1}"

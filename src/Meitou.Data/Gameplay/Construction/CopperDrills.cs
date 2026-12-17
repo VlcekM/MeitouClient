@@ -56,16 +56,10 @@ public static class CopperDrills
 
     /// <summary>
     /// <paramref name="unlocked"/> without the drills Meitou added (<see cref="GameDatabase.BuiltInRecords"/>): what the build menu offers with the
-    /// Copper drills setting off. The set itself when it holds none of them.
+    /// Copper drills setting off (<see cref="BuiltInBuildings.Offered"/>). The set itself when it holds none of them.
     /// </summary>
-    public static IReadOnlySet<string> Without(GameDatabase db, IReadOnlySet<string> unlocked)
-    {
-        if (!Ids.Any(id => unlocked.Contains(id) && db.BuiltInRecords.Contains(id))) return unlocked;
-
-        var offered = new HashSet<string>(unlocked, StringComparer.Ordinal);
-        offered.ExceptWith(Ids.Where(db.BuiltInRecords.Contains));
-        return offered;
-    }
+    public static IReadOnlySet<string> Without(GameDatabase db, IReadOnlySet<string> unlocked) =>
+        BuiltInBuildings.Offered(db, unlocked, copperDrills: false, stockBuildings: true);
 
     /// <summary>
     /// Adds the drills the data files did not complete and lists them in <see cref="GameDatabase.BuiltInRecords"/>; a tier whose Ore Drill is gone is
@@ -81,7 +75,7 @@ public static class CopperDrills
             var drill = db.Find(tier.Id) ?? db.AddBuiltIn(new GameRecord(tier.Id, FcsRecordType.Building, tier.Name(), iron.DefinedBy));
             GameDatabase.CopyMissingFields(Template(tier, iron), drill);
             db.MarkBuiltIn(tier.Id);
-            Unlock(db, tier);
+            ResearchGate.Enable(db, tier.Research, tier.Id);
         }
     }
 
@@ -122,15 +116,5 @@ public static class CopperDrills
         var refs = record.ReferenceList(list);
         refs.Clear();
         refs[target] = new ReferenceValues(0, 0, 0);
-    }
-
-    /// <summary>
-    /// Lists the drill in its research's <c>enable buildings</c> (repetition 0, as the mod does), unless an entry is there.
-    /// </summary>
-    static void Unlock(GameDatabase db, Tier tier)
-    {
-        if (db.Find(tier.Research) is not { Type: FcsRecordType.Research } research) return;
-
-        research.ReferenceList("enable buildings").TryAdd(tier.Id, new ReferenceValues(0, 0, 0));
     }
 }

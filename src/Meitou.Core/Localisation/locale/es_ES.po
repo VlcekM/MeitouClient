@@ -10059,3 +10059,24 @@ msgstr "Volumen del zumbido y el chirrido de las máquinas en marcha: taladros, 
 
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou necesita una tarjeta gráfica con Vulkan 1.3 y no ha encontrado ninguna que pueda usar. Actualiza el controlador de tu tarjeta gráfica; algunas tarjetas antiguas no pueden ejecutar Meitou. log.txt enumera cada dispositivo gráfico y por qué se ha descartado."
+
+msgid "Research town buildings"
+msgstr "Edificios de ciudad investigables"
+
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Los edificios y muebles del propio juego que ninguna investigación desbloquea, como las casas del pantano y de la laguna, la cabaña comunal de la colmena, los almacenes y mostradores antiguos, las jaulas, las antorchas y los muros de nivel V, se desbloquean con la investigación de los edificios del jugador de su tamaño o uso, a precios acordes con los del juego. Uno que un mod ya desbloquea queda en manos de ese mod. Desactivado, no se ofrecen, como en el juego; los ya construidos se quedan."
+
+msgid "Swamp High Walkway Long"
+msgstr "Pasarela alta larga del pantano"
+
+msgid "Swamp High Walkway Support"
+msgstr "Soporte de pasarela alta del pantano"
+
+msgid "Swamp Water Tank"
+msgstr "Tanque de agua del pantano"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "Tapón de puerta de la colmena {1}"
+
+msgid "Barrel Table {1}"
+msgstr "Mesa de barril {1}"

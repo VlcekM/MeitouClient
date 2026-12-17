@@ -512,7 +512,7 @@ public sealed partial class World
             IndependentSquads = PublishIndependentSquads(census.IndependentSquads),
             FactionHeads = census.Heads,
             CappedHeads = census.Capped,
-            UnlockedBuildings = faction.Research.Offered(CopperDrills),
+            UnlockedBuildings = faction.Research.Offered(CopperDrills, StockBuildings),
             OwnedTownBuildings = Fixtures.OwnedProperties(faction.Index),
             Research = _production?.ResearchView(this, faction) ?? Production.ResearchSnapshot.Empty,
             OwnedTowns = _production?.OwnedTownsView(this, faction) ?? [],

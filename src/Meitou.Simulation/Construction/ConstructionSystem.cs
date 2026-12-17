@@ -233,13 +233,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// <paramref name="research"/> allows a plan: its record is offered (<see cref="ResearchState.Offered"/>, with the copper drills Meitou added
-    /// when <paramref name="copperDrills"/>), or it is a wall subsection of an unlocked BUILDING (a wall line lays those pieces; no research
-    /// enables them, docs/game/buildings-production.md "Walls").
+    /// <paramref name="research"/> allows a plan: its record is offered (<see cref="ResearchState.Offered(bool, bool)"/>, with the copper drills
+    /// and the stock town buildings Meitou added as <paramref name="world"/>'s switches say), or it is a wall subsection of an unlocked BUILDING (a
+    /// wall line lays those pieces; no research enables them, docs/game/buildings-production.md "Walls") of an offered one.
     /// </summary>
-    bool Unlocked(ResearchState research, string record, bool copperDrills)
+    bool Unlocked(ResearchState research, string record, World world)
     {
-        if (research.Offered(copperDrills).Contains(record)) return true;
+        if (research.Offered(world.CopperDrills, world.StockBuildings).Contains(record)) return true;
         if (_sectionOf is null)
         {
             _sectionOf = new(StringComparer.Ordinal);
@@ -250,7 +250,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             }
         }
 
-        return _sectionOf.TryGetValue(record, out var masters) && masters.Exists(research.IsUnlocked);
+        var offered = research.Offered(world.CopperDrills, world.StockBuildings);
+        return _sectionOf.TryGetValue(record, out var masters) && masters.Exists(offered.Contains);
     }
 
     /// <summary>
@@ -860,12 +861,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     static bool Swappable(BuildSite site, int faction) => site.Owner == faction && !site.Destroyed && site.WallParent is null;
 
     /// <summary>
-    /// A site's upgrade target with build data (Building slot 77, <see cref="BuildingUpgrades.UnlockedUpgradeOf"/>), whoever owns it.
+    /// A site's upgrade target with build data (Building slot 77, <see cref="BuildingUpgrades.UnlockedUpgradeOf"/>), whoever owns it: one its
+    /// owner's research offers (<see cref="ResearchState.Offered(bool, bool)"/>), as the panel's upgrade button reads.
     /// </summary>
     string? UpgradeTarget(World world, BuildSite site)
     {
-        var research = world.Players.ResearchOf(site.Owner);
-        return BuildingUpgrades.UnlockedUpgradeOf(_db, site.Record, IsWallBuilding(site), research.IsUnlocked) is { } target && Data(target) is not null
+        var offered = world.Players.ResearchOf(site.Owner).Offered(world.CopperDrills, world.StockBuildings);
+        return BuildingUpgrades.UnlockedUpgradeOf(_db, site.Record, IsWallBuilding(site), offered.Contains) is { } target && Data(target) is not null
             ? target
             : null;
     }
@@ -989,7 +991,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     BuildSite? Place(World world, PlannedBuilding plan, int faction, PlayerSeat? seat = null)
     {
         var data = Data(plan.Record);
-        if (data is null || !Unlocked(world.Players.ResearchOf(faction), plan.Record, world.CopperDrills))
+        if (data is null || !Unlocked(world.Players.ResearchOf(faction), plan.Record, world))
         {
             world.PostAbout(faction, PlacementRules.Message(PlacementFailure.NotAvailable));
             return null;

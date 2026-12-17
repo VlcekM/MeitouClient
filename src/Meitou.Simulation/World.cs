@@ -838,6 +838,13 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool CopperDrills { get; set; } = true;
     /// <summary>
+    /// The build menu offers the stock town buildings Meitou adds (the swamp towns' buildings, the Metal Wallhouse and Warehouse, the Hive Commune
+    /// Hut and its pieces) once their research is done, and they can be placed (Advanced settings, off by default;
+    /// <see cref="Construction.ResearchState.Offered(bool, bool)"/>); off, they are not offered, as in the game. Those already built stay
+    /// (docs/game/buildings-production.md "Stock town buildings").
+    /// </summary>
+    public bool StockBuildings { get; set; }
+    /// <summary>
     /// The player: seat 0 of <see cref="Players"/> and its faction (money, selection).
     /// </summary>
     public PlayerState Player { get; } = new();
