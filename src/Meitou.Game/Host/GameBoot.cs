@@ -355,7 +355,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
                 Dismemberment = host.Saves.Gameplay.Dismemberment,
                 Decapitation = host.Config.Decapitation,
                 AdvancedRagdolls = host.Config.AdvancedRagdolls,
-            }),
+            }, includeLimits: !host.GameOptions.Server),
             ZoneReady = ready => host.NavStreamer.NoteZoneReady(ready.Zone),
         };
 

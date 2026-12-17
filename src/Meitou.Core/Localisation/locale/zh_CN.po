@@ -10907,3 +10907,9 @@ msgstr "{1}% (最高 {2}%)"
 
 msgid "{1} (max {2})"
 msgstr "{1} (最高 {2})"
+
+msgid "Characters per player"
+msgstr "每名玩家角色上限"
+
+msgid "Character and squad limits must be numbers from {1} to {2}."
+msgstr "角色与小队上限必须是 {1} 到 {2} 之间的数字。"

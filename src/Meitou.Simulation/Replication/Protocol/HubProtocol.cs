@@ -530,8 +530,11 @@ public static class HubProtocol
     /// character the NPC fights.
     /// Version 53: a faction's Haul to storage (<see cref="WorldSnapshot.HaulReach"/>, <see cref="Player.HaulReachCommand"/>).
     /// Version 54: whether a chat line's sender carries a Meitou-grade weapon (<see cref="ChatLine.HasMeitou"/>, bit 1 of the chat flags byte).
+    /// Version 55: server character and squad limits in the world rules (<see cref="Meitou.Simulation.Session.WorldRules.CharactersPerPlayer"/>,
+    /// <see cref="Meitou.Simulation.Session.WorldRules.CoopMaxFactionSize"/>, <see cref="Meitou.Simulation.Session.WorldRules.CoopMaxSquadSize"/>,
+    /// <see cref="Meitou.Simulation.Session.WorldRules.CoopMaxSquads"/>).
     /// </summary>
-    public const int Version = 54;
+    public const int Version = 55;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

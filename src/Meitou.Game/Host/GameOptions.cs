@@ -146,6 +146,30 @@ sealed class GameOptions
     public int MaxHousesPerTown { get; set; }
 
     /// <summary>
+    /// Characters each player in a faction adds to its character cap in Clans mode (<c>--characters-per-player</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.CharactersPerPlayer"/>); null: the default (10).
+    /// </summary>
+    public int? CharactersPerPlayer { get; set; }
+
+    /// <summary>
+    /// Total character limit of the shared faction in Co-op mode (<c>--coop-faction-size</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.CoopMaxFactionSize"/>); null: the default (30).
+    /// </summary>
+    public int? CoopFactionSize { get; set; }
+
+    /// <summary>
+    /// Maximum members in one squad in Co-op mode (<c>--coop-squad-size</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.CoopMaxSquadSize"/>); null: the default (20).
+    /// </summary>
+    public int? CoopSquadSize { get; set; }
+
+    /// <summary>
+    /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.CoopMaxSquads"/>); null: the default (10).
+    /// </summary>
+    public int? CoopMaxSquads { get; set; }
+
+    /// <summary>
     /// How far a Local chat message carries, in world units (<c>--chat-local-radius</c>, with <c>--listen</c>;
     /// <see cref="Simulation.Replication.Hub.HubSettings.ChatLocalRadius"/>).
     /// </summary>
@@ -578,6 +602,10 @@ sealed class GameOptions
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
           --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
           --max-houses-per-town <n>  with --server: the most houses one clan may own or rent in one town, 0-1000 (default 0: no cap)
+          --characters-per-player <n> with --server: characters per player in a faction in Clans mode, 1-256 (default 10)
+          --coop-faction-size <n>    with --server: total character limit of the shared faction in Co-op mode, 1-256 (default 30)
+          --coop-squad-size <n>      with --server: maximum members in one squad in Co-op mode, 1-256 (default 20)
+          --coop-max-squads <n>      with --server: maximum squads in Co-op mode, 1-256 (default 10)
           --chat-local-radius <units> with --listen: how far Local chat carries from the speaker, 1-100000 world units (default 2250, the camera leash)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
@@ -935,6 +963,18 @@ sealed class GameOptions
             case "--max-houses-per-town":
                 g.MaxHousesPerTown = ParseHouseCap(Next());
                 break;
+            case "--characters-per-player":
+                g.CharactersPerPlayer = ParseCharacterCap("--characters-per-player", Next());
+                break;
+            case "--coop-faction-size":
+                g.CoopFactionSize = ParseCharacterCap("--coop-faction-size", Next());
+                break;
+            case "--coop-squad-size":
+                g.CoopSquadSize = ParseCharacterCap("--coop-squad-size", Next());
+                break;
+            case "--coop-max-squads":
+                g.CoopMaxSquads = ParseCharacterCap("--coop-max-squads", Next());
+                break;
             case "--chat-local-radius":
                 g.ChatLocalRadius = ParseChatLocalRadius(Next());
                 break;
@@ -1081,6 +1121,18 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// A server character or squad cap (<paramref name="option"/>): from <see cref="Simulation.ServerScaling.MinCharacterCap"/> to
+    /// <see cref="Simulation.ServerScaling.MaxCharacterCap"/>.
+    /// </summary>
+    static int ParseCharacterCap(string option, string value)
+    {
+        int cap = int.Parse(value, CultureInfo.InvariantCulture);
+        if (cap is >= Simulation.ServerScaling.MinCharacterCap and <= Simulation.ServerScaling.MaxCharacterCap) return cap;
+
+        throw new ArgumentException($"{option} must be from {Simulation.ServerScaling.MinCharacterCap} to {Simulation.ServerScaling.MaxCharacterCap}");
+    }
+
+    /// <summary>
     /// The radius of <c>--chat-local-radius</c> <paramref name="value"/>: from 1 to <see cref="Simulation.Replication.Hub.HubSettings.MostChatLocalRadius"/>.
     /// </summary>
     static float ParseChatLocalRadius(string value)
@@ -1142,6 +1194,10 @@ sealed class GameOptions
             NoFeedbackSaves = NoFeedbackSaves,
             NoLandlords = NoLandlords,
             MaxHousesPerTown = MaxHousesPerTown,
+            CharactersPerPlayer = CharactersPerPlayer ?? defaults.CharactersPerPlayer,
+            CoopMaxFactionSize = CoopFactionSize ?? defaults.CoopMaxFactionSize,
+            CoopMaxSquadSize = CoopSquadSize ?? defaults.CoopMaxSquadSize,
+            CoopMaxSquads = CoopMaxSquads ?? defaults.CoopMaxSquads,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,

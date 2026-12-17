@@ -186,19 +186,15 @@ public sealed partial class PopulationSystem
     {
         var current = world.Squads.Find(seat.Squad);
         bool led = current is { Independent: false, Dead: false, PlatoonId: < 0 } && current.Faction == seat.Faction.Index;
-        var room = led && HasRoom(current!)
+        int maxSize = SquadManagement.SquadSizeCap(world, _data.Bodies.MaxSquadSize);
+        var room = led && current!.Members.Count < maxSize
             ? current
-            : SquadManagement.LedSquads(world, seat.Faction).FirstOrDefault(HasRoom);
+            : SquadManagement.LedSquads(world, seat.Faction).FirstOrDefault(s => s.Members.Count < maxSize);
         var squad = room ?? NewPlayerSpawnSquad(world, at, seat);
         if (!led) seat.Squad = squad.Id;
 
         return squad;
     }
-
-    /// <summary>
-    /// Whether a player squad has room for one more member (<c>max squad size</c>).
-    /// </summary>
-    bool HasRoom(Squad squad) => squad.Members.Count < _data.Bodies.MaxSquadSize;
 
     /// <summary>
     /// A new blank squad of <paramref name="seat"/>'s faction at <paramref name="at"/>, named for it (the first seat's: for the player faction).

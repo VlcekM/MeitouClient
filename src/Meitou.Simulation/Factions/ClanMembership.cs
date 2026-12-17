@@ -262,10 +262,10 @@ static class ClanMembership
     /// </summary>
     internal static List<CharacterId> Admitted(World world, PopulationData data, PlayerFaction target, List<CharacterId> movers)
     {
-        if (movers.Count == 0 || SquadManagement.LedSquads(world, target).Count >= data.Bodies.MaxSquads) return [];
+        if (movers.Count == 0 || SquadManagement.LedSquads(world, target).Count >= SquadManagement.MaxSquadsCap(world, data.Bodies.MaxSquads)) return [];
 
         int room = SquadManagement.HeadCap(world, target, data.Bodies.MaxFactionSize) - SquadManagement.CappedHeads(world, target);
-        return [.. movers.Take(Math.Clamp(room, 0, data.Bodies.MaxSquadSize))];
+        return [.. movers.Take(Math.Clamp(room, 0, SquadManagement.SquadSizeCap(world, data.Bodies.MaxSquadSize)))];
     }
 
     #endregion
@@ -285,7 +285,7 @@ static class ClanMembership
         var own = named.Count == 0 && command is ClanLeaveCommand or ClanFoundCommand
             ? DefaultMovers(world, seat, command)
             : world.Players.Ordered(table, command, named).Where(id => Clans.Movable(table, seat, id)).Distinct().ToList();
-        var movers = WithoutHeld(world, seat, command, own).Take(data.Bodies.MaxSquadSize).ToList();
+        var movers = WithoutHeld(world, seat, command, own).Take(SquadManagement.SquadSizeCap(world, data.Bodies.MaxSquadSize)).ToList();
         if (world.Players.SeatsOf(seat.Faction) < 2) return movers;
 
         int heads = SquadManagement.FactionHeads(world, seat.Faction);

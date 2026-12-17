@@ -119,22 +119,26 @@ static class MultiplayerLayouts
     /// <summary>
     /// The Multiplayer window: two pages (Host and Join) of one panel, their widgets at the same places and hidden by the page.
     /// </summary>
-    public static MyGuiLayout Dialog() => MyGuiReader.ParseLayout(Window(0.44, 0.72, string.Concat(
+    public static MyGuiLayout Dialog() => MyGuiReader.ParseLayout(Window(0.44, 0.78, string.Concat(
         Button("HostTabButton", 0.04, 0.085, 0.44, 0.06), Button("JoinTabButton", 0.52, 0.085, 0.44, 0.06),
-        Label("lbSaves", 0.04, 0.165, 0.92, 0.04), List("HostSaves", 0.04, 0.205, 0.92, 0.27),
-        Label("lbStart", 0.04, 0.495, 0.2, 0.05), Button("StartPrev", 0.26, 0.495, 0.08, 0.05), Label("StartName", 0.35, 0.495, 0.3, 0.05, "Center"),
-        Button("StartNext", 0.66, 0.495, 0.08, 0.05),
-        Label("lbPort", 0.04, 0.56, 0.2, 0.05), Edit(MultiplayerDialog.PortBox, 0.26, 0.558, 0.16, 0.052, 5),
-        Label("lbMode", 0.46, 0.56, 0.2, 0.05, "Right VCenter"), Button("ModeCoop", 0.68, 0.557, 0.13, 0.055), Button("ModeClans", 0.83, 0.557, 0.13, 0.055),
-        Label("lbTransport", 0.04, 0.62, 0.2, 0.05), Button("TransportButton", 0.26, 0.617, 0.16, 0.055),
-        Label("lbAdminPassword", 0.44, 0.62, 0.22, 0.05, "Right VCenter"), Edit(MultiplayerDialog.AdminPasswordBox, 0.68, 0.618, 0.28, 0.052, 128, "Password", "true"),
-        Label("lbAddress", 0.04, 0.165, 0.92, 0.04), Edit(MultiplayerDialog.AddressBox, 0.04, 0.205, 0.92, 0.06, 512),
-        Label("lbAddressHint", 0.04, 0.27, 0.92, 0.05),
-        Label("lbRecent", 0.04, 0.33, 0.92, 0.04), List("RecentList", 0.04, 0.37, 0.92, 0.27),
-        Label("lbName", 0.04, 0.685, 0.2, 0.05), Edit(MultiplayerDialog.NameBox, 0.26, 0.683, 0.34, 0.052, 64),
-        Label("lbMaxPlayers", 0.6, 0.685, 0.22, 0.05, "Right VCenter"), Edit(MultiplayerDialog.MaxPlayersBox, 0.84, 0.683, 0.12, 0.052, 3),
-        Label("StatusText", 0.04, 0.745, 0.92, 0.1),
-        Button("ActionButton", 0.5, 0.875, 0.24, 0.09), Button("CancelButton", 0.76, 0.875, 0.2, 0.09))));
+        Label("lbSaves", 0.04, 0.16, 0.92, 0.04), List("HostSaves", 0.04, 0.2, 0.92, 0.27),
+        Label("lbStart", 0.04, 0.49, 0.2, 0.05), Button("StartPrev", 0.26, 0.49, 0.08, 0.05), Label("StartName", 0.35, 0.49, 0.3, 0.05, "Center"),
+        Button("StartNext", 0.66, 0.49, 0.08, 0.05),
+        Label("lbPort", 0.04, 0.555, 0.2, 0.05), Edit(MultiplayerDialog.PortBox, 0.26, 0.553, 0.16, 0.052, 5),
+        Label("lbMode", 0.46, 0.555, 0.2, 0.05, "Right VCenter"), Button("ModeCoop", 0.68, 0.552, 0.13, 0.055), Button("ModeClans", 0.83, 0.552, 0.13, 0.055),
+        Label("lbCharsPerPlayer", 0.04, 0.615, 0.36, 0.05), Edit(MultiplayerDialog.CharsPerPlayerBox, 0.42, 0.613, 0.12, 0.052, 3),
+        Label("lbCoopFactionSize", 0.04, 0.615, 0.22, 0.05), Edit(MultiplayerDialog.CoopFactionSizeBox, 0.27, 0.613, 0.08, 0.052, 3),
+        Label("lbCoopSquadSize", 0.37, 0.615, 0.2, 0.05, "Right VCenter"), Edit(MultiplayerDialog.CoopSquadSizeBox, 0.58, 0.613, 0.08, 0.052, 3),
+        Label("lbCoopMaxSquads", 0.68, 0.615, 0.18, 0.05, "Right VCenter"), Edit(MultiplayerDialog.CoopMaxSquadsBox, 0.88, 0.613, 0.08, 0.052, 3),
+        Label("lbTransport", 0.04, 0.675, 0.2, 0.05), Button("TransportButton", 0.26, 0.672, 0.16, 0.055),
+        Label("lbAdminPassword", 0.44, 0.675, 0.22, 0.05, "Right VCenter"), Edit(MultiplayerDialog.AdminPasswordBox, 0.68, 0.673, 0.28, 0.052, 128, "Password", "true"),
+        Label("lbAddress", 0.04, 0.16, 0.92, 0.04), Edit(MultiplayerDialog.AddressBox, 0.04, 0.2, 0.92, 0.06, 512),
+        Label("lbAddressHint", 0.04, 0.265, 0.92, 0.05),
+        Label("lbRecent", 0.04, 0.325, 0.92, 0.04), List("RecentList", 0.04, 0.365, 0.92, 0.27),
+        Label("lbName", 0.04, 0.735, 0.2, 0.05), Edit(MultiplayerDialog.NameBox, 0.26, 0.733, 0.34, 0.052, 64),
+        Label("lbMaxPlayers", 0.6, 0.735, 0.22, 0.05, "Right VCenter"), Edit(MultiplayerDialog.MaxPlayersBox, 0.84, 0.733, 0.12, 0.052, 3),
+        Label("StatusText", 0.04, 0.795, 0.92, 0.085),
+        Button("ActionButton", 0.5, 0.89, 0.24, 0.08), Button("CancelButton", 0.76, 0.89, 0.2, 0.08))));
 
     /// <summary>
     /// The host menu: the mode, mutual war, the saves, Save, Quick save, Load, Players (the players window) and Close.

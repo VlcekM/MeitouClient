@@ -942,6 +942,7 @@ Version 52 adds `CharacterSnapshot.AnimationIntent` (`ServerScaling.AnimationPro
 Version 53 drops `WorldRules.CarryUnstoredOutput`.
 Version 53 moves `CharacterSnapshot.FightsPlayer` from the public flags to the faction overlay's (`SnapshotBucket.Faction`).
 Version 53 adds a faction's Haul to storage (`WorldSnapshot.HaulReach`, `HaulReachCommand`).
+Version 55 adds the server's character and squad limits to `WorldRules` (`CharactersPerPlayer`, `CoopMaxFactionSize`, `CoopMaxSquadSize`, `CoopMaxSquads`).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1491,6 +1492,11 @@ Whatever the rules, the characters of players who are not there leave the world 
   whose panels then offer no Rent out.
 - `maxHousesPerTown` (`--max-houses-per-town <n>`, 0-1000, default 0 = no cap) is the most houses one human faction may own or rent in one
   town ([house cap](simulation.md#house-cap)); server only, not in `WorldRules`: a refused purchase posts why.
+- `charactersPerPlayer` (`--characters-per-player <n>`, 1-256, default 10) is the character cap each human player adds to their faction in
+  Clans mode (`ServerScaling.CharactersPerPlayer`, `WorldRules.CharactersPerPlayer`, protocol 55; also on the Host game page).
+- `coopFactionSize`, `coopSquadSize`, `coopMaxSquads` (`--coop-faction-size`, `--coop-squad-size`, `--coop-max-squads`, 1-256, defaults
+  30 / 20 / 10) set the shared faction's character cap, squad size and max squads in Co-op mode (`ServerScaling.CoopMaxFactionSize` /
+  `CoopMaxSquadSize` / `CoopMaxSquads`, replicated in `WorldRules`, protocol 55; also on the Host game page).
 - `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:
   each update works the lock for its time over x (`ServerScaling.InteractionTime`, `Lockpicking.Worked`). The bar fills at the new pace; a pick
   still rolls and trains once per roll, so a faster pick also trains faster. Server only: clients see the published bar.

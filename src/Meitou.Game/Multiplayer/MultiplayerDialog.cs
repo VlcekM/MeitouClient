@@ -25,10 +25,11 @@ sealed class MultiplayerDialog(PlayerInterface player)
     internal const string NewGameRow = ":new-game";
 
     /// <summary>
-    /// The edit boxes' widget names: the port, the admin password, the player's name, the address to join and the player limit.
+    /// The edit boxes' widget names: the port, the admin password, the player's name, the address to join, the player limit, and the character/squad caps.
     /// </summary>
     internal const string PortBox = "PortEdit", AdminPasswordBox = "AdminPasswordEdit", NameBox = "NameEdit", AddressBox = "AddressEdit",
-        MaxPlayersBox = "MaxPlayersEdit";
+        MaxPlayersBox = "MaxPlayersEdit", CharsPerPlayerBox = "CharsPerPlayerEdit", CoopFactionSizeBox = "CoopFactionSizeEdit",
+        CoopSquadSizeBox = "CoopSquadSizeEdit", CoopMaxSquadsBox = "CoopMaxSquadsEdit";
 
     /// <summary>
     /// The widgets only the Host page shows, and only the Join page shows.
@@ -36,8 +37,17 @@ sealed class MultiplayerDialog(PlayerInterface player)
     static readonly string[] HostWidgets =
     [
         "lbSaves", "HostSaves", "lbStart", "StartPrev", "StartName", "StartNext", "lbPort", PortBox, "lbMode", "ModeCoop", "ModeClans",
-        "lbTransport", "TransportButton", "lbAdminPassword", AdminPasswordBox, "lbMaxPlayers", MaxPlayersBox,
+        "lbCharsPerPlayer", CharsPerPlayerBox, "lbCoopFactionSize", CoopFactionSizeBox, "lbCoopSquadSize", CoopSquadSizeBox,
+        "lbCoopMaxSquads", CoopMaxSquadsBox, "lbTransport", "TransportButton", "lbAdminPassword", AdminPasswordBox, "lbMaxPlayers", MaxPlayersBox,
     ], JoinWidgets = ["lbAddress", AddressBox, "lbAddressHint", "lbRecent", "RecentList"];
+
+    /// <summary>
+    /// The character/squad limit widgets shown only in Co-op mode, and only in Clans mode.
+    /// </summary>
+    static readonly string[] CoopCapWidgets =
+    [
+        "lbCoopFactionSize", CoopFactionSizeBox, "lbCoopSquadSize", CoopSquadSizeBox, "lbCoopMaxSquads", CoopMaxSquadsBox,
+    ], ClansCapWidgets = ["lbCharsPerPlayer", CharsPerPlayerBox];
 
     /// <summary>
     /// The widgets of the start choice, shown while the Host page has the new game row selected.
@@ -127,6 +137,10 @@ sealed class MultiplayerDialog(PlayerInterface player)
         screens.Open(MultiplayerLayouts.DialogScreen);
         SetText(PortBox, Settings.Port.ToString(CultureInfo.InvariantCulture));
         SetText(MaxPlayersBox, Settings.MaxPlayers > 0 ? Settings.MaxPlayers.ToString(CultureInfo.InvariantCulture) : "");
+        SetText(CharsPerPlayerBox, NormalizedCap(Settings.CharactersPerPlayer, Simulation.ServerScaling.DefaultCharactersPerPlayer).ToString(CultureInfo.InvariantCulture));
+        SetText(CoopFactionSizeBox, NormalizedCap(Settings.CoopFactionSize, Simulation.ServerScaling.DefaultCoopMaxFactionSize).ToString(CultureInfo.InvariantCulture));
+        SetText(CoopSquadSizeBox, NormalizedCap(Settings.CoopSquadSize, Simulation.ServerScaling.DefaultCoopMaxSquadSize).ToString(CultureInfo.InvariantCulture));
+        SetText(CoopMaxSquadsBox, NormalizedCap(Settings.CoopMaxSquads, Simulation.ServerScaling.DefaultCoopMaxSquads).ToString(CultureInfo.InvariantCulture));
         SetText(NameBox, Settings.PlayerId);
         SetText(AddressBox, Settings.Address);
         player.UpdateMenuPause();
@@ -291,11 +305,16 @@ sealed class MultiplayerDialog(PlayerInterface player)
         b.Text["lbTransport"] = Loc.Tr("Connection");
         b.Text["lbAdminPassword"] = Loc.Tr("Admin password");
         b.Text["lbMaxPlayers"] = Loc.Tr("Max players");
+        b.Text["lbCharsPerPlayer"] = Loc.Tr("Characters per player");
+        b.Text["lbCoopFactionSize"] = Loc.Tr("Max faction size");
+        b.Text["lbCoopSquadSize"] = Loc.Tr("Max squad size");
+        b.Text["lbCoopMaxSquads"] = Loc.Tr("Max squads");
         b.Text["ModeCoop"] = FrontendScreens.UpperCaption("Co-op");
         b.Text["ModeClans"] = FrontendScreens.UpperCaption("Clans");
         BindGames(b);
         BindStart(b);
         BindMode(b);
+        BindCaps(b);
         BindTransport(b);
     }
 
@@ -345,6 +364,14 @@ sealed class MultiplayerDialog(PlayerInterface player)
         Enable(b, "ModeCoop", "ModeClans");
         Selected(b, "ModeCoop", Settings.Mode != "clans");
         Selected(b, "ModeClans", Settings.Mode == "clans");
+    }
+
+    /// <summary>
+    /// Shows only the character/squad cap boxes of the selected mode (Co-op faction/squad limits, or Clans characters per player).
+    /// </summary>
+    void BindCaps(UiBindings b)
+    {
+        foreach (string name in Settings.Mode == "clans" ? CoopCapWidgets : ClansCapWidgets) b.Hidden.Add(name);
     }
 
     /// <summary>
@@ -510,7 +537,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// </summary>
     void StartHosting()
     {
-        if (!TakeName(out string name) || !TakeMaxPlayers()) return;
+        if (!TakeName(out string name) || !TakeMaxPlayers() || !TakeCharacterCaps()) return;
 
         if (!int.TryParse(Text(PortBox).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int port) || port is < 1 or > 65535)
         {
@@ -529,6 +556,10 @@ sealed class MultiplayerDialog(PlayerInterface player)
         {
             AdminPassword = adminPassword,
             MaxPlayers = Settings.MaxPlayers,
+            CharactersPerPlayer = Settings.CharactersPerPlayer,
+            CoopFactionSize = Settings.CoopFactionSize,
+            CoopSquadSize = Settings.CoopSquadSize,
+            CoopMaxSquads = Settings.CoopMaxSquads,
             FreezeOffline = Settings.FreezeOffline,
             NoOfflineRaids = Settings.NoOfflineRaids,
             FreeCamera = Settings.FreeCamera,
@@ -583,6 +614,52 @@ sealed class MultiplayerDialog(PlayerInterface player)
         Settings.MaxPlayers = max;
         return true;
     }
+
+    /// <summary>
+    /// Reads and validates the character and squad limit boxes into <see cref="Settings"/>; false, with the reason shown, when any is out of range.
+    /// </summary>
+    bool TakeCharacterCaps()
+    {
+        if (!TryTakeCap(CharsPerPlayerBox, Simulation.ServerScaling.DefaultCharactersPerPlayer, out int perPlayer)
+            || !TryTakeCap(CoopFactionSizeBox, Simulation.ServerScaling.DefaultCoopMaxFactionSize, out int faction)
+            || !TryTakeCap(CoopSquadSizeBox, Simulation.ServerScaling.DefaultCoopMaxSquadSize, out int squad)
+            || !TryTakeCap(CoopMaxSquadsBox, Simulation.ServerScaling.DefaultCoopMaxSquads, out int squads))
+        {
+            return false;
+        }
+
+        Settings.CharactersPerPlayer = perPlayer;
+        Settings.CoopFactionSize = faction;
+        Settings.CoopSquadSize = squad;
+        Settings.CoopMaxSquads = squads;
+        return true;
+    }
+
+    /// <summary>
+    /// Parses one character/squad cap box (empty: <paramref name="fallback"/>; range 1 to 256); false with the status error when out of range.
+    /// </summary>
+    bool TryTakeCap(string box, int fallback, out int value)
+    {
+        string typed = Text(box).Trim();
+        int min = Simulation.ServerScaling.MinCharacterCap, max = Simulation.ServerScaling.MaxCharacterCap;
+        if (typed.Length == 0)
+        {
+            value = fallback;
+            return true;
+        }
+
+        if (int.TryParse(typed, NumberStyles.None, CultureInfo.InvariantCulture, out value) && value >= min && value <= max) return true;
+
+        SetStatus(Loc.Tr("Character and squad limits must be numbers from {1} to {2}.", min, max), true);
+        return false;
+    }
+
+    /// <summary>
+    /// Clamps a saved cap value to the allowed range, using <paramref name="fallback"/> when zero or negative.
+    /// </summary>
+    static int NormalizedCap(int value, int fallback) => value <= 0
+        ? fallback
+        : Math.Clamp(value, Simulation.ServerScaling.MinCharacterCap, Simulation.ServerScaling.MaxCharacterCap);
 
     /// <summary>
     /// The name box as a player id, remembered; false (with the reason shown) for one the server would refuse.

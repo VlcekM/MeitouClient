@@ -1818,7 +1818,7 @@ public sealed partial class PopulationSystem
     bool PlayerSquadFull(World world, Squad squad)
     {
         var limits = _data.Bodies;
-        if (squad.Members.Count >= limits.MaxSquadSize) return true;
+        if (squad.Members.Count >= SquadManagement.SquadSizeCap(world, limits.MaxSquadSize)) return true;
 
         var faction = world.Players.Of(squad.Faction) ?? world.Players.Factions[0];
         return !squad.Uncounted && SquadManagement.CappedHeads(world, faction) >= SquadManagement.HeadCap(world, faction, limits.MaxFactionSize);

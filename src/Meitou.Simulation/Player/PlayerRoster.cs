@@ -114,6 +114,20 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// How many remote player seats (1 and up; seat 0 belongs to the server and never counts) play <paramref name="faction"/>.
+    /// </summary>
+    public int HumanSeatsOf(PlayerFaction faction)
+    {
+        int seats = 0;
+        foreach (var seat in _seats)
+        {
+            if (seat.Id > 0 && seat.Faction == faction) seats++;
+        }
+
+        return seats;
+    }
+
+    /// <summary>
     /// Whether any remote seat (1 and up) is not <see cref="PlayerSeat.Away"/>: a player is connected to the server.
     /// </summary>
     public bool AnyPresent() => _seats.Any(seat => seat.Id > 0 && !seat.Away);

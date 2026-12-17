@@ -10094,3 +10094,9 @@ msgstr "{1}% (최대 {2}%)"
 
 msgid "{1} (max {2})"
 msgstr "{1} (최대 {2})"
+
+msgid "Characters per player"
+msgstr "플레이어당 캐릭터 수"
+
+msgid "Character and squad limits must be numbers from {1} to {2}."
+msgstr "캐릭터 및 분대 제한은 {1}에서 {2} 사이의 숫자여야 합니다."

@@ -19,7 +19,7 @@ internal sealed class MeitouMultiplayerWindow
     /// <summary>
     /// Logical window dimensions (the title dialogs' 16:9 unit density, <see cref="MeitouDialogWidgets.ComputeScale"/>).
     /// </summary>
-    const float LogicalWidth = 860f, LogicalHeight = 600f;
+    const float LogicalWidth = 860f, LogicalHeight = 656f;
 
     /// <summary>
     /// Layout proportions in logical pixels.
@@ -37,7 +37,9 @@ internal sealed class MeitouMultiplayerWindow
     static readonly ulong IdClose = KitMotion.Id(0x8C00u), IdPages = KitMotion.Id(0x8C01u), IdGames = KitMotion.Id(0x8C02u),
         IdStart = KitMotion.Id(0x8C03u), IdPort = KitMotion.Id(0x8C04u), IdMode = KitMotion.Id(0x8C05u), IdTransport = KitMotion.Id(0x8C06u),
         IdPassword = KitMotion.Id(0x8C07u), IdAddress = KitMotion.Id(0x8C08u), IdRecent = KitMotion.Id(0x8C09u), IdName = KitMotion.Id(0x8C0Au),
-        IdCancel = KitMotion.Id(0x8C0Bu), IdGo = KitMotion.Id(0x8C0Cu), IdMaxPlayers = KitMotion.Id(0x8C0Du);
+        IdCancel = KitMotion.Id(0x8C0Bu), IdGo = KitMotion.Id(0x8C0Cu), IdMaxPlayers = KitMotion.Id(0x8C0Du),
+        IdCharsPerPlayer = KitMotion.Id(0x8C0Eu), IdCoopFactionSize = KitMotion.Id(0x8C0Fu), IdCoopSquadSize = KitMotion.Id(0x8C30u),
+        IdCoopMaxSquads = KitMotion.Id(0x8C31u);
 
     /// <summary>
     /// The row scopes of the two lists.
@@ -51,6 +53,8 @@ internal sealed class MeitouMultiplayerWindow
     [
         (IdPort, MultiplayerDialog.PortBox), (IdPassword, MultiplayerDialog.AdminPasswordBox), (IdAddress, MultiplayerDialog.AddressBox),
         (IdName, MultiplayerDialog.NameBox), (IdMaxPlayers, MultiplayerDialog.MaxPlayersBox),
+        (IdCharsPerPlayer, MultiplayerDialog.CharsPerPlayerBox), (IdCoopFactionSize, MultiplayerDialog.CoopFactionSizeBox),
+        (IdCoopSquadSize, MultiplayerDialog.CoopSquadSizeBox), (IdCoopMaxSquads, MultiplayerDialog.CoopMaxSquadsBox),
     ];
 
     /// <summary>
@@ -274,6 +278,8 @@ internal sealed class MeitouMultiplayerWindow
         rowR = rowR with { Y = rowR.Y + step };
         DrawModeChoice(canvas, dialog, rowR, s);
         rowR = rowR with { Y = rowR.Y + step };
+        DrawCharacterCaps(canvas, dialog, rowR, s);
+        rowR = rowR with { Y = rowR.Y + step };
         if (HostTransports.All.Count > 1)
         {
             DrawTransportChoice(canvas, dialog, rowR, s);
@@ -302,6 +308,28 @@ internal sealed class MeitouMultiplayerWindow
         int current = dialog.Settings.Mode == "clans" ? 1 : 0;
         int chosen = canvas.SegmentedSwitch(IdMode, fieldR, [Loc.Tr("Co-op"), Loc.Tr("Clans")], current);
         if (chosen != current) dialog.Settings.Mode = chosen == 1 ? "clans" : "coop";
+    }
+
+    /// <summary>
+    /// Character and squad limits for the selected mode: Co-op total faction, squad size and max squads, or Clans characters per player.
+    /// </summary>
+    static void DrawCharacterCaps(KitCanvas canvas, MultiplayerDialog dialog, UiRect r, float s)
+    {
+        if (dialog.Settings.Mode == "clans")
+        {
+            DrawBox(canvas, dialog, IdCharsPerPlayer, MultiplayerDialog.CharsPerPlayerBox, Loc.Tr("Characters per player"),
+                Simulation.ServerScaling.DefaultCharactersPerPlayer.ToString(CultureInfo.InvariantCulture), r with { Width = 180f * s }, s);
+            return;
+        }
+
+        float gap = 10f * s;
+        float colW = (r.Width - gap * 2f) / 3f;
+        DrawBox(canvas, dialog, IdCoopFactionSize, MultiplayerDialog.CoopFactionSizeBox, Loc.Tr("Max faction size"),
+            Simulation.ServerScaling.DefaultCoopMaxFactionSize.ToString(CultureInfo.InvariantCulture), r with { Width = colW }, s);
+        DrawBox(canvas, dialog, IdCoopSquadSize, MultiplayerDialog.CoopSquadSizeBox, Loc.Tr("Max squad size"),
+            Simulation.ServerScaling.DefaultCoopMaxSquadSize.ToString(CultureInfo.InvariantCulture), r with { X = r.X + colW + gap, Width = colW }, s);
+        DrawBox(canvas, dialog, IdCoopMaxSquads, MultiplayerDialog.CoopMaxSquadsBox, Loc.Tr("Max squads"),
+            Simulation.ServerScaling.DefaultCoopMaxSquads.ToString(CultureInfo.InvariantCulture), r with { X = r.X + (colW + gap) * 2f, Width = colW }, s);
     }
 
     /// <summary>

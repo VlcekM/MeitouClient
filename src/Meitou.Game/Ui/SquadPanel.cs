@@ -88,17 +88,49 @@ sealed class SquadPanel(PlayerInterface player)
 
     /// <summary>
     /// The most characters the viewer's faction may hold, as the squads screens show it
-    /// (<see cref="SquadManagement.HeadCap(ServerScaling?, int, int)"/>): on a server the server's cap for the faction's seats in
-    /// <paramref name="snapshot"/>, else <c>max faction size</c>. A client knows only that it plays on a server, so it takes the default server
-    /// settings, whose caps no server option changes.
+    /// (<see cref="SquadManagement.HeadCap(ServerScaling?, PlayerMode, int, int)"/>): on a server the server's cap from
+    /// <see cref="WorldSnapshot.Rules"/> (Co-op's <see cref="ServerScaling.CoopMaxFactionSize"/>, or Clans'
+    /// <see cref="ServerScaling.CharactersPerPlayer"/> per human seat in <paramref name="snapshot"/>), else <c>max faction size</c>.
     /// </summary>
     internal int FactionHeadCap(WorldSnapshot snapshot)
     {
         int maxFactionSize = SquadLimits?.Invoke()?.MaxFactionSize ?? Host.UserConfig.DefaultMaxFactionSize;
-        var server = player.Chat.OnServer ? ServerScaling.Default : null;
-        int seats = snapshot.Players.Count(seat => seat.Faction == snapshot.Viewer.Faction);
+        var server = ServerCaps(snapshot);
+        int humanSeats = snapshot.Players.Count(seat => seat.Seat > 0 && seat.Faction == snapshot.Viewer.Faction);
 
-        return SquadManagement.HeadCap(server, seats, maxFactionSize);
+        return SquadManagement.HeadCap(server, snapshot.Viewer.Mode, humanSeats, maxFactionSize);
+    }
+
+    /// <summary>
+    /// The most members one player squad may hold, as the squads screens show it
+    /// (<see cref="SquadManagement.SquadSizeCap(ServerScaling?, PlayerMode, int)"/>): on a Co-op server
+    /// <see cref="ServerScaling.CoopMaxSquadSize"/>, else the world's <c>max squad size</c>.
+    /// </summary>
+    internal int SquadSizeCap(WorldSnapshot snapshot)
+    {
+        var limits = SquadLimits?.Invoke();
+        int localSize = player.Chat.OnServer
+            ? snapshot.Rules.Body?.MaxSquadSize ?? limits?.Constants.MaxSquadSize ?? Host.UserConfig.DefaultMaxSquadSize
+            : limits?.MaxSquadSize ?? Host.UserConfig.DefaultMaxSquadSize;
+
+        return SquadManagement.SquadSizeCap(ServerCaps(snapshot), snapshot.Viewer.Mode, localSize);
+    }
+
+    /// <summary>
+    /// The server character/squad limits replicated in <paramref name="snapshot"/> when playing on a server; null in singleplayer.
+    /// </summary>
+    ServerScaling? ServerCaps(WorldSnapshot snapshot)
+    {
+        if (!player.Chat.OnServer) return null;
+
+        var rules = snapshot.Rules;
+        return ServerScaling.Default with
+        {
+            CharactersPerPlayer = rules.CharactersPerPlayer > 0 ? rules.CharactersPerPlayer : ServerScaling.DefaultCharactersPerPlayer,
+            CoopMaxFactionSize = rules.CoopMaxFactionSize > 0 ? rules.CoopMaxFactionSize : ServerScaling.DefaultCoopMaxFactionSize,
+            CoopMaxSquadSize = rules.CoopMaxSquadSize > 0 ? rules.CoopMaxSquadSize : ServerScaling.DefaultCoopMaxSquadSize,
+            CoopMaxSquads = rules.CoopMaxSquads > 0 ? rules.CoopMaxSquads : ServerScaling.DefaultCoopMaxSquads,
+        };
     }
 
     /// <summary>
@@ -174,8 +206,7 @@ sealed class SquadPanel(PlayerInterface player)
 
         var snapshot = player.Session.CurrentSnapshot;
         var squads = snapshot.PlayerSquads;
-        var limits = SquadLimits?.Invoke();
-        int maxSize = limits?.MaxSquadSize ?? 20;
+        int maxSize = SquadSizeCap(snapshot);
         var cells = player.PortraitBar.MemberCellsById();
 
         var byId = snapshot.Characters.Where(player.IsViewers).ToDictionary(c => c.Id);

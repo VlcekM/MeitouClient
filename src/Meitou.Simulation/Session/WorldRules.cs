@@ -220,6 +220,26 @@ public sealed record WorldRules
     public bool Landlords { get; init; }
 
     /// <summary>
+    /// Server character cap per human player in a faction in Clans mode (<see cref="ServerScaling.CharactersPerPlayer"/>); 0 when not on a server.
+    /// </summary>
+    public int CharactersPerPlayer { get; init; }
+
+    /// <summary>
+    /// Server total character limit for the shared faction in Co-op mode (<see cref="ServerScaling.CoopMaxFactionSize"/>); 0 when not on a server.
+    /// </summary>
+    public int CoopMaxFactionSize { get; init; }
+
+    /// <summary>
+    /// Server squad member limit in Co-op mode (<see cref="ServerScaling.CoopMaxSquadSize"/>); 0 when not on a server.
+    /// </summary>
+    public int CoopMaxSquadSize { get; init; }
+
+    /// <summary>
+    /// Server squad count limit in Co-op mode (<see cref="ServerScaling.CoopMaxSquads"/>); 0 when not on a server.
+    /// </summary>
+    public int CoopMaxSquads { get; init; }
+
+    /// <summary>
     /// The population's body options (<see cref="Population.PopulationData.BodyOptions"/>): the faction and squad size limits, the damage multiplier,
     /// the experience rates; a copy, null without a population.
     /// </summary>
@@ -271,6 +291,10 @@ public sealed record WorldRules
         LearnInPlace = world.LearnInPlace,
         GroundItemLimit = world.GroundItems.Limit,
         Landlords = world.Landlords,
+        CharactersPerPlayer = world.Settings.Server?.CharactersPerPlayer ?? 0,
+        CoopMaxFactionSize = world.Settings.Server?.CoopMaxFactionSize ?? 0,
+        CoopMaxSquadSize = world.Settings.Server?.CoopMaxSquadSize ?? 0,
+        CoopMaxSquads = world.Settings.Server?.CoopMaxSquads ?? 0,
         Body = body is null ? null : body with { },
     };
 }

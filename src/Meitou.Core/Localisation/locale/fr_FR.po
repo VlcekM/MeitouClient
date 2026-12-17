@@ -10098,3 +10098,9 @@ msgstr "{1}% (max. {2}%)"
 
 msgid "{1} (max {2})"
 msgstr "{1} (max. {2})"
+
+msgid "Characters per player"
+msgstr "Personnages par joueur"
+
+msgid "Character and squad limits must be numbers from {1} to {2}."
+msgstr "Les limites de personnages et d'escouades doivent être des nombres de {1} à {2}."

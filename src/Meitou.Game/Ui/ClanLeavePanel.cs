@@ -435,7 +435,7 @@ sealed class ClanLeavePanel(PlayerInterface player)
             }
         }
 
-        int squadSize = player.SquadWindows.SquadLimits?.Invoke()?.MaxSquadSize ?? ClanSection.MaxWireMovers;
+        int squadSize = player.SquadWindows.SquadSizeCap(snapshot);
         int maxTake = Math.Min(Math.Min(squadSize, ClanSection.MaxWireMovers), Math.Max(0, snapshot.FactionHeads - 1));
         return new(groups, held, eligible, eligibleSet, maxTake);
     }
