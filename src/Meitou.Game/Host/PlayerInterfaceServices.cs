@@ -424,7 +424,10 @@ sealed class PlayerInterfaceServices(GameHost host)
             if (host.PopData is not { } d || d.Db.Find(record) is not { Type: FcsRecordType.MapItem } map)
                 return null;
 
-            var revealed = MapItems.Reveals(d, map, host.Session.CurrentSnapshot.Towns, host.Session.CurrentSnapshot.Rules.Seed);
+            var snapshot = host.Session.CurrentSnapshot;
+            if (MapItems.ReadAgain(snapshot.Rules.LearnInPlace, snapshot.Viewer.MapsRead, map.StringId)) return [];
+
+            var revealed = MapItems.Reveals(d, map, snapshot.Towns, snapshot.Rules.Seed);
             return [.. revealed.Select(i => ShownText.Record(d.Sites[i].Town.Id, d.Sites[i].Town.Name))];
         };
         ui.WorldMap.IsResearch = record => host.PopData?.Db.Find(record) is { Type: FcsRecordType.Research };

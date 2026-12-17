@@ -291,6 +291,24 @@ public sealed class PlayerFaction
     }
 
     /// <summary>
+    /// The MAP_ITEM records the faction has read under Learn in place (<see cref="World.LearnInPlace"/>), in ordinal order: a map read there stays
+    /// where it lies, so each faction reads one once, as the original uses a map up with its read (docs/game/loot-recovery.md "Learn in place").
+    /// Replaced, never changed in place (<see cref="SetMapsRead"/> keeps the order the hash needs). Saved, hashed while not empty, and in the seat
+    /// view for the map's tooltip.
+    /// </summary>
+    internal IReadOnlyList<string> MapsRead { get; private set; } = [];
+
+    /// <summary>
+    /// Adds the map <paramref name="record"/> to <see cref="MapsRead"/>.
+    /// </summary>
+    internal void ReadMap(string record) => SetMapsRead(MapsRead.Append(record));
+
+    /// <summary>
+    /// Sets <see cref="MapsRead"/> to <paramref name="maps"/>, each once, in ordinal order: the one way it changes.
+    /// </summary>
+    internal void SetMapsRead(IEnumerable<string> maps) => MapsRead = [.. maps.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+    /// <summary>
     /// The map was opened: no town or camp is recently discovered any more.
     /// </summary>
     internal void SeeDiscoveries()
@@ -314,7 +332,7 @@ public sealed class PlayerFaction
     }
 
     /// <summary>
-    /// Adds the rest of the faction's hashed fields: a changed squad AI, the rename, the home and the dissolution.
+    /// Adds the rest of the faction's hashed fields: a changed squad AI, the rename, the home, the dissolution and the maps read in place.
     /// </summary>
     internal void HashOptions(ref StateHasher h)
     {
@@ -330,6 +348,11 @@ public sealed class PlayerFaction
             h.Add(Rng.StableHash(home));
         }
         if (Dissolved) h.Add(0x44697373);
+        if (MapsRead.Count > 0)
+        {
+            h.Add(0x4D617073 + MapsRead.Count);
+            foreach (string map in MapsRead) h.Add(Rng.StableHash(map));
+        }
     }
 
     #endregion

@@ -20,18 +20,21 @@ public static class MapItems
 {
     /// <summary>
     /// Reads the map item <paramref name="item"/> for <paramref name="faction"/>: the towns it reveals become discovered and recently discovered,
-    /// with a notice either way; false when it revealed nothing (its record unknown, or every town known). The caller decides whether it is used up.
+    /// with a notice either way; false when it revealed nothing (its record unknown, every town known, or under Learn in place a map the faction
+    /// read already, <see cref="ReadAgain"/>). The caller decides whether it is used up; under Learn in place it stays, and the faction has read it.
     /// </summary>
     internal static bool Read(World world, PopulationData data, PlayerFaction faction, ItemInstance item)
     {
         if (item.Type != Meitou.Data.Fcs.FcsRecordType.MapItem || data.Db.Find(item.Record) is not { } record) return false;
 
-        var sites = Reveals(data, record, faction.Towns, world.Seed);
+        var sites = ReadAgain(world.LearnInPlace, faction.MapsRead, record.StringId) ? [] : Reveals(data, record, faction.Towns, world.Seed);
         if (sites.Count == 0)
         {
             world.Post(faction, "You already know all these locations, no new information can be learned.");
             return false;
         }
+
+        if (world.LearnInPlace) faction.ReadMap(record.StringId);
 
         foreach (int site in sites)
         {
@@ -41,6 +44,13 @@ public static class MapItems
         world.Post(faction, $"{sites.Count} location(s) added to the map.");
         return true;
     }
+
+    /// <summary>
+    /// Whether a faction that read the maps <paramref name="mapsRead"/> (<see cref="PlayerFaction.MapsRead"/>) read <paramref name="map"/> (a
+    /// MAP_ITEM id) already under Learn in place, where a read map stays: reading it again reveals nothing. The host's read and the tooltip ask it.
+    /// </summary>
+    internal static bool ReadAgain(bool learnInPlace, IReadOnlyList<string> mapsRead, string map) =>
+        learnInPlace && mapsRead.Contains(map, StringComparer.Ordinal);
 
     /// <summary>
     /// The placed town sites reading <paramref name="map"/> reveals to a player who knows <paramref name="known"/>, drawn from

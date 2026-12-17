@@ -47,8 +47,8 @@ A multiplayer server rule, off by default (`--learn-in-place`, `learnInPlace` un
   the reader's side, the trader's stock) reads it for the reader's faction (`ReadBlueprint`, or the own-inventory quick move and `ReadMapItem`);
   it stays. The host checks the window's access and reach, the theft rules (another faction's container: the steal roll as for a take, caught
   reads nothing) and the read's own checks: a blueprint's research checks ([blueprints](buildings-production.md#blueprints)), a map's towns
-  not yet known to the faction ([map items](ui-screens.md)). From a shop's stock one unit's price is paid on success only; a failed or repeated
-  read costs nothing. Commands apply one after another, and research and known towns are per faction.
+  not yet known to the faction, once per MAP_ITEM, every copy of it ([map items](ui-screens.md)). From a shop's stock one unit's price is paid
+  on success only; a failed or repeated read costs nothing. Commands apply one after another, and research, known towns and maps read are per faction.
 - **No moves.** A blueprint or a map item, or a bag holding one, never moves between holders: lifts, right-click moves, container and machine
   takes and puts, loot takes and puts, buying, selling and ground pick-ups refuse it ("Blueprints stay where they lie. Right-click one to learn
   it.", for a map or a bag of maps "Maps stay where they lie. Right-click one to read it."); take-all leaves it. Turning the rule off restores
