@@ -1120,7 +1120,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     {
         BuildingSnapshot? site = null;
         float siteT = float.MaxValue;
-        if (build.PickSiteAt(pixel) is { } siteHit && IsMovableFurniture(build, siteHit.Site))
+        if (build.PickPieceAt(pixel) is { } siteHit && IsMovableFurniture(build, siteHit.Site))
             (site, siteT) = (siteHit.Site, siteHit.T);
 
         BuildingPlacement? level = null;
