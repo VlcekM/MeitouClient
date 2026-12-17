@@ -748,6 +748,11 @@ on them ([simulation](../simulation.md)).
 pipeline `Tarsand_Pipeline01` (a 1,436-unit triangle mesh placed in 33.31; 380 of 1,085 top samples, ours 384) and of the fallen
 `FloodedForest_Rotten-Stem02` (three convex boxes; 1,567 of 1,766 within 8, the rest under the original's faces 8..10 lower) as Meitou does
 (`--probe 6791,-5404,200,8`, ground samples: 1,975 both, 1 original only, 255 ours only).
+**Observed** (#2769, `tile37.16.hkt` over `Vast_Centipede_Wreckage`, two capsules, `--probe` every 20 units): over the upper capsule the tile follows
+Meitou's prism within ~20; over the tail capsule its top is three exact planes that touch the prism at the hump and the sides and lie up to 115 under
+it in the middle. The largest runs from the hump down to the sand ~360 along the tail, where Meitou's prism top stays 112 up and walkable for ~300
+more, and under it the tile keeps the sand inside the prism as a second layer, which Meitou removes (Solids, above). The input is the same
+([collision](../formats/collision.md#shape-to-triangles-observed-fun_1403c1cf0)).
 **Foliage meshes**: the same inside test applies to the triangle meshes of walkable foliage (FOLIAGE_MESH `walkable`), not to obstacle foliage (engine choice
 from the tiles). **Observed** (`--compare`): in 18.39 (Swamp Village; 371 of 383 foliage shapes are meshes, open below) the water and ground under walkable
 foliage domes (e.g. -60348,34444: water 100 under a face at 205) are ours only; with the test ours-only falls 6.6 → 5.0 %, floors under floors 395 → 286,
