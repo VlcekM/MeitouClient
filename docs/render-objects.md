@@ -411,6 +411,13 @@ GPU frame 21.2 -> 19.7; 10 pixels differ, by 1 / 255. With the terrain too: terr
 distance (GPU 16.0 -> 14.4; 193 scattered pixels differ, as the dust's from run to run). Play bench idle (one run each): GPU 18.1 -> 17.0 ms, 53 -> 56 fps. Stripping the paths one by one in separate runs: the shadow lookup and the probe and traced paths
 about 1 ms together, the lamps about 0.4 more (kept: the night needs them); the ambient map and cloud shadow nothing. The lookups cost their registers
 whether they ran or not.
+
+A world built without probe GI (`WorldGpuBuilder.ProbesWanted`: GI off or no ray queries, fixed for the world's life) defines `LIGHTING_NO_PROBES` in every
+lit program (`LeanLighting.NoProbes`, `GiResolveShaders.WithAlbedo`): the traced-sun share and the probe reads are compiled out as under `LIGHTING_LEAN`,
+the sun shadows stay, and `uGiParams.z` is read through `GI_BITS`, which keeps the two bits published without probes (2 the reflections' surface target,
+32 the mods' normals). **Observed** (M6, Metal, the `shark-flyby` benchmark at High in full screen, 2 runs each way in turn): 55.6 -> 56.1 fps; the
+picture's difference in five paused views within what two runs of one build differ by. Vulkan with ray queries keeps its probes and its programs.
+
 ## Validation
 
 Main, reflection and shadow stages repeat object work; inspect all three. **Observed** swamp

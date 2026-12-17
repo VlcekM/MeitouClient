@@ -791,11 +791,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void CreateGi()
     {
-        if (!host.WorldOptions.Gi) return;
-
-        if (!_ctx.HasRayQuery)
+        if (!WorldGpuBuilder.ProbesWanted(_ctx, host.WorldOptions))
         {
-            Console.WriteLine("gi        metal off: the GPU has no hardware ray tracing (Apple9 family, M3 and later)");
+            if (host.WorldOptions.Gi) Console.WriteLine("gi        metal off: the GPU has no hardware ray tracing (Apple9 family, M3 and later)");
             return;
         }
 

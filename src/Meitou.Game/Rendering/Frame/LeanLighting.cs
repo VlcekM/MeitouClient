@@ -14,6 +14,13 @@ public static class LeanLighting
     public static bool Active { get; internal set; }
 
     /// <summary>
+    /// The world has no probe GI (<c>WorldGpuBuilder.ProbesWanted</c>, set before its programs are made): the lit programs are built with
+    /// <c>LIGHTING_NO_PROBES</c> (<see cref="Gi.GiResolveShaders.WithAlbedo"/>), which leaves the probes' and the traced sun's lookups out. The picture
+    /// is the same.
+    /// </summary>
+    public static bool NoProbes { get; internal set; }
+
+    /// <summary>
     /// The lean programs may be used (the A/B <c>lean-lighting</c>; false: always the full ones).
     /// </summary>
     public static bool Enabled { get; set; } = true;
@@ -22,4 +29,9 @@ public static class LeanLighting
     /// <paramref name="glsl"/> with <c>LIGHTING_LEAN</c> defined after its version line.
     /// </summary>
     public static string Define(string glsl) => glsl.Insert(glsl.IndexOf('\n') + 1, "#define LIGHTING_LEAN\n");
+
+    /// <summary>
+    /// <paramref name="glsl"/> with <c>LIGHTING_NO_PROBES</c> defined after its version line while <see cref="NoProbes"/>.
+    /// </summary>
+    public static string DefineProbes(string glsl) => NoProbes ? glsl.Insert(glsl.IndexOf('\n') + 1, "#define LIGHTING_NO_PROBES\n") : glsl;
 }
