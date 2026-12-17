@@ -1394,7 +1394,8 @@ the right column lists what each faction gives with readiness status, inline Rem
 Accept toggles readiness; each change clears both approvals. Acceptance checks both leaders, balances, property fingerprints, faction
 limits, ownership and space on a selected character who stays with the recipient.
 
-Select a completed indoor Shop Counter to trade. The faction owner enables it and sets per-item prices and buy limits from sample
+Select a completed indoor Shop Counter to trade; its panel offers Trade only while the world has two or more human factions (a host alone on a
+save, or a shared co-op game, has one). The faction owner enables it and sets per-item prices and buy limits from sample
 goods in the counter or selected inventories; active sale prices and buy orders are listed in the right column with Clear / Remove
 actions. Zero stops a listing. Customers within 20 units buy or sell one unit per click, including at closed outposts. The counter holds
 stock and deliveries. The faction treasury pays and receives cats. Orders and offers last for the current world session.
@@ -1823,7 +1824,10 @@ squad mates' backpacks; bites of 50) and NPCs are fed by their hunger floor, not
 Inventory moves validate snapshot identity, bounds, occupancy, stack limits and equipment
 type/armour slot. Weapon sections are 10×2 (back) and 7×1 (hip); other equipment slots hold
 one compatible item (the belt: an ITEM with `slot` 14, the lanterns, [lights](formats/lights.md#carried-lanterns)). These are engine constraints, not a complete original-game rule set.
-Backpacks move intact between pockets and their attachment slot; a bag goes inside a bag only empty. Equipment moves refresh worn appearance and combat gear; pocket armour
+Backpacks move intact between pockets and their attachment slot; a bag goes inside a bag, a building's or a container's grid only empty
+("Container cannot be placed here unless it is empty.": the original's building grid is a `backpack_content` section,
+[machine inventory sections](formats/save.md#folder-and-state-mapping); `InventoryCommands.SiteGridRefusal`). Equipment moves refresh worn
+appearance and combat gear; pocket armour
 does not grant worn bonuses. Race limits apply to every equipment and prosthetic slot of a character (drag, right click, trade, loot, captive clothing; `ItemInstance.WearableBy`, rule in [holding an item](game/ui-screens.md#6-inventory-trade-dialogue-build)); worn items are never taken off for it. `InventoryCommands.Arrange` and `Inventory.AddTo` follow the original's ARRANGE and auto-add; a limited storage's
 stacks start from 1 (`Inventory.Limited`). Rules: [holding an item](game/ui-screens.md#6-inventory-trade-dialogue-build).
 
@@ -1879,7 +1883,8 @@ an NPC by its planner's UNEQUIP_WEAPON step (one without an AI at once).
 Crossbow reload/steady aim, skill spread, bolt flight, ammo, obstruction and friendly hits are
 simulation state; `Schedule` advances bolts. Targets without medical bodies do not stop bolts. Bolts and the line of fire stop at the
 terrain heightmap and the buildings' collision triangles (the ragdolls' environment, `SolidHits`), not the walkable surfaces (a roof over
-the shooter counted as ground). A building is there once its zone's collision has been read on a worker (about 0.1-0.2 s a zone, headless, Black Desert City),
+the shooter counted as ground); bolts also at the foliage's own collision, as the original's flight mask holds it
+([flight collision](game/combat.md#shot-origin-and-flight-collision)). A building is there once its zone's collision has been read on a worker (about 0.1-0.2 s a zone, headless, Black Desert City),
 and a zone loads only after that, as in the original ([zone loading](game/game-loop.md#zone-loading-and-collision)), so the loaded zones'
 buildings are always there. Collision still being read (a zone not loaded) holds the line of fire's shot, and the closing ray, the melee alert
 line and the sight ray (`SightRay`) count it as blocked; a flying bolt passes it, as the original's flight ray meets only what its scene holds
@@ -2038,12 +2043,12 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   features add 8,475 triangles to 21.19's 9,617 (Rebirth), 2,702 to 20.32's 12,926, 4,355 to 23.22's 19,844, 792 to 34.46, 304 to 18.39;
   a zone gathers in 70..200 ms. A tile has ground only until its zones are gathered. Foliage collision is left out, as the original's ragdoll
   bodies collide with neither foliage group; a mod's own bodies take it with `StaticTiles.IncludeFoliage` (`IRagdollEnvironment.Foliage`,
-  `ZoneGeometryGatherer.FoliageTriangles`, gathered per zone apart the first time it is asked for): the collision of foliage with a `collision`
-  file (rocks, some trunks, walkable foliage), each triangle in the zone of its centre, and for foliage with only a `navmesh cutter` (most
+  `ZoneGeometryGatherer.FoliageTriangles` and `CutterPosts`, each gathered per zone apart the first time it is asked for): the collision of foliage with a `collision`
+  file (rocks, some trunks, walkable foliage; also what bolts test), each triangle in the zone of its centre, and for foliage with only a `navmesh cutter` (most
   trees, some stones) an upright eight-sided post from the cutter's carver's foot up to the object's top (its mesh's bounds box placed as
   the object is, at least 1 unit over its position; the carver's height when the mesh's bounds cannot be read) and 0.3 of its width across
   (engine choice: the cutter's square spans the crown's low branches, the trunk is far thinner; a stone stops a body only as high as it
-  stands). **Observed** (the Hub's zone 20.32, each post's caps read back from `FoliageTriangles`): 391 posts, 3 to 354 units over their
+  stands). **Observed** (the Hub's zone 20.32, each post's caps read back from the foliage gather): 391 posts, 3 to 354 units over their
   objects, median 65. Tiles unused for a minute (1,800 ticks) go, so a camera flight
   back to a zone finds them. **Budgets** (engine choice; `RagdollSystem.TileBudget`, `StartBudget`, `RagdollPhysics.BuildingUnits`): a tick spends at most 8 tile units (a
   ground mesh 1, a tile's building mesh 4: a town tile's is 2 ms against the ground's 0.12, and a zone's pending tiles all got theirs in the tick its buildings
@@ -2552,8 +2557,9 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
     the body on the shoulder. **Observed** (#314 save): a Sho-Battai police guard loaded carrying a raider cages it.
   - **274** (plan `[274]`, list A 164) and **224** (plan `[224]`, list A 137): desire 2.0 unless the carrier regards the body as friendly (`FUN_1405a13a0`, **Verified**; no
     town, animal or death test). 274 walks to its town's exit point (`TownExit`: 200 outward from the first gate outside the walls or wall with an interior of its gate set, the same for every
-    carrier, **Verified** `FUN_140927120`), 224 to the point past the home's first door (`AiSystem.LeavePoint`; a home with no door: its town's exit point, **Verified**
-    `FUN_140335480`; **Observed**, original 1.0.65, #1024 save: the thrall put the body down at 105525, 125662, Meitou's exit point is 105520, 125641). States 164
+    carrier, **Verified** `FUN_140927120`), 224 to the point past the home's first door (`AiSystem.LeavePoint`; a home with no door: the exit point of the home building's town, not the
+    carrier's, **Verified** `FUN_140335480` with `FUN_1400f6c20`; Meitou `TownDutySystem.HomeTown`, so a home beyond its town's radius has a point too, #2705;
+    **Observed**, original 1.0.65, #1024 save: the thrall put the body down at 105525, 125662, Meitou's exit point is 105520, 125641). States 164
     INTRUDER_IS_OUTSIDE_GATES (`FUN_140598fa0`) and 137 INTRUDER_IS_OUTSIDE (`FUN_140598ef0`), **Verified**: true with no intruder or a friendly one, false while the asker carries
     it. Both end with the task's own unlink (`FUN_1403356e0` calls `FUN_1405ce1e0`, **Verified**): the body falls where the carrier stands and is not knocked out again
     (**Observed**, original 1.0.65, #1024 save). 224 carries at a walk (`FUN_1403355e0`, **Verified**; `TownDutySystem.CarryOutMode`), 274 at a run (`FUN_140335830`, **Verified**; `MoveStart.ThrowOut`; [force speed](game/pathfinding.md#force-speed)).
@@ -2882,7 +2888,8 @@ optional), `EdgeGap` (site, point -> gap to its footprint hull; the host's).
   `2000 + (i << 16) + 2k` and `+1`, r = the footprint radius, at least `Reach` (engine: the original's bounding box is
   not in the sim). A destroyed flag (a save's, or a wall line hit to 0) turns a player-built building into a ruin on the next tick; a town house waits for Repair
   (**Verified** rule: progress 0.4 x target, delivered floor(delivered x U[0.3, 0.5) + 0.5)).
-- Engineer job (125, run by the [job lists](#production)): `EngineerWork` scores the faction's sites that `NeedsWork`,
+- Engineer job (125, run by the [job lists](#production)): `EngineerWork` scores the faction's sites (an obedient slave's: its owner's, which
+  its material sources follow too, `ConstructionSystem.WorkOwner`) that `NeedsWork`,
   not paused, destroyed, attached or being dismantled, and the doors needing repair of its complete ones and of the town houses it owns (at the leaf),
   `max(2 (1 - d^2/9000^2), 0.0001) / (n + 1)` (d 3D, n others working it), skipping a stalled site the character carries
   nothing for and `Source` cannot feed; `StartBuilding` sends it there (a door: the door repair). Without the job nobody builds unordered (the original has no other auto-build).
@@ -3144,9 +3151,14 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
     as full, as the treated pool can leave a hundredth unhealed, #500) lies in the bed the bed search finds, a `BedSystem` trip (task Sleep, the bed
     id in `OperateSite`), until its rested level passes 0.9; job lists are then looked at even with no machine; 257 gets up a rested player sleeper with no order and no job
     too, such as one loaded asleep: `GetsUpHealed`), Sit when idle (275: the nearest free player chair or
-    throne within `SeatRange` 600). The one running is kept while it holds; any list job preempts it, but not a bed trip or sleep while its commitment
-    runs (`BedCommitted`: 2 + r x 8 game hours from the job's start, `CharacterCold.BedCommitUntil`, not saved, as the original saves no current goal; over once rested or when the bed is gone; orders,
-    urgent jobs and the priority-3 goals still take over, #1034). Distances are from the character, or its
+    throne within `SeatRange` 600 that is public itself, `BuildSite.Public`; a seat closed that way is left, and a sitter on it gets up;
+    not while selected). The one running is kept while it holds; any list job preempts it, but not a bed trip or sleep while its commitment
+    runs (`BedCommitted`: 2 + r x 8 game hours from the job's start, `CharacterCold.ImplicitCommitUntil`, not saved, as the original saves no current goal; over once rested or when the bed is gone; orders,
+    urgent jobs and the priority-3 goals still take over, #1034). A sitter commits too (`SitCommitted`: 0.2 + r x 0.8 game hours from the job's start):
+    one the implicit pass no longer offers its seat (selected, holding position, the switch or an option off, sneaking) stays seated until it passes,
+    unless a list job, another implicit job or a priority-2 goal takes it up (#2740). Its sitting has a timer of its own, rolled when it sits
+    (`SitTimer`, `CharacterCold.ImplicitTaskUntil`): when that passes, a sitter still committed sits on, one still offered the seat commits again and
+    sits on, and any other gets up. Distances are from the character, or its
     squad leader while it follows, so it gets up when the leader walks off. Sitters are put on the seat's origin facing its way;
     the medic job counts them as idle.
   - The list is reordered by dragging a row (`MoveJob`).
@@ -3629,11 +3641,15 @@ Meitou only (the original's AI plans for no player squad; asked for as the RE_Ke
     gate guards the nearest gate this way and its other members take none of its posts.
   - **Sitting** (275) and **reigning** (255), while the member stands within the outpost's radius (an outpost inside a placed town's radius
     offers none: the placed town is taken first): the complete chairs and thrones the player built there in a public building whose doors are
-    not all locked, or standing on their own (`OutpostSeats`; owner the building each stands in, else its own; a chair facing its table as the
-    player's chair does), never training dummies (the members are on the player's side), and not one a character operates by an order or
-    job. The town and owner gates are a placed town's (player side: a town of the player's faction). The player's characters come first: the
-    player's Use order and Sit job do not count a member's sitting as using the chair (`SquadAutonomy.YieldsSeat`), and a member whose piece a
-    character takes that way gets up at once.
+    not all locked, or standing on their own, each public itself too (`BuildSite.Public`, true unless set; the seat's Open to public toggle;
+    `OutpostSeats`; owner the building each stands in, else its own; a chair facing its table as the player's chair does), never training
+    dummies (the members are on the player's side). The town and owner gates are a placed town's (player side: a town of the player's faction).
+    A character operating a piece by an order or job reserves it while walking there too. The player's characters come first: the player's Use
+    order and Sit job do not count a member's sitting as using the chair (`SquadAutonomy.YieldsSeat`).
+    `IdleSeatPolicy` checks these permissions at discovery, claim and act-out; the serial schedule drops invalid holds and cancels their AI walks or
+    sitting tasks before movement, independent of the package cadence. Code mods may also reserve chairs and thrones from any autonomous seating
+    goal (including placed-town and bar/home furniture) with the `IIdleSeatFilter` ([modding](modding.md) "Autonomous seat reservations");
+    explicit mod seating reserves them while walking but is not blocked by the idle rules.
 - **Outpost work**: the outpost's complete, standing buildings of the workers' functions (MINE, RESEARCH, REFINERY, CRAFTING) are its workplaces for
   goals 189 / 190, stand-ins known by their site id (`TownPlaceIndex.OutpostWorkplaces`), but a research bench while no research is current (the
   finder's `couldIOperate`, slot `0x500`, refuses it through `dontNeedWorkRightNow`, `FUN_1402995e0`, **Verified**), and `AiSystem.PickWork` / `HoldsWork` skip a growing watered farm in a town or outpost (`FarmBuilding::dontNeedWorkRightNow` `FUN_1400f6e00`, `ProductionSystem.FarmNeedsNoWork`, **Verified**); the player-flag gate lets the

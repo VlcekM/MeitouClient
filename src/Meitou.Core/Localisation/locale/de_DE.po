@@ -7626,6 +7626,9 @@ msgstr "Spielstände"
 msgid "Saving the game."
 msgstr "Das Spiel wird gespeichert."
 
+msgid "The server could not save the game."
+msgstr "Der Server konnte das Spiel nicht speichern."
+
 msgid "Server address"
 msgstr "Serveradresse"
 
@@ -10041,3 +10044,9 @@ msgstr "Während du offline warst, hat ein Server-Admin dein Meitou {1} in den P
 
 msgid "Waiting for coworkers"
 msgstr "Wartet auf Kollegen"
+
+msgid "Machine volume"
+msgstr "Maschinenlautstärke"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "Lautstärke des Summens und Mahlens arbeitender Maschinen: Bohrer, Brunnen, Generatoren, Windgeneratoren, Batterien, Verarbeiter, Destillen, Webstühle, Werkbänke und Lampen (das Spiel: 100 %)."

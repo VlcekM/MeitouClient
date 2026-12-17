@@ -7629,6 +7629,9 @@ msgstr "Сохранения"
 msgid "Saving the game."
 msgstr "Игра сохраняется."
 
+msgid "The server could not save the game."
+msgstr "Серверу не удалось сохранить игру."
+
 msgid "Server address"
 msgstr "Адрес сервера"
 
@@ -10045,3 +10048,9 @@ msgstr "Пока вас не было в сети, администратор с
 
 msgid "Waiting for coworkers"
 msgstr "Ждёт напарников"
+
+msgid "Machine volume"
+msgstr "Громкость механизмов"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "Громкость гула и скрежета работающих механизмов: буров, колодцев, генераторов, ветрогенераторов, аккумуляторов, переработчиков, перегонных кубов, ткацких станков, верстаков и ламп (игра: 100%)."

@@ -1052,9 +1052,11 @@ public sealed partial class PopulationSystem
             int cap = pools.Ded ? 0 : (int)MathF.Floor(pools.Roaming.Current);
             var counts = new int[site.Nest!.RoamingSquads.Count];
             for (int i = 0; hold is not null && i < counts.Length; i++) counts[i] = hold.Templates.GetValueOrDefault(site.Nest.RoamingSquads[i].Id);
+            var customizers = CustomizersOf(world);
+            long tick = world.Tick;
             var budget = new NestBudget(cap, (hold?.Members ?? 0) + remade, counts, 0, 64, 64, Guard: true);
-            if (_work is null) SpawnWild(world, BuildNest(site, loadId, seed, walk, regions, players, budget));
-            else _work.Add(() => _builtWild.Enqueue(BuildNest(site, loadId, seed, walk, regions, players, budget)));
+            if (_work is null) SpawnWild(world, BuildNest(site, loadId, seed, walk, regions, players, budget, customizers, tick));
+            else _work.Add(() => _builtWild.Enqueue(BuildNest(site, loadId, seed, walk, regions, players, budget, customizers, tick)));
             return;
         }
 
@@ -1064,8 +1066,18 @@ public sealed partial class PopulationSystem
         state.Planned = Math.Max(0, Math.Min(share, held + room) - held);
 
         var worldShare = WorldShareOf(world);
-        if (_work is null) SpawnWild(world, BuildSector(site, loadId, seed, walk, regions, players, hold, worldShare, room: room));
-        else _work.Add(() => _builtWild.Enqueue(BuildSector(site, loadId, seed, walk, regions, players, hold, worldShare, room: room)));
+        var sectorCustomizers = CustomizersOf(world);
+        long sectorTick = world.Tick;
+        if (_work is null)
+        {
+            SpawnWild(world, BuildSector(site, loadId, seed, walk, regions, players, hold, worldShare, room: room,
+                customizers: sectorCustomizers, tick: sectorTick));
+        }
+        else
+        {
+            _work.Add(() => _builtWild.Enqueue(BuildSector(site, loadId, seed, walk, regions, players, hold, worldShare, room: room,
+                customizers: sectorCustomizers, tick: sectorTick)));
+        }
     }
 
     /// <summary>
@@ -1297,7 +1309,7 @@ public sealed partial class PopulationSystem
     /// (<c>PopulationHomeless.cs</c>).
     /// </summary>
     BuiltWild BuildSector(WildSite site, long loadId, ulong seed, IWalkability walk, Locks.IGateRegions? regions, Vector2[] players, WildHold? hold,
-        WorldShare worldShare, int topUp = -1, int room = int.MaxValue)
+        WorldShare worldShare, int topUp = -1, int room = int.MaxValue, SpawnCustomizers? customizers = null, long tick = 0)
     {
         var squads = new List<BuiltSquad>();
         var group = _data.Biomes!.Groups[site.Group];
@@ -1340,7 +1352,8 @@ public sealed partial class PopulationSystem
             int faction = _data.SpawnFactionOf(template);
             if (PlaceInSector(minX, minZ, maxX, maxZ, faction, seed, key, walk, regions, players, spawn: true) is not { } spot) continue;
             var owner = faction >= 0 ? _data.FactionRecord(faction) : null;
-            if (BuildOne(template, faction, owner, key, seed, spot) is { } one) squads.Add(one with { Grounded = true });
+            if (BuildOne(template, faction, owner, key, seed, spot, customizers: customizers, tick: tick) is { } one)
+                squads.Add(one with { Grounded = true });
         }
 
         return topUp >= 0
@@ -1516,7 +1529,8 @@ public sealed partial class PopulationSystem
     /// Builds a nest's roaming squads as it loads: its centre (the budget's, else its first walkable spot not inside town walls) and the squads its
     /// pool lacks.
     /// </summary>
-    BuiltWild BuildNest(WildSite site, long loadId, ulong seed, IWalkability walk, Locks.IGateRegions? regions, Vector2[] players, NestBudget budget)
+    BuiltWild BuildNest(WildSite site, long loadId, ulong seed, IWalkability walk, Locks.IGateRegions? regions, Vector2[] players, NestBudget budget,
+        SpawnCustomizers? customizers = null, long tick = 0)
     {
         var squads = new List<BuiltSquad>();
         var nest = site.Nest!;
@@ -1581,7 +1595,8 @@ public sealed partial class PopulationSystem
             }
 
             if (spot is null) continue;
-            if (BuildOne(template, faction, faction >= 0 ? _data.FactionRecord(faction) : null, key, seed, spot.Value) is not { } one) continue;
+            var owner = faction >= 0 ? _data.FactionRecord(faction) : null;
+            if (BuildOne(template, faction, owner, key, seed, spot.Value, customizers: customizers, tick: tick) is not { } one) continue;
             squads.Add(one with { Grounded = true });
             members += one.Plan.TotalMembers;
         }

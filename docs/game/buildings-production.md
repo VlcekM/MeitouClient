@@ -511,7 +511,15 @@ shows the first failing message in this order (**Verified** unless marked):
   stays anchored over the held ghost, and camera orbit and highlighting give way there. Placement-rotation and gizmo drags keep their input;
   Meitou's precision toggle also slows mouse adjustment ([input](ui-input.md)).
 - **Commit** (`FUN_1404d5130`, `FUN_1404db5a0`, `FUN_1404d72a0`): a click queues the ghost (position relative to the
-  parent building, or height above terrain, and floor) and spawns a new ghost; Confirm assigns towns, then the factory
+  parent building, or height above terrain, and floor) and spawns a new ghost. The floor is the collision group the cursor ray met (ghost
+  `+0x128`, kept by the position update `FUN_1404d5420` from the hit): groups 10, 16, 20 and 29 (`0x20110400`) give floor 1, 11, 17, 21 and 30
+  (`0x40220800`) floor 2, 12, 18, 22 and 31 (`0x80441000`) floor 3, any other floor 0; a ghost whose byte `+0x48` is set keeps its stored
+  `+0x98` instead (**Verified**, decompile of `FUN_1404d5130`, which hands it to slot 30 `FUN_1404d2770`, the `+0x98` store). So furniture
+  placed on a floor the view shows is never stored above that floor. Meitou: the floor of the floor part the ghost's ray met
+  (`FloorSurfaces.FloorMoveHit`, read in `BuildingSync.GhostFloorAlong`), not the floor a character standing there takes, which looks 10
+  units up past hidden floors and stairs tops (#2610, **Observed** in a multiplayer server's save of 2026-12-17: three chests at the
+  ground-floor height of a player Stationhouse at an outpost, stored as floor 1, could not be picked from the ground floor's view, where they
+  are hidden, nor from floor 1's, where the upper slab covers them). Confirm assigns towns, then the factory
   `FUN_14057cc70` creates each building with its town, the player faction, rotation, parent building and floor. No
   terrain is flattened; outdoor buildings with `path mode` and `build threshold` 0 trigger a navmesh rebuild of their
   area (`FUN_1404d2c80` -> `FUN_1403a66c0`, **Observed**). That a new building starts at progress 0 with nothing
@@ -855,7 +863,8 @@ not a natural site, has a functionality and passes the owner test of [resources]
 skipped when a virtual test on the character (`+0x30`) fails (Meitou skips animals); the task's end (slot 3 `FUN_140347350`) takes it off.
 The walk to the machine is no part of it (**Verified**, TaskData: row 87 needs `isAtLocation`, which task 1 Moving provides), so the tool appears on
 arrival (#969). Meitou holds it from arrival, not on the walk or a haul trip, and drops it when the task ends; AI workers and obedient slaves (189 / 190, whose
-act-outs are `Task_OperateMachine` too, [slave work](ai-tasks.md#slave-work-shout-and-capture)) hold it while they stand at the work clip (#920).
+act-outs are `Task_OperateMachine` too, [slave work](ai-tasks.md#slave-work-shout-and-capture)) hold it while they stand at the work clip (#920);
+a character whose mind is taken away or replaced (a freed slave split off from its squad, a recruit, a bought slave) stops that work and puts the tool down (#2772).
 The attach comes before the set-up's chair and throne branches and tests no faction (**Verified**, 1.0.68 decompile of `FUN_14035b430`), so
 anyone sat on a BF_CHAIR or BF_THRONE whose functionality names a `special tool` holds it too ([chairs](ai-tasks.md#town-goals), "Chairs").
 **Observed** in 1.0.68 with a test mod giving the Hub bar's stool functionality a pickaxe: the drinkers seated there hold it. Meitou: an NPC

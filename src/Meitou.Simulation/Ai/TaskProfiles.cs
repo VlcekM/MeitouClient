@@ -126,6 +126,18 @@ public static class TaskProfiles
     /// The profile of a type (a type out of range: <see cref="Special"/>, no commitment, crowd 1).
     /// </summary>
     public static TaskProfile Of(TaskType type) => (uint)type < (uint)Flat.Length ? Flat[(int)type] : new(Special);
+
+    /// <summary>
+    /// The one way to roll a commitment: the game hour a timer of <paramref name="type"/> started now ends, <see cref="TaskProfile.CommitMin"/> plus
+    /// a uniform share of <see cref="TaskProfile.CommitRange"/> from now, drawn from the character's think stream with <paramref name="salt"/> (a
+    /// goal's <see cref="SeedSalts.AiCommit"/>, a task's <see cref="SeedSalts.AiTaskCommit"/>). Never repeat the draw inline.
+    /// </summary>
+    internal static double CommitEnd(World world, int slot, TaskType type, ulong salt)
+    {
+        var profile = Of(type);
+        ulong roll = Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(slot)), RngPurpose.Think, salt ^ (ulong)world.Tick << 9 ^ (ulong)type);
+        return world.GameHours + profile.CommitMin + Rng.Float(roll) * profile.CommitRange;
+    }
 }
 
 /// <summary>

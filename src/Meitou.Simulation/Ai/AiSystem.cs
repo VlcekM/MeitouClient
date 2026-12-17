@@ -341,6 +341,15 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
+    /// After all systems' serial schedules, checks the AI's held seats before the chooser or movement can use them.
+    /// </summary>
+    internal void RevalidateSeats(World world)
+    {
+        world.IdleSeats.StampOperators(world);
+        _claims.RevalidateSeats(world);
+    }
+
+    /// <summary>
     /// The parallel think: each character with a mind, on its turn or when asked (its look's <see cref="ChooserRow.Due"/>, its replan bit, an order
     /// that held it until now), runs the chooser (<see cref="ThinkOne"/>; writes its own slot only), told whether the original's replan request is
     /// pending (<see cref="AiMind.ReplanAsked"/>, used up here as the original's update uses <c>+0x1b0</c>, but not while no update runs).
@@ -1282,9 +1291,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             AiBehaviour.Sleep => SleepingDesire(world, board, self.Slot),
             AiBehaviour.GoHome => AtHomeTown(world, squad, board, self) ? 0 : GoHomeDesire(world, self),
             // Static guard's finder (FUN_14099edd0, Verified; 38 and 268 both register it, 268 with the indoors flag; 157 has its own, FUN_14099f1a0)
-            // returns 0.5 on its normal exit; only its visitor branch (the guard post nearest a neutral stranger in the home) returns 1. Staying
-            // home needs a piece of the home's furniture to operate (the finder of 43 returns 0 without one).
-            AiBehaviour.Post when type == TaskType.StayInHome => TownPlaceClaims.HasStayingFurniture(world, board.OwnHome) ? 1 : 0,
+            // returns 0.5 on its normal exit; only its visitor branch (the guard post nearest a neutral stranger in the home) returns 1.
+            // Staying home needs a free piece of the home's staying furniture claimed for this member (TownPlaceClaims.ClaimSeats): without one,
+            // returning 1 sends seatless squadmates to clump idle on the hut origin instead of letting them fall through to wandering or patrolling
+            // (#2498).
+            AiBehaviour.Post when type == TaskType.StayInHome =>
+                board.StaySeatClaims.Contains(self.Slot) && !mind.SeatUnreachable ? 1 : 0,
             AiBehaviour.Post when type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly =>
                 GuardFactor(world, self, board, mind),
             // A turret is only wanted by a member that found one (the nearest unused one to it in <see cref="TownPlaceClaims.ClaimTurrets"/>):
@@ -2473,7 +2485,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.HomeUnreachable = false;
         if (type is not (TaskType.RelaxInTownPackage or TaskType.SitAround or TaskType.SitOnThrone)) mind.SeatUnreachable = false;
 
-        if (profile.Commits) Commit(world, slot, mind, type, profile);
+        if (profile.Commits) Commit(world, slot, mind, type);
         return true;
     }
 
@@ -2481,12 +2493,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// A committing goal becomes current: its commitment ends <see cref="TaskProfile.CommitMin"/> plus a uniform share of
     /// <see cref="TaskProfile.CommitRange"/> game hours from now (docs/game/ai-tasks.md "Desire and commitment").
     /// </summary>
-    static void Commit(World world, int slot, AiMind mind, TaskType type, TaskProfile profile)
-    {
-        ulong roll = Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(slot)), RngPurpose.Think,
-            SeedSalts.AiCommit ^ (ulong)world.Tick << 9 ^ (ulong)type);
-        mind.CommitUntil = world.GameHours + profile.CommitMin + Rng.Float(roll) * profile.CommitRange;
-    }
+    static void Commit(World world, int slot, AiMind mind, TaskType type) =>
+        mind.CommitUntil = TaskProfiles.CommitEnd(world, slot, type, SeedSalts.AiCommit);
 
     /// <summary>
     /// A step of the current goal starts (the task start <c>FUN_14050d540</c> -> <c>FUN_14050d130</c>, <b>Verified</b>): when its commit step
@@ -2504,11 +2512,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     static void RollTaskTimer(World world, int slot, AiMind mind, TaskType type)
     {
-        if (TaskProfiles.Of(type) is not { Commits: true } profile) return;
+        if (!TaskProfiles.Of(type).Commits) return;
 
-        ulong roll = Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(slot)), RngPurpose.Think,
-            SeedSalts.AiTaskCommit ^ (ulong)world.Tick << 9 ^ (ulong)type);
-        mind.TaskCommitUntil = world.GameHours + profile.CommitMin + Rng.Float(roll) * profile.CommitRange;
+        mind.TaskCommitUntil = TaskProfiles.CommitEnd(world, slot, type, SeedSalts.AiTaskCommit);
     }
 
     /// <summary>
@@ -2549,7 +2555,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (!profile.Commits) return;
         if (mind.Goal is { } before && before.Task.Type == type && before.Task.Target == goal.Task.Target) return;
 
-        Commit(world, slot, mind, type, profile);
+        Commit(world, slot, mind, type);
         RollTaskTimer(world, slot, mind, type);
     }
 
@@ -2583,7 +2589,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         // Staying home sits on the chair its squad claimed for it (the original's 43 operates home furniture, chairs among it); without one, or at a
         // workstation without power (221 has no plan there once home: state 93), it stands at home.
-        if (type == TaskType.StayInHome && board.SeatClaims.ContainsKey(slot) && !mind.SeatUnreachable && !board.UnpoweredSeats.Contains(slot))
+        if (type == TaskType.StayInHome && board.StaySeatClaims.Contains(slot) && !mind.SeatUnreachable && !board.UnpoweredSeats.Contains(slot))
             behaviour = AiBehaviour.Sit;
         if (behaviour == AiBehaviour.Investigate && (fresh || mind.Behaviour != AiBehaviour.Investigate))
             mind.LookAbout = Crime.CrimeSystem.FirstLookAboutSeconds;
@@ -2608,12 +2614,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.WorkActive = false;
         mind.WorkEpoch++;
 
-        if (worker is not null && mind.WorkClip is not null && worker.ActionClip == mind.WorkClip)
-        {
-            worker.ActionClip = null;
-            worker.ActionWork = null;
-        }
-
+        worker?.EndStandingWork(mind);
         mind.WorkClip = null;
         mind.WorkFunctionality = null;
     }
@@ -3209,11 +3210,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             if (farmIdle)
             {
-                if (workerCold.ActionClip == mind.WorkClip)
-                {
-                    workerCold.ActionClip = null;
-                    workerCold.ActionWork = default;
-                }
+                workerCold.EndStandingWork(mind);
             }
             else
             {
@@ -3308,6 +3305,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             claim = board.SitClaims.TryGetValue(slot, out var sitting);
             if (claim) claimed = sitting.Spot;
+            if (claim && !world.IdleSeats.Allows(world, world.Characters.IdOf(slot), sitting.Building, claimed))
+            {
+                AbandonSeat(world, slot, sitting: true);
+                return;
+            }
 
             // A piece the player built that a character took by an order or job since the claim: given up at once, so two never share it.
             if (claim && TownPlaceClaims.TakenByOrder(world, sitting))
@@ -3317,7 +3319,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 return;
             }
         }
-        else claim = board.SeatClaims.TryGetValue(slot, out claimed);
+        else
+        {
+            claim = board.SeatClaims.TryGetValue(slot, out claimed);
+            if (claim && board.SeatClaimBuildings.TryGetValue(slot, out var building)
+                && !world.IdleSeats.Allows(world, world.Characters.IdOf(slot), building, claimed))
+            {
+                AbandonSeat(world, slot, sitting: false);
+                return;
+            }
+        }
 
         if (!claim)
         {
@@ -3346,6 +3357,30 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         if (pretended) PretendOperate(world, slot, mind, claimed);
         Become(world, slot, pretended || StandsAtTable(board, type) ? CharacterTask.Idle : CharacterTask.Rest);
+    }
+
+    /// <summary>
+    /// Abandons the AI's own seat task, standing up or cancelling its walk, without touching a player's order or a mod's explicit task.
+    /// Privacy is not a pathfinding failure: the chooser may take another seat as soon as the next claim is available.
+    /// </summary>
+    internal static void AbandonSeat(World world, int slot, bool sitting)
+    {
+        if ((uint)slot >= (uint)world.Characters.HighWater || !world.Characters.Next[slot].Alive
+            || world.Characters.Cold(slot) is not { Ai: { } mind, Running: { Source: TaskSource.Goal } running } cold) return;
+
+        ref readonly var n = ref world.Characters.Next[slot];
+        var type = mind.Goal?.Task.Type;
+        if (running.Row != type || !running.Runs((CharacterTask)n.Task) || !Holds(in n, cold)) return;
+        if (mind.PlayerSide && !mind.Owns(running)) return;
+        bool ownsSeat = sitting ? type is TaskType.SitAround or TaskType.SitOnThrone
+            : (type is TaskType.RelaxInTownPackage or TaskType.StayInHome) && (mind.Behaviour is AiBehaviour.Relax or AiBehaviour.Sit);
+        if (!ownsSeat) return;
+
+        mind.ClearSeatPose();
+        mind.PretendAt = null;
+        mind.Walking = false;
+        mind.Replan = true;
+        Become(world, slot, CharacterTask.Idle);
     }
 
     /// <summary>
@@ -4184,6 +4219,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         SendRequests(world);
         world.Profile.Part("ai requests");
         var cadence = new PackageCadence(world, Settings.PackageEveryTicks);
+        if (cadence.Reserves || cadence.Spread) RevalidateSeats(world);
 
         // Each town's turrets are claimed once per cadence, by the squads in squad order (derived, not hashed).
         if (cadence.Reserves) ReserveClaims(world, cadence);

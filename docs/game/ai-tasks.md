@@ -1863,7 +1863,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   `Squatters` of signal 17, stay at their ruins' campfires and stools, within 120 of where they started), and the furniture its residents' nest stood round it counts
   ([zones](../formats/zones.md#nest-debris-and-loot); a ruin has no interior of its own). Meitou: `HomeSpotKind.Chair` (spots), `Training` and `Workstation`
   (MINE, RESEARCH, REFINERY, CRAFTING pieces of the interior layout; `TownBuilding.Furniture`), then the nest's pieces (`NestBuildings.FurnitureOf`), of `Blackboard.OwnHome`
-  are the candidates; `TownPlaceClaims.HasStayingFurniture` is the desire (0 without any), members draw a free
+  are the candidates; the desire is 1 for a member that claimed a free piece and can reach it (`Blackboard.StaySeatClaims`), else 0, so
+  squadmates left without one take another goal rather than stand idle on the home's origin (#2498; an engine choice beside the distinct claims), members draw a free
   piece at random (`FreeFurniture`; distinct pieces per member is the engine's claim, **Observed**), sit on a chair, stand at a dummy, or stand at a workstation facing it at the machine's work clip and
   hunger rate (`PretendOperate`: 221's look). At a dummy or workstation it stands as 87's town workers do ([work
   distance](buildings-production.md#work-distance), `AiSystem.AtPiece`, and `PlanContext.At` uses the same reach for a claimed pretended piece so
@@ -2054,6 +2055,14 @@ A character's job list (the Orders menu's "Perma-Jobs"; class `OrdersReceiver`, 
   the plan ends (98 is done by state 72 at a rested level above 0.9), and a list job that turns runnable does not get the sleeper up. The commitment is not saved: the save keeps the job list and the order queue, not the current goal ([save](../formats/save.md#order-queue)), so after a load the chooser picks anew. The order
   step, the urgent job pass and the priority-3 goals come before the stop. 153 plans into 98, so it is wanted by
   [row 98 Sleeping's desire](#slave-work-shout-and-capture) (its player-faction branch). Meitou: `ProductionSystem.BedCommitment` / `BedCommitted`, `WantsBed`, `GetsUpHealed`.
+  Row 275 commits as well (goal timer 0.2 + r x 0.8 h from the pick; with `+0x21` its task ends at its own timer, rolled when it sits, and the chooser
+  picks anew). At priority 1 its committed stop comes after the full job pass and the priority-2 tier, so a sitter the implicit pass no longer
+  offers its seat (selected, holding position, the switch or an option off, sneaking) stays seated until the goal timer passes, while a list job,
+  a ditch trip or a priority-2 goal still takes it up. **Observed** (1.0.68,
+  a player outpost with a seat in an outhouse): a squad member sitting on the implicit job since the load, selected through its portrait, kept
+  the goal Sitting around and stayed seated for about 20 game minutes, about 0.7 h after it sat, then stood with the goal Aimless and stayed
+  standing while selected; once another member was selected it sat on the same seat again. Meitou:
+  `ProductionSystem.SitCommitment` / `SitCommitted`, `SitTimer`.
   The other options of the panel: [Squad AI options](#squad-ai-options). Feed and share: [eating](character-stats.md#eating).
 - **Save** (**Verified**, `OrdersReceiver` vfunc 1 / 2; 4122 GAMESTATE_AI records of the owner's saves, 199 jobs, types 187 and 57 only): record
   `ai` (GAMESTATE_AI); bool `jobs` = the switch; per job i from 0, int `pjob<i>` (type) and handle `pjobT<i>`. The loader re-adds each job

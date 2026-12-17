@@ -51,16 +51,25 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
 
     /// <summary>
     /// A host request: a moderation request is carried out for an admin's connection (the host's is one), a feedback save for any seated player's,
-    /// any other for the host's alone; the client is told how it ended (a feedback save once it is uploaded, unless refused at once).
+    /// any other for the host's alone; the client is told how it ended (a feedback save once it is uploaded, the host's save once it is written, unless
+    /// refused at once).
     /// </summary>
     public void Request(World world, HubClient client, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text)
     {
         if (kind == HostRequestKind.FeedbackSave)
         {
-            // answered when the save is uploaded (AnswerFeedbackSaves), unless refused now
+            // answered when the save is uploaded (AnswerEndedSaves), unless refused now
             if (FeedbackSave(world, client, text) is var refused and not HostResult.Ok) replies.HostAnswered(client, kind, refused);
             return;
         }
+
+        if (kind == HostRequestKind.Save && client.IsHost)
+        {
+            // answered when the save is written (AnswerEndedSaves), unless refused now
+            if (HostSave(client, text) is var refused and not HostResult.Ok) replies.HostAnswered(client, kind, refused);
+            return;
+        }
+
         replies.HostAnswered(client, kind, Authorized(world, client, clients, kind, text));
     }
 
@@ -77,11 +86,10 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     }
 
     /// <summary>
-    /// Carries out a request of the host.
+    /// Carries out a request of the host (its save is answered when written, <see cref="HostSave"/>).
     /// </summary>
     HostResult Carry(World world, HostRequestKind kind, string text) => kind switch
     {
-        HostRequestKind.Save => Actions?.Save(text.Trim()) ?? HostResult.Busy,
         HostRequestKind.Load => Actions?.Load(text.Trim()) ?? HostResult.Busy,
         HostRequestKind.SetMode => SetMode(world, text),
         HostRequestKind.SetMutualWar => SetMutualWar(world, text),
@@ -142,12 +150,12 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
 
     #endregion
 
-    #region Feedback saves
+    #region Saves answered when they end
 
     /// <summary>
-    /// The feedback saves that have ended (any thread), answered on the next frame.
+    /// The feedback saves and the host's saves that have ended (any thread), answered on the next frame.
     /// </summary>
-    readonly System.Collections.Concurrent.ConcurrentQueue<(HubClient Client, HostResult Result)> _feedbackSavesDone = new();
+    readonly System.Collections.Concurrent.ConcurrentQueue<(HubClient Client, HostRequestKind Kind, HostResult Result)> _savesDone = new();
 
     /// <summary>
     /// When each player last had a feedback save queued (<see cref="System.Diagnostics.Stopwatch"/> timestamps), by identity.
@@ -169,10 +177,17 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         if (_feedbackSaveAsked.TryGetValue(playerId, out long last)
             && System.Diagnostics.Stopwatch.GetElapsedTime(last, now) < settings.FeedbackSaveInterval) return HostResult.Busy;
 
-        var result = Actions.FeedbackSave(token, done => _feedbackSavesDone.Enqueue((client, done)));
+        var result = Actions.FeedbackSave(token, done => _savesDone.Enqueue((client, HostRequestKind.FeedbackSave, done)));
         if (result == HostResult.Ok) _feedbackSaveAsked[playerId] = now;
         return result;
     }
+
+    /// <summary>
+    /// The host's menu asks for a save named <paramref name="name"/> (empty: the quicksave): the game queues it and says when its write ended
+    /// (<see cref="IHubHostActions.Save(string, Action{HostResult})"/>); <see cref="HostResult.Busy"/> while the game gives no saves.
+    /// </summary>
+    HostResult HostSave(HubClient client, string name) =>
+        Actions?.Save(name.Trim(), done => _savesDone.Enqueue((client, HostRequestKind.Save, done))) ?? HostResult.Busy;
 
     /// <summary>
     /// Whether <paramref name="token"/> has the form of a reports service upload token (services/Meitou.Reports <c>Feedback.ValidToken</c>): 32
@@ -181,13 +196,13 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     static bool IsUploadToken(string token) => token.Length == 32 && token.All(char.IsAsciiHexDigitLower);
 
     /// <summary>
-    /// On the tick thread: tells each player whose feedback save has ended how it ended (a player who has left is not told).
+    /// On the tick thread: tells each player whose feedback save or host's save has ended how it ended (a player who has left is not told).
     /// </summary>
-    public void AnswerFeedbackSaves()
+    public void AnswerEndedSaves()
     {
-        while (_feedbackSavesDone.TryDequeue(out var done))
+        while (_savesDone.TryDequeue(out var done))
         {
-            if (done.Client.Connection.IsOpen) replies.HostAnswered(done.Client, HostRequestKind.FeedbackSave, done.Result);
+            if (done.Client.Connection.IsOpen) replies.HostAnswered(done.Client, done.Kind, done.Result);
         }
     }
 

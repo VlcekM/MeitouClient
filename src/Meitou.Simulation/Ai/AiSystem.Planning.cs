@@ -948,7 +948,8 @@ public sealed partial class AiSystem
                     or TaskType.StandAtGuardNodeHometownOutside or TaskType.StandAtGeneralNode or TaskType.StayInHome
                     or TaskType.HoldPosition:
                     // Staying home on its claimed chair, else at home.
-                    if (type == TaskType.StayInHome && _board.SeatClaims.TryGetValue(_slot, out var chair) && !_mind.SeatUnreachable)
+                    bool staySeat = type == TaskType.StayInHome && _board.StaySeatClaims.Contains(_slot);
+                    if (staySeat && _board.SeatClaims.TryGetValue(_slot, out var chair) && !_mind.SeatUnreachable)
                         return new PlanTarget(Targets.Seat, chair.Position);
 
                     if (_system.NodeGoalFindsNothing(_mind, _board, type)) return default;

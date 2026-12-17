@@ -385,12 +385,12 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// <summary>
     /// The combat state that keeps a mod's move off (<see cref="ModMove"/>): down, a swing or reaction of its own, a stumble, a stun.
     /// </summary>
-    static ModMoveBlock HeldBy(in CombatSlot s, long tick)
+    internal static ModMoveBlock HeldBy(in CombatSlot s, long tick)
     {
         if (s.Down) return ModMoveBlock.Down;
         if (s.AttackTech >= 0) return ModMoveBlock.Attacking;
         if (s.ReactTech >= 0) return ModMoveBlock.Reacting;
-        if (s.StumbleClip >= 0) return ModMoveBlock.Stumbling;
+        if (s.StumbleClip >= 0 && tick < s.StunUntil) return ModMoveBlock.Stumbling;
 
         return tick < s.StunUntil ? ModMoveBlock.Stunned : ModMoveBlock.None;
     }

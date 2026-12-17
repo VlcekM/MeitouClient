@@ -396,6 +396,33 @@ public class ProductionTests
     // ------------------------------------------------------------------ items and research costs
 
     /// <summary>
+    /// A bag holding items stays out of a building's grid with the original's "Container cannot be placed here unless it is empty." (its building
+    /// grid is a <c>backpack_content</c> section); an empty bag goes in.
+    /// </summary>
+    [Fact]
+    public void A_building_grid_refuses_a_bag_holding_items_and_takes_an_empty_one()
+    {
+        using var rig = new Rig(Database(), Constants, [Well, Farm, Bench]);
+        var worker = rig.Add(2, StatsEnumerated.Science, Unit);
+        var carried = rig.Carried(worker);
+        var full = new Inventory(2, 2);
+        full.Add(rig.Items.Create(Book, 1)!);
+        carried.Items.Add(new ItemInstance { Record = "full-bag", Section = "main", X = 0, Y = 0, Contents = full });
+        carried.Items.Add(new ItemInstance { Record = "empty-bag", Section = "main", X = 2, Y = 0, Contents = new Inventory(2, 2) });
+        rig.World.RunTick();
+        rig.World.TakeMessages();
+
+        rig.Put(worker, "full-bag", 2, -1);
+        rig.Put(worker, "empty-bag", 2, -1, x: 1);
+        rig.World.RunTick();
+
+        var stored = rig.Machine(2).Storage!.Items.Select(i => i.Record).ToList();
+        Assert.Equal(["empty-bag"], stored);
+        Assert.Contains(carried.Items, i => i.Record == "full-bag");
+        Assert.Contains(rig.World.TakeMessages(), m => m == "Container cannot be placed here unless it is empty.");
+    }
+
+    /// <summary>
     /// An input takes only up to its capacity, the output comes back into the character's inventory, the study's books are paid from the bench once
     /// (cancelling and queueing again costs nothing) and it completes after hours x G/24 seconds at rate 1; the save keys hold it.
     /// </summary>
@@ -828,6 +855,40 @@ public class ProductionTests
         Assert.Equal(1 + 2f / 48, dry.Farm!.Growth, 4);
         Assert.Equal(0.0395f, dry.Farm.Death, 4);
         Assert.Equal(0, dry.Inputs[0].Level);
+    }
+
+    /// <summary>
+    /// #2708: a natural rock id whose record and X/Z match a complete zone-saved building canonicalizes to that building's id so workers are never
+    /// split across two machines for the same physical rock, and RestoreRock skips creating a duplicate natural machine.
+    /// </summary>
+    [Fact]
+    public void Natural_rock_id_canonicalizes_to_matching_zone_saved_building()
+    {
+        using var rig = new Rig(Database(), Constants, [Well]);
+        var saved = new BuildSite
+        {
+            Id = "765-zone21.25-INGAME",
+            Record = Well,
+            Name = "Iron Resource",
+            Position = new Vector3(-48139.35f, 328.02f, -28106.11f),
+            Owner = rig.World.Player.Faction,
+            Materials = [],
+            Complete = true,
+        };
+        rig.World.Buildings.Add(saved);
+
+        string naturalId = ProductionSystem.NaturalId(Well, new Vector3(-48140f, 314.39f, -28107f));
+        Assert.Equal(saved.Id, rig.Production.CanonicalSiteId(rig.World, naturalId));
+        Assert.Null(rig.Production.RestoreRock(rig.World, naturalId, rig.World.Player.Faction, 0));
+
+        // AddJob targeting the natural rock id stores the canonical zone-saved building id instead.
+        var worker = rig.Add(0, StatsEnumerated.Labouring, 50);
+        rig.World.Commands.Enqueue(new AddJob([worker], Meitou.Data.Gameplay.Ai.TaskType.OperateMachinery, naturalId) { Tick = rig.World.Tick });
+        rig.World.RunTicks(2);
+
+        var jobs = rig.World.Characters.Cold(worker.Slot)!.Jobs;
+        Assert.Contains(jobs, j => j.Type == Meitou.Data.Gameplay.Ai.TaskType.OperateMachinery && j.Site == saved.Id);
+        Assert.DoesNotContain(jobs, j => j.Site == naturalId);
     }
 
     #endregion

@@ -7626,6 +7626,9 @@ msgstr "Partidas guardadas"
 msgid "Saving the game."
 msgstr "Guardando la partida."
 
+msgid "The server could not save the game."
+msgstr "El servidor no pudo guardar la partida."
+
 msgid "Server address"
 msgstr "Dirección del servidor"
 
@@ -10041,3 +10044,9 @@ msgstr "Mientras estabas desconectado, un administrador del servidor devolvió t
 
 msgid "Waiting for coworkers"
 msgstr "Esperando a sus compañeros"
+
+msgid "Machine volume"
+msgstr "Volumen de las máquinas"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "Volumen del zumbido y el chirrido de las máquinas en marcha: taladros, pozos, generadores, generadores eólicos, baterías, procesadoras, alambiques, telares, bancos de trabajo y lámparas (el juego: 100%)."

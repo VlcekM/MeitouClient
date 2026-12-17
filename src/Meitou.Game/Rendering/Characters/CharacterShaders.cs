@@ -45,11 +45,8 @@ static class CharacterShaders
         Skin = 1 << 18,
         // An icon whose mesh has vertex colours (the game's RTTIcons_Coloured): they multiply the albedo.
         VertexColoured = 1 << 19,
-        // Blood on the surface (character.hlsl "Bloodyness"): the part is covered at full amount (a severed limb's stump), docs/game/blood-decals.md
-        // "On the body".
+        // Blood on the surface (character.hlsl "Bloodyness"): per-part blood amount from the instance, docs/game/blood-decals.md "On the body".
         Bloody = 1 << 20,
-        // With Bloody: the whole mesh at the full amount (a stump) instead of its parts' damage (the instance carries them).
-        BloodFull = 1 << 21,
         // A headless body's neck cap (NeckCap, Meitou decapitation): the wound; with Mechanical, a robot race's metal socket.
         Wound = 1 << 22, Mechanical = 1 << 23,
         // A person's hair or beard (not an animal's fur): strand highlights (the chars2 switch, CharacterSurface).
@@ -716,7 +713,7 @@ static class CharacterShaders
                 // albedo by its alpha. colour1.rgb: the blood colour; colour2.xy: the race's `blood horizontal` and `blood vertical`.
                 vec2 bc = BLOOD_UV(vBlood, m.colour2.y, m.colour2.x);
                 vec4 blood = TEXG(m.tex[19], bc, BLOOD_DX(m.colour2.y, m.colour2.x), BLOOD_DY(m.colour2.y, m.colour2.x)) * vec4(m.colour1.rgb, 1.0);
-                float amount = flag(f, 2097152u) ? 1.0 : vBloodAmount;
+                float amount = vBloodAmount;
                 albedo = mix(albedo, blood.rgb, clamp(blood.a - 1.0 + clamp(amount, 0.0, 1.0), 0.0, 1.0));
             }
             // Blood on gear (Meitou, optional; docs/game/blood-decals.md "On weapons and gear"). A worn item: the body's splatter over the item, by the blood of the body part the

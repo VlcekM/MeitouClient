@@ -146,6 +146,11 @@ among the 46 classes whose slot is that function (`RootObjectBase`, the platoons
 | 6 triangle mesh | the mesh's triangles (FUN_1403c0e80) |
 | 0 plane, 1 sphere, 7 height field | nothing |
 
+**Verified** for the capsule (`tile37.16.hkt` against `Vast_Centipede_Wreckage_COL.xml`, two capsules placed at scale 1 with a tilted rotation,
+probed every 20 units; `CollisionTriangulator`): one face of the original's tile lies on a side face of Meitou's prism to 0.1 over 94 samples, and
+beyond the upper capsule's end the tile holds the flat end's full-radius top (1546 against Meitou's 1549; a rounded cap would stand ~1386 there).
+So the ring, its phase, the half length h/2 + r and the placement order above are the original's. The `.bin` beside it holds the XML's numbers.
+
 ## Item physics
 
 Items with `has collision` true get a PhysX object in `FUN_1407626e0` (entity callback) at the item's pose: position `+0x48`, orientation `+0xb0` (**Verified**, decompile). A WEAPON or a severed item (`+0x1da`, below) whose `physics file` contains `.xml` (`FUN_140132570` on `DAT_14170f424`) gets a `SimplePhysXEntity` from that file; any other a static box the size of its mesh's bounds, centred on them (the mesh: `ground mesh`, else `mesh`, else `steel1.mesh`, `FUN_140760300`; a weapon that exists bare takes its `bare sword` for `mesh`, not modelled: Meitou uses `mesh`) (`StaticBoxEntity`, built by `FUN_1404ccf40` through `FUN_1407e38c0`). Without `has collision` none, so the mouse ray cannot hit it. Base data (**Verified**, probe over the merged records): all but 10 items have collision (2 rugs, 8 limb stumps and legs); 29 of 48 weapons name an `.xml`. Meitou picks a ground item by these shapes where it draws it (`GameHost.GroundShape`; engine choice: a collision file missing from the install falls back to the box); a severed limb by its file only while its fall is known, one loaded from a save by its box, as in the original (**Verified**: only `FUN_14075d9b0` sets `+0x1da`, the item save and load leave it, and `FUN_14036f950` activates loaded items with it false).

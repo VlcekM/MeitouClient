@@ -365,13 +365,19 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         n.Health = Math.Clamp(medical.Blood / MathF.Max(MedicalState.BloodCapacity(race, stats.Strength), 1) * 100, 0, 100);
         foreach (var e in events)
         {
-            if (e.Kind is MedicalEventKind.Died or MedicalEventKind.KnockedOut)
-            {
-                if (cold.InSomething != Locks.HeldState.Bed) TaskStart.Stand(table, i);   // one in a bed stays in it
-                n.Velocity = Vector3.Zero;
-            }
+            if (e.Kind is MedicalEventKind.Died or MedicalEventKind.KnockedOut) PutDown(table, i, cold);
             else if (e.Kind == MedicalEventKind.PartSevered) effects.Emit(i, i, SeveredEffect, e.Conscious ? 1 : 0, arg: e.Part);
         }
+    }
+
+    /// <summary>
+    /// The one way to stop a character on knock-out or death: clears its task off a seat or machine and zeroes its velocity, while keeping one
+    /// lying in a bed in it; never call <see cref="TaskStart.Stand"/> directly on a medical knock-out or death event.
+    /// </summary>
+    internal static void PutDown(CharacterTable table, int slot, CharacterCold cold)
+    {
+        if (cold.InSomething != Locks.HeldState.Bed) TaskStart.Stand(table, slot);   // one in a bed stays in it
+        table.Next[slot].Velocity = Vector3.Zero;
     }
 
     /// <summary>

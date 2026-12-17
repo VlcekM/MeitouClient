@@ -12,7 +12,7 @@ namespace Meitou.Game.Ui.Hud;
 /// Renders brass snap guides (16px margins on all 4 edges, screen center, sibling dock alignment), draggable dock frames for every
 /// built-in and mod-registered dock, window-style edge/corner resizing for resizable docks, modular per-dock customization option chips
 /// with hover tooltips, Show/Hide and Scale (<c>75%..150%</c>) controls (and Opacity where a dock has one), and a floating action bar that
-/// moves between the top and the bottom out of the pointer's way.
+/// moves between the top and the bottom out of a dragged or resized dock's way.
 /// </summary>
 internal sealed class HudEditOverlay
 {
@@ -68,7 +68,7 @@ internal sealed class HudEditOverlay
     public bool SnapEnabled { get; set; } = true;
 
     /// <summary>
-    /// Whether the control bar has dodged the pointer to the screen's bottom (<see cref="PlaceControlBar"/>).
+    /// Whether the control bar sits at the screen's bottom, where it moved out of a dragged or resized dock's way (<see cref="PlaceControlBar"/>).
     /// </summary>
     bool _barAtBottom;
 
@@ -236,17 +236,7 @@ internal sealed class HudEditOverlay
         if (SnapEnabled) DrawSnapGuides(canvas, docks, viewportW, viewportH, baseScale);
 
         var barR = PlaceControlBar(canvas, viewportW, viewportH, baseScale);
-
-        // Draw non-selected docks first, then selected dock on top so its options bar stays unobstructed
-        for (int pass = 0; pass < 2; pass++)
-        {
-            for (int i = 0; i < docks.Count; i++)
-            {
-                bool isSel = _selectedDockId == docks[i].Id;
-                if ((pass == 0 && isSel) || (pass == 1 && !isSel)) continue;
-                DrawDockHandle(canvas, docks, docks[i], barR, viewportW, viewportH, baseScale, i);
-            }
-        }
+        DrawDockHandles(canvas, docks, barR, viewportW, viewportH, baseScale);
 
         // Bright active snap lines while dragging or resizing
         DrawActiveSnapLines(canvas, viewportW, viewportH);
@@ -262,14 +252,14 @@ internal sealed class HudEditOverlay
     }
 
     /// <summary>
-    /// The control bar's rectangle this frame. At the top it moves to the bottom once the pointer comes near, out of the way of the docks under it;
-    /// at the bottom it holds still to be clicked and goes back up only when the pointer nears it dragging or resizing a dock.
+    /// The control bar's rectangle this frame. It holds still at the top or the bottom to be clicked, and moves to the other edge only when the
+    /// pointer nears it dragging or resizing a dock, out of that dock's way.
     /// </summary>
     UiRect PlaceControlBar(KitCanvas canvas, float viewportW, float viewportH, float s)
     {
         var barR = ComputeControlBarRect(viewportW, viewportH, s, _barAtBottom);
         bool editingDock = _draggingDockId is not null || _resizingDockId is not null;
-        if (_barAtBottom && !editingDock) return barR;
+        if (!editingDock) return barR;
 
         float margin = BarDodgeMargin * s;
         var near = new UiRect(barR.X - margin, barR.Y - margin, barR.Width + margin * 2f, barR.Height + margin * 2f);
@@ -310,6 +300,28 @@ internal sealed class HudEditOverlay
         var activeCol = UiTokens.Hex(0xe8d5a8, 0.72f);
         if (_activeSnapX is { } sx) canvas.Renderer.Rect(new UiRect(sx, 0, 1.5f, viewportH), activeCol);
         if (_activeSnapY is { } sy) canvas.Renderer.Rect(new UiRect(0, sy, viewportW, 1.5f), activeCol);
+    }
+
+    /// <summary>
+    /// Draws every dock's handle, the non-selected docks first and the selected one on top so its options bar stays unobstructed. The control bar
+    /// at <paramref name="barR"/> is painted over them and takes the pointer ahead of them: while the pointer is on it, no dock sees it.
+    /// </summary>
+    void DrawDockHandles(KitCanvas canvas, IReadOnlyList<EditableDock> docks, UiRect barR, float viewportW, float viewportH, float baseScale)
+    {
+        bool prevBlocked = canvas.Input.BlockedByWindow;
+        if (canvas.Input.Hovers(barR)) canvas.Input.BlockedByWindow = true;
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int i = 0; i < docks.Count; i++)
+            {
+                bool isSel = _selectedDockId == docks[i].Id;
+                if ((pass == 0 && isSel) || (pass == 1 && !isSel)) continue;
+                DrawDockHandle(canvas, docks, docks[i], barR, viewportW, viewportH, baseScale, i);
+            }
+        }
+
+        canvas.Input.BlockedByWindow = prevBlocked;
     }
 
     /// <summary>

@@ -872,9 +872,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     HashSet<ZoneCoordinate> Ready(World world, IEnumerable<ZoneCoordinate> requested) => [.. requested.Where(z => Accepted(world, z))];
 
     /// <summary>
-    /// Whether a requested zone is ready: the host's navmesh for it exists (<see cref="ZoneGate"/>; none set: yes) and its buildings' collision is
-    /// read (<see cref="Buildings"/>), as the original builds a zone's building collision before it flags the zone loaded (docs/game/game-loop.md
-    /// "Zone loading and collision"); a zone loaded already stays so whatever its collision does.
+    /// Whether a requested zone is ready: the host's navmesh for it exists (<see cref="ZoneGate"/>; none set: yes) and its buildings', map
+    /// features' and foliage's collision is read (<see cref="Buildings"/>), as the original builds a zone's collision before it flags the zone
+    /// loaded (docs/game/game-loop.md "Zone loading and collision"); a zone loaded already stays so whatever its collision does.
     /// </summary>
     bool Accepted(World world, ZoneCoordinate zone)
     {
@@ -1095,13 +1095,15 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // code mod's guests (docs/game/factions-squads-towns.md "Town residents").
         var owned = _data.PlayerOwnedIn(world, site.Index);
         var admit = _data.ResidentAdmit(site.Index, _data.PlayerFactionAt(world, site.Index));
+        var customizers = CustomizersOf(world);
+        long tick = world.Tick;
         if (_work is null)
         {
-            CommitTown(world, BuildTown(site, loadId, seed, walk, held, owned, admit), state);
+            CommitTown(world, BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick), state);
         }
         else
         {
-            _work.Add(() => _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit)));
+            _work.Add(() => _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick)));
         }
     }
 
@@ -1856,7 +1858,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         var faction = (uint)squad.Faction < (uint)_data.Factions.Count ? _data.FactionRecord(squad.Faction) : null;
         ulong key = Rng.Mix(SeedSalts.PrisonerSquad ^ homeKey ^ (ulong)entry << 48);
-        var built = BuildOne(SquadTemplate.From(record), squad.Faction, faction, key, world.Seed, owner.Position);
+        var customizers = CustomizersOf(world);
+        var built = BuildOne(SquadTemplate.From(record), squad.Faction, faction, key, world.Seed, owner.Position,
+            siteIndex: squad.Town, customizers: customizers, tick: world.Tick);
         return built is null ? null : built with { NearY = owner.NearY };
     }
 
@@ -1995,11 +1999,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             int faction = plan.Template.Faction is { } tf && _data.FactionIndex(tf) is var fi and >= 0 ? fi : squad.Faction;
             string? lookFaction = (uint)faction < (uint)_data.Factions.Count ? _data.FactionRecord(faction).Id : null;
             var members = new List<BuiltMember>();
+            var customizers = CustomizersOf(world);
+            int siteIndex = site?.Index ?? -1;
             foreach (var m in plan.Members)
             {
-                var look = _data.Appearances?.Create(m.RecordId, lookFaction,
-                    (int)(Rng.Hash(world.Seed, ownerKey, RngPurpose.Spawn, SeedSalts.SlaveLook + (ulong)n++) & 0x7FFFFFFF), plan.Template.Id);
-                members.Add(new BuiltMember(m, look));
+                var initial = customizers is { Active: true } && m.IsAnimal && m.Age != 1 ? SpawnOptions.Default with { Age = m.Age } : null;
+                int lookSeed = (int)(Rng.Hash(world.Seed, ownerKey, RngPurpose.Spawn, SeedSalts.SlaveLook + (ulong)n++) & 0x7FFFFFFF);
+                members.Add(BuildMember(m, lookFaction, faction, lookSeed, plan.Template.Id, siteIndex, initial, customizers, world.Tick));
             }
 
             int platoonId = withPlatoon ? world.Platoons.NextId() : -1;
@@ -2062,7 +2068,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             world.Fixtures.NoteAssigned(residence0.Key, built.Plan.Template);
         }
 
-        var builtMembers = idle || player && gated is null ? built.Members : GateUniques(world, built, squad.Id, gated);
+        var builtMembers = idle || player && gated is null ? built.Members : GateUniques(world, built, squad.Id, site?.Index ?? -1, gated);
         var leaderPlan = builtMembers.FirstOrDefault(m => m.Plan.Role == SquadRole.Leader)?.Plan;
         bool hasLeader = leaderPlan is not null;
         for (int i = 0; i < builtMembers.Count; i++)
@@ -2289,7 +2295,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// nobody. The <c>animals</c> lists go through the same gate (<c>FUN_140583a10</c>). When the leader is gone the first member left leads.
     /// <paramref name="only"/>: the member indexes to gate, the rest pass (a new game's squad: only what its templates made).
     /// </summary>
-    List<BuiltMember> GateUniques(World world, BuiltSquad built, int squadId, HashSet<int>? only = null)
+    List<BuiltMember> GateUniques(World world, BuiltSquad built, int squadId, int siteIndex = -1, HashSet<int>? only = null)
     {
         List<BuiltMember>? gated = null;
         for (int i = 0; i < built.Members.Count; i++)
@@ -2308,11 +2314,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (replacements.Count == 0 || _data.Db.Find(replacements[0].TargetStringId) is null) continue;
             string replacement = replacements[0].TargetStringId;
             string? faction = built.Faction >= 0 && built.Faction < _data.Factions.Count ? _data.FactionRecord(built.Faction).Id : null;
+            var customizers = CustomizersOf(world);
+            int repSeed = (int)(Rng.Hash(world.Seed, Rng.StableHash(replacement) ^ (ulong)squadId << 32, RngPurpose.Spawn,
+                SeedSalts.MemberLook + (ulong)i) & 0x7FFFFFFF);
             var look = member.Plan.IsAnimal
                 ? member.Appearance
-                : _data.Appearances?.Create(replacement, faction,
-                    (int)(Rng.Hash(world.Seed, Rng.StableHash(replacement) ^ (ulong)squadId << 32, RngPurpose.Spawn,
-                        SeedSalts.MemberLook + (ulong)i) & 0x7FFFFFFF), built.Plan.Template.Id);
+                : CreateLook(replacement, faction, built.Faction, repSeed, built.Plan.Template.Id, siteIndex, isPlayer: false, isAnimal: false,
+                    options: null, customizers, world.Tick, out _);
             gated.Add(new BuiltMember(member.Plan with { RecordId = replacement }, look));
         }
 

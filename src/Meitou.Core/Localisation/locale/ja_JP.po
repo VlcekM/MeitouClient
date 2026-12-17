@@ -7623,6 +7623,9 @@ msgstr "セーブデータ"
 msgid "Saving the game."
 msgstr "ゲームをセーブしています。"
 
+msgid "The server could not save the game."
+msgstr "サーバーはゲームをセーブできませんでした。"
+
 msgid "Server address"
 msgstr "サーバーのアドレス"
 
@@ -10037,3 +10040,9 @@ msgstr "あなたがオフラインの間に、サーバー管理者があなた
 
 msgid "Waiting for coworkers"
 msgstr "同僚を待っています"
+
+msgid "Machine volume"
+msgstr "機械の音量"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "稼働中の機械のうなりや研削音の音量：ドリル、井戸、発電機、風力発電機、バッテリー、加工機、蒸留器、織機、作業台、ランプ（ゲーム：100%）。"

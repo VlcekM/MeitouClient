@@ -43,7 +43,14 @@ clamped.
 
 **Verified** (compared both gender configs in `data/editor/editor_data_human.xml` and `editor_data_sundemon.xml`):
 Greenlanders have six `Skin Tone` stops, from RGB (255, 255, 255) to (67, 64, 69). Scorchlanders use
-(47, 54, 59) and (43, 65, 82). Both genders of each race use the same stops.
+(47, 54, 59) and (43, 65, 82). Both genders of each race use the same stops. Shek (`editor_data_bone_people.xml`) have the Greenlanders' six.
+
+**Verified** (decompilation: `FUN_1405ebd50` builds the slider, `FUN_1405ea870` → `FUN_14006e340` turns a position into the colour,
+`FUN_14006e460` the stored colour back into a position; harness: a Shek's slider ends at 50): a `ColourRange` of n stops is a slider of
+0..(n-1)×10; position p is stop ⌊p/10⌋ lerped towards the next by the remainder/10, written as the `Skin Tone` vec3. The shader then takes
+1 − that colour (`FUN_140531430`) into the formula below. Meitou (`AppearanceColourRange.ColourAt`, `CharacterDraft.Nearest`) is the same.
+**Observed** (#2746: female Shek at 50 in the original's editor and Meitou's Faithful stage): skin about 25 of 255 and darkened horns in
+both. The Meitou looks (the bar, the `previewsun` studio) light the same albedo brighter, so the darkest tone reads dark grey-brown there.
 
 **Observed** (Kenshi x64 disassembly: template initialization `@ 140073fb2`, randomizers'
 final copies `@ 14007acc2`, `@ 14007bc2d`, `@ 14007bfda`): randomization restores `Posture`
@@ -127,7 +134,7 @@ player squad, floor(weirdness x 10) goes into the generated morph mesh's name (w
 
 CHARACTER `race` overrides the body file's race (fcs.def "will override race in .body file"; the viewer
 follows this, not traced). The candidates (`Faction::chooseARace` `FUN_1407ff1a0`, **Verified** in outline): the squad template's
-`race override` (7 templates) when one is given, else the CHARACTER's `race`, else the faction's `races` (the faction the character is made for: a squad member's is its squad's, the template's `faction` else the town's, which `createRandomSquad` `FUN_140583a10` hands every member and a `slaves` squad its own template's, **Verified** decompile; so the `UC town racists` (template faction United Heroes League) draw from its Greenlander-only `races` in any town, #1050); a weighted draw by the reference value, where an entry of value 0 or less is never drawn (**Verified** for the faction list, `FUN_1407fe270`, and for the CHARACTER's and the override's lists, whose reader `FUN_1409b9400` adds only entries above 0). A CHARACTER whose `race` list is not empty but has no entry above 0 gets the list's first entry instead of the faction's races (**Verified**: `FUN_1407ff1a0` returns the list's first reference when the draw's map is empty and the list is not; Interesting Recruits' Katharciss `Cannibal` and Delend `Cannibal Skav`, both value 0, #2157; `CharacterGenerator.RaceCandidates`). The body file is not consulted for the race (**Verified**: `FUN_140581770` calls `chooseARace` with the CHARACTER and fills the chosen race's appearance from the body afterwards, `FUN_1406c3a70` has no race read); Meitou uses the body file's race only after
+`race override` (7 templates) when one is given, else the CHARACTER's `race`, else the faction's `races` (the faction the character is made for: a squad member's is its squad's, the template's `faction` else the town's, which `createRandomSquad` `FUN_140583a10` hands every member and a `slaves` squad its own template's, **Verified** decompile; so the `UC town racists` (template faction United Heroes League) draw from its Greenlander-only `races` in any town, #1050); a weighted draw by the reference value, where an entry of value 0 or less is never drawn (**Verified** for the faction list, `FUN_1407fe270`, and for the CHARACTER's and the override's lists, whose reader `FUN_1409b9400` adds only entries above 0 whose target it finds as a RACE record by id, `FUN_1406bfe60`: a record that only a change created counts, #2773). A CHARACTER whose `race` list is not empty but has no entry above 0 gets the list's first entry instead of the faction's races (**Verified**: `FUN_1407ff1a0` returns the list's first reference when the draw's map is empty and the list is not; Interesting Recruits' Katharciss `Cannibal` and Delend `Cannibal Skav`, both value 0, #2157; `CharacterGenerator.RaceCandidates`). The body file is not consulted for the race (**Verified**: `FUN_140581770` calls `chooseARace` with the CHARACTER and fills the chosen race's appearance from the body afterwards, `FUN_1406c3a70` has no race read); Meitou uses the body file's race only after
 when all of those give none (engine fallback; the 19 base-game CHARACTERs with a body and no race list either have an old-format body without a type 66 record or are mod characters). Whenever a character loads a body file, `CharacterGenerator.Generate` stamps the chosen `race` and `sex female` onto the loaded body record so later look rebuilds and saves keep them. With no candidate the original logs "Missing race" and uses RACE `17-gamedata.quack` (Greenlander) **by id**
 (`FUN_140074f00`, `FUN_140538360`, **Verified** read), so a translation mod that renames it changes nothing.
 
@@ -258,7 +265,9 @@ the look of those 11 materials is not checked against the game. The icon path al
 platoon faction's scheme, 7,634 the `color` of some CHARACTER (the wearer's record was not matched), 1,632 their record's own, 98 other (looted, mod colours). No uncoloured worn piece is in a faction with
 a scheme. 31 of 103 base FACTIONs have one; 42 of 142 ARMOUR records have `dont colorise` false.
 Meitou: `ItemColours`, `ItemInstance.ColourId` (factory: the record's; `CharacterAssembly.Dye`: the scheme, for any item outside the main grid), `LoadoutItem.Colour`,
-`CharacterPart.Colour`. Meitou uses the current faction. A vest texture (body layer) takes
+`CharacterPart.Colour`. Meitou uses the current faction. The faction tab's colour picker (Meitou only; `SetFactionColourCommand`, any seat of a
+human faction or clan, applied in a paused world too) sets that faction's scheme (`PlayerFaction.FactionColour`, a `meitou-color-` id) and re-dyes its
+members' items outside the main grid whose colour is empty or the previous scheme; others (a record's own `color`, looted) keep theirs. A vest texture (body layer) takes
 its item's colour like the meshes (the shader has one shirt colour: the first dyed vest's).
 Vest slot (**Observed**, decompile `FUN_140533b50`): the body's `vestDiffuse` / `vestNormal` / `colorMap` come only from the attachment in the `shirt` slot; an
 ARMOUR in another slot draws its mesh alone, its vest fields unread. All 15 base ARMOURs with a vest texture are shirts (slot 8); the Re Final Fantasy - Viera mod

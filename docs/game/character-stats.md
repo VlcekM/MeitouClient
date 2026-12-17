@@ -783,6 +783,13 @@ walks the parts uses that list (bandaging, splinting's "first part", the hit tab
 body, saves), and the medical panel (`WorldPublish.HealthPartsOf`) shows it as it is, so its rows read in the order bandaging treats them (#2080,
 #2401).
 
+The same setup keeps a LEG and an ARM part per side; when one of the four is missing it logs (level fatal) `Mod Error: Race <name> from mod
+<mod> is missing body parts` and goes on (**Verified** `FUN_14064e410`); `MedicalSystem::updateStats` (`FUN_1406452d0`) then reads both leg
+slots unchecked. **Observed** (harness 1.0.65, #2773): a test mod whose only RACE is a change with no defining file (no fields but `description`),
+listed alone in a CHARACTER's `race`: each Re_Dev spawn of a squad with that character logged the line, then faulted on a bad pointer in
+`updateStats` (1.0.65 RVA 0x644872, caught by the harness's fault guard); the squad's other member spawned, that character did not. A squad
+without it spawned normally in the same session.
+
 #### Bodies of other shapes (Meitou)
 
 A race's body is its `combat anatomy` list, read whole (`RaceData.From`), so a data mod shapes it with no code:

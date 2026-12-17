@@ -7626,6 +7626,9 @@ msgstr "Sauvegardes"
 msgid "Saving the game."
 msgstr "Sauvegarde de la partie."
 
+msgid "The server could not save the game."
+msgstr "Le serveur n'a pas pu sauvegarder la partie."
+
 msgid "Server address"
 msgstr "Adresse du serveur"
 
@@ -10041,3 +10044,9 @@ msgstr "Pendant que vous étiez hors ligne, un administrateur du serveur a remis
 
 msgid "Waiting for coworkers"
 msgstr "Attend ses collègues"
+
+msgid "Machine volume"
+msgstr "Volume des machines"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "Volume du bourdonnement et du broyage des machines en marche : foreuses, puits, générateurs, éoliennes, batteries, transformateurs, alambics, métiers à tisser, établis et lampes (le jeu : 100 %)."

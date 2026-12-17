@@ -499,14 +499,14 @@ public sealed partial class CaptiveSystem
     }
 
     /// <summary>
-    /// Each update of <c>Task_CuffTarget</c> (<c>FUN_14034af20</c>, <b>Verified</b>): a captive in slave state 0 with no bounty for the null faction,
+    /// Each update of <c>Task_CuffTarget</c> (<c>FUN_14034af20</c>, <b>Verified</b>): a captive in slave state 0 with no perceived local bounty,
     /// whose squad's faction is the player's or anti-slavery, makes the cuffer the culprit of a pending Enslaving crime against the captive's
     /// faction.
     /// </summary>
     void EnslavingCrime(World world, int w, int c, CharacterCold cc)
     {
-        if (cc.SlaveState != 0 || cc.Bounties?.AmountFor(-1) > 0 || cc.SquadId < 0 || world.Squads.Find(cc.SquadId) is not { } squad)
-            return;
+        if (cc.SlaveState != 0 || cc.SquadId < 0 || world.Squads.Find(cc.SquadId) is not { } squad) return;
+        if (PerceivedLocalBounty(world, c, cc)) return;
 
         bool enslaves = world.Players.IsPlayed(squad.Faction) || (uint)squad.Faction < (uint)data.Factions.Count
                 && data.FactionRecord(squad.Faction).AntiSlavery;
@@ -515,6 +515,19 @@ public sealed partial class CaptiveSystem
             world.SystemOf<Crime.CrimeSystem>()?.SetPending(world, w, Crime.CrimeCode.Enslaving, cc.Faction, world.Characters.IdOf(c),
                     Crime.CrimeSystem.MinTimer);
         }
+    }
+
+    /// <summary>
+    /// The captive's bounty as the cuff task asks it, with no looker (<c>FUN_140853fd0</c> with none, <b>Verified</b>): its entry under the local key
+    /// (<see cref="Crime.CrimeSystem.LocalKey(World, int)"/>) is above 0 while it is recently wanted or down; none under the null key.
+    /// </summary>
+    static bool PerceivedLocalBounty(World world, int c, CharacterCold cc)
+    {
+        if (cc.Bounties is not { } ledger) return false;
+        if (cc.RecentlyWanted <= 0 && cc.Medical is not { Incapacitated: true }) return false;
+
+        int key = Crime.CrimeSystem.LocalKey(world, c);
+        return key != Crime.BountyLedger.NoFaction && ledger.AmountFor(key) > 0;
     }
 
     #endregion

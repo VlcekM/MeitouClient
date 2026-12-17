@@ -819,6 +819,17 @@ sealed partial class PlayerInterface
     internal bool HasModMenuRows => _uiHost.HasMenuRowOverrides;
 
     /// <summary>
+    /// The interface extensions' changes to one character's overhead name tag (<see cref="UiHost.NameTagOverride"/>); null without such an
+    /// extension or a change.
+    /// </summary>
+    internal UiNameTagOverride? ModNameTag(in UiNameTagContext context) => _uiHost.HasNameTagOverrides ? _uiHost.NameTagOverride(in context) : null;
+
+    /// <summary>
+    /// Whether any interface extension changes overhead character name tags.
+    /// </summary>
+    internal bool HasModNameTags => _uiHost.HasNameTagOverrides;
+
+    /// <summary>
     /// Hands a world map input to the interface extensions (<see cref="UiHost.MapInput"/>); false without such an extension.
     /// </summary>
     internal bool ModMapInput(UiMapInput input) => _uiHost.HasMapInput && _uiHost.MapInput(input);

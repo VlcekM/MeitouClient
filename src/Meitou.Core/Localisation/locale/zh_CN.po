@@ -8444,6 +8444,9 @@ msgstr "存档"
 msgid "Saving the game."
 msgstr "正在保存游戏。"
 
+msgid "The server could not save the game."
+msgstr "服务器未能保存游戏。"
+
 msgid "Server address"
 msgstr "服务器地址"
 
@@ -10850,3 +10853,9 @@ msgstr "你离线期间，服务器管理员已将你的 Meitou {1} 归还到公
 
 msgid "Waiting for coworkers"
 msgstr "正在等待同伴"
+
+msgid "Machine volume"
+msgstr "机器音量"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "运转中机器的嗡嗡声和研磨声的音量：钻机、水井、发电机、风力发电机、电池、加工机、蒸馏器、织布机、工作台和灯（游戏：100%）。"

@@ -330,7 +330,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     void SpawnDebugTemplate(World world, SquadTemplate template, int faction, ulong key, Vector2 at, bool aggro)
     {
-        if (BuildOne(template, faction, _data.FactionRecord(faction), key, world.Seed, at) is not { } built) return;
+        var customizers = CustomizersOf(world);
+        var built = BuildOne(template, faction, _data.FactionRecord(faction), key, world.Seed, at, customizers: customizers, tick: world.Tick);
+        if (built is null) return;
 
         using var setup = world.BeginCharacterSetup();
         var squad = SpawnSquad(world, built with { Faction = faction }, null, 100);
@@ -345,7 +347,9 @@ public sealed partial class PopulationSystem
     void SpawnDebugTemplateForPlayer(World world, SquadTemplate template, ulong key, Vector2 at, PlayerSeat seat)
     {
         if (seat == world.Player.Seat) EnsurePlayerExists(world);
-        if (BuildOne(template, _data.PlayerFaction, _data.FactionRecord(_data.PlayerFaction), key, world.Seed, at) is not { } built) return;
+        var faction = _data.FactionRecord(_data.PlayerFaction);
+        var built = BuildOne(template, _data.PlayerFaction, faction, key, world.Seed, at, customizers: CustomizersOf(world), tick: world.Tick);
+        if (built is null) return;
 
         foreach (var member in built.Members)
             AddPlayerDebugMember(world, member.Plan.RecordId, at + member.Plan.Offset, member.Appearance, seat);

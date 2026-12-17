@@ -574,7 +574,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
 
         if (_pendingSave is not { } pending) return;
 
-        bool queued = host.Saves.QuickSaveRequested || host.Saves.SaveRequestedFolder is not null;
+        bool queued = host.Saves.QuickSaveRequested || host.Saves.SaveRequestedFolder is not null || host.Saves.HostSaveRequested is not null;
         if (!queued && !host.Saves.Busy())
         {
             if (++pending.SettledFrames < 2) return;
@@ -587,7 +587,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     }
 
     /// <summary>
-    /// Starts a save via <see cref="ServerHostActions.Save"/> and defers the reply until the write completes.
+    /// Starts a save via <see cref="ServerHostActions.Save(string)"/> and defers the reply until the write completes.
     /// </summary>
     void BeginSave(string name, Action<string> reply, bool stopAfter)
     {

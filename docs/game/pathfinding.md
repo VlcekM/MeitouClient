@@ -535,6 +535,9 @@ reference evidence, not a runtime dependency or proof of DotRecast polygon parit
 **Terrain** as the original: every second heightmap sample (36 units), slope 40° per triangle. The cell diagonal runs (i, j) to (i+1, j+1), in our grid's column/row order. **Observed** (`meitou-tools navmesh --compare`, zones 42.22, 20.32, 18.39): against the original tiles, the other diagonal left 7003 / 7052 / 5638 area units that only the original walks, this one 1991 / 4720 / 5387 (a per-parity checkerboard was worse in all three). The wrong diagonal cut the 40° steep-slope test into ragged one-triangle strips, with 2..7-wide portals between wall ends along slope bands and tile seams. **Observed** (zone 42.22, 200 goals within 700 of 49217,-42879, radius-4 `NavQuery.FindPath`): 72 reachable before, 162 after (radius 0: 178); starts 49700,-42500 and 49400,-43100 (150 goals each): 76 and 75 before, 140 and 102 after. The original tile edges carry no blocked flags (all `flags` 4, `edgeData` 0), and A* on the original mesh with the same clearance rule loses nothing at radius 4 (same goals reached at 0 and 4). The query's clearance rule is unchanged. The original's width limit is the build's `minCharacterWidth` 9 (table above). **Observed** (zone 20.32, `meitou-tools navmesh`):
 at 18 units each right triangle (legs 18) near 40° was walkable or not on its own, and 2-unit cells kept every one, so cliff fringes were saw teeth
 and spikes; at 36 the outline matches `tile20.32.hkt`, terrain triangles drop 139k → 35k, polygons 15250 → 13602.
+**Observed** (#2729, Border Zone hills, zone 19.32): a move from -59273,4035 to -59773,4035 (500 straight, a ridge's steep flank between) goes
+about 1000 north, west and back south in both: the original
+1.0.65 walked 2182 (harness, `kh track --motion`, the save attached to #2776 with the character moved there), Meitou 2273.
 
 **Furniture** comes from building layouts (`BuildingLayouts`), none when destroyed. **Verified**
 (Hub, `meitou-tools navmesh`): parts with collision 189→309.
@@ -745,6 +748,11 @@ on them ([simulation](../simulation.md)).
 pipeline `Tarsand_Pipeline01` (a 1,436-unit triangle mesh placed in 33.31; 380 of 1,085 top samples, ours 384) and of the fallen
 `FloodedForest_Rotten-Stem02` (three convex boxes; 1,567 of 1,766 within 8, the rest under the original's faces 8..10 lower) as Meitou does
 (`--probe 6791,-5404,200,8`, ground samples: 1,975 both, 1 original only, 255 ours only).
+**Observed** (#2769, `tile37.16.hkt` over `Vast_Centipede_Wreckage`, two capsules, `--probe` every 20 units): over the upper capsule the tile follows
+Meitou's prism within ~20; over the tail capsule its top is three exact planes that touch the prism at the hump and the sides and lie up to 115 under
+it in the middle. The largest runs from the hump down to the sand ~360 along the tail, where Meitou's prism top stays 112 up and walkable for ~300
+more, and under it the tile keeps the sand inside the prism as a second layer, which Meitou removes (Solids, above). The input is the same
+([collision](../formats/collision.md#shape-to-triangles-observed-fun_1403c1cf0)).
 **Foliage meshes**: the same inside test applies to the triangle meshes of walkable foliage (FOLIAGE_MESH `walkable`), not to obstacle foliage (engine choice
 from the tiles). **Observed** (`--compare`): in 18.39 (Swamp Village; 371 of 383 foliage shapes are meshes, open below) the water and ground under walkable
 foliage domes (e.g. -60348,34444: water 100 under a face at 205) are ours only; with the test ours-only falls 6.6 → 5.0 %, floors under floors 395 → 286,
@@ -804,6 +812,12 @@ through does not make the rooms look reachable. **Observed** (zone 39.7, the sam
 stair top meets the street over 1.4, would otherwise be entered by paths and never left; it keeps only its pruned door polygon's link. Without mods, a
 build logging each door's stopping step under both rules found none of the 815 doors (262 with door polygons on both sides of the pruning) in the 315
 zones holding a building with an interior stopping at a different step.
+When no step links and the zone's own seeds keep none of the door's exterior polygons, the door joins those pruned polygons (`JoinFromNextZone`): its
+approach can be kept only from the next zone ([zone borders](#zone-borders)), whose closure spreads from its seeds over links to the rooms; the
+build's carry does not cross the link (as a doorless join's), and it needs a portal's overlap where the approach step does. **Observed** (#2744, a
+player's Small Shack in 25.34 whose doorway lies on the border with 25.35, its porch ramp reaching the ground only in 25.35): with this step paths
+lead in, out and to the back room with the door open, and none with it locked; without it the door joins nothing and no path leads in or out. The step links no door in
+the 18 zones this section names (`meitou-tools navmesh --verbose`, plain install).
 **Door painters** (engine choice): in an interior a door painter that does not reach `DoorHullDepth` (4) into the hull is swept toward the door's inner
 marker, at most `DoorHullReach` (12), until it does (`ZoneGeometryGatherer.ReachIntoHull`; the original shifts its painters 5 along one local axis, Generator below). **Observed** (`meitou-tools navmesh`): Heft's bar, the Outpost s-III `47.16:241-Newwworld-INGAME`, has its
 leaf 2..3 outside the hull; its interior had no door polygons and no join, an island (issue #130), and now paths from the street reach its ramp and
@@ -883,7 +897,7 @@ at 1166.4; the original has no faces on the riser and a hole over the cap, the g
 over 15 zones (`--compare`) ours only −371, original only +139 (0.5 %); towns' interiors ours only −19.3k, original only +1.75k. Without the
 filter the towns' ours only falls 70.6k but original only rises 9.1k, so some low obstacle the original walks over (which) needs it.
 **Unseeded interiors** (engine choice): an interior is joined whatever its own pruning kept, to exterior polygons the exterior's pruning kept
-(a doorless interior's hull join also to ground it did not keep, "Ruin joins"), and
+(a doorless interior's hull join also to ground it did not keep, "Ruin joins"; a door's last step to its own pruned exterior polygons, "Door joins"), and
 every region joined to a kept polygon is kept (`NavInteriors.CarryKeep`, not over narrow exterior edges: "Narrow portals"); exterior polygons stay
 limited to kept ones, else a door joined to a pruned landing satisfied the door and skipped the doorway's kept ground (Storm House Lagoon `40.41:10-`,
 Metal Wallhouse `51.43:1281-Dialogue-INGAME`).
@@ -924,7 +938,7 @@ at x -63936, -63990,17000 → -63900,17000: 577 → 90 (#392, #585: -63923,17015
 17330,115450: 676 → 100 (#415); 41.58 at z 120384: 659 → 90 (#416); 51.55 at x 90432: 841 → 74 (#419); 51.56 at z 114048: 1019 → 85 (#420);
 Flats Lagoon's deck stair on the border of 35.42 and 36.42, 18445,48200 → 18380,48160 at y 401: 414 → 76 (#408). There the stair's strip in
 35.42 now also joins the stair in 36.42 along its side.
-**Zone borders** (engine choice): each zone is pruned by its own seeds and cached that way; when the loaded set changes, every loaded zone's kept set is
+<a id="zone-borders"></a>**Zone borders** (engine choice): each zone is pruned by its own seeds and cached that way; when the loaded set changes, every loaded zone's kept set is
 resolved again (`ZoneKeptClosure.Resolve`): its own, plus every region with an open edge on the zone's border line at ground level (edge middle within
 `SeedPruner.BorderGroundSlack` 30 of the terrain, or the water height over it; roofs and walkways crossing the border stay pruned) toward a side whose
 neighbour is not loaded, plus what the loaded neighbours' kept border edges reach (points on them seed the neighbour's full mesh, and back, until nothing
@@ -1066,7 +1080,14 @@ water costs; a step whose centre line crosses a building's footprint hull costs 
 walls and towns where open ground allows (a 5.5k-unit wall is walked round; 8× crossed it); the player's buildings are a second layer,
 redrawn on the pool when one is added or removed; IGNORE `path mode`, gateways, destroyed buildings and WALKABLE ones that are features or
 under the agent height, i.e. bridges, walkboards, pontoons, platforms, are left out; WALKABLE covers walls and houses too, **Verified**
-against the placed records). Map features cost the same: a feature is no convex block (Mourn's tube arches over the town), so it is sampled every 48 units
+against the placed records). In the player's layer a step that meets one of the player's gateways' footprints (`BuildingFootprints.Gateways`)
+crosses none of the player's buildings (engine choice): a cell is wider than a gate, so a step through it can meet a wall piece beside or on
+it, and such a gate cost as much as its wall. **Observed** (#2776's save of a multiplayer server, The Shrub, a player outpost walled in two
+rings with six open Defensive Gate II, `path-check` and walks): from its centre (-54370, 7062) a move to Stack (-56046, -13188), past
+`LongRouteReach`, left by the south-west gate straight out and round the west wall (length 28,923), where the north gate of the inner ring
+and the north-east gate of the outer one give about 24,000 by the same query's lengths; goals within the reach went by the north gates. The
+south-west gate is the only one with no wall piece within 60 of its placement; each north gate has a Defensive Wall Connector placed on it.
+The level data's gates are not opened (its towns are walked round, its roads run through their gates). Map features cost the same: a feature is no convex block (Mourn's tube arches over the town), so it is sampled every 48 units
 (`BuildingFootprints.FeatureObstacles`), a sample solid where the navmesh's inside rule holds (the nearest face over the terrain faces up) and the top is more
 than the agent height over it; each row's run of samples is one rectangle. **Observed** (`meitou-tools navmesh --route`, base game and the three mods: 7,255
 building footprints, 17,085 feature rectangles, sampled in 1.2 s): across Rebirth west to east (-49500,-56080 → -45500,-56080) the samples of the route

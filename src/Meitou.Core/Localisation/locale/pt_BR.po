@@ -8050,6 +8050,9 @@ msgstr "Jogos salvos"
 msgid "Saving the game."
 msgstr "Salvando o jogo."
 
+msgid "The server could not save the game."
+msgstr "O servidor não conseguiu salvar o jogo."
+
 msgid "Server address"
 msgstr "Endereço do servidor"
 
@@ -10457,3 +10460,9 @@ msgstr "Enquanto você estava offline, um administrador do servidor devolveu seu
 
 msgid "Waiting for coworkers"
 msgstr "Esperando os colegas"
+
+msgid "Machine volume"
+msgstr "Volume das máquinas"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "Volume do zumbido e da moagem das máquinas em funcionamento: brocas, poços, geradores, geradores eólicos, baterias, processadoras, alambiques, teares, bancadas e lâmpadas (o jogo: 100%)."

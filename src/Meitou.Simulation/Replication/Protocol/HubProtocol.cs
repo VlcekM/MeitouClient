@@ -205,7 +205,7 @@ public enum HostRequestKind : byte
 public enum HostResult : byte
 {
     /// <summary>
-    /// Done (a save or load is queued for the next loop frame).
+    /// Done (the host's save is written; a load is queued for the next loop frame).
     /// </summary>
     Ok = 0,
 
@@ -255,7 +255,7 @@ public enum HostResult : byte
     NoModerationFile = 9,
 
     /// <summary>
-    /// A feedback save could not be written or uploaded (the server's log says why).
+    /// A feedback save could not be written or uploaded, or the host's save not written (the server's log says why).
     /// </summary>
     Failed = 10,
 

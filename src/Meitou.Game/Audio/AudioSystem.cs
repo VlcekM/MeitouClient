@@ -8,7 +8,8 @@ namespace Meitou.Game.Audio;
 /// <summary>
 /// The player's audio options (the original's <c>settings.cfg</c> keys, docs/formats/settings.md#audio): the six category volumes (0..1, the game
 /// sends them as the <c>User_Volume_*</c> parameters × 100) and how often biome music starts (<see cref="MusicFrequency"/>, minutes); and Meitou's
-/// own <see cref="Voices"/>, the most sounds mixed at once, and <see cref="Range"/>, how far sounds carry (neither in <c>settings.cfg</c>).
+/// own <see cref="Voices"/>, the most sounds mixed at once, <see cref="Range"/>, how far sounds carry, and <see cref="Machine"/>, the machines'
+/// volume (none in <c>settings.cfg</c>).
 /// </summary>
 public sealed record AudioSettings(float Music = 0.5f, float Ambient = 0.5f, float Footstep = 0.5f, float Sfx = 0.5f, float Ui = 0.5f, float Vo = 0.5f,
     float MusicFrequency = 5, int Voices = AudioSettings.MeitouVoices, float Range = AudioSettings.MeitouRange)
@@ -32,6 +33,12 @@ public sealed record AudioSettings(float Music = 0.5f, float Ambient = 0.5f, flo
     /// What <see cref="WwisePlayer.VoiceCap"/> takes: the cap, 0 at <see cref="MaxVoices"/> (no cap).
     /// </summary>
     public int VoiceCap => Voices >= MaxVoices ? 0 : Math.Max(Voices, MinVoices);
+
+    /// <summary>
+    /// The machines' volume, 0..1 (docs/audio.md "Machine sounds (Meitou)", Machine volume): a gain on every emitter that runs on its building's
+    /// machine, on top of the category volumes; 1, the default, is the game's level.
+    /// </summary>
+    public float Machine { get; init; } = 1;
 
     /// <summary>
     /// The install's <c>settings.cfg</c>; every missing key takes the original's default.

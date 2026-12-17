@@ -7623,6 +7623,9 @@ msgstr "저장 파일"
 msgid "Saving the game."
 msgstr "게임을 저장하는 중입니다."
 
+msgid "The server could not save the game."
+msgstr "서버가 게임을 저장하지 못했습니다."
+
 msgid "Server address"
 msgstr "서버 주소"
 
@@ -10037,3 +10040,9 @@ msgstr "당신이 오프라인인 동안 서버 관리자가 당신의 Meitou {1
 
 msgid "Waiting for coworkers"
 msgstr "동료를 기다리는 중"
+
+msgid "Machine volume"
+msgstr "기계 음량"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "가동 중인 기계의 웅웅거림과 갈리는 소리의 음량: 드릴, 우물, 발전기, 풍력 발전기, 배터리, 가공기, 증류기, 베틀, 작업대, 램프 (게임: 100%)."

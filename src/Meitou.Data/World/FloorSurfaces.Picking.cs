@@ -11,11 +11,18 @@ public sealed partial class FloorSurfaces
     /// The nearest collision hit on floors up to the viewed floor. Walls drop the destination onto a floor beneath the hit;
     /// stairs and landings retain their collision height. Hidden upper floors do not intercept the ray.
     /// </summary>
-    public (float Distance, Vector3 Position)? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
+    public (float Distance, Vector3 Position)? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        FloorMoveHit(origin, direction, floor, maxDistance) is { } hit ? (hit.Distance, hit.Position) : null;
+
+    /// <summary>
+    /// <see cref="MoveHit"/> with the floor of the part whose surface the destination lies on: the part the ray met, or under a wall the one
+    /// beneath it. A ghost stores that floor, as the original's takes it from the collision group its cursor ray met (<c>FUN_1404d5130</c>).
+    /// </summary>
+    public (float Distance, Vector3 Position, int Floor)? FloorMoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
     {
         floor = Math.Max(floor, BottomFloor);
 
-        (float Distance, Vector3 Position)? best = null;
+        (float Distance, Vector3 Position, int Floor)? best = null;
 
         foreach (var s in _surfaces)
         {
@@ -32,12 +39,12 @@ public sealed partial class FloorSurfaces
 
                 var hit = origin + direction * t;
 
-                if (Walkable(a, b, c, s.Stairs)) best = (t, hit);
+                if (Walkable(a, b, c, s.Stairs)) best = (t, hit, s.Floor);
                 else
                 {
                     // Move just inside the wall so round-off at its boundary does not drop the pick outside the floor.
                     var inside = hit + new Vector3(direction.X, 0, direction.Z) * 0.1f;
-                    if (FloorBelow(inside, floor) is { } destination) best = (t, destination);
+                    if (FloorBelow(inside, floor) is { } destination) best = (t, destination.Point, destination.Floor);
                 }
             }
         }
@@ -142,13 +149,13 @@ public sealed partial class FloorSurfaces
 
     /// <summary>
     /// The highest point at most 0.5 over <paramref name="point"/> on a walkable triangle of a floor up to <paramref name="floor"/>: straight below
-    /// it, else on a triangle edge within 4 units (a floor that starts inside a thick wall); null when there is none.
+    /// it, else on a triangle edge within 4 units (a floor that starts inside a thick wall), with the floor of its part; null when there is none.
     /// </summary>
-    Vector3? FloorBelow(Vector3 point, int floor)
+    (Vector3 Point, int Floor)? FloorBelow(Vector3 point, int floor)
     {
         floor = Math.Max(floor, BottomFloor);
 
-        Vector3? best = null;
+        (Vector3 Point, int Floor)? best = null;
         const float wallReach = 4;
 
         foreach (var s in _surfaces)
@@ -196,7 +203,7 @@ public sealed partial class FloorSurfaces
                     target = e;
                 }
 
-                if (target.Y <= point.Y + 0.5f && (best is null || target.Y > best.Value.Y)) best = target;
+                if (target.Y <= point.Y + 0.5f && (best is null || target.Y > best.Value.Point.Y)) best = (target, s.Floor);
             }
         }
 

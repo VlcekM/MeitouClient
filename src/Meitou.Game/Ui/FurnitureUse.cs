@@ -904,18 +904,36 @@ sealed class FurnitureUse(PlayerInterface player)
     }
 
     /// <summary>
-    /// A rock as a selected building: its site is the natural site, so the machine window shows its output once it has been mined.
+    /// The site id for <paramref name="rock"/>: the existing zone-saved building's id when one already stands at the same spot (an original Kenshi
+    /// save's foliage building), else the natural rock id.
     /// </summary>
-    internal BuildingSelection.SelectedBuilding RockBuilding(ResourceNode rock) =>
-        new(player.Build.Services?.ShownName(rock.Record) ?? rock.Record, null, null, null, ProductionSystem.NaturalId(rock.Record, rock.Position),
-            ProductionSystem.NaturalId(rock.Record, rock.Position), rock.Position, null, Record: rock.Record);
+    string RockSiteId(ResourceNode rock)
+    {
+        foreach (var site in player.Session.CurrentSnapshot.Buildings)
+        {
+            if (site.Complete && !site.Destroyed
+                && ProductionSystem.MatchesRock(rock.Record, rock.Position, site.Record, site.Position))
+                return site.Id;
+        }
+        return ProductionSystem.NaturalId(rock.Record, rock.Position);
+    }
+
+    /// <summary>
+    /// A rock as a selected building: its site is the canonical rock site, so the machine window shows its output once it has been mined.
+    /// </summary>
+    internal BuildingSelection.SelectedBuilding RockBuilding(ResourceNode rock)
+    {
+        string site = RockSiteId(rock);
+        return new(player.Build.Services?.ShownName(rock.Record) ?? rock.Record, null, null, null, site,
+            site, rock.Position, null, Record: rock.Record);
+    }
 
     /// <summary>
     /// <paramref name="selection"/> mines <paramref name="rock"/>: an operate order, or with <paramref name="asJob"/> the operating job.
     /// </summary>
     void MineRock(IReadOnlyList<CharacterId> selection, ResourceNode rock, bool asJob, bool clicked = false)
     {
-        string site = ProductionSystem.NaturalId(rock.Record, rock.Position);
+        string site = RockSiteId(rock);
         if (asJob)
             player.Say(new AddJob(selection, TaskType.OperateMachinery, site) { Tick = player.Session.CommandTick });
         else player.Say(new OperateOrder(selection, site) { Tick = player.Session.CommandTick, Clicked = clicked });
@@ -973,7 +991,7 @@ sealed class FurnitureUse(PlayerInterface player)
             ("Mine", () => MineRock(selection, rock, false)),
             ("Add to jobs", () => MineRock(selection, rock, true)),
         };
-        string site = ProductionSystem.NaturalId(rock.Record, rock.Position);
+        string site = RockSiteId(rock);
         if (player.Production.Machine(site) is not null) verbs.Add(("Loot", () => LootRock(site, rock)));
         return verbs;
     }

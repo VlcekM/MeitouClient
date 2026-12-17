@@ -30,7 +30,7 @@ public sealed partial class PopulationSystem
     /// </summary>
     List<TownBuilding> HouseResidents(TownSite site, FactionData? faction, int factionIndex, ulong seed, IWalkability walk,
         List<BuiltSquad> squads, List<(TownBuilding Building, SquadTemplate Template)> homes, IReadOnlySet<string>? playerOwned,
-        Predicate<SquadTemplate>? admit)
+        Predicate<SquadTemplate>? admit, SpawnCustomizers? customizers = null, long tick = 0)
     {
         string? player = _data.PlayerFaction >= 0 ? _data.FactionRecord(_data.PlayerFaction).Id : null;
         var housed = ResidentHomes.Assign(_data.Db, site.Town, faction, site.Buildings, player, playerOwned, admit);
@@ -57,7 +57,7 @@ public sealed partial class PopulationSystem
             {
                 ulong key = Rng.Mix(SeedSalts.ResidentHome ^ (ulong)site.Index << 40 ^ (ulong)h << 12 ^ (uint)index);
                 var (at, nearY) = SpotIn(b, seed, key);
-                if (BuildOne(template, factionIndex, faction, key, seed, at) is { } one)
+                if (BuildOne(template, factionIndex, faction, key, seed, at, siteIndex: site.Index, customizers: customizers, tick: tick) is { } one)
                     squads.Add(one with { NearY = nearY, Home = b });
             }
         }

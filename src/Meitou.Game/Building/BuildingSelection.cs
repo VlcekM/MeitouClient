@@ -502,7 +502,9 @@ sealed class BuildingSelection(PlayerInterface player)
         Leases.AddLines(focus.Instance, stats);
         InnRentals.AddLines(focus.Instance, stats);
         var snapshot = player.Session.CurrentSnapshot;
-        if (!snapshot.Viewer.NoPlayerShops && snapshot.Players.Count >= 2
+
+        // A counter trades between human factions (Exchange.Apply refuses with fewer than two): a host's seat 0 makes two seats even when alone.
+        if (!snapshot.Viewer.NoPlayerShops && snapshot.HumanFactions.Count >= 2
             && player.Production.Machine(focus.Instance) is { Function: Data.World.TownBuildings.ShopFunction })
             stats.Add(new("", Loc.Tr("Trade"), Action: "meitou:building-shop", ButtonWidth: 0.5f));
         if (playerSite && ShopSignPicker.SpotOf(snapshot, focus.Instance) is not null)
@@ -641,9 +643,10 @@ sealed class BuildingSelection(PlayerInterface player)
         bool playerSite, List<PlayerInterface.HudLine> stats)
     {
         // Not on a player-built site under construction; an owned town house has it while being repaired too.
-        if (mine && site is not { LevelPlacement: null, TownBuilt: false, Complete: false }
+        bool idleSeat = playerSite && site is { Complete: true } && Useable.IsIdleSeat(site.Record);
+        if (mine && (idleSeat || site is not { LevelPlacement: null, TownBuilt: false, Complete: false }
             && (playerSite ? site?.TownName : focus.Town) is { Length: > 0 }
-            && (site?.Record ?? focus.Record) is { } record && DataOf(record) is { HasInterior: true })
+            && (site?.Record ?? focus.Record) is { } record && DataOf(record) is { HasInterior: true }))
         {
             // The player's building with an interior in a town (the original's +0x1f0): a Kenshi_Button2 toggle of width 0.3, Public in Good,
             // Private in BadBright (slots 82 / 83).

@@ -584,15 +584,20 @@ public sealed class NavSystem : IDisposable
     }
 
     /// <summary>
-    /// Gives the long-range grid the player's buildings now, on the pool (their footprints may need reading). Runs one at a time, each from the
-    /// overlay as it is then, so the last one leaves the newest set.
+    /// Gives the long-range grid the player's buildings and their gates now, on the pool (their footprints may need reading). Runs one at a time,
+    /// each from the overlay as it is then, so the last one leaves the newest set.
     /// </summary>
     void UpdatePlayerRoute()
     {
         Task.Run(() =>
         {
             lock (_playerRouteGate)
-                Walkability.Coarse.SetPlayerObstacles(_footprints.Value.Obstacles(Runtime.All(), _levels, _placementHeight));
+            {
+                var placed = Runtime.All();
+                var footprints = _footprints.Value;
+                var obstacles = footprints.Obstacles(placed, _levels, _placementHeight);
+                Walkability.Coarse.SetPlayerObstacles(obstacles, footprints.Gateways(placed, _levels, _placementHeight));
+            }
         });
     }
 

@@ -234,6 +234,11 @@ each frame (`GameHost.UpdateEmitters`, key = the building's instance id). **Engi
   classes): needs-power emitters of once-powered classes play as above; generators, wind generators (efficiency their wind share, each frame), battery banks (the town is assumed to produce power) and furnace-like machines needing no operators
   play; machines that need operators or town power (wells, mines, processors, stills, looms, silos, distillers, the Electrical Workbench) stay silent, since the NPC workers and town grids are not simulated. Level furniture
   that is a bench or generator follows the same rule through its own BUILDING record.
+- **Machine volume** (Meitou only). The Audio settings' Machine volume (`AudioSettings.Machine`, 0-100 %, default 100 %: the game's level) scales
+  every emitter whose AMBIENT_SOUND has `needs power`, dry and sent (`WorldEmitters.MachineGain` through `WwisePlayer.SetObjectGain`, Meitou's own
+  per-object gain, no Wwise call). In the base data those are the drills, wells, generators, batteries, wind generators, processors, stills, looms,
+  benches and lamp hum (**Verified**, the 27 AMBIENT_SOUND records); effects, map features and foliage have the flag forced off, and the fires,
+  ovens, water tanks, ceiling fan and corpse flies do not set it, so they keep their level.
 - **Power switch.** The exe's `FarmBuilding::vfunc_161` (the machine panel's power button) flips `power on`, then sets the `Generator` switch to `On` / `Off` on the GUI object 110 and posts `UI_Generator`
   (**Verified**). Meitou: the building panel's power and battery toggles (`BuildingSelection.SiteAction`, `machine-power` / `machine-battery`) post it the same way before `SetMachinePower`.
 
@@ -542,7 +547,7 @@ parametric EQ (`0x69`), compressor (`0x6C`) and one effect `0x6E` (Unknown).
   switch (`UserConfig.HearFromSelected`, default Camera) moves the listener, the distance limits and the building test to 160 units above the first selected
   character (the camera while none is); the orientation stays the camera's, so the pan matches the screen.
 - **Objects.** `WwisePlayer` registers an object on first use. A sound posted on an object remembers it; its position (`SetPosition`) is read each block
-  (lock-protected). Object 0 is the default object and is never placed. An object never placed is heard at the listener. `UnregisterObject` ends its sounds.
+  (lock-protected). Object 0 is the default object and is never placed. An object never placed is heard at the listener. `UnregisterObject` ends its sounds and drops its posts still waiting for a bank or a delay.
   `SetSwitch` and `SetParameter` take an object (0 = global); a value set on an object wins over the global one. An object-scoped Stop (scope 3) only stops
   sounds started on the posting object.
 - **Position.** A node whose positioning is game-defined (3D, no paths) is placed at its object. Distance and pan come from the object's offset in the

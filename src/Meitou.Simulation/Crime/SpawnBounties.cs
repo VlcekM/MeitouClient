@@ -20,8 +20,8 @@ public static class SpawnBounties
     public const string DefaultEmpire = "defaultEmpireFactionSID";
 
     /// <summary>
-    /// The ledger a character made from <paramref name="record"/> starts with, or null (no CHARACTER record, no chance, a failed roll, or no faction
-    /// to be wanted by).
+    /// The ledger a character made from <paramref name="record"/> starts with, or null (no CHARACTER record, no chance, a failed roll, or no listed
+    /// faction found). A listed faction that books no bounties puts its amount under <see cref="BountyLedger.NoFaction"/>.
     /// </summary>
     public static BountyLedger? Roll(PopulationData data, GameRecord? record, ulong seed, CharacterId id, long tick)
     {
@@ -50,18 +50,17 @@ public static class SpawnBounties
 
         return ledger;
 
-        // Each listed faction books under its legal system, else itself when it books bounties, else nowhere (FUN_140853e20 keys by FUN_140852010;
-        // the original's null key is never read).
+        // Each listed faction books under its legal system, else itself when it books bounties, else under the null key (FUN_140853e20 keys by
+        // FUN_140852010; BountyLedger.NoFaction).
         void Add(int listed)
         {
             if (listed < 0 || listed >= data.Factions.Count) return;
 
-            var fd = data.FactionRecord(listed);
-            int faction = fd.LegalSystem is { } legal ? data.FactionIndex(legal) : -1;
-            if (faction < 0) faction = fd.BooksBounties ? listed : -1;
-            if (faction < 0) return;
+            int faction = CrimeFactions.BookingKey(data.Relations, listed);
+            if (faction < 0) faction = BountyLedger.NoFaction;
+            string name = faction >= 0 ? data.FactionRecord(faction).Name : "";
 
-            var entry = (ledger ??= new BountyLedger()).Get(faction, data.FactionRecord(faction).Name);
+            var entry = (ledger ??= new BountyLedger()).Get(faction, name);
             entry.Amount += value;
             entry.RaisedTick = tick;
         }

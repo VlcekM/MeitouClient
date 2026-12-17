@@ -1293,26 +1293,36 @@ public sealed partial class PopulationSystem
             return;
         }
 
-        if (_work is null) FinishRoamer(world, new BuiltRoamer(id, BuildRoamer(p.TemplateId, p.Faction, p.Key, seed, position, p.MemberCap)));
+        var overrides = p.SpawnOverrides;
+        var customizers = CustomizersOf(world);
+        long tick = world.Tick;
+        int siteIndex = p.Origin;
+        if (_work is null)
+        {
+            var built = BuildRoamer(p.TemplateId, p.Faction, p.Key, seed, position, p.MemberCap, overrides, siteIndex, customizers, tick);
+            FinishRoamer(world, new BuiltRoamer(id, built));
+        }
         else
         {
             string template = p.TemplateId;
             int faction = p.Faction;
             ulong key = p.Key;
             int cap = p.MemberCap;
-            _work.Add(() => _builtRoamers.Enqueue(new BuiltRoamer(id, BuildRoamer(template, faction, key, seed, position, cap))));
+            _work.Add(() => _builtRoamers.Enqueue(new BuiltRoamer(id, BuildRoamer(template, faction, key, seed, position, cap, overrides, siteIndex,
+                customizers, tick))));
         }
     }
 
     /// <summary>
     /// Null when the template is gone or plans no one now (e.g. a save's platoon whose members are all dead or unique). A code mod's spawn
-    /// keeps its member cap (<paramref name="cap"/>, 0: none).
+    /// keeps its member cap (<paramref name="cap"/>, 0: none) and look overrides (<paramref name="spawnOverrides"/>).
     /// </summary>
-    BuiltSquad? BuildRoamer(string templateId, int faction, ulong key, ulong seed, Vector2 position, int cap = 0)
+    BuiltSquad? BuildRoamer(string templateId, int faction, ulong key, ulong seed, Vector2 position, int cap = 0,
+        SpawnOptions? spawnOverrides = null, int siteIndex = -1, SpawnCustomizers? customizers = null, long tick = 0)
     {
         if (_data.Db.Find(templateId) is not { } record) return null;
         var townFaction = faction >= 0 ? _data.FactionRecord(faction) : null;
-        return BuildOne(SquadTemplate.From(record), faction, townFaction, key, seed, position, cap);
+        return BuildOne(SquadTemplate.From(record), faction, townFaction, key, seed, position, cap, spawnOverrides, siteIndex, customizers, tick);
     }
 
     /// <summary>
@@ -1653,12 +1663,32 @@ public sealed partial class PopulationSystem
     /// that plans no one, or a ring with no walkable point found. Serial phases only.
     /// </summary>
     public int SpawnPlatoon(World world, int faction, string templateId, int homeSite, Vector2 around, float minRadius, float maxRadius,
-        long money = 0, int maxMembers = 0)
+        long money = 0, int maxMembers = 0) =>
+        SpawnPlatoon(world, faction, templateId, homeSite, around, minRadius, maxRadius,
+            money == 0 && maxMembers == 0 ? SpawnOptions.Default : new SpawnOptions { Money = money, MaxMembers = maxMembers });
+
+    /// <summary>
+    /// The signature before <c>maxMembers</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public int SpawnPlatoon(
+        World world, int faction, string templateId, int homeSite, Vector2 around, float minRadius, float maxRadius, long money) =>
+        SpawnPlatoon(world, faction, templateId, homeSite, around, minRadius, maxRadius, money, 0);
+
+    /// <summary>
+    /// As <see cref="SpawnPlatoon(World, int, string, int, Vector2, float, float, long, int)"/> with unified <see cref="SpawnOptions"/>:
+    /// starting <see cref="SpawnOptions.Money"/>, <see cref="SpawnOptions.MaxMembers"/>, and look overrides
+    /// (<see cref="SpawnOptions.Female"/>, <see cref="SpawnOptions.AllowedRaces"/>, <see cref="SpawnOptions.RaceOverrides"/>), persisted on the
+    /// platoon across save/load and applied whenever its squad is realized or regenerated. Serial phases only.
+    /// </summary>
+    public int SpawnPlatoon(World world, int faction, string templateId, int homeSite, Vector2 around, float minRadius, float maxRadius,
+        SpawnOptions options)
     {
         if (faction < 0 || faction >= _data.Factions.Count || homeSite < 0 || homeSite >= _data.Sites.Count) return -1;
         if (!float.IsFinite(around.X) || !float.IsFinite(around.Y) || !float.IsFinite(minRadius) || !float.IsFinite(maxRadius)) return -1;
         if (_data.Db.Find(templateId) is not { Type: FcsRecordType.SquadTemplate } record) return -1;
 
+        var effective = options ?? SpawnOptions.Default;
+        int maxMembers = Math.Max(0, effective.MaxMembers);
         var template = SquadTemplate.From(record);
         int id = world.Platoons.PeekId;   // taken only once the spawn succeeds, so a refusal leaves the world as it was
         ulong key = Rng.Mix(SeedSalts.ModPlatoon ^ (ulong)id << 8 ^ (ulong)faction << 40);
@@ -1678,19 +1708,13 @@ public sealed partial class PopulationSystem
             Position = spot,
             Package = package?.Id,
             Job = job,
-            Money = Math.Max(0, money),
+            Money = Math.Max(0, effective.Money),
             ModSpawned = true,
-            MemberCap = Math.Max(0, maxMembers),
+            MemberCap = maxMembers,
+            SpawnOverrides = effective.NormalizeLookOverrides(),
         });
         return id;
     }
-
-    /// <summary>
-    /// The signature before <c>maxMembers</c>, kept for code mods built against it (docs/modding.md "API compatibility").
-    /// </summary>
-    public int SpawnPlatoon(
-        World world, int faction, string templateId, int homeSite, Vector2 around, float minRadius, float maxRadius, long money) =>
-        SpawnPlatoon(world, faction, templateId, homeSite, around, minRadius, maxRadius, money, 0);
 
     /// <summary>
     /// A code mod's player character (engine API, not in the original): one fresh character of the CHARACTER or ANIMAL_CHARACTER record
@@ -1723,17 +1747,18 @@ public sealed partial class PopulationSystem
     public CharacterId SpawnIntoPlayerSquad(World world, int squadId, string recordId, Vector2 at, SpawnOptions options)
     {
         if (world.Characters.Phase == TablePhase.Parallel) return CharacterId.None;
-        if (world.Squads.Find(squadId) is not { } squad || !SquadManagement.PlayerSquads(world).Contains(squad)) return CharacterId.None;
+        if (world.Squads.Find(squadId) is not { } squad || !SquadManagement.IsPlayerSquad(world, squad)) return CharacterId.None;
         if (!float.IsFinite(at.X) || !float.IsFinite(at.Y) || !world.Walkability.IsWalkable(at.X, at.Y)) return CharacterId.None;
 
-        float age = options.Age;
+        var effective = options ?? SpawnOptions.Default;
+        float age = effective.Age;
         if (!float.IsFinite(age) || age < 0) return CharacterId.None;
         if (_data.Db.Find(recordId) is not { Type: FcsRecordType.Character or FcsRecordType.AnimalCharacter } record) return CharacterId.None;
-        if (!options.IgnoreCaps && PlayerSquadFull(world, squad)) return CharacterId.None;
+        if (!effective.IgnoreCaps && PlayerSquadFull(world, squad)) return CharacterId.None;
         if (UniqueCharacters.IsUnique(record) && !world.Uniques.TryClaim(recordId)) return CharacterId.None;
 
         using var setup = world.BeginCharacterSetup();
-        var built = ModMember(world, squad, record, at, age);
+        var built = ModMember(world, squad, record, at, effective);
         var id = SpawnMember(world, built, squad, built.Members[0], !squad.Leader.IsNone, player: true, idle: false, yaw: 0, site: null);
         squad.Members.Add(id);
         if (squad.Leader.IsNone) squad.Leader = id;
@@ -1752,7 +1777,7 @@ public sealed partial class PopulationSystem
     public bool JoinPlayerSquad(World world, CharacterId character, int squadId)
     {
         if (world.Characters.Phase == TablePhase.Parallel) return false;
-        if (world.Squads.Find(squadId) is not { } squad || !SquadManagement.PlayerSquads(world).Contains(squad)) return false;
+        if (world.Squads.Find(squadId) is not { } squad || !SquadManagement.IsPlayerSquad(world, squad)) return false;
 
         var table = world.Characters;
         if (!table.TryResolveNext(character, out int slot) || table.Cold(slot) is not { IsPlayer: false, DiedTick: < 0, IsImprisoned: false })
@@ -1794,15 +1819,18 @@ public sealed partial class PopulationSystem
     /// own template (a stand-in of its id and name when the data has none), a look rolled for its faction, the new character's slot as its
     /// member index, so its name roll is its own, and <paramref name="age"/> as an animal's age.
     /// </summary>
-    BuiltSquad ModMember(World world, Squad squad, Meitou.Data.GameRecord record, Vector2 at, float age)
+    BuiltSquad ModMember(World world, Squad squad, Meitou.Data.GameRecord record, Vector2 at, SpawnOptions options)
     {
         var next = world.Characters.PeekNextId();
         bool animal = record.Type == FcsRecordType.AnimalCharacter;
         var role = squad.Leader.IsNone ? SquadRole.Leader : SquadRole.Squad1;
-        var member = new MemberPlan(record.StringId, role, next.Slot, default, animal, animal ? age : 1);
         ulong key = Rng.Mix(SeedSalts.ModMember ^ Rng.Key(next));
-        var look = _data.Appearances?.Create(record.StringId, _data.FactionRecord(squad.Faction).Id,
-            (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.PlayerLook) & 0x7FFFFFFF));
+        int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.PlayerLook) & 0x7FFFFFFF);
+        var customizers = CustomizersOf(world);
+        var look = CreateLook(record.StringId, _data.FactionRecord(squad.Faction).Id, squad.Faction, lookSeed, templateId: null, siteIndex: -1,
+            isPlayer: true, isAnimal: animal, options, customizers, world.Tick, out var resolved);
+        float age = animal ? (resolved?.Age ?? options.Age) : 1;
+        var member = new MemberPlan(record.StringId, role, next.Slot, default, animal, age);
         var plan = new SquadPlan(TemplateOf(squad), [member], [], []);
         return new BuiltSquad(plan, at, squad.Faction, [new BuiltMember(member, look)], Grounded: true);
     }

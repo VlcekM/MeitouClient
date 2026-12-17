@@ -2429,26 +2429,35 @@ public sealed partial class FixtureRegistry
             && (c.SentenceLength <= 0 || c.SentenceStart + c.SentenceLength <= nowHours);
 
     /// <summary>
-    /// Puts a character in a free cage (the original's enter, locks.md "Cages and beds"): imprisoned state, held at the cage's position and facing,
-    /// orders and path dropped, the cage locked. A captive with a bounty for the cage owner's faction gets a sentence from now
-    /// (<see cref="SentenceHours"/>); one without gets none (served at once, the engine reading of economy.md 11.5). The caller lets go of a carried
-    /// captive first and names it as <paramref name="carrier"/> (None: put in by the system). False when the cage is taken or the character is held,
-    /// carried or carrying. Every caging is kept for its tick (<see cref="CagingsOf"/>) and raised as <see cref="Caged"/>: the hook of the bounty
-    /// claim.
+    /// Puts a character in a free cage (the original's put-in, locks.md "Cages and beds"): imprisoned state, held at the cage's position and
+    /// facing, orders and path dropped, the cage locked. A captive with a bounty for the cage owner's faction gets a sentence from now
+    /// (<see cref="SentenceHours"/>); one without keeps the sentence it had (economy.md 11.5). The caller lets go of a carried captive first and
+    /// names it as <paramref name="carrier"/> (None: put in by the system). False when the cage is taken or the character is held, carried or
+    /// carrying. Every caging is kept for its tick (<see cref="CagingsOf"/>) and raised as <see cref="Caged"/>: the hook of the bounty claim. A
+    /// character getting in by itself goes through <see cref="GetIn"/>.
     /// </summary>
     public bool Imprison(World world, CharacterId prisoner, Fixture cage, float prisonTime = 1, CharacterId? carrier = null) =>
-        Imprison(world, prisoner, cage, prisonTime, carrier, splitSquad: true);
+        Imprison(world, prisoner, cage, prisonTime, carrier, splitSquad: true, putIn: true);
+
+    /// <summary>
+    /// A character getting into a free cage by itself (Task_UseCage 107, <c>FUN_140358040</c>, economy.md 11.5, <b>Verified</b>): imprisoned as
+    /// <see cref="Imprison(World, CharacterId, Fixture, float, CharacterId?)"/>, but its sentence is left as it was. A running sentence keeps its
+    /// deadline (the time spent out of a cage counts), so leaving one cage for another never starts it again.
+    /// </summary>
+    internal bool GetIn(World world, CharacterId prisoner, Fixture cage) =>
+        Imprison(world, prisoner, cage, prisonTime: 1, carrier: null, splitSquad: true, putIn: false);
 
     /// <summary>
     /// Sets the initial fixture of a town template's pre-existing prisoners and slaves, who spawn as a captive squad.
     /// </summary>
     internal bool ImprisonAtSpawn(World world, CharacterId prisoner, Fixture cage) =>
-        Imprison(world, prisoner, cage, prisonTime: 1, carrier: null, splitSquad: false);
+        Imprison(world, prisoner, cage, prisonTime: 1, carrier: null, splitSquad: false, putIn: true);
 
     /// <summary>
-    /// Claims the cage and applies the prisoner's held state, then separates a newly captured squad member when requested.
+    /// Claims the cage and applies the prisoner's held state, then separates a newly captured squad member when requested. Only a put-in
+    /// (<paramref name="putIn"/>) sets a sentence.
     /// </summary>
-    bool Imprison(World world, CharacterId prisoner, Fixture cage, float prisonTime, CharacterId? carrier, bool splitSquad)
+    bool Imprison(World world, CharacterId prisoner, Fixture cage, float prisonTime, CharacterId? carrier, bool splitSquad, bool putIn)
     {
         var table = world.Characters;
         if (cage.Kind != FixtureKind.Cage || !IsFree(table, cage) || !table.TryResolveNext(prisoner, out int s))
@@ -2473,7 +2482,7 @@ public sealed partial class FixtureRegistry
 
         Hold(table, s, c, cage.Position, cage.Yaw);
         if (splitSquad) world.SystemOf<PopulationSystem>()?.SplitOnImprisonment(world, c);
-        SetSentence(world, c, cage, prisonTime);
+        if (putIn) SetSentence(world, c, cage, prisonTime);
 
         // FUN_140330600 assigns the cage's owner handle as well as slave state 1. The resident squad stands in for that handle here.
         int master = CageMaster(world, cage);
@@ -2493,7 +2502,8 @@ public sealed partial class FixtureRegistry
         c.SlaveOwner >= 0 && cage.Owner >= 0 && master >= 0 && RecordOf(cage.Building)?.Designation != PoliceDesignation;
 
     /// <summary>
-    /// A caged character's sentence from the captor faction's booked bounty, or no sentence when it has none.
+    /// A put-in captive's sentence from the captor faction's booked bounty. Without one the sentence it had stays: the original's put-in
+    /// (<c>FUN_140358670</c>) calls the setter <c>FUN_140854950</c> only for a bounty above 0 (economy.md 11.5, <b>Verified</b>).
     /// </summary>
     static void SetSentence(World world, CharacterCold c, Fixture cage, float prisonTime)
     {
@@ -2501,11 +2511,6 @@ public sealed partial class FixtureRegistry
         {
             c.SentenceStart = world.GameHours;
             c.SentenceLength = SentenceHours(entry.Amount, prisonTime);
-        }
-        else
-        {
-            c.SentenceStart = 0;
-            c.SentenceLength = 0;
         }
     }
 
@@ -2672,10 +2677,10 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Frees a prisoner (Task_ReleasePrisoner, economy.md 11.5, <b>Observed</b>): the cage is unlocked (unless its lock let this prisoner out by
-    /// the server's offline rule, <see cref="LocksIn"/>) and emptied, the state and sentence cleared (not the slave state: a slave released by a
-    /// faction other than the player's becomes that faction's slave); when the releaser's faction books bounties its entry and the jail's (the cage
-    /// owner's) are erased. A <paramref name="jailer"/> release (Task_ReleasePrisoner and the engine's stand-ins for it) of a player-faction
-    /// prisoner that is no slave posts "{1} has been released from prison." (<c>FUN_1403570a0</c>, slave test <c>FUN_1405c8aa0</c>,
+    /// the server's offline rule, <see cref="LocksIn"/>) and emptied, the state cleared (not the sentence, economy.md 11.5, nor the slave state: a
+    /// slave released by a faction other than the player's becomes that faction's slave); when the releaser's faction books bounties its entry and
+    /// the jail's (the cage owner's) are erased. A <paramref name="jailer"/> release (Task_ReleasePrisoner and the engine's stand-ins for it) of a
+    /// player-faction prisoner that is no slave posts "{1} has been released from prison." (<c>FUN_1403570a0</c>, slave test <c>FUN_1405c8aa0</c>,
     /// <b>Verified</b>); bail, trade, recruiting and liberators post nothing. The prisoner is put in front of the cage (<see cref="ExitSpot"/>).
     /// False when the character is not imprisoned.
     /// </summary>
@@ -3128,15 +3133,15 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Clears a character's hold: in nothing, no sentence, not kidnapped.
+    /// Clears a character's hold: in nothing, not kidnapped. The sentence stays: the original's hold clear (<c>FUN_140330600</c> with 0), its
+    /// get-out (<c>FUN_1403554b0</c>) and its release (<c>FUN_1403570a0</c>) never write it, so its deadline keeps running out of the cage
+    /// (economy.md 11.5, <b>Verified</b>).
     /// </summary>
     static void Clear(CharacterCold c)
     {
         c.InSomething = HeldState.None;
         c.InWhat = null;
         c.LeavingBed = c.BedExitDone = false;
-        c.SentenceStart = 0;
-        c.SentenceLength = 0;
         c.Kidnapped = false;
     }
 

@@ -28,7 +28,8 @@ sealed class OutpostSeats(PopulationData data)
     /// <summary>
     /// The seats of outpost <paramref name="number"/> (<see cref="TownPlaces.Seats"/>, each piece its stand-in's seat 0) and the faction owning
     /// each (<see cref="TownPlaces.SeatOwners"/>: the building it stands in, else its own), in the order of the player's buildings; their sites are
-    /// noted in <paramref name="seen"/>.
+    /// noted in <paramref name="seen"/>. A piece closed to the public itself (<see cref="BuildSite.Public"/>, a code mod's private seat) is left
+    /// out in an open building too.
     /// </summary>
     public (List<SeatClaim> Seats, Dictionary<TownBuilding, int> Owners) Of(World world, int number, HashSet<string> seen)
     {
@@ -37,9 +38,9 @@ sealed class OutpostSeats(PopulationData data)
 
         foreach (var site in world.Buildings.All)
         {
-            if (!site.Complete || site.Destroyed || !TownPlaceIndex.InOutpost(world, site, number)) continue;
+            if (!IdleSeatPolicy.BuiltSeatOpen(world, site) || !TownPlaceIndex.InOutpost(world, site, number)) continue;
             var building = site.Parent is { } parent ? world.Buildings.Find(parent) : site;
-            if (building is null || !Open(world, building) || StandIn(world, site) is not { } piece) continue;
+            if (building is null || StandIn(world, site) is not { } piece) continue;
 
             seats.Add(new SeatClaim(piece, 0));
             owners[piece] = building.Owner;
@@ -58,13 +59,6 @@ sealed class OutpostSeats(PopulationData data)
 
         foreach (string gone in _standIns.Keys.Where(id => !seen.Contains(id)).ToList()) _standIns.Remove(gone);
     }
-
-    /// <summary>
-    /// Whether the members may go to a piece in <paramref name="building"/> (the building it stands in, else the piece itself): public, as the
-    /// buildings they wander into, and not shut by all its doors locked (the AI-run squad keeps to the player's locks,
-    /// <see cref="SquadAutonomy.KeepsPlayerLocks"/>).
-    /// </summary>
-    static bool Open(World world, BuildSite building) => building.Public && !world.Fixtures.AllDoorsLocked(building.Id);
 
     /// <summary>
     /// The stand-in of <paramref name="site"/> when it is a chair, throne or training dummy (<see cref="TownBuildings.FurnitureSpot"/>,

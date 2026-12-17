@@ -47,6 +47,10 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         /// </summary>
         Foliage,
         /// <summary>
+        /// <see cref="ZoneGeometryGatherer.CutterPosts"/>.
+        /// </summary>
+        CutterPosts,
+        /// <summary>
         /// <see cref="ZoneGeometryGatherer.FeatureTriangles"/> (collision group 14: rocks, cliffs, statues, bridges).
         /// </summary>
         Features,
@@ -142,6 +146,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         Regather((zone, Kind.Buildings));
         Regather((zone, Kind.Roofs));
         Regather((zone, Kind.Foliage));
+        Regather((zone, Kind.CutterPosts));
     }
 
     /// <summary>
@@ -203,13 +208,15 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
-    /// The foliage collision's triangles (<see cref="ZoneGeometryGatherer.FoliageTriangles"/>), gathered and kept per zone like
-    /// <see cref="Buildings"/>, the first time a mod's bodies ask.
+    /// The foliage collision's triangles (<see cref="ZoneGeometryGatherer.FoliageTriangles"/>) and the cutters' posts
+    /// (<see cref="ZoneGeometryGatherer.CutterPosts"/>), each gathered and kept per zone like <see cref="Buildings"/>, the first time they are asked
+    /// for.
     /// </summary>
     public bool Foliage(Vector3 min, Vector3 max, List<Vector3> triangles)
     {
         var add = new Appender(triangles);
-        return Collect(min, max, Kind.Foliage, ref add);
+        bool ready = Collect(min, max, Kind.Foliage, ref add);
+        return Collect(min, max, Kind.CutterPosts, ref add) && ready;
     }
 
     /// <summary>
@@ -243,6 +250,12 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// </summary>
     public bool VisitFeatures<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor =>
         Collect(min, max, Kind.Features, ref visitor);
+
+    /// <summary>
+    /// Hands the visitor the gathered foliage-collision cells' own triangle lists, uncopied (<see cref="IRagdollEnvironment.VisitFoliage"/>).
+    /// </summary>
+    public bool VisitFoliage<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor =>
+        Collect(min, max, Kind.Foliage, ref visitor);
 
     /// <summary>
     /// Adds each run of triangles to a list (<see cref="Buildings"/>, <see cref="Roofs"/>, <see cref="Foliage"/>).
@@ -290,14 +303,16 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
-    /// Whether the zone's building and map-feature triangles are gathered (a failed gather counts, with none), starting both gathers when not asked
-    /// for yet.
+    /// Whether the zone's building, map-feature and foliage triangles are gathered (a failed gather counts, with none), starting the gathers when not
+    /// asked for yet. The foliage is waited for too because bolts meet it (<see cref="VisitFoliage"/>): a loaded zone's flight then never depends on
+    /// whether a worker had finished, as the original's physics scene holds a zone's foliage once the zone is loaded.
     /// </summary>
     public bool ZoneRead(ZoneCoordinate zone)
     {
         bool buildings = Ask(zone, Kind.Buildings).IsCompleted;
         bool features = Ask(zone, Kind.Features).IsCompleted;
-        return buildings && features;
+        bool foliage = Ask(zone, Kind.Foliage).IsCompleted;
+        return buildings && features && foliage;
     }
 
     /// <summary>
@@ -371,6 +386,8 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
                 _gatherer.RoofTriangles(zone, all);
             else if (kind == Kind.Foliage)
                 _gatherer.FoliageTriangles(zone, all);
+            else if (kind == Kind.CutterPosts)
+                _gatherer.CutterPosts(zone, all);
             else if (kind == Kind.Features)
                 _gatherer.FeatureTriangles(zone, all);
             else

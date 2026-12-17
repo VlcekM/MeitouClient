@@ -560,7 +560,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     break;
                 case OperateOrder order:
                     {
-                        var site = Site(world, order.Site) ?? TownMachineSite(world, order.Site);
+                        string siteId = CanonicalSiteId(world, order.Site);
+                        var site = Site(world, siteId) ?? TownMachineSite(world, siteId);
                         if (site is not { Complete: true } || (Ensure(world, site) is not { } machine)) break;
                         var table = world.Characters;
 
@@ -703,7 +704,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var cold = world.Characters.Cold(slot)!;
         if (order.Row == TaskType.Prospecting) return Able(cold) && cold.WaterState != 3 ? OrderCheck.Run : OrderCheck.Blocked();
-        if (order.Site is not { } id || Site(world, id) is not { Complete: true } site || world.Machines.Find(id) is not { } m
+        if (order.Site is not { } rawId) return OrderCheck.Gone;
+        string id = CanonicalSiteId(world, rawId);
+        if (Site(world, id) is not { Complete: true } site || world.Machines.Find(id) is not { } m
             || order.Row == TaskType.UseTurret && TurretPostOf(site) is null) return OrderCheck.Gone;
         if (order.Row == TaskType.OperateStorage)
         {
@@ -741,7 +744,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void IOrderOwner.Restored(World world, OrderEntry order)
     {
-        if (order.Site is { } id && Site(world, id) is { Complete: true } site) Ensure(world, site);
+        if (order.Site is { } rawId && Site(world, CanonicalSiteId(world, rawId)) is { Complete: true } site) Ensure(world, site);
     }
 
     /// <summary>
@@ -759,15 +762,22 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
                 break;
             case TaskType.OperateStorage:
-                TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Haul, TaskType.OperateStorage, TaskSource.Order) { Site = order.Site });
+                string? haulSite = CanonicalSiteOf(world, order.Site);
+                TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Haul, TaskType.OperateStorage, TaskSource.Order) { Site = haulSite });
                 break;
             default:
-                if (table.Cold(slot)!.OperateSite != order.Site)
-                    TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, order.Row, TaskSource.Order) { Site = order.Site });
+                string? targetSite = CanonicalSiteOf(world, order.Site);
+                if (table.Cold(slot)!.OperateSite != targetSite)
+                    TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, order.Row, TaskSource.Order) { Site = targetSite });
 
                 break;
         }
     }
+
+    /// <summary>
+    /// <see cref="CanonicalSiteId"/> of an order's site; null when the order names none.
+    /// </summary>
+    string? CanonicalSiteOf(World world, string? id) => id is null ? null : CanonicalSiteId(world, id);
 
     /// <summary>
     /// A turret site's post (its functionality's <c>use range</c> and <c>gun turret</c>): a town turret's own (its level state's floor and mount,
@@ -1227,6 +1237,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
+        // A new operate or haul start (an order, a list job, the same handler's task again, which ends nothing) drops the last implicit job's timers.
+        var cold = world.Characters.Cold(slot)!;
+        cold.ImplicitCommitUntil = 0;
+        cold.ImplicitTaskUntil = 0;
+
         var site = Site(world, request.Site!)!;
         var m = Ensure(world, site)!;
         if (request.Task == CharacterTask.Haul) StartHaulTrip(world, slot, site, m, ditch: request.Row == TaskType.DitchAllResources);
@@ -1247,6 +1262,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         cold.OperateSite = null;
+        cold.ImplicitCommitUntil = 0;
+        cold.ImplicitTaskUntil = 0;
         cold.HaulSite = null;
         cold.HaulFetch = null;
         cold.Operating = false;
@@ -1307,7 +1324,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (followJob) cold.FollowOrder = CharacterId.None;
         if (followJob || task is CharacterTask.Operate or CharacterTask.Haul or CharacterTask.Sleep) TaskStart.End(world, slot, TaskEnd.Done);
         cold.OperateSite = null;
-        cold.BedCommitUntil = 0;
+        cold.ImplicitCommitUntil = 0;
+        cold.ImplicitTaskUntil = 0;
         cold.HaulSite = null;
         cold.HaulFetch = null;
         cold.Operating = false;
@@ -1365,9 +1383,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 continue;
             }
 
+            id = CanonicalOperateSite(world, cold, id);
             if (n.Task != (byte)CharacterTask.Operate)
             {
                 cold.OperateSite = null;
+                cold.ImplicitCommitUntil = 0;
+                cold.ImplicitTaskUntil = 0;
                 cold.HaulSite = null;
                 cold.HaulFetch = null;
                 cold.Operating = false;
@@ -1391,6 +1412,19 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (world.Machines.Count == 0) _sweep = false;
+    }
+
+    /// <summary>
+    /// Moves an operator's natural rock site onto the zone-saved building standing at that rock (<see cref="CanonicalSiteId"/>); the site id it
+    /// works at.
+    /// </summary>
+    string CanonicalOperateSite(World world, CharacterCold cold, string id)
+    {
+        if (!IsNatural(id)) return id;
+
+        string canonical = CanonicalSiteId(world, id);
+        if (!ReferenceEquals(canonical, id)) cold.OperateSite = canonical;
+        return canonical;
     }
 
     /// <summary>
@@ -1796,6 +1830,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
             Settle(world, i, ref n, cold, site, m);
             OperatingXp(world, cold, m.Data.Stat, dt);
+            SitTimer(world, i, cold);
             return true;
         }
 
@@ -3398,8 +3433,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Put an item into a container's grid (<see cref="ContainerAccess.ContainerFor"/>): at a free cell, or with X below 0 where it first fits
-    /// (<see cref="PutInMachine.Count"/> units); a bag or limb item is refused like the machine's. A worn item re-dresses the character, so a
-    /// weapon put away leaves its hand (#761). Any container takes it, a building shop's stock one too, whose goods it then joins, as the original
+    /// (<see cref="PutInMachine.Count"/> units); a bag or limb item is refused like the machine's, a bag holding items as any building grid does
+    /// (<see cref="InventoryCommands.SiteGridRefusal"/>). A worn item re-dresses the character, so a weapon put away leaves its hand (#761). Any
+    /// container takes it, a building shop's stock one too, whose goods it then joins, as the original
     /// (docs/game/locks.md "Containers"); its stolen mark as <see cref="PutInGrid"/>.
     /// </summary>
     void PutInContainer(World world, Locks.Fixture container, CharacterCold cold, PutInMachine put)
@@ -3417,8 +3453,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
         if (ModKeeps(world, put.Site, container, item, cold, put.Character, StorageUse.Put)) return;
 
+        if (InventoryCommands.SiteGridRefusal(item) is { } refused)
+        {
+            world.Post(put, refused);
+            return;
+        }
+
         string section = GroundBags.IsKey(put.Site) ? "backpack_content" : "main";
-        if (section == "backpack_content" && !InventoryCommands.FitsInBag(item)) return;
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
         if (!PutInGrid(owner, item, storage, put, Player.HeldItemTheft.PutMark(item, container.Owner), section)) return;
 
@@ -3472,7 +3513,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Take an item (<see cref="TakeFromMachine.Count"/> units) out of a container into the character's inventory
-    /// (<see cref="InventoryCommands.MoveInto"/>); what does not fit stays in the container. Taken from another faction's container it is stolen from
+    /// (<see cref="InventoryCommands.MoveInto"/>); what does not fit stays in the container, and money a player's character takes becomes cats
+    /// (<see cref="PlayerSystem.CashTaken"/>). Taken from another faction's container it is stolen from
     /// its resident (<see cref="Crime.CrimeSystem.GoodsMark"/>; unmarked with nobody living there): a Theft and the steal roll
     /// (<see cref="Crime.CrimeSystem.Steal"/>), caught, nothing moves.
     /// </summary>
@@ -3493,7 +3535,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         bool bagFirst = BagFirst(world, cold, take);
         int wanted = InventoryCommands.ClickCount(item, take.Count);
-        if (Caught(world, container, take.Character, InventoryCommands.HasRoomFor(cold.Inventory!, item, bagFirst, cold)))
+        bool room = PlayerSystem.BecomesCats(world, cold, item) || InventoryCommands.HasRoomFor(cold.Inventory!, item, bagFirst, cold);
+        if (Caught(world, container, take.Character, room))
         {
             item.Mark = mark;
             Crime.GoodsTakenObservers.Report(world, take.Character, container.Owner, CharacterId.None, take.Site, item.Record, wanted, caught: true);
@@ -3501,7 +3544,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         string record = item.Record;
-        int moved = InventoryCommands.MoveInto(storage, item, wanted, cold.Inventory!, bagFirst, out bool worn, cold);
+        int moved = TakeInto(world, storage, item, wanted, cold, bagFirst, out bool worn);
         Crime.GoodsTakenObservers.Report(world, take.Character, container.Owner, CharacterId.None, take.Site, record, moved, caught: false);
         if (storage.Items.Contains(item)) item.Mark = mark;   // what stayed keeps its mark
         if (worn) Assembly?.RefreshEquipment(cold);
@@ -3589,12 +3632,18 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Puts an item into the machine's storage grid (<see cref="PutInGrid"/>); a storage refuses what it does not take by hand. False when nothing
-    /// moved.
+    /// Puts an item into the machine's storage grid (<see cref="PutInGrid"/>); a storage refuses what it does not take by hand, and a bag holding
+    /// items (<see cref="InventoryCommands.SiteGridRefusal"/>). False when nothing moved.
     /// </summary>
     static bool PutInStorage(World world, Machine m, Inventory owner, ItemInstance item, PutInMachine put)
     {
         if (m.Storage is not { } storage || m.Closed || item.Contents is not null && item.Section == "backpack_attach") return false;
+        if (InventoryCommands.SiteGridRefusal(item) is { } refused)
+        {
+            world.Post(put, refused);
+            return false;
+        }
+
         if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type))
         {
             world.Post(put, $"{ShownText.Record(m.Data.Id, m.Data.Name)} does not take {item.ShownName()}.");
@@ -3730,6 +3779,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (m.Storage is not { } storage || take.Index < 0 || take.Index >= storage.Items.Count) return true;
 
             var item = storage.Items[take.Index];
+            if (PlayerSystem.BecomesCats(world, cold, item)) return true;
+
             var kept = item.Mark;
             if (mark != StolenMark.None && kept == StolenMark.None) item.Mark = mark;
             bool room = InventoryCommands.HasRoomFor(cold.Inventory!, item, BagFirst(world, cold, take), cold);
@@ -3748,8 +3799,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Takes an item out of a machine's storage grid into the character's inventory (what does not fit stays in the storage); the units taken get
-    /// <paramref name="mark"/> when it is a theft (<see cref="CaughtTaking"/>).
+    /// Takes an item out of a machine's storage grid into the character's inventory (what does not fit stays in the storage, money a player's
+    /// character takes becomes cats); the units taken get <paramref name="mark"/> when it is a theft (<see cref="CaughtTaking"/>).
     /// </summary>
     void TakeStored(World world, Machine m, CharacterCold cold, TakeFromMachine take, StolenMark mark)
     {
@@ -3760,11 +3811,24 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var kept = item.Mark;
         if (mark != StolenMark.None && kept == StolenMark.None) item.Mark = mark;
 
-        int moved = InventoryCommands.MoveInto(storage, item, InventoryCommands.ClickCount(item, take.Count), cold.Inventory!,
-            BagFirst(world, cold, take), out bool worn, cold);
+        int moved = TakeInto(world, storage, item, InventoryCommands.ClickCount(item, take.Count), cold, BagFirst(world, cold, take), out bool worn);
         if (storage.Items.Contains(item)) item.Mark = kept;   // what stayed keeps its mark
         if (moved > 0) world.Machines.Touch();
         if (worn) Assembly?.RefreshEquipment(cold);
+    }
+
+    /// <summary>
+    /// A right click's take of <paramref name="units"/> of <paramref name="item"/> out of <paramref name="from"/> into the taker's inventory
+    /// (<see cref="InventoryCommands.MoveInto"/>), or into its faction's purse as cats when it is money a player's character takes
+    /// (<see cref="PlayerSystem.CashTaken"/>, the whole stack); the units taken.
+    /// </summary>
+    int TakeInto(World world, Inventory from, ItemInstance item, int units, CharacterCold cold, bool bagFirst, out bool worn)
+    {
+        worn = false;
+        int stack = item.Quantity;
+        if (PlayerSystem.CashTaken(world, _towns, cold, from, item)) return stack;
+
+        return InventoryCommands.MoveInto(from, item, units, cold.Inventory!, bagFirst, out worn, cold);
     }
 
     #endregion
