@@ -287,7 +287,7 @@ public sealed class SimulationExtensions
     /// Whether the mods add nothing.
     /// </summary>
     public bool IsEmpty => Systems.Count == 0 && DialogueConditions.Count == 0 && DialogueEffects.Count == 0 && CombatMoves.Count == 0
-        && ItemUses.Count == 0 && JobTypes.Count == 0 && GoalTypes.Count == 0;
+        && ItemUses.Count == 0 && JobTypes.Count == 0 && GoalTypes.Count == 0 && Furniture.Count == 0;
 
     /// <summary>
     /// Each extra system's factory, for log lines that name the mod and the system; weak, so a dropped world's systems go with it.

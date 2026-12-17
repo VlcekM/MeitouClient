@@ -512,4 +512,24 @@ public class FurnitureUseTests
         Assert.Contains("3 use nodes", refused.Message);
         context.SetFurnitureUse(new FurnitureUse(Mine, []) { MinUsers = 3 });
     }
+
+    /// <summary>
+    /// A mod that registers furniture and nothing else still reaches the worlds: its furniture counts as something added, and the production system
+    /// built with it holds the use.
+    /// </summary>
+    [Fact]
+    public void A_mod_with_furniture_alone_reaches_the_world()
+    {
+        var registry = new ModRegistry();
+        var registrations = new ModRegistrations();
+        registrations.Furniture[Mine] = new FurnitureUse(Mine, []) { MinUsers = 2 };
+
+        registry.Commit("saws", registrations);
+
+        Assert.False(registry.Simulation.IsEmpty);
+
+        var options = new StandardSystemOptions { SynchronousPaths = true, Extensions = registry.Simulation };
+        var systems = StandardSystems.Build(SyntheticTown.Data(SyntheticTown.Database()), new OpenGroundWalkability(SyntheticTown.Ground), options);
+        Assert.Equal(2, systems.Systems.OfType<ProductionSystem>().Single().FurnitureOf(Mine)?.MinUsers);
+    }
 }
