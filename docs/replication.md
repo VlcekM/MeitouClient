@@ -850,7 +850,7 @@ list (a keyframe has every non-empty member); a zone that had elements and has n
 version, the ruins', the ground items') did not move keeps the lists of the send before without being split again. The replica composes each member from the held zones in zone-key order, so
 its order within the list is not the server's (equality is compared as a multiset, filtered by the view: `ReplicaEqualityTests`); the machines are the exception, kept in the server's order by
 the **global** stream's list of machine sites (`IReadOnlyList<string>`, an element list) and composed as the union of the zones' machines and the faction's friendly ones, the seat's replaced
-ones and its extras. **Global**: the public world members that are not spatial (`SpatialMembers.Global`), the tables' new entries (strings and animation clips, appended in id order by any encoder
+ones and its extras. **Global**: the public world members that are not spatial (`SpatialMembers.Global`), the tables' new entries (strings and animation clips: name, length, definition, looping and record id; appended in id order by any encoder
 thread; a keyframe has them all and a reader starts its tables again) and the machine sites. The members are compared by their encoded bytes; a member that is the same object as in the send
 before, or whose revision did not move (`NestBuildings`, `NestMeshes`, `Ruins`, `EmptiedHouses`, `GroundItems`, `Machines`), is not encoded again (`MemberEncoder.TrustReferences` turns the
 shortcuts off). A character object is trusted unchanged when it is the same object in two sends at most `TrustedPublishGap` (2) publishes apart (the snapshot ring refills an object after

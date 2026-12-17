@@ -1326,13 +1326,13 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     void PoseDerived(PoseScratch scratch, CharacterPoseSetup setup, CharacterCold cold)
     {
         var layers = new List<ActiveLayer>();
+        foreach (var (def, time) in setup.Fixed) layers.Add(new ActiveLayer(def, time, 1));
         foreach (var layer in LayersOf(cold))
         {
-            if (setup.Rig.Layer(_rigs.Database, layer.Name, setup.Animal) is { } def)
-                layers.Add(new ActiveLayer(def, MathF.Max(layer.Time, 0), layer.Weight));
+            if (setup.Rig.Layer(_rigs.Database, layer.Name, layer.RecordId, setup.Animal) is { } def)
+                layers.Add(new ActiveLayer(def, MathF.Max(layer.Time, 0), layer.Weight) { Loops = layer.Loops });
         }
 
-        foreach (var (def, time) in setup.Fixed) layers.Add(new ActiveLayer(def, time, 1));
         scratch.PoseDerived(setup.Shape, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(layers));
     }
 

@@ -31,6 +31,11 @@ public readonly record struct AnimationLayer(string Name, float Time, float Weig
     /// Whether the clip loops across <see cref="Length"/> (false for one-shot actions and combat techniques, which never wrap around their end).
     /// </summary>
     public bool Loops { get; init; } = true;
+    /// <summary>
+    /// The ANIMATION or COMBAT_TECHNIQUE record's string id (null: look up by <see cref="Name"/> alone, as for animals or direct clip names), so
+    /// the renderer picks the exact record's clip and track masks when two records share a name.
+    /// </summary>
+    public string? RecordId { get; init; }
 }
 
 /// <summary>
