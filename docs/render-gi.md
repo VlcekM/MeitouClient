@@ -61,7 +61,7 @@ border RG16F. Seam borders copy opposite edges.
 32 spherical-Fibonacci rays/probe with rotated directions; 64 with the "GI 64 probe rays" row (Graphics > Lighting > Indirect light,
 off at start). A miss sees the sky's light from its
 direction; hits combine albedo (terrain hits sample `uGiGround`, the biome ground map baked with `WorldColour * 1.2` to match far terrain albedo, rather than untinted `uWeatherGround`), shadowed sun, lamp light and previous probe irradiance.
-**Bounce colour in linear lighting** (`giBounceAlbedo`, `GiShaders.HitShadeAt(bounce: true)`; tied to `LightModel.Linear` via `SunLight.w`, mirror reflections excluded): when linear lighting is on, bounce hit albedo lifts chromaticity via `pow(c, 1.55)` rescaled back to `c`'s luminance (capped at `1.2`, preserving neutral greys and energy) and direct sunlight at the bounce hit scales by `1.45` (ambient, sky and lamps stay unscaled so night and interiors are unchanged). **Observed** (The Hub, 15:00, paused, before/after): open sunlit sand unchanged (`R/G/B 195/148/128`), shaded wall under stairs shifts from `R/B 1.58, R/G 1.35` to `R/B 1.91, R/G 1.58`, shaded awning from `R/B 1.52` to `1.61`. Metal uses the same shader and constants (untested on macOS).
+**Bounce colour in linear lighting** (`giBounceAlbedo`, `GiShaders.HitShadeAt(bounce: true)`; tied to `LightModel.Linear` via `SunLight.w`, mirror reflections excluded): when linear lighting is on, bounce hit albedo lifts chromaticity via `pow(c, 1.55)` rescaled back to `c`'s luminance (capped at `1.20`, preserving neutral greys, energy and natural character skin) and direct sunlight at the bounce hit scales by `1.55` (ambient, sky and lamps stay unscaled so night and interiors are unchanged). Metal uses the same shader and constants (untested on macOS).
 **Light from irradiance** (`radianceFrom`, `skyRadiance`): the sky's cube and the probes hold irradiance (a cosine sum over a hemisphere); a ray
 that takes the irradiance towards its direction as the light from it sums the cosine twice and mixes in the far half (the ground, under a ray
 just above the horizon). In the first two spherical-harmonic bands E(d) = a0 + 2/3 a1.d, so the light is 1.25 E(d) - 0.25 E(-d) (clamped at 0)
@@ -78,6 +78,7 @@ fade to zero (snap below0.001). Cosine-weight irradiance, cosine^50 distance mom
 adjusts with cadence and is the 32-ray memory at either count, so 64 rays halve the noise variance at the same response.
 Four-phase round robin; far probes every second round, fog-hidden probes slower. Preserve the
 same effective history when updates slow; a newly invalid tile cannot contribute stale light.
+`GiProbes.AdaptiveHysteresis` (shared with `MetalProbeGi`, untested on macOS) holds steady `0.97` at rest/1x, eases to `0.88` under time acceleration, and drops to `0.55` for three full probe rounds on sudden sun/hour jumps (`LightingFast`), while `GiCache` / `MetalGiCache` force stride 1 so visible radiance-cache cells converge together without patchwork.
 
 Eight neighbouring probes use trilinear, facing and Chebyshev visibility weights. Near cascade
 wins, far fills outside near, sky outside both. A point whose near probes are all invalid looks

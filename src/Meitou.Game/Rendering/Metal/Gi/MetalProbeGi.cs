@@ -185,6 +185,21 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     MetalTracedSun? _sun;
 
     /// <summary>
+    /// Last frame's sun light and direction, and remaining fast-converge frames (<see cref="GiProbes.AdaptiveHysteresis"/>).
+    /// </summary>
+    Vector3 _lastSunLight, _lastLightDir;
+
+    /// <summary>
+    /// See <see cref="_lastSunLight"/>.
+    /// </summary>
+    int _fastFrames;
+
+    /// <summary>
+    /// Whether the sun or sky lighting is changing rapidly (hour jump or time acceleration).
+    /// </summary>
+    internal bool LightingFast { get; private set; }
+
+    /// <summary>
     /// The traced scene (the radiance cache traces it too).
     /// </summary>
     internal MetalGiScene Scene => _scene;
@@ -602,25 +617,20 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     }
 
     /// <summary>
-    /// The hysteresis of one update (<see cref="GiProbes"/>' rule: the memory of 32 rays whatever the count).
-    /// </summary>
-    static float UpdateHysteresis(int phases)
-    {
-        float h = MathF.Pow(Hysteresis, phases);
-        float k = (1 - h) / (1 + h) * GiProbes.DefaultRays / GiProbes.MaxRays;
-        return (1 - k) / (1 + k);
-    }
-
-    /// <summary>
     /// This update's constants into the slot's buffer (<see cref="GiProbes.Constants"/>, the shaders' <c>Params</c>).
     /// </summary>
     void WriteConstants(int phase, WorldLamps? lamps)
     {
         var g = _ctx.Globals;
         bool ground = !GiProbes.GroundTexture(g).IsNull;
+        var sunLight = Read<Vector3>(g, "uAtmoSunLight");
+        var lightDir = Read<Vector4>(g, "uAtmoLight");
+        float perFrame = GiProbes.AdaptiveHysteresis(Hysteresis, Phases, sunLight, new Vector3(lightDir.X, lightDir.Y, lightDir.Z),
+            ref _lastSunLight, ref _lastLightDir, ref _fastFrames, out bool fast);
+        LightingFast = fast;
         var constants = new GiProbes.Constants
         {
-            Params = new Vector4(1, phase, Phases, UpdateHysteresis(Phases)),
+            Params = new Vector4(1, phase, Phases, GiProbes.UpdateHysteresis(perFrame, Phases)),
             Grid0 = _grid[0],
             Grid1 = _grid[1],
             Grid2 = _grid[2],
@@ -629,8 +639,8 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
             Room1 = _room[1],
             Rotation = RandomRotation(),
             Origin = new Vector4(_scene.Origin, Updates),
-            SunLight = new Vector4(Read<Vector3>(g, "uAtmoSunLight"), Sky.LightModel.Linear ? 1f : 0f),
-            LightDir = Read<Vector4>(g, "uAtmoLight"),
+            SunLight = new Vector4(sunLight, Sky.LightModel.Linear ? 1f : 0f),
+            LightDir = lightDir,
             Maps = Read<Vector4>(g, "uAtmoMaps"),
             SkyShape = Read<Vector4>(g, "uAtmoAmbientShape"),
             Albedo = new Vector4(ObjectAlbedo, ground ? 1 : 0),
