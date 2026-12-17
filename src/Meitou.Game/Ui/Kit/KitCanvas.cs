@@ -102,7 +102,7 @@ internal sealed class KitCanvas
         float centerW = MathF.Max(MathF.Max(780f * Scale, spanW * 1.95f), viewportW * 0.62f);
         float centerH = MathF.Max(360f * Scale, reachY * 2.4f);
         var centerRect = new UiRect(cx - centerW * 0.5f, -centerH * 0.34f, centerW, centerH);
-        Renderer.RadialGradient(centerRect, v with { W = 0.66f * a }, clear, 0f, new Vector2(0f, -centerH * 0.16f));
+        Renderer.RadialGradient(centerRect, v with { W = 0.36f * a }, clear, 0f, new Vector2(0f, -centerH * 0.16f));
     }
 
     /// <summary>

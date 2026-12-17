@@ -197,22 +197,28 @@ internal sealed class HudBanners
         float lineH = 7f * s;
         float shownW = MathF.Min(textW, maxW - 16f * s);
         float fullLineW = MathF.Min(MathF.Max(260f * s, shownW + 48f * s), maxW);
-        float lineW = fullLineW * banner.BiomeLineExpand;
-        if (lineW > 1f)
+        float expand = banner.BiomeLineExpand;
+        float revealW = fullLineW * expand;
+        if (revealW > 1f)
         {
             float lineY = textR.Y + textR.Height - 4f * s;
-            var lineR = new UiRect(centerX - lineW * 0.5f, lineY, lineW, lineH);
-            var shadowR = new UiRect(lineR.X + 1.2f * s, lineR.Y + 1.8f * s, lineR.Width, lineR.Height);
+            var revealR = new UiRect(centerX - revealW * 0.5f, lineY, revealW, lineH);
+            var shadowR = new UiRect(revealR.X + 1.2f * s, revealR.Y + 1.8f * s, revealR.Width, revealR.Height);
             var atlas = canvas.Renderer.Atlas;
             if (atlas.HasAtlas && atlas.BiomeLine.Valid)
             {
-                canvas.Renderer.Sprite(atlas.BiomeLine, shadowR, new Vector4(0f, 0f, 0f, 0.55f * a));
-                canvas.Renderer.Sprite(atlas.BiomeLine, lineR, canvas.Tokens.PaperLight with { W = a });
+                var b = atlas.BiomeLine.BoundsUv;
+                float du = b.Z - b.X;
+                float half = 0.5f * expand;
+                var cropUv = new Vector4(b.X + du * (0.5f - half), b.Y, b.X + du * (0.5f + half), b.W);
+                float edgeFade = MathF.Min(0.18f, (1f - expand) * 0.25f);
+                canvas.Renderer.Texture(atlas.Atlas, shadowR, cropUv, new Vector4(0f, 0f, 0f, 0.55f * a), sideFade: edgeFade);
+                canvas.Renderer.Texture(atlas.Atlas, revealR, cropUv, canvas.Tokens.PaperLight with { W = a }, sideFade: edgeFade);
             }
             else
             {
                 canvas.Renderer.Rect(shadowR, new Vector4(0f, 0f, 0f, 0.45f * a));
-                canvas.Renderer.Rect(lineR, canvas.Tokens.PaperLight with { W = a * 0.88f });
+                canvas.Renderer.Rect(revealR, canvas.Tokens.PaperLight with { W = a * 0.88f });
             }
         }
 

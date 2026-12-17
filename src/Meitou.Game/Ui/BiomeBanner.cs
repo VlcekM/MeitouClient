@@ -16,14 +16,14 @@ sealed class BiomeBanner(PlayerInterface player)
 
     /// <summary>
     /// The seconds the banner holds (it fades in at 2 per second before, out at 1 per second after) and the least time between two banners
-    /// (<b>Verified</b>).
+    /// (<b>Verified</b>). Meitou UI holds 0.5 s longer.
     /// </summary>
-    const float BiomeHoldSeconds = 5, BiomeCooldownSeconds = 30;
+    const float BiomeHoldSeconds = 5, MeitouHoldSeconds = 5.5f, BiomeCooldownSeconds = 30;
 
     /// <summary>
-    /// Duration (in seconds) of the Meitou HUD bottom line's expand-on-enter and contract-on-exit animations.
+    /// Duration (in seconds) of the Meitou HUD bottom line's reveal-from-centre on enter and conceal-to-centre on exit.
     /// </summary>
-    const float LineExpandSeconds = 0.80f, LineContractSeconds = 0.85f;
+    const float LineExpandSeconds = 1.60f, LineContractSeconds = 0.95f;
 
     /// <summary>
     /// The host's BIOME_GROUP at a world position: its string id and name; null when there is no weather or areas map.
@@ -56,8 +56,8 @@ sealed class BiomeBanner(PlayerInterface player)
     internal float BiomeAlpha => _biomeAlpha;
 
     /// <summary>
-    /// Eased <c>0..1</c> width factor for the Meitou HUD's animated bottom underline: expands outward from centre on enter, holds at 1, and
-    /// contracts back to centre as the banner fades out.
+    /// Eased <c>0..1</c> reveal factor for the Meitou HUD's animated bottom underline: slowly unveils outward from centre on enter, holds at 1, and
+    /// conceals back to centre as the banner fades out.
     /// </summary>
     internal float BiomeLineExpand
     {
@@ -66,7 +66,7 @@ sealed class BiomeBanner(PlayerInterface player)
             if (!BiomeShown) return 0f;
             if (_biomeHold > 0f)
             {
-                float t = Math.Clamp((BiomeHoldSeconds - _biomeHold) / LineExpandSeconds, 0f, 1f);
+                float t = Math.Clamp((_activeHoldSeconds - _biomeHold) / LineExpandSeconds, 0f, 1f);
                 float inv = 1f - t;
                 return 1f - inv * inv * inv;
             }
@@ -78,9 +78,9 @@ sealed class BiomeBanner(PlayerInterface player)
     }
 
     /// <summary>
-    /// The seconds the banner still holds, the seconds until another may start, and its alpha.
+    /// The seconds the banner still holds, the hold duration it started with, the seconds until another may start, and its alpha.
     /// </summary>
-    float _biomeHold, _biomeCooldown, _biomeAlpha;
+    float _biomeHold, _activeHoldSeconds = BiomeHoldSeconds, _biomeCooldown, _biomeAlpha;
 
     /// <summary>
     /// Whether the banner shows.
@@ -130,8 +130,9 @@ sealed class BiomeBanner(PlayerInterface player)
         if (here.Id != _biomeGroup && _biomeCooldown <= 0 && !blocked
             && here.Name != "NONE" && here.Id != WeatherData.NoneRegionId)
         {
+            _activeHoldSeconds = player.UiMode == UiMode.Meitou ? MeitouHoldSeconds : BiomeHoldSeconds;
             (_biomeName, BiomeShown, _biomeAlpha, _biomeHold, _biomeCooldown) =
-                (ShownText.Record(here.Id, here.Name), true, 0, BiomeHoldSeconds, BiomeCooldownSeconds);
+                (ShownText.Record(here.Id, here.Name), true, 0, _activeHoldSeconds, BiomeCooldownSeconds);
             player.InterfaceSounds.Sound("Notifications", "Notifications", "New_Biome");
         }
         else if (BiomeShown)
