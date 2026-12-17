@@ -43,7 +43,14 @@ clamped.
 
 **Verified** (compared both gender configs in `data/editor/editor_data_human.xml` and `editor_data_sundemon.xml`):
 Greenlanders have six `Skin Tone` stops, from RGB (255, 255, 255) to (67, 64, 69). Scorchlanders use
-(47, 54, 59) and (43, 65, 82). Both genders of each race use the same stops.
+(47, 54, 59) and (43, 65, 82). Both genders of each race use the same stops. Shek (`editor_data_bone_people.xml`) have the Greenlanders' six.
+
+**Verified** (decompilation: `FUN_1405ebd50` builds the slider, `FUN_1405ea870` → `FUN_14006e340` turns a position into the colour,
+`FUN_14006e460` the stored colour back into a position; harness: a Shek's slider ends at 50): a `ColourRange` of n stops is a slider of
+0..(n-1)×10; position p is stop ⌊p/10⌋ lerped towards the next by the remainder/10, written as the `Skin Tone` vec3. The shader then takes
+1 − that colour (`FUN_140531430`) into the formula below. Meitou (`AppearanceColourRange.ColourAt`, `CharacterDraft.Nearest`) is the same.
+**Observed** (#2746: female Shek at 50 in the original's editor and Meitou's Faithful stage): skin about 25 of 255 and darkened horns in
+both. The Meitou looks (the bar, the `previewsun` studio) light the same albedo brighter, so the darkest tone reads dark grey-brown there.
 
 **Observed** (Kenshi x64 disassembly: template initialization `@ 140073fb2`, randomizers'
 final copies `@ 14007acc2`, `@ 14007bc2d`, `@ 14007bfda`): randomization restores `Posture`
