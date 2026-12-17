@@ -310,6 +310,16 @@ static class GiShaders
         """;
 
     /// <summary>
+    /// The game sums its lights in the values it shows, which the display raises to 2.2: two equal lights show 4.6 times one. The GI's rays are summed
+    /// as light instead (docs/render-gi.md "Summed as light"): each ray's value decoded, the sum encoded again before it is stored, so every reader
+    /// takes it as the game's ambient. <c>extra.w</c>: the power (<see cref="GiProbes.LightPower"/>).
+    /// </summary>
+    const string LightCodec = """
+        vec3 giDecode(vec3 c) { return pow(max(c, vec3(0.0)), vec3(extra.w)); }
+        vec3 giEncode(vec3 c) { return pow(max(c, vec3(0.0)), vec3(1.0 / extra.w)); }
+        """;
+
+    /// <summary>
     /// What a shader that shades ray hits needs (the probe trace, <see cref="GiCacheShaders.Trace"/>): the vertex fetches, the ambient lookups, the
     /// cut-out test and the lamps' shadow rays. Needs its names in scope: <c>geometries</c>, <c>maps</c>, <c>origin</c>, <c>uScene</c>.
     /// </summary>
@@ -334,7 +344,6 @@ static class GiShaders
         // two spherical-harmonic bands E(d) = a0 + 2/3 a1.d, so the light a0 + a1.d is 1.25 E(d) - 0.25 E(-d), and the cosine sum of it gives E back
         // (docs/render-gi.md "Probes").
         vec3 radianceFrom(vec3 ahead, vec3 behind) { return max(1.25 * ahead - 0.25 * behind, vec3(0.0)); }
-        vec3 skyRadiance(vec3 dir) { return radianceFrom(skyIrradiance(dir), skyIrradiance(-dir)); }
         {{HitCutout}}
         #define TRACE(q) while (rayQueryProceedEXT(q)) { if (solid(rayQueryGetIntersectionInstanceCustomIndexEXT(q, false) + rayQueryGetIntersectionGeometryIndexEXT(q, false), rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false))) rayQueryConfirmIntersectionEXT(q); }
 
@@ -366,6 +375,15 @@ static class GiShaders
             }
             return rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
         }
+        {{LightCodec}}
+        // The light a hit sends back (HitShadeAt's terms), decoded; the sun's and the lamps' part of it scaled by the bounce intensity row.
+        vec3 giBounceLight(vec3 colour, vec3 sun, vec3 ambient, vec3 lamps)
+        {
+            vec3 still = giDecode(colour * ambient);
+            return still + (giDecode(colour * (sun + ambient + lamps)) - still) * sunLight.w;
+        }
+        // The sky's light from dir, decoded: the two irradiances are decoded first, so that its cosine sum is the sky's irradiance decoded.
+        vec3 skyLight(vec3 dir, vec3 scale) { return radianceFrom(giDecode(skyIrradiance(dir) * scale), giDecode(skyIrradiance(-dir) * scale)); }
         // The bounce saturation row (s: 1 the hit's own colour): the colour pushed away from its grey (Rec. 709 luminance) or towards it.
         vec3 giBounceColour(vec3 c, float s)
         {
@@ -432,7 +450,7 @@ static class GiShaders
             // The lamps around the hit; indoor sources are visibility-tested so occluded lamp light cannot bounce through walls.
             vec3 lamps = vec3(0.0), lampSpecular = vec3(0.0);
             if (uLightGrid.w > 0.5) lampLight(hit, n, -dir, 1.0, 1.0, lamps, lampSpecular);
-            {{(bounce ? "sun *= sunLight.w;\n            lamps *= sunLight.w;\n            colour = giBounceColour(colour, extra.z);" : "")}}
+            {{(bounce ? "colour = giBounceColour(colour, extra.z);" : "")}}
         """;
 
     /// <summary>
@@ -503,7 +521,7 @@ static class GiShaders
     /// The probe trace (docs/render-gi.md "Probes"): one workgroup per probe, one ray per invocation (<see cref="GiProbes.Rays"/>, spherical
     /// Fibonacci directions turned by the frame's random rotation). A ray that hits sees the surface lit as the lighting pass lights it, without
     /// specular: a constant albedo (the terrain: the ground colour map) times the sun through a shadow ray and the probes' own irradiance of the
-    /// last frame there (the bounces beyond the first). A ray that misses sees the sky's light from its direction (skyRadiance). Back faces of objects
+    /// last frame there (the bounces beyond the first). A ray that misses sees the sky's light from its direction (skyLight). Back faces of objects
     /// count as dark and give a negative distance (the blend marks probes that see many as inside).
     /// </summary>
 
@@ -590,7 +608,7 @@ static class GiShaders
             uint slot = gl_WorkGroupID.x * gl_WorkGroupSize.x + ray;
             if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
             {
-                rays[slot] = vec4(skyRadiance(dir) * {{F(1 - Data.World.KenshiLighting.DielectricSpecular)}} * am.rgb * env, 1e6);
+                rays[slot] = vec4(skyLight(dir, {{F(1 - Data.World.KenshiLighting.DielectricSpecular)}} * am.rgb * env), 1e6);
                 return;
             }
             float t = rayQueryGetIntersectionTEXT(rq, true);
@@ -603,7 +621,7 @@ static class GiShaders
                 return;
             }
         {{HitShade}}
-            rays[slot] = vec4(colour * (sun + ambient + lamps), t);
+            rays[slot] = vec4(giBounceLight(colour, sun, ambient, lamps), t);
         }
         """;
 
@@ -641,6 +659,7 @@ static class GiShaders
         layout(set = 0, binding = 6, std430) readonly buffer ProbeList { uint probeList[]; };
         {{Sleep}}
         {{GridLookup}}
+        {{LightCodec}}
         shared vec4 sRays[{{rays}}];
         shared vec3 sDirs[{{rays}}];
         shared uint sBack, sNear;
@@ -724,7 +743,7 @@ static class GiShaders
                     sum += sRays[r].rgb * w;
                     total += w;
                 }
-                vec3 value = total > 1e-4 ? sum / total : vec3(0.0);
+                vec3 value = total > 1e-4 ? giEncode(sum / total) : vec3(0.0);
                 vec4 old = imageLoad(uIrradiance, irrOrigin + src);
                 vec4 blended = mix(vec4(value, valid ? 1.0 : 0.0), old, hysteresis);
                 if (!valid && blended.a < 0.001) blended.a = 0.0;

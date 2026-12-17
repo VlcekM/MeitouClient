@@ -215,14 +215,15 @@ internal sealed unsafe class GiProbes : IDisposable
     public int Rays { get; set; } = DefaultRays;
 
     /// <summary>
-    /// The "GI bounce intensity" row at start: the sun and lamps at a hit times 2.5, brighter bounced light than the physical 1.
+    /// The "GI bounce intensity" row at start: the sun and lamps at a hit as they are. Above it, with the colour's saturation raised as
+    /// well, people and wood in shade over red ground glowed orange.
     /// </summary>
-    public const float DefaultBounceIntensity = 2.5f;
+    public const float DefaultBounceIntensity = 1f;
 
     /// <summary>
-    /// The "GI bounce saturation" row's start: the hit colour a little more saturated than the surface's own, the look chosen against the sand (2026-12-11).
+    /// The "GI bounce saturation" row's start: the surface's own colour.
     /// </summary>
-    public const float DefaultBounceSaturation = 1.8f;
+    public const float DefaultBounceSaturation = 1f;
 
     /// <summary>
     /// The sun and lamps at the rays' hits are scaled by it (the "GI bounce intensity" row; <c>sunLight.w</c> in the hit shaders).
@@ -233,6 +234,12 @@ internal sealed unsafe class GiProbes : IDisposable
     /// The saturation of the rays' hit colour (the "GI bounce saturation" row; <c>extra.z</c> in the hit shaders).
     /// </summary>
     public float BounceSaturation { get; set; } = DefaultBounceSaturation;
+
+    /// <summary>
+    /// The power the GI's rays are decoded by before they are summed (<c>extra.w</c>, <see cref="GiShaders"/>'s <c>giDecode</c>): the one the
+    /// composite shows the scene with.
+    /// </summary>
+    public const float LightPower = 2.2f;
 
     /// <summary>
     /// The probes of the far cascade are traced and blended on one of every this many of their rounds, with the hysteresis of that many updates in
@@ -774,7 +781,7 @@ internal sealed unsafe class GiProbes : IDisposable
             SkyShape = Read<Vector4>(g, "uAtmoAmbientShape"),
             RayLength = new Vector4(Grid[0].RayLength, Grid[1].RayLength, SleepPeriod, HiddenPeriod),
             LightGrid = lamps?.Grid ?? default,
-            Extra = new Vector4(0, FarPeriod > 1 ? FarPeriod : 1, BounceSaturation, 0),
+            Extra = new Vector4(0, FarPeriod > 1 ? FarPeriod : 1, BounceSaturation, LightPower),
             Cloud = Read<Vector4>(g, "uAtmoCloud"),
             CloudWind = Read<Vector4>(g, "uAtmoCloudWind"),
             Sun = Read<Vector4>(g, "uAtmoSun"),

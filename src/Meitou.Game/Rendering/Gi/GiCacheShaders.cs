@@ -390,7 +390,7 @@ static class GiCacheShaders
         // it).
         vec3 cached(vec3 end, vec3 dir)
         {
-            return radianceFrom(probeOrSky(end, dir), probeOrSky(end, -dir));
+            return radianceFrom(giDecode(probeOrSky(end, dir)), giDecode(probeOrSky(end, -dir)));
         }
         // One ray's light: a hit lit as a probe ray's, on either side (the underside of a tent's canvas is a surface: it is drawn one-sided and the probes where the ray
         // started moved from frame to frame, docs/render-gi.md "Radiance cache"); a miss, the probes at its end. Clamped per channel (KenshiNative's firefly clamp).
@@ -417,13 +417,13 @@ static class GiCacheShaders
                 world += dir * (through + 0.05);
                 reach = max(reach - through - 0.05, 0.01);
             }
-            if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT) return min(cached(start + dir * cacheReach.x, dir), vec3(cacheReach.y));
+            if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT) return min(cached(start + dir * cacheReach.x, dir), giDecode(vec3(cacheReach.y)));
             float t = rayQueryGetIntersectionTEXT(rq, true);
             int record = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
             Geometry g = geometries[record];
             float env = lightDir.w;
         {{GiShaders.HitShade}}
-            return min(colour * (sun + ambient + lamps), vec3(cacheReach.y));
+            return min(giBounceLight(colour, sun, ambient, lamps), giDecode(vec3(cacheReach.y)));
         }
 
         // A subset traced again whose light moved by more than {{F(GiCache.ChangeShare * 100)}} % of the cell's (the same directions: in a still scene it does not move at all): a
@@ -496,7 +496,7 @@ static class GiCacheShaders
                 if (i == 0u)
                 {
                     vec3 traced = partial[0] / float(gl_WorkGroupSize.x);
-                    if (subsets == 1 && changed(unpackLight(ring[slot * RING + k]), traced, cell.light.rgb, (mask & (1u << k)) != 0u)) mask = 0u;
+                    if (subsets == 1 && changed(unpackLight(ring[slot * RING + k]), traced, giDecode(cell.light.rgb), (mask & (1u << k)) != 0u)) mask = 0u;
                     ring[slot * RING + k] = packLight(traced);
                 }
                 mask |= 1u << k;
@@ -507,7 +507,7 @@ static class GiCacheShaders
             for (uint k = 0u; k < RING; k++)
                 if ((mask & (1u << k)) != 0u) total += unpackLight(ring[slot * RING + k]);
             float valid = float(bitCount(mask));
-            cells[slot].light = vec4(total / valid, valid / float(RING));
+            cells[slot].light = vec4(giEncode(total / valid), valid / float(RING));
             cells[slot].point = vec4(point, min(kept + 1.0, 64.0));
             cells[slot].normal = vec4(normalSum, float(mask));
             sums[slot * 2u] = uvec4(0u);
