@@ -13,15 +13,24 @@ namespace Meitou.Game.Rendering.Terrain;
 public static class NormalHeight
 {
     /// <summary>
+    /// <see cref="FromNormals(byte[], int, out float, float, bool)"/> in the game's frame (the red as stored).
+    /// </summary>
+    public static byte[] FromNormals(byte[] rgba, int size, out float steepness, float tilt = 0) => FromNormals(rgba, size, out steepness, tilt, false);
+
+    /// <summary>
     /// An R8 height (rows top first) from an RGBA8 normal map of <paramref name="size"/>² texels (a power of two), and its steepness: its
     /// root-mean-square slope per texel, the height range counted as 1 (<see cref="Steepness"/>). <paramref name="tilt"/>: each frequency also times
-    /// (cycles a tile / 2)^tilt (0: none).
+    /// (cycles a tile / 2)^tilt (0: none). <paramref name="mirrorU"/>: the red is turned round first, as <see cref="NormalFrame.Fix"/> lights a map
+    /// found mirrored.
     /// </summary>
-    public static byte[] FromNormals(byte[] rgba, int size, out float steepness, float tilt = 0)
+    public static byte[] FromNormals(byte[] rgba, int size, out float steepness, float tilt, bool mirrorU)
     {
         int count = size * size;
         float[] pRe = new float[count], pIm = new float[count], qRe = new float[count], qIm = new float[count];
         SlopeSpectra(rgba, count, pRe, qRe);
+        if (mirrorU)
+            for (int i = 0; i < count; i++) pRe[i] = -pRe[i];
+
         Fft2(pRe, pIm, size, false);
         Fft2(qRe, qIm, size, false);
         var gains = BandGains(pRe, pIm, qRe, qIm, size);

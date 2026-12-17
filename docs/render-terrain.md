@@ -97,9 +97,9 @@ Metal untested).
   each mean-removed, about -1 for the terrain convention and +1 for the standard one. A map is mirrored only when the standard reading's residual is
   under the terrain reading's, the larger over the smaller is at least 1.2, and the chirality is above 0; else it is left as the game has it.
   The verdict is kept per file (`NormalCachePath` size key `frame1`, one byte) and decoded with the far layers; `Refresh` writes a biome's mask of
-  its pairs (bit k of the row's order base, slope, cliff, grass, dirt, road) in params texel 12's Z. The shader (`layerNormal`) turns the sampled red
-  round (`r = 1 - r`) for a set bit while `uCliffExtra.z` (the switch, default on, Faithful: as shipped) is set; the height integration of
-  `NormalHeight` already reads the shader's frame and is not touched. The rock bakes and the atlas keep the game's frame. **Verified** (this
+  its pairs (bit k of the row's order base, slope, cliff, grass, dirt, road) in params texel 12's Z. The shader (`decodeLayerNormal`) turns the sampled red
+  round (`r = 1 - r`) for a set bit while `uCliffExtra.z` (the switch, default on, Faithful: as shipped) is set; the ground relief's height
+  (`NormalHeight.FromNormals`) integrates a mirrored map with its red turned round too, the surface the switch lights. The rock bakes and the atlas keep the game's frame. **Verified** (this
   classification run over every `*_NML.dds` of `newland/land/textures`, 154 files, by a throwaway program): 23 are mirrored:
   `Ashland_Ash`, `Ashland_AshNoise`, `Barkworm_Cliff`, `Bedded_Sandstone`, `CactusCrystal`, `CraggyRockLoop`, `DesertSandLoop03`,
   `Flakedtyperock01`, `Flat_Land`, `FoamWaterScum01`, `Fractured_Rock`, `Geobased_Rockloop`, `Grass-Space_Z`, `Lichen_Rock`, `Mechog`,
