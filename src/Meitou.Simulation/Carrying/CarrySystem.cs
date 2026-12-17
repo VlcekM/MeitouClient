@@ -1536,7 +1536,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             return;
         }
         int death = DeathUnits(victim.Inventory!);
-        int cashed = world.Players.Played(cold.Faction) is { } faction ? CashMoney(world, faction, victim.Inventory!) : 0;
+        int cashed = CashMoney(world, cold, victim.Inventory!);
         var (taken, left) = TakeAll(bag, victim.Inventory!,
             Crime.CrimeSystem.MarksTheft(world, cold, victim) ? StolenMark.Of(victim, world.Characters.IdOf(t)) : null,
             item => Trading.BlueprintReading.Pinned(world, item));
@@ -1761,7 +1761,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     bool LootRoom(World world, CharacterCold cold, ItemInstance item, StolenMark arriving, bool bagFirst)
     {
-        if (item.ItemFunction == PlayerSystem.MoneyFunction && world.Players.IsPlayed(cold.Faction) && Data is not null) return true;
+        if (PlayerSystem.BecomesCats(world, cold, item) && Data is not null) return true;
 
         var mark = item.Mark;
         item.Mark = arriving;
@@ -1775,17 +1775,12 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     bool TakeLootMoney(World world, PlayerSeat seat, int looter, int body, Inventory owner, ItemInstance item, StolenMark mark, int death)
     {
-        var faction = world.Players.Played(world.Characters.Cold(looter)!.Faction);
-        if (item.ItemFunction != PlayerSystem.MoneyFunction || faction is null || Data is null) return false;
-
-        int units = item.Quantity;   // money is never split (InventoryCommands.ClickCount)
-        PlayerSystem.Cash(world, Data, faction, item, units);
-        if (units >= item.Quantity) owner.Remove(item);
-        else item.Quantity -= units;
+        // Money is never split (InventoryCommands.ClickCount): the whole stack goes.
+        if (!PlayerSystem.CashTaken(world, Data, world.Characters.Cold(looter)!, owner, item)) return false;
 
         item.Mark = mark;
         Butcher(world, looter, body, death);
-        Seen(world, seat, looter, body, owner.Items.Contains(item) ? 1 : 0);
+        Seen(world, seat, looter, body, 0);
 
         return true;
     }
@@ -1901,7 +1896,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// A right click on one of the looter's items (or the shown character's, <see cref="LootPartner"/>): units into the open loot
-    /// (<see cref="InventoryCommands.MoveInto"/>); a worn bag with contents stays.
+    /// (<see cref="InventoryCommands.MoveInto"/>), money into the purse instead when the loot is a character of a played faction (one of the
+    /// player's own standing, <see cref="PlayerSystem.CashTaken"/>); a worn bag with contents stays.
     /// </summary>
     void PutLoot(World world, PlayerSeat seat, PutLootItem put)
     {
@@ -1917,6 +1913,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             return;
         if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
         var owner = looter.Inventory.Items.Contains(item) ? looter.Inventory : looter.Inventory.Backpack?.Contents;
+        if (owner is not null && PlayerSystem.CashTaken(world, Data, body, owner, item)) return;
         if (owner is null
             || InventoryCommands.MoveInto(owner, item, InventoryCommands.ClickCount(item, put.Count), body.Inventory!, put.BagFirst,
                 out bool wear, body) == 0)
@@ -1926,23 +1923,17 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// The money items of a loot's grid and bag into the player's purse (a take-all by the player's own); the number of stacks taken.
+    /// The money items of a loot's grid and bag into the purse of <paramref name="taker"/>'s faction (a take-all by the player's own,
+    /// <see cref="PlayerSystem.CashTaken"/>); the number of stacks taken.
     /// </summary>
-    int CashMoney(World world, PlayerFaction faction, Inventory from)
+    int CashMoney(World world, CharacterCold taker, Inventory from)
     {
-        if (Data is null) return 0;
         int n = 0;
         foreach (var holder in new[] { from, from.Backpack?.Contents })
         {
             if (holder is null) continue;
-            foreach (var item in holder.Items
-                         .Where(x => x.ItemFunction == PlayerSystem.MoneyFunction && (holder != from || x.Section == "main"))
-                         .ToList())
-            {
-                PlayerSystem.Cash(world, Data, faction, item, item.Quantity);
-                holder.Remove(item);
-                n++;
-            }
+            foreach (var item in holder.Items.Where(x => holder != from || x.Section == "main").ToList())
+                if (PlayerSystem.CashTaken(world, Data, taker, holder, item)) n++;
         }
         return n;
     }
