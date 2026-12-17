@@ -844,7 +844,8 @@ not a natural site, has a functionality and passes the owner test of [resources]
 skipped when a virtual test on the character (`+0x30`) fails (Meitou skips animals); the task's end (slot 3 `FUN_140347350`) takes it off.
 The walk to the machine is no part of it (**Verified**, TaskData: row 87 needs `isAtLocation`, which task 1 Moving provides), so the tool appears on
 arrival (#969). Meitou holds it from arrival, not on the walk or a haul trip, and drops it when the task ends; AI workers and obedient slaves (189 / 190, whose
-act-outs are `Task_OperateMachine` too, [slave work](ai-tasks.md#slave-work-shout-and-capture)) hold it while they stand at the work clip (#920).
+act-outs are `Task_OperateMachine` too, [slave work](ai-tasks.md#slave-work-shout-and-capture)) hold it while they stand at the work clip (#920);
+a character whose mind is taken away or replaced (a freed slave split off from its squad, a recruit, a bought slave) stops that work and puts the tool down (#2772).
 The attach comes before the set-up's chair and throne branches and tests no faction (**Verified**, 1.0.68 decompile of `FUN_14035b430`), so
 anyone sat on a BF_CHAIR or BF_THRONE whose functionality names a `special tool` holds it too ([chairs](ai-tasks.md#town-goals), "Chairs").
 **Observed** in 1.0.68 with a test mod giving the Hub bar's stool functionality a pickaxe: the drinkers seated there hold it. Meitou: an NPC

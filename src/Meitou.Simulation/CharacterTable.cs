@@ -1309,10 +1309,36 @@ public sealed class CharacterCold
     public Crime.PendingCrime? Pending { get; set; }
 
     /// <summary>
-    /// What the AI decided for it (null: a character the AI does not run: the player's, or one whose squad has no AI packages);
-    /// <see cref="Ai.AiSystem"/>.
+    /// The mind behind <see cref="Ai"/>.
     /// </summary>
-    public AiMind? Ai { get; set; }
+    AiMind? _ai;
+
+    /// <summary>
+    /// What the AI decided for it (null: a character the AI does not run: the player's, or one whose squad has no AI packages);
+    /// <see cref="Ai.AiSystem"/>. Taking the mind away or giving it another ends the standing work the old one had it doing
+    /// (<see cref="EndStandingWork"/>): a freed slave split off from its squad, a recruit or a bought slave puts its tool down (#2772).
+    /// </summary>
+    public AiMind? Ai
+    {
+        get => _ai;
+        set
+        {
+            if (_ai is { } old && !ReferenceEquals(old, value)) EndStandingWork(old);
+            _ai = value;
+        }
+    }
+
+    /// <summary>
+    /// The one way to end the machine work <paramref name="mind"/> had the character doing standing: its work clip (<see cref="ActionClip"/>) and
+    /// that clip's events and tool (<see cref="ActionWork"/>) go, unless another clip has replaced it since. Never clear them directly for work.
+    /// </summary>
+    public void EndStandingWork(AiMind mind)
+    {
+        if (mind.WorkClip is null || ActionClip != mind.WorkClip) return;
+
+        ActionClip = null;
+        ActionWork = null;
+    }
 
     /// <summary>
     /// A hunger level a code mod keeps the character at for free (engine API; null: the game's rule alone, <c>BodySystem.HungerFloor</c>), so one

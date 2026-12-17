@@ -2595,12 +2595,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.WorkActive = false;
         mind.WorkEpoch++;
 
-        if (worker is not null && mind.WorkClip is not null && worker.ActionClip == mind.WorkClip)
-        {
-            worker.ActionClip = null;
-            worker.ActionWork = null;
-        }
-
+        worker?.EndStandingWork(mind);
         mind.WorkClip = null;
         mind.WorkFunctionality = null;
     }
@@ -3196,11 +3191,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             if (farmIdle)
             {
-                if (workerCold.ActionClip == mind.WorkClip)
-                {
-                    workerCold.ActionClip = null;
-                    workerCold.ActionWork = default;
-                }
+                workerCold.EndStandingWork(mind);
             }
             else
             {
