@@ -645,7 +645,8 @@ sealed unsafe class TracedCharacters : IDisposable
         var vertices = DeviceBuffer.Create(_ctx, (ulong)Math.Max(count, 1) * Stride, BufferUse.Storage | BufferUse.RayInput | BufferUse.TransferDst,
             "traced character vertices");
         int surfels = _pieces.Sum(p => CharacterLightShaders.SurfelBound(p.Group, p.Vertices));
-        var light = DeviceBuffer.Create(_ctx, (ulong)Math.Max(surfels, 1) * 8, BufferUse.Storage | BufferUse.TransferDst, "traced character surfel light");
+        var light = DeviceBuffer.Create(_ctx, (ulong)Math.Max(surfels, 1) * 8, BufferUse.Storage | BufferUse.RayInput | BufferUse.TransferDst,
+            "traced character surfel light");
         ulong lightAddress = _ctx.Device.Address(light.Handle);
         var lightAt = new ulong[_pieces.Count];
         ulong address = _ctx.Device.Address(vertices.Handle);

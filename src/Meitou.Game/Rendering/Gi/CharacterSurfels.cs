@@ -145,7 +145,8 @@ sealed unsafe class CharacterSurfels : IDisposable
         {
             int bound = CharacterLightShaders.SurfelBound(group, vertices);
             var (words, mapBase) = CharacterLightShaders.MapLayout(vertices, bound);
-            var buffer = DeviceBuffer.Create(_ctx, (ulong)words * 4, BufferUse.Storage | BufferUse.TransferDst, "character surfel map");
+            var buffer = DeviceBuffer.Create(_ctx, (ulong)words * 4, BufferUse.Storage | BufferUse.RayInput | BufferUse.TransferDst | BufferUse.TransferSrc,
+                "character surfel map");
             map = new Map { Buffer = buffer, Address = _ctx.Device.Address(buffer.Handle), Vertices = vertices, Bound = bound, MapBase = mapBase };
             _maps[group] = map;
             _pending.Add(group);
