@@ -2094,7 +2094,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         // temporal quantization noise into static 1-pixel white dots over tens of seconds.
         CloseSegment();   // the vendor upscaler records its own segment
         if (covered) Stamp("particle coverage");
-        bool done = external.Dispatch(UpscaleInputsFor(output, covered, null, reset, dt));
+        bool done = external.Dispatch(UpscaleInputsFor(output, covered, reset, dt));
         if (done) (ActiveUpscaler, _sharpenAfter) = (external.Name, external.Kind != UpscalerKind.Fsr);   // FSR sharpens itself (RCAS)
         else
         {
@@ -2111,14 +2111,13 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// <summary>
     /// What the vendor upscaler reads this frame: the scene, its depth, motion and reactivity, and the camera now and last frame.
     /// </summary>
-    UpscaleInputs UpscaleInputsFor(Target2D output, bool covered, Target2D? exposure, bool reset, float dt) => new()
+    UpscaleInputs UpscaleInputsFor(Target2D output, bool covered, bool reset, float dt) => new()
     {
         Colour = _sceneColour!.Texture,
         Depth = _upscaleDepth!.Texture,
         Motion = _motion!.Texture,
         Output = output.Texture,
         Reactive = (WaterHeight is null && !covered) || _reactive is null ? null : _reactive.Texture,
-        Exposure = exposure?.Texture,
         Preset = Options.Upscale.DlssPreset,
         RenderWidth = _width,
         RenderHeight = _height,
