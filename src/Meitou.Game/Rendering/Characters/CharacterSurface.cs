@@ -165,7 +165,7 @@ static class CharacterSurface
             return hue * hue;
         }
         // How much of the fragment is skin lit by the skin's own lobe (skinLight): the hooks take the game's lobe off that share.
-        float skinRoughness = 0.5;
+        float skinRoughness = 0.5, skinRoughnessBias = 0.0, skinFuzz = 0.0, skinPoreResolved = 0.0;
         float surfaceSkin() { return (surfaceParts & 4u) != 0u ? skinShare : 0.0; }
         // Skin's reflection: one GGX lobe with the height-correlated Smith term, as measured skin is modelled (the roughness the fragment set, 0.5 dry; index
         // 1.4, 2.8 % at normal incidence). The game's lobe on skin has a chalk's width (its gloss map is 0.08 to 0.23) and an eighth of this lobe's energy, so
@@ -176,13 +176,15 @@ static class CharacterSurface
             if ((surfaceParts & 4u) == 0u || skinShare <= 0.0 || nl <= 0.0) return vec3(0.0);
             vec3 h = normalize(l + surfaceView);
             float nh = clamp(dot(surfaceNormal, h), 0.0, 1.0), lh = clamp(dot(l, h), 0.0, 1.0);
-            // The pores are finer than a pixel at any distance but a close-up's: their slopes (0.19 all round: a 0.4 mm cell 0.075 mm deep, the reference's) widen
-            // the lobe by their variance instead of bumping the normal (Kaplanyan's filtering: the squared width takes the slopes' squared).
-            float a = skinRoughness * skinRoughness, a2 = min(a * a + 0.035, 1.0);
+            // Where pores are finer than a pixel their slopes widen the lobe by variance (Kaplanyan's filtering); close up, skinMicro resolves them in n.
+            float a = skinRoughness * skinRoughness, a2 = min(a * a + mix(0.035, 0.012, skinPoreResolved), 1.0);
             float d = nh * nh * (a2 - 1.0) + 1.0;
             float visible = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2));
             float fresnel = 0.028 + 0.972 * pow(1.0 - lh, 5.0);
-            return vec3(skinShare * (view.fogDistance > 0.0 ? ATMO_PI * ATMO_PI : ATMO_PI) * nl * a2 / (ATMO_PI * d * d) * visible * fresnel);
+            float spec = skinShare * (view.fogDistance > 0.0 ? ATMO_PI * ATMO_PI : ATMO_PI) * nl * a2 / (ATMO_PI * d * d) * visible * fresnel;
+            float rim = 1.0 - nv;
+            vec3 fuzz = skinFuzz * 0.18 * (rim * rim * rim) * nl * mix(vec3(1.0), skinHue(), 0.35);
+            return vec3(spec) + fuzz;
         }
         // Light through a thin part (ears, fingers), in the units of the diffuse N.L: its share of skin, facing away from the light. A thin part curves tightly and is about
         // two radii thick (the curvature bake), and passes exp(-thickness / 0.05 units): red light's reach in skin is some 5 mm, so an ear or a finger glows and a nose
@@ -234,6 +236,7 @@ static class CharacterSurface
             vec3 added = vec3(0.0);
             if (strandStrength > 0.0) added += strandTint * sky * strandStrength * 0.3 * strandLobe(normalize(vec3(0.0, 1.0, 0.0) + surfaceView), (strandGrain - 0.5) * 0.4, 8.0);
             if (clothSheen > 0.0) added += clothSheen * clothTint * sky * 0.8 * edge * edge;
+            if (skinFuzz > 0.0) added += skinFuzz * mix(vec3(1.0), skinAlbedo, 0.35) * sky * (edge * edge * edge) * 0.9;
             // (No reflection of the sky on the eye here: the game's own, at the eye's gloss, is already its cornea's. Added again the eyes took 4.5 times the
             // reflection a traced cornea has, and stayed bright in the shade.)
             if (metalShare > 0.0 && view.fogDistance < 0.0)   // the studio has no reflection of its own: the sky in the mirror direction, blurred by the gloss
@@ -290,6 +293,60 @@ static class CharacterSurface
             }
             albedo = mix(wet.rgb, albedo, eyeShare);
             gloss = mix(wet.a, 0.4, eyeShare);
+        }
+
+        // Forward finite-difference gradient of wetNoise at q, for skin micro-relief in bind space.
+        vec3 skinNoiseGrad(vec3 q)
+        {
+            const float e = 0.18;
+            float g0 = wetNoise(q);
+            return vec3(wetNoise(q + vec3(e, 0.0, 0.0)) - g0, wetNoise(q + vec3(0.0, e, 0.0)) - g0, wetNoise(q + vec3(0.0, 0.0, e)) - g0) * (1.0 / e);
+        }
+
+        // Skin micro-detail in bind space (vBind * scale, 1 unit = 10 cm): uneven wet-film gloss breakup so wet skin never reads as smooth plastic,
+        // Nyquist-faded pores/micro-grain normal perturbation, and grazing vellus fuzz (skinFuzz). Runs after wetSurface and before wetBeads so
+        // individual drops still sit crisply on top.
+        void skinMicro(inout vec3 n, inout float gloss, float dryGloss, float skin, float soak)
+        {
+            skinRoughnessBias = 0.0;
+            skinFuzz = 0.0;
+            skinPoreResolved = 0.0;
+            if (skin <= 0.01) return;
+            float scale = length(vAxisX);
+            float pixel = max(length(dFdx(vBind)), length(dFdy(vBind))) * scale;
+            vec3 p = vBind * scale;
+            float wetAmt = view.fogDistance > 0.0 ? max(vInterior == 0u ? uWeatherWet.x : 0.0, soak) : 0.0;
+
+            // Multi-scale moisture/oil patches (12 cm, 3 cm, 8 mm): breaks up makeWet's uniform 0.50 gloss between damp (~0.22) and slick (~0.64).
+            float finePatch = 1.0 - smoothstep(0.015, 0.05, pixel);
+            float patchNoise = 0.55 * wetNoise(p / 1.2) + 0.30 * wetNoise(p / 0.3) + 0.15 * mix(0.5, wetNoise(p / 0.08), finePatch);
+            float wetFilm = smoothstep(0.15, 0.9, wetAmt) * clamp((gloss - dryGloss) / max(0.5 - dryGloss, 0.05), 0.0, 1.0);
+            if (wetFilm > 0.0)
+            {
+                float slick = smoothstep(0.28, 0.78, patchNoise);
+                float targetGloss = mix(max(dryGloss, 0.22), 0.64, slick);
+                gloss = mix(gloss, targetGloss, 0.85 * wetFilm * skin);
+            }
+            skinRoughnessBias = (0.5 - patchNoise) * mix(0.10, 0.14, wetFilm) * skin;
+
+            // Skin micro-grain (3 mm), pores (0.8 mm) and gentle wet-film contour (2.5 cm), projected onto the surface tangent plane.
+            float grainFade = 1.0 - smoothstep(0.008, 0.032, pixel);
+            float poreFade = 1.0 - smoothstep(0.002, 0.008, pixel);
+            float filmFade = wetFilm * (1.0 - smoothstep(0.04, 0.14, pixel));
+            skinPoreResolved = poreFade * skin;
+            if (grainFade > 0.0 || poreFade > 0.0 || filmFade > 0.0)
+            {
+                vec3 X = vAxisX / max(scale, 1e-6), Y = normalize(vColour.xyz), Z = normalize(cross(X, Y));
+                vec3 nb = vec3(dot(n, X), dot(n, Y), dot(n, Z));
+                vec3 grad = vec3(0.0);
+                if (grainFade > 0.0) grad += skinNoiseGrad(p / 0.03) * (0.16 * grainFade);
+                if (poreFade > 0.0) grad += skinNoiseGrad(p / 0.008) * (0.30 * poreFade);
+                if (filmFade > 0.0) grad += skinNoiseGrad(p / 0.25) * (0.10 * filmFade);
+                grad *= mix(1.0, 0.78, wetFilm) * skin;
+                grad -= nb * dot(grad, nb);
+                n = normalize(n - (X * grad.x + Y * grad.y + Z * grad.z));
+            }
+            skinFuzz = skin * mix(0.22, 0.08, wetFilm);
         }
 
         // Drops of water on a wet character (docs/character-renderer.md "Water beads"): where the weather or the water's mark leaves the surface wet, drops stand on it
