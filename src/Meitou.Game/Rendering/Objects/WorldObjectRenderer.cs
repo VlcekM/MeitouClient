@@ -1730,12 +1730,18 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// interior's box was (at most 50 units, over every zone the moved point could ask) or the interiors changed. Standing still inside asks nothing
     /// either: there the distance kept is 0.
     /// </summary>
-    public InteriorVolume? InteriorAt(Vector3 p, ref InteriorMemo memo)
+    public InteriorVolume? InteriorAt(Vector3 p, ref InteriorMemo memo) => InteriorAt(p, 0, ref memo);
+
+    /// <summary>
+    /// <see cref="InteriorAt(Vector3, ref InteriorMemo)"/> with the volumes widened by <paramref name="margin"/> (<see cref="InteriorAt(Vector3, float)"/>);
+    /// one memo is asked with one margin.
+    /// </summary>
+    public InteriorVolume? InteriorAt(Vector3 p, float margin, ref InteriorMemo memo)
     {
         // Strictly nearer: a point on a box's edge can be inside.
         if (memo.Set && memo.Version == _streamer.InteriorVersion && Vector3.DistanceSquared(p,
                 memo.At) is var moved && (moved == 0 || moved < memo.Clear * memo.Clear)) return memo.Volume;
-        float clear = InteriorKeep, reach = InteriorOver + InteriorKeep;
+        float clear = InteriorKeep, reach = InteriorOver + InteriorKeep + margin;
         InteriorVolume? found = null;
         var (lo, hi) = (WorldLayout.ZoneOf(p.X - reach, p.Z - reach), WorldLayout.ZoneOf(p.X + reach, p.Z + reach));
         for (int x = lo.X; x <= hi.X && found is null; x++)
@@ -1746,8 +1752,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 if (zoneDistance > reach) continue;
                 foreach (var v in zone.Interiors)
                 {
-                    clear = MathF.Min(clear, v.Distance(p));
-                    if (zoneDistance <= InteriorOver && v.Contains(p))
+                    clear = MathF.Min(clear, MathF.Max(0, v.Distance(p) - margin));
+                    if (zoneDistance <= InteriorOver + margin && v.Contains(p, margin))
                     {
                         found = v;
                         break;

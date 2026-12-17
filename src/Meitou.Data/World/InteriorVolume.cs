@@ -276,6 +276,11 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public bool KnowsCover => _floors is not null;
 
     /// <summary>
+    /// Whether <see cref="CoveredWhenReady"/> answers for good: the building has no floor collision, or it is built.
+    /// </summary>
+    public bool CoverReady => _floors is null || _floors.IsValueCreated;
+
+    /// <summary>
     /// Non-blocking <see cref="Covered"/> for render-thread culling: queues <see cref="_floors"/> on the thread pool when not yet built and returns
     /// false until ready so zone streaming never stalls a frame on collision XML parsing.
     /// </summary>
