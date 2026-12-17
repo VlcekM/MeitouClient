@@ -420,13 +420,13 @@ internal sealed class CommandDock
         float padX = 10f * s;
         float catsPx = 14f * s;
         float clockPx = 11.5f * s;
-        float lineGap = 1f * s;
         float clockGap = 8f * s;
 
         float catsH = canvas.Renderer.LineHeight(catsPx);
         float clockH = canvas.Renderer.LineHeight(clockPx);
-        float topY = r.Y + MathF.Max(2f * s, (r.Height - catsH - lineGap - clockH) * 0.5f);
-        float clockY = topY + catsH + lineGap;
+        float rowStep = catsH * 0.86f;
+        float topY = r.Y + MathF.Max(1.5f * s, (r.Height - rowStep - clockH) * 0.5f - 1f * s);
+        float clockY = topY + rowStep;
         float innerW = MathF.Max(0f, r.Width - padX * 2f);
 
         string cats = canvas.Renderer.FitText("c." + player.Viewer.Money.ToString("N0", CultureInfo.InvariantCulture),
