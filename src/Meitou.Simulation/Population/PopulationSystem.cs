@@ -872,9 +872,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     HashSet<ZoneCoordinate> Ready(World world, IEnumerable<ZoneCoordinate> requested) => [.. requested.Where(z => Accepted(world, z))];
 
     /// <summary>
-    /// Whether a requested zone is ready: the host's navmesh for it exists (<see cref="ZoneGate"/>; none set: yes) and its buildings' collision is
-    /// read (<see cref="Buildings"/>), as the original builds a zone's building collision before it flags the zone loaded (docs/game/game-loop.md
-    /// "Zone loading and collision"); a zone loaded already stays so whatever its collision does.
+    /// Whether a requested zone is ready: the host's navmesh for it exists (<see cref="ZoneGate"/>; none set: yes) and its buildings', map
+    /// features' and foliage's collision is read (<see cref="Buildings"/>), as the original builds a zone's collision before it flags the zone
+    /// loaded (docs/game/game-loop.md "Zone loading and collision"); a zone loaded already stays so whatever its collision does.
     /// </summary>
     bool Accepted(World world, ZoneCoordinate zone)
     {

@@ -1879,7 +1879,8 @@ an NPC by its planner's UNEQUIP_WEAPON step (one without an AI at once).
 Crossbow reload/steady aim, skill spread, bolt flight, ammo, obstruction and friendly hits are
 simulation state; `Schedule` advances bolts. Targets without medical bodies do not stop bolts. Bolts and the line of fire stop at the
 terrain heightmap and the buildings' collision triangles (the ragdolls' environment, `SolidHits`), not the walkable surfaces (a roof over
-the shooter counted as ground). A building is there once its zone's collision has been read on a worker (about 0.1-0.2 s a zone, headless, Black Desert City),
+the shooter counted as ground); bolts also at the foliage's own collision, as the original's flight mask holds it
+([flight collision](game/combat.md#shot-origin-and-flight-collision)). A building is there once its zone's collision has been read on a worker (about 0.1-0.2 s a zone, headless, Black Desert City),
 and a zone loads only after that, as in the original ([zone loading](game/game-loop.md#zone-loading-and-collision)), so the loaded zones'
 buildings are always there. Collision still being read (a zone not loaded) holds the line of fire's shot, and the closing ray, the melee alert
 line and the sight ray (`SightRay`) count it as blocked; a flying bolt passes it, as the original's flight ray meets only what its scene holds
@@ -2038,12 +2039,12 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   features add 8,475 triangles to 21.19's 9,617 (Rebirth), 2,702 to 20.32's 12,926, 4,355 to 23.22's 19,844, 792 to 34.46, 304 to 18.39;
   a zone gathers in 70..200 ms. A tile has ground only until its zones are gathered. Foliage collision is left out, as the original's ragdoll
   bodies collide with neither foliage group; a mod's own bodies take it with `StaticTiles.IncludeFoliage` (`IRagdollEnvironment.Foliage`,
-  `ZoneGeometryGatherer.FoliageTriangles`, gathered per zone apart the first time it is asked for): the collision of foliage with a `collision`
-  file (rocks, some trunks, walkable foliage), each triangle in the zone of its centre, and for foliage with only a `navmesh cutter` (most
+  `ZoneGeometryGatherer.FoliageTriangles` and `CutterPosts`, each gathered per zone apart the first time it is asked for): the collision of foliage with a `collision`
+  file (rocks, some trunks, walkable foliage; also what bolts test), each triangle in the zone of its centre, and for foliage with only a `navmesh cutter` (most
   trees, some stones) an upright eight-sided post from the cutter's carver's foot up to the object's top (its mesh's bounds box placed as
   the object is, at least 1 unit over its position; the carver's height when the mesh's bounds cannot be read) and 0.3 of its width across
   (engine choice: the cutter's square spans the crown's low branches, the trunk is far thinner; a stone stops a body only as high as it
-  stands). **Observed** (the Hub's zone 20.32, each post's caps read back from `FoliageTriangles`): 391 posts, 3 to 354 units over their
+  stands). **Observed** (the Hub's zone 20.32, each post's caps read back from the foliage gather): 391 posts, 3 to 354 units over their
   objects, median 65. Tiles unused for a minute (1,800 ticks) go, so a camera flight
   back to a zone finds them. **Budgets** (engine choice; `RagdollSystem.TileBudget`, `StartBudget`, `RagdollPhysics.BuildingUnits`): a tick spends at most 8 tile units (a
   ground mesh 1, a tile's building mesh 4: a town tile's is 2 ms against the ground's 0.12, and a zone's pending tiles all got theirs in the tick its buildings

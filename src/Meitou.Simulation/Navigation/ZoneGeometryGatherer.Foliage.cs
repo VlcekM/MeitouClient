@@ -116,9 +116,9 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// The solid foliage round <paramref name="zone"/> for a mod's bodies (<see cref="RagdollGeometry.Foliage"/>), three points per triangle, world
-    /// space, each in one zone only: the collision of the objects with a collision file (rocks, some trunks; walkable foliage too) whose triangles'
-    /// centres lie in it, as the map features' are, and a post for each object with only a navmesh cutter (most trees) standing in it.
+    /// The foliage's own collision round <paramref name="zone"/> (<see cref="RagdollGeometry.Foliage"/>, <see cref="RagdollGeometry.VisitFoliage"/>),
+    /// three points per triangle, world space, each in one zone only: the collision of the objects with a collision file (rocks, some trunks;
+    /// walkable foliage too, collision groups 6 and 14) whose triangles' centres lie in it, as the map features' are.
     /// </summary>
     public void FoliageTriangles(ZoneCoordinate zone, List<Vector3> output)
     {
@@ -130,19 +130,29 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// Adds the triangles of one foliage object's collision that fall in <paramref name="zone"/>, in world space; a cutter's post instead
-    /// (<see cref="AddCutterPost"/>).
+    /// A post for each foliage object with only a navmesh cutter (most trees) standing in <paramref name="zone"/>, for a mod's bodies
+    /// (<see cref="RagdollGeometry.Foliage"/>, <see cref="AddCutterPost"/>): such objects have no collision in the original's scene, so no ray meets
+    /// them.
+    /// </summary>
+    public void CutterPosts(ZoneCoordinate zone, List<Vector3> output)
+    {
+        foreach (var objects in _foliage.Of(FoliageRing(zone)))
+        {
+            foreach (var o in objects)
+            {
+                if (o.Collision is null && o.Cutter > 0 && WorldLayout.ZoneOf(o.Position.X, o.Position.Z) == zone)
+                    AddCutterPost(o.Position, o.Cutter, PostTop(o), output);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds the triangles of one foliage object's collision that fall in <paramref name="zone"/>, in world space; none for an object without a
+    /// collision file.
     /// </summary>
     void AddFoliageTriangles(ZoneCoordinate zone, FoliageObstacles.FoliageObstacle o, List<Vector3> output)
     {
-        if (o.Collision is null)
-        {
-            if (o.Cutter > 0 && WorldLayout.ZoneOf(o.Position.X, o.Position.Z) == zone)
-                AddCutterPost(o.Position, o.Cutter, PostTop(o), output);
-            return;
-        }
-
-        if (_collision.Get(o.Collision) is not { } prepared) return;
+        if (o.Collision is null || _collision.Get(o.Collision) is not { } prepared) return;
 
         foreach (var shape in prepared.Shapes)
         {
