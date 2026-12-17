@@ -878,15 +878,16 @@ internal sealed class KitCanvas
 
     /// <summary>
     /// Draws a two-lane stat row (uppercase label, right-aligned base value, optional aligned <c>(+N)/(-N)</c> delta lane,
-    /// and an optional 2px fractional XP progress hairline underneath).
+    /// and an optional subtle fractional XP progress hairline underneath).
     /// </summary>
     public void TwoLaneStatRow(UiRect r, string label, string baseValue, string? deltaText, bool deltaGood, bool reserveDeltaLane,
         float xpFraction, string? tooltip = null, bool showHairline = true, bool colourValue = false)
     {
-        float lblPx = 12f * Scale;
-        float valPx = 13f * Scale;
-        float barH = showHairline ? 2f * Scale : 0f;
-        float textH = showHairline ? r.Height - barH - 1f * Scale : r.Height;
+        float lblPx = 11f * Scale;
+        float valPx = 12.5f * Scale;
+        float barH = showHairline ? MathF.Max(1f, 1.25f * Scale) : 0f;
+        float barGap = showHairline ? 1.25f * Scale : 0f;
+        float textH = r.Height - barH - barGap;
         float deltaLaneW = reserveDeltaLane ? 24f * Scale : 0f;
 
         float ty = r.Y + (textH - Renderer.LineHeight(valPx)) * 0.5f;
@@ -896,13 +897,14 @@ internal sealed class KitCanvas
         float maxLblW = MathF.Max(10f, r.Width - baseW - deltaLaneW - 6f * Scale);
         string fittedLbl = Renderer.FitText(label, maxLblW, lblPx, 0.5f * Scale, uppercase: true);
 
+        bool hovered = r.Contains(Input.Pointer.X, Input.Pointer.Y);
         var valueColour = colourValue && !string.IsNullOrEmpty(deltaText) ? (deltaGood ? Tokens.Good : Tokens.BadBright) : Tokens.PaperLight;
-        Renderer.DrawText(fittedLbl, r.X, lTy, lblPx, UiTokens.Hex(0xa89f8a), 0.5f * Scale);
+        Renderer.DrawText(fittedLbl, r.X, lTy, lblPx, hovered ? Tokens.PaperLight : UiTokens.Hex(0xa89f8a), 0.5f * Scale);
         Renderer.DrawText(baseValue, r.X + r.Width - deltaLaneW - baseW, ty, valPx, valueColour);
 
         if (!string.IsNullOrEmpty(deltaText))
         {
-            float dPx = 12f * Scale;
+            float dPx = 11.5f * Scale;
             float dW = Renderer.MeasureText(deltaText, dPx);
             Renderer.DrawText(deltaText, r.X + r.Width - dW, r.Y + (textH - Renderer.LineHeight(dPx)) * 0.5f, dPx,
                 deltaGood ? Tokens.Good : Tokens.BadBright);
@@ -910,14 +912,18 @@ internal sealed class KitCanvas
 
         if (showHairline)
         {
+            float rad = barH * 0.5f;
             var trackR = new UiRect(r.X, r.Y + r.Height - barH, r.Width, barH);
-            Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.78f), 1f * Scale);
+            Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.38f), rad);
             float clampedXp = Math.Clamp(xpFraction, 0f, 1f);
             if (clampedXp > 0.005f)
-                Renderer.Rect(new UiRect(trackR.X, trackR.Y, trackR.Width * clampedXp, barH), Tokens.Main with { W = 0.50f }, 1f * Scale);
+            {
+                var fillCol = hovered ? Tokens.BrassLight with { W = 0.78f } : Tokens.Main with { W = 0.40f };
+                Renderer.Rect(new UiRect(trackR.X, trackR.Y, trackR.Width * clampedXp, barH), fillCol, rad);
+            }
         }
 
-        if (!string.IsNullOrEmpty(tooltip) && r.Contains(Input.Pointer.X, Input.Pointer.Y))
+        if (!string.IsNullOrEmpty(tooltip) && hovered)
         {
             Input.HoveredTooltip = tooltip;
             Input.HoveredRect = r;
