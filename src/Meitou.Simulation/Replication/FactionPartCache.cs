@@ -16,6 +16,92 @@ internal sealed class FactionPartCache
     readonly Dictionary<int, IReadOnlyList<MachineSnapshot>> _machines = [];
 
     /// <summary>
+    /// Cached machine site ids in <see cref="MachineRegistry.All"/> order, keyed by <see cref="MachineRegistry.Revision"/>.
+    /// </summary>
+    (long Revision, int Count, string[] Sites) _machineSites = (-1, -1, []);
+
+    /// <summary>
+    /// Cached zone key per machine site, keyed by (<see cref="MachineRegistry.Revision"/>, <see cref="Construction.BuildingRegistry.Revision"/>).
+    /// </summary>
+    (long Machines, long Buildings, Dictionary<string, int> Zones) _machineZones = (-1, -1, new(StringComparer.Ordinal));
+
+    /// <summary>
+    /// Cached owner faction and public-use flag per machine, keyed by machine and building revisions and production presence.
+    /// </summary>
+    (long Machines, long Buildings, int Count, bool HasProduction, int[] Owners, bool[] PublicUse) _machineOwners = (-1, -1, -1, false, [], []);
+
+    /// <summary>
+    /// The site ids of <paramref name="publicMachines"/> in order, reused while <see cref="MachineRegistry.Revision"/> is unchanged.
+    /// </summary>
+    public string[] MachineSites(World world, IReadOnlyList<MachineSnapshot> publicMachines)
+    {
+        long rev = world.Machines.Revision;
+        if (_machineSites.Revision == rev && _machineSites.Count == publicMachines.Count) return _machineSites.Sites;
+
+        var sites = new string[publicMachines.Count];
+        for (int i = 0; i < publicMachines.Count; i++) sites[i] = publicMachines[i].Site;
+        _machineSites = (rev, publicMachines.Count, sites);
+        return sites;
+    }
+
+    /// <summary>
+    /// The zone key of each machine's site, reused while machines and buildings have not changed.
+    /// </summary>
+    public Dictionary<string, int> MachineZones(World world)
+    {
+        long mRev = world.Machines.Revision, bRev = world.Buildings.Revision;
+        if (_machineZones.Machines == mRev && _machineZones.Buildings == bRev) return _machineZones.Zones;
+
+        var all = world.Machines.All;
+        var zones = new Dictionary<string, int>(all.Count, StringComparer.Ordinal);
+        for (int i = 0; i < all.Count; i++)
+        {
+            var m = all[i];
+            zones[m.Site] = ZoneKeys.KeyAt(m.Position.X, m.Position.Z);
+        }
+
+        _machineZones = (mRev, bRev, zones);
+        return zones;
+    }
+
+    /// <summary>
+    /// The owner faction and public-use flag of each machine in <paramref name="publicMachines"/>, reused while machines and buildings have not
+    /// changed.
+    /// </summary>
+    public (int[] Owners, bool[] PublicUse) MachineOwners(World world, IReadOnlyList<MachineSnapshot> publicMachines, ProductionSystem? production)
+    {
+        long mRev = world.Machines.Revision, bRev = world.Buildings.Revision;
+        bool hasProd = production is not null;
+        if (_machineOwners.Machines == mRev && _machineOwners.Buildings == bRev && _machineOwners.Count == publicMachines.Count
+            && _machineOwners.HasProduction == hasProd)
+        {
+            return (_machineOwners.Owners, _machineOwners.PublicUse);
+        }
+
+        HashSet<string>? marked = null;
+        var sites = world.Buildings.All;
+        for (int i = 0; i < sites.Count; i++)
+        {
+            if (!sites[i].PublicUse) continue;
+
+            marked ??= new HashSet<string>(StringComparer.Ordinal);
+            marked.Add(sites[i].Id);
+        }
+
+        int count = hasProd ? publicMachines.Count : 0;
+        var owners = new int[count];
+        var publicUse = new bool[count];
+        for (int i = 0; i < count; i++)
+        {
+            owners[i] = production!.OwnerOfSite(world, publicMachines[i].Site);
+            publicUse[i] = marked is not null && marked.Contains(publicMachines[i].Site);
+        }
+
+        _machineOwners = (mRev, bRev, publicMachines.Count, hasProd, owners, publicUse);
+        return (owners, publicUse);
+    }
+
+    /// <summary>
     /// The friendly machines to hand to <paramref name="faction"/>: the list it was handed last when <paramref name="fresh"/> holds the same
     /// views in the same order, else <paramref name="fresh"/>, which is kept for the next publish.
     /// </summary>

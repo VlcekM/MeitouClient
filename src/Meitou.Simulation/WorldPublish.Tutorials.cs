@@ -29,6 +29,10 @@ public sealed partial class World
     /// The towns one of a faction's characters can stand in this publish (<see cref="GatherTownsNear"/>); a field for its storage only.
     /// </summary>
     readonly List<TownSite> _tutorialTowns = [];
+    /// <summary>
+    /// The living character slots of the faction currently being scanned by <see cref="PublishTutorialFacts"/>; a field for its storage only.
+    /// </summary>
+    readonly List<int> _tutorialSlots = [];
 
     /// <summary>
     /// What the tutorial triggers of <paramref name="faction"/>'s players read this tick (<see cref="TutorialFacts"/>): its own characters only
@@ -39,11 +43,13 @@ public sealed partial class World
     {
         var facts = new TutorialFacts();
         var table = Characters;
-        if (population is not null) GatherTownsNear(faction, population);
+        GatherTutorialCharacters(faction, population);
+        if (_tutorialSlots.Count == 0) return facts;
 
-        for (int i = 0; i < table.HighWater && !AllFound(facts); i++)
+        for (int k = 0; k < _tutorialSlots.Count && !AllFound(facts); k++)
         {
-            if (TutorialCharacter(i, faction) is not { } c) continue;
+            int i = _tutorialSlots[k];
+            var c = table.Cold(i)!;
             if (!facts.InTown && population is not null && InTown(_tutorialTowns, table.Next[i].Position))
                 facts = facts with { InTown = true };
 
@@ -62,12 +68,13 @@ public sealed partial class World
         Characters.Next[slot].Alive && Characters.Cold(slot) is { IsPlayer: true } c && faction.Includes(c) ? c : null;
 
     /// <summary>
-    /// Fills <see cref="_tutorialTowns"/> with the towns whose radius reaches the box around <paramref name="faction"/>'s characters, in the order of
-    /// <see cref="PopulationData.Sites"/>: the only towns one of them can stand in, so each character is tested against these few and not against
-    /// every town of the world (a base of 160 characters outside any town walked all of them for each character, every tick).
+    /// Collects <paramref name="faction"/>'s living character slots into <see cref="_tutorialSlots"/> in a single scan and, when
+    /// <paramref name="population"/> is present and at least one character exists, fills <see cref="_tutorialTowns"/> with the towns whose radius
+    /// reaches their bounding box.
     /// </summary>
-    void GatherTownsNear(PlayerFaction faction, PopulationData population)
+    void GatherTutorialCharacters(PlayerFaction faction, PopulationData? population)
     {
+        _tutorialSlots.Clear();
         _tutorialTowns.Clear();
         var table = Characters;
         float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
@@ -77,6 +84,7 @@ public sealed partial class World
         {
             if (TutorialCharacter(i, faction) is null) continue;
 
+            _tutorialSlots.Add(i);
             var p = table.Next[i].Position;
             if (p.X < minX) minX = p.X;
             if (p.X > maxX) maxX = p.X;
@@ -84,8 +92,9 @@ public sealed partial class World
             if (p.Z > maxZ) maxZ = p.Z;
         }
 
-        var sites = population.Sites;
+        if (population is null || _tutorialSlots.Count == 0) return;
 
+        var sites = population.Sites;
         for (int s = 0; s < sites.Count; s++)
         {
             var at = sites[s].Position;

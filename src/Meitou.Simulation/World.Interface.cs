@@ -300,12 +300,14 @@ public sealed partial class World
         var holders = _storageHolders ??= new(this);
         Production.MachineSnapshot[]? views = null;
 
-        for (int i = 0; i < all.Count && i < neutral.Count; i++)
+        for (int s = 0; s < shown.Count; s++)
         {
-            if (!shown.Contains(all[i].Site)) continue;
+            if (Machines.Find(shown[s]) is not { } m) continue;
+            int i = m.ListIndex;
+            if ((uint)i >= (uint)all.Count || (uint)i >= (uint)neutral.Count) continue;
 
             views ??= [.. neutral];
-            views[i] = all[i].ShownView.ViewOf(all[i], _production.Items, true, holders);
+            views[i] = m.ShownView.ViewOf(m, _production.Items, true, holders);
         }
 
         return views ?? neutral;

@@ -124,7 +124,7 @@ public sealed class ReplicationParts
     /// <summary>
     /// The sites of <see cref="PublicMachines"/> in its order: what a replica orders the machines it holds by.
     /// </summary>
-    public IReadOnlyList<string> MachineSites => _machineSites ??= [.. PublicMachines.Select(static m => m.Site)];
+    public IReadOnlyList<string> MachineSites => _machineSites ??= _world.FactionParts.MachineSites(_world, PublicMachines);
 
     /// <summary>
     /// The key of the zone the machine at <paramref name="site"/> stands in (0 for a site that is no machine of the publish).
@@ -132,10 +132,9 @@ public sealed class ReplicationParts
     public int MachineZone(string site) => MachineZones().GetValueOrDefault(site);
 
     /// <summary>
-    /// The zone key of each machine's site, made once for the publish.
+    /// The zone key of each machine's site, reused while machines and buildings have not changed.
     /// </summary>
-    Dictionary<string, int> MachineZones() =>
-        _machineZones ??= _world.Machines.All.ToDictionary(static m => m.Site, static m => ZoneKeys.KeyAt(m.Position.X, m.Position.Z));
+    Dictionary<string, int> MachineZones() => _machineZones ??= _world.FactionParts.MachineZones(_world);
 
     /// <summary>
     /// Makes every part that is made on first use and reads the live world (the characters by zone, the machines, their sites and zones), so
@@ -399,9 +398,16 @@ public sealed class ReplicationParts
         var sleepers = new Dictionary<int, List<CharacterSnapshot>>();
         foreach (var (sleeper, owners) in Downed())
         {
-            foreach (int owner in owners.Distinct())
+            for (int i = 0; i < owners.Count; i++)
             {
+                int owner = owners[i];
                 if (owner == sleeper.Faction) continue;
+
+                bool seen = false;
+                for (int j = 0; j < i; j++)
+                    if (owners[j] == owner) { seen = true; break; }
+                if (seen) continue;
+
                 if (!sleepers.TryGetValue(owner, out var list)) sleepers[owner] = list = [];
 
                 list.Add(sleeper);
@@ -436,47 +442,14 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// Finds the owner faction and the public-use mark of each machine of <see cref="PublicMachines"/>, once for the publish: every faction's
-    /// friendly machines are picked by them, so a site is looked up once and not once per faction.
+    /// Finds the owner faction and the public-use mark of each machine of <see cref="PublicMachines"/>, reused while machines and buildings have not
+    /// changed.
     /// </summary>
     void FindMachineOwners(ProductionSystem? production)
     {
         if (_machineOwners is not null) return;
 
-        var machines = PublicMachines;
-        var marked = PublicUseSites();
-        int count = production is null ? 0 : machines.Count;
-        var owners = new int[count];
-        var publicUse = new bool[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            owners[i] = production!.OwnerOfSite(_world, machines[i].Site);
-            publicUse[i] = marked is not null && marked.Contains(machines[i].Site);
-        }
-
-        _machinePublicUse = publicUse;
-        _machineOwners = owners;
-    }
-
-    /// <summary>
-    /// The ids of the registered buildings marked for public use (<see cref="Construction.BuildSite.PublicUse"/>); null when none is, the usual
-    /// case, in which no machine's site needs looking up.
-    /// </summary>
-    HashSet<string>? PublicUseSites()
-    {
-        HashSet<string>? marked = null;
-        var sites = _world.Buildings.All;
-
-        for (int i = 0; i < sites.Count; i++)
-        {
-            if (!sites[i].PublicUse) continue;
-
-            marked ??= new HashSet<string>(StringComparer.Ordinal);
-            marked.Add(sites[i].Id);
-        }
-
-        return marked;
+        (_machineOwners, _machinePublicUse) = _world.FactionParts.MachineOwners(_world, PublicMachines, production);
     }
 
     /// <summary>

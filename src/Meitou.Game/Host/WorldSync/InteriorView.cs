@@ -181,8 +181,11 @@ sealed partial class InteriorView(GameHost host)
         host.Session.Camera.Floors ??= CameraFloor;
         host.Session.Camera.BasementFloors ??= CameraBasementFloor;
         host.Session.Camera.Features ??= CameraFeature;
-        foreach (var c in characters)
-            if (CharacterAboveViewed(c)) HiddenIndoors.Add(c.Id);
+        if (InteriorFloors.Count > 0 || Carriers.Hidden.Count > 0)
+        {
+            foreach (var c in characters)
+                if (CharacterAboveViewed(c)) HiddenIndoors.Add(c.Id);
+        }
         if (host.ActiveObjects is { } drawn) HideInArriving(drawn, characters);
         host.GroundItemSync.UpdateGroundVisibility();
     }
