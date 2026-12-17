@@ -280,17 +280,10 @@ internal sealed class IkGround
     {
         if (Vector2.DistanceSquared(entry.Position, q) > entry.ReachSq) return;
 
-        if (needNormal)
-        {
-            if (entry.Surfaces.SurfaceBelow(x, z, top) is { } hit && hit.Height >= bottom && hit.Height > bestY)
-            {
-                bestY = hit.Height;
-                bestNormal = hit.Normal;
-            }
-        }
-        else if (entry.Surfaces.HighestBelow(x, z, top) is { } h && h >= bottom && h > bestY)
-        {
-            bestY = h;
-        }
+        // The same walkable surfaces with or without the normal: a character's detail changes with its size on screen, its footing must not.
+        if (entry.Surfaces.SurfaceBelow(x, z, top) is not { } hit || hit.Height < bottom || hit.Height <= bestY) return;
+
+        bestY = hit.Height;
+        if (needNormal) bestNormal = hit.Normal;
     }
 }
