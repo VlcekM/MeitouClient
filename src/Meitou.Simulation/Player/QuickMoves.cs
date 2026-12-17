@@ -41,13 +41,9 @@ sealed class QuickMoves(PopulationData? data)
             QuickMoveInto(world, quick, s, cold, holder, item);
             return;
         }
+        if (PlayerSystem.CashTaken(world, data, cold, holder, item)) return;
+
         var faction = world.Players.Played(cold.Faction);
-        if (item.ItemFunction == PlayerSystem.MoneyFunction && faction is not null)
-        {
-            PlayerSystem.Cash(world, data, faction, item, item.Quantity);
-            holder.Items.Remove(item);
-            return;
-        }
         if (item.Type == FcsRecordType.Blueprint && faction is not null)
         {
             // One read whatever Shift says: a second unit would only say "Research already known".
@@ -159,7 +155,7 @@ sealed class QuickMoves(PopulationData? data)
 
     /// <summary>
     /// A right click into another player character's open window (<c>FUN_140713d20</c>): units into its bag window first when open, then its slots,
-    /// then its grid (<see cref="InventoryCommands.MoveInto"/>), money as one stack; only within the item move's reach of the clicked character
+    /// then its grid (<see cref="InventoryCommands.MoveInto"/>), money into the purse instead (<see cref="PlayerSystem.CashTaken"/>); only within the item move's reach of the clicked character
     /// (<see cref="ItemMoveReach.CharactersNear"/>, "Out of trading range."), as a drag between the two windows. A worn bag with contents stays.
     /// </summary>
     void QuickMoveInto(World world, QuickMoveItem quick, int source, CharacterCold from, Inventory holder, ItemInstance item)
@@ -172,6 +168,8 @@ sealed class QuickMoves(PopulationData? data)
             return;
         if (!ItemMoveReach.CharactersNear(data, world, source, t)) return;
         if (Trading.BlueprintReading.Refuses(world, item, quick)) return;
+        if (PlayerSystem.CashTaken(world, data, taker, holder, item)) return;   // into a window of the player's faction money becomes cats
+
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
         if (InventoryCommands.MoveInto(holder, item, InventoryCommands.ClickCount(item, quick.All ? 0 : 1), into, quick.IntoBag, out bool wear,
                 taker) == 0)

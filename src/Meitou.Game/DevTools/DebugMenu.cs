@@ -1129,14 +1129,23 @@ sealed class DebugMenu(GameHost host)
                 ledgers.Add(ledger);
         }
         var factions = ledgers.SelectMany(l => l.Entries).GroupBy(e => e.Faction).OrderBy(g => g.Key)
-            .Select(g => ((string?)g.Key.ToString(CultureInfo.InvariantCulture),
-            $"{g.First().FactionName}   c.{g.Sum(e => e.Amount).ToString("N0", CultureInfo.InvariantCulture)}")).ToArray();
+            .Select(g => ((string?)g.Key.ToString(CultureInfo.InvariantCulture), BountyRow(g))).ToArray();
         if (factions.Length == 0)
         {
             _debugStatus = selected.Length > 0 ? "no bounties on the selected characters" : "no bounties on your characters";
             return null;
         }
         return [(null, "All factions"), .. factions];
+    }
+
+    /// <summary>
+    /// A Clear bounties row: the faction's name ("(no faction)" for the null key, <see cref="Simulation.Crime.BountyLedger.NoFaction"/>) and
+    /// its total.
+    /// </summary>
+    static string BountyRow(IGrouping<int, Simulation.Crime.BountyEntry> g)
+    {
+        string name = g.Key == Simulation.Crime.BountyLedger.NoFaction ? "(no faction)" : g.First().FactionName;
+        return $"{name}   c.{g.Sum(e => e.Amount).ToString("N0", CultureInfo.InvariantCulture)}";
     }
 
     /// <summary>

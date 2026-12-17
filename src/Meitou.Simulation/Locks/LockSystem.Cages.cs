@@ -185,7 +185,7 @@ public sealed partial class LockSystem
                     continue;
                 }
 
-                world.Fixtures.Imprison(world, table.IdOf(s), cage, constants.PrisonTime);
+                world.Fixtures.GetIn(world, table.IdOf(s), cage);
                 continue;
             }
 

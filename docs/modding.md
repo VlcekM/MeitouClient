@@ -761,7 +761,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   culprit with another crime pending only raises that crime's timer. So every `Pending` is followed by one `Lapsed` unless the character leaves the
   world first (a body that decays or is unloaded, a squad despawned: its crime goes with it; a dead character's crime otherwise stays frozen), and
   every bounty raised in the world is `Booked` before it is `Expired` or `Cleared`; an ending is per faction entry, so several bookings may precede
-  one. A character brings the bounties it has when it enters the world (a save's, a squad loaded again, an NPC's rolled spawn bounty) with no event,
+  one. A bounty no faction books (`BountyLedger.NoFaction`, the original's null key: a crime, spawn bounty or dialogue line of a faction with no
+  booking faction) has no events at all. A character brings the bounties it has when it enters the world (a save's, a squad loaded again, an NPC's rolled spawn bounty) with no event,
   and character ids are given anew at every load, so a mod reads `CharacterCold.Bounties` and `CharacterCold.Pending` for a character it has not
   followed (new characters since its last look by `CharacterCold.SpawnedTick`), and ignores an end it never saw begin. The event names the tick, the
   culprit, the `CrimeCode` (none for an expiry or a clearing, whose entry holds several), the faction (the victim's, the witness's, the booking

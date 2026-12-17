@@ -119,7 +119,8 @@ public sealed partial class WwisePlayer
 
     /// <summary>
     /// Forgets the object and ends everything playing on it at once (what Wwise does when a game object is unregistered); its position, switches and
-    /// parameters are gone. A later use registers it afresh.
+    /// parameters are gone, and so are its posts still waiting for a bank or a delay, which would otherwise play later on an object nobody placed
+    /// (heard at the listener). A later use registers it afresh.
     /// </summary>
     public void UnregisterObject(ulong id)
     {
@@ -128,6 +129,7 @@ public sealed partial class WwisePlayer
         {
             foreach (var r in _roots)
                 if (r.GameObject == id) r.End();
+            DropWaiting((obj, _) => obj == id);
             _volumeOffsets.ForgetObject(id);
             _pitchOffsets.ForgetObject(id);
             _lowPassOffsets.ForgetObject(id);
@@ -204,9 +206,18 @@ public sealed partial class WwisePlayer
         {
             foreach (var r in _roots)
                 if (r.Playing == playing) r.Stop(seconds);
-            _pending.RemoveAll(p => p.Playing == playing);
-            _delayed.RemoveAll(d => d.Playing == playing);
+            DropWaiting((_, play) => play == playing);
         });
+    }
+
+    /// <summary>
+    /// The one way to drop posts still waiting for a bank or a delay: those whose object and playback <paramref name="match"/> takes. Audio thread.
+    /// Never filter <c>_pending</c> or <c>_delayed</c> by object or playback directly.
+    /// </summary>
+    void DropWaiting(Func<ulong, uint, bool> match)
+    {
+        _pending.RemoveAll(p => match(p.Object, p.Playing));
+        _delayed.RemoveAll(d => match(d.Object, d.Playing));
     }
 
     /// <summary>

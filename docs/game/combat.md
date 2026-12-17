@@ -1144,7 +1144,9 @@ thread (raycastClosestShape, group mask `0x087fde47`, read one frame late); a hi
 passable parts. The shooter is skipped (`FUN_1400cd0b0`). The flight tests only what the physics scene holds: `FUN_1404380e0` has no case for
 collision not there yet, and a zone's buildings are in the scene before the zone loads ([zone loading](game-loop.md#zone-loading-and-collision)).
 Meitou: the simulation fires from a fixed point 15 up and 8 ahead (`RangedTuning.Barrel*`, measured
-from the posed muzzle) and tests the click hulls, the terrain and the buildings' collision (`SolidHits`; no foliage), passing collision still
+from the posed muzzle) and tests the click hulls, the terrain, the buildings' and map features' collision and, as the flight mask, the
+foliage's own collision (`SolidHits` with `foliage`: rocks and trunks with a collision file and walkable foliage, groups 6 and 14, not the posts a
+mod's bodies get for cutter-only trees; a bolt that meets it lands as on a building), passing collision still
 being read ([ranged](../simulation.md#ranged)); the renderer draws a new bolt from the shooter's posed
 muzzle and closes the gap to its simulated flight over 150 units (`GameHost.LaunchBlend`).
 

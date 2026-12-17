@@ -593,8 +593,14 @@ public interface IRagdollEnvironment
         return ready;
     }
     /// <summary>
-    /// Whether the collision of the buildings placed in <paramref name="zone"/> has been read (a failed reading counts as read, with none), starting
-    /// the reading when it was not asked for yet. A zone loads only once this holds. Environments that always know theirs answer true.
+    /// Hands <paramref name="visitor"/> the triangles of the foliage objects' own collision between the corners (collision groups 6 and 14: rocks
+    /// and trunks with a collision file, walkable foliage; not the posts <see cref="Foliage"/> adds for a mod's bodies), what the original's bolts
+    /// meet (its indoor sight rays too); the same meaning of the result. Environments without it hand none.
+    /// </summary>
+    bool VisitFoliage<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor => true;
+    /// <summary>
+    /// Whether the collision of the buildings, map features and foliage placed in <paramref name="zone"/> has been read (a failed reading counts as
+    /// read, with none), starting the reading when it was not asked for yet. A zone loads only once this holds. Environments that always know theirs answer true.
     /// </summary>
     bool ZoneRead(ZoneCoordinate zone) => true;
     /// <summary>

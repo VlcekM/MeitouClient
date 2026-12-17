@@ -1094,7 +1094,7 @@ public sealed partial class World
             ? HealthPartsOf(health, anatomy, dismemberment, cold.Stats is not null)
             : [];
         s.Bounties = detailed && cold!.Bounties is not null
-            ? Crime.CrimeSystem.Lines(cold, Tick, TickSeconds, LocalFaction(cold, state[i].Position, population))
+            ? Crime.CrimeSystem.Lines(cold, Tick, TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position))
             : [];
         s.Disguise = detailed && cold!.Faction == viewerFaction && (cold.DisguiseLevel > 0 || cold.RecentlyWanted > 0)
             ? DisguiseOf(cold, state[i].Position, population)
@@ -1456,14 +1456,6 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// The faction the bounty panel calls local (<c>FUN_140852010</c>, docs/game/ui-screens.md section 4): the cage owner's while imprisoned, else
-    /// (Meitou's reading of the status object's <c>+0x88</c>) the town's the character stands in; -1 when none.
-    /// </summary>
-    int LocalFaction(CharacterCold c, Vector3 at, PopulationData? data) =>
-        c.IsImprisoned ? c.InWhat is { } cage && Fixtures.Find(cage) is { } f ? f.Owner : -1
-        : data is not null && data.TownAt(at) is >= 0 and var site ? data.FactionOfSite(site) : -1;
-
-    /// <summary>
     /// The build a character is drawn with: the normal maps follow the live stats, the bone shape is made once and rebuilt only while the character
     /// is of the player's faction (<c>FUN_140531820</c> calls <c>FUN_14052e6c0</c> only then; <c>FUN_1405338f0</c> made it at creation, here the
     /// first publish; docs/animation.md "Stat-driven body"): the first player's in a single player's world, any human faction's on a server, so
@@ -1516,8 +1508,8 @@ public sealed partial class World
 
         if (c.Pending is { } crime)
         {
-            return new(StatusKind.Crime, Crime.CrimeTable.Name(crime.Code), (int)crime.Timer,
-                c.Bounties is null ? 0 : Crime.CrimeSystem.Lines(c, Tick, TickSeconds, LocalFaction(c, at, data)).FirstOrDefault(b => b.Local).Amount);
+            int local = c.Bounties is null ? 0 : c.Bounties.AmountFor(Crime.CrimeSystem.LocalKey(this, id.Slot, at));
+            return new(StatusKind.Crime, Crime.CrimeTable.Name(crime.Code), (int)crime.Timer, local);
         }
 
         return c.Escaped ? new(StatusKind.EscapedPrisoner) : null;

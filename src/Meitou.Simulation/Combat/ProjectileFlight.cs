@@ -313,8 +313,10 @@ sealed class ProjectileFlight
         float after = -1;
         for (int pass = 0; pass < 4; pass++)
         {
-            // The ground or a building first along the step (collision still being read is not there yet), then the nearest body before it.
-            float ground = SolidHits.Hit(world.Walkability, combat.Buildings, p.Position, seg, RangedTuning.FlightTerrainStep, out bool building);
+            // The ground, a building, a map feature or foliage first along the step (the flight mask 0x87fde47; collision still being read is not
+            // there yet), then the nearest body before it.
+            float ground = SolidHits.Hit(world.Walkability, combat.Buildings, p.Position, seg, RangedTuning.FlightTerrainStep, out bool building,
+                foliage: true);
             int v = FirstBody(world, p, seg, step, after, ground, out float best);
             if (v >= 0)
             {

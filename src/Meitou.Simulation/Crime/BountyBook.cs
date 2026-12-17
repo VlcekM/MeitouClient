@@ -29,10 +29,10 @@ sealed class BountyBook
     /// <summary>
     /// Books the culprit's pending crime with <paramref name="faction"/> (the game's <c>FUN_140853ec0</c>, <b>Verified</b>): once per pending crime
     /// (the booked flag), not for a culprit of <c>NPC class</c> BANDIT, DIPLOMAT or LAW_ENFORCEMENT, and Enslaving adds nothing. The amount of the
-    /// crime table is added to the ledger entry, the crime's bit set and the time of the last raise reset. The entry is the booking faction's
-    /// (<c>FUN_140852010</c>, <see cref="CrimeFactions.BookingOf"/>): of the culprit's prison owner while it is imprisoned in a cage that resolves,
-    /// else of <paramref name="faction"/>; its legal system when it has one, else itself when it books bounties. With no booking faction the crime is
-    /// still marked booked and the culprit recently wanted, but the original's entry has a null key that nothing reads, so no bounty is kept.
+    /// crime table is added to the ledger entry, the crime's bit set and the time of the last raise reset. The entry is under the culprit's key
+    /// for <paramref name="faction"/> (<see cref="CrimeSystem.KeyOf"/>: the cage owner's while imprisoned, else the faction's, else the local
+    /// town's, each through its booking faction). Under the null key (<see cref="BountyLedger.NoFaction"/>) the amount is kept, and no faction has
+    /// booked it (false: no arrest trigger, event or notice).
     /// </summary>
     internal bool Book(CrimeSystem crimes, World world, int culprit, int faction, CharacterId witness)
     {
@@ -41,19 +41,15 @@ sealed class BountyBook
         if (c.NpcClass is FundamentalType.Bandit or FundamentalType.Diplomat or FundamentalType.LawEnforcement) return false;
         p.Booked = true;
         if (p.Code == CrimeCode.Enslaving) return false;
-        int owner = c.IsImprisoned && c.InWhat is { } cageId && world.Fixtures.Find(cageId) is { } cage ? cage.Owner : faction;
-        int key = crimes.Factions.BookingOf(owner);
-        if (key < 0)
-        {
-            c.RecentlyWanted = CrimeSystem.RecentlyWantedSeconds;
-            return false;
-        }
-        faction = key;
-        var entry = (c.Bounties ??= new BountyLedger()).Get(faction, crimes.Factions.NameOf(faction));
-        entry.Amount += CrimeTable.Amount(p.Code);
+        int key = CrimeSystem.KeyOf(world, culprit, faction, world.Characters.Next[culprit].Position);
+        bool booked = key >= 0;
+        string name = booked ? crimes.Factions.NameOf(key) : "";
+        var entry = CrimeSystem.Raise(world, c, key, name, CrimeTable.Amount(p.Code));
         entry.Crimes |= 1 << (int)p.Code;
-        entry.RaisedTick = world.Tick;
         c.RecentlyWanted = CrimeSystem.RecentlyWantedSeconds;
+        if (!booked) return false;
+
+        faction = key;
         if (!witness.IsNone)
         {
             if (_bookingsTick != world.Tick)
@@ -78,7 +74,7 @@ sealed class BountyBook
     /// Removes entries whose lifetime since their last raise is over (<c>FUN_1405cbb80</c>, <b>Verified</b>): the original removes the first expired
     /// entry it meets and stops, once per character tick; this sweep runs every <paramref name="ticks"/> ticks, so it removes at most that many.
     /// The booking faction's squads (and factions sharing its legal system) then forgive the character
-    /// (<see cref="Dialogue.DialogueSystem.ForgiveBookingFaction"/>, engine choice).
+    /// (<see cref="Dialogue.DialogueSystem.ForgiveBookingFaction"/>, engine choice); a <see cref="BountyLedger.NoFaction"/> entry just goes.
     /// </summary>
     internal static void Expire(CrimeSystem crimes, World world, int slot, CharacterCold c, BountyLedger ledger, double hoursPerTick, int ticks)
     {
@@ -91,6 +87,10 @@ sealed class BountyBook
             ledger.Remove(e);
             if (ledger.Count == 0) c.Bounties = null;
             ticks--;
+
+            // The null key's entry goes quietly: no faction forgives or is named.
+            if (e.Faction == BountyLedger.NoFaction) continue;
+
             crimes.Note(world, CrimeEventKind.Expired, slot, CrimeCode.None, e.Faction, e.Amount, CharacterId.None);
             world.SystemOf<Dialogue.DialogueSystem>()?.ForgiveBookingFaction(world, e.Faction, world.Characters.IdOf(slot));
             if (c.IsPlayer)
@@ -103,8 +103,8 @@ sealed class BountyBook
     }
 
     /// <summary>
-    /// The bounty lines of a character for the HUD, with the hours left at <paramref name="tick"/>; <paramref name="local"/> is the local faction
-    /// (-1: none).
+    /// The bounty lines of a character for the HUD, with the hours left at <paramref name="tick"/>; <paramref name="local"/> is the local key
+    /// (<see cref="CrimeSystem.LocalKey(World, int, System.Numerics.Vector3)"/>; <see cref="BountyLedger.NoFaction"/>: the null key; -1: none).
     /// </summary>
     public static IReadOnlyList<BountyLine> Lines(CharacterCold c, long tick, float tickSeconds, int local = -1)
     {

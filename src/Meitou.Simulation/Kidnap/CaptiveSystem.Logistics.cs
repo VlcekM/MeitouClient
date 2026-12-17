@@ -246,7 +246,7 @@ public sealed partial class CaptiveSystem
                     if (!Walk(world, j, w, cage, out bool arrived)) return End(world, j, CaptiveEventKind.GaveUp);
                     if (!arrived) return true;
                     TaskStart.Stand(table, w);
-                    bool caged = world.Fixtures.Imprison(world, j.Worker, cage);
+                    bool caged = world.Fixtures.GetIn(world, j.Worker, cage);
                     if (caged) Note(world, CaptiveEventKind.Caged, j);
                     return End(world, j, caged ? null : CaptiveEventKind.GaveUp);
                 }

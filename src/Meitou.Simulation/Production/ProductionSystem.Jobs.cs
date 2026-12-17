@@ -171,6 +171,7 @@ public sealed partial class ProductionSystem
             decisions.RegisterJob(type, errands);
 
         decisions.Register(new BedCommitment(this));
+        decisions.Register(new SitCommitment(this));
         decisions.Register(new ImplicitJobs(this));
     }
 
@@ -300,6 +301,39 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// The chooser's committed stop above priority 0 (<c>FUN_140510ef0</c>, <b>Verified</b>; docs/game/ai-tasks.md "Perma-jobs"): the implicit 275
+    /// "Sit when idle" job is a priority-1 goal that commits, so while its commitment runs a sitter the implicit pass no longer offers the seat to
+    /// (selected, holding position, the switch or option off) stays seated (#2740). The job list, the implicit jobs and the priority-2 goals are asked
+    /// before it, so any of them still takes the sitter up.
+    /// </summary>
+    sealed class SitCommitment(ProductionSystem owner) : IDecisionSource
+    {
+        /// <summary>
+        /// The trace name.
+        /// </summary>
+        public string Name => "275 Sitting around (committed)";
+        /// <summary>
+        /// Step 6, the fallback.
+        /// </summary>
+        public DecisionStep Step => DecisionStep.Fallback;
+        /// <summary>
+        /// After the priority-2 goals, before the priority-1 ones (<see cref="Ladder.FluffKeys"/>).
+        /// </summary>
+        public int Key => Ladder.FluffKeys - 1;
+
+        /// <summary>
+        /// Runs while the character's seat is committed (<see cref="SitCommitted"/>).
+        /// </summary>
+        public DecisionCheck CanRun(World world, int slot) =>
+            owner.SitCommitted(world, slot) ? DecisionCheck.Runs : DecisionCheck.No("not committed to a seat");
+
+        /// <summary>
+        /// Nothing to start: it only keeps the running job.
+        /// </summary>
+        public void Start(World world, int slot) { }
+    }
+
+    /// <summary>
     /// The implicit jobs (squad AI options) as step 5's source after the list (the original's lowest keys, <c>FUN_14050e5b0</c>): a character idle,
     /// on a standing task or on a job's task (a list job's that could not run on, or an implicit one) takes the one <see cref="ImplicitPick"/> gives;
     /// it runs while that is the one it is on (the same type and site). One on an implicit job that no longer holds ends it (<see cref="Passed"/>:
@@ -354,14 +388,14 @@ public sealed partial class ProductionSystem
         }
 
         /// <summary>
-        /// The step passed over it: a character on an implicit job that no longer holds ends it, and a healed one asleep in a bed for no job
-        /// (one loaded so) gets up (<see cref="GetsUpHealed"/>).
+        /// The step passed over it: a character on an implicit job that no longer holds ends it, unless it sits committed (<see cref="SitCommitment"/>
+        /// keeps it further down), and a healed one asleep in a bed for no job (one loaded so) gets up (<see cref="GetsUpHealed"/>).
         /// </summary>
         public void Passed(World world, int slot, in DecisionCheck check)
         {
             var table = world.Characters;
             var cold = table.Cold(slot)!;
-            if (!Able(cold)) return;
+            if (!Able(cold) || owner.SitCommitted(world, slot)) return;
 
             var job = PermaJobs.ListJob(cold, (CharacterTask)table.Next[slot].Task);
             if (job is { Implicit: true } || job is null && owner.GetsUpHealed(world, slot, cold)) End(world, slot);
@@ -580,33 +614,81 @@ public sealed partial class ProductionSystem
         && (cold.Orders & CharacterOrders.Sneak) == 0 && !Orders.Holding(cold) && !PlayerOrders.Holds(world, slot) && !Unrested(cold);
 
     /// <summary>
-    /// Whether the character is on the implicit 153 job (walking to its bed or lying in it) and committed to it: its commitment
-    /// (<see cref="CharacterCold.BedCommitUntil"/>) has not passed, the bed is still there, and it is still <see cref="Unrested"/> (row 98 is done
-    /// by state 72, which ends the plan and with it the goal). The switches the implicit pass tests are not asked again, as the original's
-    /// committed chooser returns before that pass.
+    /// Whether the character is on the implicit 153 job (walking to its bed or lying in it) and committed to it (<see cref="ImplicitCommitted"/>) and
+    /// still <see cref="Unrested"/> (row 98 is done by state 72, which ends the plan and with it the goal). The switches the implicit pass tests are
+    /// not asked again, as the original's committed chooser returns before that pass.
     /// </summary>
-    bool BedCommitted(World world, int slot)
+    bool BedCommitted(World world, int slot) =>
+        ImplicitCommitted(world, slot, TaskType.GoHomeAndGoToBed) && Unrested(world.Characters.Cold(slot)!);
+
+    /// <summary>
+    /// Whether the character is on the implicit 275 job (walking to its seat or sitting) and committed to it (<see cref="ImplicitCommitted"/>). The
+    /// selection, the switches and the options the implicit pass tests are not asked again: the original's committed chooser stops before the
+    /// default task whatever they say.
+    /// </summary>
+    bool SitCommitted(World world, int slot) => ImplicitCommitted(world, slot, TaskType.SitAround);
+
+    /// <summary>
+    /// Whether the character is on the implicit job <paramref name="row"/>, able to act, its commitment
+    /// (<see cref="CharacterCold.ImplicitCommitUntil"/>) not passed, and the job's place still there (a bed's fixture, a seat's built site).
+    /// </summary>
+    bool ImplicitCommitted(World world, int slot, TaskType row)
     {
         var table = world.Characters;
         var cold = table.Cold(slot)!;
-        var job = PermaJobs.ListJob(cold, (CharacterTask)table.Next[slot].Task);
-        if (job is not { Implicit: true, Row: TaskType.GoHomeAndGoToBed }) return false;
-        if (world.GameHours >= cold.BedCommitUntil || !Able(cold) || !Unrested(cold)) return false;
+        if (PermaJobs.ListJob(cold, (CharacterTask)table.Next[slot].Task) is not { Implicit: true } job || job.Row != row) return false;
+        if (world.GameHours >= cold.ImplicitCommitUntil || !Able(cold) || cold.OperateSite is not { } place) return false;
 
-        return cold.OperateSite is { } bed && world.Fixtures.Find(bed) is not null;
+        return row == TaskType.GoHomeAndGoToBed ? world.Fixtures.Find(place) is not null : Site(world, place) is { Complete: true };
     }
 
     /// <summary>
-    /// Starts the commitment of the implicit 153 job (the goal setter <c>FUN_14050caf0</c>, <b>Verified</b>: a new committing goal's expiry is now
-    /// plus the row's 2 + r x 8 game hours, <see cref="TaskProfiles"/>).
+    /// The seated implicit sitter's task timer (<see cref="CharacterCold.ImplicitTaskUntil"/>): row 275 ends with its task's timer (TaskData
+    /// <c>+0x21</c>: the frame step <c>FUN_14050f0b0</c> ends the task and the chooser picks anew, <b>Verified</b>; docs/game/ai-tasks.md "Desire
+    /// and commitment"), rolled when it sits down. When it passes the job is picked here: a sitter still committed (<see cref="SitCommitted"/>, the
+    /// chooser's committed stop, before the implicit pass) sits on; else one still offered the same seat commits again and sits on; any other gets
+    /// up, and the next decision starts what was offered, if anything.
     /// </summary>
-    static void CommitToBed(World world, int slot, CharacterCold cold)
+    void SitTimer(World world, int slot, CharacterCold cold)
     {
-        var profile = TaskProfiles.Of(TaskType.GoHomeAndGoToBed);
-        ulong salt = SeedSalts.AiCommit ^ (ulong)world.Tick << 9 ^ (ulong)TaskType.GoHomeAndGoToBed;
-        ulong roll = Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(slot)), RngPurpose.Think, salt);
-        cold.BedCommitUntil = world.GameHours + profile.CommitMin + Rng.Float(roll) * profile.CommitRange;
+        if (cold.Running is not { Implicit: true, Row: TaskType.SitAround }) return;
+
+        if (cold.ImplicitTaskUntil == 0)
+        {
+            RollSitTimer(world, slot, cold);
+            return;
+        }
+
+        if (world.GameHours < cold.ImplicitTaskUntil) return;
+
+        if (SitCommitted(world, slot))
+        {
+            RollSitTimer(world, slot, cold);
+            return;
+        }
+
+        if (ImplicitPick(world, slot) is { Type: TaskType.SitAround } offered && offered.Site == cold.OperateSite)
+        {
+            Commit(world, slot, cold, TaskType.SitAround);
+            RollSitTimer(world, slot, cold);
+            return;
+        }
+
+        End(world, slot);
     }
+
+    /// <summary>
+    /// Starts the sitter's task timer: row 275's commitment from now (the task start <c>FUN_14050d540</c> -> <c>FUN_14050d130</c>, <b>Verified</b>).
+    /// </summary>
+    static void RollSitTimer(World world, int slot, CharacterCold cold) =>
+        cold.ImplicitTaskUntil = TaskProfiles.CommitEnd(world, slot, TaskType.SitAround, SeedSalts.AiTaskCommit);
+
+    /// <summary>
+    /// Starts the commitment of an implicit job, 153 or 275 (the goal setter <c>FUN_14050caf0</c>, <b>Verified</b>: a new committing goal's expiry
+    /// is now plus the row's min + r x range game hours, <see cref="TaskProfiles"/>: 2 + r x 8 for 153, 0.2 + r x 0.8 for 275).
+    /// </summary>
+    static void Commit(World world, int slot, CharacterCold cold, TaskType type) =>
+        cold.ImplicitCommitUntil = TaskProfiles.CommitEnd(world, slot, type, SeedSalts.AiCommit);
 
     /// <summary>
     /// The player's complete building nearest <paramref name="at"/> within <paramref name="range"/> whose machine passes <paramref name="ok"/> (ties:
@@ -719,7 +801,7 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Starts an implicit job: a bed's sleep, a ditch's haul, else operating the site.
+    /// Starts an implicit job: a bed's sleep, a ditch's haul, else operating the site; a committing row (153, 275) commits.
     /// </summary>
     void StartImplicit(World world, int slot, TaskType type, string siteId)
     {
@@ -731,10 +813,14 @@ public sealed partial class ProductionSystem
         // A bed fixture: the bed system walks it there and lays it in (task Sleep); the job keeps the bed's id.
         if (task == CharacterTask.Sleep && (world.Fixtures.Find(siteId) is null || Beds is null)) return;
         if (TaskStart.Start(world, slot, new TaskRequest(task, type, TaskSource.Job) { Site = siteId, Implicit = true }) != StartResult.Started) return;
-        if (task != CharacterTask.Sleep || table.Next[slot].Task != (byte)CharacterTask.Sleep) return;
+        if (task == CharacterTask.Sleep)
+        {
+            if (table.Next[slot].Task != (byte)CharacterTask.Sleep) return;
 
-        cold.OperateSite = siteId;
-        CommitToBed(world, slot, cold);
+            cold.OperateSite = siteId;
+        }
+
+        if (TaskProfiles.Of(type).Commits) Commit(world, slot, cold, type);
     }
 
     /// <summary>
