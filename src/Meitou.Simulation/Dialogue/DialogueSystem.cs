@@ -1227,6 +1227,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             hasher.Add(b.C.Npc);
             hasher.Add(Rng.StableHash(b.Line.StringId));
             hasher.Add(b.DueTick);
+            hasher.Add(b.Said);
         }
         foreach (var ((npc, ev), until) in _eventCooldown)
         {

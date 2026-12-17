@@ -450,7 +450,10 @@ no stop, pause or AI call, so both sides keep running their AI and walking (**Ve
 **Chain** (`FUN_140684720`, **Observed**): when a bubble ends, the owner's state picks the best child of the said line with full
 speaker resolution (owner, target, interjector), copies its target to that speaker's state, and that speaker says it; a line said by
 someone else hands back to the owner's state, so the tree stays rooted at the owner. This is how two NPCs talk: the target says the
-T_TARGET lines. A non-monologue root in bubble mode (an event-1 Talk's closing line) ends after that line (root flag `+0x1e1`, `FUN_140685090`). **Verified** (base
+T_TARGET lines. The pick, a handover and the end of a chain all come once the said line's timers (**Timing** below) have run out (`FUN_140685090`
+reaches `FUN_140684720` only then, **Verified** by decompile), so the next line's conditions are read at the end of the wait: one that stopped
+holding meanwhile ends the chain (Meitou `DialogueSystem.MoveOnAfterWait`; the speaker of the said line keeps the conversation through the wait).
+A non-monologue root in bubble mode (an event-1 Talk's closing line) ends after that line (root flag `+0x1e1`, `FUN_140685090`). **Verified** (base
 data probe): every root used for events 2, 3, 13, 18 and 66, every campaign announcement and every crowd trigger is a monologue.
 **Non-monologue root outside event 1** (**Verified**, 1.0.68 decompile): `FUN_1406839a0` gives the bubble (`FUN_140683910`) only to a monologue
 root (`+0x1e1`, the DIALOGUE's `monologue`, `FUN_14067b070`) outside event 1. Any other line is said as a window line: its text into the dialogue log
