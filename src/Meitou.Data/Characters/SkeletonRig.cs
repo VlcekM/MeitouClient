@@ -216,14 +216,47 @@ public sealed class SkeletonRig
     readonly record struct ResolvedClip(AnimationClip Clip, bool Preprocess);
 
     /// <summary>
+    /// What a key of <see cref="_layers"/> names: a humanoid animation, an animal's, or an exact record.
+    /// </summary>
+    enum LayerKey : byte
+    {
+        Name,
+        Animal,
+        Record,
+    }
+
+    /// <summary>
+    /// The keys of <see cref="_layers"/>, their text case-insensitive.
+    /// </summary>
+    sealed class LayerKeys : IEqualityComparer<(string Key, LayerKey Kind)>
+    {
+        /// <summary>
+        /// The one comparer.
+        /// </summary>
+        public static readonly LayerKeys Instance = new();
+
+        /// <summary>
+        /// Whether both name the same layer.
+        /// </summary>
+        public bool Equals((string Key, LayerKey Kind) a, (string Key, LayerKey Kind) b) =>
+            a.Kind == b.Kind && string.Equals(a.Key, b.Key, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The hash of the text without its case, and of the kind.
+        /// </summary>
+        public int GetHashCode((string Key, LayerKey Kind) key) =>
+            HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(key.Key), key.Kind);
+    }
+
+    /// <summary>
     /// The compiled clips by name (case-insensitive), null for a name no source has.
     /// </summary>
     readonly ConcurrentDictionary<string, ResolvedClip?> _clips = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The layer definitions by name (animal layers under a <c>\u0001</c> prefix), null for a name without a clip.
+    /// The layer definitions by name or record id, null for one without a clip.
     /// </summary>
-    readonly ConcurrentDictionary<string, LayerDef?> _layers = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<(string Key, LayerKey Kind), LayerDef?> _layers = new(LayerKeys.Instance);
 
     /// <summary>
     /// The binding pose in model space, with neutral shape: what the skin matrices are relative to (Ogre's <c>OldBone::_getOffsetTransform</c>).
@@ -506,7 +539,7 @@ public sealed class SkeletonRig
     /// </summary>
     public LayerDef? Layer(GameDatabase? db, string name, string? recordId, bool animal = false)
     {
-        string key = animal ? "\u0001" + name : string.IsNullOrEmpty(recordId) ? name : "\u0002" + recordId;
+        var key = animal ? (name, LayerKey.Animal) : string.IsNullOrEmpty(recordId) ? (name, LayerKey.Name) : (recordId, LayerKey.Record);
         if (_layers.TryGetValue(key, out var cached)) return cached;
 
         var def = Build(db, name, recordId, animal);
