@@ -288,6 +288,25 @@ public sealed partial class MedicalState
     public bool PlayingDead { get; private set; }
 
     /// <summary>
+    /// The knockout is over (the original's knocked-out byte, medical <c>+0x161</c>, is clear) but the character still lies as knocked out, still
+    /// <see cref="Unconscious"/> to everyone: the knockout ends on the character's periodic turn (or a treatment's, a bite's or the rack's collapse
+    /// reassessment) and it gets up on its next periodic turn (docs/game/ragdolls.md "Staying low"); playing dead keeps it. The top speed is
+    /// recomputed from here on (<see cref="TopSpeedDelay"/>). Not saved: a character loaded in this window ends its knockout again on its next turn.
+    /// </summary>
+    public bool KnockoutOver { get; private set; }
+
+    /// <summary>
+    /// The knocked-out byte (medical <c>+0x161</c>): <see cref="Unconscious"/> with the knockout not yet over (<see cref="KnockoutOver"/>).
+    /// </summary>
+    internal bool KnockedOut => Unconscious && !KnockoutOver;
+
+    /// <summary>
+    /// The crippled flag the run speed reads (medical <c>+0x160</c>, <c>FUN_140886460</c>): <see cref="Crawling"/>, or a leg down once the knockout
+    /// is over (<see cref="KnockoutOver"/>), so the top speed recomputed then is already the crawl's when the character gets up.
+    /// </summary>
+    internal bool Crippled => Crawling || KnockoutOver && !Dead && LegsDown;
+
+    /// <summary>
     /// Knocked out with nothing but the KO timer keeping it down (vital parts and blood allow waking): whether it may wake within
     /// <paramref name="dt"/> seconds.
     /// </summary>
@@ -338,6 +357,7 @@ public sealed partial class MedicalState
         StayingLow = stayLow;
         if (!PlayingDead) return;
         PlayingDead = false;
+        KnockoutOver = false;
         Unconscious = false;
         KoTimer = 0;
         WokenLow = stayLow;

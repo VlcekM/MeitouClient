@@ -80,6 +80,7 @@ public sealed partial class MedicalState
                     p.Bandage -= bite;
                     CheckPart(i, ctx, events, inHitPath: false, LimbCause.Eaten);
                     LegCollapse(events);   // the bite runs the collapse check (FUN_140650370 calls FUN_140649320)
+                    _reassessed = true;
                     return Dead && Cause == DeathCause.Eaten;
                 }
                 // nothing left to bite: the limb slot is cut off (FUN_14064edc0), whatever the part's severance flag

@@ -722,8 +722,8 @@ public sealed class CharacterCold
     public float PeriodicSeconds { get; set; }
 
     /// <summary>
-    /// Whether a periodic update turn (<see cref="Bodies.MedicalTimeBudget"/>) has come since the last body step; that step trains the movement XP.
-    /// Derived, not hashed or saved.
+    /// Whether a periodic update turn (<see cref="Bodies.MedicalTimeBudget"/>) has come since the last body step; that step trains the movement XP,
+    /// and a knockout ends or its character gets up only on one (<see cref="Bodies.MedicalContext.PeriodicTurn"/>). Derived, not hashed or saved.
     /// </summary>
     public bool PeriodicDue { get; set; }
 
