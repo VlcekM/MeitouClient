@@ -56,6 +56,7 @@ sealed class SeatEcho
         or SquadShapeCommand
         or SquadAiCommand
         or SquadFormationCommand
+        or HaulReachCommand
         or SetMachinePower
         or RepeatCrafts
         or SetStoragePriority
@@ -172,6 +173,11 @@ sealed class SeatEcho
         public int FactionFormation { get; set; }
 
         /// <summary>
+        /// Faction Haul to storage reach.
+        /// </summary>
+        public HaulReach HaulReach { get; set; }
+
+        /// <summary>
         /// Echoed character order flags by character id.
         /// </summary>
         public Dictionary<CharacterId, CharacterOrders> Orders { get; } = [];
@@ -249,6 +255,7 @@ sealed class SeatEcho
             ActiveSquad = snapshot.ActiveSquad,
             SquadAi = snapshot.SquadAi,
             FactionFormation = snapshot.FactionFormation,
+            HaulReach = snapshot.HaulReach,
         };
 
         foreach (var c in snapshot.Characters)
@@ -273,7 +280,8 @@ sealed class SeatEcho
 
         bool topChanged = facts.ActiveSquad != snapshot.ActiveSquad
             || facts.SquadAi != snapshot.SquadAi
-            || facts.FactionFormation != snapshot.FactionFormation;
+            || facts.FactionFormation != snapshot.FactionFormation
+            || facts.HaulReach != snapshot.HaulReach;
 
         if (characters is null && squads is null && machines is null && !topChanged) return snapshot;
 
@@ -285,6 +293,7 @@ sealed class SeatEcho
             ActiveSquad = facts.ActiveSquad,
             SquadAi = facts.SquadAi,
             FactionFormation = facts.FactionFormation,
+            HaulReach = facts.HaulReach,
         };
     }
 
@@ -460,6 +469,9 @@ sealed class SeatEcho
                 break;
             case SquadFormationCommand formation:
                 facts.FactionFormation = (int)formation.Formation;
+                break;
+            case HaulReachCommand reach:
+                if (Enum.IsDefined(reach.Reach)) facts.HaulReach = reach.Reach;
                 break;
             case SetMachinePower power:
                 ApplyMachinePower(facts, power, snapshot);

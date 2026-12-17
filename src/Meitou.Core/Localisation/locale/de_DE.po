@@ -10074,3 +10074,9 @@ msgstr "Türverschluss des Schwarms {1}"
 
 msgid "Barrel Table {1}"
 msgstr "Fasstisch {1}"
+
+msgid "Haul to storage"
+msgstr "Einlagern in"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "Welches Lager deine Charaktere von sich aus wählen, um Gegenstände wegzuräumen oder zu holen. Privat: nur die deiner Fraktion. Verbündet: auch Lager, die verbündete Fraktionen öffentlich gemacht haben. Öffentlich: jedes öffentliche Lager. Befehle und Jobs sind nicht eingeschränkt."

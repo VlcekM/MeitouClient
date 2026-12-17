@@ -2221,6 +2221,9 @@ place of these (`SquadAiRules.For`, [modding](../modding.md#registration-surface
   `meitou heal neutrals` / `meitou heal all` / `meitou heal players` / `meitou skip carried`, written only while on; the
   tab's lines shrink to fit the original panel. Code mods' tick buttons come after these ([modding](../modding.md#registration-surface), squad AI tab options) and shrink
   the lines the same way.
+- Meitou-only **Haul to storage** line under Follow Formation, only while the world has more than one human faction: Private, Ally or Public, which
+  other factions' public storages the faction's characters pick on their own ([public use](../simulation.md#public-use)); a three-way switch in the
+  Meitou UI, a button stepping to the next choice in the faithful one.
 - **Help Allies** (+0x111): the protect-allies finder `FUN_14099ca10` (goals 15, 288; its same-town twin `FUN_14099cf80` is never registered) (sensed (1, 0x208), seen or heard): for a
   player-faction looker each fighting candidate's threat (`FUN_14099a190`) is × `FUN_1409b2380`(d², 10, 1000, 0.1); one of another faction is
   skipped with the option off and squared with it on. Result capped at 1.2.

@@ -10070,3 +10070,9 @@ msgstr "ハイヴの扉栓 {1}"
 
 msgid "Barrel Table {1}"
 msgstr "樽テーブル {1}"
+
+msgid "Haul to storage"
+msgstr "保管先"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "キャラクターが物をしまう・取りに行くときに自分で選ぶ保管庫。非公開：自分の勢力のものだけ。同盟：同盟勢力が公開にした保管庫も。公開：公開されたすべての保管庫。命令と仕事は制限されません。"

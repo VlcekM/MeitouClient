@@ -75,6 +75,11 @@ public readonly record struct SaveBinding(string PlayerId, string Faction);
 public sealed record SaveFactionRoles(string Faction, string? Owner, IReadOnlyList<string> Leaders);
 
 /// <summary>
+/// A human faction's Haul to storage (<c>HaulReach</c>: 1 ally, 2 public) by the faction's id; Private, the default, has no row.
+/// </summary>
+public readonly record struct SaveHaulReach(string Faction, int Reach);
+
+/// <summary>
 /// A saved custom map pin: its label, world XZ coordinates, sharing scope (0 = Private, 1 = Faction, 2 = Allies), owning faction id, owner member
 /// key, displayed owner name, and colour index.
 /// </summary>
@@ -316,6 +321,7 @@ static class ClanStateJson
 
         if (clans.Memory.Count > 0) WriteMemory(w, clans.Memory);
         if (clans.Roles.Count > 0) WriteRoles(w, clans.Roles);
+        if (clans.HaulReaches.Count > 0) WriteHaulReaches(w, clans.HaulReaches);
         if (clans.Pins.Count > 0) WritePins(w, clans.Pins);
     }
 
@@ -355,6 +361,22 @@ static class ClanStateJson
             w.WriteStartArray("leaders");
             foreach (string leader in r.Leaders) w.WriteStringValue(leader);
             w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The human factions' Haul to storage that is not Private.
+    /// </summary>
+    static void WriteHaulReaches(Utf8JsonWriter w, List<SaveHaulReach> reaches)
+    {
+        w.WriteStartArray("haulReach");
+        foreach (var r in reaches)
+        {
+            w.WriteStartObject();
+            w.WriteString("faction", r.Faction);
+            w.WriteNumber("reach", r.Reach);
             w.WriteEndObject();
         }
         w.WriteEndArray();
@@ -563,6 +585,12 @@ static class ClanStateJson
 
             string? owner = SaveClans.Text(item, "owner") is { Length: > 0 } named ? named : null;
             clans.Roles.Add(new SaveFactionRoles(faction, owner, [.. SaveClans.Strings(item, "leaders")]));
+        }
+
+        foreach (var item in SaveClans.Items(root, "haulReach"))
+        {
+            if (SaveClans.Text(item, "faction") is { Length: > 0 } faction && SaveClans.Int(item, "reach") is { } reach)
+                clans.HaulReaches.Add(new SaveHaulReach(faction, reach));
         }
 
         foreach (var item in SaveClans.Items(root, "pins"))

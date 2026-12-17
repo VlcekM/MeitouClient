@@ -521,6 +521,7 @@ public sealed partial class World
             Standings = standings,
             StandingsRevision = standingsRevision,
             FactionFormation = SquadAiKeys.FormationOf(this, faction.Index, population?.Factions),
+            HaulReach = faction.HaulReach,
             Prospected = Prospected is { } report && report.Faction == faction.Index ? report : null,
             TutorialFacts = PublishTutorialFacts(faction, population),
             SeatSelections = SeatSelectionsOf(faction),

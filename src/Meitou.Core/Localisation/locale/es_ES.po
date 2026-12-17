@@ -10074,3 +10074,9 @@ msgstr "Tapón de puerta de la colmena {1}"
 
 msgid "Barrel Table {1}"
 msgstr "Mesa de barril {1}"
+
+msgid "Haul to storage"
+msgstr "Almacenar en"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "Qué almacén eligen tus personajes por su cuenta para guardar o recoger objetos. Privado: solo los de tu facción. Aliado: también los almacenes que las facciones aliadas marcaron como públicos. Público: cualquier almacén público. Las órdenes y los trabajos no se limitan."

@@ -104,6 +104,12 @@ public sealed class PlayerFaction
     public SquadAi SquadAi { get; set; } = SquadAi.Defaults;
 
     /// <summary>
+    /// The AI tab's Haul to storage: which storages marked for public use the faction's characters pick on their own (<see cref="HaulReachCommand"/>,
+    /// <see cref="PlayerRoster.StoreReachOf"/>). Saved in the clans' sidecar while not <see cref="HaulReach.Private"/>; hashed only then.
+    /// </summary>
+    public HaulReach HaulReach { get; set; }
+
+    /// <summary>
     /// The new-game option "Bandits loot the player" (global <c>142133598</c>, CAMERA bool <c>bl</c>, default on; docs/game/carry-loot.md "NPC
     /// looting"): off, NPCs loot none of the player's downed living characters. Not hashed: it changes only with a load.
     /// </summary>
@@ -332,11 +338,13 @@ public sealed class PlayerFaction
     }
 
     /// <summary>
-    /// Adds the rest of the faction's hashed fields: a changed squad AI, the rename, the home, the dissolution and the maps read in place.
+    /// Adds the rest of the faction's hashed fields: a changed squad AI and haul reach, the rename, the home, the dissolution and the maps read in
+    /// place.
     /// </summary>
     internal void HashOptions(ref StateHasher h)
     {
         if (SquadAi != SquadAi.Defaults) h.Add(0x53714169 + (int)SquadAi);
+        if (HaulReach != HaulReach.Private) h.Add(0x48526368 + (int)HaulReach);
         if (FactionName is { } renamed)
         {
             h.Add(0x464E616D);

@@ -10070,3 +10070,9 @@ msgstr "하이브 출입구 마개 {1}"
 
 msgid "Barrel Table {1}"
 msgstr "통 탁자 {1}"
+
+msgid "Haul to storage"
+msgstr "보관 장소"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "캐릭터가 물건을 넣거나 가져올 때 스스로 고르는 보관함. 비공개: 자기 세력의 것만. 동맹: 동맹 세력이 공개한 보관함도. 공개: 공개된 모든 보관함. 명령과 작업은 제한되지 않습니다."

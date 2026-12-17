@@ -522,6 +522,7 @@ public static class HubProtocol
     /// Version 53: the world rules without the switch "Workers carry what no storage takes" (#2764).
     /// Version 53: <see cref="CharacterSnapshot.FightsPlayer"/> is a faction member (the faction overlay's flags), true only for the faction whose
     /// character the NPC fights.
+    /// Version 53: a faction's Haul to storage (<see cref="WorldSnapshot.HaulReach"/>, <see cref="Player.HaulReachCommand"/>).
     /// </summary>
     public const int Version = 53;
 

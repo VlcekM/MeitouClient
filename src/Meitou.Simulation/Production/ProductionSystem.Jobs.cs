@@ -435,10 +435,11 @@ public sealed partial class ProductionSystem
         var on = PermaJobs.ListJob(cold, (CharacterTask)table.Next[slot].Task) is { Implicit: true } running ? running.Row : TaskType.None;
         if ((options & SquadAi.Ditch) != 0)
         {
-            // The 242 entry is rebuilt every pass (FUN_14050e5b0): the trip goes on only while no order is queued and its storage still takes
-            // something carried.
+            // The 242 entry is rebuilt every pass (FUN_14050e5b0): the trip goes on only while no order is queued and its storage, one the
+            // faction's Haul to storage still takes, still takes something carried.
             if (on == TaskType.DitchAllResources && cold.HaulTo is { } keep && !PlayerOrders.Holds(world, slot) && cold.Inventory is { } held
-                && Site(world, keep) is { Complete: true } keptSite && world.Players.MayUse(cold, keptSite)
+                && Site(world, keep) is { Complete: true } keptSite
+                && world.Players.MayPick(cold, keptSite, world.Players.StoreReachOf(world, cold))
                 && Ensure(world, keptSite) is { } keptStore && keptStore.Data.IsStorageBuilding && keptStore.Storage is not null
                 && Ditchable(world, cold, held).Any(item => Stores(keptStore, item))
                 && world.StorageRank(cold, keep, StorageUse.Put, DitchRecord(world, cold, held)) != StoragePriority.Forbidden)
@@ -728,21 +729,24 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// <see cref="NearestSite"/> for a storage search: the player's complete building whose machine passes <paramref name="kind"/> and whose
-    /// <paramref name="rank"/> (a test of the site and machine that answers <see cref="StoragePriority.Forbidden"/> for one that fails, else its
-    /// storage priority, <see cref="World.StorageRank(CharacterCold, string, StorageUse, string?)"/>) is highest; among equals the nearest
-    /// (ties: the lower site id). With no priority system every rank is Normal or Forbidden, so it is the nearest that passes.
+    /// <see cref="NearestSite"/> for a storage search: the player's complete building that <paramref name="by"/>'s faction's Haul to storage
+    /// takes (<see cref="Player.PlayerRoster.MayPick"/> under <see cref="Player.PlayerRoster.StoreReachOf"/>), whose machine passes
+    /// <paramref name="kind"/> and whose <paramref name="rank"/> (a test of the site and machine that answers <see cref="StoragePriority.Forbidden"/>
+    /// for one that fails, else its storage priority, <see cref="World.StorageRank(CharacterCold, string, StorageUse, string?)"/>) is highest;
+    /// among equals the nearest (ties: the lower site id). With no priority system every rank is Normal or Forbidden, so it is the nearest that
+    /// passes.
     /// </summary>
     string? BestStore(World world, CharacterCold by, Vector3 at, Func<Machine, bool> kind, Func<BuildSite, Machine, StoragePriority> rank)
     {
         string? best = null;
         float bestGap = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
+        var reach = world.Players.StoreReachOf(world, by);
         var all = world.Machines.All;
         for (int k = 0; k < all.Count; k++)
         {
             var m = all[k];
-            if (!kind(m) || Site(world, m) is not { Complete: true } site || !world.Players.MayUse(by, site)) continue;
+            if (!kind(m) || Site(world, m) is not { Complete: true } site || !world.Players.MayPick(by, site, reach)) continue;
 
             float gap = Gap(site.Position, at);
             bool nearer = gap < bestGap || gap == bestGap && string.CompareOrdinal(m.Site, best) < 0;
@@ -1383,7 +1387,8 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The player's complete machine (not a storage) nearest a storage within <see cref="InFinderRange"/> whose output (a bench's:
-    /// its finished items) holds items the storage takes and <paramref name="inv"/> has room to carry (ties: the lower site id).
+    /// its finished items) holds items the storage takes and <paramref name="inv"/> has room to carry (ties: the lower site id); another faction's
+    /// public one only as <paramref name="by"/>'s faction's Haul to storage takes it (<see cref="Player.PlayerRoster.StoreReachOf"/>).
     /// </summary>
     string? HaulSource(World world, CharacterCold by, BuildSite storage, Machine store, Inventory inv)
     {
@@ -1391,10 +1396,11 @@ public sealed partial class ProductionSystem
 
         string? best = null;
         float bestGap = float.MaxValue;
+        var reach = world.Players.StoreReachOf(world, by);
         foreach (var s in world.Machines.All)
         {
             bool holds = s.Output is { Count: > 0 } || s.Craft is { Done.Count: > 0 };
-            if (s.Data.IsStorage || !holds || Site(world, s) is not { Complete: true } site || !world.Players.MayUse(by, site))
+            if (s.Data.IsStorage || !holds || Site(world, s) is not { Complete: true } site || !world.Players.MayPick(by, site, reach))
                 continue;
 
             float gap = Gap(site.Position, storage.Position);

@@ -95,6 +95,11 @@ public sealed class SaveClans
     public List<SaveFactionRoles> Roles { get; } = [];
 
     /// <summary>
+    /// The Haul to storage of each human faction whose setting is not the default Private, by faction id.
+    /// </summary>
+    public List<SaveHaulReach> HaulReaches { get; } = [];
+
+    /// <summary>
     /// Custom player-placed map pins saved with their sharing scope and owning faction/player.
     /// </summary>
     public List<SaveMapPin> Pins { get; } = [];

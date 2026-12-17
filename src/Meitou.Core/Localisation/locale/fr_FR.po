@@ -10074,3 +10074,9 @@ msgstr "Bouchon de porte de la ruche {1}"
 
 msgid "Barrel Table {1}"
 msgstr "Table tonneau {1}"
+
+msgid "Haul to storage"
+msgstr "Stocker dans"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "Le stockage que vos personnages choisissent d'eux-mêmes pour ranger ou chercher des objets. Privé : seulement celui de votre faction. Allié : aussi les stockages que des factions alliées ont rendus publics. Public : tout stockage public. Les ordres et les tâches ne sont pas limités."

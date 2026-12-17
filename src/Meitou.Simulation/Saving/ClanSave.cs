@@ -60,7 +60,7 @@ static class ClanSave
     {
         var players = world.Players;
         bool any = data.Relations.ClanCount > 0 || players.Mode != PlayerMode.SharedCoop || players.MutualWar || players.Bindings.Count > 0
-            || RolesOf(world, data).Any() || players.Pins.All.Count > 0;
+            || RolesOf(world, data).Any() || HaulReachesOf(world, data).Any() || players.Pins.All.Count > 0;
         return new Frozen
         {
             ClanIds = ClanIds(data),
@@ -98,6 +98,7 @@ static class ClanSave
             clans.Bindings.Add(new SaveBinding(playerId, data.FactionRecord(faction.Index).Id));
 
         clans.Roles.AddRange(RolesOf(world, data));
+        clans.HaulReaches.AddRange(HaulReachesOf(world, data));
 
         foreach (var ((a, b), treaty) in relations.Treaties.OrderBy(t => t.Key))
             clans.Treaties.Add(new SaveTreaty(relations.Record(a).Id, relations.Record(b).Id, treaty));
@@ -129,6 +130,19 @@ static class ClanSave
             if (!faction.Exists || !roles.LeadersChanged(usual)) continue;
 
             yield return new SaveFactionRoles(data.FactionRecord(faction.Index).Id, roles.Owner, [.. roles.Leaders]);
+        }
+    }
+
+    /// <summary>
+    /// The Haul to storage of each started human faction whose setting is not the default Private.
+    /// </summary>
+    static IEnumerable<SaveHaulReach> HaulReachesOf(World world, PopulationData data)
+    {
+        foreach (var faction in world.Players.Factions)
+        {
+            if (!faction.Exists || faction.HaulReach == HaulReach.Private) continue;
+
+            yield return new SaveHaulReach(data.FactionRecord(faction.Index).Id, (int)faction.HaulReach);
         }
     }
 
@@ -422,6 +436,12 @@ static class ClanSave
         foreach (var roles in saved.Roles)
         {
             if (world.Players.Of(data.FactionIndex(roles.Faction)) is { } faction) faction.Roles.Restore(roles.Owner, roles.Leaders);
+        }
+
+        foreach (var (factionId, reach) in saved.HaulReaches)
+        {
+            if (world.Players.Of(data.FactionIndex(factionId)) is { } faction && Enum.IsDefined((HaulReach)reach))
+                faction.HaulReach = (HaulReach)reach;
         }
 
         foreach (var pin in saved.Pins)

@@ -10,7 +10,8 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Overview Tab 6 (AI): spacious two-column Squad AI options grid using classic Kenshi tickboxes, mod-registered AI options, the Follow Formation
-/// selector, and a worn-parchment description card along the bottom.
+/// selector, the Haul to storage selector (only while the world has more than one human faction), and a worn-parchment description card along the
+/// bottom.
 /// </summary>
 internal sealed class OverviewAiTab
 {
@@ -33,13 +34,17 @@ internal sealed class OverviewAiTab
         float tipH = 112f * s;
         float formH = 44f * s;
         float gap = 10f * s;
+        bool haul = SquadAiTab.ShowsHaulReach(player.Session.CurrentSnapshot);
+        float haulH = haul ? formH + gap : 0f;
 
-        var optionsWellR = new UiRect(r.X, r.Y, r.Width, MathF.Max(120f, r.Height - tipH - formH - gap * 2f));
+        var optionsWellR = new UiRect(r.X, r.Y, r.Width, MathF.Max(120f, r.Height - tipH - formH - haulH - gap * 2f));
         var formR = new UiRect(r.X, optionsWellR.Y + optionsWellR.Height + gap, r.Width, formH);
-        var tipR = new UiRect(r.X, formR.Y + formR.Height + gap, r.Width, tipH);
+        var haulR = new UiRect(r.X, formR.Y + formR.Height + gap, r.Width, formH);
+        var tipR = new UiRect(r.X, formR.Y + formR.Height + haulH + gap, r.Width, tipH);
 
         DrawOptionsGrid(canvas, player, optionsWellR, s);
         DrawFormationBar(canvas, player, formR, s);
+        if (haul) DrawHaulReachBar(canvas, player, haulR, s);
         DrawTooltipCard(canvas, tipR, s);
     }
 
@@ -160,6 +165,35 @@ internal sealed class OverviewAiTab
         int next = canvas.SegmentedSwitch(KitMotion.Id(0x7780u), segR, labels, selectedIdx);
         if (next != selectedIdx && next >= 0 && next < SquadAiTab.FormationItems.Length)
             player.Say(new SquadFormationCommand(SquadAiTab.FormationItems[next].Formation) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Draws the Haul to storage selector strip (<c>Private</c> | <c>Ally</c> | <c>Public</c>, <see cref="SquadAiTab.HaulReachItems"/>).
+    /// </summary>
+    void DrawHaulReachBar(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    {
+        canvas.Well(r, 4f);
+        if (r.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)) _activeTip = SquadAiTab.HaulReachTip;
+
+        float padX = 14f * s;
+        float px = 13f * s;
+        float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        canvas.Renderer.DrawText(Loc.Tr("Haul to storage"), r.X + padX, ty, px, canvas.Tokens.BrassLight);
+
+        var current = player.Session.CurrentSnapshot.HaulReach;
+        int selectedIdx = Math.Max(0, Array.FindIndex(SquadAiTab.HaulReachItems, h => h.Reach == current));
+
+        float segW = 340f * s, segH = 28f * s;
+        var segR = new UiRect(r.X + r.Width - padX - segW, r.Y + (r.Height - segH) * 0.5f, segW, segH);
+        ReadOnlySpan<string> labels =
+        [
+            Loc.Tr(SquadAiTab.HaulReachItems[0].Caption),
+            Loc.Tr(SquadAiTab.HaulReachItems[1].Caption),
+            Loc.Tr(SquadAiTab.HaulReachItems[2].Caption),
+        ];
+        int next = canvas.SegmentedSwitch(KitMotion.Id(0x7790u), segR, labels, selectedIdx);
+        if (next != selectedIdx && next >= 0 && next < SquadAiTab.HaulReachItems.Length)
+            player.Say(new HaulReachCommand(SquadAiTab.HaulReachItems[next].Reach) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>

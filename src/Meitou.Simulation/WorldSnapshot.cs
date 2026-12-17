@@ -1897,6 +1897,11 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Faction)]
     public int FactionFormation { get; init; }
     /// <summary>
+    /// The faction's Haul to storage as the AI tab shows it (<see cref="Player.PlayerFaction.HaulReach"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public HaulReach HaulReach { get; init; }
+    /// <summary>
     /// The last prospecting result of the faction's characters (<see cref="World.Prospected"/>); null for none.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
@@ -1956,6 +1961,7 @@ public sealed record WorldSnapshot(
             Standings = faction.Standings,
             StandingsRevision = faction.StandingsRevision,
             FactionFormation = faction.FactionFormation,
+            HaulReach = faction.HaulReach,
             Prospected = faction.Prospected,
             TutorialFacts = faction.TutorialFacts,
             SeatSelections = faction.SeatSelections,

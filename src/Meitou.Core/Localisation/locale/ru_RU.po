@@ -10078,3 +10078,9 @@ msgstr "Дверная пробка улья {1}"
 
 msgid "Barrel Table {1}"
 msgstr "Стол из бочки {1}"
+
+msgid "Haul to storage"
+msgstr "Куда складывать"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "Какой склад ваши персонажи сами выбирают, чтобы убрать или взять вещи. Личный: только склады вашей фракции. Союзник: также склады, которые союзные фракции сделали общими. Общий: любой общий склад. Приказы и работы не ограничены."

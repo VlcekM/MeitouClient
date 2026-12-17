@@ -10883,3 +10883,9 @@ msgstr "蜂巢门塞 {1}"
 
 msgid "Barrel Table {1}"
 msgstr "木桶桌 {1}"
+
+msgid "Haul to storage"
+msgstr "存放位置"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "你的角色自行选择用来存放或取用物品的仓库。私有：仅限你的派系。盟友：也包括盟友派系设为公开的仓库。公开：任何公开的仓库。命令和工作不受限制。"

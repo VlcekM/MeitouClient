@@ -10074,3 +10074,9 @@ msgstr "Tappo di porta dell'alveare {1}"
 
 msgid "Barrel Table {1}"
 msgstr "Tavolo a botte {1}"
+
+msgid "Haul to storage"
+msgstr "Deposita in"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "Quale magazzino scelgono da soli i tuoi personaggi per riporre o prendere oggetti. Privato: solo quelli della tua fazione. Alleato: anche i magazzini che le fazioni alleate hanno reso pubblici. Pubblico: qualsiasi magazzino pubblico. Ordini e lavori non sono limitati."
