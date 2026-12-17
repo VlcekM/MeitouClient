@@ -1897,10 +1897,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     const float OnTerrainSlack = 2, SlopeProbe = 4;
 
     /// <summary>
-    /// The rise per unit of the navmesh's terrain slope limit (<see cref="Navigation.ZoneGeometryGatherer.TerrainSlopeDegrees"/>), for
-    /// <see cref="OnSteepTerrain"/>.
+    /// The rise per unit of the navmesh's terrain slope limit, for <see cref="OnSteepTerrain"/>.
     /// </summary>
-    static readonly float SteepRise = StrictMathF.Tan(Navigation.ZoneGeometryGatherer.TerrainSlopeDegrees * MathF.PI / 180);
+    static readonly float SteepRise = Navigation.ZoneGeometryGatherer.TerrainSlopeRise;
 
     /// <summary>
     /// How near the last point of a path counts as arrived (<b>Verified</b>, the nav agent's <c>FUN_140144440</c>: 0.01 squared Havok units, 1 unit);

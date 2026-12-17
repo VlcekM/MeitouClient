@@ -33,6 +33,11 @@ internal sealed partial class ZoneGeometryGatherer
     /// still has an edge to strike).
     /// </summary>
     const float PostMinTop = 1;
+    /// <summary>
+    /// How far walkable ground can rise between a cutter square's samples (its centre and corners), per unit of its half width: the terrain's
+    /// slope limit over the half diagonal.
+    /// </summary>
+    static readonly float CarverRise = TerrainSlopeRise * MathF.Sqrt(2);
 
     /// <summary>
     /// The bounds box of each cutter mesh in its own space, by mesh path, read once each; null when the file is missing or its bounds unreadable.
@@ -92,7 +97,7 @@ internal sealed partial class ZoneGeometryGatherer
                 new Vector2(p.X + cutter, p.Z + cutter),
                 new Vector2(p.X - cutter, p.Z + cutter),
             };
-            g.Carvers.Add(new NavVolume(corners, p.Y - CutterHalfHeight, p.Y + CutterHalfHeight));
+            g.Carvers.Add(new NavVolume(corners, p.Y - CutterHalfHeight, p.Y + CarverTop(o)));
             return;
         }
 
@@ -187,6 +192,36 @@ internal sealed partial class ZoneGeometryGatherer
             var r1 = new Vector3(StrictMathF.Cos(a1), 0, StrictMathF.Sin(a1)) * radius;
             output.AddRange([down + r0, down + r1, up + r1, down + r0, up + r1, up + r0, up, up + r0, up + r1, down, down + r1, down + r0]);
         }
+    }
+
+    /// <summary>
+    /// How high a cutter's navmesh carver reaches over its object's position: the original's <see cref="CutterHalfHeight"/>, cut down to the higher
+    /// of the object's top (<see cref="PostTop"/>) and the ground under its square (<see cref="SquareGroundTop"/>), plus a walker's height
+    /// (<see cref="NavBuildSettings.DefaultAgentHeight"/>) and the most walkable ground can rise between the ground's samples (engine choice:
+    /// the original builds its exterior tiles once, without mods' foliage, so a mod's low stone under a walkway took the walkway 90 units over
+    /// it; a surface a walker can stand on over the object is kept, the ground or water round it is cut as before).
+    /// </summary>
+    float CarverTop(FoliageObstacles.FoliageObstacle o)
+    {
+        float under = MathF.Max(PostTop(o), SquareGroundTop(o.Position, o.Cutter) - o.Position.Y);
+        return MathF.Min(CutterHalfHeight, under + NavBuildSettings.DefaultAgentHeight + o.Cutter * CarverRise);
+    }
+
+    /// <summary>
+    /// The highest walking surface of the open ground under a cutter's square: the terrain at its centre and corners, or the water surface over
+    /// terrain under it (as the seeds take it).
+    /// </summary>
+    float SquareGroundTop(Vector3 at, float half)
+    {
+        float top = float.MinValue;
+        for (int k = 0; k < 5; k++)
+        {
+            float x = k == 0 ? at.X : at.X + ((k & 1) == 0 ? -half : half);
+            float z = k == 0 ? at.Z : at.Z + (k < 3 ? -half : half);
+            top = MathF.Max(top, _map.HeightAt(x, z));
+        }
+
+        return MathF.Max(top, WorldWater.Height);
     }
 
     /// <summary>

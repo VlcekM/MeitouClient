@@ -26,7 +26,12 @@ public sealed record NavBuildSettings
     /// <summary>
     /// characterHeight 1.8 Havok units.
     /// </summary>
-    public float AgentHeight { get; init; } = 18f;
+    public float AgentHeight { get; init; } = DefaultAgentHeight;
+
+    /// <summary>
+    /// <see cref="AgentHeight"/>'s default, for what is built without the settings (a foliage carver's headroom).
+    /// </summary>
+    public const float DefaultAgentHeight = 18f;
 
     /// <summary>
     /// edgeMatchingParams.maxStepHeight 0.5 Havok units.
