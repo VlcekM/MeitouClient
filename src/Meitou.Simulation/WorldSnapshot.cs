@@ -526,6 +526,7 @@ public sealed class CharacterSnapshot
     void ResetFactionMembers()
     {
         InPlayerBuilding = NeutralValues.InPlayerBuilding;
+        FightsPlayer = NeutralValues.FightsPlayer;
         HostileToPlayer = NeutralValues.HostileToPlayer;
     }
 
@@ -960,10 +961,10 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public bool CombatMode { get; internal set; }
     /// <summary>
-    /// An NPC whose fight's target is one of the player's characters, whatever its faction thinks of the player's (a robbery a dialogue line started,
-    /// a retaliation).
+    /// An NPC whose fight's target is one of the viewer's faction's characters, whatever its faction thinks of the player's (a robbery a dialogue
+    /// line started, a retaliation). Another human faction's fight, an ally's too, does not count: each viewer gets its own faction's value.
     /// </summary>
-    [SnapshotBucket(SnapshotBucket.Public)]
+    [SnapshotBucket(SnapshotBucket.Faction)]
     public bool FightsPlayer { get; internal set; }
     /// <summary>
     /// Looting its body is no theft in the pointer's eyes (<c>search</c> instead of <c>scavenge</c>): it is a bandit or a slave (NPC class 8 / 6), or

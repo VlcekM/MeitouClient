@@ -520,6 +520,8 @@ public static class HubProtocol
     /// Version 51: a trade row's and term's item (<see cref="Trading.ExchangeRow.Item"/>, <see cref="Trading.ExchangeTerm.Item"/>).
     /// Version 52: optional <see cref="MoveRoutes"/> trailers on any <see cref="Player.OrderCommand"/>.
     /// Version 53: the world rules without the switch "Workers carry what no storage takes" (#2764).
+    /// Version 53: <see cref="CharacterSnapshot.FightsPlayer"/> is a faction member (the faction overlay's flags), true only for the faction whose
+    /// character the NPC fights.
     /// </summary>
     public const int Version = 53;
 

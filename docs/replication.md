@@ -53,8 +53,8 @@ With `WorldSettings.Server` set (or on request in any world) `World.PublishedPar
   `ZoneOf(character)` (`WorldLayout.ZoneOf` of its position), `ByZone` (the public characters grouped by zone), `PublicMachines` and `Snapshot`
   (its Public members);
 - `FactionOf(faction)` a `FactionPart`, once per human faction: `Views` (a snapshot carrying the Faction world members), `Characters` (only those
-  whose Faction members differ from neutral: a faction shop's human trader, an NPC asleep or unconscious in the faction's building) and
-  `HostileRow`, the faction's relation row that `HostileToPlayer` derives from;
+  whose Faction members differ from neutral: a faction shop's human trader, an NPC asleep or unconscious in the faction's building, an NPC
+  fighting one of the faction's characters) and `HostileRow`, the faction's relation row that `HostileToPlayer` derives from;
 - `SeatOf(seat)` a `SeatPart`, per seat: `Views` (the Seat world members), `Characters` (only the characters its selection, inspected, pointed,
   open loot, pinned windows and trade customer single out, each filled for the seat), `ShownMachines` and `KoAttacker`, the member
   `CanStealthKo` derives from;
@@ -184,7 +184,6 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Threatened` | Public | aggro system senses |  |
 | `Attacking` | Public | combat system |  |
 | `CombatMode` | Public | combat system |  |
-| `FightsPlayer` | Public | an NPC in combat whose target is a character of any human faction | public: the target is a human character for every viewer |
 | `NoLootGuilt` | Public | cold NPC class and faction record |  |
 | `Shackled` | Public | worn shackles in the inventory |  |
 | `ShacklesLocked` | Seat | worn shackles of a character shown (selected, inspected or pointed at) | neutral false |
@@ -216,7 +215,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Conscious` | Public | cold row and table |  |
 | `Standing` | Public | cold row and table |  |
 | `Animal` | Public | cold row and table |  |
-| `HostileToPlayer` | Derived | the character fights a human player's character, or its faction is hostile to the viewer's faction (`CharacterFacts.HostileToPlayer`) | `SnapshotDerive.HostileToPlayer` from public `FightsPlayer` and `Faction` and the faction part's `HostileRow` |
+| `HostileToPlayer` | Derived | the character fights one of the viewer's faction's characters, or its faction is hostile to the viewer's faction (`CharacterFacts.HostileToPlayer`) | `SnapshotDerive.HostileToPlayer` from the faction's `FightsPlayer`, public `Faction` and the faction part's `HostileRow` |
 | `CanOpenInventory` | Public | `CarrySystem.Openable`, with no opener |  |
 | `ModOpensInventory` | Public | mod inventory access filters |  |
 | `Prison` | Public | cold prison state and its cage fixture |  |
@@ -224,6 +223,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `RangedLine` | Seat | combat system, selected or inspected character | neutral null |
 | `BedRecoveryRate` | Seat | body system, selected or inspected character in a bed | neutral null |
 | `InPlayerBuilding` | Faction | an NPC asleep or unconscious inside a complete building with doors owned by the viewer's faction | neutral false; `FactionPart.Characters` lists the few that differ |
+| `FightsPlayer` | Faction | an NPC in combat whose target is a character of the viewer's faction (`World.FoughtFaction`, `CombatSystem.FoughtFaction`; an ally's fight is not the viewer's) | neutral false; `FactionPart.Characters` lists the NPCs fighting the faction (`ReplicationParts.Fighters`) |
 | `Watchers` | Public | aggro system, watchers of a sneaking human character | masking as `Stealth` |
 | `Ragdoll` | Public | ragdoll system pose |  |
 
@@ -815,7 +815,7 @@ costs its changed units. A character that changes zone leaves the old zone's chu
 **Overlays** (`StreamState`, `StreamEncoders`). A payload is a flag byte (1: a keyframe), the mask of the members that follow (varint) and their bytes (a member equal to the send
 before's is left out; a keyframe has them all), then the stream's character sets and lists. The **faction** overlay: the 14 faction members of `FactionPart.Views` (a list or a
 dictionary of them, such as the crafts, is an element list: only the changed elements travel), the relation row (`HostileToAll` and `HostileRow`, what `SnapshotDerive` reads), the
-characters it singles out (units `IsTrader` and `InPlayerBuilding`), the sneakers it may see (public records) and the machines of its own, its allies' and public use sites
+characters it singles out (units `IsTrader`, `InPlayerBuilding` and `FightsPlayer`), the sneakers it may see (public records) and the machines of its own, its allies' and public use sites
 (`FactionPart.Machines`, an element list; `ProductionSystem.OwnerOfSite`, `IsFriendlyOwner`). The faction overlay also carries the **details** (`ReplicationParts.DetailsOf`, `OverlayUnits.Details`): a third character set of the characters
 any seat of the faction selects or inspects, with the panels of the Seat bucket that the character and the faction decide, as 26 units: one flag unit (`KidnapVictim`), 14
 members through the generic codec, and the HUD in 11 units (`HudUnits`: the view's scalars, the stats lines, the extended figures, the tips' scalars and their four row lists, the current
@@ -933,6 +933,7 @@ the towns' player shops and their signs (`PlayerShops`, `ShopSigns`, `SetShopSig
 Version 46 adds a player's feedback save (`HostRequestKind.FeedbackSave`; `HostResult.Failed`, `Off`, `TooLarge`; `WorldRules.NoFeedbackSaves`; "Host and join").
 Version 52 adds `CharacterSnapshot.AnimationIntent` (`ServerScaling.AnimationProxy`), moves `CharacterSnapshot.Skills` to `SnapshotBucket.Derived`, and allows `MoveRoutes` trailers on any `OrderCommand`.
 Version 53 drops `WorldRules.CarryUnstoredOutput`.
+Version 53 moves `CharacterSnapshot.FightsPlayer` from the public flags to the faction overlay's (`SnapshotBucket.Faction`).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

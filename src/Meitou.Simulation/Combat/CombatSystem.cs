@@ -326,13 +326,21 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// Whether the character in <paramref name="slot"/> fights one of <paramref name="faction"/>'s player characters as of the last tick (the
     /// <c>fightsPlayer</c> of <c>CharacterFacts.HostileToPlayer</c>).
     /// </summary>
-    public bool FightsFaction(World world, int slot, CharacterCold cold, PlayerFaction faction)
+    public bool FightsFaction(World world, int slot, CharacterCold cold, PlayerFaction faction) =>
+        FoughtFaction(world, world.Characters.Next, slot, cold) == faction;
+
+    /// <summary>
+    /// The human faction whose player character the character in <paramref name="slot"/> fights, its target checked alive in
+    /// <paramref name="state"/> (the tick's <see cref="CharacterTable.Next"/>, or a publish's <see cref="CharacterTable.Previous"/>); null when it
+    /// fights none. One faction at most: an ally's fight is not the faction's (<see cref="FightsFaction"/>).
+    /// </summary>
+    internal PlayerFaction? FoughtFaction(World world, ReadOnlySpan<CharacterHot> state, int slot, CharacterCold cold)
     {
         var table = world.Characters;
-        if (!cold.InCombat || StateOf(table.IdOf(slot)) is not { TargetSlot: >= 0 and var fought } fight) return false;
-        if (fought >= table.HighWater || !table.Next[fought].Alive || table.Next[fought].Generation != fight.TargetGeneration) return false;
+        if (!cold.InCombat || StateOf(table.IdOf(slot)) is not { TargetSlot: >= 0 and var fought } fight) return null;
+        if (fought >= state.Length || !state[fought].Alive || state[fought].Generation != fight.TargetGeneration) return null;
 
-        return table.Cold(fought) is { IsPlayer: true } target && world.Players.OfCharacter(target) == faction;
+        return table.Cold(fought) is { IsPlayer: true } target ? world.Players.OfCharacter(target) : null;
     }
 
     /// <summary>

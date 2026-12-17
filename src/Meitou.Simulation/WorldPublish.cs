@@ -727,8 +727,8 @@ public sealed partial class World
     /// <param name="Cold">Its cold row.</param>
     /// <param name="Sneaking">One of the players', sneaking.</param>
     /// <param name="Watchers">The lookers watching it sneak.</param>
-    /// <param name="FightsPlayer">An NPC fighting one of the human players' characters.</param>
-    readonly record struct PublishedCharacter(CharacterId Id, CharacterCold? Cold, bool Sneaking, WatcherView[] Watchers, bool FightsPlayer);
+    /// <param name="Fought">The human faction whose character the NPC fights (<see cref="FoughtFaction"/>), null for none.</param>
+    readonly record struct PublishedCharacter(CharacterId Id, CharacterCold? Cold, bool Sneaking, WatcherView[] Watchers, PlayerFaction? Fought);
 
     /// <summary>
     /// How a viewer looks at one character this publish (<see cref="ViewedBy"/>).
@@ -753,25 +753,29 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// What a publish finds of the character in <paramref name="i"/> whatever the viewer: sneaking (and its watchers), fighting one of the human
-    /// players' characters.
+    /// What a publish finds of the character in <paramref name="i"/> whatever the viewer: sneaking (and its watchers), the human faction whose
+    /// character it fights.
     /// </summary>
     PublishedCharacter Viewed(int i, in PublishFacts f)
     {
         var table = Characters;
-        var combat = f.Combat;
         var state = table.Previous;
         var id = new CharacterId(i, state[i].Generation);
         var cold = table.Cold(i);
 
         bool sneaking = cold is { IsPlayer: true } && (cold.Orders & CharacterOrders.Sneak) != 0 && cold.Medical is not { Incapacitated: true };
         var watchers = sneaking ? WatchersOf(cold!) : [];
-        bool fightsPlayer = cold is { IsPlayer: false, InCombat: true } && combat?.StateOf(id) is { TargetSlot: >= 0 and var fought } fight
-            && fought < state.Length && state[fought].Alive && state[fought].Generation == fight.TargetGeneration
-            && table.Cold(fought) is { IsPlayer: true };
 
-        return new PublishedCharacter(id, cold, sneaking, watchers, fightsPlayer);
+        return new PublishedCharacter(id, cold, sneaking, watchers, FoughtFaction(i, in f));
     }
+
+    /// <summary>
+    /// The human faction one of whose characters the NPC in <paramref name="i"/> fights as of the publish's tick
+    /// (<see cref="Combat.CombatSystem.FoughtFaction"/>), null for none and for a human character: what
+    /// <see cref="CharacterSnapshot.FightsPlayer"/> is true for, that faction's viewers alone.
+    /// </summary>
+    internal PlayerFaction? FoughtFaction(int i, in PublishFacts f) =>
+        Characters.Cold(i) is { IsPlayer: false } cold ? f.Combat?.FoughtFaction(this, Characters.Previous, i, cold) : null;
 
     /// <summary>
     /// How the viewer looks at the character <paramref name="v"/>: selected, inspected, pointed at.
@@ -933,7 +937,6 @@ public sealed partial class World
         s.Threatened = f.Aggro?.SensesOf(i) is { ThreatToMe: > 0 };
         s.Attacking = combat?.Playing(id, Tick) is { IsAttack: true };
         s.CombatMode = cold is not null && combat is not null && CharacterFacts.InCombatMode(combat, table, id, cold, true, true);
-        s.FightsPlayer = v.FightsPlayer;
         s.Shackled = cold?.Inventory is { } worn && WearsLocked(worn);
         s.PortraitSerial = cold?.PortraitSerial ?? 0;
         s.LastingId = cold?.LastingId ?? LastingId.None;
@@ -1012,7 +1015,8 @@ public sealed partial class World
 
     /// <summary>
     /// Fills the members that depend on the viewer's faction (<see cref="SnapshotBucket.Faction"/> and the faction part of the derived ones): a
-    /// human character's faction shop, a sleeper in the faction's building and the hostility to the faction.
+    /// human character's faction shop, a sleeper in the faction's building, an NPC fighting one of the faction's characters and the hostility to
+    /// the faction.
     /// </summary>
     void FillFaction(CharacterSnapshot s, int i, in PublishedCharacter v, in PublishFacts f, PlayerFaction faction)
     {
@@ -1020,9 +1024,11 @@ public sealed partial class World
         var state = Characters.Previous;
 
         s.IsTrader = s.IsTrader || cold is { IsPlayer: true } && Trading.TradeSystem.KeepsFactionShop(this, i, faction);
+        s.FightsPlayer = v.Fought == faction;
+
         var relations = f.Population?.Relations;
         s.HostileToPlayer = cold is not null
-            && CharacterFacts.HostileToPlayer(this, faction.Index, f.Talk?.Memory, relations, f.Aggro?.SensesOf(i), i, cold, v.FightsPlayer);
+            && CharacterFacts.HostileToPlayer(this, faction.Index, f.Talk?.Memory, relations, f.Aggro?.SensesOf(i), i, cold, s.FightsPlayer);
         s.InPlayerBuilding = IsDownedNpc(i) && cold!.Faction != faction.Index
             && _production?.InPlayerBuilding(this, state[i].Position, faction.Index) == true;
     }

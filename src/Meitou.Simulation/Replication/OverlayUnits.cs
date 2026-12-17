@@ -10,7 +10,7 @@ namespace Meitou.Simulation.Replication;
 internal static class OverlayUnits
 {
     /// <summary>
-    /// The faction's units: the two members only a faction's players differ in.
+    /// The faction's units: the three members only a faction's players differ in.
     /// </summary>
     public static readonly UnitTable Faction = new([FactionFlags()]);
 
@@ -27,12 +27,13 @@ internal static class OverlayUnits
     public static readonly UnitTable Details = new([DetailFlags(), .. DetailMembers(), .. HudUnits.All()]);
 
     /// <summary>
-    /// The trader flag of a faction shop's human trader and the sleeper in the faction's building.
+    /// The trader flag of a faction shop's human trader, the sleeper in the faction's building and the NPC fighting one of the faction's characters.
     /// </summary>
     static CharacterUnit FactionFlags() => CharacterUnit.Flags("FactionFlags",
     [
         new("IsTrader", static c => c.IsTrader, static (c, v) => c.IsTrader = v),
         new("InPlayerBuilding", static c => c.InPlayerBuilding, static (c, v) => c.InPlayerBuilding = v),
+        new("FightsPlayer", static c => c.FightsPlayer, static (c, v) => c.FightsPlayer = v),
     ]);
 
     /// <summary>

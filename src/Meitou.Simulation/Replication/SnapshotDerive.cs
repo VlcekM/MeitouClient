@@ -9,8 +9,9 @@ namespace Meitou.Simulation.Replication;
 public static class SnapshotDerive
 {
     /// <summary>
-    /// <see cref="CharacterSnapshot.HostileToPlayer"/>: the character fights a human player's character, or its faction is hostile to the viewer's
-    /// (<see cref="FactionPart.HostileTo"/>), the same as <see cref="CharacterFacts.HostileToPlayer"/> over the relation table.
+    /// <see cref="CharacterSnapshot.HostileToPlayer"/>: the character fights one of the viewer's faction's characters (the faction member
+    /// <see cref="CharacterSnapshot.FightsPlayer"/>), or its faction is hostile to the viewer's (<see cref="FactionPart.HostileTo"/>), the same as
+    /// <see cref="CharacterFacts.HostileToPlayer"/> over the relation table.
     /// </summary>
     public static bool HostileToPlayer(CharacterSnapshot c, FactionPart faction) =>
         c.FightsPlayer || faction.HostileTo(c.Faction);
