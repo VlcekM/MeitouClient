@@ -964,17 +964,18 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (OwnSpot(world, slot, site, m, claim: true, out _) is not { } spot) return AtSiteCached(world, slot, n, site, m);
 
         float gap = Gap(n.Position, spot.At);
-        if (gap >= OwnSpotReach && !(walkEnded && gap < m.Data.UseRange)) return false;
+        bool endedShort = walkEnded && n.Goal == new Vector2(spot.At.X, spot.At.Z) && gap < m.Data.UseRange;
+        if (gap >= OwnSpotReach && !endedShort) return false;
 
         bool door = world.Fixtures.DoorsByBuilding[site.Id].Any(), inside = SiteReach.InBuilding(site);
         return SiteReach.AtHeight(n, site, door) && (!inside || SameRoom(world.Walkability, n.Position, spot.At));
     }
 
     /// <summary>
-    /// Whether the character's last walk has ended (arrived or given up) and it walks no more.
+    /// Whether an operator's last walk has ended (arrived or given up): it has no path and asks for none. The mover notes a
+    /// <see cref="CharacterCold.WalkEnd"/> only for a move order's walk, so an operator's never shows there.
     /// </summary>
-    static bool WalkEnded(in CharacterHot n, CharacterCold cold) =>
-        (n.Flags & (ushort)MoveFlags.AnyPath) == 0 && cold.WalkEnd != WalkEnd.None;
+    static bool WalkEnded(in CharacterHot n) => (n.Flags & (ushort)MoveFlags.AnyPath) == 0;
 
     /// <summary>
     /// Puts an operator at its own spot, if it has one, facing the machine or its node's way (<see cref="FurnitureNode.FaceNode"/>) and playing its
@@ -1512,7 +1513,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         const ushort path = (ushort)MoveFlags.AnyPath;
         if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction) FindTurretSpot(world, ref n, cold, site, m);
-        if (AtWork(world, i, n, site, m, WalkEnded(n, cold)))
+        if (AtWork(world, i, n, site, m, WalkEnded(n)))
         {
             StopWalk(ref n, cold);
             return;
@@ -1834,7 +1835,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
-        if (!AtWork(world, i, n, site, m, WalkEnded(n, cold)))
+        if (!AtWork(world, i, n, site, m, WalkEnded(n)))
         {
             if (FarmNeedsNoWork(m)) End(world, i);
             return;
@@ -2030,7 +2031,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         foreach (var (slot, _) in _holderScratch)
         {
             var cold = table.Cold(slot)!;
-            if (Hauling(world, cold) is null && AtWork(world, slot, table.Next[slot], site, m, WalkEnded(table.Next[slot], cold))) count++;
+            if (Hauling(world, cold) is null && AtWork(world, slot, table.Next[slot], site, m, WalkEnded(table.Next[slot]))) count++;
         }
 
         _crews[site.Id] = (world.Tick, count);
@@ -2062,7 +2063,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             }
 
             int node = OwnSpot(world, slot, site, m, claim: false, out _)?.Node ?? -1;
-            into.Add(new FurnitureUser(id, node, Hauling(world, cold) is null && AtWork(world, slot, n, site, m, WalkEnded(n, cold))));
+            into.Add(new FurnitureUser(id, node, Hauling(world, cold) is null && AtWork(world, slot, n, site, m, WalkEnded(n))));
         }
     }
 

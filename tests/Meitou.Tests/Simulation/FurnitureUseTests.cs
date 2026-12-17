@@ -58,10 +58,10 @@ public class FurnitureUseTests
         public string BenchSite { get; }
         readonly Squad _squad;
 
-        public Rig(int operators = 2)
+        public Rig(int operators = 2, IWalkability? ground = null)
         {
             var db = Database(operators);
-            var walk = new OpenGroundWalkability(SyntheticTown.Ground);
+            var walk = ground ?? new OpenGroundWalkability(SyntheticTown.Ground);
             Production = new ProductionSystem(db, BaseGame, BodyOptions.Default, new ItemFactory(db, BaseGame), null) { Furniture = Furniture };
             World = new SimWorld(new WorldSettings { Seed = 5, PublishSnapshots = false }, walk,
                 [new PlayerSystem(), new MovementSystem(new PathService(walk, true)), Production]);
@@ -156,6 +156,25 @@ public class FurnitureUseTests
         public void Dispose() => World.Dispose();
     }
 
+    /// <summary>
+    /// Ground of a given height with a hole of <paramref name="radius"/> in the walkable surface round <paramref name="centre"/>, as a machine cuts
+    /// in the navmesh: a path to a spot in the hole ends at its rim.
+    /// </summary>
+    sealed class HoledGround(Func<float, float, float> ground, Vector2 centre, float radius) : IWalkability
+    {
+        public float GroundHeight(float x, float z) => ground(x, z);
+
+        public bool IsWalkable(float x, float z) => Vector2.Distance(new(x, z), centre) >= radius;
+
+        public PathResult FindPath(Vector3 from, Vector3 to)
+        {
+            var end = Flat(to);
+            if (!IsWalkable(end.X, end.Y)) end = centre + Vector2.Normalize(Flat(from) - centre) * (radius + 0.1f);
+            var start = new Vector3(from.X, ground(from.X, from.Z), from.Z);
+            return new([start, new(end.X, ground(end.X, end.Y), end.Y)]);
+        }
+    }
+
     static Vector2 Flat(Vector3 v) => new(v.X, v.Z);
 
     static void On(Vector3 node, Vector2 at) => Assert.True(Vector2.Distance(Flat(node), at) < 0.05f, $"{at}, not on {node}");
@@ -207,6 +226,23 @@ public class FurnitureUseTests
         Assert.NotEqual(Flat(MineNodes[1]), rig.Flat(second, MineAt));
         Assert.True(rig.Cold(first).Operating && rig.Cold(second).Operating);
         Assert.Null(rig.Cold(first).OperateClipStart);
+    }
+
+    /// <summary>
+    /// A node off the walkable surface: the worker's walk ends short of it, and it is put on the node and works rather than stand idle beside it.
+    /// </summary>
+    [Fact]
+    public void A_worker_whose_walk_ends_short_of_its_node_works()
+    {
+        using var rig = new Rig(ground: new HoledGround(SyntheticTown.Ground, Flat(MineAt + MineNodes[0]), radius: 5));
+        rig.Furniture[Mine] = new(Mine, []);
+        var worker = rig.Spawn(new(-15, 0, 40));
+        rig.Order(worker);
+
+        rig.Run();
+
+        On(MineNodes[0], rig.Flat(worker, MineAt));
+        Assert.True(rig.Cold(worker).Operating);
     }
 
     // ------------------------------------------------------------------ a mod's machine
