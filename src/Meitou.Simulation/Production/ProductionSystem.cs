@@ -1687,7 +1687,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (m.Data.IsTraining)
         {
             cold.UseSkill((StatsEnumerated)m.Data.Stat, world.Tick);
-            Train(ref n, cold, site, m, dt);
+            Train(world, ref n, cold, site, m, dt);
             return true;
         }
 
@@ -1789,7 +1789,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (stat <= 0) return;
         cold.UseSkill((StatsEnumerated)stat, world.Tick);
         if (cold.Stats is { } stats && cold.Race is { } race)
-            _xp.Continuous(stats, race, (StatsEnumerated)stat, dt, OperateXp(stat), ExperienceSource.Work);
+            _xp.Continuous(stats, race, (StatsEnumerated)stat, world.FrameSeconds(dt), OperateXp(stat), ExperienceSource.Work);
     }
 
     /// <summary>
