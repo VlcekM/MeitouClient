@@ -228,6 +228,39 @@ public sealed class OutpostSeatsTests
     }
 
     [Fact]
+    public void Sit_when_idle_passes_over_a_closed_seat_and_its_sitter_gets_up()
+    {
+        var (world, _, number) = Outpost();
+        using var ownedWorld = world;
+        world.Player.Faction = 0;
+        var near = Site(world, "near", "b-chair", number, null, new Vector3(20, 0, 0));
+        var far = Site(world, "far", "b-chair", number, null, new Vector3(80, 0, 0));
+        var production = world.SystemOf<ProductionSystem>()!;
+        production.Ensure(world, near);
+        production.Ensure(world, far);
+        var squad = new Squad { Id = world.Squads.NextId(), TemplateId = "t", Faction = 0 };
+        world.Squads.Add(squad);
+        var who = world.Characters.Spawn(new CharacterHot { Position = Vector3.Zero, Health = 100, WalkSpeed = 15, MaxSpeed = 40 },
+            new CharacterCold { Name = "idler", Faction = 0, IsPlayer = true, SquadId = squad.Id }, 0);
+        squad.Members.Add(who);
+        squad.Leader = who;
+
+        // Open: the nearest chair.
+        world.RunTicks(10);
+        Assert.Equal(near.Id, world.Characters.Cold(who.Slot)!.OperateSite);
+
+        // Closed to the public itself: the sitter leaves it for the open one.
+        near.Public = false;
+        world.RunTicks(300);
+        Assert.Equal(far.Id, world.Characters.Cold(who.Slot)!.OperateSite);
+
+        // Every chair closed: no seat at all (a seated character is asked again on the chooser's slower cadence).
+        far.Public = false;
+        world.RunTicks(300);
+        Assert.Equal(CharacterTask.Idle, (CharacterTask)world.Characters.Next[who.Slot].Task);
+    }
+
+    [Fact]
     public void Private_furniture_keeps_its_flag_through_the_building_save()
     {
         var (world, data, number) = Outpost();
