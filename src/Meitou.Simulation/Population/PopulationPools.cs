@@ -428,17 +428,18 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// <see cref="KeptWiped(Platoon)"/> for the platoon of a town squad <paramref name="squad"/> with no one alive: also kept (Meitou, the server's
-    /// vendor respawn) when it is a shop squad waiting for a new vendor (<see cref="ShopVendorRespawn.Awaits"/>, which starts the wait); its remake
-    /// waits for the day (<see cref="ShopVendorRespawn.Holds"/>).
+    /// respawns) when its unique died since the last look (<see cref="BossRespawn.LostUnique"/>, not awaited yet), or when it is a shop squad
+    /// waiting for a new vendor (<see cref="ShopVendorRespawn.Awaits"/>, which starts the wait); that remake waits for the day
+    /// (<see cref="ShopVendorRespawn.Holds"/>).
     /// </summary>
     internal bool KeptWiped(World world, Platoon p, Squad squad) =>
-        KeptWiped(p) || p.Pinned && TownAlive(p.Origin) && _vendors.Awaits(world, squad);
+        KeptWiped(p) || p.Pinned && (_bosses.LostUnique(world, squad) || TownAlive(p.Origin) && _vendors.Awaits(world, squad));
 
     /// <summary>
     /// <see cref="KeptWiped(World, Platoon, Squad)"/> for a town squad of no platoon leaving the world with its town at <paramref name="site"/>.
     /// </summary>
     internal bool KeptWiped(World world, Squad squad, int site) =>
-        KeptWiped(squad.TemplateId, site) || TownAlive(site) && _vendors.Awaits(world, squad);
+        KeptWiped(squad.TemplateId, site) || _bosses.LostUnique(world, squad) || TownAlive(site) && _vendors.Awaits(world, squad);
 
     /// <summary>
     /// The vendor clause of <see cref="KeptWiped(World, Platoon, Squad)"/> for a save's town platoon that comes in with nobody to make
