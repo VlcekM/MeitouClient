@@ -439,9 +439,13 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// cold in a bed": a knock-out only sets its time, and no task or AI runs while down).
     /// </summary>
     static bool GetsUp(World world, CharacterTable table, int i) =>
-        table.Next[i].Alive && table.Next[i].Task != (byte)CharacterTask.Sleep
-        && table.Cold(i) is { InSomething: HeldState.Bed, Medical.Incapacitated: not true } sleeper
-        && !Ai.Repertoire.StuckInBed(world, sleeper);
+        table.Next[i].Alive && table.Next[i].Task != (byte)CharacterTask.Sleep && table.Cold(i) is { } sleeper && CanLeave(world, sleeper);
+
+    /// <summary>
+    /// The one test of whether a character lying in a bed can get out of it: not one knocked out and not an animal (<see cref="GetsUp"/>).
+    /// </summary>
+    internal static bool CanLeave(World world, CharacterCold cold) =>
+        cold is { InSomething: HeldState.Bed, Medical.Incapacitated: not true } && !Ai.Repertoire.StuckInBed(world, cold);
 
     /// <summary>
     /// One tick of a trip; false when it is over (in bed, laid in, refused, given up, or another order).

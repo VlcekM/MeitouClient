@@ -146,9 +146,25 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// Pick Up (docs/game/carry-loot.md "Who carries").
     /// </summary>
     public static bool CanCarry(World world, CharacterCold cold, TaskType row = TaskType.LiftPersonPlayerOrder, bool ordered = false) =>
+        CanCarryStanding(world, cold, row, ordered) && !CharacterFacts.CrouchingOrLying(cold);
+
+    /// <summary>
+    /// <see cref="CanCarry"/> but for its crouching or lying test: whether the character could lift once standing.
+    /// </summary>
+    static bool CanCarryStanding(World world, CharacterCold cold, TaskType row, bool ordered) =>
         cold is { Medical: { Incapacitated: false } m, Race: not null }
             && (ordered || !cold.InCombat) && cold.Carrying.IsNone && cold.CarriedBy.IsNone && LeftArmUsable(m)
-            && !CharacterFacts.CrouchingOrLying(cold) && TaskStart.Eligible(world, cold, row);
+            && TaskStart.Eligible(world, cold, row);
+
+    /// <summary>
+    /// The carrier test of the player's lift orders (225, 246): <see cref="CanCarry"/> (ordered: the order's new task ends a fight), or one lying
+    /// in a bed it can leave (<see cref="Locks.BedSystem.CanLeave"/>) that could lift once standing. The lift rows' list B <c>!26</c> fails in a bed,
+    /// and the original's order plans 116 Getting out of bed (it gives <c>!83</c>, which 28 Standing needs to give <c>!26</c>) before the lift
+    /// (docs/game/carry-loot.md "Who carries"); the order's start does that step first (<see cref="Combat.BodyOrders.OutOfBedFirst"/>). Refused, a
+    /// sleeper ignored the order (#2785).
+    /// </summary>
+    static bool CanCarryOrdered(World world, CharacterCold cold, TaskType row) =>
+        CanCarry(world, cold, row, ordered: true) || Locks.BedSystem.CanLeave(world, cold) && CanCarryStanding(world, cold, row, ordered: true);
 
     /// <summary>
     /// A character that may be lifted: knocked out, dead or crawling (state 7 <c>isTargetDown</c>, <see cref="CharacterFacts.TargetDown"/>), of a
@@ -634,11 +650,11 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// The Rescue button's order takes the place of the bed order a sleeper lies on (the giver empties the queue first), so the sleeper's rest ends
     /// with it and it gets up (<see cref="Locks.BedSystem"/> takes a character off the Sleep task out of its bed), a body to rescue or not. Left
     /// lying, it could lift nobody (state 26, <see cref="CanCarry"/>), so the order waited blocked on the very bed it had replaced and the squad
-    /// stayed in bed (#2526). One out cold stays in, and an animal has no row out of a bed.
+    /// stayed in bed (#2526). One out cold stays in, and an animal has no row out of a bed (<see cref="Locks.BedSystem.CanLeave"/>).
     /// </summary>
     static void EndRest(World world, int slot, CharacterCold cold)
     {
-        if (cold.InSomething != Locks.HeldState.Bed || cold.Medical is { Incapacitated: true } || Repertoire.StuckInBed(world, cold)) return;
+        if (!Locks.BedSystem.CanLeave(world, cold)) return;
 
         if (world.Characters.Next[slot].Task == (byte)CharacterTask.Sleep) TaskStart.End(world, slot, TaskEnd.Stopped);
     }
@@ -699,7 +715,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         {
             case TaskType.LiftPersonPlayerOrder or TaskType.KidnapOrder:
                 if (!LiftOf(world, order, slot, target)) return OrderCheck.Gone;
-                return CanCarry(world, cold, order.Row, ordered: true) && cold.Carrying != order.Target ? OrderCheck.Run : OrderCheck.Blocked();
+                return CanCarryOrdered(world, cold, order.Row) && cold.Carrying != order.Target ? OrderCheck.Run : OrderCheck.Blocked();
             case TaskType.LootTarget:
                 // Opening an inventory opens the loot window (OpenWindow).
                 bool opens = order.Detail == OpenInventory ? Openable(world, target, table.IdOf(slot)) : Lootable(world, slot, target);
@@ -729,6 +745,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 break;
             case TaskType.PutDownObject:
                 BeginPutDown(world, slot, TaskSource.Order);
+                break;
+            case TaskType.LiftPersonPlayerOrder or TaskType.KidnapOrder when cold.InSomething == Locks.HeldState.Bed:
+                world.SystemOf<CombatSystem>()?.BodyOrders.OutOfBedFirst(world, slot);
                 break;
             case TaskType.LiftPersonPlayerOrder or TaskType.KidnapOrder:
                 if (Start(world, slot, CharacterTask.PickUp, order.Row, TaskSource.Order, order.Target, CharacterTask.Idle))
