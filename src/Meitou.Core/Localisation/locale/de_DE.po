@@ -7626,6 +7626,9 @@ msgstr "Spielstände"
 msgid "Saving the game."
 msgstr "Das Spiel wird gespeichert."
 
+msgid "The server could not save the game."
+msgstr "Der Server konnte das Spiel nicht speichern."
+
 msgid "Server address"
 msgstr "Serveradresse"
 

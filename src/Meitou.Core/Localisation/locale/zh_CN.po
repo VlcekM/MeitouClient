@@ -8444,6 +8444,9 @@ msgstr "存档"
 msgid "Saving the game."
 msgstr "正在保存游戏。"
 
+msgid "The server could not save the game."
+msgstr "服务器未能保存游戏。"
+
 msgid "Server address"
 msgstr "服务器地址"
 

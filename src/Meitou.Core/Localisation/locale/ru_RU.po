@@ -7629,6 +7629,9 @@ msgstr "Сохранения"
 msgid "Saving the game."
 msgstr "Игра сохраняется."
 
+msgid "The server could not save the game."
+msgstr "Серверу не удалось сохранить игру."
+
 msgid "Server address"
 msgstr "Адрес сервера"
 

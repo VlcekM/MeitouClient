@@ -255,11 +255,12 @@ sealed class HostMenuWindow(PlayerInterface player)
     {
         HostResult.Ok => reply.Kind switch
         {
-            HostRequestKind.Save => Loc.Tr("Saving the game."),
+            HostRequestKind.Save => Loc.Tr("Saved"),
             HostRequestKind.Load => Loc.Tr("Loading the save: the players join the loaded world."),
             HostRequestKind.SetMutualWar => Loc.Tr("Mutual war is set."),
             _ => Loc.Tr("The players' mode is set."),
         },
+        HostResult.Failed => Loc.Tr("The server could not save the game."),
         HostResult.NotHost => Loc.Tr("Only the server's host can do this."),
         HostResult.NoSuchSave => Loc.Tr("There is no such save."),
         HostResult.Busy => Loc.Tr("The server is busy saving or loading."),
@@ -352,9 +353,10 @@ sealed class HostMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Sends a host request; the answer comes back as the status.
+    /// Sends a host request; the answer comes back as the status. A save is answered once written, so the line says it is saving until then.
     /// </summary>
-    void Request(HostRequestKind kind, string text) => Status.Request(Connection, kind, text);
+    void Request(HostRequestKind kind, string text) =>
+        Status.Request(Connection, kind, text, kind == HostRequestKind.Save ? Loc.Tr("Saving the game.") : null);
 
     #endregion
 }

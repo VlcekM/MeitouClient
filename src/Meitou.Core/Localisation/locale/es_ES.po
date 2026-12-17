@@ -7626,6 +7626,9 @@ msgstr "Partidas guardadas"
 msgid "Saving the game."
 msgstr "Guardando la partida."
 
+msgid "The server could not save the game."
+msgstr "El servidor no pudo guardar la partida."
+
 msgid "Server address"
 msgstr "Dirección del servidor"
 

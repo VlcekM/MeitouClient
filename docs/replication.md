@@ -1638,8 +1638,9 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 - **Host menu** (`HostMenuWindow`; the game menu's **Host menu**, shown to the host only; the Meitou UI draws it as `MeitouHostMenuWindow`): the mode, the server's saves
   with Save (a name or the quicksave) and Load, Mutual war, and Players (the players window, "Moderation"). Each button is a `HostRequest` (`Save`, `Load`, `SetMode`, `SetMutualWar` and a text)
   answered by a `HostResult` (`Ok`, `NotHost`, `BadText`, `NoSuchSave`, `Busy`); the saves are the `Query` kind `HostSaves`, answered to the host only. A save name is a
-  save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). The server queues saves and loads for its next loop frame. A load keeps
-  the clients ("Joining"). Local Save and Load, including F5 and F9, work only in single player. `SetMode` is the host's seat-0 mode command.
+  save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). The server queues saves and loads for its next loop frame. A save is
+  answered once its write ended (`Ok`, `Failed`; `IHubHostActions.Save` with its callback), as a feedback save is, so the status line says "Saving the game."
+  from the click until then and "Saved" after; a refusal is answered at once. A load is answered when queued and keeps the clients ("Joining"). Local Save and Load, including F5 and F9, work only in single player. `SetMode` is the host's seat-0 mode command.
 - **Feedback save** (`HostRequestKind.FeedbackSave`, [feedback](feedback.md)): any seated player's game asks it with its report's upload token; the server
   writes a feedback save with the players' identities hidden, uploads it to that report itself and answers only then (`Ok`, `Failed`, `TooLarge`); `Off`
   with `--no-feedback-saves` (`ServerScaling.NoFeedbackSaves`, sent in the world rules) or on a server with no world to save, `Busy` within a minute of

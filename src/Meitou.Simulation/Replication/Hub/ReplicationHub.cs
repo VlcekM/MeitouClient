@@ -174,7 +174,7 @@ public sealed class ReplicationHub : IDisposable
         EnsureCollector(world);
         _inbound.Accept(_listener, _clients);
         _inbound.Receive(world, _clients);
-        _host.AnswerFeedbackSaves();
+        _host.AnswerEndedSaves();
         int sendRate = Math.Max(1, server.SendRate);
         _joiner.Step(world, _clients, _sender.Epoch, sendRate);
         _inbound.Refresh(world, _clients);

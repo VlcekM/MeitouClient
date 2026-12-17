@@ -7623,6 +7623,9 @@ msgstr "저장 파일"
 msgid "Saving the game."
 msgstr "게임을 저장하는 중입니다."
 
+msgid "The server could not save the game."
+msgstr "서버가 게임을 저장하지 못했습니다."
+
 msgid "Server address"
 msgstr "서버 주소"
 

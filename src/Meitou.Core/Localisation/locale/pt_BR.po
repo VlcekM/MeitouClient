@@ -8050,6 +8050,9 @@ msgstr "Jogos salvos"
 msgid "Saving the game."
 msgstr "Salvando o jogo."
 
+msgid "The server could not save the game."
+msgstr "O servidor não conseguiu salvar o jogo."
+
 msgid "Server address"
 msgstr "Endereço do servidor"
 

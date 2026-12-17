@@ -7626,6 +7626,9 @@ msgstr "Sauvegardes"
 msgid "Saving the game."
 msgstr "Sauvegarde de la partie."
 
+msgid "The server could not save the game."
+msgstr "Le serveur n'a pas pu sauvegarder la partie."
+
 msgid "Server address"
 msgstr "Adresse du serveur"
 

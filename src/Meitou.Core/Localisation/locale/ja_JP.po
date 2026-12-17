@@ -7623,6 +7623,9 @@ msgstr "セーブデータ"
 msgid "Saving the game."
 msgstr "ゲームをセーブしています。"
 
+msgid "The server could not save the game."
+msgstr "サーバーはゲームをセーブできませんでした。"
+
 msgid "Server address"
 msgstr "サーバーのアドレス"
 

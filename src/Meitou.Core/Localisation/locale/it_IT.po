@@ -7626,6 +7626,9 @@ msgstr "Salvataggi"
 msgid "Saving the game."
 msgstr "Salvataggio della partita."
 
+msgid "The server could not save the game."
+msgstr "Il server non è riuscito a salvare la partita."
+
 msgid "Server address"
 msgstr "Indirizzo del server"
 
