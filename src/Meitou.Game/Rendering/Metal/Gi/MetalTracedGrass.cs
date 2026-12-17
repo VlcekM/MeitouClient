@@ -217,7 +217,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
             _tallest = MathF.Max(_tallest, patch.Size.W);
 
             int cards = patch.Cross ? 2 : 1, swayCost = entry.Blades * cards * 2;
-            bool swayable = TracedGrass.Sways(patch) && entry.Updatable && entry.Built != _frame
+            bool swayable = TracedGrass.Sways(patch, _eye) && entry.Updatable && entry.Built != _frame
                 && entry.Blades == Math.Min(patch.Blades, TracedGrass.MaxBlades);
             if (!swayable || swayTriangles + swayCost > TracedGrass.MaxSwayTriangles) continue;
 
@@ -239,7 +239,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         bool have = _entries.TryGetValue(patch.Key, out var entry);
 
         // A patch come within the sway's reach is built again to be refittable.
-        if (have && entry!.Blades == blades && entry.CutHash == hash && (entry.Updatable || !TracedGrass.Sways(patch)))
+        if (have && entry!.Blades == blades && entry.CutHash == hash && (entry.Updatable || !TracedGrass.Sways(patch, _eye)))
             return entry;
 
         int cards = patch.Cross ? 2 : 1, newTriangles = blades * cards * 2;
@@ -311,7 +311,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         var entry = new Entry
         {
             Vertices = vertices, Geometry = geometry, Record = record, Corner = patch.Corner, Blades = blades, CutHash = hash,
-            Updatable = TracedGrass.Sways(patch), Built = _frame, LastUsed = _frame,
+            Updatable = TracedGrass.Sways(patch, _eye), Built = _frame, LastUsed = _frame,
         };
         _bytes += entry.Bytes;
         return entry;

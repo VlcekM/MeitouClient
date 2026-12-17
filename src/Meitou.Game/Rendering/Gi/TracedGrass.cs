@@ -441,15 +441,10 @@ sealed unsafe class TracedGrass : IDisposable
         float originZ = MathF.Floor(_eye.Z / MapSnap) * MapSnap + MapSnap / 2 - half;
         var origin = new Vector2(originX, originZ);
         float widen = 2 * _maxSway + 1;
-        var key = new HashCode();
-        key.Add(origin);
-        key.Add(widen);
+        int setHash = 0;
         foreach (var (entry, _, _, _) in _shown)
-        {
-            key.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(entry));
-            key.Add(entry.Built);
-        }
-        int made = key.ToHashCode();
+            setHash ^= HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(entry), entry.Built);
+        int made = HashCode.Combine(origin, widen, _shown.Count, setHash);
         if (_mapReady && made == _mapKey) return;
 
         _map ??= DeviceBuffer.Create(_ctx, (ulong)MapTexels * 4, BufferUse.Storage | BufferUse.TransferDst, "traced grass map");
@@ -737,6 +732,8 @@ sealed unsafe class TracedGrass : IDisposable
         }
 
         UpdateMap(open);
+        // Emit grass instances in stable BLAS-address order so orbiting the camera does not reshuffle the tail and defeat TLAS reuse/refit.
+        _shown.Sort(static (a, b) => a.Entry.Blas.Address.CompareTo(b.Entry.Blas.Address));
         SwayedTriangles = swayTriangles;
         Evict(frame);
     }
@@ -854,12 +851,12 @@ sealed unsafe class TracedGrass : IDisposable
             _tallest = MathF.Max(_tallest, patch.Size.W);
             _widest = MathF.Max(_widest, patch.Size.Y);
 
-            if (Sways(patch)) _maxSway = MathF.Max(_maxSway, MathF.Abs(patch.Sway));
+            if (Sways(patch, _eye)) _maxSway = MathF.Max(_maxSway, MathF.Abs(patch.Sway));
 
             // Current left this patch's masks in pageCuts. A structure built this frame stands as built; a held one of another blade count does not
             // match the arena any more.
             int cards = patch.Cross ? 2 : 1, swayCost = entry.Blades * cards * 2;
-            if (!Sways(patch) || !entry.Updatable || entry.Built == frame || entry.Blades != Math.Min(patch.Blades, MaxBlades)
+            if (!Sways(patch, _eye) || !entry.Updatable || entry.Built == frame || entry.Blades != Math.Min(patch.Blades, MaxBlades)
                 || swayTriangles + swayCost > MaxSwayTriangles)
                 continue;
 
@@ -874,9 +871,16 @@ sealed unsafe class TracedGrass : IDisposable
     }
 
     /// <summary>
-    /// Whether the patch's cards follow the drawn blades' sway.
+    /// Whether the patch's cards follow the drawn blades' sway (within <see cref="SwayReach"/> in 3D from <paramref name="eye"/>, so a high zoomed-out
+    /// camera stops refitting sub-pixel sway).
     /// </summary>
-    internal static bool Sways(in FoliageRenderer.RayGrassPatch patch) => patch.Sway != 0 && patch.Distance < SwayReach;
+    internal static bool Sways(in FoliageRenderer.RayGrassPatch patch, Vector3 eye)
+    {
+        if (patch.Sway == 0 || patch.Distance >= SwayReach) return false;
+
+        float dy = MathF.Max(MathF.Max(patch.Corner.Y - eye.Y, eye.Y - (patch.Corner.Y + patch.YSpan)), 0);
+        return patch.Distance * patch.Distance + dy * dy < SwayReach * SwayReach;
+    }
 
     /// <summary>
     /// The patch's entry: its own when its blades and masks are those it was built over, else built again when the frame's budget allows (the old
@@ -890,7 +894,7 @@ sealed unsafe class TracedGrass : IDisposable
         bool have = _entries.TryGetValue(patch.Key, out var entry);
 
         // A patch come within the sway's reach is built again to be refittable.
-        if (have && entry!.Blades == blades && entry.CutHash == hash && (entry.Updatable || !Sways(patch))) return entry;
+        if (have && entry!.Blades == blades && entry.CutHash == hash && (entry.Updatable || !Sways(patch, _eye))) return entry;
 
         int newTriangles = blades * (patch.Cross ? 2 : 1) * 2;
         if (builds >= MaxBuilds || triangles + newTriangles > MaxBuildTriangles) return entry;   // the old one holds until there is budget
@@ -945,6 +949,8 @@ sealed unsafe class TracedGrass : IDisposable
     internal static int CollectCuts(in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts, List<InteriorMaskCut> into)
     {
         into.Clear();
+        if (cuts.Count == 0) return 0;
+
         var hash = new HashCode();
         foreach (var cut in cuts)
         {
@@ -976,7 +982,7 @@ sealed unsafe class TracedGrass : IDisposable
         int cards = patch.Cross ? 2 : 1, quads = blades * cards;
         var vertices = DeviceBuffer.Create(_ctx, (ulong)quads * VerticesPerQuad * 12, BufferUse.Storage | BufferUse.RayInput, "traced grass vertices");
         var cmd = (CommandList)open();
-        bool updatable = Sways(patch);
+        bool updatable = Sways(patch, _eye);
         var sway = updatable ? new Vector4(patch.Sway, foliage.RayGrassPhase, FoliageRenderer.RayGrassFrequency, 0) : default;
         RecordExpand(cmd, foliage.RayGrassBlades, vertices, patch, blades, cards, sway);
         cmd.Barrier(BarrierBatch.Full);

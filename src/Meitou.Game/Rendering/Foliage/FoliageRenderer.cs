@@ -4853,6 +4853,12 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly FoliageRayScene _rays;
 
     /// <summary>
+    /// Per grass type of the zone being scanned by <see cref="RayGrass"/>: this frame's bindless sprite, binary-coverage sprite and range, resolved
+    /// once per zone instead of per page.
+    /// </summary>
+    readonly List<(uint Sprite, uint Coverage, float Range)> _rayGrassTypes = [];
+
+    /// <summary>
     /// Counts the foliage meshes deleted: a traced scene built before a change holds structures and records of freed buffers.
     /// </summary>
     internal int RayGeneration => _rays.Generation;
@@ -4925,7 +4931,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         foreach (var state in _zones.Values)
         {
             if (state.Pages.Count == 0 || state.Patches.Count == 0) continue;
+            if (BoxDistance(state.X0, state.Z0, WorldLayout.ZoneSize, eye) >= range) continue;
 
+            ResolveRayGrassTypes(state);
             foreach (var (key, page) in state.Pages)
             {
                 float x0 = state.X0 + key % PagesPerZone * PageSize, z0 = state.Z0 + key / PagesPerZone * PageSize;
@@ -4938,21 +4946,40 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
+    /// Resolves the bindless sprite, coverage sprite and range of each grass type in <paramref name="state"/> once for the zone's pages.
+    /// </summary>
+    void ResolveRayGrassTypes(FoliageZoneState state)
+    {
+        _rayGrassTypes.Clear();
+        for (int i = 0; i < state.Patches.Count; i++)
+        {
+            var patch = state.Patches[i];
+            var sprite = GrassSprite(patch.Grass.Sprite);
+            uint spriteIndex = sprite is { Key: not 0 } ? _rays.Texture(sprite) : 0;
+            uint coverage = spriteIndex != 0 ? GrassCoverage(patch.Grass.Sprite) : 0;
+            _rayGrassTypes.Add((spriteIndex, coverage, GrassRange(patch)));
+        }
+    }
+
+    /// <summary>
     /// One page's drawn patches for <see cref="RayGrass"/>: those with blades shown, within their grass range and with a sprite.
     /// </summary>
     void AddRayGrassPage(FoliageZoneState state, FoliageGrassPage page, Vector3 corner, float distance, List<RayGrassPatch> into)
     {
         for (int i = 0; i < page.Buffers!.Length && i < state.Patches.Count; i++)
         {
+            var (spriteIndex, coverage, patchRange) = _rayGrassTypes[i];
+            if (spriteIndex == 0 || distance >= patchRange) continue;
+
             var patch = state.Patches[i];
             var b = Patch(page.Buffers[i], patch);
-            if (b.Shown == 0 || distance >= GrassRange(patch) || b.Sprite is not { Key: not 0 } sprite) continue;
+            if (b.Shown == 0) continue;
 
             var g = patch.Grass;
             var size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight);
             float sway = patch.Layer.Wind ? g.SwayLength : 0f;
-            into.Add(new RayGrassPatch(b, b.FirstBlade, b.Shown, corner, page.MaxY - page.MinY, size, g.CrossQuads, _rays.Texture(sprite), distance,
-                sway, GrassSunk(page, g.QuadMaxHeight), GrassCoverage(patch.Grass.Sprite)));
+            into.Add(new RayGrassPatch(b, b.FirstBlade, b.Shown, corner, page.MaxY - page.MinY, size, g.CrossQuads, spriteIndex, distance,
+                sway, GrassSunk(page, g.QuadMaxHeight), coverage));
         }
     }
 
