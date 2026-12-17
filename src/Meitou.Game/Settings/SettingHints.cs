@@ -170,6 +170,7 @@ static class SettingHints
         "Item icons" => "Draw inventory item icons supersampled, without jagged edges.",
         "Blood cells" => "Draw blood on every terrain cell within decal range, not only the 8 nearest.",
         "Interior lamps" => "Keep the lamps of building interiors lit by day too. Stealth counts their light.",
+        "People in closed buildings" => "Do not draw the people and items inside a building until one of your characters goes in. Faster in towns.",
         "Lamp warmth" => "Draw the game's yellow-green ceiling lamps, spotlights and searchlights amber, as bright as they were.",
 
         "Mesh welding" => "Store the game's models more compactly: about half the video memory, the same look.",

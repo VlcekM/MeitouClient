@@ -10268,3 +10268,18 @@ msgstr "サーバー上: 近接ボイスチャット用のマイクのミュー�
 
 msgid "Speaking"
 msgstr "発言中"
+
+msgid "People in closed buildings"
+msgstr "閉じた建物の中の人々"
+
+msgid "Do not draw the people and items inside a building until one of your characters goes in. Faster in towns."
+msgstr "自分のキャラクターが入るまで、建物の中の人やアイテムを描画しません。町で軽くなります。"
+
+msgid "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; they live on as before (docs/render-objects.md)"
+msgstr "ゲームは外から見た建物の中の人やアイテムも、戸口や窓から見えれば描画します。Meitou は自分のキャラクターが入るまで、屋根の下にいるものを描画せず、町での描画を速くします。中の人々の生活はこれまでどおり続きます（docs/render-objects.md）"
+
+msgid "shown"
+msgstr "表示"
+
+msgid "hidden"
+msgstr "非表示"

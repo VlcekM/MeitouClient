@@ -1279,6 +1279,9 @@ sealed class GamePages(SettingsMenu menu)
         if (menu.Values.Toggles.FirstOrDefault(t => t.Label == "Lamp warmth") is { } warmth)
             result.Add(new("Lamp warmth", SettingHints.ToggleHint(warmth.Label), Toggle: warmth));
 
+        if (menu.Values.Toggles.FirstOrDefault(t => t.Label == "People in closed buildings") is { } closed)
+            result.Add(new("People in closed buildings", SettingHints.ToggleHint(closed.Label), Toggle: closed));
+
         AddFightRows(result);
         AddOffscreenRows(result);
         AddWorldRows(result);

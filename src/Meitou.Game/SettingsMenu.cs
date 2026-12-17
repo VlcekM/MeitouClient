@@ -894,7 +894,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         return label switch
         {
-            "Interior lamps" or "Lamp warmth" => "Advanced",
+            "Interior lamps" or "Lamp warmth" or "People in closed buildings" => "Advanced",
             "Anti-aliasing" or "Weather particles" => "Hidden",
             "Shadows" or "Traced sun shadows" or "Contact shadows" or "Moving shadows" or "Lamp shadows" or "Soft grazing sun"
                 or WorldFrame.TracedGrassSwitch => "Lighting",
