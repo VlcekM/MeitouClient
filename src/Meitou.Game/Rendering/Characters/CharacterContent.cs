@@ -302,10 +302,10 @@ internal sealed class PartMaterial
     /// </summary>
     public bool VertexColoured;
     /// <summary>
-    /// Takes blood (<see cref="CharacterShaders.Bloody"/>; <see cref="BloodFull"/>: the whole mesh at the full amount, a stump):
+    /// Takes blood (<see cref="CharacterShaders.Bloody"/>):
     /// <see cref="Colour1"/> holds the blood colour, <see cref="Colour2"/> x and y the race's <c>blood horizontal</c> and <c>blood vertical</c>.
     /// </summary>
-    public bool Bloody, BloodFull;
+    public bool Bloody;
     /// <summary>
     /// Takes the gear blood (<see cref="CharacterShaders.GearBloody"/>, docs/game/blood-decals.md "On weapons and gear"): a worn item shows the
     /// wearer's body blood, in <see cref="GearColour"/> and <see cref="GearScale"/>; a weapon's blade is described by <see cref="BladeAxis"/>,
@@ -2700,10 +2700,6 @@ internal sealed class CharacterContent : IDisposable
     {
         var body = BodyMaterial(c);
         body.Description = $"RACE '{c.Race.Name}' body (stump '{item.Name}')";
-
-        // A severed part is far below its health, so the original's per-part blood amount (FUN_140530b30) is 1: the stump is covered in blood
-        // (docs/game/blood-decals.md "On the body").
-        body.BloodFull = body.Bloody;
         return body;
     }
 

@@ -478,8 +478,7 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The hold of the weapon <see cref="HoldForTraining"/> draws (AI slot 0x68 <c>FUN_1409991d0</c>: a crossbow, category 6, needs both arms):
-    /// the back crossbow, the back melee weapon, the hip crossbow, the hip melee weapon. Meitou's hand weapon is <see cref="Fighter.Weapon"/>, so a
-    /// back one-arm weapon with the left arm out gives the hip one (engine choice).
+    /// the back crossbow, the back melee weapon, the hip crossbow, the hip melee weapon. Meitou's hand weapon is <see cref="Fighter.Weapon"/>.
     /// </summary>
     static WeaponKinds TrainingWeapon(Fighter f, bool bothArms)
     {
