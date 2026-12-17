@@ -253,4 +253,5 @@ original's behaviour), or is to get one.
   bypasses `dont colorise` for player faction characters and their inventory icons in `ItemColours.IsExempt`, `ItemIcons.ColourOf`,
   `CharacterRenderer` and `FactionDyePreviewHost`, so player faction `ARMOUR` and `CONTAINER` items whose material has a `color map` display their
   assigned dye live (both singleplayer and multiplayer, on Vulkan and Metal), while NPC factions stay untouched. Off honours `dont colorise` as in
-  the original.
+  the original. A config file from before 0.28.1 whose `fixColouriseAll` (the switch's earlier name, on by default) is on
+  has the setting turned on when it is read (`UserConfig.MigrateDyeAllGear`, layout 9; #2690).

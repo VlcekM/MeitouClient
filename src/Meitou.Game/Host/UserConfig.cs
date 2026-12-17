@@ -142,7 +142,7 @@ sealed class UserConfig
     /// retyped or read with a new meaning, and convert older files in <see cref="Migrate"/>. A Tab panel slider whose numbering changes
     /// takes a new label instead (<c>WorldFrame.UpscalerSliders</c>), so its old value is not misread.
     /// </summary>
-    public const int CurrentVersion = 8;
+    public const int CurrentVersion = 9;
     /// <summary>
     /// The default of <see cref="CharacterFlightSeconds"/>, and the distance from the view a squad member must be past for a double click to
     /// fly there.
@@ -1753,6 +1753,19 @@ sealed class UserConfig
         if (from < 6) MigrateMetalDisplayDefaults(json);
         if (from < 7) MigrateMetalSwitchNames(json);
         if (from < 8) MigrateArmourClipping(json);
+        if (from < 9) MigrateDyeAllGear(json);
+    }
+
+    /// <summary>
+    /// Layout 9 carries the dye-all switch over its rename: <c>fixColouriseAll</c> (on by default before 0.28.1) became <c>dyeAllPlayerGear</c> (off by
+    /// default) with nothing moved, so gear that showed its dye stopped showing it on the upgrade (#2690). A file whose old key is on turns
+    /// the new one on, also over the off every later save wrote; the old key goes either way.
+    /// </summary>
+    static void MigrateDyeAllGear(JsonObject json)
+    {
+        bool wasOn = json["fixColouriseAll"] is JsonValue value && value.TryGetValue(out bool on) && on;
+        json.Remove("fixColouriseAll");
+        if (wasOn) json["dyeAllPlayerGear"] = true;
     }
 
     /// <summary>
