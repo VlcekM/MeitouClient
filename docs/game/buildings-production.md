@@ -281,7 +281,7 @@ random points in the building's bounds, `m` = CONSTANTS `min dismantle materials
 `g_Constants+0x134`): one item per unit, x and z uniform within the bounding box (`+0x27c`) at the building's own height,
 then moved to the nearest navmesh point within 100 units (for furniture only when its record's `path mode` > 0); with none, furniture keeps
 its height (or the terrain's `FUN_1409b32f0`, if higher) and other buildings take the ground under the spot (a ray from 300 above). Meitou
-(`ConstructionSystem.RefundSpot`): the walkable floor within 12 round the spot and 5 of the building's height (`FloorNear`), else the same
+(`ConstructionSystem.ItemSpot`): the walkable floor within 12 round the spot and 5 of the building's height (`FloorNear`), else the same
 fallbacks; furniture cuts holes in the floor's mesh, so the ground under the spot lies below an indoor floor (#2662). Cancelling an unbuilt site is a dismantle and returns 60-100 % of what
 was delivered. The panel's Dismantle refunds the same way (`confirmDismantle` runs slot 73 with `FLT_MAX`, **Verified** by code).
 

@@ -1600,6 +1600,11 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     dragged onto the ground go back to his loot window while the looter's own pants drop (**Observed**, original 1.0.65 via KenshiHarness). Meitou, with Drop from loot (Advanced settings, `World.DropFromLoot`, on): an
     open character loot window drops too, after the pickpocket roll as a take, marking the theft and butchering a downed body whose death item is
     dropped (`HeldItems.DropHeldItem`); off, as the game.
+    Where it lands (**Verified**, decompile): the window's owner drops it (`RootObject::dropItem`, vfunc `0x38`; so does the way back to its origin, `FUN_14070d860`, when nothing takes it): a building's machine or
+    container (`UseableStuff::dropItem` `FUN_14054e630`) at its own origin, at the floor's height under the origin raised 30, plus 1, unrotated,
+    so a crop dragged out of a farm lies in the middle of the field. Meitou (`HeldItems.DropSpot`): a building's window (a player's, a town's
+    container, seat or work building, a rock, a training dummy) at `ConstructionSystem.ItemSpot` of its origin; a character's, a bag's on the
+    ground or a mod's container a little ahead of the character's feet; either turned at random (engine choices).
   - Closing its window (**Verified**, decompile: the window removal `FUN_1406e53d0` returns the held item through `FUN_14070dbd0` when the removed window is `MouseInventory+0x68`, its source): the item goes back to its origin; other open windows do not keep it. **Observed** (#1482, the reporter's video of the original): an item lifted from the inventory goes back when the inventory closes, one lifted from a copper node's window stays on the mouse. Meitou: `InventoryWindows.ValidateInventoryDrag`, the source being any open window showing its owner.
   - Back to origin (`FUN_14070d860`): its old cell if still free, else auto-added to that inventory, else that inventory is arranged and it is tried again, else it is dropped on the ground.
     For a live animal the auto-add leaves its shut grid out: Raw Meat swapped out of a pack beast's Garru Backpack and sent back with Esc, its cell now taken, goes into a free
