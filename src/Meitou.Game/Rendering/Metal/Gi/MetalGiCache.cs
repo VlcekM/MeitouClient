@@ -140,7 +140,9 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         var viewBuffer = Upload(view);
         var traceBuffer = Upload(new TraceConstants
         {
-            Probes = probes.LastConstants, Reach = new Vector4(GiCache.Reach, GiCache.SampleClamp, 0, 0), View = view,
+            Probes = probes.LastConstants,
+            Reach = new Vector4(GiCache.Reach, GiCache.SampleClamp, probes.Scene.FoliageLodParams.Z, 0),
+            View = view,
         });
 
         var cmd = (MetalCommandList)ctx.BeginNative("gi cache");

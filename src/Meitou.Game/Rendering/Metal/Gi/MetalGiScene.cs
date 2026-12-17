@@ -227,7 +227,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
         Characters.CharacterRenderer? characters)
     {
         _frame++;
-        FoliageLodParams = foliage?.RayLodParams ?? default;
+        FoliageLodParams = (foliage?.RayLodParams ?? default) with { Z = Terrain.RockSmoothing.RayDeviation };
         _builds.Begin();
         MoveOrigin(eye);
         _instances.Clear();
