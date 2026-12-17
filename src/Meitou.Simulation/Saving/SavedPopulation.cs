@@ -123,6 +123,21 @@ public sealed class SavedPlatoon
     /// </summary>
     public required SavePlatoon Source { get; init; }
     /// <summary>
+    /// Cached result of checking <see cref="Source"/>'s <c>separated</c> hand (0: unknown, 1: false, 2: true).
+    /// </summary>
+    byte _splitOff;
+    /// <summary>
+    /// Whether <see cref="Source"/>'s record holds a non-null <c>separated</c> hand (cached on first read).
+    /// </summary>
+    internal bool SplitOff
+    {
+        get
+        {
+            if (_splitOff == 0) _splitOff = Meitou.Data.Save.Hand.Read(Source.Record, "separated").IsNull ? (byte)1 : (byte)2;
+            return _splitOff == 2;
+        }
+    }
+    /// <summary>
     /// The save's platoon name.
     /// </summary>
     public string Name => Source.Name;

@@ -40,6 +40,15 @@ internal sealed class LootGoals
     readonly SortedDictionary<int, Pick> _weapons = [];
 
     /// <summary>
+    /// Cached list of free ground weapons, rebuilt only when <see cref="Items.GroundItems.ContentsRevision"/> changes.
+    /// </summary>
+    readonly List<Items.GroundItem> _weaponCache = [];
+    /// <summary>
+    /// The world and <see cref="Items.GroundItems.ContentsRevision"/> for which <see cref="_weaponCache"/> was last filled.
+    /// </summary>
+    (World? World, long Revision) _weaponCacheAt = (null, -1);
+
+    /// <summary>
     /// The sets one look builds once, when a finder first needs them.
     /// </summary>
     struct LookScratch
@@ -146,7 +155,7 @@ internal sealed class LootGoals
         scratch.Claimed ??= carry.Claimed(world);
         if (scratch.Sweep)
         {
-            scratch.Weapons ??= CarrySystem.FreeGroundWeapons(world);
+            scratch.Weapons ??= CachedFreeWeapons(world);
             scratch.Bodies ??= carry.LootableBodies(world);
         }
 
@@ -156,6 +165,19 @@ internal sealed class LootGoals
         if (item >= 0) _weapons[slot] = new Pick(id, CharacterId.None, item, world.GroundItems.Find(item)!.Position);
         else if (body >= 0) _weapons[slot] = new Pick(id, table.IdOf(body), -1, table.Next[body].Position);
         else _weapons.Remove(slot);
+    }
+
+    /// <summary>
+    /// The cached list of free weapons on the ground, refreshed only when <see cref="Items.GroundItems.ContentsRevision"/> changes.
+    /// </summary>
+    List<Items.GroundItem> CachedFreeWeapons(World world)
+    {
+        long rev = world.GroundItems.ContentsRevision;
+        if (_weaponCacheAt == (world, rev)) return _weaponCache;
+
+        CarrySystem.FreeGroundWeapons(world, _weaponCache);
+        _weaponCacheAt = (world, rev);
+        return _weaponCache;
     }
 
     /// <summary>

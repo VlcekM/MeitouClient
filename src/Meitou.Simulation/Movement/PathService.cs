@@ -214,9 +214,12 @@ public sealed class PathService : IDisposable
             }
 
             int dropped = _queue.Release(IsStale);
-            Interlocked.Add(ref _skipped, dropped);
-            Interlocked.Add(ref _pending, -dropped);
-            Monitor.PulseAll(_gate);
+            if (dropped > 0)
+            {
+                Interlocked.Add(ref _skipped, dropped);
+                Interlocked.Add(ref _pending, -dropped);
+            }
+            if (_queue.HasReady) Monitor.PulseAll(_gate);
         }
     }
 

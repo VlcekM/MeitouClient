@@ -429,6 +429,10 @@ public sealed class PlatoonRegistry
     /// </summary>
     readonly SortedDictionary<int, Platoon> _platoons = [];
     /// <summary>
+    /// Cached snapshot of <see cref="_platoons"/> in id order (null when dirty after <see cref="Add"/> or <see cref="Remove(int, PlatoonGone, int)"/>).
+    /// </summary>
+    Platoon[]? _all;
+    /// <summary>
     /// The next id <see cref="NextId"/> gives.
     /// </summary>
     int _nextId;
@@ -449,7 +453,7 @@ public sealed class PlatoonRegistry
     /// <summary>
     /// The platoons in id order.
     /// </summary>
-    public IEnumerable<Platoon> All => _platoons.Values;
+    public IEnumerable<Platoon> All => _all ??= [.. _platoons.Values];
     /// <summary>
     /// The platoon with id <paramref name="id"/>; null when there is none.
     /// </summary>
@@ -477,6 +481,7 @@ public sealed class PlatoonRegistry
     public void Add(Platoon p)
     {
         _platoons[p.Id] = p;
+        _all = null;
         p.Registry = this;
         NoteLoadChange();
         if (Noting) Note(p, PlatoonEvent.Added);
@@ -494,6 +499,8 @@ public sealed class PlatoonRegistry
     public bool Remove(int id, PlatoonGone why, int by = -1)
     {
         if (!_platoons.Remove(id, out var p)) return false;
+
+        _all = null;
 
         if (Noting) Note(p, PlatoonEvent.Removed, why, by);
         return true;

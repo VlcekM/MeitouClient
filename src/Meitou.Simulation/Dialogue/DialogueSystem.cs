@@ -1182,7 +1182,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     {
         if (_lastUse.Count == 0 && _permanent.Count == 0 && _counters.Count == 0 && Memory.IsEmpty && _interrupts.Count == 0 && _bubbles.Count == 0
             && _delivered.Count == 0
-            && _eventCooldown.Count == 0 && _npcApproaches.Count == 0 && _down.Count == 0 && _starters.Count == 0
+            && _eventCooldown.Count == 0 && _npcApproaches.Count == 0 && _downCount == 0 && _starters.Count == 0
             && _followers.Count == 0 && _stalkers.Count == 0 && _opens.Count == 0 && _talks.Count == 0)
         {
             return;
@@ -1235,7 +1235,11 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             hasher.Add(until);
         }
         _npcApproaches.Hash(ref hasher);
-        foreach (var id in _down) hasher.Add(id);
+        if (_downCount > 0)
+        {
+            for (int i = 0; i < _down.Length; i++)
+                if (_down[i]) hasher.Add(new CharacterId(i, _downGen[i]));
+        }
         _starters.Hash(ref hasher);
         _talks.Hash(ref hasher);
 

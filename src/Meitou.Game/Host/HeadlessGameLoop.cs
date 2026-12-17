@@ -324,6 +324,7 @@ sealed class HeadlessGameLoop(GameHost host)
 
         if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation, host.Transitions.Covered ? 0 : dt);
 
+        if (host.Session is WorldSession local) local.PublishPrevious = false;
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 
         if (!host.Transitions.Covered && host.LocalWorld is { } hubWorld) _hub?.Frame(hubWorld, host.Session.TickMs);

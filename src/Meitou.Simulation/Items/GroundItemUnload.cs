@@ -30,6 +30,14 @@ sealed class GroundItemUnload
     /// The ground items' <see cref="GroundItems.ContentsRevision"/> the last step saw.
     /// </summary>
     long _seenContents = -1;
+    /// <summary>
+    /// The loaded zones seen by the last <see cref="Weigh"/> pass.
+    /// </summary>
+    readonly HashSet<ZoneCoordinate> _seenLoaded = [];
+    /// <summary>
+    /// The requested zones seen by the last unload pass.
+    /// </summary>
+    readonly HashSet<ZoneCoordinate> _seenRequested = [];
 
     /// <summary>
     /// Weighs the items lying in loaded zones not weighed yet, then takes off the ground each weighed item not kept whose zone is not in
@@ -40,10 +48,48 @@ sealed class GroundItemUnload
         if (world.ActiveZones is not { } loaded) return;
 
         var items = world.GroundItems;
-        if (_seenContents != items.ContentsRevision) Forget(items);
-        Weigh(world, data, loaded);
-        items.RemoveAll(g => Goes(g, requested));
+        bool contentsChanged = _seenContents != items.ContentsRevision;
+        bool loadedChanged = !SameZones(_seenLoaded, loaded);
+        bool requestedChanged = !SameZones(_seenRequested, requested);
+        if (!contentsChanged && !loadedChanged && !requestedChanged) return;
+
+        if (contentsChanged) Forget(items);
+        if (contentsChanged || loadedChanged)
+        {
+            Weigh(world, data, loaded);
+            CopyZones(_seenLoaded, loaded);
+        }
+
+        if (contentsChanged || loadedChanged || requestedChanged)
+        {
+            var reqSet = requested as IReadOnlySet<ZoneCoordinate>;
+            items.RemoveAll(g => Goes(g, reqSet, requested));
+            CopyZones(_seenRequested, requested);
+        }
+
         _seenContents = items.ContentsRevision;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="seen"/> holds the same zones as <paramref name="current"/>.
+    /// </summary>
+    static bool SameZones(HashSet<ZoneCoordinate> seen, IReadOnlyCollection<ZoneCoordinate> current)
+    {
+        if (seen.Count != current.Count) return false;
+
+        foreach (var z in current)
+            if (!seen.Contains(z)) return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="into"/> with <paramref name="from"/>.
+    /// </summary>
+    static void CopyZones(HashSet<ZoneCoordinate> into, IReadOnlyCollection<ZoneCoordinate> from)
+    {
+        into.Clear();
+        foreach (var z in from) into.Add(z);
     }
 
     /// <summary>
@@ -68,15 +114,20 @@ sealed class GroundItemUnload
     /// </summary>
     void Weigh(World world, PopulationData data, IReadOnlyCollection<ZoneCoordinate> loaded)
     {
+        var loadedSet = loaded as IReadOnlySet<ZoneCoordinate>;
         foreach (var g in world.GroundItems.All)
-            if (!_placed.ContainsKey(g.Id) && ZoneOf(g) is { } zone && loaded.Contains(zone)) _placed[g.Id] = Keeps(world, data, g);
+        {
+            if (_placed.ContainsKey(g.Id) || ZoneOf(g) is not { } zone) continue;
+            if (loadedSet is not null ? loadedSet.Contains(zone) : loaded.Contains(zone)) _placed[g.Id] = Keeps(world, data, g);
+        }
     }
 
     /// <summary>
     /// Whether a weighed item not kept lies outside the requested zones.
     /// </summary>
-    bool Goes(GroundItem g, IReadOnlyCollection<ZoneCoordinate> requested) =>
-        _placed.TryGetValue(g.Id, out bool kept) && !kept && ZoneOf(g) is { } zone && !requested.Contains(zone);
+    bool Goes(GroundItem g, IReadOnlySet<ZoneCoordinate>? reqSet, IReadOnlyCollection<ZoneCoordinate> requested) =>
+        _placed.TryGetValue(g.Id, out bool kept) && !kept && ZoneOf(g) is { } zone
+        && !(reqSet is not null ? reqSet.Contains(zone) : requested.Contains(zone));
 
     /// <summary>
     /// The zone an item lies in; null off the zone grid (never unloaded).

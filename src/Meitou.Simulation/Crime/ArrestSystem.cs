@@ -385,7 +385,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// <summary>
     /// The slots one job of the status-town pass updates (<see cref="UpdateStatusTowns"/>).
     /// </summary>
-    const int StatusSlotsPerJob = 256;
+    const int StatusSlotsPerJob = 64;
 
     /// <summary>
     /// The world of the status-town pass under way (null outside it), for its jobs.
@@ -451,6 +451,8 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         if (Towns is not { } data) return;
 
         // The lists the lookup makes when first asked are made here, on the tick thread, so the jobs only read them.
+        _ = data.TownIndex;
+        TownExit.WarmPlayerGates(world, data);
         _ = world.SystemOf<PopulationSystem>()?.PlacedNests;
         int player = data.PlayerFactionOf(world);
         if (player >= 0) _ = data.PlacedSitesOwnedBy(world, player);

@@ -202,6 +202,18 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     (World? World, long Sites, long Machines) _settledSites;
 
     /// <summary>
+    /// The world, building registry revision, machine revision and human faction count of the last pass of <see cref="Sync"/>'s site creation scan
+    /// (no world: none yet). While all four stand, no site can newly qualify for a machine.
+    /// </summary>
+    (World? World, long Buildings, long Machines, int Factions) _syncedBuildings;
+
+    /// <summary>
+    /// Per-slot cache of <see cref="AtSite"/> within a tick, so an operator that did not move between <see cref="Schedule"/> and
+    /// <see cref="SlowWorld"/> reuses its arrival answer without running <see cref="UseNodeMarker"/> and <see cref="SameRoom"/> twice.
+    /// </summary>
+    (long Tick, Vector3 Position, ushort MoveFlag, string? Site, bool Result)[] _atSiteCache = [];
+
+    /// <summary>
     /// Makes the machine of a complete site (empty, a farm freshly planted) unless it has one; <paramref name="world"/> seeds the planting.
     /// </summary>
     public Machine? Ensure(World world, BuildSite site)
@@ -270,14 +282,20 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     void Sync(World world)
     {
         var reg = world.Buildings;
-        foreach (var site in reg.All)
+        int factions = world.Players.Factions.Count;
+        if (_syncedBuildings != (world, reg.Revision, world.Machines.Revision, factions))
         {
-            if (world.Players.IsPlayed(site.Owner) && site.WallParent is null && world.Machines.Find(site.Id) is null
-                && Data(site.Record) is { } data)
+            foreach (var site in reg.All)
             {
-                if (site.Complete) Ensure(world, site);
-                else if (PanelsUnfinished(data)) Unfinished(world, site);
+                if (world.Players.IsPlayed(site.Owner) && site.WallParent is null && world.Machines.Find(site.Id) is null
+                    && Data(site.Record) is { } data)
+                {
+                    if (site.Complete) Ensure(world, site);
+                    else if (PanelsUnfinished(data)) Unfinished(world, site);
+                }
             }
+
+            _syncedBuildings = (world, reg.Revision, world.Machines.Revision, factions);
         }
 
         if (world.Machines.Count == 0 || SitesSettled(world)) return;
@@ -972,6 +990,26 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     static bool IsIndoors(MachineData data, BuildSite? site) => data.InteriorFurniture && site is { Parent: not null, Outside: false };
 
     /// <summary>
+    /// <see cref="AtSite"/> for character slot <paramref name="slot"/>, reusing this tick's answer when the slot's position, path state and target
+    /// site have not changed since <see cref="Schedule"/> checked it.
+    /// </summary>
+    bool AtSiteCached(World world, int slot, in CharacterHot n, BuildSite site, Machine m)
+    {
+        ushort moveFlag = (ushort)(n.Flags & (ushort)MoveFlags.AnyPath);
+        if (slot < _atSiteCache.Length)
+        {
+            ref readonly var cached = ref _atSiteCache[slot];
+            if (cached.Tick == world.Tick && cached.Position == n.Position && cached.MoveFlag == moveFlag && ReferenceEquals(cached.Site, site.Id))
+                return cached.Result;
+        }
+
+        bool at = AtSite(world, n, site, m);
+        if (slot >= _atSiteCache.Length) Array.Resize(ref _atSiteCache, Math.Max(slot + 1, _atSiteCache.Length * 2));
+        _atSiteCache[slot] = (world.Tick, n.Position, moveFlag, site.Id, at);
+        return at;
+    }
+
+    /// <summary>
     /// Whether the operator is at the machine: a turret's gunner at its spot or within the turret's reach (<see cref="TurretReach"/>), a rock's
     /// within <see cref="RockReach"/> of its footprint or stopped at its walk's end (<see cref="AtRockWalkEnd"/>), else within reach of the site; a
     /// gunner also on the turret's floor, a machine's operator at the site's height.
@@ -1281,7 +1319,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         const ushort path = (ushort)MoveFlags.AnyPath;
         if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction) FindTurretSpot(world, ref n, cold, site, m);
-        if (AtSite(world, n, site, m))
+        if (AtSiteCached(world, i, n, site, m))
         {
             StopWalk(ref n, cold);
             return;
@@ -1588,7 +1626,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 return;
             }
 
-            if (!AtSite(world, n, haul.Site, haul.Machine)) return;
+            if (!AtSiteCached(world, i, n, haul.Site, haul.Machine)) return;
 
             // The walk stops at the storage, as a hauler's does (StopWalk), so the walk back starts after the beat.
             HaulAt(world, cold, n.Position, m, haul.Machine);
@@ -1596,7 +1634,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
-        if (!AtSite(world, n, site, m))
+        if (!AtSiteCached(world, i, n, site, m))
         {
             if (FarmNeedsNoWork(m)) End(world, i);
             return;

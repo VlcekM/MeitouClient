@@ -526,9 +526,17 @@ public sealed partial class DialogueSystem
         SetOf(world, slot).For(ev).Count > 0 && Fire(world, world.Characters.IdOf(slot), world.Characters.IdOf(target), ev);
 
     /// <summary>
-    /// The characters that were down at the last look (the get-up events); hashed.
+    /// Per-slot flag of characters that were down at the last look (the get-up events); hashed with <see cref="_downGen"/>.
     /// </summary>
-    readonly SortedSet<CharacterId> _down = new(Comparer<CharacterId>.Create(CompareIds));
+    bool[] _down = [];
+    /// <summary>
+    /// Generation of each slot marked in <see cref="_down"/>.
+    /// </summary>
+    int[] _downGen = [];
+    /// <summary>
+    /// Number of slots currently marked in <see cref="_down"/>.
+    /// </summary>
+    int _downCount;
 
     /// <summary>
     /// EV_GET_UP_PEACE, EV_GET_UP_FIGHT, EV_GET_UP_UNNECCESSARY_FIGHT.
@@ -544,22 +552,45 @@ public sealed partial class DialogueSystem
     void SeeGettingUp(World world)
     {
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        int highWater = table.HighWater;
+        if (_down.Length < highWater)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { Medical: { } medical } c) continue;
+            int size = Math.Max(highWater, _down.Length * 2);
+            Array.Resize(ref _down, size);
+            Array.Resize(ref _downGen, size);
+        }
+
+        for (int i = 0; i < highWater; i++)
+        {
+            if (!table.Next[i].Alive || table.Cold(i) is not { Medical: { } medical } c)
+            {
+                ClearDown(i);
+                continue;
+            }
+
             var id = table.IdOf(i);
             if (medical.Dead)
             {
-                _down.Remove(id);
+                ClearDown(i);
                 continue;
             }
+
             // knocked out, staying low or crawling: posture not 0
             if (!medical.Standing)
             {
-                _down.Add(id);
+                if (!_down[i]) _downCount++;
+                _down[i] = true;
+                _downGen[i] = id.Generation;
                 continue;
             }
-            if (!_down.Remove(id)) continue;
+
+            if (!_down[i]) continue;
+
+            int wasGen = _downGen[i];
+            _down[i] = false;
+            _downCount--;
+            if (wasGen != id.Generation) continue;
+
             bool ordered = c.OrderedUp;
             c.OrderedUp = false;
             int ev;
@@ -571,7 +602,22 @@ public sealed partial class DialogueSystem
             else ev = c.InCombat || EnemyNear(world, i, c) ? GetUpFight : GetUpPeace;
             Fire(world, id, CharacterId.None, ev);
         }
-        _down.RemoveWhere(id => !table.TryResolveNext(id, out _));
+
+        if (_downCount > 0)
+        {
+            for (int i = highWater; i < _down.Length; i++) ClearDown(i);
+        }
+    }
+
+    /// <summary>
+    /// Clears slot <paramref name="slot"/> from <see cref="_down"/> when set.
+    /// </summary>
+    void ClearDown(int slot)
+    {
+        if (!_down[slot]) return;
+
+        _down[slot] = false;
+        _downCount--;
     }
 
     /// <summary>

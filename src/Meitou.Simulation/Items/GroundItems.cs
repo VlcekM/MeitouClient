@@ -410,14 +410,27 @@ public sealed class GroundItems
     /// </summary>
     internal int RemoveAll(Predicate<GroundItem> match)
     {
-        if (_world is { } world)
+        int kept = 0;
+        var world = _world;
+        for (int i = 0; i < _items.Count; i++)
         {
-            foreach (var g in _items)
-                if (match(g)) Trading.ItemsGone.Note(world, g.Item);
+            var g = _items[i];
+            if (match(g))
+            {
+                if (world is not null) Trading.ItemsGone.Note(world, g.Item);
+                continue;
+            }
+
+            if (kept != i) _items[kept] = g;
+            kept++;
         }
 
-        int gone = _items.RemoveAll(match);
-        if (gone > 0) Revision++;
+        int gone = _items.Count - kept;
+        if (gone > 0)
+        {
+            _items.RemoveRange(kept, gone);
+            Revision++;
+        }
 
         return gone;
     }

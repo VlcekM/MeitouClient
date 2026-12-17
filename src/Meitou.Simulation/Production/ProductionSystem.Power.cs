@@ -230,6 +230,18 @@ public sealed partial class ProductionSystem
     /// The consumers of the frame <see cref="Share"/> runs. A scratch list.
     /// </summary>
     readonly List<Machine> _shareConsumers = [];
+    /// <summary>
+    /// The merged consumer order of <see cref="ConsumerOrder"/>. A scratch list.
+    /// </summary>
+    readonly List<IPowerDraw> _shareOrder = [];
+    /// <summary>
+    /// Sorted copy of the NPC draws for <see cref="ConsumerOrder"/>. A scratch list.
+    /// </summary>
+    readonly List<PseudoDraw> _npcSort = [];
+    /// <summary>
+    /// Reused list of the picked town's NPC draws in <see cref="NpcGeneration"/>.
+    /// </summary>
+    readonly List<PseudoDraw> _npcDrawScratch = [];
 
     /// <summary>
     /// The town whose power frame a site's machine joins (<c>FUN_140296940</c> and <c>FUN_1409f9180</c>, <b>Observed</b>): the town of its building
@@ -369,18 +381,21 @@ public sealed partial class ProductionSystem
     {
         var site = Site(world, m);
         bool built = site is { Complete: true };
+        bool townWork = IsTownWork(m.Site);
+        int powerTown = built && !townWork ? PowerTown(world, site!) : NoPowerTown;
         m.Health = site is { Target: > 0 } s ? Math.Clamp(s.Progress / s.Target, 0, 1) : 1;
         m.ProductionMult = UpgradeOf(world, m, site).ProductionMult;
         if (m.Data.IsGenerator || m.Data.IsBattery) PanelPower(world, m);
         m.Efficiency = built ? Efficiency(world, m) : 0;
-        m.HasPower = built && (IsTownWork(m.Site) ? TownHasPower(world, m, site) : HasPower(world, m, site, PowerTown(world, site!)));
-        m.NoTown = built && !IsTownWork(m.Site) && PowerTown(world, site!) == NoPowerTown;
+        m.HasPower = built && (townWork ? TownHasPower(world, m, site) : HasPower(world, m, site, powerTown));
+        m.NoTown = built && !townWork && powerTown == NoPowerTown;
         m.Rotation = !built ? 0 : m.Data.IsGenerator ? (m.PowerOn ? Output(world, m) * 0.01f : 0) : m.Efficiency;
         if (m.Data.IsBattery)
         {
             // The battery's word reads its town grid's flows, not its own (FUN_140300b40).
             TownPower grid = default;
-            m.OnGrid = site is not null && _townPower.TryGetValue(TownBatteryGrid(m) ?? PowerTown(world, site), out grid);
+            int gridKey = TownBatteryGrid(m) ?? (built && !townWork ? powerTown : site is not null ? PowerTown(world, site) : NoPowerTown);
+            m.OnGrid = site is not null && _townPower.TryGetValue(gridKey, out grid);
             m.GridCharging = grid.Charging > 0;
             m.GridDraining = grid.Draining > 0;
         }
@@ -416,27 +431,42 @@ public sealed partial class ProductionSystem
 
         if (picked > 0)
         {
-            if (TownlessDraws(world, picked) is { Count: > 0 } townless) _npcDraws[picked] = townless;
+            _npcDrawScratch.Clear();
+            AddTownlessDraws(world, picked, _npcDrawScratch);
+            if (_npcDrawScratch.Count > 0) _npcDraws[picked] = _npcDrawScratch;
             return;
         }
 
         _npcSupply[picked] = NpcOutput(world, -picked - 1);
-        _npcDraws[picked] = NpcDraws(world, -picked - 1);
+        _npcDrawScratch.Clear();
+        FillNpcDraws(world, -picked - 1, _npcDrawScratch);
+        _npcDraws[picked] = _npcDrawScratch;
+    }
+
+    /// <summary>
+    /// Cached level-town site index of <paramref name="m"/> (null when not in any level town).
+    /// </summary>
+    int? TownSiteOf(Machine m)
+    {
+        int index = m.TownSiteIndex;
+        if (index == int.MinValue) m.TownSiteIndex = index = TownSiteOf(m.Site) ?? -1;
+
+        return index >= 0 ? index : null;
     }
 
     /// <summary>
     /// The grid of a town layout's battery bank (<see cref="PieceWork"/>): the frame of the level town its house stands in; null for any other
     /// machine.
     /// </summary>
-    int? TownBatteryGrid(Machine m) => m.Data.IsBattery && IsTownWork(m.Site) && TownSiteOf(m.Site) is { } index ? -(index + 1) : null;
+    int? TownBatteryGrid(Machine m) => m.Data.IsBattery && IsTownWork(m.Site) && TownSiteOf(m) is { } index ? -(index + 1) : null;
 
     /// <summary>
-    /// The draws of the town-less level buildings whose nearest town is grid <paramref name="grid"/> (<see cref="TownlessGrid"/>).
+    /// Appends the draws of the town-less level buildings whose nearest town is grid <paramref name="grid"/> (<see cref="TownlessGrid"/>) to
+    /// <paramref name="draws"/>.
     /// </summary>
-    List<PseudoDraw> TownlessDraws(World world, int grid)
+    void AddTownlessDraws(World world, int grid, List<PseudoDraw> draws)
     {
-        var draws = new List<PseudoDraw>();
-        if (!TownlessByGrid(world).TryGetValue(grid, out var near)) return draws;
+        if (!TownlessByGrid(world).TryGetValue(grid, out var near)) return;
 
         foreach (var b in near)
         {
@@ -444,8 +474,6 @@ public sealed partial class ProductionSystem
 
             if (Draw(world, b.RecordId, outdoors: true) is { } draw) draws.Add(new PseudoDraw(b.Key, draw, TownlessGetsBattery(world, b)));
         }
-
-        return draws;
     }
 
     /// <summary>
@@ -494,7 +522,16 @@ public sealed partial class ProductionSystem
     List<PseudoDraw> NpcDraws(World world, int index)
     {
         var draws = new List<PseudoDraw>();
-        if (world.SystemOf<PopulationSystem>()?.Data.Sites.FirstOrDefault(t => t.Index == index) is not { } site) return draws;
+        FillNpcDraws(world, index, draws);
+        return draws;
+    }
+
+    /// <summary>
+    /// Appends the draws of level-data town <paramref name="index"/> to <paramref name="draws"/>.
+    /// </summary>
+    void FillNpcDraws(World world, int index, List<PseudoDraw> draws)
+    {
+        if (SiteAt(world, index) is not { } site) return;
 
         // Only the buildings whose record or layout objects can draw: the rest of the list adds nothing.
         foreach (var (b, own, pieces) in LevelParts.Draws(site))
@@ -508,8 +545,18 @@ public sealed partial class ProductionSystem
                 if (Draw(world, item.RecordId, item.Outdoors) is { } drawn) draws.Add(new PseudoDraw(item.Id, drawn, PieceGetsBattery(world, item)));
         }
 
-        draws.AddRange(TownlessDraws(world, -(index + 1)));
-        return draws;
+        AddTownlessDraws(world, -(index + 1), draws);
+    }
+
+    /// <summary>
+    /// The town site of index <paramref name="index"/> in <see cref="PopulationData.Sites"/>, using direct indexing when aligned; null if absent.
+    /// </summary>
+    static TownSite? SiteAt(World world, int index)
+    {
+        if (world.SystemOf<PopulationSystem>()?.Data.Sites is not { } sites) return null;
+        if ((uint)index < (uint)sites.Count && sites[index].Index == index) return sites[index];
+
+        return SiteOf(sites, index);
     }
 
     /// <summary>
@@ -819,7 +866,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     float NpcOutput(World world, int index)
     {
-        if (world.SystemOf<PopulationSystem>()?.Data.Sites.FirstOrDefault(t => t.Index == index) is not { } site) return 0;
+        if (SiteAt(world, index) is not { } site) return 0;
 
         // Only the buildings whose record or layout objects generate: the rest of the list adds nothing.
         float total = 0;
@@ -1105,7 +1152,7 @@ public sealed partial class ProductionSystem
     {
         if (m.Data.IsGenerator || Rated(world, m, site) == 0) return true;
         if (!m.PowerOn) return false;
-        if (TownSiteOf(m.Site) is not (>= 0 and var index)) return true;
+        if (TownSiteOf(m) is not (>= 0 and var index)) return true;
 
         int town = -index - 1;
         if (_townSupply.TryGetValue(town, out var supply))
@@ -1266,19 +1313,30 @@ public sealed partial class ProductionSystem
     /// The frame's consumers in the order the original sorts them (<c>FUN_140927350</c>): ascending demand, a pseudo consumer before a machine of
     /// equal demand, machines of equal demand by site.
     /// </summary>
-    static List<IPowerDraw> ConsumerOrder(List<Machine> consumers, List<PseudoDraw> npc)
+    List<IPowerDraw> ConsumerOrder(List<Machine> consumers, List<PseudoDraw> npc)
     {
-        consumers.Sort((a, b) => a.Demand != b.Demand ? a.Demand.CompareTo(b.Demand) : string.CompareOrdinal(a.Site, b.Site));
-        var order = new List<IPowerDraw>(consumers.Count + npc.Count);
-        var draws = new Queue<PseudoDraw>(npc.OrderBy(d => d.Demand));
+        consumers.Sort(static (a, b) => a.Demand != b.Demand ? a.Demand.CompareTo(b.Demand) : string.CompareOrdinal(a.Site, b.Site));
+        var order = _shareOrder;
+        order.Clear();
+        if (npc.Count == 0)
+        {
+            foreach (var c in consumers) order.Add(c);
+            return order;
+        }
+
+        var draws = _npcSort;
+        draws.Clear();
+        draws.AddRange(npc);
+        draws.Sort(static (a, b) => a.Demand.CompareTo(b.Demand));
+        int d = 0;
         foreach (var c in consumers)
         {
-            while (draws.Count > 0 && draws.Peek().Demand <= c.Demand) order.Add(draws.Dequeue());
+            while (d < draws.Count && draws[d].Demand <= c.Demand) order.Add(draws[d++]);
 
             order.Add(c);
         }
 
-        order.AddRange(draws);
+        while (d < draws.Count) order.Add(draws[d++]);
         return order;
     }
 

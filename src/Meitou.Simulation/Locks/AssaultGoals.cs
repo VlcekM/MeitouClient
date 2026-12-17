@@ -103,6 +103,8 @@ internal sealed class AssaultGoals(LockSystem locks)
     /// </summary>
     static void Prune(CharacterTable table, SortedDictionary<int, Pick> picks)
     {
+        if (picks.Count == 0) return;
+
         List<int>? stale = null;
         foreach (var (slot, pick) in picks)
             if (!table.TryResolveNext(pick.Id, out int at) || at != slot) (stale ??= []).Add(slot);

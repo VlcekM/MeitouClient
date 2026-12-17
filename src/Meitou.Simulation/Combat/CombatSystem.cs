@@ -94,6 +94,14 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     long _swappedTick = -1;
     /// <summary>
+    /// The tick whose <see cref="_index"/> was built last, and the table high water it was built for.
+    /// </summary>
+    long _indexedTick = -1;
+    /// <summary>
+    /// The character table high water <see cref="_index"/> was built for on <see cref="_indexedTick"/>.
+    /// </summary>
+    int _indexedSize;
+    /// <summary>
     /// The entries the alerts put on the engaged lists (<see cref="PushAlerted"/>).
     /// </summary>
     readonly AlertedAttackers _alerted = new();
@@ -416,14 +424,16 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
-    /// Grows the state arrays to the table and gives every slot whose character changed (a new generation, or gone) a fresh state.
+    /// Ensures <see cref="_read"/> and <see cref="_write"/> cover the character table and resets slots whose generation changed; returns whether any
+    /// slot changed.
     /// </summary>
-    void Sync(CharacterTable table)
+    bool Sync(CharacterTable table)
     {
         int n = table.HighWater;
         if (_read.Length < n) GrowStateArrays(n);
         if (_inFight.Length < _read.Length) _inFight = new bool[_read.Length];
 
+        bool changed = false;
         var next = table.Next;
         for (int i = 0; i < n; i++)
         {
@@ -432,7 +442,10 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
 
             _read[i] = CombatSlot.Fresh(generation);
             _zones.Clear(i);
+            changed = true;
         }
+
+        return changed;
     }
 
     /// <summary>
@@ -1013,13 +1026,19 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     public void Schedule(World world)
     {
-        Sync(world.Characters);
-        Array.Copy(_read, _write, world.Characters.HighWater);
-        _zones.Copy(world.Characters.HighWater);
+        bool synced = Sync(world.Characters);
+        int n = world.Characters.HighWater;
+        Array.Copy(_read, _write, n);
+        _zones.Copy(n);
         _scheduledTick = world.Tick;
         _projectiles.Fly(world, this);
         TickTurrets(world);
-        _index.Build(_read, world.Characters, world.Grid);
+        if (_indexedTick != world.Tick || _indexedSize != n || synced)
+        {
+            _index.Build(_read, world.Characters, world.Grid);
+            _indexedTick = world.Tick;
+            _indexedSize = n;
+        }
     }
 
     /// <summary>

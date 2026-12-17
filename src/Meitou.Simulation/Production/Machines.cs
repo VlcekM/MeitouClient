@@ -290,6 +290,10 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     internal ProductionSystem.ResolvedSite? Resolved { get; set; }
     /// <summary>
+    /// Cached level-town site index of a town-work machine (<see cref="int.MinValue"/>: not resolved yet, -1: none). Not saved, not hashed.
+    /// </summary>
+    internal int TownSiteIndex { get; set; } = int.MinValue;
+    /// <summary>
     /// The building's machine data.
     /// </summary>
     public required MachineData Data { get; init; }

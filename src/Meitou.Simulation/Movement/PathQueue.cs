@@ -73,6 +73,19 @@ sealed class PathQueue(bool perOwner, int limitPerTick)
     }
 
     /// <summary>
+    /// Whether any bucket currently has a ready request in either lane.
+    /// </summary>
+    public bool HasReady
+    {
+        get
+        {
+            foreach (var bucket in _buckets)
+                if (bucket.Ready[NearLane].Count > 0 || bucket.Ready[FarLane].Count > 0) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Starts a tick: each owner takes up held requests, short ones first, up to the limit. A held request <paramref name="isStale"/> (its
     /// character has asked again) is dropped without using the limit; returns how many were dropped.
     /// </summary>
