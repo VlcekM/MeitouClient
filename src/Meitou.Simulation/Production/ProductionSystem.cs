@@ -3170,8 +3170,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Put an item into a container's grid (<see cref="ContainerAccess.ContainerFor"/>): at a free cell, or with X below 0 where it first fits
-    /// (<see cref="PutInMachine.Count"/> units); a bag or limb item is refused like the machine's. A worn item re-dresses the character, so a
-    /// weapon put away leaves its hand (#761). Any container takes it, a building shop's stock one too, whose goods it then joins, as the original
+    /// (<see cref="PutInMachine.Count"/> units); a bag or limb item is refused like the machine's, a bag holding items as any building grid does
+    /// (<see cref="InventoryCommands.SiteGridRefusal"/>). A worn item re-dresses the character, so a weapon put away leaves its hand (#761). Any
+    /// container takes it, a building shop's stock one too, whose goods it then joins, as the original
     /// (docs/game/locks.md "Containers"); its stolen mark as <see cref="PutInGrid"/>.
     /// </summary>
     void PutInContainer(World world, Locks.Fixture container, CharacterCold cold, PutInMachine put)
@@ -3189,8 +3190,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
         if (ModKeeps(world, put.Site, container, item, cold, put.Character, StorageUse.Put)) return;
 
+        if (InventoryCommands.SiteGridRefusal(item) is { } refused)
+        {
+            world.Post(put, refused);
+            return;
+        }
+
         string section = GroundBags.IsKey(put.Site) ? "backpack_content" : "main";
-        if (section == "backpack_content" && !InventoryCommands.FitsInBag(item)) return;
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
         if (!PutInGrid(owner, item, storage, put, Player.HeldItemTheft.PutMark(item, container.Owner), section)) return;
 
@@ -3361,12 +3367,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Puts an item into the machine's storage grid (<see cref="PutInGrid"/>); a storage refuses what it does not take by hand. False when nothing
-    /// moved.
+    /// Puts an item into the machine's storage grid (<see cref="PutInGrid"/>); a storage refuses what it does not take by hand, and a bag holding
+    /// items (<see cref="InventoryCommands.SiteGridRefusal"/>). False when nothing moved.
     /// </summary>
     static bool PutInStorage(World world, Machine m, Inventory owner, ItemInstance item, PutInMachine put)
     {
         if (m.Storage is not { } storage || m.Closed || item.Contents is not null && item.Section == "backpack_attach") return false;
+        if (InventoryCommands.SiteGridRefusal(item) is { } refused)
+        {
+            world.Post(put, refused);
+            return false;
+        }
         if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type))
         {
             world.Post(put, $"{ShownText.Record(m.Data.Id, m.Data.Name)} does not take {item.ShownName()}.");

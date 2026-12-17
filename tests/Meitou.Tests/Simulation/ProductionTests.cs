@@ -396,6 +396,33 @@ public class ProductionTests
     // ------------------------------------------------------------------ items and research costs
 
     /// <summary>
+    /// A bag holding items stays out of a building's grid with the original's "Container cannot be placed here unless it is empty." (its building
+    /// grid is a <c>backpack_content</c> section); an empty bag goes in.
+    /// </summary>
+    [Fact]
+    public void A_building_grid_refuses_a_bag_holding_items_and_takes_an_empty_one()
+    {
+        using var rig = new Rig(Database(), Constants, [Well, Farm, Bench]);
+        var worker = rig.Add(2, StatsEnumerated.Science, Unit);
+        var carried = rig.Carried(worker);
+        var full = new Inventory(2, 2);
+        full.Add(rig.Items.Create(Book, 1)!);
+        carried.Items.Add(new ItemInstance { Record = "full-bag", Section = "main", X = 0, Y = 0, Contents = full });
+        carried.Items.Add(new ItemInstance { Record = "empty-bag", Section = "main", X = 2, Y = 0, Contents = new Inventory(2, 2) });
+        rig.World.RunTick();
+        rig.World.TakeMessages();
+
+        rig.Put(worker, "full-bag", 2, -1);
+        rig.Put(worker, "empty-bag", 2, -1, x: 1);
+        rig.World.RunTick();
+
+        var stored = rig.Machine(2).Storage!.Items.Select(i => i.Record).ToList();
+        Assert.Equal(["empty-bag"], stored);
+        Assert.Contains(carried.Items, i => i.Record == "full-bag");
+        Assert.Contains(rig.World.TakeMessages(), m => m == "Container cannot be placed here unless it is empty.");
+    }
+
+    /// <summary>
     /// An input takes only up to its capacity, the output comes back into the character's inventory, the study's books are paid from the bench once
     /// (cancelling and queueing again costs nothing) and it completes after hours x G/24 seconds at rate 1; the save keys hold it.
     /// </summary>
