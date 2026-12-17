@@ -1277,6 +1277,15 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
     ± 100 units (10 Havok) vertically (FUN_1406cd7f0 collects them as (x, y, z, r × scale), the scale read from the TreeLoader3D
     entry, `FUN_140a48c00`). Square, not round. **Observed** (issue #1657, zone 18.39, `--probe -61573,32572,250,25`): Newwworld's
     `Foliage_GungeTree` (cutter 20) at scale 5.3 leaves the original's tile without ground over ±106 round the trunk; with the scale, `--compare` ours-only falls 3.5 → 1.0 % (18.39), 4.4 → 4.3 % (18.35), 2.3 → 2.2 % (21.42), original-only 0.5 → 0.4 % or unchanged.
+    The box's half extents, (r × 0.1, 10, r × 0.1) Havok, are **Verified** (disassembly of `kenshi_x64.exe`: FUN_1403bfa10 builds each box
+    from the collected point and radius with the constants 0.1 and 10.0). Meitou keeps its foot and width but ends it at the higher of the
+    object's top (its mesh's bounds as placed) and the open ground under the square (terrain at its centre and corners, or the water over
+    it), plus 18 (a walker's height) and r × √2 × tan 40° (the most walkable ground rises between those samples), never over the 100
+    (`ZoneGeometryGatherer.CarverTop`, engine choice): the original's exterior tiles ship prebuilt with the base game's foliage and are rebuilt
+    only at player towns (above), so a mod's foliage never cuts them, where Meitou builds from the installed foliage; a mod's low object under a
+    raised walkway took the walkway out. The cutter meshes are in the cache's content hash. **Observed** (`meitou-tools navmesh`, old box against new): the same polygons in 16 zones of the base game (20.32, 18.39, 42.22,
+    21.42, 27.22, 28.60, 47.16, 35.42, 43.11, 18.35, 37.35, 54.59, 28.43, 14.48, 49.9, 34.30); with `FASTR.mod`, whose rocks and robot bird
+    wrecks lie in the Deadland Workshop's yard, zone 34.30 keeps the Metal Warehouse's walkway (5,714 kept polygons for 5,679; #2791).
   - **Seeds** (`regionSeedPoints`, Havok space). Exterior jobs:
     - doors (exterior jobs of both types): for each building in the zone with a door whose outer marker point (door
       building +0x3bc) is inside the box and not below the water level, that point. `door navmesh axis` (FUN_14029cc90) selects a local axis used to
