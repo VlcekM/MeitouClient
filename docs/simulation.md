@@ -1394,7 +1394,8 @@ the right column lists what each faction gives with readiness status, inline Rem
 Accept toggles readiness; each change clears both approvals. Acceptance checks both leaders, balances, property fingerprints, faction
 limits, ownership and space on a selected character who stays with the recipient.
 
-Select a completed indoor Shop Counter to trade. The faction owner enables it and sets per-item prices and buy limits from sample
+Select a completed indoor Shop Counter to trade; its panel offers Trade only while the world has two or more human factions (a host alone on a
+save, or a shared co-op game, has one). The faction owner enables it and sets per-item prices and buy limits from sample
 goods in the counter or selected inventories; active sale prices and buy orders are listed in the right column with Clear / Remove
 actions. Zero stops a listing. Customers within 20 units buy or sell one unit per click, including at closed outposts. The counter holds
 stock and deliveries. The faction treasury pays and receives cats. Orders and offers last for the current world session.
