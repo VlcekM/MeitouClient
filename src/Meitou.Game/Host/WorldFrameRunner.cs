@@ -30,6 +30,27 @@ sealed class WorldFrameRunner(GameHost host)
     }
 
     /// <summary>
+    /// The frame behind the Faithful title (<see cref="SceneTransitions.TitleHidesWorld"/>), which draws none of the world: only the custom start's
+    /// preview character on its stage, finished as a world frame's, with the mods' overrides of the look settings laid over the options.
+    /// </summary>
+    internal void DrawTitleStage(int width, int height)
+    {
+        host.Modding.ApplyGraphicsOverrides();
+        try
+        {
+            SyncPreviewLook();
+            host.CustomStartPreview.SyncFrame();
+
+            // A load started from the title draws nothing until its world is in.
+            if (host.Transitions.ActiveSceneLoad is null) host.CustomStartPreview.DrawAlone(width, height, host.Camera.FieldOfView);
+        }
+        finally
+        {
+            host.Modding.RestoreGraphicsOverrides();
+        }
+    }
+
+    /// <summary>
     /// The world frame's animation time (particles, water, wet surfaces) in <see cref="WorldFrame.Draw"/>'s 1/600 s units, and the wet surfaces'
     /// seconds set from it: game time, so still while paused and faster at higher speeds, as the original's effect clock (dt × speed, 0 paused).
     /// The clock moves in whole 1/30 s ticks, so it runs on by the alpha the characters are drawn at; at 1x the weather particles otherwise moved

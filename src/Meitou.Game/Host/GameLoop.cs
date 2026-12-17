@@ -2022,7 +2022,11 @@ sealed class GameLoop(GameHost host)
         if (sceneLoading && host.Transitions.SkyArrival is { AtStars: true })
             WorldFrame.DrawLoadingSky(host.Gpu, host.Scene, host.Camera, size.X, size.Y, host.Transitions.PresentationHour ?? 0, (float)host.AnimSeconds,
                 host.WorldOptions.FogDistance);
-        else if (host.Transitions.TitleHidesWorld) ClearBackbuffer(size);
+        else if (host.Transitions.TitleHidesWorld)
+        {
+            ClearBackbuffer(size);
+            host.FrameRunner.DrawTitleStage(size.X, size.Y);
+        }
         else if (!sceneLoading || host.Transitions.SkyArrival is not null)
         {
             // The duel's laps and recorded flights replay exactly, and the play benchmark is deterministic from its save: their ticks stay in step
