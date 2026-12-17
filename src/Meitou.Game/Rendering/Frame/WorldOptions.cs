@@ -97,6 +97,12 @@ sealed class WorldOptions
     public int WaterOcean = OceanWaves.DefaultSize;
 
     /// <summary>
+    /// <c>--water-legacy-waves</c>: the Meitou water's earlier FFT waves (<see cref="OceanWaves"/>) instead of the wind waves, for this run only; a
+    /// fallback to be removed in a later release.
+    /// </summary>
+    public bool WaterLegacyWaves;
+
+    /// <summary>
     /// <c>--object-distance</c> as given (null: the reach switch's mode default).
     /// </summary>
     public float? ObjectDistance;

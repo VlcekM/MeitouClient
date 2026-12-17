@@ -358,7 +358,7 @@ static class WorldGpuBuilder
         bool meitouWater = o.MeitouWater, makeMeitou = meitouWater || b.Context is GpuContext;
         gpu.Water = WaterRenderer.Create(b.Context, b.Install, b.Scene.Database!, b.Assets, gpu.Sky, messages, b.Scene.Coarse, o.WaterGrid,
             o.WaterOcean,
-            b.Ready(source), meitouWaves: makeMeitou, shoreField: makeMeitou);
+            b.Ready(source), makeMeitou, makeMeitou, o.WaterLegacyWaves);
         gpu.Water.Meitou = meitouWater;
 
         b.Step("reflections");

@@ -16,13 +16,39 @@ the spacing is the step times sqrt(radius² + h²), the distance to the eye h ab
 carries). The grid's triangles are drawn in 16 slices round the eye, in each from the outer rings in (the eye's fan last): the water writes no
 depth, so a displaced crest in front of water further out must be drawn after it, else the water behind a wave showed through it. A ray of the
 picture stays in one slice (the grid is round the eye), so the slices' order does not matter.
-Three256² FFT cascades cover250/47/9m tiles with separate wave-number bands. JONSWAP wind spectrum,
-mirror-conjugate coefficients and normalized directional spreading; zero/Nyquist/out-of-band
-modes excluded. Evolve omega=sqrt(g*k), quantized to2pi/600s; modulo clock keeps phases precise.
-Stockham row/column FFT packs displacement/slopes/derivatives into two mipmapped RGBA16F arrays.
-Vertices choose mips by spacing; fragment slopes preserve fine shading. Jacobian<0.7 produces
-crest foam. Wind change>10deg or12% rebuilds on a worker and blends10 game seconds.
-**Verified** OceanTests single-mode transform and symmetry under synchronization validation.
+### Open waves
+
+`WindWaveMaps`: the wind waves of NVIDIA WaveWorks 2.2, its CPU backend ported to C# (`Water/WindWaves/`, bit-identical to the
+original's ARM64 build in the port's own harness; [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md)).
+- Four cascades over tiles of 250, 47.8, 9.14 and 1.75 m (each 5.23 times the next), each keeping its own band of wave numbers; 256²
+  (WaveWorks' High) at the wave resolution 256, else 128² (Normal: `--water-ocean 64` is taken as 128). JONSWAP spectrum of the weather's
+  wind (`OceanSpectrum.WindMetres`, 1.5 to 20 m/s), fetch 30 km, peaking 3.3, full wind dependency, no swell, lateral multiplier
+  `Choppiness` (1), no UV warping.
+- One step per change of the game clock (none while paused), its time the game clock in seconds; the tasks run on the thread pool, the render
+  thread taking some, and nothing is allocated per step. The wind reaches the spectrum only when it has turned by more than 0.17 rad or
+  changed by more than 12% (`OceanWaves`' thresholds); that step computes the spectrum again and the surface changes at once (no blend).
+- Each step's displacements (RGBA16F, metres; the simulation's x, y are the world's x, z, its z the height) go through the frame's constant ring
+  into a four-layer array with mips, read by the vertex stage only. Two compute kernels ported from WaveWorks' HLSL
+  (`WindWaves_BlurFoamAndCalculateGradientsAndMoments` without the moments, `WindWaves_InjectAndBlurFoam`), each one dispatch over the four
+  cascades, keep the foam energy in a float buffer from step to step and write a second four-layer array with mips: per texel the gradient
+  along x and z (the slopes negated), the foam energy and the fold J. So the fragment reads one texel per cascade (four; the earlier waves
+  read six). The wind is given as a Beaufort force (its fraction by the speeds of WaveWorks' table), so the fetch, the spectrum's
+  peaking and amplitude, the choppiness and the five foam settings are that table's for the force.
+- Shaders: the units (×10) and axes (`xzy`) are converted in the shader; a cascade's UV is the position over its tile plus half a texel
+  (WaveWorks' offset). Vertices choose mips by their spacing. The fragment adds the gradients to its normal's slopes; its foam is the larger
+  of the whitecaps, (Σ (1 − J) · 0.5^c − the whitecaps threshold) × 10 (WaveWorks' threshold over the period, 0.76 at 250 m), and 0.75 of
+  the foam energy as WaveWorks' sample combines it (100 times the product over the cascades, the finer ones easing to 0.7 / √5.23 from 30
+  tiles away); both times the open-water scale. No crest glow: the swell passes its fixed heights over whole stretches of sea (**Observed**: pale blotches from above).
+- **Observed** (M6, Metal, 1080p High, the open sea east of Bark, clear weather forced, 60 s): 64.1 frames a second against 73.1 with the
+  legacy waves; the profiler's water stage 5.9 ms against 4.0. The CPU step took 1.0 ms (about 29 steps a game second; the exit log's
+  `wind waves:` line).
+
+Legacy waves (`--water-legacy-waves`, `OceanWaves`; a fallback to be removed): three 256² FFT cascades over 250/47/9 m tiles with separate
+wave-number bands, a JONSWAP spectrum with mirror-conjugate coefficients and normalized directional spreading (zero, Nyquist and out-of-band
+modes excluded), omega = sqrt(g k) quantized to 2π/600 s (the clock taken modulo it), a Stockham FFT on the GPU packing displacement, slopes and
+derivatives into one mipmapped RGBA16F array of six layers; crest foam below a Jacobian of 0.7; a wind change past 10 degrees or 12% rebuilds the
+spectrum on a worker and blends it in over 10 game seconds. Its shader is a program of its own (`LEGACY_WAVES` defined), so the wind waves'
+program carries none of it.
 
 Wave displacement fades in shallow/sheltered/shore water; surf uses baked distance/gradient and
 exposure, with breaker/swash/foam envelopes, rather than bottom-slope distance approximation.
@@ -59,6 +85,13 @@ the open sea's waves ×0.3 (by exposure) and the normal map's slopes whole (×0.
 the foam texture's cells, still, in a band of distance); the swash's sun glint ×0.25. **Observed** (offscreen sequences, Bark lake): crests come in from the open water, bend into the
 bay and stop at the pier. Cost **Observed** (viewer bench, 2560x1440 with the default upscaler, RTX, Bark beach, 400 frames): the water stage 0.28 to 0.31 ms;
 the bake 260 ms on its worker.
+
+Open water (`shoreAt`, both stages): further than 1600 units from every shore (the field's distance, one plain lookup) and outside every river,
+the distance, exposure, arrival time and swell come from that lookup alone; the five cubic lookups (20 reads) for the shore's and the swell's
+directions and the breakers' noise are left out, as nothing there uses them. **Observed** (M6, Metal, 1080p, the open sea east of Bark, 60 s):
+the water stage 8.25 ms with them, 6.4 without; paused frames of the open sea, the Bark coast and an inland lake differ by no more pixels
+(under 130 of 2 million) than two runs of one build do. The foam's sun shadow is looked up only where a pixel has foam (its plane from the
+position's derivatives, taken before the branch): 0.3 ms less in the same view, the frames again the same.
 
 River coverage and biome scum are incomplete; object-contact foam and character wakes are the off-by-default [switch below](#contact-foam-wakes-and-ripples).
 
@@ -97,7 +130,7 @@ subtracted (the breaker hump only where the vertices carry it, as in the vertex 
 units deep at a dry waterline (the stepped line along the heightmap contour). Wet sand blends over the full-size scene,
 not the half-size copy. SSAO fades under the water plane the same way ([post](render-post.md) "SSAO").
 The refracted colour is read depth-aware (`sceneUnder`): the half-size copy's four texels are weighed by how near the depths they average are to the pixel's own, and the surface's bend is dropped where it would cross a silhouette (3 to 10 % of depth). Plain filtering gave a leg or a blade in the water some of the bright floor beside it under its own thin water: a light rim along its edge (**Observed**, swimmers in the Flats Lagoon).
-The depth copy is gated like the refraction: Meitou only with refraction on (`--no-water-refraction` pays neither),
+The depth copy is gated like the refraction: Meitou only with refraction on (`WaterRenderer.Refraction`, which no game option turns off; off pays neither),
 Faithful only while the nearest water is nearer than 4000 units; with reflections off the nearest water is unknown, so it then runs
 whether or not water is in view. **Observed** (2560x1440, DLSS, RTX 4090, Shark): about 0.03 ms with Meitou water (its
 pass restart was there), 0.05 ms with Faithful (a pass restart plus a full-size depth copy).
@@ -110,7 +143,7 @@ the pond: the foam band at a wading character's waterline as on Vulkan). A secon
 `amount`, so they take the lace, light and colour of the water's other foam.
 
 - **Contact**: `sceneThickness` under a band of 1.5 to 4 units (wandering with the foam's noise), where the ray's end stands 1 to 3 units or more above the terrain under the point:
-  rocks, posts, walls and legs; the shore keeps its own foam. Needs the scene depth: with `--no-water-refraction` the switch asks for the copy itself within its reach. The last 2 units'
+  rocks, posts, walls and legs; the shore keeps its own foam. Needs the scene depth: with refraction off (`WaterRenderer.Refraction`) the switch asks for the copy itself within its reach. The last 2 units'
   fade (Edges) lets the foam through.
 - **Wave field** (`WaterRipples`): a damped wave equation on a 512² window of 0.5-unit texels round the camera's target, world-anchored and toroidal as the
   [ground trails](render-terrain.md#ground-trails) (snap 32 texels; gained strips wiped, all after a jump; a 24-texel sponge at the edge, so waves show within 104 units).
@@ -153,17 +186,18 @@ reads with explicit fragment gradients. Caustics skip beyond2500, at depth<=1.5 
 horizon; bubble reads skip beyond600. Reuse depth/shore reads when compatible.
 Refraction copy omitted when the nearest water (or the near plane) is >=max(1.5*clamped clarity distance,10000):
 transmission is zero and swash faded. Higher clarity restores the copy. Do not infer absence
-from terrain/reflection visibility. `--ab water-lean` isolates shader/copy skips; geometry quality
-is independent. A scene with no nearby water can skip water work, with conservative bounds.
+from terrain/reflection visibility. `WaterRenderer.Lean` (on; only the model viewer's `--ab water-lean` turns it off) isolates
+shader/copy skips; geometry quality is independent. A scene with no nearby water can skip water work, with conservative bounds.
 
 Grid in view (`WaterRenderer.DrawGrid`, switch `RingsInView`): each slice's indices run ring by ring from the farthest in, so one
 index run per slice draws the rings between the nearest and the farthest ground distance at which the picture's rays (5 % wider) cross the slab the
-surface stays in (water level ± the reach, `GridReach`: twice the sum of the shown ocean's significant height (`OceanSpectrum.SignificantHeight`:
+surface stays in (water level ± the reach, `GridReach`: twice the sum of the shown ocean's significant height (`WindWaveMaps.SignificantHeight`:
+4 √ of the heights' variance summed over the cascades' tiles, measured on the CPU after each spectrum change; legacy `OceanSpectrum.SignificantHeight`:
 4 √(2 Σ |h0|²), the larger of the two spectra while one blends in) times the choppiness, the breakers' largest hump (3.65 × `Shore.W`: 1.92 the largest
 wave size, 1.9 the build-up; or the run-up, 1.92 × `Shore.Y`) and the ripples' clamp (4); at most 200, the fixed reach it replaced). The steepest ray
 gives the nearest distance, the flattest the farthest (no cut when it does not go down). Sideways, a slice outside the rays' directions round the
 eye by an angle g is drawn only out to the reach / sin g (the reach past a quarter turn), where the surface's sideways reach can bring it in. The
-whole grid when the eye is within the reach above the level or under it. **Verified** (logged): the significant
+whole grid when the eye is within the reach above the level or under it. **Verified** (logged, legacy waves): the significant
 height is 21.1 units at the strongest wind (20 m/s) and 6.5 at 5.7 m/s, where the reach came to 50.8 (breakers 14.9). **Verified** (M6, Metal, Bark, paused,
 8 views from 8° to 70° pitch, 200 to 2000 zoom, the reach against a fixed 200): no difference on the water; 0.01 to 0.05 % of pixels differ, on object
 and shadow edges, between the two launches. **Observed** (M6, 8 characters on open ground at (-11270, 24317), 11:00, 1080p High, the eye 67 units over the water level, no water in
@@ -177,9 +211,11 @@ a test scene, paused, 5 views from 20° to 88° pitch with water in view, rings 
 **Observed** (RTX 4090, 2560x1440): the whole grid (1.46 M vertices) cost 0.33 ms whatever the view; a town view with no water in
 sight draws 25 to 33 % of the indices, 0.14 to 0.16 ms; about 0.1 ms of the pass is not the grid.
 
-**Residency** (`WaterRenderer.UpdateResidency`): the water maps, biome scum arrays, polar grid buffers, ocean FFT buffers and shore field
-(`OceanWaves.ReleaseGpu`, `ShoreField.ReleaseGpu`) are made on the first frame that wants water (in view, the eye underwater, or reflections
-off so it can't be told) and released after 60 s without (`WaterIdleMs`); pipelines and CPU sources stay. Remade ocean buffers hold old memory,
+**Residency** (`WaterRenderer.UpdateResidency`): the water maps, biome scum arrays, polar grid buffers, the waves' buffers and arrays and the shore field
+(`WindWaveMaps.ReleaseGpu`, `OceanWaves.ReleaseGpu`, `ShoreField.ReleaseGpu`) are made on the first frame that wants water (in view, the eye underwater, or reflections
+off so it can't be told) and released after 60 s without (`WaterIdleMs`); pipelines and CPU sources stay. Remade wind waves step at once, paused or not,
+before the shaders read them, and their foam starts from none. **Observed** (M6, Metal, the open sea east of Bark, 75 s over an inland town, then back):
+the sea's first frame back shows waves, no garbage. Remade legacy buffers hold old memory,
 so the spectrum (one built for a wind change while released too) is written into both of its slots before the first pass: a blend from an unwritten
 slot gives the waves whatever amplitudes that memory held, until the next wind change rewrites it. Water first seen beyond
 `WaveFadeEnd` (5500 units, no wave displacement there) draws the flat quad while the polar grid is built off the render thread. **Observed**
