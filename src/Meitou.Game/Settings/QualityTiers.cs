@@ -119,6 +119,8 @@ sealed class QualityTiers(SettingsMenu menu)
         new("Advanced materials", false, true, true, High: true),
         new("Ground trails", false, true, true, High: true),
         new("Water contact foam, wakes and ripples", false, true, true, High: true),
+        // The water surface shadows and the caustics: each within the runs' noise (0.15 ms of the GPU frame) at Shark (RTX 3060 Laptop, 1080p, default
+        // settings, rain, switched in one session, two sessions), left at their start values. The underwater view draws nothing above water.
         new("Water surface shadows", false, true, true, High: true),
         new("Optical wave caustics", false, false, true, High: true),
         new("Underwater view", false, true, true, High: true),
