@@ -1115,6 +1115,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
+        // A new operate or haul start (an order, a list job, the same handler's task again, which ends nothing) drops the last implicit job's timers.
+        var cold = world.Characters.Cold(slot)!;
+        cold.ImplicitCommitUntil = 0;
+        cold.ImplicitTaskUntil = 0;
+
         var site = Site(world, request.Site!)!;
         var m = Ensure(world, site)!;
         if (request.Task == CharacterTask.Haul) StartHaulTrip(world, slot, site, m, ditch: request.Row == TaskType.DitchAllResources);
@@ -1135,6 +1140,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         cold.OperateSite = null;
+        cold.ImplicitCommitUntil = 0;
+        cold.ImplicitTaskUntil = 0;
         cold.HaulSite = null;
         cold.HaulFetch = null;
         cold.Operating = false;
@@ -1191,7 +1198,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (followJob) cold.FollowOrder = CharacterId.None;
         if (followJob || task is CharacterTask.Operate or CharacterTask.Haul or CharacterTask.Sleep) TaskStart.End(world, slot, TaskEnd.Done);
         cold.OperateSite = null;
-        cold.BedCommitUntil = 0;
+        cold.ImplicitCommitUntil = 0;
+        cold.ImplicitTaskUntil = 0;
         cold.HaulSite = null;
         cold.HaulFetch = null;
         cold.Operating = false;
@@ -1250,6 +1258,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (n.Task != (byte)CharacterTask.Operate)
             {
                 cold.OperateSite = null;
+                cold.ImplicitCommitUntil = 0;
+                cold.ImplicitTaskUntil = 0;
                 cold.HaulSite = null;
                 cold.HaulFetch = null;
                 cold.Operating = false;
@@ -1668,6 +1678,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
             Settle(world, ref n, cold, site, m);
             OperatingXp(world, cold, m.Data.Stat, dt);
+            SitTimer(world, i, cold);
             return true;
         }
 

@@ -2466,7 +2466,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.HomeUnreachable = false;
         if (type is not (TaskType.RelaxInTownPackage or TaskType.SitAround or TaskType.SitOnThrone)) mind.SeatUnreachable = false;
 
-        if (profile.Commits) Commit(world, slot, mind, type, profile);
+        if (profile.Commits) Commit(world, slot, mind, type);
         return true;
     }
 
@@ -2474,12 +2474,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// A committing goal becomes current: its commitment ends <see cref="TaskProfile.CommitMin"/> plus a uniform share of
     /// <see cref="TaskProfile.CommitRange"/> game hours from now (docs/game/ai-tasks.md "Desire and commitment").
     /// </summary>
-    static void Commit(World world, int slot, AiMind mind, TaskType type, TaskProfile profile)
-    {
-        ulong roll = Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(slot)), RngPurpose.Think,
-            SeedSalts.AiCommit ^ (ulong)world.Tick << 9 ^ (ulong)type);
-        mind.CommitUntil = world.GameHours + profile.CommitMin + Rng.Float(roll) * profile.CommitRange;
-    }
+    static void Commit(World world, int slot, AiMind mind, TaskType type) =>
+        mind.CommitUntil = TaskProfiles.CommitEnd(world, slot, type, SeedSalts.AiCommit);
 
     /// <summary>
     /// A step of the current goal starts (the task start <c>FUN_14050d540</c> -> <c>FUN_14050d130</c>, <b>Verified</b>): when its commit step
@@ -2497,11 +2493,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     static void RollTaskTimer(World world, int slot, AiMind mind, TaskType type)
     {
-        if (TaskProfiles.Of(type) is not { Commits: true } profile) return;
+        if (!TaskProfiles.Of(type).Commits) return;
 
-        ulong roll = Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(slot)), RngPurpose.Think,
-            SeedSalts.AiTaskCommit ^ (ulong)world.Tick << 9 ^ (ulong)type);
-        mind.TaskCommitUntil = world.GameHours + profile.CommitMin + Rng.Float(roll) * profile.CommitRange;
+        mind.TaskCommitUntil = TaskProfiles.CommitEnd(world, slot, type, SeedSalts.AiTaskCommit);
     }
 
     /// <summary>
@@ -2542,7 +2536,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (!profile.Commits) return;
         if (mind.Goal is { } before && before.Task.Type == type && before.Task.Target == goal.Task.Target) return;
 
-        Commit(world, slot, mind, type, profile);
+        Commit(world, slot, mind, type);
         RollTaskTimer(world, slot, mind, type);
     }
 

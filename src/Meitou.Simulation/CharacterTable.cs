@@ -1747,11 +1747,36 @@ public sealed class CharacterCold
     public string? OperateSite { get; set; }
 
     /// <summary>
-    /// The game hours (<see cref="World.GameHours"/>) until which the implicit "Sleep when injured" job (153) it is on holds against its job list
-    /// (<see cref="Production.ProductionSystem"/>, docs/game/ai-tasks.md "Perma-jobs"; 0: none). Serial phases only; not saved. Hashed
-    /// only while set.
+    /// The game hours (<see cref="World.GameHours"/>) until which the implicit job it is on is committed (<see cref="Production.ProductionSystem"/>,
+    /// docs/game/ai-tasks.md "Perma-jobs"; 0: none): "Sleep when injured" (153) holds against its job list, "Sit when idle" (275) against the
+    /// selection and the switches. Serial phases only; not saved. Hashed only while set.
     /// </summary>
-    public double BedCommitUntil { get; set; }
+    public double ImplicitCommitUntil { get; set; }
+
+    /// <summary>
+    /// The game hours until which the implicit "Sit when idle" job's (275) sitting runs before the job is picked anew (its task's timer, rolled when
+    /// it sits down; docs/game/ai-tasks.md "Desire and commitment"; 0: not seated yet, or none). Serial phases only; not saved. Hashed only while set.
+    /// </summary>
+    public double ImplicitTaskUntil { get; set; }
+
+    /// <summary>
+    /// The bed's commitment as it read before the seat's shared <see cref="ImplicitCommitUntil"/>: that value while the implicit 153 job runs,
+    /// else 0; set only while that job runs. Kept for built mods.
+    /// </summary>
+    [Obsolete("The seat's commitment shares the field now: read ImplicitCommitUntil with Running.")]
+    public double BedCommitUntil
+    {
+        get => OnImplicitBed ? ImplicitCommitUntil : 0;
+        set
+        {
+            if (OnImplicitBed) ImplicitCommitUntil = value;
+        }
+    }
+
+    /// <summary>
+    /// Whether the implicit 153 job runs (<see cref="BedCommitUntil"/>'s view).
+    /// </summary>
+    bool OnImplicitBed => Running is { Implicit: true, Row: Meitou.Data.Gameplay.Ai.TaskType.GoHomeAndGoToBed };
 
     /// <summary>
     /// The progress (0 to 1) of the <see cref="CharacterTask.Prospect"/> task (null: not prospecting). Serial phases only; not saved. Hashed only
@@ -2770,10 +2795,16 @@ public sealed class CharacterTable
             hasher.Add(Rng.StableHash(machine));
         }
 
-        if (k.BedCommitUntil != 0)
+        if (k.ImplicitCommitUntil != 0)
         {
             hasher.Add(0x42436F6D);
-            hasher.Add(k.BedCommitUntil);
+            hasher.Add(k.ImplicitCommitUntil);
+        }
+
+        if (k.ImplicitTaskUntil != 0)
+        {
+            hasher.Add(0x49547369);
+            hasher.Add(k.ImplicitTaskUntil);
         }
 
         if (k.Prospecting is { } prospected)
