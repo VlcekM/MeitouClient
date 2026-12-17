@@ -733,7 +733,8 @@ short; a piece runs from its position along its own +Z for `link length` x `scal
   gate` -> gate building, else `WallBuilding`). On Confirm and zone load a short/connector/wedge without a parent
   attaches to a nearby wall (`FUN_14029ac50`, links not saved, **Observed**); a child forwards build work and deliveries
   to the parent (slot 69), whose progress sets the children's (slots 71-73), so an attached subsection costs nothing of
-  its own (**Observed**). A wall with `build threshold` 0 rebuilds the navmesh when queued (see Commit above).
+  its own (**Observed**). Meitou also makes the links again after the level editor moves a wall or a piece (`ConstructionSystem.Rejoin`,
+  engine choice, see [level editor](level-editor.md)). A wall with `build threshold` 0 rebuilds the navmesh when queued (see Commit above).
 - **Wall termites: disabled in 1.0.68** (**Verified**: no code adds to the list). The gate-code manager (singleton
   `DAT_14212e368`) drains a list of `TownBase*` (+0x78, count +0x80) after each gate-code pass (`FUN_1402ef1f0`, from
   `FUN_1402f03e0`): per town, the nearest building is destroyed (`destroyed navmesh`) or dismantled, with the message "Wall

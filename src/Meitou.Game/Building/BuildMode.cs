@@ -2412,10 +2412,10 @@ sealed class BuildMode(PlayerInterface player)
     readonly Dictionary<string, float> _siteReach = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The site pick of the shared pick open (<see cref="WorldPicking.BeginShared"/>): its scope, pixel and answer, reused by the pointer's second
-    /// look (the building hover after the right-click target).
+    /// The site pick of the shared pick open (<see cref="WorldPicking.BeginShared"/>): its scope, pixel and answers (the piece hit and its wall),
+    /// reused by the pointer's second look (the building hover after the right-click target).
     /// </summary>
-    (int Scope, Vector2 Pixel, (BuildingSnapshot Site, float T)? Result) _sitePick;
+    (int Scope, Vector2 Pixel, (BuildingSnapshot Site, float T)? Piece, (BuildingSnapshot Site, float T)? Wall) _sitePick;
 
     /// <summary>
     /// The nearest of the player's sites (and finished buildings) under a pixel, by a ray against each one's footprint prism (a sphere round its
@@ -2424,20 +2424,32 @@ sealed class BuildMode(PlayerInterface player)
     internal BuildingSnapshot? PickSite(Vector2 pixel) => PickSiteAt(pixel)?.Site;
 
     /// <summary>
-    /// <see cref="PickSite"/> with the distance along the ray.
+    /// <see cref="PickSite"/> with the distance along the ray: a short piece, connector or wedge answers as its wall (<see cref="WallOf"/>).
     /// </summary>
     internal (BuildingSnapshot Site, float T)? PickSiteAt(Vector2 pixel)
     {
+        var piece = PickPieceAt(pixel);
         int scope = player.Picking.SharedScope;
-        if (scope != 0 && _sitePick.Scope == scope && _sitePick.Pixel == pixel) return _sitePick.Result;
+        if (scope != 0 && _sitePick.Scope == scope && _sitePick.Pixel == pixel) return _sitePick.Wall;
+        return piece is { } hit ? (WallOf(hit.Site), hit.T) : null;
+    }
+
+    /// <summary>
+    /// <see cref="PickSiteAt"/> without the step to the wall: the short piece, connector or wedge itself, as the level editor's gizmo selects it
+    /// (<b>Verified</b> in the original's level editor: a click on a wall's short piece opens the Transform window on that piece).
+    /// </summary>
+    internal (BuildingSnapshot Site, float T)? PickPieceAt(Vector2 pixel)
+    {
+        int scope = player.Picking.SharedScope;
+        if (scope != 0 && _sitePick.Scope == scope && _sitePick.Pixel == pixel) return _sitePick.Piece;
 
         var result = FindSiteAt(pixel);
-        if (scope != 0) _sitePick = (scope, pixel, result);
+        if (scope != 0) _sitePick = (scope, pixel, result, result is { } hit ? (WallOf(hit.Site), hit.T) : null);
         return result;
     }
 
     /// <summary>
-    /// <see cref="PickSiteAt"/> worked out.
+    /// <see cref="PickPieceAt"/> worked out.
     /// </summary>
     (BuildingSnapshot Site, float T)? FindSiteAt(Vector2 pixel)
     {
@@ -2478,7 +2490,7 @@ sealed class BuildMode(PlayerInterface player)
         while (best is not null
             && hits.Where(h => StandsIn(h.Site, best) && !player.Hidden(ray, h.T)).OrderBy(h => h.T).FirstOrDefault() is { Site: not null } inside)
             (best, bestT) = inside;
-        return best is null ? null : (WallOf(best), bestT);
+        return best is null ? null : (best, bestT);
     }
 
     /// <summary>

@@ -357,11 +357,15 @@ sealed class LevelEditorPanel(PlayerInterface player)
             return true;
         }
         string? best = PickAddedLevelBuilding(ray, ground, terrain)?.Placement.Key;
-        // Furniture selects itself; the editor clears the house it stands in (or a player/town-built site directly).
+        // Furniture selects itself; the editor clears the house it stands in (or a player/town-built site directly). A wall's short piece,
+        // connector or wedge is cleared by itself, as the gizmo selects it.
         if (best is null && player.BuildingSelection.PickBuilding(p) is { } picked)
         {
-            if (picked.SiteId is { } siteId)
+            if (picked.SiteId is { } wallOrSite)
             {
+                string siteId = player.Build.PickPieceAt(p) is { } piece && player.Build.WallOf(piece.Site).Id == wallOrSite
+                    ? piece.Site.Id
+                    : wallOrSite;
                 if (host.ClearPlayerBuilding?.Invoke(siteId) == true)
                 {
                     if (player.BuildingSelection.Selected?.SiteId == siteId)
