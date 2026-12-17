@@ -952,13 +952,14 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a live squad portrait tile with hover lift, selection scale/bar, combat/hurt crimson glow, hit flash, and pulsing under-attack name.
-    /// Returns interaction results for selection, camera focus, and context menu.
+    /// Draws a live squad portrait tile with hover lift, selection scale/bar, combat/hurt crimson glow, hit flash, status badges (sword, zzz, cross),
+    /// and pulsing under-attack name. Returns interaction results for selection, camera focus, and context menu.
     /// </summary>
     public (bool Clicked, bool DoubleClicked, bool RightClicked) PortraitTile(
         ulong id, UiRect tileR, float frameH, SampledTexture? portraitTex, Vector4 portraitUv, bool flipV,
         string name, bool selected, bool solidDock, bool isHurt, bool isCombat, bool isDowned,
-        string portraitEdgeMode = "fade", string? tooltip = null, bool isIdle = false, bool isUnderAttack = false, float hitFlash = 0f)
+        string portraitEdgeMode = "fade", string? tooltip = null, bool isIdle = false, bool isUnderAttack = false, float hitFlash = 0f,
+        bool isUnconscious = false, bool needsHealing = false)
     {
         var (hovered, _, clicked, dbl, right) = Input.Interact(id, tileR, tooltip, focusable: true);
         float hoverT = Motion.Approach(id, hovered ? 1f : 0f, KitMotion.HoverTau);
@@ -1014,8 +1015,8 @@ internal sealed class KitCanvas
             float padX = frameR.Width * 0.18f;
             float padY = frameR.Height * 0.16f;
             var glowR = new UiRect(frameR.X - padX, frameR.Y - padY, frameR.Width + padX * 2f, frameR.Height + padY * 2f);
-            float baseAlpha = isHurt ? 0.60f + 0.30f * alertPulse : 0.48f + 0.30f * alertPulse;
-            float alpha = MathF.Min(0.95f, MathF.Max(baseAlpha, 0.55f + 0.40f * clampedFlash));
+            float baseAlpha = isHurt ? 0.50f + 0.24f * alertPulse : 0.38f + 0.24f * alertPulse;
+            float alpha = MathF.Min(0.80f, MathF.Max(baseAlpha, 0.44f + 0.34f * clampedFlash));
             var glowCol = isHurt || clampedFlash > 0.15f
                 ? UiTokens.Rgba(228, 36, 30, alpha)
                 : UiTokens.Rgba(239, 68, 46, alpha);
@@ -1074,6 +1075,9 @@ internal sealed class KitCanvas
             Renderer.Rect(frameR, UiTokens.Rgba(44, 38, 32, 0.90f), rad, rimCol, rimWidth);
         }
 
+        // Compact status badges in the top-right corner of the portrait (sword, zzz, medical cross)
+        DrawPortraitBadges(frameR, alert, isUnconscious, needsHealing, alertPulse);
+
         // Clear selection indicator bar beneath portrait
         if (selected)
         {
@@ -1091,7 +1095,7 @@ internal sealed class KitCanvas
         float textW = Renderer.MeasureText(fitted, fontPx);
         float startX = tileR.X + (tileR.Width - textW) * 0.5f;
 
-        var baseNameCol = selected ? UiTokens.Hex(0xfff5e0) : isIdle && !alert ? UiTokens.Hex(0xf2cf85) : Tokens.Main;
+        var baseNameCol = selected ? UiTokens.Hex(0xfff5e0) : UiTokens.Hex(0xf2cf85);
         Vector4 nameCol;
         if (alert || clampedFlash > 0.01f)
         {
@@ -1106,6 +1110,99 @@ internal sealed class KitCanvas
         Renderer.DrawText(fitted, startX, capY, fontPx, nameCol);
         FocusRingIfFocused(id, frameR, rad);
         return (clicked, dbl, right);
+    }
+
+    /// <summary>
+    /// Stacks compact vector status badges (combat sword, unconscious zzz, medical cross) down the top-right corner of a portrait tile.
+    /// </summary>
+    void DrawPortraitBadges(UiRect frameR, bool inCombat, bool isUnconscious, bool needsHealing, float alertPulse)
+    {
+        if (!inCombat && !isUnconscious && !needsHealing) return;
+
+        float badgeSize = (frameR.Width < 70f * Scale ? 16f : 19f) * Scale;
+        float inset = 2f * Scale;
+        float gap = 2.5f * Scale;
+        float bx = frameR.X + frameR.Width - badgeSize - inset;
+        float by = frameR.Y + inset;
+
+        if (inCombat)
+        {
+            DrawSwordBadge(new UiRect(bx, by, badgeSize, badgeSize), alertPulse);
+            by += badgeSize + gap;
+        }
+        else if (isUnconscious)
+        {
+            DrawSleepBadge(new UiRect(bx, by, badgeSize, badgeSize));
+            by += badgeSize + gap;
+        }
+
+        if (needsHealing)
+            DrawHealBadge(new UiRect(bx, by, badgeSize, badgeSize));
+    }
+
+    /// <summary>
+    /// Draws a diagonal forged sword inside a dark crimson-rimmed badge to mark a character in combat.
+    /// </summary>
+    void DrawSwordBadge(UiRect r, float alertPulse)
+    {
+        var border = UiTokens.Rgba(239, 90, 66, 0.58f + 0.36f * alertPulse);
+        Renderer.Rect(r, UiTokens.Rgba(16, 10, 9, 0.86f), 4f * Scale, border, 1f);
+
+        var steel = UiTokens.Hex(0xf2ebe0);
+        var brass = UiTokens.Hex(0xd6b16e);
+        float w = r.Width;
+        float h = r.Height;
+
+        var pommel = new Vector2(r.X + w * 0.22f, r.Y + h * 0.78f);
+        var guard = new Vector2(r.X + w * 0.37f, r.Y + h * 0.63f);
+        var bladeEnd = new Vector2(r.X + w * 0.72f, r.Y + h * 0.28f);
+        var tip = new Vector2(r.X + w * 0.81f, r.Y + h * 0.19f);
+
+        // Blade + pointed tip
+        Renderer.Line(guard, bladeEnd, MathF.Max(1.6f, w * 0.13f), steel);
+        var perp = new Vector2(-0.7071f, -0.7071f) * (w * 0.08f);
+        Renderer.Triangle(tip, bladeEnd + perp, bladeEnd - perp, steel);
+
+        // Crossguard + grip
+        var guardSpan = new Vector2(-0.7071f, -0.7071f) * (w * 0.18f);
+        Renderer.Line(guard - guardSpan, guard + guardSpan, MathF.Max(1.4f, w * 0.10f), brass);
+        Renderer.Line(pommel, guard, MathF.Max(1.3f, w * 0.09f), brass);
+    }
+
+    /// <summary>
+    /// Draws a gently bobbing stepped <c>zZz</c> badge for unconscious, comatose, or resting characters.
+    /// </summary>
+    void DrawSleepBadge(UiRect r)
+    {
+        Renderer.Rect(r, UiTokens.Rgba(14, 15, 22, 0.86f), 4f * Scale, UiTokens.Rgba(175, 192, 224, 0.48f), 1f);
+
+        float bob = (Motion.Pulse(0.85f) - 0.5f) * 1.4f * Scale;
+        var col = UiTokens.Hex(0xdce6f5);
+        float s1 = r.Height * 0.38f;
+        float s2 = r.Height * 0.48f;
+        float s3 = r.Height * 0.58f;
+
+        Renderer.DrawText("z", r.X + r.Width * 0.13f, r.Y + r.Height * 0.44f + bob * 0.5f, s1, col with { W = 0.74f });
+        Renderer.DrawText("z", r.X + r.Width * 0.37f, r.Y + r.Height * 0.27f - bob * 0.3f, s2, col with { W = 0.88f });
+        Renderer.DrawText("Z", r.X + r.Width * 0.57f, r.Y + r.Height * 0.08f + bob, s3, col);
+    }
+
+    /// <summary>
+    /// Draws a crimson badge with a crisp cream medical cross for injured or bleeding characters that need healing.
+    /// </summary>
+    void DrawHealBadge(UiRect r)
+    {
+        Renderer.Rect(r, UiTokens.Rgba(162, 38, 32, 0.90f), 4f * Scale, UiTokens.Rgba(255, 158, 146, 0.55f), 1f);
+
+        float armLen = r.Width * 0.58f;
+        float armThick = MathF.Max(2f, r.Width * 0.21f);
+        float cx = r.X + r.Width * 0.5f;
+        float cy = r.Y + r.Height * 0.5f;
+        var cross = UiTokens.Hex(0xf8f2e8);
+        float cr = MathF.Max(0.5f, 0.8f * Scale);
+
+        Renderer.Rect(new UiRect(cx - armLen * 0.5f, cy - armThick * 0.5f, armLen, armThick), cross, cr);
+        Renderer.Rect(new UiRect(cx - armThick * 0.5f, cy - armLen * 0.5f, armThick, armLen), cross, cr);
     }
 
     /// <summary>

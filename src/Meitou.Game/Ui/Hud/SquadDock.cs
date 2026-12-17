@@ -296,6 +296,8 @@ internal sealed class SquadDock
             }
 
             bool isDowned = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone || m.InBed;
+            bool isUnconscious = m.Body is { Dead: false, Unconscious: true } or { Dead: false, Coma: true } || (m.Body is not { Dead: true } && m.InBed);
+            bool needsHealing = m.Body is { Dead: false } body && (body.NeedsAid || body.Bleeding > 0.001f);
             bool isHurt = PortraitBar.InDangerAway(m, cam.Eye, cam.Target);
             bool isCombat = m.CombatMode;
             bool isUnderAttack = isHurt || isCombat || (!isDowned && m.Threatened);
@@ -315,7 +317,7 @@ internal sealed class SquadDock
             var (clicked, dbl, _) = canvas.PortraitTile(
                 tileId, tileR, frameH * s, tex, uv, flipV: true,
                 shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip, isIdle,
-                isUnderAttack, hitFlash);
+                isUnderAttack, hitFlash, isUnconscious, needsHealing);
             if (dragged) canvas.Renderer.PopOpacity();
 
             var frameR = new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s);
@@ -361,8 +363,9 @@ internal sealed class SquadDock
             var m = members[i];
             float flash = UpdateHitFlash(m, dt, instant);
             bool isDowned = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone || m.InBed;
+            bool isUnconscious = m.Body is { Dead: false, Unconscious: true } or { Dead: false, Coma: true } || (m.Body is not { Dead: true } && m.InBed);
             bool isUnderAttack = m.CombatMode || PortraitBar.InDangerAway(m, camEye, camTarget) || (!isDowned && m.Threatened);
-            if (isUnderAttack || flash > 0f) anyActive = true;
+            if (isUnderAttack || flash > 0f || (isUnconscious && !instant)) anyActive = true;
         }
 
         return anyActive;
