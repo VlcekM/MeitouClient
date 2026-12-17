@@ -300,11 +300,6 @@ internal sealed unsafe class GiScene : IDisposable
     long _foliageNewest;
 
     /// <summary>
-    /// The foliage's <c>AppearGeneration</c> the block was gathered at.
-    /// </summary>
-    int _foliageAppearGeneration = -1;
-
-    /// <summary>
     /// The fewest updates between two gatherings that only new plants ask for (a zone's meshes come in over several frames).
     /// </summary>
     const int AppearRebuildFrames = 6;
@@ -826,6 +821,7 @@ internal sealed unsafe class GiScene : IDisposable
         for (int i = 0; i < count; i++)
         {
             var r = _foliageBlock[i];
+            r.Reference = _foliageBlockEntries[i].Blas.Address;
             r.Transform[3] += shift.X;
             r.Transform[7] += shift.Y;
             r.Transform[11] += shift.Z;
@@ -915,7 +911,6 @@ internal sealed unsafe class GiScene : IDisposable
         if (_records.Count + entry.Records.Length > MaxRecords) return false;
 
         entry.LastUsed = _frame;
-        _foliageEntries.Add(entry);
         AddObject(inst, entry, objects, lamps);
         return true;
     }
@@ -1406,14 +1401,24 @@ internal sealed unsafe class GiScene : IDisposable
     long _foliageFrame = long.MinValue / 2;
 
     /// <summary>
-    /// The foliage's ray generation the block was gathered from.
+    /// The local residency stamp (<see cref="FoliageRenderer.RayStamp"/>) the foliage block was gathered at.
     /// </summary>
-    int _foliageGeneration = -1;
+    ulong _foliageAppearStamp;
 
     /// <summary>
     /// Whether every foliage mesh of the block had its structure (false: rebuilt again soon).
     /// </summary>
     bool _foliageComplete;
+
+    /// <summary>
+    /// Per foliage block instance, the bottom-level entry whose current compacted address <see cref="AddFoliageBlock"/> writes into the TLAS.
+    /// </summary>
+    readonly List<MeshEntry> _foliageBlockEntries = [];
+
+    /// <summary>
+    /// The unique foliage meshes referenced by <see cref="_foliageBlock"/>, checked each frame for buffer disposal without global invalidations.
+    /// </summary>
+    readonly HashSet<FoliageRayMesh> _foliageMeshes = [];
 
     /// <summary>
     /// The unique foliage mesh structures currently referenced by <see cref="_foliageBlock"/>, kept alive across frames so <see cref="Evict"/>
@@ -1444,17 +1449,34 @@ internal sealed unsafe class GiScene : IDisposable
     float SmallFoliageSlack => ReuseTop && LazyScene ? FoliageMoveLimit + EpochSize * 1.7321f : FoliageMoveLimit;
 
     /// <summary>
+    /// The distance out to which the foliage block gathers plants for <paramref name="casters"/> and <paramref name="range"/>.
+    /// </summary>
+    float FoliageGatherRange(bool casters, float range) => casters ? MathF.Max(FoliageRange, range) : FoliageRange;
+
+    /// <summary>
+    /// Whether any GPU buffer backing a mesh in the current foliage block has been disposed.
+    /// </summary>
+    bool HasDisposedFoliage()
+    {
+        foreach (var mesh in _foliageMeshes)
+            if (!mesh.IsAlive) return true;
+        return false;
+    }
+
+    /// <summary>
     /// Whether the foliage block is due again: on the first update, on a commit (else when the eye moved <see cref="FoliageMoveLimit"/> units), when
-    /// the foliage or range changed, soon after a block that lacked meshes, or when <see cref="Casters"/> or the caster angle changed.
+    /// a mesh in the block was unloaded, when new plants or levels came in within the block's range, soon after a block that lacked meshes, or when
+    /// <see cref="Casters"/>, the range or the caster angle changed.
     /// </summary>
     bool FoliageStale(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit) =>
         _foliageCasters != Casters
         || _foliageFrame < 0
         || MathF.Abs(Range - _foliageRange) > 100f
         || (Casters && MathF.Abs(CasterAngle - _foliageAngle) > 0.15f * _foliageAngle)
-        || (lazy ? commit : Vector3.DistanceSquared(eye, _foliageEye) > FoliageMoveLimit * FoliageMoveLimit)
-        || foliage.RayGeneration != _foliageGeneration
-        || foliage.AppearGeneration != _foliageAppearGeneration && _frame - _foliageFrame >= AppearRebuildFrames
+        || (lazy ? commit && Vector3.DistanceSquared(eye, _foliageEye) > 128f * 128f : Vector3.DistanceSquared(eye, _foliageEye) > FoliageMoveLimit * FoliageMoveLimit)
+        || HasDisposedFoliage()
+        || _frame - _foliageFrame >= AppearRebuildFrames
+            && foliage.RayStamp(_foliageEye, FoliageGatherRange(_foliageCasters, _foliageRange)) != _foliageAppearStamp
         || !_foliageComplete && _frame - _foliageFrame >= 2;
 
     /// <summary>
@@ -1464,23 +1486,24 @@ internal sealed unsafe class GiScene : IDisposable
     {
         _foliageVersion++;
         _foliageBlock.Clear();
+        _foliageBlockEntries.Clear();
         _foliageRecords.Clear();
         _foliageSources.Clear();
         _foliageSpheres.Clear();
         _foliageCasterList.Clear();
         _foliageAppeared.Clear();
         _foliageEntries.Clear();
-        (_foliageNewest, _foliageAppearGeneration) = (0, foliage.AppearGeneration);
+        _foliageMeshes.Clear();
         _rayFoliage.Clear();
 
-        // The traced sun's trees reach as far as its shadows, nearest first while the budget lasts; the probes' rays are shorter than either.
-        foliage.RayInstances(eye, Casters ? MathF.Max(FoliageRange, Range) : FoliageRange, FoliageMinSize, _rayFoliage);
-        _rayFoliage.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-        (_foliageOrigin, _foliageEye, _foliageFrame, _foliageGeneration, _foliageComplete, _foliageCasters, _foliageRange) =
-            (Origin, eye, _frame, foliage.RayGeneration, true, Casters, Range);
-
-        // Room for the terrain and the objects.
+        // Room for the terrain and the objects; the traced sun's trees reach as far as its shadows, nearest first while the budget lasts.
+        float gatherRange = FoliageGatherRange(Casters, Range);
         int room = MaxInstances - 2048 - (Casters ? SmallFoliageInstances + GrassInstances + TracedCharacters.MaxCharacters : 0);
+        (_foliageNewest, _foliageAppearStamp) = (0, foliage.RayStamp(eye, gatherRange));
+        foliage.RayInstances(eye, gatherRange, FoliageMinSize, _rayFoliage, limit: room + 2048);
+        (_foliageOrigin, _foliageEye, _foliageFrame, _foliageComplete, _foliageCasters, _foliageRange) =
+            (Origin, eye, _frame, true, Casters, Range);
+
         foreach (var (mesh, transform, _, sphere, appeared) in _rayFoliage)
         {
             if (_foliageBlock.Count >= room) break;
@@ -1499,9 +1522,8 @@ internal sealed unsafe class GiScene : IDisposable
         _rayFoliage.Clear();
 
         // The largest on screen first while the budget lasts (the list's distance is the distance over the radius).
-        foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), TracedFoliageMinSize, _rayFoliage, FoliageMinSize, _foliageAngle = CasterAngle,
-            SmallFoliageSlack);
-        _rayFoliage.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), TracedFoliageMinSize, _rayFoliage, FoliageMinSize,
+            _foliageAngle = CasterAngle, SmallFoliageSlack, limit: SmallFoliageInstances + 2048);
         foreach (var (mesh, transform, _, sphere, appeared) in _rayFoliage)
         {
             if (_foliageBlock.Count >= room || _foliageRecords.Count >= MaxRecords - RecordsKept) break;
@@ -1523,6 +1545,8 @@ internal sealed unsafe class GiScene : IDisposable
 
         entry.LastUsed = _frame;
         _foliageEntries.Add(entry);
+        _foliageMeshes.Add(mesh);
+        _foliageBlockEntries.Add(entry);
         var world = transform;
         world.M14 = 0;
         _foliageCasterList.Add((CasterHash(entry.CasterIdentity, in world), world.Translation, 32));
@@ -1586,9 +1610,6 @@ internal sealed unsafe class GiScene : IDisposable
             entry.Blas = previous.Compact(cmd, size, name);
             MeshBytes -= (long)(previous.Bytes - entry.Blas.Bytes);
             previous.Dispose();
-
-            // The cached foliage instances contain the old bottom-level addresses.
-            if (entry.IsFoliage) _foliageGeneration = -1;
         }
     }
 

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meitou.Content;
 using Meitou.Data;
@@ -1287,7 +1288,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// The ground distance from <paramref name="eye"/> to the square at (<paramref name="x0"/>, <paramref name="z0"/>) of side
     /// <paramref name="size"/> (0 inside).
     /// </summary>
-    static float BoxDistance(float x0, float z0, float size, Vector3 eye)
+    internal static float BoxDistance(float x0, float z0, float size, Vector3 eye)
     {
         float dx = Math.Max(Math.Max(x0 - eye.X, eye.X - (x0 + size)), 0);
         float dz = Math.Max(Math.Max(z0 - eye.Z, eye.Z - (z0 + size)), 0);
@@ -2269,6 +2270,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     void DeleteMesh(FoliageGpuMesh m)
     {
+        m.Disposed = true;
         _rays.MeshDeleted();   // the traced scene drops what it built from these buffers
         foreach (var gp in m.Parts)
         {
@@ -4859,28 +4861,62 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly List<(uint Sprite, uint Coverage, float Range)> _rayGrassTypes = [];
 
     /// <summary>
+    /// Cached delegate for <see cref="DrawnRange"/>, passed to <see cref="FoliageRayScene.Instances"/> without per-call allocation.
+    /// </summary>
+    Func<FoliageGroup, float>? _drawnRange;
+
+    /// <summary>
+    /// Cached delegate for <see cref="ZoneMargin"/>, passed to <see cref="FoliageRayScene.Instances"/> without per-call allocation.
+    /// </summary>
+    Func<FoliageZoneState, float>? _zoneMargin;
+
+    /// <summary>
     /// Counts the foliage meshes deleted: a traced scene built before a change holds structures and records of freed buffers.
     /// </summary>
     internal int RayGeneration => _rays.Generation;
 
     /// <summary>
-    /// Adds every laid-out instance whose bounding radius is at least <paramref name="minRadius"/> and whose bounding sphere comes within
-    /// <paramref name="range"/> of <paramref name="eye"/> (<see cref="FoliageRayScene.Instances"/>, with its <paramref name="belowRadius"/>,
-    /// <paramref name="minAngle"/> and <paramref name="slack"/>), none past the range its group is drawn to (<see cref="RangeOf"/>), each at the
-    /// level it is drawn at from <paramref name="eye"/> (<see cref="RayLevel"/>). Render thread.
+    /// A stamp over the resident groups of laid-out zones within <paramref name="range"/> of <paramref name="eye"/>: changes when a zone, mesh or
+    /// generated rock level set within that sphere becomes resident, unaffected by streaming farther out.
     /// </summary>
-    internal void RayInstances(Vector3 eye, float range, float minRadius,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into,
-        float belowRadius = float.PositiveInfinity, float minAngle = 0, float slack = 0)
+    internal ulong RayStamp(Vector3 eye, float range)
     {
-        _rayEye = eye;
-        _rays.Instances(eye, range, minRadius, into, belowRadius, minAngle, DrawnRange, RayLevel, slack);
+        ulong sum = 0;
+        foreach (var state in _zones.Values)
+        {
+            if (!state.Ready) continue;
+            if (BoxDistance(state.X0, state.Z0, WorldLayout.ZoneSize, eye) > range + ZoneMargin(state)) continue;
+
+            ulong zoneMix = (ulong)(uint)state.Zone.GetHashCode() * 0x9E3779B97F4A7C15UL | 1;
+            foreach (var g in state.Groups)
+            {
+                var a = g.Asset;
+                if (!a.Resident || a.Main is not { } main) continue;
+
+                ulong h = (ulong)(uint)RuntimeHelpers.GetHashCode(main);
+                h = (h ^ ((ulong)g.LaidOut * 0xBF58476D1CE4E5B9UL)) * 0x94D049BB133111EBUL;
+                if (a.Lod is { } lod) h ^= (ulong)(uint)RuntimeHelpers.GetHashCode(lod);
+                sum += h * zoneMix;
+            }
+        }
+
+        return sum;
     }
 
     /// <summary>
-    /// The eye the traced scene's instances are taken from (<see cref="RayInstances"/>), for <see cref="RayLevel"/>.
+    /// Adds up to <paramref name="limit"/> laid-out instances whose bounding radius is at least <paramref name="minRadius"/> and whose bounding
+    /// sphere comes within <paramref name="range"/> of <paramref name="eye"/> (<see cref="FoliageRayScene.Instances"/>, with its
+    /// <paramref name="belowRadius"/>, <paramref name="minAngle"/> and <paramref name="slack"/>), none past the range its group is drawn to
+    /// (<see cref="RangeOf"/>), each at the level it is drawn at from <paramref name="eye"/> (<see cref="CurrentRayLod"/>), ordered nearest or
+    /// largest on screen first. Render thread.
     /// </summary>
-    Vector3 _rayEye;
+    internal void RayInstances(Vector3 eye, float range, float minRadius,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into,
+        float belowRadius = float.PositiveInfinity, float minAngle = 0, float slack = 0, int limit = int.MaxValue)
+    {
+        _rays.Instances(eye, range, minRadius, into, belowRadius, minAngle, _drawnRange ??= DrawnRange, _zoneMargin ??= ZoneMargin,
+            CurrentRayLod(), slack, limit);
+    }
 
     /// <summary>
     /// The range a group is drawn to (<see cref="RangeOf"/>), as the traced scene takes it.

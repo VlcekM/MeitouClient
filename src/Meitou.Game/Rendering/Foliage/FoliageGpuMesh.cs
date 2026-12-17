@@ -11,6 +11,11 @@ sealed class FoliageGpuMesh
     /// The parts with indices, in the mesh's order.
     /// </summary>
     public List<FoliageGpuPart> Parts = [];
+
+    /// <summary>
+    /// Its GPU buffers were handed to deferred disposal (<c>FoliageRenderer.DeleteMesh</c>).
+    /// </summary>
+    public bool Disposed;
 }
 
 /// <summary>
