@@ -93,7 +93,7 @@ internal sealed class HudBanners
         var anchor = placement.ResolveRect(viewportW, viewportH, 220f, 30f, baseScale);
         float centerX = anchor.X + anchor.Width * 0.5f;
         float fontPx = 76f * s;
-        float textW = canvas.Renderer.MeasureBannerText(banner.BiomeName, fontPx, 2f * s, uppercase: false);
+        float textW = canvas.Renderer.MeasureBannerText(banner.BiomeName, fontPx, 5.5f * s, uppercase: false);
         float spanW = MathF.Min(MathF.Max(260f * s, textW + 48f * s), viewportW * 0.88f);
         float reachY = anchor.Y + 128f * s;
         canvas.TopVignette(viewportW, SmoothAlpha(banner.BiomeAlpha), centerX, spanW, reachY);
@@ -176,18 +176,18 @@ internal sealed class HudBanners
     }
 
     /// <summary>
-    /// Draws the floating biome title (no plate, small-caps stamp font with drop shadow) and the single bottom underline that expands from centre
-    /// on enter and contracts back on exit.
+    /// Draws the floating biome title (no plate, small-caps stamp font with drop shadow and subtle letter-spacing expansion over time) and the
+    /// single bottom underline that unveils from centre on enter and conceals back on exit.
     /// </summary>
     static float DrawBiomeBanner(KitCanvas canvas, BiomeBanner banner, float centerX, float cursorY, float viewportW, float s)
     {
         float a = SmoothAlpha(banner.BiomeAlpha);
         string biome = banner.BiomeName;
         float fontPx = 76f * s;
-        float spacing = 2f * s;
+        float spacing = (2f + 3.5f * banner.BiomeElapsedFraction) * s;
         float maxW = viewportW * 0.88f;
-        float textW = canvas.Renderer.MeasureBannerText(biome, fontPx, spacing, uppercase: false);
-        float boxW = MathF.Min(maxW, textW + 24f * s);
+        float maxTextW = canvas.Renderer.MeasureBannerText(biome, fontPx, 5.5f * s, uppercase: false);
+        float boxW = MathF.Min(maxW, maxTextW + 24f * s);
         float textH = 74f * s;
         var textR = new UiRect(centerX - boxW * 0.5f, cursorY + 12f * s, boxW, textH);
 
@@ -195,7 +195,7 @@ internal sealed class HudBanners
             uppercase: false);
 
         float lineH = 7f * s;
-        float shownW = MathF.Min(textW, maxW - 16f * s);
+        float shownW = MathF.Min(maxTextW, maxW - 16f * s);
         float fullLineW = MathF.Min(MathF.Max(260f * s, shownW + 48f * s), maxW);
         float expand = banner.BiomeLineExpand;
         float revealW = fullLineW * expand;
