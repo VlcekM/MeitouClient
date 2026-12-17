@@ -140,7 +140,8 @@ internal sealed class KitCanvas
     /// Draws a 1px horizontal divider rule (<c>.m-rule</c>).
     /// </summary>
     public void Rule(float x, float y, float width, bool soft = false) =>
-        Renderer.Rect(new UiRect(x, y, width, MathF.Max(1f, MathF.Round(Scale))), soft ? Tokens.PlateRimSoft : Tokens.PlateRim);
+        Renderer.Rect(new UiRect(MathF.Round(x), MathF.Round(y), MathF.Round(width), MathF.Max(1f, MathF.Round(Scale))),
+            soft ? Tokens.PlateRimSoft : Tokens.PlateRim);
 
     /// <summary>
     /// Draws a 2px keyboard focus ring around <paramref name="r"/> when <paramref name="id"/> has keyboard focus.
@@ -885,7 +886,7 @@ internal sealed class KitCanvas
     {
         float lblPx = 11f * Scale;
         float valPx = 12.5f * Scale;
-        float barH = showHairline ? MathF.Max(1f, 1.25f * Scale) : 0f;
+        float barH = showHairline ? MathF.Max(1f, MathF.Round(1.25f * Scale)) : 0f;
         float barGap = showHairline ? 1.25f * Scale : 0f;
         float textH = r.Height - barH - barGap;
         float deltaLaneW = reserveDeltaLane ? 24f * Scale : 0f;
@@ -912,8 +913,8 @@ internal sealed class KitCanvas
 
         if (showHairline)
         {
-            float rad = barH * 0.5f;
-            var trackR = new UiRect(r.X, r.Y + r.Height - barH, r.Width, barH);
+            float rad = barH >= 3f ? 1f : 0f;
+            var trackR = new UiRect(MathF.Round(r.X), MathF.Round(r.Y + r.Height - barH), MathF.Round(r.Width), barH);
             Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.38f), rad);
             float clampedXp = Math.Clamp(xpFraction, 0f, 1f);
             if (clampedXp > 0.005f)
