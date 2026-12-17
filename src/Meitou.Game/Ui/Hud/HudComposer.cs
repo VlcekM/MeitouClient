@@ -366,6 +366,7 @@ internal sealed class HudComposer : IDisposable
         string? prevSquadAlign = cfg?.HudSquadAlign;
         string? prevSquadVAlign = cfg?.HudSquadVAlign;
         string? prevSquadEdge = cfg?.HudSquadPortraitEdge;
+        bool prevSquadStatusIcons = cfg?.HudSquadStatusIcons ?? true;
         bool prevVignette = cfg?.HudVignette ?? true;
         RunSpeedLabelMode prevRunSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
@@ -398,6 +399,7 @@ internal sealed class HudComposer : IDisposable
                     if (prevSquadAlign is not null) cfg.HudSquadAlign = prevSquadAlign;
                     if (prevSquadVAlign is not null) cfg.HudSquadVAlign = prevSquadVAlign;
                     if (prevSquadEdge is not null) cfg.HudSquadPortraitEdge = prevSquadEdge;
+                    cfg.HudSquadStatusIcons = prevSquadStatusIcons;
                     cfg.HudVignette = prevVignette;
                     cfg.RunSpeedLabels = prevRunSpeedLabels;
                 }
@@ -511,6 +513,7 @@ internal sealed class HudComposer : IDisposable
         string squadAlign = cfg?.HudSquadAlign ?? "center";
         string squadVAlign = cfg?.HudSquadVAlign ?? "center";
         string squadPortraitEdge = cfg?.HudSquadPortraitEdge ?? "fade";
+        bool squadStatusIcons = cfg?.HudSquadStatusIcons ?? true;
         RunSpeedLabelMode runSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
         _canvas.Tokens = ThemeTokens;
@@ -561,7 +564,7 @@ internal sealed class HudComposer : IDisposable
         ];
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
             solidSquad, squadTabs, squadAlign, squadVAlign, squadPortraitEdge, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
-            modPortrait, modTabBadge, cacheAllowed, themeHash, squadNeighbours);
+            modPortrait, modTabBadge, cacheAllowed, themeHash, squadNeighbours, squadStatusIcons);
 
         _command.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale,
             runSpeedLabels, modPills, cacheAllowed: cacheAllowed, themeHash: themeHash);
@@ -1180,6 +1183,13 @@ internal sealed class HudComposer : IDisposable
                     "clip" => "overflow",
                     _ => "fade",
                 }));
+
+            _squadOptions.Add(MeitouDockOption.Toggle(
+                "squad-status-icons",
+                Loc.Tr("Status icons"),
+                Loc.Tr("Show injury heart and sleep icons on squad portraits."),
+                () => cfg.HudSquadStatusIcons,
+                on => cfg.HudSquadStatusIcons = on));
 
             _squadOptions.Add(MeitouDockOption.Toggle(
                 "squad-vignette",

@@ -10104,3 +10104,9 @@ msgstr "Personaggi per giocatore"
 
 msgid "Character and squad limits must be numbers from {1} to {2}."
 msgstr "I limiti di personaggi e squadre devono essere numeri da {1} a {2}."
+
+msgid "Status icons"
+msgstr "Icone di stato"
+
+msgid "Show injury heart and sleep icons on squad portraits."
+msgstr "Mostra il cuore di ferita e l'icona del sonno sui ritratti della squadra."

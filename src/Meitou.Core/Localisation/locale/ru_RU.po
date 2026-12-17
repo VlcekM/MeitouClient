@@ -10108,3 +10108,9 @@ msgstr "Персонажей на игрока"
 
 msgid "Character and squad limits must be numbers from {1} to {2}."
 msgstr "Ограничения персонажей и отрядов должны быть числами от {1} до {2}."
+
+msgid "Status icons"
+msgstr "Значки состояния"
+
+msgid "Show injury heart and sleep icons on squad portraits."
+msgstr "Показывать сердечко ранения и значок сна на портретах отряда."

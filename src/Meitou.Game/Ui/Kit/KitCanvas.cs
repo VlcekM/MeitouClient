@@ -952,7 +952,7 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a live squad portrait tile with hover lift, selection scale/bar, combat/hurt crimson glow, hit flash, status badges (sword, zzz, cross),
+    /// Draws a live squad portrait tile with hover lift, selection scale/bar, combat/hurt crimson glow, hit flash, floating status icons (heart, zzz),
     /// and pulsing under-attack name. Returns interaction results for selection, camera focus, and context menu.
     /// </summary>
     public (bool Clicked, bool DoubleClicked, bool RightClicked) PortraitTile(
@@ -1075,8 +1075,8 @@ internal sealed class KitCanvas
             Renderer.Rect(frameR, UiTokens.Rgba(44, 38, 32, 0.90f), rad, rimCol, rimWidth);
         }
 
-        // Compact status badges in the top-right corner of the portrait (sword, zzz, medical cross)
-        DrawPortraitBadges(frameR, alert, isUnconscious, needsHealing, alertPulse);
+        // Compact floating status icons in the top-right corner of the portrait (zzz, red heart)
+        DrawPortraitStatusIcons(frameR, isUnconscious, needsHealing);
 
         // Clear selection indicator bar beneath portrait
         if (selected)
@@ -1113,96 +1113,84 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Stacks compact vector status badges (combat sword, unconscious zzz, medical cross) down the top-right corner of a portrait tile.
+    /// Draws compact floating status icons (sleep <c>zZz</c> and injury red heart) without background boxes in the top-right corner of a portrait.
     /// </summary>
-    void DrawPortraitBadges(UiRect frameR, bool inCombat, bool isUnconscious, bool needsHealing, float alertPulse)
+    void DrawPortraitStatusIcons(UiRect frameR, bool isUnconscious, bool needsHealing)
     {
-        if (!inCombat && !isUnconscious && !needsHealing) return;
+        if (!isUnconscious && !needsHealing) return;
 
-        float badgeSize = (frameR.Width < 70f * Scale ? 16f : 19f) * Scale;
+        float iconSize = (frameR.Width < 70f * Scale ? 13f : 15f) * Scale;
         float inset = 2f * Scale;
-        float gap = 2.5f * Scale;
-        float bx = frameR.X + frameR.Width - badgeSize - inset;
-        float by = frameR.Y + inset;
+        float gap = 2f * Scale;
+        float ix = frameR.X + frameR.Width - iconSize - inset;
+        float iy = frameR.Y + inset;
 
-        if (inCombat)
+        if (isUnconscious)
         {
-            DrawSwordBadge(new UiRect(bx, by, badgeSize, badgeSize), alertPulse);
-            by += badgeSize + gap;
-        }
-        else if (isUnconscious)
-        {
-            DrawSleepBadge(new UiRect(bx, by, badgeSize, badgeSize));
-            by += badgeSize + gap;
+            DrawSleepIcon(new UiRect(ix - 2f * Scale, iy, iconSize + 2f * Scale, iconSize));
+            iy += iconSize + gap;
         }
 
         if (needsHealing)
-            DrawHealBadge(new UiRect(bx, by, badgeSize, badgeSize));
+            DrawHeartIcon(new UiRect(ix, iy, iconSize, iconSize));
     }
 
     /// <summary>
-    /// Draws a diagonal forged sword inside a dark crimson-rimmed badge to mark a character in combat.
+    /// Draws gently bobbing stepped <c>zZz</c> letters with a subtle dark drop shadow for unconscious, comatose, or resting characters.
     /// </summary>
-    void DrawSwordBadge(UiRect r, float alertPulse)
+    void DrawSleepIcon(UiRect r)
     {
-        var border = UiTokens.Rgba(239, 90, 66, 0.58f + 0.36f * alertPulse);
-        Renderer.Rect(r, UiTokens.Rgba(16, 10, 9, 0.86f), 4f * Scale, border, 1f);
+        float bob = (Motion.Pulse(0.85f) - 0.5f) * 1.4f * Scale;
+        var shadow = UiTokens.Rgba(10, 10, 14, 0.85f);
+        var col = UiTokens.Hex(0xe6eefc);
+        float sh = MathF.Max(0.8f, 1.0f * Scale);
+        float s1 = r.Height * 0.46f;
+        float s2 = r.Height * 0.56f;
+        float s3 = r.Height * 0.68f;
 
-        var steel = UiTokens.Hex(0xf2ebe0);
-        var brass = UiTokens.Hex(0xd6b16e);
+        float x1 = r.X + r.Width * 0.04f;
+        float y1 = r.Y + r.Height * 0.42f + bob * 0.5f;
+        float x2 = r.X + r.Width * 0.32f;
+        float y2 = r.Y + r.Height * 0.22f - bob * 0.3f;
+        float x3 = r.X + r.Width * 0.56f;
+        float y3 = r.Y + r.Height * 0.02f + bob;
+
+        Renderer.DrawText("z", x1 + sh, y1 + sh, s1, shadow);
+        Renderer.DrawText("z", x1, y1, s1, col with { W = 0.80f });
+        Renderer.DrawText("z", x2 + sh, y2 + sh, s2, shadow);
+        Renderer.DrawText("z", x2, y2, s2, col with { W = 0.92f });
+        Renderer.DrawText("Z", x3 + sh, y3 + sh, s3, shadow);
+        Renderer.DrawText("Z", x3, y3, s3, col);
+    }
+
+    /// <summary>
+    /// Draws a small floating red heart with a subtle dark shadow for injured or bleeding characters that need healing.
+    /// </summary>
+    void DrawHeartIcon(UiRect r)
+    {
+        float sh = MathF.Max(0.8f, 1.0f * Scale);
+        DrawHeartShape(new UiRect(r.X + sh * 0.8f, r.Y + sh, r.Width, r.Height), UiTokens.Rgba(10, 6, 5, 0.78f));
+        DrawHeartShape(r, UiTokens.Hex(0xe83b35));
+    }
+
+    /// <summary>
+    /// Draws a vector heart silhouette filling <paramref name="r"/> from two circular lobes and a lower point.
+    /// </summary>
+    void DrawHeartShape(UiRect r, Vector4 colour)
+    {
         float w = r.Width;
         float h = r.Height;
+        float lobeD = w * 0.56f;
+        float lobeR = lobeD * 0.5f;
+        float lobeY = r.Y + h * 0.06f;
 
-        var pommel = new Vector2(r.X + w * 0.22f, r.Y + h * 0.78f);
-        var guard = new Vector2(r.X + w * 0.37f, r.Y + h * 0.63f);
-        var bladeEnd = new Vector2(r.X + w * 0.72f, r.Y + h * 0.28f);
-        var tip = new Vector2(r.X + w * 0.81f, r.Y + h * 0.19f);
-
-        // Blade + pointed tip
-        Renderer.Line(guard, bladeEnd, MathF.Max(1.6f, w * 0.13f), steel);
-        var perp = new Vector2(-0.7071f, -0.7071f) * (w * 0.08f);
-        Renderer.Triangle(tip, bladeEnd + perp, bladeEnd - perp, steel);
-
-        // Crossguard + grip
-        var guardSpan = new Vector2(-0.7071f, -0.7071f) * (w * 0.18f);
-        Renderer.Line(guard - guardSpan, guard + guardSpan, MathF.Max(1.4f, w * 0.10f), brass);
-        Renderer.Line(pommel, guard, MathF.Max(1.3f, w * 0.09f), brass);
-    }
-
-    /// <summary>
-    /// Draws a gently bobbing stepped <c>zZz</c> badge for unconscious, comatose, or resting characters.
-    /// </summary>
-    void DrawSleepBadge(UiRect r)
-    {
-        Renderer.Rect(r, UiTokens.Rgba(14, 15, 22, 0.86f), 4f * Scale, UiTokens.Rgba(175, 192, 224, 0.48f), 1f);
-
-        float bob = (Motion.Pulse(0.85f) - 0.5f) * 1.4f * Scale;
-        var col = UiTokens.Hex(0xdce6f5);
-        float s1 = r.Height * 0.38f;
-        float s2 = r.Height * 0.48f;
-        float s3 = r.Height * 0.58f;
-
-        Renderer.DrawText("z", r.X + r.Width * 0.13f, r.Y + r.Height * 0.44f + bob * 0.5f, s1, col with { W = 0.74f });
-        Renderer.DrawText("z", r.X + r.Width * 0.37f, r.Y + r.Height * 0.27f - bob * 0.3f, s2, col with { W = 0.88f });
-        Renderer.DrawText("Z", r.X + r.Width * 0.57f, r.Y + r.Height * 0.08f + bob, s3, col);
-    }
-
-    /// <summary>
-    /// Draws a crimson badge with a crisp cream medical cross for injured or bleeding characters that need healing.
-    /// </summary>
-    void DrawHealBadge(UiRect r)
-    {
-        Renderer.Rect(r, UiTokens.Rgba(162, 38, 32, 0.90f), 4f * Scale, UiTokens.Rgba(255, 158, 146, 0.55f), 1f);
-
-        float armLen = r.Width * 0.58f;
-        float armThick = MathF.Max(2f, r.Width * 0.21f);
-        float cx = r.X + r.Width * 0.5f;
-        float cy = r.Y + r.Height * 0.5f;
-        var cross = UiTokens.Hex(0xf8f2e8);
-        float cr = MathF.Max(0.5f, 0.8f * Scale);
-
-        Renderer.Rect(new UiRect(cx - armLen * 0.5f, cy - armThick * 0.5f, armLen, armThick), cross, cr);
-        Renderer.Rect(new UiRect(cx - armThick * 0.5f, cy - armLen * 0.5f, armThick, armLen), cross, cr);
+        Renderer.Rect(new UiRect(r.X, lobeY, lobeD, lobeD), colour, lobeR);
+        Renderer.Rect(new UiRect(r.X + w - lobeD, lobeY, lobeD, lobeD), colour, lobeR);
+        Renderer.Triangle(
+            new Vector2(r.X + w * 0.05f, r.Y + h * 0.42f),
+            new Vector2(r.X + w * 0.95f, r.Y + h * 0.42f),
+            new Vector2(r.X + w * 0.50f, r.Y + h * 0.94f),
+            colour);
     }
 
     /// <summary>

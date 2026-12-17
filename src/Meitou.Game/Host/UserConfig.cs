@@ -411,6 +411,12 @@ sealed class UserConfig
     public string HudSquadPortraitEdge { get; set; } = "fade";
 
     /// <summary>
+    /// Whether the Meitou squad bar draws small floating status icons (injury heart and sleep <c>zZz</c>) on portraits.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudSquadStatusIcons { get; set; } = true;
+
+    /// <summary>
     /// Whether the directional dark corner vignette draws behind the Meitou HUD docks.
     /// </summary>
     [BenchmarkNeutral]

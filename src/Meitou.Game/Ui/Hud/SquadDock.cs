@@ -106,7 +106,7 @@ internal sealed class SquadDock
         float baseScale, bool solidDock, string tabMode, string alignMode, string vAlignMode, string portraitEdgeMode,
         SampledTexture? portraitAtlas, int atlasW, int atlasH,
         Action<CharacterSnapshot, UiRect>? drawPortraitOverlay = null, Action<SquadView, UiRect>? drawTabBadge = null,
-        bool cacheAllowed = false, ulong themeHash = 0, ReadOnlySpan<UiRect> neighbours = default)
+        bool cacheAllowed = false, ulong themeHash = 0, ReadOnlySpan<UiRect> neighbours = default, bool showStatusIcons = true)
     {
         if (!placement.Visible)
         {
@@ -198,7 +198,7 @@ internal sealed class SquadDock
         DrawOtherSelectorsNote(canvas, player, bounds, s);
 
         var cam = player.Session.Camera.Current;
-        bool anyAlertAnim = UpdateMemberAlerts(members, cam.Eye, cam.Target, canvas.Motion.DeltaTime, canvas.Motion.Instant);
+        bool anyAlertAnim = UpdateMemberAlerts(members, cam.Eye, cam.Target, canvas.Motion.DeltaTime, canvas.Motion.Instant, showStatusIcons);
 
         var ptr = canvas.Input.Pointer;
         ulong squadScrollId = KitMotion.Id(0x210u);
@@ -217,7 +217,8 @@ internal sealed class SquadDock
                 squads.Count, members.Count,
                 solidDock, tabMode, portraitEdgeMode);
             int h2 = HashCode.Combine(alignMode, vAlignMode, portraitAtlas.HasValue, atlasW, atlasH,
-                canvas.Input.ScrollOffset(squadScrollId), player.PortraitBar.PortraitSize, player.PortraitBar.HighlightIdlePortraits);
+                canvas.Input.ScrollOffset(squadScrollId), player.PortraitBar.PortraitSize,
+                HashCode.Combine(player.PortraitBar.HighlightIdlePortraits, showStatusIcons));
             ulong hash = (uint)HashCode.Combine(h1, h2, bounds, s, themeHash);
             if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
             {
@@ -317,7 +318,7 @@ internal sealed class SquadDock
             var (clicked, dbl, _) = canvas.PortraitTile(
                 tileId, tileR, frameH * s, tex, uv, flipV: true,
                 shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip, isIdle,
-                isUnderAttack, hitFlash, isUnconscious, needsHealing);
+                isUnderAttack, hitFlash, showStatusIcons && isUnconscious, showStatusIcons && needsHealing);
             if (dragged) canvas.Renderer.PopOpacity();
 
             var frameR = new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s);
@@ -355,7 +356,8 @@ internal sealed class SquadDock
     /// Updates each squad member's hit-flash timer from health drops and returns whether any member has an active alert pulse or hit flash
     /// (which prevents replaying a static cached dock slice).
     /// </summary>
-    bool UpdateMemberAlerts(IReadOnlyList<CharacterSnapshot> members, Vector3 camEye, Vector3 camTarget, float dt, bool instant)
+    bool UpdateMemberAlerts(IReadOnlyList<CharacterSnapshot> members, Vector3 camEye, Vector3 camTarget, float dt, bool instant,
+        bool showStatusIcons)
     {
         bool anyActive = false;
         for (int i = 0; i < members.Count; i++)
@@ -365,7 +367,7 @@ internal sealed class SquadDock
             bool isDowned = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone || m.InBed;
             bool isUnconscious = m.Body is { Dead: false, Unconscious: true } or { Dead: false, Coma: true } || (m.Body is not { Dead: true } && m.InBed);
             bool isUnderAttack = m.CombatMode || PortraitBar.InDangerAway(m, camEye, camTarget) || (!isDowned && m.Threatened);
-            if (isUnderAttack || flash > 0f || (isUnconscious && !instant)) anyActive = true;
+            if (isUnderAttack || flash > 0f || (showStatusIcons && isUnconscious && !instant)) anyActive = true;
         }
 
         return anyActive;
