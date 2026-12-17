@@ -1397,7 +1397,9 @@ without cancelling the deal so the notification widget can reopen it. The left
 column sets offered cats and groups available characters, main-inventory items (one unit per click) and owned town houses or outposts;
 the right column lists what each faction gives with readiness status, inline Remove buttons and pinned Decline / Accept controls. Clicking
 Accept toggles readiness; each change clears both approvals. Acceptance checks both leaders, balances, property fingerprints, faction
-limits, ownership and space on a selected character who stays with the recipient.
+limits, ownership and space on a selected character who stays with the recipient. In both columns, and in a counter's rows naming a stocked or
+sellable item, an item is named with its grade (`ShopQuality.LabelWithGrade`: `Katana [Edge]`) and its row shows the item's full tooltip, the one
+its inventory cell shows (`ExchangeRow.Item`, `ExchangeTerm.Item`), in both UI styles.
 
 Select a completed indoor Shop Counter to trade; its panel offers Trade only while the world has two or more human factions (a host alone on a
 save, or a shared co-op game, has one). The faction owner enables it and sets per-item prices and buy limits from sample

@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Settings;
+using Meitou.Simulation;
 
 namespace Meitou.Game.Ui.Kit;
 
@@ -154,14 +155,34 @@ internal sealed class KitInput
     public bool PointerOverKit { get; private set; }
 
     /// <summary>
-    /// Tooltip text requested by the currently hovered widget (null if none).
+    /// Tooltip text requested by the currently hovered widget (null if none). Every write ends an item tooltip set before it
+    /// (<see cref="SetItemTooltip"/>): the widget that wrote last owns the tooltip.
     /// </summary>
-    public string? HoveredTooltip { get; set; }
+    public string? HoveredTooltip
+    {
+        get => _hoveredTooltip;
+        set
+        {
+            _hoveredTooltip = value;
+            _hoveredItem = null;
+        }
+    }
 
     /// <summary>
     /// Screen rectangle of the currently hovered widget (for tooltip placement).
     /// </summary>
     public UiRect HoveredRect { get; set; }
+
+    /// <summary>
+    /// <see cref="HoveredTooltip"/>'s text.
+    /// </summary>
+    string? _hoveredTooltip;
+
+    /// <summary>
+    /// The item whose full tooltip the hovered widget asked for (<see cref="SetItemTooltip"/>); null if none, or once any widget painted later, or
+    /// a surface covering it, wrote <see cref="HoveredTooltip"/>.
+    /// </summary>
+    InventoryItemView? _hoveredItem;
 
     /// <summary>
     /// Currently keyboard-focused widget ID (0 if none).
@@ -428,6 +449,12 @@ internal sealed class KitInput
     public UiRect FrameTooltipRect { get; private set; }
 
     /// <summary>
+    /// The item whose full tooltip shows in place of <see cref="FrameTooltip"/> as the last finished frame ended (<see cref="SetItemTooltip"/>);
+    /// null when the widget showing <see cref="FrameTooltip"/> named no item.
+    /// </summary>
+    public InventoryItemView? FrameItem { get; private set; }
+
+    /// <summary>
     /// The one way to record a surface painted at <paramref name="rect"/> in paint order: over the pointer it becomes the top surface, and the
     /// hover tooltip of whatever was painted before it there no longer shows. Hit areas call it when registered; faithful controls painted in
     /// between call <see cref="CoverWith(UiControl)"/>.
@@ -479,6 +506,7 @@ internal sealed class KitInput
         TopSurface = _topSurface;
         FrameTooltip = HoveredTooltip;
         FrameTooltipRect = HoveredRect;
+        FrameItem = _hoveredItem;
     }
 
     #endregion
@@ -659,6 +687,19 @@ internal sealed class KitInput
         if (string.IsNullOrEmpty(tooltip)) return;
         HoveredRect = rect;
         HoveredTooltip = tooltip;
+    }
+
+    /// <summary>
+    /// The one way for a native widget to show an item's full tooltip, the one its inventory cell shows: while the pointer hovers
+    /// <paramref name="rect"/>, <paramref name="item"/>'s tooltip, with <paramref name="text"/> as its plain tooltip text (<see cref="FrameItem"/>);
+    /// nothing for a widget naming no item.
+    /// </summary>
+    public void SetItemTooltip(UiRect rect, string text, InventoryItemView? item)
+    {
+        if (item is null || text.Length == 0 || !Hovers(rect)) return;
+
+        SetTooltip(rect, text);
+        _hoveredItem = item;
     }
 
     /// <summary>
