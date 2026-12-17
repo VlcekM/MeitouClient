@@ -197,7 +197,10 @@ operation a later pass needs first throws (`InvalidOperationException` naming it
   description's is applied at bind, as clamps), `MetalUploads` (a batch is its own command buffer:
   blit copies from a shared staging ring, committed in order before the frame's own; `IGpuUploads.Scope` lets the render thread's batches
   share one command buffer, which `WorldTextureCache.Pump` uses: a queue holds 64 command buffers and `commandBuffer` blocks while it is full, so
-  one per 512 KB texture slab stalled the render thread 8-17 ms **Observed** 2026-11-13, M6, outstanding 59-107 at each stall). A batch's staging
+  one per 512 KB texture slab stalled the render thread 8-17 ms **Observed** 2026-11-13, M6, outstanding 59-107 at each stall). The foliage's
+  grass page writes, upload steps and GPU-cull group records share one each the same way (`FoliageRenderer.UpdateGrassPages`,
+  `RunUploadSteps`, `PlaceWorkGroups`): a batch per page or group held the render thread 16-53 ms on a zone change, and with the scopes the
+  `shark-flyby` High run has 3 frames over 33 ms where it had 19-23 (**Observed** 2026-12-17, M6, full screen, two runs each). A batch's staging
   is freed once its command has completed: at each frame's start and whenever 64 MB more has been retired (`RetiredSweepBytes`). With the frame
   start alone, the first frame's object and foliage settles left 2,016 completed staging buffers (1.86 GB) held for about 6 s on the title scene,
   the device allocation reached 92% of a 5120 MB budget and the guard clamped the ranges to x0.36, recovering over about 30 s (**Observed**,
@@ -208,7 +211,8 @@ operation a later pass needs first throws (`InvalidOperationException` naming it
   `pixelFormatView` usage, so Metal may compress it losslessly: its views are the base image), views (`NewTextureView`),
   buffers (shared `MTLBuffer`s), persistent sets (the layout and bindings recorded; the command list binds them out with
   dynamic offsets). A pass attachment is stored unless nothing reads it afterwards: the GI albedo target (the GI resolve is
-  not on Metal) and the reflection's multisampled depth are `DontCare`.
+  not on Metal) and a multisampled depth no pass samples are `DontCare` (`MetalContext.StoreActionFor`). The reflection's multisampled depth
+  is sampled by its fog volume pass and stored ([water](render-water.md) "Shading and reflection").
 - The frame loop and the present are the context's (as `GpuContext.BeginFrame`/`EndFrame` are the
   Vulkan display's): the renderers draw into an offscreen Rgba8 backbuffer (the engine's format, as
   `VulkanPresenter` has), and the present is a **flipped copy into the drawable** - Metal's blit

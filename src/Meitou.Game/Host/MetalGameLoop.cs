@@ -768,6 +768,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         Console.WriteLine(metalGroundRelief
             ? "metal     ground relief on (MEITOU_METAL_GROUND_RELIEF=0 disables it)"
             : "metal     ground relief off (MEITOU_METAL_GROUND_RELIEF=0)");
+
+        // The terrain material cache stays off here: it costs more than the layers' march it replaces (docs/render-terrain.md "Material cache").
+        // MEITOU_METAL_MATERIAL_CACHE=1 turns it on for an A/B.
+        if (Environment.GetEnvironmentVariable("MEITOU_METAL_MATERIAL_CACHE") != "1") TerrainMaterialCache.Enabled = false;
+
         _worldGpu = WorldFrame.CreateGpu(_ctx, host.Install, host.Scene, host.Assets, host.WorldOptions, interactive: true,
             step: host.Loader.LoadingStep, wait: host.Loader.AwaitLoading,
             terrainTextures: !terrainTexturesOff, particlesEnabled: metalParticles, objectLoadBudget: 0,

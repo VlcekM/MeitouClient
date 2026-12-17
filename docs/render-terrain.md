@@ -358,7 +358,16 @@ are then shaded at the point the march gives, as after their own march, so colou
   touches (uncompressed, no mips): half a level coarser 1.13, 1.89, 2.20, 2.54, 1.19, 2.40 ms with 8 to 18 % less of the picture's Laplacian
   energy on the ground. A pixel without a page next to pixels with one costs both paths (the same views with 15 to 25 % of the ground
   uncovered, in specks: 1.50 and 4.24 ms): a level taken from the footprint differs from one displaced triangle to the next.
-- **Metal**: the same code, untested there.
+- **Metal**: off by default (`MetalGameLoop`; `MEITOU_METAL_MATERIAL_CACHE=1` turns it on for comparing): there it costs more than the
+  layers' march and its picture differs. **Observed** (2026-12-17, Apple M6, Metal, `shark-flyby` High, full screen 1920x1080, three runs on
+  and two off): 49.2 -> 51.6 frames a second, the GPU's median frame 19.9 -> 19.1 ms, in the low pass over the town 22.0 -> 19.6 ms (its
+  90th percentile 27.8 -> 21.8) and 100 MiB less video memory. In that pass the view asks for new pages faster than they are baked: all
+  8 a frame are baked, 2400 in 300 frames with about 300 wanted and 1000 held; with 2 a frame the run costs what it costs without the
+  cache, so where the cache's march runs it saves nothing over the layers' there. **Observed** (the same build, a new game paused at its
+  first ticks at 11:00, five views of the squad from zoom 20 to 400, 2560x1920): with the cache 7 to 12 % of the pixels of the three
+  close views differ by more than 3 % from the layers' march, the ground torn into slices along the view; two runs of the layers' march
+  differ on 0.2 to 0.7 %.
+  **Observed** (Radeon 8060S, Vulkan, the same benchmark full screen, three runs each): 71.7 frames a second with the cache, 72.6 without.
 
 ## Simple material
 

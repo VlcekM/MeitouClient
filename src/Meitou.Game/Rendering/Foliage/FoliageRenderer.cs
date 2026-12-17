@@ -869,13 +869,13 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         StartLayouts(layouts, eye);
         NearestMissingMesh = float.PositiveInfinity;
 
-        UpdateGrass(eye, _guard?.Pressure == true ? [] : keptPoints, settling);
+        UpdateGrassPages(eye, settling, keptPoints);
         PumpMeshes();
         PumpLods();
         Prune();
         TrimResident(eye, force: settling);
         _textures.Pump(wait: settling, max: settling ? 64 : Covered ? 8 : 1);
-        RunUploads(watch, budget);
+        RunUploadSteps(watch, budget);
         FlushMessages();
         UpdateImpostors(eye, settling);
         PollTimers(wait: false);
@@ -1138,6 +1138,25 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         // Needed but not started yet (the workers are busy); a kept point's zones not counted, so a far squad member does not hold up the loading
         // screen.
         _zonesWaiting = _wanted.Count - started - keptWaiting;
+    }
+
+    /// <summary>
+    /// <see cref="UpdateGrass"/> with its pages' writes in one command buffer (<see cref="IGpuUploads.Scope"/>): a batch each for the pages
+    /// freed and written on a zone change used up Metal's 64 and held the render thread for 16 to 41 ms.
+    /// </summary>
+    void UpdateGrassPages(Vector3 eye, bool settling, IReadOnlyList<Vector3> keptPoints)
+    {
+        using var scope = Gpu.Uploads.Scope();
+        UpdateGrass(eye, _guard?.Pressure == true ? [] : keptPoints, settling);
+    }
+
+    /// <summary>
+    /// <see cref="RunUploads"/> with the steps' writes in one command buffer, as <see cref="UpdateGrassPages"/>.
+    /// </summary>
+    void RunUploadSteps(Stopwatch watch, double budget)
+    {
+        using var scope = Gpu.Uploads.Scope();
+        RunUploads(watch, budget);
     }
 
     /// <summary>
@@ -3022,6 +3041,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     void PlaceWorkGroups(WorldRenderOptions options, TerrainRenderer terrain)
     {
         var cull = _gpuCull!;
+
+        // One command buffer for all the groups' records: a batch each (many groups on a zone change) used up Metal's 64 and held the render
+        // thread for 19 to 53 ms. It ends here, before the dispatches reading the arena are committed.
+        using var scope = Gpu.Uploads.Scope();
         bool placed;
         do
         {

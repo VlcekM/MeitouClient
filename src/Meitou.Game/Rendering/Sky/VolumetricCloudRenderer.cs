@@ -156,7 +156,7 @@ public sealed class VolumetricCloudRenderer : IDisposable
         _mainTimer = new(gpu);
         _mirrorTimer = new(gpu);
         _shadowTimer = new(gpu);
-        _noise = SampledImage.Rgba8(gpu, VolumetricClouds.AtlasSize, VolumetricClouds.AtlasSize, VolumetricClouds.CreateAtlas(), false, false,
+        _noise = SampledImage.Rgba8(gpu, VolumetricClouds.AtlasSize, VolumetricClouds.AtlasHeight, VolumetricClouds.CreateAtlas(), false, false,
             "cloud noise atlas");
 
         // The images are looked up by clip position (the sky, the history) and by world position (the shadow map): their rows run with vUv, as Vulkan's do.
@@ -243,7 +243,7 @@ public sealed class VolumetricCloudRenderer : IDisposable
 
     /// <summary>
     /// Before opening the scene host. The reflection has its own size, eye and history. <paramref name="fogSkip"/>: texels whose sky the placed fog
-    /// volumes hide completely are not marched (the main view only, and only when the fog volume pass runs over this frame's sky).
+    /// volumes hide completely are not marched (only when the view's fog volume pass runs over this frame's sky).
     /// </summary>
     public SampledTexture Render(Matrix4x4 viewProjection, Vector3 eye, int width, int height, float coverage, Vector2 wind,
         Vector3 key, Vector3 light, Vector3 ambient, bool reflection, bool fogSkip = false)
@@ -280,7 +280,7 @@ public sealed class VolumetricCloudRenderer : IDisposable
         _march.Set(_march.Uniform("uSteps"), _gpu.IsIntegrated ? 64 : 96);
         // The reach round a texel's centre: the bilinear lookup of the full-size sky reads a texel from up to one texel away, and the fog pass's
         // ray is the unjittered pixel centre (half a full-size pixel, a quarter texel, off); 1.5 texels with room to spare.
-        _march.Set(_march.Uniform("uFogSkip"), fogSkip ? 1 : 0, FogSkipReach * 2f / w, FogSkipReach * 2f / ht, 0);
+        _march.Set(_march.Uniform("uFogSkip"), fogSkip ? 1 : 0, FogSkipReach * 2f / w, FogSkipReach * 2f / ht, reflection ? 1 : 0);
         Draw(_march, _marchSegment, h.Current!, h.Distance);
 
         Vector2 windDelta = wind - h.Wind;
