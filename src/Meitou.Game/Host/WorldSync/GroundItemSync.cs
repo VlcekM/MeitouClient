@@ -358,7 +358,8 @@ sealed class GroundItemSync(GameHost host)
     readonly Dictionary<int, (InteriorVolume Building, Vector3 At, int Floor)> _groundFloors = [];
 
     /// <summary>
-    /// By ground item, its last closed-building answer (<see cref="InteriorView.InClosedBuilding(Rendering.Objects.IObjectSpace, Vector3, ref ClosedCover)"/>).
+    /// By ground item, its last closed-building answer
+    /// (<see cref="InteriorView.InClosedBuilding(Rendering.Objects.IObjectSpace, Vector3, ref ClosedCover)"/>).
     /// </summary>
     readonly Dictionary<int, ClosedCover> _groundCover = [];
 
@@ -403,7 +404,8 @@ sealed class GroundItemSync(GameHost host)
     /// </summary>
     readonly Dictionary<(string Record, bool File), IReadOnlyList<(Vector3[] Vertices, int[] Indices)>> _groundShapes = [];
     /// <summary>
-    /// Whether the <c>closedinteriors</c> switch leaves out ground item <paramref name="id"/> at <paramref name="at"/>: covered inside a closed building.
+    /// Whether the <c>closedinteriors</c> switch leaves out ground item <paramref name="id"/> at <paramref name="at"/>: covered inside a closed
+    /// building.
     /// </summary>
     bool ClosedIn(int id, Vector3 at)
     {

@@ -1733,8 +1733,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     public InteriorVolume? InteriorAt(Vector3 p, ref InteriorMemo memo) => InteriorAt(p, 0, ref memo);
 
     /// <summary>
-    /// <see cref="InteriorAt(Vector3, ref InteriorMemo)"/> with the volumes widened by <paramref name="margin"/> (<see cref="InteriorAt(Vector3, float)"/>);
-    /// one memo is asked with one margin.
+    /// <see cref="InteriorAt(Vector3, ref InteriorMemo)"/> with the volumes widened by <paramref name="margin"/>
+    /// (<see cref="InteriorAt(Vector3, float)"/>); one memo is asked with one margin.
     /// </summary>
     public InteriorVolume? InteriorAt(Vector3 p, float margin, ref InteriorMemo memo)
     {
