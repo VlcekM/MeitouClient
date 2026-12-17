@@ -1113,26 +1113,25 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws compact floating status icons (sleep <c>zZz</c> and injury red cross) without background boxes in the top-right corner of a portrait.
+    /// Draws a single compact floating status icon in the top-right corner of a portrait without a background box: a small white healing cross
+    /// when healing is required (overriding sleep), otherwise gently bobbing <c>zZz</c> when unconscious, comatose, or resting.
     /// </summary>
     void DrawPortraitStatusIcons(UiRect frameR, bool isUnconscious, bool needsHealing)
     {
-        if (!isUnconscious && !needsHealing) return;
+        if (!needsHealing && !isUnconscious) return;
 
-        float iconSize = (frameR.Width < 70f * Scale ? 13f : 15f) * Scale;
         float inset = 2f * Scale;
-        float gap = 2f * Scale;
-        float ix = frameR.X + frameR.Width - iconSize - inset;
-        float iy = frameR.Y + inset;
-
-        if (isUnconscious)
+        if (needsHealing)
         {
-            DrawSleepIcon(new UiRect(ix - 2f * Scale, iy, iconSize + 2f * Scale, iconSize));
-            iy += iconSize + gap;
+            float crossSize = (frameR.Width < 70f * Scale ? 9.5f : 11f) * Scale;
+            float cx = frameR.X + frameR.Width - crossSize - inset;
+            DrawCrossIcon(new UiRect(cx, frameR.Y + inset, crossSize, crossSize));
+            return;
         }
 
-        if (needsHealing)
-            DrawCrossIcon(new UiRect(ix, iy, iconSize, iconSize));
+        float sleepSize = (frameR.Width < 70f * Scale ? 13f : 15f) * Scale;
+        float sx = frameR.X + frameR.Width - sleepSize - inset - 2f * Scale;
+        DrawSleepIcon(new UiRect(sx, frameR.Y + inset, sleepSize + 2f * Scale, sleepSize));
     }
 
     /// <summary>
@@ -1164,13 +1163,13 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a small floating red medical cross with a subtle dark shadow for injured or bleeding characters that need healing.
+    /// Draws a small floating white medical cross with a subtle dark shadow for injured or bleeding characters that need healing.
     /// </summary>
     void DrawCrossIcon(UiRect r)
     {
         float sh = MathF.Max(0.8f, 1.0f * Scale);
-        DrawCrossShape(new UiRect(r.X + sh * 0.8f, r.Y + sh, r.Width, r.Height), UiTokens.Rgba(10, 6, 5, 0.80f));
-        DrawCrossShape(r, UiTokens.Hex(0xe83b35));
+        DrawCrossShape(new UiRect(r.X + sh * 0.8f, r.Y + sh, r.Width, r.Height), UiTokens.Rgba(10, 8, 7, 0.85f));
+        DrawCrossShape(r, UiTokens.Hex(0xf8f4ec));
     }
 
     /// <summary>
@@ -1178,11 +1177,11 @@ internal sealed class KitCanvas
     /// </summary>
     void DrawCrossShape(UiRect r, Vector4 colour)
     {
-        float armLen = r.Width * 0.84f;
-        float armThick = MathF.Max(2.5f, r.Width * 0.30f);
+        float armLen = r.Width * 0.88f;
+        float armThick = MathF.Max(2.0f, r.Width * 0.30f);
         float cx = r.X + r.Width * 0.5f;
         float cy = r.Y + r.Height * 0.5f;
-        float cr = MathF.Max(0.5f, 1.0f * Scale);
+        float cr = MathF.Max(0.5f, 0.8f * Scale);
 
         Renderer.Rect(new UiRect(cx - armLen * 0.5f, cy - armThick * 0.5f, armLen, armThick), colour, cr);
         Renderer.Rect(new UiRect(cx - armThick * 0.5f, cy - armLen * 0.5f, armThick, armLen), colour, cr);

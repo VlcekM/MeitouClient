@@ -366,8 +366,9 @@ internal sealed class SquadDock
             float flash = UpdateHitFlash(m, dt, instant);
             bool isDowned = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone || m.InBed;
             bool isUnconscious = m.Body is { Dead: false, Unconscious: true } or { Dead: false, Coma: true } || (m.Body is not { Dead: true } && m.InBed);
+            bool needsHealing = m.Body is { Dead: false } body && (body.NeedsAid || body.Bleeding > 0.001f);
             bool isUnderAttack = m.CombatMode || PortraitBar.InDangerAway(m, camEye, camTarget) || (!isDowned && m.Threatened);
-            if (isUnderAttack || flash > 0f || (showStatusIcons && isUnconscious && !instant)) anyActive = true;
+            if (isUnderAttack || flash > 0f || (showStatusIcons && isUnconscious && !needsHealing && !instant)) anyActive = true;
         }
 
         return anyActive;
