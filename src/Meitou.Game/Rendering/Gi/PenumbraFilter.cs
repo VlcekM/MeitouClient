@@ -171,19 +171,29 @@ sealed unsafe class PenumbraFilter : IDisposable
             return abs(dot(pointAt(q) - at, n)) < tolerance;
         }
 
-        // Whether a neighbour lies on a surface turned away from this one.
+        // Whether a neighbour lies on a surface turned sharply away from this one (a wall corner or step, not a smooth tessellated ground ripple).
         bool onCrease(ivec2 px, vec3 n)
         {
             for (int k = 0; k < 4; k++)
             {
                 ivec2 q = px + ivec2(k < 2 ? k * 2 - 1 : 0, k < 2 ? 0 : k * 2 - 5);
-                if (inside(q) && dot(texelFetch(uPlanes, fullOf(q), 0).xyz, n) < 0.6) return true;
+                if (inside(q) && dot(texelFetch(uPlanes, fullOf(q), 0).xyz, n) < 0.35) return true;
             }
             return false;
         }
 
-        // The penumbra's radius in pixels from the blockers round the pixel (0: none within the search).
-        float searchRadius(ivec2 px, vec3 at, vec3 n, float footprint, float own)
+        // World-space step of one filter pixel along axis: matches footprint head-on and grows on grazing ground so a vertical blur does not stretch across dunes.
+        float axisFootprint(ivec2 px, ivec2 axis, vec3 at, float footprint)
+        {
+            ivec2 a = px - axis, b = px + axis;
+            float da = inside(a) ? length(at - pointAt(a)) : 1e9;
+            float db = inside(b) ? length(pointAt(b) - at) : 1e9;
+            float stepDist = min(da, db);
+            return stepDist < 1e8 ? clamp(stepDist, footprint, footprint * 8.0) : footprint;
+        }
+
+        // The penumbra's world-space radius from the blockers round the pixel (0: none within the search).
+        float searchSpread(ivec2 px, vec3 at, vec3 n, float footprint, float own)
         {
             float sum = own, count = own > 0.0 ? 1.0 : 0.0;
             float tolerance = max(0.25, footprint * {{F(Search / step)}} * 0.5);
@@ -195,11 +205,15 @@ sealed unsafe class PenumbraFilter : IDisposable
                 float spread = inAt(q).a;
                 if (spread > 0.0) { sum += spread; count += 1.0; }
             }
-            {{(step == 1 ? $"return count == 0.0 ? 0.0 : clamp(sum / count / footprint, {F(MinRadius)}, {F(MaxRadius)});" : $"""
-            if (count == 0.0) return 0.0;
+            return count == 0.0 ? 0.0 : sum / count;
+        }
+
+        float radiusFor(float worldSpread, float axisFp)
+        {
+            {{(step == 1 ? $"return clamp(worldSpread / axisFp, {F(MinRadius)}, {F(MaxRadius)});" : $"""
             // Half size: the rays' step and the light kernel's mean of the flags round a pixel already spread an edge (half a pixel squared of variance here): the box is
             // that much narrower, so a penumbra is as wide on the screen as the full-size filter's. At {F(HalfMinRadius)} the box is the pixel alone.
-            float wide = min(sum / count / footprint, {F(MaxRadius / step)});
+            float wide = min(worldSpread / axisFp, {F(MaxRadius / step)});
             return sqrt(max(wide * wide - 0.5, {F(HalfMinRadius * HalfMinRadius)}));
             """)}}
         }
@@ -240,9 +254,11 @@ sealed unsafe class PenumbraFilter : IDisposable
             vec3 at = pointAt(px);
             float footprint = length(at) * p.size.z;
             vec3 n = texelFetch(uPlanes, fullOf(px), 0).xyz;
-            float radius = rows ? searchRadius(px, at, n, footprint, c.a) : c.a;
-            if (radius <= 0.0) { outAt(px, vec4(c.rgb, 0.0)); return; }
             ivec2 axis = rows ? ivec2(1, 0) : ivec2(0, 1);
+            float axisFp = axisFootprint(px, axis, at, footprint);
+            float worldSpread = rows ? searchSpread(px, at, n, max(footprint, axisFp), c.a) : c.a;
+            if (worldSpread <= 0.0) { outAt(px, vec4(c.rgb, 0.0)); return; }
+            float radius = radiusFor(worldSpread, axisFp);
             int reach = int(ceil(radius));
             vec3 sum = c.rgb;
             float weight = 1.0;
@@ -250,21 +266,21 @@ sealed unsafe class PenumbraFilter : IDisposable
             {
                 if (k > reach) break;
                 float w = clamp(radius + 0.5 - float(k), 0.0, 1.0);
-                float tolerance = max(0.25, footprint * (float(k) * 0.5 + 1.0));
+                float tolerance = max(0.25, axisFp * (float(k) * 0.5 + 1.0));
                 for (int side = -1; side <= 1; side += 2)
                 {
                     ivec2 q = px + axis * (k * side);
                     if (!onSurface(q, at, n, tolerance)) continue;
-                    // A tap beyond a crease (a wall's foot: its pixels pass the plane's tolerance there) is another surface, with other lamps' light.
-                    if (dot(texelFetch(uPlanes, fullOf(q), 0).xyz, n) < 0.6) continue;
+                    // A tap beyond a sharp crease (a wall's foot: its pixels pass the plane's tolerance there) is another surface, with other lamps' light.
+                    if (dot(texelFetch(uPlanes, fullOf(q), 0).xyz, n) < 0.35) continue;
                     sum += inAt(q).rgb * w;
                     weight += w;
                 }
             }
             vec3 result = sum / weight;
-            // On a crease (a wall's foot) the pixel's own ray stands: what lies round it is another surface, and even a sliver of it left a lit line along the foot.
+            // On a sharp crease (a wall's foot) the pixel's own ray stands: what lies round it is another surface, and even a sliver of it left a lit line along the foot.
             if (any(greaterThan(abs(result - c.rgb), vec3(0.02))) && onCrease(px, n)) result = c.rgb;
-            outAt(px, vec4(result, radius));
+            outAt(px, vec4(result, worldSpread));
         }
         """;
 
