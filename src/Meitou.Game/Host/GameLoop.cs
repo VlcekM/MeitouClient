@@ -106,9 +106,21 @@ sealed class GameLoop(GameHost host)
     bool _lowEnd;
 
     /// <summary>
-    /// The keys this run leaves as saved (--bloom).
+    /// The keys this run leaves as saved (<see cref="RunOnlySettings.Keys"/>).
     /// </summary>
     HashSet<string> _runOnly = [];
+
+    /// <summary>
+    /// The command line sets Faithful / Meitou switches for this run (<see cref="RunOnlySettings.SetsSwitches"/>): the saved quality preset is left as
+    /// saved.
+    /// </summary>
+    bool _switchesRunOnly;
+
+    /// <summary>
+    /// The saved look (<see cref="UserConfig.FaithfulLook"/>), Given when <c>--meitou</c> / <c>--faithful</c> chose this run's
+    /// (<see cref="ApplyCommandLineLook"/>): written back in its place.
+    /// </summary>
+    (bool? Look, bool Given) _savedLook;
 
     // The cinematic camera and the squad tour; while either holds the drawn camera the rig's state is not applied.
     /// <summary>
@@ -589,7 +601,8 @@ sealed class GameLoop(GameHost host)
         _meitou = new MeitouToggle(_switches);
         _lowEnd = Environment.GetCommandLineArgs().Contains("--low-end") || host.GameOptions.BenchmarkBaseline
             || host.GameOptions.Benchmark is not null;
-        _runOnly = RunOnlySettings.Keys();
+        _runOnly = RunOnlySettings.Keys(_switches);
+        _switchesRunOnly = RunOnlySettings.SetsSwitches(_switches);
         if (_overlay is null) return;
         var values = WorldFrame.CreateSettingsPanel(_overlay, host.Gpu, host.Render,
             getHour: () => (float)host.Session.Clock.HourOfDay,
@@ -635,7 +648,7 @@ sealed class GameLoop(GameHost host)
     };
 
     /// <summary>
-    /// The saved sliders, the look the command line chose, then the saved switches and preset (unless the command line chose them).
+    /// The saved sliders, the look the command line chose, then the saved switches and preset.
     /// </summary>
     void ApplySavedGraphics()
     {
@@ -647,30 +660,45 @@ sealed class GameLoop(GameHost host)
                         && !(host.WorldOptions.Post.Upscale.Explicit && WorldFrame.UpscalerSliders.Contains(slider.Label))
                         && !TextureQualityOverridden(slider.Label, args))
                     slider.Set(Math.Clamp(v, slider.Min, slider.Max));
-        // The look as the command line chose it: Faithful or Meitou for "all", else read from the switches (not saved).
-        if (CommandLineLook() is var (given, faithfulLook) && given) host.Config.FaithfulLook = faithfulLook;
-        // The switches as saved, then the saved preset (one the launcher chose), unless the command line chose them (--meitou / --faithful):
-        // switches it moved would read as another preset.
-        if (_panel is not null && !_lowEnd && !Environment.GetCommandLineArgs().Any(a => a is "--meitou" or "--faithful"))
-        {
-            foreach (var toggle in _panel.Toggles)
-                if (!LookPresets.HiddenSwitch(toggle.Label) && !_runOnly.Contains(SwitchKey(toggle.Label))
-                        && host.Config.Graphics.TryGetValue(SwitchKey(toggle.Label), out float v) && (v >= 0.5f) != toggle.Get())
-                    toggle.Set(v >= 0.5f);
-
-            // The technique choices after the switches they stand for: the launcher writes the choice alone, and it wins (a file of switches only
-            // keeps them).
-            foreach (var choice in _panel.Sliders.Where(s => WorldFrame.ChoiceSliders.Contains(s.Label)))
-            {
-                if (host.Config.Graphics.TryGetValue(choice.Label, out float c) && MathF.Round(c) != MathF.Round(choice.Get()))
-                    choice.Set(Math.Clamp(c, choice.Min, choice.Max));
-            }
-
-            _panel.Tiers.ApplySavedPreset();
-        }
+        ApplyCommandLineLook();
+        if (_panel is not null && !_lowEnd) ApplySavedSwitches();
         if (host.GameOptions.BenchmarkBaseline) _panel?.Tiers.ApplyBenchmarkBaseline();
         if (host.GameOptions.Benchmark is { } tier) ApplyBenchmarkTier(tier);
         if (_panel is not null) Console.WriteLine(_panel.Tiers.StartLine());
+    }
+
+    /// <summary>
+    /// The look as the command line chose it: Faithful or Meitou for "all", else read from the switches; the saved look stays saved
+    /// (<see cref="SaveSettings"/>).
+    /// </summary>
+    void ApplyCommandLineLook()
+    {
+        if (CommandLineLook() is not (true, var faithfulLook)) return;
+
+        _savedLook = (host.Config.FaithfulLook, true);
+        host.Config.FaithfulLook = faithfulLook;
+    }
+
+    /// <summary>
+    /// The switches as saved but those the command line sets (<see cref="RunOnlySettings.Keys"/>), then the saved preset (one the launcher chose)
+    /// unless <c>--meitou</c> / <c>--faithful</c> chose switches: it would move them.
+    /// </summary>
+    void ApplySavedSwitches()
+    {
+        foreach (var toggle in _panel!.Toggles)
+            if (!LookPresets.HiddenSwitch(toggle.Label) && !_runOnly.Contains(SwitchKey(toggle.Label))
+                    && host.Config.Graphics.TryGetValue(SwitchKey(toggle.Label), out float v) && (v >= 0.5f) != toggle.Get())
+                toggle.Set(v >= 0.5f);
+
+        // The technique choices after the switches they stand for: the launcher writes the choice alone, and it wins (a file of switches only
+        // keeps them).
+        foreach (var choice in _panel.Sliders.Where(s => WorldFrame.ChoiceSliders.Contains(s.Label) && !_runOnly.Contains(s.Label)))
+        {
+            if (host.Config.Graphics.TryGetValue(choice.Label, out float c) && MathF.Round(c) != MathF.Round(choice.Get()))
+                choice.Set(Math.Clamp(c, choice.Min, choice.Max));
+        }
+
+        if (!RunOnlySettings.SwitchesOnCommandLine(Environment.GetCommandLineArgs())) _panel.Tiers.ApplySavedPreset();
     }
 
     /// <summary>
@@ -2613,7 +2641,8 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The settings into meitou.user.json; the command line's window and vsync overrides alone stay this run's.
+    /// The settings into meitou.user.json; the command line's window and vsync overrides, and the keys and look it sets for one run
+    /// (<see cref="_runOnly"/>, <see cref="_savedLook"/>), stay this run's.
     /// </summary>
     void SaveSettings()
     {
@@ -2638,13 +2667,30 @@ sealed class GameLoop(GameHost host)
                     host.Config.Graphics[SwitchKey(toggle.Label)] = toggle.Get() ? 1 : 0;
             }
 
-            _panel.Tiers.SavePreset();
+            if (!_switchesRunOnly) _panel.Tiers.SavePreset();
         }
         host.Config.Bindings = host.Session.Bindings.ToDictionary();
         host.Config.ModBindings = host.Session.Bindings.ModChanges(host.Config.ModBindings);
         if (!host.GameOptions.LowEnd || host.Player.UiMode != Data.Ui.UiMode.Faithful)
             host.Config.UiMode = host.Player.UiMode;   // --low-end's Faithful UI is for the run
+        SaveConfig();
+    }
+
+    /// <summary>
+    /// Writes meitou.user.json with the saved look in place of the one the command line chose for this run (<see cref="_savedLook"/>).
+    /// </summary>
+    void SaveConfig()
+    {
+        if (!_savedLook.Given)
+        {
+            host.Config.Save();
+            return;
+        }
+
+        bool? runLook = host.Config.FaithfulLook;
+        host.Config.FaithfulLook = _savedLook.Look;
         host.Config.Save();
+        host.Config.FaithfulLook = runLook;
     }
 
     /// <summary>

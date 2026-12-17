@@ -327,6 +327,11 @@ When an option maps to a settings row, it overrides that setting for the current
 
 Available switch IDs (`Enhancements.cs`): `ao`, `contact` (off by default, not enabled by `--meitou all`), `dither`, `haze`, `aa`, `shadows`, `range`, `impostors`, `reach`, `water`, `particles`, `lod`, `gi`, `tonemap`, `shafts`, `heathaze`, `night`, `planetshine`, `stars`, `nightgrade`, `clouds`, `cloudshadows`, `cloudfog`, `interiorgi`, `charlod`, `skin`, `interiorlamps`, `icons`, `blood`, `bloodsurfaces`, `footprints`, `parallax`, `displace`, `weld`, `tracers`, `dustlight`, `fog`, `movers`, `gihybrid`, `chars2` (off by default), `trails`, `contactfoam`, `objmetal` (off by default, not enabled by `--meitou all`), `gearblood` (off by default; enabled by `--meitou all`), `sway` (off by default, not enabled by `--meitou all`), `grazesun` (off by default; enabled by `--meitou all`), `dof` (off by default, not enabled by `--meitou all`), `vignette` (off by default, not enabled by `--meitou all`), `grain` (off by default, not enabled by `--meitou all`), `letterbox` (off by default, not enabled by `--meitou all`), `gtao` (off by default; requires `ao`; enabled by `--meitou all`), `lampshadows` (off by default, not in any preset), `ssr` (off by default), `traced` (off by default; enabled by `--meitou all`), `lampwarmth`, `glass`, `exposure`, `previewsun`, `editorbar`, `highclouds` (off by default, not enabled by `--meitou all`). Each switch's strength can also be adjusted from the Tab overlay.
 
+The switches these flags set are this run's alone (`RunOnlySettings.Keys`): neither read from nor written to `meitou.user.json`,
+nor the technique choice standing for one (`ao`/`gtao`: ambient occlusion type, `shadows`/`traced`: sun shadows, `gi`/`gihybrid`: global
+illumination). The run reads every other switch as saved, and keeps the saved quality preset and look: `--meitou` / `--faithful` skip applying
+the preset, and neither flag writes it or the look back.
+
 ### Offscreen benchmarks and A/B comparisons (`--screenshot`)
 
 | Option | Value | Default | What it does |
