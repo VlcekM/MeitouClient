@@ -906,7 +906,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
         var town = TownOf(world, ask.Slot);
         bool home = ask.Type == TaskType.TakeIntruderOutside;
-        Vector2? goal = home ? HomeDoor(world, cold, town) : town.IsNone ? null : Outside(world, town);
+        Vector2? goal = home ? HomeDoor(world, cold) : town.IsNone ? null : Outside(world, town);
         if (goal is not { } spot) return false;
 
         _duties.Add(new TownDuty
@@ -921,14 +921,34 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// Where 224 takes the body: the point past the home's first door (<see cref="AiSystem.LeavePoint"/>, <c>FUN_140296a40</c>); a home with no door
-    /// has its town's exit point (<see cref="Outside"/>, <b>Verified</b> <c>FUN_140335480</c>). Null without a home, or with neither door nor town.
+    /// has the exit point (<see cref="Outside"/>) of the home's own town (<see cref="HomeTown"/>), not the carrier's (<b>Verified</b>
+    /// <c>FUN_140335480</c>: the building's <c>FUN_1400f6c20</c>), so a carrier in a home beyond its town's radius has a point too (#2705). Null
+    /// without a home, or with neither door nor town.
     /// </summary>
-    Vector2? HomeDoor(World world, CharacterCold cold, CampaignTown town)
+    Vector2? HomeDoor(World world, CharacterCold cold)
     {
-        if (world.Squads.Find(cold.SquadId)?.HomeBuilding is not { } home) return null;
+        if (world.Squads.Find(cold.SquadId) is not { HomeBuilding: { } home } squad) return null;
         if (AiSystem.LeavePoint(world, home) is { } door) return door;
 
+        var town = HomeTown(world, squad, home);
         return town.IsNone ? null : Outside(world, town);
+    }
+
+    /// <summary>
+    /// The town a home building belongs to (<c>FUN_1400f6c20</c>: its root object's town, else the nearest town): a player-built one's by
+    /// <see cref="Construction.TownLookup.KeyOf"/>; a level building its squad's town, whose buildings it was given from, when that town lists it;
+    /// else the nearest town (<see cref="Construction.TownLookup.NearestKey"/>).
+    /// </summary>
+    CampaignTown HomeTown(World world, Squad squad, Meitou.Data.World.TownBuilding home)
+    {
+        if (world.Buildings.Find(home.Key) is { } site && Construction.TownLookup.TownOf(world, site) is { IsNone: false } built)
+            return built;
+
+        bool listed = (uint)squad.Town < (uint)data.Sites.Count && data.Sites[squad.Town].Buildings.Any(b => b.Key == home.Key);
+        if (listed) return CampaignTown.OfSite(squad.Town);
+
+        int nearest = Construction.TownLookup.NearestKey(world, home.Position);
+        return Construction.TownLookup.TownOfKey(nearest);
     }
 
     /// <summary>
