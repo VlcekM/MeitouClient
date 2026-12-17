@@ -500,7 +500,15 @@ shows the first failing message in this order (**Verified** unless marked):
   stays anchored over the held ghost, and camera orbit and highlighting give way there. Placement-rotation and gizmo drags keep their input;
   Meitou's precision toggle also slows mouse adjustment ([input](ui-input.md)).
 - **Commit** (`FUN_1404d5130`, `FUN_1404db5a0`, `FUN_1404d72a0`): a click queues the ghost (position relative to the
-  parent building, or height above terrain, and floor) and spawns a new ghost; Confirm assigns towns, then the factory
+  parent building, or height above terrain, and floor) and spawns a new ghost. The floor is the collision group the cursor ray met (ghost
+  `+0x128`, kept by the position update `FUN_1404d5420` from the hit): groups 10, 16, 20 and 29 (`0x20110400`) give floor 1, 11, 17, 21 and 30
+  (`0x40220800`) floor 2, 12, 18, 22 and 31 (`0x80441000`) floor 3, any other floor 0; a ghost whose byte `+0x48` is set keeps its stored
+  `+0x98` instead (**Verified**, decompile of `FUN_1404d5130`, which hands it to slot 30 `FUN_1404d2770`, the `+0x98` store). So furniture
+  placed on a floor the view shows is never stored above that floor. Meitou: the floor of the floor part the ghost's ray met
+  (`FloorSurfaces.FloorMoveHit`, read in `BuildingSync.GhostFloorAlong`), not the floor a character standing there takes, which looks 10
+  units up past hidden floors and stairs tops (#2610, **Observed** in a multiplayer server's save of 2026-12-17: three chests at the
+  ground-floor height of a player Stationhouse at an outpost, stored as floor 1, could not be picked from the ground floor's view, where they
+  are hidden, nor from floor 1's, where the upper slab covers them). Confirm assigns towns, then the factory
   `FUN_14057cc70` creates each building with its town, the player faction, rotation, parent building and floor. No
   terrain is flattened; outdoor buildings with `path mode` and `build threshold` 0 trigger a navmesh rebuild of their
   area (`FUN_1404d2c80` -> `FUN_1403a66c0`, **Observed**). That a new building starts at progress 0 with nothing

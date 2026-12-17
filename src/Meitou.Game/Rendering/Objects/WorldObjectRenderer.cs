@@ -1591,9 +1591,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         _streamer.Rooms.FloorHit(origin, direction, floor, maxDistance, HiddenSurfaceBuilding, HiddenCarrierSites)?.Position;
 
     /// <summary>
-    /// <see cref="MoveHit"/> with the building whose collision was hit, ruins included (the build ghost's).
+    /// <see cref="MoveHit"/> with the building whose collision was hit, ruins included (the build ghost's). Kept for code mods built against it
+    /// (docs/modding.md "API compatibility"); the build ghost reads the floor of the part met too (<see cref="IObjectSpace.FloorHit"/>).
     /// </summary>
     public (Vector3 Position, InteriorVolume Room)? FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        ((IObjectSpace)this).FloorHit(origin, direction, floor, maxDistance) is { } hit ? (hit.Position, hit.Room) : null;
+
+    /// <inheritdoc/>
+    (Vector3 Position, InteriorVolume Room, int Floor)? IObjectSpace.FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
         _streamer.Rooms.FloorHit(origin, direction, floor, maxDistance, HiddenSurfaceBuilding, HiddenCarrierSites, ruins: true);
 
     /// <summary>

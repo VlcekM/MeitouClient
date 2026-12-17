@@ -440,11 +440,17 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// <summary>
     /// A movement pick on this building's collision at or below the viewed floor.
     /// </summary>
-    public (float Distance, Vector3 Position)? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
+    public (float Distance, Vector3 Position)? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        FloorMoveHit(origin, direction, floor, maxDistance) is { } hit ? (hit.Distance, hit.Position) : null;
+
+    /// <summary>
+    /// <see cref="MoveHit"/> with the floor of the part the destination lies on (<see cref="FloorSurfaces.FloorMoveHit"/>).
+    /// </summary>
+    public (float Distance, Vector3 Position, int Floor)? FloorMoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
     {
         if (_floors is null || !RayMeetsBounds(origin, direction, maxDistance)) return null;
 
-        return _floors.Value.MoveHit(origin, direction, floor, maxDistance);
+        return _floors.Value.FloorMoveHit(origin, direction, floor, maxDistance);
     }
 
     /// <summary>

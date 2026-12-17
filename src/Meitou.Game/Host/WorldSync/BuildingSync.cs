@@ -713,13 +713,15 @@ sealed class BuildingSync(GameHost host)
         };
 
     /// <summary>
-    /// The movement pick's floors up to the viewed one: the build window's floor arrows choose the floor the ghost stands on.
+    /// The movement pick's floors up to the viewed one: the build window's floor arrows choose the floor the ghost stands on. The ghost's floor
+    /// is that of the part the ray met (the original's comes from the collision group its cursor ray met, <c>FUN_1404d5130</c>), not the floor a
+    /// character standing there takes (<see cref="InteriorVolume.FloorAt"/> looks 10 units up, past hidden floors and stairs tops; #2610).
     /// </summary>
     (Vector3 Position, Building.GhostFloor Floor)? GhostFloorAlong(Vector3 origin, Vector3 direction, float length)
     {
         if (host.ObjectSpace?.FloorHit(origin, direction, host.Interiors.ViewedFloorValue, length) is not { } hit) return null;
 
-        int floorIndex = hit.Room.FloorAt(hit.Position);
+        int floorIndex = hit.Floor;
         var floor = GhostFloorOf(hit.Room, floorIndex) with
         {
             Ceiling = hit.Room.CeilingAbove(hit.Position),
