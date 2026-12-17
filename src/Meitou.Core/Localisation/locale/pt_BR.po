@@ -4776,8 +4776,14 @@ msgstr "INVENTÁRIO"
 msgid "Heal Neutrals"
 msgstr "Curar neutros"
 
+msgid "Heal Players"
+msgstr "Curar jogadores"
+
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "Personagens com o trabalho de médico também curam personagens caídos de facções que não são hostis"
+
+msgid "Characters with the medic job will also heal downed characters of other players' factions that are not hostile"
+msgstr "Personagens com o trabalho de médico também curam personagens caídos das facções de outros jogadores que não são hostis"
 
 msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr "Personagens com o trabalho de médico também curarão personagens não aliados que seus personagens estiverem carregando"

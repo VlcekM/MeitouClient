@@ -39,6 +39,8 @@ sealed class SquadAiTab(PlayerInterface player)
         // Meitou-only lines (not in the original's tab).
         (SquadAi.HealNeutrals, "Heal Neutrals", "Characters with the medic job will also heal downed characters of factions that are not hostile"),
         (SquadAi.HealAll, "Heal All", "Characters with the medic job will heal any downed character, enemies included"),
+        (SquadAi.HealPlayers, "Heal Players", "Characters with the medic job will also heal downed characters of other players' factions that "
+            + "are not hostile"),
         (SquadAi.SkipCarried, "Heal Carried", "Characters with the medic job will also heal non-allied characters that your characters are carrying"),
     ];
 

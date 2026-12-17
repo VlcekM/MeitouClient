@@ -668,6 +668,9 @@ msgstr "¡El personaje {1} de {2} intentó aparecer dentro de paredes!"
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "Los personajes con el trabajo de médico también curan a personajes caídos de facciones no hostiles"
 
+msgid "Characters with the medic job will also heal downed characters of other players' factions that are not hostile"
+msgstr "Los personajes con el trabajo de médico también curan a personajes caídos de facciones no hostiles de otros jugadores"
+
 msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr "Los personajes con el trabajo de médico también curarán a los personajes no aliados que tus personajes estén cargando"
 
@@ -1496,6 +1499,9 @@ msgstr "Curar a los cargados"
 
 msgid "Heal Neutrals"
 msgstr "Curar a neutrales"
+
+msgid "Heal Players"
+msgstr "Curar a jugadores"
 
 msgid "Healing far away"
 msgstr "Curación a distancia"

@@ -2895,6 +2895,9 @@ msgstr "从你角色所在的建筑望进去时，穿过它的其他建筑构件
 msgid "Heal Neutrals"
 msgstr "治疗中立者"
 
+msgid "Heal Players"
+msgstr "治疗玩家"
+
 msgid "Heal All"
 msgstr "治疗所有人"
 
@@ -2903,6 +2906,9 @@ msgstr "治疗被搬运者"
 
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "有医疗工作的角色也会救治非敌对派系中倒下的人"
+
+msgid "Characters with the medic job will also heal downed characters of other players' factions that are not hostile"
+msgstr "有医疗工作的角色也会救治其他玩家的非敌对派系中倒下的人"
 
 msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr "拥有医疗工作的角色也会治疗你的角色正在搬运的非盟友角色"
