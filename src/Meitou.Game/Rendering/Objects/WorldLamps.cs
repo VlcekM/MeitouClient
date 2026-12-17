@@ -167,6 +167,11 @@ internal sealed class WorldLamps : IDisposable
     int _largeStart, _largeCount;
 
     /// <summary>
+    /// Per static lamp in <see cref="_lamps"/>: 0 while unknown, 1 when covered under its room's roof/floors, -1 when uncovered.
+    /// </summary>
+    sbyte[] _lampCovered = [];
+
+    /// <summary>
     /// This frame's emitter ids by building (1 on, one per interior building with a binned lamp).
     /// </summary>
     readonly Dictionary<string, uint> _emitters = new(StringComparer.Ordinal);
@@ -469,6 +474,7 @@ internal sealed class WorldLamps : IDisposable
         }
 
         _byPlacement = index;
+        _lampCovered = new sbyte[_lamps.Length];
         BuildBounds(_lamps);
         return _lamps;
     }
@@ -787,12 +793,26 @@ internal sealed class WorldLamps : IDisposable
         if (owner is not null && (room is null || room.Footprint.Length < 3 || RoomFootprint(room).Length > MaxRoomEdges)) return;
 
         // A closed building's indoor lamps stay off (matches original FUN_14054b130); uncovered rooftop lights stay lit.
-        if (room is not null && objects is not null && objects.IsClosedBuilding(room.PlacementId) && (l.Interior || room.Covered(l.Position)))
+        if (room is not null && objects is not null && objects.IsClosedBuilding(room.PlacementId) && (l.Interior || LampCovered(i, l.Position, room)))
             return;
 
         float dx = l.Position.X - eye.X, dz = l.Position.Z - eye.Z;
         float outside = MathF.Max(MathF.Sqrt(dx * dx + dz * dz) - l.Radius, 0);
         _candidates.Add((i, room, outside, CellCount(l, x0, z0)));
+    }
+
+    /// <summary>
+    /// Whether lamp <paramref name="index"/> lies under <paramref name="room"/>'s ceiling/roof collision, cached per static lamp.
+    /// </summary>
+    bool LampCovered(int index, Vector3 position, InteriorVolume room)
+    {
+        if ((uint)index >= (uint)_lampCovered.Length) return room.Covered(position);
+        sbyte cached = _lampCovered[index];
+        if (cached != 0) return cached > 0;
+
+        bool covered = room.Covered(position);
+        _lampCovered[index] = covered ? (sbyte)1 : (sbyte)-1;
+        return covered;
     }
 
     /// <summary>
