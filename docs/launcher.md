@@ -247,8 +247,10 @@ key it does not show. The game writes the schema (`--settings-schema <file>`, `L
 for every zip) from the names it saves under: top-level `UserConfig` properties in camelCase (`fullScreen`, `vSync`, `fpsLimit`) and
 every Tab panel slider and switch under `graphics` (a slider by label, `WorldFrame.*Slider`; a switch as `Meitou: <label>`, 1 on,
 0 off: the Faithful / Meitou switches and `WorldFrame.*Switch`), with names and hints from the in-game menu. So a renamed or new
-setting reaches the launcher with its release; the launcher knows none of them. A version without a schema (older), or with a newer
-`format`, gets no page. Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyway; the game ignores their keys.
+setting reaches the launcher with its release; the launcher knows none of them. The schema also names the release (`gameVersion`, its tag) and
+the code-mod API range it loads (`codeModApi`), which the Mods page judges that release's code mods by, whatever the schema's `format`
+([modding-dependencies](modding-dependencies.md#launcher)). A version without a schema (older), or with a newer `format`, gets no page.
+Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyway; the game ignores their keys.
 
 - The schema is also the catalogue the game's own Display and Graphics pages are drawn from ([native-ui](native-ui.md)), so the launcher's
   rows and the game's are the same: names, ranges, value text, choices, impact (`impact`, beside the name) and order.

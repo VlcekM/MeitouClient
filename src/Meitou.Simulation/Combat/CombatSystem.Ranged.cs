@@ -615,8 +615,9 @@ public sealed partial class CombatSystem : IProjectileSource
         }
 
         s.ReloadLeft -= dt;
-        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Crossbows, dt, RangedFormulas.CrossbowXp, ExperienceSource.Ranged);
-        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Dexterity, dt, RangedFormulas.DexterityReloadXp, ExperienceSource.Ranged);
+        float xpSeconds = world.FrameSeconds(dt);
+        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Crossbows, xpSeconds, RangedFormulas.CrossbowXp, ExperienceSource.Ranged);
+        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Dexterity, xpSeconds, RangedFormulas.DexterityReloadXp, ExperienceSource.Ranged);
         if (s.ReloadLeft > 0) return;
 
         s.ReloadLeft = 0;
@@ -710,8 +711,9 @@ public sealed partial class CombatSystem : IProjectileSource
     {
         var x = cold.Fighter!.Crossbow!;
         s.RangedState = (byte)RangedStates.Aiming;
-        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Perception, dt, RangedFormulas.PerceptionXp, ExperienceSource.Ranged);
-        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Crossbows, dt, RangedFormulas.CrossbowXp, ExperienceSource.Ranged);
+        float xpSeconds = world.FrameSeconds(dt);
+        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Perception, xpSeconds, RangedFormulas.PerceptionXp, ExperienceSource.Ranged);
+        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Crossbows, xpSeconds, RangedFormulas.CrossbowXp, ExperienceSource.Ranged);
         if (s.Steady > 0)
         {
             s.Steady -= dt;

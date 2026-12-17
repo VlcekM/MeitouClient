@@ -92,19 +92,21 @@ static class BlueprintReading
         if (ContainerAccess.ContainerFor(world, site, read.Reader, out var reader) is not { } container) return FromMachine(world, read);
         if (reader is null || seat.OpenContainer != site) return null;
 
-        return FromContainer(world, container, reader, read);
+        return FromContainer(world, seat.Faction, container, reader, read);
     }
 
     /// <summary>
     /// The item of the seat's open container, with the reader in reach of it. Another faction's container is read as a take is made: when that is
-    /// stealing, the steal roll is made (<see cref="Production.ProductionSystem.Caught"/>), and caught, nothing is learned.
+    /// stealing, the steal roll is made (<see cref="Production.ProductionSystem.Caught"/>), and caught, nothing is learned. A map
+    /// <paramref name="faction"/> read already is refused before the roll.
     /// </summary>
-    static ItemInstance? FromContainer(World world, Locks.Fixture container, CharacterCold reader, ReadBlueprint read)
+    static ItemInstance? FromContainer(World world, PlayerFaction faction, Locks.Fixture container, CharacterCold reader, ReadBlueprint read)
     {
         if (container.Contents is not { } grid) return null;
 
         var item = grid.Items.ElementAtOrDefault(read.Item.Index);
         if (!HeldItems.Matches(item, read.Item, section: false)) return null;
+        if (IsMap(item!) && MapItems.ReadAgain(world.LearnInPlace, faction.MapsRead, item!.Record)) return null;
 
         bool theft = container.Owner >= 0 && container.Owner != reader.Faction && Crime.CrimeSystem.IsStealing(world, container);
         return theft && Production.ProductionSystem.Caught(world, container, read.Reader, room: true) ? null : item;

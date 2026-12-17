@@ -501,10 +501,10 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             cold.HearingXp = 0;
         }
 
-        // Sneak XP (FUN_1408586d0 / FUN_1408c65a0, Verified): with the player (FUN_140856bc0), not in a bed or cage or carried, while moving, and
-        // only with someone about; a watcher of the last 4 s gives the noticed rate. The original also pays x0.1 to a sneaker standing still that a
-        // hostile targets (not modelled: none then).
-        if ((cold.Orders & CharacterOrders.Sneak) != 0 && !medical.Incapacitated
+        // Sneak XP (FUN_1408586d0 / FUN_1408c65a0, Verified): once a frame (World.FrameSeconds), with the player (FUN_140856bc0), not in a bed or
+        // cage or carried, while moving, and only with someone about; a watcher of the last 4 s gives the noticed rate. The original also pays x0.1
+        // to a sneaker standing still that a hostile targets (not modelled: none then).
+        if ((cold.Orders & CharacterOrders.Sneak) != 0 && !medical.Incapacitated && world.FrameSeconds(dt) > 0
             && world.Players.WithHuman(world, cold)
             && cold.InSomething == Locks.HeldState.None && cold.CarriedBy.IsNone)
         {

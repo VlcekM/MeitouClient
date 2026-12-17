@@ -76,6 +76,12 @@ public static class SaveLoader
     public const string FactionColourKey = "meitou faction color";
 
     /// <summary>
+    /// Meitou-only CAMERA string, written only when not empty: the MAP_ITEM ids the player faction read under Learn in place, joined by <c>|</c>
+    /// (<see cref="Player.PlayerFaction.MapsRead"/>). The original ignores it.
+    /// </summary>
+    public const string MapsReadKey = "meitou maps read";
+
+    /// <summary>
     /// Loads <paramref name="save"/> into <paramref name="world"/> (see the class summary); returns what the load kept and noted.
     /// </summary>
     public static LoadedSave Load(World world, SaveGame save, PopulationData data, SaveLoadOptions? options = null)
@@ -239,8 +245,8 @@ public static class SaveLoader
     }
 
     /// <summary>
-    /// The player: its faction (renamed or not), money, squad AI switches, bed, dialogue line uses and town knowledge, known factions and uniques;
-    /// returns its faction.
+    /// The player: its faction (renamed or not), money, squad AI switches, bed, dialogue line uses, maps read, town knowledge, known factions and
+    /// uniques; returns its faction.
     /// </summary>
     static int LoadPlayer(World world, SaveGame save, PopulationData data, SaveLoadOptions options)
     {
@@ -268,6 +274,8 @@ public static class SaveLoader
         world.Player.BanditsLoot = !camera.Record.Floats.ContainsKey("cod") || camera.Record.Bools.GetValueOrDefault("bl", true);
         BedSave.Read(camera.Record, world);
         LineUseSave.Read(camera.Record, world, data.Dialogue);
+        if (camera.Record.Strings.GetValueOrDefault(MapsReadKey) is { Length: > 0 } mapsRead)
+            world.Player.Seat.Faction.SetMapsRead(mapsRead.Split('|', StringSplitOptions.RemoveEmptyEntries));
         LoadTownKnowledge(save, data, world.Player);
         world.Player.KnownFactions = KnownFactions(playerFaction, data, world.Player, options);
         LoadUniques(camera.Record, data, world.Uniques);

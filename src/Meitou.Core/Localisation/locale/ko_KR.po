@@ -575,6 +575,9 @@ msgstr "건물, 바위, 캐릭터가 램프 빛을 가립니다. 레이 트레�
 msgid "Built for Meitou {1} (checked when the game starts)"
 msgstr "Meitou {1}용 (게임 시작 시 확인)"
 
+msgid "Built for Meitou {1}"
+msgstr "Meitou {1}용"
+
 msgid "Built in"
 msgstr "내장"
 

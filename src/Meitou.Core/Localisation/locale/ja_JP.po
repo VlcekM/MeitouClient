@@ -575,6 +575,9 @@ msgstr "建物、岩、キャラクターがランプの光を遮ります。レ
 msgid "Built for Meitou {1} (checked when the game starts)"
 msgstr "Meitou {1} 用（ゲーム起動時に確認）"
 
+msgid "Built for Meitou {1}"
+msgstr "Meitou {1} 用"
+
 msgid "Built in"
 msgstr "組み込み"
 

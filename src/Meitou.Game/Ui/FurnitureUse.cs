@@ -88,15 +88,15 @@ sealed class FurnitureUse(PlayerInterface player)
     }
 
     /// <summary>
-    /// The selected characters carrying someone.
+    /// The selected characters carrying someone, and the carriers of selected ones (<see cref="PlayerInterface.OrderTakers()"/>).
     /// </summary>
-    CharacterId[] Carriers() => [.. player.Selected().Where(c => !c.Carrying.IsNone).Select(c => c.Id)];
+    CharacterId[] Carriers() => [.. player.OrderTakers().Where(c => !c.Carrying.IsNone).Select(c => c.Id)];
 
     /// <summary>
     /// The selected characters carrying someone a cage takes: no animal. The original's cage rows give Put in (108) only when the carried
     /// character's animal test (vfunc <c>0x248</c>) is null, and no row at all for a carried animal (<c>FUN_1407a6bc0</c>, <b>Verified</b>; #1048).
     /// </summary>
-    CharacterId[] CageCarriers() => [.. player.Selected().Where(c => !c.Carrying.IsNone && !CarriesAnimal(c)).Select(c => c.Id)];
+    CharacterId[] CageCarriers() => [.. player.OrderTakers().Where(c => !c.Carrying.IsNone && !CarriesAnimal(c)).Select(c => c.Id)];
 
     /// <summary>
     /// Whether the one <paramref name="carrier"/> carries is an animal.
@@ -147,7 +147,7 @@ sealed class FurnitureUse(PlayerInterface player)
         var carriers = Carriers();
         var verbs = new List<(string Caption, Action Give)>
         {
-            player.Selected().LastOrDefault() is { } lead && !lead.Carrying.IsNone
+            player.OrderTakers().LastOrDefault() is { } lead && !lead.Carrying.IsNone
                 ? ("Put in Bed", () => PutIn(bed, carriers))
                 : ("Sleep", () => SleepIn(bed)),
         };

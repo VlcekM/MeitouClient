@@ -642,7 +642,7 @@ public sealed partial class ProductionSystem
         {
             m.Operators++;
             cold.Operating = true;
-            TrainingXp(cold, m.Data, dt);
+            TrainingXp(world, cold, m.Data, dt);
             return;
         }
 
@@ -669,7 +669,7 @@ public sealed partial class ProductionSystem
             bool there = mind.Behaviour is Ai.AiBehaviour.Sit or Ai.AiBehaviour.Relax && (CharacterTask)table.Next[i].Task == CharacterTask.Idle;
             if (!Able(cold) || !there || Data(record) is not { } data) continue;
 
-            if (data.IsTraining) TrainingXp(cold, data, dt);
+            if (data.IsTraining) TrainingXp(world, cold, data, dt);
             else if (spot.Piece is { } piece && TownWork(world, piece) is { } m) PretendOperate(world, i, cold, m, dt);
             else OperatingXp(world, cold, data.Stat, dt);
         }

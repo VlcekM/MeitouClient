@@ -157,6 +157,11 @@ public sealed record SeatView
     public bool BanditsLoot { get; init; } = true;
 
     /// <summary>
+    /// The maps the faction has read under Learn in place (<see cref="PlayerFaction.MapsRead"/>), for the map's tooltip.
+    /// </summary>
+    public IReadOnlyList<string> MapsRead { get; init; } = [];
+
+    /// <summary>
     /// The view of <paramref name="seat"/> and its faction in <paramref name="roster"/>; <paramref name="factionId"/> is the faction's string id.
     /// </summary>
     internal static SeatView Of(PlayerSeat seat, string factionId, PlayerRoster roster)
@@ -193,6 +198,7 @@ public sealed record SeatView
             GuardRadius = faction.GuardRadius,
             GuardAnimals = faction.GuardAnimals,
             BanditsLoot = faction.BanditsLoot,
+            MapsRead = faction.MapsRead,
         };
     }
 }

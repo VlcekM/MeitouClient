@@ -516,8 +516,9 @@ public static class HubProtocol
     /// Version 48: a mod bolt's own tracer length (<see cref="ProjectileSnapshot.TracerLength"/>).
     /// Version 49: the debug "1s build", "1s craft" and "Discover all towns" (<see cref="DebugFastBuild"/>, <see cref="DebugFastCraft"/>,
     /// <see cref="DebugDiscoverTowns"/>, <see cref="Player.SeatView.FastBuild"/>, <see cref="Player.SeatView.FastCraft"/>).
+    /// Version 50: the maps a faction has read under Learn in place (<see cref="Player.SeatView.MapsRead"/>).
     /// </summary>
-    public const int Version = 49;
+    public const int Version = 50;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
