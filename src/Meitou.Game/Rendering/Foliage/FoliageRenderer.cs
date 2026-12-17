@@ -4894,6 +4894,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly List<(uint Sprite, uint Coverage, float Range)> _rayGrassTypes = [];
 
     /// <summary>
+    /// Sorts <see cref="RayGrass"/>'s patches by distance.
+    /// </summary>
+    readonly Gi.KeySort<float, RayGrassPatch> _rayGrassSort = new();
+
+    /// <summary>
     /// Cached delegate for <see cref="DrawnRange"/>, passed to <see cref="FoliageRayScene.Instances"/> without per-call allocation.
     /// </summary>
     Func<FoliageGroup, float>? _drawnRange;
@@ -5056,7 +5061,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             }
         }
 
-        into.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+        _rayGrassSort.Sort(into, static patch => patch.Distance);
     }
 
     /// <summary>

@@ -3,6 +3,7 @@ using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Objects;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Meitou.Data.World;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
 using Silk.NET.Vulkan;
@@ -145,6 +146,11 @@ sealed unsafe class TracedGrass : IDisposable
     /// The patches in this frame's scene, with their sprites.
     /// </summary>
     readonly List<(Entry Entry, uint Sprite, float Sunk, uint Coverage)> _shown = [];
+
+    /// <summary>
+    /// Sorts <see cref="_shown"/> (<see cref="ShownKey"/>).
+    /// </summary>
+    readonly KeySort<ulong, (Entry Entry, uint Sprite, float Sunk, uint Coverage)> _shownSort = new();
 
     /// <summary>
     /// The keys of the entries unused for too long.
@@ -855,7 +861,7 @@ sealed unsafe class TracedGrass : IDisposable
 
         UpdateMap(open);
         // Emit grass instances in stable world-space order so neither orbiting nor rebuilding one swaying BLAS reshuffles the tail and defeats TLAS reuse/refit.
-        _shown.Sort(CompareShown);
+        _shownSort.Sort(_shown, ShownKey);
         _cachedEmitValid = false;
         _steadyValid = complete && !_patchesRising;
         _steadyCutsHash = _cutsHash;
@@ -956,12 +962,11 @@ sealed unsafe class TracedGrass : IDisposable
     /// Deterministic world-space order for <see cref="_shown"/> (<see cref="Entry.Corner"/> XZ, then <see cref="Entry.FirstBlade"/>), invariant
     /// across camera turns and single-patch BLAS rebuilds.
     /// </summary>
-    static int CompareShown((Entry Entry, uint Sprite, float Sunk, uint Coverage) a, (Entry Entry, uint Sprite, float Sunk, uint Coverage) b)
+    static ulong ShownKey((Entry Entry, uint Sprite, float Sunk, uint Coverage) shown)
     {
-        int c = a.Entry.Corner.X.CompareTo(b.Entry.Corner.X);
-        if (c != 0) return c;
-        c = a.Entry.Corner.Z.CompareTo(b.Entry.Corner.Z);
-        return c != 0 ? c : a.Entry.FirstBlade.CompareTo(b.Entry.FirstBlade);
+        ulong column = (ulong)MathF.Round((shown.Entry.Corner.X + WorldLayout.HalfWorldSize) / FoliageRenderer.RayGrassPageSize);
+        ulong row = (ulong)MathF.Round((shown.Entry.Corner.Z + WorldLayout.HalfWorldSize) / FoliageRenderer.RayGrassPageSize);
+        return column << 48 | row << 32 | shown.Entry.FirstBlade;
     }
 
     /// <summary>
