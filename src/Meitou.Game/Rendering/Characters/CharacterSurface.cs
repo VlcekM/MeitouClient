@@ -317,36 +317,34 @@ static class CharacterSurface
             vec3 p = vBind * scale;
             float wetAmt = view.fogDistance > 0.0 ? max(vInterior == 0u ? uWeatherWet.x : 0.0, soak) : 0.0;
 
-            // Multi-scale moisture/oil patches (12 cm, 3 cm, 8 mm): breaks up makeWet's uniform 0.50 gloss between damp (~0.22) and slick (~0.64).
+            // Multi-scale moisture/oil patches (12 cm, 3.5 cm, 1 cm): breaks up makeWet's uniform 0.50 gloss between damp (~0.26) and slick (~0.60).
             float finePatch = 1.0 - smoothstep(0.015, 0.05, pixel);
-            float patchNoise = 0.55 * wetNoise(p / 1.2) + 0.30 * wetNoise(p / 0.3) + 0.15 * mix(0.5, wetNoise(p / 0.08), finePatch);
+            float patchNoise = 0.55 * wetNoise(p / 1.2) + 0.30 * wetNoise(p / 0.35) + 0.15 * mix(0.5, wetNoise(p / 0.1), finePatch);
             float wetFilm = smoothstep(0.15, 0.9, wetAmt) * clamp((gloss - dryGloss) / max(0.5 - dryGloss, 0.05), 0.0, 1.0);
             if (wetFilm > 0.0)
             {
-                float slick = smoothstep(0.28, 0.78, patchNoise);
-                float targetGloss = mix(max(dryGloss, 0.22), 0.64, slick);
+                float slick = smoothstep(0.25, 0.78, patchNoise);
+                float targetGloss = mix(max(dryGloss, 0.26), 0.60, slick);
                 gloss = mix(gloss, targetGloss, 0.85 * wetFilm * skin);
             }
-            skinRoughnessBias = (0.5 - patchNoise) * mix(0.10, 0.14, wetFilm) * skin;
+            skinRoughnessBias = (0.5 - patchNoise) * mix(0.08, 0.14, wetFilm) * skin;
 
-            // Skin micro-grain (3 mm), pores (0.8 mm) and gentle wet-film contour (2.5 cm), projected onto the surface tangent plane.
-            float grainFade = 1.0 - smoothstep(0.008, 0.032, pixel);
-            float poreFade = 1.0 - smoothstep(0.002, 0.008, pixel);
-            float filmFade = wetFilm * (1.0 - smoothstep(0.04, 0.14, pixel));
+            // Fine human skin micro-texture (0.9 mm micro-grain and 0.3 mm pores only — no coarse mm bumps), gently projected onto the tangent plane.
+            float microFade = 1.0 - smoothstep(0.0025, 0.009, pixel);
+            float poreFade = 1.0 - smoothstep(0.0008, 0.003, pixel);
             skinPoreResolved = poreFade * skin;
-            if (grainFade > 0.0 || poreFade > 0.0 || filmFade > 0.0)
+            if (microFade > 0.0 || poreFade > 0.0)
             {
                 vec3 X = vAxisX / max(scale, 1e-6), Y = normalize(vColour.xyz), Z = normalize(cross(X, Y));
                 vec3 nb = vec3(dot(n, X), dot(n, Y), dot(n, Z));
                 vec3 grad = vec3(0.0);
-                if (grainFade > 0.0) grad += skinNoiseGrad(p / 0.03) * (0.16 * grainFade);
-                if (poreFade > 0.0) grad += skinNoiseGrad(p / 0.008) * (0.30 * poreFade);
-                if (filmFade > 0.0) grad += skinNoiseGrad(p / 0.25) * (0.10 * filmFade);
-                grad *= mix(1.0, 0.78, wetFilm) * skin;
+                if (microFade > 0.0) grad += skinNoiseGrad(p / 0.009) * (0.055 * microFade);
+                if (poreFade > 0.0) grad += skinNoiseGrad(p / 0.003) * (0.095 * poreFade);
+                grad *= mix(1.0, 0.75, wetFilm) * skin;
                 grad -= nb * dot(grad, nb);
                 n = normalize(n - (X * grad.x + Y * grad.y + Z * grad.z));
             }
-            skinFuzz = skin * mix(0.22, 0.08, wetFilm);
+            skinFuzz = skin * mix(0.20, 0.08, wetFilm);
         }
 
         // Drops of water on a wet character (docs/character-renderer.md "Water beads"): where the weather or the water's mark leaves the surface wet, drops stand on it
