@@ -8,7 +8,9 @@ differs. Little-endian; strings=int32 byte count+bytes, any bytes ([Strings](#st
 ## Merging
 
 **Verified original loader** table keyed exact case-sensitive StringId, files in load order.
-Bit0 only controls missing-base warning; both new/modifying records merge or create. Retain
+Bit0 only controls missing-base warning; both new/modifying records merge or create. The warning is
+`[Mods] Item <name> (<string id>) modified by <mod> does not exist` (**Verified**: harness 1.0.65, `kenshi_info.log`, a mod whose
+RACE change has no base); the record then exists with only that change's fields and its type, so lookups and reference lists find it. Retain
 first definition's type even if later record differs. New takes name; existing renames when bit1,
 independent of bit0. Each key merges within its own bool/float/int/vec3/vec4/string/filename table;
 same spelling in other kinds remains distinct. Missing fields remain; an empty string/filename overwrites like any value
