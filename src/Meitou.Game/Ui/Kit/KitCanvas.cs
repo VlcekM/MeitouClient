@@ -952,7 +952,7 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a live squad portrait tile with hover lift, selection scale/bar, combat/hurt crimson glow, hit flash, floating status icons (heart, zzz),
+    /// Draws a live squad portrait tile with hover lift, selection scale/bar, combat/hurt crimson glow, hit flash, floating status icons (cross, zzz),
     /// and pulsing under-attack name. Returns interaction results for selection, camera focus, and context menu.
     /// </summary>
     public (bool Clicked, bool DoubleClicked, bool RightClicked) PortraitTile(
@@ -1075,7 +1075,7 @@ internal sealed class KitCanvas
             Renderer.Rect(frameR, UiTokens.Rgba(44, 38, 32, 0.90f), rad, rimCol, rimWidth);
         }
 
-        // Compact floating status icons in the top-right corner of the portrait (zzz, red heart)
+        // Compact floating status icons in the top-right corner of the portrait (zzz, red cross)
         DrawPortraitStatusIcons(frameR, isUnconscious, needsHealing);
 
         // Clear selection indicator bar beneath portrait
@@ -1113,7 +1113,7 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws compact floating status icons (sleep <c>zZz</c> and injury red heart) without background boxes in the top-right corner of a portrait.
+    /// Draws compact floating status icons (sleep <c>zZz</c> and injury red cross) without background boxes in the top-right corner of a portrait.
     /// </summary>
     void DrawPortraitStatusIcons(UiRect frameR, bool isUnconscious, bool needsHealing)
     {
@@ -1132,7 +1132,7 @@ internal sealed class KitCanvas
         }
 
         if (needsHealing)
-            DrawHeartIcon(new UiRect(ix, iy, iconSize, iconSize));
+            DrawCrossIcon(new UiRect(ix, iy, iconSize, iconSize));
     }
 
     /// <summary>
@@ -1164,33 +1164,28 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a small floating red heart with a subtle dark shadow for injured or bleeding characters that need healing.
+    /// Draws a small floating red medical cross with a subtle dark shadow for injured or bleeding characters that need healing.
     /// </summary>
-    void DrawHeartIcon(UiRect r)
+    void DrawCrossIcon(UiRect r)
     {
         float sh = MathF.Max(0.8f, 1.0f * Scale);
-        DrawHeartShape(new UiRect(r.X + sh * 0.8f, r.Y + sh, r.Width, r.Height), UiTokens.Rgba(10, 6, 5, 0.78f));
-        DrawHeartShape(r, UiTokens.Hex(0xe83b35));
+        DrawCrossShape(new UiRect(r.X + sh * 0.8f, r.Y + sh, r.Width, r.Height), UiTokens.Rgba(10, 6, 5, 0.80f));
+        DrawCrossShape(r, UiTokens.Hex(0xe83b35));
     }
 
     /// <summary>
-    /// Draws a vector heart silhouette filling <paramref name="r"/> from two circular lobes and a lower point.
+    /// Draws a crisp medical cross filling <paramref name="r"/> from two centered perpendicular bars.
     /// </summary>
-    void DrawHeartShape(UiRect r, Vector4 colour)
+    void DrawCrossShape(UiRect r, Vector4 colour)
     {
-        float w = r.Width;
-        float h = r.Height;
-        float lobeD = w * 0.56f;
-        float lobeR = lobeD * 0.5f;
-        float lobeY = r.Y + h * 0.06f;
+        float armLen = r.Width * 0.84f;
+        float armThick = MathF.Max(2.5f, r.Width * 0.30f);
+        float cx = r.X + r.Width * 0.5f;
+        float cy = r.Y + r.Height * 0.5f;
+        float cr = MathF.Max(0.5f, 1.0f * Scale);
 
-        Renderer.Rect(new UiRect(r.X, lobeY, lobeD, lobeD), colour, lobeR);
-        Renderer.Rect(new UiRect(r.X + w - lobeD, lobeY, lobeD, lobeD), colour, lobeR);
-        Renderer.Triangle(
-            new Vector2(r.X + w * 0.05f, r.Y + h * 0.42f),
-            new Vector2(r.X + w * 0.95f, r.Y + h * 0.42f),
-            new Vector2(r.X + w * 0.50f, r.Y + h * 0.94f),
-            colour);
+        Renderer.Rect(new UiRect(cx - armLen * 0.5f, cy - armThick * 0.5f, armLen, armThick), colour, cr);
+        Renderer.Rect(new UiRect(cx - armThick * 0.5f, cy - armLen * 0.5f, armThick, armLen), colour, cr);
     }
 
     /// <summary>

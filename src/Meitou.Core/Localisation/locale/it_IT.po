@@ -10108,5 +10108,5 @@ msgstr "I limiti di personaggi e squadre devono essere numeri da {1} a {2}."
 msgid "Status icons"
 msgstr "Icone di stato"
 
-msgid "Show injury heart and sleep icons on squad portraits."
-msgstr "Mostra il cuore di ferita e l'icona del sonno sui ritratti della squadra."
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "Mostra la croce di ferita e l'icona del sonno sui ritratti della squadra."

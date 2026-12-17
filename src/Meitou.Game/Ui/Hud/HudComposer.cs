@@ -1187,7 +1187,7 @@ internal sealed class HudComposer : IDisposable
             _squadOptions.Add(MeitouDockOption.Toggle(
                 "squad-status-icons",
                 Loc.Tr("Status icons"),
-                Loc.Tr("Show injury heart and sleep icons on squad portraits."),
+                Loc.Tr("Show injury cross and sleep icons on squad portraits."),
                 () => cfg.HudSquadStatusIcons,
                 on => cfg.HudSquadStatusIcons = on));
 

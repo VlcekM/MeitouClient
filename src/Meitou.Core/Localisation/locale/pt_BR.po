@@ -10524,5 +10524,5 @@ msgstr "Os limites de personagens e esquadrões devem ser números de {1} a {2}.
 msgid "Status icons"
 msgstr "Ícones de estado"
 
-msgid "Show injury heart and sleep icons on squad portraits."
-msgstr "Mostrar o coração de ferimento e o ícone de sono nos retratos do esquadrão."
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "Mostrar a cruz de ferimento e o ícone de sono nos retratos do esquadrão."

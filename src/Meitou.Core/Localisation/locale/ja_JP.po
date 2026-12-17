@@ -10104,5 +10104,5 @@ msgstr "キャラクター数と部隊の上限は {1} から {2} の数値で�
 msgid "Status icons"
 msgstr "状態アイコン"
 
-msgid "Show injury heart and sleep icons on squad portraits."
-msgstr "部隊ポートレートに負傷のハートと睡眠アイコンを表示する。"
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "部隊ポートレートに負傷の十字と睡眠アイコンを表示する。"

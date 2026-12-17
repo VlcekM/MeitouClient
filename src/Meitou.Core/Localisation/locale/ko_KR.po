@@ -10104,5 +10104,5 @@ msgstr "캐릭터 및 분대 제한은 {1}에서 {2} 사이의 숫자여야 합�
 msgid "Status icons"
 msgstr "상태 아이콘"
 
-msgid "Show injury heart and sleep icons on squad portraits."
-msgstr "분대 초상화에 부상 하트와 수면 아이콘을 표시합니다."
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "분대 초상화에 부상 십자가와 수면 아이콘을 표시합니다."

@@ -10108,5 +10108,5 @@ msgstr "Les limites de personnages et d'escouades doivent être des nombres de {
 msgid "Status icons"
 msgstr "Icônes d'état"
 
-msgid "Show injury heart and sleep icons on squad portraits."
-msgstr "Afficher le cœur de blessure et l'icône de sommeil sur les portraits de l'escouade."
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "Afficher la croix de blessure et l'icône de sommeil sur les portraits de l'escouade."

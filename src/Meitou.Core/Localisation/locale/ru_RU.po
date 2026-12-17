@@ -10112,5 +10112,5 @@ msgstr "Ограничения персонажей и отрядов должн
 msgid "Status icons"
 msgstr "Значки состояния"
 
-msgid "Show injury heart and sleep icons on squad portraits."
-msgstr "Показывать сердечко ранения и значок сна на портретах отряда."
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "Показывать крестик ранения и значок сна на портретах отряда."

@@ -10917,5 +10917,5 @@ msgstr "角色与小队上限必须是 {1} 到 {2} 之间的数字。"
 msgid "Status icons"
 msgstr "状态图标"
 
-msgid "Show injury heart and sleep icons on squad portraits."
-msgstr "在队伍头像上显示受伤红心与昏迷图标。"
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "在队伍头像上显示受伤十字与昏迷图标。"
