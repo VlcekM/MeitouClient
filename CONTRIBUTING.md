@@ -53,6 +53,20 @@ Not accepted at the moment:
 2. For anything beyond bugfixing, DM VlcekM first. I am sorry, but again, code is cheap, mental bandwidth is in short supply 😓
 3. If it's a PR for a code hook, consider how practical it would be to do with a regular harmony patch instead
 
+## Code hooks
+
+A new code hook for mods, or a change to an existing one, should meet all of these:
+
+1. Check first. Make sure nothing in the game already does this. If an existing hook is close, widen it instead of adding a new one.
+2. Make it general. Build it so lots of different mods can use it, not just the one you're making right now.
+3. Cover every case. If something can happen in five different ways, the hook catches all five, not just the one you noticed.
+4. Mods must get along. Several mods can use the same hook at once without breaking each other, and one mod can't quietly undo what another did.
+5. One broken mod can't break the game. If a mod crashes inside the hook, that mod gets switched off and the game keeps going.
+6. Unmodded play stays exactly the same. If no mod uses the hook, the game plays, saves and runs at the same speed as before.
+7. Keep it fast. Measure the speed, don't guess, especially for anything that runs every frame or for every character.
+8. Don't break existing mods. Mods built for the old version keep working.
+9. Test it for real. Check it in the game before it goes up, not just on paper.
+
 ## Sending a pull request
 
 - Bundle bugfixes/related changes into one larger PR, sensibly
