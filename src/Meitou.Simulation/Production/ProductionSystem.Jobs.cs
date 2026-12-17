@@ -458,12 +458,15 @@ public sealed partial class ProductionSystem
             if (Beds.FindFor(world, slot) is { } free) return (TaskType.GoHomeAndGoToBed, free.Id);
         }
 
+        // Sit when idle passes over a seat closed to the public itself (BuildSite.Public, a code mod's reserved seat), as the AI goal's sitting
+        // around does (Ai.IdleSeatPolicy); the building's own flag is not asked, so the player's people still sit in their private houses.
         if ((options & SquadAi.Sit) != 0)
         {
-            if (on == TaskType.SitAround && cold.OperateSite is { } seat && Site(world, seat) is { } kept && Gap(kept.Position, at) <= SeatRange)
+            if (on == TaskType.SitAround && cold.OperateSite is { } seat && Site(world, seat) is { Public: true } kept
+                && Gap(kept.Position, at) <= SeatRange)
                 return (TaskType.SitAround, seat);
 
-            if (NearestSite(world, cold, at, SeatRange, world.Machines.Seats, IsSeat, (s, m) => Free(world, cold, s, m)) is { } free)
+            if (NearestSite(world, cold, at, SeatRange, world.Machines.Seats, IsSeat, (s, m) => s.Public && Free(world, cold, s, m)) is { } free)
                 return (TaskType.SitAround, free);
         }
 

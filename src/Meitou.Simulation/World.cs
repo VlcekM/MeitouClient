@@ -280,7 +280,7 @@ public sealed partial class World : IDisposable
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
-            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers,
+            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers, IdleSeats,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -1037,6 +1037,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     internal Production.ProductionHoldHooks ProductionHolds { get; } = new();
     /// <summary>
+    /// Autonomous furniture permissions and explicit seating reservations.
+    /// </summary>
+    internal Ai.IdleSeatPolicy IdleSeats { get; } = new();
+    /// <summary>
     /// The camera the host last passed (<see cref="CameraViewCommand"/>); null: none, nothing is tested against a screen.
     /// </summary>
     public CameraViewCommand? View { get; internal set; }
@@ -1760,6 +1764,9 @@ public sealed partial class World : IDisposable
 
             prof?.Lap(TickProfile.Schedule, k);
         }
+
+        // Check current seat privacy and explicit reservations only after every system's serial schedule.
+        SystemOf<Ai.AiSystem>()?.RevalidateSeats(this);
 
         // The chooser's serial look, after the systems' (the minds they give), before the think reads it.
         Decisions.Look(this);
