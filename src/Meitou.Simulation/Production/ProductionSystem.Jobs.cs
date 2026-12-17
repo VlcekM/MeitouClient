@@ -634,7 +634,8 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// Whether the character is on the implicit job <paramref name="row"/>, able to act, its commitment
-    /// (<see cref="CharacterCold.ImplicitCommitUntil"/>) not passed, and the job's place still there (a bed's fixture, a seat's built site).
+    /// (<see cref="CharacterCold.ImplicitCommitUntil"/>) not passed, and the job's place still there (a bed's fixture, a seat's built site still open
+    /// to the public itself, <see cref="BuildSite.Public"/>: a sitter on a seat closed that way gets up whatever its commitment).
     /// </summary>
     bool ImplicitCommitted(World world, int slot, TaskType row)
     {
@@ -643,7 +644,7 @@ public sealed partial class ProductionSystem
         if (PermaJobs.ListJob(cold, (CharacterTask)table.Next[slot].Task) is not { Implicit: true } job || job.Row != row) return false;
         if (world.GameHours >= cold.ImplicitCommitUntil || !Able(cold) || cold.OperateSite is not { } place) return false;
 
-        return row == TaskType.GoHomeAndGoToBed ? world.Fixtures.Find(place) is not null : Site(world, place) is { Complete: true };
+        return row == TaskType.GoHomeAndGoToBed ? world.Fixtures.Find(place) is not null : Site(world, place) is { Complete: true, Public: true };
     }
 
     /// <summary>

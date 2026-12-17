@@ -1111,6 +1111,7 @@ sealed class TownPlaceClaims(PopulationData data)
                 Release(world, board, spot);
                 board.SeatClaims.Remove(slot);
                 board.SeatClaimBuildings.Remove(slot);
+                board.StaySeatClaims.Remove(slot);
                 board.UnpoweredSeats.Remove(slot);
                 AiSystem.AbandonSeat(world, slot, sitting: false);
             }
