@@ -1043,6 +1043,11 @@ needs a merge for character sets, element lists and the tables. A delta from the
 link of `--listen` and `--connect`; `--transport tcp` keeps the TCP one ([launch options](launch-options.md)). A server listens on one kind; `Transports.Listen` and `Transports.ConnectAsync` map a
 `TransportKind` (`Udp`, `Tcp`) to the links, and `TransportAddress.TryParse` reads `host:port` (the `--transport` kind), `udp://host:port` and `tcp://host:port`.
 
+**Binding.** A listener binds every address unless `--listen-bind` names one (`Transports.SpecificBind`: `0.0.0.0` and `::` are every address,
+an IPv4-mapped one its IPv4 address); the listening line then shows it (`udp:127.0.0.1:27015`). TCP binds that address alone; UDP takes only an
+IPv4 one and leaves IPv6 closed (`UdpHost.Listen`: the library always opens an IPv4 socket and keeps a failed IPv6 bind silent). A UDP client of a
+server on this machine (`127.0.0.1`, `::1`) binds that loopback address, any other client every address.
+
 **Channel.** Every message (hello, frames, commands, interest, queries, replies, keep-alives) is one send on channel 0, `DeliveryMethod.ReliableOrdered`, so the delta scheme of "Zone chunks and overlays" gets what
 it assumes: no message lost, none repeated, in the order sent. The library cuts a message larger than the path's MTU into fragments and joins them (up to 8 MiB: `MaxFragmentsCount` is set from the smallest
 MTU); small messages sent together share a datagram. A message that arrives on another channel or method is ignored. The reliable window is 64 datagrams (a constant of the library), so a link carries at

@@ -105,7 +105,7 @@ sealed class ServerHubHost : IDisposable
     /// </summary>
     static IListener OpenListener(GameOptions options, int port)
     {
-        if (!SteamTransports.Wanted(options)) return Transports.Listen(options.EffectiveTransport, port);
+        if (!SteamTransports.Wanted(options)) return Transports.Listen(options.EffectiveTransport, port, ListenBind(options));
 
         var steam = SteamTransports.Listen(port, out string? problem)
             ?? throw new InvalidOperationException($"--transport steam cannot listen: {problem}");
@@ -121,6 +121,11 @@ sealed class ServerHubHost : IDisposable
             throw;
         }
     }
+
+    /// <summary>
+    /// The address <c>--listen-bind</c> names (checked when the options were read); null without it: every address.
+    /// </summary>
+    static System.Net.IPAddress? ListenBind(GameOptions options) => options.ListenBind is { } bind ? System.Net.IPAddress.Parse(bind) : null;
 
     /// <summary>
     /// Starts the hub of <paramref name="options"/>; null without <c>--listen</c>. <paramref name="parity"/> makes the server's mod manifest (docs/replication.md

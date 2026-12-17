@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Sockets;
 
 namespace Meitou.Simulation.Replication.Transport;
@@ -79,7 +80,31 @@ public static class Transports
     /// <summary>
     /// Starts listening on <paramref name="port"/> (0: any free port) over <paramref name="kind"/>.
     /// </summary>
-    public static IListener Listen(TransportKind kind, int port) => kind == TransportKind.Udp ? new UdpServerListener(port) : new TcpServerListener(port);
+    public static IListener Listen(TransportKind kind, int port) => Listen(kind, port, null);
+
+    /// <summary>
+    /// Starts listening on <paramref name="port"/> (0: any free port) over <paramref name="kind"/> at <paramref name="bind"/> (null: every address;
+    /// <c>--listen-bind</c>).
+    /// </summary>
+    public static IListener Listen(TransportKind kind, int port, IPAddress? bind) =>
+        kind == TransportKind.Udp ? new UdpServerListener(port, null, bind) : new TcpServerListener(port, null, bind);
+
+    /// <summary>
+    /// The one way to read a listener's bind address: null for every address (none given, <c>0.0.0.0</c> or <c>::</c>), an IPv4-mapped IPv6 address
+    /// as its IPv4 address, else <paramref name="bind"/>. Never bind a listener to a <c>--listen-bind</c> address without it.
+    /// </summary>
+    public static IPAddress? SpecificBind(IPAddress? bind)
+    {
+        if (bind is null || bind.Equals(IPAddress.Any) || bind.Equals(IPAddress.IPv6Any)) return null;
+
+        return bind.IsIPv4MappedToIPv6 ? bind.MapToIPv4() : bind;
+    }
+
+    /// <summary>
+    /// A listener's <see cref="IListener.Endpoint"/>: <paramref name="kind"/>, then the port, or the address and port when it is bound to one.
+    /// </summary>
+    internal static string EndpointText(string kind, IPAddress? bind, int port) =>
+        bind is null ? $"{kind}:{port}" : $"{kind}:{new IPEndPoint(bind, port)}";
 
     /// <summary>
     /// Connects to <paramref name="address"/>; throws when it cannot (see <see cref="IsConnectFailure"/>).
