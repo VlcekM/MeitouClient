@@ -56,6 +56,17 @@ public static class RockSmoothing
     public static bool ShadowTessellation { get; set; }
 
     /// <summary>
+    /// How far the Phong curve may take a smoothed rock's surface under its flat triangles, in world units (concave creases).
+    /// </summary>
+    public const float PhongDeviation = 4;
+
+    /// <summary>
+    /// The most a smoothed rock's drawn surface lies under the flat mesh the traced rays see, in world units (the relief's inward clamp in the
+    /// evaluation stage, 1.4 times <see cref="ReliefDepth"/>, plus <see cref="PhongDeviation"/>); 0 while the rocks are drawn flat.
+    /// </summary>
+    internal static float RayDeviation => TessellateActive ? 1.4f * Math.Max(ReliefDepth, 0) + PhongDeviation : 0;
+
+    /// <summary>
     /// Faces turning more than this from a corner's own keep their edge in the shading.
     /// </summary>
     public const float CreaseDegrees = 60;
