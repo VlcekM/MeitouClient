@@ -184,4 +184,49 @@ public static class ArmourStack
         }
         return new ArmourEffect(cutRed, bluntRed, pierce, stun);
     }
+
+    /// <summary>
+    /// Combined armour protection for <paramref name="partStringId"/> over <paramref name="pieces"/> in worn order: the overall chance at least
+    /// one piece covers a blow (<c>1 - prod(1 - p)</c>), the expected (average per hit) <see cref="ArmourEffect"/> weighting each piece by its
+    /// coverage probability <c>p</c>, the maximum <see cref="ArmourEffect"/> when every covering piece stops the blow (<see cref="Stack"/> with
+    /// zero penetration), and the expected cut resistance efficiency (<c>1 - stun / cut</c>, 1 when no cut turns into stun).
+    /// </summary>
+    public static (float Coverage, ArmourEffect Average, ArmourEffect Maximum, float CutEfficiency) ForPart(
+        ReadOnlySpan<ArmourPiece> pieces, string partStringId)
+    {
+        double uncovered = 1;
+        double avgCut = 0;
+        double avgBlunt = 0;
+        double avgPierce = 0;
+        double avgStun = 0;
+        bool anyCovered = false;
+        bool anyPartial = false;
+        Span<bool> covering = pieces.Length <= 32 ? stackalloc bool[pieces.Length] : new bool[pieces.Length];
+
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            int percent = Math.Clamp(pieces[i].Data.CoverageOf(partStringId), 0, 100);
+            if (percent <= 0) continue;
+
+            anyCovered = true;
+            anyPartial |= percent < 100;
+            covering[i] = true;
+
+            double prob = percent * 0.01;
+            var p = pieces[i];
+            uncovered *= 1 - prob;
+            avgStun += prob * p.CutDefence * p.CutIntoStun * (1 - avgCut);
+            avgCut += prob * p.CutDefence * (1 - avgCut);
+            avgBlunt += prob * p.BluntDefence * (1 - avgBlunt);
+            avgPierce += prob * p.PierceDefence;
+        }
+
+        if (!anyCovered) return (0, ArmourEffect.None, ArmourEffect.None, 1);
+
+        var max = Stack(pieces, covering, 0);
+        var avg = anyPartial ? new ArmourEffect((float)avgCut, (float)avgBlunt, (float)avgPierce, (float)avgStun) : max;
+        float efficiency = avgCut > 0 && avgStun > 0 ? Math.Clamp(1f - (float)(avgStun / avgCut), 0f, 1f) : 1f;
+
+        return ((float)(1 - uncovered), avg, max, efficiency);
+    }
 }

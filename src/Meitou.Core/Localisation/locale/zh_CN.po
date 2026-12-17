@@ -10904,3 +10904,9 @@ msgstr "暗杀击晕失败会引发反击"
 
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "对清醒且非友好的NPC暗杀击晕失败时，对方会将你视为威胁并反击或逃跑。原版游戏中，不举报犯罪的中立NPC在对话触发敌对前会无视失败的尝试。"
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (最高 {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (最高 {2})"

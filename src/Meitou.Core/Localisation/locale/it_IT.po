@@ -10095,3 +10095,9 @@ msgstr "Un KO furtivo fallito provoca reazione"
 
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "Un PNG sveglio e non alleato che non riesci a stordire con l'assassinio ti considera una minaccia e reagisce o fugge. Nel gioco, i PNG neutrali che non segnalano crimini ignorano i tentativi falliti finché il loro dialogo non scatena l'ostilità."
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (max {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (max {2})"

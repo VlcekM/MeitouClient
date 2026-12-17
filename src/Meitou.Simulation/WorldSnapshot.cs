@@ -132,7 +132,33 @@ public sealed record HealthPartView(string Id, string Name, float Flesh, float S
     /// cut-off line.
     /// </summary>
     public bool Severable { get; init; }
+
+    /// <summary>
+    /// Combined worn armour protecting this body part; null for a stump, an animal, or when no worn piece covers it.
+    /// </summary>
+    public PartArmourView? Armour { get; init; }
 }
+
+/// <summary>
+/// One worn armour piece's contribution to a body part: its shown name and coverage percentage on that part.
+/// </summary>
+public readonly record struct PartArmourLayer(string Name, int Coverage);
+
+/// <summary>
+/// Combined worn armour protection of one body part (<see cref="Combat.ArmourStack.ForPart"/>): overall chance at least one piece covers a blow,
+/// expected (average per hit) and full-stack (maximum) cut/blunt/harpoon resistances, expected cut resistance efficiency, and the covering pieces
+/// in worn order.
+/// </summary>
+public sealed record PartArmourView(
+    float Coverage,
+    float Cut,
+    float Blunt,
+    float Pierce,
+    float CutEfficiency,
+    float MaxCut,
+    float MaxBlunt,
+    float MaxPierce,
+    IReadOnlyList<PartArmourLayer> Pieces);
 
 /// <summary>
 /// A line of the HUD's stats panel: the label, the value the character fights with and the value it would have unhurt (docs/game/ui-screens.md

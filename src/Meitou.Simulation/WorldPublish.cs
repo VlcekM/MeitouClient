@@ -1117,7 +1117,7 @@ public sealed partial class World
         s.Effects = detailed && cold!.Stats is { EffectsOrNull.Count: > 0 } effectStats ? Bodies.StatusEffects.Shown(effectStats, TickSeconds) : [];
         var dismemberment = (SystemOf<BodySystem>()?.Options ?? BodyOptions.Default).Dismemberment;
         s.HealthParts = detailed && cold!.Medical is { } health && cold.Race is { } anatomy
-            ? HealthPartsOf(health, anatomy, dismemberment, cold.Stats is not null)
+            ? HealthPartsOf(health, anatomy, dismemberment, cold.Stats is not null, cold.Fighter)
             : [];
         s.Bounties = detailed && cold!.Bounties is not null
             ? Crime.CrimeSystem.Lines(cold, Tick, TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position))
@@ -1588,15 +1588,18 @@ public sealed partial class World
     /// the original's panel shows its part array (<see cref="BodyPartTemplate.PartOrder"/>: the chest above the stomach, docs/game/character-stats.md
     /// "Part order"), so the rows read in the order bandaging treats them.
     /// </summary>
-    static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy, Dismemberment dismemberment, bool hasStats) =>
+    static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy, Dismemberment dismemberment, bool hasStats,
+        Combat.Fighter? fighter) =>
         Array.AsReadOnly(health.Parts
-            .Select(p => PartViewOf(health, p, anatomy, dismemberment, hasStats))
+            .Select(p => PartViewOf(health, p, anatomy, dismemberment, hasStats, fighter))
             .ToArray());
 
     /// <summary>
-    /// One part's health panel row (<see cref="HealthPartsOf"/>); a non-vital part a blow can cut off is <see cref="HealthPartView.Severable"/>.
+    /// One part's health panel row (<see cref="HealthPartsOf"/>); a non-vital part a blow can cut off is <see cref="HealthPartView.Severable"/>, and
+    /// <see cref="HealthPartView.Armour"/> holds its combined worn armour when covered.
     /// </summary>
-    static HealthPartView PartViewOf(MedicalState health, HealthPart p, RaceData anatomy, Dismemberment dismemberment, bool hasStats)
+    static HealthPartView PartViewOf(MedicalState health, HealthPart p, RaceData anatomy, Dismemberment dismemberment, bool hasStats,
+        Combat.Fighter? fighter)
     {
         string name = ShownText.Record(p.Template.StringId, p.Template.Name);
         return new HealthPartView(p.Template.StringId, name, p.Flesh, p.Stun, p.Bandage, p.Rig, p.MaxHp, p.IsRobotic(anatomy))
@@ -1606,7 +1609,39 @@ public sealed partial class World
             Limb = p.Limb,
             Wear = p.Wear,
             Severable = !p.IsVital && health.BlowSevers(p, dismemberment, hasStats),
+            Armour = PartArmourOf(fighter, p),
         };
+    }
+
+    /// <summary>
+    /// Combined worn armour protecting <paramref name="part"/> (<see cref="Combat.ArmourStack.ForPart"/>) and the covering pieces in worn order;
+    /// null for a stump, without a fighter or when no worn piece covers the part.
+    /// </summary>
+    static PartArmourView? PartArmourOf(Combat.Fighter? fighter, HealthPart part)
+    {
+        if (fighter is null || part.Limb == LimbState.Stump) return null;
+
+        var armour = fighter.Armour;
+        if (armour.Length == 0) return null;
+
+        string partId = part.Template.StringId;
+        var (coverage, avg, max, efficiency) = Combat.ArmourStack.ForPart(armour, partId);
+        if (coverage <= 0) return null;
+
+        var layers = new List<PartArmourLayer>(armour.Length);
+        var items = fighter.ArmourItems;
+        for (int i = 0; i < armour.Length; i++)
+        {
+            int percent = Math.Clamp(armour[i].Data.CoverageOf(partId), 0, 100);
+            if (percent <= 0) continue;
+
+            string rawName = i < items.Count ? items[i].Name : armour[i].Data.Name;
+            string name = ShownText.Record(armour[i].Data.StringId, rawName);
+            layers.Add(new PartArmourLayer(name, percent));
+        }
+
+        return new PartArmourView(coverage, avg.CutReduction, avg.BluntReduction, avg.PierceFlat, efficiency,
+            max.CutReduction, max.BluntReduction, max.PierceFlat, Array.AsReadOnly(layers.ToArray()));
     }
 
     /// <summary>

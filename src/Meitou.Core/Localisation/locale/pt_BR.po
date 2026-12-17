@@ -10511,3 +10511,9 @@ msgstr "Nocaute furtivo falho provoca retaliação"
 
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "Um NPC acordado e não aliado que você falha em nocautear com assassinato passa a tratá-lo como ameaça e revida ou foge. No jogo, NPCs neutros que não registram crimes ignoram tentativas falhas até que sua fala ative hostilidade."
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (máx. {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (máx. {2})"

@@ -10095,3 +10095,9 @@ msgstr "Fehlgeschlagener heimlicher K.O. provoziert Gegenwehr"
 
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "Ein wacher, nicht verbündeter NSC, den du beim Meucheln nicht ausschalten kannst, behandelt dich als Bedrohung und kämpft zurück oder flieht. Im Spiel ignorieren neutrale NSCs, die keine Verbrechen melden, fehlgeschlagene Versuche, bis ihr Dialog Feindseligkeit auslöst."
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (max. {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (max. {2})"

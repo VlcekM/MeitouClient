@@ -10095,3 +10095,9 @@ msgstr "Un assommage furtif raté provoque une riposte"
 
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "Un PNJ éveillé et non allié que vous ne parvenez pas à assommer vous considère comme une menace et riposte ou s'enfuit. Dans le jeu, les PNJ neutres qui ne signalent pas les crimes ignorent les tentatives ratées tant que leur discours ne déclenche pas d'hostilité."
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (max. {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (max. {2})"
