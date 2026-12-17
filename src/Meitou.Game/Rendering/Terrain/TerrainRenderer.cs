@@ -1359,12 +1359,15 @@ public sealed unsafe class TerrainRenderer : IDisposable
             var d = _patchDraws[i];
             float x0 = d.Push.Node.X, z0 = d.Push.Node.Y, s = d.Push.Node.Z;
             bool overlaps = false;
-            foreach (var (min, max) in boxes)
+            for (int b = 0; b < boxes.Count; b++)
+            {
+                var (min, max) = boxes[b];
                 if (x0 <= max.X && x0 + s >= min.X && z0 <= max.Y && z0 + s >= min.Y)
                 {
                     overlaps = true;
                     break;
                 }
+            }
             if (!overlaps)
             {
                 _patchDraws[kept++] = d;

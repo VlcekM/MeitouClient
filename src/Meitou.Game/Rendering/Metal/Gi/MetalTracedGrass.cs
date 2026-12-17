@@ -83,6 +83,22 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     float _range = TracedGrass.MinRange, _tallest;
 
     /// <summary>
+    /// Cached gather key for <see cref="_patches"/> so <see cref="FoliageRenderer.RayGrass"/> only re-scans and sorts when the snapped cell,
+    /// range, grass/texture stamp or rising-page state changes.
+    /// </summary>
+    int _patchCellX, _patchCellZ, _patchStamp;
+
+    /// <summary>
+    /// See <see cref="_patchCellX"/>.
+    /// </summary>
+    float _patchRange;
+
+    /// <summary>
+    /// See <see cref="_patchCellX"/>.
+    /// </summary>
+    bool _patchesValid, _patchesRising;
+
+    /// <summary>
     /// See <see cref="_frame"/>.
     /// </summary>
     Vector3 _eye;
@@ -187,7 +203,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         _yielder.Follow(foliage.Guard);
         _budget = TracedGrass.BudgetFor(ctx.VideoMemoryBudget, _yielder.Share);
         MakeRoom(-1);
-        foliage.RayGrass(eye, _range, _patches);
+        GatherPatches(foliage, eye);
         _shown.Clear();
         _jobs.Clear();
         _tallest = 0;
@@ -196,6 +212,31 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         Moved = _jobs.Count > 0;
         if (Moved) ExpandAndFit(builds, foliage);
         Evict();
+    }
+
+    /// <summary>
+    /// Refreshes <see cref="_patches"/> on <see cref="TracedGrass.GridSnap"/> cells (padded by <see cref="TracedGrass.GridPad"/>) whenever the
+    /// cell, range, grass stamp or rising-page state changes.
+    /// </summary>
+    void GatherPatches(FoliageRenderer foliage, Vector3 eye)
+    {
+        int cellX = (int)MathF.Floor(eye.X / TracedGrass.GridSnap), cellZ = (int)MathF.Floor(eye.Z / TracedGrass.GridSnap);
+        var snappedEye = new Vector3((cellX + 0.5f) * TracedGrass.GridSnap, eye.Y, (cellZ + 0.5f) * TracedGrass.GridSnap);
+        int stamp = foliage.RayGrassStamp(snappedEye, _range + TracedGrass.GridPad);
+        if (_patchesValid && !_patchesRising && cellX == _patchCellX && cellZ == _patchCellZ && _range == _patchRange && stamp == _patchStamp)
+            return;
+
+        foliage.RayGrass(snappedEye, _range, _patches, TracedGrass.GridPad);
+        bool rising = false;
+        for (int i = 0; i < _patches.Count; i++)
+        {
+            if (_patches[i].Sunk > 0f)
+            {
+                rising = true;
+                break;
+            }
+        }
+        (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid, _patchesRising) = (cellX, cellZ, _range, stamp, true, rising);
     }
 
     /// <summary>
@@ -222,9 +263,8 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
             if (!swayable || swayTriangles + swayCost > TracedGrass.MaxSwayTriangles) continue;
 
             swayTriangles += swayCost;
-            TracedGrass.CollectCuts(patch, cuts, _pageCuts);
             var sway = new Vector4(patch.Sway, phase, FoliageRenderer.RayGrassFrequency, 0);
-            _jobs.Add((patch, entry, entry.Blades, cards, sway, false, [.. _pageCuts]));
+            _jobs.Add((patch, entry, entry.Blades, cards, sway, false, _pageCuts.Count == 0 ? [] : [.. _pageCuts]));
         }
     }
 
@@ -430,6 +470,8 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     /// </summary>
     public void Release()
     {
+        _patchesValid = false;
+        _patches.Clear();
         _shown.Clear();
         foreach (var key in _entries.Keys.ToArray()) Drop(key, _entries[key]);
     }

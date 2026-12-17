@@ -74,6 +74,12 @@ side is untested on a Mac, the `-p:MeitouMetal=true` build passes).
   it by its end (0.6 D), its transmittance exactly `1 - ramp`; the weather's is the game's ease reaching `fogColour.a` at `1 / fogDensity` (the fog is a veil of that
   cover, the haze alone the rest). Rayleigh air (sea-level extinction 5.5e-7, 1.29e-6, 3.15e-6 per unit, scale height 84000 units) rides along. Per ray, four
   Gauss-Legendre nodes a piece (at most three pieces), closed-form ends.
+- **2D LUT (`AtmosphereVolumeLut`).** Because the optical-depth integrals and `hazeTarget` horizon colour depend only on `(distance, dir.y)` and `(cosSun, calDir.y)`
+  for a given frame's atmosphere parameters, `SkyRenderer.Prepare` precomputes a 128 x 448 `Rgba16F` 2D LUT (7 bands of 128 x 64: haze and weather scattering integrals
+  with ambient packed in alpha, plus the far colour K; 448 KB VRAM) on `PreFrame` via a cross-backend compute shader (skipped when atmosphere parameters are unchanged;
+  Metal compiles with `-p:MeitouMetal=true`, untested on a Mac). Fragment shaders evaluate analytical transmittance, Henyey-Greenstein/Rayleigh phase and sun cap per
+  pixel against the LUT. **Observed** (RTX 4090, `shark-flyby` normalized benchmark, 1440p): terrain -0.40 to -0.68 ms GPU and water reflection -0.44 to -0.97 ms GPU
+  across Medium to Extreme with zero Vulkan validation errors.
 - **Near dust.** From the eye to the ramp's start a thin dust with the haze's density there times 2 (`near`), its own glow (g 0.88). Unshadowed `volRays` (g 0.98, reach 500) is omitted so the sun never shines through occluding ridges or clouds (shadowed sun shafts are drawn by `LightShaftShaders`). Sun glow: Henyey-Greenstein g 0.92 through the column's own shadow (scale height 5000), the sun's irradiance `pi * 2 * sunColour * w`
   times the disc's share above the horizon.
 - **Colour.** The sky light is solved per direction so the medium has the game's fog colour K (`hazeTarget` at D along the ray, the horizon ray below the horizon,

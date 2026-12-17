@@ -132,6 +132,8 @@ static partial class NativeShaders
             vec4 atmoVolumeRays;
             vec4 atmoVolumeWeather;
             vec4 atmoAmbientShape;
+            vec4 atmoVolumeLutParams;
+            uint atmoVolumeLut;
         } frame;
 
         """;
@@ -277,6 +279,7 @@ static partial class NativeShaders
         ["uModTexture2"] = "textures2D[frame.modTexture2]", ["uModTexture3"] = "textures2D[frame.modTexture3]",
         ["uGiParams"] = "frame.giParams", ["uGiGrid"] = "frame.giGrid", ["uGiRoom"] = "frame.giRoom", ["uLightModel"] = "frame.lightModel",
         ["uAtmoVolume"] = "frame.atmoVolume", ["uAtmoVolumeRays"] = "frame.atmoVolumeRays", ["uAtmoVolumeWeather"] = "frame.atmoVolumeWeather",
+        ["uAtmoVolumeLutParams"] = "frame.atmoVolumeLutParams", ["uAtmoVolumeLut"] = "textures2D[frame.atmoVolumeLut]",
         ["uGiIrradiance"] = "textures2D[frame.giIrradiance]",
         ["uGiDistance"] = "textures2D[frame.giDistance]", ["uGiBase"] = "textures2D[frame.giBase]",
         ["uLightGrid"] = "frame.lightGrid", ["uLightCells"] = "textures2D[frame.lightCells]", ["uLightIndex"] = "textures2D[frame.lightIndex]",
@@ -453,7 +456,7 @@ static partial class NativeShaders
 /// <summary>
 /// The C# side of <see cref="NativeShaders.FrameBlock"/> (std140; offsets checked against the reflection by a test).
 /// </summary>
-[StructLayout(LayoutKind.Explicit, Size = 9632)]
+[StructLayout(LayoutKind.Explicit, Size = 9664)]
 unsafe struct FrameConstants
 {
     /// <summary>
@@ -821,6 +824,16 @@ unsafe struct FrameConstants
     [FieldOffset(9616)] public Vector4 AtmoAmbientShape;
 
     /// <summary>
+    /// <c>uAtmoVolumeLutParams</c>: x maxEnd0, y maxEnd1, z 1 / maxEnd0, w 1 / maxEnd1.
+    /// </summary>
+    [FieldOffset(9632)] public Vector4 AtmoVolumeLutParams;
+
+    /// <summary>
+    /// The bindless index of <c>uAtmoVolumeLut</c>, the precomputed volumetric haze integral and calibration target LUT.
+    /// </summary>
+    [FieldOffset(9648)] public uint AtmoVolumeLut;
+
+    /// <summary>
     /// The frame-global uniform each member holds (<see cref="FrameGlobals"/> names, as <c>SkyRenderer</c> publishes them): offset and size.
     /// </summary>
     public static readonly (string Name, int Offset, int Size)[] Uniforms =
@@ -837,6 +850,7 @@ unsafe struct FrameConstants
         ("uTexFeedbackSeed", 8972, 4),
         ("uFoliageNear", 8976, 16), ("uModLight", 8992, Sky.LightingHooks.MaxVectors * 16), ("uGiRoom", 9520, 32), ("uLightModel", 9552, 16),
         ("uAtmoVolume", 9568, 16), ("uAtmoVolumeRays", 9584, 16), ("uAtmoVolumeWeather", 9600, 16), ("uAtmoAmbientShape", 9616, 16),
+        ("uAtmoVolumeLutParams", 9632, 16),
     ];
 
     /// <summary>
@@ -857,6 +871,7 @@ unsafe struct FrameConstants
         ("uAtmoLayerNormal", BindlessKind.Texture2D, 8968),
         ("uModTexture0", BindlessKind.Texture2D, 9504), ("uModTexture1", BindlessKind.Texture2D, 9508),
         ("uModTexture2", BindlessKind.Texture2D, 9512), ("uModTexture3", BindlessKind.Texture2D, 9516),
+        ("uAtmoVolumeLut", BindlessKind.Texture2D, 9648),
     ];
 }
 

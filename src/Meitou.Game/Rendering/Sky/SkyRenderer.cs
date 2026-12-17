@@ -107,6 +107,11 @@ public sealed unsafe class SkyRenderer : IDisposable
     readonly SkyTextures _textures;
 
     /// <summary>
+    /// Precomputed 2D LUT of <see cref="AtmosphereMedium"/>'s distance-and-elevation basis integrals and opaque-distance target.
+    /// </summary>
+    readonly AtmosphereVolumeLut _volumeLut;
+
+    /// <summary>
     /// The code mods' lighting hooks' textures on this device (made with the frame globals).
     /// </summary>
     LightingHookTextures? _hookTextures;
@@ -1103,6 +1108,7 @@ public sealed unsafe class SkyRenderer : IDisposable
     {
         Gpu = gpu;
         _textures = new SkyTextures(gpu);
+        _volumeLut = new AtmosphereVolumeLut(gpu);
         Clouds = new SkyClouds(gpu);
         _simple = new SkyProg(gpu, Vertex, SimpleFragment, "sky simple");
         _sky = new SkyProg(gpu, Vertex, SkyFragment, "sky");
@@ -1161,6 +1167,7 @@ public sealed unsafe class SkyRenderer : IDisposable
         _textures.FollowBiomes();
         if (!Physical) PrepareSimple(sun, fogDistance);
         else PreparePhysical(sun, fogDistance);
+        _volumeLut.Update(Uniforms(), VolumeUniform(), VolumeRaysUniform(), VolumeWeatherUniform());
         PrepareMs = watch.Elapsed.TotalMilliseconds;
         return (_state.Colours, _state.Light);
     }
@@ -1419,6 +1426,8 @@ public sealed unsafe class SkyRenderer : IDisposable
         g.PublishUniform("uAtmoVolume", VolumeUniform, Valid);
         g.PublishUniform("uAtmoVolumeRays", VolumeRaysUniform, Valid);
         g.PublishUniform("uAtmoVolumeWeather", VolumeWeatherUniform, Valid);
+        g.PublishUniform("uAtmoVolumeLutParams", () => _volumeLut.Params, Valid);
+        g.Publish("uAtmoVolumeLut", () => _volumeLut.Texture);
         g.PublishUniform("uLightModel", () => LightModel.Uniform);
         g.PublishUniform("uAtmoCloud", CloudShadowUniform, Valid);
         g.PublishUniform("uAtmoCloudWind",
@@ -1712,6 +1721,7 @@ public sealed unsafe class SkyRenderer : IDisposable
     {
         if (Active == this) Active = null;
         _hookTextures?.Dispose();
+        _volumeLut.Dispose();
         _textures.Dispose();
         Clouds.Dispose();
         _simple.Dispose();

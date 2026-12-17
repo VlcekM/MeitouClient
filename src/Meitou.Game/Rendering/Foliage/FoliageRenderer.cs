@@ -1046,8 +1046,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 for (int dx = -around; dx <= around; dx++)
                     _candidates.Add(new ZoneCoordinate(landing.X + dx, landing.Y + dz));
         }
-        foreach (var point in keptPoints)
+        for (int i = 0; i < keptPoints.Count; i++)
         {
+            var point = keptPoints[i];
             var home = WorldLayout.ZoneOf(point.X, point.Z);
             int around = (int)Math.Ceiling(arrivalReach / WorldLayout.ZoneSize) + 1;
             for (int dz = -around; dz <= around; dz++)
@@ -1694,7 +1695,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
         float range = state.Patches.Max(GrassRange), near = range * Math.Min(1, DefaultGrassRange / GrassRangeSetting);
         float keptZone = float.PositiveInfinity;
-        foreach (var k in kept) keptZone = MathF.Min(keptZone, ZoneDistance(state.Zone, k));
+        for (int i = 0; i < kept.Count; i++) keptZone = MathF.Min(keptZone, ZoneDistance(state.Zone, kept[i]));
         if (state.Pages.Count == 0 && Load(ZoneDistance(state.Zone, eye), eye) > range + PageSize && keptZone > range + PageSize)
             return;
 
@@ -1713,7 +1714,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         int px = key % PagesPerZone, pz = key / PagesPerZone;
         float x0 = state.X0 + px * PageSize, z0 = state.Z0 + pz * PageSize;
         float d = Load(BoxDistance(x0, z0, PageSize, eye), eye), dk = float.PositiveInfinity;
-        if (keptZone <= range + PageSize * 2) foreach (var k in kept) dk = MathF.Min(dk, BoxDistance(x0, z0, PageSize, k));
+        if (keptZone <= range + PageSize * 2)
+        {
+            for (int i = 0; i < kept.Count; i++) dk = MathF.Min(dk, BoxDistance(x0, z0, PageSize, kept[i]));
+        }
         bool eyeWants = d < range + PageSize * 0.5f;
         state.Pages.TryGetValue(key, out var page);
 
@@ -2185,8 +2189,12 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 if (float.IsFinite(keptZone))
                 {
                     float kept = keptZone;
-                    if (g.BoundsReady) { kept = float.PositiveInfinity; foreach (var k in Kept) kept = MathF.Min(kept, BoxDistance(g.BoundMin,
-                            g.BoundMax, k)); }
+                    if (g.BoundsReady)
+                    {
+                        kept = float.PositiveInfinity;
+                        var keptList = Kept;
+                        for (int k = 0; k < keptList.Count; k++) kept = MathF.Min(kept, BoxDistance(g.BoundMin, g.BoundMax, keptList[k]));
+                    }
                     near = MathF.Min(near, MathF.Max(kept, KeptViewDistance));
                 }
                 bool behindCone = g.BoundsReady && PrewarmCone.HasForward(EyeForward)
@@ -4973,27 +4981,58 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     internal const float RayGrassPageSize = PageSize;
 
     /// <summary>
-    /// The drawn grass patches of the pages within <paramref name="range"/> of <paramref name="eye"/> across the ground, nearest first. Render
-    /// thread.
+    /// A stamp that changes whenever the drawn grass pages, density/range settings or sprite bindless indices within <paramref name="range"/> of
+    /// <paramref name="eye"/> change (<see cref="Gi.TracedGrass"/> caches <see cref="RayGrass"/> across frames while this stamp holds).
     /// </summary>
-    internal void RayGrass(Vector3 eye, float range, List<RayGrassPatch> into)
+    internal int RayGrassStamp(Vector3 eye, float range)
     {
-        into.Clear();
+        var hash = new HashCode();
+        hash.Add(_grass.Version);
+        hash.Add(_grassSpriteVersion);
+        hash.Add(GrassRangeSetting);
+        hash.Add(GrassDensitySetting);
+        hash.Add(Scale);
+        hash.Add(Gi.GrassTransmission.Enabled);
         foreach (var state in _zones.Values)
         {
             if (state.Pages.Count == 0 || state.Patches.Count == 0) continue;
             if (BoxDistance(state.X0, state.Z0, WorldLayout.ZoneSize, eye) >= range) continue;
+
+            for (int i = 0; i < state.Patches.Count; i++)
+            {
+                var sprite = GrassSprite(state.Patches[i].Grass.Sprite);
+                uint spriteIndex = sprite is { Key: not 0 } ? _rays.Texture(sprite) : 0;
+                uint coverage = spriteIndex != 0 ? GrassCoverage(state.Patches[i].Grass.Sprite) : 0;
+                hash.Add(spriteIndex);
+                hash.Add(coverage);
+            }
+        }
+        return hash.ToHashCode();
+    }
+
+    /// <summary>
+    /// The drawn grass patches of the pages within <paramref name="range"/> plus <paramref name="rangePad"/> of <paramref name="eye"/> across the
+    /// ground, nearest first. Render thread.
+    /// </summary>
+    internal void RayGrass(Vector3 eye, float range, List<RayGrassPatch> into, float rangePad = 0f)
+    {
+        into.Clear();
+        float reach = range + rangePad;
+        foreach (var state in _zones.Values)
+        {
+            if (state.Pages.Count == 0 || state.Patches.Count == 0) continue;
+            if (BoxDistance(state.X0, state.Z0, WorldLayout.ZoneSize, eye) >= reach) continue;
 
             ResolveRayGrassTypes(state);
             foreach (var (key, page) in state.Pages)
             {
                 float x0 = state.X0 + key % PagesPerZone * PageSize, z0 = state.Z0 + key / PagesPerZone * PageSize;
                 float d = BoxDistance(x0, z0, PageSize, eye);
-                if (page.Buffers is not null && d < range) AddRayGrassPage(state, page, new Vector3(x0, page.MinY, z0), d, into);
+                if (page.Buffers is not null && d < reach) AddRayGrassPage(state, page, new Vector3(x0, page.MinY, z0), d, rangePad, into);
             }
         }
 
-        into.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        into.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
     }
 
     /// <summary>
@@ -5013,14 +5052,15 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// One page's drawn patches for <see cref="RayGrass"/>: those with blades shown, within their grass range and with a sprite.
+    /// One page's drawn patches for <see cref="RayGrass"/>: those with blades shown, within their grass range plus <paramref name="rangePad"/>
+    /// and with a sprite.
     /// </summary>
-    void AddRayGrassPage(FoliageZoneState state, FoliageGrassPage page, Vector3 corner, float distance, List<RayGrassPatch> into)
+    void AddRayGrassPage(FoliageZoneState state, FoliageGrassPage page, Vector3 corner, float distance, float rangePad, List<RayGrassPatch> into)
     {
         for (int i = 0; i < page.Buffers!.Length && i < state.Patches.Count; i++)
         {
             var (spriteIndex, coverage, patchRange) = _rayGrassTypes[i];
-            if (spriteIndex == 0 || distance >= patchRange) continue;
+            if (spriteIndex == 0 || distance >= patchRange + rangePad) continue;
 
             var patch = state.Patches[i];
             var b = Patch(page.Buffers[i], patch);
