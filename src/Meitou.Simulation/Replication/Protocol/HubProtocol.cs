@@ -533,8 +533,9 @@ public static class HubProtocol
     /// Version 55: server character and squad limits in the world rules (<see cref="Meitou.Simulation.Session.WorldRules.CharactersPerPlayer"/>,
     /// <see cref="Meitou.Simulation.Session.WorldRules.CoopMaxFactionSize"/>, <see cref="Meitou.Simulation.Session.WorldRules.CoopMaxSquadSize"/>,
     /// <see cref="Meitou.Simulation.Session.WorldRules.CoopMaxSquads"/>).
+    /// Version 56: an animation clip's record id (<see cref="AnimationLayer.RecordId"/>), so a replica picks the same record's clip and masks.
     /// </summary>
-    public const int Version = 55;
+    public const int Version = 56;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
