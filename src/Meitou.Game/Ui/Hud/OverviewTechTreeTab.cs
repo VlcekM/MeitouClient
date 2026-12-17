@@ -130,6 +130,12 @@ internal sealed class OverviewTechTreeTab
     Vector2? _panLast;
 
     /// <summary>
+    /// Where the left button went down on the canvas away from every node, while it has not moved past the drag threshold (null otherwise): a
+    /// release there clears the selection (<see cref="DeselectOnEmptyClick"/>).
+    /// </summary>
+    Vector2? _emptyPressAt;
+
+    /// <summary>
     /// Active queue reorder drag index (-1 when not dragging).
     /// </summary>
     int _dragQueueIndex = -1;
@@ -483,6 +489,8 @@ internal sealed class OverviewTechTreeTab
             }
         }
 
+        DeselectOnEmptyClick(canvas.Input, ptr, ptrInView && hoveredLayoutIdx < 0);
+
         int highlightIdx = hoveredLayoutIdx >= 0
             ? hoveredLayoutIdx
             : (_selectedId is not null && _layout.ById.TryGetValue(_selectedId, out int selIdx) ? selIdx : -1);
@@ -514,6 +522,28 @@ internal sealed class OverviewTechTreeTab
 
         DrawCanvasLegendOverlay(canvas, viewR, s);
         canvas.Renderer.PopClip();
+    }
+
+    /// <summary>
+    /// A click on the canvas away from every node (pressed and released there, never moving <see cref="PlayerInterface.DragThreshold"/> from the
+    /// press, so not a pan, and with no widget holding the press) clears the selection, and the tree goes back to its idle look with no lineage
+    /// highlighted (#2818). The dossier keeps showing the research focus. A press whose release the canvas did not see is dropped.
+    /// </summary>
+    void DeselectOnEmptyClick(KitInput input, Vector2 ptr, bool onEmpty)
+    {
+        if (input.LeftJustPressed) _emptyPressAt = onEmpty ? ptr : null;
+        if (_emptyPressAt is not { } at) return;
+
+        if ((!input.LeftDown && !input.LeftJustReleased) || Vector2.Distance(at, ptr) >= PlayerInterface.DragThreshold)
+        {
+            _emptyPressAt = null;
+            return;
+        }
+
+        if (!input.LeftJustReleased) return;
+
+        _emptyPressAt = null;
+        if (onEmpty && input.ActiveId == 0) _selectedId = null;
     }
 
     /// <summary>
