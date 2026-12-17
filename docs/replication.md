@@ -404,7 +404,8 @@ Members of a record, class or struct (`RecordShape`):
   public fields only; wire order is the constructor's parameters, then the settable members (base class first, then by name), then the filled ones: reflection order is not a contract.
 - Computed properties (no setter, no backing field) are skipped. The build **fails** for state the codec cannot reach: a get-only automatic property no constructor
   parameter sets, a non-public field no member stands for (a member whose name is the field's without the underscore stands for it), `object`, an interface or abstract
-  type without registered derived types, a delegate, a ref struct. `[WireIgnore]` on a member or field says the receiver derives it.
+  type without registered derived types, a delegate, a ref struct. `[WireIgnore]` on a member or field says the receiver derives it; so does
+  `[NonSerialized]` on a field, for a cache in `Meitou.Data`, which cannot see `[WireIgnore]`.
 - Layout of a record: first its flags, one bit for each `bool` member and for each member that may be absent (a nullable value, or a reference other than a string:
   its presence), in member order; then the other members in order, an absent one nothing. A struct is a record without the null check.
 - Supported types: the primitives above, enums, `string`, vectors, `CharacterId` and every id struct (as records), `Nullable<T>`, arrays, `IReadOnlyList`, `IReadOnlyCollection`,

@@ -319,8 +319,10 @@ public sealed class CharacterAppearance
     public bool Female { get; private init; }
 
     /// <summary>
-    /// Cached result of <see cref="CharacterShape.MovementScaleOf"/>; <see cref="float.NaN"/> before first read.
+    /// Cached result of <see cref="CharacterShape.MovementScaleOf"/>; <see cref="float.NaN"/> before first read. Not on the wire (a receiver computes
+    /// it).
     /// </summary>
+    [NonSerialized]
     float _movementScale = float.NaN;
 
     /// <summary>

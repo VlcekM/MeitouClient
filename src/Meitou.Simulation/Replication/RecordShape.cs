@@ -244,7 +244,7 @@ internal sealed class RecordShapeReader
         CanSet = p.SetMethod is not null,
         IsGetOnlyAuto = p.SetMethod is null && HasBackingField(p),
         Depth = DepthOf(p.DeclaringType!),
-        Ignored = p.IsDefined(typeof(WireIgnoreAttribute), true),
+        Ignored = Derived(p),
         Hint = WireHint.Of(p),
         Nullability = NullabilityOf(p.Name, () => _context.Create(p))
     };
@@ -260,7 +260,7 @@ internal sealed class RecordShapeReader
         CanSet = !f.IsInitOnly,
         IsGetOnlyAuto = false,
         Depth = DepthOf(f.DeclaringType!),
-        Ignored = f.IsDefined(typeof(WireIgnoreAttribute), true),
+        Ignored = Derived(f),
         Hint = WireHint.Of(f),
         Nullability = NullabilityOf(f.Name, () => _context.Create(f))
     };
@@ -394,13 +394,22 @@ internal sealed class RecordShapeReader
     }
 
     /// <summary>
+    /// Whether the receiver derives <paramref name="member"/>, so the wire leaves it out: <see cref="WireIgnoreAttribute"/>, or on a field
+    /// <see cref="NonSerializedAttribute"/> (a cache in Meitou.Data, which cannot see the former). The one test of it; never ask either attribute
+    /// directly.
+    /// </summary>
+    static bool Derived(MemberInfo member) =>
+        member.IsDefined(typeof(WireIgnoreAttribute), true) || member is FieldInfo && member.IsDefined(typeof(NonSerializedAttribute), false);
+
+    /// <summary>
     /// The message for state in <paramref name="field"/> that no member reaches.
     /// </summary>
     string HiddenFieldMessage(FieldInfo field) =>
         _path + ": " + _type.Name + " keeps state in the field '" + field.Name + "' that no member reaches; [WireIgnore] it or write a codec.";
 
     /// <summary>
-    /// The instance fields of the type and its base classes that are not public and not a property's compiler-made backing field.
+    /// The instance fields of the type and its base classes that are not public, not a property's compiler-made backing field and not
+    /// <see cref="Derived"/>.
     /// </summary>
     IEnumerable<FieldInfo> HiddenFields()
     {
@@ -408,7 +417,7 @@ internal sealed class RecordShapeReader
         {
             foreach (var field in t.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             {
-                if (!field.Name.StartsWith('<') && !field.IsDefined(typeof(WireIgnoreAttribute), true)) yield return field;
+                if (!field.Name.StartsWith('<') && !Derived(field)) yield return field;
             }
         }
     }

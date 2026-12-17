@@ -61,6 +61,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const float FloorSlack = 20;
 
     /// <summary>
+    /// How far above a loose item the floor <see cref="ItemApproach"/> walks to may be (engine choice: an item rests on its floor or on furniture
+    /// over it, so only the floor's own unevenness; the level above is 38 or more over the one below at the Hub bar).
+    /// </summary>
+    const float ItemRise = 10;
+
+    /// <summary>
+    /// How far below a loose item the floor <see cref="ItemApproach"/> walks to may be (engine choice: a top shelf, 22.7 over its floor at #2802,
+    /// below the next level; the original's pick-up reach has no height limit, docs/game/buildings-production.md "Work distance").
+    /// </summary>
+    const float ItemDrop = 30;
+
+    /// <summary>
     /// How near a move order's point a building's navmesh lies to be the building the order is on (engine reading: the order carries the point
     /// under the cursor, not the clicked object the original passes).
     /// </summary>
@@ -261,18 +273,33 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Where a walker goes to reach a body or an item at <paramref name="at"/>: a floor point (<see cref="IWalkability.FloorNear"/>) within
-    /// <see cref="FloorSlack"/> of its height, asked at its height and then lower. One lying on furniture (a counter, a table, a shelf) is over the
-    /// hole the furniture cuts in the floor, where a walker's height snaps to the storey above or below (<b>Observed</b>: a body 16 over the Hub
-    /// bar's floor, under its upper floor 38 over it, was walked to upstairs and never reached; an item on a Vault shelf 11 over its floor was
-    /// walked to on the storey below, #901). Its own point when no floor is found.
+    /// Where a walker goes to reach a body at <paramref name="at"/>: a floor point (<see cref="FloorWithin"/>) within <see cref="FloorSlack"/> of its
+    /// height. One lying on furniture (a counter, a table) is over the hole the furniture cuts in the floor, where a walker's height snaps to the
+    /// level above or below (<b>Observed</b>: a body 16 over the Hub bar's floor, under its upper floor 38 over it, was walked to upstairs and never
+    /// reached).
     /// </summary>
-    public static Vector3 FloorApproach(World world, Vector3 at)
+    public static Vector3 FloorApproach(World world, Vector3 at) => FloorWithin(world, at, FloorSlack, FloorSlack);
+
+    /// <summary>
+    /// Where a walker goes to take a loose item at <paramref name="at"/>: the floor it lies on or over, a floor point (<see cref="FloorWithin"/>) at
+    /// most <see cref="ItemRise"/> above it and <see cref="ItemDrop"/> below it. The one way a walk to a loose item finds its floor; never walk to the
+    /// item's own point, which the path's goal search puts on whichever level is nearest in height (<b>Observed</b>: an item on a Vault shelf 11 over
+    /// its floor was walked to on the level below, #901; one on a top shelf 22.7 over its floor and 20.3 under the floor above was walked to
+    /// upstairs, #2802).
+    /// </summary>
+    public static Vector3 ItemApproach(World world, Vector3 at) => FloorWithin(world, at, ItemRise, ItemDrop);
+
+    /// <summary>
+    /// A floor point (<see cref="IWalkability.FloorNear"/>) at most <paramref name="rise"/> above <paramref name="at"/> and <paramref name="drop"/>
+    /// below it, asked at its height and then lower, so the highest such floor wins; <paramref name="at"/> itself when there is none.
+    /// </summary>
+    static Vector3 FloorWithin(World world, Vector3 at, float rise, float drop)
     {
         const float slack = FloorSlack;
-        for (float drop = 0; drop <= slack; drop += slack / 2)
+        for (float lower = 0; lower <= slack; lower += slack / 2)
         {
-            if (world.Walkability.FloorNear(at.X, at.Z, at.Y - drop, slack) is { } floor && MathF.Abs(floor.Y - at.Y) <= slack) return floor;
+            if (world.Walkability.FloorNear(at.X, at.Z, at.Y - lower, slack) is not { } floor) continue;
+            if (floor.Y <= at.Y + rise && floor.Y >= at.Y - drop) return floor;
         }
 
         return at;
