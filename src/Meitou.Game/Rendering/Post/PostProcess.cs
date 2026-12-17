@@ -836,6 +836,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _shafts.Free();
         _bloom.Free();
         _depthOfField?.Free();
+        _linearLight?.Dispose();
         _dofPicture = null;
         _adaptedValid = _historyValid = _softDepthReady = false;
         _adaptedFrames = 0;
