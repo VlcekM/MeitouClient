@@ -24,8 +24,10 @@ legacy, data jsonb, summary). A session is one scenario at one tier benchmarked 
   game version in both, and `game.version` equal to `target`, which must be a benchmark target. The runs are stored as they came (`data` = `{runs: [...]}`; jsonb reorders keys), the
   machine with its texts cut. The sender is the salted HMAC of `install:<installId>`, never served; it keeps at most 2 sessions per
   target, scenario, tier, version and platform (a third deletes its oldest). 20 posts per IP per 10 minutes.
-- `GET /bench/data` → `{sessions: [{id, at, handle, machine, platform, scenario, target, tier, version, fingerprint, legacy, data}]}`, newest
-  first, cached 60 s (a write clears it).
+- `GET /bench/data` → `{sessions: [{id, at, handle, machine, platform, scenario, target, tier, version, legacy, data}]}`, newest
+  first, cached 60 s (a write clears it; one request rebuilds it, the rest wait). Cut to what the page draws (`BenchFeed`, row by row): a
+  run keeps `scenario`, `startedAt`, `resolution`, `game`, `hardware` and each group's own values; a legacy row drops its `cpu_*_ms` and
+  `gpu_*_ms` stage columns. Stage timings stay in the database only: served whole, the 36 MB answer ran the 512 MB service out of memory.
 - `GET /bench/targets` → `{targets: [{tag, version, kind, publishedAt}]}`, newest first: every full release (`release`) and every nightly
   whose notes start with `Daily build` (`daily`, the 17:00 UTC run of nightly.yml); `503 {error}` while GitHub was never read. The benchmarks
   page hides sessions on other builds (off target) until its Builds toggle is set to All builds; legacy kit commits are always shown.
@@ -34,7 +36,7 @@ legacy, data jsonb, summary). A session is one scenario at one tier benchmarked 
   version, gets a new item. A range's builds are drawn together, a dot per machine, platform and build at an X from a hash of the machine
   id, the same in every scenario, tier and segment. The fingerprint is stored but not shown. Its machine table filters, pages 20 rows and draws only the checked rows when any are.
 - Both GETs send `Access-Control-Allow-Origin` for `https://meitou.kenshi.wiki` and `http://localhost:4321` (`Vary: Origin`).
-- Admin `POST /admin/bench/legacy` `{sessions: [...]}` (as `/bench/data` lists them, the id ignored; at most 64 MB) replaces every
+- Admin `POST /admin/bench/legacy` `{sessions: [...]}` (the `/bench/data` fields plus `fingerprint`, `data` whole; the id ignored; at most 64 MB) replaces every
   legacy session in one transaction → `{imported}`. `meitou-tools bench-import [--commit 1e317e343~1] (--url <service> --token <admin>
   | --dry)`, run in the repo, builds them from the old Python kit's files in git history: one session per machine, 8-digit commit
   (the target) and scenario (`play` or `bases`, from the rows' segments), tier `baseline`, version 0, fingerprint `""`, `at` the first run's local date and time taken as UTC, the
