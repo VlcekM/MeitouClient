@@ -382,6 +382,7 @@ internal static class NavDelaunayMesh
     /// <summary>
     /// Exact integer 2D in-circle determinant for triangle (<paramref name="a"/>, <paramref name="b"/>, <paramref name="c"/>) with Recast winding
     /// (<see cref="Turn"/> &lt; 0) and test point <paramref name="d"/>; negative when <paramref name="d"/> lies strictly inside the circumcircle.
+    /// Exact in a <c>long</c> while the points span under about 29,000 cells (a tile spans a few hundred).
     /// </summary>
     static long InCircleDet(int[] verts, int a, int b, int c, int d)
     {
