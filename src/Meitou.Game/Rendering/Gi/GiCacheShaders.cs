@@ -451,7 +451,7 @@ static class GiCacheShaders
             int level = cell.coord.w & 255, axis = cell.coord.w >> 8;
             float s = cellSize(level), count = max(float(a.w), 1.0);
             // The surface point and normal: this frame's mean of the cell's texels, averaged over up to 64 frames.
-            vec3 framePoint = (vec3(cell.coord.xyz) + vec3(a.xyz) / (4095.0 * count)) * s;
+            vec3 framePoint = (vec3(cell.coord.xyz) + vec3(a.xyz) / (4095.0 * count)) * s, frameMean = framePoint;
             // Along the cell's axis, the texel farthest out, not the mean: a cell holds every surface facing its axis (two treads of a stair, a ledge over a
             // floor), and their mean lies between them, under the upper one or inside what joins them, where every ray ends at once and the cell is black.
             if (b.w > 0u)
@@ -465,9 +465,11 @@ static class GiCacheShaders
             vec3 point = kept > 0.0 ? mix(cell.point.xyz, framePoint, w) : framePoint;
             vec3 normalSum = kept > 0.0 ? mix(cell.normal.xyz, frameNormal, w) : frameNormal;
             vec3 n = dot(normalSum, normalSum) > 1e-8 ? normalize(normalSum) : axisDirection(axis);
-            // Along the normal the point is this frame's, not the average: a surface that moves (a door, a rotor's blade) leaves the average behind it, inside
-            // what moved, where every ray ends at once and the cell is black for as long as the surface moves.
-            point += n * dot(n, framePoint - point);
+            // Along the normal the point is the farthest texel's average, but never behind this frame's mean: a surface that moves out (a door, a rotor's
+            // blade) leaves the average behind it, inside what moved, where every ray ends at once and the cell is black for as long as it moves. Not this
+            // frame's farthest texel, which the upscaler's jitter moves from frame to frame: the rays left from a new place, a subset's light changed by over
+            // GiCache.ChangeShare, the cell dropped its other subsets and blinked dark (docs/render-gi.md "Radiance cache").
+            point += n * max(dot(n, frameMean - point), 0.0);
             // Off the surface by what the depth's precision and the traced geometry's difference from the drawn one call for.
             vec3 world = point + n * (0.05 + distance(point, vEye.xyz) * 0.002);
             uint seed = cacheMix(uint(cell.coord.x) * 73856093u ^ uint(cell.coord.y) * 19349663u ^ uint(cell.coord.z) * 83492791u ^ uint(cell.coord.w));
