@@ -76,11 +76,6 @@ public sealed class CharacterUnstuck
     const float SameFloorSlack = 20f;
 
     /// <summary>
-    /// Minimum connected walkable polygons required on the preferred pass so a character is never dropped into a tiny glitch pocket.
-    /// </summary>
-    const int MinConnectedPolygons = 4;
-
-    /// <summary>
     /// Search radii (world units) tried on the same floor before expanding to other floors.
     /// </summary>
     static readonly float[] SameFloorRadii = [40f, 120f, 300f];
@@ -469,6 +464,32 @@ public sealed class CharacterUnstuck
         /// Reusable scratch list for <see cref="World.BuildingOwnersAt"/>.
         /// </summary>
         public List<int> OwnerScratch { get; } = [];
+
+        /// <summary>
+        /// Whether each polygon walked so far leads out (<see cref="NavFrontier.LeadsOut"/>), by <see cref="NavRef.Key"/> in
+        /// <see cref="LeadsOutWorld"/>.
+        /// </summary>
+        public Dictionary<long, bool> LeadsOut { get; } = [];
+
+        /// <summary>
+        /// The navmesh world <see cref="LeadsOut"/> was filled from (a newer world numbers its zones' slots anew).
+        /// </summary>
+        public NavWorld? LeadsOutWorld { get; set; }
+
+        /// <summary>
+        /// Whether the ground <paramref name="polygon"/> lies on in <paramref name="world"/> leads out of the loaded zones
+        /// (<see cref="NavFrontier.LeadsOut"/>), the answers kept for the search.
+        /// </summary>
+        public bool Leads(NavWorld world, NavRef polygon)
+        {
+            if (!ReferenceEquals(LeadsOutWorld, world))
+            {
+                LeadsOut.Clear();
+                LeadsOutWorld = world;
+            }
+
+            return NavFrontier.LeadsOut(world, polygon, LeadsOut);
+        }
     }
 
     /// <summary>
@@ -617,7 +638,7 @@ public sealed class CharacterUnstuck
             if (!TryLandingPoint(ctx, mesh, poly, anchor, minDist, out var landing)) return true;
             if (!IsSpotAllowed(ctx, landing, building, mustBeOpenWorld, preferOpenCode)) return true;
 
-            return requireConnected && !HasConnectedSpace(mesh, poly, MinConnectedPolygons);
+            return requireConnected && !ctx.Leads(navWorld, polyRef);
         }
 
         if (!navWorld.TryFindPolygon(anchor, radius, out var chosen, out _, Skip, heightSlack)) return null;
@@ -733,44 +754,6 @@ public sealed class CharacterUnstuck
         if (preferOpenCode && candCode > 0) return false;
 
         return true;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="startPoly"/> belongs to a walkable non-water component of at least <paramref name="minPolygons"/> polygons
-    /// (or connects across a zone border).
-    /// </summary>
-    static bool HasConnectedSpace(ZoneNavMesh mesh, int startPoly, int minPolygons)
-    {
-        Span<int> visited = stackalloc int[minPolygons];
-        int count = 0;
-        visited[count++] = startPoly;
-
-        for (int head = 0; head < count; head++)
-        {
-            int p = visited[head];
-            if (mesh.Links is { } links && links[p] is { Length: > 0 }) return true;
-
-            foreach (int n in mesh.Neighbours[p])
-            {
-                if (n < 0 || !mesh.Kept[n]) continue;
-
-                byte area = mesh.Areas[n];
-                if (!NavArea.IsWalkable(area) || NavArea.IsWater(area)) continue;
-
-                bool seen = false;
-                for (int i = 0; i < count; i++)
-                {
-                    if (visited[i] == n) { seen = true; break; }
-                }
-
-                if (seen) continue;
-
-                visited[count++] = n;
-                if (count >= minPolygons) return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>

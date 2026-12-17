@@ -1574,7 +1574,14 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 
 - **Trigger**: `/unstuck` in chat or **Esc > Unstuck** (both UI styles, and the integrated Esc-menu sidebar; shown only on a server) sends `UnstuckCommand` for the seat's selected character(s).
 - **Safeguards**: refuses dead, imprisoned, carried, or in-combat characters. Starting stops the character's orders and runs a 10-game-second wind-up (`CharacterSnapshot.Bar` shows `"Unstucking"`), cancelled with no cooldown spent if the character enters combat, takes a hit (`CombatSlot.HitTick`), dies, is imprisoned, or is picked up. Completing a relocation sets a 5-minute per-character cooldown.
-- **Destination**: nudges the character to the nearest walkable, non-water, non-door navmesh polygon (preferring the same floor and a connected component of at least 4 polygons, inset from polygon edges, nudged at least 6 units when already on a surface). Never lands inside another non-allied human faction's outpost (`PlayerTown` + 20-unit buffer or its enclosed gate code), inside another non-allied human faction's building, inside a locked building the character did not start in, or across a closed gate into an enclosed region; a character trapped inside a foreign player outpost is moved to the nearest open-world spot outside it. Releases beds, chairs, turrets and active ragdolls/proxies on relocation.
+- **Destination**: nudges the character to the nearest walkable, non-water, non-door navmesh polygon (preferring the same floor and ground that goes
+  on into a zone that is not loaded, `NavFrontier.LeadsOut`: never ground closed inside the loaded zones, such as a pocket among rock arches; the
+  original's tiles have such pockets too, **Verified** in `tile28.30.hkt` by joining its faces on shared edges: a 27-face region at about -16100,-6800
+  shares no edge with the rest and has no tile-border edge; inset from polygon edges, nudged at least 6 units when already on a surface). Never lands
+  inside another non-allied human faction's outpost (`PlayerTown` + 20-unit buffer or its enclosed gate code), inside another non-allied human
+  faction's building, inside a locked building the character did not start in, or across a closed gate into an enclosed region; a character trapped
+  inside a foreign player outpost is moved to the nearest open-world spot outside it. Releases beds, chairs, turrets and active ragdolls/proxies on
+  relocation.
 - **Operator**: RCON / web console `unstuck <player|identity> [character|--all]` relocates immediately without wind-up, combat check or cooldown ([RCON](dedicated-server.md#rcon)).
 
 ## Host and join

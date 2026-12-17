@@ -176,11 +176,7 @@ public sealed class ZoneNavMesh
                 for (int k = 0; k < poly.Length; k++)
                 {
                     if (Neighbours[p][k] >= 0 || HasLink(p, k)) continue;
-                    var a = Vertices[poly[k]];
-                    var b = Vertices[poly[(k + 1) % poly.Length]];
-                    bool onBorder = NavGeometry.OnLine(a.X, b.X, BoundsMin.X) || NavGeometry.OnLine(a.X, b.X, BoundsMax.X)
-                        || NavGeometry.OnLine(a.Z, b.Z, BoundsMin.Y) || NavGeometry.OnLine(a.Z, b.Z, BoundsMax.Y);
-                    if (onBorder) continue;
+                    if (OnZoneBorder(p, k)) continue;
                     w[poly[k]] = true;
                     w[poly[(k + 1) % poly.Length]] = true;
                 }
@@ -188,6 +184,28 @@ public sealed class ZoneNavMesh
             _wallVertices = w;
         }
         return w[vertex];
+    }
+
+    /// <summary>
+    /// Whether a polygon's edge lies on any of this zone's four border lines (both of its ends on one line of the zone's box), where the next
+    /// zone goes on.
+    /// </summary>
+    internal bool OnZoneBorder(int polygon, int edge) =>
+        OnBorderLine(polygon, edge, 1, 0)
+        || OnBorderLine(polygon, edge, -1, 0)
+        || OnBorderLine(polygon, edge, 0, 1)
+        || OnBorderLine(polygon, edge, 0, -1);
+
+    /// <summary>
+    /// Whether a polygon's edge lies on this zone's border line facing (<paramref name="dx"/>, <paramref name="dz"/>): both of its ends on it.
+    /// </summary>
+    internal bool OnBorderLine(int polygon, int edge, int dx, int dz)
+    {
+        float line = dx > 0 ? BoundsMax.X : dx < 0 ? BoundsMin.X : dz > 0 ? BoundsMax.Y : BoundsMin.Y;
+        var poly = Polygons[polygon];
+        var a = Vertices[poly[edge]];
+        var b = Vertices[poly[(edge + 1) % poly.Length]];
+        return dx != 0 ? NavGeometry.OnLine(a.X, b.X, line) : NavGeometry.OnLine(a.Z, b.Z, line);
     }
 
     /// <summary>
@@ -674,7 +692,6 @@ public sealed class ZoneNavMesh
     internal List<(int Polygon, int Edge)> BorderEdges(int dx, int dz, bool skipLinked, bool[]? keep = null, bool all = false)
     {
         var result = new List<(int, int)>();
-        float line = dx > 0 ? BoundsMax.X : dx < 0 ? BoundsMin.X : dz > 0 ? BoundsMax.Y : BoundsMin.Y;
         var kept = keep ?? Kept;
         for (int p = 0; p < PolygonCount; p++)
         {
@@ -683,10 +700,7 @@ public sealed class ZoneNavMesh
             for (int k = 0; k < poly.Length; k++)
             {
                 if (Neighbours[p][k] >= 0 || (skipLinked && HasLink(p, k))) continue;
-                var va = Vertices[poly[k]];
-                var vb = Vertices[poly[(k + 1) % poly.Length]];
-                float ca = dx != 0 ? va.X : va.Z, cb = dx != 0 ? vb.X : vb.Z;
-                if (NavGeometry.OnLine(ca, cb, line)) result.Add((p, k));
+                if (OnBorderLine(p, k, dx, dz)) result.Add((p, k));
             }
         }
         return result;
