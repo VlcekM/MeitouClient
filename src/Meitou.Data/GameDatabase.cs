@@ -40,9 +40,10 @@ public sealed class GameDatabase
     public IReadOnlyDictionary<string, GameRecord> Records => _records;
 
     /// <summary>
-    /// Ids of the records a built-in feature of Meitou added or completed after the files (the copper drills,
-    /// <see cref="Gameplay.Construction.CopperDrills"/>, and the stock town buildings' copies, <see cref="Gameplay.Construction.StockBuildings"/>),
-    /// which its setting may keep out of play; a record a data file defined whole is not listed.
+    /// Ids of the records a built-in feature of Meitou added, completed or unlocked after the files (the copper drills,
+    /// <see cref="Gameplay.Construction.CopperDrills"/>, and the stock town buildings and their copies,
+    /// <see cref="Gameplay.Construction.StockBuildings"/>), which its setting may keep out of play; a record a data file defined whole and Meitou left
+    /// alone is not listed.
     /// </summary>
     public IReadOnlySet<string> BuiltInRecords => _builtIn;
 

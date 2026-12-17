@@ -10467,8 +10467,8 @@ msgstr "Volume do zumbido e da moagem das máquinas em funcionamento: brocas, po
 msgid "Research town buildings"
 msgstr "Edifícios de cidade pesquisáveis"
 
-msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "Os edifícios que o jogo só dá às cidades, como as casas, plataformas e passarelas das cidades do pântano, a Casa-muralha de metal e o Armazém e a Cabana comunal da colmeia, são desbloqueados com a pesquisa dos edifícios do seu tamanho, a preços de acordo com os do jogo. Um que um mod já desbloqueia fica com esse mod. Desligado, não são oferecidos, como no jogo; os já construídos ficam."
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Construções e móveis do próprio jogo que nenhuma pesquisa desbloqueia, como as casas do pântano e da lagoa, a cabana comunal da colmeia, os armazenamentos e balcões antigos, as jaulas, as tochas e os muros de nível V, são desbloqueados com a pesquisa das construções do jogador do mesmo tamanho ou uso, a preços em linha com os do jogo. Uma que um mod já desbloqueia fica com esse mod. Desligado, não são oferecidos, como no jogo; os já construídos permanecem."
 
 msgid "Swamp High Walkway Long"
 msgstr "Passarela alta longa do pântano"
@@ -10481,3 +10481,6 @@ msgstr "Tanque de água do pântano"
 
 msgid "Hive Doorway Plug {1}"
 msgstr "Tampa de porta da colmeia {1}"
+
+msgid "Barrel Table {1}"
+msgstr "Mesa de barril {1}"

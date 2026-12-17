@@ -10051,8 +10051,8 @@ msgstr "Volume du bourdonnement et du broyage des machines en marche : foreuses,
 msgid "Research town buildings"
 msgstr "Bâtiments de ville recherchables"
 
-msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "Les bâtiments que le jeu réserve aux villes, comme les maisons, plateformes et passerelles des villes du marais, la Maison-rempart en métal et l'Entrepôt et la Hutte communale de la ruche, se débloquent avec la recherche des bâtiments de leur taille, à des prix en accord avec ceux du jeu. Celui qu'un mod débloque déjà est laissé à ce mod. Désactivé, ils ne sont pas proposés, comme dans le jeu ; ceux déjà construits restent."
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Les bâtiments et meubles du jeu lui-même qu'aucune recherche ne débloque, comme les maisons du marais et de la lagune, la hutte commune de la ruche, les anciens rangements et comptoirs, les cages, les torches et les murs de niveau V, se débloquent avec la recherche des bâtiments du joueur de leur taille ou de leur usage, à des prix conformes à ceux du jeu. Celui qu'un mod débloque déjà reste à ce mod. Désactivé, ils ne sont pas proposés, comme dans le jeu ; ceux déjà construits restent."
 
 msgid "Swamp High Walkway Long"
 msgstr "Longue passerelle haute du marais"
@@ -10065,3 +10065,6 @@ msgstr "Réservoir d'eau du marais"
 
 msgid "Hive Doorway Plug {1}"
 msgstr "Bouchon de porte de la ruche {1}"
+
+msgid "Barrel Table {1}"
+msgstr "Table tonneau {1}"

@@ -10051,8 +10051,8 @@ msgstr "Volumen del zumbido y el chirrido de las máquinas en marcha: taladros, 
 msgid "Research town buildings"
 msgstr "Edificios de ciudad investigables"
 
-msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "Los edificios que el juego solo da a las ciudades, como las casas, plataformas y pasarelas de las ciudades del pantano, la Casa muralla de metal y el Almacén y la Cabaña comunal de la colmena, se desbloquean con la investigación de los edificios de su tamaño, a precios acordes con los del juego. El que un mod ya desbloquea se deja a ese mod. Desactivado, no se ofrecen, como en el juego; los ya construidos se quedan."
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Los edificios y muebles del propio juego que ninguna investigación desbloquea, como las casas del pantano y de la laguna, la cabaña comunal de la colmena, los almacenes y mostradores antiguos, las jaulas, las antorchas y los muros de nivel V, se desbloquean con la investigación de los edificios del jugador de su tamaño o uso, a precios acordes con los del juego. Uno que un mod ya desbloquea queda en manos de ese mod. Desactivado, no se ofrecen, como en el juego; los ya construidos se quedan."
 
 msgid "Swamp High Walkway Long"
 msgstr "Pasarela alta larga del pantano"
@@ -10065,3 +10065,6 @@ msgstr "Tanque de agua del pantano"
 
 msgid "Hive Doorway Plug {1}"
 msgstr "Tapón de puerta de la colmena {1}"
+
+msgid "Barrel Table {1}"
+msgstr "Mesa de barril {1}"

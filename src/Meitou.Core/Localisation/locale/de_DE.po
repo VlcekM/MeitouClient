@@ -10051,8 +10051,8 @@ msgstr "Lautstärke des Summens und Mahlens arbeitender Maschinen: Bohrer, Brunn
 msgid "Research town buildings"
 msgstr "Stadtgebäude erforschbar"
 
-msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "Gebäude, die das Spiel nur Städten gibt, etwa die Häuser, Plattformen und Stege der Sumpfstädte, das Metall-Wandhaus und das Lagerhaus und die Gemeinschaftshütte des Schwarms, werden mit der Forschung für Gebäude ihrer Größe freigeschaltet, zu Preisen im Rahmen der spieleigenen. Eines, das eine Mod bereits freischaltet, bleibt dieser Mod überlassen. Aus werden sie nicht angeboten, wie im Spiel; bereits gebaute bleiben."
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Gebäude und Möbel aus dem Spiel selbst, die keine Forschung freischaltet, etwa die Sumpf- und Lagunenhäuser, die Gemeinschaftshütte des Schwarms, alte Lager und Ladentheken, Käfige, Fackeln und Mauern der Stufe V, werden mit der Forschung für die Gebäude des Spielers ihrer Größe oder ihres Zwecks freigeschaltet, zu Preisen im Rahmen der spieleigenen. Eines, das eine Mod bereits freischaltet, bleibt dieser Mod überlassen. Aus werden sie nicht angeboten, wie im Spiel; bereits gebaute bleiben."
 
 msgid "Swamp High Walkway Long"
 msgstr "Langer hoher Sumpfsteg"
@@ -10065,3 +10065,6 @@ msgstr "Sumpf-Wassertank"
 
 msgid "Hive Doorway Plug {1}"
 msgstr "Türverschluss des Schwarms {1}"
+
+msgid "Barrel Table {1}"
+msgstr "Fasstisch {1}"

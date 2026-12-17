@@ -75,7 +75,7 @@ public static class CopperDrills
             var drill = db.Find(tier.Id) ?? db.AddBuiltIn(new GameRecord(tier.Id, FcsRecordType.Building, tier.Name(), iron.DefinedBy));
             GameDatabase.CopyMissingFields(Template(tier, iron), drill);
             db.MarkBuiltIn(tier.Id);
-            Unlock(db, tier);
+            ResearchGate.Enable(db, tier.Research, tier.Id);
         }
     }
 
@@ -116,15 +116,5 @@ public static class CopperDrills
         var refs = record.ReferenceList(list);
         refs.Clear();
         refs[target] = new ReferenceValues(0, 0, 0);
-    }
-
-    /// <summary>
-    /// Lists the drill in its research's <c>enable buildings</c> (repetition 0, as the mod does), unless an entry is there.
-    /// </summary>
-    static void Unlock(GameDatabase db, Tier tier)
-    {
-        if (db.Find(tier.Research) is not { Type: FcsRecordType.Research } research) return;
-
-        research.ReferenceList("enable buildings").TryAdd(tier.Id, new ReferenceValues(0, 0, 0));
     }
 }

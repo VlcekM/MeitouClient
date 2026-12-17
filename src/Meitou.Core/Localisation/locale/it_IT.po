@@ -10051,8 +10051,8 @@ msgstr "Volume del ronzio e della macinatura dei macchinari in funzione: trivell
 msgid "Research town buildings"
 msgstr "Edifici di città ricercabili"
 
-msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "Gli edifici che il gioco dà solo alle città, come le case, le piattaforme e le passerelle delle città della palude, la Casa-muro di metallo e il Magazzino e la Capanna comune dell'alveare, si sbloccano con la ricerca degli edifici della loro dimensione, a prezzi in linea con quelli del gioco. Quello che una mod sblocca già è lasciato a quella mod. Disattivato, non vengono offerti, come nel gioco; quelli già costruiti restano."
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Gli edifici e i mobili del gioco stesso che nessuna ricerca sblocca, come le case della palude e della laguna, la capanna comune dell'alveare, i vecchi depositi e banconi, le gabbie, le torce e le mura di livello V, si sbloccano con la ricerca per gli edifici del giocatore della loro dimensione o funzione, a prezzi in linea con quelli del gioco. Uno che una mod sblocca già resta a quella mod. Disattivato, non vengono offerti, come nel gioco; quelli già costruiti restano."
 
 msgid "Swamp High Walkway Long"
 msgstr "Passerella alta lunga della palude"
@@ -10065,3 +10065,6 @@ msgstr "Serbatoio d'acqua della palude"
 
 msgid "Hive Doorway Plug {1}"
 msgstr "Tappo di porta dell'alveare {1}"
+
+msgid "Barrel Table {1}"
+msgstr "Tavolo a botte {1}"

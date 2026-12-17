@@ -41,6 +41,12 @@ static partial class WikiExport
     #region Research
 
     /// <summary>
+    /// The settings of a new install: the world switches that hold back buildings Meitou adds (<see cref="BuiltInBuildings.HiddenUnlock"/>) are read
+    /// at their defaults, so the export lists what research unlocks in a game whose settings were never changed.
+    /// </summary>
+    static readonly Host.UserConfig Defaults = new();
+
+    /// <summary>
     /// The research tree: one row per named research (requirements, cost, unlocks, what it leads to), and record id to the research that unlock it.
     /// </summary>
     static (List<Row> Rows, Dictionary<string, List<UnlockedBy>> Unlocks) ResearchRows(GameDatabase db, Func<string, string, string> id)
@@ -54,7 +60,7 @@ static partial class WikiExport
             .OrderBy(r => r.Name, StringComparer.Ordinal)
             .ThenBy(r => r.StringId, StringComparer.Ordinal)
             .ToList();
-        IndexResearch(all, unlocks, leadsTo);
+        IndexResearch(db, all, unlocks, leadsTo);
         foreach (var r in all) rows.Add(ResearchRow(db, id, r, leadsTo));
         return (rows, unlocks);
     }
@@ -63,7 +69,8 @@ static partial class WikiExport
     /// Fills <paramref name="unlocks"/> (record id to the research that unlock it) and <paramref name="leadsTo"/> (research id to the research
     /// that require it).
     /// </summary>
-    static void IndexResearch(List<GameRecord> all, Dictionary<string, List<UnlockedBy>> unlocks, Dictionary<string, List<string>> leadsTo)
+    static void IndexResearch(GameDatabase db, List<GameRecord> all, Dictionary<string, List<UnlockedBy>> unlocks,
+        Dictionary<string, List<string>> leadsTo)
     {
         foreach (var r in all)
         {
@@ -71,6 +78,7 @@ static partial class WikiExport
             {
                 foreach (var l in r.GetReferences(field))
                 {
+                    if (HiddenByDefault(db, field, l.TargetStringId)) continue;
                     if (!unlocks.TryGetValue(l.TargetStringId, out var list)) unlocks[l.TargetStringId] = list = [];
                     list.Add(new UnlockedBy(r.Name, r.StringId, l.Values.Value0));
                 }
@@ -160,6 +168,13 @@ static partial class WikiExport
     }
 
     /// <summary>
+    /// Whether a research's unlock of <paramref name="id"/> through <paramref name="field"/> is held back at the default settings
+    /// (<see cref="Defaults"/>).
+    /// </summary>
+    static bool HiddenByDefault(GameDatabase db, string field, string id) =>
+        BuiltInBuildings.HiddenUnlock(db, field, id, Defaults.CopperDrills, Defaults.StockBuildings);
+
+    /// <summary>
     /// What a research unlocks, per unlock field (<see cref="ResearchData.UnlockFields"/>): kind, name and repetition.
     /// </summary>
     static List<object?> ResearchUnlocks(GameDatabase db, GameRecord r)
@@ -169,7 +184,8 @@ static partial class WikiExport
         {
             foreach (var l in r.GetReferences(field))
             {
-                if (db.Find(l.TargetStringId) is not { } target) continue;
+                if (db.Find(l.TargetStringId) is not { } target || HiddenByDefault(db, field, target.StringId)) continue;
+
                 unlockRows.Add(new SortedDictionary<string, object?>
                 {
                     ["kind"] = field.Replace("enable ", "", StringComparison.Ordinal),

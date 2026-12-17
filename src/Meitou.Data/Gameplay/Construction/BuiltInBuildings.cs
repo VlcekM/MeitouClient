@@ -1,10 +1,10 @@
 namespace Meitou.Data.Gameplay.Construction;
 
 /// <summary>
-/// The buildings Meitou adds to the game data behind a world switch: the copper drills (<see cref="CopperDrills"/>) and the stock town buildings'
-/// copies (<see cref="StockBuildings"/>). The one way to tell whether such a building is held back and to take the held-back ones out of a set of
-/// unlocked buildings; never test <see cref="CopperDrills.Ids"/> or <see cref="StockBuildings.Ids"/> for it directly, so the build menu, the
-/// placement check, the research screen and the blueprint tooltip agree.
+/// The buildings Meitou adds to the game data or to its research behind a world switch: the copper drills (<see cref="CopperDrills"/>) and the
+/// stock town buildings and their copies (<see cref="StockBuildings"/>). The one way to tell whether such a building is held back and to take the
+/// held-back ones out of a set of unlocked buildings; never test <see cref="CopperDrills.Ids"/> or <see cref="StockBuildings.Ids"/> for it
+/// directly, so the build menu, the placement check, the research screen and the blueprint tooltip agree.
 /// </summary>
 public static class BuiltInBuildings
 {
@@ -14,14 +14,15 @@ public static class BuiltInBuildings
     static readonly HashSet<string> Drills = new(CopperDrills.Ids, StringComparer.Ordinal);
 
     /// <summary>
-    /// The stock town buildings' copies' ids.
+    /// The stock town buildings' ids, copies and town records.
     /// </summary>
     static readonly HashSet<string> Stock = new(StockBuildings.Ids, StringComparer.Ordinal);
 
     /// <summary>
-    /// Whether <paramref name="id"/> is a building Meitou added to <paramref name="db"/> (<see cref="GameDatabase.BuiltInRecords"/>) that the
-    /// switches hold back: a copper drill with <paramref name="copperDrills"/> off, a stock town building's copy with
-    /// <paramref name="stockBuildings"/> off. A record a mod made under the same id is never held back.
+    /// Whether <paramref name="id"/> is a building Meitou added to <paramref name="db"/> or listed in a research
+    /// (<see cref="GameDatabase.BuiltInRecords"/>) that the switches hold back: a copper drill with <paramref name="copperDrills"/> off, a stock town
+    /// building with <paramref name="stockBuildings"/> off. A record a mod made under the same id, or a town building a mod already unlocks, is never
+    /// held back.
     /// </summary>
     public static bool Withheld(GameDatabase db, string id, bool copperDrills, bool stockBuildings)
     {

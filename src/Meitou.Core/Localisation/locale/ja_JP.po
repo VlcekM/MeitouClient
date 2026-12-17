@@ -10047,8 +10047,8 @@ msgstr "稼働中の機械のうなりや研削音の音量：ドリル、井戸
 msgid "Research town buildings"
 msgstr "町の建物を研究可能に"
 
-msgid "Buildings the game only gives towns, such as the swamp towns' houses, platforms and walkways, the Metal Wallhouse and Warehouse and the Hive Commune Hut, unlock with the research for buildings of their size, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "沼地の町の家・足場・通路、メタル・ウォールハウスと倉庫、ハイヴの共同小屋など、ゲームでは町にしかない建物が、同じ大きさの建物の研究で解放され、価格はゲーム本来の建物に見合ったものになります。すでにMODが解放している建物はそのMODに任せます。オフにすると、ゲームと同じく提供されません。建設済みのものは残ります。"
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "どの研究でも解放されないゲーム本来の建物や家具（沼地やラグーンの家、ハイヴの共同小屋、古い収納や店のカウンター、檻、松明、ティアVの防壁など）が、同じ大きさや用途のプレイヤー建物の研究で、ゲーム本来に沿った価格で解放されます。既にModが解放しているものはそのModに任せます。オフにすると、ゲームと同じく提供されません。建設済みのものは残ります。"
 
 msgid "Swamp High Walkway Long"
 msgstr "沼地の長い高架通路"
@@ -10061,3 +10061,6 @@ msgstr "沼地の貯水タンク"
 
 msgid "Hive Doorway Plug {1}"
 msgstr "ハイヴの扉栓 {1}"
+
+msgid "Barrel Table {1}"
+msgstr "樽テーブル {1}"

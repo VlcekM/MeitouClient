@@ -171,7 +171,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// Every BUILDING counts as available in the editor, but the stock town buildings' copies (<see cref="BuiltInBuildings.Withheld"/>): the town
+    /// Every BUILDING counts as available in the editor, but the stock town buildings' copies (<see cref="StockBuildings.IsCopy"/>): the town
     /// records they copy are listed, and a level naming a copy would name a record only Meitou makes.
     /// </summary>
     internal IReadOnlySet<string> LevelEveryBuilding() => _levelEveryBuilding ??= player.Build.Services is { } host
@@ -181,7 +181,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
     /// Whether the editor offers BUILDING <paramref name="id"/>: not a stock town building's copy.
     /// </summary>
     bool IsLevelBuilding(string id) =>
-        player.GameDb?.Invoke() is not { } db || !BuiltInBuildings.Withheld(db, id, copperDrills: true, stockBuildings: false);
+        player.GameDb?.Invoke() is not { } db || !StockBuildings.IsCopy(db, id);
 
     /// <summary>
     /// The top bar, centred at the top of the screen as in the original (its layout puts it at the left).
