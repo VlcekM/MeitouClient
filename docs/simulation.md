@@ -2566,6 +2566,9 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
     town, animal or death test). 274 walks to its town's exit point (`TownExit`: 200 outward from the first gate outside the walls or wall with an interior of its gate set, the same for every
     carrier, **Verified** `FUN_140927120`), 224 to the point past the home's first door (`AiSystem.LeavePoint`; a home with no door: the exit point of the home building's town, not the
     carrier's, **Verified** `FUN_140335480` with `FUN_1400f6c20`; Meitou `TownDutySystem.HomeTown`, so a home beyond its town's radius has a point too, #2705;
+    **Observed**, original 1.0.65 in the harness, twice, in a save the original wrote: a weak player character knocked out by Re_Dev blunt damage on the upper floor of
+    the Scraphouse's doorless Ancient Factory, about 640 from the town centre; a Soldierbot guard walked it down the ramp and put it down at the centre of the gateless
+    Scraphouse (11189, -13893 and 11190, -13885; Meitou's point 11190, -13888), then went back, and nobody lifted it again (watched 1.1 h and 2.5 h);
     **Observed**, original 1.0.65, #1024 save: the thrall put the body down at 105525, 125662, Meitou's exit point is 105520, 125641). States 164
     INTRUDER_IS_OUTSIDE_GATES (`FUN_140598fa0`) and 137 INTRUDER_IS_OUTSIDE (`FUN_140598ef0`), **Verified**: true with no intruder or a friendly one, false while the asker carries
     it. Both end with the task's own unlink (`FUN_1403356e0` calls `FUN_1405ce1e0`, **Verified**): the body falls where the carrier stands and is not knocked out again
