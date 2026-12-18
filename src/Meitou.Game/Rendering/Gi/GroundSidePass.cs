@@ -9,13 +9,13 @@ namespace Meitou.Game.Rendering.Gi;
 
 /// <summary>
 /// The ground side of the terrain-object blend (docs/render-objects.md "Terrain-object blend"; KenshiNative's <c>fx_tob_weight_ps</c>): for every
-/// pixel the
-/// terrain's resolve will shade, how far the nearest object stands from it along the level, out to <see cref="GroundBandShaders.GroundReach"/>; the
-/// resolve then takes the contact band's material by that distance (<c>TerrainShaders</c> <c>resolveGroundSide</c>). Eight level rays a pixel from
-/// <see cref="GroundBandShaders.GroundLift"/> of the band's height over the ground, against the objects alone (not the terrain, the foliage or the
-/// characters): a 2x2 quad's four pixels trace two directions each and pool them, and a pixel without ground traces from a neighbour's point, so a
-/// ground pixel beside an object still has all eight within a pixel of its own point (KenshiNative measured 1.8 ms for eight a pixel against 0.54 ms
-/// pooled, 2560x1440 on an RTX 4090). The distance is the world's, so it does not change with the camera. Render thread only.
+/// pixel the terrain's resolve will shade, how far the nearest object stands from it along the level, out to
+/// <see cref="GroundBandShaders.GroundReach"/>; the resolve then takes the contact band's material by that distance (<c>TerrainShaders</c>
+/// <c>resolveGroundSide</c>). Eight level rays from <see cref="GroundBandShaders.GroundLift"/> of the band's height over the ground, against the
+/// objects alone (not the terrain, the foliage or the characters), for each block of 4x4 pixels: eight of its pixels trace one direction each (one
+/// without ground from the block's first ground pixel), and every pixel takes its own distance to the nearest of the eight hits, so the distance
+/// keeps to the pixel and shows no blocks. Half a ray a pixel: two a pixel in 2x2 quads cost 0.35 ms at the Hub (RTX 3060 Laptop, 1080p). The
+/// distance is the world's, so it does not change with the camera. Render thread only.
 /// </summary>
 sealed unsafe class GroundSidePass : IDisposable
 {
@@ -148,7 +148,7 @@ sealed unsafe class GroundSidePass : IDisposable
         new() { SType = StructureType.WriteDescriptorSet, DstBinding = binding, DescriptorCount = 1, DescriptorType = type, PImageInfo = info };
 
     /// <summary>
-    /// A group of 8x8 pixels as sixteen 2x2 quads of four consecutive invocations, which share their points and distances through shared memory.
+    /// A group of 8x8 pixels as four 4x4 blocks of sixteen consecutive invocations, which share their points and hits through shared memory.
     /// </summary>
     static readonly string Trace = $$"""
         #version 460
@@ -169,7 +169,7 @@ sealed unsafe class GroundSidePass : IDisposable
 
         shared vec3 sFrom[64];
         shared float sGround[64];
-        shared float sDistance[64];
+        shared vec3 sHit[64];
 
         vec3 pointAt(ivec2 q, float depth)
         {
@@ -181,27 +181,23 @@ sealed unsafe class GroundSidePass : IDisposable
             vec2(1.0, 0.0), vec2(0.70710678, 0.70710678), vec2(0.0, 1.0), vec2(-0.70710678, 0.70710678),
             vec2(-1.0, 0.0), vec2(-0.70710678, -0.70710678), vec2(0.0, -1.0), vec2(0.70710678, -0.70710678));
 
-        // Two of the eight level directions (lane 0 to 3), each ray no longer than the nearest hit so far.
-        float levelRays(vec3 from, uint lane)
+        // The point one level direction first meets an object from, xz and 1 in z; 0 in z where none is within the reach.
+        vec3 levelHit(vec3 from, uint direction)
         {
-            float best = p.size.z;
-            for (uint j = 0u; j < 2u; j++)
-            {
-                vec2 dir = LEVEL_DIRS[lane * 2u + j];
-                rayQueryEXT q;
-                rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT, uint(p.eye.w), from, 0.0, vec3(dir.x, 0.0, dir.y), best);
-                while (rayQueryProceedEXT(q)) { }
-                if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT)
-                    best = min(best, rayQueryGetIntersectionTEXT(q, true));
-            }
-            return best;
+            vec2 dir = LEVEL_DIRS[direction];
+            rayQueryEXT q;
+            rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT, uint(p.eye.w), from, 0.0, vec3(dir.x, 0.0, dir.y), p.size.z);
+            while (rayQueryProceedEXT(q)) { }
+            if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) return vec3(0.0);
+            return vec3(from.xz + dir * rayQueryGetIntersectionTEXT(q, true), 1.0);
         }
 
         void main()
         {
+            // Four blocks of 4x4 pixels, sixteen consecutive invocations each.
             uint index = gl_LocalInvocationIndex;
-            uint quad = index >> 2u, lane = index & 3u;
-            ivec2 px = ivec2(gl_WorkGroupID.xy) * 8 + ivec2(int(quad & 3u) * 2 + int(lane & 1u), int(quad >> 2u) * 2 + int(lane >> 1u));
+            uint block = index >> 4u, sub = index & 15u;
+            ivec2 px = ivec2(gl_WorkGroupID.xy) * 8 + ivec2(int(block & 1u) * 4 + int(sub & 3u), int(block >> 1u) * 4 + int(sub >> 2u));
             bool inside = px.x < int(p.size.x) && px.y < int(p.size.y);
 
             // A ground pixel: the terrain's prepass drew it and nothing nearer covers it (as the resolve's resolvePoint tells).
@@ -225,18 +221,29 @@ sealed unsafe class GroundSidePass : IDisposable
             sGround[index] = ground;
             barrier();
 
-            // Every lane of a quad with ground traces its two directions, from its own point or, without ground, from a neighbour's.
-            uint first = index & ~3u;
-            float d = p.size.z;
-            if (sGround[first] + sGround[first + 1u] + sGround[first + 2u] + sGround[first + 3u] > 0.0)
+            // Eight lanes of a block with ground trace one direction each, from their own point or, without ground, from the block's first.
+            uint first = index & ~15u;
+            int source = -1;
+            for (uint i = 0u; i < 16u; i++)
             {
-                uint source = ground > 0.0 ? index : (sGround[index ^ 1u] > 0.0 ? index ^ 1u : (sGround[index ^ 2u] > 0.0 ? index ^ 2u : index ^ 3u));
-                d = levelRays(sFrom[source], lane);
+                if (sGround[first + i] > 0.0)
+                {
+                    source = int(first + i);
+                    break;
+                }
             }
-            sDistance[index] = d;
+            vec3 hit = vec3(0.0);
+            if (source >= 0 && sub < 8u) hit = levelHit(sFrom[ground > 0.0 ? index : uint(source)], sub);
+            sHit[index] = hit;
             barrier();
 
-            d = min(min(sDistance[first], sDistance[first + 1u]), min(sDistance[first + 2u], sDistance[first + 3u]));
+            // Each pixel's distance to the nearest of its block's eight hits.
+            float d = p.size.z;
+            for (uint i = 0u; ground > 0.0 && i < 8u; i++)
+            {
+                vec3 h = sHit[first + i];
+                if (h.z > 0.0) d = min(d, length(h.xy - from.xz));
+            }
             if (inside) imageStore(uOut, px, vec4(d, 0.0, 0.0, 1.0));
         }
         """;
