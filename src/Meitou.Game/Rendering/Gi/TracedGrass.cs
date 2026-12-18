@@ -148,7 +148,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// (<see cref="FoliageRenderer.RayGrassPatch.Sunk"/>).
     /// The patches in this frame's scene, with their sprites.
     /// </summary>
-    readonly List<(Entry Entry, uint Sprite, float Sunk)> _shown = [];
+    readonly List<(Entry Entry, uint Sprite, float Sunk, uint Coverage)> _shown = [];
 
     /// <summary>
     /// The keys of the entries unused for too long.
@@ -442,7 +442,7 @@ sealed unsafe class TracedGrass : IDisposable
         var key = new HashCode();
         key.Add(origin);
         key.Add(widen);
-        foreach (var (entry, _, _) in _shown)
+        foreach (var (entry, _, _, _) in _shown)
         {
             key.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(entry));
             key.Add(entry.Built);
@@ -464,7 +464,7 @@ sealed unsafe class TracedGrass : IDisposable
         var upload = _mapPatches[_ctx.Frame.Slot];
         var patches = new Span<MapPatch>(upload.Mapped, MaxInstances);
         int count = 0, most = 0;
-        foreach (var (entry, _, _) in _shown)
+        foreach (var (entry, _, _, _) in _shown)
         {
             int cards = (int)(entry.Vertices.Size / (VerticesPerQuad * 12));
             if (cards == 0 || count >= MaxInstances) continue;
@@ -751,7 +751,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// </summary>
     public void Emit(List<InstanceRecord> instances, List<GeometryRecord> records, Vector3 origin, int maxInstances, int maxRecords)
     {
-        foreach (var (entry, sprite, sunk) in _shown)
+        foreach (var (entry, sprite, sunk, coverage) in _shown)
         {
             if (instances.Count >= maxInstances || records.Count >= maxRecords) break;
 
@@ -760,6 +760,7 @@ sealed unsafe class TracedGrass : IDisposable
             instances.Add(InstanceRecord.Of(world, (uint)records.Count, TracedSunShaders.Grass, entry.Blas.Address));
             var record = entry.Record;
             record.AlphaTexture = sprite;
+            record.Texture = coverage;
             records.Add(record);
         }
     }
@@ -842,7 +843,7 @@ sealed unsafe class TracedGrass : IDisposable
             if (entry is null) continue;
 
             entry.LastUsed = frame;
-            _shown.Add((entry, patch.Sprite, patch.Sunk));
+            _shown.Add((entry, patch.Sprite, patch.Sunk, patch.Coverage));
             if (patch.Blades > 0) _pages.Add(new Vector2(patch.Corner.X, patch.Corner.Z));
             _tallest = MathF.Max(_tallest, patch.Size.W);
             _widest = MathF.Max(_widest, patch.Size.Y);

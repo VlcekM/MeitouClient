@@ -52,8 +52,11 @@ sealed class SceneHost(IGpuContext ctx)
         var extra2 = clearColour is not null && !targets.Extra2.IsNull
             ? targets.Extra2 with { Load = LoadOp.Clear, Clear = default }
             : targets.Extra2;
+        var extra3 = clearColour is not null && !targets.Extra3.IsNull
+            ? targets.Extra3 with { Load = LoadOp.Clear, Clear = default }
+            : targets.Extra3;
         list.BeginRendering(new RenderingDesc(colour, depth, targets.Width, targets.Height, 0, 0, targets.ShadingRate, targets.ShadingRateTexel,
-            extra, extra2), secondaries);
+            extra, extra2) { Extra3 = extra3 }, secondaries);
         ctx.BeginHostPassParallel(list, targets, PassState(targets), stage);
         _cmd = list;
     }

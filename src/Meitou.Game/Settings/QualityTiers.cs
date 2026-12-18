@@ -208,11 +208,15 @@ sealed class QualityTiers(SettingsMenu menu)
         WorldFrame.NearTreeFadeDistanceSlider,
         .. SwitchKeys("Gear sway", "Full-body IK", "Bolt tracers", "Glass bottles", "Polished armour", WorldFrame.NearTreeFadeSwitch, "Soft grazing sun",
             "Item icons", "Portrait and editor sun", "Character editor bar",
-            "Physical water shading", "Clouds in water reflections", "Water algae and scum"),
+            "Physical water shading", "Clouds in water reflections", "Water algae and scum",
+            "PBR highlights", "Linear lighting", "Light through grass"),
 
         // The sky's or the ground's art, not cost (the ground normal maps: within 0.02 ms of the terrain pass, RTX 3060 Laptop, Heft's dunes).
         .. SwitchKeys("High Altitude Clouds", "Ground normal maps"),
         WorldFrame.HazeDistanceSlider, WorldFrame.CloudHeightSlider, WorldFrame.GroundParallaxDepthSlider, .. WorldFrame.HighCloudSliders,
+
+        // The sun's look: a wider disc costs nothing.
+        WorldFrame.SunSizeSlider,
 
         // The Faithful / Meitou base the tier's distances scale from.
         .. SwitchKeys("Draw distances", "Foliage ranges"),

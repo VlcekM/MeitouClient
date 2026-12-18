@@ -474,6 +474,22 @@ public static class Enhancements
             "the game lights every bump of a normal map as if nothing stood between it and the sun, so ground and walls the sun only grazes break "
                 + "into bright and black patches, and bumps stay lit on a surface facing away; Meitou fades the normal map out of the sun's light "
                 + "as the sun nears the surface's own plane (from 24 degrees down to 6), where the bumps would shadow each other"),
+        new("pbrspec", "PBR highlights", "the game's", "normalised",
+            () => Sky.LightModel.NormalisedSpecular, v => Sky.LightModel.NormalisedSpecular = v,
+            "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term "
+                + "leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps "
+                + "as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"),
+        new("linear", "Linear lighting", "the game's", "linear",
+            () => Sky.LightModel.Linear, v => Sky.LightModel.Linear = v,
+            "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or "
+                + "fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum "
+                + "encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; "
+                + "docs/render-lights.md \"Linear lighting\")"),
+        new("grasslight", "Light through grass", "solid", "light passes",
+            () => Gi.GrassTransmission.Enabled, v => Gi.GrassTransmission.Enabled = v,
+            "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's "
+                + "sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades "
+                + "(docs/render-shadows.md \"Grass coverage\")"),
         new("dof", "Depth of field", "off", "thin lens",
             () => post.DepthOfField, v => post.DepthOfField = v,
             "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number "

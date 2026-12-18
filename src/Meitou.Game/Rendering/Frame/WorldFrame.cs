@@ -476,6 +476,7 @@ static partial class WorldFrame
         GroundParallaxDepthSlider = "Ground parallax depth (% of relief depth)",
         BloodDrawsSlider = "Blood decals drawn",
         ShadowFilterSlider = "Shadow filter 0-2 (Meitou; 0 low-end)",
+        SunSizeSlider = "Sun size x",
         HazeStrengthSlider = "Haze strength (1 = game)",
         PlanetshineStrengthSlider = "Planetshine strength (x physical)",
         CloudHeightSlider = "Cloud height (Meitou)",
@@ -1035,6 +1036,9 @@ static partial class WorldFrame
             v => shadow.Settings = shadow.Settings with { MapSize = KenshiShadows.MapSize((int)MathF.Round(v)) }, "0",
             Text: v => KenshiShadows.MapSize((int)MathF.Round(v)).ToString(CultureInfo.InvariantCulture) + "²"));
 
+        // The traced sun's disc (docs/render-shadows.md "Traced sun shadows"), whatever the shadow technique: the row shows with the traced sun.
+        sliders.Add(new Slider(SunSizeSlider, 1, 8, () => Gi.TracedSunPass.SunSize, v => Gi.TracedSunPass.SunSize = MathF.Round(v * 10) / 10, "0.0"));
+
         if (!shadow.Meitou) return;
         sliders.Add(new Slider(ShadowFilterSlider, 0, 2, () => shadow.FilterQuality, v => shadow.FilterQuality = (int)MathF.Round(v), "0"));
         sliders.Add(ShadowCascades(shadow));
@@ -1163,12 +1167,13 @@ static partial class WorldFrame
     /// </summary>
     internal static void AddToneSliders(List<Slider> sliders, PostOptions options)
     {
-        sliders.Add(new Slider(ToneMapSlider, 1, 3, () => (int)options.ToneMap, v => options.ToneMap = (ToneMapOperator)(int)MathF.Round(v), "0",
+        sliders.Add(new Slider(ToneMapSlider, 1, 4, () => (int)options.ToneMap, v => options.ToneMap = (ToneMapOperator)(int)MathF.Round(v), "0",
             Text: v => (ToneMapOperator)(int)MathF.Round(v) switch
             {
                 ToneMapOperator.Shoulder => "shoulder",
                 ToneMapOperator.Aces => "ACES",
                 ToneMapOperator.Hybrid => "hybrid (clamp + ACES)",
+                ToneMapOperator.AgX => "AgX (KenshiNative)",
                 _ => "clamp (as the game)",
             }));
         sliders.Add(new Slider(ToneMixSlider, 0, 1, () => options.ToneMix, v => options.ToneMix = Round20(v), "0.00"));

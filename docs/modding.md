@@ -473,7 +473,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `vec3 hookAlbedo(vec3 albedo)` (the surface colour before it is lit),
   `vec3 hookLight(vec3 light, vec3 sun, vec3 sky, vec3 n, vec3 v)` (`light`: what the albedo is multiplied by, the diffuse light of the
   sun, the sky or the probes and the lamps; `sun`: the sun as it reaches the point, shadowed, on a surface facing it; `sky`: the light with
-  no sun in it, the sky's or the probes' and the lamps', so `light` never exceeds `sun + sky`; `n` the shading normal, `v` towards the eye)
+  no sun in it, the sky's or the probes' and the lamps', so `light` never exceeds `sun + sky`; `n` the shading normal, `v` towards the eye;
+  with [linear lighting](render-lights.md#linear-lighting) on, the lamps are in neither and are added after the hooks)
   and `vec3 hookLit(vec3 lit, vec3 albedo, vec3 n, vec3 v, vec3 world)` (the lit colour with its speculars, before the haze). It also
   reads `hookSunDirection` (towards the sun), `hookSunColour`, `hookWorld` (the lit point) and `hookSeconds` (the game clock, wrapping at
   4096), set before the hooks run. Hooks of several mods run in load order, each behind its own switch. A parameter is read in the GLSL as

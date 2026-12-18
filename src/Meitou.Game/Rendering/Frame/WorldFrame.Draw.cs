@@ -122,7 +122,7 @@ static partial class WorldFrame
 
         /// <summary>
         /// FinishOpaqueLight: whether the GI resolve, the lamps' traced shadows and the characters' gathered light are on the scene (before the
-        /// water's capture when the eye is under water, else in FinishScene).
+        /// water when the eye is under water or while linear lighting's lamps are written apart, else in FinishScene).
         /// </summary>
         public bool OpaqueLit;
 
@@ -387,7 +387,9 @@ static partial class WorldFrame
         {
             bool sunShadowed = gpu.Shadow is { Enabled: true };
             (tracedPost.TracedSun, tracedPost.TracedDebug, tracedPost.SunShadowed) = (gpu.Traced, gpu.DebugShadows == 4, sunShadowed);
-            tracedPost.ContactSun = tracedPost.Options.ContactShadows && !gpu.Traced && gpu.Shadow is { Enabled: true } && gpu.Probes is not null;
+            // The sun written apart for the contact shadows, or for GTAO, which keeps it out of its occlusion (PostProcess.KeepSunOutOfOcclusion).
+            bool apart = tracedPost.Options.ContactShadows || tracedPost.OcclusionWantsSunApart;
+            tracedPost.ContactSun = apart && !gpu.Traced && sunShadowed && gpu.Probes is not null;
         }
 
         if (gpu.Gi is { } tracedScene) tracedScene.Traced = gpu.Traced;
@@ -1173,6 +1175,7 @@ static partial class WorldFrame
         bool traced = MarkTracedSun(ref f);
         bool apart = MarkContactSun(gpu, traced);
         bool lampReceivers = MarkLampReceivers(gpu);
+        bool lampsApart = MarkLampsApart(ref f);
 
         DrawSceneTerrain(ref f, s);
         if (projectedBlood) CaptureDepth(ref f, 7, gpu.Decals!.CaptureTerrainDepth);
@@ -1187,6 +1190,7 @@ static partial class WorldFrame
         DrawSkyBehind(ref f);
         if (traced) TraceSun(ref f, s);
         if (apart) RunContactSunApart(ref f);
+        if (lampsApart) AddLampsApart(ref f);
         DrawWater(ref f, s.Near, s.Far, s.ViewProjection, f.RelativeRotation * s.Jittered);
         KeepParticleViews(ref f, s);
         CloseScene(f.Host);
@@ -1250,6 +1254,33 @@ static partial class WorldFrame
         }
 
         return lampReceivers;
+    }
+
+    /// <summary>
+    /// Whether linear lighting's lamps are written apart this frame (docs/render-lights.md "Linear lighting": the scene's targets hold their light and
+    /// lamps are near); if so the lit fragments write them apart (<see cref="LightModel.Apart"/>) until <see cref="AddLampsApart"/>.
+    /// </summary>
+    static bool MarkLampsApart(ref FrameState f)
+    {
+        f.OpaqueLit = false;
+        bool apart = LightModel.Linear && !f.Post.SceneTargets.Extra3.IsNull && f.Gpu.Lamps is { Grid.W: > 0 };
+        LightModel.Apart = apart;
+        return apart;
+    }
+
+    /// <summary>
+    /// Linear lighting's lamps onto the opaque scene before the water copies it: the pass closes for the GI resolve, the lamps' traced shadows and the
+    /// characters' gathered light (their light is what the lamps add to, and the shadows come off the lamps' own), then the lamps are added, and it
+    /// opens again for the water.
+    /// </summary>
+    static void AddLampsApart(ref FrameState f)
+    {
+        f.Host.Close();
+        FinishOpaqueLight(ref f);
+        f.Post.RunLinearLight();
+        LightModel.Apart = false;
+        StageClock.Lap(StageClock.LampShadows, "linear lamps");
+        f.Host.Open(9, f.Post.WithShadingRate(f.Post.SceneTargets));
     }
 
     /// <summary>

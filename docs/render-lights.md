@@ -37,8 +37,13 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
 
   `uLightGrid` holds the grid's corner, its cell size and its cells per side. Its w is 0 when there is nothing to draw, and then the
   shaders skip the lamps entirely.
-- **Shading.** `kenshiLight` adds every light of the pixel's cell, lit the way the sun is: diffuse `π · N·L · radiance · 0.96` times the
-  albedo, plus the same GGX specular as the sun's. Here `radiance = colour · power · Attenuation(d, radius) [· SpotFactor]`, with the
+- **Shading.** `kenshiLight` adds every light of the pixel's cell, lit the way the sun is: diffuse `π · N·L · radiance · FresnelDiffuse` times
+  the albedo, plus the same GGX specular as the sun's, with the surface's specular colour as F0 (`specColour`: 0.04 on a dielectric, the albedo
+  on a metal). **Verified** against the game's `deferred.hlsl` `light_fs`: `specColor = lerp(dielectric_spec, albedo, metalness)`, albedo
+  to black by metalness, `CalcPunctualLight(..., specColor, lightColor)`, whose diffuse is `FresnelDiffuse(specColor)` = 1 − its mean and
+  specular `LightingFuncGGX_OPT3` `F0 · vis + (1 − F0) · Fb · vis`; **Observed** (a new game at the Hub at 01:00, a stripped Skeleton beside a
+  placed City Lamp Post, before and after: only its metal's lamp-facing edges change, brighter). The probe trace, the particles and the lamp shadows' rebuilt light keep a
+  dielectric's (0.04, 0.96). Here `radiance = colour · power · Attenuation(d, radius) [· SpotFactor]`, with the
   game's attenuation and spot cone (`WorldLights.Attenuation` / `SpotFactor`, ported to GLSL). There are no shadows, as in the game, unless the [`lampshadows`](#traced-lamp-shadows) switch is on.
   - **Lamp warmth** (`lampwarmth` switch, Meitou, default, on the Advanced page; `LampWarmth`). Faithful: the LIGHT `diffuse` as is. Meitou: a lamp whose blue is its
     weakest channel and whose green is above 0.808 of its red (the torches' FFCE5E ratio) has its green lowered halfway to that ratio, and its blue by
@@ -53,6 +58,38 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
   a ray from the hit towards the lamp; intervening geometry blocks the bounce source. The lamp's owning fixture is excluded from its
   own shadow query (light points may be embedded in it); all other geometry still occludes. Direct raster lamps retain the game's unshadowed
   shading within the building mask. Interiors keep probe lighting; there is no ambient override.
+
+## Linear lighting
+
+The `linear` switch (Meitou, default; Faithful: off) adds the lamps to the rest of the light as light, in KenshiNative's tuned linear look.
+**Verified** against KenshiNative's `deferred.knpatch` (the lamp pass, `knLinearTune`, `knLinearPunctual`, `knLinearDecode`) and
+`OgreVulkanLinearLight.cpp` (the tuned look's `gLampResponse = 2.08`; KenshiNative ships it off):
+
+- The game's composition of sun and sky is kept: its encoded colour is decoded with the 2.2 power the composite shows it with and is the light the
+  lamps add to; the sum is encoded again.
+- A lamp's colour `C · power` is the encoded light a white surface facing it shows at π (`CalcPunctualLight`), so its linear radiance is
+  `decode(π · C · power) / π`; the attenuation and the spot cone are fractions of it and stay out of the decode.
+- The tuned look raises a lamp's `N·L × attenuation × cone` to the response `p = 2.08` (`LightModel.LampResponse`; `knLinearTune(f, p)`
+  multiplies by `f^(p−1)`), and its visibility too, so one lamp alone shows about as the game's while lamps still add as light.
+- The diffuse takes the decoded albedo.
+
+*From the code* (`kenshiLight`, `lampLight`, `LinearLightPass`, `WorldFrame.AddLampsApart`):
+
+- Meitou's diffuse albedo is decoded after the metalness split (the albedo the surface target stores, so the lamps' traced shadows take back
+  what was given); the lamps' specular keeps Meitou's GGX ([PBR highlights](formats/lighting.md#light-model-verified-materialscommonlightingfunctionshlsl-calcpunctuallight-lightingfuncggx_opt3)).
+- The opaque scene's lit fragments write the lamps' linear light apart (location 3, an RGBA16F target at the render size, `LightModel.Apart`, `uLightModel.w`). Before the
+  water copies the scene, the GI resolve, the [traced lamp shadows](#traced-lamp-shadows) and the characters' gathered light run, then
+  `LinearLightPass.Merge` turns each pixel back into its light before the haze (`(scene − add) / mul`, the haze's coefficients at its point),
+  decodes it, adds the lamps, encodes and hazes it again (RGB; a pixel the haze hides wholly keeps its colour); its scene blit copy aliases `TransientImagePool` in `TransientPhase.CharacterOcclusion`.
+- The probes' GI swaps the sky's ambient within the game's composition, so it is added before the lamps, not as light.
+- The traced lamp shadows take a lamp's blocked share `b` off the lamps' own light as `1 − (1 − b)^p` of it, times the decoded albedo, unhazed.
+- What is drawn after the merge (see-through items, particles) and the mirrored scene add their lamps to their own light in the fragment.
+- The mods' lighting hooks (docs/modding.md "Lighting hooks") see the light without the lamps; the lamps are added after them.
+
+**Observed** (Blister Hill at 22 h, a new game without mods, weather locked, four views, the switch off then on in one session): the merge's
+picture matches the same sum done in the fragment (a build adding the lamps inline) within the noise between two sessions: mean differences
+2.1, 1.1, 3.5 and 0.6 of 255, against 8.7, 1.1, 3.9 and 0.8 between the two sessions' pictures with the switch off. Where a lamp lights ground
+the sky already lights, it adds less than in the game's sum: the brazier's light on the statue's plinth goes from 59 to 37 of 255.
 
 ## Traced lamp shadows
 - Hair (`CharacterShaders`: bit 21 on what is no character receiver, no metal) is a receiver of the lamps' rays alone: its ray starts 0.15 units towards the lamp (`lampLift`) and passes every hair card (`lampBlocker`: a character's record whose tint has no alpha; the ray takes every geometry as a candidate), so a hat, a hood, the head and the room shadow it and its own cards do not. **Verified** (the studio's hooded man with beard 44, before and after): started 1.5 units up the ray, past its cards, it also started past the hood's edge, and the beard was lit in the hood's shadow (the owner's report: a beard glowing in a face a hat kept dark); now the part under the hood is dark and the part hanging in the lamp's light is lit.

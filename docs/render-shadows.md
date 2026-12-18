@@ -182,8 +182,9 @@ ray from it stopped inside the body, a dark triangle (**Observed** on a face: ey
 face within 0.8 units (`BodyChord`) is where it leaves the body, and blockers count from that point on. Its sun-facing facets skip blockers within 0.03 units (`BodyContact`: a crease between two facets drew hair-thin dark lines and notches). A shadow edge on a character is at least 0.025 units wide each way
 (`BodyPenumbra`): the body's own shadows are polygons, and skin spreads light that far. What a character wears (surface bit 20 with no skin share, bits 28-31 0) has no body to cross: a cloth turned from the sun is in its own shadow (`TracedSunShaders.visibility`, `worn`), as for the lamps. The measurement is under [Traced lamp shadows](render-lights.md#traced-lamp-shadows); the sun's own is **Unknown**.
 
-**Penumbra** (`PenumbraFilter`, shared with the lamps, no history): the rays write, where blocked, the penumbra's radius at the receiver (the sun's tangent 0.00465, the real
-0.267 degrees, times the blocker's distance; KenshiNative's 0.015 widened far penumbrae threefold). A pixel the light does not reach (turned away from it: its term is 0, or no traced
+**Penumbra** (`PenumbraFilter`, shared with the lamps, no history): the rays write, where blocked, the penumbra's radius at the receiver (the sun's tangent, the real
+0.267 degrees (0.00465) times the `Sun size x` row (1 to 8, 1 by default), times the blocker's distance). KenshiNative's `shadows.sun_size` is the disc's
+diameter in radians, 0.03 by default: about 3.2 real suns (**Verified** against its source, `OgreVulkanFxEffects.cpp`, the default and its comment). A pixel the light does not reach (turned away from it: its term is 0, or no traced
 pixel) is no receiver: the filter keeps it and no neighbour reads it. Read as lit (no ray is asked there), a ripple's far slopes lit their sunward neighbours inside a
 shadow and a caster's dark side lit the ground at its foot (**Observed** in play: lit crests in a building's shadow on displaced dunes, a lit band along the building's
 foot, a lit rim round a character's boots). A row pass takes the mean radius of 16 fixed sunflower taps within 12 pixels on the pixel's own surface (within the plane
@@ -231,6 +232,19 @@ surface keeps its hard edge there. **Observed** costs: see Measured.
 **Observed** (RTX 4090, 1920 x 1080 with DLSS, the median GPU frame time of 36, a still camera, shafts on). Cascades / traced / Off: the Hub at 17:12
 2.47 / 2.08 / 1.71 ms, the close-up on sand 2.34 / 2.37 / 1.94, dunes at 06:24 2.04 / 1.62 / 1.34. Traced passes (an earlier run): rays and penumbra 0.07-0.10 ms,
 the volume 0.09-0.11 ms, a close-up character 0.06 ms. With a still camera the frame-to-frame change is DLSS's own (0.09-0.16/255 mean), traced or cascades alike.
+
+## Grass coverage
+
+`grasslight` (Meitou, on; `Gi.GrassTransmission`, `TracedSunShaders.grassBlocks`, from KenshiNative's sun ray, `KN_GRASS_SOFT_MIPS`). With traced
+grass shadows a sun ray reads each grass card it meets as the share of the ray's footprint its sprite covers, not all or nothing at the
+threshold: the light left is multiplied by `1 − coverage` card after card, and once less than 0.05 is left the card blocks as a solid one. The
+footprint is the receiver pixel's width plus the sun's diameter times the distance along the ray; the sprite is read at `log2` of the texels
+that width spans (the card's texels per unit from the hit triangle and the sprite's size), clamped to 0.5-5, plus one level for the sway. A
+card whose sprite is no binary mask keeps the cut: `Frame.AlphaBinary`, at least half the texels of the first level no larger than 1024 at
+alpha ≤ 13 or ≥ 242 of 255 (KenshiNative's census rule), measured once per file on a worker thread; such a card's record carries the plain
+sprite in its `Texture` (the far-cover sprite's levels are rescaled and would overstate it, `FoliageRenderer.GrassCoverage`). A pixel only
+thinned by coverage is its footprint's average already: it holds `PenumbraFilter.Kept` and the filter keeps it as it is while its neighbours
+still read it. The lamps' rays keep the cut. Metal runs the same kernel; untested there.
 
 ## Soft grazing sun
 

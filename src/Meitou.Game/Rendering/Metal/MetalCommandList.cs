@@ -218,11 +218,12 @@ public sealed class MetalCommandList : IGpuCommandList
         var descriptor = new MTLRenderPassDescriptor(
             ObjectiveC.IntPtr_objc_msgSend(ObjectiveC.objc_getClass("MTLRenderPassDescriptor"), "renderPassDescriptor"));
 
-        // The colour targets: the main one, the second (the lit fragments' albedo for the GI resolve) and the third (the traced sun's term,
-        // docs/render-shadows.md "Traced sun").
+        // The colour targets: the main one, the second (the lit fragments' albedo for the GI resolve), the third (the traced sun's term,
+        // docs/render-shadows.md "Traced sun") and the fourth (linear lighting's lamps, docs/render-lights.md "Linear lighting").
         if (!d.Colour.IsNull) SetColourAttachment(descriptor, 0, d.Colour);
         if (!d.Extra.IsNull) SetColourAttachment(descriptor, 1, d.Extra);
         if (!d.Extra2.IsNull) SetColourAttachment(descriptor, 2, d.Extra2);
+        if (!d.Extra3.IsNull) SetColourAttachment(descriptor, 3, d.Extra3);
         if (!d.Depth.IsNull) SetDepthAttachment(descriptor, d.Depth);
 
         _render = _command.RenderCommandEncoder(descriptor);
@@ -317,6 +318,7 @@ public sealed class MetalCommandList : IGpuCommandList
         Colour = Loaded(d.Colour),
         Extra = Loaded(d.Extra),
         Extra2 = Loaded(d.Extra2),
+        Extra3 = Loaded(d.Extra3),
         Depth = Loaded(d.Depth),
     });
 

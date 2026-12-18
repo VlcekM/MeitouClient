@@ -9886,6 +9886,48 @@ msgstr "Bestand ansehen"
 msgid "Player shop"
 msgstr "Spielerladen"
 
+msgid "PBR highlights"
+msgstr "PBR-Glanzlichter"
+
+msgid "Light through grass"
+msgstr "Licht durch Gras"
+
+msgid "light passes"
+msgstr "Licht dringt durch"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "Glanzlichter von Sonne und Lampen so hell, wie es die eigene Beleuchtung des Spiels vorgibt: Metall sowie nasse und glänzende Flächen glänzen stärker."
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "In den verfolgten Grasschatten dringt etwas Sonnenlicht durch dünnes Gras, statt dass jeder Halm es ganz aufhält."
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "das Spiel beleuchtet die Glanzlichter von Sonne und Lampen etwa 7,75-mal schwächer, als es sein eigenes diffuses Licht vorgibt (seinem Spekularterm fehlt ein Faktor Pi hoch drei durch 4); Meitou fügt den Faktor wieder ein, sodass Metall sowie nasse und glänzende Flächen Sonne und Lampen so hell auffangen, wie es der Rest der Beleuchtung vorgibt (docs/formats/lighting.md \"Light model\")"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "mit verfolgten Grasschatten hält jede Graskarte die Sonne am Rand ihres Sprites ganz oder gar nicht auf; Meitou liest, wie viel des Sprites der Karte die Grundfläche des Schattenstrahls bedeckt, sodass etwas Sonnenlicht durch dünnes Gras dringt, während ein dichtes Büschel weiterhin Schatten wirft (docs/render-shadows.md \"Grass coverage\")"
+
+msgid "Linear lighting"
+msgstr "Lineare Beleuchtung"
+
+msgid "linear"
+msgstr "linear"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "Lampen addieren sich zu Sonne, Himmel und einander, wie Licht es tut, so abgestimmt, dass eine einzelne Lampe wie im Spiel aussieht."
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "das Spiel addiert das Licht der Lampen zu dem von Sonne und Himmel in den kodierten Werten, die es anzeigt, sodass Lampen zu wenig beitragen, wo sie sich überlagern oder auf eine beleuchtete Fläche fallen; Meitou addiert sie als Licht: Sonne und Himmel des Spiels bleiben, werden dekodiert, das Licht der Lampen kommt hinzu und die Summe wird wieder kodiert, wobei der Abfall jeder Lampe so abgestimmt ist, dass eine einzelne Lampe wie im Spiel aussieht (KenshiNatives abgestimmter linearer Look; docs/render-lights.md \"Linear lighting\")"
+
+msgid "Sun size x"
+msgstr "Sonnengröße x"
+
+msgid "Sun size multiplier"
+msgstr "Sonnengrößen-Multiplikator"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "Wie breit die Sonne für die verfolgten Schatten ist, in echten Sonnen: breiter macht ihre Ränder weicher, vor allem hinter fernen Objekten."
+
 msgid "Access:"
 msgstr "Zugang:"
 

@@ -140,6 +140,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _smaaLookup.Dispose();
         foreach (var pass in _giResolvePasses) pass?.P.Dispose();
         _giApplyPass?.P.Dispose();
+        _linearMergePass?.P.Dispose();
+        _linearLight?.Dispose();
         _aoApplyPass?.P.Dispose();
         _flowTexture?.Dispose();
         _perturbationTexture?.Dispose();
@@ -204,6 +206,14 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// The GI resolve's upsample pass, made with the first resolve pass.
     /// </summary>
     GiApplyPass? _giApplyPass;
+    /// <summary>
+    /// Linear lighting's merge of the lamps' light into the scene, made when it first runs.
+    /// </summary>
+    LinearMergePass? _linearMergePass;
+    /// <summary>
+    /// Linear lighting's lamps (made when first asked; its light target only while <see cref="Sky.LightModel.Linear"/> is on).
+    /// </summary>
+    LinearLightPass? _linearLight;
     /// <summary>
     /// The low-resolution particles' depth downsample pass.
     /// </summary>
@@ -640,6 +650,22 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     }
 
     /// <summary>
+    /// Linear lighting's lamps added to the scene as light (<see cref="LinearLightPass.Merge"/>).
+    /// </summary>
+    sealed class LinearMergePass : GiPass
+    {
+        /// <summary>
+        /// The program's samplers <c>uScene</c> (the scene's copy) and <c>uLamps</c>.
+        /// </summary>
+        public readonly SamplerSlot Scene, Lamps;
+        /// <summary>
+        /// Compiles the program and resolves its handles.
+        /// </summary>
+        public LinearMergePass(GpuContext gpu) : base(gpu, LinearLightPass.Merge, "post linear lamps") =>
+            (Scene, Lamps) = (P.Sampler("uScene"), P.Sampler("uLamps"));
+    }
+
+    /// <summary>
     /// The low-resolution particles' depth-only downsample of the scene depth (<see cref="PostProcessShaders.ParticleDepth"/>).
     /// </summary>
     sealed class ParticleDepthPass : FullscreenProgram
@@ -778,7 +804,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
                 _lowTargets[0].Soft, _lowTargets[0].AccumFar, _lowTargets[0].DepthFar, _lowTargets[0].SoftFar, _lowTargets[1].Accum,
                 _lowTargets[1].Depth, _lowTargets[1].Soft, _lowTargets[1].AccumFar, _lowTargets[1].DepthFar, _lowTargets[1].SoftFar, _softDepth,
                 _fogRate.Distance, _fogRate.Image, _fogRate.Neutral, _giAlbedo, _giLow, _giLowSky, _ssrLowSky, _shafts.Injected, _shafts.Light,
-                _shafts.Scatter, _shafts.Raw, _shafts.History, _gtaoPacked, _terrainResolve, _terrainReliefA, _terrainReliefB, _lampLost, _ssrHit,
+                _shafts.Scatter, _shafts.Raw, _shafts.History, _gtaoPacked, _gtaoGuideTarget, _terrainResolve, _terrainReliefA, _terrainReliefB, _lampLost, _ssrHit,
                 _ssrLow, _tracedTerm, _tracedMask, _tracedScratch, _lampScratch, _lampFiltered, _lampTotal, _lampTotal1, _characterVisibility,
                 _characterGatherLast, _characterGatherPooled, _roomMask, _modNormals }
             .OfType<Target2D>();
@@ -793,7 +819,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _sceneColour = _sceneDepth = _motion = _upscaleDepth = _reactive = _historyA = _historyB = null;
         _fogRate.Free();
         _occlusion.Free();
-        _gtaoPacked = _terrainResolve = _terrainReliefA = _terrainReliefB = null;
+        _gtaoPacked = _gtaoGuideTarget = _terrainResolve = _terrainReliefA = _terrainReliefB = null;
         _ldr = _ldrFxaa = _smaaEdges = _smaaWeights = _luminance = _adaptA = _adaptB = null;
         foreach (var l in _lowTargets) l.Accum = l.Depth = l.Soft = l.AccumFar = l.DepthFar = l.SoftFar = null;
         _giAlbedo = _giLow = _giLowSky = _ssrLowSky = _softDepth = _modNormals = null;
@@ -810,6 +836,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _shafts.Free();
         _bloom.Free();
         _depthOfField?.Free();
+        _linearLight?.Dispose();
         _dofPicture = null;
         _adaptedValid = _historyValid = _softDepthReady = false;
         _adaptedFrames = 0;
@@ -1271,14 +1298,14 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         foreach (var l in _lowTargets) l.Drawn = l.Late = false;
         _softDepthReady = false;
         CloudMotion = null;   // WorldFrame.Draw sets this frame's; a sky-only frame has none
-        _sceneMarked = _aoApplied = _contactSunRan = _giResolved = _modNormalsCopied = false;
+        _sceneMarked = _aoApplied = _contactSunRan = _tracedSunRan = _giResolved = _modNormalsCopied = false;
         Stamp("start");
         _frameIndex++;
         JitterPixels = Temporal ? Jitter.Offset(_frameIndex, JitterPhases) : Vector2.Zero;
 
         // Textures at the display size's detail: log2 of the scale, and one further as the vendor upscalers recommend (DECISIONS 15); TAA too.
         Gpu.LodBias = Temporal ? MathF.Log2(_width / (float)_displayWidth) - 1 : 0;
-        SceneTargets = PassTargets.Of(_sceneColour!.Texture, _sceneDepth!.Texture, GiAlbedoTarget, TracedTermTarget);
+        SceneTargets = ScenePassTargets();
     }
 
     /// <summary>
@@ -1801,7 +1828,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     public void BeginScene(float near, float far, float fieldOfView, float aspectRatio)
     {
-        SceneTargets = PassTargets.Of(_sceneColour!.Texture, _sceneDepth!.Texture, GiAlbedoTarget, TracedTermTarget);
+        SceneTargets = ScenePassTargets();
         _nearPlane = near;
         _farPlane = far;
         _fovY = fieldOfView;
@@ -2548,9 +2575,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     public bool SunShadowed { get; set; } = true;
 
     /// <summary>
-    /// This frame's sun is written apart for the contact shadows (set before <see cref="Begin"/>; needs <see cref="GiResolve"/>): the lit fragments
-    /// leave it out of the colour (location 2, as for the traced sun) and <see cref="RunContactSun"/> adds it back times what the contact shadows
-    /// leave of it, so they take the sun alone, exactly, and nothing of the ambient, the lamps or the bounced light.
+    /// This frame's sun is written apart for the contact shadows or for GTAO (<see cref="OcclusionWantsSunApart"/>; set before <see cref="Begin"/>;
+    /// needs <see cref="GiResolve"/>): the lit fragments leave it out of the colour (location 2, as for the traced sun) and <see cref="RunContactSun"/>
+    /// adds it back times what the contact shadows leave of it (all of it with them off), so they take the sun alone, exactly, and nothing of the
+    /// ambient, the lamps or the bounced light.
     /// </summary>
     public bool ContactSun { get; set; }
 
@@ -2595,16 +2623,23 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     {
         if (_tracedTerm is null || _giAlbedo is null || _sceneColour is null || _sceneDepth is null) return;
 
-        DrawContact(MathF.Tan(_fovNow * 0.5f), _aspectNow, _planes.X, _planes.Y, _tracedTerm);
+        DrawContactSun(GiAddState);
         _contactSunRan = true;
         Stamp("contact sun");
         CloseSegment();
     }
 
     /// <summary>
-    /// The contact pass: over <paramref name="term"/> added to the scene, or without one multiplied into it.
+    /// The sun written apart, times what the contact shadows leave, drawn over the scene colour with <paramref name="state"/>: added, or taken off
+    /// (<see cref="KeepSunOutOfOcclusion"/>); the same view each time, so both draw the same light.
     /// </summary>
-    void DrawContact(float tanY, float aspect, float near, float far, Target2D? term)
+    void DrawContactSun(DrawState state) => DrawContact(MathF.Tan(_fovNow * 0.5f), _aspectNow, _planes.X, _planes.Y, _tracedTerm, state);
+
+    /// <summary>
+    /// The contact pass: over <paramref name="term"/> drawn with <paramref name="termState"/> (added by default), or without one multiplied into
+    /// the scene.
+    /// </summary>
+    void DrawContact(float tanY, float aspect, float near, float far, Target2D? term, DrawState? termState = null)
     {
         var c = _contactPass ??= new ContactPass(Gpu);
         Bind(c.P, c.Depth, _sceneDepth);
@@ -2628,7 +2663,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         c.P.Set(c.TermOn, term is not null ? 1f : 0f);
         c.P.ApplyGlobals();
 
-        var state = term is not null ? GiAddState : AoMultiplyState;
+        var state = term is not null ? termState ?? GiAddState : AoMultiplyState;
         Draw(c.P, _sceneColour!.Attachment, _sceneColour.Format, _width, _height, _width, _height, state);
     }
 
@@ -2692,11 +2727,16 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     static readonly DrawState GiAddState = PassState with { Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.One),
         ColourMask = DrawState.Rgb };
 
+    /// <summary>
+    /// Linear lighting's merge over the scene: red, green and blue replaced (the alpha is the characters' SSAO mask).
+    /// </summary>
+    static readonly DrawState LinearLightState = PassState with { ColourMask = DrawState.Rgb };
+
     // Here and not in PostProcess.LampShadows.cs: static fields initialise in textual order only within one file, and these read PassState.
     /// <summary>
     /// Scene minus source; red, green and blue only (the alpha is the characters' SSAO mask).
     /// </summary>
-    static readonly DrawState LampShadowState = PassState with
+    static readonly DrawState GiSubtractState = PassState with
     {
         Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.One, BlendOperation.ReverseSubtract), ColourMask = DrawState.Rgb,
     };
@@ -2747,6 +2787,43 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         var tan = ViewWindow.Tan(tanY * _aspectNow, tanY);
         var view = new Gi.GiCache.View(_eyeNow, right, up, back, tan, _planes, _giLow!.Width, _giLow.Height, _giDivisor, _width, _height, tanY);
         return cache.Run(_sceneDepth!.Texture, _giAlbedo!.Texture, view, Options.GiRelocating, Options.GiCloudShadowing);
+    }
+
+    /// <summary>
+    /// The scene's targets: its colour and depth, the surface and sun term targets and, with linear lighting, the lamps' light.
+    /// </summary>
+    PassTargets ScenePassTargets()
+    {
+        var light = (_linearLight ??= new LinearLightPass(Gpu)).Light(_width, _height);
+        return PassTargets.Of(_sceneColour!.Texture, _sceneDepth!.Texture, GiAlbedoTarget, TracedTermTarget).WithLampLight(light);
+    }
+
+    /// <summary>
+    /// Linear lighting's lamps written apart this frame: their light target, else null.
+    /// </summary>
+    GpuTexture? LampsApart => _linearLight?.Apart;
+
+    /// <summary>
+    /// Linear lighting's lamps added to the scene as light (<see cref="LinearLightPass.Merge"/>), after the GI resolve, the lamps' traced shadows and
+    /// the characters' gathered light.
+    /// </summary>
+    public void RunLinearLight()
+    {
+        if (LampsApart is not { } light || _sceneColour is not { } scene || !_haveScene) return;
+
+        CloseSegment();
+        var cmd = Gpu.BeginNative("linear lamps copy");
+        var copy = _linearLight!.Copy(cmd, scene.Texture);
+        Gpu.EndNative(cmd);
+
+        var m = _linearMergePass ??= new LinearMergePass(Gpu);
+        SetGiView(m);
+        m.P.Bind(m.Scene, Sampled(copy, TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge, 1));
+        m.P.Bind(m.Lamps, Sampled(light, TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge, 1));
+        m.P.ApplyGlobals();   // the haze's uniforms
+        Draw(m.P, scene.Attachment, scene.Format, _width, _height, _width, _height, LinearLightState);
+        Stamp("linear lamps");
+        CloseSegment();
     }
 
     /// <summary>

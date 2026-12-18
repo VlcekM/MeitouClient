@@ -1929,17 +1929,19 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         // docs/formats/runtime-materials.md); FOLIAGE cuts out on the normal map's alpha at "alpha threshold" / 255, double-sided.
         int mode = mesh.MaterialType;
         bool dual = mode is 3 or 5;
-        a.MainMaterial = new FoliageMaterial(_textures.Get(mesh.Texture, false, deferred: true), _textures.Get(mesh.Normal, false, deferred: true),
+        float mainCut = mode == 4 ? mesh.AlphaThreshold / 255f : 0;
+        a.MainMaterial = new FoliageMaterial(_textures.Get(mesh.Texture, false, deferred: true), FoliageCutMap(mesh.Normal, mainCut),
             dual ? _textures.Get(mesh.Texture2, false, deferred: true) : null, dual ? _textures.Get(mesh.Normal2, false, deferred: true) : null,
-            mode == 4 ? mesh.AlphaThreshold / 255f : 0, mode == 4, mode is 1 or 5, new Vector2(mesh.TileX, mesh.TileY), mode == 6, mesh.SpecularMult,
+            mainCut, mode == 4, mode is 1 or 5, new Vector2(mesh.TileX, mesh.TileY), mode == 6, mesh.SpecularMult,
             (mode is 1 or 5 ? MeshSurface.TriplanarDust : 0u) | (mode == 4 ? MeshSurface.Foliage : 0u));
 
         // The leaves: their own texture pair, transparent and double-sided, cut out at "leaves alpha threshold" / 255.
         if (mesh.LeavesMesh is not null)
         {
-            a.LeavesMaterial = new FoliageMaterial(_textures.Get(mesh.LeavesTexture, false, deferred: true), _textures.Get(mesh.LeavesNormal, false,
-                    deferred: true), null, null,
-                mesh.LeavesAlphaThreshold / 255f, true, false, Vector2.One, false, 0, MeshSurface.Foliage);
+            float leavesCut = mesh.LeavesAlphaThreshold / 255f;
+            a.LeavesMaterial = new FoliageMaterial(_textures.Get(mesh.LeavesTexture, false, deferred: true),
+                FoliageCutMap(mesh.LeavesNormal, leavesCut), null, null,
+                leavesCut, true, false, Vector2.One, false, 0, MeshSurface.Foliage);
         }
         string main = mesh.MeshPath, leaves = mesh.LeavesMesh ?? "";
         bool weld = a.Weld = MeshWeld.Enabled;
@@ -4251,6 +4253,13 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 for (int i = 0; i < state.PatchTextures.Length && i < state.Patches.Count; i++)
                     state.PatchTextures[i] = (GrassSprite(state.Patches[i].Grass.Sprite), state.PatchTextures[i].ColourMap);
             }
+            foreach (var a in _assetsByMesh.Values)
+            {
+                if (a.MainMaterial is { AlphaThreshold: > 0 } mm)
+                    a.MainMaterial = mm with { Normal = FoliageCutMap(a.Mesh.Normal, mm.AlphaThreshold) };
+                if (a.LeavesMaterial is { AlphaThreshold: > 0 } lm)
+                    a.LeavesMaterial = lm with { Normal = FoliageCutMap(a.Mesh.LeavesNormal, lm.AlphaThreshold) };
+            }
         }
     }
 
@@ -4258,6 +4267,25 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// A grass sprite by name, with the far cover's mips while <see cref="GrassFarCover"/> is on.
     /// </summary>
     WorldTexture? GrassSprite(string? name) => _textures.Get(name, false, cut: _grassFarCover ? GrassCut : 0);
+
+    /// <summary>
+    /// A foliage cut-out normal map (alpha holds the cut-out mask), with coverage-preserving mips while <see cref="GrassFarCover"/> is on and
+    /// <paramref name="cut"/> is above 0.
+    /// </summary>
+    WorldTexture? FoliageCutMap(string? name, float cut) => _textures.Get(name, false, deferred: true, cut: _grassFarCover && cut > 0 ? cut : 0);
+
+    /// <summary>
+    /// The sprite the traced sun reads a grass card's coverage from (<see cref="Gi.GrassTransmission"/>), in the bindless table: the plain file (the
+    /// far cover's levels would overstate it) while the switch is on and the sprite is a binary mask (<see cref="AlphaBinary"/>); 0 otherwise, and
+    /// the card cuts as before.
+    /// </summary>
+    uint GrassCoverage(string? name)
+    {
+        if (!Gi.GrassTransmission.Enabled) return 0;
+
+        var plain = _textures.Get(name, false);
+        return plain?.Path is { } path && AlphaBinary.Of(path) ? _rays.Texture(plain) : 0;
+    }
 
     /// <summary>
     /// The blade buffer's patch textures (looked up by name once per patch, not per draw) and the blades the density setting shows.
@@ -4833,11 +4861,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// A grass page's patch for the traced sun (<see cref="Gi.TracedGrass"/>): its identity (a dropped page's buffer is never seen again), where its
     /// blades are in the arena, those the density shows, the page's corner (<c>x0, yMin, z0</c>) and height span (<c>yMax - yMin</c>), the patch's
-    /// card sizes (min width, max width, min height, max height), this frame's sprite, and how far its blades still stand below the ground while
-    /// they rise in (<see cref="GrassSunk"/>).
+    /// card sizes (min width, max width, min height, max height), this frame's sprite, how far its blades still stand below the ground while
+    /// they rise in (<see cref="GrassSunk"/>), and the sprite the sun reads its coverage from (<see cref="GrassCoverage"/>; 0: none).
     /// </summary>
     internal readonly record struct RayGrassPatch(object Key, uint FirstBlade, int Blades, Vector3 Corner, float YSpan, Vector4 Size, bool Cross,
-        uint Sprite, float Distance, float Sway, float Sunk = 0);
+        uint Sprite, float Distance, float Sway, float Sunk = 0, uint Coverage = 0);
 
     /// <summary>
     /// The arena holding the blades (read by <see cref="Gi.TracedGrass"/>'s kernel).
@@ -4896,7 +4924,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             var size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight);
             float sway = patch.Layer.Wind ? g.SwayLength : 0f;
             into.Add(new RayGrassPatch(b, b.FirstBlade, b.Shown, corner, page.MaxY - page.MinY, size, g.CrossQuads, _rays.Texture(sprite), distance,
-                sway, GrassSunk(page, g.QuadMaxHeight)));
+                sway, GrassSunk(page, g.QuadMaxHeight), GrassCoverage(patch.Grass.Sprite)));
         }
     }
 

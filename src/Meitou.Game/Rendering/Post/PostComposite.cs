@@ -806,7 +806,7 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
-    /// GTAO's gather at half or full size, the SSAO's blur, and its apply over <paramref name="scene"/>.
+    /// GTAO's gather at half or full size, its blur, and its apply over <paramref name="scene"/>.
     /// </summary>
     void RunGtao(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, in CompositeGtao.Frame f)
     {
@@ -815,8 +815,10 @@ sealed class PostComposite : IDisposable
         EnsureOcclusionTargets(w, h);
 
         _gtao.Gather(this, cmd, scene, depth, _aoA!, i, f, UpAxis(i.View));
-        BlurOcclusion(cmd, scene, i, w, h);
-        _gtao.Apply(this, cmd, scene, depth, _aoA!, i, f.Surface);
+        _gtao.Blur(this, cmd, scene, _aoA!, _aoB!, i, f, UpAxis(i.View));
+        f.KeepSun?.Invoke(cmd, true);
+        _gtao.Apply(this, cmd, scene, depth, _aoA!, i);
+        f.KeepSun?.Invoke(cmd, false);
     }
 
     /// <summary>

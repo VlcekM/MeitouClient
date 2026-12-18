@@ -212,6 +212,12 @@ interface IWorldPostChain
     void RunGiResolve(bool early = false);
 
     /// <summary>
+    /// Linear lighting's lamps added to the scene as light (<see cref="LinearLightPass.Merge"/>), once the GI resolve, the lamps' traced shadows and
+    /// the characters' gathered light are on it; nothing while the lamps were not written apart (<see cref="Sky.LightModel.Apart"/>).
+    /// </summary>
+    void RunLinearLight();
+
+    /// <summary>
     /// Darkens the haze where the sun is shadowed along the view, before the fog volumes.
     /// </summary>
     void RunLightShafts(float darkening, float far, float groundY, float airByTime = 1);

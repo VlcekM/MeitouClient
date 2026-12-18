@@ -142,6 +142,16 @@ public sealed class MetalPipelines : IGpuPipelines
             d.ColorAttachments.SetObject(extra2, 2);
         }
 
+        // As Vulkan's (Pipelines.Create): only a program that writes the lamps' light apart may touch what is there.
+        bool writesLamps = program.Info.FragmentReflection?.Outputs.Any(o => o.Location == 3) == true;
+        if (desc.Targets.Extra3 != InternalFormat.None)
+        {
+            var extra3 = d.ColorAttachments.Object(3);
+            extra3.PixelFormat = MetalConventions.Pixel(desc.Targets.Extra3);
+            extra3.WriteMask = writesLamps ? MTLColorWriteMask.All : MTLColorWriteMask.None;
+            d.ColorAttachments.SetObject(extra3, 3);
+        }
+
         if (desc.Targets.Depth != InternalFormat.None) d.DepthAttachmentPixelFormat = MetalConventions.Pixel(desc.Targets.Depth);
         if (desc.Vertex.Inputs.Length > 0) d.VertexDescriptor = VertexDescriptor(desc.Vertex);
         NSError error = default;

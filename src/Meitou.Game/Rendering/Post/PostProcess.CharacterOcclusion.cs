@@ -137,7 +137,7 @@ public sealed unsafe partial class PostProcess
         Bind(a.P, a.Term, term);
         a.P.Set(a.TermOn, term is not null ? 1f : 0f);
         a.P.ApplyGlobals();   // the probes, the sky's ambient and the haze
-        Draw(a.P, colour.Attachment, colour.Format, _width, _height, _width, _height, LampShadowState);
+        Draw(a.P, colour.Attachment, colour.Format, _width, _height, _width, _height, GiSubtractState);
 
         var floor = _lampShadowFloor ??= new LampShadowFloorPass(Gpu);
         Draw(floor.P, colour.Attachment, colour.Format, _width, _height, _width, _height, LampShadowFloorState);

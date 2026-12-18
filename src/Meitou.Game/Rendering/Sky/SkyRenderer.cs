@@ -1349,6 +1349,7 @@ public sealed unsafe class SkyRenderer : IDisposable
         g.PublishUniform("uAtmoAltitude", () => Published().Altitude, Valid);
         g.PublishUniform("uAtmoMaps", () => Published().Maps, Valid);
         g.PublishUniform("uAtmoNight", () => Published().Night, Valid);
+        g.PublishUniform("uLightModel", () => LightModel.Uniform);
         g.PublishUniform("uAtmoCloud", CloudShadowUniform, Valid);
         g.PublishUniform("uAtmoCloudWind",
             () =>

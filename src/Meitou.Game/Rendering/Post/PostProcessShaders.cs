@@ -103,6 +103,32 @@ static class PostProcessShaders
         """;
 
     /// <summary>
+    /// The AgX tone curve (<see cref="ToneMapOperator.AgX"/>; docs/render-post.md "Tone map and grading"), shared by the composite and the
+    /// portraits: the exposed scene, gamma encoded as the game's, decoded to light, scaled as KenshiNative's grey target scales it, through Sobotka's
+    /// AgX (the published polynomial fit: inset, log2 over -12.47 to 4.03 EV, the sigmoid, outset) and encoded again.
+    /// </summary>
+    internal const string AgX = """
+        // KenshiNative's AgX exposure over the game's (docs/render-post.md "Tone map and grading"): its grey target 0.18 at +0.692 EV against the
+        // game's key 0.55, both over the same adapted luminance, in light: 0.18 * 2^0.692 / 0.55^2.2.
+        const float AGX_GAIN = 1.085;
+        const mat3 AGX_INSET = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+                                    0.0784335999999992, 0.878468636469772, 0.0784336,
+                                    0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+        const mat3 AGX_OUTSET = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+                                     -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+                                     -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+        vec3 agx(vec3 c)
+        {
+            const float lo = -12.47393, hi = 4.026069;
+            vec3 v = max(pow(max(c, 0.0), vec3(2.2)) * AGX_GAIN, 1e-10) * AGX_INSET;   // row vector: each output a row of the inset
+            v = (clamp(log2(v), lo, hi) - lo) / (hi - lo);
+            vec3 v2 = v * v, v4 = v2 * v2;
+            v = 15.5 * v4 * v2 - 40.14 * v4 * v + 31.96 * v4 - 6.868 * v2 * v + 0.4298 * v2 + 0.1191 * v - 0.00232;
+            return clamp(v * AGX_OUTSET, 0.0, 1.0);
+        }
+        """;
+
+    /// <summary>
     /// Screen-space ambient occlusion at half resolution, from depth alone (normals from depth differences). Alchemy-style: each of 12 spiral taps
     /// adds the cosine of the sample direction against the normal over its distance, ignoring samples further than twice the radius. Writes R =
     /// occlusion factor (1 = open), G = view depth for the blur. The occlusion is scaled by how much of the surface is still visible through the air
@@ -1264,14 +1290,14 @@ static class PostProcessShaders
     /// <summary>
     /// Exposure, occlusion, the game's clip at 1 (no tone curve) and dither: HDR scene in, display colour out.
     /// </summary>
-    public const string Composite = "#version 330 core\n" + Noise + """
+    public const string Composite = "#version 330 core\n" + Noise + AgX + """
 
         in vec2 vUv;
         out vec4 fragColour;
         uniform sampler2D uScene, uAo, uAdapted;   // uAo: the occlusion, the characters' share taken off already (SsaoBlur)
         uniform float uExposure;
         uniform int uUseAo, uDither, uAuto, uTone, uGrade;
-        uniform float uToneMix;    // hybrid (uTone 3): 0 the clamp, 1 ACES
+        uniform float uToneMix;    // hybrid (uTone 3): 0 the clamp, 1 ACES; uTone 4 AgX
         uniform float uHdrPeak;    // HDR output: the highlights' ceiling (over 1); 0 SDR
         uniform float uSaturation, uContrast;
         uniform vec3 uBalance;     // a white balance on the scene before the tone map (PostOptions.Balance; 1, 1, 1 in play)
@@ -1364,10 +1390,12 @@ static class PostProcessShaders
             float brightest = max(c.r, max(c.g, c.b));
             if (uHdrPeak > 1.0 && uTone == 2) return aces(c) * hdrGain(brightest);
             if (uHdrPeak > 1.0 && uTone == 3) return hybrid(c) * hdrGain(brightest);
+            if (uHdrPeak > 1.0 && uTone == 4) return agx(c) * hdrGain(brightest);
             if (uHdrPeak > 1.0) return hdrShoulder(c);
             if (uTone == 1) return shoulder(c);
             if (uTone == 2) return aces(c);
             if (uTone == 3) return hybrid(c);
+            if (uTone == 4) return agx(c);
             return c;
         }
         // Mid-pivot contrast about 0.5 that preserves 0 -> 0 and 1 -> 1 (Hermite S-curve on [0, 1], continuous slope above 1): a linear

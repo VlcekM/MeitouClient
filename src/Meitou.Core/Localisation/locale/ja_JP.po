@@ -9882,6 +9882,48 @@ msgstr "在庫を見る"
 msgid "Player shop"
 msgstr "プレイヤー店舗"
 
+msgid "PBR highlights"
+msgstr "PBR ハイライト"
+
+msgid "Light through grass"
+msgstr "草を透ける光"
+
+msgid "light passes"
+msgstr "光が透ける"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "太陽とランプのハイライトを、ゲーム自身のライティングが示す明るさにします。金属や濡れた面、光沢のある面がより強く輝きます。"
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "レイトレーシングによる草の影で、各草が日光を完全に遮るのではなく、薄い草を少し日光が透けるようにします。"
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "ゲームは太陽とランプのハイライトを、自身の拡散光が示すより約 7.75 倍弱く照らします（スペキュラー項に円周率の 3 乗の 4 分の 1 という係数が欠けています）。Meitou はこの係数を戻すため、金属や濡れた面、光沢のある面が、ほかのライティングが示すとおりの明るさで太陽とランプを受けます（docs/formats/lighting.md \"Light model\"）"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "レイトレーシングによる草の影では、草のカードはスプライトの縁で日光を完全に遮るか、まったく遮らないかのどちらかです。Meitou は影の光線が覆う範囲のうちカードのスプライトが占める割合を読み取るため、薄い草は日光を少し通し、密な茂みは影を落としたままです（docs/render-shadows.md \"Grass coverage\"）"
+
+msgid "Linear lighting"
+msgstr "リニアライティング"
+
+msgid "linear"
+msgstr "リニア"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "ランプの光が太陽や空、ほかのランプと光として足し合わされ、ランプ一つだけならゲームと同じ見た目になるよう調整されます。"
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "ゲームはランプの光を、表示用にエンコードされた値のまま太陽や空の光に足すため、ランプ同士が重なる所や明るい面を照らす所では足りなくなります。Meitou はランプを光として足します。ゲームの太陽と空はそのまま保ってデコードし、ランプの光を足してから合計を再びエンコードします。各ランプの減衰は、ランプ一つだけならゲームと同じ見た目になるよう調整されています（KenshiNative の調整済みリニアルック。docs/render-lights.md \"Linear lighting\"）"
+
+msgid "Sun size x"
+msgstr "太陽の大きさ x"
+
+msgid "Sun size multiplier"
+msgstr "太陽の大きさの倍率"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "トレースした影から見た太陽の幅（実際の太陽の何倍か）。広いほど影の縁が柔らかくなり、特に遠くの物の影で目立ちます。"
+
 msgid "Access:"
 msgstr "利用権限:"
 

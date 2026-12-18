@@ -5,4 +5,8 @@
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>F:Meitou.Game.Rendering.Foliage.GrassPatchRow.Frequency</Target>
   </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>F:Meitou.Game.Rendering.Post.PostOptions.GtaoAlbedo</Target>
+  </Suppression>
 </Suppressions>
