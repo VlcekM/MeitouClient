@@ -1678,8 +1678,11 @@ inputs in list order as the finder does, takes storages before producers and ski
   **Observed** (the original 1.0.65 through the Kenshi harness, #2428's save: an Iron Resource at 5 of 5, the outpost's Storage: Ore at 100 of 100):
   three miners with room in their inventories stood Aimless at the rock for over an hour, the job picked and dropped each frame and row 92 moving
   nothing (its take count `FUN_140356db0` sums what the town's storages take, **Verified**), so a miner does not fill its own inventory from a full
-  output; later they ran 92 at the rock, carried the ore to a storage at the outpost (93) and mined again. Meitou follows this rule
-  (`ProductionSystem.NoRoom`, `TakeFullOutput`).
+  output; later they ran 92 at the rock, carried the ore to a storage at the outpost (93) and mined again. With no storage of the faction that
+  takes the ore (**Observed**, harness, #2910's save: three miners at an Iron Resource in the wild, the faction's only storages two Armour
+  Storages and General Storage Boxes in houses over 4 km away) the rock stayed at 5 of 5 for over four game hours, its miners Aimless and row 92
+  moving nothing.
+  Meitou follows this rule (`ProductionSystem.NoRoom`, `TakeFullOutput`).
 - **Fuel generators**: automatic with `consumes` (Small Generator, Generator II: Fuel 10, rate 100), so 152 Auto-Haul, with Shift 152 plus 124
   (Generator class slot 131, [ui-input](ui-input.md#building-picking-and-selection)). Meitou: `MachineData.IsFuelGenerator` makes them `Operable`
   and `IsHauledAutomatic`; wind generators and batteries get no verb. A generator has no output, so 152's finder finds nothing there (**Verified**,
