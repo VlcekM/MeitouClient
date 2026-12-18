@@ -221,6 +221,9 @@ static class FoliageShaders
         out vec2 vUv;
         out vec3 vWetPos;
         out float vFade;
+        // invariant: the depth-first pair (FoliageRenderer.GrassDepthFirst) compiles this stage into a pipeline with the colour masked and one that
+        // tests depth EQUAL; without it a driver may round the two positions apart, and those pixels keep the grass's depth but never its colour.
+        invariant gl_Position;
         void main()
         {
             int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
