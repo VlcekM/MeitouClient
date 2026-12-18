@@ -1,5 +1,7 @@
 using System.Numerics;
 using Meitou.Data;
+using Meitou.Data.Characters;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation;
@@ -150,6 +152,9 @@ internal sealed class LuaWorldScanner
 
         // PlayerInterface::isEnemy (FUN_14079cbe0): the published interface Hostile.
         bool isEnemy = _hostile.TryGetValue(id.Slot, out var h) && h.Generation == id.Generation && h.Hostile;
+        FcsRecord? appRecord = null;
+        if (cold.IsPlayer && (cold.Appearance?.Loadout?.Appearance.Record ?? cold.Appearance?.Body?.Record) is { } src)
+            appRecord = CharacterDraft.Copy(src);
 
         return new LuaCharSnap(
             id.Slot, id.Generation,
@@ -161,7 +166,29 @@ internal sealed class LuaWorldScanner
             TemplateId: cold.RecordId ?? "",
             IsAnimal: cold.Animal is not null,
             Age: float.IsFinite(cold.Age) ? cold.Age : 1.0,
-            RaceId: RaceName(cold.Race));
+            RaceId: RaceName(cold.Race),
+            RaceStringId: cold.Race?.StringId ?? "",
+            IsFemale: cold.Appearance?.Female ?? false,
+            IsHuman: cold.Animal is null,
+            Stats: cold.IsPlayer ? CaptureStats(cold.Stats) : null,
+            Appearance: appRecord);
+    }
+
+    /// <summary>
+    /// Captures the KenshiLua stat table for a player character; null when the character has no stats.
+    /// </summary>
+    static Dictionary<string, double>? CaptureStats(CharacterStats? stats)
+    {
+        if (stats is null) return null;
+
+        Dictionary<string, double> map = new(LuaStatMap.All.Length, StringComparer.Ordinal);
+        foreach (var (key, stat) in LuaStatMap.All)
+        {
+            float v = stats.Stored(stat);
+            map[key] = float.IsFinite(v) ? Math.Clamp(v, 0, 1000) : 1;
+        }
+
+        return map;
     }
 
     /// <summary>
@@ -198,7 +225,7 @@ internal sealed class LuaWorldScanner
             HealthPart pt = m.Parts[pi];
             string pName = pt.Template?.StringId ?? $"part{pi}";
             bool fatal = pi < FatalLeadingParts || IsFatalPartName(pName);
-            parts.Add(new LuaBodyPartSnap(pName, pt.Flesh, pt.Stun, Math.Max(1, pt.MaxHp), fatal, pt.Wear, pt.Rig));
+            parts.Add(new LuaBodyPartSnap(pName, pt.Flesh, pt.Stun, Math.Max(1, pt.MaxHp), fatal, pt.Wear, pt.Rig, pt.Limb == LimbState.Replaced));
         }
 
         return parts;

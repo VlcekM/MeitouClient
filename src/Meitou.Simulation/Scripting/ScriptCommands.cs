@@ -1,6 +1,12 @@
+using System.Numerics;
+using Meitou.Data;
+using Meitou.Data.Characters;
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Saving;
 
 namespace Meitou.Simulation.Scripting;
 
@@ -38,6 +44,28 @@ public sealed record ScriptSetBlood(CharacterId Character, float Blood) : Script
 public sealed record ScriptAddFed(CharacterId Character, float Amount) : ScriptCommand(Character);
 
 /// <summary>
+/// Updates the character's appearance record (<c>fdata</c>, <c>sdata</c>, <c>bdata</c>, <c>vecdata</c>, <c>race</c> reference) and optionally
+/// rebuilds its visual look (<c>updatedAppearanceData = true</c> / <c>reload()</c>).
+/// </summary>
+public sealed record ScriptSetAppearance(CharacterId Character, FcsRecord Appearance, bool Rebuild = true) : ScriptCommand(Character);
+
+/// <summary>
+/// Switches the character to the <see cref="FcsRecordType.Race"/> record named by <see cref="RaceId"/>, keeping trained stats and carrying stumps
+/// and prosthetics over onto the new race's body parts (the original's <c>Character::setRace</c>).
+/// </summary>
+public sealed record ScriptSetRace(CharacterId Character, string RaceId) : ScriptCommand(Character);
+
+/// <summary>
+/// Sets the stored value of stat <see cref="Stat"/> (<see cref="StatsEnumerated"/>) on the character, clamped to 0..1000.
+/// </summary>
+public sealed record ScriptSetStat(CharacterId Character, int Stat, float Value) : ScriptCommand(Character);
+
+/// <summary>
+/// Sets an organic body part's base max health (clamped to 1..2000) and flesh HP on the character; skips robotic/replaced limbs.
+/// </summary>
+public sealed record ScriptSetPartHealth(CharacterId Character, int PartIndex, float MaxHp, float Flesh) : ScriptCommand(Character);
+
+/// <summary>
 /// Applies the <see cref="ScriptCommand"/>s in the inputs phase (<see cref="Player.PlayerSystem"/>): a command for a character that is gone, or with
 /// a value that is not finite, does nothing.
 /// </summary>
@@ -64,7 +92,8 @@ public static class ScriptCommandRules
     /// </summary>
     internal static void Apply(World world, PopulationData? data, ScriptCommand command)
     {
-        if (TargetCold(world, command.Character) is not { } cold) return;
+        if (!world.Characters.TryResolveNext(command.Character, out int slot)
+            || world.Characters.Cold(slot) is not { } cold) return;
 
         ItemFactory? items = data?.Items ?? world.Fixtures.Items;
         switch (command)
@@ -84,14 +113,20 @@ public static class ScriptCommandRules
             case ScriptAddFed fed:
                 AddFed(cold, fed.Amount);
                 break;
+            case ScriptSetAppearance app:
+                SetAppearance(data, cold, app);
+                break;
+            case ScriptSetRace race:
+                SetRace(world, data, command.Character, slot, cold, race.RaceId);
+                break;
+            case ScriptSetStat stat:
+                SetStat(cold, stat.Stat, stat.Value);
+                break;
+            case ScriptSetPartHealth part:
+                SetPartHealth(cold, part.PartIndex, part.MaxHp, part.Flesh);
+                break;
         }
     }
-
-    /// <summary>
-    /// The cold state of <paramref name="character"/>; null when it names none in the world.
-    /// </summary>
-    static CharacterCold? TargetCold(World world, CharacterId character) =>
-        world.Characters.TryResolveNext(character, out int slot) ? world.Characters.Cold(slot) : null;
 
     /// <summary>
     /// Creates the asked items in the character's inventory, stopping at the first that does not fit.
@@ -186,5 +221,157 @@ public static class ScriptCommandRules
         if (!float.IsFinite(amount)) return;
 
         medical.Fed = Math.Clamp(medical.Fed + Math.Clamp(amount, -10, 10), 0, 100);
+    }
+
+    /// <summary>
+    /// Applies an updated appearance <see cref="FcsRecord"/> onto <paramref name="cold"/>, keeping all custom script keys and rebuilding the live
+    /// appearance when the world has an appearance factory.
+    /// </summary>
+    static void SetAppearance(PopulationData? data, CharacterCold cold, ScriptSetAppearance cmd)
+    {
+        if (cmd.Appearance is null) return;
+
+        FcsRecord copy = CharacterDraft.Copy(cmd.Appearance);
+        if (cold.Appearance is { } look)
+        {
+            if (cmd.Rebuild && data?.Appearances is { } factory)
+            {
+                var worn = cold.Inventory is { } inventory ? SavedKit.FromInventory(inventory) : [];
+                var kit = SavedKit.LoadoutOf(copy, worn, data.Db, look.Loadout?.Seed ?? 0, null, cold.HiddenSlots);
+                if (kit is not null)
+                {
+                    SavedKit.SetLimbs(kit, cold.Medical, data.Db, cold.HiddenSlots);
+                    if (factory.Create(cold.RecordId, kit, cold.Shaved) is { } updated)
+                    {
+                        cold.Appearance = updated;
+                        cold.LookEdited = true;
+                        return;
+                    }
+                }
+            }
+
+            if (look.Loadout?.Appearance.Record is { } existing)
+            {
+                CopyRecordKeys(copy, existing);
+                cold.LookEdited = true;
+            }
+            else if (look.Body?.Record is { } bodyRec)
+            {
+                CopyRecordKeys(copy, bodyRec);
+                cold.LookEdited = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Switches <paramref name="cold"/> to the race named by <paramref name="raceId"/>, preserving trained stats and prosthetics/stumps, and
+    /// updating its appearance record's <c>race</c> reference.
+    /// </summary>
+    static void SetRace(World world, PopulationData? data, CharacterId id, int slot, CharacterCold cold, string raceId)
+    {
+        if (string.IsNullOrWhiteSpace(raceId) || data is null) return;
+        if (data.Db.Find(raceId) is not { Type: FcsRecordType.Race } proposedRace) return;
+
+        var (raceData, _, _) = data.Bodies.Create(proposedRace, data.Db.Find(cold.RecordId), world.Seed, Rng.Key(id));
+        float strength = cold.Stats?[StatsEnumerated.Strength] ?? 1f;
+        var medical = MedicalState.Create(raceData, strength);
+        if (!raceData.IsRobot && cold.Medical is { } previous) medical.Hunger = previous.Hunger;
+
+        CarryLimbs(cold.Medical, medical);
+        cold.Race = raceData;
+        cold.Medical = medical;
+        cold.FootprintRadius = raceData.PathfindFootprintRadius;
+        world.Characters.Next[slot].WalkSpeed = raceData.WalkSpeed;
+
+        if (cold.Appearance is { } look)
+        {
+            FcsRecord? source = look.Loadout?.Appearance.Record ?? look.Body?.Record;
+            if (source is not null)
+            {
+                FcsRecord copy = CharacterDraft.Copy(source);
+                copy.References["race"] = [new FcsReference(proposedRace.StringId, 0, 0, 0)];
+                if (data.Appearances is { } factory)
+                {
+                    var worn = cold.Inventory is { } inventory ? SavedKit.FromInventory(inventory) : [];
+                    var kit = SavedKit.LoadoutOf(copy, worn, data.Db, look.Loadout?.Seed ?? 0, null, cold.HiddenSlots);
+                    if (kit is not null)
+                    {
+                        SavedKit.SetLimbs(kit, cold.Medical, data.Db, cold.HiddenSlots);
+                        if (factory.Create(cold.RecordId, kit, cold.Shaved) is { } updated)
+                        {
+                            cold.Appearance = updated;
+                            cold.LookEdited = true;
+                            return;
+                        }
+                    }
+                }
+
+                CopyRecordKeys(copy, source);
+                cold.LookEdited = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Copies limbs (stumps, crushed limbs, fitted prosthetics) from <paramref name="previous"/> onto <paramref name="medical"/>.
+    /// </summary>
+    static void CarryLimbs(MedicalState? previous, MedicalState medical)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            if (previous?.LimbPart(k) is not { } old || medical.LimbPart(k) is not { } part) continue;
+
+            if (old is { Limb: LimbState.Replaced, Replacement: { } limb }) medical.FitReplacement(limb, old.ReplacementItem);
+            else if (old.Limb is LimbState.Stump or LimbState.Crushed) part.Limb = old.Limb;
+            part.WasDown = part.IsDown;
+        }
+    }
+
+    /// <summary>
+    /// Sets one stat on <paramref name="cold"/>, clamped to 0..1000.
+    /// </summary>
+    static void SetStat(CharacterCold cold, int stat, float value)
+    {
+        if (cold.Stats is not { } stats || !float.IsFinite(value)) return;
+        if (stat <= 0 || stat >= StatsInfo.Count) return;
+
+        stats[(StatsEnumerated)stat] = Math.Clamp(value, 0f, 1000f);
+    }
+
+    /// <summary>
+    /// Scales one organic body part's base max health and flesh HP on <paramref name="cold"/>; robotic/replaced limbs are left untouched.
+    /// </summary>
+    static void SetPartHealth(CharacterCold cold, int partIndex, float maxHp, float flesh)
+    {
+        if (cold.Medical is not { } medical) return;
+        if ((uint)partIndex >= (uint)medical.Parts.Count) return;
+        if (!float.IsFinite(maxHp) || !float.IsFinite(flesh)) return;
+
+        HealthPart part = medical.Parts[partIndex];
+        if (part.Limb == LimbState.Replaced) return;
+
+        float clampedMax = Math.Clamp(maxHp, 1f, 2000f);
+        float scale = MathF.Max(0.01f, part.HpMultiplier * part.BodyScale);
+        part.BaseHp = (clampedMax + part.Wear) / scale;
+        part.Flesh = Math.Clamp(flesh, -clampedMax * 3f, clampedMax);
+    }
+
+    /// <summary>
+    /// Replaces all key tables of <paramref name="target"/> with those of <paramref name="source"/>.
+    /// </summary>
+    static void CopyRecordKeys(FcsRecord source, FcsRecord target)
+    {
+        target.Bools.Clear();
+        foreach (var (k, v) in source.Bools) target.Bools[k] = v;
+        target.Floats.Clear();
+        foreach (var (k, v) in source.Floats) target.Floats[k] = v;
+        target.Ints.Clear();
+        foreach (var (k, v) in source.Ints) target.Ints[k] = v;
+        target.Strings.Clear();
+        foreach (var (k, v) in source.Strings) target.Strings[k] = v;
+        target.Vector3S.Clear();
+        foreach (var (k, v) in source.Vector3S) target.Vector3S[k] = v;
+        target.References.Clear();
+        foreach (var (k, v) in source.References) target.References[k] = [.. v];
     }
 }
