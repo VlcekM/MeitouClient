@@ -344,6 +344,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         EnsureArtifacts(world);
         RestoreOverrides(world);
         world.FactionFormations ??= [.. _data.Factions.Select(f => f.SquadFormation)];
+        world.ScriptSpawner ??= (faction, pos, squadId, recordId, age) => SpawnFromScript(world, faction, pos, squadId, recordId, age);
         world.ForcedSpeeds ??= _data.Db.OfType(FcsRecordType.SquadTemplate).Concat(_data.Db.OfType(FcsRecordType.UniqueSquadTemplate))
             .Where(r => SquadTemplate.ForceSpeedOf(r) is >= 0 and < Squad.NoForceSpeed).ToDictionary(r => r.StringId,
                 r => (byte)SquadTemplate.ForceSpeedOf(r));

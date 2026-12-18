@@ -178,7 +178,17 @@ end
 function getRootObjectFactory()
   return {
     create = function(_, data, pos) return { handle = setmetatable({ slot = 0, gen = 0 }, HandleMT), data = data, pos = pos } end,
-    createRandomCharacter = function() return nil end,
+    createRandomCharacter = function(_, faction, pos, platoon, template, _, age)
+      local fid = type(faction) == "table" and (faction.id or -1) or (tonumber(faction) or -1)
+      local px = type(pos) == "table" and (pos.x or 0) or 0
+      local py = type(pos) == "table" and (pos.y or 0) or 0
+      local pz = type(pos) == "table" and (pos.z or 0) or 0
+      local sq = type(platoon) == "table" and (platoon.id or -1) or (tonumber(platoon) or -1)
+      local tid = type(template) == "table" and (template.stringID or template.id or template.name or "") or tostring(template or "")
+      local c = __kl_spawn_char(fid, px, py, pz, sq, tid, tonumber(age) or 1.0)
+      if not c then return nil end
+      return { handle = setmetatable({ slot = c.slot, gen = c.gen }, HandleMT) }
+    end,
   }
 end
 
@@ -230,6 +240,14 @@ local CharMethods = {
   end,
   isFemale           = function(self) return self.is_female == true end,
   isHuman            = function(self) return self.is_human ~= false end,
+  isSlave            = function(self) return self.slave_state or 0 end,
+  isKidnapped        = function(self) return self.is_kidnapped == true end,
+  isPrisonerFreeToGo = function(self) return self.is_prisoner ~= true end,
+  setName            = function(self, newName)
+    if type(newName) ~= "string" or #newName == 0 then return false end
+    rawset(self, "name", newName)
+    return __kl_char_set_name(self.slot, self.gen or 0, newName)
+  end,
   setRace            = function(self, target)
     local tid = type(target) == "table" and (target.stringID or target.id) or tostring(target or "")
     if #tid == 0 then return false end
@@ -253,7 +271,7 @@ local CharMethods = {
   getOrientation     = function(self) return { w = 1, x = 0, y = 0, z = 0 } end,
   getGameData        = function(self) return { id = self.template_id or self.name, stringID = self.template_id or "", name = self.name } end,
   getCharBody        = function(self) return { getPosition = function() return self:getPosition() end } end,
-  getPlatoon         = function(self) return { getSquadSize = function() return 1 end, getCharactersInArea = function() return {} end } end,
+  getPlatoon         = function(self) return { id = self.squad_id or -1, getSquadSize = function() return self.squad_size or 1 end, getCharactersInArea = function() return {} end } end,
   getAppearance      = function(self)
     local cached = rawget(self, "_appearance")
     if cached then return cached end
@@ -342,7 +360,8 @@ local CharMT = {
         anat[i] = setmetatable(rawParts[i], BodyPartMT)
       end
       local maxB = rawget(self, "max_blood") or 100
-      local medStore = {
+      local medStore
+      medStore = {
         anatomy = anat,
         unconcious = rawget(self, "unconcious") == true,
         dead = rawget(self, "dead") == true,
@@ -355,6 +374,14 @@ local CharMT = {
         amputate = function(_, limbEnum)
           return __kl_med_amputate(self.slot, self.gen, tonumber(limbEnum) or 0)
         end,
+        knockoutForceTimer = function(_, secs)
+          local s = tonumber(secs) or 0
+          if s > 0 then
+            medStore.unconcious = true
+            return __kl_med_knockout(self.slot, self.gen, s)
+          end
+          return false
+        end,
       }
       local med = setmetatable({}, {
         __index = medStore,
@@ -366,6 +393,10 @@ local CharMT = {
             local delta = mv - (medStore.fed or 0)
             medStore.fed = mv
             __kl_med_add_fed(self.slot, self.gen, delta)
+          elseif mk == "knockoutTimer" and type(mv) == "number" and mv > 0 then
+            medStore.knockoutTimer = mv
+            medStore.unconcious = true
+            __kl_med_knockout(self.slot, self.gen, mv)
           else
             medStore[mk] = mv
           end
@@ -378,6 +409,8 @@ local CharMT = {
       local cached = rawget(self, "_stats_proxy")
       if cached then return cached end
       local rawStats = rawget(self, "raw_stats") or { _toughness = rawget(self, "toughness") or 1 }
+      if rawStats.athleticsMultiplier == nil then rawStats.athleticsMultiplier = 1.0 end
+      if rawStats.moveSpeed == nil then rawStats.moveSpeed = 1.0 end
       local st = setmetatable({}, {
         __index = function(_, sk)
           if sk == "toughness" then return function() return rawStats._toughness or 1 end end
@@ -412,6 +445,31 @@ local CharMT = {
     end
     if k == "_isEngagedWithAPlayer" then
       return rawget(self, "in_combat") == true and rawget(self, "is_player") ~= true
+    end
+    if k == "isChained" then
+      return rawget(self, "is_chained") == true
+    end
+    if k == "inWhat" then
+      local iw = rawget(self, "in_what")
+      if type(iw) ~= "string" or #iw == 0 then return nil end
+      local rawOps = rawget(self, "in_what_operators") or {}
+      local ops = {}
+      for i = 1, #rawOps do
+        local op = rawOps[i]
+        ops[setmetatable({ slot = op.slot, gen = op.gen }, HandleMT)] = true
+      end
+      return {
+        building = iw,
+        isValid = function() return true end,
+        getBuilding = function()
+          return {
+            getId = function() return iw end,
+            getUseableStuff = function()
+              return { currentOperators = ops }
+            end,
+          }
+        end,
+      }
     end
     return nil
   end

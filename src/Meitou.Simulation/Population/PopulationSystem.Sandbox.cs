@@ -179,6 +179,43 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Spawns one character from a KenshiLua script (<c>RootObjectFactory::createRandomCharacter</c>) in <paramref name="faction"/> at
+    /// <paramref name="position"/>, joining <paramref name="squadId"/> when valid (else a player squad with room when in the player faction).
+    /// </summary>
+    internal CharacterId SpawnFromScript(World world, int faction, Vector3 position, int squadId, string recordId, float age)
+    {
+        if (string.IsNullOrWhiteSpace(recordId) || _data.Db.Find(recordId) is not { Type: FcsRecordType.Character or FcsRecordType.AnimalCharacter })
+            return CharacterId.None;
+
+        int variant = ++_debugSpawns;
+        Vector2 at = new(position.X, position.Z);
+        bool isPlayer = faction >= 0 && world.Player.Exists && faction == world.Player.Faction;
+        var squad = squadId >= 0 ? world.Squads.Find(squadId) : null;
+        if (squad is null || squad.Dead)
+        {
+            if (!isPlayer) return CharacterId.None;
+            squad = PlayerSpawnSquad(world, at, world.Player.Seat);
+        }
+
+        var look = SandboxLook(world.Seed, recordId, player: isPlayer, variant, faction >= 0 ? faction : _data.PlayerFaction, race: null);
+        bool animal = _data.Db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter };
+        var role = squad.Leader.IsNone ? SquadRole.Leader : SquadRole.Squad1;
+        var next = world.Characters.PeekNextId();
+        var member = new MemberPlan(recordId, role, next.Slot, default, animal, float.IsFinite(age) && age > 0 ? age : 1f);
+        var template = _data.Db.Find(squad.TemplateId) is { Type: FcsRecordType.SquadTemplate } t
+            ? SquadTemplate.From(t)
+            : new SquadTemplate { Id = squad.TemplateId, Name = squad.Name };
+        var plan = new SquadPlan(template, [member], [], []);
+        var built = new BuiltSquad(plan, at, squad.Faction, [new BuiltMember(member, look)]);
+        using var setup = world.BeginCharacterSetup();
+        var id = SpawnMember(world, built, squad, built.Members[0], !squad.Leader.IsNone, player: isPlayer, idle: true, yaw: 0, site: null);
+        squad.Members.Add(id);
+        if (squad.Leader.IsNone) squad.Leader = id;
+        setup.Complete();
+        return id;
+    }
+
+    /// <summary>
     /// The led player squad a debug spawn joins: the active one while it has room (fewer than <c>max squad size</c> members), else the first led one
     /// with room, else a new blank squad. The active squad is only changed when it is not a led player squad.
     /// </summary>

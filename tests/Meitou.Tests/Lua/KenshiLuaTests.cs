@@ -117,6 +117,16 @@ public sealed class KenshiLuaTests
         /// Records <paramref name="action"/>.
         /// </summary>
         public void EnqueueAction(LuaWorldAction action) => Actions.Add(action);
+
+        public Func<int, double, double, double, int, string, double, LuaCharSnap?>? OnSpawn { get; set; }
+
+        public LuaCharSnap? SpawnCharacter(int faction, double x, double y, double z, int squadId, string templateId, double age)
+        {
+            LuaCharSnap? spawned = OnSpawn?.Invoke(faction, x, y, z, squadId, templateId, age);
+            if (spawned is not null)
+                Scan = Scan with { Characters = [.. Scan.Characters, spawned] };
+            return spawned;
+        }
     }
 
     /// <summary>
@@ -663,5 +673,88 @@ public sealed class KenshiLuaTests
         var res = sb.Load("local_nil_test", code);
         Assert.False(sb.Faulted, sb.LastError);
         Assert.Equal("local untouched:3", res.String);
+    }
+
+    /// <summary>
+    /// Character spawning, shared-furniture operators, status predicates, rename, forced knockout, and MyGUI helpers work end to end.
+    /// </summary>
+    [Fact]
+    public void BloodlinesApis_SupportSpawnFurnitureStatusRenameAndKnockout()
+    {
+        string tmp = Path.Combine(Path.GetTempPath(), "meitou-lua-bl-" + Guid.NewGuid().ToString("N")[..8]);
+        string modDir = Path.Combine(tmp, "BloodlinesKL");
+        Directory.CreateDirectory(Path.Combine(modDir, "scripts", "init"));
+
+        const string lua = """
+            local ran = false
+            Events.on('GameWorld::charsUpdate', function()
+              if ran then return end
+              ran = true
+              local chars = getPlayerInterface():getAllPlayerCharacters()
+              local mom = chars[1]
+              local partners = {}
+              local useable = mom.inWhat:getBuilding():getUseableStuff()
+              for h in pairs(useable.currentOperators) do
+                local c = h:getCharacter()
+                if c then partners[#partners + 1] = c:getName() end
+              end
+              table.sort(partners)
+              local tpl = getGameWorld().gamedata:getDataByName('CK_GreenChild_Template', itemType.CHARACTER)
+              local child = getRootObjectFactory():createRandomCharacter(
+                mom:getFaction(), mom:getPosition(), mom:getPlatoon(), tpl, nil, 0.5
+              ).handle:getCharacter()
+              child:setName('Ren')
+              mom.medical:knockoutForceTimer(45)
+              local pt = MyGUI.IntPoint(10, 20)
+              local rc = MyGUI.IntCoord(1, 2, 100, 40)
+              local w = MyGUI.createWidget('Window', 'Panel', 0, 0, 100, 40, MyGUI.Align.Default, 'Main', 'TestWin')
+              w:setPosition(pt)
+              w:setCoord(rc)
+              local found = MyGUI.findWidget('TestWin')
+              KenshiLua.log(string.format('BL:%s:%d:%s:%s:%s:%d:%s:%s',
+                table.concat(partners, '+'),
+                mom:isSlave(),
+                tostring(mom.isChained),
+                tostring(mom:isKidnapped()),
+                tostring(mom:isPrisonerFreeToGo()),
+                mom:getPlatoon():getSquadSize(),
+                child:getName(),
+                tostring(found ~= nil)))
+            end)
+            """;
+
+        File.WriteAllText(Path.Combine(modDir, "scripts", "init", "bl.lua"), lua);
+        try
+        {
+            LuaCharSnap mom = new(
+                1, 1, "Hana", 1, true, 10, 0, 20, 100, false, false, false, 7,
+                IsFemale: true, SlaveState: 0, IsChained: false, IsKidnapped: false, IsPrisoner: false,
+                SquadSize: 2, InWhat: "bed_42", InWhatOperators: [(1, 1), (2, 1)]);
+            LuaCharSnap dad = new(
+                2, 1, "Ken", 1, true, 10, 0, 20, 100, false, false, false, 7,
+                IsFemale: false, SquadSize: 2, InWhat: "bed_42", InWhatOperators: [(1, 1), (2, 1)]);
+
+            FakeWorldBridge bridge = new()
+            {
+                Scan = new LuaWorldSnapshot([mom, dad], [], []),
+                OnSpawn = (fid, x, y, z, sq, tid, age) =>
+                    new LuaCharSnap(3, 1, "Baby", fid, true, x, y, z, 80, false, false, false, sq, TemplateId: tid, Age: age),
+            };
+
+            List<string> logs = [];
+            using KenshiLuaHost host = new(bridge, log: logs.Add);
+            Assert.Equal(1, host.DiscoverEnabledMods([("BloodlinesKL", modDir)]));
+            Assert.Contains("BloodlinesKL", host.StartAll());
+
+            host.Tick();
+
+            Assert.Contains(logs, l => l.Contains("BL:Hana+Ken:0:false:false:true:2:Ren:true"));
+            Assert.Contains(bridge.Actions, a => a.Kind == "char.set_name" && a.TargetSlot == 3 && a.Text == "Ren");
+            Assert.Contains(bridge.Actions, a => a.Kind == "medical.knockout" && a.TargetSlot == 1 && Math.Abs(a.X - 45) < 0.01);
+        }
+        finally
+        {
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+        }
     }
 }

@@ -664,10 +664,13 @@ internal sealed class KenshiLuaBindings
         _sandbox.Expose("", "__kl_med_set_blood", MedSetBlood);
         _sandbox.Expose("", "__kl_med_add_fed", MedAddFed);
         _sandbox.Expose("", "__kl_med_set_part", MedSetPart);
+        _sandbox.Expose("", "__kl_med_knockout", MedKnockOut);
 
         _sandbox.Expose("", "__kl_char_set_appearance", CharSetAppearance);
         _sandbox.Expose("", "__kl_char_set_race", CharSetRace);
         _sandbox.Expose("", "__kl_char_set_stat", CharSetStat);
+        _sandbox.Expose("", "__kl_char_set_name", CharSetName);
+        _sandbox.Expose("", "__kl_spawn_char", SpawnChar);
     }
 
     /// <summary>
@@ -907,6 +910,57 @@ internal sealed class KenshiLuaBindings
             Amount: (int)stat,
             X: a[3].Number);
         return Enqueue(action);
+    }
+
+    /// <summary>
+    /// Queues renaming a character.
+    /// </summary>
+    private DynValue CharSetName(CallbackArguments a)
+    {
+        if (a.Count < 3 || a[0].Type != DataType.Number || a[1].Type != DataType.Number || a[2].Type != DataType.String || !_trySpendAction())
+            return DynValue.False;
+
+        LuaWorldAction action = new(
+            "char.set_name",
+            TargetSlot: (int)a[0].Number,
+            TargetGen: (int)a[1].Number,
+            Text: a[2].String);
+        return Enqueue(action);
+    }
+
+    /// <summary>
+    /// Queues a forced knockout for the given seconds.
+    /// </summary>
+    private DynValue MedKnockOut(CallbackArguments a)
+    {
+        if (a.Count < 3 || a[0].Type != DataType.Number || a[1].Type != DataType.Number || a[2].Type != DataType.Number || !_trySpendAction())
+            return DynValue.False;
+
+        LuaWorldAction action = new(
+            "medical.knockout",
+            TargetSlot: (int)a[0].Number,
+            TargetGen: (int)a[1].Number,
+            X: a[2].Number);
+        return Enqueue(action);
+    }
+
+    /// <summary>
+    /// Spawns a character synchronously from a template record (<c>RootObjectFactory::createRandomCharacter</c>).
+    /// </summary>
+    private DynValue SpawnChar(CallbackArguments a)
+    {
+        if (a.Count < 7 || !_trySpendAction()) return DynValue.Nil;
+
+        int faction = a[0].Type == DataType.Number ? (int)a[0].Number : -1;
+        double x = a[1].Type == DataType.Number ? a[1].Number : 0;
+        double y = a[2].Type == DataType.Number ? a[2].Number : 0;
+        double z = a[3].Type == DataType.Number ? a[3].Number : 0;
+        int squadId = a[4].Type == DataType.Number ? (int)a[4].Number : -1;
+        string templateId = a[5].Type == DataType.String ? a[5].String.Trim() : "";
+        double age = a[6].Type == DataType.Number ? a[6].Number : 1.0;
+
+        LuaCharSnap? spawned = _bridge.SpawnCharacter(faction, x, y, z, squadId, templateId, age);
+        return spawned is null ? DynValue.Nil : DynValue.NewTable(LuaSnapshotTables.Character(_sandbox.Script, spawned));
     }
 
     /// <summary>

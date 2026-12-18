@@ -130,7 +130,7 @@ internal sealed class LuaWorldScanner
             if (cold is null) continue;
 
             CharacterId id = table.IdOf(slot);
-            chars.Add(CharacterSnap(id, in hot, cold, playerFaction));
+            chars.Add(CharacterSnap(world, id, in hot, cold, playerFaction));
 
             if (cold.IsPlayer && cold.Inventory is { } inv && inv.Items.Count > 0)
                 invs[(id.Slot, id.Generation)] = ItemSnaps(inv);
@@ -138,9 +138,24 @@ internal sealed class LuaWorldScanner
     }
 
     /// <summary>
+    /// Captures a single live character by id (used immediately after a script spawns a new character).
+    /// </summary>
+    public LuaCharSnap? CaptureOne(World world, CharacterId id)
+    {
+        if (!world.Characters.TryResolveNext(id, out int slot)) return null;
+        ref readonly CharacterHot hot = ref world.Characters.Next[slot];
+        if (!hot.Alive) return null;
+        CharacterCold? cold = world.Characters.Cold(slot);
+        if (cold is null) return null;
+
+        int playerFaction = world.Player.Exists ? world.Player.Faction : -1;
+        return CharacterSnap(world, id, in hot, cold, playerFaction);
+    }
+
+    /// <summary>
     /// The snapshot of one character.
     /// </summary>
-    LuaCharSnap CharacterSnap(CharacterId id, in CharacterHot hot, CharacterCold cold, int playerFaction)
+    LuaCharSnap CharacterSnap(World world, CharacterId id, in CharacterHot hot, CharacterCold cold, int playerFaction)
     {
         bool uncon = cold.Medical?.Unconscious ?? false;
         bool dead = cold.Medical?.Dead ?? false;
@@ -155,6 +170,16 @@ internal sealed class LuaWorldScanner
         FcsRecord? appRecord = null;
         if (cold.IsPlayer && (cold.Appearance?.Loadout?.Appearance.Record ?? cold.Appearance?.Body?.Record) is { } src)
             appRecord = CharacterDraft.Copy(src);
+
+        int squadSize = cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { } sq ? Math.Max(1, sq.Members.Count) : 1;
+        string inWhat = cold.InWhat ?? "";
+        List<(int Slot, int Gen)>? operators = null;
+        if (inWhat.Length > 0 && world.Fixtures.Find(inWhat) is { Occupants.Count: > 0 } fx)
+        {
+            operators = new List<(int, int)>(fx.Occupants.Count);
+            foreach (CharacterId occ in fx.Occupants)
+                if (!occ.IsNone) operators.Add((occ.Slot, occ.Generation));
+        }
 
         return new LuaCharSnap(
             id.Slot, id.Generation,
@@ -171,7 +196,14 @@ internal sealed class LuaWorldScanner
             IsFemale: cold.Appearance?.Female ?? false,
             IsHuman: cold.Animal is null,
             Stats: cold.IsPlayer ? CaptureStats(cold.Stats) : null,
-            Appearance: appRecord);
+            Appearance: appRecord,
+            SlaveState: cold.SlaveState,
+            IsChained: cold.Shackles is not null,
+            IsKidnapped: cold.Kidnapped,
+            IsPrisoner: cold.InSomething == HeldState.Imprisoned,
+            SquadSize: squadSize,
+            InWhat: inWhat,
+            InWhatOperators: operators);
     }
 
     /// <summary>

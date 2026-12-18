@@ -55,6 +55,12 @@ internal static class LuaActionApplier
             case "medical.set_part" when double.IsFinite(act.X) && double.IsFinite(act.Y) && act.Amount >= 0:
                 world.Commands.Enqueue(new ScriptSetPartHealth(Target(act), act.Amount, (float)act.X, (float)act.Y) { Tick = tick });
                 break;
+            case "char.set_name" when !string.IsNullOrEmpty(act.Text):
+                world.Commands.Enqueue(new ScriptSetName(Target(act), act.Text!) { Tick = tick });
+                break;
+            case "medical.knockout" when double.IsFinite(act.X) && act.X > 0:
+                world.Commands.Enqueue(new ScriptKnockOut(Target(act), (float)act.X) { Tick = tick });
+                break;
         }
     }
 

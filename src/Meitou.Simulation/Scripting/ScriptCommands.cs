@@ -66,6 +66,16 @@ public sealed record ScriptSetStat(CharacterId Character, int Stat, float Value)
 public sealed record ScriptSetPartHealth(CharacterId Character, int PartIndex, float MaxHp, float Flesh) : ScriptCommand(Character);
 
 /// <summary>
+/// Renames the character (trimmed, capped at <see cref="Editing.CharacterEditing.MaxNameLength"/>).
+/// </summary>
+public sealed record ScriptSetName(CharacterId Character, string Name) : ScriptCommand(Character);
+
+/// <summary>
+/// Forces a knockout on the character for <see cref="Seconds"/> seconds (clamped to 0..86400).
+/// </summary>
+public sealed record ScriptKnockOut(CharacterId Character, float Seconds) : ScriptCommand(Character);
+
+/// <summary>
 /// Applies the <see cref="ScriptCommand"/>s in the inputs phase (<see cref="Player.PlayerSystem"/>): a command for a character that is gone, or with
 /// a value that is not finite, does nothing.
 /// </summary>
@@ -124,6 +134,12 @@ public static class ScriptCommandRules
                 break;
             case ScriptSetPartHealth part:
                 SetPartHealth(cold, part.PartIndex, part.MaxHp, part.Flesh);
+                break;
+            case ScriptSetName rename:
+                SetName(cold, rename.Name);
+                break;
+            case ScriptKnockOut ko:
+                KnockOut(cold, ko.Seconds);
                 break;
         }
     }
@@ -354,6 +370,26 @@ public static class ScriptCommandRules
         float scale = MathF.Max(0.01f, part.HpMultiplier * part.BodyScale);
         part.BaseHp = (clampedMax + part.Wear) / scale;
         part.Flesh = Math.Clamp(flesh, -clampedMax * 3f, clampedMax);
+    }
+
+    /// <summary>
+    /// Renames <paramref name="cold"/> to <paramref name="name"/> (preserving non-empty names up to <see cref="Editing.CharacterEditing.MaxNameLength"/>).
+    /// </summary>
+    static void SetName(CharacterCold cold, string name)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+        string trimmed = name.Length > Editing.CharacterEditing.MaxNameLength ? name[..Editing.CharacterEditing.MaxNameLength] : name;
+        if (string.IsNullOrWhiteSpace(trimmed)) return;
+        cold.Name = trimmed;
+    }
+
+    /// <summary>
+    /// Knocks <paramref name="cold"/> out for <paramref name="seconds"/> seconds (clamped to 0..86400).
+    /// </summary>
+    static void KnockOut(CharacterCold cold, float seconds)
+    {
+        if (cold.Medical is not { } medical || !float.IsFinite(seconds) || seconds <= 0f) return;
+        medical.KnockOut(Math.Clamp(seconds, 0f, 86400f));
     }
 
     /// <summary>

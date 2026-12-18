@@ -46,7 +46,14 @@ public sealed record LuaCharSnap(
     bool IsFemale = false,
     bool IsHuman = true,
     IReadOnlyDictionary<string, double>? Stats = null,
-    FcsRecord? Appearance = null);
+    FcsRecord? Appearance = null,
+    int SlaveState = 0,
+    bool IsChained = false,
+    bool IsKidnapped = false,
+    bool IsPrisoner = false,
+    int SquadSize = 1,
+    string InWhat = "",
+    IReadOnlyList<(int Slot, int Gen)>? InWhatOperators = null);
 
 /// <summary>
 /// Door/gate snapshot exposed to Lua.
@@ -192,6 +199,12 @@ public interface ILuaWorldBridge
     /// Enqueues a world action to be applied on the next simulation tick.
     /// </summary>
     void EnqueueAction(LuaWorldAction action);
+
+    /// <summary>
+    /// Spawns a character from a template record synchronously during the serial Lua tick (<c>RootObjectFactory::createRandomCharacter</c>);
+    /// returns the new character snapshot or null when spawning is unavailable or fails.
+    /// </summary>
+    LuaCharSnap? SpawnCharacter(int faction, double x, double y, double z, int squadId, string templateId, double age) => null;
 
     /// <summary>
     /// Whether the key with this Meitou key name is held now; false for an unknown name, while the player types, or without a host.
@@ -408,6 +421,29 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
         if (_actions.Count >= MaxQueuedActions) return;
 
         _actions.Enqueue(action);
+    }
+
+    /// <inheritdoc />
+    public LuaCharSnap? SpawnCharacter(int faction, double x, double y, double z, int squadId, string templateId, double age)
+    {
+        if (_world is not { ScriptSpawner: { } spawner } world) return null;
+        if (string.IsNullOrWhiteSpace(templateId)) return null;
+
+        var pos = new System.Numerics.Vector3(
+            double.IsFinite(x) ? (float)x : 0f,
+            double.IsFinite(y) ? (float)y : 0f,
+            double.IsFinite(z) ? (float)z : 0f);
+        CharacterId id = spawner(faction, pos, squadId, templateId, double.IsFinite(age) ? (float)age : 1f);
+        if (id.IsNone) return null;
+
+        LuaCharSnap? snap = _scanner.CaptureOne(world, id);
+        if (snap is null) return null;
+
+        // Expose the newly spawned character in the current tick's scan immediately so handle:getCharacter() finds it.
+        LuaWorldSnapshot cur = _scan;
+        List<LuaCharSnap> chars = [.. cur.Characters, snap];
+        _scan = cur with { Characters = chars };
+        return snap;
     }
 
     /// <summary>

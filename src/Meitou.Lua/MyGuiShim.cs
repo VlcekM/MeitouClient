@@ -91,10 +91,23 @@ end
 
 function WidgetMT:setCaption(txt) self._caption = tostring(txt or ""); if self._visible then self:_sync() end end
 function WidgetMT:getCaption() return self._caption end
-function WidgetMT:setPosition(x, y) self._x = x or self._x; self._y = y or self._y; if self._visible then self:_sync() end end
-function WidgetMT:setSize(w, h) self._w = w or self._w; self._h = h or self._h; if self._visible then self:_sync() end end
+function WidgetMT:setPosition(x, y)
+  if type(x) == "table" then self._x = x.left or x.x or self._x; self._y = x.top or x.y or self._y
+  else self._x = x or self._x; self._y = y or self._y end
+  if self._visible then self:_sync() end
+end
+function WidgetMT:setSize(w, h)
+  if type(w) == "table" then self._w = w.width or w.w or self._w; self._h = w.height or w.h or self._h
+  else self._w = w or self._w; self._h = h or self._h end
+  if self._visible then self:_sync() end
+end
 function WidgetMT:setCoord(x, y, w, h)
-  self._x = x or self._x; self._y = y or self._y; self._w = w or self._w; self._h = h or self._h
+  if type(x) == "table" then
+    self._x = x.left or x.x or self._x; self._y = x.top or x.y or self._y
+    self._w = x.width or x.w or self._w; self._h = x.height or x.h or self._h
+  else
+    self._x = x or self._x; self._y = y or self._y; self._w = w or self._w; self._h = h or self._h
+  end
   if self._visible then self:_sync() end
 end
 function WidgetMT:setVisible(v)
@@ -139,11 +152,31 @@ function WidgetMT:setImageIndex(i)
   end
 end
 function WidgetMT:getCoord() return self._x, self._y, self._w, self._h end
+function WidgetMT:getAbsoluteCoord() return { left = self._x or 0, top = self._y or 0, width = self._w or 0, height = self._h or 0 } end
+function WidgetMT:getBottom() return (self._y or 0) + (self._h or 0) end
+function WidgetMT:getInheritedVisible() return self._visible == true end
+function WidgetMT:setFontHeight(h) self._fontHeight = tonumber(h) or 16 end
+function WidgetMT:getFontHeight() return self._fontHeight or 16 end
+function WidgetMT:getChildCount() return #(self._children or {}) end
+function WidgetMT:getChildAt(i) return (self._children or {})[(i or 0) + 1] end
+function WidgetMT:getClientWidget() return self end
+function WidgetMT:getParent() return self._parent end
+function WidgetMT:findWidget(name)
+  for _, c in ipairs(self._children or {}) do
+    if c._id == name and not c._destroyed then return c end
+  end
+  return nil
+end
+function WidgetMT:upLayerItem() end
 function WidgetMT:setMovable(_) end
 function WidgetMT:setEnabled(v) self._enabled = (v == true) end
 function WidgetMT:getEnabled() return self._enabled ~= false end
 function WidgetMT:createWidget(wtype, skin, x, y, w, h, a6, a7, a8)
-  return MyGUI.createWidget(wtype, skin, (self._x or 0) + (x or 0), (self._y or 0) + (y or 0), w, h, a6, a7, a8)
+  local child = MyGUI.createWidget(wtype, skin, (self._x or 0) + (x or 0), (self._y or 0) + (y or 0), w, h, a6, a7, a8)
+  child._parent = self
+  if not self._children then self._children = {} end
+  self._children[#self._children + 1] = child
+  return child
 end
 function WidgetMT:setProperty(k, v)
   if k == "Caption" then self:setCaption(v)
@@ -180,17 +213,46 @@ local function __parse_tail(a6, a7, a8)
   return a6 or MyGUI.Align.Default, a7 or "Back", a8
 end
 
+local __kl_widgets_by_name = {}
 local function __make_widget(kind, x, y, w, h, align, layer, name)
   __kl_wid = __kl_wid + 1
   local id = (type(name) == "string" and #name > 0) and name or ("w" .. __kl_wid)
-  return setmetatable({
+  local wobj = setmetatable({
     _id = id, _kind = kind, _x = x or 0, _y = y or 0, _w = w or 120, _h = h or 32,
     _caption = "", _color = (kind == "ImageBox") and "#FFFFFF" or "#F0E6D2",
     _alpha = 1, _align = align or MyGUI.Align.Center,
-    _texture = nil, _rect = "", _font = "",
+    _texture = nil, _rect = "", _font = "", _fontHeight = 16,
     _visible = true, _destroyed = false, _onClick = nil,
+    _children = {}, _parent = nil,
     layerName = layer or "Back",
   }, WidgetMT)
+  __kl_widgets_by_name[id] = wobj
+  return wobj
+end
+
+MyGUI.IntCoord = setmetatable({
+  new = function(l, t, w, h) return { left = l or 0, top = t or 0, width = w or 0, height = h or 0 } end,
+}, { __call = function(_, l, t, w, h) return { left = l or 0, top = t or 0, width = w or 0, height = h or 0 } end })
+
+MyGUI.IntPoint = setmetatable({
+  new = function(x, y) return { left = x or 0, top = y or 0, x = x or 0, y = y or 0 } end,
+}, { __call = function(_, x, y) return { left = x or 0, top = y or 0, x = x or 0, y = y or 0 } end })
+
+MyGUI.InputManager = {
+  getInstance = function()
+    return {
+      getKeyFocusWidget = function() return nil end,
+      getMouseFocusWidget = function() return nil end,
+      resetKeyFocusWidget = function() end,
+    }
+  end,
+}
+
+function MyGUI.resetKeyFocus() end
+function MyGUI.findWidget(name)
+  local w = __kl_widgets_by_name[name]
+  if w and not w._destroyed then return w end
+  return nil
 end
 
 function MyGUI.createWidget(wtype, skin, x, y, w, h, a6, a7, a8)

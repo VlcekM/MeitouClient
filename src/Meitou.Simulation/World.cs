@@ -504,6 +504,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public SpatialGrid Grid { get; }
     /// <summary>
+    /// Spawns a character from a KenshiLua script (<c>RootObjectFactory::createRandomCharacter</c>) during the serial tick; wired by
+    /// <see cref="Population.PopulationSystem"/>.
+    /// </summary>
+    public Func<int, System.Numerics.Vector3, int, string, float, CharacterId>? ScriptSpawner { get; set; }
+
+    /// <summary>
     /// Player and test commands, applied at the tick they are stamped with.
     /// </summary>
     public CommandQueue Commands { get; } = new();

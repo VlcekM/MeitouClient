@@ -52,6 +52,25 @@ internal static class LuaSnapshotTables
         t["race_string_id"] = c.RaceStringId;
         t["is_female"] = c.IsFemale;
         t["is_human"] = c.IsHuman;
+        t["slave_state"] = c.SlaveState;
+        t["is_chained"] = c.IsChained;
+        t["is_kidnapped"] = c.IsKidnapped;
+        t["is_prisoner"] = c.IsPrisoner;
+        t["squad_size"] = c.SquadSize;
+        t["in_what"] = c.InWhat;
+        if (c.InWhatOperators is { Count: > 0 } ops)
+        {
+            Table opTbl = new(s);
+            for (int i = 0; i < ops.Count; i++)
+            {
+                Table entry = new(s);
+                entry["slot"] = ops[i].Slot;
+                entry["gen"] = ops[i].Gen;
+                opTbl[i + 1] = entry;
+            }
+
+            t["in_what_operators"] = opTbl;
+        }
 
         t["parts"] = BodyParts(s, c);
         if (c.Stats is { Count: > 0 } st) t["raw_stats"] = StatsTable(s, st);
