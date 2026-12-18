@@ -3550,7 +3550,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 if (host.Sandbox.IsSandbox && !host.GameOptions.UiShowcase) host.Sandbox.DrawSandbox(overlay, size.X, size.Y);
             }
             else if (host.AgentChannel.InterfaceHidden && !host.Transitions.Covered && !host.GameOptions.NoPopulation)
-                _hud.DrawSpeechOnly(overlay, size.X, size.Y, overlayPass);   // a clean picture keeps the speech (photo mode's Dialogue row)
+                _hud.DrawSpeechOnly(overlay, size.X, size.Y, overlayPass, speech: _photo is { Active: true });
         }
         bool wrote = DrawDebugText(overlay, overlayPass, size, dt, feedbackShot);
         if (DrawPhotoMode(overlay, overlayPass, size, feedbackShot)) wrote = true;

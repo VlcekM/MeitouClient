@@ -1941,15 +1941,15 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// With the interface hidden (F7, <c>hud hide</c>) only the speech bubbles are drawn, so a filmed clean picture keeps the <c>say</c> commentary,
-    /// and the mod overlay nodes that ask to be (<see cref="UiNode.ShowWithHudHidden"/>).
+    /// Draws what stays visible with the interface hidden (F7, <c>hud hide</c>): mod overlay nodes that ask for it
+    /// (<see cref="UiNode.ShowWithHudHidden"/>), and speech bubbles when <paramref name="speech"/> is set (photo mode's Dialogue row).
     /// </summary>
-    public void DrawSpeechOnly(DebugOverlay overlay, int width, int height, DebugOverlay.OverlayPass? pass = null)
+    public void DrawSpeechOnly(DebugOverlay overlay, int width, int height, DebugOverlay.OverlayPass? pass = null, bool speech = false)
     {
         Width = width;
         Height = height;
         var controls = new List<UiControl>();
-        SpeechBubbles.AddSpeech(controls);
+        if (speech) SpeechBubbles.AddSpeech(controls);
         controls.AddRange(_uiHost.ArrangeHudHidden(UiMode, width, height));
         if (controls.Count == 0) return;
 

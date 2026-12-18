@@ -2093,7 +2093,7 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The markers, the steering, the HUD (or the speech alone with the interface hidden), and the sandbox's and the battle's own panels.
+    /// The markers, the steering, the HUD (or what stays visible with the interface hidden), and the sandbox's and the battle's own panels.
     /// </summary>
     void DrawHud(Vector2D<int> size, bool ui, bool covered, bool take)
     {
@@ -2106,7 +2106,7 @@ sealed class GameLoop(GameHost host)
         host.Player.MoveMarker.FadeMarker();
         if (ui && _overlay is not null && !host.GameOptions.NoPopulation) host.Player.Draw(_overlay, size.X, size.Y);
         else if (host.AgentChannel.InterfaceHidden && !_cinema.Clean && !take && !covered && _overlay is not null && !host.GameOptions.NoPopulation)
-            host.Player.DrawSpeechOnly(_overlay, size.X, size.Y);
+            host.Player.DrawSpeechOnly(_overlay, size.X, size.Y, speech: _photo.Active);
         if (ui && _overlay is not null && host.Sandbox.IsSandbox) host.Sandbox.DrawSandbox(_overlay, size.X, size.Y);
         if (ui && _overlay is not null && host.Battle.IsBattle) host.Battle.DrawBattleCounter(_overlay, size.X, size.Y);
         StageClock.UiPart(StageClock.UiHud);
