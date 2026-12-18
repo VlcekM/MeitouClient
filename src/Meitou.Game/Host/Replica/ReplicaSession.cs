@@ -252,7 +252,7 @@ public sealed class ReplicaSession : ClientSession
         }
 
         if (_echo.Settle(_frame.Tick, _connection.Pings, WaitSeconds)) _shown = null;
-        _walk.Advance(realSeconds, Simulation.IsPaused ? 0 : Simulation.Speed, _frame.Current);
+        _walk.Advance(realSeconds, Simulation.IsPaused ? 0 : Simulation.Speed, _frame.Previous, _frame.Current, _alpha);
         SettleVote(CurrentSnapshot);
 
         SendInterest();

@@ -1295,6 +1295,8 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
 - **Orders** keep the immediate sound and marker. On loaded meshes `MovePrediction` shares a four millisecond search budget across an immediate move
   or formation. The client previews the path immediately and interpolates positions between server samples. Server displacement, acknowledgement, timeout,
   a replacement order, stop or world change ends the preview. The server snapshot stays untouched.
+  `WalkPrediction` adds a visual lead at walk start. As the server moves, the lead decays by at most the interpolated distance
+  travelled along it. A replacement order lets the existing lead settle.
 - **Move routes** follow the hub's `MoveOrder` payload only. `MoveRoutes` bounds the count at 32 characters, each ID followed by a length and up to
   48 one-byte polygon exits (1536 exits total). Command admission and character ownership still apply. The first path request resolves both ends
   on the server and checks adjacency, clearance, doors, cycles and terrain cost before pulling its own waypoints. Routes costing over twice the
