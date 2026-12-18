@@ -430,8 +430,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   pose this frame) keeps an unfrozen character posing every frame, on screen or off, while any modifier answers true.
   `ResolveBonePose(context, current)` runs before the skinning and may return another `BonePose` (null: the animation's own), which the
   attachments, the gear sway and Big Head Mode then follow. `ModifyPalette(context, palette)` runs after the
-  skinning and the sway, before the upload, on the palette's bone matrices. Both run on the pose workers, in parallel across characters,
-  so they must be thread-safe. `PoseModifierContext`: the character's draw key, rig, world matrix, scale, `IsInterior`, `IsPortrait`
+  skinning and the sway, before the upload, on the palette's bone matrices: the rig's bones (`context.Rig.BoneCount`), and for a person
+  wearing a skinned backpack (rig of up to 128 bones, `CharacterAsset.SwayPalette`) a second copy after them, turned by the pack's swing,
+  that the pack's hanging vertices are skinned to; so its length is the rig's bone count or twice it. Both run on the pose workers, in
+  parallel across characters, so they must be thread-safe. `PoseModifierContext`: the character's draw key, rig, world matrix, scale, `IsInterior`, `IsPortrait`
   (posed for a portrait only, not drawn in the world), `Snap` (a first pose or a snap: no blend from the last) and the renderer's motion clock. A throw is logged
   with the mod id and turns that modifier off. The game's world renderer gets them on both backends (`CharacterRenderer.PoseModifiers`, set
   at boot and when the mods load); tools' renderers (icons, the crowd harness) do not. Metal untested. **Verified** by
