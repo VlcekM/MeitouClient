@@ -254,12 +254,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             // Every farm alike (FUN_1400e8420 -> FUN_1400e82a0 -> ProductionBuilding::setupResources FUN_14029c670): a non-player farm gets
             // ProductionBuilding's 0 -> 0.5 fallback before FertilityFactor (FUN_1400e4320), the fertility effect 0 of a hydroponic one makes the
             // ground matter only at or below the minimum, the biome's water usage applies, and the crop match is the biome's unless the farm stands
-            // inside a building.
+            // in or on a building (a hydroponic farm on an open roof is rained on and still matches fully).
             float fertility = _resources.Value(MachineData.GroundResource, p.X, p.Y, p.Z);
             if (fertility == 0 && !world.Players.IsPlayed(site.Owner)) fertility = 0.5f;
             m.Yield = farm.FertilityFactor(fertility);
             m.Indoors = IsIndoors(data, site);   // the power tick keeps it
-            m.CropMatch = _resources.CropMatch(farm, p.X, p.Z, m.Indoors);
+            m.CropMatch = _resources.CropMatch(farm, p.X, p.Z, InBuilding(data, site));
             m.WaterRate = farm.ConsumptionRate / MachineData.DaySeconds * _resources.WaterUsage(p.X, p.Z);
             Replant(world, m);
         }
@@ -1023,10 +1023,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Building slot 59 (<c>isIndoors</c>, <b>Verified</b>): a machine whose record is interior furniture and which stands in a building. One rule
-    /// for the power tick, a light's work and a farm's crop match and rain.
+    /// Building slot 59 (<c>isIndoors</c>, <b>Verified</b>) names a building: the machine's record is interior furniture and it was placed in or on
+    /// a building, an open roof included (the placement hands the parent's layout and building to the new one whatever its outside byte). Alone it
+    /// decides a farm's crop match (<c>FUN_1400dfe10</c>).
     /// </summary>
-    static bool IsIndoors(MachineData data, BuildSite? site) => data.InteriorFurniture && site is { Parent: not null, Outside: false };
+    static bool InBuilding(MachineData data, BuildSite? site) => data.InteriorFurniture && site is { Parent: not null };
+
+    /// <summary>
+    /// <see cref="InBuilding"/> and not under the open sky (the outside byte <c>+0x240</c>, a site's <see cref="BuildSite.Outside"/>): the rule for
+    /// the power tick, a light's work and a farm's rain (<c>FUN_1400e5580</c> rains on slot 59 null or that byte set).
+    /// </summary>
+    static bool IsIndoors(MachineData data, BuildSite? site) => InBuilding(data, site) && site is { Outside: false };
 
     /// <summary>
     /// <see cref="AtSite"/> for character slot <paramref name="slot"/>, reusing this tick's answer when the slot's position, path state and target
