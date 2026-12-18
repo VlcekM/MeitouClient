@@ -497,9 +497,10 @@ rent above the market's highest price (a rent of 0 or less unlists); the handler
 **Public use command** (`SetSitePublicUse` 235, `Seat`; applied by `ConstructionSystem`, docs/simulation.md "Public use"): the handler acts only on a
 site of the giving seat's faction with a machine; the flag reaches every seat as `BuildingSnapshot.PublicUse`.
 
-**Haul to storage command** (`HaulReachCommand` 245, `Seat`, protocol 53; applied by `PlayerSystem`, docs/simulation.md "Public use"): any seat
-sets its faction's `HaulReach`; the handler drops a value `HaulReach` does not define. The faction's seats see it as `HaulReach` and a client's echo
-shows it before the server does.
+**Haul to storage commands** (`HaulReachCommand` 245, `Seat`, protocol 53; applied by `PlayerSystem`; and `SetJobHaulReach` 251, `Seat`, protocol 63,
+guarded to the seat's own character; applied by `ProductionSystem`, docs/simulation.md "Public use"): any seat sets its faction's default
+`HaulReach` or a production/hauling job's per-job `PermaJob.HaulReach`; undefined values are dropped, and a client's echo shows both before the
+server does.
 
 **Shop sign command** (`SetShopSign` 240, `Seat`, protocol 40; applied by `PopulationSystem`, docs/simulation.md "Shop
 signs"): the guard refuses a counter the seat's faction does not own and a sign id over 256 characters; the handler takes only a complete shop counter
@@ -945,6 +946,7 @@ Version 53 moves `CharacterSnapshot.FightsPlayer` from the public flags to the f
 Version 53 adds a faction's Haul to storage (`WorldSnapshot.HaulReach`, `HaulReachCommand`).
 Version 55 adds the server's character and squad limits to `WorldRules` (`CharactersPerPlayer`, `CoopMaxFactionSize`, `CoopMaxSquadSize`, `CoopMaxSquads`).
 Version 60 adds a storage's shop stock toggle (`MachineSnapshot.ShopStock`, `SetStorageShopStock` 247).
+Version 63 adds per-job Haul to storage reach (`PermaJob.HaulReach`, `SetJobHaulReach` 251).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

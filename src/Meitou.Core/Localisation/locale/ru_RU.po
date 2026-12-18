@@ -10166,6 +10166,9 @@ msgstr "{1} больше не может нести {2}."
 msgid "Have the carrier put this character down."
 msgstr "Заставить носильщика опустить этого персонажа."
 
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "Куда складывать: {1}. Нажмите для переключения: Личный, Союзник, Общий."
+
 msgid "Mic muted"
 msgstr "Микрофон выкл."
 

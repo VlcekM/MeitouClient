@@ -27,6 +27,13 @@ public sealed record PermaJob(TaskType Type, string? Site, Hand Saved)
     public CharacterId Character { get; init; } = CharacterId.None;
 
     /// <summary>
+    /// Per-job Haul to storage reach (<see cref="Player.HaulReach"/>): which other factions' public storages and producers this job picks on its
+    /// own; null follows the faction's <see cref="PlayerFaction.HaulReach"/>. Applies to production and hauling jobs
+    /// (<see cref="PermaJobs.HasHaulReach"/>).
+    /// </summary>
+    public HaulReach? HaulReach { get; init; }
+
+    /// <summary>
     /// A job on a character.
     /// </summary>
     public static PermaJob OfCharacter(TaskType type, CharacterId target, Hand? saved = null) =>
@@ -105,6 +112,13 @@ public static class PermaJobs
     public static bool Runs(TaskType type) =>
         type is TaskType.OperateMachinery or TaskType.OperateAutomaticMachinery or TaskType.OperateStorage or TaskType.JobBuilder
             or TaskType.ManATurretPlayerJob or TaskType.UseTrainingDummy;
+
+    /// <summary>
+    /// Whether a job of <paramref name="type"/> automatically picks storages or producer sources and supports a per-job
+    /// <see cref="PermaJob.HaulReach"/> override (Operating machine 87, Operating automatic machine 152, Hauling to 124).
+    /// </summary>
+    public static bool HasHaulReach(TaskType type) =>
+        type is TaskType.OperateStorage or TaskType.OperateMachinery or TaskType.OperateAutomaticMachinery;
 
     /// <summary>
     /// The provenance of the production pick's job the character's <paramref name="task"/> runs: a list job it carries out (<see cref="Runs"/>, the

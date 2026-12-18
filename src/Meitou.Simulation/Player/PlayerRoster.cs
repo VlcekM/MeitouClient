@@ -321,16 +321,17 @@ public sealed class PlayerRoster
             : reach.TakesPublic(site) || SideOwns(c, site.Owner);
 
     /// <summary>
-    /// The reach of <paramref name="c"/>'s automatic storage picks: its human faction's <see cref="PlayerFaction.HaulReach"/>, or
-    /// <see cref="StoreReach.Any"/> for a character of none or in a world of one human faction (nobody else's storage to tell apart). Asked once
-    /// per search.
+    /// The reach of <paramref name="c"/>'s automatic storage picks: <paramref name="overrideReach"/> when set (a per-job override), else its human
+    /// faction's <see cref="PlayerFaction.HaulReach"/>, or <see cref="StoreReach.Any"/> for a character of none or in a world of one human faction
+    /// (nobody else's storage to tell apart). Asked once per search.
     /// </summary>
-    internal StoreReach StoreReachOf(World world, CharacterCold c)
+    internal StoreReach StoreReachOf(World world, CharacterCold c, HaulReach? overrideReach = null)
     {
         if (_factions.Count < 2 || OfCharacter(c) is not { } own) return StoreReach.Any;
 
-        var relations = own.HaulReach == HaulReach.Ally ? world.SystemOf<Population.PopulationSystem>()?.Data.Relations : null;
-        return new StoreReach(own.HaulReach, own.Index, relations);
+        var effective = overrideReach ?? own.HaulReach;
+        var relations = effective == HaulReach.Ally ? world.SystemOf<Population.PopulationSystem>()?.Data.Relations : null;
+        return new StoreReach(effective, own.Index, relations);
     }
 
     /// <summary>

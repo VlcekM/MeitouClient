@@ -1434,11 +1434,13 @@ anyone's to use, whatever the faction (`PlayerRoster.MayUse`):
   the owner's reach (`ProductionSystem.Near`).
 - Where a human faction's characters pick a storage or source on their own (the operator's output storage and its fetch from a storage or producer,
   Ditch items' 242 trip and the trip it keeps, a builder making room, a Hauling to job's machine source), another faction's public one counts only
-  as the faction's **Haul to storage** takes it (`HaulReach`, `PlayerRoster.StoreReachOf`, one test for `MayPick` and `StoresFor`): Private, the
-  default, none; Ally, those of human factions allied by treaty; Public, any. The AI tab sets it for the whole faction, any of its seats
-  (`HaulReachCommand`), both UI styles, shown only while the world has more than one human faction; with one, it reads as Public. A rented building
-  stays its tenant's alone. Under Private an operate job on another clan's public machine finds no output storage or input source of that clan.
-  Saved in the clans' sidecar (`haulReach`, [save](formats/save.md#clans)).
+  as the **Haul to storage** reach takes it (`HaulReach`, `PlayerRoster.StoreReachOf`, one test for `MayPick` and `StoresFor`): Private, the
+  default, none; Ally, those of human factions allied by treaty; Public, any. The AI tab sets the faction default, any of its seats
+  (`HaulReachCommand`), and individual production and hauling job rows (`PermaJobs.HasHaulReach`: 87, 152, 124) override it per job
+  (`PermaJob.HaulReach`, `SetJobHaulReach`; null inherits the faction default), both UI styles, shown only while the world has more than one human
+  faction; with one, it reads as Public. A rented building stays its tenant's alone. Under Private an operate job on another clan's public machine
+  finds no output storage or input source of that clan. The faction default is saved in the clans' sidecar (`haulReach`, [save](formats/save.md#clans)),
+  and per-job overrides on the job (`meitou pjobReach<i>`, [save](formats/save.md)).
 - Every seat may queue, cancel, reorder and repeat its crafts and arrange its inventory (`CommandGuards.UsableSite`); its machine is in every
   faction's machine views and crafting stations. Power, storage priorities, pause, rename, dismantle and the toggle stay the owner's.
 - NPC haulers and builders, and every builder's material search, take it as a storage they may use (`StoresFor`, `FixtureRegistry.CanUse` for a

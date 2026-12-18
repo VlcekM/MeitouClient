@@ -46,6 +46,11 @@ sealed class OrdersPanel(PlayerInterface player)
     readonly HashSet<string> _dimmedJobs = [];
 
     /// <summary>
+    /// Effective per-job Haul to storage reach per jobs row id for rows that show the reach cycle button (<see cref="BindJobs"/>).
+    /// </summary>
+    readonly Dictionary<string, HaulReach> _jobReaches = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The job row (its list index) pressed and being dragged to a new place in the list; null: none.
     /// </summary>
     internal int? JobDrag;
@@ -131,11 +136,11 @@ sealed class OrdersPanel(PlayerInterface player)
     Dictionary<JobRowKey, List<UiControl>> _jobRowPartsNext = [];
 
     /// <summary>
-    /// What a jobs row's parts are made from: the row's name, place, clip, caption and argument, whether it is dimmed, the row layout and the
-    /// layers it is arranged with, and the language its captions are translated into.
+    /// What a jobs row's parts are made from: the row's name, place, clip, caption and argument, whether it is dimmed, its optional Haul to storage
+    /// reach, the row layout and the layers it is arranged with, and the language its captions are translated into.
     /// </summary>
-    readonly record struct JobRowKey(string Name, UiRect Bounds, UiRect? Clip, string Caption, string Argument, bool Dimmed, MyGuiLayout Layout,
-        IReadOnlyList<string> Layers, GameLanguage Language);
+    readonly record struct JobRowKey(string Name, UiRect Bounds, UiRect? Clip, string Caption, string Argument, bool Dimmed, HaulReach? Reach,
+        MyGuiLayout Layout, IReadOnlyList<string> Layers, GameLanguage Language);
 
     /// <summary>
     /// The jobs list (<c>JobsPanel</c>, docs/game/ui-screens.md section 4): the lead's jobs, one <c>Kenshi_OrdersPanelOrder</c> row each, int(24 x
@@ -146,7 +151,10 @@ sealed class OrdersPanel(PlayerInterface player)
     {
         ObedienceJob = -1;
         _dimmedJobs.Clear();
+        _jobReaches.Clear();
         var jobs = new List<UiListItem>();
+        var snapshot = player.Session.CurrentSnapshot;
+        bool showReach = SquadAiTab.ShowsHaulReach(snapshot);
         bool switchedOn = lead is not null && (lead.Orders & CharacterOrders.Jobs) != 0;
         for (int i = 0; i < (lead?.Jobs.Count ?? 0); i++)
         {
@@ -154,7 +162,8 @@ sealed class OrdersPanel(PlayerInterface player)
             if (job.Type == Data.Gameplay.Ai.TaskType.SlaveObedience && ObedienceJob < 0) ObedienceJob = i;
 
             string id = "job:" + i.ToString(CultureInfo.InvariantCulture);
-            if (!switchedOn && !Simulation.Production.PermaJobs.IgnoresSwitch(job.Type, player.Session.CurrentSnapshot.Rules.AnimalStayCloseFix)) _dimmedJobs.Add(id);
+            if (!switchedOn && !Simulation.Production.PermaJobs.IgnoresSwitch(job.Type, snapshot.Rules.AnimalStayCloseFix)) _dimmedJobs.Add(id);
+            if (showReach && Simulation.Production.PermaJobs.HasHaulReach(job.Type)) _jobReaches[id] = job.HaulReach ?? snapshot.HaulReach;
 
             jobs.Add(new(id, (i + 1).ToString(CultureInfo.InvariantCulture) + ": " + JobRowText(job)));
         }
@@ -314,8 +323,9 @@ sealed class OrdersPanel(PlayerInterface player)
             if (row.Properties.GetValueOrDefault("ListOwner") != "JobsPanel") continue;
 
             bool dimmed = _dimmedJobs.Contains(row.Argument);
+            HaulReach? reach = _jobReaches.TryGetValue(row.Argument, out var r) ? r : null;
             controls[i] = row with { Caption = "", Properties = Dimmed(row.Properties, dimmed) };
-            controls.InsertRange(i + 1, KeptJobRowParts(row, dimmed));
+            controls.InsertRange(i + 1, KeptJobRowParts(row, dimmed, reach));
         }
 
         (_jobRowParts, _jobRowPartsNext) = (_jobRowPartsNext, _jobRowParts);
@@ -325,28 +335,30 @@ sealed class OrdersPanel(PlayerInterface player)
     /// <summary>
     /// <see cref="JobRowParts"/> of <paramref name="row"/>, reused while the row is made from the same things.
     /// </summary>
-    List<UiControl> KeptJobRowParts(UiControl row, bool dimmed)
+    List<UiControl> KeptJobRowParts(UiControl row, bool dimmed, HaulReach? reach)
     {
-        var key = new JobRowKey(row.Name, row.Bounds, row.Clip, row.Caption, row.Argument, dimmed, OrdersRowLayout!, player.UiResources.Layers,
+        var key = new JobRowKey(row.Name, row.Bounds, row.Clip, row.Caption, row.Argument, dimmed, reach, OrdersRowLayout!, player.UiResources.Layers,
             Loc.Language);
-        if (!_jobRowParts.TryGetValue(key, out var parts)) parts = JobRowParts(row, dimmed);
+        if (!_jobRowParts.TryGetValue(key, out var parts)) parts = JobRowParts(row, dimmed, reach);
 
         _jobRowPartsNext[key] = parts;
         return parts;
     }
 
     /// <summary>
-    /// The row layout's text and X at <paramref name="row"/>: the layout is 300 x 20 px and sized to the row, so the text keeps its 10 px left and 35
-    /// px right margins and the X (Right VStretch) stays 30 px wide at the right end, a pixel short of the row's height. The text is the Main colour
-    /// (the original's <c>#afa68b</c> prefix).
+    /// The row layout's text, optional Haul to storage reach button, and X at <paramref name="row"/>: the layout is 300 x 20 px and sized to the
+    /// row, so the text keeps its 10 px left and 35 px right margins (plus the reach button when shown) and the X (Right VStretch) stays 30 px wide
+    /// at the right end, a pixel short of the row's height. The text is the Main colour (the original's <c>#afa68b</c> prefix).
     /// </summary>
-    List<UiControl> JobRowParts(UiControl row, bool dimmed)
+    List<UiControl> JobRowParts(UiControl row, bool dimmed, HaulReach? reach)
     {
         var box = row.Bounds;
         var b = new UiBindings();
+        float reachWidth = reach is not null ? MathF.Round(54f * player.UiScale) : 0f;
+        float reachReserve = reachWidth > 0 ? reachWidth + 4f : 0f;
         var root = OrdersRowLayout!.Roots.FirstOrDefault();
         if (root is not null) b.Positions[root.Name] = new(0, 0, box.Width, box.Height);
-        b.Positions["OrderText"] = new(10, 0, Math.Max(0, box.Width - 45), box.Height);
+        b.Positions["OrderText"] = new(10, 0, Math.Max(0, box.Width - 45 - reachReserve), box.Height);
         b.Positions["RemoveButton"] = new(box.Width - 30, 0, 30, Math.Max(0, box.Height - 1));
         b.Text["OrderText"] = row.Caption;
         b.Properties["OrderText"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.MainColour };
@@ -370,6 +382,17 @@ sealed class OrdersPanel(PlayerInterface player)
                 Pickable = remove,
                 Properties = Dimmed(c.Properties, dimmed),
             });
+        }
+
+        if (reach is { } current)
+        {
+            var bounds = new UiRect(box.X + box.Width - 30f - reachReserve, box.Y, reachWidth, Math.Max(0f, box.Height - 1f));
+            var properties = new Dictionary<string, string>(UiTooltips.TextProperties(SquadAiTab.JobHaulReachTip(current)), StringComparer.Ordinal)
+            {
+                ["TextAlign"] = "Center",
+            };
+            parts.Add(new($"{row.Name}-ReachButton", "Button", bounds, SquadAiTab.HaulReachCaption(current), "meitou:job-reach",
+                "Kenshi_Button1Skin", true, Dimmed(properties, dimmed), Vector4.Zero, Pickable: true, Clip: row.Clip, Argument: row.Argument));
         }
 
         return parts;
@@ -397,7 +420,7 @@ sealed class OrdersPanel(PlayerInterface player)
     /// </summary>
     static UiControl? JobRowControlAt(IReadOnlyList<UiControl> controls, Vector2 p)
     {
-        if (controls.Any(c => c.Action == "meitou:job-remove" && c.Bounds.Contains(p.X, p.Y))) return null;
+        if (controls.Any(c => c.Action is "meitou:job-remove" or "meitou:job-reach" && c.Bounds.Contains(p.X, p.Y))) return null;
 
         var row = controls.FirstOrDefault(c => c.Properties.GetValueOrDefault("ListOwner") == "JobsPanel" && c.Bounds.Contains(p.X, p.Y));
         return row is not null && row.Argument.StartsWith("job:", StringComparison.Ordinal) ? row : null;
@@ -492,6 +515,26 @@ sealed class OrdersPanel(PlayerInterface player)
         if (!int.TryParse(job.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out int index)) return;
 
         player.Say(new Simulation.Production.RemoveJob(lead.Id, index) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Cycles the per-job Haul to storage reach of a jobs row (<c>Private</c> -> <c>Ally</c> -> <c>Public</c> -> <c>Private</c>).
+    /// </summary>
+    internal void CycleJobReach(string job)
+    {
+        if ((player.Selected().FirstOrDefault() ?? player.Lead()) is not { IsPlayer: true } lead) return;
+        if (!job.StartsWith("job:", StringComparison.Ordinal)) return;
+        if (!int.TryParse(job.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out int index)) return;
+        if ((uint)index >= (uint)lead.Jobs.Count) return;
+
+        var entry = lead.Jobs[index];
+        if (!Simulation.Production.PermaJobs.HasHaulReach(entry.Type)) return;
+
+        var current = entry.HaulReach ?? player.Session.CurrentSnapshot.HaulReach;
+        player.Say(new Simulation.Production.SetJobHaulReach(lead.Id, index, SquadAiTab.NextHaulReach(current))
+        {
+            Tick = player.Session.CommandTick,
+        });
     }
 
     #endregion

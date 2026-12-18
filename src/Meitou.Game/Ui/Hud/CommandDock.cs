@@ -818,19 +818,21 @@ internal sealed class CommandDock
         var job = own.Jobs[i];
         bool muted = !jobsEnabled && !PermaJobs.IgnoresSwitch(job.Type, player.Session.CurrentSnapshot.Rules.AnimalStayCloseFix);
         var stuck = !muted && i < own.JobsStuck.Count ? own.JobsStuck[i] : default;
+        bool showReach = SquadAiTab.ShowsHaulReach(player.Session.CurrentSnapshot) && PermaJobs.HasHaulReach(job.Type);
+        float reachReserve = showReach ? 52f * s : 0f;
         DrawJobRowFill(canvas, rowR, s, muted, stuck.Shown, lifted);
 
         // Drag-to-reorder; hovering a stuck job shows its cause.
-        var handleR = new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s, rowR.Height);
+        var handleR = new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s - reachReserve, rowR.Height);
         var (hovered, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x360u, i), handleR, silent: true);
         _jobDrag.Hold(i, pressed, canvas.Input.Pointer.Y, rowR.Y);
         if (hovered && stuck.Shown && _jobDrag.Lifted < 0)
             canvas.Input.SetTooltip(handleR, Loc.Tr("Unable to complete action: {1}", stuck.Text));
 
         DrawGrip(canvas, rowR, s, hovered || lifted);
-        DrawJobLabel(canvas, player, job, _jobDrag.Slot(i), rowR, s, muted, stuck.Shown);
-        if (stuck.Shown) DrawNoSign(canvas, rowR, s);
-        DrawJobButtons(canvas, player, own.Id, i, _jobDrag.Slot(i) == 0, rowR, s);
+        DrawJobLabel(canvas, player, job, _jobDrag.Slot(i), rowR, s, muted, stuck.Shown, reachReserve);
+        if (stuck.Shown) DrawNoSign(canvas, rowR, s, reachReserve);
+        DrawJobButtons(canvas, player, own.Id, job, i, _jobDrag.Slot(i) == 0, showReach, rowR, s);
     }
 
     /// <summary>
@@ -867,10 +869,11 @@ internal sealed class CommandDock
     /// Draws a job row's label, numbered by the slot it is shown in (<paramref name="slot"/>), fitted before the "no" sign of a stuck job and the
     /// row's buttons.
     /// </summary>
-    static void DrawJobLabel(KitCanvas canvas, PlayerInterface player, PermaJob job, int slot, UiRect rowR, float s, bool muted, bool stuck)
+    static void DrawJobLabel(KitCanvas canvas, PlayerInterface player, PermaJob job, int slot, UiRect rowR, float s, bool muted, bool stuck,
+        float reachReserve)
     {
         string label = string.Format(CultureInfo.InvariantCulture, "{0}: {1}", slot + 1, player.OrdersPanel.JobRowText(job));
-        float textMaxW = rowR.Width - (stuck ? 72f : 54f) * s;
+        float textMaxW = rowR.Width - (stuck ? 72f : 54f) * s - reachReserve;
         string fitted = canvas.Renderer.FitText(label, textMaxW, 11.5f * s);
         var textCol = muted ? canvas.Tokens.GreyedBright with { W = 0.55f } : canvas.Tokens.Main;
         float textY = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(11.5f * s)) * 0.5f;
@@ -880,10 +883,10 @@ internal sealed class CommandDock
     /// <summary>
     /// Draws the stuck sign, a ring crossed by a diagonal, at a fixed place before the raise-priority button (the top row, which has none, too).
     /// </summary>
-    static void DrawNoSign(KitCanvas canvas, UiRect rowR, float s)
+    static void DrawNoSign(KitCanvas canvas, UiRect rowR, float s, float reachReserve)
     {
         float size = 12f * s;
-        var signR = new UiRect(rowR.X + rowR.Width - 55f * s, rowR.Y + (rowR.Height - size) * 0.5f, size, size);
+        var signR = new UiRect(rowR.X + rowR.Width - 55f * s - reachReserve, rowR.Y + (rowR.Height - size) * 0.5f, size, size);
         var colour = canvas.Tokens.BadBright;
         canvas.Renderer.Rect(signR, Vector4.Zero, size * 0.5f, colour, 1.5f * s);
 
@@ -895,12 +898,27 @@ internal sealed class CommandDock
     }
 
     /// <summary>
-    /// Draws job row <paramref name="i"/>'s quick raise-priority (^, not on the row shown on top) and remove (x) buttons.
+    /// Draws job row <paramref name="i"/>'s optional Haul to storage cycle button, quick raise-priority (^, not on the row shown on top) and
+    /// remove (x) buttons.
     /// </summary>
-    static void DrawJobButtons(KitCanvas canvas, PlayerInterface player, CharacterId own, int i, bool shownOnTop, UiRect rowR, float s)
+    static void DrawJobButtons(KitCanvas canvas, PlayerInterface player, CharacterId own, PermaJob job, int i, bool shownOnTop, bool showReach,
+        UiRect rowR, float s)
     {
         float miniW = 17f * s, miniH = 18f * s;
         float my = rowR.Y + (rowR.Height - miniH) * 0.5f;
+        if (showReach)
+        {
+            float reachW = 48f * s;
+            var reach = job.HaulReach ?? player.Session.CurrentSnapshot.HaulReach;
+            var reachR = new UiRect(rowR.X + rowR.Width - miniW * 2f - reachW - 8f * s, my, reachW, miniH);
+            string caption = canvas.Renderer.FitText(SquadAiTab.HaulReachCaption(reach), reachW - 6f * s, 9.5f * s);
+            if (canvas.ForgedButton(KitMotion.Id(0x368u, i), reachR, caption, selected: reach != HaulReach.Private,
+                fontSize: 9.5f, uppercase: false, tooltip: SquadAiTab.JobHaulReachTip(reach)))
+            {
+                player.Say(new SetJobHaulReach(own, i, SquadAiTab.NextHaulReach(reach)) { Tick = player.Session.CommandTick });
+            }
+        }
+
         if (i > 0 && !shownOnTop)
         {
             var upR = new UiRect(rowR.X + rowR.Width - miniW * 2f - 5f * s, my, miniW, miniH);

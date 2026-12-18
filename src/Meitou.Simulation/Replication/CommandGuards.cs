@@ -77,6 +77,7 @@ internal static class CommandGuards
         Trading.ReadBlueprint c => Own(world, seat, c.Reader) ? c : null,
         MoveJob c => Own(world, seat, c.Character) ? c : null,
         RemoveJob c => Own(world, seat, c.Character) ? c : null,
+        SetJobHaulReach c => Own(world, seat, c.Character) ? c : null,
         EditCharacter c => Own(world, seat, c.Character) ? c with { AnyCharacter = false } : null,
         FinishCreation c => !seat.Starter.IsNone && (seat.OwnsFactionCreation && seat.Faction.InCreation || seat.CreationMembers is { Length: > 0 }) ? c : null,
         RestartClanCommand c => (c.StartId?.Length ?? 0) <= MaxKey && c.Faction == seat.Faction.Index ? c : null,

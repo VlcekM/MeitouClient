@@ -10971,6 +10971,9 @@ msgstr "{1}已无法搬运{2}。"
 msgid "Have the carrier put this character down."
 msgstr "让搬运者放下这个角色。"
 
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "存放位置：{1}。点击切换私有、盟友、公开。"
+
 msgid "Mic muted"
 msgstr "麦克风已静音"
 

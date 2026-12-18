@@ -2985,6 +2985,7 @@ public sealed class CharacterTable
                 hasher.Add((int)perma.Type);
                 hasher.Add(Rng.StableHash(perma.Site ?? ""));
                 if (!perma.Character.IsNone) hasher.Add(perma.Character);
+                if (perma.HaulReach is { } reach) hasher.Add(0x4A485200 + (int)reach);
             }
         }
     }

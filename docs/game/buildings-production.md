@@ -1697,8 +1697,8 @@ inputs in list order as the finder does, takes storages before producers and ski
   (`TakesOutput`), the operator's haul and the 152 finder; a machine target gets the carried output in its inputs (#1406); this finder, the player's 242 (`TakesDitched`), the forage pick (`CarrySystem.Storable`),
   the NPC finders (`TownDutySystem.DitchStore`, `OutputStore`) and `FillDemand` take only function 2 stores (`TownDutySystem.Takes`, `MachineData.IsStorageBuilding`).
   **Engine**: another human faction's storage marked for [public use](../simulation.md#public-use) is a candidate of the player's finders (the
-  operator's output and fetch, 242 and its kept trip, a builder making room, a 124 job's machine source) only as the character's faction's Haul to
-  storage takes it (`PlayerRoster.StoreReachOf`).
+  operator's output and fetch, 242 and its kept trip, a builder making room, a 124 job's machine source) only as the active job's `PermaJob.HaulReach`
+  (or, when unset or outside a list job, the faction's Haul to storage) takes it (`PlayerRoster.StoreReachOf`).
 - **Observed** (the original 1.0.68, no mods, 2026-11-23): an operator's job 87 at an empty machine fetches nothing. A Copper Alloy Bench with
   its Copper input emptied by hand and a General Storage Chest in the same room holding Iron Plates (listed first) and 11 Copper: the operator,
   with jobs on and nothing else to do, stayed Aimless beside the bench for two game hours and never went to the chest.

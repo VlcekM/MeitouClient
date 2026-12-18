@@ -10162,6 +10162,9 @@ msgstr "{1} kann {2} nicht mehr tragen."
 msgid "Have the carrier put this character down."
 msgstr "Lass den Träger diesen Charakter absetzen."
 
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "Einlagern in: {1}. Klicken zum Wechseln: Privat, Verbündet, Öffentlich."
+
 msgid "Mic muted"
 msgstr "Mikrofon stumm"
 

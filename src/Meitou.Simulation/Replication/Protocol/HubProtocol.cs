@@ -566,8 +566,9 @@ public static class HubProtocol
     /// <see cref="Carrying.OfferPickUpCommand"/>, <see cref="Carrying.AcceptPickUpOfferCommand"/>, <see cref="Carrying.DeclinePickUpOfferCommand"/>).
     /// Version 62: proximity voice chat (<see cref="ClientMessage.Voice"/>, <see cref="ServerMessage.Voice"/>,
     /// <see cref="Meitou.Simulation.Session.WorldRules.VoiceChat"/>, <see cref="Meitou.Simulation.Session.WorldRules.VoiceRadius"/>).
+    /// Version 63: per-job Haul to storage reach (<see cref="Production.PermaJob.HaulReach"/>, <see cref="Production.SetJobHaulReach"/>).
     /// </summary>
-    public const int Version = 62;
+    public const int Version = 63;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

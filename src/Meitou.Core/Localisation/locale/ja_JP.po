@@ -10158,6 +10158,9 @@ msgstr "{1}はもう{2}を運べません。"
 msgid "Have the carrier put this character down."
 msgstr "運んでいる者にこのキャラクターを降ろさせます。"
 
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "保管先：{1}。クリックで非公開・同盟・公開を切替。"
+
 msgid "Mic muted"
 msgstr "マイクミュート"
 

@@ -49,6 +49,12 @@ public sealed record RemoveJob(CharacterId Character, int Index) : SimCommand;
 public sealed record MoveJob(CharacterId Character, int From, int To) : SimCommand;
 
 /// <summary>
+/// Sets the per-job Haul to storage reach (<see cref="PermaJob.HaulReach"/>) of the job at <paramref name="Index"/> in
+/// <paramref name="Character"/>'s list; null follows the faction's <see cref="PlayerFaction.HaulReach"/>. Engine setting, not in the original.
+/// </summary>
+public sealed record SetJobHaulReach(CharacterId Character, int Index, HaulReach? Reach) : SimCommand;
+
+/// <summary>
 /// A character puts an item of its own into a machine: <paramref name="Slot"/> k into recipe input k (as many units as the input still takes), -1
 /// into the storage grid at (<paramref name="X"/>, <paramref name="Y"/>), or with X below 0 where it first fits (stacks of it first,
 /// <see cref="Inventory.Add"/>). <paramref name="Count"/> above 0 moves at most that many units (a right click moves one), 0 the whole stack. The

@@ -67,6 +67,7 @@ sealed class SeatEcho
         or SquadAiCommand
         or SquadFormationCommand
         or HaulReachCommand
+        or SetJobHaulReach
         or SetMachinePower
         or RepeatCrafts
         or SetStoragePriority
@@ -217,6 +218,11 @@ sealed class SeatEcho
         public Dictionary<CharacterId, Dictionary<string, bool>> HiddenSlots { get; } = [];
 
         /// <summary>
+        /// Echoed per-job Haul to storage overrides by character id and job index.
+        /// </summary>
+        public Dictionary<CharacterId, Dictionary<int, HaulReach?>> JobHaulReaches { get; } = [];
+
+        /// <summary>
         /// Echoed squad shape and leader-ahead overrides by squad id.
         /// </summary>
         public Dictionary<int, (FormationShape Shape, bool LeaderAhead)> SquadShapes { get; } = [];
@@ -335,8 +341,9 @@ sealed class SeatEcho
             bool hasSpeed = facts.RunSpeed.TryGetValue(c.Id, out var speed) && speed != c.RunSpeed;
             bool hasLow = facts.StayingLow.TryGetValue(c.Id, out var low) && c.Body is { } b && b.StayingLow != low;
             bool hasHidden = facts.HiddenSlots.TryGetValue(c.Id, out var hiddenMap);
+            bool hasJobReach = facts.JobHaulReaches.TryGetValue(c.Id, out var jobReachMap);
 
-            if (!selectChanged && !hasOrders && !hasSpeed && !hasLow && !hasHidden) continue;
+            if (!selectChanged && !hasOrders && !hasSpeed && !hasLow && !hasHidden && !hasJobReach) continue;
 
             shown ??= [.. snapshot.Characters];
             var copy = c.Copy();
@@ -347,11 +354,32 @@ sealed class SeatEcho
             if (hasSpeed) copy.RunSpeed = speed;
             if (hasLow && copy.Body is { } body) copy.Body = body with { StayingLow = low };
             if (hasHidden) copy.HiddenSlots = ApplyHiddenSlots(copy.HiddenSlots, hiddenMap!);
+            if (hasJobReach) copy.Jobs = ApplyJobHaulReaches(copy.Jobs, jobReachMap!);
 
             shown[i] = copy;
         }
 
         return shown;
+    }
+
+    /// <summary>
+    /// Applies pending per-job Haul to storage overrides on top of <paramref name="current"/>.
+    /// </summary>
+    static IReadOnlyList<PermaJob> ApplyJobHaulReaches(IReadOnlyList<PermaJob> current, Dictionary<int, HaulReach?> overrides)
+    {
+        PermaJob[]? patched = null;
+        foreach (var (index, reach) in overrides)
+        {
+            if ((uint)index >= (uint)current.Count) continue;
+
+            var job = current[index];
+            if (!PermaJobs.HasHaulReach(job.Type) || job.HaulReach == reach) continue;
+
+            patched ??= [.. current];
+            patched[index] = job with { HaulReach = reach };
+        }
+
+        return patched ?? current;
     }
 
     /// <summary>
@@ -581,6 +609,9 @@ sealed class SeatEcho
             case HaulReachCommand reach:
                 if (Enum.IsDefined(reach.Reach)) facts.HaulReach = reach.Reach;
                 break;
+            case SetJobHaulReach jobReach:
+                ApplyJobHaulReach(facts, jobReach, own);
+                break;
             case SetMachinePower power:
                 ApplyMachinePower(facts, power, snapshot);
                 break;
@@ -597,6 +628,19 @@ sealed class SeatEcho
                 ApplySlotHidden(facts, hidden, own);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Records an echoed per-job Haul to storage override for an own character.
+    /// </summary>
+    static void ApplyJobHaulReach(Facts facts, SetJobHaulReach set, Dictionary<CharacterId, CharacterSnapshot> own)
+    {
+        if (set.Reach is { } reach && !Enum.IsDefined(reach)) return;
+        if (!own.ContainsKey(set.Character)) return;
+
+        if (!facts.JobHaulReaches.TryGetValue(set.Character, out var map))
+            facts.JobHaulReaches[set.Character] = map = [];
+        map[set.Index] = set.Reach;
     }
 
     /// <summary>

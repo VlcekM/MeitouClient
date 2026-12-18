@@ -10162,6 +10162,9 @@ msgstr "{1} ne peut plus porter {2}."
 msgid "Have the carrier put this character down."
 msgstr "Faire poser ce personnage par son porteur."
 
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "Stocker dans : {1}. Cliquez pour alterner entre Privé, Allié et Public."
+
 msgid "Mic muted"
 msgstr "Micro coupé"
 

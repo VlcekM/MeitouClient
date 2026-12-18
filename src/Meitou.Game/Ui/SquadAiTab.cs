@@ -74,6 +74,28 @@ sealed class SquadAiTab(PlayerInterface player)
     internal static bool ShowsHaulReach(Meitou.Simulation.WorldSnapshot snapshot) => snapshot.HumanFactions.Count >= 2;
 
     /// <summary>
+    /// The localised caption of <paramref name="reach"/>.
+    /// </summary>
+    internal static string HaulReachCaption(HaulReach reach) => reach switch
+    {
+        HaulReach.Ally => Loc.Tr("Ally"),
+        HaulReach.Public => Loc.Tr("Public"),
+        _ => Loc.Tr("Private"),
+    };
+
+    /// <summary>
+    /// The next <see cref="HaulReach"/> choice in cycle order (<c>Private</c> -> <c>Ally</c> -> <c>Public</c> -> <c>Private</c>).
+    /// </summary>
+    internal static HaulReach NextHaulReach(HaulReach current) =>
+        HaulReachItems[(Math.Max(0, Array.FindIndex(HaulReachItems, h => h.Reach == current)) + 1) % HaulReachItems.Length].Reach;
+
+    /// <summary>
+    /// Tooltip for a per-job Haul to storage cycle button showing its effective <paramref name="reach"/>.
+    /// </summary>
+    internal static string JobHaulReachTip(HaulReach reach) =>
+        Loc.Tr("Haul to storage: {1}. Click to cycle Private, Ally, Public.", HaulReachCaption(reach));
+
+    /// <summary>
     /// The press action of the faithful Haul to storage button: the next choice.
     /// </summary>
     const string HaulReachAction = "ai-haul-reach";

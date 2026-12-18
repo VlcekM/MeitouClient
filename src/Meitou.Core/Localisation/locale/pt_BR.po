@@ -10578,6 +10578,9 @@ msgstr "{1} não pode mais carregar {2}."
 msgid "Have the carrier put this character down."
 msgstr "Faz quem carrega pôr este personagem no chão."
 
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "Armazenar em: {1}. Clique para alternar entre Privado, Aliado e Público."
+
 msgid "Mic muted"
 msgstr "Microfone mudo"
 

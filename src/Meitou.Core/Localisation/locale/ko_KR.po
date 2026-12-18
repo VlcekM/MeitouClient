@@ -10158,6 +10158,9 @@ msgstr "{1}이(가) 더 이상 {2}을(를) 운반할 수 없습니다."
 msgid "Have the carrier put this character down."
 msgstr "운반자가 이 캐릭터를 내려놓게 합니다."
 
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "보관 장소: {1}. 클릭하여 비공개, 동맹, 공개 전환."
+
 msgid "Mic muted"
 msgstr "마이크 음소거됨"
 

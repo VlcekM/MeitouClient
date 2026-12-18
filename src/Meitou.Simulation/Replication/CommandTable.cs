@@ -348,6 +348,7 @@ public static class CommandTable
         new(248, typeof(Carrying.OfferPickUpCommand), CommandAccess.Seat),
         new(249, typeof(Carrying.AcceptPickUpOfferCommand), CommandAccess.Seat),
         new(250, typeof(Carrying.DeclinePickUpOfferCommand), CommandAccess.Seat),
+        new(251, typeof(Production.SetJobHaulReach), CommandAccess.Seat),
     ];
 
     /// <summary>
