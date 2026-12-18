@@ -468,7 +468,8 @@ internal sealed class WardenGoals(LockSystem locks)
 
     /// <summary>
     /// The states of 110 for its prisoner: 78 imprisoned (<c>FUN_1405a1cc0</c>, <b>Verified</b>), 125 conscious (<c>FUN_14099a480</c>), 73 false (the
-    /// evaluator <c>FUN_140598de0</c> answers false for a target that is no building, <b>Verified</b>), 1 within its cage's reach.
+    /// evaluator <c>FUN_140598de0</c> answers false for a target that is no building, <b>Verified</b>), 1 at its cage (<see cref="AtCage"/>;
+    /// <c>AI::isWithinChoppingRange</c>, <c>FUN_14059c6d0</c>, <b>Verified</b>: the same floor).
     /// </summary>
     static bool? PrisonerState(World world, int slot, CharacterId prisoner, StateType state)
     {
@@ -479,11 +480,16 @@ internal sealed class WardenGoals(LockSystem locks)
             StateType.TargetIsImprisoned => pc is { InSomething: HeldState.Imprisoned },
             StateType.TargetIsConscious => pc is not null && CharacterFacts.Conscious(pc),
             StateType.MachineHasFreeOperatorSlot => false,
-            StateType.IsAtLocation => pc is { InWhat: { } cageId } && world.Fixtures.Find(cageId) is { } cage
-                && Near(table.Previous[slot].Position, Flat(cage.Position), cage.UseRange + LockSystem.Reach),
+            StateType.IsAtLocation => pc is { InWhat: { } cageId } && world.Fixtures.Find(cageId) is { } cage && AtCage(world, slot, cage),
             _ => null,
         };
     }
+
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> is at <paramref name="cage"/>: within its <c>use range</c> + <see cref="LockSystem.Reach"/>
+    /// on its floor (<see cref="LockSystem.AtWorkSpot"/>), so not from the storey over or under it (#2872).
+    /// </summary>
+    static bool AtCage(World world, int slot, Fixture cage) => LockSystem.AtWorkSpot(world, cage, world.Characters.Previous[slot], out _, out _);
 
     /// <summary>
     /// The states of the door rows for a door: 52 open, 54 locked and 56 broken as <see cref="RowStates"/> reads them (fixture reads); 70
@@ -513,7 +519,7 @@ internal sealed class WardenGoals(LockSystem locks)
     /// <summary>
     /// The states of 77 for a cage: 54 its lock effectively locked (<c>FUN_1405a00c0</c>), 52 false (a building with no door, <c>FUN_1405a3ad0</c>,
     /// <b>Verified</b>), 56 its lock broken, 70 its owner the character's faction or its building the character's (<b>Observed</b> reading of
-    /// <c>FUN_1405a3c10</c>), 57 within its <c>use range</c> + <see cref="LockSystem.Reach"/>.
+    /// <c>FUN_1405a3c10</c>), 57 at it (<see cref="AtCage"/>).
     /// </summary>
     internal static bool? CageState(World world, int slot, Fixture cage, StateType state) => state switch
     {
@@ -521,7 +527,7 @@ internal sealed class WardenGoals(LockSystem locks)
         StateType.DoorIsOpen => false,
         StateType.DoorIsBroken => cage.Lock is { Broken: true },
         StateType.IsObjectMine => world.Characters.Cold(slot) is { } c && (cage.Owner == c.Faction || LockSystem.IsMine(world, c, cage.Building)),
-        StateType.AtLocationBuildingDoor => Near(world.Characters.Previous[slot].Position, Flat(cage.Position), cage.UseRange + LockSystem.Reach),
+        StateType.AtLocationBuildingDoor => AtCage(world, slot, cage),
         _ => null,
     };
 

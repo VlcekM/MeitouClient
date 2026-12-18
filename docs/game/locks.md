@@ -432,8 +432,8 @@ Goals 211, 155, 197, 86 and 195 (**Verified**, registration `FUN_140319a60`, its
   while locked); 195 `[82, 77, 195]`.
 
 Meitou (`WardenGoals`, [simulation](../simulation.md#arrest-and-jail)): the finders run in a serial look every 15 ticks for each member weighing the goal,
-the act-out is a round on the one target, done once worked; 111's inner point is `DoorPoints.Inner`, the outer point mirrored through the leaf
-(**Observed**).
+the act-out is a round on the one target, done once worked; a cage is reached and worked on its floor (states 1 and 57 too); 111's inner point
+is `DoorPoints.Inner`, the outer point mirrored through the leaf (**Observed**).
 
 ## Cages and beds
 

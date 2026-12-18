@@ -500,15 +500,31 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     };
 
     /// <summary>
-    /// Sends the worker to the round's next target, unless it is within reach already.
+    /// Whether <paramref name="at"/> is on the level of a round's target: a cage's floor (<see cref="FixtureRegistry.OnCageFloor"/>; 110's state 1
+    /// on the prisoner and 77's state 57 on the cage are <c>AI::isWithinChoppingRange</c>, <c>FUN_14059c6d0</c>, <b>Verified</b>: the same floor),
+    /// any height at a door.
     /// </summary>
-    static void Walk(World world, int worker, Round round, Fixture f)
+    static bool OnTargetLevel(World world, Fixture f, Vector3 at) =>
+        f.Kind != FixtureKind.Cage || world.Fixtures.OnCageFloor(f, at, world.Walkability);
+
+    /// <summary>
+    /// Sends the worker to the round's next target; true when it is within reach on its level already. A cage is walked to on its floor
+    /// (<see cref="FixtureRegistry.FloorMarker"/>): a flat goal at its origin resolved to another storey, and jailers freed a prisoner from the floor
+    /// over its cage (#2872).
+    /// </summary>
+    static bool Walk(World world, int worker, Round round, Fixture f)
     {
         round.Phase = RoundPhase.Walk;
         round.Time = 0;
-        var from = Flat(world.Characters.Next[worker].Position);
-        var (at, reach) = RoundSpot(world, round, f, from);
-        if (Vector2.Distance(from, at) > reach) TaskStart.StepTo(world.Characters, worker, at, SpeedMode.Walk);
+        var position = world.Characters.Next[worker].Position;
+        var (at, reach) = RoundSpot(world, round, f, Flat(position));
+        if (Vector2.Distance(Flat(position), at) <= reach && OnTargetLevel(world, f, position)) return true;
+
+        if (f.Kind == FixtureKind.Cage && world.Fixtures.FloorMarker(f.Id, position, world.Walkability) is { } floor)
+            TaskStart.StepTo(world.Characters, worker, floor, SpeedMode.Walk);
+        else TaskStart.StepTo(world.Characters, worker, at, SpeedMode.Walk);
+
+        return false;
     }
 
     /// <summary>
@@ -531,8 +547,8 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
         world.Characters.TryResolveNext(r.Prisoner, out int p) && world.Characters.Cold(p) is { IsImprisoned: true } pc && pc.InWhat == r.Targets[0];
 
     /// <summary>
-    /// The walk phase: at the spot (or a walk ended on its own within <see cref="WalkSlack"/>, but for opening a door) the worker stands and works;
-    /// true when the walk ended short (the plan step's lost walk).
+    /// The walk phase: at the spot on its level (or a walk ended on its own within <see cref="WalkSlack"/> on its level, but for opening a door) the
+    /// worker stands and works; true when the walk ended short or on another storey (the plan step's lost walk).
     /// </summary>
     static bool Arrive(World world, Round r, int w, Fixture f)
     {
@@ -542,7 +558,8 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
         var from = Flat(n.Position);
         var (at, reach) = RoundSpot(world, r, f, from);
         float d = Vector2.Distance(from, at);
-        if (d > reach && (r.Kind == RoundKind.UnlockDoors || walking || d > WalkSlack))
+        bool level = OnTargetLevel(world, f, n.Position);
+        if (!level || d > reach && (r.Kind == RoundKind.UnlockDoors || walking || d > WalkSlack))
         {
             r.Lost = !walking;
             return r.Lost;
@@ -570,10 +587,7 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
             world.EmitSound(r.Kind is RoundKind.LockDoors or RoundKind.LockCages ? SoundKind.Locked : SoundKind.Unlocked, w, table.Next[w].Position);
         if (++r.Index >= r.Targets.Length || world.Fixtures.Find(r.Targets[r.Index]) is not { } next) return true;
 
-        Walk(world, w, r, next);
-        var here = Flat(table.Next[w].Position);
-        var (nextAt, nextReach) = RoundSpot(world, r, next, here);
-        if (Vector2.Distance(here, nextAt) <= nextReach) r.Phase = RoundPhase.Work;   // the next door is where it stands
+        if (Walk(world, w, r, next)) r.Phase = RoundPhase.Work;   // the next door is where it stands
         return false;
     }
 

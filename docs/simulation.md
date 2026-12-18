@@ -2373,7 +2373,11 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   member's finder pick of a goal it weighs: one prisoner, door or cage. The chosen goal's act-out is a round on that one target (`Round`: walk, then the
   owner's 3.3 s lock time; a door unlocked already only opens): 211 unlocks the cage and `Release`s in its faction's name, 155 / 197 close and lock the door
   from its inner / outer point (setting the house flag once no door of the home is open), 86 unlocks and opens it (clearing the flag when its finder finds
-  none), 195 locks the cage. A round asks `DutyGoals.Runs` before each step and ends with `Done`; a failed walk ends it too, and the next think picks again.
+  none), 195 locks the cage. A round to a cage (211, 195) walks onto its floor (`FixtureRegistry.FloorMarker`) and works it only from there
+  (`OnCageFloor`, as the states 1 and 57 test it): a flat goal at a cage's origin resolved to another storey, and the jailers freed a prisoner
+  from the floor over its cage (**Observed**, #2872's save, Police Station Throne `20.28:97-Newwworld-INGAME`, cage on the storey at y 1183, the
+  next 78 above). A round asks `DutyGoals.Runs` before each step and ends with `Done`; a failed walk or one ended on another storey ends it too,
+  and the next think picks again.
   A target another member's act-out works is refused. 197's members inside the home get no plan, as in the original (its !107 provider 200 needs a target, which list B gets only from the goal's own empty hand, [locks](game/locks.md#doors) "Lock up from outside"). A loaded night's
   locked homes come back flagged (`meitou house locked`). **Gates** (180 Man the gate, `GateGoals`, desire 1,
   [locks](game/locks.md#doors)): a chooser goal held as any engine goal; its act-out runs the unlock round on its gate (`Blackboard.Gate`, else a gate home)
