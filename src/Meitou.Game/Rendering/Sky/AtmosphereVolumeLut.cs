@@ -7,12 +7,12 @@ using Meitou.Game.Rendering.Gpu;
 namespace Meitou.Game.Rendering.Sky;
 
 /// <summary>
-/// Precomputes the volumetric haze medium's distance-and-elevation basis integrals and opaque-distance calibration colour
-/// (<see cref="AtmosphereMedium"/>) once whenever atmosphere uniforms change, into a compact <c>128×448</c> <c>RGBA16F</c> texture (7 bands of
-/// <c>128×64</c>, 448 KB): bands 0..2 hold the haze branch <c>(I_aero, I_dust, I_air×16)</c> with <c>I_amb.rgb</c> packed in alpha, bands 3..5 hold
-/// the weather branch when weather fog is active, and band 6 holds <c>mix(hazeTarget(calDir × opaqueAt), uAtmoHazeCloud.rgb, uAtmoHazeCloud.a)</c>
-/// over <c>(cosSun, calDir.y)</c>. Fragment shaders reconstruct the exact phase-weighted scattering and analytical transmittance in a handful of
-/// L1-cached texture fetches instead of running four 12-node Gauss-Legendre loops and <c>skyxInScatter</c> per pixel. Render thread only.
+/// Precomputes the volumetric haze medium's distance-and-elevation basis integrals and opaque-distance calibration (<c>skyLight</c>, <c>sunCap</c>)
+/// (<see cref="AtmosphereMedium"/>) once whenever atmosphere uniforms change, into a compact <c>128×512</c> <c>RGBA16F</c> texture (8 bands of
+/// <c>128×64</c>, 512 KB): bands 0..2 hold the haze branch <c>(I_aero, I_dust, I_air×16)</c> with <c>I_amb.rgb</c> packed in alpha, bands 3..5 hold
+/// the weather branch when weather fog is active, band 6 holds the haze calibration <c>(skyLight.rgb, sunCap)</c> and band 7 holds the weather
+/// calibration <c>(skyLightW.rgb, sunCapW)</c> over <c>(sqrt((1 - cosSun) / 2), calDir.y)</c>. Fragment shaders reconstruct the exact phase-weighted
+/// scattering and analytical transmittance in 4 L1-cached fetches (8 in weather fog) with no per-pixel opaque-distance calibration. Render thread only.
 /// </summary>
 sealed class AtmosphereVolumeLut : IDisposable
 {
@@ -22,7 +22,7 @@ sealed class AtmosphereVolumeLut : IDisposable
     /// Texels along distance / cosSun (<see cref="Width"/>), texels along elevation per band (<see cref="BandHeight"/>), number of packed bands
     /// (<see cref="Bands"/>), and total texture height (<see cref="Height"/>).
     /// </summary>
-    internal const int Width = 128, BandHeight = 64, Bands = 7, Height = BandHeight * Bands;
+    internal const int Width = 128, BandHeight = 64, Bands = 8, Height = BandHeight * Bands;
 
     /// <summary>
     /// Scale applied to the Rayleigh air basis integral when stored in <c>RGBA16F</c> so small near-camera values stay in normal FP16 range.
@@ -30,7 +30,7 @@ sealed class AtmosphereVolumeLut : IDisposable
     internal const float AirScale = 16f;
 
     /// <summary>
-    /// Compute shader uniform block (std140, 128 bytes).
+    /// Compute shader uniform block (std140, 160 bytes).
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     readonly record struct LutParams(
@@ -41,7 +41,9 @@ sealed class AtmosphereVolumeLut : IDisposable
         Vector4 VolumeRays,
         Vector4 VolumeWeather,
         Vector4 HazeCloud,
-        Vector4 Night);
+        Vector4 Night,
+        Vector4 SunLight,
+        Vector4 FogColour);
 
     /// <summary>
     /// Formats a float in invariant culture for GLSL emission.
@@ -54,7 +56,7 @@ sealed class AtmosphereVolumeLut : IDisposable
     static string V3(Vector3 v) => $"vec3({F(v.X)}, {F(v.Y)}, {F(v.Z)})";
 
     /// <summary>
-    /// Cross-backend compute kernel (Vulkan and Metal) that fills all 7 bands of <see cref="_lut"/> in 128 workgroups of <c>8×8</c>.
+    /// Cross-backend compute kernel (Vulkan and Metal) that fills all 8 bands of <see cref="_lut"/> in 128 workgroups of <c>8×8</c>.
     /// </summary>
     static readonly string Kernel = $$"""
         #version 450
@@ -70,6 +72,8 @@ sealed class AtmosphereVolumeLut : IDisposable
             vec4 volumeWeather;   // rgb weatherAlbedo, w sunScale
             vec4 hazeCloud;       // rgb cloud colour, w pull
             vec4 night;           // rgb night air colour, w weight
+            vec4 sunLight;        // rgb uAtmoSunLight, w unused
+            vec4 fogColour;       // rgb uAtmoFogColour, w weather cover
         } u;
 
         layout(set = 0, binding = 1, rgba16f) writeonly uniform image2D outLut;
@@ -213,6 +217,27 @@ sealed class AtmosphereVolumeLut : IDisposable
             }
         }
 
+        vec3 volOpacity(VolMedium m, bool withWeather, float dirY, float dist)
+        {
+            float rho = withWeather ? m.rho : 0.0;
+            bool haze = m.rampEnd > m.rampStart, weather = rho > 0.0, dusty = m.nearSigma > 0.0 && m.nearEnd > 0.0;
+            float oh = haze ? volRamp(dist, m.rampStart, m.rampEnd) : 0.0;
+            float ow = weather ? volEase(dist * rho) : 0.0;
+            float on = dusty ? volSegment(m.nearSigma * min(dist, m.nearEnd), 1.0) : 0.0;
+            vec3 tauAir = VOL_RAYLEIGH * volSegment(dist, dirY * (1.0 / VOL_AIR_H));
+            vec3 oa = vec3(volSegment(tauAir.r, 1.0), volSegment(tauAir.g, 1.0), volSegment(tauAir.b, 1.0));
+            float tw = (1.0 - on) * (1.0 - oh) * (1.0 - ow);
+            return vec3(on + (1.0 - on) * (oh + (1.0 - oh) * ow)) + tw * oa;
+        }
+
+        float volSunCap(vec3 wanted, vec3 sunIn)
+        {
+            vec3 ratio = vec3(sunIn.r > 1e-30 ? wanted.r / sunIn.r : 1e30, sunIn.g > 1e-30 ? wanted.g / sunIn.g : 1e30, sunIn.b > 1e-30 ? wanted.b / sunIn.b : 1e30);
+            return clamp(min(ratio.r, min(ratio.g, ratio.b)), 0.0, 1.0);
+        }
+
+        vec3 volSkyLight(vec3 wanted, vec3 sunIn, vec3 ambResp) { return max((wanted - sunIn) / max(ambResp, vec3(1e-30)), vec3(0.0)); }
+
         void main()
         {
             int x = int(gl_GlobalInvocationID.x);
@@ -238,7 +263,8 @@ sealed class AtmosphereVolumeLut : IDisposable
                 imageStore(outLut, ivec2(x, {{5 * BandHeight}} + y), vec4(air * VOL_AIR_SCALE, amb.b));
             }
 
-            float cosSun = u01 * 2.0 - 1.0;
+            // Quadratic warp towards cosSun = 1 keeps the sharp forward-scattering aureole (g = 0.92) well sampled.
+            float cosSun = 1.0 - 2.0 * u01 * u01;
             float calY = v01;
             float h = sqrt(max(1.0 - calY * calY, 0.0));
             float sunH = length(u.sun.xz);
@@ -248,8 +274,37 @@ sealed class AtmosphereVolumeLut : IDisposable
             float sinPhi = sqrt(max(1.0 - cosPhi * cosPhi, 0.0));
             vec2 xz = (sunFwd * cosPhi + sunRight * sinPhi) * h;
             vec3 calDir = vec3(xz.x, calY, xz.y);
-            vec3 k = mix(hazeTargetAt(calDir * u.haze.z), u.hazeCloud.rgb, u.hazeCloud.a);
-            imageStore(outLut, ivec2(x, {{6 * BandHeight}} + y), vec4(k, 0.0));
+            float opaqueAt = u.haze.z;
+            vec3 k = mix(hazeTargetAt(calDir * opaqueAt), u.hazeCloud.rgb, u.hazeCloud.a);
+
+            float calPhaseA = volPhaseHg(cosSun, u.volume.z);
+            float calPhaseN = volPhaseHg(cosSun, u.volume.w);
+            float calPhaseR = volPhaseRayleigh(cosSun);
+            vec3 sunE = u.sunLight.rgb * (6.28318530718 * u.volumeWeather.w * clamp(0.5 + u.sun.y / 0.004653, 0.0, 1.0));
+
+            vec3 aeroAt, dustAt, airAt, ambAt;
+            integrateBasis(m, false, calY, opaqueAt, aeroAt, dustAt, airAt, ambAt);
+            vec3 sunAt = (aeroAt * calPhaseA + dustAt * calPhaseN + airAt * calPhaseR) * sunE;
+            vec3 hazeOpacityAt = volOpacity(m, false, calY, opaqueAt);
+            float sunCap = volSunCap(k * hazeOpacityAt, sunAt);
+            vec3 skyLight = volSkyLight(k * hazeOpacityAt, sunAt * sunCap, ambAt);
+            imageStore(outLut, ivec2(x, {{6 * BandHeight}} + y), vec4(min(skyLight, vec3(65000.0)), sunCap));
+
+            if (u.sun.w > 0.5)
+            {
+                vec3 hazeInAt = sunAt * sunCap + skyLight * ambAt;
+                vec3 aeroWAt, dustWAt, airWAt, ambWAt;
+                integrateBasis(m, true, calY, opaqueAt, aeroWAt, dustWAt, airWAt, ambWAt);
+                vec3 sunWAt = (aeroWAt * calPhaseA + dustWAt * calPhaseN + airWAt * calPhaseR) * sunE;
+                vec3 opacityWAt = volOpacity(m, true, calY, opaqueAt);
+                float cover = u.fogColour.a;
+                vec3 target = mix(k, u.fogColour.rgb, cover * volEase(opaqueAt * m.rho));
+                vec3 mixOpacity = mix(hazeOpacityAt, opacityWAt, cover);
+                vec3 wanted = (target * mixOpacity - (1.0 - cover) * hazeInAt) / cover;
+                float sunCapW = volSunCap(wanted, sunWAt);
+                vec3 skyLightW = volSkyLight(wanted, sunWAt * sunCapW, ambWAt);
+                imageStore(outLut, ivec2(x, {{7 * BandHeight}} + y), vec4(min(skyLightW, vec3(65000.0)), sunCapW));
+            }
         }
         """;
 
@@ -263,7 +318,7 @@ sealed class AtmosphereVolumeLut : IDisposable
     readonly IGpuContext _ctx;
 
     /// <summary>
-    /// The <c>128×448</c> <c>RGBA16F</c> LUT texture (null until first active <see cref="Update"/>).
+    /// The <c>128×512</c> <c>RGBA16F</c> LUT texture (null until first active <see cref="Update"/>).
     /// </summary>
     GpuTexture? _lut;
 
@@ -328,7 +383,8 @@ sealed class AtmosphereVolumeLut : IDisposable
         bool hasHaze = haze > 0f && end > start;
         float rampEnd = hasHaze ? end / haze : 0f;
         float rho = u.Haze.W;
-        bool hasWeather = Math.Clamp(u.Fog.Z, 0f, 1f) > 0f && rho > 0f;
+        float cover = Math.Clamp(u.Fog.Z, 0f, 1f);
+        bool hasWeather = cover > 0f && rho > 0f;
         float farDist = MathF.Max(u.Fog.W, MathF.Max(end, 1f));
         float maxEnd0 = hasHaze ? MathF.Max(rampEnd, 1e-3f) : farDist;
         float maxEnd1 = hasWeather ? MathF.Max(MathF.Min(maxEnd0, 1f / rho), 1e-3f) : maxEnd0;
@@ -343,7 +399,9 @@ sealed class AtmosphereVolumeLut : IDisposable
             volumeRays,
             volumeWeather,
             u.HazeCloud,
-            u.Night);
+            u.Night,
+            new Vector4(u.SunLight.X, u.SunLight.Y, u.SunLight.Z, 0f),
+            new Vector4(u.FogColour.X, u.FogColour.Y, u.FogColour.Z, cover));
 
         if (_ready && next == _last) return;
 
@@ -354,7 +412,7 @@ sealed class AtmosphereVolumeLut : IDisposable
     }
 
     /// <summary>
-    /// Allocates the <c>128×448</c> texture, sampler and compute pipeline on first use.
+    /// Allocates the <c>128×512</c> texture, sampler and compute pipeline on first use.
     /// </summary>
     void EnsureResources()
     {

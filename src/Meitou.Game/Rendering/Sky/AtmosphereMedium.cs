@@ -47,7 +47,7 @@ static class AtmosphereMedium
         uniform vec4 uAtmoVolumeRays;     // x the light rays' strength, y their glow, z their reach in world units (0 all), w 1 / the aerosol's scale height
         uniform vec4 uAtmoVolumeWeather;  // rgb the weather aerosol's albedo, w the sun's light scale
         uniform vec4 uAtmoVolumeLutParams;// x maxEnd0, y maxEnd1, z 1 / maxEnd0, w 1 / maxEnd1
-        uniform sampler2D uAtmoVolumeLut; // precomputed 128x448 volumetric medium basis integrals and opaque-distance target
+        uniform sampler2D uAtmoVolumeLut; // precomputed 128x512 volumetric medium basis integrals and opaque-distance calibration
         """;
 
     /// <summary>
@@ -84,6 +84,13 @@ static class AtmosphereMedium
         {
             float rampStart, rampEnd, column, nearSigma, nearEnd, rho;
         };
+
+        float volPhaseHg(float cosTheta, float g)
+        {
+            float d = 1.0 + g * g - 2.0 * g * cosTheta;
+            return (1.0 - g * g) / (12.5663706 * d * sqrt(d));
+        }
+        float volPhaseRayleigh(float cosTheta) { return (3.0 / (16.0 * 3.14159265)) * (1.0 + cosTheta * cosTheta); }
         """;
 
     /// <summary>
@@ -95,37 +102,14 @@ static class AtmosphereMedium
         // ---- volumetric haze (KenshiNative volfog, LUT-accelerated basis integrals) ----
         {{SharedFunctions}}
 
-        float volPhaseHg(float cosTheta, float g)
+        // Closed-form haze transmittance (without weather veil) along a ray of elevation dirY and length dist.
+        vec3 volTrans(VolMedium m, float dirY, float dist)
         {
-            float d = 1.0 + g * g - 2.0 * g * cosTheta;
-            return (1.0 - g * g) / (12.5663706 * d * sqrt(d));
-        }
-        float volPhaseRayleigh(float cosTheta) { return (3.0 / (16.0 * 3.14159265)) * (1.0 + cosTheta * cosTheta); }
-
-        // Closed-form transmittance of one branch along a ray of elevation dirY and length dist.
-        vec3 volTrans(VolMedium m, bool withWeather, float dirY, float dist)
-        {
-            float rho = withWeather ? m.rho : 0.0;
-            bool haze = m.rampEnd > m.rampStart, weather = rho > 0.0, dusty = m.nearSigma > 0.0 && m.nearEnd > 0.0;
+            bool haze = m.rampEnd > m.rampStart, dusty = m.nearSigma > 0.0 && m.nearEnd > 0.0;
             float oh = haze ? volRamp(dist, m.rampStart, m.rampEnd) : 0.0;
-            float ow = weather ? volEase(dist * rho) : 0.0;
             float on = dusty ? volSegment(m.nearSigma * min(dist, m.nearEnd), 1.0) : 0.0;
             vec3 tauAir = VOL_RAYLEIGH * volSegment(dist, dirY * (1.0 / VOL_AIR_H));
-            return (1.0 - on) * (1.0 - oh) * (1.0 - ow) * exp(-tauAir);
-        }
-
-        // Closed-form opacity of one branch (exact for thin rays via volSegment) at calibration distance.
-        vec3 volOpacity(VolMedium m, bool withWeather, float dirY, float dist)
-        {
-            float rho = withWeather ? m.rho : 0.0;
-            bool haze = m.rampEnd > m.rampStart, weather = rho > 0.0, dusty = m.nearSigma > 0.0 && m.nearEnd > 0.0;
-            float oh = haze ? volRamp(dist, m.rampStart, m.rampEnd) : 0.0;
-            float ow = weather ? volEase(dist * rho) : 0.0;
-            float on = dusty ? volSegment(m.nearSigma * min(dist, m.nearEnd), 1.0) : 0.0;
-            vec3 tauAir = VOL_RAYLEIGH * volSegment(dist, dirY * (1.0 / VOL_AIR_H));
-            vec3 oa = vec3(volSegment(tauAir.r, 1.0), volSegment(tauAir.g, 1.0), volSegment(tauAir.b, 1.0));
-            float tw = (1.0 - on) * (1.0 - oh) * (1.0 - ow);
-            return vec3(on + (1.0 - on) * (oh + (1.0 - oh) * ow)) + tw * oa;
+            return (1.0 - on) * (1.0 - oh) * exp(-tauAir);
         }
 
         // Reconstructs sun in-scatter and uniform sky-light response from the 3 packed bands of AtmosphereVolumeLut.
@@ -147,26 +131,17 @@ static class AtmosphereMedium
             ambResp = vec3(b0.a, b1.a, b2.a);
         }
 
-        // Precomputed opaque-distance calibration target: mix(hazeTarget(calDir * opaqueAt), uAtmoHazeCloud.rgb, uAtmoHazeCloud.a).
-        vec3 volSampleK(float cosSunCal, float calY)
+        // Precomputed opaque-distance calibration (skyLight.rgb, sunCap) from band 6 (haze) or band 7 (weather).
+        vec4 volSampleCal(float band, float cosSunCal, float calY)
         {
             const float invW = 1.0 / float({{AtmosphereVolumeLut.Width}});
             const float invH = 1.0 / float({{AtmosphereVolumeLut.Height}});
-            float u01 = clamp(cosSunCal * 0.5 + 0.5, 0.0, 1.0);
+            float u01 = sqrt(clamp(0.5 - 0.5 * cosSunCal, 0.0, 1.0));
             float v01 = clamp(calY, 0.0, 1.0);
             float u = (0.5 + u01 * float({{AtmosphereVolumeLut.Width - 1}})) * invW;
-            float v = (6.0 * float({{AtmosphereVolumeLut.BandHeight}}) + 0.5 + v01 * float({{AtmosphereVolumeLut.BandHeight - 1}})) * invH;
-            return textureLod(uAtmoVolumeLut, vec2(u, v), 0.0).rgb;
+            float v = (band * float({{AtmosphereVolumeLut.BandHeight}}) + 0.5 + v01 * float({{AtmosphereVolumeLut.BandHeight - 1}})) * invH;
+            return textureLod(uAtmoVolumeLut, vec2(u, v), 0.0);
         }
-
-        // How much of the sun's glow fits under the game's colour: one factor for all channels, so the glow keeps the sun's hue.
-        float volSunCap(vec3 wanted, vec3 sunIn)
-        {
-            vec3 ratio = vec3(sunIn.r > 1e-30 ? wanted.r / sunIn.r : 1e30, sunIn.g > 1e-30 ? wanted.g / sunIn.g : 1e30, sunIn.b > 1e-30 ? wanted.b / sunIn.b : 1e30);
-            return clamp(min(ratio.r, min(ratio.g, ratio.b)), 0.0, 1.0);
-        }
-        // The sky light that gives a ray the in-scatter `wanted`: per channel, never negative.
-        vec3 volSkyLight(vec3 wanted, vec3 sunIn, vec3 ambResp) { return max((wanted - sunIn) / max(ambResp, vec3(1e-30)), vec3(0.0)); }
 
         // The medium for this frame: the game's ramp (scaled by the haze strength), the near dust, the weather's density.
         VolMedium volMedium()
@@ -177,7 +152,7 @@ static class AtmosphereMedium
             bool on = haze > 0.0 && end > start;
             m.rampStart = on ? start / haze : 0.0;
             m.rampEnd = on ? end / haze : 0.0;
-            m.column = on ? haze * 0.693147181 / max(0.5 * (start + end), 1.0) : 0.0;
+            m.column = 0.0;
             bool dusty = on && uAtmoVolume.y > 0.0 && start > 0.0;
             m.nearEnd = dusty ? start / haze : 0.0;
             m.nearSigma = dusty ? uAtmoVolume.y * haze / (end - start) : 0.0;
@@ -186,15 +161,6 @@ static class AtmosphereMedium
         }
         vec3 volSunE() { return uAtmoSunLight * (ATMO_PI * 2.0 * uAtmoVolumeWeather.w * clamp(0.5 + uAtmoSun.y / 0.004653, 0.0, 1.0)); }
 
-        // The ray a pixel is calibrated on: the game paints its colour at the opaque distance on rays that get there above the ground, so a ray
-        // below the horizon takes the horizon ray of its azimuth.
-        vec3 volCalibrationDir(vec3 dir)
-        {
-            if (dir.y >= 0.0) return dir;
-            float h = length(dir.xz);
-            return h > 1e-4 ? vec3(dir.x / h, 0.0, dir.z / h) : vec3(0.0, 0.0, 1.0);
-        }
-
         // The medium along `ray` (a point's offset from the eye, dist its length) as a colour transform: colour * mul + add.
         void atmoVolume(vec3 ray, float dist, out vec3 mul, out vec3 add)
         {
@@ -202,52 +168,34 @@ static class AtmosphereMedium
             VolMedium m = volMedium();
             vec3 sunDir = uAtmoSun.xyz, sunE = volSunE();
             float g = uAtmoVolume.z, gNear = uAtmoVolume.w;
-            float opaqueAt = uAtmoHaze.z;
             float cover = clamp(uAtmoFog.z, 0.0, 1.0);
             bool weather = cover > 0.0 && m.rho > 0.0;
 
             float cosSun = dot(dir, sunDir);
             float phaseA = volPhaseHg(cosSun, g), phaseN = volPhaseHg(cosSun, gNear), phaseR = volPhaseRayleigh(cosSun);
 
-            vec3 trans = volTrans(m, false, dir.y, dist);
+            vec3 trans = volTrans(m, dir.y, dist);
             vec3 sunIn, ambResp;
             volSampleLut(0.0, dist, uAtmoVolumeLutParams.z, dir.y, phaseA, phaseN, phaseR, sunE, sunIn, ambResp);
 
-            // The haze branch at the game's opaque distance, where the medium must have the game's colour K.
-            vec3 calDir = volCalibrationDir(dir);
-            float cosSunCal = dir.y >= 0.0 ? cosSun : dot(calDir, sunDir);
-            float calPhaseA = dir.y >= 0.0 ? phaseA : volPhaseHg(cosSunCal, g);
-            float calPhaseN = dir.y >= 0.0 ? phaseN : volPhaseHg(cosSunCal, gNear);
-            float calPhaseR = dir.y >= 0.0 ? phaseR : volPhaseRayleigh(cosSunCal);
-            vec3 k = volSampleK(cosSunCal, calDir.y);
-
-            vec3 hazeOpacityAt = volOpacity(m, false, calDir.y, opaqueAt);
-            vec3 sunAt, ambAt;
-            volSampleLut(0.0, opaqueAt, uAtmoVolumeLutParams.z, calDir.y, calPhaseA, calPhaseN, calPhaseR, sunE, sunAt, ambAt);
-            float sunCap = volSunCap(k * hazeOpacityAt, sunAt);
-            vec3 skyLight = volSkyLight(k * hazeOpacityAt, sunAt * sunCap, ambAt);
-            vec3 hazeInAt = sunAt * sunCap + skyLight * ambAt;
-            vec3 inscatter = sunIn * sunCap + skyLight * ambResp;
+            // Calibration direction: above the horizon use dir directly; below, use the horizon ray of the same azimuth.
+            float calY = max(dir.y, 0.0);
+            float cosSunCal = cosSun;
+            if (dir.y < 0.0)
+            {
+                float h2 = dot(dir.xz, dir.xz);
+                cosSunCal = h2 > 1e-8 ? dot(dir.xz, sunDir.xz) * inversesqrt(h2) : sunDir.z;
+            }
+            vec4 cal = volSampleCal(6.0, cosSunCal, calY);
+            vec3 inscatter = sunIn * cal.a + cal.rgb * ambResp;
 
             if (weather)
             {
-                // The weather fog is a veil: it covers the fraction `cover` of the view, the haze alone the rest. Its sky light is solved so the mix
-                // has the game's colour at the opaque distance (the haze's K eased into the weather's fog colour).
-                vec3 transW = volTrans(m, true, dir.y, dist);
                 vec3 sunW, ambW;
                 volSampleLut(3.0, dist, uAtmoVolumeLutParams.w, dir.y, phaseA, phaseN, phaseR, sunE, sunW, ambW);
-
-                vec3 opacityWAt = volOpacity(m, true, calDir.y, opaqueAt);
-                vec3 sunWAt, ambWAt;
-                volSampleLut(3.0, opaqueAt, uAtmoVolumeLutParams.w, calDir.y, calPhaseA, calPhaseN, calPhaseR, sunE, sunWAt, ambWAt);
-
-                vec3 target = mix(k, uAtmoFogColour, cover * volEase(opaqueAt * m.rho));
-                vec3 mixOpacity = mix(hazeOpacityAt, opacityWAt, cover);
-                vec3 wanted = (target * mixOpacity - (1.0 - cover) * hazeInAt) / cover;
-                float sunCapW = volSunCap(wanted, sunWAt);
-                vec3 skyLightW = volSkyLight(wanted, sunWAt * sunCapW, ambWAt);
-                trans = mix(trans, transW, cover);
-                inscatter = mix(inscatter, sunW * sunCapW + skyLightW * ambW, cover);
+                vec4 calW = volSampleCal(7.0, cosSunCal, calY);
+                trans *= 1.0 - cover * volEase(dist * m.rho);
+                inscatter = mix(inscatter, sunW * calW.a + calW.rgb * ambW, cover);
             }
 
             mul = trans;

@@ -344,15 +344,18 @@ static class BuildingLodShaders
             // ledge under the hidden eaves and a cut wall's top took the room's light (light squares and rims on the outside). The mark (surface bit 30) also
             // tells the traced sun's rays to pass what the view hides (TracedSunShaders): under hidden floors and eaves these were black; lit
             // without any shadow or probe instead, they were flat and bright in another caster's shadow.
-            vec3 shellFace = cross(dFdx(vWorld), dFdy(vWorld));
-            if (dot(shellFace, uEye - vWorld) < 0.0) shellFace = -shellFace;
-            shellFace /= max(length(shellFace), 1e-20);
-            // The triangle's own plane, not the shading normal: a bevel shaded smooth and a rough stone's normal map left lines and speckles in the room.
-            // A shell holding the rooms (three quarters, ShellHoldsRooms: the Ash Dome) keeps its faces turned up in the room: they are its floors,
-            // which the street's light left black under the hidden floors.
             float shell = fract(vInterior);
-            atmoStreet = shell > 0.25
-                && (shellFace.y > 0.5 && shell < 0.6 || (abs(shellFace.y) <= 0.5 && dot(shellFace.xz, vToAxis) <= 0.3 * length(vToAxis)));
+            atmoStreet = false;
+            if (shell > 0.25)
+            {
+                vec3 shellFace = cross(dFdx(vWorld), dFdy(vWorld));
+                if (dot(shellFace, uEye - vWorld) < 0.0) shellFace = -shellFace;
+                shellFace /= max(length(shellFace), 1e-20);
+                // The triangle's own plane, not the shading normal: a bevel shaded smooth and a rough stone's normal map left lines and speckles in the room.
+                // A shell holding the rooms (three quarters, ShellHoldsRooms: the Ash Dome) keeps its faces turned up in the room: they are its floors,
+                // which the street's light left black under the hidden floors.
+                atmoStreet = shellFace.y > 0.5 && shell < 0.6 || (abs(shellFace.y) <= 0.5 && dot(shellFace.xz, vToAxis) <= 0.3 * length(vToAxis));
+            }
             if (atmoStreet) giInterior = false;
             float glossLit = gloss * uSpecular;
             """);
@@ -629,6 +632,9 @@ static class BuildingLodShaders
             void main()
             {
                 {
+                    if (uGroundBlend <= 0.5 || uFogDistance <= 0.0 || uAtmoParams.x <= 0.5
+                        || (uFadeMode & 4) == 0 || vScaffold >= 2.0 || (uSurface & (2u | 4u | 8u | 64u | 128u)) != 0u
+                        || uAlphaSource == 4 || uEmissive || uGroundHasFine == 0 || uGroundFineCells.x <= 0.0 || uAtmoMaps.w <= 0.0) discard;
                     float bandH = max(float((uFadeMode >> 8) & 255), 1.0) * (1.0 / 16.0);
                     vec2 span = bandSpan();
                     vec3 bandEye = uEye - vWorld;
@@ -640,6 +646,7 @@ static class BuildingLodShaders
                     float bStart = max(0.0, tobTop(bNoise, bandH) - min(2.0 * 0.3 * bandH, 3.5));
                     float bVisReach = mix(bStart, tobReach(bNoise, bandH), 0.87);
                     if (bandAbove > bVisReach + maxDisp) discard;
+                    groundBlendCachedNoise = bNoise;
                 }
             """);
         f = Literal(f, "if (uFogDistance < -4.5) { fragColour = vec4(0.0); return; }",

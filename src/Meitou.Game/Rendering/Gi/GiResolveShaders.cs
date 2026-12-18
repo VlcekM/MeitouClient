@@ -92,6 +92,7 @@ static partial class GiResolveShaders
             float giPackLuminance(float x, float levels) { return floor(clamp(log2(1.0 + max(x, 0.0) * 256.0) / 12.0, 0.0, 1.0) * (levels - 1.0) + 0.5); }
             float giPackTerm(float diffuse, float specular, float gloss)
             {
+                if (diffuse <= 0.0 && specular <= 0.0) return gloss <= 0.0 ? 1.0 : giPackLuminance(gloss, 128.0) + 1.0;
                 float s = min(ceil(clamp(log2(1.0 + max(specular, 0.0) * 256.0) / 12.0, 0.0, 1.0) * 255.0 - 1e-3), 255.0), top = floor(s / 128.0);
                 float whole = giPackLuminance(diffuse, 1023.0) * 16384.0 + (s - top * 128.0) * 128.0 + giPackLuminance(gloss, 128.0) + 1.0;
                 return top > 0.5 ? -whole : whole;
@@ -193,8 +194,11 @@ static partial class GiResolveShaders
             // stand in the walls and the hidden storey, and its plinth read their dark, black with a speckled edge (Observed, save lamp, the Storm
             // House's base); the sky's ambient takes the rest. Where the radiance cache covers the texel (its rays pass hidden walls), keep full share.
             if (!interior && (surface.w & 1073741824u) != 0u) share *= mix(giTrust(), 1.0, cacheTrust);
-            vec3 sky = atmoIrradiance(n) * {{F(1 - KenshiLighting.DielectricSpecular)}} * atmoAmbientMapAt(p).rgb * uAtmoLight.w;
-            gi.rgb = giSurfaceIrradiance(gi.rgb, sky, interior);
+            if (interior)
+            {
+                vec3 sky = atmoIrradiance(n) * {{F(1 - KenshiLighting.DielectricSpecular)}} * atmoAmbientMapAt(p).rgb * uAtmoLight.w;
+                gi.rgb = giSurfaceIrradiance(gi.rgb, sky, true);
+            }
             // The haze is linear in the colour (colour · T + in-scattering): T (atmoTransmittance), so the added light is hazed as the fragment's was.
             vec3 transmittance = atmoTransmittance(uGiEye, p);
             fragColour = vec4(gi.rgb * share * transmittance, interior ? -z : z);
@@ -224,18 +228,28 @@ static partial class GiResolveShaders
             throw new InvalidOperationException("ResolveFor: no probe read");
 
         string taken = $$"""
-
                 vec4 cached = texelFetch(uGiCache, ivec2(floor(gl_FragCoord.xy)), 0);
-                // Where the cache is unsure (a below 1: cells just made, cells only on another plane) the probes fill in, but no brighter than the cache's own light
-                // there (they do not see the texel's contact shade), fading to the probes alone towards the cache's end.
-                float bound = cached.a > 0.0 ? 1.0 - smoothstep({{F(0.75f * GiCache.Range)}}, {{F(GiCache.Range)}}, length(p - uGiEye)) : 0.0;
-                vec3 fill = mix(gi.rgb, min(gi.rgb, cached.rgb), bound);
-                gi = vec4(mix(fill, cached.rgb, cached.a), mix(gi.a, 1.0, cached.a));
-                giKept = mix(giKept, 1.0, cached.a);   // the cache's light is its own texel's, not probes the point barely sees (giWeight's trust)
-                cacheTrust = cached.a;
+                vec4 gi;
+                if (cached.a >= 1.0)
+                {
+                    gi = vec4(cached.rgb, 1.0);
+                    giKept = 1.0;
+                    cacheTrust = 1.0;
+                }
+                else
+                {
+                    gi = giIrradiance(p, n, v, interior);
+                    // Where the cache is unsure (a below 1: cells just made, cells only on another plane) the probes fill in, but no brighter than the cache's own light
+                    // there (they do not see the texel's contact shade), fading to the probes alone towards the cache's end.
+                    float bound = cached.a > 0.0 ? 1.0 - smoothstep({{F(0.75f * GiCache.Range)}}, {{F(GiCache.Range)}}, length(p - uGiEye)) : 0.0;
+                    vec3 fill = mix(gi.rgb, min(gi.rgb, cached.rgb), bound);
+                    gi = vec4(mix(fill, cached.rgb, cached.a), mix(gi.a, 1.0, cached.a));
+                    giKept = mix(giKept, 1.0, cached.a);   // the cache's light is its own texel's, not probes the point barely sees (giWeight's trust)
+                    cacheTrust = cached.a;
+                }
             """;
         return resolve.Replace(ResolveUniforms, ResolveUniforms + "\nuniform sampler2D uGiCache;", StringComparison.Ordinal)
-            .Replace(ProbesRead, ProbesRead + taken, StringComparison.Ordinal);
+            .Replace(ProbesRead, taken, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -315,6 +329,7 @@ static partial class GiResolveShaders
 
         {{UpsamplePair}}
 
+            if (total <= 1e-6 && best >= 1e9) discard;
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
             vec3 sky = atmoIrradiance(n) * {{F(1 - KenshiLighting.DielectricSpecular)}} * atmoAmbientMapAt(positionAt(px, z)).rgb * uAtmoLight.w;

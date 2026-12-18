@@ -288,13 +288,15 @@ sealed unsafe class LampShadowPass : IDisposable
     }
 
     /// <summary>
-    /// Clears every layer of <paramref name="target"/> (in the general layout) to <paramref name="red"/>, <paramref name="green"/>, 0 and
-    /// <paramref name="alpha"/>.
+    /// Clears the first <paramref name="layers"/> (0: all) layers of <paramref name="target"/> (in the general layout) to
+    /// <paramref name="red"/>, <paramref name="green"/>, 0 and <paramref name="alpha"/>.
     /// </summary>
-    void Clear(CommandList cmd, GpuTexture target, float red, float green = 0, float alpha = 0)
+    void Clear(CommandList cmd, GpuTexture target, float red, float green = 0, float alpha = 0, int layers = 0)
     {
+        int total = Math.Max(target.Desc.Layers, 1);
+        uint count = (uint)(layers > 0 ? Math.Min(layers, total) : total);
         var clear = new ClearColorValue(red, green, 0f, alpha);
-        var range = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, (uint)Math.Max(target.Desc.Layers, 1));
+        var range = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, count);
         _ctx.Device.Vk.CmdClearColorImage(cmd.Handle, _ctx.Device.NativeImage(target), ImageLayout.General, &clear, 1, &range);
     }
 
@@ -794,10 +796,11 @@ sealed unsafe class LampShadowPass : IDisposable
 
         // Outside a lamp's cells its slice holds no receiver (green -1), not what the last round left there: the filter reads round a pixel, and
         // took another lamp's shadow in at a cell's edge (darker 64-pixel blocks beside a shadow). At half the size the result too: the light
-        // kernel reads the flags round a pixel, past its cell's edge.
-        Clear(cmd, targets.Raw, 0, -1);
-        Clear(cmd, targets.Scratch, 0, -1);
-        if (half) Clear(cmd, targets.Filtered, 0, -1);
+        // kernel reads the flags round a pixel, past its cell's edge. Only clear the slices actually used by this round.
+        int usedSlices = Math.Min(layout.Slices, Math.Max(_layers.Count - round * layout.Slices, 1));
+        Clear(cmd, targets.Raw, 0, -1, layers: usedSlices);
+        Clear(cmd, targets.Scratch, 0, -1, layers: usedSlices);
+        if (half) Clear(cmd, targets.Filtered, 0, -1, layers: usedSlices);
         cmd.Barrier(BarrierBatch.Full);
 
         // The rays over the round's list, the filter on their flags, then the lamps' light where the filtered flags are.

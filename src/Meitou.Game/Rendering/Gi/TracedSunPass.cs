@@ -76,6 +76,7 @@ sealed unsafe class TracedSunPass : IDisposable
             (4, DescriptorType.AccelerationStructureKhr),
             (5, DescriptorType.StorageBuffer),
             (6, DescriptorType.UniformBuffer),
+            (7, DescriptorType.StorageBuffer),
         ], GpuSetLayout.Bindless);
         _pipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_program, "traced sun"));
         _sampler = ctx.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge,
@@ -127,6 +128,16 @@ sealed unsafe class TracedSunPass : IDisposable
         /// The middle terrain grid's square (<see cref="GiScene.MidTerrainSquare"/>).
         /// </summary>
         public Vector4 Mid;
+
+        /// <summary>
+        /// The traced grass height map (<see cref="GiScene.GrassMap"/>): corner xz relative to origin, cell size, side (0: none).
+        /// </summary>
+        public Vector4 GrassMap;
+
+        /// <summary>
+        /// x: scene origin Y, y: map height offset, z: mip levels, w: unused.
+        /// </summary>
+        public Vector4 GrassLift;
     }
 
     /// <summary>
@@ -139,6 +150,7 @@ sealed unsafe class TracedSunPass : IDisposable
     {
         if (scene.Top is null) return;
 
+        var grassMap = scene.GrassMap;
         var parameters = new Params
         {
             Inverse = inverse,
@@ -149,6 +161,12 @@ sealed unsafe class TracedSunPass : IDisposable
             Lod = scene.FoliageLodParams,
             Fine = scene.FineTerrainSquare,
             Mid = scene.MidTerrainSquare,
+            GrassMap = grassMap is { } gm
+                ? new Vector4(gm.Origin.X - scene.Origin.X, gm.Origin.Y - scene.Origin.Z, gm.Cell, gm.Side)
+                : default,
+            GrassLift = grassMap is { } gl
+                ? new Vector4(scene.Origin.Y, gl.Offset, TracedGrass.MapLevels, 0)
+                : default,
         };
         var constants = _ctx.Frame.Constants.Write<Params>(new ReadOnlySpan<Params>(&parameters, 1), 256);
 
@@ -188,9 +206,12 @@ sealed unsafe class TracedSunPass : IDisposable
             PAccelerationStructures = &top,
         };
         var records = new DescriptorBufferInfo(_ctx.Device.BufferAt(scene.Records.Buffer.Index), scene.Records.Offset, scene.Records.Size);
+        var grassBuf = scene.GrassMap is { } map
+            ? new DescriptorBufferInfo(_ctx.Device.BufferAt(map.Buffer.Index), 0, map.Buffer.Size)
+            : records;
         var uniform = new DescriptorBufferInfo(_ctx.Device.BufferAt(constants.Handle.Index), constants.Offset, (ulong)sizeof(Params));
 
-        var writes = stackalloc WriteDescriptorSet[7];
+        var writes = stackalloc WriteDescriptorSet[8];
         writes[0] = Image(0, DescriptorType.CombinedImageSampler, &depth);
         writes[1] = Image(1, DescriptorType.CombinedImageSampler, &surface);
         writes[2] = Image(2, DescriptorType.CombinedImageSampler, &term);
@@ -210,8 +231,13 @@ sealed unsafe class TracedSunPass : IDisposable
             SType = StructureType.WriteDescriptorSet, DstBinding = 6, DescriptorCount = 1, DescriptorType = DescriptorType.UniformBuffer,
             PBufferInfo = &uniform,
         };
+        writes[7] = new WriteDescriptorSet
+        {
+            SType = StructureType.WriteDescriptorSet, DstBinding = 7, DescriptorCount = 1, DescriptorType = DescriptorType.StorageBuffer,
+            PBufferInfo = &grassBuf,
+        };
 
-        cmd.PushDescriptors(_program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 7), GpuBindPoint.Compute);
+        cmd.PushDescriptors(_program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 8), GpuBindPoint.Compute);
         cmd.BindBindlessTable(_program, 1, GpuBindPoint.Compute);   // the cut-out maps at the candidates
     }
 

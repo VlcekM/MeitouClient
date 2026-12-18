@@ -281,10 +281,11 @@ static class LampShaders
                 vec3 radiance = (linear ? lightDecode(c.rgb * 3.14159265358979) / 3.14159265358979 : c.rgb) * shape;
                 if (tuned) radiance *= pow(max(lampNl * shape, 1e-6), lampModel.z - 1.0);
                 float seen = LAMP_VISIBILITY(world, n, toLamp, edges, uint(s2.w));
-                radiance *= tuned ? pow(seen, lampModel.z) : seen;
+                if (seen <= 0.0) continue;
+                if (seen < 1.0) radiance *= tuned ? pow(seen, lampModel.z) : seen;
                 diffuse += 3.14159265358979 * diffuseNl * radiance * fresnelDiffuse;
                 #ifndef LAMP_DIFFUSE_ONLY
-                vec3 glint = nl * lampGlint(n, v, l, a, a2, specColour);
+                vec3 glint = nl > 0.0 ? nl * lampGlint(n, v, l, a, a2, specColour) : vec3(0.0);
                 specular += radiance * glint;
                 #endif
             }

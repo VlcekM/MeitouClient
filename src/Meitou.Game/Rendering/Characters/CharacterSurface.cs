@@ -319,7 +319,8 @@ static class CharacterSurface
 
             // Multi-scale moisture/oil patches (12 cm, 3.5 cm, 1 cm): breaks up makeWet's uniform 0.50 gloss between damp (~0.26) and slick (~0.60).
             float finePatch = 1.0 - smoothstep(0.015, 0.05, pixel);
-            float patchNoise = 0.55 * wetNoise(p / 1.2) + 0.30 * wetNoise(p / 0.35) + 0.15 * mix(0.5, wetNoise(p / 0.1), finePatch);
+            float fineNoise = finePatch > 0.0 ? mix(0.5, wetNoise(p / 0.1), finePatch) : 0.5;
+            float patchNoise = 0.55 * wetNoise(p / 1.2) + 0.30 * wetNoise(p / 0.35) + 0.15 * fineNoise;
             float wetFilm = smoothstep(0.15, 0.9, wetAmt) * clamp((gloss - dryGloss) / max(0.5 - dryGloss, 0.05), 0.0, 1.0);
             if (wetFilm > 0.0)
             {

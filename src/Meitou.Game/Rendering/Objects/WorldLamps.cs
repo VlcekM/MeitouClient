@@ -217,6 +217,20 @@ internal sealed class WorldLamps : IDisposable
     public int InGrid { get; private set; }
 
     /// <summary>
+    /// Whether any lamp binned in this frame's grid intersects <paramref name="frustum"/>.
+    /// </summary>
+    public bool AnyInFrustum(Vector4[] frustum)
+    {
+        for (int k = 0; k < _near.Count; k++)
+        {
+            var l = Lamp(_near[k].Lamp);
+            var r = new Vector3(l.Radius);
+            if (Frame.WorldCamera.Intersects(frustum, l.Position - r, l.Position + r)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Debug (the console's <c>lamps tiles</c>): the cached tiles, or the per-pixel rays when off.
     /// </summary>
     public bool TilesEnabled { get => Gi.LampTiles.Enabled; set => Gi.LampTiles.Enabled = value; }

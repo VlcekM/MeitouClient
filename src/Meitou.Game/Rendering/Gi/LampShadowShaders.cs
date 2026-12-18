@@ -693,7 +693,7 @@ static class LampShadowShaders
         int oneLamp = 0;   // the lamp worked on (its row)
         #define LAMP_ONLY oneLamp
         #define LAMP_VISIBILITY(world, n, toLamp, indoor, emitter) lampOneNote(lamp, radiance * diffuseNl, toLamp, d, emitter)
-        {{SkinTerm}}{{LampShaders.Lighting}}{{GiResolveShaders.ReconstructFunctions}}
+        {{(light ? "" : "#define LAMP_DIFFUSE_ONLY\n")}}{{SkinTerm}}{{LampShaders.Lighting}}{{GiResolveShaders.ReconstructFunctions}}
         {{GiShaders.OctDirection}}
         {{GiShaders.HitBuffers}}
         {{TracedSunShaders.CasterCutout}}
@@ -723,21 +723,25 @@ static class LampShadowShaders
             {
                 vec3 world = positionAt(px, z);
                 atWorld = world;
-                vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
-                vec3 diffuse = vec3(0.0), specular = vec3(0.0);
-                rankPlane = lampPlant ? n : lampPlane(px, world, n);
-                lampModel = lampKernelModel();
-                lampLight(world, n, normalize(uGiEye - world), 1.0, 1.0, diffuse, specular);
-                if (dot(oneLight, vec3(1.0)) > 0.0)
+                int lamp = oneLamp;
+                vec4 lp = texelFetch(uLightData, ivec2(0, lamp), 0);
+                vec3 toLp = lp.xyz - world;
+                if (dot(toLp, toLp) < lp.w * lp.w)
                 {
-                    int lamp = oneLamp;
-                    vec3 from = world - uOrigin + rankPlane * max(LAMP_MIN_BIAS, 2.0 * z * uFootprint);
-                    lampAt = world - uOrigin; lampSide = rankPlane; lampPixel = z * uFootprint;
-                    vec4 p = texelFetch(uLightData, ivec2(0, lamp), 0);
-                    vec3 target = p.xyz - uOrigin;
-                    lampSkip = lampSkipOf(lamp, oneEmitter);
-                    float t = lampBlocker(lampLift(from, target), target, p.w, oneEmitter);
-                    lost = t <= 0.0 ? vec2(0.0) : vec2(1.0, texelFetch(uLightData, ivec2(5, lamp), 0).x * t / max(length(target - from) - t, 1.0));
+                    vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
+                    vec3 diffuse = vec3(0.0), specular = vec3(0.0);
+                    rankPlane = lampPlant ? n : lampPlane(px, world, n);
+                    lampModel = lampKernelModel();
+                    lampLight(world, n, normalize(uGiEye - world), 1.0, 1.0, diffuse, specular);
+                    if (dot(oneLight, vec3(1.0)) > 0.0)
+                    {
+                        vec3 from = world - uOrigin + rankPlane * max(LAMP_MIN_BIAS, 2.0 * z * uFootprint);
+                        lampAt = world - uOrigin; lampSide = rankPlane; lampPixel = z * uFootprint;
+                        vec3 target = lp.xyz - uOrigin;
+                        lampSkip = lampSkipOf(lamp, oneEmitter);
+                        float t = lampBlocker(lampLift(from, target), target, lp.w, oneEmitter);
+                        lost = t <= 0.0 ? vec2(0.0) : vec2(1.0, texelFetch(uLightData, ivec2(5, lamp), 0).x * t / max(length(target - from) - t, 1.0));
+                    }
                 }
             }
             return lost;
@@ -1249,9 +1253,11 @@ static class LampShadowShaders
             all = (blocked.r > 0.0 ? dot(total0.rgb * colour, LUM) * total0.a : 0.0) + (blocked.g > 0.0 ? dot(total1.rgb * colour, LUM) * total1.a : 0.0);
             return (lost0 * total0.a + lost1 * total1.a) * colour;
         }
-        void lostLight(ivec2 px, uvec4 surface, out vec4 sum, out vec4 plain)
+        void lostLight(ivec2 px, out uvec4 surface, out vec4 sum, out vec4 plain)
         {
             vec2 blocked = texelFetch(uLost, px, 0).rg;
+            if (max(blocked.r, blocked.g) <= 0.0) { surface = uvec4(0u); sum = vec4(0.0); plain = vec4(0.0); return; }
+            surface = texelFetch(uAlbedo, px, 0);
             vec4 total0 = texelFetch(uTotal, px, 0), total1 = texelFetch(uTotal1, px, 0);
             vec3 lost0 = lampLostShare(blocked.r) * total0.rgb, lost1 = lampLostShare(blocked.g) * total1.rgb;
             sum = vec4(lost0 + lost1, 0.0);
@@ -1264,9 +1270,11 @@ static class LampShadowShaders
     /// </summary>
     const string LostPerLamp = """
         uniform sampler2D uPlain;
-        void lostLight(ivec2 px, uvec4 surface, out vec4 sum, out vec4 plain)
+        void lostLight(ivec2 px, out uvec4 surface, out vec4 sum, out vec4 plain)
         {
             sum = texelFetch(uTotal, px, 0);
+            if (max(sum.r, max(sum.g, sum.b)) <= 0.0) { surface = uvec4(0u); plain = vec4(0.0); return; }
+            surface = texelFetch(uAlbedo, px, 0);
             plain = texelFetch(uPlain, px, 0);
         }
         """;
@@ -1308,12 +1316,11 @@ static class LampShadowShaders
         void main()
         {
             ivec2 px = ivec2(floor(gl_FragCoord.xy));
-            uvec4 surface = texelFetch(uAlbedo, px, 0);
+            uvec4 surface;
             vec4 sum, plain;
             lostLight(px, surface, sum, plain);
             if (max(sum.r, max(sum.g, sum.b)) <= 0.0) discard;
-            vec3 p = positionAt(px, depthAt(px));
-            vec3 transmittance = uLampLinear > 0.0 ? vec3(1.0) : atmoTransmittance(uGiEye, p);
+            vec3 transmittance = uLampLinear > 0.0 ? vec3(1.0) : atmoTransmittance(uGiEye, positionAt(px, depthAt(px)));
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
             vec3 taken = (uLampLinear > 0.0 ? lightDecode(albedo * albedo) : albedo * albedo) * sum.rgb;
             vec3 own = giTermLuminances(texelFetch(uSpecular, px, 0).a);

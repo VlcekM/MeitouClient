@@ -383,10 +383,9 @@ static class Shaders
         void groundSampleMaterial(vec2 sampleXz, vec3 gn, float dist, vec2 gDx, vec2 gDy, out vec4 gAlbedo, out vec3 gNormal, out float gAbsorb)
         {
             vec2 world01 = (sampleXz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w);
-            gAlbedo = vec4(textureLod(uGroundColour, world01, 0.0).rgb, 0.16);
             gNormal = gn;
             gAbsorb = 0.5;   // the ground colour's, as the terrain's untextured ground (TerrainShaders absorbance)
-            if (uGroundCellGrid.x <= 0.0) return;
+            if (uGroundCellGrid.x <= 0.0) { gAlbedo = vec4(textureLod(uGroundColour, world01, 0.0).rgb, 0.16); return; }
 
             ivec2 cell = clamp(ivec2(floor(world01 * uGroundCellGrid)), ivec2(0), ivec2(uGroundCellGrid) - 1);
             uvec4 slots = texelFetch(uGroundCells, ivec2(cell.x * 2, cell.y), 0);
@@ -493,7 +492,7 @@ static class Shaders
                 sumN += nrm * wk;
                 total += wk;
             }
-            if (total <= 0.0) return;
+            if (total <= 0.0) { gAlbedo = vec4(textureLod(uGroundColour, world01, 0.0).rgb, 0.16); return; }
 
             gAlbedo = sumA / total;
             gAbsorb = sumAbsorb / total;
@@ -519,6 +518,7 @@ static class Shaders
         // 1 - gloss, and makeWet's dry term brightens by it, so the band without it was darker than the ground at the contact (**Observed**, raw
         // albedo of Sho Battai's walls at 17:30, 15 % darker).
         float groundBlendAbsorb = 0.0;
+        float groundBlendCachedNoise = -1.0;
 
         float groundBlendSurface(float bandH, vec3 geomN, vec3 dWorldDx, vec3 dWorldDy, vec3 dNormalDx, vec3 dNormalDy,
             inout vec3 n, inout vec3 albedo, inout float glossLit)
@@ -535,7 +535,7 @@ static class Shaders
             if (roughAbove < -below - 2.0 || roughAbove > reachMax + 2.5) return 0.0;
 
             // The band's own top here before the costly reads: the displacement moves the ground ~2 units at most.
-            float bandNoise = tobNoise(vWorld, max(bandH, TOB_HEIGHT));
+            float bandNoise = groundBlendCachedNoise >= 0.0 ? groundBlendCachedNoise : tobNoise(vWorld, max(bandH, TOB_HEIGHT));
             float reach = tobReach(bandNoise, bandH);
             float maxDisp = uGroundDisplace.x > 0.0 && distSq < uGroundDisplace.y * uGroundDisplace.y ? 2.5 : 0.0;
             if (roughAbove >= reach + maxDisp) return 0.0;

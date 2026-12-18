@@ -171,6 +171,11 @@ sealed class PostComposite : IDisposable
     /// The pass pipelines made so far, by program, target format and state.
     /// </summary>
     readonly Dictionary<(GpuProgram Program, InternalFormat Format, DrawState State), GraphicsPipelineDesc> _pipelines = [];
+
+    /// <summary>
+    /// Cached two-colour-target fullscreen pipelines (e.g. GTAO gather writing both occlusion and guide).
+    /// </summary>
+    readonly Dictionary<(GpuProgram Program, InternalFormat Format, InternalFormat Extra, DrawState State), GraphicsPipelineDesc> _pipelinesBoth = [];
     /// <summary>
     /// The clamped samplers: linear (the scene), mipmapped nearest (the luminance), linear, nearest and trilinear.
     /// </summary>
@@ -1135,6 +1140,32 @@ sealed class PostComposite : IDisposable
                     formats, program.Name);
         }
         cmd.BeginRendering(new RenderingDesc(new RenderTarget(attachment, load, default), default, w, h));
+        cmd.SetViewport(new PixelViewport(0, 0, w, h, 0, 1));
+        cmd.SetScissor(new PixelRect(0, 0, (uint)w, (uint)h));
+        cmd.SetRaster(CullMode.None, FrontFaceDirection.Ccw);
+        cmd.SetDepth(false, false, DepthFunction.Always);
+        cmd.SetDepthBias(false, 0, 0);
+        cmd.BindPipeline(_ctx.Pipelines.Get(desc));
+        program.Flush(cmd);
+        cmd.Draw(3);
+        cmd.EndRendering();
+        cmd.Order();
+    }
+
+    /// <summary>
+    /// One fullscreen triangle of <paramref name="program"/> writing into two colour targets (<paramref name="first"/> and <paramref name="second"/>).
+    /// </summary>
+    internal void FullscreenBoth(IGpuCommandList cmd, LegacyProgram program, GpuTexture first, GpuTexture second, int w, int h)
+    {
+        var formats = new AttachmentFormats(first.Desc.Format, InternalFormat.None, Extra: second.Desc.Format);
+        var s = DrawState.For(formats, false);
+        if (!_pipelinesBoth.TryGetValue((program.Program, formats.Colour, formats.Extra, s), out var desc))
+        {
+            _pipelinesBoth[(program.Program, formats.Colour, formats.Extra, s)] = desc = s.Pipeline(program.Program, program.VertexLayout([]),
+                PrimitiveType.Triangles, formats, program.Name);
+        }
+        cmd.BeginRendering(new RenderingDesc(new RenderTarget(first.Attachment(), LoadOp.DontCare, default), default, w, h,
+            Extra: new RenderTarget(second.Attachment(), LoadOp.DontCare, default)));
         cmd.SetViewport(new PixelViewport(0, 0, w, h, 0, 1));
         cmd.SetScissor(new PixelRect(0, 0, (uint)w, (uint)h));
         cmd.SetRaster(CullMode.None, FrontFaceDirection.Ccw);

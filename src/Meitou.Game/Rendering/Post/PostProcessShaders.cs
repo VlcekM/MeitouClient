@@ -330,8 +330,7 @@ static class PostProcessShaders
             vec3 offset = p.x * uRight + p.y * uUp + p.z * uBack;
             if (apart)
             {
-                vec3 hazeMul, hazeAdd;
-                atmoApplyCoefficients(uSsaoEye, uSsaoEye + offset, hazeMul, hazeAdd);
+                vec3 hazeMul = atmoTransmittance(uSsaoEye, uSsaoEye + offset);
                 fragColour = vec4(texelFetch(uTerm, c, 0).rgb * (1.0 - hit) * hazeMul, 0.0);
                 return;
             }
@@ -475,7 +474,7 @@ static class PostProcessShaders
             vec3 add;
             float trans;
             fogVolumesAccumulate(uFogVolumeEye.xyz, dir, dist, add, trans);
-            fragColour = vec4(fogAddLit - add, 1.0);
+            fragColour = vec4(fogAddLit - add, min(dist, 65000.0));
         }
         """;
 
@@ -534,6 +533,31 @@ static class PostProcessShaders
         uniform sampler2D uLateHistory;
         uniform sampler2D uLateMotion;   // the motion target (rg: this frame's place minus last frame's, in 0..1 units)
 
+        // Upsamples FogShadowHalf using the half-res distance cached in its alpha channel (avoids 4 sceneDistance() calls per render pixel).
+        vec4 lateHalfUpsample(ivec2 p, float dist)
+        {
+            ivec2 size = textureSize(uLayerHalf, 0);
+            ivec2 base = p / 2;
+            vec2 f = vec2(p - base * 2) * 0.5;
+            float d = min(dist, 65000.0);
+            vec3 sum = vec3(0.0);
+            float weights = 0.0;
+            for (int j = 0; j < 2; j++)
+                for (int i = 0; i < 2; i++)
+                {
+                    float b = (i == 0 ? 1.0 - f.x : f.x) * (j == 0 ? 1.0 - f.y : f.y);
+                    if (b <= 0.0) continue;
+                    ivec2 t = min(base + ivec2(i, j), size - 1);
+                    vec4 v = texelFetch(uLayerHalf, t, 0);
+                    float tDist = v.a;
+                    float r = abs(tDist - d) / max(min(tDist, d), 1.0);
+                    float w = b * exp(-20.0 * r);
+                    sum += v.rgb * w;
+                    weights += w;
+                }
+            return vec4(sum / max(weights, 1e-6), 1.0);
+        }
+
         void main()
         {
             vec2 rp = gl_FragCoord.xy * uLate.xy - 0.5 + uLate.zw;
@@ -549,8 +573,7 @@ static class PostProcessShaders
                 bool sky;
                 float waterWeight;
                 float dist = sceneDistance(q, dir, sky, waterWeight);
-                vec4 v;
-                halfUpsampled(q, dist, v);
+                vec4 v = lateHalfUpsample(q, dist);
                 sum += v * (((i & 1) == 0 ? 1.0 - f.x : f.x) * ((i >> 1) == 0 ? 1.0 - f.y : f.y));
                 lo = min(lo, v);
                 hi = max(hi, v);
