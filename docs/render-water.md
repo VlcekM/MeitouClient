@@ -234,6 +234,11 @@ in its constants (`wakeShape.w`).
 Surf branches only for surf/swash contribution. Zero ocean strength skips displacement/slope
 reads with explicit fragment gradients. Caustics skip beyond2500, at depth<=1.5 or sun below
 horizon; bubble reads skip beyond600. Reuse depth/shore reads when compatible.
+Water that lets under a thousandth of the floor's light through skips the refracted scene's lookups (two depth reads, the four depth
+gathers and four colour reads of the depth-weighted filter, the caustics). **Observed** (an M6, Metal, 1080p, High, a new game, the sea
+off Bark, 60 s): GPU water stage 5.55 to 4.90 ms, frame 15.30 to 15.10 ms; with the copy taken but not read (colour only, depth only or
+neither) the frame was 14.13 to 14.19 ms, so the scene copy and its pass restart cost nothing measurable there and the refracted
+lookups about 1.1 ms. The sea, coast and lake stills matched the ones from before.
 Refraction copy omitted when the nearest water (or the near plane) is >=max(1.5*clamped clarity distance,10000):
 transmission is zero and swash faded. Higher clarity restores the copy. Do not infer absence
 from terrain/reflection visibility. `WaterRenderer.Lean` (on; only the model viewer's `--ab water-lean` turns it off) isolates

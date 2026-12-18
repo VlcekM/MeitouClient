@@ -813,7 +813,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         // its own thin layer of water: a light rim along its edge.
         vec3 sceneUnder(vec2 uv, float zHere)
         {
-            if (zHere <= 0.0) return texture(uRefraction, uv).rgb;
+            if (zHere <= 0.0) return textureLod(uRefraction, uv, 0.0).rgb;   // its one level, read inside a branch
             ivec2 size = textureSize(uRefraction, 0);
             vec2 full = vec2(textureSize(uSceneDepth, 0));
             vec2 f = uv * vec2(size) - 0.5;
@@ -1152,31 +1152,6 @@ public sealed unsafe class WaterRenderer : IDisposable
             vec3 colour;
             if (refract)
             {
-                // What lies under the water, seen through the waves: the scene copied before the water, its lookup bent by the surface's slope
-                // (less in thin water and far away).
-                vec2 bend = n.xz * 0.06 * clamp(depth / 30.0, 0.0, 1.0) / (1.0 + dist / 600.0);
-                float zHere = uDepthPlanes.z > 0.5 ? depthViewZ(texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy), 0).r, uDepthPlanes.xy) : 0.0;
-                if (zHere > 0.0)
-                {
-                    // The bend stays on what this pixel shows: across a silhouette it brought the floor's colour under a leg's thin water, or the leg's under the floor's deep water.
-                    ivec2 bent = clamp(ivec2(gl_FragCoord.xy + bend / uScreen), ivec2(0), textureSize(uSceneDepth, 0) - 1);
-                    bend *= 1.0 - smoothstep(0.03, 0.1, abs(depthViewZ(texelFetch(uSceneDepth, bent, 0).r, uDepthPlanes.xy) - zHere) / zHere);
-                }
-                under = sceneUnder(gl_FragCoord.xy * uScreen + bend, zHere);
-                // Caustics: the waves focus the sun into a moving web of light on the floor of shallow water (two drifting webs of the foam
-                // texture's cell rims, multiplied).
-                if (uLean < 0.5 || (dist < 2500.0 && floorDepth > 1.5 && l.y > 0.0))
-                {
-                    vec2 floorP = p - toEyeDir.xz / max(toEyeDir.y, 0.05) * floorDepth * 0.75;
-                    float tc = uTime * 30.0;
-                    // Softer with the depth (the web blurs a few units down, as the real one does), weaker than a bright sand would show, and gone in
-                    // the shallows, far away and in rain.
-                    float blur = 1.0 + clamp(floorDepth * 0.15, 0.0, 3.0);
-                    float c1 = textureLod(uFoamMap, floorP * 0.011 + vec2(tc * 0.011, tc * 0.006), blur).r;
-                    float c2 = textureLod(uFoamMap, mat2(0.8, 0.6, -0.6, 0.8) * floorP * 0.0147 - vec2(tc * 0.008, -tc * 0.01), blur).r;
-                    float caustic = (c1 * c2 * 0.8 + (c1 + c2) * 0.04) * 0.5 * max(l.y, 0.0) * smoothstep(1.5, 7.0, floorDepth) * exp(-floorDepth / 18.0) * (1.0 - smoothstep(500.0, 2500.0, dist)) * overcast;
-                    under *= 1.0 + caustic * uSunColour;
-                }
                 // Absorption: in clear water red goes first, then green, so the shallows over sand are turquoise and the deep water dark; a
                 // strongly coloured biome water (a swamp's olive, a red lake) filters towards its own colour instead. The biome's opacity (the
                 // game's alpha per unit of depth) sets how fast. The floor fades out from the see-through distance (the game: opaque at 4000) to 1.5 times it.
@@ -1184,6 +1159,35 @@ public sealed unsafe class WaterRenderer : IDisposable
                 // red going first turned the mud under it teal; it filters by its own hue instead.
                 vec3 sigma = mix(1.0 + 3.0 * (1.0 - hue), vec3(4.5, 1.6, 1.1), (1.0 - smoothstep(0.15, 0.5, saturation)) * smoothstep(0.06, 0.3, wLuma));
                 vec3 transmit = exp(-depth * max(pa.w, 0.002) * uClarity.x * sigma) * (1.0 - smoothstep(uClarity.z, uClarity.z * 1.5, dist));
+                // Water that lets under a thousandth of the floor's light through shows none of it: its lookups are skipped.
+                if (uLean < 0.5 || max(transmit.r, max(transmit.g, transmit.b)) > 0.001)
+                {
+                    // What lies under the water, seen through the waves: the scene copied before the water, its lookup bent by the surface's slope
+                    // (less in thin water and far away).
+                    vec2 bend = n.xz * 0.06 * clamp(depth / 30.0, 0.0, 1.0) / (1.0 + dist / 600.0);
+                    float zHere = uDepthPlanes.z > 0.5 ? depthViewZ(texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy), 0).r, uDepthPlanes.xy) : 0.0;
+                    if (zHere > 0.0)
+                    {
+                        // The bend stays on what this pixel shows: across a silhouette it brought the floor's colour under a leg's thin water, or the leg's under the floor's deep water.
+                        ivec2 bent = clamp(ivec2(gl_FragCoord.xy + bend / uScreen), ivec2(0), textureSize(uSceneDepth, 0) - 1);
+                        bend *= 1.0 - smoothstep(0.03, 0.1, abs(depthViewZ(texelFetch(uSceneDepth, bent, 0).r, uDepthPlanes.xy) - zHere) / zHere);
+                    }
+                    under = sceneUnder(gl_FragCoord.xy * uScreen + bend, zHere);
+                    // Caustics: the waves focus the sun into a moving web of light on the floor of shallow water (two drifting webs of the foam
+                    // texture's cell rims, multiplied).
+                    if (uLean < 0.5 || (dist < 2500.0 && floorDepth > 1.5 && l.y > 0.0))
+                    {
+                        vec2 floorP = p - toEyeDir.xz / max(toEyeDir.y, 0.05) * floorDepth * 0.75;
+                        float tc = uTime * 30.0;
+                        // Softer with the depth (the web blurs a few units down, as the real one does), weaker than a bright sand would show, and gone in
+                        // the shallows, far away and in rain.
+                        float blur = 1.0 + clamp(floorDepth * 0.15, 0.0, 3.0);
+                        float c1 = textureLod(uFoamMap, floorP * 0.011 + vec2(tc * 0.011, tc * 0.006), blur).r;
+                        float c2 = textureLod(uFoamMap, mat2(0.8, 0.6, -0.6, 0.8) * floorP * 0.0147 - vec2(tc * 0.008, -tc * 0.01), blur).r;
+                        float caustic = (c1 * c2 * 0.8 + (c1 + c2) * 0.04) * 0.5 * max(l.y, 0.0) * smoothstep(1.5, 7.0, floorDepth) * exp(-floorDepth / 18.0) * (1.0 - smoothstep(500.0, 2500.0, dist)) * overcast;
+                        under *= 1.0 + caustic * uSunColour;
+                    }
+                }
                 colour = mix(under * transmit + body * (1.0 - transmit), reflected, schlick * gloss);
             }
             else colour = mix(body, reflected, schlick * gloss);
@@ -2997,9 +3001,6 @@ public sealed unsafe class WaterRenderer : IDisposable
     public void CaptureScene(GpuTexture sceneColour, GpuTexture? sceneDepth, float near, float far)
     {
         bool colour = NeedsRefraction(near), depth = sceneDepth is not null && NeedsDepth(near);
-        string? tmp = Environment.GetEnvironmentVariable("MEITOU_TMP_COPY"); // TMP
-        if (tmp is "none" or "depth") colour = false; // TMP
-        if (tmp is "none" or "colour") depth = false; // TMP
         if (!colour && !depth) return;
 
         var cmd = Gpu.BeginNative("water scene copy");
