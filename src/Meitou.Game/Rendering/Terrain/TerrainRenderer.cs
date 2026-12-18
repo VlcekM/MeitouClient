@@ -721,7 +721,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
             GroundRelief.DisplaceDistance, GroundRelief.OverlayRelief, GroundRelief.BroadCut));
         g.PublishUniform("uGroundReliefTune", () => new Vector4(
             GroundRelief.TargetSlope, GroundRelief.ScaleFollow, GroundRelief.MaxDepth / GroundRelief.ReferenceDepth,
-            -GroundRelief.TessDetail));   // negative: the ground's normal maps are read as drawn, mirrored layers too (the terrain's rule)
+            NormalFrame.Fix ? GroundRelief.TessDetail : -GroundRelief.TessDetail));
     }
 
     #endregion
