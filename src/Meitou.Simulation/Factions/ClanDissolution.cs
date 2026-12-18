@@ -105,6 +105,7 @@ static class ClanDissolution
         foreach (var offer in players.Peace.Involving(faction)) players.Peace.RemoveBetween(offer.From, offer.To);
         foreach (var offer in players.Offers.Involving(faction)) players.Offers.Remove(offer.Id);
         players.Invites.RemoveFor(faction);
+        players.CarryOffers.RemoveForFaction(faction);
     }
 
     /// <summary>

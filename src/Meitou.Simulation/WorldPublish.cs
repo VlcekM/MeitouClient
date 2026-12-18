@@ -900,6 +900,7 @@ public sealed partial class World
             ? ShapedBuild(cold, Data.Characters.CharacterShape.BuildFromStats(look.Female, buildStats, static (stats, s) => stats.Stored(s), fed.Hunger))
             : null;
         s.CarriedBy = cold?.CarriedBy ?? CharacterId.None;
+        s.CarriedByConsent = cold?.CarriedByConsent ?? false;
         s.HeldBy = cold?.ModHold?.By ?? default;
         s.Carry = cold is { CarriedBy.IsNone: false } ? cold.CarryAttach ?? Carrying.CarryPose.Fallback : null;
         s.Anchor = cold?.DrawAnchor;

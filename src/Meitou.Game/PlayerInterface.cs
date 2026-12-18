@@ -268,6 +268,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal TownShopsNotice TownShops => field ??= new(this);
     /// <summary>
+    /// Player-to-player pick-up offer formatting, commands and Faithful HUD banner.
+    /// </summary>
+    internal CarryOfferBanner CarryOffers => field ??= new(this);
+    /// <summary>
     /// The shop sign picker of a shop counter's panel.
     /// </summary>
     internal Building.ShopSignPicker ShopSignPicker => field ??= new(this);

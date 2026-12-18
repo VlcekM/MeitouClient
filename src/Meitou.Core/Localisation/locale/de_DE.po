@@ -10119,3 +10119,36 @@ msgstr "Ladenbestand:"
 
 msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
 msgstr "Ein: Gegenstände in diesem Lager stehen über deine Ladentheke im selben Gebäude oder Außenposten zum Verkauf. Aus: Wird nicht im Laden verkauft."
+
+msgid "Offer to Pick Up"
+msgstr "Aufheben anbieten"
+
+msgid "Cancel Pick Up Offer"
+msgstr "Aufhebeangebot abbrechen"
+
+msgid "Pick up offer"
+msgstr "Aufhebeangebot"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1} ({2}) möchte {3} aufheben"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1} möchte {2} aufheben"
+
+msgid "Offered to pick up {1}."
+msgstr "Aufheben von {1} angeboten."
+
+msgid "No selected character can carry."
+msgstr "Kein ausgewählter Charakter kann tragen."
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1} hat das Aufhebeangebot angenommen."
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1} hat das Aufhebeangebot abgelehnt."
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1} kann {2} nicht mehr tragen."
+
+msgid "Have the carrier put this character down."
+msgstr "Lass den Träger diesen Charakter absetzen."

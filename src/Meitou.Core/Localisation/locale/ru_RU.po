@@ -10123,3 +10123,36 @@ msgstr "Товар магазина:"
 
 msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
 msgstr "Вкл.: предметы в этом хранилище доступны для продажи через ваш прилавок в том же здании или форпосте. Выкл.: не продаются в магазине."
+
+msgid "Offer to Pick Up"
+msgstr "Предложить поднять"
+
+msgid "Cancel Pick Up Offer"
+msgstr "Отменить предложение поднять"
+
+msgid "Pick up offer"
+msgstr "Предложение поднять"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1} ({2}) хочет поднять {3}"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1} хочет поднять {2}"
+
+msgid "Offered to pick up {1}."
+msgstr "Предложено поднять {1}."
+
+msgid "No selected character can carry."
+msgstr "Ни один из выбранных персонажей не может нести."
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1} принял предложение поднять."
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1} отклонил предложение поднять."
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1} больше не может нести {2}."
+
+msgid "Have the carrier put this character down."
+msgstr "Заставить носильщика опустить этого персонажа."

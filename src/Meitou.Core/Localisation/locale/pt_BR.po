@@ -10535,3 +10535,36 @@ msgstr "Estoque da loja:"
 
 msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
 msgstr "Ligado: os itens neste depósito ficam disponíveis para venda pelo balcão no mesmo prédio ou posto avançado. Desligado: não vendidos pela sua loja."
+
+msgid "Offer to Pick Up"
+msgstr "Oferecer para pegar"
+
+msgid "Cancel Pick Up Offer"
+msgstr "Cancelar oferta de pegar"
+
+msgid "Pick up offer"
+msgstr "Oferta para pegar"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1} ({2}) quer pegar {3}"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1} quer pegar {2}"
+
+msgid "Offered to pick up {1}."
+msgstr "Ofereceu para pegar {1}."
+
+msgid "No selected character can carry."
+msgstr "Nenhum personagem selecionado pode carregar."
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1} aceitou a oferta para pegar."
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1} recusou a oferta para pegar."
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1} não pode mais carregar {2}."
+
+msgid "Have the carrier put this character down."
+msgstr "Faz quem carrega pôr este personagem no chão."

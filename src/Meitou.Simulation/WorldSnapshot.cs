@@ -863,6 +863,12 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public CharacterId CarriedBy { get; internal set; } = CharacterId.None;
     /// <summary>
+    /// Whether this character is currently carried following an accepted pick-up offer (<see cref="Carrying.CarryOffers"/>), so its player may
+    /// release itself at any time (<see cref="Factions.ReleaseCarriedCommand"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool CarriedByConsent { get; internal set; }
+    /// <summary>
     /// The carrier whose mod holds the character in place (none: not held; <see cref="Carriers.CharacterHold"/>).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]

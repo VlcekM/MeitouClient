@@ -10115,3 +10115,36 @@ msgstr "店舗在庫:"
 
 msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
 msgstr "オン: この保管庫のアイテムは、同じ建物または拠点内のショップカウンターから販売できます。オフ: 店舗では販売されません。"
+
+msgid "Offer to Pick Up"
+msgstr "持ち上げを提案"
+
+msgid "Cancel Pick Up Offer"
+msgstr "持ち上げの提案をキャンセル"
+
+msgid "Pick up offer"
+msgstr "持ち上げの提案"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1}（{2}）が{3}を持ち上げようとしています"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1}が{2}を持ち上げようとしています"
+
+msgid "Offered to pick up {1}."
+msgstr "{1}の持ち上げを提案しました。"
+
+msgid "No selected character can carry."
+msgstr "選択中のキャラクターは誰も運べません。"
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1}が持ち上げの提案を受け入れました。"
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1}が持ち上げの提案を断りました。"
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1}はもう{2}を運べません。"
+
+msgid "Have the carrier put this character down."
+msgstr "運んでいる者にこのキャラクターを降ろさせます。"

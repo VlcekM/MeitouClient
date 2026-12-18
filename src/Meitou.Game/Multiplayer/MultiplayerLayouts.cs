@@ -252,6 +252,24 @@ static class MultiplayerLayouts
         """);
 
     /// <summary>
+    /// The Faithful HUD notification widget for incoming player pick-up offers (<see cref="Ui.CarryOfferBanner"/>), below the town shops banner.
+    /// </summary>
+    public static MyGuiLayout CarryOfferBanner() => MyGuiReader.ParseLayout("""
+        <MyGUI type="Layout">
+          <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.31 0.136 0.38 0.072" layer="Middle" name="CarryOfferBanner">
+            <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 0.08 0.56 0.42" name="CarryOfferTitle">
+              <Property key="TextAlign" value="Left VCenter"/>
+            </Widget>
+            <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 0.50 0.56 0.42" name="CarryOfferDetail">
+              <Property key="TextAlign" value="Left VCenter"/>
+            </Widget>
+            <Widget type="Button" skin="Kenshi_Button1" position_real="0.61 0.16 0.18 0.68" name="CarryOfferAcceptButton"/>
+            <Widget type="Button" skin="Kenshi_Button1" position_real="0.80 0.16 0.18 0.68" name="CarryOfferDeclineButton"/>
+          </Widget>
+        </MyGUI>
+        """);
+
+    /// <summary>
     /// The Faithful shop sign picker (<see cref="Building.ShopSignPicker"/>): a floating panel at the top right, clear of the building panel and its
     /// storage window, with its title, the search box, the list of signs (No sign first) and Close; not modal, so the camera can be turned to the
     /// shop meanwhile.

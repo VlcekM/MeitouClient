@@ -66,6 +66,12 @@ public sealed record SeatView
     public IReadOnlyList<Factions.PeaceOffer> PeaceOffers { get; init; } = [];
 
     /// <summary>
+    /// The pending pick-up offers involving the seat's faction (<see cref="Carrying.CarryOffers.Involving"/>), oldest first; made again only when
+    /// they change.
+    /// </summary>
+    public IReadOnlyList<Carrying.CarryOffer> CarryOffers { get; init; } = [];
+
+    /// <summary>
     /// Whether a game has started for the faction (<see cref="PlayerFaction.Exists"/>).
     /// </summary>
     public bool Exists { get; init; }
@@ -185,6 +191,7 @@ public sealed record SeatView
             Exchange = roster.Exchange.View(seat),
             PropertyOffers = roster.Offers.Involving(faction.Index),
             PeaceOffers = roster.Peace.Involving(faction.Index),
+            CarryOffers = roster.CarryOffers.Involving(faction.Index),
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,

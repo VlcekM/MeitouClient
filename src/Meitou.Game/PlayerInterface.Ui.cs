@@ -1405,6 +1405,7 @@ sealed partial class PlayerInterface
         if (!NativeMeitouHud && Chat.Typing) ChatPanel.Add(controls);
         if (!NativeMeitouHud && hud) Exchange.AddBanner(controls);
         if (!NativeMeitouHud && hud) TownShops.AddBanner(controls);
+        if (!NativeMeitouHud && hud) CarryOffers.AddBanner(controls);
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
@@ -1581,6 +1582,7 @@ sealed partial class PlayerInterface
         if (SquadWindows.SquadTabClick(c)) return;
         if (!NativeMeitouHud && ChatPanel.TryClick(c)) return;
         if (!NativeMeitouHud && Exchange.TryClickBanner(c)) return;
+        if (!NativeMeitouHud && CarryOffers.TryClickBanner(c)) return;
         if (c.Action.StartsWith("faithful:", StringComparison.Ordinal))
         {
             ToggleOverviewTab(c);

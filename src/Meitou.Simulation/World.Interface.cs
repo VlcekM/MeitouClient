@@ -221,7 +221,8 @@ public sealed partial class World
             or InspectCommand or InspectBuildingCommand or ShowInventoryCommand or Items.HeldCommand or Items.QuickMoveItem or Items.ReadMapItem
             or Items.SetSlotHidden
             or Items.ArrangeInventory or Items.RotateItem or Items.ShowContainers
-            or Carrying.TakeLootItem or Carrying.PutLootItem or Production.PutInMachine or Production.TakeFromMachine or Production.ArrangeMachine
+            or Carrying.TakeLootItem or Carrying.PutLootItem or Carrying.OfferPickUpCommand or Carrying.AcceptPickUpOfferCommand
+            or Carrying.DeclinePickUpOfferCommand or Production.PutInMachine or Production.TakeFromMachine or Production.ArrangeMachine
             or Trading.BuyItem or Trading.SellItem or Trading.ReadBlueprint or Trading.ArrangeStock or Trading.CloseTrade or Dialogue.DialogueChoice
             or Dialogue.EndConversation or Dialogue.ConfirmCharacterTrade or Dialogue.CloseCharacterTrade
             or Construction.PlaceBuildings or Construction.CancelSite or Construction.ConfirmDismantle or Construction.PauseSite

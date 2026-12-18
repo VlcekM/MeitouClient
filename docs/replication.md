@@ -159,6 +159,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Hud` | Seat | `HudOf` of a selected or inspected character | neutral null |
 | `ItemGrid` | Seat | `InventoryViewOf` of a character an inventory window shows: the first, lead or opener of the selection (every selected one with `AllSelectedGrids`), the open loot, a pinned window's, the trade's held customer | neutral null; weight counts the seat's held item, item stealing chances the seat's loot opener |
 | `CarriedBy` | Public | cold row |  |
+| `CarriedByConsent` | Public | cold row (`CharacterCold.CarriedByConsent`): carried after an accepted pick-up offer |  |
 | `HeldBy` | Public | cold mod hold |  |
 | `Carry` | Public | cold carry pose, while carried |  |
 | `Lean` | Public | bed fixture or cold mod hold |  |
@@ -329,7 +330,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `NavShapes` | Public | `World.NavShapes`: the mods' navmesh shapes (`ModNavigationHost`, set by the host with the mod registry) | empty without mods that place shapes |
 | `NavShapesRevision` | Public | `INavShapeSource.Revision` |  |
 | `ModExtras` | Public | `Extras` as bytes through the codecs the mods registered (`ModSnapshotExtras.Encode`, docs/modding.md "Networked snapshot extras") | made by a server's world only (`WorldSettings.Server`); empty in a single player's |
-| `Viewer` | Seat | `SeatView`: seat id, faction index, id and shown name, `Exists`, money, creation state and races, `InstantMove` and the other debug switches, `Mode` (`PlayerMode`), `PropertyOffers` (the property offers the seat's faction made or was made, `PropertyOffer`, docs/simulation.md "Property transfer") and `Invites` (the clan invitations the seat gave or holds, `ClanInvite`) | neutral `SeatView.None` (faction -1, no game). The faction's money and switches travel with the seat's overlay; the same object while unchanged |
+| `Viewer` | Seat | `SeatView`: seat id, faction index, id and shown name, `Exists`, money, creation state and races, `InstantMove` and the other debug switches, `Mode` (`PlayerMode`), `PropertyOffers` (the property offers the seat's faction made or was made, `PropertyOffer`, docs/simulation.md "Property transfer"), `Invites` (the clan invitations the seat gave or holds, `ClanInvite`), `PeaceOffers` and `CarryOffers` (pick-up offers involving the faction, `CarryOffer`) | neutral `SeatView.None` (faction -1, no game). The faction's money and switches travel with the seat's overlay; the same object while unchanged |
 | `ArrivalResult` | Seat | `DialogueSystem.ArrivalResult`: the serial of the arrival banter's last try and whether the host forgets the group | the system keeps one result for the world; neutral null (`ArrivalForget(serial)` answers as `World.ArrivalForget`) |
 | `PointedVerbs` | Seat | `World.VerbFactsOf(selection's last member by slot, pointed NPC)`, asked once in `ViewerFactsOf` | neutral null; `VerbFactsOf(target)` answers for the pointed character only |
 | `Standings` | Faction | the faction's `FactionRelations` row to every faction of the table: value, ally, hostile | neutral empty; rebuilt when `FactionRelations.Changes` moves, the same list while its values are unchanged |

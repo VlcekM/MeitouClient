@@ -26,6 +26,24 @@ public sealed record PickUpOrder(IReadOnlyList<CharacterId> Carriers, CharacterI
 }
 
 /// <summary>
+/// Offers for one of <see cref="Carriers"/> (the selection when empty) to pick up <see cref="Target"/>, a character of another human faction:
+/// opens a pending <see cref="CarryOffer"/> that <see cref="Target"/>'s faction can accept (<see cref="AcceptPickUpOfferCommand"/>) or decline
+/// (<see cref="DeclinePickUpOfferCommand"/>).
+/// </summary>
+public sealed record OfferPickUpCommand(IReadOnlyList<CharacterId> Carriers, CharacterId Target) : SimCommand;
+
+/// <summary>
+/// Accepts an open <see cref="CarryOffer"/> for <see cref="Carrier"/> to pick up <see cref="Target"/>: orders <see cref="Carrier"/> to walk over
+/// and lift <see cref="Target"/> awake without a put-down knock-out.
+/// </summary>
+public sealed record AcceptPickUpOfferCommand(CharacterId Carrier, CharacterId Target) : SimCommand;
+
+/// <summary>
+/// Declines an open <see cref="CarryOffer"/> (sent by <see cref="Target"/>'s faction) or withdraws it (sent by <see cref="Carrier"/>'s faction).
+/// </summary>
+public sealed record DeclinePickUpOfferCommand(CharacterId Carrier, CharacterId Target) : SimCommand;
+
+/// <summary>
 /// Orders the carriers (the selection when the list is empty) that carry someone to set it down where they stand (the original's
 /// <c>PUT_DOWN_OBJECT</c>, "Put Down").
 /// </summary>

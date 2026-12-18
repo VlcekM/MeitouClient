@@ -10928,3 +10928,36 @@ msgstr "商店库存:"
 
 msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
 msgstr "开：此储物箱中的物品可通过同一建筑或据点内的商店柜台出售。关：不在商店出售。"
+
+msgid "Offer to Pick Up"
+msgstr "提议抱起"
+
+msgid "Cancel Pick Up Offer"
+msgstr "取消抱起提议"
+
+msgid "Pick up offer"
+msgstr "抱起提议"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1}（{2}）想要抱起{3}"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1}想要抱起{2}"
+
+msgid "Offered to pick up {1}."
+msgstr "已提议抱起{1}。"
+
+msgid "No selected character can carry."
+msgstr "所选角色中无人能够搬运。"
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1}接受了抱起提议。"
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1}拒绝了抱起提议。"
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1}已无法搬运{2}。"
+
+msgid "Have the carrier put this character down."
+msgstr "让搬运者放下这个角色。"

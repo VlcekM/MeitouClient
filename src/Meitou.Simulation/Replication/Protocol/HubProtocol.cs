@@ -540,8 +540,10 @@ public static class HubProtocol
     /// Version 59: local-only hidden equipment slots (<see cref="Meitou.Simulation.Session.WorldRules.LocalHiddenSlots"/>,
     /// <see cref="CharacterSnapshot.OwnAppearance"/>).
     /// Version 60: a storage's shop stock toggle (<see cref="Production.MachineSnapshot.ShopStock"/>, <see cref="Production.SetStorageShopStock"/>).
+    /// Version 61: pick-up offers between human factions (<see cref="Player.SeatView.CarryOffers"/>, <see cref="CharacterSnapshot.CarriedByConsent"/>,
+    /// <see cref="Carrying.OfferPickUpCommand"/>, <see cref="Carrying.AcceptPickUpOfferCommand"/>, <see cref="Carrying.DeclinePickUpOfferCommand"/>).
     /// </summary>
-    public const int Version = 60;
+    public const int Version = 61;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

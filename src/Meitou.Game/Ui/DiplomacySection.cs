@@ -315,21 +315,45 @@ sealed class DiplomacySection(PlayerInterface player)
     #region Carried
 
     /// <summary>
-    /// A row for each of the viewer's characters faction <paramref name="faction"/> carries while mutual war keeps it from doing so, with Get dropped.
+    /// A row for each of the viewer's characters faction <paramref name="faction"/> carries while mutual war keeps it from doing so or following an
+    /// accepted pick-up offer, with Get dropped.
     /// </summary>
     void AddCarried(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int faction)
     {
-        if (!snapshot.Rules.MutualWar) return;
+        bool mutualWar = snapshot.Rules.MutualWar;
 
         foreach (var c in snapshot.Characters)
         {
-            if (c.Faction != snapshot.Viewer.Faction || CarrierFaction(snapshot, c) != faction) continue;
+            if (c.Faction != snapshot.Viewer.Faction) continue;
+
+            int? carrierFaction = c.CarriedByConsent ? ConsentedCarrierFaction(snapshot, c) : mutualWar ? CarrierFaction(snapshot, c) : null;
+            if (carrierFaction != faction) continue;
 
             string text = Loc.Tr("{1} is carried by {2}", c.Name, player.ShownFactionName(faction) ?? "");
             string action = ActionPrefix + "drop:" + c.Id.Slot.ToString(CultureInfo.InvariantCulture);
-            lines.Add(new(text, Loc.Tr("Get dropped"), Action: action, ButtonWidth: 0.3f,
-                Tooltip: Loc.Tr("Have the carrier put this character down. Factions not at war cannot keep each other's characters.")));
+            string tip = c.CarriedByConsent
+                ? Loc.Tr("Have the carrier put this character down.")
+                : Loc.Tr("Have the carrier put this character down. Factions not at war cannot keep each other's characters.");
+            lines.Add(new(text, Loc.Tr("Get dropped"), Action: action, ButtonWidth: 0.3f, Tooltip: tip));
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="carried"/> is carried by another human faction not at war with the viewer's.
+    /// </summary>
+    internal static bool CarriedByOtherPeacefulPlayer(WorldSnapshot snapshot, CharacterSnapshot carried) =>
+        CarrierFaction(snapshot, carried) is not null;
+
+    /// <summary>
+    /// The faction of the carrier of <paramref name="carried"/> when it is another human faction; null otherwise.
+    /// </summary>
+    static int? ConsentedCarrierFaction(WorldSnapshot snapshot, CharacterSnapshot carried)
+    {
+        if (carried.CarriedBy.IsNone || snapshot.Characters.FirstOrDefault(c => c.Id == carried.CarriedBy) is not { } carrier) return null;
+
+        int own = snapshot.Viewer.Faction;
+        bool human = snapshot.HumanFactions.Any(f => f.Index == carrier.Faction);
+        return human && carrier.Faction != own ? carrier.Faction : null;
     }
 
     /// <summary>
@@ -338,11 +362,9 @@ sealed class DiplomacySection(PlayerInterface player)
     /// </summary>
     static int? CarrierFaction(WorldSnapshot snapshot, CharacterSnapshot carried)
     {
-        if (carried.CarriedBy.IsNone || snapshot.Characters.FirstOrDefault(c => c.Id == carried.CarriedBy) is not { } carrier) return null;
+        if (ConsentedCarrierFaction(snapshot, carried) is not int faction) return null;
 
-        int own = snapshot.Viewer.Faction;
-        bool human = snapshot.HumanFactions.Any(f => f.Index == carrier.Faction);
-        return human && carrier.Faction != own && TreatyOf(snapshot, own, carrier.Faction) != FactionTreaty.War ? carrier.Faction : null;
+        return TreatyOf(snapshot, snapshot.Viewer.Faction, faction) != FactionTreaty.War ? faction : null;
     }
 
     #endregion

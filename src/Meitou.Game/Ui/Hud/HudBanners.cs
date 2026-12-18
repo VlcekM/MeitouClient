@@ -35,9 +35,19 @@ internal sealed class HudBanners
     readonly HashSet<(int From, long Expires)> _announcedOffers = [];
 
     /// <summary>
-    /// The button scopes of the invite and diplomacy offer banners (<see cref="KitMotion.Id(uint, int, int)"/>).
+    /// Pick-up offers locally dismissed with the close button (keyed by carrier, target and expiry tick so a fresh offer shows again).
     /// </summary>
-    const uint InviteScope = 0xC4E0u, DiplomacyScope = 0xC500u;
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _dismissedCarryOffers = [];
+
+    /// <summary>
+    /// Pick-up offers whose banner has chimed (keyed as <see cref="_dismissedCarryOffers"/>), so each chimes once.
+    /// </summary>
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _announcedCarryOffers = [];
+
+    /// <summary>
+    /// The button scopes of the invite, diplomacy offer and pick-up offer banners (<see cref="KitMotion.Id(uint, int, int)"/>).
+    /// </summary>
+    const uint InviteScope = 0xC4E0u, DiplomacyScope = 0xC500u, CarryOfferScope = 0xC520u;
 
     /// <summary>
     /// An offer banner's height before the scale.
@@ -151,6 +161,9 @@ internal sealed class HudBanners
 
         // 4b. Peace, alliance and war offers to the viewer's faction (closeable without declining)
         cursorY = DrawDiplomacyOffers(canvas, player, centerX, cursorY, viewportW, s);
+
+        // 4c. Incoming player pick-up offers to the viewer's faction (closeable without declining)
+        cursorY = DrawCarryOffers(canvas, player, centerX, cursorY, viewportW, s);
 
         // 5. Player shops of the town the viewer's characters entered (multiplayer)
         if (player.TownShops.Current is { } shops) cursorY = DrawTownShops(canvas, player.TownShops, shops, centerX, cursorY, s);
@@ -567,6 +580,48 @@ internal sealed class HudBanners
         if (press == OfferPress.Close) _dismissedOffers.Add((alert.Offer.From, alert.Offer.Expires));
         else if (press == OfferPress.Decline && alert.DeclineAction is { } decline) player.FactionWindow.Diplomacy.Press(decline);
         else if (press == OfferPress.Accept) player.FactionWindow.Diplomacy.Press(alert.AcceptAction);
+
+        return cursorY + OfferBannerHeight * s + 8f * s;
+    }
+
+    /// <summary>
+    /// Draws a closeable banner for each incoming player pick-up offer to the viewer's faction not dismissed locally, at most three, chiming once per
+    /// new offer; returns the stack's next top.
+    /// </summary>
+    float DrawCarryOffers(KitCanvas canvas, PlayerInterface player, float centerX, float cursorY, float viewportW, float s)
+    {
+        var snap = player.Session.CurrentSnapshot;
+        if (_dismissedCarryOffers.Count > 0) _dismissedCarryOffers.RemoveWhere(k => k.Expires <= snap.Tick);
+        if (_announcedCarryOffers.Count > 0) _announcedCarryOffers.RemoveWhere(k => k.Expires <= snap.Tick);
+
+        int shown = 0;
+        foreach (var offer in player.CarryOffers.Incoming(snap))
+        {
+            var key = (offer.Carrier, offer.Target, offer.Expires);
+            if (_dismissedCarryOffers.Contains(key)) continue;
+            if (shown == 3) break;
+
+            if (_announcedCarryOffers.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
+            cursorY = DrawCarryOffer(canvas, player, snap, offer, shown, centerX, cursorY, viewportW, s);
+            shown++;
+        }
+
+        return cursorY;
+    }
+
+    /// <summary>
+    /// Draws one pick-up offer banner with Accept, Decline and close buttons.
+    /// </summary>
+    float DrawCarryOffer(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, Simulation.Carrying.CarryOffer offer, int index,
+        float centerX, float cursorY, float viewportW, float s)
+    {
+        var (title, detail) = player.CarryOffers.Describe(snap, offer);
+        var banner = new OfferBanner(title, detail, Loc.Tr("Accept"));
+        var press = DrawOfferBanner(canvas, banner, CarryOfferScope, index, centerX, cursorY, viewportW, s);
+
+        if (press == OfferPress.Close) _dismissedCarryOffers.Add((offer.Carrier, offer.Target, offer.Expires));
+        else if (press == OfferPress.Decline) player.CarryOffers.Decline(offer);
+        else if (press == OfferPress.Accept) player.CarryOffers.Accept(offer);
 
         return cursorY + OfferBannerHeight * s + 8f * s;
     }

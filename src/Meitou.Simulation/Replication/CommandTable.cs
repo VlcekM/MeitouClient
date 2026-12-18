@@ -345,6 +345,9 @@ public static class CommandTable
         new(241, typeof(Items.SetSlotHidden), CommandAccess.Seat),
         new(245, typeof(Player.HaulReachCommand), CommandAccess.Seat),
         new(247, typeof(Production.SetStorageShopStock), CommandAccess.Seat),
+        new(248, typeof(Carrying.OfferPickUpCommand), CommandAccess.Seat),
+        new(249, typeof(Carrying.AcceptPickUpOfferCommand), CommandAccess.Seat),
+        new(250, typeof(Carrying.DeclinePickUpOfferCommand), CommandAccess.Seat),
     ];
 
     /// <summary>

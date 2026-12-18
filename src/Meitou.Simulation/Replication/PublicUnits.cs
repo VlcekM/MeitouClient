@@ -153,6 +153,7 @@ internal static class PublicUnits
         new("WantsToTalk", static c => c.WantsToTalk, static (c, v) => c.WantsToTalk = v),
         new("CanOpenInventory", static c => c.CanOpenInventory, static (c, v) => c.CanOpenInventory = v),
         new("ModOpensInventory", static c => c.ModOpensInventory, static (c, v) => c.ModOpensInventory = v),
+        new("CarriedByConsent", static c => c.CarriedByConsent, static (c, v) => c.CarriedByConsent = v),
     ];
 
     #endregion

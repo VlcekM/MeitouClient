@@ -10119,3 +10119,36 @@ msgstr "Stock du magasin :"
 
 msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
 msgstr "Oui : les objets de ce stockage sont mis en vente via votre comptoir dans le même bâtiment ou avant-poste. Non : non vendus par votre boutique."
+
+msgid "Offer to Pick Up"
+msgstr "Proposer de ramasser"
+
+msgid "Cancel Pick Up Offer"
+msgstr "Annuler la proposition de ramassage"
+
+msgid "Pick up offer"
+msgstr "Proposition de ramassage"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1} ({2}) veut ramasser {3}"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1} veut ramasser {2}"
+
+msgid "Offered to pick up {1}."
+msgstr "Proposition de ramasser {1} envoyée."
+
+msgid "No selected character can carry."
+msgstr "Aucun personnage sélectionné ne peut porter."
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1} a accepté la proposition de ramassage."
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1} a refusé la proposition de ramassage."
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1} ne peut plus porter {2}."
+
+msgid "Have the carrier put this character down."
+msgstr "Faire poser ce personnage par son porteur."

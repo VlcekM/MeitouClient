@@ -10115,3 +10115,36 @@ msgstr "상점 재고:"
 
 msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
 msgstr "켜짐: 이 보관함의 아이템은 같은 건물이나 거점의 상점 카운터를 통해 판매할 수 있습니다. 꺼짐: 상점에서 판매하지 않습니다."
+
+msgid "Offer to Pick Up"
+msgstr "들어 올리기 제안"
+
+msgid "Cancel Pick Up Offer"
+msgstr "들어 올리기 제안 취소"
+
+msgid "Pick up offer"
+msgstr "들어 올리기 제안"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1} ({2})이(가) {3}을(를) 들어 올리려 합니다"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1}이(가) {2}을(를) 들어 올리려 합니다"
+
+msgid "Offered to pick up {1}."
+msgstr "{1}을(를) 들어 올리겠다고 제안했습니다."
+
+msgid "No selected character can carry."
+msgstr "선택한 캐릭터 중 운반할 수 있는 캐릭터가 없습니다."
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1}이(가) 들어 올리기 제안을 수락했습니다."
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1}이(가) 들어 올리기 제안을 거절했습니다."
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1}이(가) 더 이상 {2}을(를) 운반할 수 없습니다."
+
+msgid "Have the carrier put this character down."
+msgstr "운반자가 이 캐릭터를 내려놓게 합니다."

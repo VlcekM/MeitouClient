@@ -1144,6 +1144,12 @@ public sealed class CharacterCold
     public bool CarriedAwake { get; set; }
 
     /// <summary>
+    /// While carried: lifted following an accepted pick-up offer from another human faction (<see cref="Carrying.CarryOffers"/>): put-down does not
+    /// knock the character out, and the carried player may release itself at any time (<see cref="Factions.ReleaseCarriedCommand"/>).
+    /// </summary>
+    public bool CarriedByConsent { get; set; }
+
+    /// <summary>
     /// While carried: where the body hangs on its carrier's shoulder, from the carrier's pose (<see cref="Ragdolls.RagdollSystem"/>, each tick); null
     /// without the carrier's skeleton.
     /// </summary>
@@ -1228,6 +1234,13 @@ public sealed class CharacterCold
     /// any state, including out of a locked cage or while standing, hostile or carrying someone. Runtime only; hashed while set.
     /// </summary>
     public bool AdminLift { get; set; }
+
+    /// <summary>
+    /// The <see cref="CharacterTask.PickUp"/> follows an accepted pick-up offer for another player's character
+    /// (<see cref="Carrying.AcceptPickUpOfferCommand"/>): lifts awake without snatching and marks <see cref="CarriedByConsent"/>. Runtime only;
+    /// hashed while set.
+    /// </summary>
+    public bool ConsentedLift { get; set; }
 
     /// <summary>
     /// The <see cref="CharacterTask.Loot"/> is the foraging job's (Task_Loot_ResourcesWeHaveStorageFor, row 241): it takes only what the faction's
@@ -2630,6 +2643,7 @@ public sealed class CharacterTable
         }
 
         if (k.CarriedAwake) hasher.Add(0x4177616B);
+        if (k.CarriedByConsent) hasher.Add(0x436F6E73);
         if (c.Task is (byte)CharacterTask.PickUp or (byte)CharacterTask.PutDown or (byte)CharacterTask.Loot or (byte)CharacterTask.StealthKo)
         {
             hasher.Add(k.CarryTarget);
@@ -2639,6 +2653,7 @@ public sealed class CharacterTable
             if (k.Kidnapping) hasher.Add(0x4B69646E);
             if (k.Snatching) hasher.Add(0x536E6174);
             if (k.AdminLift) hasher.Add(0x41646D4C);
+            if (k.ConsentedLift) hasher.Add(0x436F6E4C);
             if (k.Foraging) hasher.Add(0x466F7267);
             if (k.LootFlags != 0) hasher.Add(0x4C6F6F74 ^ (int)k.LootFlags);
         }
