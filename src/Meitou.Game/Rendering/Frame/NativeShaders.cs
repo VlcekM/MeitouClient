@@ -134,6 +134,36 @@ static partial class NativeShaders
             vec4 atmoAmbientShape;
             vec4 atmoVolumeLutParams;
             uint atmoVolumeLut;
+            vec4 groundCoarseRect;
+            vec4 groundFineRect;
+            vec2 groundCoarseCells;
+            vec2 groundFineCells;
+            float groundFineBand;
+            int groundHasFine;
+            uint groundHeightCoarse;
+            uint groundHeightFine;
+            uint groundColour;
+            vec4 groundRegion;
+            vec2 groundCellGrid;
+            uint groundDiffuse;
+            uint groundDiffuseFar;
+            uint groundNormal;
+            uint groundNormalFar;
+            uint groundParams;
+            uint groundCells;
+            uint groundBlendMap;
+            uint groundOverlay;
+            uint groundColourMap;
+            uint groundHeightArray;
+            vec4 groundDisplace;
+            vec4 groundReliefTune;
+            uint groundRelief;
+            float groundFarLod;
+            uint groundDiffuseMid;
+            uint groundNormalMid;
+            uint groundDiffuseHigh;
+            uint groundNormalHigh;
+            float groundBlend;
         } frame;
 
         """;
@@ -280,6 +310,22 @@ static partial class NativeShaders
         ["uGiParams"] = "frame.giParams", ["uGiGrid"] = "frame.giGrid", ["uGiRoom"] = "frame.giRoom", ["uLightModel"] = "frame.lightModel",
         ["uAtmoVolume"] = "frame.atmoVolume", ["uAtmoVolumeRays"] = "frame.atmoVolumeRays", ["uAtmoVolumeWeather"] = "frame.atmoVolumeWeather",
         ["uAtmoVolumeLutParams"] = "frame.atmoVolumeLutParams", ["uAtmoVolumeLut"] = "textures2D[frame.atmoVolumeLut]",
+        ["uGroundCoarseRect"] = "frame.groundCoarseRect", ["uGroundFineRect"] = "frame.groundFineRect",
+        ["uGroundCoarseCells"] = "frame.groundCoarseCells", ["uGroundFineCells"] = "frame.groundFineCells",
+        ["uGroundFineBand"] = "frame.groundFineBand", ["uGroundHasFine"] = "frame.groundHasFine",
+        ["uGroundHeightCoarse"] = "textures2D[frame.groundHeightCoarse]", ["uGroundHeightFine"] = "textures2D[frame.groundHeightFine]",
+        ["uGroundColour"] = "textures2D[frame.groundColour]",
+        ["uGroundRegion"] = "frame.groundRegion", ["uGroundCellGrid"] = "frame.groundCellGrid", ["uGroundFarLod"] = "frame.groundFarLod",
+        ["uGroundDiffuse"] = "textures2DArray[frame.groundDiffuse]", ["uGroundDiffuseFar"] = "textures2DArray[frame.groundDiffuseFar]",
+        ["uGroundNormal"] = "textures2DArray[frame.groundNormal]", ["uGroundNormalFar"] = "textures2DArray[frame.groundNormalFar]",
+        ["uGroundDiffuseMid"] = "textures2DArray[frame.groundDiffuseMid]", ["uGroundNormalMid"] = "textures2DArray[frame.groundNormalMid]",
+        ["uGroundDiffuseHigh"] = "textures2DArray[frame.groundDiffuseHigh]", ["uGroundNormalHigh"] = "textures2DArray[frame.groundNormalHigh]",
+        ["uGroundParams"] = "textures2D[frame.groundParams]", ["uGroundCells"] = "utextures2D[frame.groundCells]",
+        ["uGroundBlendMap"] = "textures2D[frame.groundBlendMap]", ["uGroundOverlay"] = "textures2D[frame.groundOverlay]",
+        ["uGroundColourMap"] = "textures2D[frame.groundColourMap]",
+        ["uGroundHeightArray"] = "textures2DArray[frame.groundHeightArray]", ["uGroundRelief"] = "textures2D[frame.groundRelief]",
+        ["uGroundDisplace"] = "frame.groundDisplace", ["uGroundReliefTune"] = "frame.groundReliefTune",
+        ["uGroundBlend"] = "frame.groundBlend",
         ["uGiIrradiance"] = "textures2D[frame.giIrradiance]",
         ["uGiDistance"] = "textures2D[frame.giDistance]", ["uGiBase"] = "textures2D[frame.giBase]",
         ["uLightGrid"] = "frame.lightGrid", ["uLightCells"] = "textures2D[frame.lightCells]", ["uLightIndex"] = "textures2D[frame.lightIndex]",
@@ -456,7 +502,7 @@ static partial class NativeShaders
 /// <summary>
 /// The C# side of <see cref="NativeShaders.FrameBlock"/> (std140; offsets checked against the reflection by a test).
 /// </summary>
-[StructLayout(LayoutKind.Explicit, Size = 9664)]
+[StructLayout(LayoutKind.Explicit, Size = 9872)]
 unsafe struct FrameConstants
 {
     /// <summary>
@@ -834,6 +880,156 @@ unsafe struct FrameConstants
     [FieldOffset(9648)] public uint AtmoVolumeLut;
 
     /// <summary>
+    /// <c>uGroundCoarseRect</c>: the coarse heightmap's world rectangle (from <c>uCoarseRect</c>), for terrain-object blending.
+    /// </summary>
+    [FieldOffset(9664)] public Vector4 GroundCoarseRect;
+
+    /// <summary>
+    /// <c>uGroundFineRect</c>: the fine heightmap's world rectangle (from <c>uFineRect</c>).
+    /// </summary>
+    [FieldOffset(9680)] public Vector4 GroundFineRect;
+
+    /// <summary>
+    /// <c>uGroundCoarseCells</c>: samples minus one of the coarse heightmap (from <c>uCoarseCells</c>).
+    /// </summary>
+    [FieldOffset(9696)] public Vector2 GroundCoarseCells;
+
+    /// <summary>
+    /// <c>uGroundFineCells</c>: samples minus one of the fine heightmap (from <c>uFineCells</c>).
+    /// </summary>
+    [FieldOffset(9704)] public Vector2 GroundFineCells;
+
+    /// <summary>
+    /// <c>uGroundFineBand</c>: world units over which the fine heightmap fades into the coarse grid (from <c>uFineBand</c>).
+    /// </summary>
+    [FieldOffset(9712)] public float GroundFineBand;
+
+    /// <summary>
+    /// <c>uGroundHasFine</c>: non-zero while the terrain has published its fine heightmap (from <c>uHasFine</c>).
+    /// </summary>
+    [FieldOffset(9716)] public int GroundHasFine;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundHeightCoarse</c>, the whole-world heightmap (from <c>uHeightCoarse</c>).
+    /// </summary>
+    [FieldOffset(9720)] public uint GroundHeightCoarse;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundHeightFine</c>, the loaded region's heightmap (from <c>uHeightFine</c>).
+    /// </summary>
+    [FieldOffset(9724)] public uint GroundHeightFine;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundColour</c>, the colour-map-tinted ground colour map (from <c>uGiGround</c>).
+    /// </summary>
+    [FieldOffset(9728)] public uint GroundColour;
+
+    /// <summary>
+    /// <c>uGroundRegion</c>: x0, z0, 1/width, 1/depth of the streamed terrain overlay and colour windows (z = 0 while not ready).
+    /// </summary>
+    [FieldOffset(9744)] public Vector4 GroundRegion;
+
+    /// <summary>
+    /// <c>uGroundCellGrid</c>: biome blend cells along X and Z (x = 0 while terrain textures are not loaded).
+    /// </summary>
+    [FieldOffset(9760)] public Vector2 GroundCellGrid;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundDiffuse</c>, the near terrain layer diffuse array.
+    /// </summary>
+    [FieldOffset(9768)] public uint GroundDiffuse;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundDiffuseFar</c>, the far terrain layer diffuse array.
+    /// </summary>
+    [FieldOffset(9772)] public uint GroundDiffuseFar;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundNormal</c>, the near terrain layer normal array.
+    /// </summary>
+    [FieldOffset(9776)] public uint GroundNormal;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundNormalFar</c>, the far terrain layer normal array.
+    /// </summary>
+    [FieldOffset(9780)] public uint GroundNormalFar;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundParams</c>, the per-biome terrain parameter texture.
+    /// </summary>
+    [FieldOffset(9784)] public uint GroundParams;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundCells</c>, the integer biome cell lookup texture.
+    /// </summary>
+    [FieldOffset(9788)] public uint GroundCells;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundBlendMap</c>, the whole-world biome blend weight map.
+    /// </summary>
+    [FieldOffset(9792)] public uint GroundBlendMap;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundOverlay</c>, the local grass/dirt/road overlay window.
+    /// </summary>
+    [FieldOffset(9796)] public uint GroundOverlay;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundColourMap</c>, the local high-resolution terrain colour tint window.
+    /// </summary>
+    [FieldOffset(9800)] public uint GroundColourMap;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundHeightArray</c>, the per-layer integrated terrain relief height array.
+    /// </summary>
+    [FieldOffset(9804)] public uint GroundHeightArray;
+
+    /// <summary>
+    /// <c>uGroundDisplace</c>: x active terrain displacement depth (0 off), y displacement end distance, z overlay relief share, w broad cut.
+    /// </summary>
+    [FieldOffset(9808)] public Vector4 GroundDisplace;
+
+    /// <summary>
+    /// <c>uGroundReliefTune</c>: x target slope, y scale follow power, z max depth over reference depth, w tessellation detail.
+    /// </summary>
+    [FieldOffset(9824)] public Vector4 GroundReliefTune;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundRelief</c>, the per-layer relief steepness scale texture.
+    /// </summary>
+    [FieldOffset(9840)] public uint GroundRelief;
+
+    /// <summary>
+    /// <c>uGroundFarLod</c>: the far-array level threshold from which a ground layer sample reads the far arrays (the terrain's <c>uFarLod</c>).
+    /// </summary>
+    [FieldOffset(9844)] public float GroundFarLod;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundDiffuseMid</c>, the tier 1 near terrain layer diffuse array.
+    /// </summary>
+    [FieldOffset(9848)] public uint GroundDiffuseMid;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundNormalMid</c>, the tier 1 near terrain layer normal array.
+    /// </summary>
+    [FieldOffset(9852)] public uint GroundNormalMid;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundDiffuseHigh</c>, the tier 2 near terrain layer diffuse array.
+    /// </summary>
+    [FieldOffset(9856)] public uint GroundDiffuseHigh;
+
+    /// <summary>
+    /// The bindless index of <c>uGroundNormalHigh</c>, the tier 2 near terrain layer normal array.
+    /// </summary>
+    [FieldOffset(9860)] public uint GroundNormalHigh;
+
+    /// <summary>
+    /// <c>uGroundBlend</c>: 1 while the terrain-object blend is on (<see cref="GroundBandShaders.Enabled"/>, the <c>groundblend</c> switch).
+    /// </summary>
+    [FieldOffset(9864)] public float GroundBlend;
+
+    /// <summary>
     /// The frame-global uniform each member holds (<see cref="FrameGlobals"/> names, as <c>SkyRenderer</c> publishes them): offset and size.
     /// </summary>
     public static readonly (string Name, int Offset, int Size)[] Uniforms =
@@ -851,6 +1047,10 @@ unsafe struct FrameConstants
         ("uFoliageNear", 8976, 16), ("uModLight", 8992, Sky.LightingHooks.MaxVectors * 16), ("uGiRoom", 9520, 32), ("uLightModel", 9552, 16),
         ("uAtmoVolume", 9568, 16), ("uAtmoVolumeRays", 9584, 16), ("uAtmoVolumeWeather", 9600, 16), ("uAtmoAmbientShape", 9616, 16),
         ("uAtmoVolumeLutParams", 9632, 16),
+        ("uCoarseRect", 9664, 16), ("uFineRect", 9680, 16), ("uCoarseCells", 9696, 8), ("uFineCells", 9704, 8),
+        ("uFineBand", 9712, 4), ("uHasFine", 9716, 4),
+        ("uGroundRegion", 9744, 16), ("uGroundCellGrid", 9760, 8),
+        ("uGroundDisplace", 9808, 16), ("uGroundReliefTune", 9824, 16), ("uGroundFarLod", 9844, 4), ("uGroundBlend", 9864, 4),
     ];
 
     /// <summary>
@@ -872,6 +1072,16 @@ unsafe struct FrameConstants
         ("uModTexture0", BindlessKind.Texture2D, 9504), ("uModTexture1", BindlessKind.Texture2D, 9508),
         ("uModTexture2", BindlessKind.Texture2D, 9512), ("uModTexture3", BindlessKind.Texture2D, 9516),
         ("uAtmoVolumeLut", BindlessKind.Texture2D, 9648),
+        ("uHeightCoarse", BindlessKind.Texture2D, 9720), ("uHeightFine", BindlessKind.Texture2D, 9724),
+        ("uGiGround", BindlessKind.Texture2D, 9728),
+        ("uGroundDiffuse", BindlessKind.Texture2DArray, 9768), ("uGroundDiffuseFar", BindlessKind.Texture2DArray, 9772),
+        ("uGroundNormal", BindlessKind.Texture2DArray, 9776), ("uGroundNormalFar", BindlessKind.Texture2DArray, 9780),
+        ("uGroundDiffuseMid", BindlessKind.Texture2DArray, 9848), ("uGroundNormalMid", BindlessKind.Texture2DArray, 9852),
+        ("uGroundDiffuseHigh", BindlessKind.Texture2DArray, 9856), ("uGroundNormalHigh", BindlessKind.Texture2DArray, 9860),
+        ("uGroundParams", BindlessKind.Texture2D, 9784), ("uGroundCells", BindlessKind.UintTexture2D, 9788),
+        ("uGroundBlendMap", BindlessKind.Texture2D, 9792), ("uGroundOverlay", BindlessKind.Texture2D, 9796),
+        ("uGroundColourMap", BindlessKind.Texture2D, 9800), ("uGroundHeightArray", BindlessKind.Texture2DArray, 9804),
+        ("uGroundRelief", BindlessKind.Texture2D, 9840),
     ];
 }
 

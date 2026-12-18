@@ -621,6 +621,10 @@ static class AtmosphereShaders
         float atmoMetalness = 0.0;   // the surface's metalness (a worn item's colour map blue, CharacterShaders), set before kenshiLight / stageLight; 0 dielectric
         float atmoMetalDiffuse = 0.0;   // how much of a metal's diffuse is kept (Meitou's estimated metal, kenshiLight)
         vec3 atmoSurfaceNormal = vec3(0.0);   // the surface's own normal under its normal map (terrain, objects), set before kenshiLight; zero: none
+        // The normal the indirect light (the sky's ambient, the probes and the radiance cache) takes where it is not n; zero: n. The ground's contact
+        // heap
+        // on an object sets the ground's own (Shaders.MeshFragment groundBlendSurface), so it takes the terrain's indirect light and hue beside it.
+        vec3 atmoIndirectNormal = vec3(0.0);
         // The normal the sun's terms take. Meitou's soft grazing sun (uAtmoParams.w, optional): where the sun grazes the surface itself its bumps shadow each other,
         // which a normal map cannot show, so the map fades out of the sun's light below 24 degrees and is gone at 6 and on a surface facing away.
         vec3 atmoSunNormal(vec3 n)
@@ -663,16 +667,27 @@ static class AtmosphereShaders
         }
         vec3 stageLight(vec3 albedo, vec3 n, vec3 v, vec3 l, float gloss, bool hdr) { return rttLight(albedo, n, v, l, gloss, hdr, vec3(clamp(dot(n, l), 0.0, 1.0)), 0.6); }
         // What a lit fragment writes to the GI resolve's surface target (GiResolveShaders.WithAlbedo; RGBA32UI, 0: no probes here), set by kenshiLight:
-        // x, y the shading normal's octahedral position (16 bits each), z sqrt(albedo) red | green << 8, w blue | takes the probes << 8 | interior << 9 | gloss << 10
+        // x, y the shading normal's octahedral position (16 bits each), z sqrt(albedo) red | green << 8 (| a fillet's drop << 16 and share << 24,
+        // atmoFilletDrop), w blue | takes the probes << 8 | interior << 9 | gloss << 10
         // (with the reflections on or the lamps traced: 1 + gloss * 62, else 0) | traced << 16 | receiver << 17 (with the traced sun, docs/render-shadows.md "Traced sun": also from the
         // programs that read the probes themselves) | lamp receiver << 19 (a character, with its normal and albedo, while the lamps are traced) | puddle << 20
         // (atmoPuddle, with the reflections on; a lamp receiver's bits 20-31 are its own, CharacterShaders) | plant << 22 and its gloss * 31 << 23 (grass
-        // and foliage, with their normal and albedo, while the lamps are traced).
+        // and foliage, with their normal and albedo, while the lamps are traced) | fillet << 31 (atmoFillet).
         uvec4 giAlbedoOut = uvec4(0u);
         bool giInterior = false;
         // An interior fragment seen from the street (BuildingLodShaders: the outward walls of a viewed building's shell): bit 30 of its surface, on
         // what is not a character.
         bool atmoStreet = false;
+        // A terrain-object sand/ground fillet pixel (bit 31 of giAlbedoOut.w on non-characters): GTAO's blur guide, GiCache and traced sun treat its
+        // normal and ray origin as a smooth fillet rather than a 90-degree wall corner.
+        bool atmoFillet = false;
+        // How far a fillet pixel's indirect light is taken down and out from the face, world units: its height over the ground at the contact, none
+        // at the band's top, so the radiance cache lights the band as the ground it meets there and as the face at its top (GiCacheShaders
+        // texelSurface). In bits 16-23 of the surface target's z in 32nds: a fillet pixel keeps no metal's specular there, the band is sand.
+        float atmoFilletDrop = 0.0;
+        // How much of a fillet pixel's indirect light is the ground's, the rest the face's (tobIndirectShare): the radiance cache takes the
+        // two apart and mixes them by it (GiCacheShaders texelSurface). In bits 24-31 of the surface target's z.
+        float atmoFilletShare = 1.0;
         // The sun term the traced sun's pass adds where its rays reach (location 2, GiResolveShaders.WithAlbedo), before the haze, and the kind of surface, set before kenshiLight:
         // 0 solid, 1 grass, 2 foliage cards, 3 characters; below 0: stays with the cascades (impostors, whose quad is not their surface).
         vec3 tracedSunOut = vec3(0.0);
@@ -785,10 +800,11 @@ static class AtmosphereShaders
             {
                 tracedSunOut = albedo * (ATMO_PI * diffuseNl * tracedSun * fresnelDiffuse) + tracedSun * sunGlint / ATMO_PI;
                 giAlbedoOut.xy = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
-                giAlbedoOut.w = (giInterior ? 512u : 0u) | 65536u | (uint(atmoReceiver) << 17);
+                giAlbedoOut.w = (giInterior ? 512u : 0u) | 65536u | (uint(atmoReceiver) << 17) | (atmoFillet && atmoReceiver != 3 ? 2147483648u : 0u);
             }
             float env = uAtmoLight.w;
-            vec3 envDiffuse = atmoIrradiance(n) * fresnelDiffuse * am.rgb * env;
+            vec3 nInd = dot(atmoIndirectNormal, atmoIndirectNormal) > 0.5 ? atmoIndirectNormal : n;
+            vec3 envDiffuse = atmoIrradiance(nInd) * fresnelDiffuse * am.rgb * env;
             // Meitou probe GI: the probes' irradiance (sky seen past the geometry, light bounced off it) in place of the sky's, and the sky's
             // reflection dimmed as much as the probes dim the sky (an occluded corner reflects no sky).
             float specularOcclusion = 1.0;
@@ -818,6 +834,7 @@ static class AtmosphereShaders
             // Every lit fragment of an interior says so (bit 9), whatever else it writes.
             if (giInterior) giAlbedoOut.w |= 512u;
             if (atmoStreet) giAlbedoOut.w |= 1073741824u;
+            if (atmoFillet && atmoReceiver != 3) giAlbedoOut.w |= 2147483648u;
             #ifndef GI_IN_SHADER
             // The GI resolve (uGiParams.z, docs/render-gi.md "Resolve"): the sky's ambient here, the albedo out for the post pass that swaps in the probes.
             // z is bits: 1 the resolve, 2 the reflections, which want every lit surface and its gloss too (docs/render-gi.md "Reflections"), 4 the traced sun.
@@ -827,7 +844,7 @@ static class AtmosphereShaders
             bool lampSurface = !useGi && (giFlags & 80) == 80;
             if (useGi ? (giFlags & 3) != 0 : (giFlags & 2) != 0 || lampSurface)
             {
-                uvec2 o = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
+                uvec2 o = uvec2((giOct(nInd) * 0.5 + 0.5) * 65535.0 + 0.5);
                 uvec3 c = uvec3(sqrt(clamp(albedo, 0.0, 1.0)) * 255.0 + 0.5);
                 uint stored = c.b | (useGi || lampSurface ? 256u : 0u) | (giInterior ? 512u : 0u);
                 bool glossStored = (giFlags & 18) != 0;   // for the reflections and the traced lamps' highlights
@@ -837,7 +854,9 @@ static class AtmosphereShaders
                 // what they change by this fragment's own environment BRDF (SsrShaders.Apply). Read as a dielectric's, a metal kept its whole reflection
                 // of the sky in a shut room.
                 uint specular = 0u;
-                if (glossStored && atmoMetalness > 0.0)
+                if (atmoFillet && atmoReceiver != 3)
+                    specular = (uint(clamp(atmoFilletDrop, 0.0, 7.96) * 32.0) << 16) | (uint(clamp(atmoFilletShare, 0.0, 1.0) * 255.0 + 0.5) << 24);
+                else if (glossStored && atmoMetalness > 0.0)
                 {
                     uvec3 s = uvec3(sqrt(clamp(specColour, 0.0, 1.0)) * 255.0 + 0.5);
                     specular = (s.r << 16) | (s.g << 24);
@@ -845,19 +864,20 @@ static class AtmosphereShaders
                 }
                 if ((giFlags & 2) != 0 && atmoPuddle) stored |= 536870912u;   // the reflections' sky is the dome's (SsrShaders ssrPuddle)
                 if (atmoStreet) stored |= 1073741824u;
+                if (atmoFillet && atmoReceiver != 3) stored |= 2147483648u;
                 giAlbedoOut = uvec4(o, c.r | (c.g << 8) | specular, stored);
 
                 // The resolve swaps the sky's diffuse ambient for the probes' and leaves the reflection: without the reflections (giFlags 2), a room's
                 // surfaces and metal mirrored the whole sky, bright beads on a bed's studs and the stair treads in a closed room (Observed, save lamp, the
                 // Storm House). They take the occlusion of the path that reads the probes itself (below): the probes' light over the sky's.
                 if (useGi && (giFlags & 2) == 0 && (giInterior || atmoMetalness > 0.0))
-                    specularOcclusion = giSkyOcclusion(world, n, v, envDiffuse, giInterior);
+                    specularOcclusion = giSkyOcclusion(world, nInd, v, envDiffuse, giInterior);
             }
             else
                     #endif
             if (useGi)
             {
-                vec4 gi = giIrradiance(world, n, v, giInterior);
+                vec4 gi = giIrradiance(world, nInd, v, giInterior);
                 gi.rgb = giSurfaceIrradiance(gi.rgb, envDiffuse, giInterior);
                 gi.a = giWeight(gi.a, giInterior);
                 float sky = dot(envDiffuse, vec3(0.2126, 0.7152, 0.0722));

@@ -192,6 +192,11 @@ static class BuildingLodShaders
             flat in float vScaffold;
             in vec3 vWetPos;
             in vec2 vToAxis;
+            uniform int uFadeMode;
+            uniform sampler2D uInteriorMask;
+            uniform bool uInteriorCut;
+            uniform bool uHasInteriorMask;
+            """ + "\n" + InteriorMaskRenderer.FrontGlsl + """
             float gridLine(float v) { float f = fract(v); return min(f, 1.0 - f); }
             float ditherValue() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
             """ + OpacityDither.Function + """
@@ -213,6 +218,27 @@ static class BuildingLodShaders
         // A site takes no dust: the game builds its parts' material without DUST (docs/formats/runtime-materials.md, buildings under construction).
         f = Literal(f, "if (((uSurface & 1u) != 0u || ((uSurface & 16u) != 0u && uWeatherDust.w > 0.5)) && dustAmount > 0.0)",
             "if ((((uSurface & 1u) != 0u && vScaffold < 2.0) || ((uSurface & 16u) != 0u && uWeatherDust.w > 0.5)) && dustAmount > 0.0)");
+
+        // Terrain-object blend covers all eligible outdoor building parts and map features (uFadeMode bit 4), using the per-mesh band height (bits
+        // 8..15)
+        // while strictly excluding interiors, inward walls of opened shells, pixels inside an interior mask, construction sites and placement ghosts.
+        f = Literal(f, """
+            bool groundBlendOn = (uSurface & (1u | 16u)) != 0u && !inside && !giInterior;
+            float groundBlendBand = TOB_HEIGHT;
+            """, """
+            bool groundBlendOn = (uFadeMode & 4) != 0 && vScaffold < 2.0 && !inside && !giInterior
+                && (shell <= 0.25 || atmoStreet)
+                && uFlatColour.x >= -0.5 && dot(uFlatColour, uFlatColour) == 0.0;
+            if (groundBlendOn && uHasInteriorMask)
+            {
+                vec4 ir = texelFetch(uInteriorMask, ivec2(gl_FragCoord.xy), 0);
+                float id = 1.0 / gl_FragCoord.w;
+                bool irFloor = ir.g < 0.0 && -ir.g >= ir.a - 0.3;
+                float irBack = (irFloor ? ir.a + 24.0 : ir.a) + 1.5;
+                if (ir.a > 0.0 && id < irBack && id > interiorFront(ir)) groundBlendOn = false;
+            }
+            float groundBlendBand = max(float((uFadeMode >> 8) & 255), 1.0) * (1.0 / 16.0);
+            """);
 
         return f;
     }
@@ -307,19 +333,8 @@ static class BuildingLodShaders
         // The viewer's plain lighting is overwritten by the game sky's lighting: compute it only where it is used (the same values).
         f = Literal(f, "uniform sampler2D uNormal;\n", "uniform sampler2D uNormal;\nuniform sampler2D uMetal;\nuniform uint uMetalMap;\n");
         f = Literal(f, "if (uFogDistance > 0.0 && uAtmoParams.x > 0.5) colour = kenshiLight(albedo, n, v, glossLit, vWorld);\n", "");
-        f = Literal(f, """
-            vec3 l = normalize(uLightDir);
-            vec3 v = normalize(uEye - vWorld);
-            float diff = max(dot(n, l), 0.0);
-            float hemi = 0.5 + 0.5 * n.y;
-            vec3 ambient = mix(vec3(0.22, 0.20, 0.18), vec3(0.42, 0.45, 0.50), hemi);
-            vec3 h = normalize(l + v);
-            float spec = pow(max(dot(n, h), 0.0), 8.0 + 56.0 * gloss) * gloss * uSpecular * 0.5;
-            vec3 sunLight = vec3(1.0, 0.97, 0.92);
-            vec3 colour = albedo * (ambient + diff * sunLight) + spec * diff * sunLight;
-            """, """
-            vec3 v = normalize(uEye - vWorld);
-            vec3 colour;
+        // Compute room membership before the weather block so terrain-object blend never creeps onto opened interior floors.
+        f = Literal(f, "float glossLit = gloss * uSpecular;", """
             giInterior = mod(floor(vInterior), 2.0) > 0.5;
             // A wall of the shell of a building whose inside is viewed (the instance's half, WorldObjectRenderer.Emit) that does not face the
             // building's middle is seen from the street, whatever hidden part hangs over it (a cornice, a jetty), and so is what faces up (a
@@ -337,16 +352,34 @@ static class BuildingLodShaders
             atmoStreet = shell > 0.25
                 && (shellFace.y > 0.5 && shell < 0.6 || (abs(shellFace.y) <= 0.5 && dot(shellFace.xz, vToAxis) <= 0.3 * length(vToAxis)));
             if (atmoStreet) giInterior = false;
+            float glossLit = gloss * uSpecular;
+            """);
+        f = Literal(f, """
+            vec3 l = normalize(uLightDir);
+            vec3 v = normalize(uEye - vWorld);
+            float diff = max(dot(n, l), 0.0);
+            float hemi = 0.5 + 0.5 * n.y;
+            vec3 ambient = mix(vec3(0.22, 0.20, 0.18), vec3(0.42, 0.45, 0.50), hemi);
+            vec3 h = normalize(l + v);
+            float spec = pow(max(dot(n, h), 0.0), 8.0 + 56.0 * gloss) * gloss * uSpecular * 0.5;
+            vec3 sunLight = vec3(1.0, 0.97, 0.92);
+            vec3 colour = albedo * (ambient + diff * sunLight) + spec * diff * sunLight;
+            """, """
+            vec3 v = normalize(uEye - vWorld);
+            vec3 colour;
             // The game's metalness map (objects.hlsl), then the named metal textures (MetalTextures): what has no colour of its own; rust and paint are saturated.
             atmoMetalness = uMetalMap != 0u ? texture(uMetal, uv).r : 0.0;
             if ((uSurface & 32u) != 0u)
             {
-                float top = max(albedo.r, max(albedo.g, albedo.b));
-                float bare = smoothstep(0.04, 0.16, top) * (1.0 - smoothstep(0.3, 0.6, 1.0 - min(albedo.r, min(albedo.g, albedo.b)) / max(top, 1e-3))) * 0.3;
+                float top = max(baseAlbedo.r, max(baseAlbedo.g, baseAlbedo.b));
+                float baseLow = min(baseAlbedo.r, min(baseAlbedo.g, baseAlbedo.b));
+                float bare = smoothstep(0.04, 0.16, top) * (1.0 - smoothstep(0.3, 0.6, 1.0 - baseLow / max(top, 1e-3))) * 0.3;
+                bare *= 1.0 - groundBlend;
                 atmoMetalness = max(atmoMetalness, bare);
                 atmoMetalDiffuse = 0.85;
                 glossLit = mix(glossLit, mix(0.3, 0.75, glossLit), bare);
             }
+            atmoMetalness *= 1.0 - groundBlend;
             if (uFogDistance > 0.0 && uAtmoParams.x > 0.5) colour = kenshiLight(albedo, n, v, glossLit, vWorld);
             else
             {
@@ -454,7 +487,6 @@ static class BuildingLodShaders
     /// the main view has none.
     /// </summary>
     const string CutVolumes = """
-        uniform int uFadeMode;
         uniform uint uCutVolumes;
         uniform vec4 uCutRanges[4];
         uniform vec4 uCutPlanes[32];
@@ -492,7 +524,7 @@ static class BuildingLodShaders
 
         // A see-through item casts through the dither (a still pattern, which the shadow's filter blurs).
         return Replace(f, @"void\s+main\s*\(\s*\)\s*\{",
-            "uniform uint uSurface;\n" + ScaffoldFunctions + "\n" + CutVolumes
+            "uniform uint uSurface;\nuniform int uFadeMode;\n" + ScaffoldFunctions + "\n" + CutVolumes
             + "\nvoid main()\n{\n    if (vRange.x > 0.5 || vRange.y <= 0.5) discard;\n"
             + "    if ((uFadeMode & 2) != 0 && inCutVolume(vWorld)) discard;\n"
             + "    if (uAlphaSource == 4 && opacityDither() >= texture(uDiffuse2, vUv * uTile).r) discard;\n" + ScaffoldTest);
@@ -544,6 +576,7 @@ static class BuildingLodShaders
         ["uGlassScene"] = "textures2D[pc.normal2]",
         // The interior cut: the view's mask, for the draws of map features over it (fadeMode bit 2, WorldObjectRenderer.Batch.Cut).
         ["uInteriorCut"] = "(view.interiorCut != 0u && (pc.fadeMode & 2) != 0)",
+        ["uHasInteriorMask"] = "(view.interiorCut != 0u)",
         ["uCutVolumes"] = "view.cutVolumes",
         ["uCutRanges"] = "view.cutRanges",
         ["uCutPlanes"] = "view.cutPlanes",
@@ -569,12 +602,14 @@ static class BuildingLodShaders
     /// <summary>
     /// The colour program; the full one (not <paramref name="solid"/>) also has the interior cut (<see cref="InteriorMaskRenderer.WithCut"/>).
     /// <paramref name="lean"/>: lit without the sun shadows and probe GI (<see cref="LeanLighting"/>). <paramref name="feedback"/>: enables
-    /// GPU texture mip feedback writes to set 2 binding 0.
+    /// GPU texture mip feedback writes to set 2 binding 0. <paramref name="groundBlend"/>: includes terrain-object blend code; false compiles a
+    /// lean variant without the ground material sampler block for reflections, interiors, props and distant draws.
     /// </summary>
-    public static string FragmentNative(bool solid = false, bool lean = false, bool feedback = false)
+    public static string FragmentNative(bool solid = false, bool lean = false, bool feedback = false, bool groundBlend = true)
     {
         string f = solid ? Fragment(true) : InteriorMaskRenderer.WithCut(Fragment());
         if (lean) f = LeanLighting.Define(f);
+        if (!groundBlend) f = f.Insert(f.IndexOf('\n') + 1, "#define NO_GROUND_BLEND\n");
         string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f, NativeShaders.Map(Own), PushMembers));
         return feedback ? TextureFeedback.EnableShader(native, metalMap: true, earlyDepth: solid) : native;
     }
@@ -584,8 +619,9 @@ static class BuildingLodShaders
     /// </summary>
     public static string BlendedNative(bool feedback = false)
     {
-        string native = Gi.GiResolveShaders.WithAlbedo(
-            NativeShaders.Port(InteriorMaskRenderer.WithCut(Fragment(blended: true)), NativeShaders.Map(Own), PushMembers), inShader: true);
+        string f = InteriorMaskRenderer.WithCut(Fragment(blended: true));
+        f = f.Insert(f.IndexOf('\n') + 1, "#define NO_GROUND_BLEND\n");
+        string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f, NativeShaders.Map(Own), PushMembers), inShader: true);
         return feedback ? TextureFeedback.EnableShader(native, metalMap: true, earlyDepth: false) : native;
     }
 
@@ -687,7 +723,8 @@ struct ObjectPush
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(68)] public uint Normal2;
     /// <summary>
-    /// 1: a distant town's per-vertex fade; 2: the interior cut (map features over a mask, a shadow pass's cut volumes).
+    /// 1: a distant town's per-vertex fade; 2: the interior cut (map features over a mask, a shadow pass's cut volumes); 4: terrain-object blend,
+    /// with bits 8..15 holding its band height in 1/16 world units.
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(72)] public int FadeMode;
     /// <summary>

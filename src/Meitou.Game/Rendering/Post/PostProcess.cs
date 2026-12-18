@@ -142,6 +142,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _giApplyPass?.P.Dispose();
         _linearMergePass?.P.Dispose();
         _linearLight?.Dispose();
+        _groundSidePass?.Dispose();
         _aoApplyPass?.P.Dispose();
         _flowTexture?.Dispose();
         _perturbationTexture?.Dispose();
@@ -825,6 +826,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _tracedTerm = _tracedMask = _tracedScratch = _lampScratch = _lampFiltered = _lampTotal = _lampTotal1 = null;
         _lampLost = _ssrHit = _ssrLow = null;
         _characterVisibility = null;
+        ReleaseGroundSide();
         FreeLateFogShadow();
         _lateParticles.Free();
         _fireLight.Free();

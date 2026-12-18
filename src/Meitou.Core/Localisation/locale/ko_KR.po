@@ -1260,6 +1260,9 @@ msgstr "추적 카메라 측면"
 msgid "Font size"
 msgstr "글꼴 크기"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "건물, 바위, 나무줄기 밑동에 모래와 흙이 쌓여 땅과 닿는 곳에 딱딱한 선이 생기지 않습니다."
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "모래, 진흙, 눈 위의 발자국과 끌린 자국. 바람과 비에 지워집니다."
 
@@ -9902,6 +9905,12 @@ msgstr "게임은 태양과 램프의 하이라이트를 자체 확산광이 뜻
 
 msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
 msgstr "레이 트레이싱 풀 그림자에서는 풀 카드마다 스프라이트 가장자리에서 햇빛을 완전히 막거나 전혀 막지 않습니다. Meitou는 그림자 광선이 덮는 범위 중 카드의 스프라이트가 차지하는 비율을 읽어, 얇은 풀은 햇빛을 조금 통과시키고 빽빽한 덤불은 여전히 그림자를 드리웁니다(docs/render-shadows.md \"Grass coverage\")"
+
+msgid "Ground blend"
+msgstr "지면 블렌드"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "게임은 건물, 바위, 나무줄기를 땅에 그대로 꽂아 그려서 폴리곤이 지형과 만나는 곳에 뚜렷한 선이 생긴다. Meitou는 땅 자체의 모래와 흙을 그 밑동에 쌓아 올리고(키가 큰 물체일수록 많이, 벽에서는 최대 2유닛) 옆의 땅처럼 비춘다(KenshiNative의 지형 블렌드; docs/render-objects.md \"Terrain-object blend\")"
 
 msgid "Linear lighting"
 msgstr "선형 조명"

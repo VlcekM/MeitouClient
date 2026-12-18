@@ -39,9 +39,14 @@ sealed class CompositeGtao : IDisposable
     readonly SampledTexture _point;
 
     /// <summary>
-    /// The pack and the depth filter, made on first use.
+    /// The packs ([0] without the surface target, [1] with it) and the depth filter, made on first use.
     /// </summary>
-    Program? _pack, _depthLevel;
+    readonly Program?[] _pack = new Program?[2];
+
+    /// <summary>
+    /// See <see cref="_pack"/>.
+    /// </summary>
+    Program? _depthLevel;
 
     /// <summary>
     /// The gathers and the blur's guides, each made on first use: [0] without the surface target, [1] with it.
@@ -154,7 +159,7 @@ sealed class CompositeGtao : IDisposable
         int h = scene.Desc.Height;
         EnsurePacked(w, h);
 
-        Pack(composite, cmd, scene, depth, i, w, h);
+        Pack(composite, cmd, scene, depth, f.Surface, i, w, h);
         BuildLevels(composite, cmd, i, w, h, f.FullSize);
         Search(composite, cmd, target, i, f, up, w, h);
     }
@@ -228,13 +233,16 @@ sealed class CompositeGtao : IDisposable
     }
 
     /// <summary>
-    /// Each pixel's view depth, 0 on the sky, negative on a character's.
+    /// Each pixel's view depth, 0 on the sky, negative on a character's, and bit 0 set on the terrain-object blend's sand fillet.
     /// </summary>
-    void Pack(PostComposite composite, IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in PostComposite.SceneInputs i, int w, int h)
+    void Pack(PostComposite composite, IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, GpuTexture? surface,
+        in PostComposite.SceneInputs i, int w, int h)
     {
-        var p = _pack ??= new Program(_ctx, _vertex, GtaoShaders.Pack, "post gtao pack");
+        bool withSurface = surface is not null;
+        var p = _pack[withSurface ? 1 : 0] ??= new Program(_ctx, _vertex, GtaoShaders.Pack(withSurface), "post gtao pack");
         p.P.Bind(p.P.Sampler("uDepth"), _point with { View = depth.View() });
         p.P.Bind(p.P.Sampler("uScene"), _point with { View = scene.View() });
+        if (surface is not null) p.P.Bind(p.P.Sampler("uSurface"), _point with { View = surface.View() });
         p.Set("uNearFar", i.Near, i.Far);
         composite.Fullscreen(cmd, p.P, _packed!.Attachment(), _packed.Desc.Format, w, h);
     }
@@ -329,7 +337,7 @@ sealed class CompositeGtao : IDisposable
     /// </summary>
     public void Dispose()
     {
-        foreach (var p in (ReadOnlySpan<Program?>)[_pack, _depthLevel, _blur, .. _gather, .. _guideProgram, _apply]) p?.P.Dispose();
+        foreach (var p in (ReadOnlySpan<Program?>)[.. _pack, _depthLevel, _blur, .. _gather, .. _guideProgram, _apply]) p?.P.Dispose();
         _packed?.Dispose();
         _guide?.Dispose();
     }

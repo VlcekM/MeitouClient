@@ -165,7 +165,7 @@ sealed class GpuObjectPart
     /// <summary>
     /// What a native draw needs, per program (<see cref="WorldObjectRenderer"/>).
     /// </summary>
-    public ObjectNativeMesh ColourNative, DepthNative, ColourSolidNative, BlendedNative;
+    public ObjectNativeMesh ColourNative, DepthNative, ColourSolidNative, BlendedNative, ColourNoBlendNative, ColourSolidNoBlendNative;
 }
 
 /// <summary>
@@ -1221,6 +1221,12 @@ sealed class ObjectPartMaterial(SurfaceMaterial? material, WorldTexture? diffuse
     /// The DUST define: a building part always has it (docs/formats/runtime-materials.md), a map feature when its material says so.
     /// </summary>
     public bool Dust { get; init; }
+
+    /// <summary>
+    /// Eligible for world-space terrain-object blending: outdoor building parts and static map features (excluding farm crops, double-sided foliage
+    /// cards, emissive parts, see-through opacity items and loose ground items).
+    /// </summary>
+    public bool GroundBlend { get; init; }
 
     /// <summary>
     /// The game's metalness map, where the material names one.

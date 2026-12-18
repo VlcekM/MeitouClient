@@ -402,7 +402,7 @@ sealed class LookPresets(SettingsMenu menu)
             or "Hybrid GI" or WorldFrame.GiCacheSwitch or WorldFrame.TracedGrassSwitch or WorldFrame.SunShadowsChoice
             or WorldFrame.WaterReflectionSlider or "Ground parallax" or "Render scale (upscaler)" => "High impact",
         "Ambient occlusion" or "Ground-truth occlusion" or WorldFrame.GtaoQualitySlider or "Light shafts" or "Water" or "Clouds" or "Cloud shadows"
-            or "Ground trails" or "Ground displacement (tessellation)" or "Ground parallax distance (m)"
+            or "Ground trails" or "Ground blend" or "Ground displacement (tessellation)" or "Ground parallax distance (m)"
             or WorldFrame.ShadowDistanceSlider or WorldFrame.ShadowMapSlider or "Shadow filter 0-2 (Meitou; 0 low-end)" or "Blood on surfaces"
             or "Moving shadows"
             or "Bloody footprints" or "Blood on weapons and gear" or "Water beads" or "Metal on buildings" or "Metal on characters"

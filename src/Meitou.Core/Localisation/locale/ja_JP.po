@@ -1260,6 +1260,9 @@ msgstr "追従カメラの横位置"
 msgid "Font size"
 msgstr "フォントサイズ"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "建物や岩、幹の根元に砂や土が積もり、地面との境目がくっきりした線になりません。"
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "砂、泥、雪の上の足跡と引きずり跡。風雨で消えていきます。"
 
@@ -9902,6 +9905,12 @@ msgstr "ゲームは太陽とランプのハイライトを、自身の拡散光
 
 msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
 msgstr "レイトレーシングによる草の影では、草のカードはスプライトの縁で日光を完全に遮るか、まったく遮らないかのどちらかです。Meitou は影の光線が覆う範囲のうちカードのスプライトが占める割合を読み取るため、薄い草は日光を少し通し、密な茂みは影を落としたままです（docs/render-shadows.md \"Grass coverage\"）"
+
+msgid "Ground blend"
+msgstr "地面ブレンド"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "ゲームは建物や岩、幹を地面にそのまま突き刺して描き、ポリゴンが地形と接する所にくっきりした線が出る。Meitouは地面そのものの砂や土をその根元に吹き寄せ（背の高い物ほど多く、壁では最大2ユニット）、隣の地面と同じように照らす（KenshiNativeの地形ブレンド。docs/render-objects.md \"Terrain-object blend\"）"
 
 msgid "Linear lighting"
 msgstr "リニアライティング"

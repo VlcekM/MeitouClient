@@ -61,9 +61,9 @@ public sealed unsafe partial class PostProcess
     sealed class GtaoPackPass : FullscreenProgram
     {
         /// <summary>
-        /// The scene depth and colour (its alpha marks characters).
+        /// The scene depth, colour (its alpha marks characters), and optional surface target (fillet bit).
         /// </summary>
-        public readonly SamplerSlot Depth, Scene;
+        public readonly SamplerSlot Depth, Scene, Surface;
 
         /// <summary>
         /// The scene depth's planes.
@@ -73,8 +73,8 @@ public sealed unsafe partial class PostProcess
         /// <summary>
         /// Compiles the pack and looks up its slots.
         /// </summary>
-        public GtaoPackPass(GpuContext gpu) : base(gpu, GtaoShaders.Pack, "post gtao pack") =>
-            (Depth, Scene, NearFar) = (P.Sampler("uDepth"), P.Sampler("uScene"), P.Uniform("uNearFar"));
+        public GtaoPackPass(GpuContext gpu, bool surface) : base(gpu, GtaoShaders.Pack(surface), "post gtao pack") =>
+            (Depth, Scene, Surface, NearFar) = (P.Sampler("uDepth"), P.Sampler("uScene"), P.Sampler("uSurface"), P.Uniform("uNearFar"));
     }
 
     /// <summary>
@@ -169,9 +169,9 @@ public sealed unsafe partial class PostProcess
     GtaoDepthLevelPass? _gtaoDepthLevel;
 
     /// <summary>
-    /// The pack, made when first used.
+    /// The packs, each made when first used: [0] without the surface target, [1] with it.
     /// </summary>
-    GtaoPackPass? _gtaoPack;
+    readonly GtaoPackPass?[] _gtaoPack = new GtaoPackPass?[2];
 
     /// <summary>
     /// The gather's depth at the render size (<see cref="GtaoShaders.Pack"/>).
@@ -298,7 +298,7 @@ public sealed unsafe partial class PostProcess
         foreach (var p in _gtaoGuide) p?.P.Dispose();
         _gtaoBlur?.P.Dispose();
         _gtaoApply?.P.Dispose();
-        _gtaoPack?.P.Dispose();
+        foreach (var p in _gtaoPack) p?.P.Dispose();
         _gtaoDepthLevel?.P.Dispose();
     }
 
@@ -336,9 +336,11 @@ public sealed unsafe partial class PostProcess
 
         Gpu.BeginTransientPhase(TransientPhase.FogAndAo);
 
-        var pack = _gtaoPack ??= new GtaoPackPass(Gpu);
+        bool surface = SurfaceReady;
+        var pack = _gtaoPack[surface ? 1 : 0] ??= new GtaoPackPass(Gpu, surface);
         Bind(pack.P, pack.Depth, _sceneDepth);
         Bind(pack.P, pack.Scene, _sceneColour);
+        if (surface) Bind(pack.P, pack.Surface, _giAlbedo);
         pack.P.Set(pack.NearFar, _nearPlane, _farPlane);
         Draw(pack.P, _gtaoPacked);
     }

@@ -491,6 +491,11 @@ public static class Enhancements
             "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term "
                 + "leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps "
                 + "as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"),
+        new("groundblend", "Ground blend", "off", "blended",
+            () => GroundBandShaders.Enabled, v => GroundBandShaders.Enabled = v,
+            "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou "
+                + "drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it "
+                + "as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"),
         new("linear", "Linear lighting", "the game's", "linear",
             () => Sky.LightModel.Linear, v => Sky.LightModel.Linear = v,
             "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or "
