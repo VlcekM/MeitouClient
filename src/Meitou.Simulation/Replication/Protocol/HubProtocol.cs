@@ -578,8 +578,9 @@ public static class HubProtocol
     /// <see cref="Meitou.Simulation.Session.WorldRules.VoiceChat"/>, <see cref="Meitou.Simulation.Session.WorldRules.VoiceRadius"/>).
     /// Version 63: per-job Haul to storage reach (<see cref="Production.PermaJob.HaulReach"/>, <see cref="Production.SetJobHaulReach"/>).
     /// Version 64: coalitions, N-to-N wars, four-tier access, coalition chat, live ally/coalition map pins, and tactical pings.
+    /// Version 65: display-only mod clip drawn pose (<see cref="CharacterSnapshot.DrawnPose"/>).
     /// </summary>
-    public const int Version = 64;
+    public const int Version = 65;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
