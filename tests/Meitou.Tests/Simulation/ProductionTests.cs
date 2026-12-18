@@ -396,11 +396,10 @@ public class ProductionTests
     // ------------------------------------------------------------------ items and research costs
 
     /// <summary>
-    /// A bag holding items stays out of a building's grid with the original's "Container cannot be placed here unless it is empty." (its building
-    /// grid is a <c>backpack_content</c> section); an empty bag goes in.
+    /// A building's grid takes a bag holding items as well as an empty one: the original refuses a full bag only into a CONTAINER's inventory.
     /// </summary>
     [Fact]
-    public void A_building_grid_refuses_a_bag_holding_items_and_takes_an_empty_one()
+    public void A_building_grid_takes_a_bag_holding_items_and_an_empty_one()
     {
         using var rig = new Rig(Database(), Constants, [Well, Farm, Bench]);
         var worker = rig.Add(2, StatsEnumerated.Science, Unit);
@@ -416,10 +415,10 @@ public class ProductionTests
         rig.Put(worker, "empty-bag", 2, -1, x: 1);
         rig.World.RunTick();
 
-        var stored = rig.Machine(2).Storage!.Items.Select(i => i.Record).ToList();
-        Assert.Equal(["empty-bag"], stored);
-        Assert.Contains(carried.Items, i => i.Record == "full-bag");
-        Assert.Contains(rig.World.TakeMessages(), m => m == "Container cannot be placed here unless it is empty.");
+        var stored = rig.Machine(2).Storage!.Items.Select(i => i.Record).Order().ToList();
+        Assert.Equal(["empty-bag", "full-bag"], stored);
+        Assert.Single(rig.Machine(2).Storage!.Items, i => i.Record == "full-bag").Contents!.Items.Single();
+        Assert.DoesNotContain(rig.World.TakeMessages(), m => m == "Container cannot be placed here unless it is empty.");
     }
 
     /// <summary>

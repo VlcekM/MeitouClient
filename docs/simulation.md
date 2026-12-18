@@ -1851,9 +1851,9 @@ squad mates' backpacks; bites of 50) and NPCs are fed by their hunger floor, not
 Inventory moves validate snapshot identity, bounds, occupancy, stack limits and equipment
 type/armour slot. Weapon sections are 10×2 (back) and 7×1 (hip); other equipment slots hold
 one compatible item (the belt: an ITEM with `slot` 14, the lanterns, [lights](formats/lights.md#carried-lanterns)). These are engine constraints, not a complete original-game rule set.
-Backpacks move intact between pockets and their attachment slot; a bag goes inside a bag, a building's or a container's grid only empty
-("Container cannot be placed here unless it is empty.": the original's building grid is a `backpack_content` section,
-[machine inventory sections](formats/save.md#folder-and-state-mapping); `InventoryCommands.SiteGridRefusal`). Equipment moves refresh worn
+Backpacks move intact between pockets and their attachment slot; a bag goes inside a bag (a worn one or one on the ground) only empty
+("Container cannot be placed here unless it is empty."), while a building's grid takes it holding items: the original refuses it only when the
+receiving inventory belongs to a CONTAINER ([holding an item](game/ui-screens.md#6-inventory-trade-dialogue-build)). Equipment moves refresh worn
 appearance and combat gear; pocket armour
 does not grant worn bonuses. Race limits apply to every equipment and prosthetic slot of a character (drag, right click, trade, loot, captive clothing; `ItemInstance.WearableBy`, rule in [holding an item](game/ui-screens.md#6-inventory-trade-dialogue-build)); worn items are never taken off for it. `InventoryCommands.Arrange` and `Inventory.AddTo` follow the original's ARRANGE and auto-add; a limited storage's
 stacks start from 1 (`Inventory.Limited`). Rules: [holding an item](game/ui-screens.md#6-inventory-trade-dialogue-build).
