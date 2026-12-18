@@ -156,6 +156,7 @@ static class ClanSave
         clans.DialogueLocks.AddRange(extras.DialogueLocks);
         clans.DialogueLocks.AddRange(KeptDialogueLockRows(game, extras));
         clans.Memory.AddRange(MemoryRows(game, frozen, extras));
+        clans.Contracts.AddRange(extras.Contracts);
     }
 
     /// <summary>
@@ -337,8 +338,9 @@ static class ClanSave
     }
 
     /// <summary>
-    /// Hands the saved population what the sidecar holds of the clans that the original's records cannot: the clan-owned slaves and what squads
-    /// remember of the clans. A row naming a clan this world does not have is skipped.
+    /// Hands the saved population what the sidecar holds of the clans that the original's records cannot: the clan-owned slaves, what squads
+    /// remember of the clans, the clans' dialogue locks and the clans' characters that hired squads. A row naming a clan this world does not have
+    /// is skipped.
     /// </summary>
     internal static void ReadExtras(World world, SaveGame save, PopulationData data, SavedPopulation context)
     {
@@ -366,6 +368,14 @@ static class ClanSave
             var key = (row.Character.C, row.Character.I);
             if (!context.ClanDialogueLocks.TryGetValue(key, out var locks)) context.ClanDialogueLocks[key] = locks = [];
             locks.Add((faction.Ordinal, row.Dialogue, row.Locked));
+        }
+
+        foreach (var row in saved.Contracts)
+        {
+            if (row.Character.IsNull || row.Key is not (AiSave.TargetKey or AiSave.EmployerKey)) continue;
+
+            var (target, employer) = context.ClanContracts.GetValueOrDefault(row.Platoon, (Hand.Null, Hand.Null));
+            context.ClanContracts[row.Platoon] = row.Key == AiSave.TargetKey ? (row.Character, employer) : (target, row.Character);
         }
     }
 

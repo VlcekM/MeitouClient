@@ -733,6 +733,7 @@ public static class SaveLoader
             HomeRadius = 100,
         };
         AutonomySave.Read(platoon.Record, squad);
+        squad.SavedAi = AiSave.WithClanContract(squad.SavedAi, context.ClanContractOf(platoon.Record));
         FormationSave.Read(platoon.Record, squad);
         ModSquadSave.Read(platoon.Record, squad);
         SquadControlSave.Read(platoon.Record, world, squad);
@@ -982,8 +983,7 @@ public static class SaveLoader
         if (sp is not null)
         {
             sp.PlatoonId = p.Id;
-            context.Platoons.Add(sp);
-            context.ByName[sp.Name] = sp;
+            context.Register(sp);
         }
 
         if (unmade)
@@ -1135,8 +1135,7 @@ public static class SaveLoader
         ReadSavedState(p, platoon);
         world.Platoons.Add(p);
         sp.PlatoonId = p.Id;
-        context.Platoons.Add(sp);
-        context.ByName[sp.Name] = sp;
+        context.Register(sp);
         loaded.WildPlatoons++;
         if (unmade)
             loaded.Notes.Add($"{platoon.Name}: a wild platoon never made by the game; made from its template where it was saved when it activates.");

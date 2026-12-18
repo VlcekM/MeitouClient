@@ -166,7 +166,11 @@ public sealed class PendingCapture
             (pass.Handles.TryGetValue(who, out var hand2) ? sides.Visible(record, hand2) ?? Hand.Null : Hand.Null).Write(record, prefix);
         foreach (var (record, prefix, who) in pass.JobTargets)
         {
-            if (pass.Handles.TryGetValue(who, out var hand3)) (sides.Visible(record, hand3) ?? Hand.Null).Write(record, prefix);
+            if (!pass.Handles.TryGetValue(who, out var hand3)) continue;
+
+            var visible = sides.Visible(record, hand3);
+            (visible ?? Hand.Null).Write(record, prefix);
+            if (visible is null) _extras.NoteContract(record, prefix, hand3);
         }
 
         WriteItemOwners(pass, sides);

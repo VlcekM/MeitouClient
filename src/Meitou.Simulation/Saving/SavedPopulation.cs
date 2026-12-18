@@ -222,6 +222,11 @@ public sealed class SavedPlatoon
     /// </summary>
     bool _savedAiRead;
     /// <summary>
+    /// The clans' characters its contract names as mission target and employer, from the clans' sidecar, set when it is registered
+    /// (<see cref="SavedPopulation.Register"/>): the original's files cannot name a clan's character, so the record holds the null handle.
+    /// </summary>
+    internal (Hand Target, Hand Employer) ClanContract { get; set; } = (Hand.Null, Hand.Null);
+    /// <summary>
     /// What its squad remembered when it last left the world (<see cref="MemorySet"/>; else the record's keys are the memory, read when its squad is
     /// made).
     /// </summary>
@@ -239,7 +244,7 @@ public sealed class SavedPlatoon
     {
         if (Volatile.Read(ref _savedAiRead)) return _savedAi;
 
-        var read = AiSave.Read(Source.Record);
+        var read = AiSave.WithClanContract(AiSave.Read(Source.Record), ClanContract);
         _savedAi = read;
         Volatile.Write(ref _savedAiRead, true);
         return read;
@@ -319,6 +324,28 @@ public sealed class SavedPopulation
     /// Per-clan dialogue locks held on NPCs, by character handle (container and slot), from the clans' sidecar.
     /// </summary>
     public Dictionary<(int C, int I), List<(int Ordinal, string Dialogue, bool Locked)>> ClanDialogueLocks { get; } = [];
+    /// <summary>
+    /// The contracts' mission targets and employers that are clans' characters, by platoon record id, from the clans' sidecar (the record's keys
+    /// hold the null handle).
+    /// </summary>
+    public Dictionary<string, (Hand Target, Hand Employer)> ClanContracts { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The clans' characters a platoon record's contract names as its mission target and employer (<see cref="ClanContracts"/>; null handles when
+    /// none).
+    /// </summary>
+    public (Hand Target, Hand Employer) ClanContractOf(FcsRecord platoon) =>
+        ClanContracts.GetValueOrDefault(platoon.StringId, (Hand.Null, Hand.Null));
+
+    /// <summary>
+    /// Keeps a save's NPC platoon the world made (<see cref="Platoons"/>, <see cref="ByName"/>), with the clans' characters its contract names.
+    /// </summary>
+    internal void Register(SavedPlatoon sp)
+    {
+        sp.ClanContract = ClanContractOf(sp.Source.Record);
+        Platoons.Add(sp);
+        ByName[sp.Name] = sp;
+    }
 
     /// <summary>
     /// The character a handle of the save names, when it is in the world (null otherwise).
