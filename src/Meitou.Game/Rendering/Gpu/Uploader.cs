@@ -16,6 +16,17 @@ public sealed unsafe class Uploader : IGpuUploads
     readonly GpuContext _ctx;
 
     /// <summary>
+    /// Frame number for which <see cref="_touched"/> tracks already-written upload targets.
+    /// </summary>
+    long _touchedFrame = -1;
+
+    /// <summary>
+    /// Resource keys written in the current frame's upload buffer since the last <see cref="TransferBarrier(CommandBuffer)"/>: disjoint writes need
+    /// no intermediate transfer barrier; writing a resource already in this set inserts a barrier and starts a new wave.
+    /// </summary>
+    readonly HashSet<ulong> _touched = [];
+
+    /// <summary>
     /// The uploads of the context.
     /// </summary>
     internal Uploader(GpuContext ctx) => this._ctx = ctx;
@@ -44,8 +55,8 @@ public sealed unsafe class Uploader : IGpuUploads
         var staging = _ctx.Frame.Staging.Write(data);
         var copy = new BufferCopy(staging.Offset, offset, (ulong)data.Length);
         var cmd = Cmd;
+        OrderIfTouched(cmd, BufferKey(target));
         _ctx.Device.Vk.CmdCopyBuffer(cmd, _ctx.Device.BufferAt(staging.Handle.Index), _ctx.Device.BufferAt(target.Handle.Index), 1, &copy);
-        TransferBarrier(cmd);
         _ctx.Frame.Stats.UploadBytes += data.Length;
         if (SpikeLog.Enabled) SpikeLog.Note("upload " + target.Name, data.Length);
     }
@@ -76,13 +87,13 @@ public sealed unsafe class Uploader : IGpuUploads
         }
 
         var cmd = Cmd;
+        OrderIfTouched(cmd, BufferKey(target));
         fixed (BufferCopy* p = copies)
         {
             _ctx.Device.Vk.CmdCopyBuffer(cmd, _ctx.Device.BufferAt(staging.Handle.Index), _ctx.Device.BufferAt(target.Handle.Index),
                 (uint)copies.Length, p);
         }
 
-        TransferBarrier(cmd);
         _ctx.Frame.Stats.UploadBytes += data.Length;
         if (SpikeLog.Enabled) SpikeLog.Note("upload " + target.Name, data.Length);
     }
@@ -103,9 +114,9 @@ public sealed unsafe class Uploader : IGpuUploads
             ImageExtent = new Extent3D(region.Width, region.Height, 1),
         };
         var cmd = Cmd;
+        OrderIfTouched(cmd, TextureKey(target, level, layer));
         _ctx.Device.Vk.CmdCopyBufferToImage(cmd, _ctx.Device.BufferAt(staging.Handle.Index), _ctx.Device.NativeImage(target), ImageLayout.General, 1,
             &copy);
-        TransferBarrier(cmd);
         _ctx.Frame.Stats.UploadBytes += data.Length;
         if (SpikeLog.Enabled) SpikeLog.Note("upload " + target.Desc.Name + (level > 0 ? " mip" : ""), data.Length);
     }
@@ -140,6 +151,48 @@ public sealed unsafe class Uploader : IGpuUploads
     /// <see cref="TransferBarrier(Vk, CommandBuffer)"/> on the context's device.
     /// </summary>
     void TransferBarrier(CommandBuffer cmd) => TransferBarrier(_ctx.Device.Vk, cmd);
+
+    /// <summary>
+    /// Emits a transfer barrier only if <paramref name="key"/> was already written in the current upload wave of this frame.
+    /// </summary>
+    void OrderIfTouched(CommandBuffer cmd, ulong key)
+    {
+        if (_ctx.Frame.Number != _touchedFrame)
+        {
+            _touchedFrame = _ctx.Frame.Number;
+            _touched.Clear();
+        }
+
+        if (_touched.Add(key)) return;
+
+        TransferBarrier(cmd);
+        _touched.Clear();
+        _touched.Add(key);
+    }
+
+    /// <summary>
+    /// Emits a single transfer barrier if any uploads were recorded in this wave on <paramref name="cmd"/> and clears the tracked set (called before
+    /// image-to-image copies on the upload buffer so they see earlier staging writes).
+    /// </summary>
+    internal void Flush(CommandBuffer cmd)
+    {
+        if (!_ctx.Frame.Open || cmd.Handle != _ctx.Frame.UploadCommands.Handle || _ctx.Frame.Number != _touchedFrame || _touched.Count == 0)
+            return;
+
+        TransferBarrier(cmd);
+        _touched.Clear();
+    }
+
+    /// <summary>
+    /// Distinct upload key for a device buffer.
+    /// </summary>
+    internal static ulong BufferKey(DeviceBuffer target) => ((ulong)target.Handle.Index << 1);
+
+    /// <summary>
+    /// Distinct upload key for a texture's mip level and array layer.
+    /// </summary>
+    internal static ulong TextureKey(GpuTexture target, int level, int layer) =>
+        ((ulong)(uint)target.Index << 20) | (((ulong)(uint)layer & 0x7FFFu) << 5) | (((ulong)(uint)level & 0xFu) << 1) | 1UL;
 }
 
 /// <summary>

@@ -726,9 +726,10 @@ public sealed unsafe class GpuAllocator : IDisposable
             switch (kind)
             {
                 case MemoryKind.DeviceLocal:
-                    score = visible ? 1 : 10;
                     if ((shared & (1u << (int)i)) != 0) score = 20;
                     else if (!local) continue;
+                    else if (visible && !_smallIntegratedHeap && !IsRebarType(i)) continue;
+                    else score = visible ? 1 : 10;
                     break;
                 case MemoryKind.Upload:
                     if (!visible || !coherent) continue;

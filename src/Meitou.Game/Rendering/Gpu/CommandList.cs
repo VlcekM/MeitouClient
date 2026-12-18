@@ -722,6 +722,7 @@ public sealed unsafe class CommandList : IGpuCommandList
     {
         if (layerCount <= 0) return;
 
+        _ctx.Uploads.Flush(Handle);
         int levels = Math.Min(src.Desc.Levels, dst.Desc.Levels);
         var aspect = GlConventions.VkAspect(src.Desc);
         var regions = stackalloc ImageCopy[levels];
@@ -742,6 +743,7 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// <inheritdoc/>
     public unsafe void CopyTextureMips(GpuTexture src, int srcBaseLevel, GpuTexture dst, int dstBaseLevel, int levelCount)
     {
+        _ctx.Uploads.Flush(Handle);
         var aspect = GlConventions.VkAspect(src.Desc);
         var regions = stackalloc ImageCopy[levelCount];
         for (int i = 0; i < levelCount; i++)

@@ -30,7 +30,8 @@ of play): with variable-size carving in shared 64 MB blocks, 1286 MB was free bu
 On an integrated GPU with a device-local budget of 512 MB or less and a separate system heap, textures that are only sampled and copied (not
 streamed) and device-local buffers of 1 MB or more prefer that heap's host-only memory types, while its usage plus the request
 (at least a block) stays within half its driver budget. Regular blocks are then 8 MB and streamed slot blocks 2 MB; attachments and streamed
-textures stay local, and resizable BAR is not used for uploads. **Observed** in #1805's save on Low, on an RTX 4090 Laptop with
+textures stay local, and resizable BAR is not used for uploads. On discrete GPUs with a host-visible device-local BAR heap smaller than
+`RebarMinHeap` (1 GiB), that memory type is excluded as a device-local fallback so large device-local blocks do not spill into a 256 MB BAR. **Observed** in #1805's save on Low, on an RTX 4090 Laptop with
 `MEITOU_FORCE_INTEGRATED=1` and `MEITOU_VRAM_BUDGET_MB` giving a 455 MB effective budget: the character editor used 433 MB locally with
 13 character textures, versus 889 MB and zero before.
 PipelineLibrary caches explicit descriptions and records late creation (LatePipelines). Before it makes one it writes a `pipeline` line to
@@ -87,7 +88,8 @@ tracks the hazards). The renderers that know nothing of each other's resources o
 against everything (`cmd.Order()`); the ones that do declare their uses (`Sync.PassUse`/`ResourceStates`
 track whole-resource identity, not independent subresource histories: read/read no barrier, write→access
 requires visibility, read→write execution ordering; `GpuPass` applies the merged dependencies and the
-label immediately, no pass reordering). Repeated upload writes require transfer ordering;
+label immediately, no pass reordering). `Uploader` tracks touched buffer and texture subresources per frame wave and inserts a transfer barrier
+only on repeated writes to the same target or before image-to-image copies (`CopyTextureLayers` / `CopyTextureMips`) on the upload buffer;
 draw-buffer blits/mips/readback follow command order.
 
 A texture made while a frame is open gets its move from UNDEFINED to GENERAL on the frame's pre-frame buffer, submitted after any immediate
