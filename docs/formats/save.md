@@ -1346,7 +1346,7 @@ campaigns keep their platoon after 600 ticks; before, the two on the wild path w
 ### Squad memory
 
 A platoon's memory of characters (`SquadMemory`, [dialogue](../game/dialogue.md#squad-memory)). **Observed** (writer `FUN_1406789e0`, reader `FUN_140678cb0`; the key
-prefix `tags` read from the exe bytes at `1416ffef4`): for entry `i` from 0, the character's handle `tags<i>*`, ints `taglong<i>` / `tagshort<i>` (tag bit sets), float
+prefix `tags` read from the exe bytes at `1416ffef4`): for entry `i` from 0, the key's handle `tags<i>*` (for an NPC its squad's key, [keys](../game/dialogue.md#squad-memory); Meitou writes the character's handle), ints `taglong<i>` / `tagshort<i>` (tag bit sets), float
 `tagtime<i>`; the reader stops at the first missing `taglong<i>`. Meitou (`Saving/MemorySave`) writes the same keys on the PLATOON (time in game hours), plus
 `meitou tags player long` / `short` (int) / `time` (float) for the squad's shared player-faction entry and bool
 `meitou temp ally` (the TEMP ALLY flag for the player, not written by the original). A character the capture wrote no handle for, or a handle that names no character made
