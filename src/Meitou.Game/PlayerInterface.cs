@@ -414,6 +414,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal WorldMap WorldMap => field ??= new(this);
     /// <summary>
+    /// In-game Alt + click-drag tactical ping menu, screen-space VFX, and ping SFX (<see cref="Ui.TacticalPingOverlay"/>).
+    /// </summary>
+    internal TacticalPingOverlay TacticalPings => field ??= new(this);
+    /// <summary>
     /// Trading (docs/simulation.md "Trade", docs/game/ui-screens.md section 6), shown while the world publishes a trade (TradeView), the same in both
     /// UI modes.
     /// </summary>
@@ -964,6 +968,18 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         public InventoryItemView? Item { get; init; }
 
         /// <summary>
+        /// Optional dropdown choices for Meitou UI (<see cref="Ui.Hud.BuildingInspector"/>): when set, renders a dropdown with a little arrow
+        /// instead of a plain toggle button; selecting index <c>i</c> runs <see cref="Action"/> with argument <c>i</c>. Faithful UI continues to
+        /// draw a cycling button.
+        /// </summary>
+        public string[]? DropdownOptions { get; init; }
+
+        /// <summary>
+        /// Currently selected index in <see cref="DropdownOptions"/> (-1 when not a dropdown).
+        /// </summary>
+        public int DropdownSelected { get; init; } = -1;
+
+        /// <summary>
         /// The line's tooltip user strings (the HUD's Fixed tooltip), null for none; a text tooltip wins over rows.
         /// </summary>
         public Dictionary<string, string>? TipProperties => Tooltip is { Length: > 0 } tip ? UiTooltips.TextProperties(Loc.Tr(tip), "fixed")
@@ -1449,7 +1465,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Right && !OverHud(p) && LevelEditorPanel.LevelClearAt(p)) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildDiscard()) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildPickUp(p)) return true;
-        if (button == MouseButton.Left) return LeftDown(p);
+        if (button == MouseButton.Left) return LeftDown(p, alt);
         if (!overPopup && button == MouseButton.Right && WorldMap.InventoryRightClick(p, shift)) return true;
         if (button == MouseButton.Right && ContextMenuWindow.CloseContextMenu()) return true;
         if (overPopup) return true;
@@ -1476,7 +1492,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// A left press past the HUD's own handlers: the interface, the debug world click, a ground item's label, the build mode, else the start of
     /// a selection drag; always taken.
     /// </summary>
-    bool LeftDown(Vector2 p)
+    bool LeftDown(Vector2 p, bool alt)
     {
         // An open menu takes no press: its rows act on the release, a press beside it does nothing (FUN_1407a7f10).
         if (ContextMenuWindow.OpenMenu is not null) return true;
@@ -1497,6 +1513,15 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         }
         if (LevelEditorPanel.LevelEditor && LevelEditorPanel.Transform.Press(p)) return true;
         if (Build.BuildClick()) return true;
+
+        // Alt + Left-click drag in the 3D world opens the radial tactical ping menu.
+        if (alt && !TitleOpen && !CharacterEditor.EditorOpen && !Build.Active && !WorldMap.MapTabShown
+            && Ray(p) is { } pingRay && Picking.MoveHit(pingRay.Origin, pingRay.Direction) is { } pingHit)
+        {
+            TacticalPings.BeginDrag(p, pingHit);
+            return true;
+        }
+
         _dragFrom = p;
         Dragging = false;
         return true;
@@ -1766,6 +1791,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public void MouseMove(Vector2 p)
     {
         Mouse = p;
+        if (TacticalPings.Dragging)
+        {
+            TacticalPings.Move(p);
+            if (NativeMeitouHud) HudComposer!.MouseMove(p);
+            return;
+        }
         if (NativeMeitouHud) HudComposer!.MouseMove(p);
         if (LevelEditorPanel.Transform.Drag(p)) return;
         Production.QueuePointerMove(p);
@@ -1785,6 +1816,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     {
         Mouse = p;
         UiInput++;
+        if (button == MouseButton.Left && TacticalPings.Dragging)
+        {
+            TacticalPings.Release(p);
+            if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
+            return;
+        }
         if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
         if (button == MouseButton.Left) FeedbackPanel.FeedbackButtonUp(p);
         CharacterEditor.EditorPointerUp(button);

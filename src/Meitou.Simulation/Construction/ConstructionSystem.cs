@@ -817,6 +817,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
                 break;
 
+            case SetSiteAccessTier access:
+                ApplyAccessTier(world, reg, faction, access);
+                break;
+
             // The panel enables its name box and tick only for a town of the player's faction (FUN_140722de0).
             case RenameTown rename:
                 if (reg.FindTown(rename.Town) is { } renamed && renamed.Owner == faction
@@ -842,6 +846,33 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                     reg.Touch();
                 }
 
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Updates <see cref="BuildSite.EntryAccess"/>, <see cref="BuildSite.UseAccess"/>, or <see cref="BuildSite.TradeAccess"/> on a player-owned
+    /// site according to <paramref name="access"/>.
+    /// </summary>
+    static void ApplyAccessTier(World world, BuildingRegistry reg, int faction, SetSiteAccessTier access)
+    {
+        if (!Enum.IsDefined(access.Tier)) return;
+        if (reg.Find(access.Site) is not { } site || site.Owner != faction) return;
+
+        switch (access.Target)
+        {
+            case AccessTarget.Entry when site.EntryAccess != access.Tier:
+                site.EntryAccess = access.Tier;
+                reg.Touch();
+                break;
+            case AccessTarget.Use when site.UseAccess != access.Tier && world.Machines.Find(site.Id) is not null:
+                site.UseAccess = access.Tier;
+                reg.Touch();
+                break;
+            case AccessTarget.Trade when site.TradeAccess != access.Tier && world.Machines.Find(site.Id) is not null:
+                site.TradeAccess = access.Tier;
+                reg.Touch();
+                world.Players.Exchange.TouchShops();
                 break;
         }
     }
@@ -2545,7 +2576,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     static float? OwnSource(World world, CharacterCold cold, Production.Machine m, Vector3 at, Func<Vector3, bool>? inTown)
     {
-        if (world.Buildings.Find(m.Site) is not { Complete: true } building || !building.PublicUse && building.Owner != WorkOwner(cold))
+        if (world.Buildings.Find(m.Site) is not { Complete: true } building
+            || !world.Players.MayUseSite(WorkOwner(cold), building))
             return null;
 
         float d = Vector3.DistanceSquared(building.Position, at);

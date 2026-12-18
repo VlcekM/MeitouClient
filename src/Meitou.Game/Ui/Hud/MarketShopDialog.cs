@@ -113,6 +113,8 @@ internal sealed class MarketShopDialog
         float innerW = winR.Width - pad * 2f;
         var (title, subtitle, _) = OverviewMarketTab.DescribeListing(listing, snapshot.PlayerShops);
         if (listing.Visibility == OutpostTradeVisibility.AlliesOnly) title += " [" + Loc.Tr("Allies") + "]";
+        else if (listing.Visibility == OutpostTradeVisibility.Coalition) title += " [" + Loc.Tr("Coalition") + "]";
+        else if (listing.Visibility == OutpostTradeVisibility.Private) title += " [" + Loc.Tr("Private") + "]";
 
         float headH = 38f * s;
         var headR = new UiRect(winR.X + pad, winR.Y + pad, innerW, headH);

@@ -339,26 +339,36 @@ internal sealed class OutpostDock
     }
 
     /// <summary>
-    /// Draws the multiplayer market visibility toggle row (<c>Everyone</c> / <c>Allies only</c>) for a player outpost.
+    /// Draws the multiplayer market visibility dropdown (<c>Private</c> / <c>Ally</c> / <c>Coalition</c> / <c>Public</c>) for a player outpost.
     /// </summary>
     static void DrawTradeVisibilityRow(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, float x, ref float y, float w,
         float s)
     {
         float rowH = 23f * s;
-        float btnW = 92f * s;
-        string tip = Loc.Tr("Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab.");
+        float btnW = 96f * s;
+        string tip = Loc.Tr("Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public.");
         canvas.Renderer.DrawText(Loc.Tr("Market visibility"), x, y + (rowH - canvas.Renderer.LineHeight(12f * s)) * 0.5f,
             12f * s, own ? canvas.Tokens.Main : canvas.Tokens.GreyedBright);
 
-        bool alliesOnly = town.TradeVisibility == OutpostTradeVisibility.AlliesOnly;
-        string caption = alliesOnly ? Loc.Tr("Allies only") : Loc.Tr("Everyone");
-        var btnR = new UiRect(x + w - btnW, y, btnW, rowH);
-        if (canvas.ForgedButton(KitMotion.Id(0x405u), btnR, caption, selected: alliesOnly, disabled: !own, fontSize: 10.5f, uppercase: false,
-            tooltip: tip))
+        int selected = town.TradeVisibility switch
         {
-            var next = alliesOnly ? OutpostTradeVisibility.Everyone : OutpostTradeVisibility.AlliesOnly;
+            OutpostTradeVisibility.Private => 0,
+            OutpostTradeVisibility.AlliesOnly => 1,
+            OutpostTradeVisibility.Coalition => 2,
+            _ => 3,
+        };
+        var btnR = new UiRect(x + w - btnW, y, btnW, rowH);
+        canvas.Dropdown(KitMotion.Id(0x405u), btnR, Building.BuildingSelection.AccessTierOptions(), selected, picked =>
+        {
+            var next = picked switch
+            {
+                0 => OutpostTradeVisibility.Private,
+                1 => OutpostTradeVisibility.AlliesOnly,
+                2 => OutpostTradeVisibility.Coalition,
+                _ => OutpostTradeVisibility.Everyone,
+            };
             player.Say(new SetTownTradeVisibility(town.Number, next) { Tick = player.Session.CommandTick });
-        }
+        }, fontSize: 10.5f, disabled: !own, tooltip: tip);
 
         y += rowH + 7f * s;
     }

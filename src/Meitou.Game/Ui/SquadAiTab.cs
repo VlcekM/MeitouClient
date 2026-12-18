@@ -60,13 +60,13 @@ sealed class SquadAiTab(PlayerInterface player)
     /// The Haul to storage choices in their order on both UI styles (<see cref="HaulReach"/>).
     /// </summary>
     internal static readonly (HaulReach Reach, string Caption)[] HaulReachItems =
-        [(HaulReach.Private, "Private"), (HaulReach.Ally, "Ally"), (HaulReach.Public, "Public")];
+        [(HaulReach.Private, "Private"), (HaulReach.Ally, "Ally"), (HaulReach.Coalition, "Coalition"), (HaulReach.Public, "Public")];
 
     /// <summary>
     /// The Haul to storage line's tooltip.
     /// </summary>
     internal static string HaulReachTip => Loc.Tr("Which storage your characters pick on their own to put away or fetch items. Private: only your "
-        + "faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited.");
+        + "faction's. Ally: permanent allies' shared storage. Coalition: allies' and coalition mates' shared storage. Public: any public storage.");
 
     /// <summary>
     /// Whether the AI tab shows Haul to storage: the world has more than one human faction (with one, nobody else's storage is there to tell apart).
@@ -79,6 +79,7 @@ sealed class SquadAiTab(PlayerInterface player)
     internal static string HaulReachCaption(HaulReach reach) => reach switch
     {
         HaulReach.Ally => Loc.Tr("Ally"),
+        HaulReach.Coalition => Loc.Tr("Coalition"),
         HaulReach.Public => Loc.Tr("Public"),
         _ => Loc.Tr("Private"),
     };
@@ -93,7 +94,7 @@ sealed class SquadAiTab(PlayerInterface player)
     /// Tooltip for a per-job Haul to storage cycle button showing its effective <paramref name="reach"/>.
     /// </summary>
     internal static string JobHaulReachTip(HaulReach reach) =>
-        Loc.Tr("Haul to storage: {1}. Click to cycle Private, Ally, Public.", HaulReachCaption(reach));
+        Loc.Tr("Haul to storage: {1}. Click to cycle Private, Ally, Coalition, Public.", HaulReachCaption(reach));
 
     /// <summary>
     /// The press action of the faithful Haul to storage button: the next choice.

@@ -168,6 +168,12 @@ public sealed partial class LockSystem
                     fixtures.SetPublic(open.Building, open.Public);
 
                 break;
+            case Construction.SetSiteAccessTier access when access.Target == Construction.AccessTarget.Entry
+                && Enum.IsDefined(access.Tier) && world.Buildings.Find(access.Site) is null or { LevelPlacement: not null }:
+                if (world.Fixtures.OwnsBuilding(access.Site, faction))
+                    fixtures.SetAccess(access.Site, access.Tier);
+
+                break;
         }
     }
 

@@ -114,6 +114,31 @@ static class ClanSave
                 pin.ColourIndex));
         }
 
+        foreach (var coal in players.Coalitions.All)
+        {
+            if (!relations.Knows(coal.LeadFaction)) continue;
+
+            var members = coal.Members.Where(relations.Knows).Select(f => relations.Record(f).Id).ToArray();
+            if (members.Length == 0) continue;
+
+            clans.Coalitions.Add(new SaveCoalition(coal.Id, coal.Name, relations.Record(coal.LeadFaction).Id, members));
+        }
+
+        foreach (var war in players.Wars.All)
+        {
+            if (!relations.Knows(war.LeaderA) || !relations.Knows(war.LeaderB)) continue;
+
+            var sideA = war.SideA.Where(relations.Knows).Select(f => relations.Record(f).Id).ToArray();
+            var sideB = war.SideB.Where(relations.Knows).Select(f => relations.Record(f).Id).ToArray();
+            if (sideA.Length == 0 || sideB.Length == 0) continue;
+
+            var casualties = war.Casualties.Where(kv => relations.Knows(kv.Key))
+                .Select(kv => new SaveWarCasualty(relations.Record(kv.Key).Id, kv.Value))
+                .ToArray();
+            clans.Wars.Add(new SaveActiveWar(war.Id, war.Name, relations.Record(war.LeaderA).Id, relations.Record(war.LeaderB).Id,
+                sideA, sideB, war.StartedHours, casualties));
+        }
+
         return clans;
     }
 
@@ -495,6 +520,8 @@ static class ClanSave
             world.Players.Pins.Restore(pin.Name, pin.X, pin.Z, scope, factionIdx, pin.OwnerKey, pin.OwnerName, pin.ColourIndex);
         }
 
+        RestoreCoalitionsAndWars(world, data, saved);
+
         if (world.Systems.OfType<DialogueSystem>().FirstOrDefault() is { } talk)
         {
             foreach (var clan in saved.Clans)
@@ -505,6 +532,75 @@ static class ClanSave
                     if (data.Dialogue.Node(id) is { CooldownHours: > 0 }) talk.SetClanLastUse(faction.Ordinal, id, hours);
             }
         }
+    }
+
+    /// <summary>
+    /// Restores saved temporary coalitions and active N-to-N wars (plus backward-compatible migration of raw saved war treaties).
+    /// </summary>
+    static void RestoreCoalitionsAndWars(World world, PopulationData data, SaveClans saved)
+    {
+        world.Players.Relations = data.Relations;
+        var coalitions = new List<Coalition>(saved.Coalitions.Count);
+        foreach (var c in saved.Coalitions)
+        {
+            var members = new List<int>();
+            foreach (string fid in c.Members)
+            {
+                int idx = data.FactionIndex(fid);
+                if (world.Players.Of(idx) is { Exists: true, Dissolved: false }) members.Add(idx);
+            }
+
+            if (members.Count == 0) continue;
+
+            int lead = data.FactionIndex(c.LeadFaction);
+            var coal = new Coalition { Id = c.Id, Name = c.Name, LeadFaction = members.Contains(lead) ? lead : members[0] };
+            coal.Members.AddRange(members);
+            coalitions.Add(coal);
+        }
+
+        world.Players.Coalitions.Restore(coalitions, data.Relations);
+
+        var wars = new List<ActiveWar>(saved.Wars.Count);
+        foreach (var w in saved.Wars)
+        {
+            var sideA = new List<int>();
+            foreach (string fid in w.SideA)
+            {
+                int idx = data.FactionIndex(fid);
+                if (world.Players.Of(idx) is { Exists: true, Dissolved: false }) sideA.Add(idx);
+            }
+
+            var sideB = new List<int>();
+            foreach (string fid in w.SideB)
+            {
+                int idx = data.FactionIndex(fid);
+                if (world.Players.Of(idx) is { Exists: true, Dissolved: false }) sideB.Add(idx);
+            }
+
+            if (sideA.Count == 0 || sideB.Count == 0) continue;
+
+            int la = data.FactionIndex(w.LeaderA);
+            int lb = data.FactionIndex(w.LeaderB);
+            var war = new ActiveWar
+            {
+                Id = w.Id,
+                Name = w.Name,
+                LeaderA = sideA.Contains(la) ? la : sideA[0],
+                LeaderB = sideB.Contains(lb) ? lb : sideB[0],
+                StartedHours = w.StartedHours,
+            };
+            war.SideA.AddRange(sideA);
+            war.SideB.AddRange(sideB);
+            foreach (var cas in w.Casualties)
+            {
+                int idx = data.FactionIndex(cas.Faction);
+                if (idx >= 0) war.Casualties[idx] = cas.Count;
+            }
+
+            wars.Add(war);
+        }
+
+        world.Players.Wars.Restore(world, data, wars);
     }
 
     #endregion

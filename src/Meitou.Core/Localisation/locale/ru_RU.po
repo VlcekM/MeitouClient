@@ -10303,3 +10303,441 @@ msgstr "видны"
 
 msgid "hidden"
 msgstr "скрыты"
+
+msgid "---Active Wars---"
+msgstr "---Текущие войны---"
+
+msgid "---Coalition---"
+msgstr "---Коалиция---"
+
+msgid "Accept war"
+msgstr "Принять войну"
+
+msgid "Active wars"
+msgstr "Текущие войны"
+
+msgid "All permanent allies and coalition mates of both sides join by default immediately."
+msgstr "Все постоянные союзники и участники коалиций обеих сторон вступают сразу по умолчанию."
+
+msgid "All permanent allies and coalition mates of both sides join by default. War starts when they accept."
+msgstr "Все постоянные союзники и участники коалиций обеих сторон вступают по умолчанию. Война начнётся после принятия."
+
+msgid "Allies on both sides join automatically when accepted."
+msgstr "Союзники обеих сторон вступят автоматически после принятия."
+
+msgid "Approve"
+msgstr "Одобрить"
+
+msgid "Approved reinforcement; waiting for the opposing war leader."
+msgstr "Подкрепление одобрено; ожидание лидера противоположной стороны."
+
+msgid "Attackers"
+msgstr "Нападающие"
+
+msgid "Attackers ({1} factions)"
+msgstr "Нападающие ({1} фракций)"
+
+msgid "Attackers ({1}):"
+msgstr "Нападающие ({1}):"
+
+msgid "Attackers:"
+msgstr "Нападающие:"
+
+msgid "Attackers: {1} players"
+msgstr "Нападающие: {1} игроков"
+
+msgid "Bloc peace: {1}"
+msgstr "Мир блоков: {1}"
+
+msgid "Cannot invite {1} while they are at war with a coalition member."
+msgstr "Нельзя пригласить {1}, пока она воюет с участником коалиции."
+
+msgid "Cannot join a side containing a faction you are at war with."
+msgstr "Нельзя вступить на сторону, где есть фракция, с которой вы воюете."
+
+msgid "Cannot join coalition {1} while at war with one of its members."
+msgstr "Нельзя вступить в коалицию {1}, воюя с одним из её участников."
+
+msgid "Coalition"
+msgstr "Коалиция"
+
+msgid "Coalition ({1})"
+msgstr "Коалиция ({1})"
+
+msgid "Coalition invitations"
+msgstr "Приглашения в коалицию"
+
+msgid "Coalition invite: {1}"
+msgstr "Приглашение в коалицию: {1}"
+
+msgid "Coalition name..."
+msgstr "Название коалиции..."
+
+msgid "Coalition {1} disbanded."
+msgstr "Коалиция {1} распущена."
+
+msgid "Coalition {1} has reached the server faction limit."
+msgstr "Коалиция {1} достигла лимита фракций сервера."
+
+msgid "Coalition:"
+msgstr "Коалиция:"
+
+msgid "Coalition: {1}"
+msgstr "Коалиция: {1}"
+
+msgid "Coalitions require the free clans mode."
+msgstr "Для коалиций требуется режим свободных кланов."
+
+msgid "Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins."
+msgstr "Объединяйте силы с другими фракциями без слияния баз и договоров. Участники коалиции делят тактический бой, ИИ лечения и спасения, чат коалиции и живые метки на карте."
+
+msgid "Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public."
+msgstr "Определяет, кто видит расположение аванпоста и заказы магазинов на вкладке Рынок: Личное, Союзник, Коалиция или Общее."
+
+msgid "Custom pins"
+msgstr "Свои метки"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Peace needs both sides to agree."
+msgstr "Объявить войну этой фракции (по умолчанию вступают все союзники обеих сторон). Для мира нужно согласие обеих сторон."
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Starts when they accept."
+msgstr "Объявить войну этой фракции (по умолчанию вступают все союзники обеих сторон). Начнётся после принятия."
+
+msgid "Declare war on {1}"
+msgstr "Объявить войну {1}"
+
+msgid "Declined coalition invitation to {1}."
+msgstr "Приглашение в коалицию {1} отклонено."
+
+msgid "Defend"
+msgstr "Защита"
+
+msgid "Defenders"
+msgstr "Защитники"
+
+msgid "Defenders ({1} factions)"
+msgstr "Защитники ({1} фракций)"
+
+msgid "Defenders ({1}):"
+msgstr "Защитники ({1}):"
+
+msgid "Defenders:"
+msgstr "Защитники:"
+
+msgid "Defenders: {1} players"
+msgstr "Защитники: {1} игроков"
+
+msgid "Disband"
+msgstr "Распустить"
+
+msgid "Downed"
+msgstr "Сбит с ног"
+
+msgid "Filters"
+msgstr "Фильтры"
+
+msgid "Form a temporary coalition to fight alongside other factions."
+msgstr "Создайте временную коалицию, чтобы сражаться плечом к плечу с другими фракциями."
+
+msgid "Form coalition"
+msgstr "Создать коалицию"
+
+msgid "Formed coalition {1}."
+msgstr "Создана коалиция {1}."
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Coalition, Public."
+msgstr "Перенос на склад: {1}. Нажмите, чтобы переключить: Личное, Союзник, Коалиция, Общее."
+
+msgid "In coalition"
+msgstr "В коалиции"
+
+msgid "Invite this faction to join your coalition."
+msgstr "Пригласить эту фракцию в вашу коалицию."
+
+msgid "Invite to coalition"
+msgstr "Пригласить в коалицию"
+
+msgid "Invite: {1}"
+msgstr "Приглашение: {1}"
+
+msgid "Invited {1} to coalition {2}."
+msgstr "{1} приглашена в коалицию {2}."
+
+msgid "Join Side A"
+msgstr "Вступить за Сторону А"
+
+msgid "Join Side B"
+msgstr "Вступить за Сторону Б"
+
+msgid "Join a coalition to speak in Coalition chat."
+msgstr "Вступите в коалицию, чтобы писать в чат коалиции."
+
+msgid "Lead"
+msgstr "Лидер"
+
+msgid "Leave coalition"
+msgstr "Покинуть коалицию"
+
+msgid "Leave your coalition before declaring war on a coalition mate."
+msgstr "Покиньте коалицию, прежде чем объявлять войну её участнику."
+
+msgid "Leave your coalition before joining a war against a coalition mate."
+msgstr "Покиньте коалицию, прежде чем вступать в войну против её участника."
+
+msgid "Leave your current coalition before joining another."
+msgstr "Покиньте текущую коалицию, прежде чем вступить в другую."
+
+msgid "Left coalition {1}."
+msgstr "Вы покинули коалицию {1}."
+
+msgid "Make lead"
+msgstr "Передать лидерство"
+
+msgid "N-to-N wars require the free clans mode."
+msgstr "Войны блоков требуют режима свободных кланов."
+
+msgid "Need medic"
+msgstr "Нужен медик"
+
+msgid "No active wars. Select a faction in Relations to declare war."
+msgstr "Нет текущих войн. Выберите фракцию в Отношениях, чтобы объявить войну."
+
+msgid "No coalition"
+msgstr "Нет коалиции"
+
+msgid "Offer bloc peace"
+msgstr "Предложить мир блоков"
+
+msgid "Offer to end fighting in {1}."
+msgstr "Предложить прекратить боевые действия в {1}."
+
+msgid "Offered {1} in {2}."
+msgstr "Предложен {1} в {2}."
+
+msgid "Only a faction owner or leader can manage coalitions."
+msgstr "Управлять коалициями может только владелец или лидер фракции."
+
+msgid "Only a war leader can offer bloc peace. Offer separate peace instead."
+msgstr "Только лидер войны может предложить мир блоков. Предложите сепаратный мир."
+
+msgid "Only the coalition leader can disband the coalition."
+msgstr "Только лидер коалиции может распустить её."
+
+msgid "Only the coalition leader can invite factions."
+msgstr "Только лидер коалиции может приглашать фракции."
+
+msgid "Only the coalition leader can remove factions."
+msgstr "Только лидер коалиции может исключать фракции."
+
+msgid "Only the coalition leader can transfer leadership."
+msgstr "Только лидер коалиции может передать лидерство."
+
+msgid "Opted out of the proposed war."
+msgstr "Вы отказались от участия в предложенной войне."
+
+msgid "Other players"
+msgstr "Другие игроки"
+
+msgid "Own characters"
+msgstr "Свои персонажи"
+
+msgid "Own pins"
+msgstr "Свои метки"
+
+msgid "Peace from {1}"
+msgstr "Мир от {1}"
+
+msgid "Peace signed: {1} has ended."
+msgstr "Мир подписан: {1} завершена."
+
+msgid "Pin filters"
+msgstr "Фильтры карты"
+
+msgid "Pings"
+msgstr "Сигналы"
+
+msgid "Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Личное: только ваша фракция. Союзник: постоянные союзники. Коалиция: союзники и участники коалиции. Общее: все."
+
+msgid "Proposed War:"
+msgstr "Предложенная война:"
+
+msgid "Proposed War: {1} ({2}) vs {3} ({4})"
+msgstr "Предложенная война: {1} ({2}) против {3} ({4})"
+
+msgid "Proposed war against {1} ({2} vs {3} factions). Starts when they accept."
+msgstr "Предложена война против {1} ({2} против {3} фракций). Начнётся после принятия."
+
+msgid "Rally"
+msgstr "Сбор"
+
+msgid "Requested to join {1}. Both war leaders must approve."
+msgstr "Запрос на вступление в {1} отправлен. Оба лидера войны должны одобрить."
+
+msgid "Requests to join {1} in {2}."
+msgstr "Просит вступить в {1} в {2}."
+
+msgid "Send war challenge"
+msgstr "Отправить вызов на войну"
+
+msgid "Separate peace"
+msgstr "Сепаратный мир"
+
+msgid "Separate peace: {1}"
+msgstr "Сепаратный мир: {1}"
+
+msgid "Side A"
+msgstr "Сторона А"
+
+msgid "Side A:"
+msgstr "Сторона А:"
+
+msgid "Side B"
+msgstr "Сторона Б"
+
+msgid "Side B:"
+msgstr "Сторона Б:"
+
+msgid "Tactical pings"
+msgstr "Тактические сигналы"
+
+msgid "Target"
+msgstr "Цель"
+
+msgid "That coalition invitation has expired."
+msgstr "Срок действия приглашения в коалицию истёк."
+
+msgid "That war proposal has expired."
+msgstr "Срок действия предложения войны истёк."
+
+msgid "This boss's loot is claimed by the group that dealt over half its damage."
+msgstr "Добыча этого босса принадлежит группе, нанёсшей более половины урона."
+
+msgid "This shop counter is not open to your faction."
+msgstr "Этот прилавок закрыт для вашей фракции."
+
+msgid "Toggle map pin categories (own, coalition, allies, other players, custom pins, pings)."
+msgstr "Переключение категорий меток на карте (свои, коалиция, союзники, другие игроки, свои метки, сигналы)."
+
+msgid "Waiting for the defending war leader to accept."
+msgstr "Ожидание принятия лидером защищающейся стороны."
+
+msgid "War challenge: {1} ({2} vs {3})"
+msgstr "Вызов на войну: {1} ({2} против {3})"
+
+msgid "War has broken out: {1} ({2} factions) vs {3} ({4} factions)!"
+msgstr "Вспыхнула война: {1} ({2} фракций) против {3} ({4} фракций)!"
+
+msgid "War lead"
+msgstr "Лидер войны"
+
+msgid "War reinforcement: {1}"
+msgstr "Подкрепление в войне: {1}"
+
+msgid "Wars"
+msgstr "Войны"
+
+msgid "Wars ({1})"
+msgstr "Войны ({1})"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: permanent allies' shared storage. Coalition: allies' and coalition mates' shared storage. Public: any public storage."
+msgstr "Какие склады ваши персонажи выбирают сами для сдачи или забора вещей. Личное: только своей фракции. Союзник: общие склады постоянных союзников. Коалиция: союзников и коалиции. Общее: любые общие склады."
+
+msgid "Who may trade at this shop counter and see its listings in the Market tab. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Кто может торговать за этим прилавком и видеть товары на вкладке Рынок. Личное: только ваша фракция. Союзник: постоянные союзники. Коалиция: союзники и участники коалиции. Общее: все."
+
+msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Кто может здесь работать, носить грузы и пользоваться инвентарём и очередью крафта. Личное: только ваша фракция. Союзник: постоянные союзники. Коалиция: союзники и участники коалиции. Общее: все."
+
+msgid "Your coalition has reached the server faction limit."
+msgstr "Ваша коалиция достигла лимита фракций сервера."
+
+msgid "Your faction is already in a coalition."
+msgstr "Ваша фракция уже состоит в коалиции."
+
+msgid "Your faction is not in a coalition."
+msgstr "Ваша фракция не состоит в коалиции."
+
+msgid "Your faction was removed from coalition {1}."
+msgstr "Ваша фракция исключена из коалиции {1}."
+
+msgid "bloc peace"
+msgstr "мир блоков"
+
+msgid "separate peace"
+msgstr "сепаратный мир"
+
+msgid "{1} (from {2})"
+msgstr "{1} (от {2})"
+
+msgid "{1} Coalition"
+msgstr "Коалиция {1}"
+
+msgid "{1} KO"
+msgstr "{1} без сознания"
+
+msgid "{1} declined the invitation to coalition {2}."
+msgstr "{1} отклонила приглашение в коалицию {2}."
+
+msgid "{1} declined the war proposal."
+msgstr "{1} отклонила предложение войны."
+
+msgid "{1} declined your peace offer in {2}."
+msgstr "{1} отклонила ваше предложение мира в {2}."
+
+msgid "{1} declined your request to join {2}."
+msgstr "{1} отклонила вашу просьбу вступить в {2}."
+
+msgid "{1} factions"
+msgstr "Фракций: {1}"
+
+msgid "{1} factions · {2} players · Invite factions from the Relations list"
+msgstr "Фракций: {1} · Игроков: {2} · Приглашайте фракции из списка Отношений"
+
+msgid "{1} invited you to join coalition {2}."
+msgstr "{1} пригласила вас в коалицию {2}."
+
+msgid "{1} invited your faction to join their coalition."
+msgstr "{1} пригласила вашу фракцию в свою коалицию."
+
+msgid "{1} is already in another coalition."
+msgstr "{1} уже состоит в другой коалиции."
+
+msgid "{1} is already in your coalition."
+msgstr "{1} уже состоит в вашей коалиции."
+
+msgid "{1} is now the leader of coalition {2}."
+msgstr "{1} теперь возглавляет коалицию {2}."
+
+msgid "{1} is rescuing {2}."
+msgstr "{1} спасает {2}."
+
+msgid "{1} joined coalition {2}."
+msgstr "{1} вступила в коалицию {2}."
+
+msgid "{1} joined {2}!"
+msgstr "{1} вступила в {2}!"
+
+msgid "{1} left coalition {2}."
+msgstr "{1} покинула коалицию {2}."
+
+msgid "{1} offered {2} in {3}. Accept or decline on the Faction tab."
+msgstr "{1} предлагает {2} в {3}. Примите или отклоните на вкладке Фракция."
+
+msgid "{1} proposed war ({2} vs {3} factions). Accept or decline on the Faction tab."
+msgstr "{1} предлагает войну ({2} против {3} фракций). Примите или отклоните на вкладке Фракция."
+
+msgid "{1} requested to join {2}."
+msgstr "{1} просит вступить в {2}."
+
+msgid "{1} signed separate peace and exited {2}."
+msgstr "{1} заключила сепаратный мир и вышла из {2}."
+
+msgid "{1} vs {2}"
+msgstr "{1} против {2}"
+
+msgid "{1} was removed from coalition {2}."
+msgstr "{1} исключена из коалиции {2}."
+
+msgid "{1} withdrew its war proposal."
+msgstr "{1} отозвала предложение войны."

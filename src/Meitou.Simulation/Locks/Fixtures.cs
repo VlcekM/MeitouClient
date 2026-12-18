@@ -730,6 +730,11 @@ public sealed record BuildingDetail(string Instance, IReadOnlyList<DoorDetail> D
     /// The custom name the owner gave this town building (<see cref="Construction.RenameSite"/>; null: none, default name shown).
     /// </summary>
     public string? CustomName { get; init; }
+
+    /// <summary>
+    /// Four-tier entry privacy set on an owned town building (<see cref="Data.Gameplay.AccessTier"/>); null when unset.
+    /// </summary>
+    public Data.Gameplay.AccessTier? EntryAccess { get; init; }
 }
 
 /// <summary>

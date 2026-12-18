@@ -70,7 +70,7 @@ Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `pauseWhe
 `noOfflineRaids`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `sharedHiddenSlots`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `vendorRespawn`, `dailyRestock`, `perPlayerVendorCats`, `bossRespawn`,
 `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`,
-`noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
+`noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `warOpenReinforcements`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
 
 ```json
 { "playerMode": "clans", "maxPlayers": 8, "freezeOffline": true, "interactionTime": 0.5, "motd": "Welcome!" }

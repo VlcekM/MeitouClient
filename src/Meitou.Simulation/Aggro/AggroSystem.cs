@@ -185,11 +185,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// Whether two human factions are on one side (<b>Engine</b>): the same faction, or allies by treaty
-    /// (<see cref="FactionRelations.Treaty"/>).
+    /// Whether two human factions are on one side (<b>Engine</b>): the same faction, permanent allies by treaty, or temporary coalition mates
+    /// (<see cref="FactionRelations.IsTacticalAlly"/>).
     /// </summary>
     bool SameSide(PlayerFaction? a, PlayerFaction? b) =>
-        a is not null && b is not null && (a == b || Relations.Treaty(a.Index, b.Index) == FactionTreaty.Allied);
+        a is not null && b is not null && Relations.IsTacticalAlly(a.Index, b.Index);
 
     /// <summary>
     /// Whether a human player's character looks for its own clan only (<see cref="ServerScaling.ClanKinLooks"/>; a server's world).

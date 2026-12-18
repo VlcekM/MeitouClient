@@ -114,6 +114,16 @@ public sealed class SaveClans
     /// </summary>
     public List<SaveClanContract> Contracts { get; } = [];
 
+    /// <summary>
+    /// Active temporary coalitions saved in <c>FreeClans</c> mode.
+    /// </summary>
+    public List<SaveCoalition> Coalitions { get; } = [];
+
+    /// <summary>
+    /// Active first-class N-to-N wars saved in <c>FreeClans</c> mode.
+    /// </summary>
+    public List<SaveActiveWar> Wars { get; } = [];
+
     #endregion
 
     #region Files

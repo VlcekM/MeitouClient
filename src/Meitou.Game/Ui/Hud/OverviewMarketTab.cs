@@ -334,12 +334,17 @@ internal sealed class OverviewMarketTab
         var outpost = row.Outpost;
         float topPad = 8f * s;
 
-        // Shop or town name + Allies-only tag and subtitle.
-        string title = outpost.Visibility == OutpostTradeVisibility.AlliesOnly
-            ? row.Title + " [" + Loc.Tr("Allies") + "]"
-            : row.Title;
+        // Shop or town name + visibility tag and subtitle.
+        string visBadge = outpost.Visibility switch
+        {
+            OutpostTradeVisibility.AlliesOnly => " [" + Loc.Tr("Allies") + "]",
+            OutpostTradeVisibility.Coalition => " [" + Loc.Tr("Coalition") + "]",
+            OutpostTradeVisibility.Private => " [" + Loc.Tr("Private") + "]",
+            _ => "",
+        };
+        string title = row.Title + visBadge;
         float titlePx = 13f * s;
-        var titleCol = outpost.Visibility == OutpostTradeVisibility.AlliesOnly ? canvas.Tokens.BrassLight : canvas.Tokens.Main;
+        var titleCol = outpost.Visibility != OutpostTradeVisibility.Everyone ? canvas.Tokens.BrassLight : canvas.Tokens.Main;
         canvas.Renderer.DrawText(canvas.Renderer.FitText(title, cols.InfoW, titlePx), cols.InfoX + 4f * s, rowR.Y + topPad + 2f * s, titlePx,
             titleCol);
 

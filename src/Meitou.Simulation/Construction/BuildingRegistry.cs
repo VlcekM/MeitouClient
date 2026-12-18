@@ -208,15 +208,41 @@ public sealed class BuildSite
     /// </summary>
     public string? ShopSign { get; set; }
     /// <summary>
-    /// Open to the public (the original's Building+0xc8, saved as <c>is public day</c>; the stats panel's toggle).
+    /// Open to the public (the original's Building+0xc8, saved as <c>is public day</c>; the stats panel's toggle). Kept in sync with
+    /// <see cref="EntryAccess"/>.
     /// </summary>
-    public bool Public { get; set; } = true;
+    public bool Public
+    {
+        get => EntryAccess == Data.Gameplay.AccessTier.Public;
+        set => EntryAccess = value ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private;
+    }
+
     /// <summary>
-    /// Marked for public use by its owner (<see cref="SetSitePublicUse"/>; save key <c>meitou public use</c>): characters of every faction work it,
-    /// haul to and from it and use its inventory and crafting queue as its owner's do (<see cref="Player.PlayerRoster.MayUse"/>). Engine setting, not
-    /// in the original; private by default.
+    /// Four-tier entry privacy of this building (<see cref="Data.Gameplay.AccessTier"/>; save key <c>meitou entry access</c>).
     /// </summary>
-    public bool PublicUse { get; set; }
+    public Data.Gameplay.AccessTier EntryAccess { get; set; } = Data.Gameplay.AccessTier.Public;
+
+    /// <summary>
+    /// Marked for public use by its owner (<see cref="SetSitePublicUse"/>; save key <c>meitou public use</c>): kept in sync with
+    /// <see cref="UseAccess"/>.
+    /// </summary>
+    public bool PublicUse
+    {
+        get => UseAccess == Data.Gameplay.AccessTier.Public;
+        set => UseAccess = value ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private;
+    }
+
+    /// <summary>
+    /// Four-tier usage privacy of this storage or crafting station (<see cref="Data.Gameplay.AccessTier"/>; save key <c>meitou use access</c>):
+    /// private by default.
+    /// </summary>
+    public Data.Gameplay.AccessTier UseAccess { get; set; } = Data.Gameplay.AccessTier.Private;
+
+    /// <summary>
+    /// Four-tier trade privacy of this shop counter (<see cref="Data.Gameplay.AccessTier"/>; save key <c>meitou trade access</c>): public by
+    /// default so enabled counters trade with everyone unless narrowed to Private, Ally, or Coalition.
+    /// </summary>
+    public Data.Gameplay.AccessTier TradeAccess { get; set; } = Data.Gameplay.AccessTier.Public;
     /// <summary>
     /// Being built up to a new record by an upgrade or downgrade: its doors stay meanwhile (the original keeps the door objects). Engine state, not
     /// saved; hashed while set.
@@ -308,7 +334,10 @@ public sealed class BuildSite
             h.Add(TownSiteIndex);
         }
         if (!Public) h.Add(0x50726976);
+        if (EntryAccess is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition) { h.Add(0x45416363); h.Add((int)EntryAccess); }
         if (PublicUse) h.Add(0x50557365);
+        if (UseAccess is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition) { h.Add(0x55416363); h.Add((int)UseAccess); }
+        if (TradeAccess != Data.Gameplay.AccessTier.Public) { h.Add(0x54416363); h.Add((int)TradeAccess); }
         if (Upgrading) h.Add(0x55706772);
         if (CustomName is not null) { h.Add(0x4e616d65); h.Add(Rng.StableHash(CustomName)); }
         h.Add(Materials.Length);
@@ -459,9 +488,19 @@ public enum OutpostTradeVisibility : byte
     Everyone = 0,
 
     /// <summary>
-    /// Visible only to the owning faction and allied player factions.
+    /// Visible only to the owning faction and permanent allied player factions.
     /// </summary>
     AlliesOnly = 1,
+
+    /// <summary>
+    /// Visible to the owning faction, permanent allies, and temporary coalition mates.
+    /// </summary>
+    Coalition = 2,
+
+    /// <summary>
+    /// Visible only to the owning faction (hidden from all other factions in the Market tab).
+    /// </summary>
+    Private = 3,
 }
 
 /// <summary>

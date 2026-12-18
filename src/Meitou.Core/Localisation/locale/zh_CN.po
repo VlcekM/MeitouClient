@@ -11108,3 +11108,441 @@ msgstr "显示"
 
 msgid "hidden"
 msgstr "隐藏"
+
+msgid "---Active Wars---"
+msgstr "---进行中的战争---"
+
+msgid "---Coalition---"
+msgstr "---联军---"
+
+msgid "Accept war"
+msgstr "接受开战"
+
+msgid "Active wars"
+msgstr "进行中的战争"
+
+msgid "All permanent allies and coalition mates of both sides join by default immediately."
+msgstr "双方的永久盟友和联军成员将默认立即参战。"
+
+msgid "All permanent allies and coalition mates of both sides join by default. War starts when they accept."
+msgstr "双方的永久盟友和联军成员将默认参战。对方接受后战争开始。"
+
+msgid "Allies on both sides join automatically when accepted."
+msgstr "接受后双方盟友将自动参战。"
+
+msgid "Approve"
+msgstr "批准"
+
+msgid "Approved reinforcement; waiting for the opposing war leader."
+msgstr "已批准增援；等待敌方战争领袖批准。"
+
+msgid "Attackers"
+msgstr "进攻方"
+
+msgid "Attackers ({1} factions)"
+msgstr "进攻方（{1}个派系）"
+
+msgid "Attackers ({1}):"
+msgstr "进攻方（{1}）："
+
+msgid "Attackers:"
+msgstr "进攻方："
+
+msgid "Attackers: {1} players"
+msgstr "进攻方：{1}名玩家"
+
+msgid "Bloc peace: {1}"
+msgstr "阵营全面和平：{1}"
+
+msgid "Cannot invite {1} while they are at war with a coalition member."
+msgstr "无法邀请正在与联军成员交战的{1}。"
+
+msgid "Cannot join a side containing a faction you are at war with."
+msgstr "不能加入包含与你交战派系的阵营。"
+
+msgid "Cannot join coalition {1} while at war with one of its members."
+msgstr "正与联军成员交战，无法加入联军“{1}”。"
+
+msgid "Coalition"
+msgstr "联军"
+
+msgid "Coalition ({1})"
+msgstr "联军（{1}）"
+
+msgid "Coalition invitations"
+msgstr "联军邀请"
+
+msgid "Coalition invite: {1}"
+msgstr "联军邀请：{1}"
+
+msgid "Coalition name..."
+msgstr "联军名称..."
+
+msgid "Coalition {1} disbanded."
+msgstr "联军“{1}”已解散。"
+
+msgid "Coalition {1} has reached the server faction limit."
+msgstr "联军“{1}”已达到服务器派系上限。"
+
+msgid "Coalition:"
+msgstr "联军："
+
+msgid "Coalition: {1}"
+msgstr "联军：{1}"
+
+msgid "Coalitions require the free clans mode."
+msgstr "联军功能需要自由氏族模式。"
+
+msgid "Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins."
+msgstr "与其他派系联合行动，无需合并基地或条约。联军成员共享战术协同、医疗/救援AI、联军聊天与实时地图标记。"
+
+msgid "Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public."
+msgstr "控制谁能在市场标签页中查看此前哨站的位置和商店订单：私密、盟友、联军或公开。"
+
+msgid "Custom pins"
+msgstr "自定义标记"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Peace needs both sides to agree."
+msgstr "向该派系宣战（默认拉入双方所有盟友）。停战需双方同意。"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Starts when they accept."
+msgstr "向该派系宣战（默认拉入双方所有盟友）。对方接受后开战。"
+
+msgid "Declare war on {1}"
+msgstr "向{1}宣战"
+
+msgid "Declined coalition invitation to {1}."
+msgstr "已拒绝加入联军“{1}”的邀请。"
+
+msgid "Defend"
+msgstr "防守"
+
+msgid "Defenders"
+msgstr "防守方"
+
+msgid "Defenders ({1} factions)"
+msgstr "防守方（{1}个派系）"
+
+msgid "Defenders ({1}):"
+msgstr "防守方（{1}）："
+
+msgid "Defenders:"
+msgstr "防守方："
+
+msgid "Defenders: {1} players"
+msgstr "防守方：{1}名玩家"
+
+msgid "Disband"
+msgstr "解散"
+
+msgid "Downed"
+msgstr "倒地"
+
+msgid "Filters"
+msgstr "筛选"
+
+msgid "Form a temporary coalition to fight alongside other factions."
+msgstr "组建临时联军，与其他派系并肩作战。"
+
+msgid "Form coalition"
+msgstr "组建联军"
+
+msgid "Formed coalition {1}."
+msgstr "已组建联军“{1}”。"
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Coalition, Public."
+msgstr "搬运至仓库：{1}。点击切换私密、盟友、联军、公开。"
+
+msgid "In coalition"
+msgstr "已入联军"
+
+msgid "Invite this faction to join your coalition."
+msgstr "邀请此派系加入你的联军。"
+
+msgid "Invite to coalition"
+msgstr "邀请入联军"
+
+msgid "Invite: {1}"
+msgstr "邀请：{1}"
+
+msgid "Invited {1} to coalition {2}."
+msgstr "已邀请{1}加入联军“{2}”。"
+
+msgid "Join Side A"
+msgstr "加入A方"
+
+msgid "Join Side B"
+msgstr "加入B方"
+
+msgid "Join a coalition to speak in Coalition chat."
+msgstr "加入联军后即可在联军频道发言。"
+
+msgid "Lead"
+msgstr "领袖"
+
+msgid "Leave coalition"
+msgstr "退出联军"
+
+msgid "Leave your coalition before declaring war on a coalition mate."
+msgstr "向联军成员宣战前请先退出联军。"
+
+msgid "Leave your coalition before joining a war against a coalition mate."
+msgstr "加入对抗联军成员的战争前请先退出联军。"
+
+msgid "Leave your current coalition before joining another."
+msgstr "加入其他联军前请先退出当前联军。"
+
+msgid "Left coalition {1}."
+msgstr "已退出联军“{1}”。"
+
+msgid "Make lead"
+msgstr "移交领袖"
+
+msgid "N-to-N wars require the free clans mode."
+msgstr "多派系阵营战需要自由氏族模式。"
+
+msgid "Need medic"
+msgstr "需要医疗"
+
+msgid "No active wars. Select a faction in Relations to declare war."
+msgstr "当前没有进行中的战争。可在关系中选择派系宣战。"
+
+msgid "No coalition"
+msgstr "无联军"
+
+msgid "Offer bloc peace"
+msgstr "提议全面和平"
+
+msgid "Offer to end fighting in {1}."
+msgstr "提议结束{1}的战斗。"
+
+msgid "Offered {1} in {2}."
+msgstr "已在{2}中提出{1}。"
+
+msgid "Only a faction owner or leader can manage coalitions."
+msgstr "只有派系拥有者或领袖才能管理联军。"
+
+msgid "Only a war leader can offer bloc peace. Offer separate peace instead."
+msgstr "只有战争领袖才能提议全面和平，请改为提议单独媾和。"
+
+msgid "Only the coalition leader can disband the coalition."
+msgstr "只有联军领袖可以解散联军。"
+
+msgid "Only the coalition leader can invite factions."
+msgstr "只有联军领袖可以邀请派系。"
+
+msgid "Only the coalition leader can remove factions."
+msgstr "只有联军领袖可以移除派系。"
+
+msgid "Only the coalition leader can transfer leadership."
+msgstr "只有联军领袖可以移交领导权。"
+
+msgid "Opted out of the proposed war."
+msgstr "已退出提议的战争。"
+
+msgid "Other players"
+msgstr "其他玩家"
+
+msgid "Own characters"
+msgstr "己方角色"
+
+msgid "Own pins"
+msgstr "己方标记"
+
+msgid "Peace from {1}"
+msgstr "来自{1}的和平提议"
+
+msgid "Peace signed: {1} has ended."
+msgstr "和平协议已签署：{1}已结束。"
+
+msgid "Pin filters"
+msgstr "标记筛选"
+
+msgid "Pings"
+msgstr "信号"
+
+msgid "Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "私密：仅本派系。盟友：永久盟友。联军：盟友和联军成员。公开：所有人。"
+
+msgid "Proposed War:"
+msgstr "提议的战争："
+
+msgid "Proposed War: {1} ({2}) vs {3} ({4})"
+msgstr "提议的战争：{1}（{2}）对 {3}（{4}）"
+
+msgid "Proposed war against {1} ({2} vs {3} factions). Starts when they accept."
+msgstr "已向{1}发起战争提议（{2}对{3}个派系）。对方接受后开战。"
+
+msgid "Rally"
+msgstr "集结"
+
+msgid "Requested to join {1}. Both war leaders must approve."
+msgstr "已请求加入{1}，需双方战争领袖批准。"
+
+msgid "Requests to join {1} in {2}."
+msgstr "请求加入{2}中的{1}。"
+
+msgid "Send war challenge"
+msgstr "发送宣战挑战"
+
+msgid "Separate peace"
+msgstr "单独媾和"
+
+msgid "Separate peace: {1}"
+msgstr "单独媾和：{1}"
+
+msgid "Side A"
+msgstr "A方"
+
+msgid "Side A:"
+msgstr "A方："
+
+msgid "Side B"
+msgstr "B方"
+
+msgid "Side B:"
+msgstr "B方："
+
+msgid "Tactical pings"
+msgstr "战术信号"
+
+msgid "Target"
+msgstr "目标"
+
+msgid "That coalition invitation has expired."
+msgstr "该联军邀请已过期。"
+
+msgid "That war proposal has expired."
+msgstr "该战争提议已过期。"
+
+msgid "This boss's loot is claimed by the group that dealt over half its damage."
+msgstr "该首领的战利品归造成超过一半伤害的队伍所有。"
+
+msgid "This shop counter is not open to your faction."
+msgstr "此商店柜台未向你的派系开放。"
+
+msgid "Toggle map pin categories (own, coalition, allies, other players, custom pins, pings)."
+msgstr "切换地图标记分类（己方、联军、盟友、其他玩家、自定义标记、战术信号）。"
+
+msgid "Waiting for the defending war leader to accept."
+msgstr "等待防守方战争领袖接受。"
+
+msgid "War challenge: {1} ({2} vs {3})"
+msgstr "宣战挑战：{1}（{2}对{3}）"
+
+msgid "War has broken out: {1} ({2} factions) vs {3} ({4} factions)!"
+msgstr "战争爆发：{1}（{2}个派系）对 {3}（{4}个派系）！"
+
+msgid "War lead"
+msgstr "战争领袖"
+
+msgid "War reinforcement: {1}"
+msgstr "战争增援：{1}"
+
+msgid "Wars"
+msgstr "战争"
+
+msgid "Wars ({1})"
+msgstr "战争（{1}）"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: permanent allies' shared storage. Coalition: allies' and coalition mates' shared storage. Public: any public storage."
+msgstr "角色自动存取物品时可选择的仓库范围。私密：仅本派系。盟友：永久盟友的共享仓库。联军：盟友与联军成员的共享仓库。公开：任何公开仓库。"
+
+msgid "Who may trade at this shop counter and see its listings in the Market tab. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "允许在此商店柜台交易并在市场标签页查看商品的对象。私密：仅本派系。盟友：永久盟友。联军：盟友与联军成员。公开：所有人。"
+
+msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "允许在此工作、搬运物资并使用物品栏与制作队列的对象。私密：仅本派系。盟友：永久盟友。联军：盟友与联军成员。公开：所有人。"
+
+msgid "Your coalition has reached the server faction limit."
+msgstr "你的联军已达到服务器派系上限。"
+
+msgid "Your faction is already in a coalition."
+msgstr "你的派系已在联军中。"
+
+msgid "Your faction is not in a coalition."
+msgstr "你的派系尚未加入任何联军。"
+
+msgid "Your faction was removed from coalition {1}."
+msgstr "你的派系已被移出联军“{1}”。"
+
+msgid "bloc peace"
+msgstr "阵营全面和平"
+
+msgid "separate peace"
+msgstr "单独媾和"
+
+msgid "{1} (from {2})"
+msgstr "{1}（来自{2}）"
+
+msgid "{1} Coalition"
+msgstr "{1}联军"
+
+msgid "{1} KO"
+msgstr "{1} 昏迷"
+
+msgid "{1} declined the invitation to coalition {2}."
+msgstr "{1}拒绝了加入联军“{2}”的邀请。"
+
+msgid "{1} declined the war proposal."
+msgstr "{1}拒绝了宣战提议。"
+
+msgid "{1} declined your peace offer in {2}."
+msgstr "{1}拒绝了你在{2}中的和平提议。"
+
+msgid "{1} declined your request to join {2}."
+msgstr "{1}拒绝了你加入{2}的请求。"
+
+msgid "{1} factions"
+msgstr "{1}个派系"
+
+msgid "{1} factions · {2} players · Invite factions from the Relations list"
+msgstr "{1}个派系 · {2}名玩家 · 可在关系列表中邀请派系"
+
+msgid "{1} invited you to join coalition {2}."
+msgstr "{1}邀请你加入联军“{2}”。"
+
+msgid "{1} invited your faction to join their coalition."
+msgstr "{1}邀请你的派系加入其联军。"
+
+msgid "{1} is already in another coalition."
+msgstr "{1}已加入其他联军。"
+
+msgid "{1} is already in your coalition."
+msgstr "{1}已在你的联军中。"
+
+msgid "{1} is now the leader of coalition {2}."
+msgstr "{1}现已成为联军“{2}”的领袖。"
+
+msgid "{1} is rescuing {2}."
+msgstr "{1}正在救援{2}。"
+
+msgid "{1} joined coalition {2}."
+msgstr "{1}加入了联军“{2}”。"
+
+msgid "{1} joined {2}!"
+msgstr "{1}加入了{2}！"
+
+msgid "{1} left coalition {2}."
+msgstr "{1}退出了联军“{2}”。"
+
+msgid "{1} offered {2} in {3}. Accept or decline on the Faction tab."
+msgstr "{1}在{3}中提出了{2}。请在派系标签页接受或拒绝。"
+
+msgid "{1} proposed war ({2} vs {3} factions). Accept or decline on the Faction tab."
+msgstr "{1}发起了战争提议（{2}对{3}个派系）。请在派系标签页接受或拒绝。"
+
+msgid "{1} requested to join {2}."
+msgstr "{1}请求加入{2}。"
+
+msgid "{1} signed separate peace and exited {2}."
+msgstr "{1}签署了单独媾和并退出了{2}。"
+
+msgid "{1} vs {2}"
+msgstr "{1} 对 {2}"
+
+msgid "{1} was removed from coalition {2}."
+msgstr "{1}已被移出联军“{2}”。"
+
+msgid "{1} withdrew its war proposal."
+msgstr "{1}撤回了战争提议。"

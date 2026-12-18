@@ -191,7 +191,7 @@ public sealed class FactionRelations
         if (!Knows(a) || !Knows(b)) return 0;
 
         bool humanA = IsHuman(a);
-        if (humanA && IsHuman(b)) return a == b ? 100 : TreatyRelation(Treaty(a, b));
+        if (humanA && IsHuman(b)) return a == b ? 100 : HumanRelation(a, b);
         if (humanA) return RelationRef(b, a);
 
         return RelationRef(a, b);
@@ -572,6 +572,7 @@ public sealed class FactionRelations
     {
         _clans = [];
         _treaties = new Dictionary<(int, int), FactionTreaty>();
+        _coalitions = [];
     }
 
     /// <summary>
@@ -610,6 +611,84 @@ public sealed class FactionRelations
     /// The treaties between two human factions that are not neutral, by the pair (smaller number first); replaced, never changed in place.
     /// </summary>
     Dictionary<(int, int), FactionTreaty> _treaties = [];
+
+    /// <summary>
+    /// Active coalition id per human faction index (temporary tactical overlay; never overwrites permanent <see cref="_treaties"/>).
+    /// </summary>
+    Dictionary<int, int> _coalitions = [];
+
+    /// <summary>
+    /// The effective relation between two distinct human factions: war takes precedence (-100), then permanent alliance or shared coalition (+100),
+    /// else neutral (0).
+    /// </summary>
+    float HumanRelation(int a, int b)
+    {
+        var treaty = Treaty(a, b);
+        if (treaty == FactionTreaty.War) return -100;
+        if (treaty == FactionTreaty.Allied || IsCoalitionMate(a, b)) return 100;
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Replaces the temporary coalition overlay map (faction index to coalition id) and bumps <see cref="Changes"/> when anything changed.
+    /// </summary>
+    public void SetCoalitions(IReadOnlyDictionary<int, int> memberships)
+    {
+        if (_coalitions.Count == memberships.Count)
+        {
+            bool same = true;
+            foreach (var (faction, id) in memberships)
+            {
+                if (!_coalitions.TryGetValue(faction, out int existing) || existing != id)
+                {
+                    same = false;
+                    break;
+                }
+            }
+
+            if (same) return;
+        }
+
+        _coalitions = new Dictionary<int, int>(memberships);
+        Changes++;
+    }
+
+    /// <summary>
+    /// Clears all temporary coalition overlays.
+    /// </summary>
+    public void ClearCoalitions()
+    {
+        if (_coalitions.Count == 0) return;
+
+        _coalitions = [];
+        Changes++;
+    }
+
+    /// <summary>
+    /// Whether two distinct human factions currently belong to the same coalition.
+    /// </summary>
+    public bool IsCoalitionMate(int a, int b) =>
+        a != b
+        && _coalitions.TryGetValue(a, out int ca) && ca > 0
+        && _coalitions.TryGetValue(b, out int cb) && ca == cb;
+
+    /// <summary>
+    /// Single source of truth for same-side tactical cooperation: own faction, permanent treaty ally, or temporary coalition mate.
+    /// </summary>
+    public bool IsTacticalAlly(int a, int b) =>
+        a == b || Treaty(a, b) == FactionTreaty.Allied || IsCoalitionMate(a, b);
+
+    /// <summary>
+    /// Whether <paramref name="actor"/> satisfies <paramref name="tier"/> on something owned by <paramref name="owner"/>.
+    /// </summary>
+    public bool AllowsAccess(AccessTier tier, int actor, int owner) => tier switch
+    {
+        AccessTier.Public => true,
+        AccessTier.Coalition => IsTacticalAlly(actor, owner),
+        AccessTier.Ally => actor == owner || Treaty(actor, owner) == FactionTreaty.Allied,
+        _ => actor == owner,
+    };
 
     /// <summary>
     /// The relation two human factions answer each other with under each treaty (<b>Engine</b>): allies at 100, neutral at 0, at war at -100.

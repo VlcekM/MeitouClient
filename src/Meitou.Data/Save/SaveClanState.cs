@@ -104,6 +104,22 @@ public readonly record struct SaveClanMemory(string Platoon, string Clan, bool H
 public readonly record struct SaveClanDialogueLock(Hand Character, string Clan, string Dialogue, bool Locked);
 
 /// <summary>
+/// A saved temporary coalition: its id, name, lead faction id, and member faction ids.
+/// </summary>
+public sealed record SaveCoalition(int Id, string Name, string LeadFaction, IReadOnlyList<string> Members);
+
+/// <summary>
+/// One faction's casualty count in a saved <see cref="SaveActiveWar"/>.
+/// </summary>
+public readonly record struct SaveWarCasualty(string Faction, int Count);
+
+/// <summary>
+/// A saved first-class N-to-N war: its id, name, war leaders, side rosters, start clock hour, and casualty counters.
+/// </summary>
+public sealed record SaveActiveWar(int Id, string Name, string LeaderA, string LeaderB, IReadOnlyList<string> SideA, IReadOnlyList<string> SideB,
+    double StartedHours, IReadOnlyList<SaveWarCasualty> Casualties);
+
+/// <summary>
 /// A contract's mission character that is a clan's (a squad hired by a clan character): the platoon's record id in the original's files, the key the
 /// original writes the handle under (<c>mission target</c> or <c>mission employer</c>) and the clan character's handle. The original's files cannot
 /// name the clan's character, so the contract's character is kept here.
@@ -338,6 +354,65 @@ static class ClanStateJson
         if (clans.Pins.Count > 0) WritePins(w, clans.Pins);
         if (clans.DialogueLocks.Count > 0) WriteDialogueLocks(w, clans.DialogueLocks);
         if (clans.Contracts.Count > 0) WriteContracts(w, clans.Contracts);
+        if (clans.Coalitions.Count > 0) WriteCoalitions(w, clans.Coalitions);
+        if (clans.Wars.Count > 0) WriteWars(w, clans.Wars);
+    }
+
+    /// <summary>
+    /// Writes active temporary coalitions as a JSON array.
+    /// </summary>
+    static void WriteCoalitions(Utf8JsonWriter w, List<SaveCoalition> coalitions)
+    {
+        w.WriteStartArray("coalitions");
+        foreach (var c in coalitions)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("id", c.Id);
+            w.WriteString("name", c.Name);
+            w.WriteString("lead", c.LeadFaction);
+            w.WriteStartArray("members");
+            foreach (string m in c.Members) w.WriteStringValue(m);
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// Writes active N-to-N wars as a JSON array.
+    /// </summary>
+    static void WriteWars(Utf8JsonWriter w, List<SaveActiveWar> wars)
+    {
+        w.WriteStartArray("wars");
+        foreach (var war in wars)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("id", war.Id);
+            w.WriteString("name", war.Name);
+            w.WriteString("leaderA", war.LeaderA);
+            w.WriteString("leaderB", war.LeaderB);
+            w.WriteNumber("startedHours", war.StartedHours);
+            w.WriteStartArray("sideA");
+            foreach (string f in war.SideA) w.WriteStringValue(f);
+            w.WriteEndArray();
+            w.WriteStartArray("sideB");
+            foreach (string f in war.SideB) w.WriteStringValue(f);
+            w.WriteEndArray();
+            if (war.Casualties.Count > 0)
+            {
+                w.WriteStartArray("casualties");
+                foreach (var cas in war.Casualties)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("faction", cas.Faction);
+                    w.WriteNumber("count", cas.Count);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 
     /// <summary>
@@ -662,6 +737,36 @@ static class ClanStateJson
 
             bool locked = item.TryGetProperty("locked", out var flag) && flag.ValueKind == JsonValueKind.True;
             clans.DialogueLocks.Add(new SaveClanDialogueLock(character, clan, dialogue, locked));
+        }
+
+        foreach (var item in SaveClans.Items(root, "coalitions"))
+        {
+            if (SaveClans.Text(item, "lead") is not { Length: > 0 } lead) continue;
+
+            var members = SaveClans.Strings(item, "members").ToArray();
+            if (members.Length == 0) continue;
+
+            clans.Coalitions.Add(new SaveCoalition(SaveClans.Int(item, "id") ?? 0, SaveClans.Text(item, "name") ?? "", lead, members));
+        }
+
+        foreach (var item in SaveClans.Items(root, "wars"))
+        {
+            if (SaveClans.Text(item, "leaderA") is not { Length: > 0 } leaderA
+                || SaveClans.Text(item, "leaderB") is not { Length: > 0 } leaderB) continue;
+
+            var sideA = SaveClans.Strings(item, "sideA").ToArray();
+            var sideB = SaveClans.Strings(item, "sideB").ToArray();
+            if (sideA.Length == 0 || sideB.Length == 0) continue;
+
+            var casualties = new List<SaveWarCasualty>();
+            foreach (var c in SaveClans.Items(item, "casualties"))
+            {
+                if (SaveClans.Text(c, "faction") is { Length: > 0 } fac && SaveClans.Int(c, "count") is { } cnt)
+                    casualties.Add(new(fac, cnt));
+            }
+
+            clans.Wars.Add(new SaveActiveWar(SaveClans.Int(item, "id") ?? 0, SaveClans.Text(item, "name") ?? "", leaderA, leaderB,
+                sideA, sideB, Double(item, "startedHours"), casualties));
         }
 
         foreach (var item in SaveClans.Items(root, "contracts"))

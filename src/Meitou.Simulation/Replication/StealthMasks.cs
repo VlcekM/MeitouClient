@@ -91,7 +91,7 @@ internal sealed class StealthMasks
     }
 
     /// <summary>
-    /// The human factions on <paramref name="cold"/>'s side: its own and the ones allied to it.
+    /// The human factions on <paramref name="cold"/>'s side: its own, permanent allies, and temporary coalition mates.
     /// </summary>
     static List<int> SideOf(World world, FactionRelations? relations, CharacterCold cold)
     {
@@ -99,7 +99,7 @@ internal sealed class StealthMasks
 
         foreach (var faction in world.Players.Factions)
         {
-            if (faction.Index == cold.Faction || relations?.Treaty(faction.Index, cold.Faction) == FactionTreaty.Allied) side.Add(faction.Index);
+            if (faction.Index == cold.Faction || relations?.IsTacticalAlly(faction.Index, cold.Faction) == true) side.Add(faction.Index);
         }
 
         return side;

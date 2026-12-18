@@ -10299,3 +10299,441 @@ msgstr "visibles"
 
 msgid "hidden"
 msgstr "ocultos"
+
+msgid "---Active Wars---"
+msgstr "---Guerras activas---"
+
+msgid "---Coalition---"
+msgstr "---Coalición---"
+
+msgid "Accept war"
+msgstr "Aceptar guerra"
+
+msgid "Active wars"
+msgstr "Guerras activas"
+
+msgid "All permanent allies and coalition mates of both sides join by default immediately."
+msgstr "Todos los aliados permanentes y miembros de coalición de ambos bandos se unen por defecto al instante."
+
+msgid "All permanent allies and coalition mates of both sides join by default. War starts when they accept."
+msgstr "Todos los aliados permanentes y miembros de coalición de ambos bandos se unen por defecto. La guerra comienza al aceptar."
+
+msgid "Allies on both sides join automatically when accepted."
+msgstr "Los aliados de ambos bandos se unen automáticamente al aceptar."
+
+msgid "Approve"
+msgstr "Aprobar"
+
+msgid "Approved reinforcement; waiting for the opposing war leader."
+msgstr "Refuerzo aprobado; esperando al líder de guerra rival."
+
+msgid "Attackers"
+msgstr "Atacantes"
+
+msgid "Attackers ({1} factions)"
+msgstr "Atacantes ({1} facciones)"
+
+msgid "Attackers ({1}):"
+msgstr "Atacantes ({1}):"
+
+msgid "Attackers:"
+msgstr "Atacantes:"
+
+msgid "Attackers: {1} players"
+msgstr "Atacantes: {1} jugadores"
+
+msgid "Bloc peace: {1}"
+msgstr "Paz de bloque: {1}"
+
+msgid "Cannot invite {1} while they are at war with a coalition member."
+msgstr "No se puede invitar a {1} mientras esté en guerra con un miembro de la coalición."
+
+msgid "Cannot join a side containing a faction you are at war with."
+msgstr "No puedes unirte a un bando que incluya una facción en guerra contigo."
+
+msgid "Cannot join coalition {1} while at war with one of its members."
+msgstr "No puedes unirte a la coalición {1} mientras estés en guerra con uno de sus miembros."
+
+msgid "Coalition"
+msgstr "Coalición"
+
+msgid "Coalition ({1})"
+msgstr "Coalición ({1})"
+
+msgid "Coalition invitations"
+msgstr "Invitaciones de coalición"
+
+msgid "Coalition invite: {1}"
+msgstr "Invitación de coalición: {1}"
+
+msgid "Coalition name..."
+msgstr "Nombre de coalición..."
+
+msgid "Coalition {1} disbanded."
+msgstr "La coalición {1} se ha disuelto."
+
+msgid "Coalition {1} has reached the server faction limit."
+msgstr "La coalición {1} alcanzó el límite de facciones del servidor."
+
+msgid "Coalition:"
+msgstr "Coalición:"
+
+msgid "Coalition: {1}"
+msgstr "Coalición: {1}"
+
+msgid "Coalitions require the free clans mode."
+msgstr "Las coaliciones requieren el modo de clanes libres."
+
+msgid "Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins."
+msgstr "Une fuerzas con otras facciones sin fusionar bases ni tratados. Los compañeros de coalición comparten combate táctico, IA médica/de rescate, chat de coalición y marcadores en vivo."
+
+msgid "Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public."
+msgstr "Controla quién puede ver la ubicación y pedidos de tienda de este puesto de avanzada en Mercado: Privado, Aliado, Coalición o Público."
+
+msgid "Custom pins"
+msgstr "Marcadores propios"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Peace needs both sides to agree."
+msgstr "Declara la guerra a esta facción (incluye a todos los aliados de ambos bandos por defecto). La paz requiere acuerdo de ambos bandos."
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Starts when they accept."
+msgstr "Declara la guerra a esta facción (incluye a todos los aliados de ambos bandos por defecto). Comienza cuando acepten."
+
+msgid "Declare war on {1}"
+msgstr "Declarar la guerra a {1}"
+
+msgid "Declined coalition invitation to {1}."
+msgstr "Rechazada la invitación a la coalición {1}."
+
+msgid "Defend"
+msgstr "Defender"
+
+msgid "Defenders"
+msgstr "Defensores"
+
+msgid "Defenders ({1} factions)"
+msgstr "Defensores ({1} facciones)"
+
+msgid "Defenders ({1}):"
+msgstr "Defensores ({1}):"
+
+msgid "Defenders:"
+msgstr "Defensores:"
+
+msgid "Defenders: {1} players"
+msgstr "Defensores: {1} jugadores"
+
+msgid "Disband"
+msgstr "Disolver"
+
+msgid "Downed"
+msgstr "Caído"
+
+msgid "Filters"
+msgstr "Filtros"
+
+msgid "Form a temporary coalition to fight alongside other factions."
+msgstr "Forma una coalición temporal para luchar junto a otras facciones."
+
+msgid "Form coalition"
+msgstr "Formar coalición"
+
+msgid "Formed coalition {1}."
+msgstr "Coalición {1} formada."
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Coalition, Public."
+msgstr "Guardar en almacén: {1}. Haz clic para cambiar entre Privado, Aliado, Coalición y Público."
+
+msgid "In coalition"
+msgstr "En coalición"
+
+msgid "Invite this faction to join your coalition."
+msgstr "Invita a esta facción a unirse a tu coalición."
+
+msgid "Invite to coalition"
+msgstr "Invitar a coalición"
+
+msgid "Invite: {1}"
+msgstr "Invitación: {1}"
+
+msgid "Invited {1} to coalition {2}."
+msgstr "Se invitó a {1} a la coalición {2}."
+
+msgid "Join Side A"
+msgstr "Unirse al Bando A"
+
+msgid "Join Side B"
+msgstr "Unirse al Bando B"
+
+msgid "Join a coalition to speak in Coalition chat."
+msgstr "Únete a una coalición para hablar en el chat de Coalición."
+
+msgid "Lead"
+msgstr "Líder"
+
+msgid "Leave coalition"
+msgstr "Abandonar coalición"
+
+msgid "Leave your coalition before declaring war on a coalition mate."
+msgstr "Abandona tu coalición antes de declarar la guerra a un compañero de coalición."
+
+msgid "Leave your coalition before joining a war against a coalition mate."
+msgstr "Abandona tu coalición antes de unirte a una guerra contra un compañero de coalición."
+
+msgid "Leave your current coalition before joining another."
+msgstr "Abandona tu coalición actual antes de unirte a otra."
+
+msgid "Left coalition {1}."
+msgstr "Abandonaste la coalición {1}."
+
+msgid "Make lead"
+msgstr "Hacer líder"
+
+msgid "N-to-N wars require the free clans mode."
+msgstr "Las guerras entre bloques requieren el modo de clanes libres."
+
+msgid "Need medic"
+msgstr "Necesito médico"
+
+msgid "No active wars. Select a faction in Relations to declare war."
+msgstr "No hay guerras activas. Selecciona una facción en Relaciones para declarar la guerra."
+
+msgid "No coalition"
+msgstr "Sin coalición"
+
+msgid "Offer bloc peace"
+msgstr "Ofrecer paz de bloque"
+
+msgid "Offer to end fighting in {1}."
+msgstr "Ofrecer el fin de los combates en {1}."
+
+msgid "Offered {1} in {2}."
+msgstr "Se ofreció {1} en {2}."
+
+msgid "Only a faction owner or leader can manage coalitions."
+msgstr "Solo el dueño o líder de una facción puede gestionar coaliciones."
+
+msgid "Only a war leader can offer bloc peace. Offer separate peace instead."
+msgstr "Solo un líder de guerra puede ofrecer paz de bloque. Ofrece una paz separada en su lugar."
+
+msgid "Only the coalition leader can disband the coalition."
+msgstr "Solo el líder de la coalición puede disolverla."
+
+msgid "Only the coalition leader can invite factions."
+msgstr "Solo el líder de la coalición puede invitar facciones."
+
+msgid "Only the coalition leader can remove factions."
+msgstr "Solo el líder de la coalición puede expulsar facciones."
+
+msgid "Only the coalition leader can transfer leadership."
+msgstr "Solo el líder de la coalición puede transferir el liderazgo."
+
+msgid "Opted out of the proposed war."
+msgstr "Te retiraste de la guerra propuesta."
+
+msgid "Other players"
+msgstr "Otros jugadores"
+
+msgid "Own characters"
+msgstr "Personajes propios"
+
+msgid "Own pins"
+msgstr "Pines propios"
+
+msgid "Peace from {1}"
+msgstr "Paz de {1}"
+
+msgid "Peace signed: {1} has ended."
+msgstr "Paz firmada: {1} ha terminado."
+
+msgid "Pin filters"
+msgstr "Filtros de mapa"
+
+msgid "Pings"
+msgstr "Señales"
+
+msgid "Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Privado: solo tu facción. Aliado: aliados permanentes. Coalición: aliados y compañeros de coalición. Público: todos."
+
+msgid "Proposed War:"
+msgstr "Guerra propuesta:"
+
+msgid "Proposed War: {1} ({2}) vs {3} ({4})"
+msgstr "Guerra propuesta: {1} ({2}) contra {3} ({4})"
+
+msgid "Proposed war against {1} ({2} vs {3} factions). Starts when they accept."
+msgstr "Guerra propuesta contra {1} ({2} contra {3} facciones). Comienza cuando acepten."
+
+msgid "Rally"
+msgstr "Reagrupar"
+
+msgid "Requested to join {1}. Both war leaders must approve."
+msgstr "Solicitud para unirse a {1} enviada. Ambos líderes de guerra deben aprobarla."
+
+msgid "Requests to join {1} in {2}."
+msgstr "Solicita unirse a {1} en {2}."
+
+msgid "Send war challenge"
+msgstr "Enviar desafío de guerra"
+
+msgid "Separate peace"
+msgstr "Paz separada"
+
+msgid "Separate peace: {1}"
+msgstr "Paz separada: {1}"
+
+msgid "Side A"
+msgstr "Bando A"
+
+msgid "Side A:"
+msgstr "Bando A:"
+
+msgid "Side B"
+msgstr "Bando B"
+
+msgid "Side B:"
+msgstr "Bando B:"
+
+msgid "Tactical pings"
+msgstr "Señales tácticas"
+
+msgid "Target"
+msgstr "Objetivo"
+
+msgid "That coalition invitation has expired."
+msgstr "Esa invitación de coalición ha expirado."
+
+msgid "That war proposal has expired."
+msgstr "Esa propuesta de guerra ha expirado."
+
+msgid "This boss's loot is claimed by the group that dealt over half its damage."
+msgstr "El botín de este jefe pertenece al grupo que causó más de la mitad de su daño."
+
+msgid "This shop counter is not open to your faction."
+msgstr "Este mostrador no está abierto a tu facción."
+
+msgid "Toggle map pin categories (own, coalition, allies, other players, custom pins, pings)."
+msgstr "Activa o desactiva categorías de pines del mapa (propios, coalición, aliados, otros jugadores, personalizados, señales)."
+
+msgid "Waiting for the defending war leader to accept."
+msgstr "Esperando a que acepte el líder de guerra defensor."
+
+msgid "War challenge: {1} ({2} vs {3})"
+msgstr "Desafío de guerra: {1} ({2} contra {3})"
+
+msgid "War has broken out: {1} ({2} factions) vs {3} ({4} factions)!"
+msgstr "¡Ha estallado la guerra: {1} ({2} facciones) contra {3} ({4} facciones)!"
+
+msgid "War lead"
+msgstr "Líder de guerra"
+
+msgid "War reinforcement: {1}"
+msgstr "Refuerzo de guerra: {1}"
+
+msgid "Wars"
+msgstr "Guerras"
+
+msgid "Wars ({1})"
+msgstr "Guerras ({1})"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: permanent allies' shared storage. Coalition: allies' and coalition mates' shared storage. Public: any public storage."
+msgstr "Qué almacenes eligen tus personajes para guardar o recoger objetos. Privado: solo tu facción. Aliado: almacén compartido de aliados permanentes. Coalición: de aliados y compañeros de coalición. Público: cualquier almacén público."
+
+msgid "Who may trade at this shop counter and see its listings in the Market tab. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Quién puede comerciar en este mostrador y ver sus ofertas en Mercado. Privado: solo tu facción. Aliado: aliados permanentes. Coalición: aliados y compañeros de coalición. Público: todos."
+
+msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Quién puede trabajar aquí, transportar mercancía y usar su inventario y cola de fabricación. Privado: solo tu facción. Aliado: aliados permanentes. Coalición: aliados y compañeros de coalición. Público: todos."
+
+msgid "Your coalition has reached the server faction limit."
+msgstr "Tu coalición alcanzó el límite de facciones del servidor."
+
+msgid "Your faction is already in a coalition."
+msgstr "Tu facción ya pertenece a una coalición."
+
+msgid "Your faction is not in a coalition."
+msgstr "Tu facción no pertenece a ninguna coalición."
+
+msgid "Your faction was removed from coalition {1}."
+msgstr "Tu facción fue expulsada de la coalición {1}."
+
+msgid "bloc peace"
+msgstr "paz de bloque"
+
+msgid "separate peace"
+msgstr "paz separada"
+
+msgid "{1} (from {2})"
+msgstr "{1} (de {2})"
+
+msgid "{1} Coalition"
+msgstr "Coalición {1}"
+
+msgid "{1} KO"
+msgstr "{1} KO"
+
+msgid "{1} declined the invitation to coalition {2}."
+msgstr "{1} rechazó la invitación a la coalición {2}."
+
+msgid "{1} declined the war proposal."
+msgstr "{1} rechazó la propuesta de guerra."
+
+msgid "{1} declined your peace offer in {2}."
+msgstr "{1} rechazó tu oferta de paz en {2}."
+
+msgid "{1} declined your request to join {2}."
+msgstr "{1} rechazó tu solicitud para unirte a {2}."
+
+msgid "{1} factions"
+msgstr "{1} facciones"
+
+msgid "{1} factions · {2} players · Invite factions from the Relations list"
+msgstr "{1} facciones · {2} jugadores · Invita facciones desde la lista de Relaciones"
+
+msgid "{1} invited you to join coalition {2}."
+msgstr "{1} te invitó a unirte a la coalición {2}."
+
+msgid "{1} invited your faction to join their coalition."
+msgstr "{1} invitó a tu facción a unirse a su coalición."
+
+msgid "{1} is already in another coalition."
+msgstr "{1} ya pertenece a otra coalición."
+
+msgid "{1} is already in your coalition."
+msgstr "{1} ya pertenece a tu coalición."
+
+msgid "{1} is now the leader of coalition {2}."
+msgstr "{1} es ahora el líder de la coalición {2}."
+
+msgid "{1} is rescuing {2}."
+msgstr "{1} está rescatando a {2}."
+
+msgid "{1} joined coalition {2}."
+msgstr "{1} se unió a la coalición {2}."
+
+msgid "{1} joined {2}!"
+msgstr "¡{1} se unió a {2}!"
+
+msgid "{1} left coalition {2}."
+msgstr "{1} abandonó la coalición {2}."
+
+msgid "{1} offered {2} in {3}. Accept or decline on the Faction tab."
+msgstr "{1} ofreció {2} en {3}. Acepta o rechaza en la pestaña Facción."
+
+msgid "{1} proposed war ({2} vs {3} factions). Accept or decline on the Faction tab."
+msgstr "{1} propuso guerra ({2} contra {3} facciones). Acepta o rechaza en la pestaña Facción."
+
+msgid "{1} requested to join {2}."
+msgstr "{1} solicitó unirse a {2}."
+
+msgid "{1} signed separate peace and exited {2}."
+msgstr "{1} firmó una paz separada y salió de {2}."
+
+msgid "{1} vs {2}"
+msgstr "{1} contra {2}"
+
+msgid "{1} was removed from coalition {2}."
+msgstr "{1} fue expulsada de la coalición {2}."
+
+msgid "{1} withdrew its war proposal."
+msgstr "{1} retiró su propuesta de guerra."

@@ -436,9 +436,8 @@ is `[WireIgnore]`); `TryDecode(reader, seat, out command, out error)` reads one 
 the reason for anything that is not a command (no exception escapes). A key of 0 is a mod's command: a length and the bytes `ModCommands.Encode` makes, read by `ModCommands.TryDecode`
 with the same seat rule. Every built-in codec, and the codecs the hand-written ones use, is built when `CommandWire` first loads (a type that cannot be built fails there, naming the member), so none is built on an I/O thread. A command goes through `CommandWire`, not `WireCodecs.For<SimCommand>()` (the base is not registered).
 
-**Keys** (`CommandTable`, written out so a key never moves): 203 built-in command types; keys are append-only. The hot commands are 1 to 8 (`MoveOrder`, `AttackOrder`,
-`SelectCommand`, `StopCommand`, `FocusCommand`, `FollowOrder`, `InspectCommand`, `DialogueChoice`); the other commands a seat sends are 9 to 127 (1 byte), the rest 128 to 203
-(2 bytes). The one-byte keys are all taken; new commands take 204 on.
+**Keys** (`CommandTable`, written out so a key never moves): built-in command keys are append-only (through key 267, including coalition, N-to-N war, tactical ping, and 4-tier site access commands on keys 252-267). The hot commands are 1 to 8 (`MoveOrder`, `AttackOrder`,
+`SelectCommand`, `StopCommand`, `FocusCommand`, `FollowOrder`, `InspectCommand`, `DialogueChoice`); the other commands a seat sends are 9 to 127 (1 byte), the rest 128 on (2 bytes).
 
 **Who may send what** (`CommandAccess`; a remote seat is only taken for `Seat`; every type is encodable whatever its access):
 
@@ -1527,8 +1526,8 @@ Whatever the rules, the characters of players who are not there leave the world 
 `ReplicaLink.SendChat`, `src/Meitou.Game/Multiplayer/ChatBox.cs`, `ChatLog.cs`, `ChatPings.cs`, `ChatLocation.cs`, `ChatHelp.cs`, `FaithfulChatPanel.cs`,
 `MeitouChatPanel.cs`.
 
-- **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction) and the text. The hub sends `ServerMessage.Chat` (7: channel,
-  sender's name, sender's tag, text, a flags byte with bit 0 admin and bit 1 Meitou carrier, then the speaker's `CharacterId`, none when the sender has no character selected) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
+- **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction, 3 Coalition; protocol 64) and the text. The hub sends `ServerMessage.Chat` (7: channel,
+  sender's name, sender's tag, text, a flags byte with bit 0 admin and bit 1 Meitou carrier, then the speaker's `CharacterId`, none when the sender has no character selected) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text, 5 no coalition) to
   the sender alone. Read and answered in the hub's message pump, apart from the frames and the world events and not a command (no `CommandTable` key), so it
   works while the world is paused.
 - **Sender.** Taken from the connection, never the message: the seat's name (`PlayerSeat.Name`) and the identity (mute, rate). The identity never goes on the
@@ -1541,7 +1540,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   the rate `TooFast`: per identity `HubSettings.ChatBurst` (5) messages at once, one back each `ChatRefill` (2 s), kept by identity so a reconnect does not
   refill it. A refused message spends no rate.
 - **Audience**: the seated clients (`ClientPhase.Active`), the sender among them on every channel. Global: all. Faction: those whose seat plays the sender's
-  faction (`PlayerFaction.Index`, at send time). Local: the speaker is the first character of the sender's `PlayerSeat.Selection` that lives
+  faction (`PlayerFaction.Index`, at send time). Coalition: seated clients whose faction is in the sender's active coalition (refused with `NoCoalition` if not in one). Local: the speaker is the first character of the sender's `PlayerSeat.Selection` that lives
   (`CharacterTable.IsAlive` and not `MedicalState.Dead`) and is of the seat's faction; each client whose seat's faction has a living player character within `HubSettings.ChatLocalRadius`
   (`--chat-local-radius`, default 2250 world units, the camera leash's `KenshiCamera.LeashRadius`; X/Z distance, from the last publish) of the speaker gets the line once. The camera (`ViewPosition`) never counts; a client out of range
   gets no payload. In `SharedCoop` every seat plays the player faction and the speaker is one of its characters, so Local reaches every seated player and

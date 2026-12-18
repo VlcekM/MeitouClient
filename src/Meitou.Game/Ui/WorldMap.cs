@@ -185,6 +185,13 @@ sealed class WorldMap(PlayerInterface player)
         if (!OverMap(p) || OverModControl(p)) return false;
         if (ModMapPress(p, button)) return true;
 
+        if (button == MouseButton.Left && player.AltHeld && WorldAt(p) is { } pingWorld)
+        {
+            pingWorld.Y = player.Ground(pingWorld.X, pingWorld.Z);
+            player.TacticalPings.BeginDrag(p, pingWorld);
+            return true;
+        }
+
         MapDrag = p;
         _mapPickFrom = p;
         return true;
@@ -337,7 +344,7 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// A Map tab button: centre on the camera's target, or zoom in or out by the whole-map scale about the viewport's middle.
+    /// A Map tab button: centre on the camera's target, zoom in/out, or toggle a map pin visibility filter checkbox (Faithful UI).
     /// </summary>
     internal void MapAction(string widget)
     {
@@ -347,7 +354,43 @@ sealed class WorldMap(PlayerInterface player)
             MapScaleAt(new(_mapViewport.X + _mapViewport.Width / 2, _mapViewport.Y + _mapViewport.Height / 2),
                 MapScale + (widget == "MapZoomInButton" ? MapMinScale : -MapMinScale));
         }
+        else if (widget == "MapFilterOwn") ShowOwnPins = !ShowOwnPins;
+        else if (widget == "MapFilterCoalition") ShowCoalitionPins = !ShowCoalitionPins;
+        else if (widget == "MapFilterAlly") ShowAllyPins = !ShowAllyPins;
+        else if (widget == "MapFilterOther") ShowOtherPlayerPins = !ShowOtherPlayerPins;
+        else if (widget == "MapFilterCustom") ShowCustomPins = !ShowCustomPins;
+        else if (widget == "MapFilterPings") ShowPings = !ShowPings;
     }
+
+    /// <summary>
+    /// Map pin visibility toggles shared by Meitou UI and Faithful UI checkboxes.
+    /// </summary>
+    internal bool ShowOwnPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether live coalition mate player pins show on the map.
+    /// </summary>
+    internal bool ShowCoalitionPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether live permanent ally player pins show on the map.
+    /// </summary>
+    internal bool ShowAllyPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether other visible human factions' player pins show on the map.
+    /// </summary>
+    internal bool ShowOtherPlayerPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether custom user pins and pinned market outposts show on the map.
+    /// </summary>
+    internal bool ShowCustomPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether active tactical pings show on the map.
+    /// </summary>
+    internal bool ShowPings { get; set; } = true;
 
     /// <summary>
     /// Once a frame: opening the map centres it on the camera and hides the movement marker; closing the overview on it marks the new discoveries
@@ -465,16 +508,20 @@ sealed class WorldMap(PlayerInterface player)
         var frame = new MapFrame { Controls = controls, At = 0, Bounds = bounds, Ui = UiScale, Level = level, Players = players };
         AddPlaces(ref frame, snapshot);
         AddModMarkers(ref frame, snapshot);
-        AddMarketPins(ref frame, snapshot);
-        AddUserPins(ref frame, snapshot);
-        AddChatPlaces(ref frame);
-
-        if (level > 0)
+        if (ShowCustomPins)
         {
-            AddSquadMarkers(ref frame, snapshot.MapSquads);
-            AddOtherClanMarkers(ref frame);
-            AddCharacterMarkers(ref frame);
+            AddMarketPins(ref frame, snapshot);
+            AddUserPins(ref frame, snapshot);
         }
+
+        AddChatPlaces(ref frame);
+        if (level > 0) AddSquadMarkers(ref frame, snapshot.MapSquads);
+
+        // Player pins (own, coalition, allies, other visible players) remain visible even when zoomed out (level == 0).
+        if (ShowOtherPlayerPins) AddOtherClanMarkers(ref frame);
+        AddCoalitionAndAllyPips(ref frame, snapshot);
+        AddCharacterMarkers(ref frame);
+        if (ShowPings) AddTacticalPingMarkers(ref frame, snapshot);
 
         if (Stopwatch.GetTimestamp() < _movementMarkerUntil)
         {
@@ -541,7 +588,7 @@ sealed class WorldMap(PlayerInterface player)
     /// built-in one (not in the file); MemberColour, another player's characters of the viewer's faction in multiplayer, is Meitou's.
     /// </summary>
     internal static readonly Vector4 AllyColour = Rgb(0x5cb473), NeutralColour = Rgb(0xdfdfdf), EnemyColour = Rgb(0xe65139), PlayerColour = Rgb(0x8dcdff),
-        MovementColour = Rgb(0x79b44b), SelectedColour = new(0.652f, 0.903f, 1, 1), MemberColour = Rgb(0xf2cc3d);
+        MovementColour = Rgb(0x79b44b), SelectedColour = new(0.652f, 0.903f, 1, 1), MemberColour = Rgb(0xf2cc3d), CoalitionColour = Rgb(0xd4a65a);
 
     /// <summary>
     /// A <c>0xrrggbb</c> colour as an opaque RGBA vector.
@@ -619,18 +666,20 @@ sealed class WorldMap(PlayerInterface player)
         var frame = new MapFrame { Controls = controls, At = imageIndex, Bounds = bounds, Ui = ui, Level = level, Players = players };
         AddPlaces(ref frame, snapshot);
         AddModMarkers(ref frame, snapshot);
-        AddMarketPins(ref frame, snapshot);
-        AddUserPins(ref frame, snapshot);
-        AddChatPlaces(ref frame);
-
-        // The tracked squads, the other clans' characters on the host's or an admin's map and, over them, the player's characters; all hidden at the least
-        // zoom level.
-        if (level > 0)
+        if (ShowCustomPins)
         {
-            AddSquadMarkers(ref frame, snapshot.MapSquads);
-            AddOtherClanMarkers(ref frame);
-            AddCharacterMarkers(ref frame);
+            AddMarketPins(ref frame, snapshot);
+            AddUserPins(ref frame, snapshot);
         }
+
+        AddChatPlaces(ref frame);
+        if (level > 0) AddSquadMarkers(ref frame, snapshot.MapSquads);
+
+        // Player pins (own, coalition, allies, other visible players) remain visible even when zoomed out (level == 0).
+        if (ShowOtherPlayerPins) AddOtherClanMarkers(ref frame);
+        AddCoalitionAndAllyPips(ref frame, snapshot);
+        AddCharacterMarkers(ref frame);
+        if (ShowPings) AddTacticalPingMarkers(ref frame, snapshot);
 
         // The movement marker stands on the ordered point (its bottom centre) for 3 s.
         if (Stopwatch.GetTimestamp() < _movementMarkerUntil)
@@ -641,6 +690,7 @@ sealed class WorldMap(PlayerInterface player)
         }
 
         AddCameraMarker(ref frame);
+        AddFaithfulFilterCheckboxes(controls, snapshot, ui);
     }
 
     /// <summary>
@@ -896,23 +946,173 @@ sealed class WorldMap(PlayerInterface player)
 
     /// <summary>
     /// The player characters the snapshot holds: the viewer's faction's (<see cref="CharacterColour"/>), and another human faction's (in
-    /// multiplayer, those near the viewer) in the viewer's standing to it.
+    /// multiplayer, those near the viewer) in the viewer's standing to it. Shown at all zoom levels (scaled down slightly when zoomed out).
     /// </summary>
     void AddCharacterMarkers(ref MapFrame frame)
     {
-        var size = GroupSize("Character") * frame.Ui;
+        float zoomScale = frame.Level == 0 ? 0.78f : 1f;
+        var size = GroupSize("Character") * frame.Ui * zoomScale;
         var others = OthersCharacters();
+        var snap = player.Session.CurrentSnapshot;
 
         foreach (var character in frame.Players)
         {
+            bool viewers = player.IsViewers(character);
+            if (viewers && !ShowOwnPins) continue;
+
+            if (!viewers)
+            {
+                bool isCoal = DiplomacySection.IsCoalitionMate(snap, snap.Viewer.Faction, character.Faction);
+                bool isAlly = !isCoal && snap.Treaties.Any(t => ((t.First == snap.Viewer.Faction && t.Second == character.Faction)
+                    || (t.First == character.Faction && t.Second == snap.Viewer.Faction)) && t.Treaty == Data.Gameplay.FactionTreaty.Allied);
+                if (isCoal && !ShowCoalitionPins) continue;
+                if (isAlly && !ShowAllyPins) continue;
+                if (!isCoal && !isAlly && !ShowOtherPlayerPins) continue;
+            }
+
             string name = "map-character-" + character.Id;
             var where = player.Where(character);
-            bool viewers = player.IsViewers(character);
-            var colour = viewers ? CharacterColour(character, others) : OtherFactionColour(character.Faction);
+            var colour = viewers ? CharacterColour(character, others)
+                : DiplomacySection.IsCoalitionMate(snap, snap.Viewer.Faction, character.Faction) ? CoalitionColour
+                : OtherFactionColour(character.Faction);
             if (!Shown(UiMapMarkerKind.Character, name, where, "Character", ref colour, character.Id, character.Selected)) continue;
 
             var at = MapScreen(ref frame, where);
-            AddMarker(ref frame, name, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour);
+            string? tip = viewers ? null : (character.Name + "\n" + (player.ShownFactionName(character.Faction) ?? ""));
+            AddMarker(ref frame, name, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour, tooltip: tip);
+        }
+    }
+
+    /// <summary>
+    /// Live world map pins for coalition mates and permanent allies (<see cref="WorldSnapshot.CoalitionMapPips"/>), visible at all zoom levels
+    /// unless disabled by <see cref="ShowCoalitionPins"/> / <see cref="ShowAllyPins"/>.
+    /// </summary>
+    void AddCoalitionAndAllyPips(ref MapFrame frame, WorldSnapshot snapshot)
+    {
+        var pips = snapshot.CoalitionMapPips;
+        if (pips.Count == 0) return;
+
+        float zoomScale = frame.Level == 0 ? 0.78f : 1f;
+        var size = GroupSize("Character") * frame.Ui * zoomScale;
+        HashSet<CharacterId>? localIds = null;
+        for (int i = 0; i < frame.Players.Count; i++) (localIds ??= []).Add(frame.Players[i].Id);
+
+        for (int i = 0; i < pips.Count; i++)
+        {
+            var pip = pips[i];
+            if (pip.CoalitionMate && !ShowCoalitionPins) continue;
+            if (!pip.CoalitionMate && !ShowAllyPins) continue;
+            if (localIds is not null && localIds.Contains(pip.Character)) continue;
+
+            string facName = player.ShownFactionName(pip.Faction) ?? "";
+            string role = pip.CoalitionMate ? Loc.Tr("Coalition") : Loc.Tr("Ally");
+            string status = pip.Downed ? " [" + Loc.Tr("Downed") + "]" : "";
+            string tip = pip.Name + status + "\n" + facName + " (" + role + ")";
+            var colour = pip.Downed ? EnemyColour : pip.CoalitionMate ? CoalitionColour : AllyColour;
+            var point = new Vector3(pip.X, 0f, pip.Z);
+            string name = "map-ally-" + pip.Faction + "-" + i;
+            if (!Shown(UiMapMarkerKind.OtherClan, name, point, "Character", ref colour)) continue;
+
+            var at = MapScreen(ref frame, point);
+            AddMarker(ref frame, name, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour, tooltip: tip);
+        }
+    }
+
+    /// <summary>
+    /// Renders active tactical pings (<see cref="WorldSnapshot.ActivePings"/>) on the world map.
+    /// </summary>
+    void AddTacticalPingMarkers(ref MapFrame frame, WorldSnapshot snapshot)
+    {
+        var pings = snapshot.ActivePings;
+        if (pings.Count == 0) return;
+
+        var size = GroupSize("SmallPlace") * frame.Ui * 0.9f;
+        for (int i = 0; i < pings.Count; i++)
+        {
+            var ping = pings[i];
+            if (ping.ExpiresTick <= snapshot.Tick) continue;
+
+            var colour = PingColour(ping.Kind);
+            string tip = PingKindLabel(ping.Kind) + "\n" + Loc.Tr("By:") + "\t" + ping.SenderName;
+            var at = MapScreen(ref frame, new Vector3(ping.X, ping.Y, ping.Z));
+            AddMarker(ref frame, "map-ping-" + ping.Id, "SmallPlace",
+                new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour, tooltip: tip);
+        }
+    }
+
+    /// <summary>
+    /// Converts world XZ position to current map viewport screen coordinates for overlays (e.g. animated ping rings in <see cref="Hud.OverviewMapTab"/>).
+    /// </summary>
+    internal Vector2? ScreenPointOf(Vector3 world, UiRect imageBounds)
+    {
+        var pt = MapPoint(world);
+        return new Vector2(imageBounds.X + pt.X * imageBounds.Width, imageBounds.Y + pt.Y * imageBounds.Height);
+    }
+
+    /// <summary>
+    /// Colour tint for a <see cref="Simulation.Factions.PingKind"/>.
+    /// </summary>
+    internal static Vector4 PingColour(Simulation.Factions.PingKind kind) => kind switch
+    {
+        Simulation.Factions.PingKind.Target => EnemyColour,
+        Simulation.Factions.PingKind.Defend => PlayerColour,
+        Simulation.Factions.PingKind.Medic => AllyColour,
+        _ => CoalitionColour,
+    };
+
+    /// <summary>
+    /// Localized display label for a <see cref="Simulation.Factions.PingKind"/>.
+    /// </summary>
+    internal static string PingKindLabel(Simulation.Factions.PingKind kind) => kind switch
+    {
+        Simulation.Factions.PingKind.Target => Loc.Tr("Target"),
+        Simulation.Factions.PingKind.Defend => Loc.Tr("Defend"),
+        Simulation.Factions.PingKind.Medic => Loc.Tr("Need medic"),
+        _ => Loc.Tr("Rally"),
+    };
+
+    /// <summary>
+    /// Adds Faithful UI map pin filter checkboxes in the top-right corner of the map viewport.
+    /// </summary>
+    void AddFaithfulFilterCheckboxes(List<UiControl> controls, WorldSnapshot snapshot, float ui)
+    {
+        if (player.NativeMeitouHud) return;
+
+        bool mp = IsMultiplayer(snapshot);
+        var items = new List<(string Name, string Label, bool Checked)>
+        {
+            ("MapFilterOwn", Loc.Tr("Own pins"), ShowOwnPins),
+        };
+        if (mp)
+        {
+            items.Add(("MapFilterCoalition", Loc.Tr("Coalition"), ShowCoalitionPins));
+            items.Add(("MapFilterAlly", Loc.Tr("Allies"), ShowAllyPins));
+            items.Add(("MapFilterOther", Loc.Tr("Other players"), ShowOtherPlayerPins));
+        }
+
+        items.Add(("MapFilterCustom", Loc.Tr("Custom pins"), ShowCustomPins));
+        items.Add(("MapFilterPings", Loc.Tr("Pings"), ShowPings));
+
+        float rowH = 22f * ui;
+        float pad = 6f * ui;
+        float panelW = 148f * ui;
+        float panelH = items.Count * rowH + pad * 2f;
+        var panelR = new UiRect(_mapViewport.X + _mapViewport.Width - panelW - 10f * ui, _mapViewport.Y + 10f * ui, panelW, panelH);
+
+        controls.Add(new("MapFiltersPanel", "Widget", panelR, "", "", "Kenshi_FloatingPanelSkin", true,
+            new Dictionary<string, string>(), Vector4.Zero, Pickable: true, Clip: _mapViewport));
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            var (name, label, ticked) = items[i];
+            var btnR = new UiRect(panelR.X + pad, panelR.Y + pad + i * rowH, panelR.Width - pad * 2f, rowH - 2f * ui);
+            var props = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["StateSelected"] = ticked ? "true" : "false",
+                ["TextAlign"] = "Left VCenter",
+            };
+            controls.Add(new(name, "Button", btnR, (ticked ? "[x] " : "[ ] ") + label, name, "Kenshi_TickButton2", true,
+                props, Vector4.Zero, Pickable: true, Clip: _mapViewport));
         }
     }
 
@@ -959,7 +1159,8 @@ sealed class WorldMap(PlayerInterface player)
     /// </summary>
     void AddOtherClanMarkers(ref MapFrame frame)
     {
-        var size = GroupSize("Character") * frame.Ui;
+        float zoomScale = frame.Level == 0 ? 0.78f : 1f;
+        var size = GroupSize("Character") * frame.Ui * zoomScale;
 
         foreach (var clan in player.HostPlayerMap.Clans())
         {
@@ -1396,6 +1597,7 @@ sealed class WorldMap(PlayerInterface player)
         MapPinScope.Private => Loc.Tr("Only me"),
         MapPinScope.Faction => Loc.Tr("My faction"),
         MapPinScope.Allies => Loc.Tr("Allies"),
+        MapPinScope.Coalition => Loc.Tr("Coalition"),
         _ => Loc.Tr("Only me"),
     };
 

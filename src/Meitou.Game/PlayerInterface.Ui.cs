@@ -1875,6 +1875,7 @@ sealed partial class PlayerInterface
     void DrawGameUi(DebugOverlay overlay, int width, int height, DebugOverlay.OverlayPass? pass = null)
     {
         IReadOnlyList<UiControl> controls = ArrangeUi();
+        TacticalPings.UpdateAudio(Session.CurrentSnapshot);
         if (_cameraGrid) DrawCameraGrid(overlay, width, height);
 
         // The same text size as the main call below: the painter's recordings are kept only while it stays the same.
@@ -1916,6 +1917,8 @@ sealed partial class PlayerInterface
             if (UiMode == UiMode.Faithful && LoadBar is { Visible: true } bar)
                 controls = [.. controls, .. bar.Controls(UiResources, width, height)];
             UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+            TacticalPings.DrawFaithful(overlay, width, height);
+            overlay.Flush(width, height, null, pass);
         }
     }
 

@@ -10295,3 +10295,441 @@ msgstr "표시"
 
 msgid "hidden"
 msgstr "숨김"
+
+msgid "---Active Wars---"
+msgstr "---진행 중인 전쟁---"
+
+msgid "---Coalition---"
+msgstr "---연합---"
+
+msgid "Accept war"
+msgstr "전쟁 수락"
+
+msgid "Active wars"
+msgstr "진행 중인 전쟁"
+
+msgid "All permanent allies and coalition mates of both sides join by default immediately."
+msgstr "양측의 영구 동맹과 연합 구성원은 기본적으로 즉시 참전합니다."
+
+msgid "All permanent allies and coalition mates of both sides join by default. War starts when they accept."
+msgstr "양측의 영구 동맹과 연합 구성원은 기본적으로 참전합니다. 상대가 수락하면 전쟁이 시작됩니다."
+
+msgid "Allies on both sides join automatically when accepted."
+msgstr "수락하면 양측 동맹이 자동으로 참전합니다."
+
+msgid "Approve"
+msgstr "승인"
+
+msgid "Approved reinforcement; waiting for the opposing war leader."
+msgstr "지원군을 승인했습니다. 상대 전쟁 지도자의 승인을 기다리는 중입니다."
+
+msgid "Attackers"
+msgstr "공격측"
+
+msgid "Attackers ({1} factions)"
+msgstr "공격측 ({1}개 세력)"
+
+msgid "Attackers ({1}):"
+msgstr "공격측 ({1}):"
+
+msgid "Attackers:"
+msgstr "공격측:"
+
+msgid "Attackers: {1} players"
+msgstr "공격측: {1}명"
+
+msgid "Bloc peace: {1}"
+msgstr "전면 평화: {1}"
+
+msgid "Cannot invite {1} while they are at war with a coalition member."
+msgstr "연합 구성원과 전쟁 중인 {1}은(는) 초대할 수 없습니다."
+
+msgid "Cannot join a side containing a faction you are at war with."
+msgstr "전쟁 중인 세력이 포함된 진영에는 합류할 수 없습니다."
+
+msgid "Cannot join coalition {1} while at war with one of its members."
+msgstr "구성원과 전쟁 중이므로 {1} 연합에 합류할 수 없습니다."
+
+msgid "Coalition"
+msgstr "연합"
+
+msgid "Coalition ({1})"
+msgstr "연합 ({1})"
+
+msgid "Coalition invitations"
+msgstr "연합 초대"
+
+msgid "Coalition invite: {1}"
+msgstr "연합 초대: {1}"
+
+msgid "Coalition name..."
+msgstr "연합 이름..."
+
+msgid "Coalition {1} disbanded."
+msgstr "{1} 연합이 해산되었습니다."
+
+msgid "Coalition {1} has reached the server faction limit."
+msgstr "{1} 연합이 서버 세력 상한에 도달했습니다."
+
+msgid "Coalition:"
+msgstr "연합:"
+
+msgid "Coalition: {1}"
+msgstr "연합: {1}"
+
+msgid "Coalitions require the free clans mode."
+msgstr "연합은 자유 클랜 모드에서만 사용할 수 있습니다."
+
+msgid "Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins."
+msgstr "기지나 조약을 합치지 않고 다른 세력과 힘을 합칩니다. 연합원은 전술 전투, 치료/구조 AI, 연합 채팅, 실시간 지도 핀을 공유합니다."
+
+msgid "Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public."
+msgstr "시장 탭에서 이 전초기지의 위치와 상점 주문을 볼 수 있는 대상을 설정합니다: 비공개, 동맹, 연합, 공개."
+
+msgid "Custom pins"
+msgstr "사용자 핀"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Peace needs both sides to agree."
+msgstr "이 세력에 전쟁을 선포합니다 (기본적으로 양측 모든 동맹이 참전). 종전에는 양측 합의가 필요합니다."
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Starts when they accept."
+msgstr "이 세력에 전쟁을 선포합니다 (기본적으로 양측 모든 동맹이 참전). 상대가 수락하면 시작됩니다."
+
+msgid "Declare war on {1}"
+msgstr "{1}에 전쟁 선포"
+
+msgid "Declined coalition invitation to {1}."
+msgstr "{1} 연합 초대를 거절했습니다."
+
+msgid "Defend"
+msgstr "방어"
+
+msgid "Defenders"
+msgstr "방어측"
+
+msgid "Defenders ({1} factions)"
+msgstr "방어측 ({1}개 세력)"
+
+msgid "Defenders ({1}):"
+msgstr "방어측 ({1}):"
+
+msgid "Defenders:"
+msgstr "방어측:"
+
+msgid "Defenders: {1} players"
+msgstr "방어측: {1}명"
+
+msgid "Disband"
+msgstr "해산"
+
+msgid "Downed"
+msgstr "쓰러짐"
+
+msgid "Filters"
+msgstr "필터"
+
+msgid "Form a temporary coalition to fight alongside other factions."
+msgstr "다른 세력과 함께 싸우기 위한 임시 연합을 결성합니다."
+
+msgid "Form coalition"
+msgstr "연합 결성"
+
+msgid "Formed coalition {1}."
+msgstr "{1} 연합을 결성했습니다."
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Coalition, Public."
+msgstr "보관함 운반: {1}. 클릭하여 비공개, 동맹, 연합, 공개 전환."
+
+msgid "In coalition"
+msgstr "연합 소속"
+
+msgid "Invite this faction to join your coalition."
+msgstr "이 세력을 당신의 연합에 초대합니다."
+
+msgid "Invite to coalition"
+msgstr "연합 초대"
+
+msgid "Invite: {1}"
+msgstr "초대: {1}"
+
+msgid "Invited {1} to coalition {2}."
+msgstr "{1}을(를) {2} 연합에 초대했습니다."
+
+msgid "Join Side A"
+msgstr "진영 A 참전"
+
+msgid "Join Side B"
+msgstr "진영 B 참전"
+
+msgid "Join a coalition to speak in Coalition chat."
+msgstr "연합 채팅을 사용하려면 연합에 가입하세요."
+
+msgid "Lead"
+msgstr "지도자"
+
+msgid "Leave coalition"
+msgstr "연합 탈퇴"
+
+msgid "Leave your coalition before declaring war on a coalition mate."
+msgstr "연합원에게 전쟁을 선포하기 전에 연합을 탈퇴하세요."
+
+msgid "Leave your coalition before joining a war against a coalition mate."
+msgstr "연합원에 맞서는 전쟁에 참여하기 전에 연합을 탈퇴하세요."
+
+msgid "Leave your current coalition before joining another."
+msgstr "다른 연합에 가입하기 전에 현재 연합을 탈퇴하세요."
+
+msgid "Left coalition {1}."
+msgstr "{1} 연합을 탈퇴했습니다."
+
+msgid "Make lead"
+msgstr "지도자 위임"
+
+msgid "N-to-N wars require the free clans mode."
+msgstr "다자간 전쟁은 자유 클랜 모드에서만 사용할 수 있습니다."
+
+msgid "Need medic"
+msgstr "치료 필요"
+
+msgid "No active wars. Select a faction in Relations to declare war."
+msgstr "진행 중인 전쟁이 없습니다. 관계에서 세력을 선택해 전쟁을 선포하세요."
+
+msgid "No coalition"
+msgstr "연합 없음"
+
+msgid "Offer bloc peace"
+msgstr "전면 평화 제안"
+
+msgid "Offer to end fighting in {1}."
+msgstr "{1}의 교전 종료를 제안합니다."
+
+msgid "Offered {1} in {2}."
+msgstr "{2}에서 {1}을(를) 제안했습니다."
+
+msgid "Only a faction owner or leader can manage coalitions."
+msgstr "세력 소유자 또는 지도자만 연합을 관리할 수 있습니다."
+
+msgid "Only a war leader can offer bloc peace. Offer separate peace instead."
+msgstr "전쟁 지도자만 전면 평화를 제안할 수 있습니다. 대신 단독 강화를 제안하세요."
+
+msgid "Only the coalition leader can disband the coalition."
+msgstr "연합 지도자만 연합을 해산할 수 있습니다."
+
+msgid "Only the coalition leader can invite factions."
+msgstr "연합 지도자만 세력을 초대할 수 있습니다."
+
+msgid "Only the coalition leader can remove factions."
+msgstr "연합 지도자만 세력을 추방할 수 있습니다."
+
+msgid "Only the coalition leader can transfer leadership."
+msgstr "연합 지도자만 지도권을 위임할 수 있습니다."
+
+msgid "Opted out of the proposed war."
+msgstr "제안된 전쟁 참여를 포기했습니다."
+
+msgid "Other players"
+msgstr "다른 플레이어"
+
+msgid "Own characters"
+msgstr "내 캐릭터"
+
+msgid "Own pins"
+msgstr "내 핀"
+
+msgid "Peace from {1}"
+msgstr "{1}의 평화 제안"
+
+msgid "Peace signed: {1} has ended."
+msgstr "평화 협정 체결: {1}이(가) 종료되었습니다."
+
+msgid "Pin filters"
+msgstr "핀 필터"
+
+msgid "Pings"
+msgstr "핑"
+
+msgid "Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "비공개: 내 세력만. 동맹: 영구 동맹. 연합: 동맹 및 연합원. 공개: 모두."
+
+msgid "Proposed War:"
+msgstr "제안된 전쟁:"
+
+msgid "Proposed War: {1} ({2}) vs {3} ({4})"
+msgstr "제안된 전쟁: {1} ({2}) 대 {3} ({4})"
+
+msgid "Proposed war against {1} ({2} vs {3} factions). Starts when they accept."
+msgstr "{1}에 전쟁을 제안했습니다 ({2} 대 {3} 세력). 상대가 수락하면 시작됩니다."
+
+msgid "Rally"
+msgstr "집결"
+
+msgid "Requested to join {1}. Both war leaders must approve."
+msgstr "{1} 참전을 요청했습니다. 양측 전쟁 지도자의 승인이 필요합니다."
+
+msgid "Requests to join {1} in {2}."
+msgstr "{2}의 {1} 참전을 요청합니다."
+
+msgid "Send war challenge"
+msgstr "전쟁 도전 보내기"
+
+msgid "Separate peace"
+msgstr "단독 강화"
+
+msgid "Separate peace: {1}"
+msgstr "단독 강화: {1}"
+
+msgid "Side A"
+msgstr "진영 A"
+
+msgid "Side A:"
+msgstr "진영 A:"
+
+msgid "Side B"
+msgstr "진영 B"
+
+msgid "Side B:"
+msgstr "진영 B:"
+
+msgid "Tactical pings"
+msgstr "전술 핑"
+
+msgid "Target"
+msgstr "목표"
+
+msgid "That coalition invitation has expired."
+msgstr "해당 연합 초대가 만료되었습니다."
+
+msgid "That war proposal has expired."
+msgstr "해당 전쟁 제안이 만료되었습니다."
+
+msgid "This boss's loot is claimed by the group that dealt over half its damage."
+msgstr "이 보스의 전리품은 전체 피해의 절반 이상을 입힌 집단에 귀속됩니다."
+
+msgid "This shop counter is not open to your faction."
+msgstr "이 판매대는 당신의 세력에 개방되어 있지 않습니다."
+
+msgid "Toggle map pin categories (own, coalition, allies, other players, custom pins, pings)."
+msgstr "지도 핀 표시 항목을 전환합니다 (내 캐릭터, 연합, 동맹, 다른 플레이어, 사용자 핀, 핑)."
+
+msgid "Waiting for the defending war leader to accept."
+msgstr "방어측 전쟁 지도자의 수락을 기다리는 중입니다."
+
+msgid "War challenge: {1} ({2} vs {3})"
+msgstr "전쟁 도전: {1} ({2} 대 {3})"
+
+msgid "War has broken out: {1} ({2} factions) vs {3} ({4} factions)!"
+msgstr "전쟁이 발발했습니다: {1} ({2}개 세력) 대 {3} ({4}개 세력)!"
+
+msgid "War lead"
+msgstr "전쟁 지도자"
+
+msgid "War reinforcement: {1}"
+msgstr "전쟁 지원군: {1}"
+
+msgid "Wars"
+msgstr "전쟁"
+
+msgid "Wars ({1})"
+msgstr "전쟁 ({1})"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: permanent allies' shared storage. Coalition: allies' and coalition mates' shared storage. Public: any public storage."
+msgstr "캐릭터가 물건을 넣거나 꺼낼 때 자동으로 선택하는 보관함 범위. 비공개: 내 세력만. 동맹: 영구 동맹의 공유 보관함. 연합: 동맹 및 연합원의 공유 보관함. 공개: 모든 공개 보관함."
+
+msgid "Who may trade at this shop counter and see its listings in the Market tab. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "이 판매대에서 거래하고 시장 탭에서 품목을 볼 수 있는 대상. 비공개: 내 세력만. 동맹: 영구 동맹. 연합: 동맹 및 연합원. 공개: 모두."
+
+msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "여기서 작업·운반하고 인벤토리와 제작 대기열을 사용할 수 있는 대상. 비공개: 내 세력만. 동맹: 영구 동맹. 연합: 동맹 및 연합원. 공개: 모두."
+
+msgid "Your coalition has reached the server faction limit."
+msgstr "당신의 연합이 서버 세력 상한에 도달했습니다."
+
+msgid "Your faction is already in a coalition."
+msgstr "당신의 세력은 이미 연합에 속해 있습니다."
+
+msgid "Your faction is not in a coalition."
+msgstr "당신의 세력은 연합에 속해 있지 않습니다."
+
+msgid "Your faction was removed from coalition {1}."
+msgstr "당신의 세력이 {1} 연합에서 추방되었습니다."
+
+msgid "bloc peace"
+msgstr "전면 평화"
+
+msgid "separate peace"
+msgstr "단독 강화"
+
+msgid "{1} (from {2})"
+msgstr "{1} ({2}에서)"
+
+msgid "{1} Coalition"
+msgstr "{1} 연합"
+
+msgid "{1} KO"
+msgstr "{1} 기절"
+
+msgid "{1} declined the invitation to coalition {2}."
+msgstr "{1}이(가) {2} 연합 초대를 거절했습니다."
+
+msgid "{1} declined the war proposal."
+msgstr "{1}이(가) 전쟁 제안을 거절했습니다."
+
+msgid "{1} declined your peace offer in {2}."
+msgstr "{1}이(가) {2}의 평화 제안을 거절했습니다."
+
+msgid "{1} declined your request to join {2}."
+msgstr "{1}이(가) {2} 참전 요청을 거절했습니다."
+
+msgid "{1} factions"
+msgstr "{1}개 세력"
+
+msgid "{1} factions · {2} players · Invite factions from the Relations list"
+msgstr "{1}개 세력 · {2}명 · 관계 목록에서 세력을 초대하세요"
+
+msgid "{1} invited you to join coalition {2}."
+msgstr "{1}이(가) {2} 연합에 초대했습니다."
+
+msgid "{1} invited your faction to join their coalition."
+msgstr "{1}이(가) 당신의 세력을 연합에 초대했습니다."
+
+msgid "{1} is already in another coalition."
+msgstr "{1}은(는) 이미 다른 연합에 속해 있습니다."
+
+msgid "{1} is already in your coalition."
+msgstr "{1}은(는) 이미 당신의 연합에 속해 있습니다."
+
+msgid "{1} is now the leader of coalition {2}."
+msgstr "{1}이(가) 이제 {2} 연합의 지도자입니다."
+
+msgid "{1} is rescuing {2}."
+msgstr "{1}이(가) {2}을(를) 구조하고 있습니다."
+
+msgid "{1} joined coalition {2}."
+msgstr "{1}이(가) {2} 연합에 합류했습니다."
+
+msgid "{1} joined {2}!"
+msgstr "{1}이(가) {2}에 참전했습니다!"
+
+msgid "{1} left coalition {2}."
+msgstr "{1}이(가) {2} 연합을 탈퇴했습니다."
+
+msgid "{1} offered {2} in {3}. Accept or decline on the Faction tab."
+msgstr "{1}이(가) {3}에서 {2}을(를) 제안했습니다. 세력 탭에서 수락하거나 거절하세요."
+
+msgid "{1} proposed war ({2} vs {3} factions). Accept or decline on the Faction tab."
+msgstr "{1}이(가) 전쟁을 제안했습니다 ({2} 대 {3} 세력). 세력 탭에서 수락하거나 거절하세요."
+
+msgid "{1} requested to join {2}."
+msgstr "{1}이(가) {2} 참전을 요청했습니다."
+
+msgid "{1} signed separate peace and exited {2}."
+msgstr "{1}이(가) 단독 강화에 서명하고 {2}에서 이탈했습니다."
+
+msgid "{1} vs {2}"
+msgstr "{1} 대 {2}"
+
+msgid "{1} was removed from coalition {2}."
+msgstr "{1}이(가) {2} 연합에서 추방되었습니다."
+
+msgid "{1} withdrew its war proposal."
+msgstr "{1}이(가) 전쟁 제안을 철회했습니다."

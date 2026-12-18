@@ -422,6 +422,8 @@ public sealed partial class World
             Players = FactionViews.Players(),
             FactionDirectory = FactionViews.Directory(population),
             Treaties = FactionViews.Treaties,
+            Coalitions = FactionViews.Coalitions,
+            ActiveWars = FactionViews.ActiveWars,
             FactionsRevision = FactionViews.FactionsRevision,
             WeatherRegions = GroundViews.WeatherRegions(),
             WeatherRegionsRevision = GroundViews.WeatherRegionsRevision,
@@ -526,7 +528,40 @@ public sealed partial class World
             TutorialFacts = PublishTutorialFacts(faction, population),
             SeatSelections = SeatSelectionsOf(faction),
             MarketListings = Trading.MarketListings.ForFaction(this, population, faction),
+            CoalitionMapPips = AllyMapPipsOf(faction, population),
+            ActivePings = Players.Coalitions.PingsVisibleTo(faction.Index, population?.Relations, Tick),
         };
+    }
+
+    /// <summary>
+    /// Live world map character pins of all living characters belonging to <paramref name="faction"/>'s coalition mates or permanent allies.
+    /// </summary>
+    IReadOnlyList<Factions.AllyMapPip> AllyMapPipsOf(PlayerFaction faction, PopulationData? population)
+    {
+        if (Players.Factions.Count < 2 || population?.Relations is not { } relations) return [];
+
+        List<Factions.AllyMapPip>? pips = null;
+        var table = Characters;
+        var current = table.Previous;
+        int high = table.HighWater;
+
+        for (int s = 0; s < high; s++)
+        {
+            if (!current[s].Alive) continue;
+            if (table.Cold(s) is not { IsPlayer: true } cold) continue;
+            if (cold.Faction == faction.Index) continue;
+
+            bool isCoal = relations.IsCoalitionMate(faction.Index, cold.Faction);
+            bool isAlly = isCoal || relations.Treaty(faction.Index, cold.Faction) == Meitou.Data.Gameplay.FactionTreaty.Allied;
+            if (!isAlly) continue;
+
+            pips ??= [];
+            var pos = current[s].Position;
+            bool downed = cold.Medical is { Incapacitated: true };
+            pips.Add(new(cold.Faction, table.IdOf(s), cold.Name, pos.X, pos.Z, downed, isCoal));
+        }
+
+        return pips is null ? [] : pips;
     }
 
     /// <summary>

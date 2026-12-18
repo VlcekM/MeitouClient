@@ -362,9 +362,9 @@ or has a faction whose owner is not the host's seat or that has leaders
   record with that string id remembers of the clan, the keys of `SquadMemory`), `contracts` (`{ platoon, key, character }`: a contract's
   `mission target` or `mission employer`, by its key, that is a clan's character, by the platoon record's string id and the character's handle;
   [platoon blackboard](#platoon-blackboard)) and `roles` (`{ faction, owner?, leaders }`: a human faction's id, its owner's
-  and its other leaders' member keys; [ownership and leadership](../simulation.md#ownership-and-leadership)) and `haulReach` (`{ faction, reach }`: a
-  human faction's id, the player faction's too, and its Haul to storage, `HaulReach` 1 ally or 2 public; Private, the default and what a save without the
-  row loads as, is not written; [public use](../simulation.md#public-use)). Per clan: `research` (`finished`, `queue` of `{ id, seconds }`,
+  and its other leaders' member keys; [ownership and leadership](../simulation.md#ownership-and-leadership)), `haulReach` (`{ faction, reach }`: a
+  human faction's id, the player faction's too, and its Haul to storage, `HaulReach` 1 ally, 2 public or 3 coalition; Private, the default and what a save without the
+  row loads as, is not written; [public use](../simulation.md#public-use)), `coalitions` (`{ id, name, leader, members, formedAt }`: active coalitions by faction id strings), and `wars` (`{ id, name, sideALeader, sideBLeader, sideA, sideB, startedAt, casualties }`: active N-to-N wars; older saves without `wars` migrate pairwise `treaty == 2` edges on load). Per clan: `research` (`finished`, `queue` of `{ id, seconds }`,
   `paid`, the lists of the original's research record), `formation` (`SquadFormation`), `camps` (`{ site, town, flags }`: the wild site, its TOWN
   record and the `TownKnowledge` flags), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state, items? }`,
   the buildings the clan built; `items` what its machine holds, each `{ keys, contents? }`: the key bag of the INVENTORY_ITEM_STATE the original's

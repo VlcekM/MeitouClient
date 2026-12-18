@@ -26,7 +26,27 @@ internal sealed class FactionViewCache(World world)
     IReadOnlyList<TreatyView> _treaties = [];
 
     /// <summary>
-    /// How often the human factions or the treaties changed (<see cref="WorldSnapshot.FactionsRevision"/>).
+    /// The coalitions as last published.
+    /// </summary>
+    IReadOnlyList<CoalitionView> _coalitions = [];
+
+    /// <summary>
+    /// The active wars as last published.
+    /// </summary>
+    IReadOnlyList<ActiveWarView> _wars = [];
+
+    /// <summary>
+    /// Cached coalition registry version for <see cref="_coalitions"/>.
+    /// </summary>
+    int _coalitionVersion = -1;
+
+    /// <summary>
+    /// Cached war registry version for <see cref="_wars"/>.
+    /// </summary>
+    int _warVersion = -1;
+
+    /// <summary>
+    /// How often the human factions, treaties, coalitions, or wars changed (<see cref="WorldSnapshot.FactionsRevision"/>).
     /// </summary>
     public long FactionsRevision { get; private set; }
 
@@ -37,13 +57,37 @@ internal sealed class FactionViewCache(World world)
     {
         var relations = population?.Relations;
         var roster = world.Players;
-        if (HumansMatch(roster, relations) && TreatiesMatch(relations)) return _humans;
+        bool coalSame = _coalitionVersion == roster.Coalitions.Version;
+        bool warSame = _warVersion == roster.Wars.Version;
+        if (HumansMatch(roster, relations) && TreatiesMatch(relations) && coalSame && warSame) return _humans;
 
         _humans = [.. roster.Factions.Where(static f => !f.Dissolved).Select(f => HumanOf(roster, f, relations))];
         _treaties = relations is null ? [] : [.. relations.Treaties.Select(static t => new TreatyView(t.Key.Item1, t.Key.Item2, t.Value))];
+        if (!coalSame)
+        {
+            _coalitions = roster.Coalitions.PublicViews();
+            _coalitionVersion = roster.Coalitions.Version;
+        }
+
+        if (!warSame)
+        {
+            _wars = roster.Wars.PublicViews();
+            _warVersion = roster.Wars.Version;
+        }
+
         FactionsRevision++;
         return _humans;
     }
+
+    /// <summary>
+    /// Active coalitions as last published (updated with <see cref="Humans"/>).
+    /// </summary>
+    public IReadOnlyList<CoalitionView> Coalitions => _coalitions;
+
+    /// <summary>
+    /// Active N-to-N wars as last published (updated with <see cref="Humans"/>).
+    /// </summary>
+    public IReadOnlyList<ActiveWarView> ActiveWars => _wars;
 
     /// <summary>
     /// The seats as last published.

@@ -18,9 +18,14 @@ public enum MapPinScope : byte
     Faction = 1,
 
     /// <summary>
-    /// Visible to the owner's faction and all allied player factions.
+    /// Visible to the owner's faction and all permanent allied player factions.
     /// </summary>
     Allies = 2,
+
+    /// <summary>
+    /// Visible to the owner's faction, permanent allies, and temporary coalition mates.
+    /// </summary>
+    Coalition = 3,
 }
 
 /// <summary>
@@ -157,6 +162,7 @@ internal sealed class MapPinStore
         MapPinScope.Private => pin.OwnerKey == viewerKey,
         MapPinScope.Faction => pin.Faction == viewerFaction,
         MapPinScope.Allies => pin.Faction == viewerFaction || (relations is not null && relations.Treaty(viewerFaction, pin.Faction) == FactionTreaty.Allied),
+        MapPinScope.Coalition => pin.Faction == viewerFaction || (relations is not null && relations.IsTacticalAlly(viewerFaction, pin.Faction)),
         _ => false,
     };
 

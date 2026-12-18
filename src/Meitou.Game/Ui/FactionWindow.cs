@@ -135,6 +135,7 @@ sealed class FactionWindow(PlayerInterface player)
     {
         if (!FactionShown) return;
 
+        Diplomacy.OnOpenDeclareWar = null;
         var scale = player.UiScale;
         if (controls.FirstOrDefault(c => c.Name == "FactionInfoPanel") is { } info) AddFactionInfo(controls, info, scale);
         if (RelationsLineLayout is not { } layout || controls.FirstOrDefault(c => c.Name == "RelationsPanel") is not { } panel) return;
@@ -150,6 +151,7 @@ sealed class FactionWindow(PlayerInterface player)
         // The contracts clear the panel before their rows (FUN_1404927f0), so the Active Contracts heading written before them never shows.
         var (contracts, events) = FactionInfo?.Invoke() ?? ([], []);
         var lines = SelectedLines();
+        lines.AddRange(Diplomacy.CoalitionAndWarLines(player.Session.CurrentSnapshot));
         lines.AddRange(contracts.Select(InfoLine));
         lines.Add(new(Loc.Tr("---Upcoming Events---"), "", PlayerInterface.GreyColour));
         lines.AddRange(events.Select(InfoLine));

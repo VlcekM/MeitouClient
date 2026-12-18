@@ -527,6 +527,7 @@ public sealed partial class FixtureRegistry
                 Empty = empty,
                 Lock = lockDetail,
                 CustomName = customName,
+                EntryAccess = owned ? AccessOf(instance) : null,
             };
         }
 
@@ -541,6 +542,7 @@ public sealed partial class FixtureRegistry
             Empty = empty,
             Lock = lockDetail,
             CustomName = customName,
+            EntryAccess = AccessOf(instance),
         };
     }
 
@@ -3090,6 +3092,12 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void Restore(StateKeys state, string building, List<Fixture> list, bool level)
     {
+        if (!level && state.Ints.TryGetValue("meitou entry access", out int accessRaw)
+            && Enum.IsDefined((Data.Gameplay.AccessTier)accessRaw))
+        {
+            _accessTiers[building] = (Data.Gameplay.AccessTier)accessRaw;
+        }
+
         foreach (var f in list)
         {
             // A rebuilt home's layout objects are new: its saved state is the old ones'.
@@ -3234,6 +3242,10 @@ public sealed partial class FixtureRegistry
         DropObjectState(buildingInstance, state);
         WriteProperty(buildingInstance, state);
         if (_publicFlags.TryGetValue(buildingInstance, out bool open)) state.Bools["is public day"] = open;
+        if (_accessTiers.TryGetValue(buildingInstance, out var tier) && tier is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition)
+            state.Ints["meitou entry access"] = (int)tier;
+        else
+            state.Ints.Remove("meitou entry access");
         WriteRecord(buildingInstance, state);
         foreach (var f in list)
         {
@@ -3326,9 +3338,24 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Four-tier entry privacy on owned town buildings (kept in sync with <see cref="_publicFlags"/>; Ally/Coalition stored here).
+    /// </summary>
+    readonly Dictionary<string, Data.Gameplay.AccessTier> _accessTiers = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// A town building's Open to public flag as the player set it (or a save read it), null when never set.
     /// </summary>
     public bool? PublicOf(string building) => _publicFlags.TryGetValue(building, out bool open) ? open : null;
+
+    /// <summary>
+    /// A town building's four-tier entry privacy, or null when never set.
+    /// </summary>
+    public Data.Gameplay.AccessTier? AccessOf(string building) =>
+        _accessTiers.TryGetValue(building, out var tier)
+            ? tier
+            : _publicFlags.TryGetValue(building, out bool open)
+                ? (open ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private)
+                : null;
 
     /// <summary>
     /// Sets a registered building's Open to public flag (the panel's toggle on a town building the player owns).
@@ -3336,7 +3363,18 @@ public sealed partial class FixtureRegistry
     public void SetPublic(string building, bool open)
     {
         _publicFlags[building] = open;
+        _accessTiers[building] = open ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private;
         if (_properties.TryGetValue(building, out var p) && p.Construction is { } site) site.Public = open;
+    }
+
+    /// <summary>
+    /// Sets a registered town building's four-tier entry privacy (<see cref="Data.Gameplay.AccessTier"/>).
+    /// </summary>
+    public void SetAccess(string building, Data.Gameplay.AccessTier tier)
+    {
+        _accessTiers[building] = tier;
+        _publicFlags[building] = tier == Data.Gameplay.AccessTier.Public;
+        if (_properties.TryGetValue(building, out var p) && p.Construction is { } site) site.EntryAccess = tier;
     }
 
     /// <summary>

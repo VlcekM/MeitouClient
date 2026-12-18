@@ -183,13 +183,14 @@ internal sealed class OverviewAiTab
         var current = player.Session.CurrentSnapshot.HaulReach;
         int selectedIdx = Math.Max(0, Array.FindIndex(SquadAiTab.HaulReachItems, h => h.Reach == current));
 
-        float segW = 340f * s, segH = 28f * s;
+        float segW = 380f * s, segH = 28f * s;
         var segR = new UiRect(r.X + r.Width - padX - segW, r.Y + (r.Height - segH) * 0.5f, segW, segH);
         ReadOnlySpan<string> labels =
         [
             Loc.Tr(SquadAiTab.HaulReachItems[0].Caption),
             Loc.Tr(SquadAiTab.HaulReachItems[1].Caption),
             Loc.Tr(SquadAiTab.HaulReachItems[2].Caption),
+            Loc.Tr(SquadAiTab.HaulReachItems[3].Caption),
         ];
         int next = canvas.SegmentedSwitch(KitMotion.Id(0x7790u), segR, labels, selectedIdx);
         if (next != selectedIdx && next >= 0 && next < SquadAiTab.HaulReachItems.Length)

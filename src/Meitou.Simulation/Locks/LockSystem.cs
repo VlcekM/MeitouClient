@@ -86,7 +86,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
                 case TakeOffShacklesOrder takeOff:
                     TakeOffShacklesInput(world, takeOff);
                     break;
-                case ToggleDoorsOrder or ToggleDoorLocksOrder or Construction.SetBuildingPublic:
+                case ToggleDoorsOrder or ToggleDoorLocksOrder or Construction.SetBuildingPublic or Construction.SetSiteAccessTier:
                     DoorInputs(world, command);
                     break;
                 case DoorOrder door:

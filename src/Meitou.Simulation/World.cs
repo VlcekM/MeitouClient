@@ -281,6 +281,7 @@ public sealed partial class World : IDisposable
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
             GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers, IdleSeats,
+            CoalitionObservers, WarObservers,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -1007,6 +1008,30 @@ public sealed partial class World : IDisposable
     /// The systems asked whether a fighter may take on a target (<see cref="Combat.ICombatEngageFilter"/>).
     /// </summary>
     internal Combat.CombatEngageFilters CombatEngageFilters { get; } = new();
+    /// <summary>
+    /// The systems told when coalitions change (<see cref="Factions.ICoalitionObserver"/>).
+    /// </summary>
+    internal Factions.CoalitionObservers CoalitionObservers { get; } = new();
+    /// <summary>
+    /// The systems told when active wars change (<see cref="Factions.IWarObserver"/>).
+    /// </summary>
+    internal Factions.WarObservers WarObservers { get; } = new();
+
+    /// <summary>
+    /// Notifies registered <see cref="Factions.ICoalitionObserver"/> hooks.
+    /// </summary>
+    internal void NotifyCoalitionChanged()
+    {
+        if (CoalitionObservers.Active) CoalitionObservers.Notify(this);
+    }
+
+    /// <summary>
+    /// Notifies registered <see cref="Factions.IWarObserver"/> hooks.
+    /// </summary>
+    internal void NotifyWarChanged()
+    {
+        if (WarObservers.Active) WarObservers.Notify(this);
+    }
     /// <summary>
     /// The systems asked about a hit's reaction (<see cref="Combat.IBlowReactionFilter"/>).
     /// </summary>

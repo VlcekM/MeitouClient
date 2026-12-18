@@ -181,6 +181,7 @@ sealed class ChatLog
     {
         ChatChannel.Local => Loc.Tr("Local"),
         ChatChannel.Faction => Loc.Tr("Faction"),
+        ChatChannel.Coalition => Loc.Tr("Coalition"),
         _ => Loc.Tr("Global"),
     };
 
@@ -292,6 +293,7 @@ sealed class ChatLog
         ChatRefusal.Muted => Loc.Tr("You are muted on this server."),
         ChatRefusal.NoSpeaker => Loc.Tr("Select one of your characters to speak in Local chat."),
         ChatRefusal.TooFast => Loc.Tr("You are sending messages too fast."),
+        ChatRefusal.NoCoalition => Loc.Tr("Join a coalition to speak in Coalition chat."),
         _ => Loc.Tr("The message could not be sent."),
     };
 

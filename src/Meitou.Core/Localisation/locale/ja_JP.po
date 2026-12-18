@@ -10295,3 +10295,441 @@ msgstr "表示"
 
 msgid "hidden"
 msgstr "非表示"
+
+msgid "---Active Wars---"
+msgstr "---進行中の戦争---"
+
+msgid "---Coalition---"
+msgstr "---連合---"
+
+msgid "Accept war"
+msgstr "開戦を承諾"
+
+msgid "Active wars"
+msgstr "進行中の戦争"
+
+msgid "All permanent allies and coalition mates of both sides join by default immediately."
+msgstr "双方の恒久同盟および連合メンバーはデフォルトで即座に参戦します。"
+
+msgid "All permanent allies and coalition mates of both sides join by default. War starts when they accept."
+msgstr "双方の恒久同盟および連合メンバーはデフォルトで参戦します。相手が承諾すると開戦します。"
+
+msgid "Allies on both sides join automatically when accepted."
+msgstr "承諾すると双方の同盟が自動的に参戦します。"
+
+msgid "Approve"
+msgstr "承認"
+
+msgid "Approved reinforcement; waiting for the opposing war leader."
+msgstr "援軍を承認しました。相手側の戦争指導者の承認を待っています。"
+
+msgid "Attackers"
+msgstr "攻撃側"
+
+msgid "Attackers ({1} factions)"
+msgstr "攻撃側（{1}派閥）"
+
+msgid "Attackers ({1}):"
+msgstr "攻撃側（{1}）："
+
+msgid "Attackers:"
+msgstr "攻撃側："
+
+msgid "Attackers: {1} players"
+msgstr "攻撃側：{1}人"
+
+msgid "Bloc peace: {1}"
+msgstr "全面講和：{1}"
+
+msgid "Cannot invite {1} while they are at war with a coalition member."
+msgstr "連合メンバーと交戦中の{1}は招待できません。"
+
+msgid "Cannot join a side containing a faction you are at war with."
+msgstr "交戦中の派閥が含まれる陣営には参加できません。"
+
+msgid "Cannot join coalition {1} while at war with one of its members."
+msgstr "メンバーと交戦中のため連合「{1}」に参加できません。"
+
+msgid "Coalition"
+msgstr "連合"
+
+msgid "Coalition ({1})"
+msgstr "連合（{1}）"
+
+msgid "Coalition invitations"
+msgstr "連合への招待"
+
+msgid "Coalition invite: {1}"
+msgstr "連合招待：{1}"
+
+msgid "Coalition name..."
+msgstr "連合名..."
+
+msgid "Coalition {1} disbanded."
+msgstr "連合「{1}」は解散しました。"
+
+msgid "Coalition {1} has reached the server faction limit."
+msgstr "連合「{1}」はサーバーの派閥上限に達しています。"
+
+msgid "Coalition:"
+msgstr "連合："
+
+msgid "Coalition: {1}"
+msgstr "連合：{1}"
+
+msgid "Coalitions require the free clans mode."
+msgstr "連合はフリークランモードでのみ利用できます。"
+
+msgid "Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins."
+msgstr "拠点や条約を統合せず他派閥と共闘します。連合メンバーは戦術戦闘、治療・救助AI、連合チャット、リアルタイムマップピンを共有します。"
+
+msgid "Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public."
+msgstr "市場タブでこの拠点の位置と店舗注文を見られる範囲を設定します：非公開、同盟、連合、公開。"
+
+msgid "Custom pins"
+msgstr "カスタムピン"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Peace needs both sides to agree."
+msgstr "この派閥に宣戦布告します（デフォルトで双方の全同盟が参戦）。和平には双方の合意が必要です。"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Starts when they accept."
+msgstr "この派閥に宣戦布告します（デフォルトで双方の全同盟が参戦）。相手が承諾すると開始します。"
+
+msgid "Declare war on {1}"
+msgstr "{1}に宣戦布告"
+
+msgid "Declined coalition invitation to {1}."
+msgstr "連合「{1}」への招待を断りました。"
+
+msgid "Defend"
+msgstr "防衛"
+
+msgid "Defenders"
+msgstr "防衛側"
+
+msgid "Defenders ({1} factions)"
+msgstr "防衛側（{1}派閥）"
+
+msgid "Defenders ({1}):"
+msgstr "防衛側（{1}）："
+
+msgid "Defenders:"
+msgstr "防衛側："
+
+msgid "Defenders: {1} players"
+msgstr "防衛側：{1}人"
+
+msgid "Disband"
+msgstr "解散"
+
+msgid "Downed"
+msgstr "ダウン"
+
+msgid "Filters"
+msgstr "フィルター"
+
+msgid "Form a temporary coalition to fight alongside other factions."
+msgstr "他派閥と共闘するための一時的な連合を結成します。"
+
+msgid "Form coalition"
+msgstr "連合を結成"
+
+msgid "Formed coalition {1}."
+msgstr "連合「{1}」を結成しました。"
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Coalition, Public."
+msgstr "保管庫への運搬：{1}。クリックで非公開・同盟・連合・公開を切り替え。"
+
+msgid "In coalition"
+msgstr "連合所属"
+
+msgid "Invite this faction to join your coalition."
+msgstr "この派閥をあなたの連合に招待します。"
+
+msgid "Invite to coalition"
+msgstr "連合に招待"
+
+msgid "Invite: {1}"
+msgstr "招待：{1}"
+
+msgid "Invited {1} to coalition {2}."
+msgstr "{1}を連合「{2}」に招待しました。"
+
+msgid "Join Side A"
+msgstr "陣営Aに参戦"
+
+msgid "Join Side B"
+msgstr "陣営Bに参戦"
+
+msgid "Join a coalition to speak in Coalition chat."
+msgstr "連合チャットで発言するには連合に参加してください。"
+
+msgid "Lead"
+msgstr "代表"
+
+msgid "Leave coalition"
+msgstr "連合を脱退"
+
+msgid "Leave your coalition before declaring war on a coalition mate."
+msgstr "連合メンバーに宣戦布告する前に連合を脱退してください。"
+
+msgid "Leave your coalition before joining a war against a coalition mate."
+msgstr "連合メンバーと敵対する戦争に参加する前に連合を脱退してください。"
+
+msgid "Leave your current coalition before joining another."
+msgstr "別の連合に参加する前に現在の連合を脱退してください。"
+
+msgid "Left coalition {1}."
+msgstr "連合「{1}」を脱退しました。"
+
+msgid "Make lead"
+msgstr "代表を委譲"
+
+msgid "N-to-N wars require the free clans mode."
+msgstr "多派閥間戦争はフリークランモードでのみ利用できます。"
+
+msgid "Need medic"
+msgstr "治療要請"
+
+msgid "No active wars. Select a faction in Relations to declare war."
+msgstr "進行中の戦争はありません。関係一覧から派閥を選んで宣戦布告できます。"
+
+msgid "No coalition"
+msgstr "連合なし"
+
+msgid "Offer bloc peace"
+msgstr "全面講和を提案"
+
+msgid "Offer to end fighting in {1}."
+msgstr "{1}の停戦を提案します。"
+
+msgid "Offered {1} in {2}."
+msgstr "{2}で{1}を提案しました。"
+
+msgid "Only a faction owner or leader can manage coalitions."
+msgstr "連合を管理できるのは派閥の所有者またはリーダーのみです。"
+
+msgid "Only a war leader can offer bloc peace. Offer separate peace instead."
+msgstr "全面講和を提案できるのは戦争指導者のみです。代わりに単独講和を提案してください。"
+
+msgid "Only the coalition leader can disband the coalition."
+msgstr "連合を解散できるのは連合代表のみです。"
+
+msgid "Only the coalition leader can invite factions."
+msgstr "派閥を招待できるのは連合代表のみです。"
+
+msgid "Only the coalition leader can remove factions."
+msgstr "派閥を除名できるのは連合代表のみです。"
+
+msgid "Only the coalition leader can transfer leadership."
+msgstr "代表を委譲できるのは連合代表のみです。"
+
+msgid "Opted out of the proposed war."
+msgstr "提案された戦争への参加を辞退しました。"
+
+msgid "Other players"
+msgstr "他のプレイヤー"
+
+msgid "Own characters"
+msgstr "自分のキャラクター"
+
+msgid "Own pins"
+msgstr "自分のピン"
+
+msgid "Peace from {1}"
+msgstr "{1}からの和平提案"
+
+msgid "Peace signed: {1} has ended."
+msgstr "和平成立：{1}は終結しました。"
+
+msgid "Pin filters"
+msgstr "ピンフィルター"
+
+msgid "Pings"
+msgstr "ピン通知"
+
+msgid "Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "非公開：自派閥のみ。同盟：恒久同盟。連合：同盟と連合メンバー。公開：全員。"
+
+msgid "Proposed War:"
+msgstr "提案中の戦争："
+
+msgid "Proposed War: {1} ({2}) vs {3} ({4})"
+msgstr "提案中の戦争：{1}（{2}）対 {3}（{4}）"
+
+msgid "Proposed war against {1} ({2} vs {3} factions). Starts when they accept."
+msgstr "{1}に戦争を提案しました（{2}対{3}派閥）。相手が承諾すると開始します。"
+
+msgid "Rally"
+msgstr "集合"
+
+msgid "Requested to join {1}. Both war leaders must approve."
+msgstr "{1}への参戦を申請しました。双方の戦争指導者の承認が必要です。"
+
+msgid "Requests to join {1} in {2}."
+msgstr "{2}の{1}への参戦を申請しています。"
+
+msgid "Send war challenge"
+msgstr "開戦提案を送る"
+
+msgid "Separate peace"
+msgstr "単独講和"
+
+msgid "Separate peace: {1}"
+msgstr "単独講和：{1}"
+
+msgid "Side A"
+msgstr "陣営A"
+
+msgid "Side A:"
+msgstr "陣営A："
+
+msgid "Side B"
+msgstr "陣営B"
+
+msgid "Side B:"
+msgstr "陣営B："
+
+msgid "Tactical pings"
+msgstr "戦術ピン"
+
+msgid "Target"
+msgstr "目標"
+
+msgid "That coalition invitation has expired."
+msgstr "その連合招待は期限切れです。"
+
+msgid "That war proposal has expired."
+msgstr "その開戦提案は期限切れです。"
+
+msgid "This boss's loot is claimed by the group that dealt over half its damage."
+msgstr "このボスの戦利品は総ダメージの半分以上を与えたグループに帰属しています。"
+
+msgid "This shop counter is not open to your faction."
+msgstr "この販売カウンターはあなたの派閥には開放されていません。"
+
+msgid "Toggle map pin categories (own, coalition, allies, other players, custom pins, pings)."
+msgstr "マップピンの表示カテゴリを切り替えます（自分、連合、同盟、他プレイヤー、カスタムピン、戦術ピン）。"
+
+msgid "Waiting for the defending war leader to accept."
+msgstr "防衛側の戦争指導者の承諾を待っています。"
+
+msgid "War challenge: {1} ({2} vs {3})"
+msgstr "開戦提案：{1}（{2}対{3}）"
+
+msgid "War has broken out: {1} ({2} factions) vs {3} ({4} factions)!"
+msgstr "戦争が勃発しました：{1}（{2}派閥）対 {3}（{4}派閥）！"
+
+msgid "War lead"
+msgstr "戦争指導者"
+
+msgid "War reinforcement: {1}"
+msgstr "援軍申請：{1}"
+
+msgid "Wars"
+msgstr "戦争"
+
+msgid "Wars ({1})"
+msgstr "戦争（{1}）"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: permanent allies' shared storage. Coalition: allies' and coalition mates' shared storage. Public: any public storage."
+msgstr "キャラクターが自動で出し入れする保管庫の範囲。非公開：自派閥のみ。同盟：恒久同盟の共有保管庫。連合：同盟と連合メンバーの共有保管庫。公開：すべての公開保管庫。"
+
+msgid "Who may trade at this shop counter and see its listings in the Market tab. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "この販売カウンターで取引し市場タブで出品を見られる対象。非公開：自派閥のみ。同盟：恒久同盟。連合：同盟と連合メンバー。公開：全員。"
+
+msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "ここで作業・運搬し、インベントリや製作キューを使える対象。非公開：自派閥のみ。同盟：恒久同盟。連合：同盟と連合メンバー。公開：全員。"
+
+msgid "Your coalition has reached the server faction limit."
+msgstr "あなたの連合はサーバーの派閥上限に達しています。"
+
+msgid "Your faction is already in a coalition."
+msgstr "あなたの派閥はすでに連合に所属しています。"
+
+msgid "Your faction is not in a coalition."
+msgstr "あなたの派閥は連合に所属していません。"
+
+msgid "Your faction was removed from coalition {1}."
+msgstr "あなたの派閥は連合「{1}」から除名されました。"
+
+msgid "bloc peace"
+msgstr "全面講和"
+
+msgid "separate peace"
+msgstr "単独講和"
+
+msgid "{1} (from {2})"
+msgstr "{1}（{2}より）"
+
+msgid "{1} Coalition"
+msgstr "{1}連合"
+
+msgid "{1} KO"
+msgstr "{1} 気絶"
+
+msgid "{1} declined the invitation to coalition {2}."
+msgstr "{1}は連合「{2}」への招待を断りました。"
+
+msgid "{1} declined the war proposal."
+msgstr "{1}は開戦提案を断りました。"
+
+msgid "{1} declined your peace offer in {2}."
+msgstr "{1}は{2}での和平提案を断りました。"
+
+msgid "{1} declined your request to join {2}."
+msgstr "{1}は{2}への参戦申請を却下しました。"
+
+msgid "{1} factions"
+msgstr "{1}派閥"
+
+msgid "{1} factions · {2} players · Invite factions from the Relations list"
+msgstr "{1}派閥 · {2}人 · 関係一覧から派閥を招待できます"
+
+msgid "{1} invited you to join coalition {2}."
+msgstr "{1}が連合「{2}」へ招待しました。"
+
+msgid "{1} invited your faction to join their coalition."
+msgstr "{1}があなたの派閥を連合へ招待しました。"
+
+msgid "{1} is already in another coalition."
+msgstr "{1}はすでに別の連合に所属しています。"
+
+msgid "{1} is already in your coalition."
+msgstr "{1}はすでにあなたの連合に所属しています。"
+
+msgid "{1} is now the leader of coalition {2}."
+msgstr "{1}が連合「{2}」の代表になりました。"
+
+msgid "{1} is rescuing {2}."
+msgstr "{1}が{2}を救助しています。"
+
+msgid "{1} joined coalition {2}."
+msgstr "{1}が連合「{2}」に参加しました。"
+
+msgid "{1} joined {2}!"
+msgstr "{1}が{2}に参戦しました！"
+
+msgid "{1} left coalition {2}."
+msgstr "{1}が連合「{2}」を脱退しました。"
+
+msgid "{1} offered {2} in {3}. Accept or decline on the Faction tab."
+msgstr "{1}が{3}で{2}を提案しました。派閥タブで承諾または拒否できます。"
+
+msgid "{1} proposed war ({2} vs {3} factions). Accept or decline on the Faction tab."
+msgstr "{1}が戦争を提案しました（{2}対{3}派閥）。派閥タブで承諾または拒否できます。"
+
+msgid "{1} requested to join {2}."
+msgstr "{1}が{2}への参戦を申請しました。"
+
+msgid "{1} signed separate peace and exited {2}."
+msgstr "{1}が単独講和を結び、{2}から離脱しました。"
+
+msgid "{1} vs {2}"
+msgstr "{1} 対 {2}"
+
+msgid "{1} was removed from coalition {2}."
+msgstr "{1}は連合「{2}」から除名されました。"
+
+msgid "{1} withdrew its war proposal."
+msgstr "{1}は開戦提案を取り下げました。"

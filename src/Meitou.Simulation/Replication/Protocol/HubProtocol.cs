@@ -406,6 +406,11 @@ public enum ChatChannel : byte
     /// The seated players of the sender's faction.
     /// </summary>
     Faction = 2,
+
+    /// <summary>
+    /// The seated players of every faction in the sender's temporary coalition.
+    /// </summary>
+    Coalition = 3,
 }
 
 /// <summary>
@@ -432,6 +437,11 @@ public enum ChatRefusal : byte
     /// The text is empty, too long, or the channel unknown.
     /// </summary>
     BadText = 4,
+
+    /// <summary>
+    /// The sender is not in a coalition and cannot speak in Coalition chat.
+    /// </summary>
+    NoCoalition = 5,
 }
 
 /// <summary>
@@ -567,8 +577,9 @@ public static class HubProtocol
     /// Version 62: proximity voice chat (<see cref="ClientMessage.Voice"/>, <see cref="ServerMessage.Voice"/>,
     /// <see cref="Meitou.Simulation.Session.WorldRules.VoiceChat"/>, <see cref="Meitou.Simulation.Session.WorldRules.VoiceRadius"/>).
     /// Version 63: per-job Haul to storage reach (<see cref="Production.PermaJob.HaulReach"/>, <see cref="Production.SetJobHaulReach"/>).
+    /// Version 64: coalitions, N-to-N wars, four-tier access, coalition chat, live ally/coalition map pins, and tactical pings.
     /// </summary>
-    public const int Version = 63;
+    public const int Version = 64;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

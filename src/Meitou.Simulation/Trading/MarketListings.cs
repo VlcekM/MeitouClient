@@ -59,10 +59,43 @@ internal static class MarketListings
     internal static bool CanSee(PopulationData data, int viewerFaction, int ownerFaction, OutpostTradeVisibility visibility)
     {
         if (viewerFaction == ownerFaction) return true;
-        if (visibility == OutpostTradeVisibility.Everyone) return true;
 
-        return data.Relations.Treaty(viewerFaction, ownerFaction) == FactionTreaty.Allied;
+        return visibility switch
+        {
+            OutpostTradeVisibility.Everyone => true,
+            OutpostTradeVisibility.Coalition => data.Relations.IsTacticalAlly(viewerFaction, ownerFaction),
+            OutpostTradeVisibility.AlliesOnly => data.Relations.Treaty(viewerFaction, ownerFaction) == FactionTreaty.Allied,
+            _ => false,
+        };
     }
+
+    /// <summary>
+    /// Combines an outpost's visibility with a shop counter's own <see cref="AccessTier"/>, returning the stricter of the two.
+    /// </summary>
+    static OutpostTradeVisibility CombineVisibility(OutpostTradeVisibility placeVis, AccessTier counterAccess)
+    {
+        int p = VisibilityRank(placeVis);
+        int c = (int)counterAccess;
+        int min = Math.Min(p, c);
+        return min switch
+        {
+            0 => OutpostTradeVisibility.Private,
+            1 => OutpostTradeVisibility.AlliesOnly,
+            2 => OutpostTradeVisibility.Coalition,
+            _ => OutpostTradeVisibility.Everyone,
+        };
+    }
+
+    /// <summary>
+    /// Orders <see cref="OutpostTradeVisibility"/> from most restrictive (0 Private) to least restrictive (3 Everyone), matching <see cref="AccessTier"/>.
+    /// </summary>
+    static int VisibilityRank(OutpostTradeVisibility vis) => vis switch
+    {
+        OutpostTradeVisibility.Private => 0,
+        OutpostTradeVisibility.AlliesOnly => 1,
+        OutpostTradeVisibility.Coalition => 2,
+        _ => 3,
+    };
 
     /// <summary>
     /// Whether <paramref name="viewerFaction"/> may see the settlement <paramref name="listing"/>.
@@ -99,12 +132,17 @@ internal static class MarketListings
             if (PlayerShops.CounterOf(world, site, site.Owner) is not { } stock) continue;
 
             var place = ResolvePlace(world, data, site);
+            var effectiveVis = CombineVisibility(place.Visibility, site.TradeAccess);
             var key = (counter.Owner.Index, place.Number, place.Name);
             if (!groups.TryGetValue(key, out var group))
             {
                 string ownerName = ClanMembership.FactionLabel(data, counter.Owner);
-                group = new GroupBuilder(place.Number, place.Name, counter.Owner.Index, ownerName, place.Position, place.Visibility);
+                group = new GroupBuilder(place.Number, place.Name, counter.Owner.Index, ownerName, place.Position, effectiveVis);
                 groups[key] = group;
+            }
+            else if (VisibilityRank(effectiveVis) > VisibilityRank(group.Visibility))
+            {
+                group.Visibility = effectiveVis;
             }
 
             var orders = CollectOrders(data, counter, PlayerShops.StockOf(world, site, stock), group);
@@ -253,9 +291,14 @@ internal static class MarketListings
         }
 
         /// <summary>
+        /// Effective trade visibility of this settlement group.
+        /// </summary>
+        public OutpostTradeVisibility Visibility { get; set; } = visibility;
+
+        /// <summary>
         /// Builds the immutable <see cref="MarketOutpostListing"/>.
         /// </summary>
-        public MarketOutpostListing Build() => new(number, name, ownerFaction, ownerName, position, visibility,
+        public MarketOutpostListing Build() => new(number, name, ownerFaction, ownerName, position, Visibility,
             [.. _orders.Values
                 .OrderByDescending(o => o.IsBuyOrder)
                 .ThenBy(o => o.ItemName, StringComparer.OrdinalIgnoreCase)]);

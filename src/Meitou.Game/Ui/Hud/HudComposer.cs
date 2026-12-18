@@ -687,8 +687,11 @@ internal sealed class HudComposer : IDisposable
             drewEdit = true;
         }
 
+        bool drewDropdown = _canvas.Dropdowns.FlushPopup(_canvas, width, height);
+        bool drewPings = player.TacticalPings.DrawMeitou(_canvas, width, height, baseScale);
+
         if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewMyGuiScreens || drewMyGuiOverlays
-            || drewBuild || drewPanels || drewEdit))
+            || drewBuild || drewPanels || drewEdit || drewDropdown || drewPings))
             _renderer.Flush(target);
     }
 
