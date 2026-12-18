@@ -37,6 +37,11 @@ internal sealed class OverviewCraftTab
     /// </summary>
     string? _hoveredItemKey;
 
+    /// <summary>
+    /// The Items column's search text (case-insensitive substring match on recipe name).
+    /// </summary>
+    string _craftSearch = "";
+
     #endregion
 
     #region Drawing
@@ -76,7 +81,13 @@ internal sealed class OverviewCraftTab
             ? player.Session.CurrentSnapshot.Crafts.GetValueOrDefault(activeSite) ?? []
             : [];
 
-        DrawItemsColumn(canvas, player, activeSite, options, col2R, s);
+        // Search box at the top of the Items column.
+        float searchH = 26f * s;
+        var searchR = new UiRect(col2R.X, col2R.Y, col2R.Width, searchH);
+        var itemsR = new UiRect(col2R.X, col2R.Y + searchH + 6f * s, col2R.Width, col2R.Height - searchH - 6f * s);
+        _craftSearch = DrawSearchBox(canvas, searchR, _craftSearch, s);
+
+        DrawItemsColumn(canvas, player, activeSite, options, itemsR, s, _craftSearch);
         DrawQueueColumn(canvas, player, activeSite, activeMachine?.Craft, col3R, s);
         DrawDescriptionCard(canvas, player, activeSite, activeMachine?.Craft, options, descR, s);
     }
@@ -127,9 +138,65 @@ internal sealed class OverviewCraftTab
     }
 
     /// <summary>
+    /// An inline search box above the Items column: click to type, Enter commits, Esc cancels. Returns the current search text.
+    /// </summary>
+    static string DrawSearchBox(KitCanvas canvas, UiRect r, string current, float s)
+    {
+        ulong id = KitMotion.Id(0x7425u);
+        bool editing = canvas.Input.EditingId == id;
+        string shown = editing ? canvas.Input.EditBuffer : current;
+
+        if (editing)
+        {
+            canvas.Input.SetEditRect(r);
+            canvas.Renderer.Rect(r, canvas.Tokens.Main with { W = 0.10f }, 3f * s);
+        }
+        else
+        {
+            var (hovered, _, clicked, _, _) = canvas.Input.Interact(id, r, null, focusable: true);
+            if (hovered) canvas.Renderer.Rect(r, canvas.Tokens.Main with { W = 0.06f }, 3f * s);
+            if (clicked) canvas.Input.BeginEdit(id, current, r);
+        }
+
+        float px = 12f * s;
+        float lh = canvas.Renderer.LineHeight(px);
+        float tx = r.X + 6f * s;
+        float ty = r.Y + (r.Height - lh) * 0.5f;
+
+        if (editing)
+        {
+            if (canvas.Input.EditSelectionLength > 0)
+            {
+                float s0 = canvas.Renderer.MeasureText(shown[..canvas.Input.EditSelectionStart], px);
+                float s1 = canvas.Renderer.MeasureText(shown[..(canvas.Input.EditSelectionStart + canvas.Input.EditSelectionLength)], px);
+                canvas.Renderer.Rect(new UiRect(tx + s0, ty, MathF.Max(1f, s1 - s0), lh), canvas.Tokens.Brass with { W = 0.55f }, 2f * s);
+            }
+
+            canvas.Renderer.DrawText(shown, tx, ty, px, canvas.Tokens.PaperLight);
+            if (((int)(canvas.Motion.Time * 2f) & 1) == 0)
+            {
+                float caretX = tx + canvas.Renderer.MeasureText(shown[..canvas.Input.EditCaret], px);
+                canvas.Renderer.Rect(new UiRect(caretX, ty, 1.5f * s, lh), canvas.Tokens.PaperLight);
+            }
+        }
+        else
+        {
+            string placeholder = current.Length == 0 ? Loc.Tr("Search") : "";
+            string drawText = current.Length > 0 ? current : placeholder;
+            var colour = current.Length > 0 ? canvas.Tokens.Main : canvas.Tokens.GreyedBright;
+            canvas.Renderer.DrawText(drawText, tx, ty, px, colour);
+        }
+
+        if (canvas.Input.CommittedEditId == id)
+            return canvas.Input.CommittedEditText;
+
+        return current;
+    }
+
+    /// <summary>
     /// Draws Column 2 (ITEMS): scrollable list of researched craft recipes for the selected bench; clicking an unlocked recipe queues it.
     /// </summary>
-    void DrawItemsColumn(KitCanvas canvas, PlayerInterface player, string? site, IReadOnlyList<CraftOptionView> options, UiRect r, float s)
+    void DrawItemsColumn(KitCanvas canvas, PlayerInterface player, string? site, IReadOnlyList<CraftOptionView> options, UiRect r, float s, string search)
     {
         float headH = 18f * s;
         MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Items"), new UiRect(r.X, r.Y, r.Width, headH), s);
@@ -138,6 +205,8 @@ internal sealed class OverviewCraftTab
         MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
 
         var rows = options.Where(o => o.Listed).ToList();
+        if (search.Length > 0)
+            rows = rows.Where(o => o.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
         float pad = 6f * s;
         var innerR = new UiRect(wellR.X + pad, wellR.Y + pad, wellR.Width - pad * 2f - 8f * s, wellR.Height - pad * 2f);
         float rowH = 26f * s, rowGap = 4f * s;
