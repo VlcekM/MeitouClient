@@ -17,7 +17,7 @@ hit code (whole-.text scan of reads at +0x248: only the armour and UI users): th
 (cut, blunt, pierce, stun 0) is then x the weapon's `human`/`animal`/`robot damage mult` (target robot race flag first, then the animal slot, then the human slot; 1 for a non-character
 target), x its `race damage` percent x 0.01 for the target's race, and, last, x the wearer's gear `damage output mult` (the whole packet, only when it is above 0 and not 1;
 the weapon skill itself is not scaled by it). Bleed multiplier (item `bleed mult`) and `armour penetration` ride along unscaled.
-Quality q = item level x 0.01 (`FUN_1400d3090`). Meitou: a WEAPON's `meitou skill` (not an editor field) names a code mod's skill that
+Quality q = item level x 0.01 (`FUN_1400d3090`). **Verified** (`FUN_140889cd0`, `FUN_140897f30`, `FUN_1408866b0`): a weapon computes two weights: combat weight (`Sword +0x230`, copied to `CharStats +0x228` and passed to `FUN_1408839a0` on periodic stat refreshes for attack/block speed and strength XP) = `max(weight kg * weight mod, 40 * blunt)`, and inventory weight (`Item +0x120`) = `max(weight kg * weight mod, 40 * blunt * weapon inventory weight mult * weight mult)`. `FUN_1408839a0` divides `FUN_1408838e0` by `weight strength diff max` before clamping to `[0, 1]` (**Verified**, disassembly at `140883a02`). Meitou: `WeaponStats.CombatWeight`, `WeaponStats.Weight`. Meitou: a WEAPON's `meitou skill` (not an editor field) names a code mod's skill that
 takes the category's skill's place in all of the above and in the weapon's experience ([modding](../modding.md), "Weapon types").
 
 Unarmed (stat-set category 5, the FISTS item for a person): rating R = lerp(e,0.2,1) x (martial arts raw + (int)(`unarmed bonus` with the [indoors](#indoors) modifier - dust penalty)) x slot 0x398
@@ -131,7 +131,7 @@ stumble threshold. A stumble clip is picked unless the hit is light and one is a
 only when heavy and none was playing; front/rear by a dot test (`FUN_140435600`). Humanoids only. "Heavy_Hit"
 / "Light_Hit" are only the Wwise "Impacts" switch (Heavy = a big clip). A picked clip cancels the defender's
 own technique (its blow never lands) and holds it in the stumble state until the clip ends (`FUN_140665490`,
-`FUN_14060cf60`, `FUN_140435570`); with no clip the technique is still cancelled. The break-out timer (`+0x124`, 1.2 s from the stumble's start, `FUN_14060cf60`)
+`FUN_14060cf60`, `FUN_140435570`); with no clip (`param_5 == 0`, including every animal) the swing and reaction continue untouched and `FUN_140665490` only clears stealth and writes `deadTimer = 0.2 s` (`calculateDeadTime(4)`) without arming `+0x144` (**Verified**, decompile). The break-out timer (`+0x124`, 1.2 s from the stumble's start, `FUN_14060cf60`)
 counts down each tick; once due, the first tick a swing at 10-99% progress is incoming (`+0x120`, the incoming list is non-empty) rolls the stumble break-out (`FUN_1406085e0`, chance `FUN_140885d80`);
 a failed roll sets the timer to 1.2 s again, a tick with no such swing leaves it due (**Verified**, decompile). Meitou: `CombatSlot.BreakOutTick`.
 A won roll plans a defence (+0x1f4 = 1), leaves the stumble for state 3 and clears +0x14c; state 3 (`FUN_14060d0b0`) starts it through `FUN_140609290`, whose chooser, the fighter still
@@ -168,20 +168,20 @@ rows, after a roll of `FUN_140885d80` against the strongest attacker whose swing
 direction 7 (from 1) or 9 (from 2/3) (`FUN_1404356c0`). A target playing a hit reaction grants 1 attack slot (`FUN_1406661d0`).
 **Verified**: after an attack the fighter waits 0.6 s after a hit, 0.3 s blocked, 0.2 s dodged
 (`FUN_14060a2f0`, `FUN_14060d6a0`; flat, no stats). The wait starts at the later of two points: the clip past 0.98 (`FUN_14060a590` arms +0x144 once
-`FUN_1405b4c00` calls the clip done; the 0.98 is read from the binary) and the clip's end marker, the technique's `acceptable end time` (`FUN_1405b34b0`: a clip is
+`FUN_1405b4c00` calls the clip done and `+0x14c <= 0`; if `+0x14c > 0`, `+0x144` is skipped and the fighter returns to state 4 with no wait once the clip leaves the active list, **Verified** `FUN_14060a590`, `FUN_1405b3ae0`) and the clip's end marker, the technique's `acceptable end time` (`FUN_1405b34b0`: a clip is
 busy while its progress is under the marker, and the wait counts only while none is busy; a record that stores 0, as most mods' do, is never busy). While +0x144 is set the
 fighter is forced into state 6 every tick (`FUN_14060d6a0`, the pause block before the decide step), so it neither decides nor starts a defence: a blow at it in its wait is
 met with no block or dodge (state 6's "attacked" test, `FUN_1402b3800`, sets state 4 and the pause block puts it back). Only a hit reaction (`FUN_14060cf60` clears +0x144)
-or the wait's end releases it; a swing stopped at a stop frame (attacked, `FUN_14060a590`) decides again at once instead. Meitou: `CombatSlot.PauseUntil`, `CombatTuning.SwingFinished`.
+or the wait's end releases it; a swing stopped at a stop frame (attacked, `FUN_14060a590`) decides again at once with no wait instead. Meitou: `CombatSlot.PauseUntil`, `CombatTuning.SwingFinished`.
 **Verified** (`FUN_14060d6a0`, technique +0x40 = `acceptable end time` / `num frames` from `FUN_1406684c0`): a target that goes down, dies or is caged mid-swing is dropped
 only once the clip's own progress reaches that marker; then the clip fades (`FUN_1405b3c60`), the fighter re-decides on the same tick and the chooser, its opponent pointer
 just cleared, picks a new target at once. The drop comes before 0.98 arms +0x144, so a kill has no post-swing wait: the clip's tail is the pause, and a later blow of the
 combo still resolves against the zone (the swing update runs on in state 0). Base martial-arts tails after the last blow (frames): Double strike 31→40 of 57, Double punch 23→33 of 52, kicklow 22→35 of 40,
 shotei 18→36 of 45, badpunch 24→38 of 45, mega kick 32→54 of 63, jump knee 40→75 of 80; a row with marker 0 drops at once. Meitou: `CombatSystem.FinishingSwing` (before, the
 swing was cut on the killing blow's tick and the next one started at once). Before swinging, an attacker in reach asks its target
-(`FUN_14060c670` → `FUN_140666a30`): target swinging at it → the attacker blocks; target stumbling or blocking →
-attack; otherwise an initiative roll on both attack skills (`FUN_140665370`, the skill roll above). If the asker wins,
-the target blocks. If the target wins, the asker is refused; with no free slot it is refused too, and waits
+(`FUN_14060c670` → `FUN_140666a30`): target swinging at it → the attacker blocks; target stumbling, actively defending (state 1, `+0x144` clear: `FUN_140609290` never sets `+0x144`), or free of its own swing with another incoming attack already queued (`+0x240 != 0`) →
+attack with no initiative roll; otherwise an initiative roll on both attack skills (`FUN_140665370`, the skill roll above). If the asker wins,
+the target blocks. If the target wins while swinging at someone else, the asker gets state 5 (circle, re-asking next tick with no lockout); if the target is free and targets the asker, the asker gets state 1 (which drops to a 0.2 s wait in `FUN_140609c70` when no swing is incoming yet); with no free slot it is refused too, and waits
 (see [Attack slots and circling](#attack-slots-and-circling)). `max simultaneous hits` caps one blow's targets ([attack zone](#attack-zone));
 `power N` multiplies hit N's packet; `limb N` picks the punch/kick sound.
 

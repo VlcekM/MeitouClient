@@ -574,8 +574,9 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The clip of a hit's reaction (<see cref="Stagger"/>): a light hit while a stumble plays changes nothing; else the swing and reaction are
-    /// cancelled and a stumble clip, when one is picked, holds the character until it ends.
+    /// The clip of a hit's reaction (<see cref="Stagger"/>, <c>FUN_1404391f0</c> / <c>FUN_140665490</c>): a light hit while a stumble plays changes
+    /// nothing; a picked stumble clip cancels the swing and reaction and holds the character until the clip ends; without a clip (every animal, or
+    /// when no clip fits) the swing and reaction continue and only an active state-6 wait is overwritten with <see cref="CombatTuning.InterruptPause"/>.
     /// </summary>
     void HitReaction(World world, ref CombatSlot dSlot, int d, CharacterCold dc, bool heavy, int now, ulong counter)
     {
@@ -583,14 +584,14 @@ public sealed partial class CombatSystem
         dSlot.HitHeavy = heavy && !stumbling;
         if (stumbling && !heavy) return;
 
-        dSlot.AttackTech = -1;
-        dSlot.CancelTick = now;
-        dSlot.NextBlow = 0;
-        dSlot.ReactTech = -1;
         string? part = dSlot.HitPart >= 0 && dSlot.HitPart < dc.Medical!.Parts.Count ? dc.Medical.Parts[dSlot.HitPart].Template.StringId : null;
         float roll = CombatRolls.Float(world.Seed, Rng.Key(world.Characters.IdOf(d)), CombatRoll.Stumble, counter);
         if (part is not null && StumbleChooser?.Invoke(dc, part, dSlot.HitHeavy, dSlot.HitBehind ? 1 : 0, roll) is { } clip)
         {
+            dSlot.AttackTech = -1;
+            dSlot.CancelTick = now;
+            dSlot.NextBlow = 0;
+            dSlot.ReactTech = -1;
             dSlot.StumbleClip = clip.Clip;
             dSlot.StumbleStart = now;
             dSlot.BreakOutTick = now + Math.Max(1, (int)MathF.Round(CombatTuning.BreakOutSeconds / world.TickSeconds));
@@ -601,9 +602,12 @@ public sealed partial class CombatSystem
             dc.StaggeredUntil = dSlot.StunUntil;
             dSlot.ReadyTick = Math.Max(dSlot.ReadyTick, dSlot.StunUntil);
         }
-        else
+        else if (dSlot.AttackTech < 0 && dSlot.ReactTech < 0 && now < dSlot.PauseUntil)
         {
-            dSlot.ReadyTick = Math.Max(dSlot.ReadyTick, now + (int)MathF.Ceiling(CombatTuning.InterruptPause / world.TickSeconds));
+            // FUN_140665490 writes deadTimer = calculateDeadTime(4) (0.2 s) without arming +0x144, so it only overwrites an active state-6 wait.
+            int until = now + PauseTicks(CombatTuning.InterruptPause, world.TickSeconds);
+            dSlot.ReadyTick = until;
+            dSlot.PauseUntil = until;
         }
     }
 
@@ -668,11 +672,12 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The strength XP factor of a fighter: 1 - encumbrance unarmed, else its weapon's weight against its strength.
+    /// The strength XP factor of a fighter: 1 - encumbrance unarmed, else its weapon's combat weight (<see cref="WeaponStats.CombatWeight"/>)
+    /// against its strength.
     /// </summary>
     float StrengthFactor(CharacterCold c, Fighter f) => f.Unarmed
         ? 1 - f.EncumbranceFactor
-        : _xp.WeaponWeightStrengthFactor(f.Weapon!.Stats.Weight, c.Stats![StatsEnumerated.Strength],
+        : _xp.WeaponWeightStrengthFactor(f.Weapon!.Stats.CombatWeight, c.Stats![StatsEnumerated.Strength],
             c.Medical!.StatMultiplier(StatsEnumerated.Strength));
 
     #endregion
