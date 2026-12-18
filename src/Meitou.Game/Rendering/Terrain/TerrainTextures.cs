@@ -1025,7 +1025,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         _needed.Clear();
         var (nearest, frontNearest, keptNear) = GatherBiomes(eye, materialDistance, ahead, kept);
         foreach (int b in nearest.Keys) _needed.Add(b);
-        _needed.Sort((a, b) => nearest[a].CompareTo(nearest[b]));
+        _needed.Sort((a, b) => nearest[a] == nearest[b] ? a.CompareTo(b) : nearest[a].CompareTo(nearest[b]));
 
         Span<int> limits = stackalloc int[_tiers.Length];
         Span<int> demand = stackalloc int[_tiers.Length];

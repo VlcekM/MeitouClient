@@ -1771,7 +1771,8 @@ internal sealed class CharacterContent : IDisposable
         var grid = ThicknessGrid(v, idx);
         // Each vertex's ray is its own (it reads positions and normals, writes only its own thickness): the vertices are dealt over the cores. On
         // one thread a mod's 60k-triangle hair, its cards dense and curved, took 9 s, and the loading screen waited for it.
-        Parallel.For(0, v.Length, () => new ThicknessScratch(idx.Length / 3), (i, _, scratch) =>
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
+        Parallel.For(0, v.Length, options, () => new ThicknessScratch(idx.Length / 3), (i, _, scratch) =>
         {
             v[i].Colour.W = MaxThickness;
             if (v[i].Colour.Z >= 2 && v[i].Normal.LengthSquared() >= 1e-8f) v[i].Colour.W = ThicknessAt(v, idx, grid, scratch, i);
