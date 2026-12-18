@@ -876,6 +876,9 @@ msgstr "Alterna le viste GPU, CPU e nascosta del profiler."
 msgid "DLSS preset"
 msgstr "Preset DLSS"
 
+msgid "FSR version"
+msgstr "Versione FSR"
+
 msgid "Damage floaters"
 msgstr "Danni fluttuanti"
 
@@ -3437,6 +3440,9 @@ msgstr "Quel tasto è riservato. Scegli un altro tasto, o Esc per annullare."
 
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "Il modello DLSS. Predefinito sceglie in base alla scala di rendering; L e M lasciano meno scie di K e costano di più."
+
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
+msgstr "Quale FSR viene usato. Auto sceglie FSR 4 sulle schede video AMD che lo eseguono, altrimenti FSR 3.1."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "Il pulsante FEEDBACK in alto a destra durante il gioco. Disattivato, resta visibile nella schermata del titolo e nel menu Esc."

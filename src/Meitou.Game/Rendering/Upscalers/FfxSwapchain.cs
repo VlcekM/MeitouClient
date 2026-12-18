@@ -27,27 +27,10 @@ public sealed unsafe class FfxSwapchain : IDisposable
     const ulong CreateSwapchainType = 0x40001, RegisterUiType = 0x40002, QueryFunctionsType = 0x40005;
 
     /// <summary>
-    /// <c>ffxApiHeader</c>: a descriptor's type and the next descriptor in its chain.
-    /// </summary>
-    [StructLayout(LayoutKind.Sequential)]
-    struct ApiHeader
-    {
-        /// <summary>
-        /// The descriptor's type.
-        /// </summary>
-        public ulong Type;
-
-        /// <summary>
-        /// The next descriptor in the chain (0: none).
-        /// </summary>
-        public nint Next;
-    }
-
-    /// <summary>
     /// <c>VkQueueInfoFFXAPI</c>: one queue handed to the layer, its family and its submit function.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    struct QueueInfo
+    internal struct QueueInfo
     {
         /// <summary>
         /// The queue (a VkQueue).
@@ -69,12 +52,12 @@ public sealed unsafe class FfxSwapchain : IDisposable
     /// <c>ffxCreateContextDescFrameGenerationSwapChainVK</c>: the device, the swapchain to make and the four queues.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    struct CreateDesc
+    internal struct CreateDesc
     {
         /// <summary>
         /// The descriptor's type (<see cref="CreateSwapchainType"/>).
         /// </summary>
-        public ApiHeader Header;
+        public FfxApi.Header Header;
 
         /// <summary>
         /// The physical device, the device, where the made swapchain is written (<see cref="_swapchainSlot"/>), and the allocation callbacks (0).
@@ -96,12 +79,12 @@ public sealed unsafe class FfxSwapchain : IDisposable
     /// <c>ffxConfigureDescFrameGenerationSwapChainRegisterUiResourceVK</c>: the interface picture laid over every presented image.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    struct RegisterUiDesc
+    internal struct RegisterUiDesc
     {
         /// <summary>
         /// The descriptor's type (<see cref="RegisterUiType"/>).
         /// </summary>
-        public ApiHeader Header;
+        public FfxApi.Header Header;
 
         /// <summary>
         /// The interface picture (default: none).
@@ -118,12 +101,12 @@ public sealed unsafe class FfxSwapchain : IDisposable
     /// <c>ffxQueryDescSwapchainReplacementFunctionsVK</c>: the context's replacements for the swapchain calls.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    struct FunctionsQuery
+    internal struct FunctionsQuery
     {
         /// <summary>
         /// The descriptor's type (<see cref="QueryFunctionsType"/>).
         /// </summary>
-        public ApiHeader Header;
+        public FfxApi.Header Header;
 
         /// <summary>
         /// The replacements of <c>vkCreateSwapchainKHR</c>, <c>vkDestroySwapchainKHR</c>, <c>vkGetSwapchainImagesKHR</c>,
@@ -388,29 +371,15 @@ public sealed unsafe class FfxSwapchain : IDisposable
     /// </summary>
     public static bool LibraryLoads(out nint library, out string? reason)
     {
-        library = 0;
-        foreach (var path in FsrUpscaler.Candidates())
+        if (!FfxApi.TryLoad(FfxApi.Sdk1LibraryName, out library, out var path, out reason)) return false;
+
+        if (!NativeLibrary.TryGetExport(library, "ffxCreateContext", out _) || !NativeLibrary.TryGetExport(library, "ffxQuery", out _))
         {
-            if (!File.Exists(path)) continue;
-
-            if (!NativeLibrary.TryLoad(path, out library))
-            {
-                reason = $"{path} does not load";
-                return false;
-            }
-
-            if (!NativeLibrary.TryGetExport(library, "ffxCreateContext", out _) || !NativeLibrary.TryGetExport(library, "ffxQuery", out _))
-            {
-                reason = $"{path} lacks ffxCreateContext / ffxQuery";
-                return false;
-            }
-
-            reason = null;
-            return true;
+            reason = $"{path} lacks ffxCreateContext / ffxQuery";
+            return false;
         }
 
-        reason = $"{FsrUpscaler.LibraryName} not found (set MEITOU_FFX_PATH or put it next to the executable)";
-        return false;
+        return true;
     }
 
     /// <summary>
@@ -464,7 +433,7 @@ public sealed unsafe class FfxSwapchain : IDisposable
         const uint premulAlpha = 1 << 0, internalDoubleBuffering = 1 << 1;
         var d = new RegisterUiDesc
         {
-            Header = new ApiHeader { Type = RegisterUiType },
+            Header = new FfxApi.Header { Type = RegisterUiType },
             Ui = ui ?? default,
             Flags = ui is null ? 0 : premulAlpha | internalDoubleBuffering,
         };
@@ -487,7 +456,7 @@ public sealed unsafe class FfxSwapchain : IDisposable
             *_swapchainSlot = old;
             *_desc = new CreateDesc
             {
-                Header = new ApiHeader { Type = CreateSwapchainType },
+                Header = new FfxApi.Header { Type = CreateSwapchainType },
                 PhysicalDevice = _device.PhysicalDevice.Handle,
                 Device = _device.Device.Handle,
                 Swapchain = (nint)_swapchainSlot,
@@ -506,7 +475,7 @@ public sealed unsafe class FfxSwapchain : IDisposable
             }
 
             _context = created;
-            var q = new FunctionsQuery { Header = new ApiHeader { Type = QueryFunctionsType } };
+            var q = new FunctionsQuery { Header = new FfxApi.Header { Type = QueryFunctionsType } };
             nint c = _context;
             rc = _query(&c, &q);
             if (rc != 0 || q.Create == 0 || q.Destroy == 0 || q.GetImages == 0 || q.Acquire == 0 || q.Present == 0)
