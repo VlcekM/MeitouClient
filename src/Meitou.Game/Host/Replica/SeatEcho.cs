@@ -26,9 +26,19 @@ sealed class SeatEcho
     const int AckMargin = 3;
 
     /// <summary>
-    /// A command given and the ping sent after it.
+    /// A resolved echoed effect and the ping sent after its command.
     /// </summary>
-    sealed record Echoed(SimCommand Command, uint Ping, long SentAt);
+    sealed record Echoed(object Effect, uint Ping, long SentAt);
+
+    /// <summary>
+    /// A resolved toggle-off of a single selected character (<see cref="SelectCommand.Toggle"/>).
+    /// </summary>
+    sealed record DeselectEffect(CharacterId Character);
+
+    /// <summary>
+    /// A resolved <see cref="RunSpeedCommand"/>: the staying-low characters that stand up and the rest set to <see cref="Mode"/>.
+    /// </summary>
+    sealed record SpeedEffect(IReadOnlyList<CharacterId> StandUp, IReadOnlyList<CharacterId> SetMode, byte Mode);
 
     /// <summary>
     /// The commands not yet shown by the server's snapshots, oldest first.
@@ -64,11 +74,14 @@ sealed class SeatEcho
         or SetSlotHidden;
 
     /// <summary>
-    /// Keeps <paramref name="command"/>, sent just before ping <paramref name="ping"/>, until the server shows it.
+    /// Keeps <paramref name="command"/>, sent just before ping <paramref name="ping"/>, until the server shows it. Relative and toggle commands are
+    /// resolved against <paramref name="shown"/> so replaying them over a snapshot that already includes them stays idempotent.
     /// </summary>
-    public void Add(SimCommand command, uint ping)
+    public void Add(SimCommand command, uint ping, WorldSnapshot shown)
     {
-        _pending.Add(new Echoed(command, ping, Stopwatch.GetTimestamp()));
+        if (Resolve(command, shown) is not { } effect) return;
+
+        _pending.Add(new Echoed(effect, ping, Stopwatch.GetTimestamp()));
         Version++;
     }
 
@@ -224,8 +237,8 @@ sealed class SeatEcho
 
         var snapshot = frame.Current;
         var facts = FactsOf(snapshot);
-        var own = snapshot.Characters.Where(c => c.IsPlayer && c.Faction == snapshot.Viewer.Faction).ToDictionary(c => c.Id);
-        foreach (var echoed in _pending) Fold(facts, echoed.Command, snapshot, own);
+        var own = OwnCharacters(snapshot);
+        foreach (var echoed in _pending) Fold(facts, echoed.Effect, snapshot, own);
 
         var shown = Patched(snapshot, facts, details);
         return ReferenceEquals(shown, snapshot) ? frame : frame with { Current = shown };
@@ -243,8 +256,9 @@ sealed class SeatEcho
         if (facts.Selection.Count == 0) facts = FactsOf(snapshot);
         foreach (var echoed in _pending)
         {
-            if (echoed.Command is SelectCommand select) Select(facts, select, own);
-            else if (echoed.Command is InspectCommand inspect) facts.Inspected = inspect.Target;
+            if (echoed.Effect is SelectCommand select) Select(facts, select, snapshot, own);
+            else if (echoed.Effect is DeselectEffect deselect) Deselect(facts, deselect);
+            else if (echoed.Effect is InspectCommand inspect) facts.Inspected = inspect.Target;
         }
 
         facts.Selection.Reverse();
@@ -446,23 +460,110 @@ sealed class SeatEcho
     #region Rules
 
     /// <summary>
-    /// Plays <paramref name="command"/> over <paramref name="facts"/> by the server's exact rules (<c>PlayerSystem</c>, <c>Orders.Apply</c>,
+    /// Resolves relative and toggle commands against <paramref name="shown"/> into an idempotent effect (null when the command is a no-op).
+    /// </summary>
+    static object? Resolve(SimCommand command, WorldSnapshot shown) => command switch
+    {
+        ActiveSquadCommand active => ResolveActiveSquad(active, shown),
+        SelectCommand { Toggle: true } select => ResolveToggleSelect(select, shown),
+        OrdersCommand orders => ResolveOrders(orders, shown),
+        RunSpeedCommand speed => ResolveRunSpeed(speed, shown),
+        _ => command,
+    };
+
+    /// <summary>
+    /// Resolves a Tab next-squad cycle (<see cref="ActiveSquadCommand.Squad"/> &lt; 0) to its concrete squad id against <paramref name="shown"/>.
+    /// </summary>
+    static ActiveSquadCommand? ResolveActiveSquad(ActiveSquadCommand active, WorldSnapshot shown)
+    {
+        if (active.Squad >= 0) return active;
+
+        int next = NextActiveSquad(shown.ActiveSquad, shown);
+        return next >= 0 ? new ActiveSquadCommand(next) : null;
+    }
+
+    /// <summary>
+    /// Resolves a toggle selection against <paramref name="shown"/> into an idempotent select or deselect.
+    /// </summary>
+    static object? ResolveToggleSelect(SelectCommand select, WorldSnapshot shown)
+    {
+        var own = OwnCharacters(shown);
+        var facts = FactsOf(shown);
+        var candidates = select.Characters.Where(own.ContainsKey).ToArray();
+        if (candidates.Length == 0)
+            return select.Clear && !select.Additive && select.Characters.Count == 0 ? select with { Toggle = false } : null;
+
+        bool toggleOut = candidates.Length == 1 && facts.Selection.Contains(candidates[0]);
+        var living = candidates.Where(id => own[id].Body is not { Dead: true }).ToArray();
+        if (living.Length == 0) return !select.Additive && !toggleOut ? select with { Toggle = false } : null;
+
+        if (living.Length == 1 && facts.Selection.Contains(living[0]))
+            return facts.Selection.Count >= 2 ? new DeselectEffect(living[0]) : null;
+
+        return select with { Toggle = false };
+    }
+
+    /// <summary>
+    /// Resolves an <see cref="OrdersCommand"/>'s targets and optional toggle bit against <paramref name="shown"/> so replaying it is idempotent.
+    /// </summary>
+    static OrdersCommand? ResolveOrders(OrdersCommand orders, WorldSnapshot shown)
+    {
+        var own = OwnCharacters(shown);
+        var targets = Targets(FactsOf(shown), orders.Characters, own);
+        if (targets.Count == 0) return null;
+
+        bool on = orders.On ?? (own[targets[0]].Orders & orders.Order) == 0;
+        return orders with { Characters = targets, On = on };
+    }
+
+    /// <summary>
+    /// Resolves a relative <see cref="RunSpeedCommand"/> against <paramref name="shown"/> into its concrete stand-up and target speed mode.
+    /// </summary>
+    static SpeedEffect? ResolveRunSpeed(RunSpeedCommand speed, WorldSnapshot shown)
+    {
+        var own = OwnCharacters(shown);
+        var targets = Targets(FactsOf(shown), speed.Characters, own);
+        if (targets.Count == 0) return null;
+
+        int step = speed.Step;
+        foreach (var id in targets)
+        {
+            if (own[id].Body is { StayingLow: true, Crawling: false }) step = 0;
+        }
+
+        byte mode = (byte)(((own[targets[0]].RunSpeed + step) % SpeedMode.Count + SpeedMode.Count) % SpeedMode.Count);
+        List<CharacterId> standUp = [];
+        List<CharacterId> setMode = [];
+        foreach (var id in targets)
+        {
+            if (own[id].Body is { StayingLow: true, Crawling: false }) standUp.Add(id);
+            else setMode.Add(id);
+        }
+
+        return new SpeedEffect(standUp, setMode, mode);
+    }
+
+    /// <summary>
+    /// Plays <paramref name="effect"/> over <paramref name="facts"/> by the server's exact rules (<c>PlayerSystem</c>, <c>Orders.Apply</c>,
     /// <c>SquadManagement</c>, <c>ProductionSystem</c>).
     /// </summary>
-    static void Fold(Facts facts, SimCommand command, WorldSnapshot snapshot, Dictionary<CharacterId, CharacterSnapshot> own)
+    static void Fold(Facts facts, object effect, WorldSnapshot snapshot, Dictionary<CharacterId, CharacterSnapshot> own)
     {
-        switch (command)
+        switch (effect)
         {
             case InspectCommand inspect:
                 facts.Inspected = inspect.Target;
                 break;
             case SelectCommand select:
-                Select(facts, select, own);
+                Select(facts, select, snapshot, own);
+                break;
+            case DeselectEffect deselect:
+                Deselect(facts, deselect);
                 break;
             case OrdersCommand orders:
                 ApplyOrders(facts, orders, own);
                 break;
-            case RunSpeedCommand speed:
+            case SpeedEffect speed:
                 ApplyRunSpeed(facts, speed, own);
                 break;
             case ActiveSquadCommand active:
@@ -499,9 +600,9 @@ sealed class SeatEcho
     }
 
     /// <summary>
-    /// A selection: alone, added or toggled; the dead are never selected, one that is not the seat's is ignored.
+    /// A selection: alone or added; the dead are never selected, one that is not the seat's is ignored, and a non-additive pick switches the active squad.
     /// </summary>
-    static void Select(Facts facts, SelectCommand select, Dictionary<CharacterId, CharacterSnapshot> own)
+    static void Select(Facts facts, SelectCommand select, WorldSnapshot snapshot, Dictionary<CharacterId, CharacterSnapshot> own)
     {
         var selection = facts.Selection;
         var candidates = select.Characters.Where(own.ContainsKey).ToArray();
@@ -511,29 +612,38 @@ sealed class SeatEcho
             return;
         }
 
-        bool toggleOut = select.Toggle && candidates.Length == 1 && selection.Contains(candidates[0]);
-        if (!select.Additive && !toggleOut) selection.Clear();
+        if (!select.Additive) selection.Clear();
 
         var living = candidates.Where(id => own[id].Body is not { Dead: true }).ToArray();
         if (living.Length == 0) return;
 
-        if (select.Toggle && living.Length == 1 && selection.Contains(living[0]))
-        {
-            if (selection.Count >= 2) selection.Remove(living[0]);
-            return;
-        }
-
         facts.Inspected = CharacterId.None;
-        if (!select.Additive) selection.Clear();
-
         foreach (var id in living)
         {
             if (!selection.Contains(id)) selection.Add(id);
         }
+
+        if (!select.Additive && own[living[0]].SquadId is var squadId && squadId >= 0)
+        {
+            foreach (var squad in snapshot.PlayerSquads)
+            {
+                if (squad.Id != squadId) continue;
+                facts.ActiveSquad = squadId;
+                break;
+            }
+        }
     }
 
     /// <summary>
-    /// Mirrors <c>Orders.Apply</c> for <see cref="OrdersCommand"/>: toggles or sets order bits and stands up one staying low when Sneak turns off.
+    /// Removes one character from the selection when at least two remain, idempotently.
+    /// </summary>
+    static void Deselect(Facts facts, DeselectEffect deselect)
+    {
+        if (facts.Selection.Count >= 2) facts.Selection.Remove(deselect.Character);
+    }
+
+    /// <summary>
+    /// Mirrors <c>Orders.Apply</c> for a resolved <see cref="OrdersCommand"/>: sets order bits and stands up one staying low when Sneak turns off.
     /// </summary>
     static void ApplyOrders(Facts facts, OrdersCommand set, Dictionary<CharacterId, CharacterSnapshot> own)
     {
@@ -549,68 +659,29 @@ sealed class SeatEcho
     }
 
     /// <summary>
-    /// Mirrors <c>Orders.Apply</c> for <see cref="RunSpeedCommand"/>: steps speed mode or stands up characters staying low without stepping.
+    /// Mirrors <c>Orders.Apply</c> for a resolved <see cref="SpeedEffect"/>: stands up characters that were staying low and sets speed on the rest.
     /// </summary>
-    static void ApplyRunSpeed(Facts facts, RunSpeedCommand speed, Dictionary<CharacterId, CharacterSnapshot> own)
+    static void ApplyRunSpeed(Facts facts, SpeedEffect speed, Dictionary<CharacterId, CharacterSnapshot> own)
     {
-        var targets = Targets(facts, speed.Characters, own);
-        int step = speed.Step;
-        foreach (var id in targets)
+        foreach (var id in speed.StandUp)
         {
-            if (IsStayingLow(facts, own[id]) && own[id].Body is { Crawling: false }) step = 0;
+            if (own.TryGetValue(id, out var c) && c.Body is { Crawling: false }) facts.StayingLow[id] = false;
         }
 
-        int? mode = null;
-        foreach (var id in targets)
+        foreach (var id in speed.SetMode)
         {
-            byte current = facts.RunSpeed.TryGetValue(id, out var existing) ? existing : own[id].RunSpeed;
-            mode ??= ((current + step) % SpeedMode.Count + SpeedMode.Count) % SpeedMode.Count;
-
-            if (IsStayingLow(facts, own[id]) && own[id].Body is { Crawling: false })
-            {
-                facts.StayingLow[id] = false;
-                continue;
-            }
-
-            facts.RunSpeed[id] = (byte)mode.Value;
+            if (own.ContainsKey(id)) facts.RunSpeed[id] = speed.Mode;
         }
     }
 
     /// <summary>
-    /// Mirrors <c>SquadManagement</c> for <see cref="ActiveSquadCommand"/> (direct squad switch or Tab next-squad cycle).
+    /// Mirrors <c>SquadManagement</c> for a resolved <see cref="ActiveSquadCommand"/>.
     /// </summary>
     static void ApplyActiveSquad(Facts facts, ActiveSquadCommand active, WorldSnapshot snapshot)
     {
         bool owns = ClanSection.OwnsFaction(snapshot);
         int seat = snapshot.Viewer.SeatId;
-        var squads = snapshot.PlayerSquads;
-
-        if (active.Squad < 0)
-        {
-            if (squads.Count < 2) return;
-
-            int at = -1;
-            for (int i = 0; i < squads.Count; i++)
-            {
-                if (squads[i].Id != facts.ActiveSquad) continue;
-                at = i;
-                break;
-            }
-
-            for (int k = 1; k < squads.Count; k++)
-            {
-                var next = squads[(at + k + squads.Count) % squads.Count];
-                if (next.Members.Count > 0 && next.ControlledBy(seat, owns))
-                {
-                    facts.ActiveSquad = next.Id;
-                    return;
-                }
-            }
-
-            return;
-        }
-
-        foreach (var squad in squads)
+        foreach (var squad in snapshot.PlayerSquads)
         {
             if (squad.Id == active.Squad && squad.ControlledBy(seat, owns))
             {
@@ -618,6 +689,33 @@ sealed class SeatEcho
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// The next controllable squad with members after <paramref name="activeSquad"/> in <paramref name="snapshot"/>'s order, or -1 if none.
+    /// </summary>
+    static int NextActiveSquad(int activeSquad, WorldSnapshot snapshot)
+    {
+        var squads = snapshot.PlayerSquads;
+        if (squads.Count < 2) return -1;
+
+        bool owns = ClanSection.OwnsFaction(snapshot);
+        int seat = snapshot.Viewer.SeatId;
+        int at = -1;
+        for (int i = 0; i < squads.Count; i++)
+        {
+            if (squads[i].Id != activeSquad) continue;
+            at = i;
+            break;
+        }
+
+        for (int k = 1; k < squads.Count; k++)
+        {
+            var next = squads[(at + k + squads.Count) % squads.Count];
+            if (next.Members.Count > 0 && next.ControlledBy(seat, owns)) return next.Id;
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -717,10 +815,10 @@ sealed class SeatEcho
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/> is currently staying low under <paramref name="facts"/>.
+    /// The viewer's faction's player characters in <paramref name="snapshot"/> by id.
     /// </summary>
-    static bool IsStayingLow(Facts facts, CharacterSnapshot c) =>
-        facts.StayingLow.TryGetValue(c.Id, out bool low) ? low : c.Body?.StayingLow == true;
+    static Dictionary<CharacterId, CharacterSnapshot> OwnCharacters(WorldSnapshot snapshot) =>
+        snapshot.Characters.Where(c => c.IsPlayer && c.Faction == snapshot.Viewer.Faction).ToDictionary(c => c.Id);
 
     /// <summary>
     /// Gets or creates the <see cref="MachinePatch"/> for <paramref name="site"/>.

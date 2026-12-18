@@ -560,7 +560,7 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     void Echo(SimCommand command)
     {
-        _echo.Add(command, _connection.SendPing());
+        _echo.Add(command, _connection.SendPing(), CurrentSnapshot);
         _shown = null;
     }
 
