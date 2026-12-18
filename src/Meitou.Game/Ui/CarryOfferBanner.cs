@@ -48,6 +48,17 @@ sealed class CarryOfferBanner(PlayerInterface player)
     }
 
     /// <summary>
+    /// The oldest active incoming pick-up offer addressed to the viewer's faction, or null when none is open. Never take <c>FirstOrDefault</c> of
+    /// <see cref="Incoming"/>: an empty list gives a default offer whose characters are slot 0, a real character.
+    /// </summary>
+    CarryOffer? FirstIncoming(WorldSnapshot snapshot)
+    {
+        foreach (var offer in Incoming(snapshot)) return offer;
+
+        return null;
+    }
+
+    /// <summary>
     /// The viewer's faction's open outgoing pick-up offer for <paramref name="target"/>, or null when none is open.
     /// </summary>
     internal CarryOffer? OutgoingFor(WorldSnapshot snapshot, CharacterId target)
@@ -112,8 +123,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
         var snapshot = player.Session.CurrentSnapshot;
         if (_announced.Count > 0) _announced.RemoveWhere(k => k.Expires <= snapshot.Tick);
 
-        var first = Incoming(snapshot).FirstOrDefault();
-        if (first.Target.IsNone) return;
+        if (FirstIncoming(snapshot) is not { } first) return;
 
         if (_announced.Add((first.Carrier, first.Target, first.Expires))) player.InterfaceSounds.Sound("Thing_Complete");
 
@@ -138,8 +148,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
     {
         if (c.Name is not (BannerAcceptButton or BannerDeclineButton)) return false;
 
-        var first = Incoming(player.Session.CurrentSnapshot).FirstOrDefault();
-        if (first.Target.IsNone) return false;
+        if (FirstIncoming(player.Session.CurrentSnapshot) is not { } first) return false;
 
         player.InterfaceSounds.Sound("General_Click");
         if (c.Name == BannerAcceptButton) Accept(first);
