@@ -2,7 +2,7 @@
 
 Original-game research from placer binary/disassembly, FCS records, overlays and shipped assets.
 Rendering/streaming choices: [render-foliage](../render-foliage.md), [impostors](../impostors.md).
-**Unknown:** reproducing actual original placement locations; the game does not save foliage.
+The game does not save foliage: meshes are placed again by the rules below on each zone load; grass blades differ every session ([Grass blades](#grass-blades)).
 Algorithm verification does not establish screenshot parity for complete generated layouts.
 
 ## Records
@@ -27,7 +27,7 @@ Algorithm verification does not establish screenshot parity for complete generat
   - `meshes` are child meshes that cluster around the parent.
   - `building type` makes the rock a production building: Iron/Copper Resource, mines (**Verified**).
 - **GRASS**: sprite, colour map, size, density, slope, altitude, wind, and the coverage noise (`noise scale`,
-  `zero cutoff`, `brightness boost`, `blackout*`); `cap` is never read (see Noise).
+  `zero cutoff`, `brightness boost`, `cap`, `blackout*`), which only the overlay rebuild reads (see Overlay).
 - **TOWN** `no-foliage range` (default 2000): meshes with `avoid towns` are rejected within it, measured to the
   nearest town that is not a nest marker (type 8). **Verified (decompiled)**.
   Exception (**Verified**, `FUN_1406d2410` at the town test, `FUN_140927f10` the nearest town): a mesh with a non-empty `building type` list (the resource rocks) is **not**
@@ -56,15 +56,23 @@ layer using leading numeric StringId minus zone-noise transform; layers are inde
 Value1-h/2^30; smoothing sides/8,corners/16,centre/4, cosine interpolation pi3.1415927.
 Grass five octaves scale=noise-scale*72, amplitudes0.5^o; remap0.5+0.5sum, cutoff/rescale,
 times `brightness boost` (global DAT_141f12ce0, set per GRASS record in FUN_1406cd970), clamped to [0, DAT_141f12ce4];
-blackout multiplies shifted(50007,50007) noise. **Verified (decompiled)**: DAT_141f12ce4 starts at 1.0 and FUN_1406cc0e0's
-read is its only reference, and no function holds the string "cap", so the GRASS `cap` (above 1 in vanilla, e.g. Grass_Spikey01 4)
-is unread and coverage never exceeds 1. The coverage byte is (byte)(noise × 255 × dirt × altitude fade) (DAT_141683b84 = 255.0).
+blackout multiplies shifted(50007,50007) noise. **Verified (disassembly, 1.0.65 and 1.0.68)**: FUN_1406cd970 stores the GRASS float
+`cap` (the 3-character name at 0x141702a70) into DAT_141f12ce4 (0x1406cda8a; 1.0.65 0x1406cd711), so while the rebuild runs coverage
+reaches `cap` (Grass_Spikey01: 4); the global starts at 1.0 and nothing else writes it, so other users of the noise clamp to 1 in play.
+The coverage byte is the low byte of a 64-bit truncation (`cvttss2si r13`, compared as `r13b`) of noise × 255 × dirt × altitude fade
+(DAT_141683b84 = 255.0), so values past 255 wrap.
 
 **Verified decompiled** ground129² float grid,36-unit spacing, bilinear clamped height. Slope
-is height difference per36, not degrees. Overlay RGBA: R coverage,G grass spots,B dirt,A road.
-Clear129² R/G; grass biome/layer order regenerates R by max, altitude fades300, B>70 gives0,
-A>10 skips, byte conversion wraps. Channels0→R, nonzero→G. **Observed** regenerated overlay
-footprint supports the model but value matches are incomplete; biome list comes from blend masks.
+is height difference per36, not degrees. Overlay RGBA: R coverage,G grass spots,B dirt,A road. Channels0→R, nonzero→G;
+biome list comes from blend masks.
+
+**Overlay** (**Verified**, decompile of the FoliageSystem constructor FUN_1406d3e30, its callers and FUN_1406d2410, and the running
+1.0.65 game's memory): the grass density maps and `limit to grass areas` read the `new_overlay` tile's R and G as the file has them.
+The constructor's `buildOverlay` flag (byte +1) gates the rebuild: clear the zone's 128² of R and G, regenerate R from the noise above
+(every GRASS of the zone's biomes, larger value kept, only the biome's own pixels when the zone has two or more, altitude fade over 300,
+B>70 gives 0, A>10 skips) and stamp the meshes' grass spots into G (≤96). Zone loading (FUN_1409ffad0) passes 0; only the reload of all
+active zones' foliage (FUN_140a0a1f0, from input action 900 of FUN_140788100) passes 1. Howler Maze zone (50,26) in play: flag 0, and
+the live `new_overlay.6.3` R/G equal the shipped file's pixel for pixel, while the rebuilt R is sparser there.
 
 ## Mesh placement
 
@@ -76,13 +84,34 @@ XZ, distance5..radius. Slope/altitude failures end cluster; out-of-zone skips.
 Per member: slope → zone → town rejection (still consume later draws) → altitude → floating
 Y=max(Y,100) → random scale → vertical-offset*scale → road perimeter rejection → yaw0..360 →
 add if accepted. Scale and yaw are kept in 8 bits (TreeLoader3D), as in Meitou. Spawn children even
-for rejected parents, recursively, then stamp grass-spot disc into G (<=96). Slope-align rotates
+for rejected parents, recursively, then (rebuild only, see Overlay) stamp grass-spot disc into G (<=96). Slope-align rotates
 up after yaw; otherwise keep-upright yaw only, or CRT random axis seeded by positional noise.
 Resource rocks create/find their building after ordinary placement, only with a `collision` file ([resources](../game/buildings-production.md#resources)).
 Position snap (**Verified**, decompile and disassembly): the instance's point goes through TreeLoader3D's add (`FUN_140a46970`) before
 its transform: per axis, 16 bits across a page of half a zone (2304, `FUN_1406d3e30` 0x1406d4bae) from the zone's edge, then floored. The
 orientation hash reads the snapped point, so a fraction just above a whole unit moves the seed: Tower of Abuse's boulder cluster at
 23862.03,18520.018 snaps to 23862,18519 and turns (issue #406; unsnapped, it blocked the ramp foot the shipped tile and the game keep open).
+
+## Grass blades
+
+**Verified** (decompile and disassembly of 1.0.68: `FUN_1406d3e30`, `FUN_1406d0340`, GrassLoader `FUN_140a3ac30` and its page load `FUN_140a3b6b0`,
+`FUN_140a41690`, density read `FUN_140a6bd10`, random table `FUN_140a447b0`/`FUN_140a44850`/`FUN_140a44b30`; constants read from the exe):
+- Each zone gets a PagedGeometry and GrassLoader per visibility range (capped at FAR), bounded by the zone. A GRASS layer's density map is the
+  zone's 129² of overlay R (channel 0) or G, row = Z, its map bounds the zone; it is made bilinear (`FUN_140a6b0d0` sets filter 1).
+- Per page and layer: `(uint)(density × 0.005 × grass density setting × page area)` candidates. Each: x = left + width × r, then
+  z = top + depth × r; slope above `max slope` skips it; `density ≤ r` rejects it; with either altitude limit set (0 = none) a height outside
+  rejects it; a reject draws two more numbers. A kept blade gets scale r, then yaw 2π r.
+- Density read: 0 outside [left, right) × [top, bottom); u = (float)((double)(127 × (x − left) / width − 0.5f) + 1.0), v likewise;
+  i = trunc(u), j = trunc(v), 0 when either reaches 128; texels × 1/255, blended along X, then Z. The zone's edge samples half a texel in.
+- Random numbers: the GrassLoader's constructor fills a 60000-float table from the mesh placer's MT19937 (`FUN_1406cb5b0`/`FUN_1406cb8e0`,
+  u × 2⁻³²) seeded with `GetTickCount()`, once per zone load. Draws walk the table with a stride of 1 to 23 that changes at each wrap, shared
+  by the zone's pages in load order. Blade positions therefore change every session and depend on which pages loaded first.
+  **Observed**: four original sessions (vanilla, KenshiNative, two debug-output runs) on a save standing in Howler Maze, same camera, put the grass
+  tufts and twig bushes in different places; the foliage meshes within 700 units there are boulders, cypresses and sage brush only
+  (`meitou-tools objects 84919 -25446 700`), so every bush in that view is GRASS.
+
+Meitou (`FoliageGrassField`) keeps the count, tests and density read, with one MT19937 per page and patch seeded from the page corner and
+grass id: deterministic, so its blades cannot match any one session of the original.
 
 ## Materials, sizes and grass
 

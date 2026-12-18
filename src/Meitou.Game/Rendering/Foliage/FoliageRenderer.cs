@@ -527,6 +527,18 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// 8000 × the setting. False: the game's per-layer ranges.
     /// </summary>
     public bool MeitouRange { get; set; } = true;
+
+    /// <summary>
+    /// The zones the original has foliage in (the camera's block and the player's boxes, docs/render-foliage.md "Faithful zones"); only laid out
+    /// while <see cref="MeitouRange"/> is off.
+    /// </summary>
+    readonly FoliageLoadedZones _loadedZones = new();
+
+    /// <summary>
+    /// Whether only the zones the original loads hold foliage: the game's ranges (the Meitou <c>range</c> switch off) reach past them (a FAR layer
+    /// to 8000 x the setting), but nothing is laid out there in the original.
+    /// </summary>
+    bool OnlyLoadedZones => !MeitouRange;
     /// <summary>
     /// How far small, medium and large meshes are drawn with <see cref="MeitouRange"/> (units along the ground; the Tab sliders).
     /// </summary>
@@ -854,6 +866,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         float nearReach = NearReach, farReach = FarReach, wholeReach = WholeReach;
         FollowTerrain();
         AcceptLayouts();
+        if (OnlyLoadedZones) _loadedZones.Refresh(eye, settling ? [] : Kept, settling ? null : Ahead);
+        else _loadedZones.Reset();   // the range switch turned back off later starts from the camera, not from where it was left
         DropFarZones(eye, settling, nearReach, farReach);
         if (_updates % 120 == 0) _gpuCull?.TrimArena();
 
@@ -974,7 +988,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     {
         _dropping.Clear();
         foreach (var state in _zones.Values)
-            if (state.Job is null && Load(ZoneDistance(state.Zone, eye),
+            if (state.Job is null && OnlyLoadedZones && !_loadedZones.Contains(state.Zone)) _dropping.Add(state);
+            else if (state.Job is null && Load(ZoneDistance(state.Zone, eye),
                     eye) > farReach + WorldLayout.ZoneSize && !(Ahead is { } arrivalAt && ZoneDistance(state.Zone,
                     arrivalAt) <= nearReach + WorldLayout.ZoneSize)
                 && !(!settling && Kept.Count > 0 && NearKeptZone(state.Zone) <= nearReach + WorldLayout.ZoneSize))
@@ -1049,6 +1064,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         foreach (var z in _candidates)
         {
             if (!z.IsInsideGrid) continue;
+            if (OnlyLoadedZones && !_loadedZones.Contains(z)) continue;
 
             float d = Load(ZoneDistance(z, eye), eye), dp = Load(ZoneDistance(z, predicted), eye), da = arrival is { } a ? ZoneDistance(z,
                 a) : float.PositiveInfinity;
@@ -1539,6 +1555,17 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// A grass layer's range now (its data's, times the range setting and the memory guard's scale).
     /// </summary>
     float GrassRange(FoliageGrassPatch patch) => patch.Layer.Range * GrassRangeSetting * Scale;
+
+    /// <summary>
+    /// The original's longest "grass range" (its options slider's end, docs/formats/settings.md).
+    /// </summary>
+    const float OriginalGrassRangeMax = 3;
+
+    /// <summary>
+    /// How far a grass layer draws every blade: as far as the original reaches it at its longest grass range. The GPU cull thins the pages past it
+    /// (FoliageGrassShaders.CullCompute).
+    /// </summary>
+    float GrassDenseRange(FoliageGrassPatch patch) => patch.Layer.Range * OriginalGrassRangeMax * Scale;
 
     /// <summary>
     /// Whether the last settled or stalled page walk still stands (<see cref="_grassSettled"/>, <see cref="_grassStalled"/>): nothing it read has

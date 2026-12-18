@@ -38,9 +38,8 @@ the result. The 1.0.68 file gives 7 holes and 10 needles.
 Blendinfo slot masks/quadtrees select biome layers per cell, distinct from biomemap and region
 areasmap. Preserve row/axis layout, slot ordering and mask intersections across zone/window edges.
 Overlay RGBA=grass/grass-spots/dirt/road; texture coordinates use world scale, not chunk-local
-indices. The terrain's `overlayMap` is the `new_overlay` tile loaded by file name, not the CPU copy the foliage placer clears and
-regenerates ([foliage](foliage.md)), so a biome's grass ground layer follows the file's R/G even where its GRASS records generate no
-coverage (`brightness boost` 0, as in the Wastelands mod: grass ground, no blades). **Verified (decompiled)**: `ZoneMapOverlay` enable
+indices. The terrain's `overlayMap` is the `new_overlay` tile loaded by file name, as the foliage reads it in play ([foliage](foliage.md), "Overlay").
+**Verified (decompiled)**: `ZoneMapOverlay` enable
 (`FUN_140a11d70`) sets the texture unit's name from the tile name (`FUN_1404c0c80`); the edited image is never uploaded. Colour maps and blend/overlay maps have different scales/meanings. BIOMES loader
 converts field units into shader parameters; table retains scales, heights, normals, colours,
 absorbance and road/layer weights. Blend source diffuse/normal/alpha correctly, including

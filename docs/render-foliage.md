@@ -26,6 +26,18 @@ Stable selection and complementary
 mesh/impostor splits are tested against CPU reference. Prepare resources/constants before parallel
 recording; workers record immutable draw jobs, never upload/allocate or mutate render globals.
 
+## Faithful zones
+
+The original builds one foliage object per loaded zone (zone loader `FUN_1409ffad0` at `+0x100`, set up by `FUN_1409f9560`; [audio](audio.md) "Foliage"),
+and its loaded zones are the camera's 3 x 3 block and the boxes round the player's characters, each lingering 4 s
+([loaded zones](game/character-stats.md#corpses), **Verified** decompile). No tree stands past them, whatever the layer's range (FAR: 8000 x the
+setting). With the Meitou `range` switch off (`FoliageRenderer.OnlyLoadedZones`, `FoliageLoadedZones`) only those zones are laid out and the rest
+are dropped: the block follows the eye (the original's focus) and recentres by the original's rule (more than 4147.2 from the centre zone's middle),
+the kept points stand for the player's characters, a flight's destination has its own block. **Observed** (Howler Maze, day 2 09:35, clear, the
+strategy camera at 84919,-25446 looking at the far shore of the lake, hidden render): before, ranges off still drew tall bleached dead trees on
+the far shore 8000 to 16000 units away (gone at foliage range x1, partly at x2, drawn at the original's x4); after, bare hills as in the original.
+With the switch on (Meitou, the default) large meshes are still drawn far by design. Metal: the same shared code (untested on a Mac).
+
 ## Fade in
 
 Engine choice (the original shows a laid-out plant at once). In the game a tree, bush or rock fades in over 0.5 s (`FoliageRenderer.AppearFade`)
@@ -70,7 +82,7 @@ The traced sun builds pages near the eye into structures from the arena: [Traced
 
 **Traced grass memory** (`TracedGrass`, 512 MB): at the limit a patch nearer the eye takes the place of the farthest structure not asked for this frame (`MakeRoom`); refused instead, dense grass (Gut: 140 structures, 461 MB) left the patches walked up to without shadows until the ones left behind aged out (600 frames), **Observed** in play as flat chunks near the camera.
 
-**Far grass thinning** (the grass cull and `GrassVertex`; engine choice): a page farther than 1500 units draws 1500 / d of its blades (the first of its density order, one in eight at least) and each blade is drawn d / 1500 times as wide (by its own distance, eight times at most), so the cover stays. A blade is under a pixel wide there; with the user's settings (density x2, distance x16) Gut drew 3.97 M blades (**Verified**, paused pair on a free GPU at 2560x1440: 0.99 M after, grass 10.8 to 7.2 ms, frame GPU 23.6 to 18.5 ms, the far view unchanged to the eye). The traced grass structures keep every blade (they reach 2400 units at most).
+**Far grass thinning** (the grass cull and `GrassVertex`; engine choice): every blade draws within its layer's range at the original's longest grass range (the layer's range x 3, the options slider's end, [settings](formats/settings.md)), as the original draws every blade in its range. A page past it draws that distance / d of its blades (the first of its density order, one in eight at least) and each blade is drawn as many times as wide (by its own distance, eight times at most), so the cover stays. The draws without the GPU cull draw every blade. A fixed 1500 units thinned the grass under a gameplay camera (the character about 1650 units off): **Observed** (Howler maze at 09:36, the load camera, three sessions of the original with KenshiNative against Meitou, the share of pixels that are grass by screen band from the horizon down): original 0.76-0.77, 0.82-0.84, 0.42-0.47; 1500 units 0.73, 0.77, 0.37; every blade 0.75, 0.82, 0.42. The traced grass structures keep every blade.
 
 **Grass under the upscalers**: grass sprites take the temporal upscalers' LOD bias as every texture does (log2(render / display) - 1, `PostProcess`). Without it they were sampled 1.6 levels coarser at render scale 0.67: the 1024-texel twig sprite (`GrassSpikey01_REDDER_DIF`) drew from its 8- and 16-texel levels, which `Far grass cover` keeps opaque, so the main menu's grass was solid dark blobs (**Observed**, no mods, DLSS at 0.67, bias 0 / -0.58 / -1.58 / -2.5 pairs: twigs from -1.58). Gut with the bias, mid-rotation at an uncapped frame rate: coverage and the moving grass as without it (**Observed**); at 20 to 45 ms a frame TAA and DLSS smeared Gut's moving strands into a grey veil (**Observed** before this change).
 
