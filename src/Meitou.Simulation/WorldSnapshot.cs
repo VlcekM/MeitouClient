@@ -890,6 +890,12 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public DrawAnchor? Anchor { get; internal set; }
     /// <summary>
+    /// Display-only world root pose set by an active <see cref="Carriers.ModClip.Drawn"/>; null: drawn at <see cref="Position"/>. Does not change
+    /// simulation position or <see cref="Position"/>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public Carriers.ModClipPose? DrawnPose { get; internal set; }
+    /// <summary>
     /// The rigid meshes code mods hang on its bones (<see cref="CharacterCold.BoneMeshes"/>); empty: none.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
