@@ -105,7 +105,7 @@ sealed class RconServer : IDisposable
         }
 
         var address = IPAddress.Parse(options.RconBind ?? DefaultBind);
-        return new RconServer(address, port, password);
+        return ListenFailure.Guard("rcon", port, () => new RconServer(address, port, password));
     }
 
     /// <summary>

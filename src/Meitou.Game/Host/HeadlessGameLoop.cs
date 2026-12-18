@@ -29,6 +29,11 @@ sealed class HeadlessGameLoop(GameHost host)
     const int DefaultFpsLimit = 30;
 
     /// <summary>
+    /// The exit code of a server that cannot open a port of its own (<see cref="StartServer"/>; docs/dedicated-server.md).
+    /// </summary>
+    const int ListenFailedExit = 8;
+
+    /// <summary>
     /// The frame limit (0: uncapped).
     /// </summary>
     int _fpsLimit;
@@ -108,18 +113,8 @@ sealed class HeadlessGameLoop(GameHost host)
         ConnectInterface();
         host.AgentChannel.InitControl();
         ConnectPlayBench();
-        var commands = host.Modding.WorldExtensions?.Commands;
-        var hostActions = new Multiplayer.ServerHostActions(host);
-        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, hostActions);
-        host.ServerHub = _hub;
-        if (_hub is not null)
-        {
-            _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? false);
-            _rcon = Multiplayer.RconServer.Start(host.GameOptions);
-            _site = Administration.AdminSite.Start(host, _hub.Hub);
-            if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions, _clockPolicy);
-            if (_rconCommands is not null && _site is not null) _rconCommands.Audit = _site.Audit;
-        }
+        if (StartServer() is { } failed) return failed;
+
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         if (host.Nav is not null) host.Nav.Covered = false;
         WorldFrame.FinishLoadingGc();
@@ -131,6 +126,46 @@ sealed class HeadlessGameLoop(GameHost host)
 
         ShutDown();
         return host.AgentChannel.ControlExitCode;
+    }
+
+    /// <summary>
+    /// Starts the hub of <c>--listen</c>, then RCON and the admin page when set; the exit code <see cref="ListenFailedExit"/> when one of them cannot
+    /// open its port (<see cref="ListenFailure"/>), the reason logged in one line, else null. The Host dialog points its player to that log.
+    /// </summary>
+    int? StartServer()
+    {
+        try
+        {
+            StartListeners();
+            return null;
+        }
+        catch (ListenFailedException e)
+        {
+            Console.Error.WriteLine($"{e.Service,-10}cannot listen: {e.Message}");
+            host.ServerHub = null;
+            _rcon?.Dispose();
+            _hub?.Dispose();
+            return ListenFailedExit;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="StartServer"/>'s listeners, which throw what they meet: the hub, then RCON and the admin page, which act through the host's
+    /// actions and the server's clock.
+    /// </summary>
+    void StartListeners()
+    {
+        var hostActions = new Multiplayer.ServerHostActions(host);
+        var commands = host.Modding.WorldExtensions?.Commands;
+        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, hostActions);
+        host.ServerHub = _hub;
+        if (_hub is null) return;
+
+        _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? false);
+        _rcon = Multiplayer.RconServer.Start(host.GameOptions);
+        _site = Administration.AdminSite.Start(host, _hub.Hub);
+        if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions, _clockPolicy);
+        if (_rconCommands is not null && _site is not null) _rconCommands.Audit = _site.Audit;
     }
 
     /// <summary>
