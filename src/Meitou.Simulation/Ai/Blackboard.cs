@@ -210,6 +210,20 @@ public readonly record struct GatePost(TownBuilding Building, Vector3 Door, Vect
 }
 
 /// <summary>
+/// A reserved use-node spot on a registered shared seat (<see cref="Production.FurnitureUse"/>) held by an autonomous AI character for its bar,
+/// staying-home, or sitting-around seat claim. Derived on the serial cadence, not saved or hashed; read-only in parallel planning.
+/// </summary>
+internal readonly record struct SharedSeatHold(
+    string Key,
+    string Record,
+    int Owner,
+    int Node,
+    Vector3 Position,
+    float Yaw,
+    float FaithfulYaw,
+    string? Clip);
+
+/// <summary>
 /// A seat a member sitting around claimed: the piece <paramref name="Index"/> (<see cref="TownBuilding.SeatAt"/>) of <paramref name="Building"/>;
 /// for a town guard post (<see cref="Post"/>), the <paramref name="Index"/>-th guard post off <paramref name="Building"/>'s doors.
 /// </summary>
@@ -1381,6 +1395,24 @@ public sealed class AiMind
     /// hashed.
     /// </summary>
     public float SitHungerRate { get; set; } = 1;
+
+    /// <summary>
+    /// Reserved node on a registered shared seat for this character's <see cref="Blackboard.SeatClaims"/> entry (bar relaxation or staying home);
+    /// null when unclaimed or on an unregistered seat. Derived, not saved or hashed.
+    /// </summary>
+    internal SharedSeatHold? SeatHold { get; set; }
+
+    /// <summary>
+    /// Reserved node on a registered shared seat for this character's <see cref="Blackboard.SitClaims"/> entry (sitting around or reigning);
+    /// null when unclaimed or on an unregistered seat. Derived, not saved or hashed.
+    /// </summary>
+    internal SharedSeatHold? SitHold { get; set; }
+
+    /// <summary>
+    /// The shared-seat node reservation matching <paramref name="sitting"/> (<see cref="SitHold"/> for sitting around/reigning, else
+    /// <see cref="SeatHold"/>).
+    /// </summary>
+    internal SharedSeatHold? SharedSeatOf(bool sitting) => sitting ? SitHold : SeatHold;
 
     /// <summary>
     /// Clears the chair sitting clip, held tool and hunger rate; the one place that resets an AI seat pose.

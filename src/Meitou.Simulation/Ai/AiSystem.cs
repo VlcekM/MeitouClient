@@ -347,6 +347,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     {
         world.IdleSeats.StampOperators(world);
         _claims.RevalidateSeats(world);
+        if (world.Furniture.HasSharedSeats) world.Furniture.RefreshSeatClocks(world);
     }
 
     /// <summary>
@@ -2604,6 +2605,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.Version = board.Version;
         mind.WanderRadius = 0;
         mind.ClearSeatPose();   // set again below while it stays on its chair
+        if (behaviour is not (AiBehaviour.Relax or AiBehaviour.Sit) && table.Cold(slot) is { } coldClear)
+            Production.FurnitureRegistry.ClearSeatClipStart(in table.Next[slot], coldClear);
 
         if (mind.WorkActive && behaviour != AiBehaviour.Work && !PretendsAtHome(board, slot, behaviour, type)) StopWork(table.Cold(slot), mind);
 
@@ -3322,12 +3325,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // At its claimed seat (a chair or throne, else a node; a training dummy is stood at).
         HomeSpot claimed = default;
         bool claim;
+        bool sittingClaim = type is TaskType.SitAround or TaskType.SitOnThrone;
+        var id = world.Characters.IdOf(slot);
 
-        if (type is TaskType.SitAround or TaskType.SitOnThrone)
+        if (sittingClaim)
         {
             claim = board.SitClaims.TryGetValue(slot, out var sitting);
             if (claim) claimed = sitting.Spot;
-            if (claim && !world.IdleSeats.Allows(world, world.Characters.IdOf(slot), sitting.Building, claimed))
+            if (claim && !world.IdleSeats.Allows(world, id, sitting.Building, claimed))
             {
                 AbandonSeat(world, slot, sitting: true);
                 return;
@@ -3345,34 +3350,57 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             claim = board.SeatClaims.TryGetValue(slot, out claimed);
             if (claim && board.SeatClaimBuildings.TryGetValue(slot, out var building)
-                && !world.IdleSeats.Allows(world, world.Characters.IdOf(slot), building, claimed))
+                && !world.IdleSeats.Allows(world, id, building, claimed))
             {
                 AbandonSeat(world, slot, sitting: false);
                 return;
             }
         }
 
+        var cold = world.Characters.Cold(slot)!;
+        var hold = mind.SharedSeatOf(sittingClaim);
+        if (claim && hold is not null && !Production.FurnitureRegistry.IsRestingCandidate(cold))
+        {
+            AbandonSeat(world, slot, sitting: sittingClaim);
+            return;
+        }
+
         if (!claim)
         {
+            Production.FurnitureRegistry.ClearSeatClipStart(in n, cold);
             if (n.Task == (byte)CharacterTask.Rest) Become(world, slot, CharacterTask.Idle);
             return;
         }
 
         bool chair = claimed.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat;
         bool pretended = Pretended(claimed.Kind);
-        bool there = pretended ? AtPiece(world, slot, mind, claimed) : AtSeat(world, slot, mind, claimed, chair);
+        var seatAt = hold?.Position ?? claimed.Position;
+        bool there = pretended ? AtPiece(world, slot, mind, claimed) : AtSeat(world, slot, mind, claimed, seatAt, chair);
         if (!there)
         {
+            Production.FurnitureRegistry.ClearSeatClipStart(in n, cold);
             if (n.Task == (byte)CharacterTask.Rest) Become(world, slot, CharacterTask.Idle);
             return;
         }
 
         if (chair)
         {
-            // On the seat's origin, with no offset, facing its way (docs/game/ai-tasks.md "Chairs"): the sitting clip carries the pose.
-            n.Position = claimed.Position;
-            n.Yaw = world.BenchFacingFix ? claimed.Yaw : claimed.FaithfulYaw;
-            mind.SitClip = claimed.SitClip;
+            if (hold is { } h)
+            {
+                n.Position = h.Position;
+                n.Yaw = world.BenchFacingFix ? h.Yaw : h.FaithfulYaw;
+                mind.SitClip = h.Clip;
+                cold.OperateClipStart = world.Furniture.ReadSeatClock(h.Key, world.Tick) ?? cold.OperateClipStart ?? world.Tick;
+            }
+            else
+            {
+                // On the seat's origin, with no offset, facing its way (docs/game/ai-tasks.md "Chairs"): the sitting clip carries the pose.
+                n.Position = claimed.Position;
+                n.Yaw = world.BenchFacingFix ? claimed.Yaw : claimed.FaithfulYaw;
+                mind.SitClip = claimed.SitClip;
+                Production.FurnitureRegistry.ClearSeatClipStart(in n, cold);
+            }
+
             mind.SitTool = claimed.SitTool;
             mind.SitHungerRate = claimed.HungerRate;
         }
@@ -3387,6 +3415,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     internal static void AbandonSeat(World world, int slot, bool sitting)
     {
+        TownPlaceClaims.ReleaseAiHold(world, slot, sitting);
+
         if ((uint)slot >= (uint)world.Characters.HighWater || !world.Characters.Next[slot].Alive
             || world.Characters.Cold(slot) is not { Ai: { } mind, Running: { Source: TaskSource.Goal } running } cold) return;
 
@@ -3418,16 +3448,22 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// seat's <c>use range</c> and on its floor (docs/game/ai-tasks.md "Chairs"), else it counts as a failed walk; before, a walk that ended on the
     /// floor above sat it down through the floor (#2024).
     /// </summary>
-    bool AtSeat(World world, int slot, AiMind mind, HomeSpot seat, bool chair)
+    /// <summary>
+    /// Whether an autonomous AI sitter is physically resting on <paramref name="seatAt"/> (the one arrival test shared by <see cref="AtSeat"/> and
+    /// <see cref="Production.ProductionSystem.FurnitureUsers"/>).
+    /// </summary>
+    internal static bool IsSeatedAt(in CharacterHot n, AiMind mind, Vector3 seatAt) =>
+        n.Task == (byte)CharacterTask.Rest && !mind.Walking
+        && Vector2.DistanceSquared(Flat(n.Position), Flat(seatAt)) < 1
+        && MathF.Abs(n.Position.Y - seatAt.Y) <= FloorSlack;
+
+    bool AtSeat(World world, int slot, AiMind mind, HomeSpot seat, Vector3 seatAt, bool chair)
     {
         ref var n = ref world.Characters.Next[slot];
-        bool seated = chair && n.Task == (byte)CharacterTask.Rest && !mind.Walking
-            && Vector2.DistanceSquared(Flat(n.Position), Flat(seat.Position)) < 1
-            && MathF.Abs(n.Position.Y - seat.Position.Y) <= FloorSlack;
-        if (seated) return true;
+        if (chair && IsSeatedAt(in n, mind, seatAt)) return true;
 
         float reach = chair ? _work.PieceRangeOf(seat) : 0;
-        return GoToSpot(world, slot, mind, Flat(seat.Position), GiveUp.Seat, SpeedMode.Walk, height: seat.Position.Y, reach: reach);
+        return GoToSpot(world, slot, mind, Flat(seatAt), GiveUp.Seat, SpeedMode.Walk, height: seatAt.Y, reach: reach);
     }
 
     /// <summary>

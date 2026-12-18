@@ -1067,7 +1067,9 @@ public sealed partial class ProductionSystem
     {
         if (IsSeat(m))
         {
-            return SeatTaken(world, site, id, -1, cold.OperateSite == id ? 1 : 0, m.Data.MaxOperators) || !HasFurnitureSpot(world, slot, site, m)
+            bool shared = world.Furniture.IsSharedSeat(site.Record);
+            return SeatTaken(world, site, id, -1, cold.OperateSite == id ? 1 : 0, m.Data.MaxOperators, checkResting: !shared)
+                || !HasFurnitureSpot(world, slot, site, m)
                 ? Nothing
                 : null;
         }

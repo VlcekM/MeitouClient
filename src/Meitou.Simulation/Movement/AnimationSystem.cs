@@ -2760,7 +2760,8 @@ public sealed class AnimationSystem(
             return;
 
         bool hasLength = lengths.Of(Library.Definitions[held].Clip) > 0;
-        if (task == CharacterTask.Operate && cold.Operating)
+        if ((task == CharacterTask.Operate && cold.Operating)
+            || (task == CharacterTask.Rest && cold.Ai?.SitClip is not null))
         {
             a.HeldRate = 1;
             a.HeldFlat = false;
