@@ -240,7 +240,12 @@ white second colour for Bounty Hunters), which paints the colour map's second re
   missing (fcs-mod.md "Merging"). `Appearance::chooseBodyMesh` (`FUN_14052cd20`) reads the race's mesh for the gender (`FUN_14006eaf0`) and, when it
   is empty, returns `human_male.mesh` whatever the gender; there is no fall back to the other gender's mesh. The body is then made by
   `createBody` (`FUN_140539ed0`), which only logs "Error: Character model for race '{1}' not found" when the entity cannot be made.
-Meitou (`CharacterAppearance.Build`) draws `human_male.mesh` the same way. **Observed** (a 664-mod save, `draw-state`): 6 of 760 characters were of race
+- The body mesh is only ever the race's: `createBody` names the entity by `chooseBodyMesh`, and no reader of the `mesh` key (the literal, or its
+  constant `DAT_1416829f8`) takes a CHARACTER record; they read items, heads, foliage, birds and map features. CHARACTER `mesh` (fcs.def "The mesh
+  of this character") is an editor field the game never uses, so a mod that fills it with its `.bod2` (`HatedMekkr's Workshop - Visors.mod`: Sam,
+  Gail) still has the race's body. **Observed** (harness, the original with that mod: Sam spawned from squad `Visor Trader - MED`, and base
+  `Experienced Man` (shown as Sir Testalot, `mesh` `male_skeleton.mesh`) from `!Experienced Man!`, both drawn with full human bodies).
+Meitou (`CharacterAppearance.Build`) draws `human_male.mesh` the same way and ignores CHARACTER `mesh`. **Observed** (a 664-mod save, `draw-state`): 6 of 760 characters were of race
 `Hive Scout Drone` `16-HiverScoutmesh.mod`, a stub left by `Animation - Collection Pack.mod` changing a record of a mod that is not loaded; before
 this rule they were never drawn (the look failed to build, cached, silently). A look that still fails to build prints one
 `characters a look failed to build ...` line and is marked by the debug square (`CharacterFeed.DrawMarkers`). Reproduce with
