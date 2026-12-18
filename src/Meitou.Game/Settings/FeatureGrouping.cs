@@ -54,6 +54,12 @@ sealed class FeatureGrouping(SettingsMenu menu)
             WorldFrame.WaterReflectionSlider, WorldFrame.ReflectionRangeSlider, WorldFrame.ReflectionSamplesSlider, WorldFrame.WaterGridSlider,
             WorldFrame.WaterOceanSlider]),
         new("Water contact foam, wakes and ripples", "Water contact foam, wakes and ripples", []),
+        new("Water surface shadows", "Water surface shadows", []),
+        new("Physical water shading", "Physical water shading", []),
+        new("Clouds in water reflections", "Clouds in water reflections", []),
+        new("Optical wave caustics", "Optical wave caustics", []),
+        new("Water algae and scum", "Water algae and scum", []),
+        new("Underwater view", "Underwater view", []),
         new("Reflections", "Reflections", []),
 
         // Terrain

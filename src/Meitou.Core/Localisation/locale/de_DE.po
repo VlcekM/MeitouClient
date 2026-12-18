@@ -3880,6 +3880,42 @@ msgstr "Wasserklarheit x (Meitou)"
 msgid "Water contact foam, wakes and ripples"
 msgstr "Wasser: Kontaktschaum, Kielwasser und Wellenringe"
 
+msgid "Water surface shadows"
+msgstr "Wasseroberflächenschatten"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "Wirft Sonnen- und Wolkenschatten auf Wasseroberfläche, Glanzlichter und Kaustiken."
+
+msgid "Physical water shading"
+msgstr "Physikalische Wasserschattierung"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "Physikalische Einfachstreuung und Absorption, abwärtsgerichtete Sonnenabschwächung, GGX-Sonnenglanz und sanfter Uferglanz."
+
+msgid "Clouds in water reflections"
+msgstr "Wolken in Wasserreflexionen"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "Bezieht volumetrische Wolken und Wetternebel in den gespiegelten Himmel ein."
+
+msgid "Optical wave caustics"
+msgstr "Optische Wellenkaustiken"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "Bündelt Sonnenlicht über die Wellenkrümmung optisch auf dem Grund statt scrollender Texturen."
+
+msgid "Water algae and scum"
+msgstr "Wasseralgen und Schlammschicht"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "Zeichnet treibende Algen und Schlammschichten auf Sumpf- und trübem Wasser, beleuchtet und verschattet."
+
+msgid "Underwater view"
+msgstr "Unterwasseransicht"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "Schattiert die Szene unter der Wasseroberfläche mit Snell-Fenster, Totalreflexion und Lichtstrahlen."
+
 msgid "Water grid segments"
 msgstr "Segmente des Wassergitters"
 

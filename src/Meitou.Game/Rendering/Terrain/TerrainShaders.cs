@@ -27,7 +27,12 @@ static partial class TerrainShaders
     /// Terrain height anywhere in the world: a coarse whole-world grid, replaced by the loaded region's finer grid inside the region (blended over a
     /// band at its edge so the height stays continuous). Shared by the terrain and water shaders.
     /// </summary>
-    public const string HeightFunctions = """
+    public const string HeightFunctions = HeightUniforms + HeightCode;
+
+    /// <summary>
+    /// The uniforms <see cref="HeightCode"/> reads (<see cref="PuddleHollow"/>'s kernel declares its own under the same names).
+    /// </summary>
+    const string HeightUniforms = """
         uniform sampler2D uHeightCoarse;   // whole world, R16: raw / 65535
         uniform vec4 uCoarseRect;          // world x0, z0, x1, z1 of the first and last samples
         uniform vec2 uCoarseCells;         // samples - 1 along X and Z
@@ -37,6 +42,12 @@ static partial class TerrainShaders
         uniform float uFineBand;           // world units over which the region fades into the coarse grid
         uniform bool uHasFine;
 
+        """;
+
+    /// <summary>
+    /// <see cref="HeightFunctions"/>' functions.
+    /// </summary>
+    public const string HeightCode = """
         float gridHeight(sampler2D s, vec2 p, vec4 rect, vec2 cells)
         {
             vec2 t = (p - rect.xy) / (rect.zw - rect.xy);
@@ -98,6 +109,22 @@ static partial class TerrainShaders
                 far += terrainHeightExact(p + d * 40.0);
             }
             return 0.25 * clamp((near / 6.0 - h) / 1.2, -1.0, 1.0) + 0.25 * clamp((far / 6.0 - h) / 4.0, -1.0, 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// The puddle hollow read from <see cref="PuddleHollow"/>'s table where it covers the point (one texel instead of <c>wetHollow</c>'s thirteen
+    /// heights), else computed. Terrain only (its constants block holds the table).
+    /// </summary>
+    public const string PuddleHollowFunctions = """
+
+        uniform sampler2D uPuddleHollow;   // PuddleHollow: wetHollow baked round the eye, R16 hollow + 0.5
+        uniform vec4 uPuddleHollowRect;    // its world x0, z0, x1, z1 (PuddleHollow.None: no table)
+        float puddleHollow(vec2 p)
+        {
+            vec2 t = (p - uPuddleHollowRect.xy) / (uPuddleHollowRect.zw - uPuddleHollowRect.xy);
+            if (all(greaterThan(t, vec2(0.001))) && all(lessThan(t, vec2(0.999)))) return textureLod(uPuddleHollow, t, 0.0).r - 0.5;
+            return wetHollow(p);
         }
         """;
 
@@ -266,11 +293,12 @@ static partial class TerrainShaders
         // The relief at p (one pass for both, one blend lookup and one normal): ground, how far the ground's layers lift it (upward; reliefLayer), and
         // cliff, how far the cliff layer moves it along the ground's normal n, from its two vertical projections blended as the material blends them
         // (a texel's height is the same however the texture is laid: cracks stay low), each by how much of the pixel it shows and the biome blend.
-        // height false: those coverages alone (the vertex stage's test for the control stage).
-        void reliefMove(vec3 p, bool height, float segment, out float ground, out float cliff, out vec3 n)
+        // height false: those coverages alone (the vertex stage's test for the control stage). absorb: the blended rain absorbance (height true).
+        void reliefMove(vec3 p, bool height, float segment, out float ground, out float cliff, out vec3 n, out float absorb)
         {
             ground = 0.0;
             cliff = 0.0;
+            absorb = 0.5;
             n = terrainNormal(p.xz);
             if (!uTextured) return;
             vec2 xz = p.xz;
@@ -296,7 +324,7 @@ static partial class TerrainShaders
             if (field.x >= 0) { slots = uvec4(uint(field.x), 255u, 255u, 255u); slot4 = 255u; weights = vec4(1.0, 0.0, 0.0, 0.0); rest = 0.0; }
             vec2 uv = xz / 5000.0;
             float texels = float(textureSize(uHeight, 0).x);
-            float total = 0.0;
+            float total = 0.0, sumAbsorb = 0.0;
             for (int k = 0; k < 5; k++)
             {
                 uint b = k < 4 ? slots[k] : slot4;
@@ -310,6 +338,16 @@ static partial class TerrainShaders
                 // What each layer shows, in the material's order: base, grass, slope, dirt, road, the cliff over all.
                 float top = 1.0 - w.y, aboveDirt = top * (1.0 - map.a), aboveSlope = aboveDirt * (1.0 - map.b);
                 vec4 la = reliefP(b, 0), lb = reliefP(b, 1), sA = reliefP(b, 2), sB = reliefP(b, 3), sC = reliefP(b, 4);
+                if (height)
+                {
+                    // Same rain absorbance blend as Fragment biome(), so PatchEvaluation's puddle surface matches wetGround's fill.
+                    vec4 ab0 = reliefP(b, 11), ab1 = reliefP(b, 12);
+                    float ab = mix(ab0.x, ab0.w, map.r);
+                    ab = mix(ab, ab0.y, w.x);
+                    ab = mix(ab, ab1.x, map.b);
+                    ab = mix(ab, ab1.y, map.a);
+                    sumAbsorb += wk * mix(ab, ab0.z, w.y);
+                }
                 if (top > 0.0)
                 {
                     float sum = reliefLayer(xz, la.x, sB.xy, aboveSlope * (1.0 - w.x) * (1.0 - map.r), height, segment);
@@ -332,7 +370,7 @@ static partial class TerrainShaders
                 float hz = textureLod(uHeight, vec3(vec2(uv.x, vert) * sA.zw, la.z), lod).r;
                 cliff += wk * w.y * depth * (cb.x * hx + cb.y * hz - 0.5);
             }
-            if (total > 0.0) { ground *= inside / total; cliff *= inside / total; }
+            if (total > 0.0) { ground *= inside / total; cliff *= inside / total; if (height) absorb = sumAbsorb / total; }
         }
         """;
 
@@ -384,12 +422,12 @@ static partial class TerrainShaders
             vec2 g = aGrid - mod(aGrid, 2.0) * k;
             p = uNode.xy + g * (uNode.z / uNode.w);
             vcWorld = vec3(p.x, terrainHeight(p), p.y);
-            float ground, cliff;
+            float ground, cliff, absorb;
             vec3 n;
             vcCover = 0.0;
             if (uDisplace > 0.0 && distance(vcWorld, uEye) < uDisplaceEnd + 50.0)
             {
-                reliefMove(vcWorld, false, 0.0, ground, cliff, n);
+                reliefMove(vcWorld, false, 0.0, ground, cliff, n, absorb);
                 vcCover = ground + cliff;
             }
             vcMountain = 0.0;
@@ -524,13 +562,16 @@ static partial class TerrainShaders
     /// plain patch's edge), moved by the ground's height near the eye and by steep cliffside relief out to <c>uCliffDisplace.y</c>. Its outputs are
     /// the patch vertex stage's, so the terrain's fragment stage is unchanged.
     /// </summary>
-    public const string PatchEvaluation = "#version 330 core\n" + HeightFunctions + ReliefFunctions + TrailFunctions + SeamFunctions + """
+    public const string PatchEvaluation = "#version 330 core\n" + HeightFunctions + PuddleHollowFunctions + AtmosphereShaders.WetNoiseFunctions + ReliefFunctions + TrailFunctions + SeamFunctions + """
 
         layout(triangles, fractional_odd_spacing, ccw) in;
         layout(location = 0) in vec3 teWorld[32];   // gl_MaxPatchVertices, written out: InterfaceLocations sizes every array it reads
         uniform mat4 uViewProjection;
         uniform vec4 uNode;
         uniform float uTrailMesh;      // 1: the mesh carries the trails (displaced with no parallax to march them); the prepass runs this stage too
+        uniform vec4 uWeatherWet;      // WeatherSurfaces: x wetness
+        uniform float uWetWorld;       // 1: puddles on wet ground
+        uniform float uWaterHeight;    // puddles only stand above the water line
         out vec3 vWorld;
         out vec3 vNormal;
         out vec2 vCliffBlend;
@@ -612,9 +653,9 @@ static partial class TerrainShaders
                 didGround = true;
                 float segment = max(TessMinEdge, d * TessPixelAngle) / uTessDetail;
                 // From the flat triangle's point: the ground's upward, the cliff's along the ground's normal (its height runs up the face).
-                float ground, cliff;
+                float ground, cliff, absorb;
                 vec3 n;
-                reliefMove(p, true, segment, ground, cliff, n);
+                reliefMove(p, true, segment, ground, cliff, n, absorb);
                 float cliffMul = uDisplace * fade;
                 float extraStrata = 0.0;
                 if (uCliffDisplace.x > 0.0 && mW > 0.0 && d < uCliffDisplace.y)
@@ -623,9 +664,31 @@ static partial class TerrainShaders
                     cliffMul = max(cliffMul, uCliffDisplace.x * mW * mFade);
                     extraStrata = cliffStrata(p, segment) * 0.70 * uCliffDisplace.x * mW * mFade;
                 }
+                float dispY = ground * uDisplace * fade;
+                if (uTrailMesh > 0.0) dispY += trailMesh(vNormal.xz, segment) * fade;
+                // Wet world puddles fill the displaced mesh's troughs strictly inside open water (matching wetGround's +/-0.3 hollow clamp and 30 cm
+                // outline): a point under the water's level rises to it, one above keeps its height, so crests stand out of the water and dry ground
+                // and soaked rims keep 100% of their tessellated relief.
+                if (uWetWorld > 0.5 && uWeatherWet.x > 0.2)
+                {
+                    float even = smoothstep(0.975, 0.997, n.y);
+                    float shown = 1.0 - smoothstep(1200.0, 3000.0, d);
+                    float shore = smoothstep(uWaterHeight + 2.0, uWaterHeight + 4.0, p.y);
+                    if (even > 0.0 && shown > 0.0 && shore > 0.0)
+                    {
+                        float baseOver = wetPuddleBase(p.xz, even, absorb, uWeatherWet.x, puddleHollow(p.xz));
+                        float outline = 0.1 * (wetNoise(vec3(p.x, 0.0, p.z) / 3.0) - 0.5) * (1.0 - smoothstep(1.5, 3.0, segment));
+                        float over = baseOver - outline + clamp(-dispY / 1.5, -0.3, 0.3);
+                        float water = smoothstep(0.02, 0.08, over);
+                        if (water > 0.0)
+                        {
+                            float waterDisp = clamp(baseOver * 1.5, -0.45, 0.45) * fade;
+                            dispY = mix(dispY, max(dispY, waterDisp), water * shown * shore);
+                        }
+                    }
+                }
                 float cliffCap = max(uDisplace, uCliffDisplace.x) * 1.4;
-                p += vec3(0.0, ground * uDisplace * fade, 0.0) + n * clamp(cliff * cliffMul + extraStrata, -cliffCap, cliffCap);
-                if (uTrailMesh > 0.0) p.y += trailMesh(vNormal.xz, segment) * fade;
+                p += vec3(0.0, dispY, 0.0) + n * clamp(cliff * cliffMul + extraStrata, -cliffCap, cliffCap);
             }
             if (!didGround && uCliffDisplace.x > 0.0 && mW > 0.0 && d < uCliffDisplace.y)
             {
@@ -1208,7 +1271,7 @@ static partial class TerrainShaders
     /// cells, the overlay and colour windows, the far ground colour, relief, blood, wetness, lighting and haze (and the ground trails' functions
     /// under <c>TERRAIN_TRAILS</c>).
     /// </summary>
-    public static readonly string Fragment = "#version 330 core\n#extension GL_ARB_derivative_control : require\n" + VariantDefaults + HeightFunctions
+    public static readonly string Fragment = "#version 330 core\n#extension GL_ARB_derivative_control : require\n" + VariantDefaults + HeightFunctions + PuddleHollowFunctions
         + ReliefDepth + "\n#ifdef TERRAIN_TRAILS\n" + TrailFunctions + "\n#endif\n#define ATMO_PUDDLE_FOG\n" + AtmosphereShaders.Functions
         + FogVolumeShaders.Functions + """
 
@@ -2482,9 +2545,10 @@ static partial class TerrainShaders
             // The wet world's puddles (Meitou, the "Rain drops and puddles" row), above the water line only.
             // The hollow's thirteen heights are read only where wetGround goes on to use them.
             float puddlesShown = 1.0 - smoothstep(1200.0, 3000.0, distance);
+            float puddleWater = 0.0;
             if (uWetWorld > 0.5 && wetAmount > 0.2 && shoreY > uWaterHeight + 2.0 && wetGroundShows(n, wetAmount, puddlesShown))
-                wetGround(vWorld, n, absorbance, wetAmount, uWeatherWet.y, max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz))),
-                    wetHollow(vWorld.xz) + clamp(wetUnder / 1.5, -0.3, 0.3), puddlesShown, shadingNormal, albedo);
+                puddleWater = wetGround(vWorld, n, absorbance, wetAmount, uWeatherWet.y, max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz))),
+                    puddleHollow(vWorld.xz) + clamp(wetUnder / 1.5, -0.3, 0.3), puddlesShown, shadingNormal, albedo);
 
             #if !defined(RELIEF_PASS) && !defined(MATERIAL_BAKE)
             if (!uFeature && uCliffDisplace.x > 0.0 && distance < uCliffDisplace.y)
@@ -2507,7 +2571,8 @@ static partial class TerrainShaders
                 }
             }
             #endif
-            atmoSelfShadow = reliefShade;
+            // Open puddle water sits level above the troughs, so the dry relief's parallax self-shadow does not stripe the water reflection.
+            atmoSelfShadow = mix(reliefShade, 1.0, puddleWater);
             atmoSurfaceNormal = n;
             // A trough displaced below the ground looks up the sun shadow from the ground, where the flat shadow casters are, not from under them.
             bool displaced = (uDisplace > 0.0 && distance < uDisplaceEnd) || (!uFeature && uCliffDisplace.x > 0.0 && distance < uCliffDisplace.y);
@@ -2695,6 +2760,8 @@ static partial class TerrainShaders
             uint normalMid;
             uint diffuseHigh;
             uint normalHigh;
+            vec4 puddleHollowRect;
+            uint puddleHollow;
         } terrain;
         #ifdef TERRAIN_FEEDBACK
         layout(std430, set = 2, binding = 1) buffer TerrainFeedbackBuffer
@@ -2724,6 +2791,8 @@ static partial class TerrainShaders
     {
         ["uHeightCoarse"] = "textures2D[terrain.heightCoarse]",
         ["uHeightFine"] = "textures2D[terrain.heightFine]",
+        ["uPuddleHollow"] = "textures2D[terrain.puddleHollow]",
+        ["uPuddleHollowRect"] = "terrain.puddleHollowRect",
         ["uCoarseRect"] = "terrain.coarseRect",
         ["uCoarseCells"] = "terrain.coarseCells",
         ["uFineRect"] = "terrain.fineRect",
@@ -3459,7 +3528,7 @@ static partial class TerrainShaders
 /// The C# side of <see cref="TerrainShaders.ConstantsBlock"/> (std140; offsets checked against the reflection by a test). GLSL bools are 32-bit (0 /
 /// 1).
 /// </summary>
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 1216)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 1248)]
 struct TerrainConstants
 {
     /// <summary>
@@ -3847,6 +3916,16 @@ struct TerrainConstants
     /// Bindless index of <c>uNormalHigh</c> (tier 2 near normal array, 4× base size).
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(1212)] public uint NormalHigh;
+
+    /// <summary>
+    /// <c>uPuddleHollowRect</c>: the puddle hollow table's world x0, z0, x1, z1 (<see cref="PuddleHollow.None"/>: no table).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1216)] public System.Numerics.Vector4 PuddleHollowRect;
+
+    /// <summary>
+    /// Bindless index of <c>uPuddleHollow</c> (<see cref="PuddleHollow"/>).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1232)] public uint PuddleHollow;
 }
 
 /// <summary>

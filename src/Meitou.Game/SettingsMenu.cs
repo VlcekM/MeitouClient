@@ -901,7 +901,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             "Indirect light" or "Indoor GI" or "Hybrid GI" or "Ambient occlusion" or "Ground-truth occlusion" or "Light shafts" or "Planetshine"
                 or WorldFrame.GiRelocateSwitch or WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch
                 or WorldFrame.GiRaysSwitch or WorldFrame.GiCharactersSwitch => "Lighting",
-            "Water" or "Water contact foam, wakes and ripples" or "Reflections" => "Water & reflections",
+            "Water" or "Water contact foam, wakes and ripples" or "Water surface shadows" or "Physical water shading"
+                or "Clouds in water reflections" or "Optical wave caustics" or "Water algae and scum" or "Underwater view"
+                or "Reflections" => "Water & reflections",
             "Ground parallax" or "Ground displacement (tessellation)" or "Ground trails" or WorldFrame.RockSmoothingSwitch
                 or WorldFrame.SimpleTerrainSwitch => "Terrain",
             "Foliage ranges" or "Foliage levels" or "Far impostors" or WorldFrame.GrassCoverSwitch or WorldFrame.NearTreeFadeSwitch => "Vegetation",

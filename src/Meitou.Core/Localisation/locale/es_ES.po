@@ -3880,6 +3880,42 @@ msgstr "Claridad del agua x (Meitou)"
 msgid "Water contact foam, wakes and ripples"
 msgstr "Espuma de contacto, estelas y ondas del agua"
 
+msgid "Water surface shadows"
+msgstr "Sombras en la superficie del agua"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "Proyecta sombras del sol y las nubes sobre el agua, sus destellos y las cáusticas."
+
+msgid "Physical water shading"
+msgstr "Sombreado físico del agua"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "Absorción física de dispersión simple, atenuación solar descendente, destello solar GGX y brillo suave en la orilla."
+
+msgid "Clouds in water reflections"
+msgstr "Nubes en los reflejos del agua"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "Incluye las nubes volumétricas y la niebla meteorológica en el cielo reflejado."
+
+msgid "Optical wave caustics"
+msgstr "Cáusticas ópticas de las olas"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "Concentra la luz solar en el fondo según la curvatura de las olas en lugar de texturas deslizantes."
+
+msgid "Water algae and scum"
+msgstr "Algas y nata en el agua"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "Dibuja algas y espuma flotante en pantanos y aguas turbias, iluminadas y sombreadas."
+
+msgid "Underwater view"
+msgstr "Vista submarina"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "Sombrea la escena bajo el agua con ventana de Snell, reflexión interna total y rayos de luz."
+
 msgid "Water grid segments"
 msgstr "Segmentos de la malla de agua"
 

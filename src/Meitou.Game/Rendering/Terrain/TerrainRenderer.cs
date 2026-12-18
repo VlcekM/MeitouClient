@@ -205,6 +205,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         _quadtree = new TerrainQuadtree(fine.Spacing, GridCells, new WorldRenderOptions().TerrainLod);
         _spare = new TerrainQuadtree(fine.Spacing, GridCells, new WorldRenderOptions().TerrainLod);
         _fineBand = BandOf(fine);
+        _puddleHollow = new PuddleHollow(gpu);
         // The native programs (docs/renderer-native.md 7.1, step O), all made here so a draw never compiles.
         _nativeFrame = new NativeFrame(gpu);
         _uniformAlign = Math.Max(gpu.UniformBufferAlign, 16);
@@ -260,6 +261,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         _coarseTexture.Dispose();
         _fineTexture.Dispose();
         foreach (var r in _retired) r.Texture.Dispose();
+        _puddleHollow.Dispose();
         if (_ownsTextures) _textures?.Dispose();
         _programs.Dispose();
         _rockBake.Dispose();
@@ -387,6 +389,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly List<(TerrainTexture Texture, int Frame)> _retired = [];
 
     /// <summary>
+    /// The wet world's puddle hollow baked round the eye (<see cref="UpdatePuddleHollow"/>).
+    /// </summary>
+    readonly PuddleHollow _puddleHollow;
+
+    /// <summary>
     /// Starts counting drawn nodes and triangles for a new frame (several views add up).
     /// </summary>
     public void BeginFrame()
@@ -401,6 +408,17 @@ public sealed unsafe class TerrainRenderer : IDisposable
                 _retired[i].Texture.Dispose();
                 _retired.RemoveAt(i);
             }
+    }
+
+    /// <summary>
+    /// Once a frame, before the frame's passes: keeps the puddle hollow table round <paramref name="eye"/> while <paramref name="wanted"/> (the wet
+    /// world's puddles can show).
+    /// </summary>
+    internal void UpdatePuddleHollow(Vector3 eye, bool wanted)
+    {
+        var cells = new Vector4(_coarseSize - 1f, _coarseSize - 1f, _fine.Columns - 1f, _fine.Rows - 1f);
+        var heights = new PuddleHollow.Heights(_coarseTexture, _fineTexture, CoarseRect, FineRect, cells, _fineBand, _fine, _heightsVersion);
+        _puddleHollow.Update(eye, wanted, heights);
     }
 
     /// <summary>
@@ -1969,6 +1987,8 @@ public sealed unsafe class TerrainRenderer : IDisposable
             HasFine = 1,
             HeightCoarse = Index(_coarseTexture, BindlessKind.Texture2D, _standIn2D),
             HeightFine = Index(_fineTexture, BindlessKind.Texture2D, _standIn2D),
+            PuddleHollowRect = _puddleHollow.Texture is null ? PuddleHollow.None : _puddleHollow.Rect,
+            PuddleHollow = Index(_puddleHollow.Texture, BindlessKind.Texture2D, _standIn2D),
             Diffuse = _standInArray,
             Normal = _standInArray,
             DiffuseMid = _standInArray,
@@ -2753,6 +2773,8 @@ public sealed unsafe class TerrainRenderer : IDisposable
             HasFine = 1,
             HeightCoarse = Index(_coarseTexture, BindlessKind.Texture2D, _standIn2D),
             HeightFine = Index(_fineTexture, BindlessKind.Texture2D, _standIn2D),
+            PuddleHollowRect = PuddleHollow.None,
+            PuddleHollow = _standIn2D,
             Diffuse = _standInArray,
             Normal = _standInArray,
             DiffuseMid = _standInArray,

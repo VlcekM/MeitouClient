@@ -333,7 +333,8 @@ sealed class LookPresets(SettingsMenu menu)
         "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" or WorldFrame.BloomSwitch
             or WorldFrame.DepthOfFieldSwitch or WorldFrame.CameraEffectsSwitch or WorldFrame.VignetteSwitch or WorldFrame.FilmGrainSwitch
             or WorldFrame.LetterboxSwitch => "Colour",
-        "Water" => "Water",
+        "Water" or "Water surface shadows" or "Physical water shading" or "Clouds in water reflections"
+            or "Optical wave caustics" or "Water algae and scum" or "Underwater view" => "Water",
         "Skin" => "Skin",
         "Draw distances" or "Foliage ranges" or "Far impostors" => "Distances",
         _ => "Detail",
@@ -407,7 +408,9 @@ sealed class LookPresets(SettingsMenu menu)
             or WorldFrame.DepthOfFieldSwitch => "Medium impact",
         "Night air" or "Night sky" or "Skin" or "Rock smoothing (tessellation)" or "Cloud shadows in fog" or "Bloom strength (0 = game)" or "Lit dust"
             or WorldFrame.BloomSwitch or "Heat haze" or "Blood cells" or WorldFrame.BloodDrawsSlider or "Item icons" or "Fog" or "Bolt tracers"
-            or "Water contact foam, wakes and ripples" or "Light shafts air (0 = none)" or WorldFrame.ShaftQualitySlider
+            or "Water contact foam, wakes and ripples" or "Water surface shadows" or "Physical water shading"
+            or "Clouds in water reflections" or "Optical wave caustics" or "Water algae and scum" or "Underwater view"
+            or "Light shafts air (0 = none)" or WorldFrame.ShaftQualitySlider
             or WorldFrame.SmaaQualitySlider or WorldFrame.GiRaysSwitch or WorldFrame.ShadowCascadesSlider or "Reflection range x (game 0.6)"
             or WorldFrame.ReflectionSamplesSlider or "Hair highlights" or "Cloth sheen"
             or "Lamp warmth" or "Soft grazing sun" or "Contact shadows" or "Glass bottles" or "Haze" or "Advanced materials" or "Mesh welding"

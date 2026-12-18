@@ -96,7 +96,8 @@ not the game speed, so the camera works while the game is paused. Several inputs
   **Verified** data value) straight down with mask `0x4000` (group 14: map features, walkable foliage) raises it. The eye's ground is
   the terrain raised by a second `0x4000` ray from the same start, 100 above the pivot, not the eye (**Observed**, decompile reading);
   its building ray (`0x200`.., from 1000 above the eye) can only lower it, gated by `FUN_1409b6d00`.
-  The water surface (a node at the sea height) is the lowest ground of both. The pivot's
+  The water surface (a node at the sea height) is the lowest ground of both (Meitou's Underwater view switch lets the free and photo
+  cameras go down to the seabed, [render-water](../render-water.md)). The pivot's
   goal is its height after coming down to the ground under the eye if that is lower (never below the ground at the pivot), then
   **raised by the shortfall until the eye is `min(0.2 · boom, 20) + 10` above the ground under it**: the pivot rises, the view
   direction is not touched. The pivot then closes on its goal: a gap of 0.1 or less at once, else at **10 × the gap per second**, the

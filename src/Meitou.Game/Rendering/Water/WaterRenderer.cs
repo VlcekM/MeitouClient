@@ -27,6 +27,52 @@ public static class WaterContact
 }
 
 /// <summary>
+/// Toggleable physical water features (docs/render-water.md): each switch is live without restarting and packs into
+/// <c>WaterConstants.DepthPlanes.w</c> (bits 0..4), while <see cref="Underwater"/> enables the below-surface pass when the eye dips under
+/// <see cref="WorldWater.Height"/>.
+/// </summary>
+public static class WaterFeatures
+{
+    /// <summary>
+    /// Cast sun and cloud shadows onto the water surface (glint, caustics and sunlit volume scattering).
+    /// </summary>
+    public static bool SurfaceShadows { get; set; } = true;
+
+    /// <summary>
+    /// Physical volume absorption and single scattering (flat-normal in-scatter, downward sun attenuation, Snell path), GGX sun glint with
+    /// normal-variance antialiasing, and smooth shoreline wet-sheen fade.
+    /// </summary>
+    public static bool PhysicalShading { get; set; } = true;
+
+    /// <summary>
+    /// Include volumetric clouds and weather fog in the reflected sky fallback (<c>atmoSkySeen</c>) with horizon clamping.
+    /// </summary>
+    public static bool CloudReflections { get; set; } = true;
+
+    /// <summary>
+    /// Compute shallow-water caustics optically from the wave slopes' Hessian instead of scrolling cellular textures.
+    /// </summary>
+    public static bool OpticalCaustics { get; set; } = true;
+
+    /// <summary>
+    /// Draw biome floating algae and scum (<c>flowmap.b</c>, <c>texture scum</c> and <c>texture scum normal</c>), lit and shadowed.
+    /// </summary>
+    public static bool Scum { get; set; } = true;
+
+    /// <summary>
+    /// Shade the view when the camera moves below <see cref="WorldWater.Height"/>: Snell's window, total internal reflection, underwater caustics
+    /// and forward-scattering light shafts.
+    /// </summary>
+    public static bool Underwater { get; set; } = true;
+
+    /// <summary>
+    /// Bitmask of the surface switches for <c>water.depthPlanes.w</c>.
+    /// </summary>
+    internal static int SurfaceBits() => (SurfaceShadows ? 1 : 0) | (PhysicalShading ? 2 : 0) | (CloudReflections ? 4 : 0)
+        | (OpticalCaustics ? 8 : 0) | (Scum ? 16 : 0);
+}
+
+/// <summary>
 /// Water as the game places it (docs/formats/terrain.md, "Water"): one surface at <see cref="WorldWater.Height"/>
 /// over the whole world, hidden wherever the terrain is higher. Shading follows the facts of Kenshi's water material:
 /// colour from <c>watercolourmap.png</c>, flow from <c>flowmap.png</c>, three phase-shifted scrolling samples of the
@@ -73,7 +119,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             vec4 fineRect;
             vec4 coarseCellsFineBand; // coarse cells xy, fine band, has fine
             vec4 fineCells;
-            vec4 depthPlanes;     // the scene's near and far planes, 1 with a scene depth copy (CaptureScene); w unused
+            vec4 depthPlanes;     // the scene's near and far planes, 1 with a scene depth copy (CaptureScene); w feature bitmask (WaterFeatures)
             uint colourMap;
             uint flowMap;
             uint foamMap;
@@ -92,6 +138,11 @@ public sealed unsafe class WaterRenderer : IDisposable
             uint rippleMap;       // the contactfoam switch's waves (WaterRipples)
             vec4 rippleWindow;
             vec4 rippleShape;
+            mat4 inverseViewProjection;
+            uint scumMap;
+            uint scumNormal;
+            uint scumIndex;
+            uint padScum1;
         } water;
 
         """;
@@ -99,7 +150,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// The C# side of <see cref="ConstantsBlock"/> (std140).
     /// </summary>
-    [StructLayout(LayoutKind.Explicit, Size = 544)]
+    [StructLayout(LayoutKind.Explicit, Size = 624)]
     struct WaterConstants
     {
         /// <summary>
@@ -275,6 +326,26 @@ public sealed unsafe class WaterRenderer : IDisposable
         /// The ripples' half side, one over their side in world units, their texel, and 1 while they are drawn.
         /// </summary>
         [FieldOffset(528)] public Vector4 RippleShape;
+        /// <summary>
+        /// Inverse eye-relative view-projection for reconstructing underwater rays from the scene depth copy.
+        /// </summary>
+        [FieldOffset(544)] public Matrix4x4 InverseViewProjection;
+        /// <summary>
+        /// The biome floating scum diffuse texture array's bindless index.
+        /// </summary>
+        [FieldOffset(608)] public uint ScumMap;
+        /// <summary>
+        /// The biome floating scum normal/mask texture array's bindless index.
+        /// </summary>
+        [FieldOffset(612)] public uint ScumNormal;
+        /// <summary>
+        /// The per-biome scum layer index and weight map's bindless index.
+        /// </summary>
+        [FieldOffset(616)] public uint ScumIndex;
+        /// <summary>
+        /// Padding to 624 bytes (16-byte std140 stride).
+        /// </summary>
+        [FieldOffset(620)] public uint PadScum1;
     }
 
     /// <summary>
@@ -680,6 +751,39 @@ public sealed unsafe class WaterRenderer : IDisposable
             return uRippleShape.w * (1.0 - smoothstep(uRippleShape.x - 12.0, uRippleShape.x, max(d.x, d.y)));
         }
         #endif
+
+        // Optical wave focusing at floorP under depth floorDepth (KN water-rewrite): 1 / max(det(I + d (1 - 1/n) H), 0.28) - 1, where H is the
+        // centred-difference 2x2 height Hessian of FFT wave slope cascades 1 and 2 (layers 4-5, blurred to the sun's depth footprint). Kept active
+        // at reduced weight in sheltered ponds/lakes so caustics always drift smoothly with the FFT gravity dispersion rather than freezing on calm flow.
+        float opticalCaustic(vec2 floorP, float floorDepth, vec3 l, float open)
+        {
+            if (uOcean.w <= 0.0) return 0.0;
+            float ly = max(l.y, 0.18);
+            vec2 surfP = floorP + l.xz / ly * floorDepth * 0.75;
+            float d = min(floorDepth, 32.0) / ly;
+            float waveW = mix(0.45, 1.0, clamp(open, 0.0, 1.0));
+            float hxx = 0.0, hzz = 0.0, hxz = 0.0;
+            for (int c = 1; c < 3; c++)
+            {
+                float tile = uOcean[c];
+                float lod = clamp(log2(1.0 + floorDepth * 0.06 * (uOcean.w / tile)), 0.0, 3.5);
+                float du = 1.0 / max(uOcean.w * exp2(-lod), 8.0);
+                float stepW = du * tile;
+                vec2 uv0 = surfP / tile;
+                float layer = 3.0 + float(c);
+                vec2 sxp = textureLod(uOceanMaps, vec3(uv0 + vec2(du, 0.0), layer), lod).xy;
+                vec2 sxm = textureLod(uOceanMaps, vec3(uv0 - vec2(du, 0.0), layer), lod).xy;
+                vec2 szp = textureLod(uOceanMaps, vec3(uv0 + vec2(0.0, du), layer), lod).xy;
+                vec2 szm = textureLod(uOceanMaps, vec3(uv0 - vec2(0.0, du), layer), lod).xy;
+                float inv2S = -0.5 * waveW / max(stepW, 0.05);
+                hxx += (sxp.x - sxm.x) * inv2S;
+                hzz += (szp.y - szm.y) * inv2S;
+                hxz += 0.5 * ((szp.x - szm.x) + (sxp.y - sxm.y)) * inv2S;
+            }
+            float k = d * 0.25;
+            float detJ = (1.0 + k * hxx) * (1.0 + k * hzz) - (k * hxz) * (k * hxz);
+            return clamp(1.0 / max(detJ, 0.28) - 1.0, -0.15, 2.2);
+        }
         """;
 
     /// <summary>
@@ -754,6 +858,9 @@ public sealed unsafe class WaterRenderer : IDisposable
         uniform sampler2D uRainMap;
         uniform sampler2D uParamsA;
         uniform sampler2D uParamsB;
+        uniform sampler2DArray uScumMap;
+        uniform sampler2DArray uScumNormal;
+        uniform sampler2D uScumIndex;
         uniform vec4 uSeaA;
         uniform vec4 uSeaB;
         uniform vec3 uSeaColour;
@@ -1009,24 +1116,48 @@ public sealed unsafe class WaterRenderer : IDisposable
             vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
 
             float gloss = clamp(pb.x, 0.0, 1.0);
+            uint wf = uint(uDepthPlanes.w + 0.5);
+            bool fShadows = (wf & 1u) != 0u, fPbr = (wf & 2u) != 0u, fClouds = (wf & 4u) != 0u, fOptCaustics = (wf & 8u) != 0u, fScum = (wf & 16u) != 0u;
             vec3 l = normalize(uSunDir);
             vec3 glintL = normalize(uGlintDir);
             vec3 h = normalize(glintL + toEyeDir);
-            float power = max(exp2(gloss * 11.0 + 1.0) / (1.0 + dist / 6000.0), 12.0);
-            float nh = max(dot(n, h), 0.0);
-            float spec = pow(nh, power) * (power + 8.0) / 25.0 * gloss;
-            // Glitter: far away the waves are smaller than a pixel, so the sun's glint spreads into a band of sparkles, a broader lobe let
-            // through where a fine, moving pattern peaks.
-            float far = smoothstep(800.0, 4000.0, dist);
-            // The glitter's mean only (0.15 of a broader lobe): a mask from the foam texture showed its cells, standing still, in a band of distances.
-            spec += pow(nh, power * 0.12) * (power * 0.12 + 8.0) / 25.0 * gloss * 0.15 * far * 2.5;
-            float lh = clamp(dot(glintL, h), 0.0, 1.0);
-            spec *= mix(1.0, 0.04 + 0.96 * exp2((-5.55473 * lh - 6.98316) * lh), uAtmoAltitude.z);
+            // Sun shadow evaluated once per water pixel (reused for surface lighting, glint, caustics, scum and foam).
+            float sunShadow = dist < 8000.0 ? kenshiShadow(vWorld, vec3(0.0, 1.0, 0.0)) : 1.0;
+            float cloudVis = atmoCloudShadow(vWorld);
+            float waterSunVis = (fShadows ? sunShadow : 1.0) * cloudVis;
             float cosv = max(dot(toEyeDir, n), 0.0);
             float schlick = 0.02 + 0.98 * pow(1.0 - cosv, 5.0);
-            // The game sky's colour under the weather's fog, as the dome draws it (AtmosphereShaders atmoSkyFog): a dust storm's water mirrors its fog.
-            vec3 reflected = skyColour(reflect(-toEyeDir, n), false);
-            if (uAtmoParams.x > 0.5) reflected = atmoSkyFog(reflected);
+            float far = smoothstep(800.0, 4000.0, dist);
+            float spec;
+            if (fPbr)
+            {
+                // GGX sun glint (F0 = 0.02 for water n = 1.333) widened by the normal's screen variance (Tokuyoshi & Kaplanyan) for stable far glints.
+                float r0 = max(1.0 - gloss, 0.035);
+                vec3 dndx = dFdx(n), dndy = dFdy(n);
+                float nVar = 0.25 * (dot(dndx, dndx) + dot(dndy, dndy));
+                float a2 = clamp(r0 * r0 * r0 * r0 + min(2.0 * nVar, 0.16), 0.0003, 1.0);
+                float nl = max(dot(n, glintL), 0.0), nv = max(cosv, 1e-3);
+                float nh = clamp(dot(n, h), 0.0, 1.0), lh = clamp(dot(glintL, h), 0.0, 1.0);
+                float denom = nh * nh * (a2 - 1.0) + 1.0;
+                float D = a2 / (ATMO_PI * max(denom * denom, 1e-6));
+                float vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2));
+                float fg = 0.02 + 0.98 * pow(1.0 - lh, 5.0);
+                spec = nl > 0.0 ? min(nl * D * vis * fg * ATMO_PI * 10.0, 12.0) : 0.0;
+            }
+            else
+            {
+                float power = max(exp2(gloss * 11.0 + 1.0) / (1.0 + dist / 6000.0), 12.0);
+                float nh = max(dot(n, h), 0.0);
+                spec = pow(nh, power) * (power + 8.0) / 25.0 * gloss;
+                spec += pow(nh, power * 0.12) * (power * 0.12 + 8.0) / 25.0 * gloss * 0.15 * far * 2.5;
+                float lh = clamp(dot(glintL, h), 0.0, 1.0);
+                spec *= mix(1.0, 0.04 + 0.96 * exp2((-5.55473 * lh - 6.98316) * lh), uAtmoAltitude.z);
+            }
+            // Reflected sky: clamp below-horizon rays to the horizon (avoids SkyX cyan blowup) and read volumetric clouds via atmoSkySeen when on.
+            vec3 reflDir = reflect(-toEyeDir, n);
+            if (reflDir.y < 0.002) reflDir = normalize(vec3(reflDir.x, 0.002, reflDir.z));
+            vec3 reflected = fClouds && uAtmoParams.x > 0.5 ? atmoSkySeen(reflDir, vWorld)
+                : (uAtmoParams.x > 0.5 ? atmoSkyFog(skyColour(reflDir, false)) : skyColour(reflDir, false));
             if (uReflect > 0.5)
             {
                 vec4 rc = uReflectionViewProjection * vec4(vWorld, 1.0);
@@ -1039,11 +1170,14 @@ public sealed unsafe class WaterRenderer : IDisposable
                 // The sun's glint only where the mirror shows sky: where it shows land (darker than the sky the same way), the land hides the
                 // sun, else its streak runs through the hills' reflection. The game multiplies its specular by the reflection's brightness.
                 const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
-                float open = smoothstep(0.5, 0.85, dot(mirrored, lum) / max(dot(reflected, lum), 1e-4));
-                spec *= mix(1.0, open, inside.x * inside.y);
+                float openSky = smoothstep(0.5, 0.85, dot(mirrored, lum) / max(dot(reflected, lum), 1e-4));
+                spec *= mix(1.0, openSky, inside.x * inside.y);
                 reflected = mix(reflected, mirrored, inside.x * inside.y);
             }
-            vec3 light = max(dot(n, l), 0.0) * uSunColour * 0.6 + uSkyZenith * 0.5 + 0.03;
+            float sunFactor = fPbr ? max(l.y, 0.0) : max(dot(n, l), 0.0);
+            vec3 sunBodyLight = sunFactor * uSunColour * 0.6 * (fShadows ? sunShadow * cloudVis : 1.0);
+            vec3 skyBodyLight = uSkyZenith * 0.5 + 0.03;
+            vec3 light = sunBodyLight + skyBodyLight;
             // What the biome's water colour says: its brightness, hue (the strongest channel 1), how coloured it is, and `clean`: bright,
             // blue-green water, the only kind that glows through its crests and foams white (black, rusty or olive water does neither).
             float wLuma = dot(waterColour, vec3(0.299, 0.587, 0.114));
@@ -1060,7 +1194,8 @@ public sealed unsafe class WaterRenderer : IDisposable
             float crest = smoothstep(1.0, 6.0, oceanHeight * open);
             vec2 towardsSun = normalize(l.xz + vec2(1e-5)), looking = normalize(-toEyeDir.xz + vec2(1e-5));
             float back = pow(clamp(dot(looking, towardsSun), 0.0, 1.0), 3.0) * smoothstep(-0.05, 0.2, l.y);
-            body += (waterColour * 1.2 + vec3(0.02, 0.1, 0.09) * clean) * uSunColour * crest * deepWater * overcast * (back * 0.7 + 0.04) * (1.0 - 0.6 * toEyeDir.y) * (1.0 - far);
+            vec3 crestGlow = (waterColour * 1.2 + vec3(0.02, 0.1, 0.09) * clean) * uSunColour * crest * deepWater * overcast * waterSunVis * (back * 0.7 + 0.04) * (1.0 - 0.6 * toEyeDir.y) * (1.0 - far);
+            body += crestGlow;
 
             // The water's depth along the view: the distance through it to what is behind it (the floor, a rock, a leg), from the depth copy;
             // without one, the slant path down to the terrain's height. The swash: its own thin sheet (the surface is raised over the whole beach
@@ -1078,8 +1213,12 @@ public sealed unsafe class WaterRenderer : IDisposable
                 float hump = breakerScale(s) * pow(0.5 - 0.5 * cos(6.2831853 * s.g), 1.5) * smoothstep(0.45, 0.2, spacing / s.len);
                 thick = max(thick - max(lift - max(hump, level), 0.0) * fade / max(toEyeDir.y, 0.05), 0.0);
             }
-            float depth = thick >= 0.0 && !swash ? thick * pow(max(toEyeDir.y, 0.05), uClarity.y)
-                : (swash ? max(sheet, 0.0) : floorDepth) / pow(max(toEyeDir.y, 0.05), 1.0 - uClarity.y);
+            float hVert = thick >= 0.0 && !swash ? thick * max(toEyeDir.y, 0.05) : (swash ? max(sheet, 0.0) : floorDepth);
+            float muV = sqrt(max(1.0 - (1.0 - toEyeDir.y * toEyeDir.y) * 0.5628, 0.437));
+            float muL = sqrt(max(1.0 - (1.0 - max(l.y, 0.0) * max(l.y, 0.0)) * 0.5628, 0.437));
+            float depth = fPbr ? hVert / pow(muV, 1.0 - uClarity.y)
+                : (thick >= 0.0 && !swash ? thick * pow(max(toEyeDir.y, 0.05), uClarity.y)
+                    : (swash ? max(sheet, 0.0) : floorDepth) / pow(max(toEyeDir.y, 0.05), 1.0 - uClarity.y));
             if (outside > 0.0) depth = 1e4;
             bool refract = uRefract > 0.5;
             vec3 under = vec3(0.0);
@@ -1097,31 +1236,79 @@ public sealed unsafe class WaterRenderer : IDisposable
                     bend *= 1.0 - smoothstep(0.03, 0.1, abs(depthViewZ(texelFetch(uSceneDepth, bent, 0).r, uDepthPlanes.xy) - zHere) / zHere);
                 }
                 under = sceneUnder(gl_FragCoord.xy * uScreen + bend, zHere);
-                // Caustics: the waves focus the sun into a moving web of light on the floor of shallow water (two drifting webs of the foam
-                // texture's cell rims, multiplied).
-                if (uLean < 0.5 || (dist < 2500.0 && floorDepth > 1.5 && l.y > 0.0))
+                // Caustics: optical wave focusing from the wave slopes' Hessian (OpticalCaustics) or dual scrolling cellular textures.
+                if (uLean < 0.5 || (dist < 2500.0 && floorDepth > 0.8 && l.y > 0.0))
                 {
                     vec2 floorP = p - toEyeDir.xz / max(toEyeDir.y, 0.05) * floorDepth * 0.75;
-                    float tc = uTime * 30.0;
-                    // Softer with the depth (the web blurs a few units down, as the real one does), weaker than a bright sand would show, and gone in
-                    // the shallows, far away and in rain.
-                    float blur = 1.0 + clamp(floorDepth * 0.15, 0.0, 3.0);
-                    float c1 = textureLod(uFoamMap, floorP * 0.011 + vec2(tc * 0.011, tc * 0.006), blur).r;
-                    float c2 = textureLod(uFoamMap, mat2(0.8, 0.6, -0.6, 0.8) * floorP * 0.0147 - vec2(tc * 0.008, -tc * 0.01), blur).r;
-                    float caustic = (c1 * c2 * 0.8 + (c1 + c2) * 0.04) * 0.5 * max(l.y, 0.0) * smoothstep(1.5, 7.0, floorDepth) * exp(-floorDepth / 18.0) * (1.0 - smoothstep(500.0, 2500.0, dist)) * overcast;
-                    under *= 1.0 + caustic * uSunColour;
+                    float caustic;
+                    if (fOptCaustics)
+                    {
+                        float focus = opticalCaustic(floorP, floorDepth, l, open);
+                        caustic = focus * 0.65 * max(l.y, 0.0) * smoothstep(0.5, 4.0, floorDepth) * exp(-floorDepth / 26.0) * (1.0 - smoothstep(600.0, 2500.0, dist)) * overcast * waterSunVis;
+                    }
+                    else
+                    {
+                        float tc = uTime * 30.0;
+                        float blur = 1.0 + clamp(floorDepth * 0.15, 0.0, 3.0);
+                        float c1 = textureLod(uFoamMap, floorP * 0.011 + vec2(tc * 0.011, tc * 0.006), blur).r;
+                        float c2 = textureLod(uFoamMap, mat2(0.8, 0.6, -0.6, 0.8) * floorP * 0.0147 - vec2(tc * 0.008, -tc * 0.01), blur).r;
+                        caustic = (c1 * c2 * 0.8 + (c1 + c2) * 0.04) * 0.5 * max(l.y, 0.0) * smoothstep(1.5, 7.0, floorDepth) * exp(-floorDepth / 18.0) * (1.0 - smoothstep(500.0, 2500.0, dist)) * overcast * waterSunVis;
+                    }
+                    under *= max(1.0 + caustic * uSunColour, vec3(0.25));
                 }
                 // Absorption: in clear water red goes first, then green, so the shallows over sand are turquoise and the deep water dark; a
-                // strongly coloured biome water (a swamp's olive, a red lake) filters towards its own colour instead. The biome's opacity (the
-                // game's alpha per unit of depth) sets how fast. The floor fades out from the see-through distance (the game: opaque at 4000) to 1.5 times it.
-                // The clear-water spectrum only for bright water: dark grey water (Shark's ForestLand, 20 20 20) is a murky film in the game, and
-                // red going first turned the mud under it teal; it filters by its own hue instead.
+                // strongly coloured biome water (a swamp's olive, a red lake) filters towards its own colour instead.
                 vec3 sigma = mix(1.0 + 3.0 * (1.0 - hue), vec3(4.5, 1.6, 1.1), (1.0 - smoothstep(0.15, 0.5, saturation)) * smoothstep(0.06, 0.3, wLuma));
-                vec3 transmit = exp(-depth * max(pa.w, 0.002) * uClarity.x * sigma) * (1.0 - smoothstep(uClarity.z, uClarity.z * 1.5, dist));
-                colour = mix(under * transmit + body * (1.0 - transmit), reflected, schlick * gloss);
+                vec3 kExt = max(pa.w, 0.002) * uClarity.x * sigma;
+                vec3 transmit = exp(-depth * kExt) * (1.0 - smoothstep(uClarity.z, uClarity.z * 1.5, dist));
+                if (fPbr)
+                {
+                    // Calibrate Snell-path extinction (~1.45x compensates the shorter refracted slant path so breaking/shallow waves keep volume and
+                    // colour instead of turning glass-clear) and add slight foam-aeration turbidity in breaking waves.
+                    float waveTurb = 1.0 + 0.6 * clamp(breaker / max(uShore.w, 0.2), 0.0, 1.0);
+                    vec3 kPbr = kExt * 1.45 * waveTurb;
+                    vec3 transmitPbr = exp(-depth * kPbr) * (1.0 - smoothstep(uClarity.z, uClarity.z * 1.5, dist));
+                    vec3 tDown = exp(-(hVert / muL) * kPbr * 0.65);
+                    float kSun = 1.0 + muV / muL;
+                    vec3 inSun = waterColour * sunBodyLight * (1.0 - exp(-depth * kPbr * kSun)) / (0.5 * kSun + 0.5);
+                    vec3 inSky = waterColour * skyBodyLight * (1.0 - transmitPbr);
+                    colour = mix(under * transmitPbr * tDown + inSun + inSky + crestGlow * (1.0 - transmitPbr), reflected, schlick);
+                }
+                else colour = mix(under * transmit + body * (1.0 - transmit), reflected, schlick * gloss);
             }
-            else colour = mix(body, reflected, schlick * gloss);
-            colour += min(spec, 4.0) * uGlintColour * 0.25 * atmoCloudShadow(vWorld) * (swash ? 0.25 : 1.0) + pb.y * waterColour;
+            else colour = mix(body, reflected, fPbr ? schlick : schlick * gloss);
+            float glintWeight = fPbr ? 0.30 : 0.25;
+            colour += min(spec, fPbr ? 12.0 : 4.0) * uGlintColour * glintWeight * waterSunVis * (swash ? 0.25 : 1.0) + pb.y * waterColour;
+            vec2 nDx = dFdx(n.xz), nDy = dFdy(n.xz);
+            // Biome floating algae and scum (flowmap.b * scumNormal.a, scumAlbedo.a = gloss, per-biome texture array layer in uScumIndex.r).
+            // Footprints from the plane's own derivatives: inside these branches implicit ones are undefined along a patch's edge.
+            if (fScum && pb.w > 0.0)
+            {
+                vec2 mapDx = dpx / (2.0 * uHalfWorld), mapDy = dpy / (2.0 * uHalfWorld);
+                float flowB = textureGrad(uFlowMap, map, mapDx, mapDy).b;
+                vec4 scIdx = textureGrad(uScumIndex, map, mapDx, mapDy);
+                float slot = floor(scIdx.r * 255.0 + 0.5);
+                if (flowB > 0.01 && slot >= 1.0 && scIdx.g > 0.01)
+                {
+                    float layer = slot - 1.0;
+                    vec2 scumUv = p * pb.w + n.xz * (scIdx.b * 0.12);
+                    vec2 scumDx = dpx * pb.w + nDx * (scIdx.b * 0.12), scumDy = dpy * pb.w + nDy * (scIdx.b * 0.12);
+                    vec4 sc = textureGrad(uScumMap, vec3(scumUv, layer), scumDx, scumDy);
+                    vec4 snTex = textureGrad(uScumNormal, vec3(scumUv, layer), scumDx, scumDy);
+                    float scumMask = clamp(flowB * snTex.a * scIdx.g, 0.0, 1.0) * (1.0 - smoothstep(2500.0, 5000.0, dist));
+                    if (scumMask > 0.004)
+                    {
+                        // Kenshi's scum diffuse textures are stored as dark linear values (water.material reads them without sRGB decode).
+                        vec3 scAlbedo = sc.rgb;
+                        vec3 sn = normalize((snTex.rgb * 2.0 - 1.0).xzy);
+                        vec3 scumLit = uAtmoParams.x > 0.5 ? foamLight(scAlbedo, sn, vWorld, sunShadow)
+                            : scAlbedo * (max(dot(sn, l), 0.0) * uSunColour * 0.9 * sunShadow + uSkyZenith * 0.8 + 0.04);
+                        float scGloss = sc.a;
+                        float scFresnel = 0.02 + 0.98 * pow(1.0 - max(dot(toEyeDir, sn), 0.0), 5.0);
+                        colour = mix(colour, scumLit + reflected * scFresnel * scGloss * 0.45, scumMask);
+                    }
+                }
+            }
 
             // A breaker's face: light comes through its thin lip, so it is brighter than the water (in its colour), and less see-through.
             // Only as the wave steepens just before it breaks (along the whole swell it drew a yellow-green band ahead of every crest).
@@ -1266,11 +1453,9 @@ public sealed unsafe class WaterRenderer : IDisposable
                 foam = max(foam, min(cover * mix(0.3, 1.2, clamp(texture_, 0.0, 1.0)), 1.0));   // linear, so the filtered (distant) foam keeps the same mean
             }
             foam *= mix(0.8, 0.92, clean);
-            // The shadow receiver takes derivatives, so it runs here and not inside the foam's branch, and only within 8000 units (where it is
-            // about uniform per quad: the cascades end well before).
-
+            // Reuse the sun shadow already sampled at the start of main (0 extra shadow taps).
             vec3 foamN = normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.6));   // up, a little tilted by the waves
-            float foamShadow = dist < 8000.0 ? kenshiShadow(vWorld, foamN) : 1.0;
+            float foamShadow = sunShadow;
             vec3 surface = colour, foamColour = vec3(0.0);   // the water before its foam
             if (foam > 0.004)
             {
@@ -1336,6 +1521,223 @@ public sealed unsafe class WaterRenderer : IDisposable
             }
 
             fragColour = vec4(atmoApply(colour, uEye, vWorld), a * atmoWaterWeight(dist, uWaterFar));
+        }
+        """;
+
+    /// <summary>
+    /// Fullscreen triangle vertex stage for the underwater pass (<see cref="WaterFeatures.Underwater"/>).
+    /// </summary>
+    const string UnderwaterVertex = """
+        #version 330 core
+        void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0, 0.0, 1.0); }
+        """;
+
+    /// <summary>
+    /// Underwater view fragment stage (docs/render-water.md "Underwater view"): runs when the eye dips below <see cref="WorldWater.Height"/>.
+    /// Reconstructs the scene ray from the copied depth, shades submerged geometry with downward attenuation and optical caustics, shades the
+    /// underside of the surface with exact water-to-air Fresnel (Snell's window within 48.6 degrees, total internal reflection outside) and
+    /// transmitted sun glitter, and integrates Petzold forward-scattering volumetric shafts along the view ray.
+    /// </summary>
+    static readonly string UnderwaterFragment = "#version 330 core\n" + TerrainShaders.HeightFunctions + SkyRenderer.SkyFunctions + ThicknessFunctions
+        + MeitouMotion + """
+
+        out vec4 fragColour;
+        uniform vec3 uEye;
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColour;
+        uniform vec3 uGlintDir;
+        uniform vec3 uGlintColour;
+        uniform sampler2D uColourMap;
+        uniform sampler2D uFlowMap;
+        uniform sampler2D uNormalMap;
+        uniform sampler2D uParamsA;
+        uniform sampler2D uParamsB;
+        uniform sampler2D uRefraction;
+        uniform float uReflectFlip;
+        uniform vec2 uScreen;
+        uniform vec3 uClarity;
+        uniform mat4 uInverseViewProjection;
+
+        vec3 sceneUnder(vec2 uv, float zHere)
+        {
+            if (zHere <= 0.0) return texture(uRefraction, uv).rgb;
+            ivec2 size = textureSize(uRefraction, 0);
+            vec2 full = vec2(textureSize(uSceneDepth, 0));
+            vec2 f = uv * vec2(size) - 0.5;
+            ivec2 i0 = ivec2(floor(f));
+            vec2 w = f - vec2(i0);
+            vec3 sum = vec3(0.0);
+            float total = 0.0;
+            for (int k = 0; k < 4; k++)
+            {
+                ivec2 o = ivec2(k & 1, k >> 1);
+                ivec2 q = clamp(i0 + o, ivec2(0), size - 1);
+                vec4 d = textureGather(uSceneDepth, (vec2(q) * 2.0 + 1.0) / full);
+                float rel = 0.0;
+                for (int j = 0; j < 4; j++) rel = max(rel, abs(depthViewZ(d[j], uDepthPlanes.xy) - zHere));
+                float weight = max((o.x == 1 ? w.x : 1.0 - w.x) * (o.y == 1 ? w.y : 1.0 - w.y), 1e-3) / (rel / zHere + 0.005);
+                sum += texelFetch(uRefraction, q, 0).rgb * weight;
+                total += weight;
+            }
+            return sum / total;
+        }
+
+        float hgPhase(float cosTheta, float g)
+        {
+            float g2 = g * g;
+            float d = max(1.0 + g2 - 2.0 * g * cosTheta, 1e-3);
+            return (1.0 - g2) / (4.0 * ATMO_PI * d * sqrt(d));
+        }
+
+        // Exact water-to-air dielectric Fresnel (n = 1.333): 1 at and beyond the critical angle asin(1/n) = 48.6 degrees (total internal reflection).
+        float waterToAirFresnel(float cosI)
+        {
+            const float n = 1.333;
+            float sin2T = n * n * max(1.0 - cosI * cosI, 0.0);
+            if (sin2T >= 1.0) return 1.0;
+            float cosT = sqrt(1.0 - sin2T);
+            float rs = (n * cosI - cosT) / max(n * cosI + cosT, 1e-5);
+            float rp = (cosI - n * cosT) / max(cosI + n * cosT, 1e-5);
+            return clamp(0.5 * (rs * rs + rp * rp), 0.0, 1.0);
+        }
+
+        void main()
+        {
+            vec2 uv = gl_FragCoord.xy * uScreen;
+            vec2 clip = vec2(uv.x * 2.0 - 1.0, uReflectFlip > 0.5 ? 1.0 - uv.y * 2.0 : uv.y * 2.0 - 1.0);
+            vec4 farH = uInverseViewProjection * vec4(clip, DEPTH_SKY, 1.0);
+            vec3 dir = normalize(farH.xyz / max(abs(farH.w), 1e-6) * sign(farH.w));
+            float rawD = uDepthPlanes.z > 0.5 ? texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy), 0).r : DEPTH_SKY;
+            bool hitSky = depthIsSky(rawD);
+            float tScene = 1.0e6;
+            vec3 hitWorld = uEye + dir * 1.0e5;
+            if (!hitSky)
+            {
+                vec4 hitH = uInverseViewProjection * vec4(clip, rawD, 1.0);
+                vec3 hitRel = hitH.xyz / hitH.w;
+                tScene = length(hitRel);
+                hitWorld = uEye + hitRel;
+            }
+
+            uint wf = uint(uDepthPlanes.w + 0.5);
+            bool fShadows = (wf & 1u) != 0u, fClouds = (wf & 4u) != 0u;
+            vec2 eyeMap = clamp((uEye.xz + uHalfWorld) / (2.0 * uHalfWorld), vec2(0.0), vec2(1.0));
+            vec4 pa = texture(uParamsA, eyeMap);
+            vec4 pb = texture(uParamsB, eyeMap);
+            vec3 waterColour = texture(uColourMap, eyeMap).rgb;
+            float wLuma = dot(waterColour, vec3(0.299, 0.587, 0.114));
+            vec3 hue = waterColour / max(max(waterColour.r, waterColour.g), max(waterColour.b, 1e-3));
+            float saturation = 1.0 - min(hue.r, min(hue.g, hue.b));
+            vec3 sigma = mix(1.0 + 3.0 * (1.0 - hue), vec3(4.5, 1.6, 1.1), (1.0 - smoothstep(0.15, 0.5, saturation)) * smoothstep(0.06, 0.3, wLuma));
+            vec3 kExt = max(pa.w, 0.002) * uClarity.x * sigma;
+            // Underwater extinction scaled for submerged viewing (clear oases stay readable past 200 units, lakes 70-140, swamps 30-60).
+            vec3 kUw = clamp(kExt * 0.38, vec3(0.0025), vec3(0.065));
+
+            vec3 l = normalize(uSunDir);
+            float ly = max(l.y, 0.0);
+            float muL = sqrt(max(1.0 - (1.0 - ly * ly) * 0.5628, 0.437));
+            vec3 sunWater = normalize(vec3(l.x * 0.7502, muL, l.z * 0.7502));
+            float eyeDepth = max(uWaterHeight - uEye.y, 0.02);
+            float tSurf = dir.y > 1e-4 ? eyeDepth / dir.y : 1.0e9;
+            bool seesSurface = tSurf <= tScene && dir.y > 1e-4;
+            float len = seesSurface ? min(tSurf, 4000.0) : min(tScene, 4000.0);
+            vec3 baseCol = vec3(0.0);
+            // Underwater medium colour preserves deep biome hue without crushing dark lakes to black or washing them grey.
+            vec3 uwAlbedo = mix(max(waterColour * 1.65, hue * 0.07), hue * 0.13, 0.35);
+            vec3 skyIrrad = uAtmoParams.x > 0.5 ? atmoIrradiance(vec3(0.0, 1.0, 0.0)) * uAtmoLight.w : uSkyZenith;
+            vec3 depthAtten = exp(-eyeDepth * kUw * 0.25);
+            vec3 uwFog = uwAlbedo * (skyIrrad * 0.55 + uSunColour * ly * 0.40 + 0.025) * depthAtten;
+            vec3 viewT = exp(-len * kUw);
+
+            if (!seesSurface)
+            {
+                float zHere = !hitSky && uDepthPlanes.z > 0.5 ? depthViewZ(rawD, uDepthPlanes.xy) : 0.0;
+                vec3 sceneCol = sceneUnder(uv, zHere);
+                float hitDepth = max(uWaterHeight - hitWorld.y, 0.0);
+                vec3 surfAbove = vec3(hitWorld.x + l.x / max(l.y, 0.15) * hitDepth * 0.75, uWaterHeight, hitWorld.z + l.z / max(l.y, 0.15) * hitDepth * 0.75);
+                float sVis = (fShadows && len < 4000.0 ? kenshiShadow(surfAbove, vec3(0.0, 1.0, 0.0)) : 1.0) * atmoCloudShadow(surfAbove);
+                float caustic = 0.0;
+                if (uOcean.w > 0.0 && hitDepth > 0.5 && len < 1500.0 && ly > 0.0)
+                    caustic = opticalCaustic(hitWorld.xz, hitDepth, l, 0.7) * 0.75 * ly * exp(-hitDepth / 36.0) * sVis;
+                baseCol = sceneCol * exp(-(hitDepth / muL) * kUw * 0.55) * max(1.0 + caustic * uSunColour, vec3(0.35)) * viewT;
+            }
+            else
+            {
+                vec3 S = uEye + dir * len;
+                vec2 slope = vec2(0.0);
+                float anisoFade = smoothstep(0.03, 0.26, dir.y) * (1.0 - smoothstep(400.0, 2000.0, len));
+                if (uOcean.w > 0.0 && anisoFade > 0.0)
+                {
+                    for (int c = 1; c < 3; c++)
+                    {
+                        float tile = uOcean[c];
+                        float lod = clamp(log2(max(len / max(dir.y, 0.15) * 0.002 * uOcean.w / tile, 1.0)), 0.0, 4.0);
+                        slope -= textureLod(uOceanMaps, vec3(S.xz / tile, 3.0 + float(c)), lod).xy * anisoFade * 0.85;
+                    }
+                }
+                vec3 N = normalize(vec3(slope.x, 1.0, slope.y));
+                float cosI = clamp(dot(dir, N), 0.0, 1.0);
+                float F = waterToAirFresnel(cosI);
+                vec3 aboveCol = vec3(0.0);
+                if (F < 0.999)
+                {
+                    vec3 airDir = refract(dir, -N, 1.333);
+                    if (airDir.y < 0.002) airDir = normalize(vec3(airDir.x, 0.002, airDir.z));
+                    vec3 skyCol = fClouds && uAtmoParams.x > 0.5 ? atmoSkySeen(airDir, S)
+                        : (uAtmoParams.x > 0.5 ? atmoSkyFog(skyColour(airDir, false)) : skyColour(airDir, false));
+                    if (!hitSky)
+                    {
+                        vec2 refrUv = clamp(uv + slope * 0.04, vec2(0.0), vec2(1.0));
+                        vec3 objAbove = texture(uRefraction, refrUv).rgb;
+                        aboveCol = mix(skyCol, objAbove, smoothstep(0.02, 0.25, 1.0 - F));
+                    }
+                    else aboveCol = skyCol;
+                    // Transmitted sun glitter through the rippled Snell window (Walter et al. / GGX transmission lobe).
+                    vec3 glDir = normalize(uGlintDir);
+                    if (glDir.y > 0.0)
+                    {
+                        float sVis = (fShadows && len < 4000.0 ? kenshiShadow(S, vec3(0.0, 1.0, 0.0)) : 1.0) * atmoCloudShadow(S);
+                        float align = max(dot(airDir, glDir), 0.0);
+                        float a2 = clamp(0.006 + 0.04 * (1.0 - dir.y), 0.004, 0.12);
+                        float d = (1.0 - align * align) / max(a2, 1e-4) + 1.0;
+                        aboveCol += uGlintColour * (1.0 / (d * d)) * 2.2 * sVis;
+                    }
+                }
+                // Total internal reflection outside Snell's window: silvery liquid-mirror underside catching downwelling sky/sun sheen and wave ripples.
+                vec3 rippleN = normalize(vec3(-slope.x * 2.4, 1.0, -slope.y * 2.4));
+                float rippleCatch = 0.65 + 1.25 * pow(clamp(dot(rippleN, sunWater), 0.0, 1.0), 1.8);
+                vec3 silverTint = mix(hue, vec3(0.82, 0.95, 1.0), 0.45);
+                float waveSlopeAmt = clamp(length(slope) * 2.2, 0.0, 1.0);
+                vec3 sheen = skyIrrad * silverTint * (0.14 + 0.34 * waveSlopeAmt) * depthAtten;
+                vec3 reflDown = reflect(dir, -N);
+                vec3 underSpec = uSunColour * ly * silverTint * pow(clamp(dot(reflDown, -sunWater), 0.0, 1.0), 10.0) * 0.40 * depthAtten;
+                vec3 tirCol = uwFog * rippleCatch + sheen + underSpec;
+                baseCol = mix(aboveCol, tirCol, F) * viewT;
+            }
+
+            // Volumetric underwater in-scattering with Petzold-style forward phase (double Henyey-Greenstein) and shadowed light shafts.
+            float cosS = dot(dir, sunWater);
+            float phase = 0.55 * hgPhase(cosS, 0.84) + 0.45 * hgPhase(cosS, 0.30);
+            float marchLen = min(len, 650.0);
+            float sunVisAvg = 0.0;
+            const int Steps = 6;
+            for (int i = 0; i < Steps; i++)
+            {
+                float u = (float(i) + 0.5) / float(Steps);
+                float t = marchLen * u * u;
+                vec3 q = uEye + dir * t;
+                float qDepth = max(uWaterHeight - q.y, 0.0);
+                vec3 surfQ = vec3(q.x + l.x / max(l.y, 0.15) * qDepth * 0.75, uWaterHeight, q.z + l.z / max(l.y, 0.15) * qDepth * 0.75);
+                float sv = (fShadows ? kenshiShadow(surfQ, vec3(0.0, 1.0, 0.0)) : 1.0) * atmoCloudShadow(surfQ);
+                sunVisAvg += sv * exp(-qDepth * 0.008);
+            }
+            sunVisAvg /= float(Steps);
+            vec3 oneMinusT = 1.0 - viewT;
+            vec3 inScatterSun = uwAlbedo * uSunColour * ly * sunVisAvg * (0.40 + 2.8 * min(phase, 5.0)) * depthAtten * oneMinusT;
+            vec3 inScatterSky = uwAlbedo * (skyIrrad * 0.52 + 0.02) * depthAtten * oneMinusT;
+            vec3 glow = pb.y * waterColour * oneMinusT;
+            fragColour = vec4(baseCol + inScatterSun + inScatterSky + glow, 1.0);
         }
         """;
 
@@ -1421,6 +1823,10 @@ public sealed unsafe class WaterRenderer : IDisposable
         ["uRippleMap"] = "textures2D[water.rippleMap]",
         ["uRippleWindow"] = "water.rippleWindow",
         ["uRippleShape"] = "water.rippleShape",
+        ["uInverseViewProjection"] = "water.inverseViewProjection",
+        ["uScumMap"] = "textures2DArray[water.scumMap]",
+        ["uScumNormal"] = "textures2DArray[water.scumNormal]",
+        ["uScumIndex"] = "textures2D[water.scumIndex]",
     };
 
     /// <summary>
@@ -1564,6 +1970,11 @@ public sealed unsafe class WaterRenderer : IDisposable
     WaterProgram? _meitouContact;
 
     /// <summary>
+    /// The fullscreen underwater view program (<see cref="WaterFeatures.Underwater"/>), made on first dive below <see cref="WorldWater.Height"/>.
+    /// </summary>
+    WaterProgram? _underwater;
+
+    /// <summary>
     /// The grid's inputs, for <see cref="_meitouContact"/>.
     /// </summary>
     LegacyProgram.Attribute?[] _gridInputs = [];
@@ -1589,9 +2000,9 @@ public sealed unsafe class WaterRenderer : IDisposable
     readonly BindlessTexture[] _mapTextures;
 
     /// <summary>
-    /// The bindless entries of the ocean's maps, the shore field, the reflection, the refraction, the heightmaps and the scene depth copy.
+    /// The bindless entries of the ocean's maps, the shore field, the reflection, the refraction, the heightmaps, the scene depth copy and the scum arrays.
     /// </summary>
-    readonly BindlessTexture _oceanMap, _shoreMap, _reflectionMap, _refractionMap, _heightCoarse, _heightFine, _sceneDepthMap, _rippleMap;
+    readonly BindlessTexture _oceanMap, _shoreMap, _reflectionMap, _refractionMap, _heightCoarse, _heightFine, _sceneDepthMap, _rippleMap, _scumMap, _scumNormal;
 
     /// <summary>
     /// The one-texel array the ocean's entry reads before its first FFT (every read is gated on the ocean's size).
@@ -1683,6 +2094,13 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
+    /// The fullscreen underwater pass program, compiled on first use when the camera goes below <see cref="WorldWater.Height"/>.
+    /// </summary>
+    WaterProgram UnderwaterProgram() => _underwater ??= new WaterProgram(Gpu, _frame,
+        NativeShaders.Port(WithConstants(UnderwaterVertex), NativeMap),
+        NativeFragment(UnderwaterFragment), "water underwater", PrimitiveType.Triangles, [], _constantsLayout);
+
+    /// <summary>
     /// The Meitou polar grid: segments round the eye (256 low, 1024 default), rings follow from it. A vertex's spacing is its distance from the eye
     /// times 2 pi over this, and the waves it carries are those that spacing can hold: at 256 (30 pixels a cell at 1080p) the crests a few hundred
     /// units out changed shape as the camera moved.
@@ -1703,7 +2121,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         /// The water maps' sampler names, in the order of <see cref="_maps"/>.
         /// </summary>
         public static readonly string[] MapNames = ["uColourMap", "uFlowMap", "uNormalMap", "uParamsA", "uParamsB", "uRainMap", "uFoamMap",
-            "uRiverMap"];
+            "uRiverMap", "uScumIndex"];
 
         /// <summary>
         /// The native program.
@@ -1792,6 +2210,11 @@ public sealed unsafe class WaterRenderer : IDisposable
     sealed record WaterBiomeUpdate(BiomeLand? Land, int Side, List<(int X, int Z, Vector4[] A, Vector4[] B)> Cells);
 
     /// <summary>
+    /// The per-biome scum diffuse and normal/mask 2D texture arrays (null when no active biome scum textures were loaded, or released).
+    /// </summary>
+    SampledImage? _scumDiffuseArray, _scumNormalArray;
+
+    /// <summary>
     /// CPU water textures and baked biome/river fields kept for lazy GPU upload when water enters view or range.
     /// </summary>
     readonly Source _source;
@@ -1848,6 +2271,8 @@ public sealed unsafe class WaterRenderer : IDisposable
         _constantsLayout = GpuSetLayout.Fixed([new GpuSlot(0, GpuSlotKind.UniformBuffer, GpuStage.All, 1, OffsetAtBind: true)]);
         _mapTextures = [.. WaterProgram.MapNames.Select(_ => new BindlessTexture(gpu, BindlessKind.Texture2D))];
         _oceanMap = new BindlessTexture(gpu, BindlessKind.Texture2DArray);
+        _scumMap = new BindlessTexture(gpu, BindlessKind.Texture2DArray);
+        _scumNormal = new BindlessTexture(gpu, BindlessKind.Texture2DArray);
         _shoreMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _reflectionMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _refractionMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
@@ -1938,7 +2363,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     {
         if (!Meitou || _meitou is null || _grid is not null) return;
 
-        bool farOnly = float.IsFinite(NearestWater) && NearestWater > WaveFadeEnd;
+        bool farOnly = !_eyeUnderwater && float.IsFinite(NearestWater) && NearestWater > WaveFadeEnd;
         if (farOnly)
         {
             if (_gridBuildTask is null)
@@ -1965,7 +2390,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
-    /// Uploads the full-resolution water maps from <see cref="_source"/> on demand.
+    /// Uploads the full-resolution water maps and biome scum arrays from <see cref="_source"/> on demand.
     /// </summary>
     void EnsureMaps()
     {
@@ -1978,6 +2403,15 @@ public sealed unsafe class WaterRenderer : IDisposable
         SampledImage riverMap = s.River is { } river
             ? SampledImage.Rgba8(Gpu, s.RiverSize, s.RiverSize, river, repeat: false, mipmaps: false, "water river map")
             : SampledImage.Rgba8(Gpu, 1, 1, [128, 128, 0, 0], repeat: false, mipmaps: false, "water river map");
+        SampledImage scumIndexMap = s.ScumIndex is { } scumIndex
+            ? SampledImage.Rgba8Nearest(Gpu, s.BlendWidth, s.BlendHeight, scumIndex, "water scum index")
+            : SampledImage.Rgba8Nearest(Gpu, 1, 1, [0, 0, 0, 255], "water scum index");
+        _scumDiffuseArray = s.ScumDiffuseLayers.Count > 0
+            ? SampledImage.Rgba8Array(Gpu, ScumLayerSize, ScumLayerSize, s.ScumDiffuseLayers, repeat: true, mipmaps: true, "water scum diffuse")
+            : null;
+        _scumNormalArray = s.ScumNormalLayers.Count > 0
+            ? SampledImage.Rgba8Array(Gpu, ScumLayerSize, ScumLayerSize, s.ScumNormalLayers, repeat: true, mipmaps: true, "water scum normal")
+            : null;
         _maps =
         [
             Rgba(s.Colour, false, [0, 32, 64, 255], "water colour map"),
@@ -1988,6 +2422,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             Rgba(s.Rain, true, [0, 0, 0, 0], "water rain ripples"),
             SampledImage.Rgba8(Gpu, WaterFoam.Size, WaterFoam.Size, s.Foam, repeat: true, mipmaps: true, "water foam"),
             riverMap,
+            scumIndexMap,
         ];
     }
 
@@ -2012,6 +2447,20 @@ public sealed unsafe class WaterRenderer : IDisposable
             foreach (var bt in _mapTextures) bt.Clear();
             foreach (var t in _maps) t.Dispose();
             _maps = null;
+        }
+
+        if (_scumDiffuseArray is not null)
+        {
+            _scumMap.Clear();
+            _scumDiffuseArray.Dispose();
+            _scumDiffuseArray = null;
+        }
+
+        if (_scumNormalArray is not null)
+        {
+            _scumNormal.Clear();
+            _scumNormalArray.Dispose();
+            _scumNormalArray = null;
         }
 
         ReleaseGrid();
@@ -2041,12 +2490,17 @@ public sealed unsafe class WaterRenderer : IDisposable
         _faithful.Dispose();
         _meitou?.Dispose();
         _meitouContact?.Dispose();
+        _underwater?.Dispose();
         _frame.Dispose();
         _quad.Dispose();
         _grid?.Dispose();
         _gridIndices?.Dispose();
         foreach (var t in _mapTextures) t.Dispose();
         _oceanMap.Dispose();
+        _scumMap.Dispose();
+        _scumNormal.Dispose();
+        _scumDiffuseArray?.Dispose();
+        _scumNormalArray?.Dispose();
         _shoreMap.Dispose();
         _reflectionMap.Dispose();
         _refractionMap.Dispose();
@@ -2299,6 +2753,11 @@ public sealed unsafe class WaterRenderer : IDisposable
     #region Sources
 
     /// <summary>
+    /// Side length of each layer in the per-biome floating scum texture arrays (<see cref="_scumDiffuseArray"/>, <see cref="_scumNormalArray"/>).
+    /// </summary>
+    const int ScumLayerSize = 512;
+
+    /// <summary>
     /// What <see cref="Create"/> reads and works out on the CPU (about 1.5 s at a cold start): the colour, flow, normal and rain maps, the biome
     /// water parameters baked per blend-map pixel, the open sea, the river flow map baked from the world's heights and the foam. Made by <see
     /// cref="Prepare"/> on any thread.
@@ -2309,6 +2768,16 @@ public sealed unsafe class WaterRenderer : IDisposable
         /// The colour, flow, normal and rain ripple images (null when not found).
         /// </summary>
         internal RgbaImage? Colour, Flow, Normal, Rain;
+
+        /// <summary>
+        /// Per-biome active scum diffuse and normal/mask layers resized to <see cref="ScumLayerSize"/>, plus the baked per-pixel scum index map.
+        /// </summary>
+        internal List<byte[]> ScumDiffuseLayers = [], ScumNormalLayers = [];
+
+        /// <summary>
+        /// Per-blend-pixel RGBA8 scum lookup: R = 1-based layer (0 none), G = active scum biome weight, B = scum distortion.
+        /// </summary>
+        internal byte[]? ScumIndex;
 
         /// <summary>
         /// The biome water parameters baked per blend-map pixel (A and B).
@@ -2357,9 +2826,9 @@ public sealed unsafe class WaterRenderer : IDisposable
     static Vector4 ParamsAOf(BiomeWater w) => new(w.Scale.X, w.Scale.Y, w.InvStrength, w.InvOpacity);
 
     /// <summary>
-    /// The second water parameter vector (gloss, glow, distortion, 0) for <paramref name="w"/>.
+    /// The second water parameter vector (gloss, glow, distortion, scum repeats per world unit when the biome declares a scum texture).
     /// </summary>
-    static Vector4 ParamsBOf(BiomeWater w) => new(w.Gloss, w.Glow, w.Distortion.X, 0);
+    static Vector4 ParamsBOf(BiomeWater w) => new(w.Gloss, w.Glow, w.Distortion.X, w.ScumMap is not null ? (w.Scale.Z + w.Scale.W) * 0.5f : 0f);
 
     /// <summary>
     /// The CPU part of <see cref="Create"/>, on any thread (it makes no GPU resource).
@@ -2374,9 +2843,12 @@ public sealed unsafe class WaterRenderer : IDisposable
         if (s.Normal is null) s.Messages.Add("water.png not found: flat water");
         if (s.Rain is null) s.Messages.Add("rain-ripples.png not found: no rain ripples");
 
-        // Biome water parameters blended per blend-map pixel.
+        // Biome water parameters and per-biome floating scum layers baked per blend-map pixel.
         var info = BlendInfoFile.Open(install);
         var water = BiomeWater.ByIndex(db);
+        var scumSlots = LoadScumLayers(install, assets, water, s.ScumDiffuseLayers, s.ScumNormalLayers);
+        if (s.ScumDiffuseLayers.Count > 0)
+            Console.WriteLine($"water     scum: {s.ScumDiffuseLayers.Count} biome layer(s) ({ScumLayerSize}²)");
         var blend = TextureLoader.LoadImage(File.ReadAllBytes(TerrainMaps.BlendMapPath(install)));
         var fallback = BiomeWater.FromRecord(db.OfType(Data.Fcs.FcsRecordType.Biomes).First());
         s.Water = water;
@@ -2386,6 +2858,8 @@ public sealed unsafe class WaterRenderer : IDisposable
             c => water.TryGetValue(c, out var w) ? ParamsAOf(w) : null, ParamsAOf(fallback));
         s.B = BiomeField.Bake(info, blend.Width, blend.Height, blend.Pixels,
             c => water.TryGetValue(c, out var w) ? ParamsBOf(w) : null, ParamsBOf(fallback));
+        if (scumSlots.Count > 0)
+            s.ScumIndex = BakeScumIndex(info, blend.Width, blend.Height, blend.Pixels, water, scumSlots);
 
         s.Sea = OpenSea(s.A, s.B, blend.Width, blend.Height, s.Colour);
         Console.WriteLine($"sea       open-sea water: scale {s.Sea.A.X * 5000:0.#}, {s.Sea.A.Y * 5000:0.#}, gloss {s.Sea.B.X:0.##}, " +
@@ -2458,6 +2932,157 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     static RgbaImage? LoadFile(string path) => File.Exists(path) ? TextureLoader.LoadImage(File.ReadAllBytes(path)) : null;
 
+    /// <summary>
+    /// Deduplicates and loads every active biome scum diffuse/normal pair (skipping transparent placeholders whose normal alpha is all zero, such
+    /// as <c>Scum_NML.dds</c>), returning 1-based layer slots per biome index colour.
+    /// </summary>
+    static Dictionary<uint, byte> LoadScumLayers(GameInstall install, AssetLocator assets, Dictionary<uint, BiomeWater> water,
+        List<byte[]> diffuseLayers, List<byte[]> normalLayers)
+    {
+        var pairSlots = new Dictionary<(string, string), byte>();
+        var biomeSlots = new Dictionary<uint, byte>();
+        foreach (var (index, bw) in water)
+        {
+            if (string.IsNullOrEmpty(bw.ScumMap) || string.IsNullOrEmpty(bw.ScumNormal)) continue;
+
+            var key = (bw.ScumMap.ToLowerInvariant(), bw.ScumNormal.ToLowerInvariant());
+            if (!pairSlots.TryGetValue(key, out byte slot))
+            {
+                var dif = LoadScumImage(install, assets, bw.ScumMap);
+                var nml = LoadScumImage(install, assets, bw.ScumNormal);
+                if (dif is null || nml is null || !HasVisibleAlpha(nml))
+                {
+                    pairSlots[key] = 0;
+                    continue;
+                }
+
+                slot = (byte)(diffuseLayers.Count + 1);
+                diffuseLayers.Add(ResizeRgba(dif, ScumLayerSize, ScumLayerSize));
+                normalLayers.Add(ResizeRgba(nml, ScumLayerSize, ScumLayerSize));
+                pairSlots[key] = slot;
+            }
+
+            if (slot > 0) biomeSlots[index] = slot;
+        }
+        return biomeSlots;
+    }
+
+    /// <summary>
+    /// Loads a biome scum DDS/PNG from either a Kenshi data-relative path (such as <c>.\data\newland\land\textures\SwampSCUM_DIF.dds</c>) or by
+    /// asset basename.
+    /// </summary>
+    static RgbaImage? LoadScumImage(GameInstall install, AssetLocator assets, string rawPath)
+    {
+        string clean = rawPath.Replace('\\', '/');
+        if (clean.StartsWith("./", StringComparison.Ordinal)) clean = clean[2..];
+        if (clean.StartsWith("data/", StringComparison.OrdinalIgnoreCase)) clean = clean[5..];
+
+        string path = ReKenshiRebinds.DataFile(install, clean);
+        if (File.Exists(path)) return TextureLoader.LoadFile(path, allMips: false).Levels[0];
+        if (assets.Find(Path.GetFileName(clean)) is { } found) return TextureLoader.LoadFile(found, allMips: false).Levels[0];
+        return null;
+    }
+
+    /// <summary>
+    /// True when <paramref name="image"/> carries an actual alpha opacity mask (at least one non-zero pixel and at least one transparent gap):
+    /// skips both all-zero placeholders (<c>Scum_NML.dds</c>) and solid-alpha DXT1 terrain normals (<c>EasySand_NML.dds</c>) that lack a scum mask.
+    /// </summary>
+    static bool HasVisibleAlpha(RgbaImage image)
+    {
+        var px = image.Pixels;
+        byte minA = 255, maxA = 0;
+        for (int i = 3; i < px.Length; i += 4)
+        {
+            byte a = px[i];
+            if (a < minA) minA = a;
+            if (a > maxA) maxA = a;
+            if (minA < 250 && maxA > 0) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Bilinearly resamples <paramref name="src"/> into a <paramref name="dstW"/> × <paramref name="dstH"/> RGBA8 buffer for texture-array upload.
+    /// </summary>
+    static byte[] ResizeRgba(RgbaImage src, int dstW, int dstH)
+    {
+        if (src.Width == dstW && src.Height == dstH) return src.Pixels;
+
+        var dst = new byte[dstW * dstH * 4];
+        var sp = src.Pixels;
+        int sw = src.Width, sh = src.Height;
+        for (int y = 0; y < dstH; y++)
+        {
+            float fy = (y + 0.5f) * sh / dstH - 0.5f;
+            int y0 = Math.Clamp((int)MathF.Floor(fy), 0, sh - 1), y1 = Math.Min(y0 + 1, sh - 1);
+            float wy = Math.Clamp(fy - y0, 0f, 1f);
+            for (int x = 0; x < dstW; x++)
+            {
+                float fx = (x + 0.5f) * sw / dstW - 0.5f;
+                int x0 = Math.Clamp((int)MathF.Floor(fx), 0, sw - 1), x1 = Math.Min(x0 + 1, sw - 1);
+                float wx = Math.Clamp(fx - x0, 0f, 1f);
+                int i00 = (y0 * sw + x0) * 4, i10 = (y0 * sw + x1) * 4, i01 = (y1 * sw + x0) * 4, i11 = (y1 * sw + x1) * 4;
+                int o = (y * dstW + x) * 4;
+                for (int c = 0; c < 4; c++)
+                {
+                    float top = sp[i00 + c] + (sp[i10 + c] - sp[i00 + c]) * wx;
+                    float bot = sp[i01 + c] + (sp[i11 + c] - sp[i01 + c]) * wx;
+                    dst[o + c] = (byte)Math.Clamp((int)(top + (bot - top) * wy + 0.5f), 0, 255);
+                }
+            }
+        }
+        return dst;
+    }
+
+    /// <summary>
+    /// Bakes a per-blend-pixel RGBA8 scum lookup (R = dominant 1-based scum layer or 0, G = total weight of active scum biomes, B = wave
+    /// distortion scaled into 0..1) so every biome renders its own scum map without seams across biome borders.
+    /// </summary>
+    static byte[] BakeScumIndex(BlendInfoFile info, int width, int height, byte[] blend, Dictionary<uint, BiomeWater> water,
+        Dictionary<uint, byte> scumSlots)
+    {
+        var result = new byte[width * height * 4];
+        int ppx = width / info.Cells, ppz = height / info.Cells;
+        Parallel.For(0, height, y =>
+        {
+            Span<byte> cellSlot = stackalloc byte[BlendInfoFile.SlotsPerCell];
+            Span<float> cellDist = stackalloc float[BlendInfoFile.SlotsPerCell];
+            int cz = y / ppz, cell = -1;
+            for (int x = 0; x < width; x++)
+            {
+                if (x / ppx != cell)
+                {
+                    cell = x / ppx;
+                    for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
+                    {
+                        uint biome = info.Slot(cell, cz, k);
+                        cellSlot[k] = biome != 0 && scumSlots.TryGetValue(biome, out byte s) ? s : (byte)0;
+                        cellDist[k] = cellSlot[k] > 0 && water.TryGetValue(biome, out var bw) ? bw.Distortion.Y : 0f;
+                    }
+                }
+
+                int o = (y * width + x) * 4;
+                int w0 = blend[o], w1 = blend[o + 1], w2 = blend[o + 2], w3 = blend[o + 3], w4 = Math.Max(0, 255 - (w0 + w1 + w2 + w3));
+                ReadOnlySpan<int> ws = [w0, w1, w2, w3, w4];
+                int bestW = 0, scumSum = 0;
+                byte bestSlot = 0;
+                float bestDist = 0f;
+                for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
+                {
+                    if (cellSlot[k] == 0 || ws[k] <= 0) continue;
+                    scumSum += ws[k];
+                    if (ws[k] > bestW) (bestW, bestSlot, bestDist) = (ws[k], cellSlot[k], cellDist[k]);
+                }
+
+                result[o] = bestSlot;
+                result[o + 1] = (byte)Math.Min(scumSum, 255);
+                result[o + 2] = (byte)Math.Clamp((int)(bestDist * 255f + 0.5f), 0, 255);
+                result[o + 3] = 255;
+            }
+        });
+        return result;
+    }
+
     #endregion
 
     #region Settings
@@ -2495,7 +3120,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// Whether heavy GPU water maps and polar grid are needed this frame (water visible in view, underwater, or reflections disabled so water
     /// presence is unknown).
     /// </summary>
-    bool WaterWanted => float.IsFinite(NearestWater) || (float.IsNaN(NearestWater) && !ReflectionWarm);
+    bool WaterWanted => _eyeUnderwater || float.IsFinite(NearestWater) || (float.IsNaN(NearestWater) && !ReflectionWarm);
 
     /// <summary>
     /// The Tab panel's "Water clarity x" (Meitou water; not in the game): the biome's absorption per unit of depth is divided by it, so
@@ -2745,7 +3370,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// Whether the ocean's FFT has anything to feed this frame: water within <see cref="OceanFadeEnd"/> is in view, underwater, or unknown outside
     /// pipeline warm-up.
     /// </summary>
-    bool OceanWanted => (float.IsFinite(NearestWater) && NearestWater <= OceanFadeEnd)
+    bool OceanWanted => _eyeUnderwater || (float.IsFinite(NearestWater) && NearestWater <= OceanFadeEnd)
         || (float.IsNaN(NearestWater) && !ReflectionWarm);
 
     #endregion
@@ -2860,18 +3485,37 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
+    /// Whether the eye was below <see cref="WorldWater.Height"/> on the last capture check (forces both colour and depth copies for the underwater pass).
+    /// </summary>
+    bool _eyeUnderwater;
+
+    /// <summary>
     /// Whether the scene needs <see cref="CaptureScene"/> before its water.
     /// </summary>
-    internal bool NeedsCapture(float near) => NeedsRefraction(near) || NeedsDepth(near);
+    internal bool NeedsCapture(float near) => NeedsCapture(near, float.PositiveInfinity);
+
+    /// <summary>
+    /// Whether the fullscreen underwater pass is active for a camera at <paramref name="eyeY"/>.
+    /// </summary>
+    internal bool IsUnderwater(float eyeY) => Meitou && _meitou is not null && WaterFeatures.Underwater && eyeY < WorldWater.Height;
+
+    /// <summary>
+    /// Whether the scene needs <see cref="CaptureScene"/> before its water when the camera sits at <paramref name="eyeY"/>.
+    /// </summary>
+    internal bool NeedsCapture(float near, float eyeY)
+    {
+        _eyeUnderwater = IsUnderwater(eyeY);
+        return _eyeUnderwater || NeedsRefraction(near) || NeedsDepth(near);
+    }
 
     /// <summary>
     /// The camera's near plane bounds every fragment's eye distance from below. Beyond both cutoffs neither
     /// transmitted floor colour nor wet sand contributes, so the blended path is opaque and needs no copy. The same
     /// bound holds for the nearest water in view: with none nearer, the view shows no transmitting water at all.
     /// </summary>
-    internal bool NeedsRefraction(float near) => Meitou && Refraction &&
+    internal bool NeedsRefraction(float near) => _eyeUnderwater || (Meitou && Refraction &&
         (!Lean || SliceCanTransmit(near, ClearDistance)) &&
-        (float.IsNaN(NearestWater) || SliceCanTransmit(NearestWater, ClearDistance));
+        (float.IsNaN(NearestWater) || SliceCanTransmit(NearestWater, ClearDistance)));
 
     /// <summary>
     /// Whether the scene's water reads its depth (<see cref="CaptureScene"/>): only while water in it can be see-through: Meitou with
@@ -2880,6 +3524,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     internal bool NeedsDepth(float near)
     {
+        if (_eyeUnderwater) return true;
         if (!Meitou) return near < FaithfulOpaqueDistance && (float.IsNaN(NearestWater) || NearestWater < FaithfulOpaqueDistance);
         // Without refraction (`--no-water-refraction`) the Meitou water keeps the slant path: no pass restart or copy, unless the contact foam
         // reads the depth.
@@ -2957,14 +3602,19 @@ public sealed unsafe class WaterRenderer : IDisposable
         bool useGrid = meitouWater && _grid is not null && _gridIndices is not null;
         bool warmMeitou = meitouWater && !useGrid && ReflectionWarm;
         bool useMeitou = useGrid || warmMeitou;
+        var view = View(viewProjection, eye, time, light, relative);
+        if (IsUnderwater(eye.Y))
+        {
+            DrawUnderwater(targets, in view, eye, light, colours, _waves.NormalTime, extent);
+            return;
+        }
         var p = useMeitou ? MeitouProgram() : _faithful;
-        var c = PrepareConstants(useMeitou, eye, light, colours, useMeitou ? _waves.NormalTime : time, extent, reflection, targets);
+        var c = PrepareConstants(useMeitou, eye, light, colours, useMeitou ? _waves.NormalTime : time, extent, reflection, targets, in view);
         var slice = Gpu.Frame.WriteConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<WaterConstants>(in c)), _uniformAlign);
         var set = ConstantSet(slice.Handle);
         var cmd = Gpu.BeginGuest(useMeitou ? "water meitou" : "water");
         var state = WaterState(targets);
         SetDynamicState(cmd, targets, state);
-        var view = View(viewProjection, eye, time, light, relative);
         _frame.Bind(cmd, p.Gpu, in view);
         uint offset = (uint)slice.Offset;
         cmd.BindSets(p.Gpu, ConstantsSet, new ReadOnlySpan<GpuSet>(in set), new ReadOnlySpan<uint>(in offset));
@@ -2985,6 +3635,26 @@ public sealed unsafe class WaterRenderer : IDisposable
             cmd.BindVertexBuffers(0, p.Vertices);
             cmd.Draw(_quadVertices);
         }
+        Gpu.EndGuest(cmd);
+    }
+
+    /// <summary>
+    /// Fullscreen underwater view pass when the camera dips below <see cref="WorldWater.Height"/>.
+    /// </summary>
+    void DrawUnderwater(PassTargets targets, in ViewConstants view, Vector3 eye, WorldLighting light, SkyColours colours, float time, float extent)
+    {
+        var p = UnderwaterProgram();
+        var c = PrepareConstants(meitouWater: true, eye, light, colours, time, extent, reflection: null, targets, in view);
+        var slice = Gpu.Frame.WriteConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<WaterConstants>(in c)), _uniformAlign);
+        var set = ConstantSet(slice.Handle);
+        var cmd = Gpu.BeginGuest("water underwater");
+        var state = Gpu.CurrentState() with { Cull = CullMode.None, DepthTest = false, DepthWrite = false, Blend = BlendState.Off };
+        SetDynamicState(cmd, targets, state);
+        _frame.Bind(cmd, p.Gpu, in view);
+        uint offset = (uint)slice.Offset;
+        cmd.BindSets(p.Gpu, ConstantsSet, new ReadOnlySpan<GpuSet>(in set), new ReadOnlySpan<uint>(in offset));
+        cmd.BindPipeline(Gpu.Pipelines.Get(state.Pipeline(p.Gpu, p.Layout, p.Topology, targets.Formats, "water underwater")));
+        cmd.Draw(3);
         Gpu.EndGuest(cmd);
     }
 
@@ -3038,12 +3708,13 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// the maps' bindless indices (<see cref="SetMaps"/>).
     /// </summary>
     WaterConstants PrepareConstants(bool meitouWater, Vector3 eye, WorldLighting light, SkyColours colours, float time, float extent,
-        ReflectionPass? reflection, PassTargets targets)
+        ReflectionPass? reflection, PassTargets targets, in ViewConstants view)
     {
         var (glintDirection, glintColour) = light.Glint;
         if (meitouWater) glintColour *= GlintCloudFade(GlintCloudShade, Overcast);
         bool reflect = reflection is { Valid: true };
-        bool refract = meitouWater && Refraction && _refraction is not null && _refractionFrame == Gpu.Frame.Number;
+        bool refract = meitouWater && (Refraction || _eyeUnderwater) && _refraction is not null && _refractionFrame == Gpu.Frame.Number;
+        Matrix4x4.Invert(view.ViewProjection, out var invVp);
         var c = new WaterConstants
         {
             Params = new Vector4(WorldWater.Height, (float)WorldLayout.HalfWorldSize, _gridStep, time),
@@ -3063,6 +3734,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                 Gpu.RenderTargetsBottomUp ? 0f : 1f),
             ScreenReflect = new Vector4(1f / Math.Max(targets.Width, 1), 1f / Math.Max(targets.Height, 1), reflect ? 1f : 0f, refract ? 1f : 0f),
             ReflectionViewProjection = reflect ? reflection!.ViewProjection : Matrix4x4.Identity,
+            InverseViewProjection = invVp,
             SkySun = new Vector4(colours.Sun, 0f),
             SkyZenith = new Vector4(colours.Zenith, 0f),
             SkyHorizon = new Vector4(colours.Horizon, 0f),
@@ -3108,12 +3780,15 @@ public sealed unsafe class WaterRenderer : IDisposable
             c.RainMap = _mapTextures[5].Index(maps[5].Sampled());
             c.FoamMap = _mapTextures[6].Index(maps[6].Sampled());
             c.RiverMap = _mapTextures[7].Index(maps[7].Sampled());
+            c.ScumIndex = _mapTextures[8].Index(maps[8].Sampled());
         }
         else
         {
             uint standIn = Gpu.StandIn2D;
-            c.ColourMap = c.FlowMap = c.NormalMap = c.ParamsA = c.ParamsB = c.RainMap = c.FoamMap = c.RiverMap = standIn;
+            c.ColourMap = c.FlowMap = c.NormalMap = c.ParamsA = c.ParamsB = c.RainMap = c.FoamMap = c.RiverMap = c.ScumIndex = standIn;
         }
+        c.ScumMap = _scumDiffuseArray is { } sd ? _scumMap.Index(sd.Sampled()) : _standInArray;
+        c.ScumNormal = _scumNormalArray is { } sn ? _scumNormal.Index(sn.Sampled()) : _standInArray;
         c.OceanMap = _ocean is { Ready: true } readyOcean ? _oceanMap.Index(readyOcean.OceanMaps) : _standInArray;
         c.ShoreMap = _shore is { Ready: true } readyShore ? _shoreMap.Index(readyShore.Sampled()) : Gpu.StandIn2D;
         c.HeightCoarse = _heightCoarse.IndexOr(g.Texture("uHeightCoarse")?.Invoke() ?? default, Gpu.StandIn2D);
@@ -3123,7 +3798,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             ? _refractionMap.Index(new SampledTexture(Gpu.Samplers.Get(ClampLinear), _refraction!.View()))
             : Gpu.StandIn2D;
         bool depth = _sceneDepthCopy is not null && _sceneDepthFrame == Gpu.Frame.Number;
-        c.DepthPlanes = new Vector4(_sceneDepthPlanes, depth ? 1f : 0f, 0f);
+        c.DepthPlanes = new Vector4(_sceneDepthPlanes, depth ? 1f : 0f, WaterFeatures.SurfaceBits());
         c.SceneDepthMap = depth ? _sceneDepthMap.Index(new SampledTexture(Gpu.Samplers.Get(ClampNearest), _sceneDepthCopy!.View())) : Gpu.StandIn2D;
         SetRippleMap(ref c);
     }

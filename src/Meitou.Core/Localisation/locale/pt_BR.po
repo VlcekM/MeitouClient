@@ -3016,6 +3016,42 @@ msgstr "Rastros no solo"
 msgid "Water contact foam, wakes and ripples"
 msgstr "Espuma de contato, esteiras e ondulações na água"
 
+msgid "Water surface shadows"
+msgstr "Sombras na superfície da água"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "Projeta sombras do sol e das nuvens na superfície da água, no brilho solar e nas cáusticas."
+
+msgid "Physical water shading"
+msgstr "Sombreamento físico da água"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "Absorção física de dispersão simples, atenuação solar descendente, brilho solar GGX e transição suave na margem."
+
+msgid "Clouds in water reflections"
+msgstr "Nuvens nos reflexos da água"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "Inclui nuvens volumétricas e neblina climática no céu refletido."
+
+msgid "Optical wave caustics"
+msgstr "Cáusticas ópticas das ondas"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "Foca a luz solar no fundo pela curvatura das ondas em vez de texturas deslizantes."
+
+msgid "Water algae and scum"
+msgstr "Algas e nata na água"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "Desenha algas e nata flutuantes em pântanos e águas turvas, iluminadas e sombreadas."
+
+msgid "Underwater view"
+msgstr "Visão subaquática"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "Sombreia a cena abaixo da água com janela de Snell, reflexão interna total e feixes de luz."
+
 msgid "foam, waves"
 msgstr "espuma, ondas"
 
