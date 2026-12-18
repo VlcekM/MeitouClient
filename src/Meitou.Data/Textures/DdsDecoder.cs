@@ -17,9 +17,12 @@ public static class DdsDecoder
     public static bool AlphaHistogram(DdsFile file, int level, Span<int> histogram)
     {
         if (file.Format is not (DdsFormat.Bc2 or DdsFormat.Bc3)) return false;
+        if (histogram.Length < 256) throw new ArgumentException("Histogram too small.", nameof(histogram));
+
+        var surface = file.Surface(0, level);
+        if (surface.Depth != 1) return false;
 
         histogram.Clear();
-        var surface = file.Surface(0, level);
         var data = file.SurfaceData(surface);
         int width = surface.Width, height = surface.Height;
         int blocksX = (width + 3) / 4, blocksY = (height + 3) / 4;

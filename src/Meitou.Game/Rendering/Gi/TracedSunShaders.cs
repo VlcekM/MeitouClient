@@ -518,7 +518,7 @@ static class TracedSunShaders
         bool grassMayBlock(vec3 o, vec3 dir, float rayLen)
         {
             int side0 = int(p.grassMap.w);
-            if (side0 <= 0) return true;
+            if (side0 <= 0 || dir.y < 0.0) return true;
             vec2 endXz = o.xz + dir.xz * rayLen;
             vec2 lo = min(o.xz, endXz) - p.grassMap.xy;
             vec2 hi = max(o.xz, endXz) - p.grassMap.xy;
