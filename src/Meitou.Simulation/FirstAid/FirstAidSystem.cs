@@ -1318,6 +1318,20 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     int JobPick(World world, int slot, TaskType type) => JobEntryPick(world, slot, SquadGoals.Of(world), type).Slot;
 
     /// <summary>
+    /// Whether a running job's treatment goes on (<see cref="StillTreats"/>) with its finder's <paramref name="pick"/> (-1: none). A running Robotics
+    /// job is kept by its plain finder, which takes a robot patient at any need above 0: the <c>!133</c> test of <see cref="RoboticsPick"/> is the
+    /// plan's for a new treatment, and the running 60 Repairing is never finished (TaskData <c>+0x15</c>, <c>FUN_14032dee0</c>), so the repair runs
+    /// to its own end rather than stop a limb's 2% (a vital part's 1%) short of full (#2830).
+    /// </summary>
+    bool TreatsOn(World world, int slot, CharacterCold cold, TaskType type, int pick)
+    {
+        if (pick < 0 && type == TaskType.JobRepairRobot)
+            pick = FindPatient(world, slot, SquadGoals.Of(world), robotics: true).Slot;
+
+        return pick >= 0 && StillTreats(world, slot, cold, pick);
+    }
+
+    /// <summary>
     /// Whether a running job's treatment goes on with the finder's <paramref name="pick"/>: it is the patient treated, or the patient treated
     /// still needs this medic (its splint, or its need for the medic's kits, <see cref="Need"/>).
     /// </summary>
@@ -1365,11 +1379,12 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         {
             var table = world.Characters;
             var cold = table.Cold(slot)!;
-            int patient = owner.JobPick(world, slot, cold.Jobs[k].Type);
+            var type = cold.Jobs[k].Type;
+            int patient = owner.JobPick(world, slot, type);
             bool runs = !world.Decisions.ExtraRuns(world, slot)
                     && cold.Running is { Source: TaskSource.Job, Task: CharacterTask.Treat } run && run.Job == k
                     && run.Runs((CharacterTask)table.Next[slot].Task);
-            if (runs && patient >= 0 && owner.StillTreats(world, slot, cold, patient)) return DecisionCheck.Runs;
+            if (runs && owner.TreatsOn(world, slot, cold, type, patient)) return DecisionCheck.Runs;
             if (patient < 0) return DecisionCheck.No(runs ? "its patient needs no more" : "no patient");
 
             _found = (world.Tick, slot, k, patient);
