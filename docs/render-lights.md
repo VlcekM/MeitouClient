@@ -71,7 +71,11 @@ The game has none: this is Meitou's. From KenshiNative's traced lamp shadows (ne
 - **Casters.** Rays see everything the TLAS holds (`TracedSunShaders.LampMask`): terrain, objects (their cut-out parts by their own maps), foliage of radius 150 or more within 4000 units of the eye, and, built while the pass runs (lamps in the grid), the small foliage (radius 6 and up within 3000) and the grass (within 1200, or the [traced sun](render-shadows.md#traced-sun)'s reach) as for the traced sun, and the characters. Grass, small foliage and characters are absent from the probes' rays (`GiMask`).
 - **Lamps among grass** (`LampShadowPass.PlanLampArea`, `TracedGrass.Map`, `grassMayShade` in `LampShadowShaders.Classify`): with the grass traced, a
   lamp within 500 units of the eye (plus its radius) with a traced page of blades in its reach (`TracedGrass.Within`, by the pages' squares) is a
-  grass lamp. Its area carries two cell masks: the movers' shadow boxes (`Cover`, as for any lamp) and its whole reach; the classification asks
+  grass lamp. The 500 is capped by how far the grass is traced (`GiScene.GrassRange`, at least 1200), not by the traced sun's reach, which is 0
+  at night and without the traced sun: capped by that, a lamp was a grass lamp only with the eye inside its reach, and its grass cast only in
+  the movers' cells, cut along them (**Observed**, #2913: a new game's Hub at 22:00, a torch post among scrub, eye 280 units off: no grass
+  shadow, then a strip of them round a character walking up; the eye 96 units off: all of them; with the grass's range, all of them from 280
+  units with or without the character). Its area carries two cell masks: the movers' shadow boxes (`Cover`, as for any lamp) and its whole reach; the classification asks
   the movers' test only in the first and the grass's only in the second (asked over the whole reach the movers' cone test kept 2.5 times the
   cells: the cost was those cells, not the rays crossing grass). The grass's test is exact against a map of the traced blades: per 16-unit cell
   of a 512-cell window round the eye, the highest top of a traced card over it (the cards as expanded into their structures, so a blade cut by
