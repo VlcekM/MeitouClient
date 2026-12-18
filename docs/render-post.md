@@ -250,7 +250,12 @@ targets; the Metal panel's Ground-truth occlusion row. The Metal side of the blu
   straight up on a grass blade (it marks the surface target, the traced sun's receiver 1), the normal its lighting takes, as KenshiNative's occlusion
   reads the up vector the game's grass writes (**Verified**, its foliage and fx shaders: grass writes no geometric normal, the occlusion falls back to
   the G-buffer's); else from depth (foliage meshes, characters, impostors, or no GI resolve). A blade's face from the depth looked at the eye and the
-  grass took almost no occlusion.
+  grass took almost no occlusion. A pixel of the terrain-object blend's band (the surface's fillet bit) takes its own fillet normal, the ground's at the
+  contact, and a tap landing on the band raises no horizon: the band is sand drifted against the face, not the face's 90-degree crease. Taken
+  as the face, the band and the ground beside it showed a dark line along the contact (**Observed**, a placed Concrete Wall in Sho Battai's square at 17:30,
+  the column across the contact: 11 levels darker over 15 pixels before, flat within 3 levels after). The fillet flag is packed into bit 0 of the packed `R32F` depth
+  mantissa in `Pack` (propagated by majority vote in `DepthLevel`), so the gather loop tests it without scattered 16-byte `uSurface` fetches (**Observed**, RTX 4090,
+  `shark-flyby` Ultra/Extreme: `gpu_post` -0.32 to -0.33 ms; Metal compiles with `-p:MeitouMetal=true`, untested on a Mac).
 - **Characters' gathered light** (`PostOptions.CharacterOcclusion`, **on**, the GI traced on characters switch; needs the GI resolve, a probe trace this frame and the characters in the traced scene; `PostProcess.RunCharacterOcclusion`, `Gi.CharacterOcclusionPass.Apply`): rays gather the indirect light each character pixel (surface bit 19, hair excluded) takes from the scene and from the character itself, and the apply replaces the ambient light `kenshiLight` gave it by that gather, the sky's gloss included. The method, the apply and the measurements are in [render-gi](render-gi.md#characters). The apply is full size over the scene colour, with the haze's transmittance and `CharacterOcclusionStrength` 1.
 - **Same rules as SSAO**: character occluder share and mask, distance fade, air and water visibility, 1 on the sky.
 - **Blur** (`BlurGuide`, `Blur`): KenshiNative's `fx_ao_guide_ps` and `fx_gtao_blur_ps` (**Verified**, its shaders and the Pipi preset): a guide at the
