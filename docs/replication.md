@@ -943,6 +943,7 @@ Version 53 drops `WorldRules.CarryUnstoredOutput`.
 Version 53 moves `CharacterSnapshot.FightsPlayer` from the public flags to the faction overlay's (`SnapshotBucket.Faction`).
 Version 53 adds a faction's Haul to storage (`WorldSnapshot.HaulReach`, `HaulReachCommand`).
 Version 55 adds the server's character and squad limits to `WorldRules` (`CharactersPerPlayer`, `CoopMaxFactionSize`, `CoopMaxSquadSize`, `CoopMaxSquads`).
+Version 60 adds a storage's shop stock toggle (`MachineSnapshot.ShopStock`, `SetStorageShopStock` 247).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

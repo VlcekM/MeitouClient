@@ -357,6 +357,10 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// </summary>
     public Items.StoragePriority TakePriority { get; init; }
     /// <summary>
+    /// Whether this storage's inventory is available to its owner's shop (<see cref="Machine.ShopStock"/>).
+    /// </summary>
+    public bool ShopStock { get; init; }
+    /// <summary>
     /// Its BUILDING_FUNCTIONALITY <c>function</c> (-1: none; 12 a turret, 14 a furnace).
     /// </summary>
     public int Function { get; init; } = -1;
@@ -541,6 +545,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             IsStorageBuilding = m.Data.IsStorageBuilding,
             PutPriority = m.PutPriority,
             TakePriority = m.TakePriority,
+            ShopStock = m.ShopStock,
             Function = m.Data.Function,
             StorageLimitName = m.Data.StorageLimit is [var only] ? Name(only) : null,
             StorageCapacity = m.Data.StorageLimit is [_] ? (int)m.Data.StackBonusMult : 0,

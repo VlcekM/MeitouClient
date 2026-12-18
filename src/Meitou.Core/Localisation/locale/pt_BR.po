@@ -10529,3 +10529,9 @@ msgstr "Mostrar a cruz de ferimento e o ícone de sono nos retratos do esquadrã
 
 msgid "Only applies to your own view; other players still see it."
 msgstr "Aplica-se apenas à sua própria visualização; outros jogadores continuam vendo."
+
+msgid "Shop stock:"
+msgstr "Estoque da loja:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "Ligado: os itens neste depósito ficam disponíveis para venda pelo balcão no mesmo prédio ou posto avançado. Desligado: não vendidos pela sua loja."

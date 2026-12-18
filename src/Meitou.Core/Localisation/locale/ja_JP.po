@@ -10109,3 +10109,9 @@ msgstr "部隊ポートレートに負傷の十字と睡眠アイコンを表示
 
 msgid "Only applies to your own view; other players still see it."
 msgstr "自分の画面のみに適用されます。他のプレイヤーには通常通り表示されます。"
+
+msgid "Shop stock:"
+msgstr "店舗在庫:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "オン: この保管庫のアイテムは、同じ建物または拠点内のショップカウンターから販売できます。オフ: 店舗では販売されません。"

@@ -10113,3 +10113,9 @@ msgstr "Mostrar la cruz de herida y el icono de sueño en los retratos del escua
 
 msgid "Only applies to your own view; other players still see it."
 msgstr "Solo se aplica a tu propia vista; los demás jugadores lo siguen viendo."
+
+msgid "Shop stock:"
+msgstr "Stock de tienda:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "Sí: los objetos en este almacén están disponibles para la venta a través de tu mostrador en el mismo edificio o puesto avanzado. No: no se venden en tu tienda."

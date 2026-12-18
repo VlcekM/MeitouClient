@@ -497,6 +497,7 @@ sealed class BuildingSelection(PlayerInterface player)
 
         AddPublicLines(focus, site, detail, mine, playerSite, stats);
         AddAccessLine(site, playerSite, stats);
+        AddShopStockLine(focus, site, playerSite, stats);
         Gifts.AddLines(focus.Instance, stats);
         Reclaims.AddLines(focus.Instance, stats);
         Leases.AddLines(focus.Instance, stats);
@@ -697,6 +698,26 @@ sealed class BuildingSelection(PlayerInterface player)
     /// The Access line's tooltip.
     /// </summary>
     static string AccessTip => Loc.Tr("Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's.");
+
+    /// <summary>
+    /// The Shop stock toggle of a complete storage of the player's (<see cref="Simulation.Production.Machine.ShopStock"/>, Meitou's, both UI
+    /// styles): makes the storage's inventory available to the player's owned shop.
+    /// </summary>
+    void AddShopStockLine(SelectedBuilding focus, Simulation.Construction.BuildingSnapshot? site, bool playerSite, List<PlayerInterface.HudLine> stats)
+    {
+        if (!playerSite || site is not { Complete: true }) return;
+        if (player.Production.Machine(focus.SiteId) is not { IsStorage: true, HasStorage: true } storage) return;
+
+        string value = storage.ShopStock ? Loc.Tr("On") : Loc.Tr("Off");
+        string colour = storage.ShopStock ? PlayerInterface.GoodColour : PlayerInterface.MainColour;
+        stats.Add(new(Loc.Tr("Shop stock:"), value, PlayerInterface.MainColour, colour, ShopStockTip, "meitou:building-shop-stock",
+            ButtonWidth: 0.3f));
+    }
+
+    /// <summary>
+    /// The Shop stock toggle's tooltip.
+    /// </summary>
+    static string ShopStockTip => Loc.Tr("On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop.");
 
     /// <summary>
     /// A complete storage of the player's: its Put priority and Take priority buttons (<see cref="Simulation.Items.StoragePriority"/>), a click
@@ -1382,6 +1403,12 @@ sealed class BuildingSelection(PlayerInterface player)
         {
             player.InterfaceSounds.Sound("General_Click");
             player.Say(new Simulation.Construction.SetSitePublicUse(id, !site.PublicUse) { Tick = player.Session.CommandTick });
+        }
+        else if (action == "building-shop-stock" && own && site is { Complete: true }
+            && player.Production.Machine(id) is { IsStorage: true, HasStorage: true } shopStorage)
+        {
+            player.InterfaceSounds.Sound("General_Click");
+            player.Say(new Simulation.Production.SetStorageShopStock(id, !shopStorage.ShopStock) { Tick = player.Session.CommandTick });
         }
 
         if (action == "building-rename" && own && site is not null)

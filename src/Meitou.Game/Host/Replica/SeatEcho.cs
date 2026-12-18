@@ -60,6 +60,7 @@ sealed class SeatEcho
         or SetMachinePower
         or RepeatCrafts
         or SetStoragePriority
+        or SetStorageShopStock
         or SetSlotHidden;
 
     /// <summary>
@@ -140,6 +141,11 @@ sealed class SeatEcho
         /// Pending storage take priority, if changed.
         /// </summary>
         public StoragePriority? TakePriority { get; set; }
+
+        /// <summary>
+        /// Pending storage shop stock toggle, if changed.
+        /// </summary>
+        public bool? ShopStock { get; set; }
     }
 
     /// <summary>
@@ -426,12 +432,13 @@ sealed class SeatEcho
 
         var put = m.IsStorage && patch.PutPriority is { } putP ? putP : m.PutPriority;
         var take = m.IsStorage && patch.TakePriority is { } takeP ? takeP : m.TakePriority;
+        var shopStock = m.IsStorage && patch.ShopStock is { } shop ? shop : m.ShopStock;
 
         if (Nullable.Equals(power, m.Power) && Nullable.Equals(wind, m.Wind) && ReferenceEquals(craft, m.Craft)
-            && put == m.PutPriority && take == m.TakePriority)
+            && put == m.PutPriority && take == m.TakePriority && shopStock == m.ShopStock)
             return m;
 
-        return m with { Power = power, Wind = wind, Craft = craft, PutPriority = put, TakePriority = take };
+        return m with { Power = power, Wind = wind, Craft = craft, PutPriority = put, TakePriority = take, ShopStock = shopStock };
     }
 
     #endregion
@@ -481,6 +488,9 @@ sealed class SeatEcho
                 break;
             case SetStoragePriority priority:
                 ApplyStoragePriority(facts, priority, snapshot);
+                break;
+            case SetStorageShopStock shopStock:
+                ApplyStorageShopStock(facts, shopStock, snapshot);
                 break;
             case SetSlotHidden hidden:
                 ApplySlotHidden(facts, hidden, own);
@@ -666,6 +676,16 @@ sealed class SeatEcho
         var patch = PatchFor(facts, set.Site);
         if (set.Use == StorageUse.Put) patch.PutPriority = set.Level;
         else if (set.Use == StorageUse.Take) patch.TakePriority = set.Level;
+    }
+
+    /// <summary>
+    /// Mirrors <c>ProductionSystem.SetStorageShopStock</c> for <see cref="SetStorageShopStock"/>.
+    /// </summary>
+    static void ApplyStorageShopStock(Facts facts, SetStorageShopStock set, WorldSnapshot snapshot)
+    {
+        if (!OwnsSite(snapshot, set.Site)) return;
+
+        PatchFor(facts, set.Site).ShopStock = set.ShopStock;
     }
 
     /// <summary>

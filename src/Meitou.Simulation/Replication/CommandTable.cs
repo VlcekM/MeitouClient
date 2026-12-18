@@ -344,6 +344,7 @@ public static class CommandTable
         new(240, typeof(Trading.SetShopSign), CommandAccess.Seat),
         new(241, typeof(Items.SetSlotHidden), CommandAccess.Seat),
         new(245, typeof(Player.HaulReachCommand), CommandAccess.Seat),
+        new(247, typeof(Production.SetStorageShopStock), CommandAccess.Seat),
     ];
 
     /// <summary>

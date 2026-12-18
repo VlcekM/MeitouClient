@@ -539,8 +539,9 @@ public static class HubProtocol
     /// the house's icon.
     /// Version 59: local-only hidden equipment slots (<see cref="Meitou.Simulation.Session.WorldRules.LocalHiddenSlots"/>,
     /// <see cref="CharacterSnapshot.OwnAppearance"/>).
+    /// Version 60: a storage's shop stock toggle (<see cref="Production.MachineSnapshot.ShopStock"/>, <see cref="Production.SetStorageShopStock"/>).
     /// </summary>
-    public const int Version = 59;
+    public const int Version = 60;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

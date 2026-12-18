@@ -10113,3 +10113,9 @@ msgstr "Verletzungskreuz- und Schlafsymbole auf Truppporträts anzeigen."
 
 msgid "Only applies to your own view; other players still see it."
 msgstr "Gilt nur für deine eigene Ansicht; andere Spieler sehen es weiterhin."
+
+msgid "Shop stock:"
+msgstr "Ladenbestand:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "Ein: Gegenstände in diesem Lager stehen über deine Ladentheke im selben Gebäude oder Außenposten zum Verkauf. Aus: Wird nicht im Laden verkauft."

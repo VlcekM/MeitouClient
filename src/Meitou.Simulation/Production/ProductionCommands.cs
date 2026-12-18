@@ -130,6 +130,12 @@ public sealed record SetMachinePower(string Site, bool? PowerOn = null, bool? Ge
 public sealed record SetStoragePriority(string Site, Items.StorageUse Use, Items.StoragePriority Level) : SimCommand;
 
 /// <summary>
+/// Whether a complete storage of the player's faction makes its inventory available to the player's owned shop (<see cref="Machine.ShopStock"/>).
+/// Engine setting, not in the original.
+/// </summary>
+public sealed record SetStorageShopStock(string Site, bool ShopStock) : SimCommand;
+
+/// <summary>
 /// An item furnace's Active button: starts burning its grid, or stops it (<c>FurnaceBuilding::incinerate</c>).
 /// </summary>
 public sealed record IncinerateFurnace(string Site) : SimCommand;

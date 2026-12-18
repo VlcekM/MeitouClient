@@ -10922,3 +10922,9 @@ msgstr "在队伍头像上显示受伤十字与昏迷图标。"
 
 msgid "Only applies to your own view; other players still see it."
 msgstr "仅对你自己的视角生效；其他玩家仍会正常看到。"
+
+msgid "Shop stock:"
+msgstr "商店库存:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "开：此储物箱中的物品可通过同一建筑或据点内的商店柜台出售。关：不在商店出售。"

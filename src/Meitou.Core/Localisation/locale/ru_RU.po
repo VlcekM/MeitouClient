@@ -10117,3 +10117,9 @@ msgstr "Показывать крестик ранения и значок сн�
 
 msgid "Only applies to your own view; other players still see it."
 msgstr "Действует только для вашего вида; другие игроки по-прежнему видят это."
+
+msgid "Shop stock:"
+msgstr "Товар магазина:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "Вкл.: предметы в этом хранилище доступны для продажи через ваш прилавок в том же здании или форпосте. Выкл.: не продаются в магазине."

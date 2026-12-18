@@ -1446,6 +1446,10 @@ anyone's to use, whatever the faction (`PlayerRoster.MayUse`):
   whatever the Haul to storage. Selecting it opens its window for every viewer.
 - Mutual war does not refuse a loot order on it (`ClanShield.SiteHarm`).
 
+#### Shop stock storages
+
+**Engine** (not in the original; single player and servers). A complete player storage's panel offers a `Shop stock:` toggle (`On` / `Off`, off by default, both UI styles; `SetStorageShopStock`, `Machine.ShopStock`, saved as [`meitou shop stock`](formats/save.md)). When on, the storage's inventory is available to the owner's shop alongside its shop counters in the same building or, for an outpost shop, the same player outpost (`PlayerShops.ByBuilding`, `InBuiltBuildings`, `Counters`, `StockOf`): NPC shoppers (`NpcTrade`) buy from the counters first then linked storages, and multiplayer player-to-player counters (`Exchange`, `MarketListings`) price, list and sell from them (buy-order deliveries spill into a linked storage that accepts the item if the counter is full).
+
 #### Shop signs
 
 **Engine** (`Trading.ShopSigns`, `Building.ShopSignPicker`; single player and servers). A complete shop counter's panel offers Shop sign while its

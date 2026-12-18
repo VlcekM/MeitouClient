@@ -10113,3 +10113,9 @@ msgstr "Afficher la croix de blessure et l'icône de sommeil sur les portraits d
 
 msgid "Only applies to your own view; other players still see it."
 msgstr "S'applique uniquement à votre propre vue ; les autres joueurs le voient toujours."
+
+msgid "Shop stock:"
+msgstr "Stock du magasin :"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "Oui : les objets de ce stockage sont mis en vente via votre comptoir dans le même bâtiment ou avant-poste. Non : non vendus par votre boutique."

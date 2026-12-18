@@ -10113,3 +10113,9 @@ msgstr "Mostra la croce di ferita e l'icona del sonno sui ritratti della squadra
 
 msgid "Only applies to your own view; other players still see it."
 msgstr "Si applica solo alla tua visuale; gli altri giocatori lo vedono comunque."
+
+msgid "Shop stock:"
+msgstr "Scorte negozio:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "Sì: gli oggetti in questo deposito sono disponibili per la vendita tramite il bancone nello stesso edificio o avamposto. No: non venduti dal negozio."

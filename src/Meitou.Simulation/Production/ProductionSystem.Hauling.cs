@@ -688,4 +688,15 @@ public sealed partial class ProductionSystem
 
         world.Machines.SetPriority(storage, set.Use, set.Level);
     }
+
+    /// <summary>
+    /// Applies a storage panel's shop stock toggle (<see cref="SetStorageShopStock"/>) to a complete storage of the player's faction.
+    /// </summary>
+    void SetStorageShopStock(World world, SetStorageShopStock set)
+    {
+        if (world.Machines.Find(set.Site) is not { Data.IsStorage: true, Storage: not null } storage) return;
+        if (Site(world, set.Site) is not { Complete: true } site || site.Owner != world.Players.FactionIndexOf(set)) return;
+
+        world.Machines.SetShopStock(storage, set.ShopStock);
+    }
 }

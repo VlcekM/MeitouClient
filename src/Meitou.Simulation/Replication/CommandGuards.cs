@@ -118,6 +118,7 @@ internal static class CommandGuards
         MoveCraft c => UsableSite(world, seat, c.Site) && c.Expected is not null ? c : null,
         RepeatCrafts c => UsableSite(world, seat, c.Site) ? c : null,
         SetMachinePower c => OwnSite(world, seat, c.Site) ? c : null,
+        SetStorageShopStock c => OwnSite(world, seat, c.Site) ? c : null,
         ArrangeMachine c => UsableSite(world, seat, c.Site) || c.Site == seat.OpenContainer ? c : null,
         PlaceBuildings c => c.Plans.Count <= MaxPlans && c.Plans.All(SoundPlan) ? c : null,
         MoveBuilding c => Sound(c.Position) && Sound(c.Rotation) ? c : null,
