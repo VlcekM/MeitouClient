@@ -499,7 +499,9 @@ static partial class WorldFrame
         AdaptiveExposureSlider = "Adaptive exposure strength (max x)",
         ShaftStrengthSlider = "Light shafts strength",
         ShaftAirSlider = "Light shafts air (0 = none)",
-        ShaftAirDawnSlider = "Light shafts air at dawn and dusk (x)";
+        ShaftAirDawnSlider = "Light shafts air at dawn and dusk (x)",
+        GiBounceIntensitySlider = "GI bounce intensity (1 = physical)",
+        GiBounceSaturationSlider = "GI bounce saturation (1 = surface colour)";
 
     /// <summary>
     /// The Tab panel switches that are not Faithful / Meitou ones (saved as <c>Meitou: &lt;label&gt;</c> like those).
@@ -1217,6 +1219,10 @@ static partial class WorldFrame
         sliders.Add(new Slider(ShaftAirDawnSlider, 0, 6, () => options.ShaftAirDawn, v => options.ShaftAirDawn = MathF.Round(v * 10) / 10, "0.0"));
         sliders.Add(ShaftQuality(options));
         sliders.Add(OcclusionQuality(options));
+
+        sliders.Add(new Slider(GiBounceIntensitySlider, 0, 4, () => options.GiBounceIntensity, v => options.GiBounceIntensity = Round20(v), "0.00"));
+        sliders.Add(new Slider(GiBounceSaturationSlider, 0, 3, () => options.GiBounceSaturation, v => options.GiBounceSaturation = Round20(v),
+            "0.00"));
     }
 
     /// <summary>

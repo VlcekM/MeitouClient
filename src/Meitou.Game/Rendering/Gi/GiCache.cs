@@ -44,7 +44,8 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     public const int RaysPerCell = 32;
 
     /// <summary>
-    /// The subsets a new cell traces in its first frame; from as many on the resolve takes it fully.
+    /// The subsets a new cell traces in its first frame; from as many on the resolve takes it fully (at 2, cells taken fully on 64 rays showed as
+    /// blotches that changed from frame to frame).
     /// </summary>
     public const int FirstSubsets = 4;
 
@@ -236,7 +237,8 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         _lastRun = now;
         // With some play, so a frame rate at a boundary does not switch back and forth (a change of stride starts the cells' rings at other subsets).
         double wanted = RingSeconds / (Ring * _frameSeconds);
-        if (wanted < _stride - 0.25 || wanted > _stride + 1.25) _stride = Math.Clamp((int)wanted, 1, 4);
+        if (probes.LightingFast) _stride = 1;
+        else if (wanted < _stride - 0.25 || wanted > _stride + 1.25) _stride = Math.Clamp((int)wanted, 1, 4);
         var view = Constants(v);
         var data = ctx.Frame.Constants.Write(new ReadOnlySpan<ViewConstants>(in view), 256);
         var viewBinding = GpuBinding.Uniform(8, new GpuBufferBinding(data.Handle, data.Offset, (ulong)sizeof(ViewConstants)));

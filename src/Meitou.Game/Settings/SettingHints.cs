@@ -140,6 +140,8 @@ static class SettingHints
         WorldFrame.GiCacheSwitch => "A traced cache adds fine indirect light near the camera.",
         WorldFrame.GiCharactersSwitch => "Rays gather the bounced light on each character instead of the probes'. Needs GTAO.",
         WorldFrame.GiRaysSwitch => "Each light probe traces 64 rays instead of 32: less noise in bounced light, about twice the probe cost.",
+        WorldFrame.GiBounceIntensitySlider => "How bright the light bounced off sunlit and lamplit surfaces is.",
+        WorldFrame.GiBounceSaturationSlider => "How strongly bounced light takes the colour of the surface it bounced off.",
         "Tone map and grade" => "Use hybrid tone mapping and scene colour grading.",
         "Light shafts" => "Let shadows shape the light scattered through haze.",
         "Heat haze" => "Use Meitou's reduced heat distortion strength.",

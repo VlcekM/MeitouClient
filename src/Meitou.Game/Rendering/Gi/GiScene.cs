@@ -50,7 +50,7 @@ public struct GeometryRecord
     public uint Emitter;
 
     /// <summary>
-    /// For the traced sun alone (the probes see these parts whole, as ever): the map that cuts a part of an object.
+    /// The map that cuts a part of an object, for the traced sun and the GI's rays (<c>solid</c>).
     /// </summary>
     public uint SunMap;
 
@@ -406,8 +406,7 @@ internal sealed unsafe class GiScene : IDisposable
     public Vector4 GrassRayParams => Casters && _grass is not null ? _grass.RayParams : default;
 
     /// <summary>
-    /// The foliage's generated levels as the traced sun's rays take them (<see cref="FoliageRenderer.RayLodParams"/>), with z the smoothed rocks'
-    /// deviation (<see cref="Terrain.RockSmoothing.RayDeviation"/>), from the last <see cref="Update"/>.
+    /// The foliage's generated levels as the traced sun's rays take them (<see cref="FoliageRenderer.RayLodParams"/>), from the last <see cref="Update"/>.
     /// </summary>
     public Vector4 FoliageLodParams { get; private set; }
 
@@ -652,7 +651,7 @@ internal sealed unsafe class GiScene : IDisposable
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         _frame++;
         _eye = eye;
-        FoliageLodParams = (foliage?.RayLodParams ?? default) with { Z = Terrain.RockSmoothing.RayDeviation };
+        FoliageLodParams = foliage?.RayLodParams ?? default;
 
         // The scene's step (LazyScene): commit is true on the frames where the eye is in another cell than on the last commit (always, with the old
         // behaviour).
@@ -1023,8 +1022,8 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
-    /// An object's instance and its records. With the traced sun a part cut by its map makes the instance report candidates, whose records hold the
-    /// map for the sun.
+    /// An object's instance and its records. A part cut by its map makes the instance report candidates, whose records hold the map for the sun and
+    /// the GI's rays.
     /// </summary>
     void AddObject(ObjectStreamer.Instance inst, MeshEntry entry, WorldObjectRenderer objects, WorldLamps? lamps)
     {
@@ -1042,7 +1041,7 @@ internal sealed unsafe class GiScene : IDisposable
             record.Texture = objects.RayTexture(inst.Materials!, entry.Parts[k]);
             record.Emitter = lamps?.Emitter(inst.Placed.PlacementId) ?? 0;
             record.Interior = (objects.RayInterior(inst) ? 1u : 0u) | (objects.RayHidden(inst) ? 2u : 0u) | fade;
-            if (Casters) (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
+            (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
             cut |= record.SunCut > 0;
             _records.Add(record);
         }

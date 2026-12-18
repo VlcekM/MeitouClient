@@ -10359,6 +10359,24 @@ msgstr "o jogo mistura a cor da sua névoa sobre o terreno por uma rampa conform
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "Espalha a névoa e uma poeira fina pelo ar, de modo que o terreno próximo fica mais claro e suave como através de ar de verdade."
 
+msgid "GI bounce intensity (1 = physical)"
+msgstr "Intensidade do rebatimento da GI (1 = físico)"
+
+msgid "GI bounce intensity"
+msgstr "Intensidade do rebatimento da GI"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "Saturação do rebatimento da GI (1 = cor da superfície)"
+
+msgid "GI bounce saturation"
+msgstr "Saturação do rebatimento da GI"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "O quanto é forte a luz rebatida pelas superfícies iluminadas pelo sol e pelas lâmpadas."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "O quanto a luz rebatida assume a cor da superfície em que rebateu."
+
 msgid "Access:"
 msgstr "Acesso:"
 

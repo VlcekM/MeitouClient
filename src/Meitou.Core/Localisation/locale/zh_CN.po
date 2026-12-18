@@ -10752,6 +10752,24 @@ msgstr "游戏按距离的渐变把雾霾颜色叠在地面上；Meitou 把雾�
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "把雾霾和薄尘散布在空气中，让近处的地面像透过真实空气看到的那样变亮、变柔和。"
 
+msgid "GI bounce intensity (1 = physical)"
+msgstr "GI 反弹光强度（1 = 物理）"
+
+msgid "GI bounce intensity"
+msgstr "GI 反弹光强度"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "GI 反弹光饱和度（1 = 表面颜色）"
+
+msgid "GI bounce saturation"
+msgstr "GI 反弹光饱和度"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "被阳光和灯光照亮的表面反弹出的光有多亮。"
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "反弹光在多大程度上带上它所反弹表面的颜色。"
+
 msgid "Access:"
 msgstr "使用权限："
 

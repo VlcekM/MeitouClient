@@ -9939,6 +9939,24 @@ msgstr "게임은 거리에 따른 램프로 안개 색을 땅 위에 덧입힙�
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "안개와 옅은 먼지를 공기 중에 퍼뜨려, 가까운 땅이 실제 공기를 통해 보듯 밝고 부드러워집니다."
 
+msgid "GI bounce intensity (1 = physical)"
+msgstr "GI 반사광 강도 (1 = 물리적)"
+
+msgid "GI bounce intensity"
+msgstr "GI 반사광 강도"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "GI 반사광 채도 (1 = 표면 색)"
+
+msgid "GI bounce saturation"
+msgstr "GI 반사광 채도"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "햇빛과 등불을 받은 표면에서 튕겨 나오는 빛의 밝기입니다."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "반사된 빛이 튕겨 나온 표면의 색을 얼마나 띠는지입니다."
+
 msgid "Access:"
 msgstr "이용 권한:"
 

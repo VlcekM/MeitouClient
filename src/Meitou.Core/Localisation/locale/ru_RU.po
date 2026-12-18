@@ -9947,6 +9947,24 @@ msgstr "игра накладывает цвет дымки на местнос�
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "Распределяет дымку и тонкую пыль в воздухе, так что ближняя местность светлеет и смягчается, как в настоящем воздухе."
 
+msgid "GI bounce intensity (1 = physical)"
+msgstr "Яркость отражённого света GI (1 = физическая)"
+
+msgid "GI bounce intensity"
+msgstr "Яркость отражённого света GI"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "Насыщенность отражённого света GI (1 = цвет поверхности)"
+
+msgid "GI bounce saturation"
+msgstr "Насыщенность отражённого света GI"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "Насколько ярок свет, отражённый от поверхностей, освещённых солнцем и лампами."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "Насколько отражённый свет принимает цвет поверхности, от которой он отразился."
+
 msgid "Access:"
 msgstr "Доступ:"
 

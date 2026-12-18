@@ -158,6 +158,8 @@ static class LauncherSchema
         Graphics(WorldFrame.HazeStrengthSlider, 0, 3, 0.01f, Enhancements.MeitouHazeStrength) with { Format = "0.00" },
         Graphics(WorldFrame.HazeDistanceSlider, 10000, 1000000, 1000, 250000) with { Logarithmic = true },
         Graphics(WorldFrame.PlanetshineStrengthSlider, 0, 200, 1, Enhancements.MeitouPlanetshineStrength),
+        Graphics(WorldFrame.GiBounceIntensitySlider, 0, 4, 0.05f, Rendering.Gi.GiProbes.DefaultBounceIntensity) with { Format = "0.00" },
+        Graphics(WorldFrame.GiBounceSaturationSlider, 0, 3, 0.05f, Rendering.Gi.GiProbes.DefaultBounceSaturation) with { Format = "0.00" },
         Graphics(WorldFrame.CloudHeightSlider, VolumetricClouds.MinBottom, VolumetricClouds.MaxBottom, 100, VolumetricClouds.Bottom) with
             { Logarithmic = true },
         Graphics(WorldFrame.HighCloudAmountSlider, 0, 100, 5, HighClouds.DefaultAmount),

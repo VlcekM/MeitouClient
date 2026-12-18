@@ -9943,6 +9943,24 @@ msgstr "il gioco sfuma il colore della sua foschia sul terreno con una rampa in 
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "Distribuisce la foschia e una polvere sottile nell'aria, così il terreno vicino si schiarisce e si ammorbidisce come attraverso aria vera."
 
+msgid "GI bounce intensity (1 = physical)"
+msgstr "Intensità del rimbalzo GI (1 = fisico)"
+
+msgid "GI bounce intensity"
+msgstr "Intensità del rimbalzo GI"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "Saturazione del rimbalzo GI (1 = colore della superficie)"
+
+msgid "GI bounce saturation"
+msgstr "Saturazione del rimbalzo GI"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "Quanto è intensa la luce che rimbalza dalle superfici illuminate dal sole e dalle lampade."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "Quanto la luce rimbalzata prende il colore della superficie da cui rimbalza."
+
 msgid "Access:"
 msgstr "Accesso:"
 

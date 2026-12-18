@@ -9943,6 +9943,24 @@ msgstr "das Spiel blendet seine Dunstfarbe per Rampe über die Entfernung über 
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "Verteilt den Dunst und einen dünnen Staub in der Luft, sodass nahes Land wie durch echte Luft aufgehellt und weicher wird."
 
+msgid "GI bounce intensity (1 = physical)"
+msgstr "GI-Rückstrahlung: Intensität (1 = physikalisch)"
+
+msgid "GI bounce intensity"
+msgstr "GI-Rückstrahlung: Intensität"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "GI-Rückstrahlung: Sättigung (1 = Farbe der Oberfläche)"
+
+msgid "GI bounce saturation"
+msgstr "GI-Rückstrahlung: Sättigung"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "Wie hell das Licht ist, das von sonnen- und lampenbeschienenen Flächen zurückgeworfen wird."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "Wie stark das zurückgeworfene Licht die Farbe der Fläche annimmt, von der es kommt."
+
 msgid "Access:"
 msgstr "Zugang:"
 

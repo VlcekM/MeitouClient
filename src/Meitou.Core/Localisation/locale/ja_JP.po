@@ -9939,6 +9939,24 @@ msgstr "ゲームは距離に応じたランプでかすみの色を地面に重
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "かすみと薄い塵を空気中に広げ、近くの地面が本物の空気越しのように明るく柔らかくなります。"
 
+msgid "GI bounce intensity (1 = physical)"
+msgstr "GIの反射光の強さ（1 = 物理的）"
+
+msgid "GI bounce intensity"
+msgstr "GIの反射光の強さ"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "GIの反射光の彩度（1 = 表面の色）"
+
+msgid "GI bounce saturation"
+msgstr "GIの反射光の彩度"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "日光やランプに照らされた面から跳ね返る光の明るさ。"
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "跳ね返った光が、反射した面の色をどれだけ帯びるか。"
+
 msgid "Access:"
 msgstr "利用権限:"
 

@@ -215,6 +215,33 @@ internal sealed unsafe class GiProbes : IDisposable
     public int Rays { get; set; } = DefaultRays;
 
     /// <summary>
+    /// The "GI bounce intensity" row at start: the sun and lamps at a hit as they are. Above it, with the colour's saturation raised as
+    /// well, people and wood in shade over red ground glowed orange.
+    /// </summary>
+    public const float DefaultBounceIntensity = 1f;
+
+    /// <summary>
+    /// The "GI bounce saturation" row's start: the surface's own colour.
+    /// </summary>
+    public const float DefaultBounceSaturation = 1f;
+
+    /// <summary>
+    /// The sun and lamps at the rays' hits are scaled by it (the "GI bounce intensity" row; <c>sunLight.w</c> in the hit shaders).
+    /// </summary>
+    public float BounceIntensity { get; set; } = DefaultBounceIntensity;
+
+    /// <summary>
+    /// The saturation of the rays' hit colour (the "GI bounce saturation" row; <c>extra.z</c> in the hit shaders).
+    /// </summary>
+    public float BounceSaturation { get; set; } = DefaultBounceSaturation;
+
+    /// <summary>
+    /// The power the GI's rays are decoded by before they are summed (<c>extra.w</c>, <see cref="GiShaders"/>'s <c>giDecode</c>): the one the
+    /// composite shows the scene with.
+    /// </summary>
+    public const float LightPower = 2.2f;
+
+    /// <summary>
     /// The probes of the far cascade are traced and blended on one of every this many of their rounds, with the hysteresis of that many updates in
     /// one (1: every round; the bench's gi-far switch).
     /// </summary>
@@ -482,17 +509,58 @@ internal sealed unsafe class GiProbes : IDisposable
     }
 
     /// <summary>
+    /// Tracks sudden sun/hour jumps and fast time acceleration from <paramref name="sunLight"/> and <paramref name="lightDir"/>, returning the
+    /// per-frame hysteresis to use (normal <paramref name="baseHysteresis"/> when still or at 1x speed, lower during jumps/fast-forward) and setting
+    /// <paramref name="fast"/> when caches should trace every frame.
+    /// </summary>
+    internal static float AdaptiveHysteresis(float baseHysteresis, int phases, Vector3 sunLight, Vector3 lightDir, ref Vector3 lastSun,
+        ref Vector3 lastDir, ref int fastFrames, out bool fast)
+    {
+        bool had = lastDir.LengthSquared() > 0.5f;
+        float sunScale = MathF.Max(MathF.Max(sunLight.Length(), lastSun.Length()), 0.1f);
+        float sunStep = had ? Vector3.Distance(sunLight, lastSun) / sunScale : 0f;
+        float dirStep = had ? 1f - MathF.Max(Vector3.Dot(lightDir, lastDir), 0f) : 0f;
+        (lastSun, lastDir) = (sunLight, lightDir);
+
+        if (sunStep > 0.05f || dirStep > 0.002f) fastFrames = Math.Max(fastFrames, phases * 3);
+        if (fastFrames > 0)
+        {
+            fastFrames--;
+            fast = true;
+            return MathF.Min(baseHysteresis, 0.55f);
+        }
+
+        fast = sunStep > 0.003f || dirStep > 0.00004f;
+        return fast ? MathF.Min(baseHysteresis, 0.88f) : baseHysteresis;
+    }
+
+    /// <summary>
     /// The hysteresis of one update, the same for every ray count. <see cref="Hysteresis"/> is the per-frame figure for 64 rays; the memory is
     /// that of <see cref="DefaultRays"/>, which needs a longer one for the same noise: an exponential average of independent samples has a variance
     /// of (1 - h) / (1 + h) of one sample's, and a sample of n rays has the variance of 64 / n times that of 64 rays, so (1 - h) / (1 + h) is
     /// scaled by n / 64. More rays thus lower the noise (64: half the variance) and keep the response.
     /// </summary>
-    float UpdateHysteresis(int phases)
+    internal static float UpdateHysteresis(float perFrame, int phases)
     {
-        float h = MathF.Pow(Hysteresis, phases);
+        float h = MathF.Pow(perFrame, phases);
         float k = (1 - h) / (1 + h) * DefaultRays / MaxRays;
         return (1 - k) / (1 + k);
     }
+
+    /// <summary>
+    /// Last frame's sun light and direction, and remaining fast-converge frames after a sudden hour jump or time acceleration.
+    /// </summary>
+    Vector3 _lastSunLight, _lastLightDir;
+
+    /// <summary>
+    /// See <see cref="_lastSunLight"/>.
+    /// </summary>
+    int _fastFrames;
+
+    /// <summary>
+    /// Whether the sun or sky lighting is changing rapidly (hour jump or time acceleration), so probes and <see cref="GiCache"/> converge cleanly.
+    /// </summary>
+    internal bool LightingFast { get; private set; }
 
     /// <summary>
     /// The probe passes' uniform block, as the shaders' <c>Params</c> lays it out.
@@ -590,9 +658,15 @@ internal sealed unsafe class GiProbes : IDisposable
         constants = _lastConstants;
         if (!_updated) return false;
 
-        HitImages(images, _ctx.Globals.Texture("uWeatherGround")?.Invoke() ?? default, _lastLamps);
+        HitImages(images, GroundTexture(_ctx.Globals), _lastLamps);
         return true;
     }
+
+    /// <summary>
+    /// The ground colour map GI hits read: the colour-map-tinted ground (<c>uGiGround</c>) when published, else <c>uWeatherGround</c>.
+    /// </summary>
+    internal static SampledTexture GroundTexture(FrameGlobals g) =>
+        g.Texture("uGiGround")?.Invoke() is { IsNull: false } tinted ? tinted : g.Texture("uWeatherGround")?.Invoke() ?? default;
 
     /// <summary>
     /// Places each cascade's grid around <paramref name="eye"/> and the room grid around <paramref name="interiorFocus"/> when set, and samples the
@@ -684,10 +758,15 @@ internal sealed unsafe class GiProbes : IDisposable
     /// </summary>
     Transient WriteConstants(GiScene scene, FrameGlobals g, int phases, int phase, WorldLamps? lamps, out SampledTexture ground)
     {
+        var sunLight = Read<Vector3>(g, "uAtmoSunLight");
+        var lightDir = Read<Vector4>(g, "uAtmoLight");
+        float perFrame = AdaptiveHysteresis(Hysteresis, phases, sunLight, new Vector3(lightDir.X, lightDir.Y, lightDir.Z),
+            ref _lastSunLight, ref _lastLightDir, ref _fastFrames, out bool fast);
+        LightingFast = fast;
         var constants = new Constants
         {
             // The hysteresis per update, so that a probe settles in as many frames whatever the phases.
-            Params = new Vector4(1, phase, phases, UpdateHysteresis(phases)),
+            Params = new Vector4(1, phase, phases, UpdateHysteresis(perFrame, phases)),
             Grid0 = _grid[0],
             Grid1 = _grid[1],
             Grid2 = _grid[2],
@@ -696,18 +775,18 @@ internal sealed unsafe class GiProbes : IDisposable
             Room1 = _room[1],
             Rotation = RandomRotation(),
             Origin = new Vector4(scene.Origin, Updates),
-            SunLight = new Vector4(Read<Vector3>(g, "uAtmoSunLight"), 0),
-            LightDir = Read<Vector4>(g, "uAtmoLight"),
+            SunLight = new Vector4(sunLight, BounceIntensity),
+            LightDir = lightDir,
             Maps = Read<Vector4>(g, "uAtmoMaps"),
             SkyShape = Read<Vector4>(g, "uAtmoAmbientShape"),
             RayLength = new Vector4(Grid[0].RayLength, Grid[1].RayLength, SleepPeriod, HiddenPeriod),
             LightGrid = lamps?.Grid ?? default,
-            Extra = new Vector4(0, FarPeriod > 1 ? FarPeriod : 1, 0, 0),
+            Extra = new Vector4(0, FarPeriod > 1 ? FarPeriod : 1, BounceSaturation, LightPower),
             Cloud = Read<Vector4>(g, "uAtmoCloud"),
             CloudWind = Read<Vector4>(g, "uAtmoCloudWind"),
             Sun = Read<Vector4>(g, "uAtmoSun"),
         };
-        ground = g.Texture("uWeatherGround")?.Invoke() ?? default;
+        ground = GroundTexture(g);
         constants.Albedo = new Vector4(ObjectAlbedo, ground.IsNull ? 0 : 1);
         (_lastConstants, _lastLamps) = (constants, lamps);
         return _ctx.Frame.Constants.Write<Constants>(new ReadOnlySpan<Constants>(&constants, 1), 256);

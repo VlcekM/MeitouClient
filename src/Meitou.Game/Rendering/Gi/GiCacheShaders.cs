@@ -379,12 +379,18 @@ static class GiCacheShaders
             float r = sqrt(xi.x), phi = 6.2831853 * xi.y;
             return normalize(t * (r * cos(phi)) + u * (r * sin(phi)) + n * sqrt(max(1.0 - xi.x, 0.0)));
         }
-        // The probes as a radiance cache: the light coming from dir, read at the ray's end. Outside them, the ambient a miss sees.
-        vec3 cached(vec3 end, vec3 dir)
+        // The irradiance at end towards dir: the probes', the sky's ambient where they do not reach.
+        vec3 probeOrSky(vec3 end, vec3 dir)
         {
             vec4 cache = giIrradiance(end, dir, -dir);
             vec3 sky = skyIrradiance(dir) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(end).rgb * lightDir.w;
             return mix(sky, cache.rgb, cache.a);
+        }
+        // The probes as a radiance cache: the light coming from dir, read at the ray's end (radianceFrom: their irradiance towards dir and away from
+        // it).
+        vec3 cached(vec3 end, vec3 dir)
+        {
+            return radianceFrom(giDecode(probeOrSky(end, dir)), giDecode(probeOrSky(end, -dir)));
         }
         // One ray's light: a hit lit as a probe ray's, on either side (the underside of a tent's canvas is a surface: it is drawn one-sided and the probes where the ray
         // started moved from frame to frame, docs/render-gi.md "Radiance cache"); a miss, the probes at its end. Clamped per channel (KenshiNative's firefly clamp).
@@ -411,13 +417,13 @@ static class GiCacheShaders
                 world += dir * (through + 0.05);
                 reach = max(reach - through - 0.05, 0.01);
             }
-            if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT) return min(cached(start + dir * cacheReach.x, dir), vec3(cacheReach.y));
+            if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT) return min(cached(start + dir * cacheReach.x, dir), giDecode(vec3(cacheReach.y)));
             float t = rayQueryGetIntersectionTEXT(rq, true);
             int record = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
             Geometry g = geometries[record];
             float env = lightDir.w;
         {{GiShaders.HitShade}}
-            return min(colour * (sun + ambient + lamps), vec3(cacheReach.y));
+            return min(giBounceLight(colour, sun, ambient, lamps), giDecode(vec3(cacheReach.y)));
         }
 
         // A subset traced again whose light moved by more than {{F(GiCache.ChangeShare * 100)}} % of the cell's (the same directions: in a still scene it does not move at all): a
@@ -445,7 +451,7 @@ static class GiCacheShaders
             int level = cell.coord.w & 255, axis = cell.coord.w >> 8;
             float s = cellSize(level), count = max(float(a.w), 1.0);
             // The surface point and normal: this frame's mean of the cell's texels, averaged over up to 64 frames.
-            vec3 framePoint = (vec3(cell.coord.xyz) + vec3(a.xyz) / (4095.0 * count)) * s;
+            vec3 framePoint = (vec3(cell.coord.xyz) + vec3(a.xyz) / (4095.0 * count)) * s, frameMean = framePoint;
             // Along the cell's axis, the texel farthest out, not the mean: a cell holds every surface facing its axis (two treads of a stair, a ledge over a
             // floor), and their mean lies between them, under the upper one or inside what joins them, where every ray ends at once and the cell is black.
             if (b.w > 0u)
@@ -459,9 +465,11 @@ static class GiCacheShaders
             vec3 point = kept > 0.0 ? mix(cell.point.xyz, framePoint, w) : framePoint;
             vec3 normalSum = kept > 0.0 ? mix(cell.normal.xyz, frameNormal, w) : frameNormal;
             vec3 n = dot(normalSum, normalSum) > 1e-8 ? normalize(normalSum) : axisDirection(axis);
-            // Along the normal the point is this frame's, not the average: a surface that moves (a door, a rotor's blade) leaves the average behind it, inside
-            // what moved, where every ray ends at once and the cell is black for as long as the surface moves.
-            point += n * dot(n, framePoint - point);
+            // Along the normal the point is the farthest texel's average, but never behind this frame's mean: a surface that moves out (a door, a rotor's
+            // blade) leaves the average behind it, inside what moved, where every ray ends at once and the cell is black for as long as it moves. Not this
+            // frame's farthest texel, which the upscaler's jitter moves from frame to frame: the rays left from a new place, a subset's light changed by over
+            // GiCache.ChangeShare, the cell dropped its other subsets and blinked dark (docs/render-gi.md "Radiance cache").
+            point += n * max(dot(n, frameMean - point), 0.0);
             // Off the surface by what the depth's precision and the traced geometry's difference from the drawn one call for.
             vec3 world = point + n * (0.05 + distance(point, vEye.xyz) * 0.002);
             uint seed = cacheMix(uint(cell.coord.x) * 73856093u ^ uint(cell.coord.y) * 19349663u ^ uint(cell.coord.z) * 83492791u ^ uint(cell.coord.w));
@@ -472,8 +480,10 @@ static class GiCacheShaders
             // light is followed.
             uint stride = max(vFrame.w, 1u), turn = (vFrame.x + seed % stride) / stride;
             bool due = (vFrame.x + seed % stride) % stride == 0u;
-            // A new (or just changed) cell traces its first subsets at once (the ones before this turn's, which the turns after do not repeat).
-            int subsets = bitCount(mask) < {{GiCache.FirstSubsets}} ? {{GiCache.FirstSubsets}} : due ? 1 : 0;
+            // A new (or just changed) cell traces its first subsets at once (the ones before this turn's, which the turns after do not repeat);
+            // when zooming out or turning fast brings thousands of new cells in at once, cap them to one subset so frame times stay smooth.
+            int initSubsets = gl_NumWorkGroups.x > 2048u ? 1 : {{GiCache.FirstSubsets}};
+            int subsets = bitCount(mask) < {{GiCache.FirstSubsets}} ? initSubsets : due ? 1 : 0;
             for (int j = 0; j < subsets; j++)
             {
                 uint k = ((stride == 1u ? vFrame.z : turn % RING) + RING - uint(j)) % RING;
@@ -488,7 +498,7 @@ static class GiCacheShaders
                 if (i == 0u)
                 {
                     vec3 traced = partial[0] / float(gl_WorkGroupSize.x);
-                    if (subsets == 1 && changed(unpackLight(ring[slot * RING + k]), traced, cell.light.rgb, (mask & (1u << k)) != 0u)) mask = 0u;
+                    if (subsets == 1 && changed(unpackLight(ring[slot * RING + k]), traced, giDecode(cell.light.rgb), (mask & (1u << k)) != 0u)) mask = 0u;
                     ring[slot * RING + k] = packLight(traced);
                 }
                 mask |= 1u << k;
@@ -499,7 +509,7 @@ static class GiCacheShaders
             for (uint k = 0u; k < RING; k++)
                 if ((mask & (1u << k)) != 0u) total += unpackLight(ring[slot * RING + k]);
             float valid = float(bitCount(mask));
-            cells[slot].light = vec4(total / valid, valid / float(RING));
+            cells[slot].light = vec4(giEncode(total / valid), valid / float(RING));
             cells[slot].point = vec4(point, min(kept + 1.0, 64.0));
             cells[slot].normal = vec4(normalSum, float(mask));
             sums[slot * 2u] = uvec4(0u);

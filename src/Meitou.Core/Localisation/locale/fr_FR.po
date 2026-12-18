@@ -9943,6 +9943,24 @@ msgstr "le jeu fond la couleur de sa brume sur le terrain par une rampe selon la
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "Répartit la brume et une fine poussière dans l'air, si bien que le terrain proche est éclairci et adouci comme à travers un air réel."
 
+msgid "GI bounce intensity (1 = physical)"
+msgstr "Intensité du rebond de la GI (1 = physique)"
+
+msgid "GI bounce intensity"
+msgstr "Intensité du rebond de la GI"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "Saturation du rebond de la GI (1 = couleur de la surface)"
+
+msgid "GI bounce saturation"
+msgstr "Saturation du rebond de la GI"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "La force de la lumière renvoyée par les surfaces éclairées par le soleil et les lampes."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "À quel point la lumière renvoyée prend la couleur de la surface qui la renvoie."
+
 msgid "Access:"
 msgstr "Accès :"
 

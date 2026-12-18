@@ -329,6 +329,8 @@ static partial class WorldFrame
             giProbes.Relocate = probesResolve && post.Options.GiRelocating;
             giProbes.CloudShadows = post.Options.GiCloudShadowing;
             giProbes.Rays = post.Options.GiMoreRays ? GiProbes.MaxRays : GiProbes.DefaultRays;
+            giProbes.BounceIntensity = post.Options.GiBounceIntensity;
+            giProbes.BounceSaturation = post.Options.GiBounceSaturation;
         }
 
         return giResolve;
@@ -764,6 +766,8 @@ static partial class WorldFrame
         {
             probeGi.Active = gpu.GiActive;
             probeGi.Rays = f.Post.Options.GiMoreRays ? GiProbes.MaxRays : GiProbes.DefaultRays;
+            probeGi.BounceIntensity = f.Post.Options.GiBounceIntensity;
+            probeGi.BounceSaturation = f.Post.Options.GiBounceSaturation;
             probeGi.CloudShadows = f.Post.Options.GiCloudShadowing;
             bool lampShadows = f.Post.Options.LampShadows && f.Post.GiResolve > 0 && gpu.Lamps is { Grid.W: > 0 };
             bool casters = gpu.Traced || lampShadows;

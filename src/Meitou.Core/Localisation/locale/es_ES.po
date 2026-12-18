@@ -9943,6 +9943,24 @@ msgstr "el juego mezcla el color de su calima sobre el terreno con una rampa seg
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "Reparte la calima y un polvo fino por el aire, de modo que el terreno cercano se aclara y suaviza como a través de aire real."
 
+msgid "GI bounce intensity (1 = physical)"
+msgstr "Intensidad del rebote de la GI (1 = físico)"
+
+msgid "GI bounce intensity"
+msgstr "Intensidad del rebote de la GI"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "Saturación del rebote de la GI (1 = color de la superficie)"
+
+msgid "GI bounce saturation"
+msgstr "Saturación del rebote de la GI"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "Lo brillante que es la luz que rebota en las superficies iluminadas por el sol y las lámparas."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "Cuánto toma la luz rebotada el color de la superficie en la que rebotó."
+
 msgid "Access:"
 msgstr "Acceso:"
 
