@@ -223,7 +223,7 @@ public sealed partial class PopulationSystem
         if (p.Saved is not { } saved || world.Saved is not { } population) return -1;
 
         var hand = Hand.Read(saved.Source.Record, "separated");
-        return !hand.IsNull && population.PlatoonIds.TryGetValue((hand.C, hand.Cs), out int id) ? id : -1;
+        return population.PlatoonOf(world, hand, wild: false)?.Id ?? -1;
     }
 
     /// <summary>

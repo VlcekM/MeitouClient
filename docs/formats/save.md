@@ -829,8 +829,9 @@ placed `basetown` makes it homeless (in the samples `basetown` is the nest's TOW
 at its saved place that never travels and is made as its saved characters when its zone is active: a nest's counts its living members against the nest's pool (as the
 original), a homeless one counts as one of the squads of the sector it stands in (the original files a platoon in the sector of its position, **Verified** by code
 `FUN_1408f6c80`, but a loaded one starts in the sector at the origin and is moved later, so for a while its real sector may spawn beside it; engine choice: bound at once).
-Its handle is known to the load as a town platoon's is (`SaveLoader.AddPlatoon`), so a handle the save holds to it (a slave's `slaver`, a platoon's slave list, a war's) waits for
-its squad while it is a stand-in instead of reading it as gone (a slave held by a homeless slaver caravan stays its slave across a load, #2895).
+Its handle is known to the load as a town platoon's is (`SaveLoader.AddPlatoon`, read through `SavedPopulation.PlatoonOf`), so a slave's `slaver` or a platoon's slave list naming it
+waits for its squad while it is a stand-in instead of reading it as gone (a slave held by a homeless slaver caravan stays its slave across a load, #2895). A war's member or leader,
+a split's parent and a slave squad's master never resolve to a wild one, as the live rules never let those be wild.
 A nest squad is bound to its nest however far it stands (saves hold nest squads kilometres away), so its town goals walk it back, as the original's town hand (the nest, [town goals](../game/ai-tasks.md#town-goals)). On save the wild squads the
 population made are written as new platoons: a nest's with `basetown` = its TOWN and `hometown` = the nest's handle, a homeless one with neither, `sqt` 2, `map area sid` / `map area name` its patrol's
 BIOME_GROUP (else its cell's; [patrol task](../game/factions-squads-towns.md#off-screen-world)), which a load reads back as that group.

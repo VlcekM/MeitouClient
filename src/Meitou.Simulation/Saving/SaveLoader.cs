@@ -1208,8 +1208,7 @@ public static class SaveLoader
         {
             if (m.Dead || m.Gone || m.Source.GameState?.Ints.GetValueOrDefault(SlaveSave.StateKey) != 1) continue;
             if (!context.ListedSlaves.TryGetValue((m.Source.Handle.C, m.Source.Handle.I), out var ownerHand)) continue;
-            if (!context.PlatoonIds.TryGetValue(ownerHand, out int ownerId) || ownerId == selfId) continue;
-            if (world.Platoons.Find(ownerId) is { Pinned: false }) return ownerId;
+            if (context.PlatoonOf(world, ownerHand, wild: false) is { Pinned: false } owner && owner.Id != selfId) return owner.Id;
         }
 
         return -1;

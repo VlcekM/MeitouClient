@@ -603,7 +603,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             if (!hand.IsNull) owner = (hand.C, hand.Cs);
         }
 
-        return owner is { } key && saved.PlatoonIds.TryGetValue(key, out int id) ? world.Platoons.Find(id) : null;
+        return owner is { } key ? saved.PlatoonOf(world, key) : null;
     }
 
     /// <summary>
