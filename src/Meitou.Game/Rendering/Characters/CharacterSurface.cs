@@ -286,10 +286,9 @@ static class CharacterSurface
             vec4 wet = vec4(albedo, gloss);
             if (view.fogDistance > 0.0)
             {
-                // By the weather out of doors and by the mark the water left; what is under the water now is darker and does not shine.
+                // By the weather out of doors and by the mark the water left (called dry too, character.hlsl); what is under the water now is darker and does not shine.
                 float amount = max(vInterior == 0u ? uWeatherWet.x : 0.0, soak), under = uWeatherWet.w - vWorld.y;
-                if (amount > 0.0 || under > -0.5)
-                    makeWet(wet, amount, max(1.0 - 2.0 * gloss, 0.0) * (1.0 - metal) * (1.0 - 0.8 * skin), under, 0.5);
+                makeWet(wet, amount, max(1.0 - 2.0 * gloss, 0.0) * (1.0 - metal) * (1.0 - 0.8 * skin), under, 0.5);
             }
             albedo = mix(wet.rgb, albedo, eyeShare);
             gloss = mix(wet.a, 0.4, eyeShare);

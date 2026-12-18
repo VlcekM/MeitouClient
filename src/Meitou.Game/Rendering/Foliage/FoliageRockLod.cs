@@ -50,6 +50,16 @@ sealed class FoliageRockLod
     public long Bytes;
 
     /// <summary>
+    /// Its index buffers were handed to deferred disposal (<see cref="Dispose"/>).
+    /// </summary>
+    public bool Disposed;
+
+    /// <summary>
+    /// Per level (index 0 unused), the traced mesh using this level set's indices (<see cref="FoliageRayScene"/>).
+    /// </summary>
+    internal FoliageRayMesh?[]? RayMeshes;
+
+    /// <summary>
     /// The last <see cref="Effective"/> result and the settings it was worked out for.
     /// </summary>
     float[]? _effective;
@@ -85,6 +95,7 @@ sealed class FoliageRockLod
     /// </summary>
     public void Dispose()
     {
+        Disposed = true;
         foreach (var p in Parts) p.Indices.Dispose();   // freed after the frames in flight
     }
 }

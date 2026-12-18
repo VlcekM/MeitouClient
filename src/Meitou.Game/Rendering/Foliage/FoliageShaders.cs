@@ -300,13 +300,13 @@ static class FoliageShaders
                 vec2 cuv = (vWorld.xz - uColourBounds.xy) / (uColourBounds.zw - uColourBounds.xy);
                 albedo *= texture(uColourMap, cuv).rgb;
             }
-            // The weather's wetness (foliage.hlsl: gloss 0, then makeWet with the absorbance 0.9; the gloss is written × 0.6).
+            // The weather's wetness (foliage.hlsl: gloss 0, then makeWet unconditionally with absorbance 0.9 and the water line; the gloss is written × 0.6).
             float grassGloss = 0.0;
             vec3 grassNormal = vec3(0.0, 1.0, 0.0);
-            if (uWeatherWet.x > 0.0)
+            if (uFogDistance > 0.0 && uAtmoParams.x > 0.5)
             {
                 vec4 wetSurface = vec4(albedo, 0.0);
-                makeWet(wetSurface, uWeatherWet.x, 0.9, -1.0e4, 0.5);
+                makeWet(wetSurface, uWeatherWet.x, 0.9, uWeatherWet.w - vWorld.y, 0.5);
                 albedo = wetSurface.rgb;
                 grassGloss = wetSurface.a * 0.6;
             }

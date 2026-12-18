@@ -16,7 +16,8 @@ namespace Meitou.Game.Rendering.Frame;
 /// or is under <see cref="Low"/> (evictions leave holes in our blocks, so the driver's figure that ends the pressure falls later), and the
 /// steps stop after <see cref="FutileSteps"/> that did not take it <see cref="SheddingFall"/> under where they began (the rest is not held by
 /// the ranges), until it grows by <see cref="RegrowRise"/>. Observed (#1429's save, 1080p, a 4000 MB budget): without these the ranges fell
-/// to x0.15 within 10 s and stayed, the held use going from 85% to 82% only; with them they held at x0.53 at 85%.</item>
+/// to x0.15 within 10 s and stayed, the held use going from 85% to 82% only; with them they held at x0.53 at 85%. What can do without memory
+/// gives it back before any range is cut (<see cref="YieldShare"/>: the traced grass shadows, so the grass drawn keeps its distance).</item>
 /// <item>Pressure ends under <see cref="Low"/> (80%); streaming resumes. The ranges come back, 4% a second, while the use less the room free
 /// in our own blocks (<see cref="HeldFraction"/>: holes the evictions left, empty blocks, spares; new allocations fill them before the driver's
 /// figure grows) has stayed under <see cref="Recover"/> (80%) for four seconds, up to a step below the scale the pressure began at, and to 1
@@ -108,6 +109,11 @@ public sealed class VramGuard
     public const double PriorityCeiling = 0.945;
 
     /// <summary>
+    /// The least share a step down leaves the yielders before it takes the rest (<see cref="YieldShare"/>).
+    /// </summary>
+    public const float MinYieldShare = 0.125f;
+
+    /// <summary>
     /// Seconds between two squeezes (a refused scratch asks for a shorter range every frame it is refused; this paces them).
     /// </summary>
     const double SqueezeSeconds = 0.05;
@@ -192,6 +198,11 @@ public sealed class VramGuard
     /// The allocator's refused allocations as the last step saw them.
     /// </summary>
     int _seenFailures;
+
+    /// <summary>
+    /// The memory each <see cref="Yielder"/> holds now (bytes).
+    /// </summary>
+    readonly List<Func<long>> _yielders = [];
 
     /// <summary>
     /// A guard that samples the video memory with <paramref name="sample"/>, idle until the use runs high.
@@ -284,6 +295,12 @@ public sealed class VramGuard
     public long HighestBudget { get; private set; }
 
     /// <summary>
+    /// The share of their allowance the yielders keep (<see cref="Yielder"/>): a step down halves it, while they hold memory, before any range is
+    /// cut, to 0 past <see cref="MinYieldShare"/>; it doubles back once the ranges are whole, on their calm and pace.
+    /// </summary>
+    public float YieldShare { get; private set; } = 1f;
+
+    /// <summary>
     /// Whether the guard is doing anything (pressure, or ranges not back at 1).
     /// </summary>
     public bool Active => _pressure || _scale < 1f;
@@ -292,7 +309,7 @@ public sealed class VramGuard
     /// The statistics line (F11): idle, or the clamp and what is paused.
     /// </summary>
     public string Status =>
-        Active ? $"guard: ranges x{_scale:0.00}{(_pressure ? ", streaming paused" : ", recovering")}, "
+        Active ? $"guard: ranges x{_scale:0.00}, optional memory x{YieldShare:0.00}{(_pressure ? ", streaming paused" : ", recovering")}, "
                 + $"{Fraction * 100:0}% ({HeldFraction * 100:0}% held) of the {_budget / 1048576} MB budget"
                 + $"{(Refusals > 0 ? $", {Refusals} allocations refused" : "")}"
                 + $"{(PriorityGrants > 0 ? $", {PriorityGrants} scratch grants over the ceiling" : "")}"
@@ -501,10 +518,12 @@ public sealed class VramGuard
 
         if (_pressure) StepDownRanges(now);
         else if (_scale < 1f) StepUpRanges(now);
+        else if (YieldShare < 1f) StepUpYield(now);
     }
 
     /// <summary>
-    /// Under pressure: the ranges a step shorter every <see cref="StepDownSeconds"/>, down to <see cref="MinScale"/>, but not while the held use
+    /// Under pressure: the ranges a step shorter every <see cref="StepDownSeconds"/>, down to <see cref="MinScale"/>, after the yielders gave theirs
+    /// (<see cref="Yield"/>), but not while the held use
     /// is falling (<see cref="SheddingFall"/>), already under <see cref="Low"/> (the rest of the driver's figure is room in our own blocks), or
     /// the last steps did not lower it (<see cref="CutsAreFutile"/>).
     /// </summary>
@@ -516,7 +535,7 @@ public sealed class VramGuard
         bool shedding = held <= _heldAtStep - SheddingFall;
         _heldAtStep = held;
         _lastStep = now;
-        if (shedding || held < Low || CutsAreFutile(held)) return;
+        if (shedding || held < Low || Yield() || CutsAreFutile(held)) return;
 
         _scale = Math.Max(MinScale, _scale * StepDown);
         LowestScale = Math.Min(LowestScale, _scale);
@@ -542,15 +561,92 @@ public sealed class VramGuard
     void StepUpRanges(double now)
     {
         if (now - _pressureEnded >= CapSeconds) _cap = 1f;
-        if (HeldFraction >= Recover)
-        {
-            _calmSince = now;
-            return;
-        }
-
-        if (_scale >= _cap || now - _calmSince < CalmSeconds || now - _lastStep < StepUpSeconds) return;
+        if (!StepUpDue(now) || _scale >= _cap) return;
 
         _scale = Math.Min(_cap, _scale * StepUp);
         _lastStep = now;
+    }
+
+    /// <summary>
+    /// Whether a step up is due: the held use has stayed under <see cref="Recover"/> for <see cref="CalmSeconds"/> and the last step was
+    /// <see cref="StepUpSeconds"/> ago.
+    /// </summary>
+    bool StepUpDue(double now)
+    {
+        if (HeldFraction >= Recover)
+        {
+            _calmSince = now;
+            return false;
+        }
+
+        return now - _calmSince >= CalmSeconds && now - _lastStep >= StepUpSeconds;
+    }
+
+    /// <summary>
+    /// Under pressure, at a step down: the yielders' share halved instead of the ranges while they hold memory; false when they have none left
+    /// to give.
+    /// </summary>
+    bool Yield()
+    {
+        if (YieldShare <= 0f || HeldByYielders() <= 0) return false;
+
+        YieldShare = YieldShare > MinYieldShare ? YieldShare * 0.5f : 0f;
+        return true;
+    }
+
+    /// <summary>
+    /// What the yielders hold now (bytes).
+    /// </summary>
+    long HeldByYielders()
+    {
+        long held = 0;
+        foreach (var bytes in _yielders) held += bytes();
+
+        return held;
+    }
+
+    /// <summary>
+    /// The ranges whole again: the yielders' share doubled back on the ranges' calm and pace, from <see cref="MinYieldShare"/> when it was 0.
+    /// </summary>
+    void StepUpYield(double now)
+    {
+        if (!StepUpDue(now)) return;
+
+        YieldShare = YieldShare < MinYieldShare ? MinYieldShare : Math.Min(1f, YieldShare * 2f);
+        _lastStep = now;
+    }
+
+    /// <summary>
+    /// An optional consumer of memory that gives it back before the guard cuts any range: it reports what it holds and keeps its allowance times
+    /// <see cref="YieldShare"/>. Follows the guard its owner is handed (none: no yielding); disposed with its owner.
+    /// </summary>
+    public sealed class Yielder(Func<long> held) : IDisposable
+    {
+        /// <summary>
+        /// The guard it is listed with.
+        /// </summary>
+        VramGuard? _guard;
+
+        /// <summary>
+        /// The share of its allowance it keeps: the guard's, or all without one.
+        /// </summary>
+        public float Share => _guard?.YieldShare ?? 1f;
+
+        /// <summary>
+        /// Lists it with <paramref name="guard"/> (and off the last one) when that changed.
+        /// </summary>
+        public void Follow(VramGuard? guard)
+        {
+            if (ReferenceEquals(guard, _guard)) return;
+
+            _guard?._yielders.Remove(held);
+            guard?._yielders.Add(held);
+            _guard = guard;
+        }
+
+        /// <summary>
+        /// Off its guard's list.
+        /// </summary>
+        public void Dispose() => Follow(null);
     }
 }

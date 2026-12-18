@@ -737,6 +737,7 @@ static partial class WorldFrame
         if (gpu.Shadow is not { } shadow) return;
         shadow.RangeCap = gpu.ViewCap is { } cap ? Math.Min(cap, gpu.FogVolumes?.AtmosphereDistance ?? cap) : gpu.FogVolumes?.AtmosphereDistance;
         shadow.SetFogHide(gpu.FogVolumes?.ShadowHideDistance, gpu.FogVolumes?.ShadowHidePending == true);
+        shadow.ViewDistance = f.Camera.ViewDistance;
         shadow.Temporal = f.Post.Temporal;
         DrawShadows(gpu, f.Camera, f.Render, f.Light, f.RenderWidth, f.RenderHeight, gpu.Sky.ShadowSunHeight);
     }
@@ -858,7 +859,7 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// How far the traced scene's objects cast: traced, as far as the cascades reached (the probes see them too); else the probes' range.
+    /// How far the traced scene's objects cast: traced, as far as the rays reach (the probes see them too); else the probes' range.
     /// </summary>
     static float GiCasterRange(ref FrameState f)
     {
@@ -869,7 +870,7 @@ static partial class WorldFrame
         float lens = Meitou.Data.Ogre.MeshLod.LensFactor(f.Camera.FieldOfView);
         if (!gpu.Traced || gpu.Shadow is not { } reach) return Gi.GiScene.ProbeRange;
 
-        float range = reach.Settings.Range;
+        float range = reach.TracedRange;
         return Math.Max(Gi.GiScene.ProbeRange, lens < 1 ? Math.Max(range, Math.Min(range / lens, 24000)) : range);
     }
 
@@ -889,21 +890,16 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// The view depth past which the traced sun's grass casts no shadow: further out a tuft a pixel wide cast an oval the penumbra filter spread several
-    /// pixels wide.
-    /// </summary>
-    const float GrassShadowDepth = 2000;
-
-    /// <summary>
-    /// How far from the eye the traced sun's grass reaches (docs/render-shadows.md "Traced sun"): <see cref="GrassShadowDepth"/>, or the rays' end when
-    /// that is nearer, to the frame's corners. Without the traced sun, 0 (the grass keeps its least reach for the lamps).
+    /// How far from the eye the traced sun's grass reaches (docs/render-shadows.md "Traced sun"): all the grass drawn, as KenshiNative traces every live
+    /// grass page, within the rays' end taken to the frame's corners. Without the traced sun, 0 (the grass keeps its least reach for the lamps).
     /// </summary>
     static float TracedReach(ref FrameState f)
     {
         if (!f.Gpu.Traced || f.Gpu.Shadow is not { TracedDepth: > 0 } shadow) return 0;
 
         float tanY = MathF.Tan(f.Camera.FieldOfView * 0.5f), tanX = tanY * f.RenderWidth / Math.Max(f.RenderHeight, 1);
-        return MathF.Min(shadow.TracedDepth, GrassShadowDepth) * MathF.Sqrt(1 + tanX * tanX + tanY * tanY);
+        float rays = shadow.TracedDepth * MathF.Sqrt(1 + tanX * tanX + tanY * tanY);
+        return f.Gpu.Foliage is { } foliage ? MathF.Min(rays, foliage.GrassDrawnRange) : rays;
     }
 
     /// <summary>
@@ -1815,6 +1811,7 @@ static partial class WorldFrame
         particles.RangeFade = particles.Lit = post.Options.MeitouFog;
         particles.LitDust = post.Options.LitDust;
         particles.DustNoon = gpu.Sky.NoonLight;
+        particles.AmbientFactor = gpu.Sky.ParticleAmbient(particles.Lit);
         particles.InteriorCut = gpu.InteriorMask;
         particles.SunShade = ShaftDarkening(post.Options, f.Light, f.Sun.Y) * ShaftCloudFade(Overcast(gpu));
         float pixelsPerUnit = post.ParticlePixelsPerUnit(f.Camera.Projection(f.Aspect, 1, 10).M22);

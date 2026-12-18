@@ -632,6 +632,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
             SunLight = new Vector4(Read<Vector3>(g, "uAtmoSunLight"), 0),
             LightDir = Read<Vector4>(g, "uAtmoLight"),
             Maps = Read<Vector4>(g, "uAtmoMaps"),
+            SkyShape = Read<Vector4>(g, "uAtmoAmbientShape"),
             Albedo = new Vector4(ObjectAlbedo, ground ? 1 : 0),
             RayLength = new Vector4(Grid[0].RayLength, Grid[1].RayLength, SleepPeriod, HiddenPeriod),
             LightGrid = lamps?.Grid ?? default,

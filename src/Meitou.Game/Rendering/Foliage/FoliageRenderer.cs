@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Ogre;
@@ -466,6 +468,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     public float GrassMaxRange { get; }
     /// <summary>
+    /// How far from the eye, across the ground, grass is drawn at the current settings: the longest grass layer range times the setting and the guard's
+    /// scale.
+    /// </summary>
+    public float GrassDrawnRange => GrassMaxRange * GrassRangeSetting * Scale;
+    /// <summary>
     /// The constructor's time (the catalog and the programs), in milliseconds.
     /// </summary>
     public double LoadMs { get; }
@@ -599,7 +606,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// the longest class range, as any class can be in a MEDIUM layer) or grass range at the current settings.
     /// </summary>
     public float NearReach => Math.Max(MeitouRange ? LongestClassRange : NearMeshRange * RangeSetting * Scale,
-        GrassMaxRange * GrassRangeSetting * Scale);
+        GrassDrawnRange);
     /// <summary>
     /// Zones within this distance are laid out at least for their far layers (FAR, 8000 x the setting).
     /// </summary>
@@ -1040,8 +1047,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 for (int dx = -around; dx <= around; dx++)
                     _candidates.Add(new ZoneCoordinate(landing.X + dx, landing.Y + dz));
         }
-        foreach (var point in keptPoints)
+        for (int i = 0; i < keptPoints.Count; i++)
         {
+            var point = keptPoints[i];
             var home = WorldLayout.ZoneOf(point.X, point.Z);
             int around = (int)Math.Ceiling(arrivalReach / WorldLayout.ZoneSize) + 1;
             for (int dz = -around; dz <= around; dz++)
@@ -1282,7 +1290,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// The ground distance from <paramref name="eye"/> to the square at (<paramref name="x0"/>, <paramref name="z0"/>) of side
     /// <paramref name="size"/> (0 inside).
     /// </summary>
-    static float BoxDistance(float x0, float z0, float size, Vector3 eye)
+    internal static float BoxDistance(float x0, float z0, float size, Vector3 eye)
     {
         float dx = Math.Max(Math.Max(x0 - eye.X, eye.X - (x0 + size)), 0);
         float dz = Math.Max(Math.Max(z0 - eye.Z, eye.Z - (z0 + size)), 0);
@@ -1357,7 +1365,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// the grass range (beyond it only large meshes can be drawn, see <see cref="Tier.Meshes"/>), else <see cref="NearReach"/>.
     /// </summary>
     public float WholeReach => MeitouRange ? Math.Max(Math.Max(ClassRange(FoliageSizeClass.Small), ClassRange(FoliageSizeClass.Medium)),
-        GrassMaxRange * GrassRangeSetting * Scale) : NearReach;
+        GrassDrawnRange) : NearReach;
 
     /// <summary>
     /// Drops the groups that cannot be drawn in a filtered zone once their mesh sizes are known (they were kept while the mesh was not decoded).
@@ -1688,7 +1696,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
         float range = state.Patches.Max(GrassRange), near = range * Math.Min(1, DefaultGrassRange / GrassRangeSetting);
         float keptZone = float.PositiveInfinity;
-        foreach (var k in kept) keptZone = MathF.Min(keptZone, ZoneDistance(state.Zone, k));
+        for (int i = 0; i < kept.Count; i++) keptZone = MathF.Min(keptZone, ZoneDistance(state.Zone, kept[i]));
         if (state.Pages.Count == 0 && Load(ZoneDistance(state.Zone, eye), eye) > range + PageSize && keptZone > range + PageSize)
             return;
 
@@ -1707,7 +1715,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         int px = key % PagesPerZone, pz = key / PagesPerZone;
         float x0 = state.X0 + px * PageSize, z0 = state.Z0 + pz * PageSize;
         float d = Load(BoxDistance(x0, z0, PageSize, eye), eye), dk = float.PositiveInfinity;
-        if (keptZone <= range + PageSize * 2) foreach (var k in kept) dk = MathF.Min(dk, BoxDistance(x0, z0, PageSize, k));
+        if (keptZone <= range + PageSize * 2)
+        {
+            for (int i = 0; i < kept.Count; i++) dk = MathF.Min(dk, BoxDistance(x0, z0, PageSize, kept[i]));
+        }
         bool eyeWants = d < range + PageSize * 0.5f;
         state.Pages.TryGetValue(key, out var page);
 
@@ -2173,19 +2184,23 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 // In range but unloaded (or never loaded after an unload): decode it again, wherever the camera looks.
                 if (!a.Resident) Reload(a, eyeZone);
                 if (!a.HasBounds) continue;
-                float near = g.BoundsReady ? BoxDistance(g.BoundMin, g.BoundMax, eye) : eyeZone, scale = Math.Max(g.MaxScale, 1e-6f);
-                if (g.BoundsReady && g.SpheresReady && near < 1500f && g.Instances.Length > 0)
-                    near = MathF.Max(near, NearestSphereDistance(g.Instances, eye));
-                if (float.IsFinite(keptZone))
-                {
-                    float kept = keptZone;
-                    if (g.BoundsReady) { kept = float.PositiveInfinity; foreach (var k in Kept) kept = MathF.Min(kept, BoxDistance(g.BoundMin,
-                            g.BoundMax, k)); }
-                    near = MathF.Min(near, MathF.Max(kept, KeptViewDistance));
-                }
                 bool behindCone = g.BoundsReady && PrewarmCone.HasForward(EyeForward)
                     && !PrewarmCone.Contains((g.BoundMin + g.BoundMax) * 0.5f,
                         Vector3.Distance(g.BoundMin, g.BoundMax) * 0.5f, eye, EyeForward);
+                float near = g.BoundsReady ? BoxDistance(g.BoundMin, g.BoundMax, eye) : eyeZone, scale = Math.Max(g.MaxScale, 1e-6f);
+                if (!behindCone && g.BoundsReady && g.SpheresReady && near < 1500f && g.Instances.Length > 0)
+                    near = MathF.Max(near, NearestSphereDistance(g.EnsureSpheres(), eye));
+                if (float.IsFinite(keptZone))
+                {
+                    float kept = keptZone;
+                    if (g.BoundsReady)
+                    {
+                        kept = float.PositiveInfinity;
+                        var keptList = Kept;
+                        for (int k = 0; k < keptList.Count; k++) kept = MathF.Min(kept, BoxDistance(g.BoundMin, g.BoundMax, keptList[k]));
+                    }
+                    near = MathF.Min(near, MathF.Max(kept, KeptViewDistance));
+                }
                 bool impostorOnly = Impostors && a.Impostor?.Textures is not null && near > DistanceFor(a) * 1.25f;
                 Offer(a.MainMaterial, impostorOnly || behindCone ? 1e6f : near / (a.MainTexel * scale));
                 Offer(a.LeavesMaterial, impostorOnly || behindCone ? 1e6f : near / (a.LeavesTexel * scale));
@@ -2202,9 +2217,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         {
             if (!a.Resident || (now - a.LastUsed) / 1000.0 <= (_guard is { Pressure: true } ? Math.Min(IdleSeconds, GuardIdleSeconds) : IdleSeconds))
                 continue;
-            foreach (var m in new[] { a.Main, a.Leaves })
-                if (m is not null) DeleteMesh(m);
+            if (a.Main is not null) DeleteMesh(a.Main);
+            if (a.Leaves is not null) DeleteMesh(a.Leaves);
             a.Main = a.Leaves = null;
+            a.RayMesh = null;
             DropLods(a);
             a.Resident = false;
             _residentMeshBytes -= a.Bytes;
@@ -2214,18 +2230,40 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// Distance from <paramref name="eye"/> to the nearest instance sphere surface in <paramref name="instances"/> (clamped at 0; used when the
-    /// camera sits inside a zone-wide foliage bounding box whose instances only ring the town perimeter).
+    /// Distance from <paramref name="eye"/> to the nearest instance sphere surface in <paramref name="spheres"/> (clamped at 0; used when the
+    /// camera sits inside a zone-wide foliage bounding box whose instances only ring the town perimeter), vectorized 8-wide with <see cref="Vector256{T}"/>.
     /// </summary>
-    static float NearestSphereDistance(FoliageInstanceRecord[] instances, Vector3 eye)
+    static float NearestSphereDistance(FoliageGroup.SphereSoA spheres, Vector3 eye)
     {
+        float[] xs = spheres.X, ys = spheres.Y, zs = spheres.Z, rs = spheres.R;
+        int n = xs.Length, i = 0;
         float best = float.PositiveInfinity;
-        var origin = new Vector4(eye, 0f);
-        for (int i = 0; i < instances.Length; i++)
+        if (Vector256.IsHardwareAccelerated && n >= 8)
         {
-            var s = instances[i].Sphere;
-            var diff = s - origin;
-            float d = MathF.Sqrt(diff.X * diff.X + diff.Y * diff.Y + diff.Z * diff.Z) - s.W;
+            var ex = Vector256.Create(eye.X);
+            var ey = Vector256.Create(eye.Y);
+            var ez = Vector256.Create(eye.Z);
+            var vBest = Vector256.Create(float.PositiveInfinity);
+            int limit = n - 8;
+            for (; i <= limit; i += 8)
+            {
+                var dx = Vector256.Create(xs, i) - ex;
+                var dy = Vector256.Create(ys, i) - ey;
+                var dz = Vector256.Create(zs, i) - ez;
+                var d = Vector256.Sqrt(dx * dx + dy * dy + dz * dz) - Vector256.Create(rs, i);
+                vBest = Vector256.Min(vBest, d);
+            }
+            for (int lane = 0; lane < 8; lane++)
+            {
+                float v = vBest.GetElement(lane);
+                if (v < best) best = v;
+            }
+            if (best <= 0f) return 0f;
+        }
+        for (; i < n; i++)
+        {
+            float dx = xs[i] - eye.X, dy = ys[i] - eye.Y, dz = zs[i] - eye.Z;
+            float d = MathF.Sqrt(dx * dx + dy * dy + dz * dz) - rs[i];
             if (d < best)
             {
                 best = d;
@@ -2264,6 +2302,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     void DeleteMesh(FoliageGpuMesh m)
     {
+        m.Disposed = true;
         _rays.MeshDeleted();   // the traced scene drops what it built from these buffers
         foreach (var gp in m.Parts)
         {
@@ -3033,6 +3072,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 var order = Enumerable.Range(0, instances.Length).OrderBy(i => Row(instances[i])).ToArray();
                 var copy = (FoliageInstanceRecord[])instances.Clone();
                 for (int i = 0; i < order.Length; i++) instances[i] = copy[order[i]];
+                g.Spheres = null;
             }
             var segments = new List<(int, int, int)>();
             for (int i = 0; i < instances.Length;)
@@ -4235,6 +4275,16 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     int _grassSpriteVersion;
 
     /// <summary>
+    /// Frame number and latched sway phase so traced grass, rasterized grass and grass motion all evaluate the exact same sway angle per frame.
+    /// </summary>
+    long _frameSwayFrame = -1;
+
+    /// <summary>
+    /// See <see cref="_frameSwayFrame"/>.
+    /// </summary>
+    float _frameSwayPhase;
+
+    /// <summary>
     /// Grass keeps its cover at a distance (docs/render-foliage.md "Far grass"): its sprites are loaded with mips that keep the share of texels the
     /// top level keeps at the cut (WorldTextureCache's alpha cover); off, the files' own mips, with which thin grass fades out a short way from the
     /// eye, as in the game. A change takes every patch's sprite again.
@@ -4514,9 +4564,22 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// The grass sway's phase now: <see cref="SwaySeconds"/> (else the clock) × 0.3 π, wrapped to [0, 2π).
+    /// The grass sway's phase for this frame: <see cref="SwaySeconds"/> (else the clock, latched once per frame so traced and drawn blades match
+    /// identically) × 0.3 π, wrapped to [0, 2π).
     /// </summary>
-    float SwayPhase() => (float)((SwaySeconds ?? _clock.Elapsed.TotalSeconds) * 0.3 * Math.PI % (2 * Math.PI));
+    float SwayPhase()
+    {
+        if (SwaySeconds is { } fixedSeconds) return (float)(fixedSeconds * 0.3 * Math.PI % (2 * Math.PI));
+
+        long frame = Gpu.Frame.Number;
+        if (frame != _frameSwayFrame)
+        {
+            _frameSwayFrame = frame;
+            _frameSwayPhase = (float)(_clock.Elapsed.TotalSeconds * 0.3 * Math.PI % (2 * Math.PI));
+        }
+
+        return _frameSwayPhase;
+    }
 
     #endregion
 
@@ -4825,28 +4888,87 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly FoliageRayScene _rays;
 
     /// <summary>
+    /// Per grass type of the zone being scanned by <see cref="RayGrass"/>: this frame's bindless sprite, binary-coverage sprite and range, resolved
+    /// once per zone instead of per page.
+    /// </summary>
+    readonly List<(uint Sprite, uint Coverage, float Range)> _rayGrassTypes = [];
+
+    /// <summary>
+    /// Sorts <see cref="RayGrass"/>'s patches by distance.
+    /// </summary>
+    readonly Gi.KeySort<float, RayGrassPatch> _rayGrassSort = new();
+
+    /// <summary>
+    /// Cached delegate for <see cref="DrawnRange"/>, passed to <see cref="FoliageRayScene.Instances"/> without per-call allocation.
+    /// </summary>
+    Func<FoliageGroup, float>? _drawnRange;
+
+    /// <summary>
+    /// Cached delegate for <see cref="ZoneMargin"/>, passed to <see cref="FoliageRayScene.Instances"/> without per-call allocation.
+    /// </summary>
+    Func<FoliageZoneState, float>? _zoneMargin;
+
+    /// <summary>
     /// Counts the foliage meshes deleted: a traced scene built before a change holds structures and records of freed buffers.
     /// </summary>
     internal int RayGeneration => _rays.Generation;
 
     /// <summary>
-    /// Adds every laid-out instance whose bounding radius is at least <paramref name="minRadius"/> and whose bounding sphere comes within
-    /// <paramref name="range"/> of <paramref name="eye"/> (<see cref="FoliageRayScene.Instances"/>, with its <paramref name="belowRadius"/> and
-    /// <paramref name="minAngle"/>), none past the range its group is drawn to (<see cref="RangeOf"/>), each at the level it is drawn at from
-    /// <paramref name="eye"/> (<see cref="RayLevel"/>). Render thread.
+    /// A stamp over the resident groups of laid-out zones within <paramref name="range"/> of <paramref name="eye"/>: changes when a zone, mesh or
+    /// generated rock level set within that sphere becomes resident, unaffected by streaming farther out.
     /// </summary>
-    internal void RayInstances(Vector3 eye, float range, float minRadius,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into,
-        float belowRadius = float.PositiveInfinity, float minAngle = 0)
+    internal ulong RayStamp(Vector3 eye, float range)
     {
-        _rayEye = eye;
-        _rays.Instances(eye, range, minRadius, into, belowRadius, minAngle, DrawnRange, RayLevel);
+        ulong sum = 0;
+        foreach (var state in _zones.Values)
+        {
+            if (!state.Ready) continue;
+            if (BoxDistance(state.X0, state.Z0, WorldLayout.ZoneSize, eye) > range + ZoneMargin(state)) continue;
+
+            ulong zoneMix = (ulong)(uint)state.Zone.GetHashCode() * 0x9E3779B97F4A7C15UL | 1;
+            foreach (var g in state.Groups)
+            {
+                var a = g.Asset;
+                if (!a.Resident || a.Main is not { } main) continue;
+
+                ulong h = (ulong)(uint)RuntimeHelpers.GetHashCode(main);
+                h = (h ^ ((ulong)g.LaidOut * 0xBF58476D1CE4E5B9UL)) * 0x94D049BB133111EBUL;
+                if (a.Lod is { } lod) h ^= (ulong)(uint)RuntimeHelpers.GetHashCode(lod);
+                sum += h * zoneMix;
+            }
+        }
+
+        return sum;
     }
 
     /// <summary>
-    /// The eye the traced scene's instances are taken from (<see cref="RayInstances"/>), for <see cref="RayLevel"/>.
+    /// Adds up to <paramref name="limit"/> laid-out instances whose bounding radius is at least <paramref name="minRadius"/> and whose bounding
+    /// sphere comes within <paramref name="range"/> of <paramref name="eye"/> (<see cref="FoliageRayScene.Instances"/>, with its
+    /// <paramref name="belowRadius"/>, <paramref name="minAngle"/> and <paramref name="slack"/>), none past the range its group is drawn to
+    /// (<see cref="RangeOf"/>), each at the level it is drawn at from <paramref name="eye"/> (<see cref="CurrentRayLod"/>), ordered nearest or
+    /// largest on screen first. Render thread.
     /// </summary>
-    Vector3 _rayEye;
+    internal void RayInstances(Vector3 eye, float range, float minRadius,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> into,
+        float belowRadius = float.PositiveInfinity, float minAngle = 0, float slack = 0, int limit = int.MaxValue, bool sortTop = true)
+    {
+        _rays.Instances(eye, range, minRadius, into, belowRadius, minAngle, _drawnRange ??= DrawnRange, _zoneMargin ??= ZoneMargin,
+            CurrentRayLod(), slack, limit, sortTop);
+    }
+
+    /// <summary>
+    /// Collects both big (<paramref name="bigMinRadius"/> and above) and small (<paramref name="smallMinRadius"/> up to
+    /// <paramref name="bigMinRadius"/>, spanning at least <paramref name="smallMinAngle"/> with <paramref name="smallSlack"/> travel slack) traced
+    /// foliage instances in a single pass over ready zones. Render thread.
+    /// </summary>
+    internal void RayInstancesPair(Vector3 eye, float range, float bigMinRadius, float smallMinRadius, float smallMinAngle,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> bigInto, int bigLimit,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> smallInto, int smallLimit,
+        float smallSlack = 0, bool sortTop = true)
+    {
+        _rays.InstancesPair(eye, range, bigMinRadius, smallMinRadius, smallMinAngle, bigInto, bigLimit, smallInto, smallLimit,
+            _drawnRange ??= DrawnRange, _zoneMargin ??= ZoneMargin, CurrentRayLod(), smallSlack, sortTop);
+    }
 
     /// <summary>
     /// The range a group is drawn to (<see cref="RangeOf"/>), as the traced scene takes it.
@@ -4888,43 +5010,96 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     internal const float RayGrassPageSize = PageSize;
 
     /// <summary>
-    /// The drawn grass patches of the pages within <paramref name="range"/> of <paramref name="eye"/> across the ground, nearest first. Render
-    /// thread.
+    /// A stamp that changes whenever the drawn grass pages, density/range settings or sprite bindless indices within <paramref name="range"/> of
+    /// <paramref name="eye"/> change (<see cref="Gi.TracedGrass"/> caches <see cref="RayGrass"/> across frames while this stamp holds).
     /// </summary>
-    internal void RayGrass(Vector3 eye, float range, List<RayGrassPatch> into)
+    internal int RayGrassStamp(Vector3 eye, float range)
     {
-        into.Clear();
+        var hash = new HashCode();
+        hash.Add(_grass.Version);
+        hash.Add(_grassSpriteVersion);
+        hash.Add(GrassRangeSetting);
+        hash.Add(GrassDensitySetting);
+        hash.Add(Scale);
+        hash.Add(Gi.GrassTransmission.Enabled);
         foreach (var state in _zones.Values)
         {
             if (state.Pages.Count == 0 || state.Patches.Count == 0) continue;
+            if (BoxDistance(state.X0, state.Z0, WorldLayout.ZoneSize, eye) >= range) continue;
 
+            for (int i = 0; i < state.Patches.Count; i++)
+            {
+                var sprite = GrassSprite(state.Patches[i].Grass.Sprite);
+                uint spriteIndex = sprite is { Key: not 0 } ? _rays.Texture(sprite) : 0;
+                uint coverage = spriteIndex != 0 ? GrassCoverage(state.Patches[i].Grass.Sprite) : 0;
+                hash.Add(spriteIndex);
+                hash.Add(coverage);
+            }
+        }
+        return hash.ToHashCode();
+    }
+
+    /// <summary>
+    /// The drawn grass patches of the pages within <paramref name="range"/> plus <paramref name="rangePad"/> of <paramref name="eye"/> across the
+    /// ground, nearest first. Render thread.
+    /// </summary>
+    internal void RayGrass(Vector3 eye, float range, List<RayGrassPatch> into, float rangePad = 0f)
+    {
+        into.Clear();
+        float reach = range + rangePad;
+        foreach (var state in _zones.Values)
+        {
+            if (state.Pages.Count == 0 || state.Patches.Count == 0) continue;
+            if (BoxDistance(state.X0, state.Z0, WorldLayout.ZoneSize, eye) >= reach) continue;
+
+            ResolveRayGrassTypes(state);
             foreach (var (key, page) in state.Pages)
             {
                 float x0 = state.X0 + key % PagesPerZone * PageSize, z0 = state.Z0 + key / PagesPerZone * PageSize;
                 float d = BoxDistance(x0, z0, PageSize, eye);
-                if (page.Buffers is not null && d < range) AddRayGrassPage(state, page, new Vector3(x0, page.MinY, z0), d, into);
+                if (page.Buffers is not null && d < reach) AddRayGrassPage(state, page, new Vector3(x0, page.MinY, z0), d, rangePad, into);
             }
         }
 
-        into.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        _rayGrassSort.Sort(into, static patch => patch.Distance);
     }
 
     /// <summary>
-    /// One page's drawn patches for <see cref="RayGrass"/>: those with blades shown, within their grass range and with a sprite.
+    /// Resolves the bindless sprite, coverage sprite and range of each grass type in <paramref name="state"/> once for the zone's pages.
     /// </summary>
-    void AddRayGrassPage(FoliageZoneState state, FoliageGrassPage page, Vector3 corner, float distance, List<RayGrassPatch> into)
+    void ResolveRayGrassTypes(FoliageZoneState state)
+    {
+        _rayGrassTypes.Clear();
+        for (int i = 0; i < state.Patches.Count; i++)
+        {
+            var patch = state.Patches[i];
+            var sprite = GrassSprite(patch.Grass.Sprite);
+            uint spriteIndex = sprite is { Key: not 0 } ? _rays.Texture(sprite) : 0;
+            uint coverage = spriteIndex != 0 ? GrassCoverage(patch.Grass.Sprite) : 0;
+            _rayGrassTypes.Add((spriteIndex, coverage, GrassRange(patch)));
+        }
+    }
+
+    /// <summary>
+    /// One page's drawn patches for <see cref="RayGrass"/>: those with blades shown, within their grass range plus <paramref name="rangePad"/>
+    /// and with a sprite.
+    /// </summary>
+    void AddRayGrassPage(FoliageZoneState state, FoliageGrassPage page, Vector3 corner, float distance, float rangePad, List<RayGrassPatch> into)
     {
         for (int i = 0; i < page.Buffers!.Length && i < state.Patches.Count; i++)
         {
+            var (spriteIndex, coverage, patchRange) = _rayGrassTypes[i];
+            if (spriteIndex == 0 || distance >= patchRange + rangePad) continue;
+
             var patch = state.Patches[i];
             var b = Patch(page.Buffers[i], patch);
-            if (b.Shown == 0 || distance >= GrassRange(patch) || b.Sprite is not { Key: not 0 } sprite) continue;
+            if (b.Shown == 0) continue;
 
             var g = patch.Grass;
             var size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight);
             float sway = patch.Layer.Wind ? g.SwayLength : 0f;
-            into.Add(new RayGrassPatch(b, b.FirstBlade, b.Shown, corner, page.MaxY - page.MinY, size, g.CrossQuads, _rays.Texture(sprite), distance,
-                sway, GrassSunk(page, g.QuadMaxHeight), GrassCoverage(patch.Grass.Sprite)));
+            into.Add(new RayGrassPatch(b, b.FirstBlade, b.Shown, corner, page.MaxY - page.MinY, size, g.CrossQuads, spriteIndex, distance,
+                sway, GrassSunk(page, g.QuadMaxHeight), coverage));
         }
     }
 

@@ -9924,6 +9924,21 @@ msgstr "太陽の大きさの倍率"
 msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
 msgstr "トレースした影から見た太陽の幅（実際の太陽の何倍か）。広いほど影の縁が柔らかくなり、特に遠くの物の影で目立ちます。"
 
+msgid "Volumetric haze"
+msgstr "ボリューメトリックヘイズ"
+
+msgid "flat blend"
+msgstr "フラットなブレンド"
+
+msgid "air and dust"
+msgstr "空気と塵"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "ゲームは距離に応じたランプでかすみの色を地面に重ねます。Meitou はかすみ、目の近くの薄い塵、視線に沿った空気を一つの媒質として扱い、背後のものを減衰させつつ、太陽の輝きと空の光を散乱させます。遠距離ではゲーム本来の霧の色になるため、近くの地面は本物の空気越しのように明るく柔らかくなります (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "かすみと薄い塵を空気中に広げ、近くの地面が本物の空気越しのように明るく柔らかくなります。"
+
 msgid "Access:"
 msgstr "利用権限:"
 

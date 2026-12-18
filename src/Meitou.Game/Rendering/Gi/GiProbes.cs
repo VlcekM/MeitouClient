@@ -521,11 +521,11 @@ internal sealed unsafe class GiProbes : IDisposable
         public Matrix4x4 Rotation;
 
         /// <summary>
-        /// The traced scene's origin (w: the updates so far), the sun's light, the lighting direction, the atmosphere's maps, the objects' albedo (w:
-        /// a ground colour map present), the rays' lengths (x the near cascade's and the room grid's, y the far cascade's) with the sleep and hidden
-        /// periods, the lamps' grid and the far cascade's period (y).
+        /// The traced scene's origin (w: the updates so far), the sun's light, the lighting direction, the atmosphere's maps, the night ambient's
+        /// shape, the objects' albedo (w: a ground colour map present), the rays' lengths (x the near cascade's and the room grid's, y the far
+        /// cascade's) with the sleep and hidden periods, the lamps' grid and the far cascade's period (y).
         /// </summary>
-        public Vector4 Origin, SunLight, LightDir, Maps, Albedo, RayLength, LightGrid, Extra;
+        public Vector4 Origin, SunLight, LightDir, Maps, SkyShape, Albedo, RayLength, LightGrid, Extra;
 
         /// <summary>
         /// The clouds, their wind and the sun as the atmosphere publishes them, for a trace with the cloud shadows.
@@ -699,6 +699,7 @@ internal sealed unsafe class GiProbes : IDisposable
             SunLight = new Vector4(Read<Vector3>(g, "uAtmoSunLight"), 0),
             LightDir = Read<Vector4>(g, "uAtmoLight"),
             Maps = Read<Vector4>(g, "uAtmoMaps"),
+            SkyShape = Read<Vector4>(g, "uAtmoAmbientShape"),
             RayLength = new Vector4(Grid[0].RayLength, Grid[1].RayLength, SleepPeriod, HiddenPeriod),
             LightGrid = lamps?.Grid ?? default,
             Extra = new Vector4(0, FarPeriod > 1 ? FarPeriod : 1, 0, 0),

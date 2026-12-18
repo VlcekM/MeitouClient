@@ -660,6 +660,16 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
     }
 
     /// <summary>
+    /// A zone's horizontal distance to the nearest of <paramref name="eye"/>, <see cref="Ahead"/> and <see cref="Kept"/> (without eye lift, matching
+    /// <see cref="Near"/>).
+    /// </summary>
+    public float NearZoneXZ(Zone zone, Vector3 eye)
+    {
+        float d = MathF.Min(ZoneDistance(zone.X0, zone.Z0, eye), NearKeptZone(zone.X0, zone.Z0));
+        return Ahead is { } a ? MathF.Min(d, ZoneDistance(zone.X0, zone.Z0, a)) : d;
+    }
+
+    /// <summary>
     /// A zone's distance as the zones are loaded by: from the lifted eye, the nearest kept point or, during a flight, <see cref="Ahead"/>.
     /// </summary>
     float NearZone(double x0, double z0, Vector3 eye)

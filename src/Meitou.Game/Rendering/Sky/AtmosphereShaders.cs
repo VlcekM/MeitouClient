@@ -84,6 +84,14 @@ static class AtmosphereShaders
         """;
 
     /// <summary>
+    /// The sky's irradiance on a face towards <c>n</c> with the night ambient's shape (<see cref="NightAmbientShape"/>; 0 leaves it the game's).
+    /// </summary>
+    internal const string AmbientShapeFunction = """
+
+        vec3 atmoShaped(vec3 irradiance, vec3 n, vec3 shape) { return irradiance * max(1.0 + dot(n, shape), 0.0); }
+        """;
+
+    /// <summary>
     /// Lazarov's environment BRDF for any specular colour: <see cref="Functions"/> and the reflections' full-size pass
     /// (<see cref="Gi.SsrShaders.Apply"/>).
     /// </summary>
@@ -152,7 +160,9 @@ static class AtmosphereShaders
         uniform vec4 uAtmoHazeCloud;  // Kenshi haze: horizonClouds, rgb the cloud colour (a stand-in), a how far the haze is pulled to it
         uniform vec4 uAtmoAltitude;   // viewer: x the physical haze's share (0 the game's haze, 1 the physical), y haze strength (1 the game's), z how far the eye is above the game's camera heights (0 within them, 1 high above)
         uniform vec4 uAtmoMaps;       // x irradiance cube, y specular cube, z ambient map present (0: none, else 1 + the night ambient floor); w half the world's width
+        uniform vec4 uAtmoAmbientShape;   // xyz the night ambient's shape (atmoShaped; 0: Faithful, or by day)
         uniform vec4 uAtmoNight;      // Meitou night air (docs/formats/sky.md "Night air"): rgb its colour at full night at the horizon, a its weight (0: Faithful, or by day)
+        {{AtmosphereMedium.Uniforms}}
         uniform samplerCube uAtmoIrradiance;
         uniform samplerCube uAtmoSpecular;
         uniform sampler2D uAtmoAmbientMap;
@@ -187,7 +197,8 @@ static class AtmosphereShaders
 
         // ---- the weather's surfaces (docs/formats/weather.md "Rain and wetness", "Dust") ----
         // common/wet.hlsl makeWet: waterRel = the water's height minus the pixel's, edge the width of the water-line band (0.5 objects and foliage, 2 terrain).
-        // The game's darkening term is negative below wet = 0.3 (it would brighten dry ground by up to 0.2 absorbance); the viewer keeps the dry look, so it is clamped at 0.
+        // Below wet = 0.3 darken is negative (at wet = 0, -0.4286 * absorbance, brightening dry matte surfaces by up to 1 + 0.2143 * absorbance: x1.193 on
+        // grass at 0.9); every world shader in the game calls this unconditionally, so the unclamped term is part of the game's dry albedo.
         void makeWet(inout vec4 frag, float amount, float absorbance, float waterRel, float edge)
         {
             float underwater = clamp((waterRel + edge) / edge, 0.0, 1.0);
@@ -203,7 +214,7 @@ static class AtmosphereShaders
                 shine = min(shine, max(rainShine, 0.25)) * (1.0 - smoothstep(0.0, 1.5, waterRel));
             }
             else shine *= clamp((1.0 - underwater) * 100.0, 0.0, 1.0);   // underwater things do not go shiny
-            frag.rgb *= 1.0 - max(darken, 0.0) * 0.5;
+            frag.rgb *= 1.0 - darken * 0.5;
             frag.a = mix(frag.a, 0.5, clamp(shine, 0.0, 1.0));
         }
         // ---- the wet world (Meitou, docs/formats/weather.md "Wet world"; uWetWorld 1 with the row on) ----
@@ -507,6 +518,7 @@ static class AtmosphereShaders
             return mix(colour, uAtmoFogColour, curve);
         }
         vec3 hazeTarget(vec3 offset);
+        vec3 atmoSkyVolume(vec3 colour, vec3 dir);
         // The volume clouds' horizon (the sky pass, after the volume image): the far land's Kenshi haze target over shallow rays, which a finite volume misses,
         // closed at full cover even with the Meitou surface haze at 0.93. coverage: the cloud density c.
         vec3 atmoCloudHorizon(vec3 colour, vec3 dir, float coverage)
@@ -546,24 +558,27 @@ static class AtmosphereShaders
             float coverage = clamp(offset, 0.0, 1.0);
             return atmoCloudHorizon(mix(sky, uAtmoHazeCloud.rgb, atmoVolumeCover(d, from, coverage)), dir, coverage);
         }
-        // The sky the dome draws towards dir from the point from, with its clouds and fog but without its stars and planets: what a puddle's water mirrors
-        // (atmoSkyReflection).
-        vec3 atmoSkySeen(vec3 dir, vec3 from) { return atmoSkyFog(atmoSkyClouds(atmoSky(dir), dir, from)); }
+        // The sky the dome draws towards dir from the point from, with its clouds and fog/volumetric haze but without its stars and planets: what a
+        // puddle's or water's reflection mirrors.
+        vec3 atmoSkySeen(vec3 dir, vec3 from) { return atmoSkyVolume(atmoSkyClouds(atmoSky(dir), dir, from), dir); }
 
         {{ShadowShaders.Functions}}
         // ---- the deferred lighting pass (deferred.hlsl main_fs, lightingFunctions.hlsl; docs/formats/lighting.md) ----
         {{AmbientFloorFunction}}
+        {{AmbientShapeFunction}}
         vec4 atmoAmbientMapAt(vec3 world)
         {
             if (uAtmoMaps.z < 0.5) return vec4(1.0, 1.0, 1.0, 0.5);
             return atmoAmbientFloor(texture(uAtmoAmbientMap, (world.xz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w)), uAtmoMaps);
         }
-        vec3 atmoIrradiance(vec3 n)
+        // The game's irradiance cube as it is: what the portraits' and the stage's own light takes at any hour.
+        vec3 atmoCubeIrradiance(vec3 n)
         {
             if (uAtmoMaps.x < 0.5) return {{V3(new(1.09f, 1.20f, 1.51f))}};
             vec4 t = textureLod(uAtmoIrradiance, n, {{F(KenshiLighting.IrradianceLevel)}});
             return t.rgb * t.a * 4.0;
         }
+        vec3 atmoIrradiance(vec3 n) { return atmoShaped(atmoCubeIrradiance(n), n, uAtmoAmbientShape.xyz); }
         // The placed fog volumes between the point from and the sky towards dir, as the fog volume pass lays them over the sky the eye sees
         // (FogVolumeShaders, which a program defining ATMO_PUDDLE_FOG appends: the terrain and the SSR apply, the puddles' readers). Without them a swamp
         // puddle under its fog block mirrored the sunset clouds that block hides (#1666).
@@ -635,7 +650,7 @@ static class AtmosphereShaders
             float k = alpha * 0.5, k2 = k * k, vis = 1.0 / (lh * lh * (1.0 - k2) + k2);
             vec3 sunSpecular = key * nl * D * (specColour + (1.0 - specColour) * fresnel) * vis / PI;
             vec3 sunDiffuse = PI * diffuseNl * key * fresnelDiffuse;
-            vec3 envDiffuse = atmoIrradiance(n) * fresnelDiffuse;
+            vec3 envDiffuse = atmoCubeIrradiance(n) * fresnelDiffuse;
             vec3 envSpecular = vec3(0.0);
             if (uAtmoMaps.y > 0.5)
             {
@@ -931,6 +946,8 @@ static class AtmosphereShaders
             return (amount < 0.5 ? 2.0 * amount * amount : 1.0 - 2.0 * (amount - 1.0) * (amount - 1.0)) * uAtmoFog.z;
         }
 
+        {{AtmosphereMedium.Functions}}
+
         // The share of the in-scattered colour the game's haze blends in at dist (atmoKenshiHaze's alpha), the weather fog's part in curve.
         float atmoKenshiAlpha(float dist, out float curve)
         {
@@ -945,6 +962,7 @@ static class AtmosphereShaders
         // 1 = the game's) scales the ramp.
         vec3 atmoKenshiHaze(vec3 colour, vec3 ray, float dist)
         {
+            if (uAtmoVolume.x > 0.5) { vec3 volMul, volAdd; atmoVolume(ray, dist, volMul, volAdd); return colour * volMul + volAdd; }
             float curve;
             float alpha = atmoKenshiAlpha(dist, curve);
             // Nearer than the ramp's start, without the weather's fog, nothing is blended in: the in-scattered colour (a march) is not worked out.
@@ -1002,6 +1020,7 @@ static class AtmosphereShaders
         // atmoKenshiHaze and atmoPhysicalHaze above.
         void atmoKenshiHazeCoefficients(vec3 ray, float dist, out vec3 mul, out vec3 add)
         {
+            if (uAtmoVolume.x > 0.5) { atmoVolume(ray, dist, mul, add); return; }
             float curve;
             float alpha = atmoKenshiAlpha(dist, curve);
             mul = vec3(1.0 - alpha);
@@ -1086,7 +1105,7 @@ static class AtmosphereShaders
             if (!kenshi) return physical;
 
             float curve;
-            vec3 own = vec3(1.0 - atmoKenshiAlpha(dist, curve));
+            vec3 own = uAtmoVolume.x > 0.5 ? atmoVolumeTransmittance(ray, dist) : vec3(1.0 - atmoKenshiAlpha(dist, curve));
             return uAtmoAltitude.x <= 0.0 ? own : mix(own, physical, uAtmoAltitude.x);
         }
         """);

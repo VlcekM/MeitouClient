@@ -697,6 +697,16 @@ public sealed unsafe class TerrainTextures : IDisposable
     bool _initialTrimPending;
 
     /// <summary>
+    /// Reusable per-frame biome distance maps for <see cref="GatherBiomes"/> so <see cref="UpdateBiomes"/> allocates nothing on the hot path.
+    /// </summary>
+    readonly Dictionary<int, double> _gatherNearest = [], _gatherFrontNearest = [], _gatherKeptNear = [];
+
+    /// <summary>
+    /// Reusable cell-table upload buffer for <see cref="UploadCells"/>.
+    /// </summary>
+    byte[]? _cellsBuf;
+
+    /// <summary>
     /// One size tier of the near layer arrays (e.g. 2048², 4096² or 8192²) with its own slot pool, GPU arrays, growth/shrink state and in-flight count.
     /// </summary>
     sealed class NearTier
@@ -1012,7 +1022,8 @@ public sealed unsafe class TerrainTextures : IDisposable
         _stamp++;
         _needed.Clear();
         var (nearest, frontNearest, keptNear) = GatherBiomes(eye, materialDistance, ahead, kept);
-        _needed.AddRange(nearest.OrderBy(p => p.Value).Select(p => p.Key));
+        foreach (int b in nearest.Keys) _needed.Add(b);
+        _needed.Sort((a, b) => nearest[a].CompareTo(nearest[b]));
 
         Span<int> limits = stackalloc int[_tiers.Length];
         Span<int> demand = stackalloc int[_tiers.Length];
@@ -1050,15 +1061,18 @@ public sealed unsafe class TerrainTextures : IDisposable
     {
         double cs = _info.CellSize, half = WorldLayout.HalfWorldSize;
         double radius = materialDistance + cs / 2;
-        var nearest = new Dictionary<int, double>();
-        var frontNearest = new Dictionary<int, double>();
+        var nearest = _gatherNearest;
+        var frontNearest = _gatherFrontNearest;
+        var keptNear = _gatherKeptNear;
+        nearest.Clear();
+        frontNearest.Clear();
+        keptNear.Clear();
         foreach (int b in _pinned)
         {
             nearest[b] = -1;   // the texture field's biomes first, wherever the eye is
             frontNearest[b] = -1;
         }
         // During a flight the arrival's cells come first: the eye's (the flight path) count as farther than any of them.
-        var keptNear = new Dictionary<int, double>();   // the kept points' own distances (without their lead), for the near slots
         Vector2 fwd = EyeForward;
         bool hasFwd = fwd.LengthSquared() > 0.25f;
         if (hasFwd) fwd = Vector2.Normalize(fwd);
@@ -1985,22 +1999,21 @@ public sealed unsafe class TerrainTextures : IDisposable
     {
         var s = _state[b];
         if (!s.Resident) return;
-        var n = s.Pairs.Select(EncodeNearSlot).ToArray();
-        WriteRow(b, 13, [new(n[0], n[1], n[2], n[3]), new(n[4], n[5], 0, 0)]);
+
+        Span<Vector4> rows = stackalloc Vector4[2];
+        rows[0] = new(EncodeNearSlot(s.Pairs[0]), EncodeNearSlot(s.Pairs[1]), EncodeNearSlot(s.Pairs[2]), EncodeNearSlot(s.Pairs[3]));
+        rows[1] = new(EncodeNearSlot(s.Pairs[4]), EncodeNearSlot(s.Pairs[5]), 0, 0);
+        WriteRow(b, 13, rows);
     }
 
     /// <summary>
     /// Writes <paramref name="values"/> into biome <paramref name="b"/>'s parameter row from texel <paramref name="texel"/>.
     /// </summary>
-    void WriteRow(int b, int texel, Vector4[] values)
+    void WriteRow(int b, int texel, ReadOnlySpan<Vector4> values)
     {
         MaterialVersion++;
-        var data = new float[values.Length * 4];
-        for (int i = 0; i < values.Length; i++)
-            (data[i * 4], data[i * 4 + 1], data[i * 4 + 2], data[i * 4 + 3]) = (values[i].X, values[i].Y, values[i].Z, values[i].W);
         using var batch = Gpu.Uploads.Begin();
-        batch.Write(_paramTexture!.Texture, 0, 0, Rect(texel, b, values.Length, 1),
-            System.Runtime.InteropServices.MemoryMarshal.AsBytes(data.AsSpan()));
+        batch.Write(_paramTexture!.Texture, 0, 0, Rect(texel, b, values.Length, 1), MemoryMarshal.AsBytes(values));
     }
 
     /// <summary>
@@ -2009,7 +2022,8 @@ public sealed unsafe class TerrainTextures : IDisposable
     void UploadCells()
     {
         _cellsDirty = false;
-        var cells = new byte[CellsX * 2 * CellsZ * 4];
+        int len = CellsX * 2 * CellsZ * 4;
+        var cells = _cellsBuf is { Length: int n } && n == len ? _cellsBuf : _cellsBuf = new byte[len];
         Array.Fill(cells, Unused);
         for (int cz = 0; cz < CellsZ; cz++)
             for (int cx = 0; cx < CellsX; cx++)
@@ -2042,12 +2056,16 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// The bytes of a pair of block-compressed arrays (<paramref name="blockPair"/> bytes for a block of each) of <paramref name="slots"/> layers
     /// of <paramref name="size"/>² with <paramref name="levels"/> levels.
     /// </summary>
-    static long Bytes(int size, int levels, int slots, int blockPair) =>
-        Enumerable.Range(0, levels).Sum(l =>
+    static long Bytes(int size, int levels, int slots, int blockPair)
+    {
+        long sum = 0;
+        for (int l = 0; l < levels; l++)
         {
             long s = Math.Max(size >> l, 1);
-            return (s + 3) / 4 * ((s + 3) / 4) * blockPair;
-        }) * Math.Max(slots, 1);
+            sum += (s + 3) / 4 * ((s + 3) / 4) * blockPair;
+        }
+        return sum * Math.Max(slots, 1);
+    }
 
     #endregion
 

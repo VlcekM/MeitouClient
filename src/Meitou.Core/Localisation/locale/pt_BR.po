@@ -10344,6 +10344,21 @@ msgstr "Multiplicador do tamanho do sol"
 msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
 msgstr "O quão largo o sol parece para as sombras traçadas, em sóis reais: mais largo suaviza as bordas, sobretudo atrás de objetos distantes."
 
+msgid "Volumetric haze"
+msgstr "Névoa volumétrica"
+
+msgid "flat blend"
+msgstr "mistura plana"
+
+msgid "air and dust"
+msgstr "ar e poeira"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "o jogo mistura a cor da sua névoa sobre o terreno por uma rampa conforme a distância; o Meitou distribui a névoa, uma poeira fina perto do olho e o ar ao longo da vista como um meio que atenua o que está atrás e espalha nele o brilho do sol e a luz do céu, com a cor de neblina própria do jogo na sua distância longa, de modo que o terreno próximo fica mais claro e suave como através de ar de verdade (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "Espalha a névoa e uma poeira fina pelo ar, de modo que o terreno próximo fica mais claro e suave como através de ar de verdade."
+
 msgid "Access:"
 msgstr "Acesso:"
 

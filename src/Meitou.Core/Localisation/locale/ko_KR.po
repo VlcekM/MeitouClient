@@ -9924,6 +9924,21 @@ msgstr "태양 크기 배율"
 msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
 msgstr "추적 그림자가 보는 태양의 폭(실제 태양 기준 배수). 넓을수록 그림자 가장자리가 부드러워지며, 특히 먼 물체 뒤에서 그렇습니다."
 
+msgid "Volumetric haze"
+msgstr "볼류메트릭 안개"
+
+msgid "flat blend"
+msgstr "단순 블렌드"
+
+msgid "air and dust"
+msgstr "공기와 먼지"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "게임은 거리에 따른 램프로 안개 색을 땅 위에 덧입힙니다. Meitou는 안개, 눈 가까이의 옅은 먼지, 시선을 따라 놓인 공기를 하나의 매질로 다루어 뒤에 있는 것을 흐리게 하고 태양의 광채와 하늘의 빛을 그 안에 산란시킵니다. 먼 거리에서는 게임 고유의 안개 색이 되므로, 가까운 땅은 실제 공기를 통해 보듯 밝고 부드러워집니다 (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "안개와 옅은 먼지를 공기 중에 퍼뜨려, 가까운 땅이 실제 공기를 통해 보듯 밝고 부드러워집니다."
+
 msgid "Access:"
 msgstr "이용 권한:"
 

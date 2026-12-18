@@ -14,7 +14,8 @@ struct ShaftScanParams
     /// <summary>
     /// The block's members in order, each a vec4.
     /// </summary>
-    public Vector4 Grid, Range, Eye, Right, Up, Back, Tan, Air, AtmoParams, AtmoSimple, AtmoHaze, AtmoAltitude, AtmoFog, AtmoSun, SunLight, AtmoMaps;
+    public Vector4 Grid, Range, Eye, Right, Up, Back, Tan, Air, AtmoParams, AtmoSimple, AtmoHaze, AtmoAltitude, AtmoFog, AtmoSun, SunLight, AtmoMaps,
+        AmbientShape;
 
     /// <summary>
     /// The block for one frame: the grid and its slices, the camera's axes (<paramref name="up"/> as the passes that rebuild a ray take it), the
@@ -42,6 +43,7 @@ struct ShaftScanParams
             AtmoSun = ReadGlobal<Vector4>(g, "uAtmoSun"),
             SunLight = new Vector4(sunLight, ReadGlobal<Vector4>(g, "uAtmoLight").W),
             AtmoMaps = ReadGlobal<Vector4>(g, "uAtmoMaps"),
+            AmbientShape = ReadGlobal<Vector4>(g, "uAtmoAmbientShape"),
         };
     }
 

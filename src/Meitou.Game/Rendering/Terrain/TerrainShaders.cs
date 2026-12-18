@@ -146,11 +146,16 @@ static partial class TerrainShaders
         {
             vCliffBlend = vec2(0.5);
             vec2 p = uNode.xy + aGrid * (uNode.z / uNode.w);
-            float d = distance(vec3(p.x, terrainHeight(p), p.y), uEye);
+            float h = terrainHeight(p);
+            float d = distance(vec3(p.x, h, p.y), uEye);
             float k = uMorph.x >= 1e30 ? 0.0 : clamp((d - uMorph.x) / (uMorph.y - uMorph.x), 0.0, 1.0);
-            vec2 g = aGrid - mod(aGrid, 2.0) * k;
-            p = uNode.xy + g * (uNode.z / uNode.w);
-            vWorld = vec3(p.x, terrainHeight(p), p.y);
+            vec2 off = mod(aGrid, 2.0);
+            if (k > 0.0 && (off.x != 0.0 || off.y != 0.0))
+            {
+                p = uNode.xy + (aGrid - off * k) * (uNode.z / uNode.w);
+                h = terrainHeight(p);
+            }
+            vWorld = vec3(p.x, h, p.y);
             vNormal = vWorld;   // patches: the undisplaced point (the material's coordinates, as the tessellated twin's); the normal comes from the height field
             gl_Position = uViewProjection * vec4(vWorld, 1.0);
         }
@@ -448,11 +453,16 @@ static partial class TerrainShaders
         void main()
         {
             vec2 p = uNode.xy + aGrid * (uNode.z / uNode.w);
-            float d = distance(vec3(p.x, terrainHeight(p), p.y), uEye);
+            float h = terrainHeight(p);
+            float d = distance(vec3(p.x, h, p.y), uEye);
             float k = uMorph.x >= 1e30 ? 0.0 : clamp((d - uMorph.x) / (uMorph.y - uMorph.x), 0.0, 1.0);
-            vec2 g = aGrid - mod(aGrid, 2.0) * k;
-            p = uNode.xy + g * (uNode.z / uNode.w);
-            vcWorld = vec3(p.x, terrainHeight(p), p.y);
+            vec2 off = mod(aGrid, 2.0);
+            if (k > 0.0 && (off.x != 0.0 || off.y != 0.0))
+            {
+                p = uNode.xy + (aGrid - off * k) * (uNode.z / uNode.w);
+                h = terrainHeight(p);
+            }
+            vcWorld = vec3(p.x, h, p.y);
             float ground, cliff, cliffCover = 0.0, absorb;
             vec3 n;
             bool ranRelief = false;
@@ -2617,7 +2627,9 @@ static partial class TerrainShaders
             // The ground's height for the water line: the relief's own at the pixel where it was read (reliefUnder), not the displaced mesh's, whose
             // triangles drew the wet edge along the shore in straight steps.
             float shoreY = wetKnown ? terrainHeightExact(vWorld.xz) - wetUnder : vWorld.y;
+            #if !defined(MATERIAL_BAKE)
             makeWet(albedo, wetAmount, 1.0 - albedo.a + absorbance, uWaterHeight - shoreY, 2.0);
+            #endif
             // The wet world's puddles (Meitou, the "Rain drops and puddles" row), above the water line only.
             // The hollow's thirteen heights are read only where wetGround goes on to use them.
             float puddlesShown = 1.0 - smoothstep(1200.0, 3000.0, distance);

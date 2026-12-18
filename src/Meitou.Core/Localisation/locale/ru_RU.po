@@ -9932,6 +9932,21 @@ msgstr "Множитель размера солнца"
 msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
 msgstr "Насколько широким солнце видят трассированные тени, в настоящих солнцах: шире смягчает их края, особенно за дальними объектами."
 
+msgid "Volumetric haze"
+msgstr "Объёмная дымка"
+
+msgid "flat blend"
+msgstr "плоское наложение"
+
+msgid "air and dust"
+msgstr "воздух и пыль"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "игра накладывает цвет дымки на местность рампой по расстоянию; Meitou распределяет дымку, тонкую пыль у глаза и воздух вдоль взгляда как среду, которая ослабляет то, что за ней, и рассеивает в себе блеск солнца и свет неба, а на дальней дистанции игры принимает её собственный цвет тумана, так что ближняя местность светлеет и смягчается, как в настоящем воздухе (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "Распределяет дымку и тонкую пыль в воздухе, так что ближняя местность светлеет и смягчается, как в настоящем воздухе."
+
 msgid "Access:"
 msgstr "Доступ:"
 

@@ -586,7 +586,8 @@ static partial class WorldFrame
     /// </summary>
     internal static IReadOnlyList<Enhancement> LiveSwitches(WorldOptions o, Func<WorldGpu?> gpu, Func<WorldCamera?> camera,
         Func<WorldRenderOptions?> render) =>
-        Enhancements.Create(o.Post, () => gpu()?.Sky.MeitouHaze ?? o.MeitouHaze, v => { o.MeitouHaze = v; if (gpu() is { } g) g.Sky.MeitouHaze = v; },
+    [
+        .. Enhancements.Create(o.Post, () => gpu()?.Sky.MeitouHaze ?? o.MeitouHaze, v => { o.MeitouHaze = v; if (gpu() is { } g) g.Sky.MeitouHaze = v; },
             () => gpu()?.Shadow?.Meitou ?? o.MeitouShadows, v =>
             {
                 // The shadow distance follows the mode's default unless the Tab slider moved it.
@@ -632,7 +633,9 @@ static partial class WorldFrame
             () => gpu()?.Decals?.Surfaces ?? o.MeitouBloodSurfaces, v => { o.MeitouBloodSurfaces = v; if (gpu()?.Decals is { } d) d.Surfaces = v; },
             () => o.MeitouTracers, v => o.MeitouTracers = v,
             () => gpu()?.Characters?.Chars2 ?? o.Chars2, v => { o.Chars2 = v; if (gpu()?.Characters is { } c) c.Chars2 = v; },
-            () => o.MeitouFootprints, v => o.MeitouFootprints = v);
+            () => o.MeitouFootprints, v => o.MeitouFootprints = v),
+        .. Enhancements.HazeSwitches(() => gpu()?.Sky.VolumetricHaze ?? o.VolumetricHaze, v => { o.VolumetricHaze = v; if (gpu() is { } g) g.Sky.VolumetricHaze = v; }),
+    ];
 
     /// <summary>
     /// The Tab settings panel over <paramref name="g"/>'s renderers: the sliders (the viewer's clock, window and the render settings), the Faithful /
@@ -1084,7 +1087,7 @@ static partial class WorldFrame
 
         // Ours: a further multiple by night (the exposure sits at its night floor there, so it is not adapted away).
         sliders.Add(new Slider(NightAmbientStrengthSlider, 0, 5, () => sky.NightAmbientStrength,
-            v => sky.NightAmbientStrength = MathF.Round(v * 20) / 20, "0.00"));
+            v => sky.NightAmbientStrength = MathF.Round(v * 20) / 20, "0.00") { Faithful = 1 });
     }
 
     /// <summary>
