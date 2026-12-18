@@ -76,6 +76,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
             "Terrain relief", "Depth on the ground and smoother rocks and hills, from tessellation and parallax."),
         new("Ground trails", "Ground trails", []),
         new("Ground normal maps", "Ground normal maps", []),
+        new("Ground blend", "Ground blend", []),
 
         // Vegetation
         new("Foliage ranges", "Foliage ranges", ["Foliage draw distance x", "Foliage LOD distance x (lod Meitou)", "Large foliage range (F6 Meitou)",

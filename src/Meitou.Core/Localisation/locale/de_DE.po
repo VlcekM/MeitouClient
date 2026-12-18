@@ -1260,6 +1260,9 @@ msgstr "Seite der Folgekamera"
 msgid "Font size"
 msgstr "Schriftgröße"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "Sand und Erde wehen am Fuß von Gebäuden, Felsen und Stämmen hoch, statt einer harten Linie, wo sie den Boden berühren."
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "Fußspuren und Schleifspuren in Sand, Schlamm und Schnee; Wind und Regen verwischen sie."
 
@@ -9906,6 +9909,12 @@ msgstr "das Spiel beleuchtet die Glanzlichter von Sonne und Lampen etwa 7,75-mal
 
 msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
 msgstr "mit verfolgten Grasschatten hält jede Graskarte die Sonne am Rand ihres Sprites ganz oder gar nicht auf; Meitou liest, wie viel des Sprites der Karte die Grundfläche des Schattenstrahls bedeckt, sodass etwas Sonnenlicht durch dünnes Gras dringt, während ein dichtes Büschel weiterhin Schatten wirft (docs/render-shadows.md \"Grass coverage\")"
+
+msgid "Ground blend"
+msgstr "Bodenübergang"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "das Spiel setzt Gebäude, Felsen und Stämme direkt in den Boden, mit einer harten Linie, wo ihre Polygone auf das Gelände treffen; Meitou lässt Sand und Erde des Bodens an ihrem Fuß aufsteigen (mehr bei höheren Objekten, höchstens zwei Einheiten an einer Wand) und beleuchtet sie wie den Boden daneben (der Geländeübergang von KenshiNative; docs/render-objects.md \"Terrain-object blend\")"
 
 msgid "Linear lighting"
 msgstr "Lineare Beleuchtung"

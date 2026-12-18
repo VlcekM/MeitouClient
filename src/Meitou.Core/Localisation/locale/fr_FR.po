@@ -1260,6 +1260,9 @@ msgstr "Côté de la caméra de suivi"
 msgid "Font size"
 msgstr "Taille de police"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "Le sable et la terre remontent au pied des bâtiments, des rochers et des troncs au lieu d'une ligne nette à leur contact avec le sol."
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "Empreintes et traces de traînée dans le sable, la boue et la neige ; le vent et la pluie les effacent."
 
@@ -9906,6 +9909,12 @@ msgstr "le jeu éclaire les reflets du soleil et des lampes environ 7,75 fois pl
 
 msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
 msgstr "avec les ombres d'herbe tracées, chaque carte d'herbe arrête le soleil entièrement ou pas du tout au bord de son sprite ; Meitou mesure quelle part du sprite de la carte couvre l'empreinte du rayon d'ombre, si bien qu'un peu de soleil traverse l'herbe fine tandis qu'une touffe épaisse fait toujours de l'ombre (docs/render-shadows.md \"Grass coverage\")"
+
+msgid "Ground blend"
+msgstr "Fondu au sol"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "le jeu dessine les bâtiments, les rochers et les troncs plantés droit dans le sol, avec une ligne nette là où leurs polygones rencontrent le terrain ; Meitou fait remonter le sable et la terre du sol au pied de chacun (davantage sur un objet plus haut, au plus deux unités le long d'un mur) et les éclaire comme le sol voisin (le fondu de terrain de KenshiNative ; docs/render-objects.md \"Terrain-object blend\")"
 
 msgid "Linear lighting"
 msgstr "Éclairage linéaire"

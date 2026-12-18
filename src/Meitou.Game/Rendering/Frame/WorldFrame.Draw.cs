@@ -999,9 +999,11 @@ static partial class WorldFrame
             objects.StandInDistance = distance;   // stand-ins start where the scene's do, not at the reflection's shorter reach (#668)
             objects.MirrorCull = reflection.CullToWater ? reflection.MayShow : null;
             objects.AllFloors = true;   // the game shows every floor in the water reflection (docs/formats/zones.md "Interior view")
+            objects.InReflection = true;
 
             objects.Draw(vp, e, frustum, render, light.SunDirection, light.FogColour, light.FogDistance, gpu.Terrain);
 
+            objects.InReflection = false;
             objects.AllFloors = false;
             objects.MirrorCull = null;
             reflection.Lap(2);
@@ -1012,10 +1014,12 @@ static partial class WorldFrame
             objects.LodBias = bias;
         }
 
-        if (reflection.Level >= 4 && render.Objects)
+        if (reflection.Level >= 4 && render.Objects && gpu.Foliage is { } foliage)
         {
-            gpu.Foliage?.Draw(vp, e, frustum, render, light.SunDirection, light.FogColour, light.FogDistance, gpu.Terrain, grass: false,
+            foliage.InReflection = true;
+            foliage.Draw(vp, e, frustum, render, light.SunDirection, light.FogColour, light.FogDistance, gpu.Terrain, grass: false,
                     maxRange: reflection.FoliageReach);
+            foliage.InReflection = false;
         }
 
         reflection.Lap(3);
@@ -1077,6 +1081,7 @@ static partial class WorldFrame
         RecordInteriorMask(ref f);
 
         // The terrain's resolved colour's targets (DrawSceneTerrain) are made outside the scene's pass, as the gate there asks for them.
+        if (gpu.Post is { } groundSidePost) groundSidePost.GroundSideScene = GroundSideScene(gpu);
         if (TerrainLateColour.Enabled) post.MakeTerrainResolveTargets(gpu.Terrain.ReliefPassWanted);
         post.Context.BeginTransientPhase(TransientPhase.OpaqueScene);
         if (gpu.TexFeedback is { Enabled: true } texFb)
@@ -1477,6 +1482,12 @@ static partial class WorldFrame
     }
 
     /// <summary>
+    /// The traced scene the terrain-object blend's ground side is traced in (<see cref="Post.PostProcess.RunGroundSide"/>): the scene of the global
+    /// illumination while it is kept and the blend is on (<see cref="GroundBandShaders.Enabled"/>), else null.
+    /// </summary>
+    static Gi.GiScene? GroundSideScene(WorldGpu gpu) => gpu.GiActive && GroundBandShaders.Enabled ? gpu.Gi : null;
+
+    /// <summary>
     /// The terrain colour where nothing nearer covers it (the depth is in from the draw above), and the debris and stuck bolts.
     /// </summary>
     static void DrawSceneLate(ref FrameState f, in SceneView s)
@@ -1487,6 +1498,7 @@ static partial class WorldFrame
         {
             // Over the picture, outside the scene's pass: it reads the depth the pass wrote.
             f.Host.Close();
+            gpu.Post?.RunGroundSide();
             gpu.Terrain.InteriorCut = gpu.InteriorMask;
             gpu.Terrain.Resolve(terrainColour);
             gpu.Terrain.InteriorCut = null;

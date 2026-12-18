@@ -33,6 +33,27 @@ public sealed partial class PostProcess
     (GpuTexture? Texture, uint Index) _terrainReliefABound, _terrainReliefBBound;
 
     /// <summary>
+    /// The traced scene the ground side of the terrain-object blend is traced in this frame (<see cref="RunGroundSide"/>), or null for none: set before
+    /// <see cref="IWorldPostChain.MakeTerrainResolveTargets"/>.
+    /// </summary>
+    internal Gi.GiScene? GroundSideScene { get; set; }
+
+    /// <summary>
+    /// The ground side's distances at the render size (R16F, world units; <see cref="Gi.GroundSidePass"/>), null while none is traced.
+    /// </summary>
+    Target2D? _groundSide;
+
+    /// <summary>
+    /// The bindless registration of <see cref="_groundSide"/>.
+    /// </summary>
+    (GpuTexture? Texture, uint Index) _groundSideBound;
+
+    /// <summary>
+    /// The ground side's trace, made when first used.
+    /// </summary>
+    Gi.GroundSidePass? _groundSidePass;
+
+    /// <summary>
     /// The terrain's colour is resolved over the picture (default; <c>MEITOU_TERRAIN_RESOLVE=0</c>: the patches are drawn a second time for it, for
     /// comparing).
     /// </summary>
@@ -45,9 +66,17 @@ public sealed partial class PostProcess
     /// </summary>
     void IWorldPostChain.MakeTerrainResolveTargets(bool relief)
     {
-        if (!TerrainResolve || _sceneColour is null || _sceneDepth is null) return;
+        if (!TerrainResolve || _sceneColour is null || _sceneDepth is null)
+        {
+            ReleaseGroundSide();
+            return;
+        }
 
         Sized(ref _terrainResolve, InternalFormat.Rgba32F, "post terrain resolve");
+        if (GroundSideWanted)
+            Sized(ref _groundSide, (_width + 1) / 2, (_height + 1) / 2, InternalFormat.R16F, "post ground side", storage: true);
+        else ReleaseGroundSide();
+
         if (!relief)
         {
             ReleaseReliefTargets();
@@ -72,6 +101,7 @@ public sealed partial class PostProcess
 
         var held = Sized(ref _terrainResolve, InternalFormat.Rgba32F, "post terrain resolve");
         inputs = new TerrainResolveIndices(Bound(ref _terrainResolveBound, held), Bound(ref _terrainDepthBound, sceneDepth), 0, 0);
+        if (GroundSideWanted && _groundSide is { } groundSide) inputs = inputs with { GroundSide = Bound(ref _groundSideBound, groundSide) };
         prepass = PassTargets.Of(held.Texture, sceneDepth.Texture);
         colour = PassTargets.Of(sceneColour.Texture, null, GiAlbedoTarget, TracedTermTarget).WithLampLight(_linearLight?.Current);
         if (relief) reliefTargets = ReliefTargets(ref inputs);
@@ -108,16 +138,65 @@ public sealed partial class PostProcess
     }
 
     /// <summary>
-    /// <paramref name="target"/>, made anew in <paramref name="format"/> at the render size when missing or of another size; one of the opaque scene's
-    /// transients.
+    /// Farthest distance from the eye at which the terrain resolve uses the ground side (parallax relief or ground trails), capped by
+    /// <see cref="Gi.GroundSidePass.Far"/>; 0 when neither effect is active.
     /// </summary>
-    Target2D Sized(ref Target2D? target, InternalFormat format, string name)
+    static float GroundSideFar => MathF.Min(Gi.GroundSidePass.Far,
+        MathF.Max(Terrain.GroundRelief.ParallaxActive ? Terrain.GroundRelief.ParallaxDistance : 0f,
+            Terrain.TerrainTrails.Enabled ? Terrain.TerrainTrailRenderer.Reach : 0f));
+
+    /// <summary>
+    /// The ground side is traced this frame: a traced scene, an active relief/trail range, and a storage target for it.
+    /// </summary>
+    bool GroundSideWanted => GroundSideScene?.Top is not null && GroundSideFar > 0f && SupportsStorage(InternalFormat.R16F);
+
+    /// <summary>
+    /// Traces the ground side's distances (<see cref="Gi.GroundSidePass"/>) once the scene's depth holds everything nearer than the terrain, before the
+    /// terrain's resolve reads them; outside the scene's pass.
+    /// </summary>
+    internal void RunGroundSide()
     {
-        if (target is not null && target.Width == _width && target.Height == _height) return target;
+        if (!GroundSideWanted || _groundSide is not { } output || _terrainResolve is not { } terrain || _sceneDepth is not { } depth) return;
+
+        CloseSegment();
+        var pass = _groundSidePass ??= new Gi.GroundSidePass(Gpu);
+        pass.Run(GroundSideScene!, depth.Texture, terrain.Texture, output.Texture, _width, _height, output.Width, output.Height,
+            GroundSideFar, SceneToEye, _eyeNow);
+        CloseSegment();
+    }
+
+    /// <summary>
+    /// Frees the ground side's target and its registration while none is traced.
+    /// </summary>
+    void ReleaseGroundSide()
+    {
+        if (_groundSide is null) return;
+
+        if (_groundSideBound.Texture is not null) Gpu.Bindless.Free(BindlessKind.Texture2D, _groundSideBound.Index);
+        _groundSideBound = default;
+        _groundSide.Texture.Dispose();   // released after the frames in flight
+        _groundSide = null;
+    }
+
+    /// <summary>
+    /// <paramref name="target"/>, made anew in <paramref name="format"/> at the render size when missing or of another size; one of the opaque scene's
+    /// transients. <paramref name="storage"/>: a compute pass writes it.
+    /// </summary>
+    Target2D Sized(ref Target2D? target, InternalFormat format, string name, bool storage = false) =>
+        Sized(ref target, _width, _height, format, name, storage);
+
+    /// <summary>
+    /// <paramref name="target"/>, made anew in <paramref name="format"/> at <paramref name="width"/> x <paramref name="height"/> when missing or of
+    /// another size; one of the opaque scene's transients. <paramref name="storage"/>: a compute pass writes it.
+    /// </summary>
+    Target2D Sized(ref Target2D? target, int width, int height, InternalFormat format, string name, bool storage = false)
+    {
+        if (target is not null && target.Width == width && target.Height == height) return target;
 
         target?.Texture.Dispose();   // released after the frames in flight
         using var batch = Gpu.Uploads.Begin();
-        target = Make(batch, _width, _height, format, TextureMinFilter.Nearest, name, transient: TransientLifetime.Single(TransientPhase.OpaqueScene));
+        target = Make(batch, width, height, format, TextureMinFilter.Nearest, name, storage: storage,
+            transient: TransientLifetime.Single(TransientPhase.OpaqueScene));
 
         return target;
     }
@@ -138,7 +217,7 @@ public sealed partial class PostProcess
 }
 
 /// <summary>
-/// The bindless indices the terrain's resolve reads (<see cref="IWorldPostChain.TerrainResolveTargets"/>): the prepass's target, the scene's depth and the
-/// relief pass's two targets (0 without the pass).
+/// The bindless indices the terrain's resolve reads (<see cref="IWorldPostChain.TerrainResolveTargets"/>): the prepass's target, the scene's depth, the
+/// relief pass's two targets (0 without the pass) and the ground side's distances (0 without them; <see cref="PostProcess.RunGroundSide"/>).
 /// </summary>
-internal readonly record struct TerrainResolveIndices(uint G, uint Depth, uint ReliefA, uint ReliefB);
+internal readonly record struct TerrainResolveIndices(uint G, uint Depth, uint ReliefA, uint ReliefB, uint GroundSide = 0);

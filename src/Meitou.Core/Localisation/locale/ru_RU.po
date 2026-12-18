@@ -1260,6 +1260,9 @@ msgstr "Камера следования: сторона"
 msgid "Font size"
 msgstr "Размер шрифта"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "Песок и земля поднимаются к основанию зданий, скал и стволов вместо резкой линии в месте их касания с землёй."
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "Следы и борозды от волочения на песке, в грязи и снегу; ветер и дождь стирают их."
 
@@ -9910,6 +9913,12 @@ msgstr "игра освещает блики солнца и ламп приме
 
 msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
 msgstr "с трассированными тенями травы каждая карточка травы задерживает солнце целиком или не задерживает вовсе по краю своего спрайта; Meitou определяет, какую долю следа теневого луча покрывает спрайт карточки, поэтому часть солнечного света проходит сквозь редкую траву, а густой пучок по-прежнему отбрасывает тень (docs/render-shadows.md \"Grass coverage\")"
+
+msgid "Ground blend"
+msgstr "Слияние с землёй"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "игра ставит здания, скалы и стволы прямо в землю, с жёсткой линией там, где их полигоны встречаются с рельефом; Meitou поднимает песок и почву самой земли к их основанию (выше у более высокого объекта, не больше двух единиц на стене) и освещает их как землю рядом (смешивание с рельефом из KenshiNative; docs/render-objects.md \"Terrain-object blend\")"
 
 msgid "Linear lighting"
 msgstr "Линейное освещение"

@@ -4906,6 +4906,9 @@ msgstr "建筑、岩石和角色会遮挡灯光。需要光线追踪。"
 msgid "Leave fading tracks on the ground after walking through fresh blood."
 msgstr "走过新鲜血液后在地面上留下逐渐消退的痕迹。"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "沙土堆积在建筑、岩石和树干的底部，而不是在与地面相接处留下一条生硬的线。"
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "沙地、泥地和雪地上的脚印和拖痕；风雨会将其磨灭。"
 
@@ -10715,6 +10718,12 @@ msgstr "游戏照亮太阳和灯光高光的强度，比其自身漫反射光所
 
 msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
 msgstr "在光线追踪草地阴影中，每张草卡片在其贴图边缘要么完全挡住阳光，要么完全不挡；Meitou 读取卡片贴图覆盖阴影光线足迹的比例，使少许阳光透过稀疏的草，而浓密的草丛仍投下阴影（docs/render-shadows.md \"Grass coverage\"）"
+
+msgid "Ground blend"
+msgstr "地面融合"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "游戏把建筑、岩石和树干直接插进地面绘制，它们的多边形与地形相接处有一条生硬的线；Meitou 让地面自身的沙土沿它们的根部堆起（物体越高堆得越多，墙上最多两个单位），并像旁边的地面一样照亮（KenshiNative 的地形融合；docs/render-objects.md \"Terrain-object blend\"）"
 
 msgid "Linear lighting"
 msgstr "线性光照"

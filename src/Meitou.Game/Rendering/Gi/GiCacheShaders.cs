@@ -112,13 +112,14 @@ static class GiCacheShaders
         // The surface's flat normal from the depth, on the side with the smaller step. Where it turns more than 45 degrees from the lit fragment's own normal (an edge
         // the step rule got wrong: a silhouette, a crest, a pixel-thin part), the plane through one neighbour along each axis nearest that normal; none near it, the
         // fragment's normal itself. So no texel takes the light of a plane it is not on.
-        vec3 flatNormal(ivec2 px, vec3 p, vec3 shading)
+        vec3 flatNormal(ivec2 px, vec3 p, vec3 shading, bool fillet)
         {
             vec3 g = planeNormal(sideStep(px, p, ivec2(1, 0)), sideStep(px, p, ivec2(0, 1)), p);
+            if (fillet && dot(g, g) > 0.5) return g;
             if (dot(g, shading) >= 0.7071) return g;
             ivec2 last = ivec2(vSize.zw) - 1;
             vec3 best = shading;
-            float fit = 0.7071;
+            float fit = fillet ? -1.0 : 0.7071;
             for (int k = 0; k < 4; k++)
             {
                 ivec2 ox = ivec2((k & 1) == 0 ? 1 : -1, 0), oy = ivec2(0, (k & 2) == 0 ? 1 : -1);
@@ -126,18 +127,33 @@ static class GiCacheShaders
                 float za = depthAt(a), zb = depthAt(b);
                 if (za <= 0.0 || zb <= 0.0 || a == px || b == px) continue;
                 vec3 c = planeNormal(positionAt(a, za) - p, positionAt(b, zb) - p, p);
-                if (dot(c, shading) > fit) { best = c; fit = dot(c, shading); }
+                if (dot(c, c) > 0.5 && dot(c, shading) > fit) { best = c; fit = dot(c, shading); }
             }
             return best;
         }
-        // False: nothing in the block takes the probes, or it is past the cache's end.
-        bool texelSurface(ivec2 low, out vec3 p, out vec3 n, out bool interior)
+        // A fillet's ground normal out of its shading normal m = normalize(mix(face, ground, s)) (AtmosphereShaders atmoFilletShare): the unit
+        // vector g with m * k = (1 - s) face + s g. Gathered at m by the axis nearest it the light stepped from the face's to the ground's as
+        // m passed 45 degrees, a light or a dark band across the sand's fade on a shaded wall (**Observed**, a placed Concrete Wall at 17:30).
+        vec3 filletGround(vec3 m, vec3 face, float s)
         {
+            if (s < 0.02) return m;
+            float r = 1.0 - s, c = dot(m, face);
+            float k = r * c + sqrt(max(r * r * c * c - r * r + s * s, 0.0));
+            vec3 g = k * m - r * face;
+            return dot(g, g) > 1e-8 ? normalize(g) : m;
+        }
+        // False: nothing in the block takes the probes, or it is past the cache's end. A fillet texel is two: the ground's part at p along n,
+        // and the face's (faceShare of its light) at pFace along nFace.
+        bool texelSurface(ivec2 low, out vec3 p, out vec3 n, out bool interior, out bool fillet, out vec3 pFace, out vec3 nFace, out float faceShare)
+        {
+            pFace = nFace = vec3(0.0);
+            faceShare = 0.0;
             int div = int(vEye.w);
             ivec2 px = ivec2(-1);
             uvec4 surface = uvec4(0u);
             p = n = vec3(0.0);
             interior = false;
+            fillet = false;
             for (int k = 0; k < 4 && px.x < 0; k++)
             {
                 ivec2 q = min(low * div + ivec2(k & 1, k >> 1) * (div - 1), ivec2(vSize.zw) - 1);
@@ -148,7 +164,30 @@ static class GiCacheShaders
             if (z <= 0.0) return false;
             p = positionAt(px, z);
             if (distance(p, vEye.xyz) >= vCells.z) return false;
-            n = flatNormal(px, p, giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0));
+            vec3 shading = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
+            fillet = (surface.w & (2147483648u | 524288u)) == 2147483648u;
+            vec3 flatN = flatNormal(px, p, shading, fillet);
+            if (fillet)
+            {
+                // Step off the geometric face along flatN (capped at 0.4 units like KN's knGiBandReceiver so zoomed-out bands stay in the corner)
+                // and trace/gather around the upward fillet shading normal so the blend matches the ground beside it and agrees with GiResolve.Apply.
+                // On a face standing from the ground the point also drops down and out by the pixel's drop (AtmosphereShaders atmoFilletDrop): the
+                // ground's own point at the contact, the face's at the band's top, on the fillet's 45-degree line between. Lit from up the face at the
+                // contact, a point saw more sky than the ground at the face's foot and the band stood out lighter than the ground it meets
+                // (**Observed**,
+                // a placed Concrete Wall in its shadow at 17:30).
+                float pixelWorld = 2.0 * vPlanes.w * z / max(vSize.w, 1.0);
+                float stepOff = min(max(2.0 * pixelWorld, 0.15), 0.40);
+                float drop = float((surface.z >> 16) & 255u) / 32.0;
+                float side = length(flatN.xz);
+                pFace = p;
+                nFace = flatN;
+                faceShare = 1.0 - float(surface.z >> 24) / 255.0;
+                if (side > 0.5) p += vec3(flatN.x, 0.0, flatN.z) / side * max(drop, stepOff) - vec3(0.0, drop, 0.0);
+                else p += flatN * stepOff;
+                n = filletGround(shading, flatN, 1.0 - faceShare);
+            }
+            else n = flatN;
             interior = (surface.w & 512u) != 0u;
             return true;
         }
@@ -224,7 +263,7 @@ static class GiCacheShaders
             }
             return NONE;
         }
-        void touch(vec3 p, vec3 n, int level, int axis)
+        void touch(vec3 p, vec3 n, int level, int axis, bool fillet)
         {
             float s = cellSize(level);
             ivec3 c = ivec3(floor(p / s));
@@ -245,28 +284,41 @@ static class GiCacheShaders
             atomicAdd(sums[slot * 2u + 1u].y, m.y);
             atomicAdd(sums[slot * 2u + 1u].z, m.z);
             // The texel farthest out along the cell's axis (plus one: 0 is none), for the point the cell traces from (the trace's main).
-            int along = axis % 6;
-            uint out_ = q[along >> 1];
-            atomicMax(sums[slot * 2u + 1u].w, ((along & 1) == 0 ? out_ : 4095u - out_) + 1u);
+            // Fillet pixels lie on a vertical/sloped wall while binning into +Y; skipping outer-snapping keeps shared cells on the ground height
+            // and fillet-only cells on the mean of their outward-offset points instead of snapping y into a sloped wall.
+            if (!fillet)
+            {
+                int along = axis % 6;
+                uint out_ = q[along >> 1];
+                atomicMax(sums[slot * 2u + 1u].w, ((along & 1) == 0 ? out_ : 4095u - out_) + 1u);
+            }
             if (atomicExchange(stamps[slot], vFrame.x) != vFrame.x) listed[atomicAdd(control[0], 1u)] = slot;
         }
 
-        void main()
+        // The cells a texel's point p along n lights from, at its level and the next coarser one, on its axis and the second nearest.
+        void touchTexel(vec3 p, vec3 n, bool interior, bool fillet)
         {
-            ivec2 low = ivec2(gl_GlobalInvocationID.xy);
-            if (any(greaterThanEqual(low, ivec2(vSize.xy)))) return;
-            vec3 p, n;
-            bool interior;
-            if (!texelSurface(low, p, n, interior)) return;
             float up, share;
             int second, level = cellLevel(distance(p, vEye.xyz), up);
             int axis = cellAxis(n, interior, second, share);
             for (int l = 0; l < 2; l++)
             {
                 if ((l == 0 ? 1.0 - up : up) <= 0.0) continue;
-                touch(p, n, level + l, axis);
-                if (share > 0.0) touch(p, n, level + l, second);
+                touch(p, n, level + l, axis, fillet);
+                if (share > 0.0) touch(p, n, level + l, second, fillet);
             }
+        }
+
+        void main()
+        {
+            ivec2 low = ivec2(gl_GlobalInvocationID.xy);
+            if (any(greaterThanEqual(low, ivec2(vSize.xy)))) return;
+            vec3 p, n, pFace, nFace;
+            bool interior, fillet;
+            float faceShare;
+            if (!texelSurface(low, p, n, interior, fillet, pFace, nFace, faceShare)) return;
+            if (faceShare < 0.98) touchTexel(p, n, interior, fillet);
+            if (faceShare > 0.02) touchTexel(pFace, nFace, interior, false);
         }
         """;
 
@@ -582,29 +634,38 @@ static class GiCacheShaders
             match += share * clamp(found / (reach * {{F(GiCache.MatchFloor)}}), 0.0, 1.0);
         }
 
-        void main()
+        // A texel's point p along n, weight of its light: its level and the next coarser one, its axis and the second nearest.
+        void gatherTexel(vec3 p, vec3 n, bool interior, float weight, inout vec3 light, inout float sure, inout float match)
         {
-            ivec2 low = ivec2(gl_GlobalInvocationID.xy);
-            if (any(greaterThanEqual(low, ivec2(vSize.xy)))) return;
-            vec3 p, n;
-            bool interior;
-            if (!texelSurface(low, p, n, interior))
-            {
-                imageStore(uOut, low, vec4(0.0));
-                return;
-            }
-            float d = distance(p, vEye.xyz), up, share;
-            int second, level = cellLevel(d, up);
+            float up, share;
+            int second, level = cellLevel(distance(p, vEye.xyz), up);
             int axis = cellAxis(n, interior, second, share);
-            vec3 light = vec3(0.0);
-            float sure = 0.0, match = 0.0;
             for (int l = 0; l < 2; l++)
             {
-                float w = l == 0 ? 1.0 - up : up;
+                float w = weight * (l == 0 ? 1.0 - up : up);
                 if (w <= 0.0) continue;
                 gatherCells(p, n, level + l, axis, w * (1.0 - share), light, sure, match);
                 if (share > 0.0) gatherCells(p, n, level + l, second, w * share, light, sure, match);
             }
+        }
+
+        void main()
+        {
+            ivec2 low = ivec2(gl_GlobalInvocationID.xy);
+            if (any(greaterThanEqual(low, ivec2(vSize.xy)))) return;
+            vec3 p, n, pFace, nFace;
+            bool interior, fillet;
+            float faceShare;
+            if (!texelSurface(low, p, n, interior, fillet, pFace, nFace, faceShare))
+            {
+                imageStore(uOut, low, vec4(0.0));
+                return;
+            }
+            float d = distance(p, vEye.xyz);
+            vec3 light = vec3(0.0);
+            float sure = 0.0, match = 0.0;
+            if (faceShare < 0.98) gatherTexel(p, n, interior, 1.0 - faceShare, light, sure, match);
+            if (faceShare > 0.02) gatherTexel(pFace, nFace, interior, faceShare, light, sure, match);
             float fade = 1.0 - smoothstep(0.75 * vCells.z, vCells.z, d);
             vec4 result = sure > 1e-6 ? vec4(light / sure, fade * match * clamp(sure * {{F((float)GiCache.Ring / GiCache.FirstSubsets)}}, 0.0, 1.0)) : vec4(0.0);
             imageStore(uOut, low, result);

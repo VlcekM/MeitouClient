@@ -161,6 +161,11 @@ static class MeshSurface
     public const uint MetalByTexture = 32;
 
     /// <summary>
+    /// Skips world-space terrain-object ground blending on this draw (used for half-resolution water reflection draws).
+    /// </summary>
+    public const uint NoGroundBlend = 64;
+
+    /// <summary>
     /// An impostor bake: neither dust nor wetness is baked in.
     /// </summary>
     public const uint NoWeather = 4;

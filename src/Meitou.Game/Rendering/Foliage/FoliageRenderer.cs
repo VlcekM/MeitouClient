@@ -106,6 +106,19 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly ReflectedProgram? _colourMeshFeedback, _colourSolidMeshFeedback;
 
     /// <summary>
+    /// <see cref="_colourMesh"/> and <see cref="_colourSolidMesh"/> compiled without the terrain-object blend (<c>NO_GROUND_BLEND</c>): the
+    /// leaves and cut-out cards (<see cref="MeshSurface.Foliage"/>) and the water reflection's draws, which take no band, go without the ground's
+    /// samplers.
+    /// </summary>
+    readonly ReflectedProgram _colourMeshNoBlend, _colourSolidMeshNoBlend;
+
+    /// <summary>
+    /// <see cref="_colourMeshNoBlend"/> and <see cref="_colourSolidMeshNoBlend"/> with the texture feedback writes (null without
+    /// <see cref="_feedback"/>), as <see cref="_colourMeshFeedback"/>.
+    /// </summary>
+    readonly ReflectedProgram? _colourMeshNoBlendFeedback, _colourSolidMeshNoBlendFeedback;
+
+    /// <summary>
     /// The foliage textures (meshes, leaves, grass sprites and colour maps).
     /// </summary>
     readonly WorldTextureCache _textures;
@@ -362,9 +375,19 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             "foliage meshes", FoliageShaders.InstanceLocation);
         _colourSolidMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(),
             FoliageShaders.MeshFragmentNative(solid: true), "foliage meshes solid", FoliageShaders.InstanceLocation);
+        _colourMeshNoBlend = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(),
+            FoliageShaders.MeshFragmentNative(groundBlend: false), "foliage meshes no-blend", FoliageShaders.InstanceLocation);
+        _colourSolidMeshNoBlend = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(),
+            FoliageShaders.MeshFragmentNative(solid: true, groundBlend: false), "foliage meshes solid no-blend", FoliageShaders.InstanceLocation);
         if (_feedback is not null)
         {
             GpuSetLayout[] feedbackSet = [_feedback.SetLayout];
+            _colourMeshNoBlendFeedback = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(),
+                FoliageShaders.MeshFragmentNative(feedback: true, groundBlend: false), "foliage meshes no-blend feedback",
+                FoliageShaders.InstanceLocation, feedbackSet);
+            _colourSolidMeshNoBlendFeedback = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(),
+                FoliageShaders.MeshFragmentNative(solid: true, feedback: true, groundBlend: false), "foliage meshes solid no-blend feedback",
+                FoliageShaders.InstanceLocation, feedbackSet);
             _colourMeshFeedback = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(),
                 FoliageShaders.MeshFragmentNative(feedback: true), "foliage meshes feedback", FoliageShaders.InstanceLocation, feedbackSet);
             _colourSolidMeshFeedback = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(),
@@ -402,6 +425,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// reflection and the shadow cascades never are.
     /// </summary>
     public bool PrepassView { get; set; }
+
+    /// <summary>
+    /// True while drawing into the half-resolution water reflection pass: skips terrain-object ground blending on mirrored trunks and bushes.
+    /// </summary>
+    internal bool InReflection { get; set; }
 
     /// <summary>
     /// The near fade of large vegetation round the middle of the gameplay view (Meitou; the world frame opens it around the main view's draw).
@@ -2664,6 +2692,16 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     ReflectedProgram ColourSolidMesh => FeedbackView ? _colourSolidMeshFeedback! : _colourSolidMesh;
 
     /// <summary>
+    /// <see cref="ColourMesh"/> without the terrain-object blend (<see cref="_colourMeshNoBlend"/>).
+    /// </summary>
+    ReflectedProgram ColourMeshNoBlend => FeedbackView ? _colourMeshNoBlendFeedback! : _colourMeshNoBlend;
+
+    /// <summary>
+    /// <see cref="ColourSolidMesh"/> without the terrain-object blend (<see cref="_colourSolidMeshNoBlend"/>).
+    /// </summary>
+    ReflectedProgram ColourSolidMeshNoBlend => FeedbackView ? _colourSolidMeshNoBlendFeedback! : _colourSolidMeshNoBlend;
+
+    /// <summary>
     /// <see cref="Draw"/> step 5: TERRAIN-mode rocks through the terrain's own mesh path: the GPU's placements and arguments, or the CPU's
     /// placements.
     /// </summary>
@@ -3542,10 +3580,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
     /// <summary>
     /// The kinds of segment whose pipeline state <see cref="SegmentId"/> remembers: the colour, depth, grass, motion, solid, prepass, solid prepass
-    /// and EQUAL passes, and the grass's depth-first pair (its depth, then its colour EQUAL).
+    /// and EQUAL passes, the grass's depth-first pair (its depth, then its colour EQUAL), and the colour, solid and EQUAL passes' programs without
+    /// the terrain-object blend.
     /// </summary>
     const int ColourKind = 0, DepthKind = 1, GrassKind = 2, MotionKind = 3, SolidKind = 4, PrepassKind = 5, PrepassSolidKind = 6, EqualKind = 7,
-        GrassDepthKind = 8, GrassEqualKind = 9;
+        GrassDepthKind = 8, GrassEqualKind = 9, ColourNoBlendKind = 10, SolidNoBlendKind = 11, EqualNoBlendKind = 12;
 
     /// <summary>
     /// The first location the per-instance rows (the batch matrices) take; the mesh's own inputs are below it.
@@ -3570,11 +3609,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// The last pipeline state of each kind (with <see cref="_segmentIds"/>, so a repeat costs one compare).
     /// </summary>
-    readonly SegmentPipeline[] _lastSegment = new SegmentPipeline[10];
+    readonly SegmentPipeline[] _lastSegment = new SegmentPipeline[13];
     /// <summary>
     /// The id of each kind's last state (0: none yet).
     /// </summary>
-    readonly int[] _segmentIds = new int[10];
+    readonly int[] _segmentIds = new int[13];
     /// <summary>
     /// The ids handed out so far.
     /// </summary>
@@ -3770,8 +3809,12 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         // The cut-out and emissive masks are the normal map's alpha: sampled whenever the map exists (the lighting checks for tangents itself).
         bool cut = normal && m.AlphaThreshold > 0;
         bool emissive = textured && normal && m.Emissive;
+        uint surface = m.Surface;
+        if (InReflection || !Frame.GroundBandShaders.Enabled) surface |= MeshSurface.NoGroundBlend;
+        else if ((surface & MeshSurface.Foliage) == 0u && b.Asset.HasBounds)
+            surface |= (uint)Math.Max(FoliageBandCode(b.Asset), 1) << 24;   // 0 is "no bounds"; a sixteenth of a unit is next to none
         var key = new MaterialKey(normal && m.Normal!.Swizzled, textured, textured && m.Triplanar, m.Tile.X, m.Tile.Y, cut ? 2 : 0,
-            cut ? m.AlphaThreshold : 0f, emissive, textured ? m.Specular : 0.3f, m.Surface);
+            cut ? m.AlphaThreshold : 0f, emissive, textured ? m.Specular : 0.3f, surface);
         foreach (var gp in mesh.Parts)
         {
             int bits = (normal && options.NormalMaps || cut || emissive ? 1 : 0) | (dual && gp.HasColours ? 2 : 0) | (gp.HasColours ? 4 : 0);
@@ -3791,6 +3834,17 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             });
             DrawCalls++;
         }
+    }
+
+    /// <summary>
+    /// Encodes a foliage mesh asset's proportional ground-blend band height (<see cref="WorldObjectRenderer.GroundBlendBandCode(Vector3, float)"/>)
+    /// from its scaled bounds, capped at <see cref="Frame.GroundBandShaders.FoliageHeight"/> so trunks and cacti stay grounded at the root without
+    /// sand climbing up the plant.
+    /// </summary>
+    static int FoliageBandCode(FoliageMeshAsset asset)
+    {
+        float scale = asset.Radius > 1e-4f && asset.Size > 0f ? MathF.Max(asset.Size / asset.Radius, 0.1f) : 1f;
+        return WorldObjectRenderer.GroundBlendBandCode(asset.HalfExtent * (2f * scale), Frame.GroundBandShaders.FoliageHeight);
     }
 
     /// <summary>
@@ -3890,6 +3944,15 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         // cut-out) program for the rest.
         var solidMesh = prepass ? _prepassSolidMesh : ColourSolidMesh;
         int solidSegment = splitView ? SegmentId(prepass ? PrepassSolidKind : SolidKind, solidMesh.P, targets, state) : 0;
+
+        // Leaves, cut-out cards and the water reflection's draws take no terrain-object band: the programs without it, which bind the feedback
+        // set themselves on a view that writes it.
+        bool colourPass = !depth && !prepass;
+        var noBlendMesh = colourPass ? (equal ? ColourSolidMeshNoBlend : ColourMeshNoBlend) : null;
+        int noBlendSegment = colourPass ? SegmentId(equal ? EqualNoBlendKind : ColourNoBlendKind, noBlendMesh!.P, targets, state) : 0;
+        var solidNoBlend = ColourSolidMeshNoBlend;
+        int solidNoBlendSegment = splitView && !prepass ? SegmentId(SolidNoBlendKind, solidNoBlend.P, targets, state) : 0;
+        bool bindFeedback = !job.FeedbackSet.IsNull;
         foreach (ref readonly var d in CollectionsMarshal.AsSpan(_meshDraws))
         {
             SetDrawPush(ref pc, in d);
@@ -3897,23 +3960,30 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             bool raster = side != want;
             side = want;
             var part = d.Part;
+            bool noBlend = colourPass && (d.Material.Surface & (MeshSurface.Foliage | MeshSurface.NoGroundBlend)) != 0u;
+            var drawMesh = noBlend ? noBlendMesh! : mp;
+            int drawSegment = noBlend ? noBlendSegment : segment;
             ref var n = ref (depth ? ref part.DepthNative
-                : ref (prepass ? ref part.PrepassNative : ref (equal ? ref part.ColourSolidNative : ref part.ColourNative)));
-            Current(ref n, part, mp);
+                : ref (prepass ? ref part.PrepassNative
+                    : ref (noBlend ? ref (equal ? ref part.ColourSolidNoBlendNative : ref part.ColourNoBlendNative)
+                        : ref (equal ? ref part.ColourSolidNative : ref part.ColourNative))));
+            Current(ref n, part, drawMesh);
 
             // A part without a cut-out is drawn twice: its fully visible instances (the cull lays them out first) with the solid program, the
             // dithered ones after them with the full one. A cut-out part keeps its one draw over both (it needs the discard anyway).
             bool split = splitView && pc.AlphaThreshold == 0f;
             if (split)
             {
-                AddSolidDraw(job, in d, in pc, (want, raster), (solidMesh, solidSegment), (state, targets), prepass, drawIndex);
+                var split2 = noBlend ? (solidNoBlend, solidNoBlendSegment) : (solidMesh, solidSegment);
+                AddSolidDraw(job, in d, in pc, (want, raster), split2, (state, targets), (prepass, noBlend, noBlend && bindFeedback), drawIndex);
                 raster = false;
             }
             job.Add(new MeshJob.Draw
             {
                 SetRaster = raster,
                 Cull = want,
-                Pipeline = n.SegA == segment ? n.PipeA!.Value : PipelineFor(ref n, mp, segment, state, targets.Formats, label),
+                Pipeline = n.SegA == drawSegment ? n.PipeA!.Value : PipelineFor(ref n, drawMesh, drawSegment, state, targets.Formats, label),
+                BindFeedback = noBlend && bindFeedback,
                 Vertices = n.Vertices,
                 Elements = n.Elements,
                 Push = pc,
@@ -3972,16 +4042,18 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
     /// <summary>
     /// The split's first draw of a part without a cut-out: its fully visible instances with the solid program (<paramref name="cull"/>: the side
-    /// culled and whether the raster state is set; <paramref name="solid"/>: the solid program and its segment).
+    /// culled and whether the raster state is set; <paramref name="solid"/>: the solid program and its segment; <paramref name="kind"/>: the
+    /// prepass, the program without the terrain-object blend, and whether that one binds the feedback set).
     /// </summary>
     void AddSolidDraw(MeshJob job, in MeshDraw d, in MeshPush pc, (CullMode Want, bool Raster) cull, (ReflectedProgram Mesh, int Segment) solid,
-        (DrawState State, PassTargets Targets) at, bool prepass, int drawIndex)
+        (DrawState State, PassTargets Targets) at, (bool Prepass, bool NoBlend, bool BindFeedback) kind, int drawIndex)
     {
         var (want, raster) = cull;
         var (solidMesh, solidSegment) = solid;
         var (state, targets) = at;
+        var (prepass, noBlend, bindFeedback) = kind;
         var part = d.Part;
-        ref var sn = ref (prepass ? ref part.PrepassSolidNative : ref part.ColourSolidNative);
+        ref var sn = ref (prepass ? ref part.PrepassSolidNative : ref (noBlend ? ref part.ColourSolidNoBlendNative : ref part.ColourSolidNative));
         Current(ref sn, part, solidMesh);
         job.Add(new MeshJob.Draw
         {
@@ -3989,6 +4061,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             Cull = want,
             Pipeline = sn.SegA == solidSegment ? sn.PipeA!.Value : PipelineFor(ref sn, solidMesh, solidSegment, state, targets.Formats,
                     prepass ? "foliage mesh prepass solid" : "foliage meshes solid"),
+            BindFeedback = bindFeedback,
             Vertices = sn.Vertices,
             Elements = sn.Elements,
             Push = pc,
@@ -5136,6 +5209,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         _colourSolidMesh.Dispose();
         _colourMeshFeedback?.Dispose();
         _colourSolidMeshFeedback?.Dispose();
+        _colourMeshNoBlend.Dispose();
+        _colourSolidMeshNoBlend.Dispose();
+        _colourMeshNoBlendFeedback?.Dispose();
+        _colourSolidMeshNoBlendFeedback?.Dispose();
         _depthMesh.Dispose();
         _prepassMesh.Dispose();
         _prepassSolidMesh.Dispose();

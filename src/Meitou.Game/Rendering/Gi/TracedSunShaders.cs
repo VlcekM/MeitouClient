@@ -313,16 +313,17 @@ static class TracedSunShaders
             return h.xyz / h.w;
         }
 
-        // The drawn triangle's plane from the depth, along the neighbours of the smaller step, facing like n (n itself where the depth says nothing: a sky neighbour on both sides).
-        vec3 planeNormal(ivec2 px, vec3 at, vec3 n)
+        // The drawn triangle's plane from the depth, along the neighbours of the smaller step, facing like n (or toward the eye on a sand-fillet
+        // pixel, where n turns upward).
+        vec3 planeNormal(ivec2 px, vec3 at, vec3 n, bool fillet)
         {
             vec3 l = at - pointAt(px - ivec2(1, 0)), r = pointAt(px + ivec2(1, 0)) - at;
             vec3 d = at - pointAt(px - ivec2(0, 1)), u = pointAt(px + ivec2(0, 1)) - at;
             vec3 g = cross(dot(r, r) < dot(l, l) ? r : l, dot(u, u) < dot(d, d) ? u : d);
             float len = length(g);
-            if (!(len > 1e-8)) return n;
+            if (!(len > 1e-8)) return fillet ? normalize(-at) : n;
             g /= len;
-            return dot(g, n) < 0.0 ? -g : g;
+            return (fillet ? dot(g, at) > 0.0 : dot(g, n) < 0.0) ? -g : g;
         }
 
         """ + CasterCutout + "\n" + $$"""
@@ -526,11 +527,12 @@ static class TracedSunShaders
             vec3 n = octDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
             uint receiver = (surface.w >> 17u) & 3u;
             bool blade = receiver == 1u, card = receiver == 2u, interior = (surface.w & 512u) != 0u;
+            bool fillet = receiver != 3u && (surface.w & 2147483648u) != 0u;
             // A card leaves from the face the sun is on (a lit leaf's back); a grass blade's normal says nothing of it; a solid leaves off the plane it drew.
-            vec3 side = card ? (dot(n, dir) < 0.0 ? -n : n) : blade ? dir : planeNormal(px, at, n);
+            vec3 side = card ? (dot(n, dir) < 0.0 ? -n : n) : blade ? dir : planeNormal(px, at, n, fillet);
             float slope = 1.0 / max(dot(side, dir), 0.2);
             float clearance = (0.01 + pixel * 0.5) * slope;
-            vec3 o = p.eye.xyz + at + side * clearance;
+            vec3 o = p.eye.xyz + at + side * (fillet ? max(clearance, 2.0 * pixel) : clearance);
             float tMin = card ? max(clearance, 0.5 + pixel * 3.0) : blade ? max(pixel * 2.0, 0.25) : clearance;
 
             // A character's facet turned from the sun while its shading still takes it (the smooth normal's terminator lies past the facets', skin's light further still).

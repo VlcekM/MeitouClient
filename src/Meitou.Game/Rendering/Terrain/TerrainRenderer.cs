@@ -694,6 +694,34 @@ public sealed unsafe class TerrainRenderer : IDisposable
         // The whole-world ground colour: the weather's dust takes its colour from it (docs/formats/weather.md "Dust"); GI reads the tinted copy.
         g.Publish("uWeatherGround", () => _textures?.Textures.Ground is { } ground ? ground.Sampled() : default);
         g.Publish("uGiGround", () => _textures?.GiGround is { } ground ? ground.Sampled() : default);
+        // The terrain's resident layer textures for world-space terrain-object blending (Shaders.MeshFragment).
+        g.PublishUniform("uGroundBlend", () => GroundBandShaders.Enabled ? 1f : 0f);
+        g.PublishUniform("uGroundRegion", () => _textures is { MapState: 2 } t ? t.Region : Vector4.Zero);
+        g.PublishUniform("uGroundCellGrid", () => _textures is { } t ? new Vector2(t.CellsX, t.CellsZ) : Vector2.Zero);
+        g.PublishUniform("uGroundFarLod", () => _textures?.Textures.FarLod ?? 0f);
+        g.Publish("uGroundDiffuse", () => _textures?.Textures.Diffuse is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundDiffuseFar", () => _textures?.Textures.DiffuseFar is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormal", () => _textures?.Textures.Normal is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormalFar", () => _textures?.Textures.NormalFar is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundDiffuseMid", () => _textures?.Textures.DiffuseMid is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormalMid", () => _textures?.Textures.NormalMid is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundDiffuseHigh", () => _textures?.Textures.DiffuseHigh is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormalHigh", () => _textures?.Textures.NormalHigh is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundParams", () => _textures?.Textures.Params is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundCells", () => _textures?.Textures.Cells is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundBlendMap", () => _textures?.Textures.BlendMap is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundOverlay", () => _textures?.Textures.Overlay is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundColourMap", () => _textures?.Textures.Colour is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundHeightArray", () => _textures?.Textures.Height is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundRelief", () => _textures?.Textures.Relief is { } tex ? tex.Sampled() : default);
+        g.PublishUniform("uGroundDisplace", () => new Vector4(
+            _textures is { HasBiomes: true, Textures.Height: not null } && (_frame.Options?.Textures ?? true)
+                && GroundRelief.DisplaceActive && _programs.PatchColourTess is not null
+                ? GroundRelief.Depth : 0f,
+            GroundRelief.DisplaceDistance, GroundRelief.OverlayRelief, GroundRelief.BroadCut));
+        g.PublishUniform("uGroundReliefTune", () => new Vector4(
+            GroundRelief.TargetSlope, GroundRelief.ScaleFollow, GroundRelief.MaxDepth / GroundRelief.ReferenceDepth,
+            NormalFrame.Fix ? GroundRelief.TessDetail : -GroundRelief.TessDetail));
     }
 
     #endregion
@@ -1977,6 +2005,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         {
             (c.ResolveG, c.ResolveDepth, c.ResolveInverse) = (inputs.G, inputs.Depth, fromClip);
             (c.ReliefA, c.ReliefB) = (inputs.ReliefA, inputs.ReliefB);
+            c.GroundSide = inputs.GroundSide;
         }
         _constants = c;
     }
