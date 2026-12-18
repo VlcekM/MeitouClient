@@ -33,12 +33,13 @@ internal sealed unsafe partial class CharacterRenderer
     /// the original's 128 px faithfully, the whole 256 px enhanced (the squad bar shows them 120 to 230 px wide from 1080 to 4K lines, so a 128 px
     /// one is stretched and soft). The pitch stays when the look changes, so the interface keeps the same atlas.
     /// </summary>
-    public const int PortraitCell = 256, FaithfulPortraitSize = 128, PortraitColumns = 16, PortraitRows = 6;
+    public const int PortraitCell = 256, FaithfulPortraitSize = 128, PortraitColumns = 16, PortraitRows = 19;
     /// <summary>
-    /// The cells of the world's characters (the squads', the trade rows' and the conversation's): the first four rows. The cells after them show
-    /// CHARACTER records for code mods (docs/character-renderer.md "Portraits"), from hidden instances the host lists.
+    /// The cells of the world's characters (the squads', the trade rows' and the conversation's): the first 17 rows, so the player's characters have
+    /// at least the original's 256 (its 2048 px atlas of 128 px cells, docs/game/ui-screens.md "Portrait cells") besides the conversation's two. The
+    /// cells after them show CHARACTER records for code mods (docs/character-renderer.md "Portraits"), from hidden instances the host lists.
     /// </summary>
-    public const int LivePortraitCells = PortraitColumns * 4;
+    public const int LivePortraitCells = PortraitColumns * 17;
     /// <summary>
     /// How much of its cell a portrait fills under <paramref name="look"/> (<see cref="PortraitCell"/>).
     /// </summary>

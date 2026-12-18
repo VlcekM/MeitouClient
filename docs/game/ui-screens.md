@@ -306,6 +306,10 @@ The camera keeps a fixed Y yaw axis.
 - Loading reads GAMESTATE_CHARACTER `portrait_serial` (`CharacterAnimal::vfunc_18`), or takes the handle's serial when the key is missing.
 - Saving writes it back (`FUN_1406280a0`).
 
+**Atlas** (**Verified**, the portrait manager's constructor `FUN_140414380` and its cell picker `FUN_140413310`): one texture
+`portraits_texture` of 2048 x 2048 with 128 x 128 cells, so 16 x 16 = 256 portraits, each cell taken from a used-flag array of that size.
+Meitou: [character-renderer](../character-renderer.md#meitou-stage-and-portraits), "Atlas layout".
+
 So each character keeps one random angle for life. Most come out three-quarter, some nearly frontal; none are profiles. **Observed**:
 the user's base-game save atlas shows a near-frontal face. Serials are not unique: **Observed** (2026-11-17, a census of 11 saves read with
 `SaveGame`), in a base-game save of 1296 characters 58 share their serial with another (1266 distinct values), while no two characters of any of
