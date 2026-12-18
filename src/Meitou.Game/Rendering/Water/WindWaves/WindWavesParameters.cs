@@ -234,12 +234,12 @@ struct WindWavesParameters
 
     /// <summary>
     /// The Beaufort presets in place of the settings: the base spectrum's speed, fetch (already in metres), peaking and amplitude, the
-    /// foam and the lateral multiplier.
+    /// foam and the lateral multiplier. Unlike WaveWorks, the settings' amplitude multiplier scales the preset's instead of being dropped.
     /// </summary>
     static void ApplyBeaufort(ref WindWavesCascadeParameters cascade, int index, float fraction)
     {
         cascade.LateralMultiplier = BeaufortPresets.Interpolate(BeaufortPresets.Choppiness, index, fraction);
-        cascade.BaseSpectrum.AmplitudeMultiplier = BeaufortPresets.Interpolate(BeaufortPresets.Amplitude, index, fraction);
+        cascade.BaseSpectrum.AmplitudeMultiplier *= BeaufortPresets.Interpolate(BeaufortPresets.Amplitude, index, fraction);
         cascade.BaseSpectrum.WindSpeed = BeaufortPresets.Interpolate(BeaufortPresets.WindSpeed, index, fraction);
         cascade.BaseSpectrum.WindDistance = BeaufortPresets.Interpolate(BeaufortPresets.WindDistance, index, fraction);
         cascade.BaseSpectrum.SpectrumPeaking = BeaufortPresets.Interpolate(BeaufortPresets.SpectrumPeaking, index, fraction);

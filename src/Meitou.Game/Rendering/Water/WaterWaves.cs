@@ -17,8 +17,8 @@ public sealed class WaveSet
     public const double SecondsPerGameHour = 1200.0 / 11.0;
 
     /// <summary>
-    /// The shore waves: one every <see cref="BreakerPeriod"/> seconds on average (in sets of seven; the shader's waveCount, docs/render-water.md
-    /// "Shore waves").
+    /// The shore waves: one every <see cref="BreakerPeriod"/> seconds on average (<see cref="Period"/> in a rougher sea), in sets of seven (the
+    /// shader's waveCount, docs/render-water.md "Shore waves").
     /// </summary>
     public const float BreakerPeriod = 8;
 
@@ -36,7 +36,7 @@ public sealed class WaveSet
     /// The shore waves' clock wraps here: 4096 sets of seven waves, so a wave's number (mod 4096, the shader's per-wave noise) and its set do not
     /// jump.
     /// </summary>
-    public const double ClockWrap = 4096.0 * 7 * BreakerPeriod;
+    public static double ClockWrap => 4096.0 * 7 * Period;
 
     /// <summary>
     /// x the shore waves' clock (game seconds, below <see cref="ClockWrap"/>), y the run-up height, z the mean wave period (s), w the waves' height
@@ -53,6 +53,31 @@ public sealed class WaveSet
     /// The wind factor: 0 calm, 1 at 60 units per second (a stiff breeze), at most 1.5.
     /// </summary>
     public static float WindFactor(float windSpeed) => Math.Clamp(windSpeed / 60f, 0f, 1.5f);
+
+    /// <summary>
+    /// How much higher the sea is than the weather makes it, from <c>MEITOU_SEA_SCALE</c> (0.1 to 10, clamped; 1 when unset or not a number):
+    /// a storm's sea, which the game's weather never blows. The wind waves get the wind that makes them that high (<see cref="WindWaveMaps"/>),
+    /// the breakers and the run-up that height and the period of <see cref="Period"/>. Read once at start-up.
+    /// </summary>
+    public static float SeaScale { get; } = ReadSeaScale();
+
+    /// <summary>
+    /// The shore waves' mean period (s): <see cref="BreakerPeriod"/>, longer in a rougher sea (√<see cref="SeaScale"/>: a wind sea's period
+    /// grows about as the root of its height).
+    /// </summary>
+    public static float Period { get; } = BreakerPeriod * MathF.Sqrt(SeaScale);
+
+    /// <summary>
+    /// See <see cref="SeaScale"/>.
+    /// </summary>
+    static float ReadSeaScale()
+    {
+        string? text = Environment.GetEnvironmentVariable("MEITOU_SEA_SCALE");
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        if (!float.TryParse(text, System.Globalization.NumberStyles.Float, invariant, out float scale) || !float.IsFinite(scale)) return 1;
+
+        return Math.Clamp(scale, 0.1f, 10f);
+    }
 
     /// <summary>
     /// Usable values before the first frame, which then takes its wind at once.
@@ -80,7 +105,7 @@ public sealed class WaveSet
         float target = WindFactor(windSpeed);
         _wind = first ? target : _wind + (target - _wind) * (float)(1 - Math.Exp(-dt / 10));
 
-        float swell = 0.6f + 0.6f * MathF.Min(_wind, 1.5f);
-        Shore = new Vector4((float)(seconds % ClockWrap), 2.2f * swell, BreakerPeriod, 3.5f * swell);
+        float swell = (0.6f + 0.6f * MathF.Min(_wind, 1.5f)) * SeaScale;
+        Shore = new Vector4((float)(seconds % ClockWrap), 2.2f * swell, Period, 3.5f * swell);
     }
 }

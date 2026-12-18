@@ -1594,15 +1594,16 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// How far the surface can stand from its undisplaced place now, up, down or sideways (units), twice over: the open waves' significant height
     /// (<see cref="WindWaveMaps.SignificantHeight"/>, raised by <see cref="OffshoreGrowth"/>) with its sideways part (<see cref="WindWaveMaps.Choppiness"/>),
     /// the breakers' largest hump (the shader's <c>breakerScale</c>: the breaker height × 1.92, the largest wave size, × 1.9, the build-up) or
-    /// run-up (× 1.92), and the ripples' clamp (4); at most <see cref="MaxGridReach"/>.
+    /// run-up (× 1.92), and the ripples' clamp (4); at most <see cref="MaxGridReach"/>, raised with a rougher sea (<see cref="WaveSet.SeaScale"/>).
     /// </summary>
     float GridReach()
     {
         float ocean = _windWaves is { } wind ? wind.SignificantHeight * MathF.Max(1, wind.Choppiness) * (1 + OffshoreGrowth) : 0;
         var shore = _waves.Shore;
         float breakers = MathF.Max(1.92f * 1.9f * shore.W, 1.92f * shore.Y);
+        float most = MaxGridReach * MathF.Max(1, WaveSet.SeaScale);
 
-        return MathF.Min(2 * (ocean + breakers + 4), MaxGridReach);
+        return MathF.Min(2 * (ocean + breakers + 4), most);
     }
 
     /// <summary>

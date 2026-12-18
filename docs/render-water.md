@@ -52,6 +52,11 @@ original's ARM64 build in the port's own harness; [THIRD_PARTY_NOTICES](../THIRD
   tiles away); both times the open-water scale, and both fading out towards the coast, from 300 units off the waterline to none at 40, where the foam is the surf's (**Observed**: M6, Metal, the Bark coast from above at 12.3 m/s, no patches left in the lagoons and at the waterline). No crest glow: the swell passes its fixed heights over whole stretches of sea (**Observed**: pale blotches from above).
 - The sea's wind is capped at 12.3 m/s (`WindWaveMaps.MaxSeaWind`, Beaufort force 6, a significant height of about 3 m): the weather's
   wind goes to 20 m/s, which over this period is a storm's 6 m sea.
+- `MEITOU_SEA_SCALE` (k, 0.1 to 10, `WaveSet.SeaScale`): a sea k times as high as the weather's, for storms the game's weather never blows.
+  The sea's wind (cap included) is scaled by k^(1/1.46), the wind that makes the waves k times higher, so their lengths, periods and foam
+  are the table's for that force; past force 12 (40 m/s) and below 1.5 m/s the amplitude makes up the rest. The shore waves get k times the
+  height and run-up and √k times the period. **Observed** (the port on the CPU, one step a half force): the significant height grows as
+  the wind's power 1.46, 3.0 m at force 6 (peak wavelength 57 m), 7.1 m at 9 (118 m), 16.9 m at 12 (281 m).
 - Further from the coast the wind waves are higher (`oceanScale`, `WaterRenderer.OffshoreGrowth`): by up to 30 %, from 600 units off the
   shore to the shore field's farthest distance, 4000; the grid's reach allows for it. **Observed** (M6, Metal, the Bark coast from above
   at 12.3 m/s): low water off the beach, whitecaps further out.

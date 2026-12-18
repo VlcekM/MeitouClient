@@ -88,6 +88,18 @@ sealed class WindWaveMaps : IDisposable
     const float MinWind = 1.5f;
 
     /// <summary>
+    /// How the significant height grows with the wind over WaveWorks' table: as its power 1.46. **Observed** (the port on the CPU, one step
+    /// at each half force over the 1000 m period): 3.0 m at force 6 (12.3 m/s), 7.1 m at 9 (22.6), 16.9 m at 12 (40).
+    /// </summary>
+    const float HeightPerWind = 1.46f;
+
+    /// <summary>
+    /// The sea's wind over the weather's (<see cref="WaveSet.SeaScale"/>): the wind that makes its waves that much higher, so their lengths
+    /// and periods grow with them as a rougher sea's do.
+    /// </summary>
+    static readonly float WindScale = MathF.Pow(WaveSet.SeaScale, 1 / HeightPerWind);
+
+    /// <summary>
     /// Fetch (m): the open water the wind has blown over. Kenshi's seas are lakes; 30 km gives a moderate sea.
     /// </summary>
     const float Fetch = 30000;
@@ -277,7 +289,8 @@ sealed class WindWaveMaps : IDisposable
     /// <summary>
     /// The settings besides the time and the wind: the period, no swell, no UV warping (the water's shaders do not warp) and no readbacks. The
     /// wind is given as a Beaufort force (<see cref="Beaufort"/>), so the base spectrum's fetch, peaking and amplitude, the choppiness and the
-    /// foam come from WaveWorks' table for that force; the values set here for those only stand in.
+    /// foam come from WaveWorks' table for that force; the values set here for those only stand in, but the amplitude scales the table's
+    /// (<see cref="SetSpectrumWind"/>).
     /// </summary>
     static WindWavesSettings InitialSettings(WindWavesQuality quality)
     {
@@ -322,7 +335,7 @@ sealed class WindWaveMaps : IDisposable
         float elapsed = (float)Math.Clamp(seconds - _seconds, 0, FollowSeconds);
         _seconds = seconds;
         var direction = windDirection.LengthSquared() > 1e-8f ? Vector2.Normalize(windDirection) : Vector2.UnitX;
-        float wind = Math.Clamp(windSpeed / UnitsPerMetre, MinWind, MaxSeaWind);
+        float wind = Math.Clamp(windSpeed / UnitsPerMetre, MinWind, MaxSeaWind) * WindScale;
         if (_windSpeed < 0) (_seaDirection, _seaSpeed) = (direction, wind);
         else Follow(direction, wind, elapsed);
 
@@ -330,17 +343,30 @@ sealed class WindWaveMaps : IDisposable
 
         (_windDirection, _windSpeed) = (_seaDirection, _seaSpeed);
         _settings.BaseSpectrum.WindDirection = _seaDirection;
-        _settings.BaseSpectrum.WindSpeed = Beaufort(_seaSpeed);
+        SetSpectrumWind(_seaSpeed);
         _heightStale = true;
     }
 
     /// <summary>
+    /// The spectrum for the sea's wind <paramref name="wind"/> (m/s): the table's force for it, and past the table's ends (the strongest,
+    /// force 12, and <see cref="MinWind"/>) the amplitude that height would take (<see cref="HeightPerWind"/>).
+    /// </summary>
+    void SetSpectrumWind(float wind)
+    {
+        float simulated = Math.Clamp(wind, MinWind, BeaufortPresets.WindSpeed[^1]);
+        _settings.BaseSpectrum.WindSpeed = Beaufort(simulated);
+        _settings.BaseSpectrum.AmplitudeMultiplier = MathF.Pow(wind / simulated, HeightPerWind);
+    }
+
+    /// <summary>
     /// Moves the sea's wind towards the weather's over <paramref name="elapsed"/> game seconds: the speed by <see cref="SeaSpeedRate"/>, the
-    /// heading the shorter way round by <see cref="SeaTurnRate"/>.
+    /// heading the shorter way round by <see cref="SeaTurnRate"/> (the speed's rate raised with <see cref="WindScale"/>, so a rougher sea
+    /// builds in the same time).
     /// </summary>
     void Follow(Vector2 direction, float wind, float elapsed)
     {
-        _seaSpeed += Math.Clamp(wind - _seaSpeed, -SeaSpeedRate * elapsed, SeaSpeedRate * elapsed);
+        float rate = SeaSpeedRate * WindScale * elapsed;
+        _seaSpeed += Math.Clamp(wind - _seaSpeed, -rate, rate);
 
         float cross = _seaDirection.X * direction.Y - _seaDirection.Y * direction.X;
         float angle = MathF.Atan2(cross, Vector2.Dot(_seaDirection, direction));
