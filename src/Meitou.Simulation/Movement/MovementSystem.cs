@@ -1270,6 +1270,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (FailOwnWalk(ref n, cold)) return;
 
         n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.HasPath);
+        cold.OperateWalkSent = false;
         n.TaskTime = FailedPathWait;
         if (n.Task != (byte)CharacterTask.GoTo) return;
 
@@ -1294,6 +1295,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (n.Task is not ((byte)CharacterTask.Talk or (byte)CharacterTask.PickUp)) return false;
 
         n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.HasPath);
+        cold.OperateWalkSent = false;
         n.TaskTime = FailedPathWait;
         cold.PathFailed = true;
         return true;

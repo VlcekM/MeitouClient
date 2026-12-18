@@ -503,7 +503,7 @@ public sealed partial class LockSystem
                 if (site is { Destroyed: false, Upgrading: true } or { Destroyed: false, Complete: true })
                     carried[b] = [.. list];
 
-                fixtures.Unregister(b);
+                fixtures.Unregister(world, b);
             }
         }
 

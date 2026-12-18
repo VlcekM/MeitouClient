@@ -10214,6 +10214,9 @@ msgstr "Возраст"
 msgid "This player is carrying a Meitou weapon"
 msgstr "У этого игрока с собой оружие Meitou"
 
+msgid "Waiting for coworkers"
+msgstr "Ждёт напарников"
+
 msgid "Machine volume"
 msgstr "Громкость механизмов"
 
