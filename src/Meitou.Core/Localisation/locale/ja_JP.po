@@ -10089,6 +10089,12 @@ msgstr "暗殺失敗時に反撃を誘発する"
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "起きている非友好的なNPCへの暗殺に失敗すると、相手はあなたを脅威とみなして反撃するか逃走します。原作では、犯罪を通報しない中立NPCは会話で敵対するまで失敗した暗殺を無視します。"
 
+msgid "Hive Queens can eat"
+msgstr "ハイブクイーンが食事できるようにする"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "ハイブクイーンのように空腹率を持つロボット種族が食料を食べ、保管庫から取りに行けるようにします。オフの場合、ロボット種族は一切食事しないため、捕獲または仲間にしたハイブクイーンが餓死します。"
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (最大 {2}%)"
 

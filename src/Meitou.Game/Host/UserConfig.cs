@@ -1016,6 +1016,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixStealthKoRetaliation { get; set; } = true;
     /// <summary>
+    /// Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage (Fixes settings,
+    /// <see cref="Simulation.World.HungryRobotsEatFix"/>; off: robot races never eat, so a captured or recruited Hive Queen starves;
+    /// docs/optional-fixes.md "Hungry robots never eat").
+    /// </summary>
+    public bool FixHungryRobotsEat { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

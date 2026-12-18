@@ -254,6 +254,17 @@ original's behaviour), or is to get one.
   stays on `SenseBlock.Threats` while sensed and `32 Self preservation` answers (fighting back or fleeing). Off keeps the original's push-only
   behaviour.
 
+## Hungry robots never eat
+
+- **Original** (**Verified**, merged base data `Newwworld.mod` and `FUN_14064da70`): two base `RACE` records carry `is robot = true` alongside a
+  positive `hunger rate`, `Hive Queen` (`57335-Newwworld.mod`, `hunger rate = 3`) and `Crimper` (`65260-Newwworld.mod`, `hunger rate = 5`); every
+  other base robot race has `hunger rate = 0`. Hunger drain (`MedicalState.TickHunger`) reads `hunger rate` rather than `is robot`, so a Hive Queen
+  without free food (imprisoned by the player or in a player squad) drains hunger at 3x rate and starves at 0, while the robot gate in `FeedSystem`
+  and `TownDutySystem.NpcFoodDesire` skips every `is robot` race so skeletons do not fetch food.
+- **Fix** (Fixes setting "Hive Queens can eat", `World.HungryRobotsEatFix`, on by default): `FeedSystem.CanEat` allows robot races with
+  `HungerRate > 0` to eat from inventory, backpacks and the ground (`FeedSystem.SlowWorld`, `FeedSystem.EatDesire`) and to fetch food from storage
+  (`TownDutySystem.NpcFoodDesire`), while zero-hunger-rate robots still do not eat or fetch food. Off gates eating on `!race.IsRobot` alone.
+
 ## Colourable armour and backpacks marked `dont colorise`
 
 - **Original** (**Verified**, merged base data `gamedata.base`, `Newwworld.mod`, `Dialogue.mod`, `rebirth.mod`; [clothing colours](characters.md#clothing-colours)):

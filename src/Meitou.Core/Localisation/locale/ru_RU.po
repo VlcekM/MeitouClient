@@ -10097,6 +10097,12 @@ msgstr "Неудачное оглушение вызывает ответную 
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "Бодрствующий недружественный НИП, которого не удалось оглушить скрытной атакой, воспринимает вас как угрозу и отвечает боем или убегает. В оригинальной игре нейтральные НИПы, не сообщающие о преступлениях, игнорируют неудачные попытки, пока их речь не вызовет враждебность."
 
+msgid "Hive Queens can eat"
+msgstr "Королевы Улья могут есть"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "Роботизированные расы с расходом голода, такие как Королева Улья, едят пищу и берут её со склада. Если выключено, роботы никогда не едят, и пленённая или нанятая Королева Улья умирает от голода."
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (макс. {2}%)"
 

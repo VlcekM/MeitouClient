@@ -10902,6 +10902,12 @@ msgstr "暗杀击晕失败会引发反击"
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "对清醒且非友好的NPC暗杀击晕失败时，对方会将你视为威胁并反击或逃跑。原版游戏中，不举报犯罪的中立NPC在对话触发敌对前会无视失败的尝试。"
 
+msgid "Hive Queens can eat"
+msgstr "蜂巢女王可以进食"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "具有饥饿速率的机器人种族（如蜂巢女王）会进食并从食物储存箱取食。关闭时，机器人种族从不进食，被俘或招募的蜂巢女王会饿死。"
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (最高 {2}%)"
 

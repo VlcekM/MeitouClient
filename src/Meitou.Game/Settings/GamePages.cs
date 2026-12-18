@@ -1101,6 +1101,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility.",
             Toggle: new("Failed stealth KO provokes retaliation", () => menu.Config.FixStealthKoRetaliation,
                 v => menu.SetWorldSwitch(WorldSwitch.StealthKoRetaliation, v), Remaster: true, OnOff: true)));
+        result.Add(new("Hive Queens can eat",
+            "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. "
+            + "When off, robot races never eat, so a captured or recruited Hive Queen starves.",
+            Toggle: new("Hive Queens can eat", () => menu.Config.FixHungryRobotsEat,
+                v => menu.SetWorldSwitch(WorldSwitch.HungryRobotsEat, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

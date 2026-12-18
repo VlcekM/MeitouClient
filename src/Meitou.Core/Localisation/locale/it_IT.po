@@ -10093,6 +10093,12 @@ msgstr "Un KO furtivo fallito provoca reazione"
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "Un PNG sveglio e non alleato che non riesci a stordire con l'assassinio ti considera una minaccia e reagisce o fugge. Nel gioco, i PNG neutrali che non segnalano crimini ignorano i tentativi falliti finché il loro dialogo non scatena l'ostilità."
 
+msgid "Hive Queens can eat"
+msgstr "Le Regine dell'Alveare possono mangiare"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "Le razze robotiche con un tasso di fame, come la Regina dell'Alveare, mangiano cibo e lo prendono dai depositi. Disattivato, le razze robotiche non mangiano mai, quindi una Regina catturata o reclutata muore di fame."
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (max {2}%)"
 

@@ -89,8 +89,11 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
         var state = table.Next;
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (!state[i].Alive || table.Cold(i) is not { Medical: { Dead: false } med, Race: { IsRobot: false } race, Inventory: { } own } cold)
+            if (!state[i].Alive || table.Cold(i) is not { Medical: { Dead: false } med, Race: { } race, Inventory: { } own } cold
+                || !CanEat(world, race))
+            {
                 continue;
+            }
             bool animal = !med.HasStatsObject;
             bool playerOwn = world.Players.Includes(cold);
 
@@ -126,6 +129,13 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     public const float FoodOnGroundRange = 100;
 
     /// <summary>
+    /// Whether <paramref name="race"/> can eat and fetch food: organic races always, and robot races with a positive <see cref="RaceData.HungerRate"/>
+    /// (such as the Hive Queen, <c>57335-Newwworld.mod</c>, <c>is robot = true</c>, <c>hunger rate = 3</c>) when <see cref="World.HungryRobotsEatFix"/>
+    /// is on (docs/optional-fixes.md "Hungry robots never eat").
+    /// </summary>
+    internal static bool CanEat(World world, RaceData race) => !race.IsRobot || world.HungryRobotsEatFix && race.HungerRate > 0;
+
+    /// <summary>
     /// AI slot 25 (<c>FUN_140597d30</c>, <b>Verified</b>), the eating desire of 243 (after slots 26 and 24) and of 259: 0 unless the character is
     /// hungry (<c>FUN_1405c7f70</c>: it wants food, its stomach is empty, hunger below <see cref="HungryBelow"/>) with hunger at most
     /// <see cref="FoodOnGroundBelow"/>; then 0 under a threat to it (AI <c>+0xb0</c>, <see cref="Perception.SenseBlock.ThreatToMe"/>); with its allies
@@ -135,7 +145,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// </summary>
     internal static float EatDesire(World world, int slot, CharacterCold c)
     {
-        if (c is not { Medical: { Dead: false } med, Race: { IsRobot: false } race }) return 0;
+        if (c is not { Medical: { Dead: false } med, Race: { } race } || !CanEat(world, race)) return 0;
         if (!WantsFood(world, c, med) || med.Fed > 0 || !(med.Hunger < HungryBelow) || med.Hunger > FoodOnGroundBelow) return 0;
 
         var senses = CharacterFacts.Senses(world, slot);

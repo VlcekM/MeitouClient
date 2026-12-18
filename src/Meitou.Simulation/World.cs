@@ -698,6 +698,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool StealthKoRetaliationFix { get; set; } = true;
     /// <summary>
+    /// Robot races with a positive <see cref="Data.Gameplay.Bodies.RaceData.HungerRate"/> (such as the Hive Queen, <c>57335-Newwworld.mod</c>) eat food and fetch it from
+    /// storage (<see cref="Items.FeedSystem.CanEat"/>; Fixes settings, Meitou); off, robot races never eat, so a captured or recruited Hive Queen
+    /// starves (docs/optional-fixes.md "Hungry robots never eat").
+    /// </summary>
+    public bool HungryRobotsEatFix { get; set; } = true;
+    /// <summary>
     /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint or map item is read
     /// where it lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, they are taken and read as in the game.
     /// </summary>

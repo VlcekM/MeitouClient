@@ -10089,6 +10089,12 @@ msgstr "암살 실패 시 반격 유발"
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "깨어 있는 비우호적 NPC에게 암살을 실패하면 상대가 당신을 위협으로 간주해 반격하거나 도주합니다. 원작에서는 범죄를 신고하지 않는 중립 NPC가 대사로 적대하기 전까지 실패한 시도를 무시합니다."
 
+msgid "Hive Queens can eat"
+msgstr "하이브 여왕 식사 허용"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "하이브 여왕처럼 배고픔 비율이 있는 로봇 종족이 음식을 먹고 보관함에서 가져올 수 있게 합니다. 끄면 로봇 종족이 전혀 먹지 않아 포획하거나 영입한 하이브 여왕이 굶어 죽습니다."
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (최대 {2}%)"
 

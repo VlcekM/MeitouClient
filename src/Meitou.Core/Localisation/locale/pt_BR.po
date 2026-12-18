@@ -10509,6 +10509,12 @@ msgstr "Nocaute furtivo falho provoca retaliação"
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "Um NPC acordado e não aliado que você falha em nocautear com assassinato passa a tratá-lo como ameaça e revida ou foge. No jogo, NPCs neutros que não registram crimes ignoram tentativas falhas até que sua fala ative hostilidade."
 
+msgid "Hive Queens can eat"
+msgstr "Rainhas da Colmeia podem comer"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "Raças robóticas com taxa de fome, como a Rainha da Colmeia, comem alimentos e os buscam no armazenamento. Desligado, raças robóticas nunca comem, fazendo uma Rainha capturada ou recrutada morrer de fome."
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (máx. {2}%)"
 

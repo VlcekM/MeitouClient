@@ -166,6 +166,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.StealthKoRetaliationFix, (w, on) => w.StealthKoRetaliationFix = on);
 
     /// <summary>
+    /// "Hive Queens can eat" (<see cref="UserConfig.FixHungryRobotsEat"/>, <see cref="World.HungryRobotsEatFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch HungryRobotsEat = new(c => c.FixHungryRobotsEat, (c, on) => c.FixHungryRobotsEat = on,
+        w => w.HungryRobotsEatFix, (w, on) => w.HungryRobotsEatFix = on);
+
+    /// <summary>
     /// "Talk across shop counters" (<see cref="UserConfig.CounterTalk"/>, <see cref="World.CounterTalk"/>).
     /// </summary>
     internal static readonly WorldSwitch CounterTalk = new(c => c.CounterTalk, (c, on) => c.CounterTalk = on,
@@ -215,7 +221,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
-        SlaveSale, StealthKoRetaliation, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
+        SlaveSale, StealthKoRetaliation, HungryRobotsEat, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
         CopperDrills, StockBuildings,
     ];
 
