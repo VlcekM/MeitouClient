@@ -10106,3 +10106,6 @@ msgstr "상태 아이콘"
 
 msgid "Show injury cross and sleep icons on squad portraits."
 msgstr "분대 초상화에 부상 십자가와 수면 아이콘을 표시합니다."
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "자신의 화면에만 적용됩니다. 다른 플레이어에게는 그대로 보입니다."

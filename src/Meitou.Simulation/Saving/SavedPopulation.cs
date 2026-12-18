@@ -561,12 +561,11 @@ internal static class SavedCharacters
 
         // The shave the character will have (SlaveSave.Read): the saved one, else the record's when it has no state record.
         bool? shaved = sc.GameState is { } state ? state.Bools.GetValueOrDefault(SlaveSave.ShavedKey) : null;
-        var hiddenSlots = SavedKit.ReadHiddenSlots(sc.GameState);
 
         if (sc.Inventory is not null && appearances is { } source
-            && SavedKit.LoadoutOf(sc.Appearance, savedItems, data.Db, serial, null, hiddenSlots) is { } kit)
+            && SavedKit.LoadoutOf(sc.Appearance, savedItems, data.Db, serial, null, null) is { } kit)
         {
-            SavedKit.SetLimbs(kit, medical, data.Db, hiddenSlots);
+            SavedKit.SetLimbs(kit, medical, data.Db, null);
             look = source.Create(sc.RecordId, kit, shaved);
         }
 
@@ -581,7 +580,7 @@ internal static class SavedCharacters
 
             if (worn is not null)
             {
-                SavedKit.SetLimbs(worn, medical, data.Db, hiddenSlots);
+                SavedKit.SetLimbs(worn, medical, data.Db, null);
                 look = again.Create(sc.RecordId, worn, shaved) ?? look;
             }
         }
@@ -658,6 +657,7 @@ internal static class SavedCharacters
 
         // A look kept from before (a platoon back in the world) or rolled without a saved appearance shows the shave the character has.
         assembly.MatchShave(cold);
+        if (cold.HiddenSlots is { Count: > 0 }) assembly.RefreshLook(cold);
 
         // What it holds that was stolen (the save's `ownedby`).
         if (cold.Inventory is { } carried) context.NoteOwners(carried, faction, data);

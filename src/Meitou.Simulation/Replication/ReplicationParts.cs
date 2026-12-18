@@ -191,6 +191,11 @@ public sealed class ReplicationParts
     Dictionary<int, List<CharacterSnapshot>>? _shopKeepers;
 
     /// <summary>
+    /// The human characters with a local hidden-slots appearance, by their own faction, made on first use (<see cref="OwnLooks"/>).
+    /// </summary>
+    Dictionary<int, List<CharacterSnapshot>>? _ownLooks;
+
+    /// <summary>
     /// The sleepers by the faction that owns a building round them, made on first use (<see cref="SleepersIn"/>).
     /// </summary>
     Dictionary<int, List<CharacterSnapshot>>? _sleepersIn;
@@ -309,6 +314,7 @@ public sealed class ReplicationParts
         _ = ShopKeepers();
         _ = SleepersIn();
         _ = Fighters();
+        _ = OwnLooks();
 
         return production;
     }
@@ -361,6 +367,7 @@ public sealed class ReplicationParts
         AddSources(sources, ShopKeepers(), faction);
         AddSources(sources, SleepersIn(), faction);
         AddSources(sources, Fighters(), faction);
+        AddSources(sources, OwnLooks(), faction);
 
         var singled = new List<CharacterSnapshot>(sources.Count);
         foreach (var c in sources.Values) singled.Add(_world.ForFaction(c, _facts, faction));
@@ -418,6 +425,28 @@ public sealed class ReplicationParts
         }
 
         return _shopKeepers = keepers;
+    }
+
+    /// <summary>
+    /// The human characters with a hidden-slots look (<see cref="CharacterCold.OwnAppearance"/>) when the server keeps hidden slots local
+    /// (<see cref="World.LocalHiddenSlots"/>), by their own faction, in slot order; made on first use.
+    /// </summary>
+    Dictionary<int, List<CharacterSnapshot>> OwnLooks()
+    {
+        if (_ownLooks is not null) return _ownLooks;
+
+        var looks = new Dictionary<int, List<CharacterSnapshot>>();
+        if (!_world.LocalHiddenSlots) return _ownLooks = looks;
+
+        foreach (var human in Humans())
+        {
+            if (human.Faction < 0 || _world.Characters.Cold(human.Id.Slot)?.OwnAppearance is null) continue;
+            if (!looks.TryGetValue(human.Faction, out var list)) looks[human.Faction] = list = [];
+
+            list.Add(human);
+        }
+
+        return _ownLooks = looks;
     }
 
     /// <summary>

@@ -42,6 +42,12 @@ sealed class GameOptions
     public bool FreeBuildingMoves { get; set; }
 
     /// <summary>
+    /// Hidden equipment slots hide gear for all players instead of only the owning player's own view (<c>--shared-hidden-slots</c>; without it
+    /// <see cref="Simulation.ServerScaling.LocalHiddenSlots"/> is on).
+    /// </summary>
+    public bool SharedHiddenSlots { get; set; }
+
+    /// <summary>
     /// Human factions harm each other only at a war both declared (<c>--mutual-war</c>, with --listen; docs/simulation.md "Mutual war").
     /// </summary>
     public bool MutualWar { get; set; }
@@ -585,6 +591,7 @@ sealed class GameOptions
           --no-camera-leash          Let clients' cameras leave their squads (by default only admins' may).
           --force-camera-leash       Keep each client camera but an admin's near its own squads (the default).
           --free-building-moves      with --server: clients may move buildings with the build gizmo past half their size, as their setting says
+          --shared-hidden-slots      with --server: hiding an equipment slot hides it for other players too (default: own view only)
           --no-player-shops          disable multiplayer shop counters
           --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
@@ -915,6 +922,9 @@ sealed class GameOptions
             case "--free-building-moves":
                 g.FreeBuildingMoves = true;
                 break;
+            case "--shared-hidden-slots":
+                g.SharedHiddenSlots = true;
+                break;
             case "--no-player-shops":
                 g.NoPlayerShops = true;
                 break;
@@ -1180,6 +1190,7 @@ sealed class GameOptions
             OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
             LimitBuildingMoves = !FreeBuildingMoves && !StopWithHost,
+            LocalHiddenSlots = !SharedHiddenSlots,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,

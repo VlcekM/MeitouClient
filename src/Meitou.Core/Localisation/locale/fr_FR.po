@@ -10110,3 +10110,6 @@ msgstr "Icônes d'état"
 
 msgid "Show injury cross and sleep icons on squad portraits."
 msgstr "Afficher la croix de blessure et l'icône de sommeil sur les portraits de l'escouade."
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "S'applique uniquement à votre propre vue ; les autres joueurs le voient toujours."

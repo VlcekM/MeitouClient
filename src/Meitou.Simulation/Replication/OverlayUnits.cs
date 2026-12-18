@@ -10,15 +10,15 @@ namespace Meitou.Simulation.Replication;
 internal static class OverlayUnits
 {
     /// <summary>
-    /// The faction's units: the three members only a faction's players differ in.
+    /// The faction's units: the flags and optional local hidden-slots appearance that only a faction's players differ in.
     /// </summary>
-    public static readonly UnitTable Faction = new([FactionFlags()]);
+    public static readonly UnitTable Faction = new([FactionFlags(), OwnAppearanceUnit()]);
 
     /// <summary>
     /// The seat's units: the faction's (the seat's faction is its viewer's) and the seat members of the seat's own: selection, the shown character's
     /// shackle, kit and activity lines, its inventory window, and the talk, knock-out and kidnap facts.
     /// </summary>
-    public static readonly UnitTable Seat = new([FactionFlags(), SeatFlags(), .. SeatMembers()]);
+    public static readonly UnitTable Seat = new([FactionFlags(), OwnAppearanceUnit(), SeatFlags(), .. SeatMembers()]);
 
     /// <summary>
     /// The details of a character a seat of the faction selects or inspects: the seat members the character and the faction decide (skills, HUD,
@@ -35,6 +35,12 @@ internal static class OverlayUnits
         new("InPlayerBuilding", static c => c.InPlayerBuilding, static (c, v) => c.InPlayerBuilding = v),
         new("FightsPlayer", static c => c.FightsPlayer, static (c, v) => c.FightsPlayer = v),
     ]);
+
+    /// <summary>
+    /// The owning faction's hidden-slots look (<see cref="CharacterSnapshot.OwnAppearance"/>), sent only when the server keeps hidden slots local.
+    /// </summary>
+    static CharacterUnit OwnAppearanceUnit() =>
+        PublicUnits.AppearanceUnit("OwnAppearance", static c => c.OwnAppearance, static (c, v) => c.OwnAppearance = v);
 
     /// <summary>
     /// The boolean seat members of the seat's own as bits.

@@ -36,6 +36,12 @@ public sealed record ServerScaling
     public bool LimitBuildingMoves { get; init; }
 
     /// <summary>
+    /// Equipment slot visibility toggles (<see cref="Items.SetSlotHidden"/>) hide gear only for the owning faction's own view, while other players
+    /// see the worn gear normally (on by default on a server, off with <c>--shared-hidden-slots</c>).
+    /// </summary>
+    public bool LocalHiddenSlots { get; init; } = true;
+
+    /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; init; }

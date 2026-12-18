@@ -138,6 +138,12 @@ public sealed class CharacterCold
     public CharacterAppearance? Appearance { get; set; }
 
     /// <summary>
+    /// The character's look with <see cref="HiddenSlots"/> omitted (null when no slots are hidden): sent only to the owning faction when the server
+    /// keeps hidden slots local (<see cref="World.LocalHiddenSlots"/>), or used as the public look otherwise.
+    /// </summary>
+    public CharacterAppearance? OwnAppearance { get; set; }
+
+    /// <summary>
     /// The tick the character appeared at.
     /// </summary>
     public long SpawnedTick { get; set; }
@@ -1078,6 +1084,16 @@ public sealed class CharacterCold
     /// </summary>
     internal CharacterAppearance? DrawnAppearance(ModSystemFaults? faults) =>
         Appearance is { } look && _bulges is not null ? _bulges.Draw(look, faults) : Appearance;
+
+    /// <summary>
+    /// <see cref="OwnAppearance"/> (falling back to <see cref="Appearance"/>) with every layer's bulges, leaving out mods that have faulted in
+    /// <paramref name="faults"/>.
+    /// </summary>
+    internal CharacterAppearance? DrawnOwnAppearance(ModSystemFaults? faults)
+    {
+        var look = OwnAppearance ?? Appearance;
+        return look is not null && _bulges is not null ? _bulges.Draw(look, faults, own: OwnAppearance is not null) : look;
+    }
 
     /// <summary>
     /// The turret a mod has the character man from where it is (null: none; Meitou's, docs/modding.md "Carriers").

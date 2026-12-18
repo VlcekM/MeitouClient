@@ -10110,3 +10110,6 @@ msgstr "Icone di stato"
 
 msgid "Show injury cross and sleep icons on squad portraits."
 msgstr "Mostra la croce di ferita e l'icona del sonno sui ritratti della squadra."
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "Si applica solo alla tua visuale; gli altri giocatori lo vedono comunque."

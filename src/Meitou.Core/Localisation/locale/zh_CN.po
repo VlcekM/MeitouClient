@@ -10919,3 +10919,6 @@ msgstr "状态图标"
 
 msgid "Show injury cross and sleep icons on squad portraits."
 msgstr "在队伍头像上显示受伤十字与昏迷图标。"
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "仅对你自己的视角生效；其他玩家仍会正常看到。"

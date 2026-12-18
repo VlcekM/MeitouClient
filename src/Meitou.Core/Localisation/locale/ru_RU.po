@@ -10114,3 +10114,6 @@ msgstr "Значки состояния"
 
 msgid "Show injury cross and sleep icons on squad portraits."
 msgstr "Показывать крестик ранения и значок сна на портретах отряда."
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "Действует только для вашего вида; другие игроки по-прежнему видят это."

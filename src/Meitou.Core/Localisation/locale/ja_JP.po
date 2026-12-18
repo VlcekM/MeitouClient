@@ -10106,3 +10106,6 @@ msgstr "状態アイコン"
 
 msgid "Show injury cross and sleep icons on squad portraits."
 msgstr "部隊ポートレートに負傷の十字と睡眠アイコンを表示する。"
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "自分の画面のみに適用されます。他のプレイヤーには通常通り表示されます。"

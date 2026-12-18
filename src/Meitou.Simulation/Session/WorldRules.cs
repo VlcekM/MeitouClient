@@ -20,6 +20,11 @@ public sealed record WorldRules
     public bool LimitBuildingMoves { get; init; }
 
     /// <summary>
+    /// Equipment slot visibility toggles only hide gear for the owning faction's own view (<see cref="ServerScaling.LocalHiddenSlots"/>).
+    /// </summary>
+    public bool LocalHiddenSlots { get; init; }
+
+    /// <summary>
     /// The server sends no feedback saves (<see cref="ServerScaling.NoFeedbackSaves"/>).
     /// </summary>
     public bool NoFeedbackSaves { get; init; }
@@ -253,6 +258,7 @@ public sealed record WorldRules
         Seed = world.Seed,
         ForceCameraLeash = world.Settings.Server?.ForceCameraLeash == true,
         LimitBuildingMoves = world.Settings.Server?.LimitBuildingMoves == true,
+        LocalHiddenSlots = world.LocalHiddenSlots,
         NoFeedbackSaves = world.Settings.Server?.NoFeedbackSaves == true,
         MutualWar = world.Players.MutualWar,
         PvpZone = world.PvpZone?.Names ?? "",

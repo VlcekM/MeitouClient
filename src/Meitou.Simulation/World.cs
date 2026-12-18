@@ -764,6 +764,12 @@ public sealed partial class World : IDisposable
     public bool Landlords => Settings.Server?.NoLandlords != true;
 
     /// <summary>
+    /// Whether hidden equipment slots only hide gear for the owning faction's own view (<see cref="ServerScaling.LocalHiddenSlots"/>; on by
+    /// default on a server, off with <c>--shared-hidden-slots</c> and in single player).
+    /// </summary>
+    public bool LocalHiddenSlots => Settings.Server?.LocalHiddenSlots == true;
+
+    /// <summary>
     /// The registers of tracked item copies items leaving the world are told to (<see cref="Trading.ItemsGone"/>), made at the first.
     /// </summary>
     internal Trading.ICopyRegister[]? CopyRegisters { get; set; }

@@ -559,6 +559,7 @@ public sealed class CharacterSnapshot
         InPlayerBuilding = NeutralValues.InPlayerBuilding;
         FightsPlayer = NeutralValues.FightsPlayer;
         HostileToPlayer = NeutralValues.HostileToPlayer;
+        OwnAppearance = NeutralValues.OwnAppearance;
     }
 
     /// <summary>
@@ -571,6 +572,18 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public CharacterAppearance? Appearance { get; internal set; }
+
+    /// <summary>
+    /// Its look with hidden equipment slots omitted, sent only to the owning faction when the server keeps hidden slots local
+    /// (<see cref="Session.WorldRules.LocalHiddenSlots"/>); null otherwise.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public CharacterAppearance? OwnAppearance { get; internal set; }
+
+    /// <summary>
+    /// The look to draw for the viewer: <see cref="OwnAppearance"/> when present, else <see cref="Appearance"/>.
+    /// </summary>
+    public CharacterAppearance? DrawnLook() => OwnAppearance ?? Appearance;
     /// <summary>
     /// Where it stands.
     /// </summary>

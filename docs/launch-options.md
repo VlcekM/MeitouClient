@@ -44,6 +44,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--no-camera-leash` | | off | Let clients' cameras leave their own faction; without it only admins' may ([server rules](replication.md#server-rules)). |
 | `--force-camera-leash` | | on | Keep clients' cameras but admins' near their own faction regardless of local settings; turns a `--no-camera-leash` before it off. |
 | `--free-building-moves` | | off | With `--server`: each client's build gizmo follows its own *Limit building move distance* setting; without it a dedicated server holds every client's gizmo moves to half the building's size ([server rules](replication.md#server-rules)). |
+| `--shared-hidden-slots` | | off | With `--server`: hiding an equipment slot hides it for other players too; without it (`ServerScaling.LocalHiddenSlots`, the default) hiding a slot only applies to the owning faction's own view while other players see the worn gear normally. |
 | `--no-player-shops` | | off | Disable multiplayer counter purchases and orders. Faction barter remains available. |
 | `--no-feedback-saves` | | off | With `--listen`: refuse players' [feedback saves](feedback.md), so a feedback report sent from this server never carries its save. |
 | `--mutual-war` | | off | With `--listen`: each world starts with [mutual war](simulation.md#mutual-war) on (a war needs both factions to declare it; factions not at war cannot attack or rob each other); the host menu can turn it off. |

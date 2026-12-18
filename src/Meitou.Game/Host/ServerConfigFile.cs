@@ -26,7 +26,7 @@ static class ServerConfigFile
         ("--pause-when-empty", false),
         ("--release-normal-speed", true),
         ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--offline-cages-open", false),
-        ("--force-camera-leash", false), ("--no-camera-leash", false), ("--free-building-moves", false),
+        ("--force-camera-leash", false), ("--no-camera-leash", false), ("--free-building-moves", false), ("--shared-hidden-slots", false),
         ("--mutual-war", false), ("--pvp-zone", true), ("--learn-in-place", false), ("--interaction-time", true), ("--nav-prebake", true),
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--vendor-respawn", false),
         ("--daily-restock", false), ("--per-player-vendor-cats", false), ("--boss-respawn", true), ("--nest-respawn", true), ("--loot-respawn", true),
