@@ -568,7 +568,8 @@ sealed class DebugMenu(GameHost host)
 
     /// <summary>
     /// The "Teleport on map" switch, level-triggered: on, every left click on the open Map tab sends the selected characters (else the lead) to the
-    /// clicked spot, and the camera there, until it is switched off (the menu row, or the console's <c>tpmap</c>). The state is the interface's
+    /// clicked spot, and the camera there, until it is switched off (the menu row, or the console's <c>tpmap</c>) or another world is shown (a save
+    /// or a new game loaded, a server joined or left: <see cref="PlayerInterface.Reset"/>). The state is the interface's
     /// (<see cref="WorldMap.MapPickSticky"/>); the map shows a hint with the last result while it is on.
     /// </summary>
     internal void SetMapTeleport(bool on)

@@ -2050,7 +2050,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
-    /// Drops the transient state of the mouse (a drag box, a steering right click): the world it belonged to is gone.
+    /// Drops the transient state of the mouse (a drag box, a steering right click) and the F10 switch "Teleport on map": the world it belonged to is
+    /// gone. A server's client does not offer that switch, so one left on in a game of the player's own would stay on there with no row to end it.
     /// </summary>
     public void Reset()
     {
@@ -2060,6 +2061,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Steering = false;
         Formations.Cancel();
         WorldMap.MapDrag = null;
+        WorldMap.DisarmMapPick();
         (InventoryWindows.Held, InventoryWindows.LiftPress, InventoryWindows.Lifting, InventoryWindows.HeldSerial) = (null, null, null, 0);
         InventoryWindows.Placed = null;
         _selectedFor = null;
