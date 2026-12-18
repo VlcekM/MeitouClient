@@ -393,6 +393,20 @@ public static class CoveredMods
         "Nitoryu", [new(3812165089, 1792351233)], "[MeitouClient] Nitoryu Port", "MeitouNitoryuPort", 3857167195, "SavageBulldog");
 
     /// <summary>
+    /// STuRoK's "Fixcrate - Stack Stolen Items" (workshop 3254455623, matched against its 2024-05-27 update), with SavageBulldog's
+    /// independent feature replacement "[MeitouClient] Lost Property Barrel".
+    /// </summary>
+    static readonly EndorsedPort LostPropertyBarrel = new(
+        "Fixcrate", [new(3254455623, 1716782527)], "[MeitouClient] Lost Property Barrel", "MeitouLostPropertyBarrel", 3858490681, "SavageBulldog");
+
+    /// <summary>
+    /// LEOPARD's "Skill Level Up Info (QoL)" (workshop 3829848328, matched against its 2026-11-21 update), with SavageBulldog's multiplayer port.
+    /// </summary>
+    static readonly EndorsedPort SkillLevelUpInfo = new(
+        "SkillLevelUpInfo", [new(3829848328, 1795297596)], "[MeitouClient] SkillLevelUpInfo Port", "MeitouSkillLevelUpInfoPort",
+        3857956556, "SavageBulldog");
+
+    /// <summary>
     /// Steam Workshop ports Meitou endorses. For originals with alternatives, the first entry is the default offer.
     /// </summary>
     public static IReadOnlyList<EndorsedPort> Endorsed { get; } =
@@ -450,7 +464,7 @@ public static class CoveredMods
         new(null, [new(3799167934)], "[Meitou Client] Uncap Defence Port", null, 3845651234, "dxseba"),
         new("Sparring", [new(3776308916)], "[Meitou] Sparring", "SparringMeitou", 3842016392, "BeatTheCount"),
 
-        CannibalismMultiplayer, SparringMultiplayer, NitoryuMultiplayer,
+        CannibalismMultiplayer, SparringMultiplayer, NitoryuMultiplayer, LostPropertyBarrel, SkillLevelUpInfo,
     ];
 
     /// <summary>
