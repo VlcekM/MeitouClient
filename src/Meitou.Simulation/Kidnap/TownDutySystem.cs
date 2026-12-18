@@ -2241,38 +2241,18 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     const float PointReachSq = 144;
 
     /// <summary>
-    /// How far outside the room's volume a character may stand and still be in it for <see cref="InStoreRoom"/> (engine choice: a walk to a use
-    /// node at the volume's edge stopped a unit outside it).
-    /// </summary>
-    const float StoreRoomMargin = 2;
-
-    /// <summary>
     /// Whether the character at <paramref name="n"/> is at the store <paramref name="id"/>: <c>isAtLocation</c> for a building
     /// (<c>AI::isWithinChoppingRange</c> <c>FUN_14059c6d0</c>, <b>Verified</b>; docs/game/buildings-production.md "Work distance"): a player
     /// machine's operator test (<see cref="Production.ProductionSystem.AtMachine"/>), a container's use test (<see cref="FixtureRegistry.AtFixture"/>):
     /// its use range, doubled once the character stops, at its height, and for a container inside a building from its room
-    /// (<see cref="InStoreRoom"/>). No slack: a walk that ends out of it is a lost walk.
+    /// (<see cref="FixtureRegistry.InStoreRoom"/>). No slack: a walk that ends out of it is a lost walk.
     /// </summary>
     internal static bool AtStore(World world, in CharacterHot n, string id)
     {
         if (world.Machines.Find(id) is not null) return world.SystemOf<Production.ProductionSystem>()?.AtMachine(world, n, id) == true;
 
         return world.Fixtures.Find(id) is { } box && FixtureRegistry.AtFixture(box, n.Position, n.Task == (byte)CharacterTask.GoTo)
-            && InStoreRoom(world, box, n.Position);
-    }
-
-    /// <summary>
-    /// Whether <paramref name="at"/>, taken at the container's height, lies in the room of the building holding the container <paramref name="box"/>
-    /// (within <see cref="StoreRoomMargin"/>); true for a store that is a building of its own or stands in one the sight map holds no room for.
-    /// Engine choice, as a player machine's (docs/game/buildings-production.md "Work distance", #1180: the original's worker walked round through
-    /// the door to a bench against the wall's inside): the use range alone reached through a house's wall, and NPCs took food from a storage inside
-    /// without walking to it (#2061). The container's height, as a walker can stand on the ground under a raised floor the navmesh lacks.
-    /// </summary>
-    static bool InStoreRoom(World world, Fixture box, Vector3 at)
-    {
-        if (box.Id == box.Building || !world.Sight.HasRoom(box.Building)) return true;
-
-        return world.Sight.InRoomOf(box.Building, at with { Y = box.Position.Y }, StoreRoomMargin);
+            && FixtureRegistry.InStoreRoom(world, box, n.Position);
     }
 
     /// <summary>
@@ -2281,27 +2261,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// </summary>
     void WalkToStore(World world, int slot, string id, Vector2 spot, byte mode, TaskType row)
     {
-        var at = world.Buildings.Find(id)?.Position ?? ContainerSpot(world, id, world.Characters.Next[slot].Position);
+        var at = world.Buildings.Find(id)?.Position ?? FixtureRegistry.WalkSpot(world, data.Db, id, world.Characters.Next[slot].Position);
         if (at is { } floor) TaskStart.Walk(world, slot, floor, mode, row, TaskSource.Goal);
         else TaskStart.Walk(world, slot, spot, mode, row, TaskSource.Goal);
-    }
-
-    /// <summary>
-    /// Where a walk to the container <paramref name="id"/> ends: its use node nearest <paramref name="from"/> that stands on a floor within
-    /// <see cref="FixtureRegistry.WorkHeight"/> of the container in its room (the original walks to <c>getPositionMarker</c>, docs/game/buildings-production.md
-    /// "Work distance"), else its position; null for no container. The position lies in the container's collision, and its floor point could be
-    /// the terrain outside the wall, out of <see cref="InStoreRoom"/>.
-    /// </summary>
-    Vector3? ContainerSpot(World world, string id, Vector3 from)
-    {
-        if (world.Fixtures.Find(id) is not { } box) return null;
-
-        Vector3? Stand(Vector3 node) =>
-            world.Walkability.FloorNear(node.X, node.Z, box.Position.Y, FixtureRegistry.WorkHeight) is { } floor && InStoreRoom(world, box, floor)
-                ? floor
-                : null;
-
-        return FixtureRegistry.NodeNear(data.Db, box, from, Stand) ?? box.Position;
     }
 
     /// <summary>
