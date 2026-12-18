@@ -459,7 +459,7 @@ public sealed class SightMap
         if (c?.InWhat is { } held && world.Fixtures.Find(held) is { } fixture)
         {
             // In a bed or cage: in its building, on its floor (docs/formats/collision.md "Floor number").
-            _place[s] = _roomOf.GetValueOrDefault(fixture.Building, -1);
+            _place[s] = HolderRoom(world, fixture);
             _onTop[s] = false;
             _floorOf[s] = FloorOfFixture(fixture);
             _probed[s] = default;
@@ -482,6 +482,22 @@ public sealed class SightMap
             _onTop[s] = false;
             _probed[s] = new Probe(at, -1, prev[s].Generation, _roomsRevision);
         }
+    }
+
+    /// <summary>
+    /// The room of the building a bed or cage stands in: its own room, else that of the building it is placed in (<see cref="Construction.BuildSite.Container"/>,
+    /// Building slot 59), so a character held in a cage placed inside a house is in the house, where its medic stands; -1 outdoors.
+    /// </summary>
+    int HolderRoom(World world, Locks.Fixture fixture)
+    {
+        string? building = fixture.Building;
+        for (int guard = 0; guard < 64 && building is not null; guard++)
+        {
+            if (_roomOf.TryGetValue(building, out int room)) return room;
+            building = world.Buildings.Find(building)?.Container;
+        }
+
+        return -1;
     }
 
     /// <summary>
