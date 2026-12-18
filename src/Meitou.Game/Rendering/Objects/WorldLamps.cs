@@ -80,9 +80,9 @@ internal sealed class WorldLamps : IDisposable
     readonly Dictionary<string, WorldLight[]> _runtime = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The power factor of each placed building's lamps, by building id (1 when not set).
+    /// The power factor of each placed building's lamps, and of its fires kept lit by day (<see cref="DayFires"/>), by building id (1 when not set).
     /// </summary>
-    readonly Dictionary<string, float> _runtimePower = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (float Lamps, float Fires)> _runtimePower = new(StringComparer.Ordinal);
 
     /// <summary>
     /// <see cref="_runtime"/> changed: the lamp list is rebuilt at the next update.
@@ -165,6 +165,11 @@ internal sealed class WorldLamps : IDisposable
     /// Slice in <see cref="_minX"/>..<see cref="_maxZ"/> holding any static lamps with radius above <see cref="BucketSize"/>.
     /// </summary>
     int _largeStart, _largeCount;
+
+    /// <summary>
+    /// Per static lamp in <see cref="_lamps"/>: 0 while unknown, 1 when covered under its room's roof/floors, -1 when uncovered.
+    /// </summary>
+    sbyte[] _lampCovered = [];
 
     /// <summary>
     /// This frame's emitter ids by building (1 on, one per interior building with a binned lamp).
@@ -350,9 +355,10 @@ internal sealed class WorldLamps : IDisposable
 
     /// <summary>
     /// The factor on a placed building's lamps (docs/formats/lights.md "When a light is on": the game's per-update power scale, the building's power
-    /// share); at 0 or below they are hidden. 1 until set.
+    /// share); at 0 or below they are hidden. 1 until set. <paramref name="fires"/> is the factor of its fires while <see cref="DayFires"/> keeps
+    /// them lit: the same without the hour's share in it.
     /// </summary>
-    public void SetRuntimePower(string building, float factor) => _runtimePower[building] = factor;
+    public void SetRuntimePower(string building, float factor, float fires) => _runtimePower[building] = (factor, fires);
 
     /// <summary>
     /// Hides the lamps of a building placed during play (it was removed).
@@ -377,7 +383,19 @@ internal sealed class WorldLamps : IDisposable
     /// The power factor of lamp <paramref name="i"/>: 1 for the world's, the building's factor for a placed building's (its placement id is the
     /// building id).
     /// </summary>
-    float PowerFactor(int i) => i < _worldCount || i >= _lamps!.Length ? 1 : _runtimePower.GetValueOrDefault(_lamps[i].PlacementId, 1);
+    float PowerFactor(int i)
+    {
+        if (i < _worldCount || i >= _lamps!.Length) return 1;
+
+        var (lamps, fires) = _runtimePower.GetValueOrDefault(_lamps[i].PlacementId, (1, 1));
+        return DayFires.Keeps(_lamps[i]) ? fires : lamps;
+    }
+
+    /// <summary>
+    /// The daylight <paramref name="l"/> is switched by: none for one the switches keep lit by day (<see cref="InteriorAllDay"/>,
+    /// <see cref="DayFires"/>), else <paramref name="daylight"/>.
+    /// </summary>
+    float DaylightFor(WorldLight l, float daylight) => l.Interior && InteriorAllDay || DayFires.Keeps(l) ? 0 : daylight;
 
     /// <summary>
     /// Whether a world lamp belongs to a building whose lamps <see cref="SetRuntime"/> replaced (a repaired town house): its key, or a prefix before
@@ -420,7 +438,7 @@ internal sealed class WorldLamps : IDisposable
         foreach (int i in list)
         {
             var l = _lamps[i];
-            if (WorldLights.IsLit(l, l.Interior && InteriorAllDay ? 0 : _switchDaylight > 0 ? 1 : 0) && PowerFactor(i) > 0) return false;
+            if (WorldLights.IsLit(l, DaylightFor(l, _switchDaylight > 0 ? 1 : 0)) && PowerFactor(i) > 0) return false;
         }
         return true;
     }
@@ -469,6 +487,7 @@ internal sealed class WorldLamps : IDisposable
         }
 
         _byPlacement = index;
+        _lampCovered = new sbyte[_lamps.Length];
         BuildBounds(_lamps);
         return _lamps;
     }
@@ -570,7 +589,7 @@ internal sealed class WorldLamps : IDisposable
     /// <summary>
     /// Bins the lamps around <paramref name="eye"/> for this frame (the pulsing and shimmering ones at their power now). <paramref name="daylight"/>
     /// is the game's daylight factor (<see cref="WorldLights.DaylightFactor"/>): night-only lamps are left out above
-    /// <see cref="WorldLights.NightDaylightLimit"/> (interior ones only without <see cref="InteriorAllDay"/>).
+    /// <see cref="WorldLights.NightDaylightLimit"/> (but for those <see cref="DaylightFor"/> keeps).
     /// </summary>
     public void Update(Vector3 eye, WorldObjectRenderer? objects = null, float daylight = 0)
     {
@@ -778,7 +797,7 @@ internal sealed class WorldLamps : IDisposable
     void ConsiderCandidate(int i, WorldLight l, Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
     {
         if (DebugOff.Count > 0 && DebugOff.Contains(i)) return;
-        if (!WorldLights.IsLit(l, l.Interior && InteriorAllDay ? 0 : daylight) || PowerFactor(i) <= 0) return;
+        if (!WorldLights.IsLit(l, DaylightFor(l, daylight)) || PowerFactor(i) <= 0) return;
 
         string? owner = l.Interior ? l.PlacementId : l.ContainerId;
         var room = owner is null ? null : RoomOf(l, objects);
@@ -786,9 +805,30 @@ internal sealed class WorldLamps : IDisposable
         // An unloaded or degenerate room must not turn its lights into unbounded outdoor lamps.
         if (owner is not null && (room is null || room.Footprint.Length < 3 || RoomFootprint(room).Length > MaxRoomEdges)) return;
 
+        // A closed building's indoor lamps stay off (matches original FUN_14054b130); uncovered rooftop lights stay lit.
+        if (room is not null && objects is not null && objects.IsClosedBuilding(room.PlacementId) && (l.Interior || LampCovered(i, l.Position, room)))
+            return;
+
+        // A light goes with its building's meshes and flame: no pool of light from a torch the view does not show.
+        if (objects is not null && objects.LightHidden(l)) return;
+
         float dx = l.Position.X - eye.X, dz = l.Position.Z - eye.Z;
         float outside = MathF.Max(MathF.Sqrt(dx * dx + dz * dz) - l.Radius, 0);
         _candidates.Add((i, room, outside, CellCount(l, x0, z0)));
+    }
+
+    /// <summary>
+    /// Whether lamp <paramref name="index"/> lies under <paramref name="room"/>'s ceiling/roof collision, cached per static lamp.
+    /// </summary>
+    bool LampCovered(int index, Vector3 position, InteriorVolume room)
+    {
+        if ((uint)index >= (uint)_lampCovered.Length) return room.Covered(position);
+        sbyte cached = _lampCovered[index];
+        if (cached != 0) return cached > 0;
+
+        bool covered = room.Covered(position);
+        _lampCovered[index] = covered ? (sbyte)1 : (sbyte)-1;
+        return covered;
     }
 
     /// <summary>

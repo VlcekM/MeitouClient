@@ -565,6 +565,11 @@ public static class Enhancements
             "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; "
                 + "Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; "
                 + "they live on as before (docs/render-objects.md)"),
+        new("dayfires", "Fires by day", "night only", "day and night",
+            () => Objects.DayFires.Enabled, v => Objects.DayFires.Enabled = v,
+            "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just "
+                + "before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only "
+                + "(docs/render-lights.md)"),
         new("glass", "Glass bottles", "solid", "see-through",
             () => Objects.GlassBottles.Enabled, v => Objects.GlassBottles.Enabled = v,
             "the game draws its sake and rum bottles solid; Meitou draws them as glass: the scene behind bent and tinted through the walls, "

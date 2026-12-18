@@ -664,9 +664,10 @@ static class AtmosphereShaders
         vec3 stageLight(vec3 albedo, vec3 n, vec3 v, vec3 l, float gloss, bool hdr) { return rttLight(albedo, n, v, l, gloss, hdr, vec3(clamp(dot(n, l), 0.0, 1.0)), 0.6); }
         // What a lit fragment writes to the GI resolve's surface target (GiResolveShaders.WithAlbedo; RGBA32UI, 0: no probes here), set by kenshiLight:
         // x, y the shading normal's octahedral position (16 bits each), z sqrt(albedo) red | green << 8, w blue | takes the probes << 8 | interior << 9 | gloss << 10
-        // (with the reflections on: 1 + gloss * 62, else 0) | traced << 16 | receiver << 17 (with the traced sun, docs/render-shadows.md "Traced sun": also from the
+        // (with the reflections on or the lamps traced: 1 + gloss * 62, else 0) | traced << 16 | receiver << 17 (with the traced sun, docs/render-shadows.md "Traced sun": also from the
         // programs that read the probes themselves) | lamp receiver << 19 (a character, with its normal and albedo, while the lamps are traced) | puddle << 20
-        // (atmoPuddle, with the reflections on; a lamp receiver's bits 20-31 are its own, CharacterShaders).
+        // (atmoPuddle, with the reflections on; a lamp receiver's bits 20-31 are its own, CharacterShaders) | plant << 22 and its gloss * 31 << 23 (grass
+        // and foliage, with their normal and albedo, while the lamps are traced).
         uvec4 giAlbedoOut = uvec4(0u);
         bool giInterior = false;
         // An interior fragment seen from the street (BuildingLodShaders: the outward walls of a viewed building's shell): bit 30 of its surface, on
@@ -676,8 +677,8 @@ static class AtmosphereShaders
         // 0 solid, 1 grass, 2 foliage cards, 3 characters; below 0: stays with the cascades (impostors, whose quad is not their surface).
         vec3 tracedSunOut = vec3(0.0);
         // The luminances of the lamps' light a fragment took, written beside the sun's term (its alpha): the diffuse (skin's band in it) and the specular (the
-        // surface's highlights in it), apart as they differ in hue. The lamps' traced shadows take a blocked lamp's share of exactly those back on a character
-        // (LampShadowShaders.Apply).
+        // surface's highlights in it), apart as they differ in hue. The lamps' traced shadows take a blocked lamp's share of exactly those back on a character,
+        // and no more than that specular on the world (LampShadowShaders.Apply).
         float lampDiffuseOut = 0.0, lampSpecularOut = 0.0;
         // Linear lighting's lamps (kenshiLight): their light, written apart (location 3, GiResolveShaders.WithAlbedo) while the opaque scene keeps it
         // there (uLightModel.w, Sky.LightModel.Apart), for the lamps' traced shadows to take light off it and LinearLightPass to add it to the hazed scene.
@@ -805,6 +806,14 @@ static class AtmosphereShaders
                 uvec3 c = uvec3(sqrt(clamp(albedo, 0.0, 1.0)) * 255.0 + 0.5);
                 giAlbedoOut = uvec4(o, c.r | (c.g << 8), c.b | 524288u | (giInterior ? 512u : 0u) | (giAlbedoOut.w & 458752u));
             }
+            // Grass and foliage the same way with bit 22, their gloss in bits 23-27 (bits 10-15 would have the reflections trace them): what moves shades
+            // them from a lamp (LampShadowShaders lampPlant).
+            else if (atmoReceiver > 0 && (int(uGiParams.z + 0.5) & 16) != 0)
+            {
+                uvec2 o = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
+                uvec3 c = uvec3(sqrt(clamp(albedo, 0.0, 1.0)) * 255.0 + 0.5);
+                giAlbedoOut = uvec4(o, c.r | (c.g << 8), c.b | 4194304u | (uint(gloss * 31.0 + 0.5) << 23) | (giAlbedoOut.w & 458752u));
+            }
             #endif
             // Every lit fragment of an interior says so (bit 9), whatever else it writes.
             if (giInterior) giAlbedoOut.w |= 512u;
@@ -821,13 +830,14 @@ static class AtmosphereShaders
                 uvec2 o = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
                 uvec3 c = uvec3(sqrt(clamp(albedo, 0.0, 1.0)) * 255.0 + 0.5);
                 uint stored = c.b | (useGi || lampSurface ? 256u : 0u) | (giInterior ? 512u : 0u);
-                if ((giFlags & 2) != 0) stored |= (uint(gloss * 62.0 + 0.5) + 1u) << 10;
+                bool glossStored = (giFlags & 18) != 0;   // for the reflections and the traced lamps' highlights
+                if (glossStored) stored |= (uint(gloss * 62.0 + 0.5) + 1u) << 10;
                 stored |= giAlbedoOut.w & 458752u;   // the traced sun's bits 16-18, written above
                 // A metal's specular colour beside its gloss (red and green over the albedo's, blue and bit 28 in the fourth word): the reflections weigh
                 // what they change by this fragment's own environment BRDF (SsrShaders.Apply). Read as a dielectric's, a metal kept its whole reflection
                 // of the sky in a shut room.
                 uint specular = 0u;
-                if ((giFlags & 2) != 0 && atmoMetalness > 0.0)
+                if (glossStored && atmoMetalness > 0.0)
                 {
                     uvec3 s = uvec3(sqrt(clamp(specColour, 0.0, 1.0)) * 255.0 + 0.5);
                     specular = (s.r << 16) | (s.g << 24);

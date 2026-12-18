@@ -1095,7 +1095,7 @@ static class GiShaders
             uvec4 surface;
             ivec2 px = ssrPick(cell * int(cam.sizes.z), int(cam.sizes.z), ivec2(cam.sizes.xy), surface);
             if (px.x < 0) return;
-            float gloss = ssrGloss(surface);
+            float gloss = storedGloss(surface);
             if (ssrWeight(gloss) <= 0.0) return;
             float depth = texelFetch(uNearDepth, px, 0).r;
             if (depthIsSky(depth)) return;

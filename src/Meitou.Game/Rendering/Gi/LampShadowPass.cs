@@ -227,7 +227,7 @@ sealed unsafe class LampShadowPass : IDisposable
         Right = new Vector4(view.Right, view.Footprint),
         Up = new Vector4(view.Up, view.Phase),
         Back = new Vector4(view.Back, Sky.LightModel.Apart ? Sky.LightModel.LampResponse : 0),   // linear lighting's lamps, written apart
-        Eye = new Vector4(view.Eye, 0),
+        Eye = new Vector4(view.Eye, Sky.LightModel.NormalisedSpecular ? 1 : 0),
         Origin = origin,
         PlanesTan = new Vector4(view.NearPlanes, view.Tan.X, view.Tan.Y),
         Size = size,
@@ -477,11 +477,6 @@ sealed unsafe class LampShadowPass : IDisposable
     /// The side in pixels of the cells a lamp's pass works on; a mask holds 2048, a screen wider than that takes all its cells.
     /// </summary>
     const int CellSize = 64, MaxCells = LampShadowShaders.MaxCells;
-
-    /// <summary>
-    /// How far under a mover's sphere the ground is taken to be, for how far its shadow reaches.
-    /// </summary>
-    const float GroundMargin = 60;
 
     /// <summary>
     /// The rounds' dispatch arguments, maps and lists (<see cref="LampShadowShaders.Classify"/>, laid out by <see cref="ListLayout"/>).
@@ -1130,10 +1125,12 @@ sealed unsafe class LampShadowPass : IDisposable
     }
 
     /// <summary>
-    /// Grows <paramref name="box"/> (pixels) by where a sphere's shadow from <paramref name="l"/> can fall: the sphere and its shadow's end on the
-    /// ground under it, or the lamp's reach. False: the lamp cannot reach it.
+    /// Grows <paramref name="box"/> (pixels) by where a sphere's shadow from <paramref name="l"/> can fall: the cone from the lamp round the sphere,
+    /// from the sphere's near side to the lamp's reach (every direction with the lamp inside the sphere, as a lantern its bearer carries). Never less
+    /// than the shadow: where it ends on the ground is the depth's to say (<see cref="LampShadowShaders.Classify"/>), since the ground can drop away
+    /// behind the sphere. False: the lamp cannot reach it.
     /// </summary>
-    static bool Cover(WorldLight l, Vector3 centre, float radius, in LampShadowView view, in Matrix4x4 toClip, ref Vector4 box)
+    internal static bool Cover(WorldLight l, Vector3 centre, float radius, in LampShadowView view, in Matrix4x4 toClip, ref Vector4 box)
     {
         var v = centre - l.Position;
         float dist = v.Length();
@@ -1146,13 +1143,13 @@ sealed unsafe class LampShadowPass : IDisposable
             if (outside > half * 1.04f) return false;
         }
 
-        var dir = dist > 1e-3f ? v / dist : Vector3.UnitY * -1;
-        float along = MathF.Max(l.Radius - dist + radius, 0);
-        if (dir.Y < -1e-3f) along = MathF.Min(along, (centre.Y - radius - GroundMargin - centre.Y) / dir.Y);
-
-        Grow(centre, radius, view, toClip, ref box);
-        float scale = dist > radius ? (dist + along) / dist : 1;
-        Grow(centre + dir * along, radius * scale, view, toClip, ref box);
+        // The cone's points at a distance s from the lamp lie in the ball of radius s sin round the point s cos along its axis (its half-angle's sine and
+        // cosine), and the balls of the distances between two lie in those two's hull: the box of both ends holds the whole cone between them.
+        var dir = dist > 1e-3f ? v / dist : -Vector3.UnitY;
+        float sin = dist > radius ? radius / dist : 1, cos = MathF.Sqrt(1 - sin * sin);
+        float near = MathF.Max(dist - radius, 0);
+        Grow(l.Position + dir * (near * cos), near * sin, view, toClip, ref box);
+        Grow(l.Position + dir * (l.Radius * cos), l.Radius * sin, view, toClip, ref box);
         return true;
     }
 
@@ -1168,9 +1165,22 @@ sealed unsafe class LampShadowPass : IDisposable
             return;
         }
 
-        float x = (clip.X / clip.W + 1) * 0.5f * view.Size.X, y = (clip.Y / clip.W + 1) * 0.5f * view.Size.Y;
-        float rx = radius / (view.Tan.X * clip.W) * 0.5f * view.Size.X + 2, ry = radius / (view.Tan.Y * clip.W) * 0.5f * view.Size.Y + 2;
-        box = new Vector4(MathF.Min(box.X, x - rx), MathF.Min(box.Y, y - ry), MathF.Max(box.Z, x + rx), MathF.Max(box.W, y + ry));
+        var (x0, x1) = Silhouette(clip.X, clip.W, radius, view.Tan.X, view.Size.X);
+        var (y0, y1) = Silhouette(clip.Y, clip.W, radius, view.Tan.Y, view.Size.Y);
+        box = new Vector4(MathF.Min(box.X, x0), MathF.Min(box.Y, y0), MathF.Max(box.Z, x1), MathF.Max(box.W, y1));
+    }
+
+    /// <summary>
+    /// The first and last pixel along one screen axis of a sphere wholly before the eye's plane, 2 pixels wider: where the planes through the eye that
+    /// touch it cross the screen. Its radius over its depth falls short of them close to the eye and towards the screen's edges.
+    /// </summary>
+    static (float First, float Last) Silhouette(float clip, float depth, float radius, float tan, float size)
+    {
+        float across = clip * tan;
+        float scale = 1 / (depth * depth - radius * radius);
+        float middle = across * depth * scale;
+        float half = radius * MathF.Sqrt(across * across + depth * depth - radius * radius) * scale;
+        return (((middle - half) / tan + 1) * 0.5f * size - 2, ((middle + half) / tan + 1) * 0.5f * size + 2);
     }
 
     #endregion

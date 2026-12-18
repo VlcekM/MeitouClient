@@ -170,7 +170,14 @@ public sealed record PlacedLight(
     Vector3 Position,
     Vector3 Direction,
     float Power,
-    int Function = -1);
+    int Function = -1)
+{
+    /// <summary>
+    /// The light of an open fire (docs/formats/lights.md "Open fires"): it flickers or shimmers and its building carries an EFFECT, the flame. True
+    /// of the campfire, the cooking pit and the torches; of no electric lamp.
+    /// </summary>
+    public bool OpenFire { get; init; }
+}
 
 /// <summary>
 /// An EFFECT instance of a placed building (docs/formats/lights.md, "Effects on buildings"): a campfire's fire, a furnace's smoke.
@@ -669,6 +676,11 @@ public static class WorldObjectLayout
         public int DoorIndex = -1;
 
         /// <summary>
+        /// An EFFECT instance was met, whether or not <see cref="Effects"/> are wanted.
+        /// </summary>
+        public bool HasEffect;
+
+        /// <summary>
         /// The last position-marker part's marker (<see cref="PositionMarker"/>).
         /// </summary>
         public Vector3? Marker;
@@ -729,6 +741,7 @@ public static class WorldObjectLayout
 
         // The building's scene node: position and rotation, no scale (each part node carries the scale).
         a.Node = Matrix4x4.CreateFromQuaternion(Normalized(rotation)) * Matrix4x4.CreateTranslation(position);
+        int firstLight = lights?.Count ?? 0;
         AddParts(a, building, a.Node, 0);
 
         // The interior parts are chosen from the "interior" list after the generator is seeded again with the same seed (zones.md).
@@ -739,7 +752,19 @@ public static class WorldObjectLayout
             AddParts(a, building, a.Node, 0, "interior");
         }
 
+        if (a.HasEffect && lights is not null) MarkOpenFires(lights, firstLight);
         return a;
+    }
+
+    /// <summary>
+    /// Marks the fires (<see cref="PlacedLight.OpenFire"/>) among the lights from <paramref name="first"/> on, of a building that carries an EFFECT:
+    /// a Holy torch lists its light on the BUILDING and its flame on a part, so the building decides, not the light's holder.
+    /// </summary>
+    static void MarkOpenFires(List<PlacedLight> lights, int first)
+    {
+        for (int i = first; i < lights.Count; i++)
+            if ((WorldLightEffect)lights[i].Light.GetInt("effect") is WorldLightEffect.Flicker or WorldLightEffect.Shimmer)
+                lights[i] = lights[i] with { OpenFire = true };
     }
 
     /// <summary>
@@ -999,8 +1024,11 @@ public static class WorldObjectLayout
                 a.Random.Next();
                 a.Lights?.Add(PlaceLight(a, holder, holderNode, instance, target, power));
             }
-            else if (target.Type == FcsRecordType.Effect && a.Effects is { } effects)
+            else if (target.Type == FcsRecordType.Effect)
             {
+                a.HasEffect = true;
+                if (a.Effects is not { } effects) continue;
+
                 // Unlike a light's, the effect node's offset is not multiplied by the building scale.
                 Matrix4x4.Decompose(holderNode, out _, out var turn, out _);
                 var position = Vector3.Transform(instance.Position, holderNode);

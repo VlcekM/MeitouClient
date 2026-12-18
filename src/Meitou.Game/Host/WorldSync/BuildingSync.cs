@@ -130,7 +130,7 @@ sealed class BuildingSync(GameHost host)
 
         foreach (var m in snapshot.Machines)
             if (m.Power is { Kind: Simulation.Production.PowerKind.Consumer } && _litBuildings.Contains(m.Site))
-                lamps.SetRuntimePower(m.Site, LampPower(m));
+                lamps.SetRuntimePower(m.Site, LampPower(m), FirePower(m));
     }
 
     /// <summary>
@@ -138,7 +138,13 @@ sealed class BuildingSync(GameHost host)
     /// is the machine's own (<c>EfficiencyView.Power</c>), which stays 0 for a switched-off lamp whose draw the frame no longer lists.
     /// </summary>
     internal static float LampPower(Simulation.Production.MachineSnapshot m) =>
-        m.Efficiency is { Active: true } e ? e.Power * e.Health : 0;
+        m.Efficiency is { Active: true } ? FirePower(m) : 0;
+
+    /// <summary>
+    /// As <see cref="LampPower"/> whatever the hour (slot 164 is a torch post's "not daytime"), for a fire kept lit by day
+    /// (<see cref="Rendering.Objects.DayFires"/>).
+    /// </summary>
+    static float FirePower(Simulation.Production.MachineSnapshot m) => m.Efficiency is { } e ? e.Power * e.Health : 0;
 
     /// <summary>
     /// The outposts the foliage placer was last given.
@@ -331,11 +337,14 @@ sealed class BuildingSync(GameHost host)
         var placed = new List<PlacedLight>();
         WorldObjectLayout.Building(db, record, site.Id, site.Position, site.Rotation, new BuildingState { Identity = site.Id }, placed);
 
-        // Engine choice: a camp piece's parent only puts it in its home's interior for drawing; its lamp keeps the rule it had without one.
+        // Engine choice: a camp piece's parent only puts it in its home's interior for drawing; its lamp keeps the rule it had without one and
+        // shows while the piece does.
         // An indoor fixture's light is bounded by its parent's mask (docs/render-lights.md).
         string? room = site.Outside || site.CampTown != FixtureTown.None ? null : site.Parent;
         bool indoors = WorldLights.IsIndoors(record, room is not null);
-        lamps.SetRuntime(site.Id, placed.Select(p => RoomLight(p, indoors, room)));
+        var placement = Placement(site);
+        var standing = StandingView.Of(placement, LevelState(placement), site.Position);
+        lamps.SetRuntime(site.Id, placed.Select(p => RoomLight(p, indoors, room) with { Standing = standing }));
     }
 
     /// <summary>
@@ -410,7 +419,8 @@ sealed class BuildingSync(GameHost host)
     {
         host.ObjectSpace?.ClearRuntime();
         host.ActiveLamps?.ClearRuntime();
-        foreach (string id in _effectBuildings) host.ActiveEffects?.RemoveBuildingEffects(id);   // the world's own building effects stay
+        foreach (string id in _effectBuildings) host.ActiveEffects?.RemoveBuildingEffects(id);
+        host.TownChanges.RestoreLevelEffects(_effectBuildings.Where(id => ShownBuildings.GetValueOrDefault(id)?.LevelPlacement is not null));
         _effectBuildings.Clear();
         _litBuildings.Clear();
         _levelOwners = null;

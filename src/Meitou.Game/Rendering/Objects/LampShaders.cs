@@ -195,6 +195,21 @@ static class LampShaders
             float ess = clamp(c0 + a * (c1 + a * (c2 + a * c3)), 0.25, 1.0);
             return 1.0 + specColour * (1.0 / ess - 1.0);
         }
+        // A lamp's highlight per unit of its light and of N.L (the sun's, CalcPunctualLight).
+        vec3 lampGlint(vec3 n, vec3 v, vec3 l, float a, float a2, vec3 specColour)
+        {
+            vec3 h = normalize(v + l);
+            float nh = clamp(dot(n, h), 0.0, 1.0), lh = clamp(dot(l, h), 0.0, 1.0);
+            float denom = max(nh * nh * (a2 - 1.0) + 1.0, 1e-6);
+            float D = a2 / (3.14159265358979 * denom * denom);
+            float fresnel = exp2((-5.55473 * lh - 6.98316) * lh);
+            float k2 = a * 0.5, vis = 1.0 / (lh * lh * (1.0 - k2 * k2) + k2 * k2);
+            // lampModel.x: the specular made consistent with the diffuse (Sky.LightModel.SpecularNormalisation) and punctual multi-scatter.
+            float norm = lampModel.x > 0.5 ? LIGHT_SPECULAR_NORM : 1.0;
+            vec3 glint = D * (specColour * vis + (1.0 - specColour) * fresnel * vis);
+            if (lampModel.x > 0.5) glint *= lightPunctualMultiScatter(specColour, a, dot(n, v));
+            return glint / 3.14159265358979 * norm;
+        }
         // The lamps around a surface point, added like the sun (diffuse to be multiplied by the albedo, and the specular), unshadowed as in the game.
         // specColour: the surface's specular colour (F0), fresnelDiffuse the diffuse's share, as the sun's (deferred.hlsl light_fs: a metal's F0 is its
         // albedo, CalcPunctualLight's diffuse takes FresnelDiffuse of it).
@@ -269,17 +284,8 @@ static class LampShaders
                 radiance *= tuned ? pow(seen, lampModel.z) : seen;
                 diffuse += 3.14159265358979 * diffuseNl * radiance * fresnelDiffuse;
                 #ifndef LAMP_DIFFUSE_ONLY
-                vec3 h = normalize(v + l);
-                float nh = clamp(dot(n, h), 0.0, 1.0), lh = clamp(dot(l, h), 0.0, 1.0);
-                float denom = max(nh * nh * (a2 - 1.0) + 1.0, 1e-6);
-                float D = a2 / (3.14159265358979 * denom * denom);
-                float fresnel = exp2((-5.55473 * lh - 6.98316) * lh);
-                float k2 = a * 0.5, vis = 1.0 / (lh * lh * (1.0 - k2 * k2) + k2 * k2);
-                // lampModel.x: the specular made consistent with the diffuse (Sky.LightModel.SpecularNormalisation) and punctual multi-scatter.
-                float norm = lampModel.x > 0.5 ? LIGHT_SPECULAR_NORM : 1.0;
-                vec3 glint = nl * D * (specColour * vis + (1.0 - specColour) * fresnel * vis);
-                if (lampModel.x > 0.5) glint *= lightPunctualMultiScatter(specColour, a, dot(n, v));
-                specular += radiance * glint / 3.14159265358979 * norm;
+                vec3 glint = nl * lampGlint(n, v, l, a, a2, specColour);
+                specular += radiance * glint;
                 #endif
             }
         }

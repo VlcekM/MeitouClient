@@ -553,7 +553,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// <summary>
     /// See <see cref="_lampShadows"/>.
     /// </summary>
-    (Gi.MetalGiResolve.Pass Pass, SamplerSlot Lost, SamplerSlot Total, SamplerSlot Total1, SamplerSlot Plain, SamplerSlot Specular,
+    (Gi.MetalGiResolve.Pass Pass, SamplerSlot Lost, SamplerSlot Total, SamplerSlot Total1, SamplerSlot Specular,
         UniformHandle SpecularOn, UniformHandle LampLinear)? _lampApply;
 
     /// <summary>
@@ -614,13 +614,14 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         var a = _lampApply ??= MakeLampApply(resolve);
         var view = new Gi.MetalGiResolve.View(_eye, _view, _fov, _aspect, _nearPlane, _farPlane);
         resolve.SetView(a.Pass, _ctx.Depth, _ctx.Albedo, view, width, height, 1);
+        var term = TracedSun ? _tracedTerm : null;   // its alpha: the lamps' highlights a fragment took
         foreach (var (slot, texture) in (ReadOnlySpan<(SamplerSlot, GpuTexture)>)[(a.Lost, filtered), (a.Total, total), (a.Total1, total1),
-            (a.Plain, total), (a.Specular, total)])
+            (a.Specular, term ?? total)])
         {
             a.Pass.P.Bind(slot, new SampledTexture(resolve.Point, texture.View()));
         }
 
-        a.Pass.P.Set(a.SpecularOn, 0f);
+        a.Pass.P.Set(a.SpecularOn, term is not null ? 1f : 0f);
 
         // Linear lighting's lamps written apart: the lost light comes off their own light, unhazed.
         var apart = LampsApart;
@@ -674,12 +675,12 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// <summary>
     /// The lamp shadows' apply pass and its handles.
     /// </summary>
-    static (Gi.MetalGiResolve.Pass, SamplerSlot, SamplerSlot, SamplerSlot, SamplerSlot, SamplerSlot, UniformHandle, UniformHandle) MakeLampApply(
+    static (Gi.MetalGiResolve.Pass, SamplerSlot, SamplerSlot, SamplerSlot, SamplerSlot, UniformHandle, UniformHandle) MakeLampApply(
         Gi.MetalGiResolve resolve)
     {
         var pass = resolve.Program(Rendering.Gi.LampShadowShaders.Apply, "metal lamp shadows");
         var p = pass.P;
-        return (pass, p.Sampler("uLost"), p.Sampler("uTotal"), p.Sampler("uTotal1"), p.Sampler("uPlain"), p.Sampler("uSpecular"),
+        return (pass, p.Sampler("uLost"), p.Sampler("uTotal"), p.Sampler("uTotal1"), p.Sampler("uSpecular"),
             p.Uniform("uSpecularOn"), p.Uniform("uLampLinear"));
     }
 

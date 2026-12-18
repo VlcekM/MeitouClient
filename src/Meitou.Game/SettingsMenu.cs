@@ -898,7 +898,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             "Anti-aliasing" or "Weather particles" => "Hidden",
             "Shadows" or "Traced sun shadows" or "Contact shadows" or "Moving shadows" or "Lamp shadows" or "Soft grazing sun"
                 or WorldFrame.TracedGrassSwitch or "Light through grass" or "PBR highlights"
-                or "Linear lighting" => "Lighting",
+                or "Linear lighting" or "Fires by day" => "Lighting",
             "Indirect light" or "Indoor GI" or "Hybrid GI" or "Ambient occlusion" or "Ground-truth occlusion" or "Light shafts" or "Planetshine"
                 or WorldFrame.GiRelocateSwitch or WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch
                 or WorldFrame.GiRaysSwitch or WorldFrame.GiCharactersSwitch or WorldFrame.GiBounceIntensitySlider
