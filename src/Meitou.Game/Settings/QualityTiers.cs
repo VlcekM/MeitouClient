@@ -132,8 +132,8 @@ sealed class QualityTiers(SettingsMenu menu)
         new("Water beads", false, false, true, High: true),
         new("Rain drops and puddles", false, false, true, High: true),
 
-        // The terrain-object blend (docs/render-objects.md "Terrain-object blend"): GPU +1.3 to 1.4 ms at the Hub and +0.8 ms in Heft's rocks (RTX
-        // 3060 Laptop, 1080p, switched in one session, two sessions), the objects' band and the ground side pass. On from High.
+        // The terrain-object blend (docs/render-objects.md "Terrain-object blend"): GPU +0.9 ms at the Hub and +0.5 ms in Heft's rocks (RTX 3060
+        // Laptop, 1080p, switched in one session), the objects' band pass and the ground side pass. On from High.
         new("Ground blend", false, false, true, High: true),
 
         // The contact shadows: 0.4-0.8 ms at High (same machine). From Ultra, where they act only without the traced sun (it replaces them).
