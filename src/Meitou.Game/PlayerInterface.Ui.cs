@@ -687,17 +687,31 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
+    /// The character editor's screen id.
+    /// </summary>
+    internal const string EditorScreen = "editor";
+
+    /// <summary>
+    /// The character the editor shows, as <paramref name="snapshot"/> has it; null with the editor closed or for one not in the world (a new
+    /// game's recruits before they start).
+    /// </summary>
+    internal static CharacterSnapshot? EditedCharacter(WorldSnapshot snapshot, CharacterId? editing) =>
+        editing is { } id ? snapshot.Characters.FirstOrDefault(c => c.Id == id) : null;
+
+    /// <summary>
     /// Whether a screen of <paramref name="kind"/> shows a character's item cells.
     /// </summary>
     static bool IsItemWindow(string kind) => kind is "inventory" or "bag" or "limbs" or "loot" or "loot-bag";
 
     /// <summary>
-    /// The character <paramref name="screen"/> shows: a character window's own, the NPC talked to, else the selected (the HUD's lead without one).
+    /// The character <paramref name="screen"/> shows: a character window's own, the NPC talked to, the character editor's current one, else the
+    /// selected (the HUD's lead without one).
     /// </summary>
     CharacterSnapshot? ScreenCharacter(string screen, string kind, WorldSnapshot snapshot)
     {
         if (IsItemWindow(kind)) return InventoryWindows.WindowCharacter(screen);
         if (kind == "dialogue") return snapshot.Conversation is { } talk ? snapshot.Characters.FirstOrDefault(c => c.Id == talk.Npc) : null;
+        if (kind == EditorScreen) return EditedCharacter(snapshot, CharacterEditor.EditorFocus?.Character);
 
         var selected = Selected().FirstOrDefault();
         return kind == UiScreens.Hud ? selected ?? Lead() : selected;
