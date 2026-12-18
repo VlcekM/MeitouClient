@@ -66,7 +66,6 @@ internal sealed class OverviewCraftTab
         var col3R = new UiRect(col2R.X + col2W + colGap, topR.Y, col3W, topR.Height);
 
         _hoveredQueueIndex = -1;
-        _hoveredItemKey = null;
 
         DrawStationsColumn(canvas, prod, stations, col1R, s);
 
@@ -172,6 +171,7 @@ internal sealed class OverviewCraftTab
                     if (clicked)
                     {
                         player.Production.CraftFocus = opt.Key;
+                        _hoveredItemKey = opt.Key;
                         if (opt.Unlocked)
                             player.Say(new QueueCraft(site, opt.Key) { Tick = player.Session.CommandTick });
                     }
