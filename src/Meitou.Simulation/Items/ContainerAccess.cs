@@ -146,16 +146,19 @@ public static class ContainerAccess
 
     /// <summary>
     /// The start of a container order: the walk to it, or, in reach on its floor, the opening where the character stands. A machine's walk goes
-    /// where its operators walk (<see cref="Production.ProductionSystem.MachineGoal"/>), as its position can lie inside it.
+    /// where its operators walk (<see cref="Production.ProductionSystem.MachineGoal"/>), as its position can lie inside it; a container's to its
+    /// walk spot (<see cref="Locks.FixtureRegistry.WalkSpot"/>).
     /// </summary>
     internal static void StartContainer(World world, int slot, OrderEntry order)
     {
         var at = world.Characters.Next[slot].Position;
-        var goal = IsMachine(world, order.Site) ? world.SystemOf<Production.ProductionSystem>()?.MachineGoal(world, order.Site, at) : null;
-        var request = new TaskRequest(CharacterTask.GoTo, order.Row, TaskSource.Order) { Site = order.Site, Point = goal ?? order.Point,
-                Detail = order.Detail };
         bool walk = order.Row != Meitou.Data.Gameplay.Ai.TaskType.LootTarget
             || !InReach(world, slot, order.Site, at, order.Point);
+        var goal = !walk ? null
+                : IsMachine(world, order.Site) ? world.SystemOf<Production.ProductionSystem>()?.MachineGoal(world, order.Site, at)
+                : WalkSpot(world, order.Site, at);
+        var request = new TaskRequest(CharacterTask.GoTo, order.Row, TaskSource.Order) { Site = order.Site, Point = goal ?? order.Point,
+                Detail = order.Detail };
         TaskStart.Start(world, slot, walk ? request : request with { Task = CharacterTask.Idle });
 
         // In reach the window opens at once, so also while paused (the order applies between ticks), as the original's loot task start opens it.
@@ -270,16 +273,37 @@ public static class ContainerAccess
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> at <paramref name="at"/> reaches container <paramref name="site"/> at <paramref name="point"/>:
-    /// within <see cref="ContainerReach"/> on its floor, or where the mod that has it lets it reach (<see cref="IContainerSource.Reaches"/>); a
-    /// machine where its operators reach it (<see cref="Production.ProductionSystem.AtInventory"/>, the original's <c>isAtLocation</c> at a building).
+    /// within <see cref="ContainerReach"/> on its floor (of its position, or of its walk spot from inside its room: <see cref="AtWalkSpot"/>), or
+    /// where the mod that has it lets it reach (<see cref="IContainerSource.Reaches"/>); a machine where its operators reach it
+    /// (<see cref="Production.ProductionSystem.AtInventory"/>, the original's <c>isAtLocation</c> at a building).
     /// </summary>
     static bool InReach(World world, int slot, string? site, Vector3 at, Vector3 point)
     {
         if (IsMachine(world, site)) return world.SystemOf<Production.ProductionSystem>()?.AtInventory(world, world.Characters.Next[slot], site) == true;
+        if (site is not null && ContainerSources.Reaches(world, slot, site)) return true;
+        if (!SameFloor(at, point)) return false;
 
-        return site is not null && ContainerSources.Reaches(world, slot, site)
-            || Vector2.Distance(Flat(at), Flat(point)) <= ContainerReach && SameFloor(at, point);
+        return Vector2.Distance(Flat(at), Flat(point)) <= ContainerReach || AtWalkSpot(world, site, at);
     }
+
+    /// <summary>
+    /// Whether <paramref name="at"/> lies within <see cref="ContainerReach"/> of the container's walk spot nearest it, inside its room
+    /// (<see cref="Locks.FixtureRegistry.InStoreRoom"/>): the original's <c>AI::isWithinChoppingRange</c> measures to <c>getPositionMarker</c>, the
+    /// nearest use node (docs/game/buildings-production.md "Work distance"). A large storage's nodes lie 22 to 30 from its position, so a walk to
+    /// one never reached it (#2912).
+    /// </summary>
+    static bool AtWalkSpot(World world, string? site, Vector3 at) =>
+        WalkSpot(world, site, at) is { } spot && world.Fixtures.Find(site!) is { } box && Locks.FixtureRegistry.InStoreRoom(world, box, at)
+            && Vector2.Distance(Flat(at), Flat(spot)) <= ContainerReach;
+
+    /// <summary>
+    /// Where a walk to the container <paramref name="site"/> ends (<see cref="Locks.FixtureRegistry.WalkSpot"/>); null for a ground bag or without
+    /// data.
+    /// </summary>
+    static Vector3? WalkSpot(World world, string? site, Vector3 from) =>
+        site is not null && world.SystemOf<Population.PopulationSystem>()?.Data is { } data
+            ? Locks.FixtureRegistry.WalkSpot(world, data.Db, site, from)
+            : null;
 
     /// <summary>
     /// Whether <paramref name="id"/> names a machine (<see cref="OpenMachineInput"/>), not a container (<see cref="GroundBags.Find"/>).
@@ -295,11 +319,13 @@ public static class ContainerAccess
 
     /// <summary>
     /// Whether the walker in <paramref name="slot"/> still walks to <paramref name="id"/> at <paramref name="place"/>: to a container, its walk's goal
-    /// within <see cref="ContainerReach"/> of it; to a machine, on the order to it (its walk ends where its operators stand, which can lie farther).
+    /// within <see cref="ContainerReach"/> of it or of its walk spot (<see cref="AtWalkSpot"/>); to a machine, on the order to it (its walk ends
+    /// where its operators stand, which can lie farther).
     /// </summary>
     static bool WalksTo(World world, int slot, string id, Vector3 place)
     {
-        if (!IsMachine(world, id)) return Vector2.Distance(world.Characters.Next[slot].Goal, Flat(place)) <= ContainerReach;
+        var goal = world.Characters.Next[slot].Goal;
+        if (!IsMachine(world, id)) return Vector2.Distance(goal, Flat(place)) <= ContainerReach || AtWalkSpot(world, id, new(goal.X, place.Y, goal.Y));
 
         return OnOrder(world.Characters.Cold(slot)!, id);
     }

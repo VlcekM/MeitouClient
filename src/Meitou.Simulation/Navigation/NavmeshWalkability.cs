@@ -432,11 +432,13 @@ public sealed partial class NavmeshWalkability : IWalkability
         float t = Ground(w, x, z);
 
         // Where the mesh is too far off for its surface to be found (a ramp the polygon cuts under), the surface at the walker's own height, when
-        // that is nearer the mesh than what was found (Observed: the terrain 30 below, inside the ramp, at the Great Fortress) or within the terrain
-        // snap's reach of it: a polygon spanning a flat top and its slope sags up to ~25 under the top and lies nearer a face inside the rock
-        // (Observed: the rock by the Hub's gate, where the original's polygon is flat on the top).
+        // that is nearer the mesh than what was found (Observed: the terrain 30 below, inside the ramp, at the Great Fortress) or, at or over the
+        // mesh, within the terrain snap's reach of it: a polygon spanning a flat top and its slope sags up to ~25 under the top and lies nearer a face
+        // inside the rock (Observed: the rock by the Hub's gate, where the original's polygon is flat on the top). Not a floor under the mesh: a
+        // stair ramp's polygon 29 over the floor of a large storage box it passes over, whose floor has no polygon there, stood a walk's goal on
+        // that floor and its path ended on the ramp (#2912).
         bool surface = w.TrySurfaceNear(x, z, nearY, StandRise, out float own);
-        if (surface && MathF.Abs(own - h) < MathF.Max(MathF.Abs(s - h), TerrainSnapRange)) return own;
+        if (surface && (MathF.Abs(own - h) < MathF.Abs(s - h) || own >= h && own - h < TerrainSnapRange)) return own;
 
         // A walker on the ground along the foot of a raised top whose edge the snap took (nothing is over the spot): the ground, when the mesh is
         // within the terrain snap's reach of it (Observed: a top at 560 over ground at 537 west of Black Desert City, a polygon at 550 by its foot,
