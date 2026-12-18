@@ -807,12 +807,17 @@ sealed class GameSaves(GameHost host)
         host.BloodDecals.BloodForNewWorld(read.Result.Decals);
         host.BloodDecals.ReadWeaponBlood(read.Result);
         host.Session.Clock.SetTime(loaded!.Clock.Day, loaded.Clock.HourOfDay);
-        // The regions' weather the save holds (docs/formats/save.md "BIOMES"); a save without (an old Meitou one) keeps the schedule rolled from day
-        // 0.
-        if (host.ActiveWeather is { } weather && read.Result.Biomes is { } biomes && SaveWeather.Read(biomes) is { Count: > 0 } regions)
+        // The weather starts over for this world (WorldWeather.ForNewWorld), then takes the regions the save holds (docs/formats/save.md "BIOMES"),
+        // less those written with a weather that had not started yet (WorldWeather.FilterFutureStartTimes); a save without (an old Meitou one,
+        // an import) has the schedule rolled from day 0.
+        if (host.ActiveWeather is { } weather)
         {
-            weather.Restore(regions, loaded.Clock.Day, loaded.Clock.HourOfDay);
-            Console.WriteLine($"load      weather of {regions.Count} region(s) from the save");
+            List<WeatherRegionSnapshot> savedRegions = read.Result.Biomes is { } biomes ? SaveWeather.Read(biomes) : [];
+            var regions = Rendering.Sky.WorldWeather.FilterFutureStartTimes(savedRegions, loaded.Clock.Day, loaded.Clock.HourOfDay);
+            weather.ForNewWorld(regions, loaded.Clock.Day, loaded.Clock.HourOfDay);
+            if (regions.Count > 0) Console.WriteLine($"load      weather of {regions.Count} region(s) from the save");
+            if (savedRegions.Count > regions.Count)
+                Console.WriteLine($"load      weather of {savedRegions.Count - regions.Count} region(s) started after the save's time: rolled again");
         }
         host.PlayerSquad = world.Squads.Find(world.Player.Squad);
         foreach (var note in loaded.Notes) Console.WriteLine($"load      {note}");

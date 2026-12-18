@@ -62,7 +62,7 @@ sealed class WeatherFeed(GameHost host)
         if (host.Replica is null || host.ActiveWeather is not { } weather || _replicaWeatherEpoch == host.Session.Epoch) return;
 
         var clock = host.Session.Clock;
-        weather.Restore(host.Session.CurrentSnapshot.WeatherRegions, (int)clock.Day, clock.HourOfDay);
+        weather.ForNewWorld(host.Session.CurrentSnapshot.WeatherRegions, (int)clock.Day, clock.HourOfDay);   // nothing of the last world kept
         _replicaWeatherEpoch = host.Session.Epoch;
     }
 
