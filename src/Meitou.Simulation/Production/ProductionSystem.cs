@@ -3323,9 +3323,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (ModKeeps(world, put.Site, container, item, cold, put.Character, StorageUse.Put)) return;
 
         string section = GroundBags.IsKey(put.Site) ? "backpack_content" : "main";
-        if (InventoryCommands.SlotRefusal(section, item) is { Length: > 0 } refused)
+        if (InventoryCommands.SlotRefusal(section, item) is { } refused)
         {
-            world.Post(put, refused);
+            if (refused.Length > 0) world.Post(put, refused);
             return;
         }
 
