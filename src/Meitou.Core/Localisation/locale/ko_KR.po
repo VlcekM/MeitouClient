@@ -9707,6 +9707,9 @@ msgstr "@이름 으로 그 플레이어를 멘션합니다(Tab으로 이름 완�
 msgid "@location puts your camera's map position in the message."
 msgstr "@location 은 카메라의 지도 위치를 메시지에 넣습니다."
 
+msgid "#text shouts your message."
+msgstr "#텍스트 로 메시지를 외칩니다."
+
 msgid "/players opens the list of players."
 msgstr "/players 는 플레이어 목록을 엽니다."
 

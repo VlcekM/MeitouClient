@@ -9710,6 +9710,9 @@ msgstr "@nom mentionne ce joueur (Tab complète le nom)."
 msgid "@location puts your camera's map position in the message."
 msgstr "@location insère dans le message la position de votre caméra sur la carte."
 
+msgid "#text shouts your message."
+msgstr "#texte crie votre message."
+
 msgid "/players opens the list of players."
 msgstr "/players ouvre la liste des joueurs."
 

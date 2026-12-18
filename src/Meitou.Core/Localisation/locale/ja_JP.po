@@ -9707,6 +9707,9 @@ msgstr "@名前 でそのプレイヤーにメンションします(Tabで名前
 msgid "@location puts your camera's map position in the message."
 msgstr "@location はカメラのマップ上の位置をメッセージに入れます。"
 
+msgid "#text shouts your message."
+msgstr "#テキスト でメッセージを叫びます。"
+
 msgid "/players opens the list of players."
 msgstr "/players でプレイヤー一覧を開きます。"
 

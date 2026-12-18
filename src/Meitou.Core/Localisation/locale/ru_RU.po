@@ -9713,6 +9713,9 @@ msgstr "@имя упоминает этого игрока (Tab дополняе
 msgid "@location puts your camera's map position in the message."
 msgstr "@location вставляет в сообщение положение вашей камеры на карте."
 
+msgid "#text shouts your message."
+msgstr "#текст выкрикивает ваше сообщение."
+
 msgid "/players opens the list of players."
 msgstr "/players открывает список игроков."
 

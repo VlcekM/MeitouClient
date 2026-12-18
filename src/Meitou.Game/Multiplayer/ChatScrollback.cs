@@ -60,17 +60,17 @@ sealed class ChatScrollback
     }
 
     /// <summary>
-    /// The scroll back this frame of <paramref name="rows"/> (of <paramref name="entries"/> entries), each <paramref name="rowH"/> tall in a view
-    /// <paramref name="viewH"/> tall; reports how far back the chat can go. Lines that arrived push the shown rows up by their own height, so a page
-    /// scrolled back stays in place as they come.
+    /// The scroll back this frame of <paramref name="rows"/> (of <paramref name="entries"/> entries), each <paramref name="normalRowH"/> or
+    /// <paramref name="shoutRowH"/> tall in a view <paramref name="viewH"/> tall; reports how far back the chat can go. Lines that arrived push the
+    /// shown rows up by their own height, so a page scrolled back stays in place as they come.
     /// </summary>
-    public float Back(KitCanvas canvas, ChatBox chat, IReadOnlyList<ChatRow> rows, int entries, float rowH, float viewH)
+    public float Back(KitCanvas canvas, ChatBox chat, IReadOnlyList<ChatRow> rows, int entries, float normalRowH, float shoutRowH, float viewH)
     {
-        float most = MathF.Max(0f, rows.Count * rowH - viewH);
-        chat.LimitScroll(Limit(rows, rowH, most));
-        if (chat.Scroll > 0) _back += RowsFrom(rows, Math.Max(0, entries - _arrived)) * rowH;
+        float most = MathF.Max(0f, ChatRows.TotalHeight(rows, normalRowH, shoutRowH) - viewH);
+        chat.LimitScroll(Limit(rows, normalRowH, shoutRowH, most));
+        if (chat.Scroll > 0) _back += HeightFrom(rows, Math.Max(0, entries - _arrived), normalRowH, shoutRowH);
 
-        float target = MathF.Min(RowsFrom(rows, entries - chat.Scroll) * rowH, most);
+        float target = MathF.Min(HeightFrom(rows, entries - chat.Scroll, normalRowH, shoutRowH), most);
         _back = Math.Clamp(KitInput.EaseScroll(_back, target, canvas.Motion.DeltaTime, canvas.Motion.Instant), 0f, most);
         return _back;
     }
@@ -89,13 +89,17 @@ sealed class ChatScrollback
     /// <summary>
     /// The fewest newest lines whose rows are at least <paramref name="most"/> tall: how far back the scrollback goes.
     /// </summary>
-    static int Limit(IReadOnlyList<ChatRow> rows, float rowH, float most)
+    static int Limit(IReadOnlyList<ChatRow> rows, float normalRowH, float shoutRowH, float most)
     {
         int lines = 0;
         int i = rows.Count;
-        while (i > 0 && (rows.Count - i) * rowH < most)
+        float height = 0f;
+        while (i > 0 && height < most)
         {
-            i = FirstRowOf(rows, i - 1);
+            int first = FirstRowOf(rows, i - 1);
+            for (int j = first; j < i; j++) height += ChatRows.HeightOf(rows[j], normalRowH, shoutRowH);
+
+            i = first;
             lines++;
         }
 
@@ -112,12 +116,13 @@ sealed class ChatScrollback
     }
 
     /// <summary>
-    /// How many rows the entries from <paramref name="entry"/> on take.
+    /// The total height of the rows belonging to entries from <paramref name="entry"/> on.
     /// </summary>
-    static int RowsFrom(IReadOnlyList<ChatRow> rows, int entry)
+    static float HeightFrom(IReadOnlyList<ChatRow> rows, int entry, float normalRowH, float shoutRowH)
     {
-        int i = rows.Count;
-        while (i > 0 && rows[i - 1].Entry >= entry) i--;
-        return rows.Count - i;
+        float height = 0f;
+        for (int i = rows.Count - 1; i >= 0 && rows[i].Entry >= entry; i--) height += ChatRows.HeightOf(rows[i], normalRowH, shoutRowH);
+
+        return height;
     }
 }

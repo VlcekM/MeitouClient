@@ -101,21 +101,50 @@ internal sealed class MeitouChatHistory
         }
 
         var renderer = canvas.Renderer;
-        float px = FontSize * s;
-        float rowH = renderer.LineHeight(px) + LineGap * s;
+        float px = FontSize * s, lineGap = LineGap * s;
+        float normalRowH = ChatRows.RowHeight(renderer, px, lineGap, shout: false);
+        float shoutRowH = ChatRows.RowHeight(renderer, px, lineGap, shout: true);
         var rows = ChatRows.Wrap(renderer, entries, inner.Width, px);
-        float contentH = rows.Count * rowH;
+        float contentH = ChatRows.TotalHeight(rows, normalRowH, shoutRowH);
         FollowNewest(canvas.Input, contentH, inner.Height);
         float scroll = canvas.Input.Scroll(IdScroll, r, contentH, viewHeight: inner.Height, barPadY: 8f * s, barHitW: 14f * s);
 
-        int first = Math.Clamp((int)(scroll / rowH), 0, rows.Count);
-        int shown = Math.Min(rows.Count - first, (int)(inner.Height / rowH) + 2);
+        var (first, count, firstY) = VisibleRange(rows, normalRowH, shoutRowH, scroll, inner.Height);
         renderer.PushClip(inner);
-        var shownRows = CollectionsMarshal.AsSpan(rows).Slice(first, shown);
-        ChatRows.Draw(canvas, shownRows, inner.X, inner.Y - scroll + first * rowH, rowH, px, inner, showPlace);
+        var shownRows = CollectionsMarshal.AsSpan(rows).Slice(first, count);
+        ChatRows.Draw(canvas, shownRows, inner.X, inner.Y - scroll + firstY, normalRowH, shoutRowH, px, inner, showPlace);
         renderer.PopClip();
 
         canvas.Scrollbar(IdScroll, r, contentH, inner.Height, insetRight: 4f, padY: 8f);
+    }
+
+    /// <summary>
+    /// The first row intersecting [<paramref name="scroll"/>, <paramref name="scroll"/> + <paramref name="viewH"/>], how many rows to draw, and
+    /// the first row's cumulative Y offset from the top of the list.
+    /// </summary>
+    static (int First, int Count, float FirstY) VisibleRange(List<ChatRow> rows, float normalRowH, float shoutRowH, float scroll, float viewH)
+    {
+        float y = 0f;
+        int first = 0;
+        while (first < rows.Count)
+        {
+            float h = ChatRows.HeightOf(rows[first], normalRowH, shoutRowH);
+            if (y + h > scroll) break;
+
+            y += h;
+            first++;
+        }
+
+        float firstY = y;
+        int end = first;
+        float limit = scroll + viewH;
+        while (end < rows.Count && y < limit)
+        {
+            y += ChatRows.HeightOf(rows[end], normalRowH, shoutRowH);
+            end++;
+        }
+
+        return (first, end - first, firstY);
     }
 
     /// <summary>

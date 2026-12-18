@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Meitou.Game.Host.Replica;
 using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Replication.Protocol;
@@ -30,6 +31,11 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     /// Whether the server itself said it (its operator's announcement or its own news), named "Server" and drawn orange.
     /// </summary>
     public bool IsServer { get; init; }
+
+    /// <summary>
+    /// Whether the sender shouted the line (prefixed with <c>#</c>): drawn larger, bold and all caps in the Meitou UI.
+    /// </summary>
+    public bool IsShout { get; init; }
 
     /// <summary>
     /// This computer's time of day when the line arrived (the wire carries none), shown before it (<see cref="ChatInk.TimePrefix"/>).
@@ -227,31 +233,55 @@ sealed class ChatLog
         if (!server && _ignored.ContainsKey(line.SenderTag)) return;
 
         string sender = server ? Loc.Tr("Server") : line.Sender;
-        var mentions = MentionsOf(line, server, connection);
-        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp())
+        bool shout = TryShout(line.Text, out string shouted) && !server;
+        string text = shout ? shouted : line.Text;
+        var mentions = MentionsOf(line, text, server, connection);
+        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, text, Stopwatch.GetTimestamp())
         {
             IsAdmin = line.IsAdmin,
             HasMeitou = line.HasMeitou,
             IsServer = server,
+            IsShout = shout,
             Mentions = mentions,
         };
         Add(entry);
         if (line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
 
         _speech.RemoveAll(item => item.Bubble.Speaker == line.Speaker);
-        _speech.Add((new SpeechBubble(line.Speaker, line.Text, Large: false), entry));
+        _speech.Add((new SpeechBubble(line.Speaker, text, Large: shout), entry));
     }
 
     /// <summary>
-    /// The mentions of <paramref name="connection"/>'s held seats in <paramref name="line"/>, one of this player's seat its own unless the line is this
-    /// player's (not the <paramref name="server"/>'s line and sent by that name), and the shared places in it, in order.
+    /// Whether <paramref name="text"/> is a shout (starts with <c>#</c> followed by non-whitespace text), returning the stripped, uppercased body in
+    /// <paramref name="shouted"/>.
     /// </summary>
-    static IReadOnlyList<ChatMention> MentionsOf(ChatLine line, bool server, ReplicaConnection connection)
+    internal static bool TryShout(string text, out string shouted)
+    {
+        if (text.StartsWith('#'))
+        {
+            string body = text[1..].TrimStart();
+            if (body.Length > 0)
+            {
+                shouted = body.ToUpper(CultureInfo.CurrentCulture);
+                return true;
+            }
+        }
+
+        shouted = "";
+        return false;
+    }
+
+    /// <summary>
+    /// The mentions of <paramref name="connection"/>'s held seats in <paramref name="text"/> of <paramref name="line"/>, one of this player's seat
+    /// its own unless the line is this player's (not the <paramref name="server"/>'s line and sent by that name), and the shared places in it, in
+    /// order.
+    /// </summary>
+    static IReadOnlyList<ChatMention> MentionsOf(ChatLine line, string text, bool server, ReplicaConnection connection)
     {
         string? ownName = ChatPings.OwnName(connection);
         string[] names = [.. ChatPings.HeldSeats(connection).Select(static s => s.Name)];
-        var mentions = ChatPings.FindAll(line.Text, names, ownName, ownLine: !server && line.Sender == ownName);
-        return [.. mentions.Concat(ChatLocation.FindAll(line.Text)).OrderBy(static m => m.Start)];
+        var mentions = ChatPings.FindAll(text, names, ownName, ownLine: !server && line.Sender == ownName);
+        return [.. mentions.Concat(ChatLocation.FindAll(text)).OrderBy(static m => m.Start)];
     }
 
     /// <summary>
@@ -372,6 +402,11 @@ sealed class ChatLog
         var names = _ignored.Values.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         Notice(names.Count > 0 ? Loc.Tr("Ignored: {1}", string.Join(", ", names)) : Loc.Tr("You ignore no one."));
     }
+
+    /// <summary>
+    /// Whether <paramref name="senderTag"/> is currently ignored by this player.
+    /// </summary>
+    public bool IsIgnored(string senderTag) => senderTag.Length > 0 && _ignored.ContainsKey(senderTag);
 
     /// <summary>
     /// Whether <paramref name="sender"/> is the name <paramref name="name"/> (any case).

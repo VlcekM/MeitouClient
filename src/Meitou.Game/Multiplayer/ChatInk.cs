@@ -42,12 +42,12 @@ static class ChatInk
     public const string MeitouHolder = "0.95 0.82 0.3";
 
     /// <summary>
-    /// The colour of the name of <paramref name="entry"/>'s sender: orange for the server (<see cref="ServerName"/>), yellow for a player carrying a
-    /// Meitou-grade weapon (<see cref="MeitouHolder"/>), <see cref="AdminTag"/> for an admin, else <see cref="Name"/>.
+    /// The colour of the name of <paramref name="entry"/>'s sender: orange for the server (<see cref="ServerName"/>), <see cref="AdminTag"/> for an
+    /// admin, yellow for a player carrying a Meitou-grade weapon (<see cref="MeitouHolder"/>), else <see cref="Name"/>.
     /// </summary>
     public static string NameOf(ChatEntry entry) => entry.IsServer ? ServerName
-        : entry.HasMeitou ? MeitouHolder
         : entry.IsAdmin ? AdminTag
+        : entry.HasMeitou ? MeitouHolder
         : Name;
 
     /// <summary>

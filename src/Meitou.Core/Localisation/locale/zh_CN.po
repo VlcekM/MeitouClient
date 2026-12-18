@@ -10520,6 +10520,9 @@ msgstr "@名字 提醒该玩家（按 Tab 补全名字）。"
 msgid "@location puts your camera's map position in the message."
 msgstr "@location 会把你镜头在地图上的位置填入消息。"
 
+msgid "#text shouts your message."
+msgstr "#文本 以大喊的方式发送消息。"
+
 msgid "/players opens the list of players."
 msgstr "/players 打开玩家列表。"
 
