@@ -72,9 +72,13 @@ public sealed class WorldWeather
         public readonly Dictionary<int, Meitou.Data.Particles.RegionArea> RegionAreas = [];
 
         /// <summary>
-        /// Reused per-frame buffers for <see cref="NearbyRegionInputs"/>.
+        /// Reused per-frame distances to the regions near the camera for <see cref="NearbyRegionInputs"/>.
         /// </summary>
         public readonly Dictionary<WeatherRegion, float> NearbyDistances = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>
+        /// The inputs <see cref="NearbyRegionInputs"/> returns, made in the same buffers each frame.
+        /// </summary>
         public readonly List<Meitou.Data.Particles.RegionWeatherInput> NearbyInputs = [];
     }
 

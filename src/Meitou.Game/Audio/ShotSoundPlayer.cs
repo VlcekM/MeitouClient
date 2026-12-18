@@ -110,16 +110,22 @@ sealed class ShotSoundPlayer
         }
 
         var choice = asked ? mods!.Choose(Shot(in e, own), _playable) : ShotSoundChoice.Keep;
-        var posted = choice.Action switch
-        {
-            ShotSoundAction.Keep => own,
-            ShotSoundAction.Play => new PostedSound(choice.Sound!) { Volume = choice.Volume },
-            _ => null,
-        };
+        var posted = Posted(choice, own);
 
         if (choice.Action == ShotSoundAction.Keep && own is null) GameSound(sounds, in e, subject);
         else if (posted is not null) _posts().Post(sounds, posted, false, e.Kind == SoundKind.TurretShot ? null : subject, e.Position, eye, 0);
     }
+
+    /// <summary>
+    /// What plays for the mods' <paramref name="choice"/>: the record's own sound for <see cref="ShotSoundAction.Keep"/>, the chosen sound for
+    /// <see cref="ShotSoundAction.Play"/>, none for <see cref="ShotSoundAction.Silence"/>.
+    /// </summary>
+    static PostedSound? Posted(in ShotSoundChoice choice, PostedSound? own) => choice.Action switch
+    {
+        ShotSoundAction.Keep => own,
+        ShotSoundAction.Play => new PostedSound(choice.Sound!) { Volume = choice.Volume },
+        _ => null,
+    };
 
     /// <summary>
     /// The shot as the mods are asked about it.

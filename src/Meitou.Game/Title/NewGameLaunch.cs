@@ -176,6 +176,7 @@ sealed class NewGameLaunch(GameHost host)
                 host.Saves.SnapshotPlayerTowns();
                 host.Saves.StartedNew();
                 host.Session.Clock.SetTime(Simulation.Session.GameClock.DefaultStartDay, Simulation.Session.GameClock.DefaultStartHour);
+
                 // The weather starts over for this world (WorldWeather.ForNewWorld): nothing of the world played before carries over.
                 host.ActiveWeather?.ForNewWorld([], (int)Simulation.Session.GameClock.DefaultStartDay, Simulation.Session.GameClock.DefaultStartHour);
 

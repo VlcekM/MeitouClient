@@ -129,6 +129,7 @@ sealed class ModSoundPosts(WwisePlayer player)
         }
 
         var (name, group, value) = (posted.Event, posted.SwitchGroup, posted.SwitchValue);
+
         if (onInterface) OnInterface(name, group, value, playing);
         else if (character is not { } key) At(at, eye, name, group, value, playing);
         else if (group is null) sounds.Job(key, name, CharacterSounds.EventLimit, playing: playing);

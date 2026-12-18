@@ -777,6 +777,7 @@ public sealed class ModContext
         {
             if (!string.IsNullOrEmpty(sound) && ModSoundPosts.IsLooseName(sound) && ResolveSound(sound) is { } path) preload.Add(path);
         }
+
         Pending.ShotSounds.Add(new ModShotSoundFilter(choose, ResolveSound, preload));
     }
 

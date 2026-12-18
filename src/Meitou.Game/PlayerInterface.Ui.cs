@@ -192,6 +192,11 @@ sealed partial class PlayerInterface
     static readonly string[] RosterNameKeys = [.. Enumerable.Range(0, 8).Select(i => $"squad.{i}.name")];
 
     /// <summary>
+    /// The character editor's screen id.
+    /// </summary>
+    internal const string EditorScreen = "editor";
+
+    /// <summary>
     /// The original layouts the faithful mode opens as screens: id, layout file, modal.
     /// </summary>
     internal static readonly (string Id, string File, bool Modal)[] FaithfulScreenFiles =
@@ -685,11 +690,6 @@ sealed partial class PlayerInterface
             SquadOf = kind == "overview" ? SquadPanel.SquadOfCell : null,
         };
     }
-
-    /// <summary>
-    /// The character editor's screen id.
-    /// </summary>
-    internal const string EditorScreen = "editor";
 
     /// <summary>
     /// The character the editor shows, as <paramref name="snapshot"/> has it; null with the editor closed or for one not in the world (a new

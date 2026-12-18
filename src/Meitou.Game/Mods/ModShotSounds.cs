@@ -77,6 +77,7 @@ internal sealed class ModShotSounds
                 e.Fault(nameof(ModContext.AddShotSound), ex);
             }
         }
+
         return choice.Action == ShotSoundAction.Play ? choice with { Sound = resolved } : choice;
     }
 
