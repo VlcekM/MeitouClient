@@ -2,7 +2,6 @@ using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
-using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Water;
 using Meitou.Game.Rendering.Water.WindWaves;
 
@@ -109,7 +108,11 @@ public class WindWavesTests
                 Assert.Equal(WindWavesResult.Success, simulation.SetSettings(Settings(time)));
 
             plain.RunStep();
-            steps.Run(pooled);
+            var copies = new ushort[WindWavesParameters.CascadeCount][];
+            for (int c = 0; c < copies.Length; c++)
+                copies[c] = new ushort[4 * pooled.CascadeResolution(c) * pooled.CascadeResolution(c)];
+            steps.Start(pooled, copies);
+            steps.Wait();
             var stages = byHand.BeginStep().ToArray();
             for (int stage = 0; stage < stages.Length; stage++)
             {
@@ -121,6 +124,7 @@ public class WindWavesTests
             Assert.True(pooled.IsStepComplete);
             Assert.True(byHand.IsStepComplete);
             Assert.Equal(Displacements(plain), Displacements(pooled));
+            Assert.Equal(Displacements(plain), copies);
             Assert.Equal(Displacements(plain), Displacements(byHand));
         }
     }
@@ -172,17 +176,5 @@ public class WindWavesTests
 
         Assert.Equal(fields.Count, members.Count);
         Assert.Equal((offset + 15) / 16 * 16, Marshal.SizeOf<WaterRenderer.WaterConstants>());
-    }
-
-    [Fact]
-    public void The_legacy_waves_are_a_launch_option_alone()
-    {
-        Assert.False(WorldOptions.Parse([])!.WaterLegacyWaves);
-        Assert.True(WorldOptions.Parse(["--water-legacy-waves"])!.WaterLegacyWaves);
-
-        // What is saved is a setting of the menu's: none is the legacy waves'.
-        var options = new WorldOptions { WaterLegacyWaves = true };
-        var names = WorldFrame.LiveSwitches(options, () => null, () => null, () => null).Select(e => e.Name);
-        Assert.DoesNotContain(names, name => name.Contains("legacy", StringComparison.OrdinalIgnoreCase));
     }
 }

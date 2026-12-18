@@ -1151,6 +1151,15 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Says that <paramref name="carrier"/> is drawn this frame off its simulated pose (docs/modding.md "Carriers"): turned by
+    /// <paramref name="turn"/> (world) about <paramref name="pivot"/>, then moved by <paramref name="offset"/>. Whoever the carrier holds and
+    /// whoever stands or lies on its floors is drawn moved and turned with it, so they stay on a body the mod draws in a motion the simulation
+    /// does not have (a hull on the water's waves). For this frame only: set it in every frame callback while it lasts. Drawing only. Host thread.
+    /// </summary>
+    public void SetCarrierMotion(Simulation.Carriers.CarrierId carrier, System.Numerics.Vector3 pivot, System.Numerics.Vector3 offset,
+        System.Numerics.Quaternion turn) => _registry.Meshes.Host?.Characters.Motions.Set(carrier, pivot, offset, turn);
+
+    /// <summary>
     /// Lays foam on the water in the capsule from <paramref name="from"/> to <paramref name="to"/> of <paramref name="radius"/> (world units;
     /// the heights are not used), <paramref name="strength"/> 0 to 1 at its middle, soft at its edge (docs/modding.md "Water surface"). The
     /// foam stays where it was laid, takes the look of the water's own foam and fades in about half a minute; laid every frame behind a moving

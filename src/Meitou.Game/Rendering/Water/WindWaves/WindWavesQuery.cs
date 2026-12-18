@@ -37,9 +37,10 @@ static class WindWavesQuery
     /// For each position: xyz the displacement of the water surface point found above it, w its remaining horizontal distance to the
     /// position (metres). The search for the point is a fixed point iteration of <paramref name="iterations"/> steps (clamped to
     /// <see cref="WindWavesParameters.MaxReadbackIterations"/>); 0 takes the displacement of the point at the position itself.
+    /// <paramref name="texels"/>: a copy of each cascade's displacement texels to read in place of the cascades' own (null: their own).
     /// </summary>
     public static void Query(WindWavesCascade[] cascades, in WindWavesSampling sampling, ReadOnlySpan<Vector2> positions, Span<Vector4> results,
-        int iterations)
+        int iterations, ushort[][]? texels = null)
     {
         iterations = Math.Min(iterations, WindWavesParameters.MaxReadbackIterations);
         for (int i = 0; i < positions.Length; i++)
@@ -51,11 +52,11 @@ static class WindWavesQuery
             Vector3 displacement;
             for (int iteration = 0; iteration < iterations; iteration++)
             {
-                displacement = Displacement(cascades, sampling, undisplaced.X, undisplaced.Y);
+                displacement = Displacement(cascades, texels, sampling, undisplaced.X, undisplaced.Y);
                 undisplaced = new Vector2(position.X - displacement.X, position.Y - displacement.Y);
             }
 
-            displacement = Displacement(cascades, sampling, undisplaced.X, undisplaced.Y);
+            displacement = Displacement(cascades, texels, sampling, undisplaced.X, undisplaced.Y);
             float dx = undisplaced.X + displacement.X - position.X;
             float dy = undisplaced.Y + displacement.Y - position.Y;
             results[i] = new Vector4(displacement, MathF.Sqrt(MathF.FusedMultiplyAdd(dx, dx, dy * dy)));
@@ -66,7 +67,7 @@ static class WindWavesQuery
     /// The displacement of the water surface point with the undisplaced position (<paramref name="px"/>, <paramref name="py"/>), summed over
     /// the cascades.
     /// </summary>
-    static Vector3 Displacement(WindWavesCascade[] cascades, in WindWavesSampling sampling, float px, float py)
+    static Vector3 Displacement(WindWavesCascade[] cascades, ushort[][]? copies, in WindWavesSampling sampling, float px, float py)
     {
         Vector3 displacement = Vector3.Zero;
         for (int cascade = 0; cascade < cascades.Length; cascade++)
@@ -82,19 +83,18 @@ static class WindWavesQuery
                 v = MathF.FusedMultiplyAdd(sampling.UvWarpingAmplitude, sinU, v);
             }
 
-            AddCascade(cascades[cascade], u, v, ref displacement);
+            AddCascade(cascades[cascade].Resolution, copies?[cascade] ?? cascades[cascade].Displacements, u, v, ref displacement);
         }
 
         return displacement;
     }
 
     /// <summary>
-    /// Adds the displacement of a cascade at (<paramref name="u"/>, <paramref name="v"/>), sampled bilinearly with wrapping as the GPU
+    /// Adds the displacement of a cascade of <paramref name="n"/>² <paramref name="texels"/> at (<paramref name="u"/>, <paramref name="v"/>), sampled bilinearly with wrapping as the GPU
     /// samples the displacement texture.
     /// </summary>
-    static void AddCascade(WindWavesCascade cascade, float u, float v, ref Vector3 displacement)
+    static void AddCascade(int n, ReadOnlySpan<ushort> texels, float u, float v, ref Vector3 displacement)
     {
-        int n = cascade.Resolution;
 
         // The texel centres are at (i + 0.5) / N
         float x = MathF.FusedMultiplyAdd(u - MathF.Floor(u), n, -0.5f);
@@ -109,7 +109,6 @@ static class WindWavesQuery
         int x1 = (x0 + 1) % n;
         int y1 = (y0 + 1) % n;
 
-        ReadOnlySpan<ushort> texels = cascade.Displacements;
         displacement.X += Bilinear(texels, (4 * ((y0 * n) + x0)) + 0, (4 * ((y0 * n) + x1)) + 0, (4 * ((y1 * n) + x0)) + 0,
             (4 * ((y1 * n) + x1)) + 0, fx, fy);
         displacement.Y += Bilinear(texels, (4 * ((y0 * n) + x0)) + 1, (4 * ((y0 * n) + x1)) + 1, (4 * ((y1 * n) + x0)) + 1,

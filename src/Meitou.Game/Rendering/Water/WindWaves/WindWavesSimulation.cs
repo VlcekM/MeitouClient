@@ -383,6 +383,19 @@ sealed class WindWavesSimulation
     }
 
     /// <summary>
+    /// <see cref="QueryDisplacements(ReadOnlySpan{Vector2}, Span{Vector4}, int)"/> over <paramref name="texels"/>, a copy of each cascade's
+    /// <see cref="GetDisplacements"/> from an earlier step, so it may run while a later step's tasks do (not with the other methods).
+    /// </summary>
+    public WindWavesResult QueryDisplacements(ushort[][] texels, ReadOnlySpan<Vector2> positions, Span<Vector4> results, int iterations)
+    {
+        if (results.Length < positions.Length || iterations < 0 || texels.Length != _cascades.Length) return WindWavesResult.InvalidArgument;
+        if (_validate && !AllFinite(positions)) return WindWavesResult.InvalidArgument;
+
+        WindWavesQuery.Query(_cascades, _sampling, positions, results, iterations, texels);
+        return WindWavesResult.Success;
+    }
+
+    /// <summary>
     /// Whether every coordinate of <paramref name="positions"/> is finite.
     /// </summary>
     static bool AllFinite(ReadOnlySpan<Vector2> positions)

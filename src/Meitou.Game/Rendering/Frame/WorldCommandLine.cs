@@ -44,8 +44,7 @@ static class WorldCommandLine
           --time-speed <h/min>     the viewer's clock runs on, game hours per real minute (default 0: stopped; Tab slider)
           --no-water               leave out the water
           --water-grid <n>         the Meitou water grid's segments round the eye (default 1024; 256 lower detail)
-          --water-ocean <n>        the Meitou water's FFT size per cascade: 64, 128 or 256 (default 256; 128 for integrated GPUs, a quarter of the work)
-          --water-legacy-waves     the Meitou water's earlier open-sea waves instead of the current ones, this run only (a fallback, to be removed in a later release)
+          --water-ocean <n>        the Meitou water's FFT size per cascade: 64, 128 or 256 (default 256; 128 for integrated GPUs, a quarter of the work; 64 is taken as 128)
           --water-reflection <0..4> the game's `water reflection`: what the water mirrors: 0 nothing (sky colour; R toggles), 1 sky and terrain, 2 + characters, 3 + buildings and features, 4 + trees, bushes and rocks (default 4; the game's own default is 2; Tab slider)
           --reflection-samples <n> samples per texel of the half-resolution reflection target (default 4; 1 disables MSAA; the device may cap it)
           --texture-quality <0..4> the game's `texture resolution gimping`: 0 Maximum, 1 High, 2 Medium, 3 Low, 4 Fugly; each step drops the top mip of compressed textures as they load (default 0, full size; the game's own default is 1)
@@ -265,7 +264,6 @@ static class WorldCommandLine
             case "--no-water": o.NoWater = true; break;
             case "--water-grid": o.WaterGrid = Math.Clamp(r.Int(), 64, 1024); break;
             case "--water-ocean": o.WaterOcean = r.Int() switch { <= 64 => 64, <= 128 => 128, _ => 256 }; break;
-            case "--water-legacy-waves": o.WaterLegacyWaves = true; break;
             case "--water-reflection": o.WaterReflection = Math.Clamp(r.Int(), 0, 4); break;
             case "--reflection-samples":
                 {

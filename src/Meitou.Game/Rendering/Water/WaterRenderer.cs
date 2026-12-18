@@ -144,8 +144,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         /// </summary>
         [FieldOffset(128)] public Vector4 GlintColour;
         /// <summary>
-        /// The open waves' tiles and texels per side (0: not ready): <see cref="WindWaveMaps.Uniform"/>, or the old ocean's three wave cascade
-        /// lengths and its FFT size.
+        /// The open waves' tiles and texels per side (0: not ready): <see cref="WindWaveMaps.Uniform"/>.
         /// </summary>
         [FieldOffset(144)] public Vector4 Ocean;
         /// <summary>
@@ -485,7 +484,7 @@ public sealed unsafe class WaterRenderer : IDisposable
 
     /// <summary>
     /// The Meitou water's motion, shared by both stages (docs/render-water.md): the open waves (<see cref="WindWaveMaps"/>: four
-    /// cascades of displacement and of gradients, foam and fold on the game clock; <see cref="OceanWaves"/> with <c>LEGACY_WAVES</c>) and the shore's breakers. A breaker's phase runs along the signed distance to the
+    /// cascades of displacement and of gradients, foam and fold on the game clock) and the shore's breakers. A breaker's phase runs along the signed distance to the
     /// waterline from the <see cref="ShoreField"/>, so its crests follow the shore as real waves turn to do; the field's exposure keeps surf
     /// off ponds and sheltered bays.
     /// </summary>
@@ -493,14 +492,9 @@ public sealed unsafe class WaterRenderer : IDisposable
 
         uniform float uWaterHeight;
         uniform float uHalfWorld;
-        #ifdef LEGACY_WAVES
-        uniform sampler2DArray uOceanMaps;  // OceanWaves: layers 0..2 displacement x, y, z and dDx/dz; 3..5 dDy/dx, dDy/dz, dDx/dx, dDz/dz
-        uniform vec4 uOcean;                // xyz the cascades' tile sizes, w texels per side (0: no ocean yet)
-        #else
         uniform sampler2DArray uOceanMaps;     // WindWaveMaps' displacement: per cascade x, z lateral and the height (metres; its x, y are the world's x, z)
         uniform sampler2DArray uOceanSurface;  // WindWaveMaps' surface: per cascade the height's gradient along x, z (the slopes negated), foam energy, fold J
         uniform vec4 uOcean;                   // x the largest cascade's tile (units), y one tile over the next, z the whitecaps threshold, w texels per side (0: none yet)
-        #endif
         uniform sampler2D uShoreField;      // ShoreField: R the signed distance to the waterline (positive over water), G the exposure
         uniform vec4 uShoreRect;            // the field's x0, z0, x1, z1 (x1 <= x0: none yet)
         uniform vec4 uShore;                // x the breakers' wave count (cycles since the start, wrapping at 4096), y run-up height, z breaker wavelength, w breaker height
@@ -510,19 +504,6 @@ public sealed unsafe class WaterRenderer : IDisposable
 
         // The ocean's displacement at p, each cascade read at the mip whose texels are as far apart as the vertices sampling it (finer
         // waves would alias into the grid's facets; the fragment's normals carry them instead).
-        #ifdef LEGACY_WAVES
-        vec4 oceanDisplace(vec2 p, float spacing)
-        {
-            vec4 d = vec4(0.0);
-            if (uOcean.w <= 0.0) return d;
-            for (int c = 0; c < 3; c++)
-            {
-                float l = uOcean[c];
-                d += textureLod(uOceanMaps, vec3(p / l, float(c)), max(log2(spacing * uOcean.w / l) + 0.5, 0.0));
-            }
-            return d;
-        }
-        #else
         // Where p is in a cascade of the given tile (units): its texels' centres lie on whole multiples of the texel (WaveWorks' UV offset).
         vec2 oceanUv(vec2 p, float tile) { return p / tile + 0.5 / uOcean.w; }
 
@@ -539,7 +520,6 @@ public sealed unsafe class WaterRenderer : IDisposable
             }
             return vec4(d * 10.0, 0.0);
         }
-        #endif
 
         // river: how much p is in a river (0 none, 1 a river's channel), flow: its unit direction (x, z), speed: how fast it runs (units a second).
         // wave: the number of the breaker whose crest is in p's cycle (at g 0.5; it changes in the trough at g 0/1), wrapping at 4096.
@@ -702,9 +682,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             float scale = smoothstep(0.5, 20.0, s.depth) * smoothstep(-10.0, 150.0, s.dist) * mix(0.3, 1.0, max(s.open, smoothstep(400.0, 1500.0, s.dist))) * (1.0 - s.river);
             // Further from the coast the wind waves have had longer to grow: up to 30 % more from 600 units out to the shore field's farthest
             // distance, 4000 (WaterRenderer.OffshoreGrowth).
-            #ifndef LEGACY_WAVES
             scale *= 1.0 + 0.3 * smoothstep(600.0, 4000.0, s.dist);
-            #endif
             return scale;
         }
 
@@ -1008,19 +986,6 @@ public sealed unsafe class WaterRenderer : IDisposable
 
             // Strength first: explicit gradients captured before discard keep mip selection defined in the branch.
             float open = oceanScale(s) * (1.0 - smoothstep(9000.0, 14000.0, dist));
-            #ifdef LEGACY_WAVES
-            vec4 oceanSlope = vec4(0.0);
-            float oceanHeight = 0.0, oceanFoam = 0.0;
-            if (uOcean.w > 0.0 && (uLean < 0.5 || open > 0.0))
-                for (int c = 0; c < 3; c++)
-                {
-                    float tile = uOcean[c];
-                    oceanSlope += textureGrad(uOceanMaps, vec3(p / tile, 3.0 + float(c)), dpx / tile, dpy / tile);
-                    vec4 d = textureGrad(uOceanMaps, vec3(p / tile, float(c)), dpx / tile, dpy / tile);
-                    oceanHeight += d.y;
-                    oceanFoam += d.w * (1.0 - 0.3 * float(c));
-                }
-            #else
             // One read per cascade: the gradients add up; the foam energy and the whitecaps' fold are combined as WaveWorks' sample does
             // (OceanSurfacePS): the energy is the product over the cascades (100 times), the finer ones easing to 0.7 / sqrt(ratio) from 30
             // tiles away; the fold is the sum of 1 - J, halved from one cascade to the next.
@@ -1040,7 +1005,6 @@ public sealed unsafe class WaterRenderer : IDisposable
                     tile /= uOcean.y;
                 }
             }
-            #endif
 
             // The normal: the game's scrolled normal map along the flow, the rain's ripples, then the open waves' slopes added.
             vec2 tex = p * pa.xy;
@@ -1084,14 +1048,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             nm = normalize(nm);
             // The ocean: its height's slopes over the stretch of its horizontal displacement, and the Jacobian (below about 0.7 the crests
             // fold enough to foam).
-            #ifdef LEGACY_WAVES
-            vec4 os = oceanSlope * open;
-            vec2 spread = max(vec2(1.0) + os.zw, vec2(0.25));
-            float jacobian = spread.x * spread.y;
-            vec2 slope = nm.xz / max(nm.y, 0.05) - os.xy / spread;
-            #else
             vec2 slope = nm.xz / max(nm.y, 0.05) + oceanGradient * open;
-            #endif
             // The breaker's hump tilts the surface: its height falls towards the shore on the front and rises on the back.
             Shore ahead = s, behind = s;
             ahead.g = fract(s.g - 0.03); ahead.dist -= 0.03 * s.len;
@@ -1166,11 +1123,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             // towards the sun), and not at all in the shallows.
             vec3 body = waterColour * light;
             // The wind waves' swell is higher than this glow's fixed heights over whole stretches of sea (pale blotches from above): none there.
-            #ifdef LEGACY_WAVES
-            float crest = smoothstep(1.0, 6.0, oceanHeight * open);
-            #else
             float crest = 0.0;
-            #endif
             vec2 towardsSun = normalize(l.xz + vec2(1e-5)), looking = normalize(-toEyeDir.xz + vec2(1e-5));
             float back = pow(clamp(dot(looking, towardsSun), 0.0, 1.0), 3.0) * smoothstep(-0.05, 0.2, l.y);
             body += (waterColour * 1.2 + vec3(0.02, 0.1, 0.09) * clean) * uSunColour * crest * deepWater * overcast * (back * 0.7 + 0.04) * (1.0 - 0.6 * toEyeDir.y) * (1.0 - far);
@@ -1247,7 +1200,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             colour *= 1.0 - 0.25 * trough * near;
 
             // Foam (WaterFoam's lace, let through the more the more foam there is): sharp open-water crests in a wind and the foam they leave
-            // behind (OceanWaves keeps it a few seconds); the breaking crest as a line and the foam it leaves behind; a thin edge at the
+            // behind (WindWaveMaps' foam energy); the breaking crest as a line and the foam it leaves behind; a thin edge at the
             // waterline; the swash's front and the lace in its sheet.
             // Outside the break point the swell only feathers at its crest; at the break it bursts white; inside it a bore of whitewater runs
             // to the shore with lace trailing behind it.
@@ -1260,12 +1213,10 @@ public sealed unsafe class WaterRenderer : IDisposable
             // As the foam ages (ageS below: the way run in since the break, and the distance behind the crest) the lace is stretched along
             // the direction of travel about the crest, up to 2.1 times (the lookup's along-shore-normal scale shrinks): the bore's round
             // blobs run out into streaks in its wake. The clump (the bands' envelope) is not stretched.
-            #ifdef LEGACY_WAVES
-            float amount = max(clamp((0.7 - jacobian) * 3.75, 0.0, 1.0), clamp(oceanFoam * open * 1.5, 0.0, 1.0) * 0.75);
-            #else
             // Whitecaps where the crests fold past WaveWorks' threshold, and the foam energy they leave behind.
-            float amount = max(clamp((oceanFold * open - uOcean.z) * 10.0, 0.0, 1.0), clamp(oceanFoam * open, 0.0, 1.0) * 0.75);
-            #endif
+            // They stop short of the coast (none within 4 m of the waterline, all from 30 m out): there the foam is the surf's.
+            float offshore = smoothstep(40.0, 300.0, s.dist);
+            float amount = max(clamp((oceanFold * open - uOcean.z) * 10.0, 0.0, 1.0), clamp(oceanFoam * open, 0.0, 1.0) * 0.75) * offshore;
             float surfAmount = 0.0, clump = 0.5, ageS = 0.0;
             vec2 q = vec2(0.0), b1 = vec2(0.5), b2 = vec2(0.5);
             float fine = 0.5;
@@ -1469,24 +1420,17 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// The Meitou water with the <c>contactfoam</c> switch's foam (<see cref="WaterContact"/>); the plain program has none of its code.
     /// </summary>
-    static string MeitouContactNative(bool legacyWaves) => NativeFragment(WithLegacyWaves(WithContact(MeitouFragment), legacyWaves));
+    static string MeitouContactNative() => NativeFragment(WithContact(MeitouFragment));
 
     /// <summary>
     /// The Meitou water's vertex stage with the <c>contactfoam</c> switch's waves.
     /// </summary>
-    static string MeitouContactVertex(bool legacyWaves) => NativeVertex(WithLegacyWaves(WithContact(MeitouVertex), legacyWaves));
+    static string MeitouContactVertex() => NativeVertex(WithContact(MeitouVertex));
 
     /// <summary>
     /// <paramref name="source"/> with <c>WATER_CONTACT</c> defined.
     /// </summary>
     static string WithContact(string source) => source.Insert(source.IndexOf('\n') + 1, "#define WATER_CONTACT\n");
-
-    /// <summary>
-    /// <paramref name="source"/> with <c>LEGACY_WAVES</c> defined for <c>--water-legacy-waves</c> (<see cref="OceanWaves"/>): a program of its
-    /// own, so the wind waves' program carries none of the legacy path. The fallback goes with <see cref="OceanWaves"/> in a later release.
-    /// </summary>
-    static string WithLegacyWaves(string source, bool legacyWaves) =>
-        legacyWaves ? source.Insert(source.IndexOf('\n') + 1, "#define LEGACY_WAVES\n") : source;
 
     /// <summary>
     /// The water's own uniforms in the native model: <see cref="ConstantsBlock"/> and the bindless arrays.
@@ -1634,25 +1578,23 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// The ring pairs of a band of the grid's indices (<see cref="PolarGrid"/>): 8 rings are 5 % of their distance from the eye.
     /// </summary>
-    const int GridBandPairs = 8;
+    internal const int GridBandPairs = 8;
 
     /// <summary>
-    /// The most <see cref="GridReach"/> can be (units), the fixed reach it replaced. The strongest wind (<see cref="OceanSpectrum.MaxWind"/>: a
-    /// significant height of 21 units) with the strongest breakers (20) and the ripples comes to about 90.
+    /// The most <see cref="GridReach"/> can be (units), the fixed reach it replaced. The strongest sea (<see cref="WindWaveMaps.MaxSeaWind"/>: a
+    /// significant height of about 30 units, 39 with <see cref="OffshoreGrowth"/>) with the strongest breakers (20) and the ripples comes to about 130.
     /// </summary>
     const float MaxGridReach = 200;
 
     /// <summary>
-    /// How far the surface can stand from its undisplaced place now, up, down or sideways (units), twice over: the ocean's significant height
-    /// (<see cref="OceanWaves.SignificantHeight"/>, both spectra while one blends in) with its sideways part (<see cref="OceanWaves.Choppiness"/>),
+    /// How far the surface can stand from its undisplaced place now, up, down or sideways (units), twice over: the open waves' significant height
+    /// (<see cref="WindWaveMaps.SignificantHeight"/>, raised by <see cref="OffshoreGrowth"/>) with its sideways part (<see cref="WindWaveMaps.Choppiness"/>),
     /// the breakers' largest hump (the shader's <c>breakerScale</c>: the breaker height × 1.92, the largest wave size, × 1.9, the build-up) or
     /// run-up (× 1.92), and the ripples' clamp (4); at most <see cref="MaxGridReach"/>.
     /// </summary>
     float GridReach()
     {
-        float ocean = _ocean is { } waves ? waves.SignificantHeight * MathF.Max(1, waves.Choppiness)
-            : _windWaves is { } wind ? wind.SignificantHeight * MathF.Max(1, wind.Choppiness) * (1 + OffshoreGrowth)
-            : 0;
+        float ocean = _windWaves is { } wind ? wind.SignificantHeight * MathF.Max(1, wind.Choppiness) * (1 + OffshoreGrowth) : 0;
         var shore = _waves.Shore;
         float breakers = MathF.Max(1.92f * 1.9f * shore.W, 1.92f * shore.Y);
 
@@ -1738,7 +1680,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     readonly BindlessTexture _oceanMap, _shoreMap, _reflectionMap, _refractionMap, _heightCoarse, _heightFine, _sceneDepthMap, _rippleMap, _wakeMap;
 
     /// <summary>
-    /// The one-texel array the ocean's entry reads before its first FFT (every read is gated on the ocean's size).
+    /// The one-texel array the ocean's entry reads before its first step (every read is gated on the ocean's size).
     /// </summary>
     readonly GpuTexture _standInArrayTexture;
 
@@ -1758,12 +1700,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     readonly WaveSet _waves = new();
 
     /// <summary>
-    /// The legacy FFT waves (<c>--water-legacy-waves</c>; null without the Meitou waves or without that option).
-    /// </summary>
-    readonly OceanWaves? _ocean;
-
-    /// <summary>
-    /// The open waves (null without the Meitou waves, or with <c>--water-legacy-waves</c>).
+    /// The open waves (null without the Meitou waves).
     /// </summary>
     readonly WindWaveMaps? _windWaves;
 
@@ -1830,8 +1767,8 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     WaterProgram MeitouContactProgram()
     {
-        var vertex = MeitouContactVertex(_ocean is not null);
-        var fragment = MeitouContactNative(_ocean is not null);
+        var vertex = MeitouContactVertex();
+        var fragment = MeitouContactNative();
 
         return new WaterProgram(Gpu, _frame, vertex, fragment, "water meitou contact", PrimitiveType.Triangles, _gridInputs, _constantsLayout);
     }
@@ -1962,7 +1899,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     Task<(float[] Positions, uint[] Indices)>? _gridBuildTask;
 
     /// <summary>
-    /// Last tick (<see cref="Environment.TickCount64"/>) water maps/grid or ocean FFT were needed.
+    /// Last tick (<see cref="Environment.TickCount64"/>) water maps/grid or open waves were needed.
     /// </summary>
     long _lastWaterWantedMs, _lastOceanWantedMs;
 
@@ -1979,20 +1916,19 @@ public sealed unsafe class WaterRenderer : IDisposable
 
     /// <summary>
     /// Makes the ocean and shore field when asked, both programs (the grid with the Meitou waves), the bindless entries and the array stand-in.
-    /// Heavy textures, the polar grid and ocean FFT buffers are allocated lazily when water enters view or range so inland scenes hold zero water VRAM.
+    /// Heavy textures, the polar grid and the open waves' textures are allocated lazily when water enters view or range so inland scenes hold zero water VRAM.
     /// </summary>
     WaterRenderer(IGpuContext gpu, GameInstall install, IReadOnlyDictionary<string, uint> biomeColours, Dictionary<uint, BiomeWater> waterBiomes,
         BiomeWater waterFallback, Source source, Vector4 seaA, Vector4 seaB, Vector3 seaColour, int gridSegments, int oceanSize,
-        bool meitouWaves, bool shoreField, bool legacyWaves)
+        bool meitouWaves, bool shoreField)
     {
         _install = install;
         _biomeColours = biomeColours;
         _waterBiomes = waterBiomes;
         _waterFallback = waterFallback;
         _source = source;
-        // The ocean FFT and the shore field are seam-neutral; the faithful water (the quad) simply does not read them.
-        _ocean = meitouWaves && legacyWaves ? new OceanWaves(gpu, oceanSize) : null;
-        _windWaves = meitouWaves && !legacyWaves ? new WindWaveMaps(gpu, oceanSize) : null;
+        // The open waves and the shore field are seam-neutral; the faithful water (the quad) simply does not read them.
+        _windWaves = meitouWaves ? new WindWaveMaps(gpu, oceanSize) : null;
         _shore = shoreField ? new ShoreField(gpu) : null;
         Meitou = meitouWaves;
         _gridStep = (float)(2 * Math.PI / gridSegments);
@@ -2012,7 +1948,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         _wakeMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _heightCoarse = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _heightFine = new BindlessTexture(gpu, BindlessKind.Texture2D);
-        // A valid one-texel array view for the frames before the ocean's first FFT; the shader gates every read on uOcean.w.
+        // A valid one-texel array view for the frames before the open waves' first step; the shader gates every read on uOcean.w.
         _standInArrayTexture = gpu.CreateTexture(new TextureDesc(InternalFormat.Rgba8, 1, 1, Layers: 1, Kind: TextureKind.Texture2DArray,
             Use: TextureUse.Sampled | TextureUse.TransferDst, Name: "water array stand-in"));
         _standInArray = gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(gpu.Samplers.Get(ClampLinear),
@@ -2023,9 +1959,8 @@ public sealed unsafe class WaterRenderer : IDisposable
         {
             // Compile the Meitou program against _quad's identical Float2 vertex layout; the 44 MB polar grid buffers allocate lazily when near water.
             _gridInputs = [QuadAttribute(_quad)];
-            _meitou = new WaterProgram(gpu, _frame, NativeVertex(WithLegacyWaves(MeitouVertex, legacyWaves)),
-                NativeFragment(WithLegacyWaves(MeitouFragment, legacyWaves)),
-                "water meitou", PrimitiveType.Triangles, _gridInputs, _constantsLayout);
+            _meitou = new WaterProgram(gpu, _frame, NativeVertex(MeitouVertex), NativeFragment(MeitouFragment), "water meitou",
+                PrimitiveType.Triangles, _gridInputs, _constantsLayout);
             (_gridSegments, _gridRadii) = (gridSegments, PolarRadii(gridSegments));
         }
     }
@@ -2161,7 +2096,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
-    /// Releases heavy GPU water textures, polar grid, ocean FFT buffers and spare shore fields when inland with no water in view or nearby.
+    /// Releases heavy GPU water textures, polar grid, the open waves' textures and spare shore fields when inland with no water in view or nearby.
     /// </summary>
     void ReleaseHeavyResources()
     {
@@ -2183,12 +2118,6 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (_ocean is { Dispatched: > 0 } waves)
-        {
-            Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"water     ocean: {waves.Dispatched} passes ({waves.Size}²), " +
-                $"gpu us per pass {(waves.GpuTimed > 0 ? waves.GpuMicroseconds / waves.GpuTimed : 0):F1} ({waves.GpuTimed} timed)"));
-        }
         if (_windWaves is { Steps: > 0 } wind)
         {
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -2223,7 +2152,6 @@ public sealed unsafe class WaterRenderer : IDisposable
         Gpu.Bindless.Free(BindlessKind.Texture2DArray, _standInArray);
         _standInArrayTexture.Dispose();
         if (_maps is not null) foreach (var t in _maps) t.Dispose();
-        _ocean?.Dispose();
         _windWaves?.Dispose();
         _shore?.Dispose();
         _refraction?.Dispose();
@@ -2610,23 +2538,15 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <param name="sky">Unused since phase 8 stage 2: the atmosphere comes through the frame globals.</param>
     /// <param name="source">What <see cref="Prepare"/> made (made here when null).</param>
     public static WaterRenderer Create(IGpuContext gpu, GameInstall install, GameDatabase db, AssetLocator assets, SkyRenderer? sky,
-        List<string> messages, ushort[]? coarseHeights = null, int gridSegments = DefaultGridSegments, int oceanSize = OceanWaves.DefaultSize,
-        Source? source = null, bool meitouWaves = true, bool shoreField = true) =>
-        Create(gpu, install, db, assets, sky, messages, coarseHeights, gridSegments, oceanSize, source, meitouWaves, shoreField, false);
-
-    /// <param name="sky">Unused since phase 8 stage 2: the atmosphere comes through the frame globals.</param>
-    /// <param name="source">What <see cref="Prepare"/> made (made here when null).</param>
-    /// <param name="legacyWaves">The Meitou water's legacy FFT waves (<c>--water-legacy-waves</c>) in place of the wind waves.</param>
-    public static WaterRenderer Create(IGpuContext gpu, GameInstall install, GameDatabase db, AssetLocator assets, SkyRenderer? sky,
-        List<string> messages, ushort[]? coarseHeights, int gridSegments, int oceanSize, Source? source, bool meitouWaves, bool shoreField,
-        bool legacyWaves)
+        List<string> messages, ushort[]? coarseHeights = null, int gridSegments = DefaultGridSegments, int oceanSize = WindWaveMaps.DefaultSize,
+        Source? source = null, bool meitouWaves = true, bool shoreField = true)
     {
         _ = sky;
         var s = source ?? Prepare(install, db, assets, coarseHeights);
         messages.AddRange(s.Messages);
         return new WaterRenderer(gpu, install, BiomeLand.ColoursOf(db), s.Water,
             s.Fallback ?? BiomeWater.FromRecord(db.OfType(Data.Fcs.FcsRecordType.Biomes).First()),
-            s, s.Sea.A, s.Sea.B, s.Sea.Colour, gridSegments, oceanSize, meitouWaves, shoreField, legacyWaves);
+            s, s.Sea.A, s.Sea.B, s.Sea.Colour, gridSegments, oceanSize, meitouWaves, shoreField);
     }
 
     /// <summary>
@@ -2692,7 +2612,7 @@ public sealed unsafe class WaterRenderer : IDisposable
 
     /// <summary>
     /// The distance to the nearest water in view this frame, from the reflection's rect (<see cref="ReflectionPass.NearestWater"/>), set by the frame
-    /// loop: infinity with none, NaN when unknown (no reflection pass ran). The ocean's FFT and the refraction copy are
+    /// loop: infinity with none, NaN when unknown (no reflection pass ran). The open waves and the refraction copy are
     /// skipped while no water within their reach is in view; unknown gates nothing.
     /// </summary>
     public float NearestWater { get; set; } = float.NaN;
@@ -2789,7 +2709,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     const float OffshoreGrowth = 0.3f;
 
     /// <summary>
-    /// How far the open waves lift the water's surface at a world point (units; 0 with the Faithful water, the legacy waves, before the first
+    /// How far the open waves lift the water's surface at a world point (units; 0 with the Faithful water, before the first
     /// step or shore field): the wind waves' height there times the vertex stage's scales (<c>oceanScale</c> and the fade with the eye's
     /// distance in <see cref="MeitouVertex"/>), so a body drawn that much higher rides the surface. <paramref name="terrainY"/> is the ground
     /// under the point. Render thread only.
@@ -2833,7 +2753,7 @@ public sealed unsafe class WaterRenderer : IDisposable
 
     /// <summary>
     /// The eye distance past which the fragment stage reads no ocean texture: the open waves' detail fades from 9000 to 14000 units (<c>open</c> in
-    /// <see cref="MeitouFragment"/>; the vertex displacement is gone by <see cref="WaveFadeEnd"/>). The FFT serves nothing beyond it.
+    /// <see cref="MeitouFragment"/>; the vertex displacement is gone by <see cref="WaveFadeEnd"/>). The open waves serve nothing beyond it.
     /// </summary>
     public const float OceanFadeEnd = 14000;
 
@@ -2844,7 +2764,6 @@ public sealed unsafe class WaterRenderer : IDisposable
     public void Animate(double gameHours, Vector2 windDirection, float windSpeed)
     {
         _waves.Step(gameHours, windDirection, windSpeed);
-        if (Meitou) _ocean?.Update(gameHours, windDirection, windSpeed);
         if (Meitou) _windWaves?.Update(gameHours, windDirection, windSpeed);
         _rippleHours = gameHours;
     }
@@ -2861,7 +2780,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
-    /// Records the Meitou ocean's FFT before the scene host opens (Metal records compute into the same command buffer and
+    /// Records the Meitou open waves' kernels before the scene host opens (Metal records compute into the same command buffer and
     /// cannot nest it in a render encoder). The reflection pass has already set <see cref="NearestWater"/>.
     /// </summary>
     internal void PrepareFrame()
@@ -2874,7 +2793,6 @@ public sealed unsafe class WaterRenderer : IDisposable
         if (Meitou && OceanWanted)
         {
             // The waves only while water near enough to show their detail is in view.
-            _ocean?.Record();
             _windWaves?.Record();
         }
 
@@ -2920,7 +2838,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// Whether the open waves hold their textures.
     /// </summary>
-    bool OceanReady => _ocean is { Ready: true } || _windWaves is { Ready: true };
+    bool OceanReady => _windWaves is { Ready: true };
 
     /// <summary>
     /// Releases the open waves' buffers and textures and their bindless entries.
@@ -2929,7 +2847,6 @@ public sealed unsafe class WaterRenderer : IDisposable
     {
         _oceanMap.Clear();
         _oceanSurface.Clear();
-        _ocean?.ReleaseGpu();
         _windWaves?.ReleaseGpu();
     }
 
@@ -3036,14 +2953,8 @@ public sealed unsafe class WaterRenderer : IDisposable
         return new WaterBiomeUpdate(land, side, cells);
     }
 
-
     /// <summary>
-    /// The open waves (for the viewer's statistics and tests).
-    /// </summary>
-    public OceanWaves? Ocean => _ocean;
-
-    /// <summary>
-    /// Whether the ocean's FFT has anything to feed this frame: water within <see cref="OceanFadeEnd"/> is in view, underwater, or unknown outside
+    /// Whether the open waves have anything to feed this frame: water within <see cref="OceanFadeEnd"/> is in view, underwater, or unknown outside
     /// pipeline warm-up.
     /// </summary>
     bool OceanWanted => (float.IsFinite(NearestWater) && NearestWater <= OceanFadeEnd)
@@ -3394,26 +3305,17 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
-    /// The shaders' <c>uOcean</c>: <see cref="WindWaveMaps.Uniform"/>, or the old ocean's three tile sizes and its FFT size (w 0 while not ready).
+    /// The shaders' <c>uOcean</c>: <see cref="WindWaveMaps.Uniform"/> (zero without the open waves).
     /// </summary>
-    Vector4 OceanUniform()
-    {
-        if (_windWaves is { } wind) return wind.Uniform;
-
-        return new Vector4(_ocean?.Lengths.X ?? 0, _ocean?.Lengths.Y ?? 0, _ocean?.Lengths.Z ?? 0, _ocean is { Ready: true } o ? o.Size : 0);
-    }
+    Vector4 OceanUniform() => _windWaves?.Uniform ?? Vector4.Zero;
 
     /// <summary>
-    /// The open waves' bindless indices: the displacement and the surface, or the old ocean's maps; the array stand-in while not ready.
+    /// The open waves' bindless indices: the displacement and the surface; the array stand-in while not ready.
     /// </summary>
     void SetOceanMaps(ref WaterConstants c)
     {
         c.OceanMap = c.OceanSurface = _standInArray;
-        if (_ocean is { Ready: true } ocean)
-        {
-            c.OceanMap = _oceanMap.Index(ocean.OceanMaps);
-        }
-        else if (_windWaves is { Ready: true } wind)
+        if (_windWaves is { Ready: true } wind)
         {
             c.OceanMap = _oceanMap.Index(wind.Displacement);
             c.OceanSurface = _oceanSurface.Index(wind.Surface);

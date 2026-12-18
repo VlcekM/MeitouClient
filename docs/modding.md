@@ -1656,6 +1656,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   - What may be built on an open floor is the mod's to say: [placement rules](#placement-rules) see the floor's carrier
     (`PlacementAsk.Carrier`), and a rule's `Refuse` refuses what the mod does not carry, with its own text. The engine moves a carried
     building's place, storage and turret, not its collision, navmesh or interior.
+  - `context.SetCarrierMotion(carrier, pivot, offset, turn)` (host thread, drawing only): the mod draws the carrier this frame off its
+    simulated pose, turned by `turn` (world) about `pivot` and then moved by `offset` (a hull on the [drawn waves](#water-surface)). The
+    characters it holds and those standing or lying on its floors (within 20 units of a floor's height) are drawn moved and turned with it.
+    For one frame: set it in every frame callback while it lasts. The mod draws its own bodies and its stowed buildings at that pose itself.
   - A mod cuts its carriers away from view (a lower deck shown under an upper one) with `ModFrame.HiddenCarriers`
     ([interior view and camera](#interior-view-and-camera)).
   - `CharacterCold.PursuitPaused`: the pursuit leaves an attacker to the mod, which walks it and swings, as a basher's door does.

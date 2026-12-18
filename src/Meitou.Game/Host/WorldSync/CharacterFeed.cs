@@ -66,11 +66,34 @@ sealed class CharacterFeed(GameHost host)
         var at = PreviousById.TryGetValue(c.Id, out var before)
             ? Interp.Lerp(before.Position, c.Position, host.Session.SimulationAlpha)
             : c.Position;
-        at.Y += WaveLift(c, at);
+        at = Afloat(c, at).Position;
         return at + (c.Carry is { } carry
             ? CharacterPoseBlending.MixCarry(before?.Carry, carry, host.Session.SimulationAlpha).World(Vector3.Zero, c.Yaw).Position
             : Vector3.Zero);
     }
+
+    /// <summary>
+    /// The drawn motions of the mods' carriers this frame, which those on them are drawn with.
+    /// </summary>
+    internal readonly CarrierMotions Motions = new();
+
+    /// <summary>
+    /// Where a character interpolated to <paramref name="at"/> is drawn on what moves under it, and the turn it takes from it (null: none): on
+    /// a carrier a mod draws in motion, moved and turned with it (<see cref="CarrierMotions"/>); in the water, lifted by the open waves
+    /// (<see cref="WaveLift"/>).
+    /// </summary>
+    (Vector3 Position, Quaternion? Turn) Afloat(CharacterSnapshot c, Vector3 at)
+    {
+        if (Motions.Of(host.Session.CurrentSnapshot, c, at) is { } motion) return (motion.Moved(at), motion.Turn);
+
+        return (at with { Y = at.Y + WaveLift(c, at) }, null);
+    }
+
+    /// <summary>
+    /// A character's whole rotation (<paramref name="leaning"/>, null: its yaw alone) turned further by its carrier's motion.
+    /// </summary>
+    static Quaternion? Turned(Quaternion? leaning, float yaw, Quaternion? turn) =>
+        turn is { } by ? by * (leaning ?? Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw)) : leaning;
 
     /// <summary>
     /// How fast a floating body's height follows the surface (rad/s: a bob of about 2.5 s) and its damping ratio; the gap in the waves' clock
@@ -367,7 +390,7 @@ sealed class CharacterFeed(GameHost host)
                     yaw = Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(found), CharacterPoseBlending.DrawnYaw(c), alpha);
                 }
             }
-            position.Y += WaveLift(c, position);
+            (position, var turn) = Afloat(c, position);
             Quaternion? rotation = null;
             if (c.Carry is { } carry)
             {
@@ -376,7 +399,7 @@ sealed class CharacterFeed(GameHost host)
             }
             else
             {
-                rotation = CharacterPoseBlending.Leaning(c, yaw);
+                rotation = Turned(CharacterPoseBlending.Leaning(c, yaw), yaw, turn);
             }
             var head = HeadPose(c, before, position, yaw, alpha);
             var poses = new CharacterPose[CharacterPoseBlending.DrawnLayerCount(before, c) + (head is null ? 0 : 1)];
@@ -654,7 +677,7 @@ sealed class CharacterFeed(GameHost host)
                 yaw = Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(found), CharacterPoseBlending.DrawnYaw(c), alpha);
             }
         }
-        position.Y += WaveLift(c, position);
+        (position, var turn) = Afloat(c, position);
         Quaternion? rotation = null;
         if (c.Carry is { } carry)
         {
@@ -664,7 +687,7 @@ sealed class CharacterFeed(GameHost host)
         }
         else
         {
-            rotation = CharacterPoseBlending.Leaning(c, yaw);
+            rotation = Turned(CharacterPoseBlending.Leaning(c, yaw), yaw, turn);
         }
         return (position, yaw, rotation, before);
     }

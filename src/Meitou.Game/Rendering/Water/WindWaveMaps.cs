@@ -83,6 +83,21 @@ sealed class WindWaveMaps : IDisposable
     public const float MaxSeaWind = 12.3f;
 
     /// <summary>
+    /// The calmest wind the spectrum is made for (m/s): below it the water would be a mirror.
+    /// </summary>
+    const float MinWind = 1.5f;
+
+    /// <summary>
+    /// Fetch (m): the open water the wind has blown over. Kenshi's seas are lakes; 30 km gives a moderate sea.
+    /// </summary>
+    const float Fetch = 30000;
+
+    /// <summary>
+    /// The default wave resolution (<c>--water-ocean</c>): WaveWorks' High, 256² per cascade.
+    /// </summary>
+    public const int DefaultSize = 256;
+
+    /// <summary>
     /// The longest the sea follows the wind for in one update (game seconds): a jump of the clock is not a storm arriving at once.
     /// </summary>
     const float FollowSeconds = 1;
@@ -101,6 +116,32 @@ sealed class WindWaveMaps : IDisposable
     /// Runs a step's tasks on the thread pool.
     /// </summary>
     readonly WindWaveSteps _steps = new();
+
+    /// <summary>
+    /// The displacement texels of the step shown, per cascade: a copy, read by the upload and by <see cref="HeightAt"/> while the next step
+    /// is simulated.
+    /// </summary>
+    ushort[][] _shown;
+
+    /// <summary>
+    /// The arrays the step being simulated leaves its texels in, swapped with <see cref="_shown"/> when it is shown.
+    /// </summary>
+    ushort[][] _next;
+
+    /// <summary>
+    /// A step was started and is not shown yet, the constants of its GPU passes, and whether <see cref="SignificantHeight"/> is measured on it.
+    /// </summary>
+    bool _stepping;
+
+    /// <summary>
+    /// See <see cref="_stepping"/>.
+    /// </summary>
+    WindWavesDispatchConstants _steppingConstants;
+
+    /// <summary>
+    /// See <see cref="_stepping"/>.
+    /// </summary>
+    bool _steppingMeasures;
 
     /// <summary>
     /// The settings of the next step: everything but the time and the wind is fixed.
@@ -173,20 +214,20 @@ sealed class WindWaveMaps : IDisposable
 
         Span<Vector2> position = [new Vector2(x, z) / UnitsPerMetre];
         Span<Vector4> surface = stackalloc Vector4[1];
-        if (_simulation.QueryDisplacements(position, surface, 4) != WindWavesResult.Success) return 0;
+        if (_simulation.QueryDisplacements(_shown, position, surface, 4) != WindWavesResult.Success) return 0;
 
         return surface[0].Z * UnitsPerMetre;
     }
 
     /// <summary>
-    /// The steps simulated so far (a paused game makes none), and their CPU time (stopwatch ticks).
+    /// The steps simulated so far (a paused game makes none), and the time they took on the thread pool (stopwatch ticks).
     /// </summary>
     public long Steps { get; private set; }
 
     /// <summary>
     /// See <see cref="Steps"/>.
     /// </summary>
-    public long StepTicks { get; private set; }
+    public long StepTicks => _steps.Ticks;
 
     /// <summary>
     /// The maps hold a step: before that they are undefined and the water must stay flat.
@@ -210,6 +251,8 @@ sealed class WindWaveMaps : IDisposable
         Size = WindWavesParameters.Resolution(quality);
         _texels = (ulong)Size * (ulong)Size;
         _settings = InitialSettings(quality);
+        _shown = TexelCopies();
+        _next = TexelCopies();
         _ctx = ctx;
         _gradientsKernel = ctx.Shaders.Compute(Kernel(GradientsSource, Size), "wind waves gradients");
         _foamKernel = ctx.Shaders.Compute(Kernel(FoamSource, Size), "wind waves foam");
@@ -217,6 +260,18 @@ sealed class WindWaveMaps : IDisposable
         _foamPipe = ctx.Pipelines.Get(new ComputePipelineDesc(_foamKernel, "wind waves foam"));
         _sampler = ctx.Samplers.Get(new SamplerDesc(TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear, true,
             TextureWrapMode.Repeat, TextureWrapMode.Repeat, TextureWrapMode.Repeat, false, DepthFunction.Always, false, false, 8, 0));
+    }
+
+    /// <summary>
+    /// Arrays for a copy of every cascade's displacement texels (four halves a texel).
+    /// </summary>
+    ushort[][] TexelCopies()
+    {
+        var copies = new ushort[Cascades][];
+        for (int c = 0; c < Cascades; c++)
+            copies[c] = new ushort[4 * _simulation.CascadeResolution(c) * _simulation.CascadeResolution(c)];
+
+        return copies;
     }
 
     /// <summary>
@@ -229,8 +284,8 @@ sealed class WindWaveMaps : IDisposable
         var spectrum = new SpectrumSettings
         {
             WindDirection = Vector2.UnitX,
-            WindSpeed = OceanSpectrum.MinWind,
-            WindDistance = OceanSpectrum.Fetch / 1000,
+            WindSpeed = MinWind,
+            WindDistance = Fetch / 1000,
             WindDependency = 1,
             SpectrumPeaking = 3.3f,
             AmplitudeMultiplier = 1,
@@ -267,7 +322,7 @@ sealed class WindWaveMaps : IDisposable
         float elapsed = (float)Math.Clamp(seconds - _seconds, 0, FollowSeconds);
         _seconds = seconds;
         var direction = windDirection.LengthSquared() > 1e-8f ? Vector2.Normalize(windDirection) : Vector2.UnitX;
-        float wind = MathF.Min(OceanSpectrum.WindMetres(windSpeed), MaxSeaWind);
+        float wind = Math.Clamp(windSpeed / UnitsPerMetre, MinWind, MaxSeaWind);
         if (_windSpeed < 0) (_seaDirection, _seaSpeed) = (direction, wind);
         else Follow(direction, wind, elapsed);
 
@@ -321,10 +376,10 @@ sealed class WindWaveMaps : IDisposable
     }
 
     /// <summary>
-    /// Simulates a step at the game clock on the thread pool (a new spectrum first, when the wind moved), the foam's time step the game seconds
-    /// since the last one (at most 1; 0 for the first).
+    /// Starts a step at the game clock on the thread pool (a new spectrum first, when the wind moved), the foam's time step the game seconds
+    /// since the last one (at most 1; 0 for the first). The render thread does not wait for it: <see cref="Show"/> takes it when it is done.
     /// </summary>
-    void Simulate()
+    void Begin()
     {
         _settings.GlobalTime = _seconds;
         _settings.ElapsedTime = _lastStep is { } last ? (float)Math.Clamp(_seconds - last, 0, 1) : 0;
@@ -332,15 +387,28 @@ sealed class WindWaveMaps : IDisposable
         _lastStep = _seconds;
         _simulation.SetSettings(_settings);
         _whitecaps = _simulation.GetOutputDetails().FoamWhitecapsThreshold;
-
-        long start = Stopwatch.GetTimestamp();
-        _steps.Run(_simulation);
-        StepTicks += Stopwatch.GetTimestamp() - start;
-        Steps++;
-        if (!_heightStale) return;
-
-        SignificantHeight = MeasureHeight();
+        _steppingConstants = _simulation.GetDispatchConstants();
+        _steppingMeasures = _heightStale;
         _heightStale = false;
+
+        _steps.Start(_simulation, _next);
+        _stepping = true;
+        Steps++;
+    }
+
+    /// <summary>
+    /// Takes the step started last, waiting for it when it is still running: its texels become the ones shown and queried, and its passes are
+    /// recorded.
+    /// </summary>
+    void Show()
+    {
+        _steps.Wait();
+        (_shown, _next) = (_next, _shown);
+        _stepping = false;
+        if (_steppingMeasures) SignificantHeight = MeasureHeight();
+
+        RecordPasses(_ctx.Frame.PreFrame, _steppingConstants);
+        Ready = true;
     }
 
     /// <summary>
@@ -352,7 +420,7 @@ sealed class WindWaveMaps : IDisposable
         double variance = 0;
         for (int c = 0; c < WindWavesParameters.CascadeCount; c++)
         {
-            _simulation.GetDisplacements(c, out var texels);
+            ushort[] texels = _shown[c];
             double sum = 0, squares = 0;
             for (int i = 2; i < texels.Length; i += 4)
             {
@@ -519,19 +587,22 @@ sealed class WindWaveMaps : IDisposable
     public SampledTexture Surface => new(_sampler, _surface!.View());
 
     /// <summary>
-    /// Records this frame's step into the frame's pre-frame commands (a frame must be open) when the clock moved since the last one, or when the
-    /// maps were just made.
+    /// Records the step that finished since the last frame into the frame's pre-frame commands (a frame must be open) and starts the next
+    /// when the clock moved: the maps show the sea a frame or so behind the clock, and the render thread never waits for a step, except for
+    /// the first after the maps were made (the water has nothing to show before it).
     /// </summary>
     public void Record()
     {
         if (_windSpeed < 0) return;
 
         EnsureGpu();
-        if (Ready && _lastStep == _seconds) return;
+        if (_stepping && Ready && !_steps.Finished) return;
 
-        Simulate();
-        RecordPasses(_ctx.Frame.PreFrame, _simulation.GetDispatchConstants());
-        Ready = true;
+        if (_stepping) Show();
+        if (_lastStep == _seconds) return;
+
+        Begin();
+        if (!Ready) Show();
     }
 
     /// <summary>
@@ -571,6 +642,10 @@ sealed class WindWaveMaps : IDisposable
         Ready = false;
         _foamCleared = false;
         _lastStep = null;
+
+        // A step still running is left to finish and dropped.
+        _steps.Wait();
+        _stepping = false;
     }
 
     /// <summary>
@@ -625,10 +700,7 @@ sealed class WindWaveMaps : IDisposable
         ulong bytes = _texels * 8;
         var slice = _ctx.Frame.AllocateConstants(Cascades * bytes, 256);
         for (int c = 0; c < Cascades; c++)
-        {
-            _simulation.GetDisplacements(c, out var texels);
-            MemoryMarshal.AsBytes(texels).CopyTo(new Span<byte>(slice.Pointer + c * (long)bytes, (int)bytes));
-        }
+            MemoryMarshal.AsBytes(_shown[c].AsSpan()).CopyTo(new Span<byte>(slice.Pointer + c * (long)bytes, (int)bytes));
 
         return slice;
     }
@@ -689,8 +761,9 @@ sealed class WindWaveMaps : IDisposable
 }
 
 /// <summary>
-/// Runs a wind waves step's tasks (<see cref="WindWavesSimulation.BeginStep"/>, <see cref="WindWavesSimulation.RunTask"/>) on the thread pool,
-/// the calling thread taking tasks too, a stage after the one before. Allocates nothing per step. One step at a time.
+/// Runs a wind waves step's tasks (<see cref="WindWavesSimulation.BeginStep"/>, <see cref="WindWavesSimulation.RunTask"/>) on the thread pool, a
+/// stage after the one before, then copies the step's displacement texels out: the thread that starts a step does not wait for it. Allocates
+/// nothing per step. One step at a time.
 /// </summary>
 sealed class WindWaveSteps : IThreadPoolWorkItem, IDisposable
 {
@@ -705,9 +778,34 @@ sealed class WindWaveSteps : IThreadPoolWorkItem, IDisposable
     readonly ManualResetEventSlim _done = new(false);
 
     /// <summary>
-    /// The simulation whose step runs.
+    /// Set while no step is running.
+    /// </summary>
+    readonly ManualResetEventSlim _idle = new(true);
+
+    /// <summary>
+    /// The pool's work item that runs a step's stages (the steps themselves are the helpers' item).
+    /// </summary>
+    readonly Driver _driver;
+
+    /// <summary>
+    /// The simulation whose step runs, its stages' task counts and where its texels go.
     /// </summary>
     WindWavesSimulation? _simulation;
+
+    /// <summary>
+    /// See <see cref="_simulation"/>.
+    /// </summary>
+    readonly int[] _counts = new int[8];
+
+    /// <summary>
+    /// See <see cref="_simulation"/>.
+    /// </summary>
+    int _stages;
+
+    /// <summary>
+    /// See <see cref="_simulation"/>.
+    /// </summary>
+    ushort[][]? _into;
 
     /// <summary>
     /// The stage's tasks: the high half its index (bits 16 up) and task count (low 16 bits), the low half the next task to take. A thread takes a
@@ -721,14 +819,70 @@ sealed class WindWaveSteps : IThreadPoolWorkItem, IDisposable
     int _remaining;
 
     /// <summary>
-    /// Runs a step of <paramref name="simulation"/> (with the settings set last) and returns when all its tasks are done.
+    /// The time the steps took from their first task to their texels' copy (stopwatch ticks).
     /// </summary>
-    public void Run(WindWavesSimulation simulation)
+    long _ticks;
+
+    /// <summary>
+    /// Makes the runner, idle.
+    /// </summary>
+    public WindWaveSteps() => _driver = new Driver(this);
+
+    /// <summary>
+    /// See <see cref="_ticks"/>.
+    /// </summary>
+    public long Ticks => Interlocked.Read(ref _ticks);
+
+    /// <summary>
+    /// No step is running: the one started last is done and its texels are copied.
+    /// </summary>
+    public bool Finished => _idle.IsSet;
+
+    /// <summary>
+    /// Returns when no step is running.
+    /// </summary>
+    public void Wait() => _idle.Wait();
+
+    /// <summary>
+    /// Starts a step of <paramref name="simulation"/> (with the settings set last; none may be running) and returns at once. When it is
+    /// <see cref="Finished"/>, each cascade's displacement texels are in <paramref name="into"/>, and until then nothing of the simulation
+    /// but a query over a copy may be used.
+    /// </summary>
+    public void Start(WindWavesSimulation simulation, ushort[][] into)
     {
         _simulation = simulation;
+        _into = into;
         var stages = simulation.BeginStep();
+        _stages = stages.Length;
         for (int stage = 0; stage < stages.Length; stage++)
-            RunStage(stage, stages[stage].TaskCount);
+            _counts[stage] = stages[stage].TaskCount;
+
+        _idle.Reset();
+        ThreadPool.UnsafeQueueUserWorkItem(_driver, preferLocal: false);
+    }
+
+    /// <summary>
+    /// The step on a pool thread: its stages in order, then the texels' copy.
+    /// </summary>
+    void Drive()
+    {
+        long start = Stopwatch.GetTimestamp();
+        try
+        {
+            for (int stage = 0; stage < _stages; stage++)
+                RunStage(stage, _counts[stage]);
+
+            for (int c = 0; c < _into!.Length; c++)
+            {
+                _simulation!.GetDisplacements(c, out var texels);
+                texels.CopyTo(_into[c]);
+            }
+        }
+        finally
+        {
+            Interlocked.Add(ref _ticks, Stopwatch.GetTimestamp() - start);
+            _idle.Set();
+        }
     }
 
     /// <summary>
@@ -753,9 +907,14 @@ sealed class WindWaveSteps : IThreadPoolWorkItem, IDisposable
     public void Execute() => TakeTasks();
 
     /// <summary>
-    /// Frees the stage's event (no step may be running).
+    /// Frees the events once the step running has finished.
     /// </summary>
-    public void Dispose() => _done.Dispose();
+    public void Dispose()
+    {
+        _idle.Wait();
+        _done.Dispose();
+        _idle.Dispose();
+    }
 
     /// <summary>
     /// Takes and runs the stage's tasks until none is left.
@@ -772,5 +931,16 @@ sealed class WindWaveSteps : IThreadPoolWorkItem, IDisposable
             _simulation!.RunTask(header >>> 16, task);
             if (Interlocked.Decrement(ref _remaining) == 0) _done.Set();
         }
+    }
+
+    /// <summary>
+    /// The pool's work item for <see cref="Drive"/>.
+    /// </summary>
+    sealed class Driver(WindWaveSteps steps) : IThreadPoolWorkItem
+    {
+        /// <summary>
+        /// Runs the step.
+        /// </summary>
+        public void Execute() => steps.Drive();
     }
 }

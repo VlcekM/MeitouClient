@@ -673,7 +673,7 @@ Keep `RecordsSecondaries` false: Metal records inline into one list.
 
 ### 3. Water (plan step 6)
 
-**Meitou water is on Metal:** `WaterRenderer` takes `IGpuContext`; `OceanWaves`, `ShoreField` and the shared
+**Meitou water is on Metal:** `WaterRenderer` takes `IGpuContext`; `WindWaveMaps`, `ShoreField` and the shared
 `ReflectionPass` are seam-neutral. Water uses the native model on both backends: its own `WaterConstants` block (set 2)
 and the bindless table for the atmosphere, heights, biome maps, ocean/shore/river fields, reflection and refraction.
 There are no direct fragment samplers, so the full shared `AtmosphereShaders.Functions` path is compiled; foam reads
