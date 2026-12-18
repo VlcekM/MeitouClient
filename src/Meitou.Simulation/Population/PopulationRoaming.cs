@@ -1263,14 +1263,18 @@ public sealed partial class PopulationSystem
         // squad loads with its saved characters (#1744).
         if (p.Regenerate && !_preparingLoad)
         {
-            _bosses.BeforeRegenerate(world, p);
+            bool bossReturned = _bosses.BeforeRegenerate(world, p);
             p.Regenerate = false;
             using var setup = world.BeginCharacterSetup();
             var remade = p.Origin < 0 ? RegenerateWild(world, p)
                 : p.Pinned ? Regenerate(world, p)
                 : RenewRoamer(world, p);
             setup.Complete();
-            if (remade is not null) return;   // else (the template plans no one now) it comes back as it is
+            if (remade is not null)
+            {
+                if (bossReturned) _bosses.ResetLoot(world, remade.Town, remade.HomeBuilding);
+                return;
+            }   // else (the template plans no one now) it comes back as it is
         }
 
         if (OffscreenHealing) Recover(world, p);
