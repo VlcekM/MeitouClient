@@ -236,6 +236,10 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// Cached surface-cull test for <see cref="SurfaceCull"/> (zero per-frame allocation).
     /// </summary>
     Func<Vector3, float, bool>? _surfaceCull;
+    /// <summary>
+    /// Non-zero once <see cref="CoveredWhenReady"/> has queued <see cref="_floors"/> on a background worker.
+    /// </summary>
+    int _warmingCover;
 
     /// <summary>
     /// Margin above <see cref="YMax"/> kept when hiding the surface around this volume, world units.
@@ -270,6 +274,40 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// Whether <see cref="Covered"/> can tell: the building's floor collision is known.
     /// </summary>
     public bool KnowsCover => _floors is not null;
+
+    /// <summary>
+    /// Whether <see cref="CoveredWhenReady"/> answers for good: the building has no floor collision, or it is built.
+    /// </summary>
+    public bool CoverReady => _floors is null || _floors.IsValueCreated;
+
+    /// <summary>
+    /// Non-blocking <see cref="Covered"/> for render-thread culling: queues <see cref="_floors"/> on the thread pool when not yet built and returns
+    /// false until ready so zone streaming never stalls a frame on collision XML parsing.
+    /// </summary>
+    public bool CoveredWhenReady(Vector3 p, int maxFloor = int.MaxValue)
+    {
+        if (_floors is null) return false;
+        if (_floors.IsValueCreated) return _floors.Value.LowestAbove(p.X, p.Z, p.Y + CoverClearance, maxFloor) is not null;
+        if (Interlocked.Exchange(ref _warmingCover, 1) == 0)
+            ThreadPool.UnsafeQueueUserWorkItem(static s => WarmCover((Lazy<FloorSurfaces>)s!), _floors);
+        return false;
+    }
+
+    /// <summary>
+    /// Builds <paramref name="floors"/> on the pool. A failure is kept by the <see cref="Lazy{T}"/> for the first blocking reader, which reports it;
+    /// thrown from a pool thread it would end the game.
+    /// </summary>
+    static void WarmCover(Lazy<FloorSurfaces> floors)
+    {
+        try
+        {
+            _ = floors.Value;
+        }
+        catch (Exception)
+        {
+            // Kept by the Lazy.
+        }
+    }
 
     /// <summary>
     /// The height of the ceiling over <paramref name="p"/> (from <see cref="CoverClearance"/> up), or null when nothing is over it

@@ -69,11 +69,16 @@ sealed partial class InteriorView(GameHost host)
     readonly List<string> _expired = [];
     /// <summary>
     /// The characters not drawn: those above the shown floor of a building in the view (game: <c>FUN_1409fb540</c> hides objects above their
-    /// building's floor). One inside a building seen from outside stays drawn, as in the game: that sweep shows every floor of a building not in the
-    /// view (<c>FUN_14092bf70</c> gives 4), and closing an interior hides only its furniture, buildings and item slots, never a character. Also those
-    /// standing in a building still streaming in (<see cref="HideInArriving"/>).
+    /// building's floor), and those standing in a building still streaming in (<see cref="HideInArriving"/>). One inside a building seen from outside
+    /// stays drawn in the game: that sweep shows every floor of a building not in the view (<c>FUN_14092bf70</c> gives 4), and closing an interior
+    /// hides only its furniture, buildings and item slots, never a character; Meitou hides it when the building covers it
+    /// (<see cref="Rendering.Objects.ClosedBuildings"/>, <see cref="HideClosedIn"/>).
     /// </summary>
     internal readonly HashSet<CharacterId> HiddenIndoors = [];
+    /// <summary>
+    /// Each character's last closed-building answer (<see cref="HideClosedIn"/>).
+    /// </summary>
+    readonly Dictionary<CharacterId, ClosedCover> _npcCover = [];
     /// <summary>
     /// The carriers the mods cut away from view (<see cref="Modding.ModFrame.HiddenCarriers"/>): what stands on their floors is treated as what
     /// stands above a building's shown floor.
@@ -103,6 +108,11 @@ sealed partial class InteriorView(GameHost host)
     /// How far (units) outside the indoor hull a character still counts as inside (engine choice: the feet stand on the floor at the hull's bottom).
     /// </summary>
     internal const float InsideMargin = 2;
+    /// <summary>
+    /// How far a character or ground item moves before <see cref="InClosedBuilding(Rendering.Objects.IObjectSpace, Vector3, ref ClosedCover)"/> asks
+    /// its building's cover again, world units.
+    /// </summary>
+    const float CoverMove = 0.5f;
     /// <summary>
     /// How far (units) above a building's floor collision a raised navmesh surface may sit to count as that floor's deck (Recast rounds spans up by
     /// up to a height cell; well under any storey step).
@@ -186,6 +196,7 @@ sealed partial class InteriorView(GameHost host)
             foreach (var c in characters)
                 if (CharacterAboveViewed(c)) HiddenIndoors.Add(c.Id);
         }
+        HideClosedIn(objects, characters);
         if (host.ActiveObjects is { } drawn) HideInArriving(drawn, characters);
         host.GroundItemSync.UpdateGroundVisibility();
     }
@@ -210,6 +221,43 @@ sealed partial class InteriorView(GameHost host)
     /// too and do not open interiors for this client.
     /// </summary>
     bool IsOwnPlayer(CharacterSnapshot c) => host.Player?.IsViewers(c) ?? c.IsPlayer;
+
+    /// <summary>
+    /// The <c>closedinteriors</c> switch: leaves out the characters other than the players' covered inside a closed building
+    /// (<see cref="InClosedBuilding(Rendering.Objects.IObjectSpace, Vector3, ref ClosedCover)"/>); they live on, unposed and undrawn.
+    /// </summary>
+    void HideClosedIn(Rendering.Objects.IObjectSpace objects, IReadOnlyList<CharacterSnapshot> characters)
+    {
+        if (!Rendering.Objects.ClosedBuildings.HideInside) return;
+
+        if (_npcCover.Count > characters.Count * 2 + 64) _npcCover.Clear();
+        foreach (var c in characters)
+        {
+            if (c.IsPlayer) continue;
+
+            ref var cover = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_npcCover, c.Id, out _);
+            if (InClosedBuilding(objects, host.Characters.TrackedPosition(c), ref cover)) HiddenIndoors.Add(c.Id);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="at"/> lies under the cover of a closed building (one not in <see cref="InteriorFloors"/> and not a construction site):
+    /// <see cref="InteriorVolume.CoveredWhenReady"/>, so a building whose floor collision is still being built answers no rather than stall the
+    /// frame. <paramref name="cover"/> keeps the answer while the point moves less than <see cref="CoverMove"/> in the same building.
+    /// </summary>
+    internal bool InClosedBuilding(Rendering.Objects.IObjectSpace objects, Vector3 at, ref ClosedCover cover)
+    {
+        var room = objects is Rendering.Objects.WorldObjectRenderer renderer
+            ? renderer.InteriorAt(at, InsideMargin, ref cover.Interior)
+            : objects.InteriorAt(at, InsideMargin);
+        if (room is null || InteriorFloors.ContainsKey(room.PlacementId) || objects.Construction?.ContainsKey(room.PlacementId) == true) return false;
+        if (ReferenceEquals(cover.Room, room) && Vector3.DistanceSquared(at, cover.At) <= CoverMove * CoverMove) return cover.Covered;
+
+        bool covered = room.CoveredWhenReady(at);
+        // Kept only once the collision is built: until then the answer is "not yet", asked again next frame.
+        (cover.Room, cover.At, cover.Covered) = (room.CoverReady ? room : null, at, covered);
+        return covered;
+    }
 
     /// <summary>
     /// Leaves out the characters standing in a building still streaming in, the viewer's own excepted: they appear with it, as its furniture does
@@ -473,7 +521,7 @@ sealed partial class InteriorView(GameHost host)
     /// Whether <paramref name="at"/> is inside a loaded building this client shows from outside (not in <see cref="InteriorFloors"/>): what stands
     /// there is drawn, under the roof.
     /// </summary>
-    internal bool InClosedBuilding(System.Numerics.Vector3 at) => InteriorAt(at) is { } building && !InteriorFloors.ContainsKey(building.PlacementId);
+    internal bool InClosedHull(System.Numerics.Vector3 at) => InteriorAt(at) is { } building && !InteriorFloors.ContainsKey(building.PlacementId);
 
     /// <summary>
     /// The viewed or held-open building a loose item at <paramref name="at"/> lies in or on: the one whose hull holds it (<see cref="ViewedAt"/>), else

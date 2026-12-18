@@ -526,6 +526,11 @@ public static class Enhancements
             "the game's ceiling lamps, spotlights and searchlights are a pale yellow with more green than red, which reads as a sickly "
                 + "yellow-green on walls and skin; Meitou draws such lamps a warm yellow, halfway to the game's own torch colour and as bright as they were; "
                 + "torches, fires and the blue-green street lamps stay as they are (docs/render-lights.md)"),
+        new("closedinteriors", "People in closed buildings", "shown", "hidden",
+            () => Objects.ClosedBuildings.HideInside, v => Objects.ClosedBuildings.HideInside = v,
+            "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; "
+                + "Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; "
+                + "they live on as before (docs/render-objects.md)"),
         new("glass", "Glass bottles", "solid", "see-through",
             () => Objects.GlassBottles.Enabled, v => Objects.GlassBottles.Enabled = v,
             "the game draws its sake and rum bottles solid; Meitou draws them as glass: the scene behind bent and tinted through the walls, "

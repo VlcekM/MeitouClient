@@ -10272,3 +10272,18 @@ msgstr "En un servidor: silencia o activa tu micrófono en el chat de voz por pr
 
 msgid "Speaking"
 msgstr "Hablando"
+
+msgid "People in closed buildings"
+msgstr "Gente en edificios cerrados"
+
+msgid "Do not draw the people and items inside a building until one of your characters goes in. Faster in towns."
+msgstr "No dibuja a la gente ni los objetos de un edificio hasta que entra uno de tus personajes. Más rápido en las ciudades."
+
+msgid "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; they live on as before (docs/render-objects.md)"
+msgstr "el juego dibuja a la gente y los objetos dentro de un edificio visto desde fuera, donde una puerta o una ventana los deja ver; Meitou omite los que están bajo su techo hasta que entra uno de tus personajes, para una imagen más rápida en las ciudades; siguen viviendo como antes (docs/render-objects.md)"
+
+msgid "shown"
+msgstr "visibles"
+
+msgid "hidden"
+msgstr "ocultos"

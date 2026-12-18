@@ -10268,3 +10268,18 @@ msgstr "서버에서: 근접 음성 채팅용 마이크를 음소거하거나 �
 
 msgid "Speaking"
 msgstr "말하는 중"
+
+msgid "People in closed buildings"
+msgstr "닫힌 건물 안의 사람들"
+
+msgid "Do not draw the people and items inside a building until one of your characters goes in. Faster in towns."
+msgstr "내 캐릭터가 들어가기 전까지 건물 안의 사람과 아이템을 그리지 않습니다. 마을에서 더 빠릅니다."
+
+msgid "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; they live on as before (docs/render-objects.md)"
+msgstr "게임은 밖에서 본 건물 안의 사람과 아이템도 문이나 창문으로 보이면 그립니다. Meitou는 내 캐릭터가 들어가기 전까지 지붕 아래에 있는 것을 그리지 않아 마을에서 화면이 더 빠릅니다. 그들의 생활은 전과 같이 계속됩니다(docs/render-objects.md)"
+
+msgid "shown"
+msgstr "표시"
+
+msgid "hidden"
+msgstr "숨김"
