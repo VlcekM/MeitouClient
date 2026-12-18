@@ -189,9 +189,14 @@ sealed class GameOptions
 
     /// <summary>
     /// How far proximity voice chat carries from the speaker, in world units (<c>--voice-radius</c>, with <c>--listen</c>;
-    /// <see cref="Simulation.ServerScaling.VoiceRadius"/>).
+    /// null: same as <see cref="ChatLocalRadius"/>).
     /// </summary>
-    public float VoiceRadius { get; set; } = Simulation.ServerScaling.DefaultVoiceRadius;
+    public float? VoiceRadius { get; set; }
+
+    /// <summary>
+    /// Effective proximity voice radius: <see cref="VoiceRadius"/> when explicitly given, else <see cref="ChatLocalRadius"/>.
+    /// </summary>
+    public float EffectiveVoiceRadius => VoiceRadius ?? ChatLocalRadius;
 
     /// <summary>
     /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>, with
@@ -627,7 +632,7 @@ sealed class GameOptions
           --coop-max-squads <n>      with --server: maximum squads in Co-op mode, 1-256 (default 10)
           --chat-local-radius <units> with --listen: how far Local chat carries from the speaker, 1-100000 world units (default 2250, the camera leash)
           --no-voice                 with --listen: disable proximity voice chat on this server (default: on)
-          --voice-radius <units>     with --listen: how far proximity voice chat carries from the speaker, 100-25000 world units (default 1200)
+          --voice-radius <units>     with --listen: how far proximity voice chat carries from the speaker, 1-100000 world units (default: same as --chat-local-radius, 2250)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
@@ -1182,7 +1187,7 @@ sealed class GameOptions
         float radius = float.Parse(value, CultureInfo.InvariantCulture);
         if (radius is >= Simulation.ServerScaling.MinVoiceRadius and <= Simulation.ServerScaling.MaxVoiceRadius) return radius;
 
-        throw new ArgumentException("--voice-radius must be from 100 to 25000");
+        throw new ArgumentException("--voice-radius must be from 1 to 100000");
     }
 
     /// <summary>
@@ -1236,7 +1241,7 @@ sealed class GameOptions
             NoTakeovers = NoTakeovers,
             NoFeedbackSaves = NoFeedbackSaves,
             VoiceChat = !NoVoice,
-            VoiceRadius = VoiceRadius,
+            VoiceRadius = EffectiveVoiceRadius,
             NoLandlords = NoLandlords,
             MaxHousesPerTown = MaxHousesPerTown,
             CharactersPerPlayer = CharactersPerPlayer ?? defaults.CharactersPerPlayer,

@@ -1627,7 +1627,7 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 - **Server routing (`HubVoice`)**: runs on the tick thread beside `HubChat` (works while paused). Server-muted identities (`HubModeration.IsMuted`)
   are dropped, and a per-identity token bucket (75 burst, 60/s refill) caps floods. Speaker is the sender's first living selected character (falling
   back to the faction's first living character). Relayed to seated clients (excluding sender) whose camera view (within 1.5x radius) or active speaker
-  is within `--voice-radius` (default 1200 world units, `WorldRules.VoiceRadius`); under `ForceCameraLeash` in Clans mode, non-admins also require a
+  is within `--voice-radius` (default: same as `--chat-local-radius`, 2250 world units, `WorldRules.VoiceRadius`); under `ForceCameraLeash` in Clans mode, non-admins also require a
   living faction character within `--voice-radius`. `--no-voice` disables voice (`WorldRules.VoiceChat`).
 - **Playback and spatialisation (`VoiceMixer`)**: per-seat jitter ring buffer (40 ms target prefill, Opus PLC up to 3 lost frames) resampled to the
   output rate and mixed into `AudioOutput` after `WwisePlayer.Mix` (before the peak limiter), so voice is unaffected by Wwise pause ducking or

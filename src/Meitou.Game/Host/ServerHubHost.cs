@@ -82,7 +82,7 @@ sealed class ServerHubHost : IDisposable
             ChatLocalRadius = options.ChatLocalRadius,
             MeitouChatHighlight = !options.NoMeitouChatHighlight,
             VoiceEnabled = !options.NoVoice,
-            VoiceRadius = options.VoiceRadius,
+            VoiceRadius = options.EffectiveVoiceRadius,
         };
         _hub = new ReplicationHub(listener, settings, commands) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
         if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();

@@ -137,14 +137,14 @@ public sealed record ServerScaling
     public bool VoiceChat { get; init; } = true;
 
     /// <summary>
-    /// Default proximity voice falloff radius in world units (<c>--voice-radius</c>).
+    /// Default proximity voice falloff radius in world units (<c>--voice-radius</c>): matches Local chat (<see cref="Data.World.KenshiCamera.LeashRadius"/>).
     /// </summary>
-    public const float DefaultVoiceRadius = 1200;
+    public const float DefaultVoiceRadius = Data.World.KenshiCamera.LeashRadius;
 
     /// <summary>
-    /// Bounds of <see cref="VoiceRadius"/> in world units.
+    /// Bounds of <see cref="VoiceRadius"/> in world units (matching <c>--chat-local-radius</c>).
     /// </summary>
-    public const float MinVoiceRadius = 100, MaxVoiceRadius = 25_000;
+    public const float MinVoiceRadius = 1, MaxVoiceRadius = Replication.Hub.HubSettings.MostChatLocalRadius;
 
     /// <summary>
     /// How far proximity voice chat carries from the speaker, in world units (<c>--voice-radius</c>; default <see cref="DefaultVoiceRadius"/>).
