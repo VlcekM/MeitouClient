@@ -44,6 +44,11 @@ public sealed partial class World
     IReadOnlyList<string>? _publishedShownMachines;
 
     /// <summary>
+    /// Whether any remote seat's interest (shown machines, pointed character, highlight, selected grids) changed since the last paused publish.
+    /// </summary>
+    bool _seatInterestChanged;
+
+    /// <summary>
     /// The machines' views of the last publish with no storage shown (a server's world only; <see cref="NeutralMachines"/>).
     /// </summary>
     IReadOnlyList<Production.MachineSnapshot>? _publicMachines;
@@ -102,8 +107,11 @@ public sealed partial class World
             bool clockChanged = !ReferenceEquals(ClockMode, _publishedClockMode) || RuleViews.VotesChanged();
             bool highlightChanged = Player.HighlightCentre != _publishedHighlight;
             bool focusChanged = _production?.FocusZone(this) != _publishedFocusZone;
-            if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged || focusChanged)
+            if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged || focusChanged
+                || _seatInterestChanged)
+            {
                 PublishPaused();
+            }
             return;
         }
 
@@ -327,10 +335,16 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Notes that a remote seat's published interest (shown machines, pointer, highlight, or selected grids) changed, so a paused server republishes.
+    /// </summary>
+    internal void MarkSeatInterestChanged() => _seatInterestChanged = true;
+
+    /// <summary>
     /// Publishes the snapshot between ticks while paused, keeping the previous one the renderer interpolates from.
     /// </summary>
     void PublishPaused()
     {
+        _seatInterestChanged = false;
         if (!Settings.PublishSnapshots) return;
 
         var (previous, buffer) = (PreviousSnapshot, _previousBuffer);

@@ -26,7 +26,7 @@ sealed class ItemUses
         var table = world.Characters;
         if (!table.TryResolveNext(quick.Character, out int s) || table.Cold(s) is not { IsPlayer: true, Inventory: { } root }) return false;
 
-        var item = root.All().ElementAtOrDefault(quick.Item.Index);
+        var item = HeldItems.Find(root.All(), quick.Item, checkMarks: true);
         if (!Eligible(root, item, quick.Item)) return false;
 
         int before = item!.Quantity;

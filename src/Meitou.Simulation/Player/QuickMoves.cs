@@ -29,7 +29,7 @@ sealed class QuickMoves(PopulationData? data)
         var table = world.Characters;
         if (!table.TryResolveNext(quick.Character, out int s) || table.Cold(s) is not { IsPlayer: true, Inventory: { } root } cold)
             return;
-        var item = root.All().ElementAtOrDefault(quick.Item.Index);
+        var item = HeldItems.Find(root.All(), quick.Item, checkMarks: true);
         if (!Clickable(root, item, quick.Item, out var holder)) return;
         if (item!.LockedOn)
         {

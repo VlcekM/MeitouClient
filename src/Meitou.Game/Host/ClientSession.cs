@@ -315,6 +315,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     /// </summary>
     public virtual bool MayCheat => true;
 
+    /// <summary>
+    /// Whether the last <see cref="Enqueue"/> call updated a local inventory grid echo (so <c>InventoryWindows</c> does not also hide/draw a
+    /// duplicate lift or placement ghost).
+    /// </summary>
+    internal virtual bool EchoedLastInventory => false;
+
     /// <inheritdoc/>
     public abstract ISessionEvents Events { get; }
 

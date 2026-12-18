@@ -626,8 +626,8 @@ the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
   red chip, every button's tooltip naming the forcing admin, an admin's telling the Shift+click), and the PAUSED banner (the original HUD's
   `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
   toggles its own hold and keeps its speed, a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
-  the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, clock, the votes); `HubSender`
-  sends deltas against each client's last send at most every 200 ms. It sends a stopped clock's tick even when the send interval would skip it
+  the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, remote seat interest, clock, the votes); `HubSender`
+  sends deltas against each client's last send at most every 33 ms. It sends a stopped clock's tick even when the send interval would skip it
   (**Verified**: pause and resume from the replica reach the snapshot). **Observed** on a mid-game save with four co-op bots (`--bot-order 1`),
   26 KB across the isolated UDP loopback in 10 s paused, both directions combined (18.2 MB with a keyframe on each republish).
 - **Requests**: the faction window's contracts and events (`Query` / `Reply` messages, `QueryKind.FactionInfo`; answered by `HubQueries`, asked at most
@@ -1291,9 +1291,14 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   the grid, closed sections and kit lines), and the
   panels show those (as they were when it was last selected) until the server's come, instead of drawing blank. One not yet selected in this world reads as an unselected one. `ISessionView`'s `ServerSnapshot` (`ClientSession`, the newest frame without the echo) is what
   `seats` and the `latency` command judge the server by.
-- **Held item**: the lift, the item on the cursor and the hidden source cell were already immediate (`InventoryWindows.Held`, `Lifting`). A placement is now drawn on the cells it was dropped on
-  (`InventoryWindows.Placed`, an item cell named `placed-item`) until the world's held serial answers the command, where before the item was nowhere for the round trip. Only `ClientSession.Predicts` sessions
-  (a replica) do; a sale or purchase is not drawn. The wait for the answer is `ClientSession.HeldWaitSeconds`: 1 s for a world, `max(1, clamp(3 x round trip + 0.5, 0.75, 4))` for a replica (it was a fixed second).
+- **Held item and inventory echo** (`InventoryEcho`): drag lifts/placements/returns/drops/gives, right-click quick moves, machine/storage transfers,
+  looting, and in-place rotation update the affected character or storage `InventoryView` on the next frame as absolute grid overrides per owner
+  (settling on `HeldSerial`, ping tick + 3, or timeout). Non-echoed placements (swaps, machine slots) fall back to `InventoryWindows.Placed`
+  (`placed-item`). `ReplicaSession` sends `ShownMachines`/`AllSelectedGrids` interest changes immediately, fast-tracks arrived inventory and window
+  state (`ItemGrid`, `Machines`, `OpenLoot`, `OpenContainer`, `Trade`, `Held`, `HeldSerial`) past `ReplicaTimeline`, and fills cached pinned grids
+  and non-empty storage grids from `SeatDetailMemory` while the server's fresh copy is in flight. `HeldItems.Find` falls back from token index to
+  cell/record identity so back-to-back moves do not drop on index shift. The wait for a held-item answer is `ClientSession.HeldWaitSeconds`: 1 s for
+  a world, `max(1, clamp(3 x round trip + 0.5, 0.75, 4))` for a replica.
 - **Orders** keep the immediate sound and marker. On loaded meshes `MovePrediction` shares a four millisecond search budget across an immediate move
   or formation. The client previews the path immediately and interpolates positions between server samples. Server displacement, acknowledgement, timeout,
   a replacement order, stop or world change ends the preview. The server snapshot stays untouched.

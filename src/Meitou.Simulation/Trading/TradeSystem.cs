@@ -1917,10 +1917,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     static ItemInstance? Find(Inventory inventory, InventoryItemToken token)
     {
-        var item = inventory.All().ElementAtOrDefault(token.Index);
-        return item is not null && item.Record == token.Record && item.Section == token.Section && item.X == token.X && item.Y == token.Y
-            && item.Quantity == token.Quantity
-            && item.Quality == token.Quality && (item.Contents is null || item.Quantity == 1) ? item : null;
+        var item = HeldItems.Find(inventory.All(), token);
+        return item is not null && (item.Contents is null || item.Quantity == 1) ? item : null;
     }
 
     #endregion

@@ -3262,10 +3262,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         var root = cold.Inventory!;
         var storage = container.Contents!;
-        var item = root.All().ElementAtOrDefault(put.Item.Index);
         var token = put.Item;
-        if (item is null || item.Record != token.Record || item.Section != token.Section || item.X != token.X || item.Y != token.Y
-            || item.Quantity != token.Quantity || item.LockedOn ||
+        var item = Player.HeldItems.Find(root.All(), token, checkQuality: false);
+        if (item is null || item.LockedOn ||
             !InventoryCommands.IsMovableSection(item.Section) || item.Contents is not null && item.Section == "backpack_attach") return;
         var owner = root.Items.Contains(item) ? root : root.Backpack?.Contents;
         if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
@@ -3416,11 +3415,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
 
         var root = cold.Inventory!;
-        var item = root.All().ElementAtOrDefault(put.Item.Index);
         var token = put.Item;
-        if (item is null || item.Record != token.Record || item.Section != token.Section || item.X != token.X || item.Y != token.Y
-            || item.Quantity != token.Quantity || item.LockedOn ||
-            !InventoryCommands.IsMovableSection(item.Section)) return;
+        var item = Player.HeldItems.Find(root.All(), token, checkQuality: false);
+        if (item is null || item.LockedOn || !InventoryCommands.IsMovableSection(item.Section)) return;
         var owner = root.Items.Contains(item) ? root : root.Backpack?.Contents;
         if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
 

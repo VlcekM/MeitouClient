@@ -1754,8 +1754,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var victim = table.Cold(t)!;
         var from = victim.Inventory!;
         var token = take.Item;
-        if (from.All().ElementAtOrDefault(token.Index) is not { } item || item.Record != token.Record || item.Section != token.Section
-            || item.X != token.X || item.Y != token.Y || item.Quantity != token.Quantity
+        if (Player.HeldItems.Find(from.All(), token, checkQuality: false) is not { } item
             || !(InventoryCommands.IsMovableSection(item.Section) || InventoryCommands.IsLimbSection(item.Section)))
             return;
         if (item.LockedOn)
@@ -1975,12 +1974,11 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, put.Character, i, t) is not { } looter) return;
         var table = world.Characters;
         var body = table.Cold(t)!;
-        var item = looter.Inventory!.All().ElementAtOrDefault(put.Item.Index);
+        var token = put.Item;
+        var item = Player.HeldItems.Find(looter.Inventory!.All(), token, checkQuality: false);
         if (item is null || item.Contents is not null && item.Section == "backpack_attach") return;
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
-        var token = put.Item;
-        if (item.Record != token.Record || item.Section != token.Section || item.X != token.X || item.Y != token.Y
-            || item.Quantity != token.Quantity || item.LockedOn || !InventoryCommands.IsMovableSection(item.Section))
+        if (item.LockedOn || !InventoryCommands.IsMovableSection(item.Section))
             return;
         if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
         var owner = looter.Inventory.Items.Contains(item) ? looter.Inventory : looter.Inventory.Backpack?.Contents;

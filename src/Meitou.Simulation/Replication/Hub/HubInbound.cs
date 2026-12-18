@@ -195,7 +195,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
                 Interest(client);
                 break;
             case ClientMessage.SeatInterest:
-                SeatInterest(client);
+                SeatInterest(world, client);
                 break;
             case ClientMessage.Query:
                 Query(world, client);
@@ -394,17 +394,25 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// A seat interest message: the seat's view, pointer, windows and settings, put on the seat, and the streams its connection wants. Values that are
     /// not places in the world are ignored.
     /// </summary>
-    void SeatInterest(HubClient client)
+    void SeatInterest(World world, HubClient client)
     {
         var message = SeatInterestMessage.Read(_reader);
         if (client.Seat is not { } seat) return;
 
         if (message.View is { } view && IsInWorld(view)) seat.ViewPosition = view;
 
+        var highlight = message.HighlightCentre is { } centre && IsInWorld(centre) ? centre : (Vector3?)null;
+        bool machinesChanged = !message.ShownMachines.SequenceEqual(seat.ShownMachines);
+        bool publishedChanged = machinesChanged
+            || seat.Pointed != message.Pointed
+            || seat.HighlightCentre != highlight
+            || seat.HighlightReach != message.HighlightReach
+            || seat.AllSelectedGrids != message.AllSelectedGrids;
+
         seat.Pointed = message.Pointed;
-        seat.HighlightCentre = message.HighlightCentre is { } centre && IsInWorld(centre) ? centre : null;
+        seat.HighlightCentre = highlight;
         seat.HighlightReach = message.HighlightReach;
-        if (!message.ShownMachines.SequenceEqual(seat.ShownMachines)) seat.ShownMachines = message.ShownMachines;
+        if (machinesChanged) seat.ShownMachines = message.ShownMachines;
 
         seat.AllSelectedGrids = message.AllSelectedGrids;
         seat.ShownInteriors = message.ShownInteriors;
@@ -412,6 +420,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         seat.FormationDrag = message.FormationDrag;
         seat.SquadFormations = message.SquadFormations;
         client.WantedStreams = message.Wanted;
+        if (publishedChanged) world.MarkSeatInterestChanged();
     }
 
     /// <summary>

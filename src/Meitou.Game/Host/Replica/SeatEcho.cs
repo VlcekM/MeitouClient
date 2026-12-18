@@ -479,7 +479,7 @@ sealed class SeatEcho
         if (active.Squad >= 0) return active;
 
         int next = NextActiveSquad(shown.ActiveSquad, shown);
-        return next >= 0 ? new ActiveSquadCommand(next) : null;
+        return next >= 0 ? active with { Squad = next } : null;
     }
 
     /// <summary>

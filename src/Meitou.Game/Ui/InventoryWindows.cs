@@ -603,7 +603,7 @@ sealed class InventoryWindows(PlayerInterface player)
         bool whole = count >= view.Quantity;
         var command = new LiftItem(actor, window, token, count) { Tick = player.Session.CommandTick };
         Hold(command, view with { Quantity = count }, cellBounds, p, held);
-        Lifting = whole ? (window, code) : null;
+        Lifting = whole && !player.Session.EchoedLastInventory ? (window, code) : null;
     }
 
     /// <summary>
@@ -989,7 +989,9 @@ sealed class InventoryWindows(PlayerInterface player)
 
                         SayHeld(place with { Tick = player.Session.CommandTick });
                         player.InterfaceSounds.Sound(exchange ? "Sell_Item" : "Item_Drop", item: h.Record);
-                        Placed = player.Session.Predicts && spot.Shows && !exchange ? new PlacedItem(h, spot.Area, spot.Clip) : null;
+                        Placed = player.Session.Predicts && !player.Session.EchoedLastInventory && spot.Shows && !exchange
+                            ? new PlacedItem(h, spot.Area, spot.Clip)
+                            : null;
                         Held = null;
                     }
 

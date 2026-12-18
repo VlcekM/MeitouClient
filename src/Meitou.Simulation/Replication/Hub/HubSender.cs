@@ -40,9 +40,9 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
     long _pausedSendAt;
 
     /// <summary>
-    /// The least time between two sends of a paused world's republishes, in milliseconds.
+    /// The least time between two sends of a paused world's delta republishes, in milliseconds.
     /// </summary>
-    const int PausedSendMs = 200;
+    const int PausedSendMs = 33;
 
     /// <summary>
     /// The send in flight, its encode and fan-out (completed when none is).
