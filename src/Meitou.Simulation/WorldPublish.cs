@@ -576,7 +576,7 @@ public sealed partial class World
         List<SeatSelection>? selections = null;
         foreach (var seat in Players.Seats)
         {
-            if (seat.Faction != faction || seat.Away || seat.Selection.Count == 0) continue;
+            if (seat.Faction != faction || seat.Away || seat.HideName || seat.Selection.Count == 0) continue;
             if (seat.Id == 0 && Settings.Server is not null) continue;
 
             selections ??= [];

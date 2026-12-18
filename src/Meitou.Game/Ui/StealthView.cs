@@ -409,9 +409,11 @@ sealed class StealthView(PlayerInterface player)
         {
             if (seat.Seat == 0 || seat.Faction != faction) continue;
 
+            connected |= !seat.Away;
+            if (seat.HideName) continue;
+
             names ??= [];
             names.Add(seat.Name);
-            connected |= !seat.Away;
         }
 
         return (names is null ? "" : string.Join(", ", names), names?.Count ?? 0, connected);

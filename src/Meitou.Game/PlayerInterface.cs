@@ -102,6 +102,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
+    /// Whether the viewer may select <paramref name="c"/>: one of their own characters (<see cref="IsViewers"/>), or any non-player character while
+    /// the admin "Control NPCs" cheat is on.
+    /// </summary>
+    internal bool MaySelect(Simulation.CharacterSnapshot c) =>
+        IsViewers(c) || (Viewer.ControlNpcs && Session.MayCheat && !c.IsPlayer);
+
+    /// <summary>
     /// Whether a right click teleports instead of walking: the faction's debug "Move instantly" is on and this session may cheat (in coop a seat that is
     /// not an admin's shares the switch with one that is, and walks).
     /// </summary>
@@ -1699,6 +1706,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         // the Foraging animals job on a character.
         var loot = Do(() => SquadWindows.OrderOrJob(Data.Gameplay.Ai.TaskType.LootTarget, id,
             () => Say(new Simulation.Carrying.OpenLootOrder([], id) { Tick = tick })));
+        if (selection.Count > 0 && !IsViewers(lead) && c.Faction != lead.Faction)
+        {
+            if (down) return animalsOnly ? null : ("search", id, loot);
+            return ("attk", id, AttackClick(c, selection, lead, tick));
+        }
+
         if (!IsViewers(c) && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly);
         if (animalsOnly) return null;
         if (IsViewers(c))
@@ -1972,10 +1985,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c || !IsViewers(c) || c.Body is { Dead: true };
 
     /// <summary>
-    /// Whether the character is one of the player's that the player leads (a member of an independent squad is clicked as another faction's).
+    /// Whether the character is selectable by the viewer: one of the player's that the player leads (a member of an independent squad is clicked as
+    /// another faction's), or any non-player character while admin NPC control is on.
     /// </summary>
     bool Own(CharacterId id) =>
-        !Independent(id) && Session.CurrentSnapshot.Characters.Any(c => c.Id == id && IsViewers(c));
+        !Independent(id) && Session.CurrentSnapshot.Characters.Any(c => c.Id == id && MaySelect(c));
 
     /// <summary>
     /// Whether the character is in one of the player's squads the player does not lead (<see cref="WorldSnapshot.IndependentSquads"/>).

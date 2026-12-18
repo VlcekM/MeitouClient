@@ -148,6 +148,16 @@ public sealed record SeatView
     public bool FreeBuild { get; init; }
 
     /// <summary>
+    /// Debug: admin seat hides its player name from overhead nametags and co-selector labels (<see cref="PlayerSeat.HideName"/>).
+    /// </summary>
+    public bool HideName { get; init; }
+
+    /// <summary>
+    /// Debug: admin seat may select and order non-player characters (<see cref="PlayerSeat.ControlNpcs"/>).
+    /// </summary>
+    public bool ControlNpcs { get; init; }
+
+    /// <summary>
     /// Debug: guard mode (<see cref="PlayerFaction.Guard"/>), its radius and whether it guards animals.
     /// </summary>
     public bool Guard { get; init; }
@@ -231,6 +241,8 @@ public sealed record SeatView
             FastBuild = faction.FastBuild,
             FastCraft = faction.FastCraft,
             FreeBuild = faction.FreeBuild,
+            HideName = seat.HideName,
+            ControlNpcs = seat.ControlNpcs,
             Guard = faction.Guard,
             GuardRadius = faction.GuardRadius,
             GuardAnimals = faction.GuardAnimals,

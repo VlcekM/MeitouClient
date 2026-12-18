@@ -30,6 +30,11 @@ public readonly record struct SeatListing(int Seat, int Faction, bool Away)
     public Player.FactionRole Role { get; init; }
 
     /// <summary>
+    /// Admin cheat: hides this seat's player name from overhead nametags (<see cref="Player.PlayerSeat.HideName"/>).
+    /// </summary>
+    public bool HideName { get; init; }
+
+    /// <summary>
     /// How the seat is named to players (<see cref="Player.PlayerSeat.NameOf"/>).
     /// </summary>
     public string Name => Player.PlayerSeat.NameOf(PlayerName, Seat);

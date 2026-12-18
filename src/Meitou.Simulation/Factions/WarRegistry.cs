@@ -699,6 +699,18 @@ public sealed class WarRegistry
     }
 
     /// <summary>
+    /// Starts a 1v1 war between <paramref name="a"/> and <paramref name="b"/> immediately, bypassing <c>MutualWar</c> proposals and coalition
+    /// checks (used by admin/debug relation edits). Does nothing if they are already on opposite sides of an active war.
+    /// </summary>
+    internal void ForcePairwiseWar(World world, PopulationData data, int a, int b)
+    {
+        if (a == b || !IsActiveFaction(world, a) || !IsActiveFaction(world, b)) return;
+        if (FindBetween(a, b) is not null) return;
+
+        StartWar(world, data, [a], [b], a, b);
+    }
+
+    /// <summary>
     /// Makes peace between two specific factions (called from legacy pairwise <see cref="Diplomacy"/> peace actions).
     /// </summary>
     internal void MakePairwisePeace(World world, PopulationData data, int a, int b)

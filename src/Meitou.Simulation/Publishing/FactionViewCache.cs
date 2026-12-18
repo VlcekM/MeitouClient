@@ -109,7 +109,12 @@ internal sealed class FactionViewCache(World world)
     /// The listing of <paramref name="seat"/>.
     /// </summary>
     static SeatListing SeatOf(PlayerSeat seat) =>
-        new(seat.Id, seat.Faction.Index, seat.Away) { PlayerName = seat.PlayerName, Role = seat.Faction.Roles.RoleOf(seat.MemberKey) };
+        new(seat.Id, seat.Faction.Index, seat.Away)
+        {
+            PlayerName = seat.PlayerName,
+            Role = seat.Faction.Roles.RoleOf(seat.MemberKey),
+            HideName = seat.HideName,
+        };
 
     /// <summary>
     /// Whether <see cref="_seats"/> still says who the seats are.

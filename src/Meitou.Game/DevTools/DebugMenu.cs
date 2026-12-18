@@ -188,6 +188,21 @@ sealed class DebugMenu(GameHost host)
         /// Switches "Free building": the faction's sites need no materials.
         /// </summary>
         FreeBuild,
+
+        /// <summary>
+        /// Removes dead non-player corpses (not carried or held) and severed limbs on the ground.
+        /// </summary>
+        ClearCorpses,
+
+        /// <summary>
+        /// Switches "Hide player name": hides this admin seat's player name from overhead nametags and co-selector labels.
+        /// </summary>
+        HideName,
+
+        /// <summary>
+        /// Switches "Control NPCs": allows this admin seat to select and issue orders to non-player characters, including hostile NPCs.
+        /// </summary>
+        ControlNpcs,
     }
 
     /// <summary>
@@ -199,7 +214,7 @@ sealed class DebugMenu(GameHost host)
         "Damage (cut)", "Force hits to", "Damage multiplier", "Unlock all research", "Clear bounties", "Gigachad mode (stats 1000)", "Auto heal",
             "Move instantly", "One-punch man mode", "No stumbling", "Guard (kill + heal in radius)", "Explosion level", "Explode at target",
             "Explode on click", "Recruit", "Set hunger (1-300)", "Remove limb", "Resuscitate", "1s build", "1s craft", "Discover all towns",
-            "Free building",
+            "Free building", "Clear corpses & limbs", "Hide player name", "Control NPCs",
     ];
 
     /// <summary>
@@ -215,7 +230,7 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     DebugCategory[] DebugCategories()
     {
-        var worldRows = new List<int> { (int)DebugRow.Teleport, (int)DebugRow.SpawnNpc, (int)DebugRow.DiscoverTowns };
+        var worldRows = new List<int> { (int)DebugRow.Teleport, (int)DebugRow.SpawnNpc, (int)DebugRow.DiscoverTowns, (int)DebugRow.ClearCorpses };
         var tools = new List<int>();
         var overlays = new List<int>();
         if (DebugToolsOn && !OnServer)
@@ -247,7 +262,8 @@ sealed class DebugMenu(GameHost host)
                 (int)DebugRow.ExplodeLevel, (int)DebugRow.Explode, (int)DebugRow.ExplodeClick]),
             new("Cheats", [(int)DebugRow.StatsTo1000, (int)DebugRow.OnePunch, (int)DebugRow.AutoHeal, (int)DebugRow.Heal,
                 (int)DebugRow.HealFully, (int)DebugRow.Resuscitate, (int)DebugRow.SetHunger, (int)DebugRow.Guard, (int)DebugRow.InstantMove,
-                (int)DebugRow.NoStumble, (int)DebugRow.FastBuild, (int)DebugRow.FreeBuild, (int)DebugRow.FastCraft, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
+                (int)DebugRow.NoStumble, (int)DebugRow.FastBuild, (int)DebugRow.FreeBuild, (int)DebugRow.FastCraft, (int)DebugRow.HideName,
+                (int)DebugRow.ControlNpcs, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
         };
         if (OnServer) return ServerCategories(categories);
 
@@ -821,7 +837,7 @@ sealed class DebugMenu(GameHost host)
             or DebugRow.ForceHits or DebugRow.UnlockResearch or DebugRow.ClearBounties or DebugRow.StatsTo1000 or DebugRow.AutoHeal
             or DebugRow.InstantMove or DebugRow.OnePunch or DebugRow.NoStumble or DebugRow.Guard or DebugRow.ExplodeLevel or DebugRow.Explode
             or DebugRow.ExplodeClick or DebugRow.Recruit or DebugRow.FastBuild or DebugRow.FastCraft or DebugRow.DiscoverTowns
-            or DebugRow.FreeBuild));
+            or DebugRow.FreeBuild or DebugRow.ClearCorpses or DebugRow.HideName or DebugRow.ControlNpcs));
 
     /// <summary>
     /// The rows that open the body part list (or the bounties' factions): Damage and Remove limb read the snapshot's health parts on a server's
@@ -1428,6 +1444,9 @@ sealed class DebugMenu(GameHost host)
             case DebugRow.DiscoverTowns:
                 session.Enqueue(new DebugDiscoverTowns { Tick = tick });
                 return "every town discovered";
+            case DebugRow.ClearCorpses:
+                session.Enqueue(new DebugClearCorpses { Tick = tick });
+                return "clearing corpses and severed limbs";
             default:
                 return DebugSwitchApply(row, field, tick);
         }
@@ -1560,6 +1579,14 @@ sealed class DebugMenu(GameHost host)
                 bool craftOn = Toggled(field, view.FastCraft);
                 host.Session.Enqueue(new DebugFastCraft(craftOn) { Tick = tick });
                 return craftOn ? "1s craft on: a craft takes a second of work, materials still needed" : "1s craft off";
+            case DebugRow.HideName:
+                bool hideOn = Toggled(field, view.HideName);
+                host.Session.Enqueue(new DebugHideName(hideOn) { Tick = tick });
+                return hideOn ? "player name hidden from overhead tags" : "player name shown";
+            case DebugRow.ControlNpcs:
+                bool npcOn = Toggled(field, view.ControlNpcs);
+                host.Session.Enqueue(new DebugControlNpcs(npcOn) { Tick = tick });
+                return npcOn ? "control NPCs on: click or box-select any NPC to command it" : "control NPCs off";
         }
         return "";
     }
@@ -2104,6 +2131,14 @@ sealed class DebugMenu(GameHost host)
                 case DebugRow.FastCraft:
                     value = OnOff(view.FastCraft);
                     rowOn = view.FastCraft;
+                    break;
+                case DebugRow.HideName:
+                    value = OnOff(view.HideName);
+                    rowOn = view.HideName;
+                    break;
+                case DebugRow.ControlNpcs:
+                    value = OnOff(view.ControlNpcs);
+                    rowOn = view.ControlNpcs;
                     break;
                 case DebugRow.Recruit:
                     value = OnServer ? "Enter: recruit" : "Enter: recruit and edit";
