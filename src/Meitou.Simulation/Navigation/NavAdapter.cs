@@ -97,6 +97,23 @@ sealed class NavAdapter(NavmeshWalkability nav) : IAgentWalkability, Locks.IDoor
     }
 
     /// <summary>
+    /// Continues a committed road route on the navmesh behind <paramref name="walk"/>, retrying at <see cref="NavAgent.SqueezeRadius"/> when a wider
+    /// walker finds none (matching <see cref="FindPath(Vector3, Vector3, float, WaterCost, float)"/>); null when <paramref name="walk"/> has no
+    /// navmesh.
+    /// </summary>
+    internal static PathResult? ContinueRoad(IWalkability walk, Vector3 from, Vector3 to, Vector3[] waypoints, float footprintRadius,
+        WaterCost water, float roadPreference)
+    {
+        if (NavmeshWalkability.Of(walk) is not { } nav) return null;
+
+        var agent = AgentFor(footprintRadius, water, roadPreference);
+        var path = nav.ContinueRoad(from, to, waypoints, agent);
+        if (path.Found || agent.Radius <= NavAgent.SqueezeRadius) return path;
+
+        return nav.ContinueRoad(from, to, waypoints, agent with { Radius = NavAgent.SqueezeRadius });
+    }
+
+    /// <summary>
     /// The same footprint and costs for an ordinary path query and for checking a proposed corridor.
     /// </summary>
     internal static NavAgent AgentFor(float radius, WaterCost water, float roadPreference) => new()

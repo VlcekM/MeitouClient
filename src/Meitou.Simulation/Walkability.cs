@@ -34,6 +34,23 @@ public sealed record PathResult(IReadOnlyList<Vector3> Points)
     /// Whether part of the path is provisional (see <see cref="Exact"/>).
     /// </summary>
     public bool IsProvisional => Exact < Points.Count;
+
+    /// <summary>
+    /// Distance (X/Z units) within which a walker counts as having reached an intermediate road waypoint and advances to the next one (engine
+    /// choice matching typical ROAD <c>width</c>, 46-200, median ~100, which <c>FUN_14045b850</c> uses as the road-node advance radius).
+    /// </summary>
+    internal const float RoadNodeArrive = 75;
+
+    /// <summary>
+    /// Remaining road waypoints (ending at the final goal) when this path follows the road network; null for non-road paths.
+    /// </summary>
+    internal Vector3[]? RoadWaypoints { get; init; }
+
+    /// <summary>
+    /// For each resolved prefix entry of <see cref="RoadWaypoints"/>, the index in <c>Points.Skip(1)</c> (movement's <c>Path</c>) where that
+    /// waypoint's exact navmesh leg ends; lets movement know which road node the walker is heading for across splices and blocks.
+    /// </summary>
+    internal int[]? RoadStopCursors { get; init; }
 }
 
 /// <summary>

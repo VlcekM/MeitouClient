@@ -729,9 +729,11 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
     with the loaded patrol's picker and range (**Verified**, `FUN_1407ee790`: the range (1, 2), or (0, 1) with a home town, `FUN_1407ee130`, then
     `FUN_1408fe0d0` on the platoon's `PatrolInfo` +0x1e8, as [Task_Patrol](#off-screen-world)'s start), but sets no speed: the update zeroes the
     mover's speed (+0xbc) at its top and only the travel branches (5, 6) and the home branch's object case set one, so it does not move (**Observed**). PATROL_TOWN, PATROL_LONGRANGE: no branch, no movement.
-  - Movement is a straight line, no navmesh. Roads (`0x14065f940`, **Verified** unless marked): for a destination over 10000 away with
+  - Movement is a straight line, no navmesh. Roads (`AbstractMovementBase::setDestination` `0x14065fbf0` calls `setRoadDestination` `0x14065f940`
+    over 10000; loaded walkers use `CharMovement::setDestination` `0x140661270` over 1000; **Verified** unless marked): with
     w = max(0, 1 - `road preference`) < 1, the entry and exit are the nearest projected points on any road within 20000 (X/Z; roads with
-    the +8 flag skipped), scored by distance minus a pull towards the travel direction (reversed for the exit) of clamp(w, 0.2, 0.9). The road is
+    the +8 flag skipped), scored by distance minus a pull towards the travel direction (reversed for the exit) of clamp(w, 0.2, 0.9), and must not
+    fall on the same road and segment. The road is
     taken when the two access legs together, and the legs plus w × the A* road length (`FUN_14045da60`), are each no longer
     than the straight line; the mover then heads for the first waypoint, keeping the final destination. Road data: ROAD records (`start`, `end`,
     `length`, `width`, `weight`, `hidden`), their instances the polyline points ([by number](../formats/zones.md), not file order); `start`/`end` are junction numbers, each road one edge costing its

@@ -1149,10 +1149,13 @@ past the Tower of Mist's locked Ancient Lab Ramp Gate): the original does not mo
 impossible: X can't get to Y" (**Verified**, `FUN_14059c6d0`, [arrival](buildings-production.md)): the target is ignored for 20 s and the task
 ends (Meitou: `ProductionSystem.Impossible` for the operators' and haulers' walks; a player's move order is dropped and its straight hop out of a
 hollow, `MovementSystem.StraightOrderReach`, is not taken).
-**Roads** (original, **Observed**): `CharMovement::vfunc_18` (`FUN_140661270`, set destination) tries the road route
-(`FUN_14065f940`, the off-screen mover's [rule](factions-squads-towns.md#off-screen-world), its own gate 10000 units) for trips over 1000
-units when no road path is active, with w from the character's faction `road preference` (CharMovement +0x100, set in `FUN_140661f90`);
-after over 16 navmesh failures it falls back to the road route ("trying road network"). Nameless has 0.3, so player squads take roads too.
+**Roads** (original, **Verified** in decompile of `0x140661270`, `0x14065fbf0`, `0x14065f940`, `0x140661f90`): `CharMovement::setDestination`
+(`FUN_140661270`, slot 18) tries the road route (`FUN_14065f940`, the off-screen mover's [rule](factions-squads-towns.md#off-screen-world), which
+has no distance gate of its own; the 10000 gate lives in the base setter `AbstractMovementBase::setDestination` `0x14065fbf0`) for non-animals and
+player-owned animals on any trip over 1000 units (3D) when no road follower is active, whether or not the destination zone is loaded, with w = max(0,
+1 - `road preference`) (CharMovement +0x100, set in `FUN_140661f90`); once active, the follower steps road node by road node across collisions and
+skips a blocked node rather than re-running the road cost ratio mid-trip. After 16 navmesh edge failures it falls back to the road route with w = 0.2
+("trying road network"). Nameless has 0.3, so player squads take roads too.
 The rule does not look at the ground past the exit, so a road whose exit lies near the walker can be walked to its end and back. **Observed**
 (original 1.0.65 through the harness, #2814's save, its saved move order from -26465, 215 to -12596, 3591): the walker's agent goals were the
 road's points -26237, 540 and -25794, 759, its end -25622, 1104, then a point toward the goal; it walked the road ~1200 north-east, came back
@@ -1161,16 +1164,14 @@ Roads meet at a junction only where their ends touch ([junctions](factions-squad
 save, the squad on the road through Rot bound north-east across the map): the route took junction 5 by Rot as the one far south, so it went to
 the junction, then south for the far road; each new navmesh part (`RoadHandover`) asked from the way back joined the road to junction 5 again,
 and the squad walked to and fro through Rot for game hours. Now it walks the road north-east (`RoadJunctionTests`).
-Ours: the long route asks `RoadNetwork.Route` first (`NavAgent.RoadPreference`, `CharacterCold.RoadPreference`, kept on recruit/dismiss);
-when taken, the legs to and from the road are terrain-grid routes (engine choice) and the navmesh part reaches at most `RoadHandover`
-(1500) along it, so bends are not cut. A road stretch that meets one of the player's buildings (`CoarseRoute.CrossesPlayerBuildings`: a town walled over the road)
-is no way through: the stretch from the last road point before it up to the point past it becomes one terrain-grid leg, round by the gate, and the
-road up to the wall is dropped with it (engine choice; the original walks its roads on the navmesh, which has the walls; the level data's roads run
-through its towns' gates, so only the player's buildings are tested). **Observed** (a player save with a walled town over the road in zone 53.40, its
-one gate in the south, caravan guards bound for Black Scratch): from inside the town the navmesh part followed the road to 150 short of the north
-wall, then turned back to the gate; now it heads for the gate at once (`RoadRouteTests`). Not built: the road try for a trip over 1000 within one loaded block (Meitou: navmesh only) and the road fallback after 16 navmesh
-failures (Meitou: no path, [unreachable goals](#unreachable-goals)). Both would send every such walker's request through `RoadNetwork.Route` on the path threads; left out until a
-measurement shows the cost, since most in-town trips exceed 1000 units.
+Ours: loaded path requests over `RoadNetwork.LoadedMinTrip` (1000) ask `RoadNetwork.Route` first (`NavAgent.RoadPreference`,
+`CharacterCold.EffectiveRoadPreference`, kept on recruit/dismiss, 0 for NPC animals); client corridor proposals (`ClientCorridor`) defer to the
+server when a road route applies. When taken, `NavmeshWalkability.WalkRoadWaypoints` chains exact navmesh legs waypoint by waypoint up to
+`RoadHandover` (1500) along the road so bends are followed rather than cut, skipping blocked intermediate nodes and keeping the remaining waypoints
+on `CharacterCold.RoadRoute` across zone-load repaths, provisional continuations (`ContinueRoad`) and mid-trip collisions instead of splicing across
+bends or re-running the cost ratio. Access legs stay on the navmesh when local and unobstructed and use the terrain grid otherwise; a road stretch
+meeting one of the player's buildings (`CoarseRoute.CrossesPlayerBuildings`: a town walled over the road) becomes a terrain-grid leg round by the
+gate (`RoadRouteTests`). Not built: the road fallback after 16 navmesh edge failures (Meitou: no path, [unreachable goals](#unreachable-goals)).
 **Observed** (`HubNavigationTests`, road points in number order): Hub→Stack walks 23748 for 16898 straight at 0.3, 92 % within 400 of a road; at 0 it
 goes over the terrain.
 Destroyed-part rules (**Verified**, `FUN_14055f6e0` l.144-176): a stairs part with no `destroyed mesh` is dropped. A non-stairs part with `building floor` != 0 and no `destroyed mesh` keeps its

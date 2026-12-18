@@ -12,9 +12,14 @@ namespace Meitou.Simulation.Towns;
 public sealed class RoadNetwork
 {
     /// <summary>
-    /// Trips this long or shorter go straight (<b>Verified</b>).
+    /// Trips this long or shorter go straight for off-screen squads (<b>Verified</b>, <c>AbstractMovementBase::setDestination</c>
+    /// <c>0x14065fbf0</c>).
     /// </summary>
     public const float MinTrip = 10000;
+    /// <summary>
+    /// Trips this long or shorter go straight for loaded walkers (<b>Verified</b>, <c>CharMovement::setDestination</c> <c>0x140661270</c>).
+    /// </summary>
+    public const float LoadedMinTrip = 1000;
     /// <summary>
     /// How far from a trip's ends a road may be joined (<b>Verified</b>, X/Z).
     /// </summary>
@@ -23,6 +28,10 @@ public sealed class RoadNetwork
     /// The edge of a grid cell of the road segments (X/Z).
     /// </summary>
     const float Cell = 2000;
+    /// <summary>
+    /// Largest cell count flattened into a dense grid array (<see cref="_cells"/>); sparser networks fall back to <see cref="_grid"/>.
+    /// </summary>
+    const int MaxDenseCells = 65536;
     /// <summary>
     /// How near (X/Z) a road's end must lie to a junction of its <c>start</c> or <c>end</c> number to meet it there; farther, the number names another
     /// junction. Engine choice: the original keys its junctions by number alone (one map for the whole level, the road list loader
@@ -38,6 +47,96 @@ public sealed class RoadNetwork
     sealed record Road(string Id, Vector2[] Points, float[] Along, float Length, int From, int To);
 
     /// <summary>
+    /// One road segment placed in a grid cell, with its dense segment id (<c>0.._segmentCount - 1</c>) for stamp deduplication.
+    /// </summary>
+    readonly record struct CellSegment(int Road, int Segment, int Id);
+
+    /// <summary>
+    /// Reusable per-thread buffers for <see cref="Nearest"/> and <see cref="Search"/> so rejected road checks allocate nothing.
+    /// </summary>
+    sealed class QueryScratch
+    {
+        /// <summary>
+        /// Last <see cref="SeenStamp"/> at which each segment id was visited.
+        /// </summary>
+        public int[] Seen = [];
+        /// <summary>
+        /// Monotonic stamp for <see cref="Seen"/>.
+        /// </summary>
+        public int SeenStamp;
+        /// <summary>
+        /// Best A* g-score per junction.
+        /// </summary>
+        public float[] Cost = [];
+        /// <summary>
+        /// Last <see cref="SearchStamp"/> at which <see cref="Cost"/> was written for each junction.
+        /// </summary>
+        public int[] CostStamp = [];
+        /// <summary>
+        /// Incoming road index (-1 for seed junctions) for each reached junction.
+        /// </summary>
+        public int[] Back = [];
+        /// <summary>
+        /// Last <see cref="SearchStamp"/> at which each junction was popped from <see cref="Open"/>.
+        /// </summary>
+        public int[] ClosedStamp = [];
+        /// <summary>
+        /// Monotonic stamp for <see cref="CostStamp"/> and <see cref="ClosedStamp"/>.
+        /// </summary>
+        public int SearchStamp;
+        /// <summary>
+        /// A* priority queue.
+        /// </summary>
+        public PriorityQueue<int, float> Open { get; } = new();
+        /// <summary>
+        /// Reconstructed road chain for <see cref="RoutePoints"/>.
+        /// </summary>
+        public List<(int Road, int To)> Chain { get; } = [];
+
+        /// <summary>
+        /// Advances and returns the next <see cref="SeenStamp"/>, growing <see cref="Seen"/> to <paramref name="segments"/> when needed.
+        /// </summary>
+        public int NextSeen(int segments)
+        {
+            if (Seen.Length < segments) Seen = new int[segments];
+            if (++SeenStamp == int.MaxValue)
+            {
+                Array.Clear(Seen);
+                SeenStamp = 1;
+            }
+            return SeenStamp;
+        }
+
+        /// <summary>
+        /// Advances and returns the next <see cref="SearchStamp"/>, growing junction arrays to <paramref name="junctions"/> when needed.
+        /// </summary>
+        public int NextSearch(int junctions)
+        {
+            if (Cost.Length < junctions)
+            {
+                Cost = new float[junctions];
+                CostStamp = new int[junctions];
+                Back = new int[junctions];
+                ClosedStamp = new int[junctions];
+            }
+            if (++SearchStamp == int.MaxValue)
+            {
+                Array.Clear(CostStamp);
+                Array.Clear(ClosedStamp);
+                SearchStamp = 1;
+            }
+            Open.Clear();
+            return SearchStamp;
+        }
+    }
+
+    /// <summary>
+    /// Thread-local scratch space for concurrent <see cref="Route"/> calls.
+    /// </summary>
+    [ThreadStatic]
+    static QueryScratch? s_scratch;
+
+    /// <summary>
     /// The roads.
     /// </summary>
     readonly List<Road> _roads = [];
@@ -50,9 +149,21 @@ public sealed class RoadNetwork
     /// </summary>
     readonly List<List<int>> _edges = [];
     /// <summary>
-    /// The road segments crossing each grid cell.
+    /// The road segments crossing each grid cell (fallback when the bounding box exceeds <see cref="MaxDenseCells"/>).
     /// </summary>
-    readonly Dictionary<(int, int), List<(int Road, int Segment)>> _grid = [];
+    readonly Dictionary<(int, int), CellSegment[]> _grid = [];
+    /// <summary>
+    /// Dense row-major cell grid over <see cref="_lowX"/>..<see cref="_highX"/> and <see cref="_lowZ"/>..<see cref="_highZ"/>; null when sparse.
+    /// </summary>
+    readonly CellSegment[]?[]? _cells;
+    /// <summary>
+    /// Dense grid width in cells (<see cref="_highX"/> - <see cref="_lowX"/> + 1).
+    /// </summary>
+    readonly int _gridWidth;
+    /// <summary>
+    /// Total number of polyline segments across all roads.
+    /// </summary>
+    readonly int _segmentCount;
     /// <summary>
     /// The grid cells any road crosses lie within these (none when the low one passes the high one).
     /// </summary>
@@ -69,6 +180,7 @@ public sealed class RoadNetwork
     public RoadNetwork(IEnumerable<RoadPath> paths)
     {
         var junctionsOf = new Dictionary<int, List<int>>();
+        var rawGrid = new Dictionary<(int, int), List<CellSegment>>();
 
         int Junction(int number, Vector2 at)
         {
@@ -84,6 +196,7 @@ public sealed class RoadNetwork
             return j;
         }
 
+        int segId = 0;
         foreach (var path in paths)
         {
             if (path.Points.Count < 2 || path.Length <= 0) continue;
@@ -103,21 +216,50 @@ public sealed class RoadNetwork
 
             for (int s = 0; s + 1 < points.Length; s++)
             {
+                var entry = new CellSegment(index, s, segId++);
                 var (a, b) = (points[s], points[s + 1]);
 
                 for (int cx = CellOf(MathF.Min(a.X, b.X)); cx <= CellOf(MathF.Max(a.X, b.X)); cx++)
                 {
                     for (int cz = CellOf(MathF.Min(a.Y, b.Y)); cz <= CellOf(MathF.Max(a.Y, b.Y)); cz++)
                     {
-                        if (!_grid.TryGetValue((cx, cz), out var list)) _grid[(cx, cz)] = list = [];
+                        if (!rawGrid.TryGetValue((cx, cz), out var list)) rawGrid[(cx, cz)] = list = [];
 
-                        list.Add((index, s));
+                        list.Add(entry);
                         (_lowX, _highX) = (Math.Min(_lowX, cx), Math.Max(_highX, cx));
                         (_lowZ, _highZ) = (Math.Min(_lowZ, cz), Math.Max(_highZ, cz));
                     }
                 }
             }
         }
+
+        _segmentCount = segId;
+        if (_lowX <= _highX && _lowZ <= _highZ)
+        {
+            long width = (long)_highX - _lowX + 1;
+            long height = (long)_highZ - _lowZ + 1;
+            if (width <= MaxDenseCells && height <= MaxDenseCells && width * height <= MaxDenseCells)
+            {
+                _gridWidth = (int)width;
+                _cells = new CellSegment[]?[width * height];
+                foreach (var ((cx, cz), list) in rawGrid)
+                    _cells[(cz - _lowZ) * _gridWidth + (cx - _lowX)] = [.. list];
+            }
+            else
+            {
+                foreach (var (key, list) in rawGrid) _grid[key] = [.. list];
+            }
+        }
+    }
+
+    /// <summary>
+    /// The segments stored in grid cell (<paramref name="cx"/>, <paramref name="cz"/>), or null when empty or out of bounds.
+    /// </summary>
+    CellSegment[]? CellAt(int cx, int cz)
+    {
+        if (cx < _lowX || cx > _highX || cz < _lowZ || cz > _highZ) return null;
+        if (_cells is not null) return _cells[(cz - _lowZ) * _gridWidth + (cx - _lowX)];
+        return _grid.TryGetValue((cx, cz), out var list) ? list : null;
     }
 
     /// <summary>
@@ -126,117 +268,209 @@ public sealed class RoadNetwork
     static int CellOf(float v) => (int)MathF.Floor(v / Cell);
 
     /// <summary>
-    /// A road point a trip may join at: its road, its share of the way along it, the point and its distance.
+    /// A road point a trip may join at: its road, its segment index, its share of the way along the road, the point and its distance.
     /// </summary>
-    readonly record struct Spot(int Road, float T, Vector2 Point, float Distance);
+    readonly record struct Spot(int Road, int Segment, float T, Vector2 Point, float Distance);
 
     /// <summary>
     /// The road point a trip joins at (<b>Verified</b>: the nearest projected point within <see cref="JoinRange"/>, scored by its distance less a
-    /// pull of <paramref name="pull"/> towards <paramref name="direction"/>; engine reading: the pull times the point's forward distance).
+    /// pull of <paramref name="pull"/> towards <paramref name="direction"/>; engine reading: the pull times the point's forward distance). Searches
+    /// expanding cell rings and stops once no outer ring can beat the best score found.
     /// </summary>
-    Spot? Nearest(Vector2 at, Vector2 direction, float pull)
+    Spot? Nearest(Vector2 at, Vector2 direction, float pull, QueryScratch scratch)
     {
+        if (_lowX > _highX) return null;
+
         Spot? best = null;
         float bestScore = float.MaxValue;
-        var seen = new HashSet<(int, int)>();
+        int stamp = scratch.NextSeen(_segmentCount);
+        int[] seen = scratch.Seen;
         int r = (int)MathF.Ceiling(JoinRange / Cell);
         int x0 = CellOf(at.X), z0 = CellOf(at.Y);
+        float minScale = 1 - pull;
 
-        for (int cx = x0 - r; cx <= x0 + r; cx++)
+        void ScanCell(int cx, int cz)
         {
-            for (int cz = z0 - r; cz <= z0 + r; cz++)
+            if (CellAt(cx, cz) is not { } list) return;
+
+            for (int k = 0; k < list.Length; k++)
             {
-                if (!_grid.TryGetValue((cx, cz), out var list)) continue;
+                var seg = list[k];
+                if (seen[seg.Id] == stamp) continue;
 
-                foreach (var (index, s) in list)
-                {
-                    if (!seen.Add((index, s))) continue;
+                seen[seg.Id] = stamp;
+                var road = _roads[seg.Road];
+                var (q, u, d) = Closest(road, seg.Segment, at);
+                if (d > JoinRange) continue;
 
-                    var road = _roads[index];
-                    var (q, u, d) = Closest(road, s, at);
-                    if (d > JoinRange) continue;
+                float score = d - pull * Vector2.Dot(q - at, direction);
+                if (score > bestScore) continue;
+                if (score == bestScore && best is { } cur
+                    && (seg.Road > cur.Road || seg.Road == cur.Road && seg.Segment >= cur.Segment))
+                    continue;
 
-                    float score = d - pull * Vector2.Dot(q - at, direction);
-                    if (score >= bestScore) continue;
-
-                    bestScore = score;
-                    best = new Spot(index, road.Along[s] + (road.Along[s + 1] - road.Along[s]) * u, q, d);
-                }
+                bestScore = score;
+                best = new Spot(seg.Road, seg.Segment, road.Along[seg.Segment] + (road.Along[seg.Segment + 1] - road.Along[seg.Segment]) * u, q, d);
             }
+        }
+
+        for (int ring = 0; ring <= r; ring++)
+        {
+            if (ring > 0 && best is not null && MinRingDistance(at, x0, z0, ring) * minScale > bestScore + 1e-3f) break;
+
+            if (ring == 0)
+            {
+                ScanCell(x0, z0);
+                continue;
+            }
+
+            int xMin = Math.Max(x0 - ring, _lowX), xMax = Math.Min(x0 + ring, _highX);
+            int zMin = Math.Max(z0 - ring, _lowZ), zMax = Math.Min(z0 + ring, _highZ);
+            if (xMin > xMax || zMin > zMax) continue;
+
+            if (z0 - ring >= _lowZ && z0 - ring <= _highZ)
+                for (int cx = xMin; cx <= xMax; cx++) ScanCell(cx, z0 - ring);
+            if (z0 + ring >= _lowZ && z0 + ring <= _highZ)
+                for (int cx = xMin; cx <= xMax; cx++) ScanCell(cx, z0 + ring);
+
+            int innerZ0 = Math.Max(z0 - ring + 1, _lowZ), innerZ1 = Math.Min(z0 + ring - 1, _highZ);
+            if (x0 - ring >= _lowX && x0 - ring <= _highX)
+                for (int cz = innerZ0; cz <= innerZ1; cz++) ScanCell(x0 - ring, cz);
+            if (x0 + ring >= _lowX && x0 + ring <= _highX)
+                for (int cz = innerZ0; cz <= innerZ1; cz++) ScanCell(x0 + ring, cz);
         }
 
         return best;
     }
 
     /// <summary>
-    /// The way from <paramref name="from"/> to <paramref name="to"/> for a faction of <paramref name="roadPreference"/> (<b>Verified</b>, the
-    /// original's mover): over <see cref="MinTrip"/> and with w = max(0, 1 - preference) below 1, it joins the roads near each end and takes them
-    /// when the two legs, and the legs plus w × the road path's cost, are each no longer than the straight line. Returns the points to walk through
-    /// (the join, the roads' points, the leave, then <paramref name="to"/>), or null to go straight.
+    /// Lower bound on the horizontal distance from <paramref name="at"/> to any point in cell ring <paramref name="ring"/> around
+    /// (<paramref name="x0"/>, <paramref name="z0"/>).
     /// </summary>
-    public List<Vector2>? Route(Vector2 from, Vector2 to, float roadPreference)
+    static float MinRingDistance(Vector2 at, int x0, int z0, int ring)
     {
-        float straight = Vector2.Distance(from, to);
-        float w = MathF.Max(0, 1 - roadPreference);
-        if (straight <= MinTrip || w >= 1 || _roads.Count == 0) return null;
+        float xLow = (x0 - (ring - 1)) * Cell, xHigh = (x0 + ring) * Cell;
+        float zLow = (z0 - (ring - 1)) * Cell, zHigh = (z0 + ring) * Cell;
+        return MathF.Max(0, MathF.Min(MathF.Min(at.X - xLow, xHigh - at.X), MathF.Min(at.Y - zLow, zHigh - at.Y)));
+    }
 
-        var dir = (to - from) / straight;
-        float pull = Math.Clamp(w, 0.2f, 0.9f);
-        if (Nearest(from, dir, pull) is not { } entry || Nearest(to, -dir, pull) is not { } exit) return null;
+    /// <summary>
+    /// The way from <paramref name="from"/> to <paramref name="to"/> for a faction of <paramref name="roadPreference"/> (<b>Verified</b>, the
+    /// original's off-screen mover): over <see cref="MinTrip"/> and with w = max(0, 1 - preference) below 1, it joins the roads near each end and
+    /// takes them when the two legs, and the legs plus w × the road path's cost, are each no longer than the straight line. Returns the points to
+    /// walk through (the join, the roads' points, the leave, then <paramref name="to"/>), or null to go straight.
+    /// </summary>
+    public List<Vector2>? Route(Vector2 from, Vector2 to, float roadPreference) => Route(from, to, roadPreference, MinTrip);
 
-        float legs = entry.Distance + exit.Distance;
-        if (legs > straight) return null;
-        if (Search(entry, exit) is not { } path || legs + w * path.Cost > straight) return null;
+    /// <summary>
+    /// Whether <see cref="Route(Vector2, Vector2, float, float)"/> takes the roads for this trip, without allocating a waypoint list.
+    /// </summary>
+    internal bool HasRoute(Vector2 from, Vector2 to, float roadPreference, float minTrip) =>
+        TryFindRoute(from, to, roadPreference, minTrip, out _, out _, out _, out _, out _);
 
-        var points = new List<Vector2> { entry.Point };
-        points.AddRange(path.Points);
+    /// <summary>
+    /// As <see cref="Route(Vector2, Vector2, float)"/>, with <paramref name="minTrip"/> as the straight distance above which roads are tried
+    /// (<see cref="LoadedMinTrip"/> for loaded characters, <see cref="MinTrip"/> for off-screen squads).
+    /// </summary>
+    public List<Vector2>? Route(Vector2 from, Vector2 to, float roadPreference, float minTrip)
+    {
+        if (!TryFindRoute(from, to, roadPreference, minTrip, out var entry, out var exit, out int bestJunction, out int stamp, out var scratch))
+            return null;
+
+        var inner = RoutePoints(entry, exit, scratch.Back, scratch.CostStamp, stamp, bestJunction, scratch.Chain);
+        var points = new List<Vector2>(inner.Count + 3) { entry.Point };
+        points.AddRange(inner);
         points.Add(exit.Point);
         points.Add(to);
         return points;
     }
 
     /// <summary>
-    /// The A* between two road points (<b>Verified</b>: edges cost their road's <c>length</c>, the ends link to both junctions of their road at the
-    /// share of its length, the two roads' own edges are not walked, the heuristic is the straight distance to the goal). Returns the cost and the
-    /// points between them.
+    /// Runs the road-taking rule and A* search without allocating the returned waypoint list; true when roads win, with the winning entry, exit,
+    /// junction and scratch populated for <see cref="RoutePoints"/>.
     /// </summary>
-    (float Cost, List<Vector2> Points)? Search(Spot entry, Spot exit)
+    bool TryFindRoute(Vector2 from, Vector2 to, float roadPreference, float minTrip, out Spot entry, out Spot exit, out int bestJunction,
+        out int stamp, out QueryScratch scratch)
+    {
+        entry = default;
+        exit = default;
+        bestJunction = -1;
+        stamp = 0;
+        scratch = null!;
+
+        float straight = Vector2.Distance(from, to);
+        float w = MathF.Max(0, 1 - roadPreference);
+        if (!float.IsFinite(straight) || straight <= 0 || straight <= minTrip || !float.IsFinite(w) || w >= 1 || _roads.Count == 0)
+            return false;
+
+        scratch = s_scratch ??= new QueryScratch();
+        var dir = (to - from) / straight;
+        float pull = Math.Clamp(w, 0.2f, 0.9f);
+        if (Nearest(from, dir, pull, scratch) is not { } foundEntry || foundEntry.Distance > straight) return false;
+        if (Nearest(to, -dir, pull, scratch) is not { } foundExit) return false;
+        if (foundEntry.Road == foundExit.Road && foundEntry.Segment == foundExit.Segment) return false;
+
+        float legs = foundEntry.Distance + foundExit.Distance;
+        if (legs > straight) return false;
+
+        float maxCost = w > 0 ? (straight - legs) / w * 1.0001f + 1e-2f : float.MaxValue;
+        if (!Search(foundEntry, foundExit, maxCost, scratch, out float cost, out bestJunction, out stamp) || legs + w * cost > straight)
+            return false;
+
+        entry = foundEntry;
+        exit = foundExit;
+        return true;
+    }
+
+    /// <summary>
+    /// The A* between two road points (<b>Verified</b>: edges cost their road's <c>length</c>, the ends link to both junctions of their road at the
+    /// share of its length, the two roads' own edges are not walked, the heuristic is the straight distance to the goal). Stops once the best cost
+    /// cannot beat <paramref name="maxCost"/>. True when a route within <paramref name="maxCost"/> exists.
+    /// </summary>
+    bool Search(Spot entry, Spot exit, float maxCost, QueryScratch scratch, out float bestCost, out int bestJunction, out int stamp)
     {
         var er = _roads[entry.Road];
         var xr = _roads[exit.Road];
 
         // Start and goal on one road: along it.
-        float direct = entry.Road == exit.Road ? MathF.Abs(entry.T - exit.T) * er.Length : float.MaxValue;
-        var cost = new Dictionary<int, float>();
-        var back = new Dictionary<int, int>();   // junction -> the road it was reached by
-        var open = new PriorityQueue<int, float>();
+        bool sameRoad = entry.Road == exit.Road;
+        float direct = sameRoad ? MathF.Abs(entry.T - exit.T) * er.Length : float.MaxValue;
+        int searchStamp = scratch.NextSearch(_junctions.Count);
+        stamp = searchStamp;
+        float[] cost = scratch.Cost;
+        int[] costStamp = scratch.CostStamp;
+        int[] back = scratch.Back;
+        int[] closedStamp = scratch.ClosedStamp;
+        var open = scratch.Open;
 
         void Seed(int junction, float c)
         {
-            if (cost.TryGetValue(junction, out float old) && old <= c) return;
+            if (costStamp[junction] == searchStamp && cost[junction] <= c) return;
 
             cost[junction] = c;
+            costStamp[junction] = searchStamp;
             back[junction] = -1;
             open.Enqueue(junction, c + Vector2.Distance(_junctions[junction], exit.Point));
         }
 
         Seed(er.From, entry.T * er.Length);
         Seed(er.To, (1 - entry.T) * er.Length);
-        float best = direct;
-        int bestJunction = -1;
-        var closed = new HashSet<int>();
+        float best = MathF.Min(direct, maxCost);
+        bool found = sameRoad && float.IsFinite(direct) && direct <= maxCost;
+        bestJunction = -1;
 
         while (open.TryDequeue(out int j, out float f))
         {
             if (f >= best) break;
-            if (!closed.Add(j)) continue;
+            if (closedStamp[j] == stamp) continue;
 
+            closedStamp[j] = stamp;
             float g = cost[j];
 
             // Reaching the exit road's junctions finishes along it.
-            if (j == xr.From && g + exit.T * xr.Length < best) (best, bestJunction) = (g + exit.T * xr.Length, j);
+            if (j == xr.From && g + exit.T * xr.Length < best) (best, bestJunction, found) = (g + exit.T * xr.Length, j, true);
             if (j == xr.To && g + (1 - exit.T) * xr.Length < best)
-                (best, bestJunction) = (g + (1 - exit.T) * xr.Length, j);
+                (best, bestJunction, found) = (g + (1 - exit.T) * xr.Length, j, true);
 
             foreach (int index in _edges[j])
             {
@@ -245,23 +479,27 @@ public sealed class RoadNetwork
                 var road = _roads[index];
                 int other = road.From == j ? road.To : road.From;
                 float c = g + road.Length;
-                if (cost.TryGetValue(other, out float old) && old <= c) continue;
+                if (costStamp[other] == stamp && cost[other] <= c) continue;
+
+                float fNext = c + Vector2.Distance(_junctions[other], exit.Point);
+                if (fNext >= best) continue;
 
                 cost[other] = c;
+                costStamp[other] = stamp;
                 back[other] = index;
-                open.Enqueue(other, c + Vector2.Distance(_junctions[other], exit.Point));
+                open.Enqueue(other, fNext);
             }
         }
 
-        if (best == float.MaxValue) return null;
-        return (best, RoutePoints(entry, exit, back, bestJunction));
+        bestCost = best;
+        return found;
     }
 
     /// <summary>
     /// The points of the route <see cref="Search"/> found: along the entry road to its junction, the chain of roads <paramref name="back"/> holds
     /// to <paramref name="bestJunction"/>, then along the exit road (along the one road when <paramref name="bestJunction"/> is -1).
     /// </summary>
-    List<Vector2> RoutePoints(Spot entry, Spot exit, Dictionary<int, int> back, int bestJunction)
+    List<Vector2> RoutePoints(Spot entry, Spot exit, int[] back, int[] costStamp, int stamp, int bestJunction, List<(int Road, int To)> chain)
     {
         var er = _roads[entry.Road];
         var xr = _roads[exit.Road];
@@ -274,9 +512,9 @@ public sealed class RoadNetwork
         }
 
         // Back from the junction the exit road was reached at, to a seed junction.
-        var chain = new List<(int Road, int To)>();
-        for (int j = bestJunction; back.TryGetValue(j, out int via) && via >= 0; j = _roads[via].From == j ? _roads[via].To : _roads[via].From)
-            chain.Add((via, j));
+        chain.Clear();
+        for (int j = bestJunction; costStamp[j] == stamp && back[j] >= 0; j = _roads[back[j]].From == j ? _roads[back[j]].To : _roads[back[j]].From)
+            chain.Add((back[j], j));
 
         chain.Reverse();
         int first = chain.Count > 0
@@ -378,15 +616,16 @@ public sealed class RoadNetwork
         {
             for (int cz = z0; cz <= z1; cz++)
             {
-                if (!_grid.TryGetValue((cx, cz), out var list)) continue;
+                if (CellAt(cx, cz) is not { } list) continue;
 
-                foreach (var (index, s) in list)
+                for (int k = 0; k < list.Length; k++)
                 {
-                    var (point, u, d) = Closest(_roads[index], s, at);
-                    if (d > within || best is { } b && (d > b.Distance || d == b.Distance && index >= b.Road)) continue;
+                    var seg = list[k];
+                    var (point, u, d) = Closest(_roads[seg.Road], seg.Segment, at);
+                    if (d > within || best is { } b && (d > b.Distance || d == b.Distance && seg.Road >= b.Road)) continue;
 
-                    var road = _roads[index];
-                    best = new RoadPoint(index, road.Along[s] + (road.Along[s + 1] - road.Along[s]) * u, point, d);
+                    var road = _roads[seg.Road];
+                    best = new RoadPoint(seg.Road, road.Along[seg.Segment] + (road.Along[seg.Segment + 1] - road.Along[seg.Segment]) * u, point, d);
                 }
             }
         }
@@ -410,11 +649,12 @@ public sealed class RoadNetwork
         {
             for (int cz = z0; cz <= z1; cz++)
             {
-                if (!_grid.TryGetValue((cx, cz), out var list)) continue;
+                if (CellAt(cx, cz) is not { } list) continue;
 
-                foreach (var (index, s) in list)
+                for (int k = 0; k < list.Length; k++)
                 {
-                    if (!into.Contains(index) && Closest(_roads[index], s, at).Distance <= radius) into.Add(index);
+                    var seg = list[k];
+                    if (!into.Contains(seg.Road) && Closest(_roads[seg.Road], seg.Segment, at).Distance <= radius) into.Add(seg.Road);
                 }
             }
         }

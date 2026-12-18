@@ -14,6 +14,11 @@ public readonly record struct PathRequest(
     /// A client route proposal for the path worker to validate against the server's mesh.
     /// </summary>
     internal byte[]? Route { get; init; }
+
+    /// <summary>
+    /// Remaining road waypoints for a committed road route continuation (null for an ordinary search).
+    /// </summary>
+    internal Vector3[]? RoadWaypoints { get; init; }
 }
 
 /// <summary>
@@ -175,12 +180,17 @@ public sealed class PathService : IDisposable
         float roadPreference = 0) => Submit(character, owner, from, to, radius, water, roadPreference, null);
 
     /// <summary>
-    /// Queues a request with an optional route to check on the same worker that would search for the path.
+    /// Queues a request with an optional route to check or road waypoints to continue on the same worker that would search for the path.
     /// </summary>
-    internal long Submit(CharacterId character, int owner, Vector3 from, Vector3 to, float radius, WaterCost water, float roadPreference, byte[]? route)
+    internal long Submit(CharacterId character, int owner, Vector3 from, Vector3 to, float radius, WaterCost water, float roadPreference,
+        byte[]? route, Vector3[]? roadWaypoints = null)
     {
         long id = Interlocked.Increment(ref _nextId);
-        var request = new PathRequest(id, character, from, to, radius, water, roadPreference) { Route = route };
+        var request = new PathRequest(id, character, from, to, radius, water, roadPreference)
+        {
+            Route = route,
+            RoadWaypoints = roadWaypoints,
+        };
 
         if (IsSynchronous)
         {
@@ -269,6 +279,12 @@ public sealed class PathService : IDisposable
     /// </summary>
     PathAnswer Answer(PathRequest r)
     {
+        if (r.RoadWaypoints is { } waypoints
+            && NavAdapter.ContinueRoad(_walkability, r.From, r.To, waypoints, r.Radius, r.Water, r.RoadPreference) is { } roadPath)
+        {
+            return new(r.Id, r.Character, roadPath);
+        }
+
         if (r.Route is { } route)
         {
             if (ClientCorridor.Validate(_walkability, r, route) is { } validated)
