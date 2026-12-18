@@ -1153,6 +1153,10 @@ hollow, `MovementSystem.StraightOrderReach`, is not taken).
 (`FUN_14065f940`, the off-screen mover's [rule](factions-squads-towns.md#off-screen-world), its own gate 10000 units) for trips over 1000
 units when no road path is active, with w from the character's faction `road preference` (CharMovement +0x100, set in `FUN_140661f90`);
 after over 16 navmesh failures it falls back to the road route ("trying road network"). Nameless has 0.3, so player squads take roads too.
+The rule does not look at the ground past the exit, so a road whose exit lies near the walker can be walked to its end and back. **Observed**
+(original 1.0.65 through the harness, #2814's save, its saved move order from -26465, 215 to -12596, 3591): the walker's agent goals were the
+road's points -26237, 540 and -25794, 759, its end -25622, 1104, then a point toward the goal; it walked the road ~1200 north-east, came back
+to within about 50 of its start (-26434, 256), then turned south-east round the ridge. Meitou's route there has the same road points.
 Roads meet at a junction only where their ends touch ([junctions](factions-squads-towns.md#off-screen-world), engine choice). **Observed** (a player
 save, the squad on the road through Rot bound north-east across the map): the route took junction 5 by Rot as the one far south, so it went to
 the junction, then south for the far road; each new navmesh part (`RoadHandover`) asked from the way back joined the road to junction 5 again,
