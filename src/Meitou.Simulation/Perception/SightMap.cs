@@ -505,15 +505,23 @@ public sealed class SightMap
 
     /// <summary>
     /// The floor of a character held in <paramref name="fixture"/>, in <paramref name="room"/> (<see cref="HolderRoom"/>): the floor the fixture
-    /// stores when it names that room's building (a placed bed or cage stores its parent's, <c>FixtureRegistry.FloorOf</c>), else
-    /// <see cref="FloorOfFixture"/>.
+    /// stores when it names that room's building (a placed bed or cage stores its parent's, <c>FixtureRegistry.FloorOf</c>), else the room's floor
+    /// at its position; outdoors <see cref="FloorOfFixture(Locks.Fixture)"/>.
     /// </summary>
     int HeldFloor(World world, Locks.Fixture fixture, int room)
     {
-        if (room < 0 || fixture.Floor is not { } stored || world.Buildings.Find(fixture.Building) is not { } site) return FloorOfFixture(fixture);
+        if (room < 0) return FloorOfFixture(fixture);
+        if (fixture.Floor is { } stored && StoredKey(world, fixture, stored.Building) == _rooms[room].Key) return stored.Floor;
 
-        return ParentKey(site, stored.Building) == _rooms[room].Key ? stored.Floor : FloorOfFixture(fixture);
+        return _rooms[room].Volume.FloorAt(fixture.Position);
     }
+
+    /// <summary>
+    /// The room key of <paramref name="building"/> as <paramref name="fixture"/>'s stored floor names it: a placed piece's parent read through
+    /// <see cref="ParentKey"/>, a layout object's building as it is.
+    /// </summary>
+    string StoredKey(World world, Locks.Fixture fixture, string building) =>
+        world.Buildings.Find(fixture.Building) is { } site ? ParentKey(site, building) : building;
 
     /// <summary>
     /// The lights characters carry (lanterns; docs/formats/lights.md "Carried lanterns"), at their owner, lit as their night flag allows.
@@ -914,9 +922,22 @@ public sealed class SightMap
     public int FloorAt(Vector3 at) => RoomAt(at) is var room and >= 0 ? _rooms[room].Volume.FloorAt(at) : 0;
 
     /// <summary>
-    /// The floor of a bed's, cage's or other fixture's object in its building (its <c>getFloor</c>): the floor it stores there
-    /// (<see cref="Locks.Fixture.Floor"/>), else the one at its position (<see cref="FloorAt(string, Vector3)"/>). The one way to ask a fixture's
-    /// floor; never work it out from its position by hand.
+    /// The building a bed or cage is in, as a character held in it is (<see cref="HolderRoom"/>: its own, else the one its piece is placed in), by
+    /// the key <see cref="BuildingOf"/> gives; null outdoors. The one way to ask which building a fixture is in.
+    /// </summary>
+    public string? BuildingOfFixture(World world, Locks.Fixture fixture) => HolderRoom(world, fixture) is var room and >= 0 ? _rooms[room].Key : null;
+
+    /// <summary>
+    /// The floor of a bed or cage in the building it is in (<see cref="BuildingOfFixture"/>), as a character held in it has it: the floor it stores
+    /// there (<see cref="Locks.Fixture.Floor"/>), else the one at its position; 0 outdoors. The one way to ask a fixture's floor; never work it out
+    /// from its position by hand.
+    /// </summary>
+    public int FloorOfFixture(World world, Locks.Fixture fixture) => HeldFloor(world, fixture, HolderRoom(world, fixture));
+
+    /// <summary>
+    /// The floor of a fixture's object in its own building (its <c>getFloor</c>): the floor it stores there (<see cref="Locks.Fixture.Floor"/>), else
+    /// the one at its position (<see cref="FloorAt(string, Vector3)"/>). A piece placed in another building reads 0 here: ask
+    /// <see cref="FloorOfFixture(World, Locks.Fixture)"/> (this one is kept for built mods).
     /// </summary>
     public int FloorOfFixture(Locks.Fixture fixture) =>
         fixture.Floor is { } stored && stored.Building == fixture.Building ? stored.Floor : FloorAt(fixture.Building, fixture.Position);
