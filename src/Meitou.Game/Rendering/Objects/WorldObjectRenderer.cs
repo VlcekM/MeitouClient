@@ -1404,7 +1404,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             bool triplanar = m?.Triplanar ?? false;
             // triplanar: a surface edge-on to a projection axis has a footprint smaller than a pixel on that axis, so no bound
             float texel = minTile > 0 && !triplanar ? part.UvScale / minTile : float.PositiveInfinity;
-            result[i] = new ObjectPartMaterial(m, _textureCache.Get(m?.Diffuse, border, deferred: true),
+            result[i] = new ObjectPartMaterial(m, DiffuseMap(m, chosen is not null, border),
                 wantNormal ? _textureCache.Get(m?.Normal, border, deferred: true) : null,
                 second is null ? null : _textureCache.Get(second, border, deferred: true),
                         wantSecond && part.HasTangents ? _textureCache.Get(m?.Normal2, border, deferred: true) : null,
@@ -1415,6 +1415,18 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             };
         }
         return new ObjectMaterialSet(result);
+    }
+
+    /// <summary>
+    /// A part's diffuse map, made without loading; a MATERIAL_SPEC's (<paramref name="fromSpec"/>) that names a missing file is the template's
+    /// <see cref="BuildingMaterial.MissingDiffuse"/>, after the cache has warned about the name.
+    /// </summary>
+    WorldTexture? DiffuseMap(SurfaceMaterial? m, bool fromSpec, bool border)
+    {
+        var diffuse = _textureCache.Get(m?.Diffuse, border, deferred: true);
+        if (!fromSpec || diffuse is not { State: WorldTexture.Residency.Missing }) return diffuse;
+
+        return _textureCache.Get(BuildingMaterial.MissingDiffuse, border, deferred: true);
     }
 
     #endregion

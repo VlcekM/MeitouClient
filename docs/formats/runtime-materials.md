@@ -12,6 +12,13 @@ flags/extra integer/biome identity (exact name separators Observed, not pinned).
 sets texture UNIT names diffuseMap/normalMap/metalnessMap, not texture_alias; missing units log,
 not auto-create. Explicit flag-driven scaffold/dual/interior/dust units append as in table.
 
+**Verified** (decompiled `FUN_140845490`, `ResourceLoader::loadTextureUnit` `FUN_14044a2d0`; `StaticObject` in `deferred/objects.material`;
+the original 1.0.65 in the harness): a `texture map` naming a file no resource group has is logged ("Texture '...' is missing.") and the unit
+keeps the template's texture: `StaticObject` (and `FarmPlants`, which inherits it) has `black.dds` (opaque black, so gloss 1 × `specular mult`)
+as `diffuseMap`. Example: `Newwworld.mod`'s `Door- heavy metal_RESKIN` (`Door_RESKIN_Texture.dds`, never shipped), on Black Desert
+City's tech tower doors: the original draws them glossy black, normal-mapped by `door_n.dds`, as Meitou does
+(`BuildingMaterial.MissingDiffuse`). `FarmPlants` follows from the inheritance, not from a harness frame.
+
 **Verified** (`FUN_1409b4610`, used by the item mesh, material texture and colour map paths `FUN_140537690`, `FUN_140841a50`, `FUN_140536210`, `FUN_14044a0d0`): FCS file fields are cut to the text after the last `/` or `\`, so lookups are by bare name. **Verified** (OgreMain `ResourceGroup::addToIndex` `FUN_1802869a0`, `openResource` `0x18027f160`): a group keeps an exact-case index (a later registration overwrites) and, for case-insensitive archives, a lower-case one; `openResource` tries the exact-case name first. So `Boots.dds` (Expanded Vanilla Armor's Police boots) is not hidden by the `boots.dds` of vanilla and other mods, whichever mod registers later; Meitou's `OgreScriptResources.Find` follows this. **Observed** (the original, same mod list, compared by the user): the female "Mercenary Plated Chausses" draw Expanded Vanilla Armor's identically named, later-registered `Police/PlatePantsF.mesh` with the item's texture, as these rules predict and as Meitou does; the Police boots draw right.
 
 DOUBLESIDED disables hardware/software culling. Flags select shader defines and caster variant;
