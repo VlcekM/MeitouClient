@@ -1137,6 +1137,30 @@ public sealed class ModContext
     public string? GroundEffect(System.Numerics.Vector3 at) => _registry.Meshes.Host?.Splashes.GroundEffectAt(at);
 
     /// <summary>
+    /// The height of the drawn water's surface over <paramref name="at"/> (world units; docs/modding.md "Water surface"): the water's level
+    /// plus what the open waves lift it by there now, so a body drawn at that height rides the waves the player sees. The level alone where
+    /// the water is flat (the Faithful water, inland, before the first frame). Drawing only: the simulation's water is flat, so nothing saved
+    /// or hashed may depend on the answer. Host thread.
+    /// </summary>
+    public float WaterSurface(System.Numerics.Vector3 at)
+    {
+        const float level = global::Meitou.Data.World.WorldWater.Height;
+        if (_registry.Meshes.Host is not { Gpu.Water: { } water, SimWalkability: { } ground }) return level;
+
+        return level + water.WaveLift(at.X, at.Z, ground.TerrainHeight(at.X, at.Z));
+    }
+
+    /// <summary>
+    /// Lays foam on the water in the capsule from <paramref name="from"/> to <paramref name="to"/> of <paramref name="radius"/> (world units;
+    /// the heights are not used), <paramref name="strength"/> 0 to 1 at its middle, soft at its edge (docs/modding.md "Water surface"). The
+    /// foam stays where it was laid, takes the look of the water's own foam and fades in about half a minute; laid every frame behind a moving
+    /// body it makes a trail. Shown within about 90 m of the camera's target; at most 64 capsules a frame. False when not laid (the Faithful
+    /// water, no water drawn, a full frame, a value not finite). Drawing only. Host thread.
+    /// </summary>
+    public bool LayWaterFoam(System.Numerics.Vector3 from, System.Numerics.Vector3 to, float radius, float strength = 1) =>
+        _registry.Meshes.Host is { Gpu.Water: { } water } host && water.LayFoam(host.Camera.Target, from, to, radius, strength);
+
+    /// <summary>
     /// Claims the WORLD_EVENT_STATE <paramref name="record"/> (docs/modding.md "World states"): while the mod has set a value on it in a world
     /// (<see cref="Simulation.Factions.ModWorldState.Set"/>, in a serial phase), every data record that tests the state reads that value; until then,
     /// and without the mod, its own conditions answer. The values are saved in the mod's save data. Several mods may claim one state: the latest in

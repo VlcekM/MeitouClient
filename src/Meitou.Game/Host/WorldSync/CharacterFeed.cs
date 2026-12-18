@@ -73,17 +73,81 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
+    /// How fast a floating body's height follows the surface (rad/s: a bob of about 2.5 s) and its damping ratio; the gap in the waves' clock
+    /// (game seconds) past which a body is put on the surface at once, and the number of bodies kept before the ones not asked for lately go.
+    /// </summary>
+    const float BobRate = 2.5f, BobDamping = 0.5f, BobGap = 0.5f;
+    const int BobKept = 256;
+
+    /// <summary>
+    /// Each floating body's drawn lift, its rate (units/s) and the waves' clock it was taken at (<see cref="WaveLift"/>).
+    /// </summary>
+    readonly Dictionary<CharacterId, (float Lift, float Rate, double Seconds)> _bobs = [];
+
+    /// <summary>
     /// How far the water's open waves lift <paramref name="c"/>'s body at <paramref name="at"/>: the surface's height there
     /// (<see cref="Rendering.Water.WaterRenderer.WaveLift"/>) for one as deep in the water as a swimmer is drawn, none down to waist-deep. A
     /// downed body or a ragdoll is not lowered into the water (it lies at the water's level and floats by its bones): it takes the depth of
-    /// the water under it instead. Drawing only: the simulation's water is flat.
+    /// the water under it instead. The body has its inertia: it follows the surface as a damped spring (<see cref="BobRate"/>) on the waves'
+    /// clock, so it lags a wave, overshoots a little and does not take the short chop; asked again in the same frame it answers the same.
+    /// Drawing only: the simulation's water is flat.
     /// </summary>
     float WaveLift(CharacterSnapshot c, Vector3 at)
     {
+        float surface = SurfaceLift(c, at, out var water);
+        if (water is null || (surface == 0 && !_bobs.ContainsKey(c.Id))) return surface;
+
+        double now = water.WaveSeconds;
+        bool known = _bobs.TryGetValue(c.Id, out var bob);
+        float elapsed = (float)(now - bob.Seconds);
+        if (known && elapsed == 0) return bob.Lift;
+
+        bob = known && elapsed > 0 && elapsed <= BobGap ? Bobbed(bob, surface, elapsed) : (surface, 0, now);
+        bob.Seconds = now;
+        if (surface == 0 && MathF.Abs(bob.Lift) < 0.05f && MathF.Abs(bob.Rate) < 0.5f)
+        {
+            _bobs.Remove(c.Id);
+            return 0;
+        }
+
+        if (!known && _bobs.Count >= BobKept) ForgetBobs(now);
+        _bobs[c.Id] = bob;
+        return bob.Lift;
+    }
+
+    /// <summary>
+    /// A body's lift and rate after <paramref name="elapsed"/> seconds of following <paramref name="surface"/> (semi-implicit Euler).
+    /// </summary>
+    static (float Lift, float Rate, double Seconds) Bobbed((float Lift, float Rate, double Seconds) bob, float surface, float elapsed)
+    {
+        float rate = bob.Rate + (BobRate * BobRate * (surface - bob.Lift) - 2 * BobDamping * BobRate * bob.Rate) * elapsed;
+
+        return (bob.Lift + rate * elapsed, rate, bob.Seconds);
+    }
+
+    /// <summary>
+    /// Drops the bodies not asked for within <see cref="BobGap"/> of <paramref name="now"/> (gone, or out of the water).
+    /// </summary>
+    void ForgetBobs(double now)
+    {
+        foreach (var (id, bob) in _bobs)
+        {
+            if (Math.Abs(now - bob.Seconds) > BobGap) _bobs.Remove(id);
+        }
+    }
+
+    /// <summary>
+    /// The surface's lift at <paramref name="at"/> for <paramref name="c"/> (see <see cref="WaveLift"/>), without the body's inertia;
+    /// <paramref name="water"/> is null with no water drawn.
+    /// </summary>
+    float SurfaceLift(CharacterSnapshot c, Vector3 at, out Rendering.Water.WaterRenderer? water)
+    {
+        water = host.Gpu?.Water;
+        if (water is null || host.SimWalkability is not { } ground) return 0;
+
         bool adrift = c.Down || c.Ragdoll is not null;
         float under = WorldWater.Height - at.Y;
         if (adrift ? under < -Speed.WaterSlack : under <= Speed.WaistWaterDepth) return 0;
-        if (host.Gpu?.Water is not { } water || host.SimWalkability is not { } ground) return 0;
 
         float bed = ground.TerrainHeight(at.X, at.Z), deep = adrift ? WorldWater.Height - bed : under;
         float share = Math.Clamp((deep - Speed.WaistWaterDepth) / (Speed.DeepWaterDepth - Speed.WaistWaterDepth), 0, 1);

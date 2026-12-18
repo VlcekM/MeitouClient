@@ -1798,6 +1798,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   mod plays it as any effect (`PlayEffect`), on an anchor with `.Lit()`: the particles are then lit by the scene as dust and spray are, not by
   their own colour alone. The effect API does not cull: a mod leaves out what the camera does not see (`ModFrame.Project`).
   `EffectAnchor.Tracked(name, at)` is a point keyed by its name, so a kept effect follows a moving point.
+- <a id="water-surface"></a>**Water surface** (host thread, drawing only): `WaterSurface(point)` is the height of the drawn water over a
+  point, its level plus what the open waves lift it by there now ([render-water](render-water.md) "Open waves"), so a mod draws its floating
+  bodies on the waves the player sees; the level alone where the water is flat (the Faithful water, inland). The simulation's water is flat:
+  nothing saved or hashed may depend on the answer. `LayWaterFoam(from, to, radius, strength)` lays foam on the Meitou water in a capsule,
+  which stays where it was laid, looks as the water's own foam and fades in about half a minute ([render-water](render-water.md#laid-foam)):
+  laid each frame behind a moving body it is a wake. Within about 90 m of the camera's target, 64 capsules a frame; false when not laid.
   Effects play on both backends (`GameMods.UpdateModsFrame` in the Vulkan and the Metal loop).
 - **Key actions:** `AddKeyAction(name, label, pressed, defaults)` (`ModKeyAction`, `src/Meitou.Game/Host/Input`) adds an action the player binds
   like the game's: a row `label [mod name]` on the settings' Controls page after the game's rows, in load order, rebound there as theirs are

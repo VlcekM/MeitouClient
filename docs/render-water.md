@@ -60,6 +60,8 @@ original's ARM64 build in the port's own harness; [THIRD_PARTY_NOTICES](../THIRD
   for it (`ShoreField.TrySample`, every fourth texel) and the river map's weight. **Observed** (M6, Metal, six swimmers in a 12.3 m/s sea
   east of Bark): each at the surface, on crests and in troughs; unconscious bodies followed there by the camera stayed in the surface. The contact
   waves' water level does not follow.
+  The body has its inertia: its lift follows the surface as a damped spring on the waves' clock (2.5 rad/s, damping ratio 0.5: a bob of about
+  2.5 s), so it lags a wave, overshoots a little and does not take the short chop; a gap of over 0.5 s of that clock puts it on the surface at once.
 - The period is WaveWorks' own 1000 m: the table's foam settings are for its texel sizes. **Observed** (the port and both kernels run on the
   CPU, 20 s of steps, the fragment's foam amount at 40 000 points with every cascade at full weight): at 1000 m the foamed share of the sea
   is 0.01 % at 4.3 m/s, 0.07 % at 6.7, 0.9 % at 9.3, 2.9 % at 12.3, 12 % at 15.5 and 16 % at 20; at 250 m it was 50 %, 31 %, 5.7 %, 13 %,
@@ -204,6 +206,25 @@ the pond: the foam band at a wading character's waterline as on Vulkan). A secon
   whole window black).
 - **Unknown**: capsules from axis-aligned pick boxes are rough for bones slanted in the binding pose; the foam does not drift with the water; objects and projectiles do not push the water;
   the fixed wave speed cap gives shallow-water (non-dispersive) wakes in deep water too, not the 19.5-degree Kelvin wedge.
+
+## Laid foam
+
+Meitou look, not in the game: foam a mod lays on the water (`ModContext.LayWaterFoam`, [modding](modding.md#water-surface)), for what its moving
+bodies churn up. `WakeField`, made at the first stamp, so without such a mod nothing of it exists and the water's shader skips it on a zero
+in its constants (`wakeShape.w`).
+
+- **Field**: a 1024² window of 2-unit texels round the camera's target, world-anchored and toroidal as the ripples' (snap 64 texels; what the
+  window gains is wiped, all of it after a jump). A stamp is a capsule (two points, a radius, a strength 0 to 1), soft over the outer half of
+  its radius (at least 3 units); a texel keeps the larger of its value and the stamp's. At most 64 stamps a frame.
+- **Fading costs nothing**: a texel holds its foam times e^(t / 8 s), t the waves' clock since an epoch, so the foam of now is that value
+  times e^(-t / 8 s), one factor for the whole field, in the water's constants. A frame runs one small compute dispatch per stamp, over the
+  stamp's box only; a pass over the whole field runs only when the window moves, and every 48 s of stamping to bring the values back to a new
+  epoch (they are written out as half floats). 80 s without a stamp empties the field. The clock stands while paused.
+- **Shading**: read at the surface point's displaced place (so the foam lies under the body that laid it), it joins the churned foam's
+  `amount` (as thick on dark water as on clear) and so takes the lace, light and colour of the water's other foam: under 0.5 it is lace,
+  which a fading trail turns into by itself. It fades over the window's last 60 units and where a pixel covers 3 to 8 texels (no mips).
+- **Observed** (M6, Metal, a mod's 1.8 m wide body at 8 m/s through a 12.3 m/s sea east of Bark, a stamp of 0.7 behind it each frame):
+  churned foam at its end, lace behind, gone within about 25 m. Not run on Vulkan.
 
 ## Safe work skips
 

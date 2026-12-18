@@ -94,6 +94,9 @@ public sealed unsafe class WaterRenderer : IDisposable
             vec4 rippleWindow;
             vec4 rippleShape;
             uint oceanSurface;    // WindWaveMaps' surface (the stand-in on the old ocean)
+            uint wakeMap;         // the foam a mod's bodies laid (WakeField)
+            vec4 wakeWindow;
+            vec4 wakeShape;
         } water;
 
         """;
@@ -101,7 +104,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// The C# side of <see cref="ConstantsBlock"/> (std140).
     /// </summary>
-    [StructLayout(LayoutKind.Explicit, Size = 560)]
+    [StructLayout(LayoutKind.Explicit, Size = 592)]
     internal struct WaterConstants
     {
         /// <summary>
@@ -282,6 +285,18 @@ public sealed unsafe class WaterRenderer : IDisposable
         /// The wind waves' surface array's bindless index (<see cref="WindWaveMaps.Surface"/>; the stand-in without it).
         /// </summary>
         [FieldOffset(544)] public uint OceanSurface;
+        /// <summary>
+        /// The laid foam's bindless index (<see cref="WakeField.Surface"/>; the stand-in without it).
+        /// </summary>
+        [FieldOffset(548)] public uint WakeMap;
+        /// <summary>
+        /// The laid foam's window: its centre in the world and that centre's place in the image.
+        /// </summary>
+        [FieldOffset(560)] public Vector4 WakeWindow;
+        /// <summary>
+        /// The laid foam's half side, one over its side in world units, its texel, and what its values are multiplied by now (0: none to draw).
+        /// </summary>
+        [FieldOffset(576)] public Vector4 WakeShape;
     }
 
     /// <summary>
@@ -917,6 +932,21 @@ public sealed unsafe class WaterRenderer : IDisposable
             return albedo * (diffuse + atmoIrradiance(n) * 0.96 * am.rgb * uAtmoLight.w);
         }
 
+        uniform sampler2D uWakeMap;         // WakeField: the foam a mod's bodies laid, times e^(t / its life); world-anchored, wrapping
+        uniform vec4 uWakeWindow;           // the window's centre (world xz) and that centre's place in the image
+        uniform vec4 uWakeShape;            // x the half side the foam shows over, y 1 / the image's side in units, z a texel (units), w the decay now (0: no field)
+
+        // The laid foam at the world point q (docs/render-water.md "Laid foam"): fading out over the window's last 60 units, and where a pixel
+        // covers several texels (the field has no mips).
+        float wakeFoam(vec2 q, vec2 qx, vec2 qy)
+        {
+            vec2 d = abs(q - uWakeWindow.xy);
+            float w = 1.0 - smoothstep(uWakeShape.x - 60.0, uWakeShape.x, max(d.x, d.y));
+            w *= 1.0 - smoothstep(3.0, 8.0, max(length(qx), length(qy)) / uWakeShape.z);
+            if (w <= 0.0) return 0.0;
+            return min(textureLod(uWakeMap, (q - uWakeWindow.xy) * uWakeShape.y + uWakeWindow.zw, 0.0).r * uWakeShape.w, 1.0) * w;
+        }
+
         #ifdef WATER_CONTACT
         // How far from the eye the contact foam and the wakes reach, and the distance over which they fade out there.
         const float ContactFar = 1200.0, ContactFade = 400.0;
@@ -1331,6 +1361,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             // grey-brown on black water, rust on red.
             amount *= mix(0.7, 1.0, clean);
             // Foam churned up by what moves in the water (a splash, a wake, a rock's surge) is as thick on dark water as on clear: only its colour changes.
+            if (uWakeShape.w > 0.0 && outside <= 0.0) touched = max(touched, wakeFoam(vWorld.xz, dFdx(vWorld.xz), dFdy(vWorld.xz)));
             amount = max(amount, touched);
             float foam = smoothstep(0.95 - amount, 1.25 - amount, pattern);
             if (surfAmount > 0.0)
@@ -1519,6 +1550,9 @@ public sealed unsafe class WaterRenderer : IDisposable
         ["uRippleMap"] = "textures2D[water.rippleMap]",
         ["uRippleWindow"] = "water.rippleWindow",
         ["uRippleShape"] = "water.rippleShape",
+        ["uWakeMap"] = "textures2D[water.wakeMap]",
+        ["uWakeWindow"] = "water.wakeWindow",
+        ["uWakeShape"] = "water.wakeShape",
     };
 
     /// <summary>
@@ -1679,6 +1713,11 @@ public sealed unsafe class WaterRenderer : IDisposable
     WaterRipples? _ripples;
 
     /// <summary>
+    /// The foam a mod's bodies laid (made at the first stamp), and its bindless slot.
+    /// </summary>
+    WakeField? _wakes;
+
+    /// <summary>
     /// The game hours the ripples last stepped at.
     /// </summary>
     double _rippleHours;
@@ -1696,7 +1735,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// The bindless entries of the ocean's maps, the shore field, the reflection, the refraction, the heightmaps and the scene depth copy.
     /// </summary>
-    readonly BindlessTexture _oceanMap, _shoreMap, _reflectionMap, _refractionMap, _heightCoarse, _heightFine, _sceneDepthMap, _rippleMap;
+    readonly BindlessTexture _oceanMap, _shoreMap, _reflectionMap, _refractionMap, _heightCoarse, _heightFine, _sceneDepthMap, _rippleMap, _wakeMap;
 
     /// <summary>
     /// The one-texel array the ocean's entry reads before its first FFT (every read is gated on the ocean's size).
@@ -1970,6 +2009,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         _refractionMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _sceneDepthMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _rippleMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
+        _wakeMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _heightCoarse = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _heightFine = new BindlessTexture(gpu, BindlessKind.Texture2D);
         // A valid one-texel array view for the frames before the ocean's first FFT; the shader gates every read on uOcean.w.
@@ -2175,6 +2215,8 @@ public sealed unsafe class WaterRenderer : IDisposable
         _refractionMap.Dispose();
         _sceneDepthMap.Dispose();
         _rippleMap.Dispose();
+        _wakeMap.Dispose();
+        _wakes?.Dispose();
         _ripples?.Dispose();
         _heightCoarse.Dispose();
         _heightFine.Dispose();
@@ -2724,6 +2766,24 @@ public sealed unsafe class WaterRenderer : IDisposable
     #region Motion
 
     /// <summary>
+    /// Lays foam of <paramref name="strength"/> (0 to 1) on the Meitou water in the capsule from <paramref name="a"/> to <paramref name="b"/> of
+    /// <paramref name="radius"/> (<see cref="WakeField"/>, made here at its first use); it then fades by itself. <paramref name="focus"/> is the
+    /// camera's target, which the field's window follows. False when not laid: the Faithful water, or a stamp the field does not take.
+    /// Render thread only.
+    /// </summary>
+    internal bool LayFoam(Vector3 focus, Vector3 a, Vector3 b, float radius, float strength)
+    {
+        if (!Meitou || _meitou is null) return false;
+
+        return (_wakes ??= new WakeField(Gpu)).Add(focus, a, b, radius, strength);
+    }
+
+    /// <summary>
+    /// The waves' clock (game seconds, standing while paused): what a body following the surface (<see cref="WaveLift"/>) measures its motion by.
+    /// </summary>
+    internal double WaveSeconds => _rippleHours * WaveSet.SecondsPerGameHour;
+
+    /// <summary>
     /// How much higher the wind waves are far from the coast than near it (<c>oceanScale</c> in the shaders: from 600 units out to 4000).
     /// </summary>
     const float OffshoreGrowth = 0.3f;
@@ -2824,6 +2884,8 @@ public sealed unsafe class WaterRenderer : IDisposable
         {
             r.Record(_rippleHours, heights);
         }
+
+        _wakes?.Record(WaveSeconds);
     }
 
     /// <summary>
@@ -3392,6 +3454,18 @@ public sealed unsafe class WaterRenderer : IDisposable
         c.DepthPlanes = new Vector4(_sceneDepthPlanes, depth ? 1f : 0f, 0f);
         c.SceneDepthMap = depth ? _sceneDepthMap.Index(new SampledTexture(Gpu.Samplers.Get(ClampNearest), _sceneDepthCopy!.View())) : Gpu.StandIn2D;
         SetRippleMap(ref c);
+        SetWakeMap(ref c);
+    }
+
+    /// <summary>
+    /// The laid foam's field, window and shape (the stand-in and 0 in w while there is none to draw).
+    /// </summary>
+    void SetWakeMap(ref WaterConstants c)
+    {
+        bool laid = _wakes is { } field && field.Ready(WaveSeconds);
+        c.WakeMap = laid ? _wakeMap.Index(_wakes!.Surface) : Gpu.StandIn2D;
+        c.WakeWindow = laid ? _wakes!.Window : default;
+        c.WakeShape = new Vector4(WakeField.Reach, 1f / (WakeField.Side * WakeField.Texel), WakeField.Texel, laid ? _wakes!.Decay(WaveSeconds) : 0f);
     }
 
     /// <summary>
