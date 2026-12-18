@@ -154,6 +154,11 @@ sealed class MaterialCache : IDisposable
     long _shrinkSince;
 
     /// <summary>
+    /// Highest page count wanted since <see cref="_shrinkSince"/>: shrinking targets this so a single low-demand frame does not collapse the pool.
+    /// </summary>
+    int _shrinkPeak;
+
+    /// <summary>
     /// The pool's arrays for its next size being made on a worker (with the tables when there is no pool yet).
     /// </summary>
     readonly OffThreadTextures _making;
@@ -380,7 +385,7 @@ sealed class MaterialCache : IDisposable
         _devProgram ??= new TerrainProgram(_gpu, sets, TerrainShaders.MaterialBakeVertexNative(), TerrainShaders.MaterialDeviationFragmentNative(),
             "terrain relief cache deviation");
         _slots = new Slot[pages];
-        _shrinkSince = 0;
+        (_shrinkSince, _shrinkPeak) = (0, 0);
         _held.Clear();
         _free.Clear();
         for (int i = pages - 1; i >= 0; i--) _free.Push(i);
@@ -417,7 +422,7 @@ sealed class MaterialCache : IDisposable
         }
 
         _slots = nextSlots;
-        _shrinkSince = 0;
+        (_shrinkSince, _shrinkPeak) = (0, 0);
         RetirePool(old);
         BackgroundWork.Log($"terrain   material cache resized to {pages} pages ({BytesFor(pages) >> 20} MB)");
     }
@@ -590,27 +595,31 @@ sealed class MaterialCache : IDisposable
 
     /// <summary>
     /// Starts a growth at once when <paramref name="want"/> is over the pool's size, a shrink (or the release, at 0) once the demand has stayed a
-    /// step or more under it for <see cref="ShrinkHoldMs"/>.
+    /// step or more under it for <see cref="ShrinkHoldMs"/>, down to the most wanted over that time (<see cref="_shrinkPeak"/>).
     /// </summary>
     void ResizeDue(int want, TerrainTextures t)
     {
         if (want > _slots.Length)
         {
-            _shrinkSince = 0;
+            (_shrinkSince, _shrinkPeak) = (0, 0);
             StartResize(want, t);
             return;
         }
         if (want != 0 && want > _slots.Length - PageStep)
         {
-            _shrinkSince = 0;
+            (_shrinkSince, _shrinkPeak) = (0, 0);
             return;
         }
 
         long now = Environment.TickCount64;
-        if (_shrinkSince == 0) _shrinkSince = now;
-        else if (now - _shrinkSince < ShrinkHoldMs) return;
-        else if (want == 0) ReleaseCache();
-        else StartResize(want, t);
+        if (_shrinkSince == 0) (_shrinkSince, _shrinkPeak) = (now, want);
+        _shrinkPeak = Math.Max(_shrinkPeak, want);
+        if (now - _shrinkSince < ShrinkHoldMs) return;
+
+        int target = _shrinkPeak;
+        (_shrinkSince, _shrinkPeak) = (0, 0);
+        if (target == 0) ReleaseCache();
+        else if (target < _slots.Length) StartResize(target, t);
     }
 
     /// <summary>
@@ -636,7 +645,7 @@ sealed class MaterialCache : IDisposable
         _cacheTable?.Dispose();
         _cacheHeight = _cacheFine = _cacheShade = _cacheDev = _cacheDevBlocks = _cacheTable = null;
         _slots = [];
-        _shrinkSince = 0;
+        (_shrinkSince, _shrinkPeak) = (0, 0);
         ForgetPages();
     }
 
