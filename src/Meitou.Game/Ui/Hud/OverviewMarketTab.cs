@@ -345,11 +345,17 @@ internal sealed class OverviewMarketTab
     }
 
     /// <summary>
-    /// Draws a single listed town house row with Buy/Unlist and Map focus buttons.
+    /// Draws a single listed town house row with its building icon, details, Buy/Unlist, and Map focus buttons.
     /// </summary>
     static void DrawHouseRow(KitCanvas canvas, PlayerInterface player, int viewerFaction, HouseMarketListing house, HouseColumns cols,
         UiRect rowR, int index, float s)
     {
+        if (!string.IsNullOrEmpty(house.BuildingRecord))
+        {
+            var iconR = new UiRect(cols.IconX, rowR.Y + (rowR.Height - cols.IconSize) * 0.5f, cols.IconSize, cols.IconSize);
+            MeitouPanelHelpers.TryDrawBuildingIcon(canvas, player, house.BuildingRecord, iconR, radius: 2f * s);
+        }
+
         float px = 12f * s;
         float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
 
@@ -401,10 +407,10 @@ internal sealed class OverviewMarketTab
     readonly record struct ShopColumns(float InfoX, float InfoW, float SaleX, float BuyX, float PreviewW, float ActionX, float ActionW);
 
     /// <summary>
-    /// Column X offsets and button widths for the Houses table.
+    /// Column X offsets, icon slot geometry, and button widths for the Houses table.
     /// </summary>
-    readonly record struct HouseColumns(float ItemX, float TypeX, float PriceX, float OutpostX, float OwnerX, float PinX, float PinBtnW,
-        float MapBtnX, float MapBtnW);
+    readonly record struct HouseColumns(float IconX, float IconSize, float ItemX, float TypeX, float PriceX, float OutpostX, float OwnerX,
+        float PinX, float PinBtnW, float MapBtnX, float MapBtnW);
 
     /// <summary>
     /// Resolves the display title, subtitle, and town flag for <paramref name="outpost"/>, enriching town shops with custom building names from
@@ -479,12 +485,14 @@ internal sealed class OverviewMarketTab
         float pinX = mapBtnX - gap - pinBtnW;
         float leftW = MathF.Max(200f * s, pinX - r.X - 10f * s);
 
-        float itemX = r.X;
-        float typeX = itemX + leftW * 0.30f;
-        float priceX = itemX + leftW * 0.43f;
-        float outpostX = itemX + leftW * 0.60f;
-        float ownerX = itemX + leftW * 0.82f;
-        return new(itemX, typeX, priceX, outpostX, ownerX, pinX, pinBtnW, mapBtnX, mapBtnW);
+        float iconX = r.X;
+        float iconSize = 28f * s;
+        float itemX = iconX + iconSize + 8f * s;
+        float typeX = MathF.Max(itemX + 48f * s, r.X + leftW * 0.30f);
+        float priceX = r.X + leftW * 0.43f;
+        float outpostX = r.X + leftW * 0.60f;
+        float ownerX = r.X + leftW * 0.82f;
+        return new(iconX, iconSize, itemX, typeX, priceX, outpostX, ownerX, pinX, pinBtnW, mapBtnX, mapBtnW);
     }
 
     /// <summary>

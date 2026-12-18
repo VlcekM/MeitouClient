@@ -234,6 +234,23 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
+    /// Draws a building icon for <paramref name="buildingRecord"/> aspect-fitted inside <paramref name="box"/> using the shared
+    /// <see cref="UiPainter"/> icon pipeline (Vulkan and Metal); returns <see langword="true"/> when the texture was ready and drawn.
+    /// </summary>
+    public static bool TryDrawBuildingIcon(KitCanvas canvas, PlayerInterface player, string buildingRecord, UiRect box, float radius = 0f)
+    {
+        if (string.IsNullOrEmpty(buildingRecord) || player.UiTextures is not { } textures) return false;
+
+        string? file = player.Build.Services?.IconFile(buildingRecord);
+        string? rendered = file is null ? UiPainter.RenderedBuildingIconTexture(buildingRecord) : null;
+        if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
+
+        var fit = FitAspect(box, tex.Width, tex.Height);
+        canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: tex.FlipV);
+        return true;
+    }
+
+    /// <summary>
     /// Draws a building or item icon for <paramref name="unlock"/> aspect-fitted inside <paramref name="box"/> using the shared
     /// <see cref="UiPainter"/> icon pipeline (Vulkan and Metal); returns <see langword="true"/> if the icon texture is ready and drawn.
     /// </summary>
@@ -241,22 +258,14 @@ internal static class MeitouPanelHelpers
     {
         if (string.IsNullOrEmpty(unlock.RecordId) || player.UiTextures is not { } textures) return false;
 
-        string? file;
-        string? rendered;
         if (unlock.Field == "enable buildings")
-        {
-            file = player.Build.Services?.IconFile(unlock.RecordId);
-            rendered = file is null ? UiPainter.RenderedBuildingIconTexture(unlock.RecordId) : null;
-        }
-        else
-        {
-            string mat = unlock.MaterialId ?? "";
-            if (player.ItemCells.ItemIcons?.Choose(unlock.RecordId, mat) is not { } choice) return false;
+            return TryDrawBuildingIcon(canvas, player, unlock.RecordId, box, radius);
 
-            file = choice.Source == ItemIconSource.File ? choice.File : null;
-            rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(unlock.RecordId, mat, choice.Colour) : null;
-        }
+        string mat = unlock.MaterialId ?? "";
+        if (player.ItemCells.ItemIcons?.Choose(unlock.RecordId, mat) is not { } choice) return false;
 
+        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
+        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(unlock.RecordId, mat, choice.Colour) : null;
         if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
 
         var fit = FitAspect(box, tex.Width, tex.Height);
