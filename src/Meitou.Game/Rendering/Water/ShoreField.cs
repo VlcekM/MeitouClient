@@ -43,7 +43,45 @@ internal sealed class ShoreField : IDisposable
     /// <summary>
     /// A finished bake: the world rectangle, and the texels, or the one value every texel has.
     /// </summary>
-    sealed record Baked(float X0, float Z0, float X1, float Z1, bool Uniform, Vector2 Value, float[]? Texels, double Ms, float[]? Coarse = null);
+    sealed record Baked(float X0, float Z0, float X1, float Z1, bool Uniform, Vector2 Value, float[]? Texels, double Ms, float[]? Coarse = null)
+    {
+        /// <summary>
+        /// The way the bake's swell runs (<see cref="SwellWay"/> when it started).
+        /// </summary>
+        public Vector2 Way { get; init; } = ShoreTravel.Direction;
+    }
+
+    /// <summary>
+    /// The way the next bakes' swell runs (unit, world X/Z; <see cref="ShoreTravel.Direction"/> by default). Setting another bakes the field
+    /// again; the shown field keeps its own (<see cref="ShownWay"/>) until then.
+    /// </summary>
+    public Vector2 SwellWay
+    {
+        get => _swellWay;
+        set
+        {
+            if (value == _swellWay) return;
+
+            _swellWay = value;
+            _centre = null;
+        }
+    }
+
+    /// <summary>
+    /// See <see cref="SwellWay"/>.
+    /// </summary>
+    Vector2 _swellWay = ShoreTravel.Direction;
+
+    /// <summary>
+    /// The way the shown field's swell runs.
+    /// </summary>
+    public Vector2 ShownWay => _shown?.Way ?? ShoreTravel.Direction;
+
+    /// <summary>
+    /// The shown field has a waterline, so its travel times are the swell's (a field without one holds none).
+    /// </summary>
+    public bool ShownHasShore => _shown is { Uniform: false };
+
 
     /// <summary>
     /// The walls and posts standing in the water round a point (centre, radius; X/Z segments where the buildings' collision cuts the water's
@@ -356,12 +394,13 @@ internal sealed class ShoreField : IDisposable
         int n = _size;
         float t = _texel;
         var wallsAt = _walls;
+        var way = _swellWay;
 
         // Two bakes in flight never share a buffer: this one fills the one the shown field's upload is not reading.
         int buffer = _nextBuffer, coarse = _nextCoarse;
         _nextBuffer ^= 1;
         _nextCoarse = (_nextCoarse + 1) % _coarseBuffers.Length;
-        _job = Task.Run(() => BakeOnWorker(heights, cx, cz, n, t, buffer, coarse, wallsAt));
+        _job = Task.Run(() => BakeOnWorker(heights, cx, cz, n, t, buffer, coarse, wallsAt, way));
 
         // The next bake is centred on this snapped point however long it takes, so a long bake is not restarted every frame.
         _centre = (cx, cz);
@@ -372,7 +411,7 @@ internal sealed class ShoreField : IDisposable
     /// buffer <paramref name="buffer"/> and its coarse copy into <paramref name="coarse"/>, timed.
     /// </summary>
     Baked BakeOnWorker(HeightSnapshot heights, float cx, float cz, int n, float t, int buffer, int coarse,
-        Func<Vector2, float, IReadOnlyList<(Vector2 A, Vector2 B)>>? wallsAt)
+        Func<Vector2, float, IReadOnlyList<(Vector2 A, Vector2 B)>>? wallsAt, Vector2 way)
     {
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
         IReadOnlyList<(Vector2 A, Vector2 B)>? cut = null;
@@ -385,17 +424,17 @@ internal sealed class ShoreField : IDisposable
             Console.WriteLine($"water     shore walls not read: {e.GetBaseException().Message}");
         }
 
-        var grid = ShoreBake.Bake(heights.HeightAt, cx, cz, n, t, scratch: _scratch, walls: cut);
+        var grid = ShoreBake.Bake(heights.HeightAt, cx, cz, n, t, scratch: _scratch, walls: cut, swellWay: way);
         Baked baked;
         if (grid.IsUniform(out var value))
         {
-            baked = new Baked(grid.X0, grid.Z0, grid.X1, grid.Z1, true, value, null, 0);
+            baked = new Baked(grid.X0, grid.Z0, grid.X1, grid.Z1, true, value, null, 0) { Way = way };
         }
         else
         {
             var texels = _texelBuffers[buffer] ??= new float[n * n * 4];
             grid.InterleaveInto(texels);
-            baked = new Baked(grid.X0, grid.Z0, grid.X1, grid.Z1, false, default, texels, 0, CoarseCopy(grid, coarse));
+            baked = new Baked(grid.X0, grid.Z0, grid.X1, grid.Z1, false, default, texels, 0, CoarseCopy(grid, coarse)) { Way = way };
         }
 
         double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
@@ -403,18 +442,19 @@ internal sealed class ShoreField : IDisposable
     }
 
     /// <summary>
-    /// The grid's distance and exposure at every <see cref="CoarseStep"/>th texel, into copy <paramref name="coarse"/>.
+    /// The grid's distance, exposure, travel time and swell at every <see cref="CoarseStep"/>th texel, into copy <paramref name="coarse"/>.
     /// </summary>
     float[] CoarseCopy(ShoreGrid grid, int coarse)
     {
         int side = grid.Size / CoarseStep;
-        var copy = _coarseBuffers[coarse] ??= new float[side * side * 2];
+        var copy = _coarseBuffers[coarse] ??= new float[side * side * 4];
         for (int y = 0; y < side; y++)
         {
             for (int x = 0; x < side; x++)
             {
-                int from = y * CoarseStep * grid.Size + x * CoarseStep, to = (y * side + x) * 2;
+                int from = y * CoarseStep * grid.Size + x * CoarseStep, to = (y * side + x) * 4;
                 (copy[to], copy[to + 1]) = (grid.Distance[from], grid.Exposure[from]);
+                (copy[to + 2], copy[to + 3]) = (grid.Travel[from], grid.Swell[from]);
             }
         }
 
@@ -431,7 +471,7 @@ internal sealed class ShoreField : IDisposable
         if (_shown is not { } shown) return false;
 
         float u = (x - shown.X0) / (shown.X1 - shown.X0), v = (z - shown.Z0) / (shown.Z1 - shown.Z0);
-        var value = shown.Coarse is { } coarse ? Filtered(coarse, u, v) : shown.Value;
+        var value = shown.Coarse is { } coarse ? Filtered(coarse, u, v).AsVector2() : shown.Value;
         float inside = MathF.Min(MathF.Min(u, 1 - u) * (shown.X1 - shown.X0), MathF.Min(v, 1 - v) * (shown.Z1 - shown.Z0));
         float edge = Math.Clamp(inside / 600, 0, 1);
         (distance, exposure) = (value.X, value.Y * edge * edge * (3 - 2 * edge));
@@ -439,19 +479,56 @@ internal sealed class ShoreField : IDisposable
     }
 
     /// <summary>
-    /// A coarse copy's (distance, exposure) at (<paramref name="u"/>, <paramref name="v"/>) of its rectangle, between its four nearest
+    /// A coarse copy's (distance, exposure, travel time, swell) at (<paramref name="u"/>, <paramref name="v"/>) of its rectangle, between its four nearest
     /// samples, clamped to the edge.
     /// </summary>
-    Vector2 Filtered(float[] coarse, float u, float v)
+    Vector4 Filtered(float[] coarse, float u, float v)
     {
         int side = _size / CoarseStep;
         float fx = Math.Clamp(u * _size / CoarseStep - 0.5f / CoarseStep, 0, side - 1), fy = Math.Clamp(v * _size / CoarseStep - 0.5f / CoarseStep, 0, side - 1);
         int x0 = (int)fx, y0 = (int)fy, x1 = Math.Min(x0 + 1, side - 1), y1 = Math.Min(y0 + 1, side - 1);
-        Vector2 At(int x, int y) => new(coarse[(y * side + x) * 2], coarse[(y * side + x) * 2 + 1]);
+        Vector4 At(int x, int y) => new(coarse.AsSpan((y * side + x) * 4, 4));
 
-        var top = Vector2.Lerp(At(x0, y0), At(x1, y0), fx - x0);
-        var bottom = Vector2.Lerp(At(x0, y1), At(x1, y1), fx - x0);
-        return Vector2.Lerp(top, bottom, fy - y0);
+        var top = Vector4.Lerp(At(x0, y0), At(x1, y0), fx - x0);
+        var bottom = Vector4.Lerp(At(x0, y1), At(x1, y1), fx - x0);
+        return Vector4.Lerp(top, bottom, fy - y0);
+    }
+
+    /// <summary>
+    /// The shown field's swell at a world point, on the CPU, as the shaders warp the open sea's long waves by it: how far along
+    /// <see cref="ShownWay"/> the swell's place is from the point's (<paramref name="offset"/>, units: the deep celerity times its travel
+    /// time, less the point's own place along the way), the gradient of that place less the way (<paramref name="slow"/>), both faded out
+    /// over the field's last 600 units, and what is left of the swell there (0 to 1), less where the warp cannot carry it (the shaders'
+    /// <c>steady</c>: a swell turned far from the way). False without a field with a waterline.
+    /// </summary>
+    public bool TryWarp(float x, float z, out float offset, out Vector2 slow, out float swell)
+    {
+        (offset, slow, swell) = (0, default, 1);
+        if (_shown is not { Coarse: { } coarse } shown) return false;
+
+        float width = shown.X1 - shown.X0, depth = shown.Z1 - shown.Z0;
+        float u = (x - shown.X0) / width, v = (z - shown.Z0) / depth;
+        float inside = MathF.Min(MathF.Min(u, 1 - u) * width, MathF.Min(v, 1 - v) * depth);
+        float edge = Math.Clamp(inside / 600, 0, 1);
+        edge = edge * edge * (3 - 2 * edge);
+
+        // The gradient over a coarse texel each way.
+        float step = CoarseStep * _texel;
+        var here = Filtered(coarse, u, v);
+        float east = Filtered(coarse, u + step / width, v).Z, west = Filtered(coarse, u - step / width, v).Z;
+        float south = Filtered(coarse, u, v + step / depth).Z, north = Filtered(coarse, u, v - step / depth).Z;
+        var gradient = new Vector2(east - west, south - north) / (2 * step);
+
+        var way = shown.Way;
+        offset = (ShoreTravel.DeepCelerity * here.Z - Vector2.Dot(new Vector2(x, z), way)) * edge;
+        slow = (ShoreTravel.DeepCelerity * gradient - way) * edge;
+
+        // As shoreAt's steady in the shaders.
+        var along = way + slow;
+        float pace = MathF.Max(along.Length(), 1e-3f);
+        float held = ShoreBake.SmoothStep(0, 0.6f, Vector2.Dot(along, way) / pace);
+        swell = float.Lerp(1, here.W * held, edge);
+        return true;
     }
 
     /// <summary>

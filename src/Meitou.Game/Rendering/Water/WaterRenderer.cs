@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Content;
@@ -97,6 +98,8 @@ public sealed unsafe class WaterRenderer : IDisposable
             uint wakeMap;         // the foam a mod's bodies laid (WakeField)
             vec4 wakeWindow;
             vec4 wakeShape;
+            vec4 swell;           // the shown shore field's swell way (xz), 1 when the long waves run in along it, 1 with the shore's own breakers
+            vec4 swellHeights;    // the long waves' and the chop's significant heights (units), 1 when the shore field has a waterline
         } water;
 
         """;
@@ -104,7 +107,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// The C# side of <see cref="ConstantsBlock"/> (std140).
     /// </summary>
-    [StructLayout(LayoutKind.Explicit, Size = 592)]
+    [StructLayout(LayoutKind.Explicit, Size = 624)]
     internal struct WaterConstants
     {
         /// <summary>
@@ -132,15 +135,16 @@ public sealed unsafe class WaterRenderer : IDisposable
         /// </summary>
         [FieldOffset(80)] public Vector4 SunDir;
         /// <summary>
-        /// The sun's colour.
+        /// The sun's colour, and the open waves' significant height in w (<see cref="WindWaveMaps.SignificantHeight"/>, 0 without them).
         /// </summary>
         [FieldOffset(96)] public Vector4 SunColour;
         /// <summary>
-        /// The specular glint's light direction (the sun's, or by night the planet's; <see cref="WorldLighting.Glint"/>).
+        /// The specular glint's light direction (the sun's, or by night the planet's; <see cref="WorldLighting.Glint"/>), and
+        /// <see cref="SeaCalm"/> in w.
         /// </summary>
         [FieldOffset(112)] public Vector4 GlintDir;
         /// <summary>
-        /// The glint's colour (faded by the clouds' shade on the Meitou water).
+        /// The glint's colour (faded by the clouds' shade on the Meitou water), and <see cref="CoastHeight"/> in w.
         /// </summary>
         [FieldOffset(128)] public Vector4 GlintColour;
         /// <summary>
@@ -296,6 +300,16 @@ public sealed unsafe class WaterRenderer : IDisposable
         /// The laid foam's half side, one over its side in world units, its texel, and what its values are multiplied by now (0: none to draw).
         /// </summary>
         [FieldOffset(576)] public Vector4 WakeShape;
+        /// <summary>
+        /// The shown shore field's swell way (x, z), 1 when the open sea's long waves run in along it (<see cref="SwellFromSea"/>) and 1 with
+        /// the shore's own breakers (<see cref="ShoreBreakers"/>).
+        /// </summary>
+        [FieldOffset(592)] public Vector4 Swell;
+        /// <summary>
+        /// The long waves' and the chop's significant heights (<see cref="WindWaveMaps.BandHeights"/>), and 1 when the shown shore field has a
+        /// waterline.
+        /// </summary>
+        [FieldOffset(608)] public Vector4 SwellHeights;
     }
 
     /// <summary>
@@ -498,6 +512,12 @@ public sealed unsafe class WaterRenderer : IDisposable
         uniform sampler2D uShoreField;      // ShoreField: R the signed distance to the waterline (positive over water), G the exposure
         uniform vec4 uShoreRect;            // the field's x0, z0, x1, z1 (x1 <= x0: none yet)
         uniform vec4 uShore;                // x the breakers' wave count (cycles since the start, wrapping at 4096), y run-up height, z breaker wavelength, w breaker height
+        uniform float uSeaHeight;           // the open waves' significant height (units; WindWaveMaps.SignificantHeight)
+        uniform float uSeaCalm;             // how much of the sea shown stands at the coast (WaterRenderer.SeaCalm, at most 1)
+        uniform float uCoastHeight;         // the significant height the wind waves keep at the coast, in breaker heights
+        uniform float uCoastWidth;          // the shore distance from which the wind waves are whole (units)
+        uniform vec4 uSwell;                // xy the way the shore field's swell runs, z 1 when the open sea's long waves run in along it, w 1 with the shore's own breakers
+        uniform vec4 uSwellHeights;         // x the long waves' significant height (units), y the chop's, z 1 when the shore field has a waterline
         uniform vec4 uWaveFade;             // eye distances over which the open waves' heights (x to y) and the shore's breakers and foam (z to w) fade out
         uniform float uLean;                // skip work with zero contribution
         uniform sampler2D uRiverMap;        // RiverFlowBake: RG the flow direction (x, z), B the half-width over 8 texels, A the river weight; world bounds
@@ -507,24 +527,28 @@ public sealed unsafe class WaterRenderer : IDisposable
         // Where p is in a cascade of the given tile (units): its texels' centres lie on whole multiples of the texel (WaveWorks' UV offset).
         vec2 oceanUv(vec2 p, float tile) { return p / tile + 0.5 / uOcean.w; }
 
-        // xyz the displacement in units, the world's axes (x, height, z).
-        vec4 oceanDisplace(vec2 p, float spacing)
+        // The displacement of the cascades from `from` up to `to` in units, the world's axes (x, height, z).
+        vec3 oceanBand(vec2 p, float spacing, int from, int to)
         {
             vec3 d = vec3(0.0);
-            if (uOcean.w <= 0.0) return vec4(0.0);
+            if (uOcean.w <= 0.0) return d;
             float tile = uOcean.x;
-            for (int c = 0; c < 4; c++)
+            for (int c = 0; c < to; c++)
             {
-                d += textureLod(uOceanMaps, vec3(oceanUv(p, tile), float(c)), max(log2(spacing * uOcean.w / tile) + 0.5, 0.0)).xzy;
+                if (c >= from) d += textureLod(uOceanMaps, vec3(oceanUv(p, tile), float(c)), max(log2(spacing * uOcean.w / tile) + 0.5, 0.0)).xzy;
                 tile /= uOcean.y;
             }
-            return vec4(d * 10.0, 0.0);
+            return d * 10.0;
         }
+
+        // xyz the displacement in units, the world's axes (x, height, z).
+        vec4 oceanDisplace(vec2 p, float spacing) { return vec4(oceanBand(p, spacing, 0, 4), 0.0); }
 
         // river: how much p is in a river (0 none, 1 a river's channel), flow: its unit direction (x, z), speed: how fast it runs (units a second).
         // wave: the number of the breaker whose crest is in p's cycle (at g 0.5; it changes in the trough at g 0/1), wrapping at 4096.
         // len: the local wavelength of the shore waves (units); prop: the way they run (unit, towards the shore); swell: what is left of them here (0 to 1).
-        struct Shore { float depth; float dist; float g; float wave; vec2 dir; float open; float size; float breakAt; float river; vec2 flow; float speed; float sizeWet; float brk; float len; vec2 prop; float swell; };
+        // warp, slow: where the open sea's long waves are read (shoreAt); steady: how much of them the warp can carry here (0 to 1).
+        struct Shore { float depth; float dist; float g; float wave; vec2 dir; float open; float size; float breakAt; float river; vec2 flow; float speed; float sizeWet; float brk; float len; vec2 prop; float swell; float warp; vec2 slow; float steady; };
 
         // Waves arrive in pieces, not as one line round the coast. Each wave has a number (the wave count at its place, which it keeps as it
         // travels in), and slow, coarse noise on the shore point it is heading for (constant across the wave, varying along the shore, drifting
@@ -587,7 +611,8 @@ public sealed unsafe class WaterRenderer : IDisposable
             Shore r;
             float travel = 0.0;   // the swell's arrival time here (seconds)
             r.depth = uWaterHeight - terrainHeight(p);
-            r.dist = 1.0e6; r.dir = vec2(0.0); r.open = 0.0; r.flow = vec2(0.0); r.speed = 0.0; r.prop = vec2(1.0, 0.0); r.swell = 0.0;
+            r.dist = 1.0e6; r.dir = vec2(0.0); r.open = 0.0; r.flow = vec2(0.0); r.speed = 0.0; r.prop = vec2(1.0, 0.0); r.swell = 0.0; r.warp = 0.0; r.slow = vec2(0.0); r.steady = 1.0;
+            vec2 travelSlope = vec2(0.0);   // the arrival time's gradient (seconds a unit)
             // Rivers (the baked map, 144 units a texel): the weight, the coarse direction downstream and the width.
             vec4 rv = textureLod(uRiverMap, (p + uHalfWorld) / (2.0 * uHalfWorld), 0.0);
             vec2 coarse = rv.rg * 2.0 - 1.0;
@@ -618,6 +643,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                 vec4 fz1 = shoreField(uv + vec2(0.0, e.y)), fz0 = shoreField(uv - vec2(0.0, e.y));
                 vec2 grad = vec2(fx1.r - fx0.r, fz1.r - fz0.r);
                 vec2 gradT = vec2(fx1.b - fx0.b, fz1.b - fz0.b);
+                travelSlope = gradT / 24.0;
                 r.dist = f.r;
                 r.dir = length(grad) > 1e-6 ? -normalize(grad) : vec2(0.0);
                 // The way the swell runs: up its arrival time (smooth; it bends round headlands and the ends of walls, it has no seam where two shores meet).
@@ -643,6 +669,27 @@ public sealed unsafe class WaterRenderer : IDisposable
                     r.flow = normalize(mix(coarse, axis * (along < 0.0 ? -1.0 : 1.0), trust));
                 }
             }
+            // The open sea's long waves run in as this swell does (uSwell.z): they are read where the swell's arrival time puts them, warp
+            // along its way from here (nil over deep water, where the time is the plane wave's), so their crests slow, close up and turn
+            // with it; slow is that place's gradient less the way. Both fade out towards the field's edge.
+            if (uSwell.z > 0.5 && extent.x > 0.0 && uSwellHeights.z > 0.5)
+            {
+                vec2 inside = min(uv, 1.0 - uv) * extent;
+                float edge = smoothstep(0.0, 600.0, min(inside.x, inside.y));
+                r.warp = (22.0 * travel - dot(p, uSwell.xy)) * edge;
+                r.swell = mix(1.0, r.swell, edge);
+                if (!offshore)
+                {
+                    r.slow = (22.0 * travelSlope - uSwell.xy) * edge;
+                    // The warp moves the waves along the sea's way only, so a swell turned far from it has lost its shape along the
+                    // crest (it would run in as one straight wall): the long waves fade out there, and the chop is what is left.
+                    vec2 along = uSwell.xy + r.slow;
+                    float pace = max(length(along), 1.0e-3);
+                    float held = smoothstep(0.0, 0.6, dot(along, uSwell.xy) / pace);
+                    r.steady = mix(1.0, held, edge);
+                }
+            }
+            else if (uSwell.z > 0.5) r.swell = 1.0;
             // Rivers have no open water: no surf, and (oceanScale) no waves. They run faster where narrow and shallow.
             r.open *= 1.0 - r.river;
             r.speed = mix(30.0, 14.0, smoothstep(1.0, 5.0, rv.b * 8.0)) * mix(1.5, 0.8, smoothstep(5.0, 60.0, r.depth));
@@ -680,10 +727,46 @@ public sealed unsafe class WaterRenderer : IDisposable
         float oceanScale(Shore s)
         {
             float scale = smoothstep(0.5, 20.0, s.depth) * smoothstep(-10.0, 150.0, s.dist) * mix(0.3, 1.0, max(s.open, smoothstep(400.0, 1500.0, s.dist))) * (1.0 - s.river);
+            // Towards the coast the sea comes down to what the shore lets through (WaterRenderer.CoastCap): within a fifth of uCoastWidth
+            // a significant height of uCoastHeight breaker heights at most, and of 0.6 of the depth; whole from uCoastWidth.
+            // A sea made higher than the weather's (uSeaCalm below 1) is that share of itself up to 600 units off the shore and grows to
+            // its own height by the shore field's farthest distance, 4000 (WaterRenderer.SeaGrowth).
+            float storm = mix(uSeaCalm, 1.0, smoothstep(600.0, 4000.0, s.dist));
+            float coast = min(uCoastHeight * uShore.w, 0.6 * max(s.depth, 0.0)) / max(uSeaHeight * storm, 1.0e-3);
+            scale = min(scale, mix(min(coast, 1.0), 1.0, smoothstep(0.2 * uCoastWidth, uCoastWidth, s.dist))) * storm;
             // Further from the coast the wind waves have had longer to grow: up to 30 % more from 600 units out to the shore field's farthest
             // distance, 4000 (WaterRenderer.OffshoreGrowth).
             scale *= 1.0 + 0.3 * smoothstep(600.0, 4000.0, s.dist);
             return scale;
+        }
+
+        // The significant height the sea can stand at p (units): 0.6 of the water's depth, and 0.15 of the distance to the waterline, so
+        // off a steep shore it comes down over a stretch and not at once. The sea's floor is flat some 100 units down, which says
+        // nothing of the depth: from there the room grows with the distance.
+        float seaRoom(Shore s)
+        {
+            float depth = max(s.depth, 0.0), dist = max(s.dist, 0.0);
+            return min(0.6 * (depth + 0.3 * dist * smoothstep(85.0, 98.0, depth)), 0.15 * dist);
+        }
+
+        // The open sea at p: x the long waves' scale and y the chop's, z how far the long waves are breaking (0 to 1), w the share of the
+        // open sea's long waves that reaches p before the depth holds them. Without the swell from the sea (uSwell.z) both scales are
+        // oceanScale's. With it the long waves are held to 0.6 of the depth as their significant height, wherever the shore is, and the
+        // chop to 0.6 of it as its own, so it stays up to the beach.
+        vec4 seaScales(Shore s)
+        {
+            if (uSwell.z < 0.5)
+            {
+                float whole = oceanScale(s);
+                return vec4(whole, whole, 0.0, whole);
+            }
+            float reach = mix(0.3, 1.0, max(s.open, smoothstep(400.0, 1500.0, s.dist))) * (1.0 - s.river);
+            float storm = mix(uSeaCalm, 1.0, smoothstep(600.0, 4000.0, s.dist)) * (1.0 + 0.3 * smoothstep(600.0, 4000.0, s.dist));
+            float most = seaRoom(s);
+            float limit = min(most / max(uSwellHeights.x * storm, 1.0e-3), 1.0);
+            float chop = min(most / max(uSwellHeights.y * storm, 1.0e-3), 1.0);
+            float power = reach * s.swell * s.steady;
+            return vec4(power * limit * storm, reach * chop * storm * smoothstep(0.5, 12.0, s.depth), smoothstep(0.0, 0.5, 1.0 - limit), power);
         }
 
         // A breaker's height over its phase: a front (g below 0.5, the shore side) that steepens as it nears the break, and a long back.
@@ -698,7 +781,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             float collapse = mix(0.3, 1.0, smoothstep(s.breakAt - 30.0, s.breakAt + 5.0, s.dist));
             // No higher than the water is deep: past the break the bore shrinks with the depth, and a film over the sand carries none.
             float limit = clamp(0.78 * max(s.depth, 0.0) / max(uShore.w * s.size, 0.1), 0.0, 1.0);
-            return uShore.w * s.open * s.size * build * collapse * limit * smoothstep(-5.0, 20.0, s.dist) * smoothstep(250.0, 120.0, s.depth);
+            return uSwell.w * uShore.w * s.open * s.size * build * collapse * limit * smoothstep(-5.0, 20.0, s.dist) * smoothstep(250.0, 120.0, s.depth);
         }
 
         // The steep profile the fragment shades with.
@@ -761,9 +844,30 @@ public sealed unsafe class WaterRenderer : IDisposable
                 // fragment shades it), and none where the vertices are too far apart for it.
                 float hump = breakerScale(s) * pow(0.5 - 0.5 * cos(6.2831853 * s.g), 1.5) * smoothstep(0.45, 0.2, spacing / s.len);
                 float lift = uShore.y * s.open * max(s.size, s.sizeWet) * (1.0 - smoothstep(10.0, 60.0, s.dist)) * smoothstep(-140.0, -60.0, s.dist);
-                float scale = oceanScale(s) * fade;
+                vec4 sea = seaScales(s);
                 vec3 d = vec3(0.0);
-                if (uLean < 0.5 || scale > 0.0) d = oceanDisplace(p, spacing).xyz * scale;
+                if (uSwell.z < 0.5)
+                {
+                    if (uLean < 0.5 || sea.x > 0.0) d = oceanDisplace(p, spacing).xyz * (sea.x * fade);
+                }
+                else if (sea.x + sea.y > 0.0)
+                {
+                    // The long waves where the swell's arrival puts them: their sideways motion turned the way the swell runs here and
+                    // shortened as its crests close up (comp). The chop stays where it is.
+                    vec2 along = uSwell.xy + s.slow;
+                    float pace = length(along), comp = 1.0 / max(pace, 1.0);
+                    vec2 way = pace > 0.05 ? along / pace : uSwell.xy;
+                    vec3 swell = oceanBand(p + uSwell.xy * s.warp, spacing / comp, 0, 2);
+                    vec2 side = (way * dot(swell.xz, uSwell.xy) + vec2(-way.y, way.x) * dot(swell.xz, vec2(-uSwell.y, uSwell.x))) * comp;
+                    d = (vec3(side.x, swell.y, side.y) * sea.x + oceanBand(p, spacing, 2, 4) * sea.y) * fade;
+                    // Pinned at the waterline: the surface rises and falls no further than 0.8 of what the sea can stand here (eased, so
+                    // no crest is cut flat), which keeps it off the bed, and moves sideways no further than half the way to the shore,
+                    // so no vertex carries its height over the shallows or the land.
+                    float room = max(0.8 * seaRoom(s) / 0.6, 1.0e-3);
+                    d.y /= sqrt(1.0 + d.y * d.y / (room * room));
+                    float shift = length(d.xz), reachable = 0.5 * max(s.dist, 0.0);
+                    if (shift > reachable) d.xz *= reachable / max(shift, 1.0e-3);
+                }
                 w += vec3(d.x, d.y + max(hump, lift) * shoreFade, d.z);
             }
             #ifdef WATER_CONTACT
@@ -963,6 +1067,8 @@ public sealed unsafe class WaterRenderer : IDisposable
             float fade = outside <= 0.0 ? 1.0 - smoothstep(uWaveFade.z, uWaveFade.w, dist) : 0.0;
             Shore s;
             s.depth = 1.0e4; s.dist = 1.0e6; s.g = 0.0; s.wave = 0.0; s.dir = vec2(0.0); s.open = 0.0; s.size = 1.0; s.breakAt = 0.0; s.river = 0.0; s.flow = vec2(1.0, 0.0); s.speed = 0.0; s.sizeWet = 1.0; s.brk = 1.0; s.len = 100.0; s.prop = vec2(1.0, 0.0); s.swell = 0.0;
+            s.warp = 0.0; s.slow = vec2(0.0); s.steady = 1.0;
+            if (uSwell.z > 0.5) s.swell = 1.0;
             if (fade > 0.0) s = shoreAt(p);
             else if (outside <= 0.0) s.depth = uWaterHeight - terrainHeight(p);
 
@@ -985,22 +1091,31 @@ public sealed unsafe class WaterRenderer : IDisposable
             float sheet = swash ? level - above : 0.0;   // the swash's thickness (negative: wet sand only)
 
             // Strength first: explicit gradients captured before discard keep mip selection defined in the branch.
-            float open = oceanScale(s) * (1.0 - smoothstep(9000.0, 14000.0, dist));
+            vec4 waves = seaScales(s);
+            waves.xy *= 1.0 - smoothstep(9000.0, 14000.0, dist);
+            float open = max(waves.x, waves.y);
             // One read per cascade: the gradients add up; the foam energy and the whitecaps' fold are combined as WaveWorks' sample does
             // (OceanSurfacePS): the energy is the product over the cascades (100 times), the finer ones easing to 0.7 / sqrt(ratio) from 30
             // tiles away; the fold is the sum of 1 - J, halved from one cascade to the next.
             vec2 oceanGradient = vec2(0.0);
-            float oceanFoam = 0.0, oceanFold = 0.0;
+            float oceanFoam = 0.0, oceanFold = 0.0, swellFold = 0.0;   // the gradient and the fold scaled per band; swellFold the long waves' fold unscaled
             if (uOcean.w > 0.0 && (uLean < 0.5 || open > 0.0))
             {
                 float tile = uOcean.x, energyFar = 0.7 / sqrt(uOcean.y), weight = 1.0;
                 oceanFoam = 100.0;
+                // The long waves at their place along the swell's way (shoreAt's warp); their gradient there turned into this place's.
+                vec2 pq = p + uSwell.xy * s.warp;
+                vec2 qx = dpx + uSwell.xy * dot(s.slow, dpx), qy = dpy + uSwell.xy * dot(s.slow, dpy);
                 for (int c = 0; c < 4; c++)
                 {
-                    vec4 o = textureGrad(uOceanSurface, vec3(oceanUv(p, tile), float(c)), dpx / tile, dpy / tile);
-                    oceanGradient += o.xy;
+                    bool swell = uSwell.z > 0.5 && c < 2;
+                    vec4 o = swell ? textureGrad(uOceanSurface, vec3(oceanUv(pq, tile), float(c)), qx / tile, qy / tile)
+                        : textureGrad(uOceanSurface, vec3(oceanUv(p, tile), float(c)), dpx / tile, dpy / tile);
+                    float band = c < 2 ? waves.x : waves.y;
+                    oceanGradient += (swell ? o.xy + s.slow * dot(uSwell.xy, o.xy) : o.xy) * band;
                     oceanFoam *= c == 0 ? o.z : mix(energyFar, o.z, clamp(0.033 * (30.0 - dist / tile), 0.0, 1.0));
-                    oceanFold += (1.0 - o.w) * weight;
+                    oceanFold += (1.0 - o.w) * weight * band;
+                    if (c < 2) swellFold += (1.0 - o.w) * weight;
                     weight *= 0.5;
                     tile /= uOcean.y;
                 }
@@ -1048,7 +1163,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             nm = normalize(nm);
             // The ocean: its height's slopes over the stretch of its horizontal displacement, and the Jacobian (below about 0.7 the crests
             // fold enough to foam).
-            vec2 slope = nm.xz / max(nm.y, 0.05) + oceanGradient * open;
+            vec2 slope = nm.xz / max(nm.y, 0.05) + oceanGradient;
             // The breaker's hump tilts the surface: its height falls towards the shore on the front and rises on the back.
             Shore ahead = s, behind = s;
             ahead.g = fract(s.g - 0.03); ahead.dist -= 0.03 * s.len;
@@ -1208,7 +1323,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             // waterline; the swash's front and the lace in its sheet.
             // Outside the break point the swell only feathers at its crest; at the break it bursts white; inside it a bore of whitewater runs
             // to the shore with lace trailing behind it.
-            float surfZone = smoothstep(-2.0, 10.0, s.dist) * smoothstep(250.0, 120.0, s.depth) * fade * s.open * min(uShore.w, 1.0);
+            float surfZone = smoothstep(-2.0, 10.0, s.dist) * smoothstep(250.0, 120.0, s.depth) * fade * s.open * min(uShore.w, 1.0) * uSwell.w;
             // The surf's foam is read from the lace in the wave's own frame: q0 is the point's nearest shore point (where the wave front it
             // sits on crosses the shore) shifted along the normal by the phase g, so a point carried by the wave keeps its q0 and the foam
             // drifts in with it instead of swimming through a fixed pattern. A slow clump noise ragged-edges the band's front and back.
@@ -1219,8 +1334,17 @@ public sealed unsafe class WaterRenderer : IDisposable
             // blobs run out into streaks in its wake. The clump (the bands' envelope) is not stretched.
             // Whitecaps where the crests fold past WaveWorks' threshold, and the foam energy they leave behind.
             // They stop short of the coast (none within 4 m of the waterline, all from 30 m out): there the foam is the surf's.
-            float offshore = smoothstep(40.0, 300.0, s.dist);
-            float amount = max(clamp((oceanFold * open - uOcean.z) * 10.0, 0.0, 1.0), clamp(oceanFoam * open, 0.0, 1.0) * 0.75) * offshore;
+            // With the swell from the sea they run on to the beach, and where the depth breaks the long waves (waves.z) their crests whiten
+            // well below the threshold and leave their foam, by what reaches the place (waves.w).
+            float offshore = uSwell.z > 0.5 ? smoothstep(0.5, 6.0, s.depth) : smoothstep(40.0, 300.0, s.dist);
+            float amount = max(clamp((oceanFold - uOcean.z) * 10.0, 0.0, 1.0), clamp(oceanFoam * open, 0.0, 1.0) * 0.75) * offshore;
+            if (uSwell.z > 0.5 && waves.z > 0.0)
+            {
+                // A sea made higher than the weather's stands at the coast as a share of itself (uSeaCalm): it folds that much less there.
+                float calm = mix(uSeaCalm, 1.0, smoothstep(600.0, 4000.0, s.dist));
+                float breaking = max(clamp((swellFold * calm - uOcean.z * (1.0 - 0.6 * waves.z)) * 6.0, 0.0, 1.0), clamp(oceanFoam * calm, 0.0, 1.0) * 0.6);
+                amount = max(amount, breaking * waves.z * min(waves.w, 1.0) * offshore * fade * 0.85);
+            }
             float surfAmount = 0.0, clump = 0.5, ageS = 0.0;
             vec2 q = vec2(0.0), b1 = vec2(0.5), b2 = vec2(0.5);
             float fine = 0.5;
@@ -1455,6 +1579,10 @@ public sealed unsafe class WaterRenderer : IDisposable
         ["uSunDir"] = "water.sunDir.xyz",
         ["uGridHeight"] = "water.sunDir.w",
         ["uSunColour"] = "water.sunColour.xyz",
+        ["uSeaHeight"] = "water.sunColour.w",
+        ["uSeaCalm"] = "water.glintDir.w",
+        ["uCoastHeight"] = "water.glintColour.w",
+        ["uCoastWidth"] = "water.skySun.w",
         ["uGlintDir"] = "water.glintDir.xyz",
         ["uGlintColour"] = "water.glintColour.xyz",
         ["uOcean"] = "water.ocean",
@@ -1501,6 +1629,8 @@ public sealed unsafe class WaterRenderer : IDisposable
         ["uWakeMap"] = "textures2D[water.wakeMap]",
         ["uWakeWindow"] = "water.wakeWindow",
         ["uWakeShape"] = "water.wakeShape",
+        ["uSwell"] = "water.swell",
+        ["uSwellHeights"] = "water.swellHeights",
     };
 
     /// <summary>
@@ -2714,21 +2844,211 @@ public sealed unsafe class WaterRenderer : IDisposable
     const float OffshoreGrowth = 0.3f;
 
     /// <summary>
+    /// The open sea's long waves run in to the shore as its swell does: read where the swell's arrival time puts them (the shaders'
+    /// <c>warp</c>), held to the depth and breaking where it holds them, and the shore field's swell runs the way the sea does. Off, the
+    /// sea is only scaled towards the coast (<c>oceanScale</c>) and the swell keeps <see cref="ShoreTravel.Direction"/>.
+    /// </summary>
+    public bool SwellFromSea { get; set; } = true;
+
+    /// <summary>
+    /// The shore's own breakers (the shaders' <c>breakerScale</c>) and their surf are drawn.
+    /// </summary>
+    public bool ShoreBreakers { get; set; }
+
+    /// <summary>
+    /// The cosine of the angle the sea's heading may be off the shore field's swell before the field is baked again for it (12 degrees).
+    /// </summary>
+    const float SwellTurn = 0.978f;
+
+    /// <summary>
+    /// The shaders' <c>uSwell</c>.
+    /// </summary>
+    Vector4 SwellUniform(bool meitouWater)
+    {
+        var way = _shore?.ShownWay ?? ShoreTravel.Direction;
+
+        return new Vector4(way.X, way.Y, meitouWater && SwellFromSea ? 1 : 0, !meitouWater || ShoreBreakers || !SwellFromSea ? 1 : 0);
+    }
+
+    /// <summary>
+    /// The shaders' <c>uSwellHeights</c>.
+    /// </summary>
+    Vector4 SwellHeightsUniform()
+    {
+        var (swell, chop) = _windWaves is { Ready: true } wind ? wind.BandHeights : default;
+
+        return new Vector4(swell, chop, _shore is { ShownHasShore: true } ? 1 : 0, 0);
+    }
+
+    /// <summary>
+    /// The way the shore field's swell runs: the sea's (<see cref="WindWaveMaps.Heading"/>) once that is <see cref="SwellTurn"/> off the
+    /// field's, with <see cref="SwellFromSea"/>; else the fixed one.
+    /// </summary>
+    void TurnSwell()
+    {
+        if (_shore is not { } shore) return;
+
+        if (!Meitou || !SwellFromSea || _windWaves is not { Ready: true } wind || wind.Heading.LengthSquared() < 0.5f)
+        {
+            shore.SwellWay = ShoreTravel.Direction;
+            return;
+        }
+
+        if (Vector2.Dot(shore.SwellWay, wind.Heading) < SwellTurn) shore.SwellWay = Vector2.Normalize(wind.Heading);
+    }
+
+    /// <summary>
+    /// The long waves' scale at a place with <see cref="SwellFromSea"/> (the shaders' <c>seaScales</c> x): <paramref name="left"/> of the
+    /// swell reaches it, over water <paramref name="depth"/> units deep, <paramref name="distance"/> off the shore.
+    /// </summary>
+    float SwellScale(float depth, float distance, float open, float river, float left)
+    {
+        float reach = float.Lerp(0.3f, 1, MathF.Max(open, Smooth(400, 1500, distance))) * (1 - river);
+        float storm = SeaGrowth(distance) * (1 + OffshoreGrowth * Smooth(600, 4000, distance));
+        float height = _windWaves is { Ready: true } wind ? wind.BandHeights.Swell : 0;
+        float limit = MathF.Min(SeaRoom(depth, distance) / MathF.Max(height * storm, 1e-3f), 1);
+
+        return reach * left * limit * storm;
+    }
+
+    /// <summary>
+    /// The significant height the sea can stand over water <paramref name="depth"/> units deep, <paramref name="distance"/> off the shore
+    /// (the shaders' <c>seaRoom</c>): <see cref="CoastDepth"/> of the depth and <see cref="CoastRise"/> of the distance; from the sea's
+    /// flat floor, which says nothing of the depth, the room grows with the distance.
+    /// </summary>
+    static float SeaRoom(float depth, float distance)
+    {
+        depth = MathF.Max(depth, 0);
+        distance = MathF.Max(distance, 0);
+
+        return MathF.Min(CoastDepth * (depth + 0.3f * distance * Smooth(85, 98, depth)), CoastRise * distance);
+    }
+
+    /// <summary>
+    /// A lift of the open waves as the vertex stage pins it at the waterline: eased to 0.8 of the depths and distances
+    /// <see cref="SeaRoom"/> takes, so the surface stays off the bed.
+    /// </summary>
+    static float Pinned(float lift, float depth, float distance)
+    {
+        float room = MathF.Max(0.8f * SeaRoom(depth, distance) / CoastDepth, 1e-3f);
+
+        return lift / MathF.Sqrt(1 + lift * lift / (room * room));
+    }
+
+    /// <summary>
+    /// The significant height the wind waves keep at the coast, in breaker heights (<see cref="WaveSet.Shore"/>'s w; <c>oceanScale</c> in
+    /// the shaders).
+    /// </summary>
+    public float CoastHeight { get; set; } = 3;
+
+    /// <summary>
+    /// The shore distance from which the wind waves are whole (units); they are held to the coast's height within a fifth of it.
+    /// </summary>
+    public float CoastWidth { get; set; } = 1500;
+
+    /// <summary>
+    /// How much of <see cref="WaveSet.SeaScale"/> the shore waves and their run-up take, as a power of it: 0 the weather's, 1 the scale's.
+    /// </summary>
+    public float ShoreSeaShare { get; set; } = 0.2f;
+
+    /// <summary>
+    /// How much of <see cref="WaveSet.SeaScale"/> the sea keeps at the coast, as a power of it: 0 the weather's sea there, 1 the scaled
+    /// sea everywhere.
+    /// </summary>
+    public float CoastSeaShare { get; set; } = 0.3f;
+
+    /// <summary>
+    /// The wind waves' significant height at the coast in depths of the water (a broken sea's height stays about that share of its depth).
+    /// </summary>
+    const float CoastDepth = 0.6f;
+
+    /// <summary>
+    /// The wind waves' significant height at the coast in distances to the waterline: off a steep shore the sea comes down over a stretch.
+    /// </summary>
+    const float CoastRise = 0.15f;
+
+    /// <summary>
+    /// How much of the sea shown stands at the coast (the shaders' <c>uSeaCalm</c>): 1 unless <see cref="WaveSet.SeaScale"/> makes the sea
+    /// higher, then that scale's <see cref="CoastSeaShare"/> power over it.
+    /// </summary>
+    float SeaCalm => MathF.Pow(MathF.Max(WaveSet.SeaScale, 1), Math.Clamp(CoastSeaShare, 0, 1) - 1);
+
+    /// <summary>
+    /// How much of a sea made higher than the weather's (<see cref="SeaCalm"/>) stands at a distance from the shore (<c>storm</c> in the
+    /// shaders): that share up to 600 units, its own height from the shore field's farthest distance, 4000.
+    /// </summary>
+    float SeaGrowth(float distance) => float.Lerp(SeaCalm, 1, Smooth(600, 4000, distance));
+
+    /// <summary>
     /// How far the open waves lift the water's surface at a world point (units; 0 with the Faithful water, before the first
     /// step or shore field): the wind waves' height there times the vertex stage's scales (<c>oceanScale</c> and the fade with the eye's
     /// distance in <see cref="MeitouVertex"/>), so a body drawn that much higher rides the surface. <paramref name="terrainY"/> is the ground
     /// under the point. Render thread only.
     /// </summary>
-    internal float WaveLift(float x, float z, float terrainY)
+    internal float WaveLift(float x, float z, float terrainY) =>
+        OpenWaves(x, z, terrainY, out var waves, out float scale, out var at) ? PinnedAt(waves.HeightAt(at.X, at.Y) * scale, x, z, terrainY) : 0;
+
+    /// <summary>
+    /// A lift of the open waves at a world point, pinned as the vertex stage pins it with <see cref="SwellFromSea"/>.
+    /// </summary>
+    float PinnedAt(float lift, float x, float z, float terrainY)
     {
-        if (!Meitou || _windWaves is not { Ready: true } waves || _shore is not { } shore) return 0;
-        if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) >= WorldLayout.HalfWorldSize || !shore.TrySample(x, z, out float distance, out float open)) return 0;
+        if (!SwellFromSea || _shore is not { } shore || !shore.TrySample(x, z, out float distance, out _)) return lift;
+
+        return Pinned(lift, WorldWater.Height - terrainY, distance);
+    }
+
+    /// <summary>
+    /// The open waves' surface over a world point (<see cref="WindWaveMaps.SampleAt"/>: its lift, fold and sideways drift, units), scaled as
+    /// the vertex stage scales it there (<see cref="WaveLift"/>), and the way they travel (<see cref="WindWaveMaps.Heading"/>): all 0 where the
+    /// water is flat. Render thread only.
+    /// </summary>
+    internal (float Lift, float Fold, Vector2 Drift, Vector2 Heading) WaveSample(float x, float z, float terrainY)
+    {
+        if (!OpenWaves(x, z, terrainY, out var waves, out float scale, out var at)) return default;
+
+        var (lift, fold, drift) = waves.SampleAt(at.X, at.Y, scale);
+        return (PinnedAt(lift, x, z, terrainY), fold, drift, waves.Heading);
+    }
+
+    /// <summary>
+    /// The most of the wind waves' height the coast lets through over water <paramref name="depth"/> units deep,
+    /// <paramref name="distance"/> units off the shore (the shaders' <c>coast</c>): the lower of <see cref="CoastHeight"/> breaker heights and <see cref="CoastDepth"/> depths, over the sea's significant
+    /// height, so a sea no higher than that is left whole.
+    /// </summary>
+    float CoastCap(float depth, float distance)
+    {
+        float sea = _windWaves is { Ready: true } wind ? wind.SignificantHeight * SeaGrowth(distance) : 0;
+        float most = MathF.Min(CoastHeight * _waves.Shore.W, CoastDepth * MathF.Max(depth, 0));
+
+        return sea > 0 ? MathF.Min(1, most / sea) : 1;
+    }
+
+    /// <summary>
+    /// The wind waves and the vertex stage's scale of them at a world point (<see cref="WaveLift"/>); false where they do not reach it.
+    /// </summary>
+    bool OpenWaves(float x, float z, float terrainY, [NotNullWhen(true)] out WindWaveMaps? waves, out float scale, out Vector2 at)
+    {
+        (waves, scale, at) = (null, 0, new Vector2(x, z));
+        if (!Meitou || _windWaves is not { Ready: true } ready || _shore is not { } shore) return false;
+        if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) >= WorldLayout.HalfWorldSize || !shore.TrySample(x, z, out float distance, out float open)) return false;
 
         float eye = Vector3.Distance(new Vector3(x, WorldWater.Height, z), _trackEye);
-        float scale = Smooth(0.5f, 20, WorldWater.Height - terrainY) * Smooth(-10, 150, distance)
-            * float.Lerp(0.3f, 1, MathF.Max(open, Smooth(400, 1500, distance))) * (1 - RiverAt(x, z)) * (1 - Smooth(WaveFadeStart, WaveFadeEnd, eye)) * (1 + OffshoreGrowth * Smooth(600, 4000, distance));
+        waves = ready;
+        if (SwellFromSea)
+        {
+            // The surface as a whole is taken for the long waves (the chop's height is small), at their place along the swell's way.
+            if (shore.TryWarp(x, z, out float offset, out _, out float left)) at += shore.ShownWay * offset;
+            scale = SwellScale(WorldWater.Height - terrainY, distance, open, RiverAt(x, z), left) * (1 - Smooth(WaveFadeStart, WaveFadeEnd, eye));
+            return scale > 0;
+        }
 
-        return scale > 0 ? waves.HeightAt(x, z) * scale : 0;
+        float reach = Smooth(0.5f, 20, WorldWater.Height - terrainY) * Smooth(-10, 150, distance)
+            * float.Lerp(0.3f, 1, MathF.Max(open, Smooth(400, 1500, distance))) * (1 - RiverAt(x, z));
+        reach = MathF.Min(reach, float.Lerp(CoastCap(WorldWater.Height - terrainY, distance), 1, Smooth(0.2f * CoastWidth, CoastWidth, distance)));
+        reach *= SeaGrowth(distance);
+        scale = reach * (1 - Smooth(WaveFadeStart, WaveFadeEnd, eye)) * (1 + OffshoreGrowth * Smooth(600, 4000, distance));
+        return scale > 0;
     }
 
     /// <summary>
@@ -2768,8 +3088,9 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     public void Animate(double gameHours, Vector2 windDirection, float windSpeed)
     {
-        _waves.Step(gameHours, windDirection, windSpeed);
+        _waves.Step(gameHours, windDirection, windSpeed, ShoreSeaShare);
         if (Meitou) _windWaves?.Update(gameHours, windDirection, windSpeed);
+        TurnSwell();
         _rippleHours = gameHours;
     }
 
@@ -3269,10 +3590,12 @@ public sealed unsafe class WaterRenderer : IDisposable
             SeaB = _seaB,
             SeaColour = new Vector4(_seaColour, extent / 1.5f),
             SunDir = new Vector4(light.SunDirection, meitouWater ? GridHeight(eye) : 0f),
-            SunColour = new Vector4(light.SunColour, 0f),
-            GlintDir = new Vector4(glintDirection, 0f),
-            GlintColour = new Vector4(glintColour, 0f),
+            SunColour = new Vector4(light.SunColour, meitouWater && _windWaves is { Ready: true } sea ? sea.SignificantHeight : 0f),
+            GlintDir = new Vector4(glintDirection, SeaCalm),
+            GlintColour = new Vector4(glintColour, CoastHeight),
             Ocean = OceanUniform(),
+            Swell = SwellUniform(meitouWater),
+            SwellHeights = SwellHeightsUniform(),
             ShoreRect = _shore is { Ready: true } s ? s.Rect : Vector4.Zero,
             Shore = _waves.Shore,
             WaveFade = new Vector4(WaveFadeStart, WaveFadeEnd, ShoreFadeStart, ShoreFadeEnd),
@@ -3280,7 +3603,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                 Gpu.RenderTargetsBottomUp ? 0f : 1f),
             ScreenReflect = new Vector4(1f / Math.Max(targets.Width, 1), 1f / Math.Max(targets.Height, 1), reflect ? 1f : 0f, refract ? 1f : 0f),
             ReflectionViewProjection = reflect ? reflection!.ViewProjection : Matrix4x4.Identity,
-            SkySun = new Vector4(colours.Sun, 0f),
+            SkySun = new Vector4(colours.Sun, CoastWidth),
             SkyZenith = new Vector4(colours.Zenith, 0f),
             SkyHorizon = new Vector4(colours.Horizon, 0f),
             SkySunColour = new Vector4(colours.SunColour, colours.Twilight),

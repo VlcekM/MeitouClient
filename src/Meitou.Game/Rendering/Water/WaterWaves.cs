@@ -17,7 +17,7 @@ public sealed class WaveSet
     public const double SecondsPerGameHour = 1200.0 / 11.0;
 
     /// <summary>
-    /// The shore waves: one every <see cref="BreakerPeriod"/> seconds on average (<see cref="Period"/> in a rougher sea), in sets of seven (the
+    /// The shore waves: one every <see cref="BreakerPeriod"/> seconds on average, in sets of seven (the
     /// shader's waveCount, docs/render-water.md "Shore waves").
     /// </summary>
     public const float BreakerPeriod = 8;
@@ -56,16 +56,16 @@ public sealed class WaveSet
 
     /// <summary>
     /// How much higher the sea is than the weather makes it, from <c>MEITOU_SEA_SCALE</c> (0.1 to 10, clamped; 1 when unset or not a number):
-    /// a storm's sea, which the game's weather never blows. The wind waves get the wind that makes them that high (<see cref="WindWaveMaps"/>),
-    /// the breakers and the run-up that height and the period of <see cref="Period"/>. Read once at start-up.
+    /// a storm's sea, which the game's weather never blows. The wind waves get the wind that makes them that high (<see cref="WindWaveMaps"/>)
+    /// and a higher sea grows to it away from the coast (<c>oceanScale</c> in the water's shaders); the shore waves take a share of it
+    /// (<see cref="Step"/>), as a storm's sea breaks further out (scaled whole, a steep shore stood under breakers as high as the open sea). Read once at start-up.
     /// </summary>
     public static float SeaScale { get; } = ReadSeaScale();
 
     /// <summary>
-    /// The shore waves' mean period (s): <see cref="BreakerPeriod"/>, longer in a rougher sea (√<see cref="SeaScale"/>: a wind sea's period
-    /// grows about as the root of its height).
+    /// The shore waves' mean period (s).
     /// </summary>
-    public static float Period { get; } = BreakerPeriod * MathF.Sqrt(SeaScale);
+    public static float Period => BreakerPeriod;
 
     /// <summary>
     /// See <see cref="SeaScale"/>.
@@ -89,9 +89,15 @@ public sealed class WaveSet
     }
 
     /// <summary>
-    /// Advances the breakers and the normals' time to <paramref name="gameHours"/> (a step is at most 1 game second; the wind direction is unused).
+    /// <see cref="Step(double, Vector2, float, float)"/> with the weather's shore waves.
     /// </summary>
-    public void Step(double gameHours, Vector2 windDirection, float windSpeed)
+    public void Step(double gameHours, Vector2 windDirection, float windSpeed) => Step(gameHours, windDirection, windSpeed, 0);
+
+    /// <summary>
+    /// Advances the breakers and the normals' time to <paramref name="gameHours"/> (a step is at most 1 game second; the wind direction is unused).
+    /// The shore waves are higher by <see cref="SeaScale"/> to the power <paramref name="seaShare"/> (0 to 1).
+    /// </summary>
+    public void Step(double gameHours, Vector2 windDirection, float windSpeed, float seaShare)
     {
         _ = windDirection;
 
@@ -105,7 +111,7 @@ public sealed class WaveSet
         float target = WindFactor(windSpeed);
         _wind = first ? target : _wind + (target - _wind) * (float)(1 - Math.Exp(-dt / 10));
 
-        float swell = (0.6f + 0.6f * MathF.Min(_wind, 1.5f)) * SeaScale;
+        float swell = (0.6f + 0.6f * MathF.Min(_wind, 1.5f)) * MathF.Pow(SeaScale, Math.Clamp(seaShare, 0, 1));
         Shore = new Vector4((float)(seconds % ClockWrap), 2.2f * swell, Period, 3.5f * swell);
     }
 }

@@ -295,7 +295,9 @@ it, times pi; the sky's irradiance from above times the environment factor; the 
 light and the noon's (`SkyRenderer.NoonLight`: the sun's light at the zenith, the noon environment factor with the ambient slider) times the
 ambient map as the ground takes it, at most twice the noon's. Such a burst is no fire (its own reactive coverage, its size by the sprites'
 rule). **Observed** (the same scene, open ground, paired runs): at 12:00 the kicks unchanged to the eye, at 23:00 a faint puff the colour of the
-ground's light.
+ground's light. A mod's translucent burst (`EffectUnit.Translucent`, the anchor's `LitTranslucent()`; mod-only, the game's
+bursts never set it) keeps at least 0.6 of the sun through its shadows (`uDustLight.w`) and takes the light's luminance, not its hue: a shadow under spray
+thrown off a body turned it near black, and a low or dusty sun's hue made it look like sand beside the water's white foam. **Observed** in the game with a mod's spray beside a floating body.
 
 Fog shading rate (`FogShadingRate`): build tile rates from completed scene depth/fog; frame N's
 R8_UINT rate image drives frame N+1 opaque scene shading. Requires device fragment-shading-rate

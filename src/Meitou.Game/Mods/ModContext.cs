@@ -1151,6 +1151,23 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// The drawn water's surface over <paramref name="at"/> (docs/modding.md "Water surface"): its height (<see cref="WaterSurface"/>), how far
+    /// the open waves carry it sideways there (world x and z, units: its change from frame to frame is the water's sideways motion), how far
+    /// it folds (1 − the Jacobian of that sideways motion, the measure the whitecaps come from: 0 on a flat or gently sloping sea, rising as a
+    /// crest sharpens, 1 where the surface folds over) and the way the open waves travel (a unit vector, world x and z). The level and no
+    /// drift, fold or heading where the water is flat (the Faithful water, inland, before the first frame). Drawing only: nothing saved or
+    /// hashed may depend on the answer. Host thread.
+    /// </summary>
+    public WaterSample WaterAt(System.Numerics.Vector3 at)
+    {
+        const float level = global::Meitou.Data.World.WorldWater.Height;
+        if (_registry.Meshes.Host is not { Gpu.Water: { } water, SimWalkability: { } ground }) return new WaterSample(level, 0, default, default);
+
+        var (lift, fold, drift, heading) = water.WaveSample(at.X, at.Z, ground.TerrainHeight(at.X, at.Z));
+        return new WaterSample(level + lift, fold, drift, heading);
+    }
+
+    /// <summary>
     /// Says that <paramref name="carrier"/> is drawn this frame off its simulated pose (docs/modding.md "Carriers"): turned by
     /// <paramref name="turn"/> (world) about <paramref name="pivot"/>, then moved by <paramref name="offset"/>. Whoever the carrier holds and
     /// whoever stands or lies on its floors is drawn moved and turned with it, so they stay on a body the mod draws in a motion the simulation

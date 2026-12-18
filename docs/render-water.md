@@ -28,6 +28,10 @@ original's ARM64 build in the port's own harness; [THIRD_PARTY_NOTICES](../THIRD
   (WaveWorks' High) at the wave resolution 256, else 128² (Normal; `--water-waves`). JONSWAP spectrum of the weather's
   wind (1.5 m/s at least, capped below), fetch 30 km, peaking 3.3, full wind dependency, no swell, lateral multiplier
   `Choppiness` (1), no UV warping.
+- The spectrum is given the wind reversed: WaveWorks moves each wave as H0(k) e^(iωt) under a transform with a positive exponent, so against
+  its k, and keeps the k along its wind; given the weather's wind (the way it blows: [wind generators](game/buildings-production.md#rotating-parts)
+  face against it) the sea ran upwind. **Observed** (the open sea, heights along the wind 0.3 s apart cross-correlated): the crests moved at
+  3.3 m/s against the weather's wind before, with it after.
 - One step per change of the game clock (none while paused), its time the game clock in seconds; the tasks run on the thread pool
   (`WindWaveSteps`) and the render thread does not wait for them: it starts a step, shows it in the frame after it has finished and then
   starts the next, so the maps are a frame or so behind the clock. The upload and the height query (`HeightAt`) read a copy of the shown
@@ -54,12 +58,22 @@ original's ARM64 build in the port's own harness; [THIRD_PARTY_NOTICES](../THIRD
   wind goes to 20 m/s, which over this period is a storm's 6 m sea.
 - `MEITOU_SEA_SCALE` (k, 0.1 to 10, `WaveSet.SeaScale`): a sea k times as high as the weather's, for storms the game's weather never blows.
   The sea's wind (cap included) is scaled by k^(1/1.46), the wind that makes the waves k times higher, so their lengths, periods and foam
-  are the table's for that force; past force 12 (40 m/s) and below 1.5 m/s the amplitude makes up the rest. The shore waves get k times the
-  height and run-up and √k times the period. **Observed** (the port on the CPU, one step a half force): the significant height grows as
+  are the table's for that force; past force 12 (40 m/s) and below 1.5 m/s the amplitude makes up the rest. A sea made higher (k over 1) grows to
+  its height away from the coast (`WaterRenderer.SeaGrowth`): the weather's height up to 600 units off the shore, its own from 4000. The
+  shore waves stay the weather's: scaled with the sea, a steep shore stood under breakers as high as the open sea (**Observed**: M6,
+  Metal, k 10, a steep shore south of Bark, the wind waves not drawn: long crests of the shore waves still towering along the waterline).
+  **Observed** (the port on the CPU, one step a half force): the significant height grows as
   the wind's power 1.46, 3.0 m at force 6 (peak wavelength 57 m), 7.1 m at 9 (118 m), 16.9 m at 12 (281 m).
 - Further from the coast the wind waves are higher (`oceanScale`, `WaterRenderer.OffshoreGrowth`): by up to 30 %, from 600 units off the
   shore to the shore field's farthest distance, 4000; the grid's reach allows for it. **Observed** (M6, Metal, the Bark coast from above
   at 12.3 m/s): low water off the beach, whitecaps further out.
+- Towards the coast the sea comes down to what the shore lets through (`oceanScale`, `WaterRenderer.CoastCap`): within 300 units of the
+  shore the wind waves keep at most a significant height of twice the breakers' height (`WaveSet.Shore`'s w) and of 0.6 of the water's
+  depth, and are whole again from 1500; a sea no higher than that, and sheltered water already below it, are left as they were. The
+  depth comes with the shore lookup, so it costs no read. **Observed** (M6, Metal, the Bark coast at 12.3 m/s, against the same view
+  without it): without, crests of the open sea's height with whitecaps up to the beach; with, low water off the beach rising to the open
+  sea over about 150 m, the breakers the highest waves at the shore. With `MEITOU_SEA_SCALE` 10 there and at a steep shore south of it: the
+  coast as without the scale, the sea rising to the storm's over some hundreds of metres out.
 - Bodies ride the waves (drawing only; the simulation's water is flat): a body as deep in the water as a swimmer is drawn
   (`CharacterFeed.WaveLift`: none down to waist-deep, 6 units, all from 15; a downed body or a ragdoll, which is not lowered into the water
   and floats by its bones, by the depth of the water under it instead) is drawn higher by the surface's height over its place
@@ -68,6 +82,9 @@ original's ARM64 build in the port's own harness; [THIRD_PARTY_NOTICES](../THIRD
   for it (`ShoreField.TrySample`, every fourth texel) and the river map's weight. **Observed** (M6, Metal, six swimmers in a 12.3 m/s sea
   east of Bark): each at the surface, on crests and in troughs; unconscious bodies followed there by the camera stayed in the surface. The contact
   waves' water level does not follow.
+  A mod's `WaterAt` (`WaterRenderer.WaveSample`, `WindWaveMaps.SampleAt`) adds the surface point's scaled sideways displacement and its fold,
+  1 − the Jacobian of that displacement at the undisplaced point the search found (central differences over ±0.25 m, so metre-long crests count),
+  and the way the waves travel (`WindWaveMaps.Heading`, the sea's wind; the waves' axes are the world's x and z).
   The body has its inertia: its lift follows the surface as a damped spring on the waves' clock (2.5 rad/s, damping ratio 0.5: a bob of about
   2.5 s), so it lags a wave, overshoots a little and does not take the short chop; a gap of over 0.5 s of that clock puts it on the surface at once.
 - A mod's carrier drawn off its simulated pose (`ModContext.SetCarrierMotion`, [modding](modding.md#carriers)) takes those it holds and those

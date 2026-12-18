@@ -171,6 +171,11 @@ sealed class WindWaveMaps : IDisposable
     float _windSpeed = -1;
 
     /// <summary>
+    /// The way the waves shown travel (world x and z): the wind they were made for (<see cref="Update"/>).
+    /// </summary>
+    public Vector2 Heading => _windDirection;
+
+    /// <summary>
     /// The sea's wind: the weather's, followed at <see cref="SeaSpeedRate"/> and <see cref="SeaTurnRate"/>.
     /// </summary>
     Vector2 _seaDirection;
@@ -216,6 +221,18 @@ sealed class WindWaveMaps : IDisposable
     public float SignificantHeight { get; private set; }
 
     /// <summary>
+    /// The cascades that hold the sea's long waves, the swell that runs in to the shore: the first <see cref="SwellCascades"/>; the rest are
+    /// the short chop the wind makes where it blows.
+    /// </summary>
+    public const int SwellCascades = 2;
+
+    /// <summary>
+    /// The significant heights (units) of the long waves (the first <see cref="SwellCascades"/> cascades) and of the chop (the rest), as
+    /// <see cref="SignificantHeight"/> is of all.
+    /// </summary>
+    public (float Swell, float Chop) BandHeights { get; private set; }
+
+    /// <summary>
     /// The height of the last step's surface over the world point (<paramref name="x"/>, <paramref name="z"/>), in units above the still water:
     /// the point of the surface the waves' sideways motion brought there (four steps of the search). 0 before the first step. On the thread
     /// that records the steps.
@@ -229,6 +246,42 @@ sealed class WindWaveMaps : IDisposable
         if (_simulation.QueryDisplacements(_shown, position, surface, 4) != WindWavesResult.Success) return 0;
 
         return surface[0].Z * UnitsPerMetre;
+    }
+
+    /// <summary>
+    /// Half the span the fold is measured over (metres): crests of a metre and more count, the finest cascade's ripples average out.
+    /// </summary>
+    const float FoldStep = 0.25f;
+
+    /// <summary>
+    /// The last step's surface over the world point (<paramref name="x"/>, <paramref name="z"/>), its displacement scaled by
+    /// <paramref name="scale"/>, all in units: its height above the still water (<see cref="HeightAt"/>), how far it is carried sideways
+    /// (world x and z) and how far it folds there: 1 − the Jacobian of the sideways displacement at the undisplaced point the search finds
+    /// (central differences over <see cref="FoldStep"/>), 0 on a flat or gently sloping sea, rising as a crest sharpens, 1 where the surface
+    /// folds over. All 0 before the first step. On the thread that records the steps.
+    /// </summary>
+    public (float Lift, float Fold, Vector2 Drift) SampleAt(float x, float z, float scale)
+    {
+        if (!Ready || scale <= 0) return default;
+
+        Span<Vector2> position = [new Vector2(x, z) / UnitsPerMetre];
+        Span<Vector4> surface = stackalloc Vector4[4];
+        if (_simulation.QueryDisplacements(_shown, position, surface, 4) != WindWavesResult.Success) return default;
+
+        var found = surface[0];
+        var under = position[0] - new Vector2(found.X, found.Y);
+        Span<Vector2> around = [under + new Vector2(FoldStep, 0), under - new Vector2(FoldStep, 0), under + new Vector2(0, FoldStep),
+            under - new Vector2(0, FoldStep)];
+        if (_simulation.QueryDisplacements(_shown, around, surface, 0) != WindWavesResult.Success) return default;
+
+        float k = scale / (2 * FoldStep);
+        float xx = (surface[0].X - surface[1].X) * k;
+        float yx = (surface[0].Y - surface[1].Y) * k;
+        float xy = (surface[2].X - surface[3].X) * k;
+        float yy = (surface[2].Y - surface[3].Y) * k;
+        float fold = 1 - ((1 + xx) * (1 + yy) - xy * yx);
+
+        return (found.Z * scale * UnitsPerMetre, fold, new Vector2(found.X, found.Y) * (scale * UnitsPerMetre));
     }
 
     /// <summary>
@@ -342,7 +395,11 @@ sealed class WindWaveMaps : IDisposable
         if (_windSpeed >= 0 && !WindMoved(_seaDirection, _seaSpeed)) return;
 
         (_windDirection, _windSpeed) = (_seaDirection, _seaSpeed);
-        _settings.BaseSpectrum.WindDirection = _seaDirection;
+        // WaveWorks moves each wave as H0(k) exp(i omega t) under a transform with a positive exponent, so against its k, and its spectrum
+        // keeps the k along its wind: given the weather's wind (the way it blows, as the clouds drift and the wind generators face against it,
+        // docs/game/buildings-production.md "Rotating parts"), the sea ran upwind. **Observed** (the open sea, heights along the wind
+        // cross-correlated 0.3 s apart): the crests moved 3.3 m/s against the weather's wind.
+        _settings.BaseSpectrum.WindDirection = -_seaDirection;
         SetSpectrumWind(_seaSpeed);
         _heightStale = true;
     }
@@ -443,7 +500,7 @@ sealed class WindWaveMaps : IDisposable
     /// </summary>
     float MeasureHeight()
     {
-        double variance = 0;
+        double variance = 0, swell = 0;
         for (int c = 0; c < WindWavesParameters.CascadeCount; c++)
         {
             ushort[] texels = _shown[c];
@@ -457,7 +514,11 @@ sealed class WindWaveMaps : IDisposable
 
             double n = texels.Length / 4;
             variance += squares / n - (sum / n) * (sum / n);
+            if (c == SwellCascades - 1) swell = variance;
         }
+
+        BandHeights = ((float)(4 * Math.Sqrt(Math.Max(swell, 0)) * UnitsPerMetre),
+            (float)(4 * Math.Sqrt(Math.Max(variance - swell, 0)) * UnitsPerMetre));
 
         return (float)(4 * Math.Sqrt(Math.Max(variance, 0)) * UnitsPerMetre);
     }
