@@ -582,6 +582,30 @@ public sealed class ReflectionPass : IDisposable
     }
 
     /// <summary>
+    /// Estimates the distance to the nearest water in view when reflections are disabled, avoiding unnecessary scene depth copies inland.
+    /// Returns <see cref="float.NaN"/> during warm-up so water pipelines still prepare, and <see cref="float.PositiveInfinity"/> when no water
+    /// is visible.
+    /// </summary>
+    public float EstimateNearestWater(WorldCamera camera, int fullWidth, int fullHeight, TerrainRenderer terrain)
+    {
+        if (Warm || fullWidth <= 0 || fullHeight <= 0) return float.NaN;
+
+        var eye = camera.Eye;
+        if (!float.IsNaN(NearestWater) && _lastEye == eye && _lastView == camera.View && _lastFov == camera.FieldOfView)
+            return NearestWater;
+
+        _lastEye = eye;
+        _lastView = camera.View;
+        _lastFov = camera.FieldOfView;
+        _realEye = eye;
+        _heights = terrain.Snapshot();
+        NearestWater = WaterRect(camera, (float)fullWidth / fullHeight, out float nearest) is not null
+            ? nearest
+            : float.PositiveInfinity;
+        return NearestWater;
+    }
+
+    /// <summary>
     /// Takes the view a new image is drawn from, and where the water is on the screen (<paramref name="rect"/>, a rectangle of the
     /// reflection's clip space: what is outside it is never looked up). False when no water is in view: the verdict is kept like an image.
     /// </summary>
