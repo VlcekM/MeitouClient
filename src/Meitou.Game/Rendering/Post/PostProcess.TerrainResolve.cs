@@ -73,7 +73,8 @@ public sealed partial class PostProcess
         }
 
         Sized(ref _terrainResolve, InternalFormat.Rgba32F, "post terrain resolve");
-        if (GroundSideWanted) Sized(ref _groundSide, InternalFormat.R16F, "post ground side", storage: true);
+        if (GroundSideWanted)
+            Sized(ref _groundSide, (_width + 1) / 2, (_height + 1) / 2, InternalFormat.R16F, "post ground side", storage: true);
         else ReleaseGroundSide();
 
         if (!relief)
@@ -137,9 +138,17 @@ public sealed partial class PostProcess
     }
 
     /// <summary>
-    /// The ground side is traced this frame: a traced scene and a storage target for it.
+    /// Farthest distance from the eye at which the terrain resolve uses the ground side (parallax relief or ground trails), capped by
+    /// <see cref="Gi.GroundSidePass.Far"/>; 0 when neither effect is active.
     /// </summary>
-    bool GroundSideWanted => GroundSideScene?.Top is not null && SupportsStorage(InternalFormat.R16F);
+    static float GroundSideFar => MathF.Min(Gi.GroundSidePass.Far,
+        MathF.Max(Terrain.GroundRelief.ParallaxActive ? Terrain.GroundRelief.ParallaxDistance : 0f,
+            Terrain.TerrainTrails.Enabled ? Terrain.TerrainTrailRenderer.Reach : 0f));
+
+    /// <summary>
+    /// The ground side is traced this frame: a traced scene, an active relief/trail range, and a storage target for it.
+    /// </summary>
+    bool GroundSideWanted => GroundSideScene?.Top is not null && GroundSideFar > 0f && SupportsStorage(InternalFormat.R16F);
 
     /// <summary>
     /// Traces the ground side's distances (<see cref="Gi.GroundSidePass"/>) once the scene's depth holds everything nearer than the terrain, before the
@@ -151,7 +160,8 @@ public sealed partial class PostProcess
 
         CloseSegment();
         var pass = _groundSidePass ??= new Gi.GroundSidePass(Gpu);
-        pass.Run(GroundSideScene!, depth.Texture, terrain.Texture, output.Texture, _width, _height, SceneToEye, _eyeNow);
+        pass.Run(GroundSideScene!, depth.Texture, terrain.Texture, output.Texture, _width, _height, output.Width, output.Height,
+            GroundSideFar, SceneToEye, _eyeNow);
         CloseSegment();
     }
 
@@ -172,13 +182,20 @@ public sealed partial class PostProcess
     /// <paramref name="target"/>, made anew in <paramref name="format"/> at the render size when missing or of another size; one of the opaque scene's
     /// transients. <paramref name="storage"/>: a compute pass writes it.
     /// </summary>
-    Target2D Sized(ref Target2D? target, InternalFormat format, string name, bool storage = false)
+    Target2D Sized(ref Target2D? target, InternalFormat format, string name, bool storage = false) =>
+        Sized(ref target, _width, _height, format, name, storage);
+
+    /// <summary>
+    /// <paramref name="target"/>, made anew in <paramref name="format"/> at <paramref name="width"/> x <paramref name="height"/> when missing or of
+    /// another size; one of the opaque scene's transients. <paramref name="storage"/>: a compute pass writes it.
+    /// </summary>
+    Target2D Sized(ref Target2D? target, int width, int height, InternalFormat format, string name, bool storage = false)
     {
-        if (target is not null && target.Width == _width && target.Height == _height) return target;
+        if (target is not null && target.Width == width && target.Height == height) return target;
 
         target?.Texture.Dispose();   // released after the frames in flight
         using var batch = Gpu.Uploads.Begin();
-        target = Make(batch, _width, _height, format, TextureMinFilter.Nearest, name, storage: storage,
+        target = Make(batch, width, height, format, TextureMinFilter.Nearest, name, storage: storage,
             transient: TransientLifetime.Single(TransientPhase.OpaqueScene));
 
         return target;

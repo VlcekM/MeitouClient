@@ -625,15 +625,21 @@ static class BuildingLodShaders
     {
         string f = InteriorMaskRenderer.WithCut(Fragment());
         if (lean) f = LeanLighting.Define(f);
-        f = Replace(f, @"void\s+main\s*\(\s*\)\s*\{", """
+        f = Replace(f, @"void\s+main\s*\(\s*\)\s*\{", BandSpan + """
             void main()
             {
                 {
                     float bandH = max(float((uFadeMode >> 8) & 255), 1.0) * (1.0 / 16.0);
+                    vec2 span = bandSpan();
                     vec3 bandEye = uEye - vWorld;
+                    float bandDistSq = dot(bandEye, bandEye);
                     float bandAbove = vWorld.y - groundBlendHeight(vWorld.xz);
-                    if (dot(bandEye, bandEye) > 3600.0 * 3600.0 || bandAbove < -max(2.0, 0.5 * bandH) - 2.5
-                        || bandAbove > tobReach(1.0, bandH) + 4.0) discard;
+                    if (bandDistSq > 3600.0 * 3600.0 || bandAbove < span.x || bandAbove > span.y) discard;
+                    float maxDisp = uGroundDisplace.x > 0.0 && bandDistSq < uGroundDisplace.y * uGroundDisplace.y ? 2.5 : 0.35;
+                    float bNoise = tobNoise(vWorld, max(bandH, TOB_HEIGHT));
+                    float bStart = max(0.0, tobTop(bNoise, bandH) - min(2.0 * 0.3 * bandH, 3.5));
+                    float bVisReach = mix(bStart, tobReach(bNoise, bandH), 0.87);
+                    if (bandAbove > bVisReach + maxDisp) discard;
                 }
             """);
         f = Literal(f, "if (uFogDistance < -4.5) { fragColour = vec4(0.0); return; }",
@@ -641,6 +647,49 @@ static class BuildingLodShaders
         string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f, NativeShaders.Map(Own), PushMembers));
         const string version = "#version 450\n";
         return version + "layout(early_fragment_tests) in;\n" + native[version.Length..];
+    }
+
+    /// <summary>
+    /// <c>bandSpan()</c>: the heights over the ground between which a part's band can draw, its band height in <c>uFadeMode</c>'s bits 8 to 15 in
+    /// sixteenths (WorldObjectRenderer.Emit): from a little under the ground to its sand's highest reach (<c>tobReach</c>) and 4 units over it.
+    /// </summary>
+    const string BandSpan = """
+        vec2 bandSpan()
+        {
+            float h = max(float((uFadeMode >> 8) & 255), 1.0) * (1.0 / 16.0);
+            float start = max(0.0, tobTop(1.0, h) - min(2.0 * 0.3 * h, 3.5));
+            float visTop = mix(start, tobReach(1.0, h), 0.87);
+            return vec2(-max(2.0, 0.5 * h) - 2.5, visTop + 2.5);
+        }
+
+        """;
+
+    /// <summary>
+    /// How far past <c>bandSpan</c> the band pass's clipping keeps a face (<see cref="BandVertexNative"/>), in world units: the ground under a face
+    /// is read at its corners and taken as straight between them, where it bends.
+    /// </summary>
+    const float BandClipMargin = 4;
+
+    /// <summary>
+    /// The band pass's vertex shader (WorldObjectRenderer.RecordBand) where the device clips by distance (<see cref="IGpuContext.HasClipDistance"/>):
+    /// <see cref="VertexNative"/> clipped to <c>bandSpan</c> over the ground under each vertex, <see cref="BandClipMargin"/> to spare, so the
+    /// rasteriser drops the upper walls and roofs before <see cref="BandNative"/>'s first test runs. Depth uses <c>SceneCompare</c> with a 2-ULP
+    /// viewer bias so clipped triangles pass without losing occlusion against closer geometry.
+    /// </summary>
+    public static string BandVertexNative()
+    {
+        string v = Vertex();
+        string declarations = Shaders.GroundHeight + "\n" + GroundBandShaders.ReachFunctions + "\n" + BandSpan;
+        v = Replace(v, @"invariant\s+gl_Position\s*;", declarations + "invariant gl_Position;");
+        v = Literal(v, "gl_Position = uViewProjection * vec4(mat3(uModel) * local.xyz + (aInstance3.xyz - uEye), 1.0);", $$"""
+            gl_Position = uViewProjection * vec4(mat3(uModel) * local.xyz + (aInstance3.xyz - uEye), 1.0);
+            vec3 bandWorld = mat3(uModel) * local.xyz + aInstance3.xyz;
+            float bandAbove = bandWorld.y - groundBlendHeight(bandWorld.xz);
+            vec2 span = bandSpan();
+            gl_ClipDistance[0] = bandAbove - span.x + {{GroundBandShaders.F(BandClipMargin)}};
+            gl_ClipDistance[1] = span.y + {{GroundBandShaders.F(BandClipMargin)}} - bandAbove;
+            """);
+        return NativeShaders.Port(v, NativeShaders.Map(Own), PushMembers);
     }
 
     /// <summary>

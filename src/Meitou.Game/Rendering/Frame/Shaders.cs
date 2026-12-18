@@ -50,6 +50,43 @@ static class Shaders
         """;
 
     /// <summary>
+    /// The ground's height under a point for the terrain-object blend, from the terrain's published heightmaps (the fine one faded into the coarse
+    /// grid over its band): <c>groundBlendHeight</c> with its uniforms, shared by the mesh fragment shader and the objects' band pass vertex
+    /// shader (BuildingLodShaders.BandVertexNative).
+    /// </summary>
+    public const string GroundHeight = """
+        uniform sampler2D uGroundHeightCoarse;
+        uniform sampler2D uGroundHeightFine;
+        uniform vec4 uGroundCoarseRect;
+        uniform vec4 uGroundFineRect;
+        uniform vec2 uGroundCoarseCells;
+        uniform vec2 uGroundFineCells;
+        uniform float uGroundFineBand;
+        uniform int uGroundHasFine;
+
+        float groundGridHeight(sampler2D s, vec2 p, vec4 rect, vec2 cells)
+        {
+            vec2 t = (p - rect.xy) / (rect.zw - rect.xy);
+            return texture(s, (t * cells + 0.5) / (cells + 1.0)).r * 9800.0;
+        }
+
+        float groundFineWeight(vec2 p)
+        {
+            if (uGroundHasFine == 0 || uGroundFineCells.x <= 0.0) return 0.0;
+            vec2 d = min(p - uGroundFineRect.xy, uGroundFineRect.zw - p);
+            return clamp(min(d.x, d.y) / max(uGroundFineBand, 1.0), 0.0, 1.0);
+        }
+
+        float groundBlendHeight(vec2 p)
+        {
+            float w = groundFineWeight(p);
+            if (w >= 1.0) return groundGridHeight(uGroundHeightFine, p, uGroundFineRect, uGroundFineCells);
+            float c = groundGridHeight(uGroundHeightCoarse, p, uGroundCoarseRect, uGroundCoarseCells);
+            return w <= 0.0 ? c : mix(c, groundGridHeight(uGroundHeightFine, p, uGroundFineRect, uGroundFineCells), w);
+        }
+        """;
+
+    /// <summary>
     /// The mesh fragment shader: a directional light, optional normal and dual maps, with the sky's atmosphere functions included.
     /// </summary>
     public static readonly string MeshFragment = "#version 330 core\n" + AtmosphereShaders.Functions
@@ -90,15 +127,7 @@ static class Shaders
         uniform vec3 uFogColour;       // world view: distance haze (off while uFogDistance is 0)
         uniform float uFogDistance;
         #ifndef NO_GROUND_BLEND
-        uniform sampler2D uGroundHeightCoarse;
-        uniform sampler2D uGroundHeightFine;
         uniform sampler2D uGroundColour;
-        uniform vec4 uGroundCoarseRect;
-        uniform vec4 uGroundFineRect;
-        uniform vec2 uGroundCoarseCells;
-        uniform vec2 uGroundFineCells;
-        uniform float uGroundFineBand;
-        uniform int uGroundHasFine;
         uniform vec4 uGroundRegion;
         uniform vec2 uGroundCellGrid;
         uniform float uGroundFarLod;   // far-array level threshold from which a layer sample reads the far arrays (the terrain's uFarLod)
@@ -124,26 +153,8 @@ static class Shaders
         out vec4 fragColour;
 
         #ifndef NO_GROUND_BLEND
-        float groundGridHeight(sampler2D s, vec2 p, vec4 rect, vec2 cells)
-        {
-            vec2 t = (p - rect.xy) / (rect.zw - rect.xy);
-            return texture(s, (t * cells + 0.5) / (cells + 1.0)).r * 9800.0;
-        }
 
-        float groundFineWeight(vec2 p)
-        {
-            if (uGroundHasFine == 0 || uGroundFineCells.x <= 0.0) return 0.0;
-            vec2 d = min(p - uGroundFineRect.xy, uGroundFineRect.zw - p);
-            return clamp(min(d.x, d.y) / max(uGroundFineBand, 1.0), 0.0, 1.0);
-        }
-
-        float groundBlendHeight(vec2 p)
-        {
-            float w = groundFineWeight(p);
-            if (w >= 1.0) return groundGridHeight(uGroundHeightFine, p, uGroundFineRect, uGroundFineCells);
-            float c = groundGridHeight(uGroundHeightCoarse, p, uGroundCoarseRect, uGroundCoarseCells);
-            return w <= 0.0 ? c : mix(c, groundGridHeight(uGroundHeightFine, p, uGroundFineRect, uGroundFineCells), w);
-        }
+        """ + GroundHeight + """
 
         // groundGridHeight with the four heights fetched and blended here, as the terrain's gridHeightExact (a copy: the terrain program has its own
         // helpers): the sampler blends with 8 bits of a cell, so along a wall, where the point moves slowly through the cell, the height climbed in
@@ -156,6 +167,31 @@ static class Shaders
             float h00 = texelFetch(s, q, 0).r, h10 = texelFetch(s, q + ivec2(1, 0), 0).r;
             float h01 = texelFetch(s, q + ivec2(0, 1), 0).r, h11 = texelFetch(s, q + ivec2(1, 1), 0).r;
             return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y) * 9800.0;
+        }
+
+        // groundGridHeightExact plus its analytic bilinear normal from the same four corner fetches (avoids 16 extra heightmap taps per band pixel).
+        vec4 groundGridHeightNormalExact(sampler2D s, vec2 p, vec4 rect, vec2 cells)
+        {
+            vec2 step = (rect.zw - rect.xy) / max(cells, vec2(1.0));
+            vec2 t = clamp((p - rect.xy) / (rect.zw - rect.xy), 0.0, 1.0) * cells, cell = min(floor(t), cells - 1.0), f = t - cell;
+            ivec2 q = ivec2(cell);
+            float h00 = texelFetch(s, q, 0).r * 9800.0, h10 = texelFetch(s, q + ivec2(1, 0), 0).r * 9800.0;
+            float h01 = texelFetch(s, q + ivec2(0, 1), 0).r * 9800.0, h11 = texelFetch(s, q + ivec2(1, 1), 0).r * 9800.0;
+            float h = mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
+            float dhdx = mix(h10 - h00, h11 - h01, f.y) / max(step.x, 1e-4);
+            float dhdz = mix(h01 - h00, h11 - h10, f.x) / max(step.y, 1e-4);
+            return vec4(normalize(vec3(-dhdx, 1.0, -dhdz)), h);
+        }
+
+        // Exact ground height (w) and cell normal (xyz) from one fine/coarse heightmap lookup.
+        vec4 groundBlendHeightNormalExact(vec2 p)
+        {
+            float w = groundFineWeight(p);
+            if (w >= 1.0) return groundGridHeightNormalExact(uGroundHeightFine, p, uGroundFineRect, uGroundFineCells);
+            vec4 c = groundGridHeightNormalExact(uGroundHeightCoarse, p, uGroundCoarseRect, uGroundCoarseCells);
+            if (w <= 0.0) return c;
+            vec4 fn = groundGridHeightNormalExact(uGroundHeightFine, p, uGroundFineRect, uGroundFineCells);
+            return vec4(normalize(mix(c.xyz, fn.xyz, w)), mix(c.w, fn.w, w));
         }
 
         // groundBlendHeight from groundGridHeightExact.
@@ -493,20 +529,19 @@ static class Shaders
 
             float below = max(2.0, 0.5 * bandH);
             float reachMax = tobReach(1.0, bandH);   // the band's highest sand
-            float coarseAbove = vWorld.y - groundBlendHeight(vWorld.xz);
-            if (coarseAbove < -below - 2.5 || coarseAbove > reachMax + 4.0) return 0.0;
-
-            float baseH = groundBlendHeightExact(vWorld.xz);
+            vec4 exactHN = groundBlendHeightNormalExact(vWorld.xz);
+            float baseH = exactHN.w;
             float roughAbove = vWorld.y - baseH;
-            if (roughAbove < -below - 2.0 || roughAbove > reachMax + 3.5) return 0.0;
+            if (roughAbove < -below - 2.0 || roughAbove > reachMax + 2.5) return 0.0;
 
-            // The band's own top here before the costly reads: the displacement moves the ground 3.5 units at most.
+            // The band's own top here before the costly reads: the displacement moves the ground ~2 units at most.
             float bandNoise = tobNoise(vWorld, max(bandH, TOB_HEIGHT));
             float reach = tobReach(bandNoise, bandH);
-            if (roughAbove >= reach + 3.5) return 0.0;
+            float maxDisp = uGroundDisplace.x > 0.0 && distSq < uGroundDisplace.y * uGroundDisplace.y ? 2.5 : 0.0;
+            if (roughAbove >= reach + maxDisp) return 0.0;
 
             float dist = sqrt(distSq);
-            vec3 nGround = groundSmoothNormal(vWorld.xz);
+            vec3 nGround = exactHN.xyz;
 
             // Unweld vertical normal corruption where mesh welding averaged a wall vertex with a horizontal plinth shelf or bottom cap, while keeping
             // smooth
@@ -569,7 +604,7 @@ static class Shaders
             // rippled ground as a seam (**Observed**, a placed Concrete Wall at 17:30, the band flat in N.L). The
             // terrain shades the same way (its height's normal under the layers' maps): the displacement's slope is that map integrated, and taken
             // under it as well it counted every ripple twice (dark troughs and upright streaks up the face, **Observed**).
-            vec3 gGeomN = groundBlendNormal(vWorld.xz);
+            vec3 gGeomN = nGround;
             float turn = groundFilletTurn(geomN, gGeomN, toSun, haveSun) * tobRise(above, bandNoise, bandH);
             if (wShape > 0.0)
             {

@@ -121,6 +121,16 @@ static class GroundBandShaders
     public const float GroundReach = GroundShare * Height * (1 + Spread + Softness);
 
     /// <summary>
+    /// <c>tobTop(n, H)</c>, the band's top for a noise value, and <c>tobReach(n, H)</c>, the highest its sand reaches on a face with the fade over
+    /// the top: part of <see cref="Functions"/>, and apart for the objects' band pass vertex shader (BuildingLodShaders.BandVertexNative).
+    /// </summary>
+    public static readonly string ReachFunctions = $$"""
+        float tobTop(float n, float H) { return H * (1.0 + {{F(Spread)}} * (2.0 * n - 1.0)) + {{F(Softness)}} * H; }
+        // The highest the band's sand reaches on a face for a noise value: its top and the fade over it (tobFade).
+        float tobReach(float n, float H) { return tobTop(n, H) + min({{F(FadeOverShare)}} * H, {{F(FadeOverMax)}}); }
+        """;
+
+    /// <summary>
     /// The GLSL: <c>TOB_HEIGHT</c> (<see cref="Height"/>), <c>TOB_GROUND_SHARE</c> (<see cref="GroundShare"/>), <c>TOB_LIE_HEIGHT</c>
     /// (<see cref="LieHeight"/>); <c>tobNoise(world, H)</c>, four octaves of world-anchored value noise in [0, 1] (96 and 12 units across the ground,
     /// 4 and 2 in 3D,
@@ -200,7 +210,7 @@ static class GroundBandShaders
             return clamp(0.5 + (n - 0.5) * 2.4, 0.0, 1.0);
         }
 
-        float tobTop(float n, float H) { return H * (1.0 + {{F(Spread)}} * (2.0 * n - 1.0)) + {{F(Softness)}} * H; }
+        {{ReachFunctions}}
 
         float tobCoord(float h, float n, float H) { return clamp(h / max(tobTop(n, H), 1e-6), 0.0, 1.0); }
 
@@ -348,8 +358,6 @@ static class GroundBandShaders
             return clamp(g / max(g + (1.0 - w) * dot(faceAlbedo, lum), 1e-5), 0.0, 1.0);
         }
 
-        // The highest the band's sand reaches on a face for a noise value: its top and the fade over it (tobFade).
-        float tobReach(float n, float H) { return tobTop(n, H) + min({{F(FadeOverShare)}} * H, {{F(FadeOverMax)}}); }
 
         // Feathered fade-out over [a, b]: smoothstep holds a flat tangent at the solid contact a, and squaring tapers the upper tail gradually so
         // longer transitions thin into the rock or wall without a mid-height veil or visible top edge.

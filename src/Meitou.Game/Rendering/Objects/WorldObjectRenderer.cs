@@ -3320,7 +3320,10 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     void RecordBand(DrawJob main, PassTargets targets, DrawState state)
     {
         var bandProg = LeanLighting.Active || _colourFaulted ? _bandLean ??= NewBandProgram(true) : _band ??= NewBandProgram(false);
-        var bandState = state with { Compare = DepthFunction.Equal, DepthWrite = false };
+        var (biasConstant, biasSlope) = DepthConvention.TowardViewer(2);
+        var bandState = Gpu.HasClipDistance
+            ? state with { Compare = DepthConvention.SceneCompare, DepthWrite = false, BiasEnable = true, BiasConstant = biasConstant, BiasSlope = biasSlope }
+            : state with { Compare = DepthFunction.Equal, DepthWrite = false };
         int segment = SegmentId(13, bandProg.P, targets, bandState);
         DrawJob? job = null;
         var list = _draws;
@@ -3359,8 +3362,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// <summary>
     /// A ground band pass program (<see cref="BuildingLodShaders.BandNative"/>), lit lean or in full.
     /// </summary>
-    ReflectedProgram NewBandProgram(bool lean) => new(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(), BuildingLodShaders.BandNative(lean),
+    ReflectedProgram NewBandProgram(bool lean) => new(Gpu, _nativeFrame, BandVertex(), BuildingLodShaders.BandNative(lean),
         lean ? "objects band lean" : "objects band", RowLocation);
+
+    /// <summary>
+    /// The band pass's vertex shader: clipped to the band where the device clips by distance, else the scene's (the fragment stage's first test then
+    /// drops the same pixels, each paying for it).
+    /// </summary>
+    string BandVertex() => Gpu.HasClipDistance ? BuildingLodShaders.BandVertexNative() : BuildingLodShaders.VertexNative();
 
     /// <summary>
     /// Guards the building programs with a fallback against a driver fault (<see cref="IGpuContext.GuardPipelines"/>, #2599): whether making each

@@ -1839,6 +1839,8 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     /// <inheritdoc/>
     public bool HasFragmentStoresAndAtomics => true;
     /// <inheritdoc/>
+    public bool HasClipDistance => true;
+    /// <inheritdoc/>
     public int MaxSampleCount => _maxSampleCount;
 
     /// <inheritdoc/>

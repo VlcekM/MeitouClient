@@ -22,7 +22,7 @@ sealed unsafe class GroundSidePass : IDisposable
     /// <summary>
     /// Farthest from the eye the ground side is traced: the objects' band ends there (Shaders.MeshFragment <c>groundBlendSurface</c>).
     /// </summary>
-    const float Far = 2400;
+    public const float Far = 2400;
 
     /// <summary>
     /// The GPU context the pass records into.
@@ -56,9 +56,9 @@ sealed unsafe class GroundSidePass : IDisposable
         public Matrix4x4 Inverse;
 
         /// <summary>
-        /// The eye relative to the traced origin (w the rays' mask); the size, the rays' reach and their lift over the ground.
+        /// The eye relative to the traced origin (w the rays' mask); the output size, rays' reach and lift; the full render size and squared max range.
         /// </summary>
-        public Vector4 Eye, Size;
+        public Vector4 Eye, Size, FullSize;
     }
 
     /// <summary>
@@ -82,20 +82,26 @@ sealed unsafe class GroundSidePass : IDisposable
     /// name="inverse"/>:
     /// NDC to the position relative to the eye.
     /// </summary>
-    public void Run(GiScene scene, GpuTexture depth, GpuTexture terrain, GpuTexture output, int width, int height, in Matrix4x4 inverse, Vector3 eye)
+    public void Run(GiScene scene, GpuTexture depth, GpuTexture terrain, GpuTexture output, int fullWidth, int fullHeight, int width, int height,
+        float far, in Matrix4x4 inverse, Vector3 eye)
     {
-        if (scene.Top is null) return;
+        if (scene.Top is null || far <= 0f) return;
 
         var parameters = new Params
         {
             Inverse = inverse,
             Eye = new Vector4(eye - scene.Origin, TracedSunShaders.Objects),
             Size = new Vector4(width, height, GroundBandShaders.GroundReach, GroundBandShaders.GroundLift * GroundBandShaders.Height),
+            FullSize = new Vector4(fullWidth, fullHeight, far * far, 0f),
         };
         var constants = _ctx.Frame.Constants.Write<Params>(new ReadOnlySpan<Params>(&parameters, 1), 256);
         var cmd = (CommandList)_ctx.BeginNative("ground side");
         cmd.BeginLabel("ground side");
-        cmd.Barrier(BarrierBatch.Full);
+        var before = new BarrierBatch();
+        before.Add(PipelineStageFlags2.ColorAttachmentOutputBit | PipelineStageFlags2.LateFragmentTestsBit | PipelineStageFlags2.EarlyFragmentTestsBit,
+            AccessFlags2.ColorAttachmentWriteBit | AccessFlags2.DepthStencilAttachmentWriteBit,
+            PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderSampledReadBit);
+        cmd.Barrier(before);
 
         var depthInfo = SampledImage(depth);
         var terrainInfo = SampledImage(terrain);
@@ -125,7 +131,10 @@ sealed unsafe class GroundSidePass : IDisposable
 
         cmd.BindPipeline(_pipeline);
         cmd.Dispatch((uint)((width + 7) / 8), (uint)((height + 7) / 8));
-        cmd.Barrier(BarrierBatch.Full);
+        var after = new BarrierBatch();
+        after.Add(PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderStorageWriteBit,
+            PipelineStageFlags2.FragmentShaderBit, AccessFlags2.ShaderSampledReadBit);
+        cmd.Barrier(after);
         cmd.EndLabel();
         _ctx.EndNative(cmd);
     }
@@ -163,7 +172,8 @@ sealed unsafe class GroundSidePass : IDisposable
         {
             mat4 inverse;      // NDC, jittered as the frame was -> position relative to the eye
             vec4 eye;          // xyz: the eye relative to the traced origin, w: the rays' mask
-            vec4 size;         // width, height, the rays' reach, their lift over the ground
+            vec4 size;         // half-res width, height, the rays' reach, their lift over the ground
+            vec4 fullSize;     // full render width, height, squared active trace range, unused
         } p;
         """ + DepthConvention.Glsl + $$"""
 
@@ -173,7 +183,7 @@ sealed unsafe class GroundSidePass : IDisposable
 
         vec3 pointAt(ivec2 q, float depth)
         {
-            vec4 h = p.inverse * vec4((vec2(q) + 0.5) / p.size.xy * 2.0 - 1.0, depth, 1.0);
+            vec4 h = p.inverse * vec4((vec2(q) + 0.5) / p.fullSize.xy * 2.0 - 1.0, depth, 1.0);
             return h.xyz / h.w;
         }
 
@@ -205,12 +215,13 @@ sealed unsafe class GroundSidePass : IDisposable
             vec3 from = vec3(0.0);
             if (inside)
             {
-                float depth = texelFetch(uDepth, px, 0).r;
-                float drawn = texelFetch(uTerrain, px, 0).w;
+                ivec2 fullPx = min(px * 2, ivec2(p.fullSize.xy) - 1);
+                float depth = texelFetch(uDepth, fullPx, 0).r;
+                float drawn = texelFetch(uTerrain, fullPx, 0).w;
                 if (drawn != 0.0 && depth == drawn && !depthIsSky(depth))
                 {
-                    vec3 at = pointAt(px, depth);
-                    if (dot(at, at) < {{GroundBandShaders.F(Far * Far)}})
+                    vec3 at = pointAt(fullPx, depth);
+                    if (dot(at, at) < p.fullSize.z)
                     {
                         ground = 1.0;
                         from = p.eye.xyz + at + vec3(0.0, p.size.w, 0.0);

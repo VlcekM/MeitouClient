@@ -3381,11 +3381,11 @@ static partial class TerrainShaders
         // The ground side of the terrain-object blend (KenshiNative fx_tob_weight_ps): beside an object the ground takes the contact band's
         // material, which no march moves or shades, by its distance from the object with the band's profile over GroundBandShaders.GroundShare of
         // its height; so at the contact both sides are the same unmarched ground. The share of the ground's own it keeps.
-        float resolveGroundSide(ivec2 q, vec3 world, float distance)
+        float resolveGroundSide(ivec2 q, vec3 world, float distance, float maxDist)
         {
-            if (!uGroundSideOn || distance >= 2400.0) return 1.0;
+            if (!uGroundSideOn || distance >= maxDist) return 1.0;
 
-            float d = texelFetch(uGroundSide, q, 0).r;
+            float d = texelFetch(uGroundSide, q >> 1, 0).r;
             float r = TOB_GROUND_SHARE * TOB_HEIGHT;
             if (!(d < tobTop(1.0, r))) return 1.0;
 
@@ -3443,8 +3443,12 @@ static partial class TerrainShaders
             vWorld = uEye + resolveAt;
             vNormal = vWorld + resolveShift;
             texWorld = vNormal;
-            groundSideKeep = resolveGroundSide(resolvePixel, vWorld, length(resolveAt));
             // RESOLVE_PART
+            #if defined(TERRAIN_TRAILS)
+            groundSideKeep = resolveGroundSide(resolvePixel, vWorld, length(resolveAt), max(uParallax > 0.0 ? uParallaxEnd : 0.0, 256.0));
+            #else
+            groundSideKeep = resolveGroundSide(resolvePixel, vWorld, length(resolveAt), uParallax > 0.0 ? uParallaxEnd : 0.0);
+            #endif
             resolveStep(resolvePixel, ivec2(1, 0), resolveAt, resolveShift, resolveDepth, resolveWorldDx, resolveShiftDx);
             resolveStep(resolvePixel, ivec2(0, 1), resolveAt, resolveShift, resolveDepth, resolveWorldDy, resolveShiftDy);
         """;
