@@ -3399,37 +3399,36 @@ static partial class TerrainShaders
             float fade = 1.0 - smoothstep(1400.0, 2400.0, distance);   // as the objects' band
             return 1.0 - tobBand(d, noise, r) * fade;
         }
-        vec3 resolveUnproject(ivec2 q, float depth)
+        ivec2 resolveSize;
+        vec4 resolveBase, resolveColX, resolveColY;
+        vec3 resolveUnprojectAt(vec4 base, float depth)
         {
-            vec2 clip = (vec2(q) + 0.5) / vec2(textureSize(uResolveDepth, 0)) * 2.0 - 1.0;
-            #ifdef RESOLVE_ROWS_DOWN
-            clip.y = -clip.y;   // the target's row 0 is at the top (Metal: IGpuContext.RenderTargetsBottomUp false), clip y +1
-            #endif
-            vec4 h = uResolveInverse * vec4(clip, depth, 1.0);
+            vec4 h = base + uResolveInverse[2] * depth;
             return h.xyz / h.w;
         }
         // The point the prepass drew at a pixel, less the eye; depth 0 when a patch is not what the pixel shows now.
-        vec3 resolvePoint(ivec2 q, out vec3 shift, out float depth)
+        vec3 resolvePointAt(ivec2 q, vec4 base, out vec3 shift, out float depth)
         {
-            ivec2 size = textureSize(uResolveDepth, 0);
             shift = vec3(0.0); depth = 0.0;
-            if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) return vec3(0.0);
+            if (q.x < 0 || q.y < 0 || q.x >= resolveSize.x || q.y >= resolveSize.y) return vec3(0.0);
             vec4 g = texelFetch(uResolveG, q, 0);
+            if (g.w == 0.0) return vec3(0.0);
             float d = texelFetch(uResolveDepth, q, 0).r;
-            if (g.w == 0.0 || d != g.w) return vec3(0.0);
+            if (d != g.w) return vec3(0.0);
             shift = g.xyz; depth = d;
-            return resolveUnproject(q, d);
+            return resolveUnprojectAt(base, d);
         }
         // The step to the next pixel along an axis: to the nearer of the two neighbours that still show a patch (the other may lie across an outline), else the pixel's own depth aside.
-        void resolveStep(ivec2 q, ivec2 axis, vec3 at, vec3 shift, float depth, out vec3 worldStep, out vec3 shiftStep)
+        void resolveStep(ivec2 q, ivec2 axis, vec4 colStep, vec3 at, vec3 shift, float depth, out vec3 worldStep, out vec3 shiftStep)
         {
             vec3 sa, sb;
             float da, db;
-            vec3 a = resolvePoint(q + axis, sa, da), b = resolvePoint(q - axis, sb, db);
+            vec4 basePlus = resolveBase + colStep;
+            vec3 a = resolvePointAt(q + axis, basePlus, sa, da), b = resolvePointAt(q - axis, resolveBase - colStep, sb, db);
             vec3 ea = a - at, eb = at - b;
             if (da > 0.0 && (db <= 0.0 || dot(ea, ea) <= dot(eb, eb))) { worldStep = ea; shiftStep = sa - shift; }
             else if (db > 0.0) { worldStep = eb; shiftStep = shift - sb; }
-            else { worldStep = resolveUnproject(q + axis, depth) - at; shiftStep = vec3(0.0); }
+            else { worldStep = resolveUnprojectAt(basePlus, depth) - at; shiftStep = vec3(0.0); }
         }
 
         """;
@@ -3440,10 +3439,24 @@ static partial class TerrainShaders
     /// </summary>
     const string ResolvePrelude = """
         ivec2 resolvePixel = ivec2(gl_FragCoord.xy);
-            float resolveDepth;
-            vec3 resolveShift;
-            vec3 resolveAt = resolvePoint(resolvePixel, resolveShift, resolveDepth);
-            if (resolveDepth <= 0.0) discard;   // something nearer was drawn over the patch, or none drew here
+            vec4 resolveG0 = texelFetch(uResolveG, resolvePixel, 0);
+            if (resolveG0.w == 0.0) discard;   // no patch drew here
+            float resolveDepth = texelFetch(uResolveDepth, resolvePixel, 0).r;
+            if (resolveDepth != resolveG0.w) discard;   // something nearer was drawn over the patch
+            resolveSize = textureSize(uResolveDepth, 0);
+            vec2 resolveInvSize2 = 2.0 / vec2(resolveSize);
+            vec2 resolveClip = (vec2(resolvePixel) + 0.5) * resolveInvSize2 - 1.0;
+            #ifdef RESOLVE_ROWS_DOWN
+            resolveClip.y = -resolveClip.y;   // the target's row 0 is at the top (Metal: IGpuContext.RenderTargetsBottomUp false), clip y +1
+            float resolveStepY = -resolveInvSize2.y;
+            #else
+            float resolveStepY = resolveInvSize2.y;
+            #endif
+            resolveColX = uResolveInverse[0] * resolveInvSize2.x;
+            resolveColY = uResolveInverse[1] * resolveStepY;
+            resolveBase = uResolveInverse[0] * resolveClip.x + uResolveInverse[1] * resolveClip.y + uResolveInverse[3];
+            vec3 resolveShift = resolveG0.xyz;
+            vec3 resolveAt = resolveUnprojectAt(resolveBase, resolveDepth);
             vWorld = uEye + resolveAt;
             vNormal = vWorld + resolveShift;
             texWorld = vNormal;
@@ -3453,8 +3466,8 @@ static partial class TerrainShaders
             #else
             groundSideKeep = resolveGroundSide(resolvePixel, vWorld, length(resolveAt), uParallax > 0.0 ? uParallaxEnd : 0.0);
             #endif
-            resolveStep(resolvePixel, ivec2(1, 0), resolveAt, resolveShift, resolveDepth, resolveWorldDx, resolveShiftDx);
-            resolveStep(resolvePixel, ivec2(0, 1), resolveAt, resolveShift, resolveDepth, resolveWorldDy, resolveShiftDy);
+            resolveStep(resolvePixel, ivec2(1, 0), resolveColX, resolveAt, resolveShift, resolveDepth, resolveWorldDx, resolveShiftDx);
+            resolveStep(resolvePixel, ivec2(0, 1), resolveColY, resolveAt, resolveShift, resolveDepth, resolveWorldDy, resolveShiftDy);
         """;
 
     /// <summary>

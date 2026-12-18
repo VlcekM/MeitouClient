@@ -1074,7 +1074,7 @@ internal sealed unsafe class GiScene : IDisposable
         var r = _instances[instance];
         int first = (int)(r.CustomIndexAndMask & 0xFFFFFF);
         r.CustomIndexAndMask &= 0xFF000000;
-        ulong placement = TracedSunCache.Mix(TracedSunCache.Seed, MemoryMarshal.AsBytes(new ReadOnlySpan<InstanceRecord>(in r)));
+        ulong placement = HashInstance(in r);
         var records = CollectionsMarshal.AsSpan(_records)[first..recordsEnd];
         return TracedSunChanges.Key(placement, records);
     }
