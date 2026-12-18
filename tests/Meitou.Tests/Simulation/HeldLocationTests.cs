@@ -1,16 +1,20 @@
 using System.Numerics;
 using Meitou.Data.World;
 using Meitou.Simulation;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Kidnap;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Perception;
 using SimWorld = Meitou.Simulation.World;
+using static Meitou.Tests.Bodies.BodyFixtures;
 
 namespace Meitou.Tests.Simulation;
 
 /// <summary>
 /// The location of a character held in a cage or bed (<see cref="SightMap.LocationOf"/>): the building the cage stands in when the cage has no
-/// room of its own, so a medic inside a house keeps treating the prisoner in a cage placed there (the medic finder compares the two).
+/// room of its own, so a medic inside a house keeps treating the prisoner in a cage placed there (the medic finder compares the two), and a guard
+/// watches it only from that house (<see cref="CaptiveSystem.ProcessTarget"/>).
 /// </summary>
 public sealed class HeldLocationTests
 {
@@ -69,16 +73,60 @@ public sealed class HeldLocationTests
         Assert.Equal(-1, world.Sight.LocationOf(prisoner.Slot));
     }
 
-    /// <summary>
-    /// A world with a player house (a 100-unit box room at the origin) and a cage site placed in <paramref name="parent"/>; with
-    /// <paramref name="townRoomAt"/>, the house is instead town building <c>townhouse</c> of the zone of that point (the cage site stands there).
-    /// </summary>
-    static SimWorld World(string? parent, Vector3? townRoomAt = null)
+    [Fact]
+    public void A_cage_placed_in_a_house_is_in_the_house_on_its_floor()
     {
-        var world = new SimWorld(new WorldSettings { Seed = 1, PublishSnapshots = false }, new OpenGroundWalkability((_, _) => 0));
+        var at = new Vector3(-5, 0, -5);
+        using var world = World(parent: "house");
+        var cage = new Fixture { Id = "cage-1", Building = "cage", Kind = FixtureKind.Cage, Owner = 0, Position = at, Floor = new("house", 1) };
+
+        Settle(world);
+
+        Assert.Equal("house", world.Sight.BuildingOfFixture(world, cage));
+        Assert.Equal(1, world.Sight.FloorOfFixture(world, cage));
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("house", false)]
+    public void A_guard_outdoors_watches_a_town_cage_only_when_it_stands_outdoors(string? parent, bool watched)
+    {
+        // The watchers' finder (183) takes a cage in the guard's building only, both outdoors counting as one: a cage placed in a house is in the
+        // house, though it has no room of its own. The house's room reaches 100 out, so the guard at x 120 is outdoors, within watch range.
+        var data = ArrestTests.Town();
+        int city = data.FactionIndex("50-a");
+        var captives = new CaptiveSystem(data, null);
+        using var world = World(parent, owner: city, systems: [captives]);
+        var cage = new Fixture { Id = "cage-1", Building = "cage", Kind = FixtureKind.Cage, Owner = city, Site = 0, Position = new(-5, 0, -5) };
+        world.Fixtures.RegisterSite(world, data, 0);
+        world.Fixtures.IndexBuilding(cage.Building, [cage]);
+        var guard = world.Characters.Spawn(new CharacterHot { Position = new(120, 0, 0), Health = 100 },
+                new CharacterCold { Name = "G", Faction = city }, 0);
+        var prisoner = world.Characters.Spawn(new CharacterHot { Position = cage.Position, Health = 100 },
+                new CharacterCold { Name = "P", Race = Human, Medical = MedicalState.Create(Human, 50) }, 0);
+        Assert.True(world.Fixtures.Imprison(world, prisoner, cage));
+
+        Settle(world);
+        var target = captives.ProcessTarget(world, guard.Slot, world.Characters.Cold(guard.Slot)!, 0, watching: true);
+
+        Assert.Null(world.Sight.LocationBuildingOf(guard.Slot));
+        Assert.Equal(watched, target == cage);
+    }
+
+    /// <summary>
+    /// A world with a house (a 100-unit box room at the origin) and a cage site placed in <paramref name="parent"/>, both of faction
+    /// <paramref name="owner"/>, running <paramref name="systems"/>; with <paramref name="townRoomAt"/>, the house is instead town building
+    /// <c>townhouse</c> of the zone of that point (the cage site stands there).
+    /// </summary>
+    static SimWorld World(string? parent, Vector3? townRoomAt = null, int owner = 0, List<ITickSystem>? systems = null)
+    {
+        var world = new SimWorld(new WorldSettings { Seed = 1, PublishSnapshots = false }, new OpenGroundWalkability((_, _) => 0), systems ?? []);
         var cageAt = townRoomAt ?? Vector3.Zero;
-        if (townRoomAt is null) world.Buildings.Add(new BuildSite { Id = "house", Record = "house", Owner = 0, Complete = true, Materials = [] });
-        world.Buildings.Add(new BuildSite { Id = "cage", Record = "cage", Owner = 0, Complete = true, Materials = [], Parent = parent, Position = cageAt });
+        if (townRoomAt is null) world.Buildings.Add(new BuildSite { Id = "house", Record = "house", Owner = owner, Complete = true, Materials = [] });
+        world.Buildings.Add(new BuildSite
+        {
+            Id = "cage", Record = "cage", Owner = owner, Complete = true, Materials = [], Parent = parent, Position = cageAt,
+        });
         var source = new HouseSight();
         world.Sight.Add(source, new TownBuilding("far", "far", "Far", new Vector3(5000, 0, 5000), 0, false, false, []));
         if (townRoomAt is { } at)
