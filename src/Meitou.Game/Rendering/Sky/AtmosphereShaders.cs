@@ -670,7 +670,7 @@ static class AtmosphereShaders
         uvec4 giAlbedoOut = uvec4(0u);
         bool giInterior = false;
         // An interior fragment seen from the street (BuildingLodShaders: the outward walls of a viewed building's shell): bit 30 of its surface, on
-        // what is not a character; it is no room's pixel (Gi.RoomMaskPass).
+        // what is not a character.
         bool atmoStreet = false;
         // The sun term the traced sun's pass adds where its rays reach (location 2, GiResolveShaders.WithAlbedo), before the haze, and the kind of surface, set before kenshiLight:
         // 0 solid, 1 grass, 2 foliage cards, 3 characters; below 0: stays with the cascades (impostors, whose quad is not their surface).
@@ -806,8 +806,7 @@ static class AtmosphereShaders
                 giAlbedoOut = uvec4(o, c.r | (c.g << 8), c.b | 524288u | (giInterior ? 512u : 0u) | (giAlbedoOut.w & 458752u));
             }
             #endif
-            // Every lit fragment of an interior says so (bit 9), whatever else it writes: the rooms in view are exposed apart (Gi.RoomMaskPass picks them
-            // among these), and a character whose other bits are off would stay at the street's exposure in a room at its own.
+            // Every lit fragment of an interior says so (bit 9), whatever else it writes.
             if (giInterior) giAlbedoOut.w |= 512u;
             if (atmoStreet) giAlbedoOut.w |= 1073741824u;
             #ifndef GI_IN_SHADER

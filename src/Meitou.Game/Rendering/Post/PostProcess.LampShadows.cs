@@ -206,7 +206,6 @@ public sealed unsafe partial class PostProcess
         _lampShadowApplyTiled?.P.Dispose();
         _lampShadowFloor?.P.Dispose();
         _lampShow?.P.Dispose();
-        _roomMaskPass?.Dispose();
     }
 
     /// <summary>

@@ -1191,7 +1191,6 @@ static class PostProcessShaders
         uniform sampler2D uLuminance, uLast;
         uniform float uLevel, uBlend;   // the luminance target's 1 × 1 level; the share of the new mean (1: no smoothing)
         uniform vec2 uBand;             // MIN_LUMINANCE, MAX_LUMINANCE
-        uniform vec2 uIndoor;           // x above 0, an interior in view: the minimum follows the mean times x down, to no less than y of itself (PostProcess.IndoorExposure)
         uniform vec2 uShade;            // x above 0 (Adaptive exposure): under the minimum the target is the mean times x, no lower than y (PostProcess.ShadeExposure)
         void main()
         {
@@ -1200,11 +1199,10 @@ static class PostProcessShaders
             float adapted = mix(last, mean, uBlend);
             // G: the same smoothing of the mean without the band (Meitou's night grading reads it; equal to the mean when the blend is 1)
             float smoothMean = mix(texture(uLast, vec2(0.5)).g, mean, uBlend);
-            float low = uIndoor.x > 0.0 ? clamp(smoothMean * uIndoor.x, uBand.x * uIndoor.y, uBand.x) : uBand.x;
-            adapted = clamp(adapted, low, max(low, uBand.y));
+            adapted = clamp(adapted, uBand.x, max(uBand.x, uBand.y));
 
             // Adaptive exposure: the target is the band's own above its minimum, the mean scaled under it; smoothed towards, not clamped after.
-            if (uShade.x > 0.0 && uIndoor.x <= 0.0)
+            if (uShade.x > 0.0)
             {
                 float target = mean >= uBand.x ? min(mean, uBand.y) : clamp(mean * uShade.x, uShade.y, uBand.x);
                 adapted = mix(last, target, uBlend);
