@@ -2427,7 +2427,8 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   with this arm." when his left arm cannot carry) and 112 queued behind it, so he lifts it and carries it to a cage as above; a dead body's 112 waits queued (its `!99`).
 - **Shackles** (`Locks/LockSystem.Shackles.cs`, [locks](game/locks.md)): ARMOUR `is locked` items get a `LockState` (`ItemInstance.Lock`);
   `LockedOn` (effectively locked, worn) refuses moving, unequipping and selling. `ShackleOrder` (verbs Unlock Shackles / Use Tools /
-  Use Strength) sends the first eligible worker (the wearer or a mate within 25): pick (`Lockpicking.Step` rules), cut (needs a tool,
+  Use Strength) sends the first eligible worker (the wearer or a mate within 25; a caged one works another wearer's only in its reach, where it
+  stands, `LockSystem.PrisonerReachesWearer`, [locks](game/locks.md#lockpicking-task_picklock-76-task_picklock_shackles-201)): pick (`Lockpicking.Step` rules), cut (needs a tool,
   `item function` 9; the best is consumed when hardness reaches 0) or break (strength > 3 x hardness). Another character's shackles: a pending
   code 7 against the wearer's slave owner faction (none for a wearer without an owner). The lock is saved on the item (`lock lvl`, `locked`, `broken`, `hardness`). Shackles worn in the boots or armour section, locked or open, show the portrait Slave overlay (`LockSystem.CuffSection`, as the original's flag 0x10, [ui-screens](game/ui-screens.md)): opening the lock leaves them on and the overlay with them.
 - **Spawn prisoners** (`PopulationSystem.MakePrisoners`; facts: [squad factory](game/factions-squads-towns.md#squad-factory)): a housed squad's `prisoners` templates are made

@@ -148,9 +148,9 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
 
     /// <summary>
     /// A lock order (the pickers choose who gets it from the conditions of the moment): a character's that is awake, not carried and free, or caged
-    /// and working on its own cage or shackles where it stands; its fixture or character still there (else it is gone, <see cref="OrderVerdict.Gone"/>).
-    /// What else the work needs is tested where it is done (the worker gives up there). The walk to a door (<see cref="StartDoor"/>) is anyone's, as
-    /// the original's door tasks are (the walker's own <see cref="CharacterCold.DoorWalk"/>).
+    /// and working where it stands (its own cage or shackles, or another's in its reach); its fixture or character still there (else it is gone,
+    /// <see cref="OrderVerdict.Gone"/>). What else the work needs is tested where it is done (the worker gives up there). The walk to a door
+    /// (<see cref="StartDoor"/>) is anyone's, as the original's door tasks are (the walker's own <see cref="CharacterCold.DoorWalk"/>).
     /// </summary>
     OrderCheck IOrderOwner.CanRun(World world, int slot, OrderEntry order)
     {
@@ -208,8 +208,8 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
             case TaskType.PickLockOnShackles or TaskType.CutShackles or TaskType.BruteForceShackles or TaskType.None:
                 c.PickingLock = null;
                 c.Shackles = new ShackleJob(request.Target, (ShackleWork)request.Detail!);
-                if (request.Target != table.IdOf(slot) && table.TryResolveNext(request.Target, out int w))
-                    MovementSystem.GoToAt(table, slot, table.Next[w].Position, MoveStart.Start(c));
+                if (request.Target != table.IdOf(slot) && !c.IsImprisoned && table.TryResolveNext(request.Target, out int w))
+                    MovementSystem.GoToAt(table, slot, table.Next[w].Position, MoveStart.Start(c));   // a prisoner works where it stands
 
                 break;
             case TaskType.ReleasePrisoner:

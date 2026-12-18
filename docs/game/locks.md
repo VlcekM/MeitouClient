@@ -123,6 +123,12 @@ Save sample (one of the owner's games, 51 zone files): `lock lvl` values span 0.
   repertoire, so a farther cage has no plan (**Verified**, decompile and the row table; #1594). Meitou: `LockSystem.PrisonerReaches`,
   also for Use Tools and Use Strength (below), measured from the floor under the prisoner's own cage (`HeldFloor`: it is held at that cage's
   origin, up to 19 over its floor, #1383).
+  Another character's shackles (201, 185, 186) the same way: `isAtLocation` on a character, not moving, is its radius + 7 x 3 (7 x 2 when it
+  is down) doubled, on the same floor ([work distance](buildings-production.md#work-distance)). **Verified** (#2889, the original 1.0.65
+  through the harness): a character that got into a free cage on the upper floor of Heft's police station was offered Unlock Shackles on the
+  prisoner in the next cage, about 18 away, picked them where it stood ("Pick success!", the freed prisoner's "Alright!"), and got no plan for
+  those of a prisoner about 57 away (the order stayed queued, no task). Use Tools and Use Strength were offered in the same menu but not run;
+  that they reach as the pick does rests on the row table (category 0x55, above). Meitou: `LockSystem.PrisonerReachesWearer`.
   Task list B also needs `hasOneWorkingArm` and no weapon equipped.
 - **Crime** (**Observed**: `FUN_140852c80`, the pending-crime setter of [economy](economy.md#116-booking-factions-and-police-hits-observed),
   called on every update of the task, before the roll): a building owned by another faction -> code 2 (Burglary) against the

@@ -93,12 +93,6 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     #region Orders
 
     /// <summary>
-    /// The step of the arrival reach on a character (<c>DAT_141e3c5d0</c> 7.0, <b>Verified</b>, <c>AI::isWithinChoppingRange</c>), see
-    /// <see cref="ReachOf"/>.
-    /// </summary>
-    const float ReachStep = 7;
-
-    /// <summary>
     /// The <see cref="OrderEntry.Detail"/> of the Medic button's one-shot order: the job's finder looked at after each treatment, then a First aid 25
     /// on its pick (<see cref="IOrderOwner.Repeats"/>). <see cref="Robotics"/>: Robotics 57 was given too, so the look takes robots as well.
     /// </summary>
@@ -459,18 +453,10 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     }
 
     /// <summary>
-    /// The reach to a patient treated where it is: the treatment rows' <c>isAtLocation</c> on a character (<c>AI::isWithinChoppingRange</c>
-    /// <c>FUN_14059c6d0</c>, <b>Verified</b>, docs/game/buildings-production.md) is the target's radius (<see cref="CombatSteering.Radius"/>) + 7 x 3,
-    /// 7 x 2 for a patient down or carried, doubled once the medic stops; at least <see cref="FirstAidSettings.Reach"/>. A flat reach left a medic
-    /// that a big animal's body held off just out of reach, never treating.
+    /// The reach to a patient treated where it is: the treatment rows' <c>isAtLocation</c> on a character (<see cref="CharacterFacts.ReachTo"/>), at
+    /// least <see cref="FirstAidSettings.Reach"/>. A flat reach left a medic that a big animal's body held off just out of reach, never treating.
     /// </summary>
-    float ReachOf(CharacterCold patient, bool stopped)
-    {
-        bool down = patient.Medical is { Incapacitated: true } or { PlayingDead: true } || !patient.CarriedBy.IsNone;
-        float stride = (down ? ReachStep * 2 : ReachStep * 3) * (stopped ? 2 : 1);
-
-        return MathF.Max(Settings.Reach, CombatSteering.Radius(patient) + stride);
-    }
+    float ReachOf(CharacterCold patient, bool stopped) => MathF.Max(Settings.Reach, CharacterFacts.ReachTo(patient, stopped));
 
     /// <summary>
     /// The reach of a medic that follows no path: twice <see cref="FirstAidSettings.Reach"/>, as the original's arrival at a character doubles its
