@@ -59,6 +59,11 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     ReflectedProgram? _colourNoBlend, _solidNoBlend, _colourLeanNoBlend, _solidLeanNoBlend;
 
     /// <summary>
+    /// The ground band pass's programs, full and lean (<see cref="RecordBand"/>, <see cref="BuildingLodShaders.BandNative"/>).
+    /// </summary>
+    ReflectedProgram? _band, _bandLean;
+
+    /// <summary>
     /// Feedback-recording variants of the colour, solid, blended, lean and no-blend programs (used only on feedback-sampling frames; plain variants
     /// run with zero storage-buffer overhead on all other frames).
     /// </summary>
@@ -254,6 +259,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         _colourLean?.Dispose();
         _solidLean?.Dispose();
         _colourNoBlend?.Dispose();
+        _band?.Dispose();
+        _bandLean?.Dispose();
         _solidNoBlend?.Dispose();
         _colourLeanNoBlend?.Dispose();
         _solidLeanNoBlend?.Dispose();
@@ -3025,12 +3032,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// The last state per segment kind (0 colour, 1 depth, 2 colour wireframe, 3 depth wireframe, 4 solid colour, 5 see-through, 6-8 feedback,
     /// 9-12 no-blend and no-blend feedback), for the quick compare.
     /// </summary>
-    readonly SegmentPipeline[] _lastSegment = new SegmentPipeline[13];
+    readonly SegmentPipeline[] _lastSegment = new SegmentPipeline[14];
 
     /// <summary>
     /// The id of <see cref="_lastSegment"/> per kind (0: none yet).
     /// </summary>
-    readonly int[] _segmentIds = new int[13];
+    readonly int[] _segmentIds = new int[14];
 
     /// <summary>
     /// The segment ids handed out so far.
@@ -3250,8 +3257,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         }
         int segment = SegmentId(kind, prog.P, targets, state);
 
-        // The fully visible draws of a colour pass use the program without a discard (own segment, own pipelines per part); draws without ground
-        // blend (reflections, interiors, props, distant batches) use lean NO_GROUND_BLEND variants to avoid ground-sampler register pressure.
+        // The fully visible draws of a colour pass use the program without a discard (own segment, own pipelines per part). Every colour draw uses
+        // the NO_GROUND_BLEND variant: the ground band's code held the whole part at its register pressure (+0.68 ms at the Hub, RTX 3060 Laptop at
+        // 1080p, with no band pixel), so the band is drawn after in a pass of its own (RecordBand).
         bool colourPass = !_depthPass && !wire;
         var solidProg = SolidProg(fbActive);
         int solidSegment = colourPass ? SegmentId(fbActive ? 7 : 4, solidProg.P, targets, state) : 0;
@@ -3280,7 +3288,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             pc.Spare = (pc.Spare & 0xFFu) | (_scaffoldGrid is { Key: not 0 } grid ? (Texture(grid.Key) + 1) << 8 : 0);
             var part = d.Part;
             bool solid = d.Solid && solidSegment != 0;
-            bool noBlend = colourPass && (pc.FadeMode & 4) == 0;
+            bool noBlend = colourPass;
             ref var n = ref (_depthPass ? ref part.DepthNative
                 : ref (noBlend ? ref (solid ? ref part.ColourSolidNoBlendNative : ref part.ColourNoBlendNative)
                     : ref (solid ? ref part.ColourSolidNative : ref part.ColourNative)));
@@ -3301,7 +3309,58 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         }
         job.Count = _drawCount;
         Gpu.Record(label, job);
+        if (colourPass) RecordBand(job, targets, state);
     }
+
+    /// <summary>
+    /// The ground band pass (docs/render-objects.md "Terrain-object blend"): the colour draws whose parts take the band (push <c>fadeMode</c> bit 4)
+    /// drawn again with <see cref="BuildingLodShaders.BandNative"/>, depth EQUAL without writing it, over what <paramref name="main"/> drew: the
+    /// band's pixels take the full program's colour, the others keep the one without the band, which is the same there.
+    /// </summary>
+    void RecordBand(DrawJob main, PassTargets targets, DrawState state)
+    {
+        var bandProg = LeanLighting.Active || _colourFaulted ? _bandLean ??= NewBandProgram(true) : _band ??= NewBandProgram(false);
+        var bandState = state with { Compare = DepthFunction.Equal, DepthWrite = false };
+        int segment = SegmentId(13, bandProg.P, targets, bandState);
+        DrawJob? job = null;
+        var list = _draws;
+        for (int i = 0; i < _drawCount; i++)
+        {
+            ref var d = ref list[i];
+            if ((d.Push.FadeMode & 4) == 0) continue;
+
+            job ??= BandJob(main, targets, bandState, bandProg);
+            var part = d.Part;
+            ref var n = ref part.BandNative;
+            Current(ref n, part, bandProg);
+            var draw = main.Draws[i];
+            draw.Pipeline = n.SegA == segment ? n.PipeA!.Value : PipelineFor(ref n, bandProg, segment, bandState, targets.Formats, "objects band");
+            draw.Vertices = n.Vertices;
+            draw.Elements = new GpuBufferBinding(n.Elements.Buffer, n.Elements.Offset + (ulong)part.Offset[d.Level] * 4);
+            job.Draws[job.Count++] = draw;
+        }
+        if (job is not null) Gpu.Record("objects band", job);
+    }
+
+    /// <summary>
+    /// The ground band pass's job (<see cref="RecordBand"/>): <paramref name="main"/>'s frame and instance rows, no feedback.
+    /// </summary>
+    DrawJob BandJob(DrawJob main, PassTargets targets, DrawState state, ReflectedProgram prog)
+    {
+        var job = _drawJobs.Rent();
+        (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, prog.P, 0);
+        job.FeedbackSet = default;
+        job.Frame = main.Frame;
+        for (int a = 0; a < 4; a++) job.Rows[a] = main.Rows[a];
+        if (job.Draws.Length < _drawCount) job.Draws = new DrawJob.Draw[Math.Max(_drawCount, job.Draws.Length * 2)];
+        return job;
+    }
+
+    /// <summary>
+    /// A ground band pass program (<see cref="BuildingLodShaders.BandNative"/>), lit lean or in full.
+    /// </summary>
+    ReflectedProgram NewBandProgram(bool lean) => new(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(), BuildingLodShaders.BandNative(lean),
+        lean ? "objects band lean" : "objects band", RowLocation);
 
     /// <summary>
     /// Guards the building programs with a fallback against a driver fault (<see cref="IGpuContext.GuardPipelines"/>, #2599): whether making each

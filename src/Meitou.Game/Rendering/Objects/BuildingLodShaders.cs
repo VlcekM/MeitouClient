@@ -49,7 +49,9 @@ static class BuildingLodShaders
             out vec2 vToAxis;
             #define uModel mat4(vec4(aInstance0.xyz, 0.0), vec4(aInstance1.xyz, 0.0), vec4(aInstance2.xyz, 0.0), vec4(aInstance3.xyz, 1.0))
             """);
+        // invariant: the ground band pass (WorldObjectRenderer.RecordBand) draws a part again next to another fragment stage and tests depth EQUAL.
         v = Replace(v, @"void\s+main\s*\(\s*\)\s*\{", """
+            invariant gl_Position;
             void main()
             {
                 vRange = vec2(aInstance0.w, aInstance1.w);
@@ -612,6 +614,33 @@ static class BuildingLodShaders
         if (!groundBlend) f = f.Insert(f.IndexOf('\n') + 1, "#define NO_GROUND_BLEND\n");
         string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f, NativeShaders.Map(Own), PushMembers));
         return feedback ? TextureFeedback.EnableShader(native, metalMap: true, earlyDepth: solid) : native;
+    }
+
+    /// <summary>
+    /// The ground band pass's program (WorldObjectRenderer.RecordBand; docs/render-objects.md "Terrain-object blend"): the full colour program, drawn
+    /// again over a part the scene drew with the program without the band, keeping only the band's pixels. A pixel out of every band's reach leaves
+    /// at once by the band's own first test, one the band leaves bare after it, so only the band pays for its code.
+    /// </summary>
+    public static string BandNative(bool lean = false)
+    {
+        string f = InteriorMaskRenderer.WithCut(Fragment());
+        if (lean) f = LeanLighting.Define(f);
+        f = Replace(f, @"void\s+main\s*\(\s*\)\s*\{", """
+            void main()
+            {
+                {
+                    float bandH = max(float((uFadeMode >> 8) & 255), 1.0) * (1.0 / 16.0);
+                    vec3 bandEye = uEye - vWorld;
+                    float bandAbove = vWorld.y - groundBlendHeight(vWorld.xz);
+                    if (dot(bandEye, bandEye) > 3600.0 * 3600.0 || bandAbove < -max(2.0, 0.5 * bandH) - 2.5
+                        || bandAbove > tobReach(1.0, bandH) + 4.0) discard;
+                }
+            """);
+        f = Literal(f, "if (uFogDistance < -4.5) { fragColour = vec4(0.0); return; }",
+            "if (uFogDistance < -4.5) { fragColour = vec4(0.0); return; }\nif (groundBlend <= 0.0) discard;");
+        string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f, NativeShaders.Map(Own), PushMembers));
+        const string version = "#version 450\n";
+        return version + "layout(early_fragment_tests) in;\n" + native[version.Length..];
     }
 
     /// <summary>
