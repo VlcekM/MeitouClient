@@ -56,6 +56,8 @@ static class SlaveEscape
         }
 
         c.MasterLostTick = -1;
+        if (OutForTheTick(table, master)) return;
+
         bool owner = table.TryResolveNext(ObedientSlave.OwnerOf(world, c) ?? master.Leader, out int o);
         if (SquadIntact.AllBeaten(table, master))
         {
@@ -67,6 +69,14 @@ static class SlaveEscape
 
         Escape(world, s, c, CharacterId.None);
     }
+
+    /// <summary>
+    /// Whether a member of the squad is held out of the world for the tick (<see cref="CharacterTable.Suspend"/>: a joining player's squad
+    /// while they make their characters, a frozen offline clan, a departed player). Its members resolve as gone though they are kept, so the slave
+    /// waits for them rather than reading its masters as beaten (the original's owner platoon not active, docs/game/carry-loot.md).
+    /// </summary>
+    static bool OutForTheTick(CharacterTable table, Squad master) =>
+        master.Members.Exists(m => !table.TryResolveNext(m, out _) && table.TryResolveKept(m, out _));
 
     /// <summary>
     /// The master squad is not in the world: the first pass stamps the time, a later one more than <see cref="MasterLostSeconds"/> on frees the slave alone.

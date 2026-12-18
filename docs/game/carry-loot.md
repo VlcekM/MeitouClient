@@ -536,7 +536,7 @@ inheriting `Escaping slave- base`, whose leader goals are Don't be unarmed, Prot
 Meitou: `Kidnap.SlaveEscape`, serially on the arrest system's spotting cadence. The owner is the master squad's leader ([above](#a-slave-far-from-its-owner-escapes)),
 so the hand-over changes nothing and the savior is the leader's defeater (`CharacterCold.DefeatedBy`, set in `CombatSystem.BlowConsequences`); a master squad
 not found runs the 45 s stamp in simulation seconds (`CharacterCold.MasterLostTick`), and a leader gone from a squad still here counts as a downed owner
-(the original had handed the slave on when it went down). A slave without a master squad is left to the far rule. A stored squad that comes back gets a
+(the original had handed the slave on when it went down). A master squad with a member held out of the world for the tick (`CharacterTable.Suspend`: a joining player still making their characters, a frozen offline clan) is the original's platoon not active: nothing. A slave without a master squad is left to the far rule. A stored squad that comes back gets a
 new id, and the slaves obeying the old one are pointed to it (`PopulationSystem.RepointSlaves`), as the original's owner handle survives the unload.
 
 ### The status town
