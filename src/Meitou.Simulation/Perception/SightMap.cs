@@ -461,7 +461,7 @@ public sealed class SightMap
             // In a bed or cage: in its building, on its floor (docs/formats/collision.md "Floor number").
             _place[s] = HolderRoom(world, fixture);
             _onTop[s] = false;
-            _floorOf[s] = FloorOfFixture(fixture);
+            _floorOf[s] = HeldFloor(world, fixture, _place[s]);
             _probed[s] = default;
         }
         else if (_probed[s] is var probed && probed.RoomsRevision == _roomsRevision && probed.Generation == prev[s].Generation && probed.At == at)
@@ -486,18 +486,33 @@ public sealed class SightMap
 
     /// <summary>
     /// The room of the building a bed or cage stands in: its own room, else that of the building it is placed in (<see cref="Construction.BuildSite.Container"/>,
-    /// Building slot 59), so a character held in a cage placed inside a house is in the house, where its medic stands; -1 outdoors.
+    /// Building slot 59, read as <see cref="ParentKey"/> reads it: a town building's instance id names its full key), so a character held in a cage
+    /// placed inside a house, a player's or a town's, is in the house, where its medic stands; -1 outdoors.
     /// </summary>
     int HolderRoom(World world, Locks.Fixture fixture)
     {
-        string? building = fixture.Building;
-        for (int guard = 0; guard < 64 && building is not null; guard++)
+        if (_roomOf.TryGetValue(fixture.Building, out int own)) return own;
+
+        var site = world.Buildings.Find(fixture.Building);
+        for (int guard = 0; guard < 64 && site?.Container is { } parent; guard++)
         {
-            if (_roomOf.TryGetValue(building, out int room)) return room;
-            building = world.Buildings.Find(building)?.Container;
+            if (_roomOf.TryGetValue(ParentKey(site, parent), out int room)) return room;
+            site = world.Buildings.Find(parent);
         }
 
         return -1;
+    }
+
+    /// <summary>
+    /// The floor of a character held in <paramref name="fixture"/>, in <paramref name="room"/> (<see cref="HolderRoom"/>): the floor the fixture
+    /// stores when it names that room's building (a placed bed or cage stores its parent's, <c>FixtureRegistry.FloorOf</c>), else
+    /// <see cref="FloorOfFixture"/>.
+    /// </summary>
+    int HeldFloor(World world, Locks.Fixture fixture, int room)
+    {
+        if (room < 0 || fixture.Floor is not { } stored || world.Buildings.Find(fixture.Building) is not { } site) return FloorOfFixture(fixture);
+
+        return ParentKey(site, stored.Building) == _rooms[room].Key ? stored.Floor : FloorOfFixture(fixture);
     }
 
     /// <summary>
