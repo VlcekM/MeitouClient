@@ -2678,8 +2678,9 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// A finished machine's verbs: a storage's Auto-Haul and Inventory, any other machine's Inventory when it has an inventory, a corpse machine's
-    /// Corpse Disposal, a turret's Man Turret. Auto-Haul, and Shift's Hauling to, only on a function 2 storage: the menu (<c>FUN_1407a6bc0</c>) adds
-    /// 124 and the dispatch (<c>FUN_1407fa650</c>) turns Shift's 26 into it only for a building with the vfunc <c>0x2f8</c> cast (<b>Verified</b>).
+    /// Corpse Disposal, a turret's Man Turret. Auto-Haul only on a function 2 storage: the menu (<c>FUN_1407a6bc0</c>) adds 124 for a building with
+    /// the vfunc <c>0x2f8</c> cast and no production part (vfunc <c>0x3b0</c>), 152 or 87 for one with it; Shift's Inventory (26) becomes Hauling to
+    /// (124) on every building with the cast, production buildings included (the dispatch <c>FUN_1407fa650</c>, <b>Verified</b>, decompile).
     /// </summary>
     void AddMachineVerbs(List<(string, Action)> verbs, BuildingSnapshot site, IReadOnlyList<CharacterId> selection,
         Simulation.Production.MachineSnapshot machine, bool own)
@@ -2691,24 +2692,11 @@ sealed class BuildMode(PlayerInterface player)
                     { Tick = player.Session.CommandTick }
                 : new Simulation.Production.OperateOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
 
-        // With Shift the dispatch turns Inventory (26) on a storage or item furnace into Hauling to (124) and Man Turret (146) into Turret guard (234)
-        // (FUN_1407fa650, docs/game/ui-input.md "Click").
-        if (machine.IsStorage || machine.Furnace is not null)
-        {
-            verbs.Add(("Inventory", () =>
-            {
-                // With Shift on a function 13 storage the dispatch gives no order (FUN_1407fa650 rebuilds the menu).
-                if (player.SlowModifier && (machine.IsStorageBuilding || machine.Furnace is not null))
-                    player.Say(new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.OperateStorage, site.Id)
-                        { Tick = player.Session.CommandTick });
-                else if (!player.SlowModifier)
-                    OpenStorage(site);
-            }));
-        }
-        // Any other machine with an inventory (its inputs, output or storage grid: a mine, farm, well, refinery, crafting or research bench,
-        // furnace, fuel generator or rain collector) has Inventory (26) after its Use, as FUN_1407a6bc0 adds 26 to every building with an
-        // inventory (Verified, #1456); a research cost is paid from the benches' inventories only (#1342).
-        else if (HasInventory(machine)) verbs.Add(("Inventory", () => OpenStorage(site)));
+        // A storage, item furnace or any other machine with an inventory (its inputs, output or storage grid: a mine, farm, well, refinery,
+        // crafting or research bench, fuel generator or rain collector) has Inventory (26), after its Use, as FUN_1407a6bc0 adds 26 to every
+        // building with an inventory (Verified, #1456); a research cost is paid from the benches' inventories only (#1342).
+        if (machine.IsStorage || machine.Furnace is not null || HasInventory(machine))
+            verbs.Add(("Inventory", () => InventoryVerb(site, selection, machine)));
 
         // A corpse machine (function 11) offers Corpse Disposal (136).
         if (own && machine.Function == TownBuildings.CorpseDisposalFunction)
@@ -2727,6 +2715,25 @@ sealed class BuildMode(PlayerInterface player)
     internal static bool HasInventory(Simulation.Production.MachineSnapshot machine) =>
         machine.Inputs.Count > 0 || machine.Output is not null || machine.HasStorage
         || machine.Function == CraftBench.CraftingFunction;
+
+    /// <summary>
+    /// The Inventory (26) row: opens the machine's inventory; with Shift the dispatch (<c>FUN_1407fa650</c>, <b>Verified</b>) turns it into the
+    /// Hauling to job (124) on a building of the StorageBuilding cast (a function 2 storage, an item furnace or a production building such as a
+    /// farm, whose job fills its inputs), and gives no order on any other (it rebuilds the menu).
+    /// </summary>
+    void InventoryVerb(BuildingSnapshot site, IReadOnlyList<CharacterId> selection, Simulation.Production.MachineSnapshot machine)
+    {
+        if (!player.SlowModifier)
+        {
+            OpenStorage(site);
+            return;
+        }
+
+        if (!machine.IsProductionBuilding && !machine.IsStorageBuilding && machine.Furnace is null) return;
+
+        const Data.Gameplay.Ai.TaskType hauling = Data.Gameplay.Ai.TaskType.OperateStorage;
+        player.Say(new Simulation.Production.AddJob(selection, hauling, site.Id) { Tick = player.Session.CommandTick });
+    }
 
     /// <summary>
     /// The rows of the code mods' job offers for a site (docs/modding.md "Mod jobs"), shown after its verbs (<see cref="ContextMenuWindow.Menu"/>):

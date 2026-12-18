@@ -1665,8 +1665,14 @@ inputs in list order as the finder does, takes storages before producers and ski
   materials they are carrying into storage."
 - **Jobs** (**Verified**, [perma-jobs](ai-tasks.md#perma-jobs)): Shift with an order on a machine adds job 87 "Operating machine";
   on a function 2 storage 124 "Hauling to" (several targets allowed; a function 13 store gets neither the job nor order 124 Auto-Haul: the
-  menu `FUN_1407a6bc0` adds 124, and the Shift dispatch `FUN_1407fa650` turns 26 into it, only with the vfunc `0x2f8` cast, **Verified**; Meitou
-  `MachineSnapshot.IsStorageBuilding`); an automatic machine (152) adds 152 plus 124 on it (152 takes the output to a storage, 124 fills the inputs, [order pops](ai-tasks.md#finished-tests)). The first job in a
+  menu `FUN_1407a6bc0` adds 124 only with the vfunc `0x2f8` cast and no production part, vfunc `0x3b0`, giving 152 or 87 where there is one,
+  **Verified**, decompile; Meitou `MachineSnapshot.IsStorageBuilding`); an automatic machine (152) adds 152 plus 124 on it (152 takes the output
+  to a storage, 124 fills the inputs, [order pops](ai-tasks.md#finished-tests)). Shift on Inventory (26) gives 124 on every building with the
+  cast, production buildings included (the dispatch `FUN_1407fa650`, **Verified**, decompile; Meitou `MachineSnapshot.IsProductionBuilding`), so
+  a farm, refinery or bench can have a "Hauling to" job: row 124's list B needs 67 `haveSomeResourcesFor` its target (**Verified**, the row
+  table), which the fetch 94 gives, and Task_FillMachine puts the carried items into its inputs; it works nothing and takes no output. Meitou:
+  `ProductionSystem.FilledByHauler`, the fill as an automatic machine's (`AutoWork`, `StartHaul`), and such a hauler is no operator of the
+  machine (`OperatesAt`). The first job in a
   character's list that can run wins; operating is skipped while the machine's output is full or its inputs are empty (row 87's !63 and !62 unmet at the job's root,
   [perma-jobs](ai-tasks.md#perma-jobs)), so a character moves down its list and returns when the machine can work again.
   **Observed** (the original 1.0.65 through the Kenshi harness, #2428's save: an Iron Resource at 5 of 5, the outpost's Storage: Ore at 100 of 100):
