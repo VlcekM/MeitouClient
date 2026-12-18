@@ -616,6 +616,10 @@ Meitou (`Data/Save/SaveWeather`, the host's `WorldWeather.Restore`): reads every
 (heading = −angle; the fog fade is not saved, so a restored weather starts faded in) and writes them back at save time, with `_w_wi_time` as
 (now − start) × 20/11 and a new region's `_nestcount` from its BIOME_GROUP. Effect-group keys, `_w_fog_a` and the `E<n>` effect instances are carried as read.
 The CAMERA's sky transition is written as finished (`sky updating` false, both times 30, the current sky multiplier and cloud density); the loader snaps the sky.
+Every load and new game starts the weather over (`WorldWeather.ForNewWorld`): a scheduler made afresh from day 0, the save's regions set on top and
+the others replayed, so nothing of the world played before carries over. Before it a new game kept the last world's regions, and a load kept those its
+save lacked, so saves were written with weathers starting days ahead of their clock (start ≤ now < end broken); such a region (start over a minute
+after the save's time) is replayed as if the save lacked it (`WorldWeather.FilterFutureStartTimes`).
 
 ### Saved, derived and regenerated
 
