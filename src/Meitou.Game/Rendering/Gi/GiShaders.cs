@@ -12,7 +12,7 @@ static class GiShaders
     /// <summary>
     /// <paramref name="v"/> as a GLSL float literal (invariant culture, always with a decimal point).
     /// </summary>
-    static string F(float v) => v.ToString("0.0########", System.Globalization.CultureInfo.InvariantCulture);
+    internal static string F(float v) => v.ToString("0.0########", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The direction of an octahedral position (<c>giOct</c>); the surface target stores the normal so.
@@ -339,6 +339,13 @@ static class GiShaders
             vec4 t = textureLod(uAtmoIrradiance, n, {{F(Meitou.Data.World.KenshiLighting.IrradianceLevel)}});
             return atmoShaped(t.rgb * t.a * 4.0, n, skyShape.xyz);
         }
+        // The ambient a ray's hit takes from the probes' irradiance there (probes: rgb, a their share; giTrust: read just after that lookup): the
+        // share the probes do not cover is the sky's (sky) outdoors. An interior takes what probes it has in full, and nothing where it has none: a
+        // room's dense grid is short and its coarse probes sit in the walls, and the sky's ambient on the upper walls lit the whole room with it, cold.
+        vec3 giHitAmbient(vec3 sky, vec4 probes, bool interior)
+        {
+            return mix(sky, interior ? probes.rgb * giTrust() : probes.rgb, interior ? 1.0 : probes.a);
+        }
         // The light arriving from dir out of irradiances (cosine sums over a hemisphere: the sky's cube, the probes): the irradiance towards dir taken
         // as that light sums the cosine twice and mixes in the far side of the hemisphere (the ground under a ray just above the horizon). In the first
         // two spherical-harmonic bands E(d) = a0 + 2/3 a1.d, so the light a0 + a1.d is 1.25 E(d) - 0.25 E(-d), and the cosine sum of it gives E back
@@ -444,9 +451,7 @@ static class GiShaders
                 if (sun.r + sun.g + sun.b > 0.0) sun *= SUN_MOVER_SHADOW(hit, n, l);
             }
             vec4 bounce = giIrradiance(hit, n, -dir, HIT_INTERIOR);
-            // The share the probes do not cover is the sky's ambient outdoors. A hit on an interior takes what probes it has in full, and nothing where it has
-            // none: a room's dense grid is short and its coarse probes sit in the walls, and the sky's ambient on the upper walls lit the whole room with it, cold.
-            vec3 ambient = mix(skyIrradiance(n) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * amHit.rgb * env, HIT_INTERIOR ? bounce.rgb * giTrust() : bounce.rgb, HIT_INTERIOR ? 1.0 : bounce.a);
+            vec3 ambient = giHitAmbient(skyIrradiance(n) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * amHit.rgb * env, bounce, HIT_INTERIOR);
             // The lamps around the hit; indoor sources are visibility-tested so occluded lamp light cannot bounce through walls.
             vec3 lamps = vec3(0.0), lampSpecular = vec3(0.0);
             if (uLightGrid.w > 0.5) lampLight(hit, n, -dir, 1.0, 1.0, lamps, lampSpecular);
@@ -456,7 +461,7 @@ static class GiShaders
     /// <summary>
     /// The extensions of a shader that traces rays and reads hit records.
     /// </summary>
-    const string TraceExtensions = """
+    internal const string TraceExtensions = """
         #extension GL_EXT_ray_query : require
         #extension GL_EXT_buffer_reference : require
         #extension GL_EXT_buffer_reference_uvec2 : require
@@ -466,7 +471,7 @@ static class GiShaders
     /// <summary>
     /// The traced scene and its hit records.
     /// </summary>
-    static readonly string TraceScene = $$"""
+    internal static readonly string TraceScene = $$"""
         {{Meitou.Game.Rendering.Gpu.BindlessTable.Declarations(1)}}
 
         layout(set = 0, binding = 0) uniform accelerationStructureEXT uScene;
@@ -477,7 +482,7 @@ static class GiShaders
     /// <summary>
     /// The trace's constants (<see cref="GiProbes"/>' <c>Constants</c>).
     /// </summary>
-    const string TraceParams = """
+    internal const string TraceParams = """
         layout(set = 0, binding = 3, std140) uniform Params
         {
             vec4 uGiParams;
@@ -499,7 +504,7 @@ static class GiShaders
     /// <summary>
     /// What a ray needs of the world at a hit: the probes, the lamps, the textures, the cut-out test (TRACE) and the lamps' visibility.
     /// </summary>
-    static readonly string TraceShared = $$"""
+    internal static readonly string TraceShared = $$"""
         layout(set = 0, binding = 4) uniform sampler2D uGiIrradiance;
         layout(set = 0, binding = 5) uniform sampler2D uGiDistance;
         layout(set = 0, binding = 6) uniform sampler2D uGiBase;
@@ -1116,281 +1121,6 @@ static class GiShaders
         {{HitShadeAt("1.0")}}
             float reach = 1.0 - smoothstep(0.75, 1.0, t / {{F(ReflectionRange)}});
             imageStore(uHit, cell, vec4(colour * (sun + ambient + lamps), ssrPackHit(reach, t, true)));
-        }
-        """;
-
-    /// <summary>
-    /// The rays of the gather's second bounce (<c>gatherBehind</c>: a hit on a point of a character the screen does not show). A block of pixels
-    /// pools 256 hits, so two a hit give the bar's zones within 3 % of four's (docs/render-gi.md "Characters").
-    /// </summary>
-    internal const int GatherBounceRays = 2;
-
-    /// <summary>
-    /// The characters' indirect light, gathered (docs/render-gi.md "Characters"): for each pixel of a character (the surface target's bit 19),
-    /// <paramref name="rays"/> cosine-weighted rays round its shading normal against the traced scene and its characters, each hit lit as a probe
-    /// ray's (the sun through a shadow ray, the lamps, the probes' light there), each miss the sky's ambient that way. Their mean is the light
-    /// the pixel's surface takes from everything round it, itself and what it wears included: a face in a hood sees the hood's inside, an armpit
-    /// the arm and the flank. The probes alone, read at the character's place, know none of that and stand metres apart. The rays leave the
-    /// drawn facet as the traced sun's do on a body; each pixel of a 4 x 4 block turns the set, so a block holds 16 sets (the apply takes its
-    /// mean). Writes rgb the gathered light (what the albedo multiplies) and a 1; a 0 where no character is.
-    /// </summary>
-
-    /// <summary>
-    /// The last frame's gather pooled for <see cref="CharacterGather"/>'s hits on characters: at each pixel of a character, the mean of the
-    /// block of <paramref name="block"/> pixels a side round it (rgb the light, a: 1 where the block held any). Once a frame for every pixel a
-    /// hit can land on, where each hit summed the block itself: 64 reads a hit, 1.3 of the gather's 7.7 ms in the save heavy-scene.
-    /// </summary>
-    public static string GatherPool(int block) => $$"""
-        #version 460
-        layout(local_size_x = 8, local_size_y = 8) in;
-        layout(set = 0, binding = 0) uniform sampler2D uLast;
-        layout(set = 0, binding = 1) uniform usampler2D uAlbedo;
-        layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D uPooled;
-
-        void main()
-        {
-            ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = imageSize(uPooled);
-            // Read only where this frame's surface is a character's (gatherSeen's test): the other texels keep what they held.
-            if (any(greaterThanEqual(px, size)) || (texelFetch(uAlbedo, px, 0).w & 524288u) == 0u) return;
-            vec4 before = vec4(0.0);
-            for (int k = 0; k < {{block * block}}; k++)
-                before += texelFetch(uLast, clamp(px + ivec2(k % {{block}}, k / {{block}}) - {{block / 2}}, ivec2(0), size - 1), 0);
-            imageStore(uPooled, px, vec4(before.rgb / max(before.a, 1e-6), before.a > 0.0 ? 1.0 : 0.0));
-        }
-        """;
-
-    public static string CharacterGather(int rays, string behind, int block = 8, int quad = 2) => $$"""
-        #version 460
-        {{TraceExtensions}}
-        layout(local_size_x = 8, local_size_y = 8) in;
-        {{TraceScene}}
-        layout(set = 0, binding = 2, rgba16f) uniform image2D uHit;
-        {{TraceParams}}
-
-        // A character between a hit and a lamp shadows it: the lamps' tiles hold the still world alone, and without this the floor at a
-        // character's feet and the inside of its own arm sent back the lamps' full light.
-        bool solid(int record, int primitive, vec2 barycentrics);
-        float gatherMoverShadow(vec3 world, vec3 n, vec3 toLamp, float d)
-        {
-            if (d <= 1.5) return 1.0;
-            rayQueryEXT shadow;
-            rayQueryInitializeEXT(shadow, uScene, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsNoOpaqueEXT, {{TracedSunShaders.Characters}}, world - origin.xyz + n * 0.05, {{TracedSunShaders.BodyContactText}}, toLamp / d, d - 1.0);
-            while (rayQueryProceedEXT(shadow))
-            {
-                if (solid(rayQueryGetIntersectionInstanceCustomIndexEXT(shadow, false) + rayQueryGetIntersectionGeometryIndexEXT(shadow, false),
-                    rayQueryGetIntersectionPrimitiveIndexEXT(shadow, false), rayQueryGetIntersectionBarycentricsEXT(shadow, false)))
-                    rayQueryConfirmIntersectionEXT(shadow);
-            }
-            return rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
-        }
-        // The characters' shadow on the lamps at a hit: one lamp is asked, picked as the lamps are met with the chance of its light there (after
-        // the still world's shadow) over the light so far, and its answer scales the lamps' light together (gatherMoverLamps). A ray for every
-        // lamp was 4.9 of the gather's 11.7 ms under the dozen lamps of a dome; a block of pixels pools 256 hits, each with its own draw.
-        float giLampStill(int lamp, vec3 world, vec3 n, vec3 toLamp, float d, int indoor, uint emitter);
-        float moverSum = 0.0, moverD = 0.0, moverDraw = 0.5;
-        vec3 moverTo = vec3(0.0);
-        float gatherLampSeen(int lamp, vec3 world, vec3 n, vec3 toLamp, float d, int indoor, uint emitter, float light)
-        {
-            float still = giLampStill(lamp, world, n, toLamp, d, indoor, emitter), weight = still * light;
-            if (weight > 0.0 && d > 1.5)
-            {
-                moverSum += weight;
-                moverDraw = fract(moverDraw + 0.6180339887);
-                if (moverDraw * moverSum < weight) { moverTo = toLamp; moverD = d; }
-            }
-            return still;
-        }
-        #define LAMP_VISIBILITY(world, n, toLamp, indoor, emitter) gatherLampSeen(lamp, world, n, toLamp, d, indoor, emitter, dot(radiance, vec3(0.2126, 0.7152, 0.0722)) * nl)
-        // After a hit's lamps: what the characters let through of them, by the lamp picked.
-        float gatherMoverLamps(vec3 world, vec3 n)
-        {
-            float seen = moverSum > 0.0 ? gatherMoverShadow(world, n, moverTo, moverD) : 1.0;
-            moverSum = 0.0;
-            return seen;
-        }
-        // The sun at a hit likewise: a chest under the head's shadow, the ground at a character's feet sent back the sun's full light.
-        #define SUN_MOVER_SHADOW(hit, n, l) gatherMoverShadow(hit, n, (l) * 10000.0, 10000.0)
-        // A ray that leaves a character indoors is lit by the room whatever it hits: the underside of a floor the view hides is no interior part of its own.
-        bool gatherIndoors = false;
-        float gatherFillShare = 0.0;   // the rooms' fill (cam.sizes.w), set with gatherIndoors
-        // The rooms' fill light (GiProbes.InteriorGain), as giSurfaceIrradiance gives it to a room's surfaces: what a ray brings a character's pixel from the
-        // room, or from past it, is at least that; a ray a character stops brings none, so the fill is occluded like the rest. Without it a character
-        // stood black in a room the fill lit (its ambient is the gathered light, which knew nothing of the fill). sky: the sky's ambient at the pixel.
-        vec3 giFill(vec3 light, vec3 sky, float share);
-        vec3 gatherFill(vec3 light, vec3 sky) { return gatherIndoors ? giFill(light, sky, gatherFillShare) : light; }
-        #define HIT_INTERIOR ((g.interior & 1u) != 0u || gatherIndoors)
-        {{TraceShared}}
-
-        layout(set = 0, binding = 13) uniform usampler2D uAlbedo;
-        layout(set = 0, binding = 14) uniform sampler2D uNearDepth;
-        layout(set = 0, binding = 15, std140) uniform Camera
-        {
-            vec4 eye, right, up, back;
-            vec4 view;         // xy: tan(fov/2) * aspect, tan(fov/2), zw: near, far
-            vec4 sizes;        // xy: the render size, z: 1 while uLast holds the last frame's gather, w: the rooms' fill (GiProbes.InteriorGain - 1, 0 to 1)
-        } cam;
-        layout(set = 0, binding = 19) uniform sampler2D uLast;
-        layout(set = 0, binding = 20) uniform sampler2D uLastPooled;
-        {{DepthConvention.Glsl}}
-
-        vec3 gatherPoint(ivec2 px)
-        {
-            ivec2 q = clamp(px, ivec2(0), ivec2(cam.sizes.xy) - 1);
-            float z = depthViewZ(texelFetch(uNearDepth, q, 0).r, cam.view.zw);
-            vec2 ndc = (vec2(q) + 0.5) / cam.sizes.xy * 2.0 - 1.0;
-            return cam.eye.xyz + (cam.right.xyz * ndc.x * cam.view.x + cam.up.xyz * ndc.y * cam.view.y - cam.back.xyz) * z;
-        }
-
-        // The drawn triangle's plane from the depth, along the neighbours of the smaller step, facing like the shading normal.
-        vec3 gatherPlane(ivec2 px, vec3 at, vec3 like)
-        {
-            vec3 west = at - gatherPoint(px - ivec2(1, 0)), east = gatherPoint(px + ivec2(1, 0)) - at;
-            vec3 south = at - gatherPoint(px - ivec2(0, 1)), north = gatherPoint(px + ivec2(0, 1)) - at;
-            vec3 plane = cross(dot(east, east) < dot(west, west) ? east : west, dot(north, north) < dot(south, south) ? north : south);
-            float len = length(plane);
-            if (!(len > 1e-8)) return like;
-            plane /= len;
-            return dot(plane, like) < 0.0 ? -plane : plane;
-        }
-
-        // The light gathered last frame at a point of a character, where that point is on screen.
-        bool gatherSeen(vec3 point, out vec3 seen)
-        {
-            vec3 fromEye = point - cam.eye.xyz;
-            float depthThere = -dot(fromEye, cam.back.xyz) / dot(cam.back.xyz, cam.back.xyz);
-            if (cam.sizes.z < 0.5 || depthThere <= 0.0) return false;
-            vec2 ndcThere = vec2(dot(fromEye, cam.right.xyz) / dot(cam.right.xyz, cam.right.xyz) / cam.view.x, dot(fromEye, cam.up.xyz) / dot(cam.up.xyz, cam.up.xyz) / cam.view.y) / depthThere;
-            ivec2 there = ivec2(floor((ndcThere * 0.5 + 0.5) * cam.sizes.xy));
-            if (any(lessThan(there, ivec2(0))) || any(greaterThanEqual(there, ivec2(cam.sizes.xy))) || (texelFetch(uAlbedo, there, 0).w & 524288u) == 0u
-                || distance(gatherPoint(there), point) > 0.3 + depthThere * 0.01) return false;
-            // The mean of the block of pixels round it, as the apply takes it: one pixel holds a sixteenth of the block's rays, and read alone it carried
-            // that pixel's own few directions into the bounce (stripes on a cheek with few rays a pixel).
-            vec4 before = texelFetch(uLastPooled, there, 0);   // GatherPool took the mean
-            seen = before.rgb;
-            return before.a > 0.5;
-        }
-
-        // The ambient light at a point of a character the screen does not show (the inside of an arm seen from the flank, a hood's lining): what four rays from
-        // it find, one more bounce. The pixel's own gathered light stood in for it before: right under a hood, but in a crease the hidden side is darker than
-        // the pixel and each bounce of that loop added red (a glowing streak in an armpit where a traced picture has a dark fold). fallback: what a hit of
-        // these rays on a hidden point of a character takes in turn.
-        vec3 gatherBehind(vec3 from, vec3 normal, vec3 fallback, int turn)
-        {
-            vec3 tx = normalize(abs(normal.y) < 0.99 ? cross(normal, vec3(0.0, 1.0, 0.0)) : cross(normal, vec3(1.0, 0.0, 0.0))), ty = cross(normal, tx);
-            float env = lightDir.w;
-            vec3 fill = skyIrradiance(normal) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(from).rgb * env;
-            vec3 sum = vec3(0.0);
-            for (int k = 0; k < {{GatherBounceRays}}; k++)
-            {
-                float radius = sqrt((float(k) + 0.5) / {{GatherBounceRays}}.0), phi = float(k) * 2.3999632 + float(turn) * 0.39269908;
-                vec3 dir = tx * (radius * cos(phi)) + ty * (radius * sin(phi)) + normal * sqrt(1.0 - radius * radius);
-                vec3 world = from + normal * 0.05;
-                rayQueryEXT rq;
-                rayQueryInitializeEXT(rq, uScene, gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask | TracedSunShaders.Characters}}, world - origin.xyz, {{TracedSunShaders.BodyContactText}}, dir, rayLength.x);
-                TRACE(rq)
-                if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
-                {
-                    sum += gatherFill(skyIrradiance(dir) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(from).rgb * env, fill);
-                    continue;
-                }
-                float t = rayQueryGetIntersectionTEXT(rq, true);
-                int record = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
-                Geometry g = geometries[record];
-                if (g.kind == {{GeometryRecord.Character}}u && (g.charTint >> 24) != 0u && !rayQueryGetIntersectionFrontFaceEXT(rq, true)) continue;   // from inside a body: main's rule
-                moverDraw = fract(float(turn * {{GatherBounceRays}} + k) * 0.5698402909 + 0.37);
-        {{HitShadeAt("4.0")}}
-                lamps *= gatherMoverLamps(hit, n);
-                if (g.kind == {{GeometryRecord.Character}}u)
-                {
-                    vec3 seen;
-                    ambient = gatherSeen(hit, seen) ? seen : fallback;
-                    sum += colour * (sun + ambient + lamps);
-                }
-                else sum += gatherFill(colour * (sun + ambient + lamps), fill);
-            }
-            return sum / {{GatherBounceRays}}.0;
-        }
-
-        void main()
-        {
-            ivec2 px = ivec2(gl_GlobalInvocationID.xy);
-            if (any(greaterThanEqual(px, imageSize(uHit)))) return;
-            uvec4 surface = texelFetch(uAlbedo, px, 0);
-            if ((surface.w & 524288u) == 0u || depthIsSky(texelFetch(uNearDepth, px, 0).r)) { imageStore(uHit, px, vec4(0.0)); return; }
-            vec3 at = gatherPoint(px);
-            float pixel = distance(at, cam.eye.xyz) * 2.0 * cam.view.y / cam.sizes.y;
-            // One pixel of each square of quad x quad traces: the first of its character pixels, so a limb a pixel wide still has one. The apply
-            // takes the mean of a block's pixels, and the traced ones hold between them every direction of the block's set. Squares of 2 where a pixel
-            // is wider than cam.back.w (GiProbes.GatherSparse): a quarter of the rays for 64 directions a block, on characters too small on the screen
-            // for that to show (near, on a face in a hood's shadow, it left patches).
-            int quad = cam.back.w > 0.0 && pixel > cam.back.w ? max({{quad}}, 2) : {{quad}};
-            for (int q = 0; q < quad * quad; q++)
-            {
-                ivec2 other = (px / quad) * quad + ivec2(q % quad, q / quad);
-                if (other == px) break;
-                if ((texelFetch(uAlbedo, other, 0).w & 524288u) != 0u && !depthIsSky(texelFetch(uNearDepth, other, 0).r)) { imageStore(uHit, px, vec4(0.0)); return; }
-            }
-            vec3 shading = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
-            vec3 side = gatherPlane(px, at, shading);
-            vec3 tx = normalize(abs(shading.y) < 0.99 ? cross(shading, vec3(0.0, 1.0, 0.0)) : cross(shading, vec3(1.0, 0.0, 0.0))), ty = cross(shading, tx);
-            // One spiral of 16 x rays points over the block (the apply takes the block's mean): a pixel takes every 16th point from its place in the block. Sets that
-            // only turned from pixel to pixel shared their heights, so a horizon (a hood's edge) crossed the face in steps of a ray's whole weight: rings and patches.
-            int cells = {{block}} / quad, first = ((px.x / quad) & (cells - 1)) + ((px.y / quad) & (cells - 1)) * cells;
-            float points = float(cells * cells);
-            float env = lightDir.w;
-            gatherIndoors = (surface.w & 512u) != 0u;
-            gatherFillShare = cam.sizes.w;
-            vec3 fill = skyIrradiance(shading) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(at).rgb * env;
-            vec4 own = cam.sizes.z > 0.5 ? texelFetch(uLast, px, 0) : vec4(0.0);
-            vec3 gathered = vec3(0.0);
-            float count = 0.0;
-            for (int i = 0; i < {{rays}}; i++)
-            {
-                float point = float(i) * points + float(first);
-                float radius = sqrt((point + 0.5) / (points * {{rays}}.0)), phi = point * 2.3999632;
-                vec3 dir = tx * (radius * cos(phi)) + ty * (radius * sin(phi)) + shading * sqrt(1.0 - radius * radius);
-                float facing = dot(side, dir);
-                if (facing < 0.05) continue;   // under the drawn facet: the smooth normal's set reaches past it
-                // Off the drawn facet by what the depth can be wrong by, more for a grazing ray, but no more than half a centimetre: lifted two centimetres, the rays
-                // of a fold's bottom left from above the fold and gathered the open room's light (an armpit's crease lit where a traced picture has it dark).
-                // The lift's ceiling grows with the pixel: seen from afar a pixel is wider than the fixed ceiling (0.7 units on a leviathan 800 units off), the
-                // point from the depth lies that far from the traced skin, and a ray left under it or not as the frame's jitter fell: the creature flickered.
-                float clearance = min((0.01 + pixel * 0.5) / max(facing, 0.2), max(0.05, pixel * 1.5));
-                vec3 world = at + side * clearance;
-                count += 1.0;
-                rayQueryEXT rq;
-                rayQueryInitializeEXT(rq, uScene, gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask | TracedSunShaders.Characters}}, world - origin.xyz, max(clearance, {{TracedSunShaders.BodyContactText}}), dir, rayLength.x);
-                TRACE(rq)
-                if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
-                {
-                    gathered += gatherFill(skyIrradiance(dir) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(at).rgb * env, fill);
-                    continue;
-                }
-                float t = rayQueryGetIntersectionTEXT(rq, true);
-                int record = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
-                Geometry g = geometries[record];
-                // The back of a body's or a garment's face (hair cards have two sides): the ray left from inside it, so the pixel lies against it (an arm on a flank).
-                // Nothing comes that way: shaded as a surface, the hit read through the skin the light of the body's lit side, a glowing streak in an armpit's fold.
-                if (g.kind == {{GeometryRecord.Character}}u && (g.charTint >> 24) != 0u && !rayQueryGetIntersectionFrontFaceEXT(rq, true)) continue;
-                moverDraw = fract(point * 0.7548776662 + 0.11);
-        {{HitShadeAt("3.0")}}
-                lamps *= gatherMoverLamps(hit, n);
-                // A hit on a character: the probes' light there knows nothing of the character round it (an armpit's two sides lit each other as if in the open).
-                // Where that point is on screen, the light gathered for it last frame stands in: the bounces between a character's own surfaces settle over a few frames.
-                if (g.kind == {{GeometryRecord.Character}}u)
-                {
-                    // On screen: what was gathered there last frame. Not on screen and near (the inside of an arm seen from the flank, a hood's lining): one more
-                    // bounce from there (gatherBehind). Further off (another character's far side) the probes' light stands.
-                    vec3 seen;
-                    if (gatherSeen(hit, seen)) ambient = seen;
-                    else if (t < {{behind}}) ambient = gatherBehind(hit, n, own.a > 0.0 ? own.rgb / own.a : ambient, i + first);
-                }
-                vec3 brought = colour * (sun + ambient + lamps);
-                gathered += g.kind == {{GeometryRecord.Character}}u ? brought : gatherFill(brought, fill);
-            }
-            // The sum and the count, both over the rays asked: the apply and the bounce pool them over a block (a pixel's own mean, over the rays its facet
-            // let through, weighed a pixel of two rays as one of four).
-            imageStore(uHit, px, count > 0.0 ? vec4(gathered, count) / {{rays}}.0 : vec4(0.0));
         }
         """;
 

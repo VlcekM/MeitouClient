@@ -2793,8 +2793,8 @@ msgstr "レイトレースのプローブ、またはカメラ付近にトレー
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "レイトレースの太陽の影：接触部ではくっきり、距離とともに柔らかく。レイトレーシングが必要です。"
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "プローブの代わりにレイで各キャラクターの反射光を集めます。GTAO が必要です。"
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "プローブの代わりにレイで各キャラクターの反射光を集めます。"
 
 msgid "Reach"
 msgstr "範囲"

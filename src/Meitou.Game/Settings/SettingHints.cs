@@ -138,7 +138,7 @@ static class SettingHints
         WorldFrame.GiRelocateSwitch => "Move the light probes out of walls.",
         WorldFrame.GiCloudShadowsSwitch => "Clouds shade the bounced light and the light shafts.",
         WorldFrame.GiCacheSwitch => "A traced cache adds fine indirect light near the camera.",
-        WorldFrame.GiCharactersSwitch => "Rays gather the bounced light on each character instead of the probes'. Needs GTAO.",
+        WorldFrame.GiCharactersSwitch => "Rays gather the bounced light on each character instead of the probes'.",
         WorldFrame.GiRaysSwitch => "Each light probe traces 64 rays instead of 32: less noise in bounced light, about twice the probe cost.",
         WorldFrame.GiBounceIntensitySlider => "How bright the light bounced off sunlit and lamplit surfaces is.",
         WorldFrame.GiBounceSaturationSlider => "How strongly bounced light takes the colour of the surface it bounced off.",

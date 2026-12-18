@@ -2793,8 +2793,8 @@ msgstr "레이 트레이싱 프로브, 또는 카메라 근처에 추적 광선�
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "레이 트레이싱 태양 그림자: 접촉부에서는 선명하고 거리에 따라 부드러워집니다. 레이 트레이싱이 필요합니다."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "프로브 대신 광선이 각 캐릭터의 반사광을 모읍니다. GTAO가 필요합니다."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "프로브 대신 광선이 각 캐릭터의 반사광을 모읍니다."
 
 msgid "Reach"
 msgstr "범위"

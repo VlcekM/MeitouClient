@@ -2793,8 +2793,8 @@ msgstr "Трассированные пробы или пробы, вынесе�
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "Трассированные тени от солнца: резкие в месте контакта, мягкие с расстоянием. Требуется трассировка лучей."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "Лучи собирают отражённый свет на каждом персонаже вместо проб. Требуется GTAO."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "Лучи собирают отражённый свет на каждом персонаже вместо проб."
 
 msgid "Reach"
 msgstr "Досягаемость"

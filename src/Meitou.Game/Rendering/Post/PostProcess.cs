@@ -805,7 +805,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
                 _fogRate.Distance, _fogRate.Image, _fogRate.Neutral, _giAlbedo, _giLow, _giLowSky, _ssrLowSky, _shafts.Injected, _shafts.Light,
                 _shafts.Scatter, _shafts.Raw, _shafts.History, _gtaoPacked, _gtaoGuideTarget, _terrainResolve, _terrainReliefA, _terrainReliefB, _lampLost, _ssrHit,
                 _ssrLow, _tracedTerm, _tracedMask, _tracedScratch, _lampScratch, _lampFiltered, _lampTotal, _lampTotal1, _characterVisibility,
-                _characterGatherLast, _characterGatherPooled, _modNormals }
+                _modNormals }
             .OfType<Target2D>();
 
     /// <summary>
@@ -824,8 +824,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _giAlbedo = _giLow = _giLowSky = _ssrLowSky = _softDepth = _modNormals = null;
         _tracedTerm = _tracedMask = _tracedScratch = _lampScratch = _lampFiltered = _lampTotal = _lampTotal1 = null;
         _lampLost = _ssrHit = _ssrLow = null;
-        _characterVisibility = _characterGatherLast = _characterGatherPooled = null;
-        _characterVisibilityFrame = -1;
+        _characterVisibility = null;
         FreeLateFogShadow();
         _lateParticles.Free();
         _fireLight.Free();

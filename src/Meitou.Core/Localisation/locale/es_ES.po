@@ -2793,8 +2793,8 @@ msgstr "Sondas con trazado de rayos, o las sondas sacadas de las paredes con una
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "Sombras del sol con trazado de rayos: nítidas en el contacto, suaves con la distancia. Requiere trazado de rayos."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "Los rayos recogen la luz rebotada en cada personaje en lugar de la de las sondas. Requiere GTAO."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "Los rayos recogen la luz rebotada en cada personaje en lugar de la de las sondas."
 
 msgid "Reach"
 msgstr "Alcance"

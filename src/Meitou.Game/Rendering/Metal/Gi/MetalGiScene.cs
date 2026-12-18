@@ -742,9 +742,14 @@ internal sealed unsafe class MetalGiScene : IDisposable
     #region Characters
 
     /// <summary>
-    /// The characters the traced sun, the lamps and the characters' gather see (made the first time they are wanted).
+    /// The characters the traced sun, the lamps and the characters' light see (made the first time they are wanted).
     /// </summary>
     MetalTracedCharacters? _people;
+
+    /// <summary>
+    /// The characters in the scene, when it holds them (their gathered light's jobs).
+    /// </summary>
+    internal MetalTracedCharacters? People => _people;
 
     /// <summary>
     /// How many characters the scene holds this frame.

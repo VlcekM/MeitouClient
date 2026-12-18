@@ -325,6 +325,11 @@ internal sealed unsafe class GiScene : IDisposable
     TracedCharacters? _people;
 
     /// <summary>
+    /// The traced characters, null before the first frame that traces them.
+    /// </summary>
+    internal TracedCharacters? People => _people;
+
+    /// <summary>
     /// The <see cref="CasterAngle"/> the small foliage of the block was gathered with.
     /// </summary>
     float _foliageAngle;
