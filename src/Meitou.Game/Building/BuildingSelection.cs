@@ -334,7 +334,7 @@ sealed class BuildingSelection(PlayerInterface player)
             : host.Placement.Plot(camp.Record) is { } plot
                 ? WorldPicking.PlotT(ray, plot.Place(camp.Position, yaw), ground < float.MaxValue ? ground : null)
                 : null;
-        if (t is not { } hit || hit >= ground || player.Hidden(ray, hit)) return null;
+        if (t is not { } hit || hit >= ground || player.Obscured(ray, hit)) return null;
 
         return player.Session.CurrentSnapshot.Beds.Any(b => b.Id == camp.Id + "@bed0") ? null : hit;
     }
@@ -352,7 +352,7 @@ sealed class BuildingSelection(PlayerInterface player)
         var placed = footprint.Place(piece.Position, piece.Rotation);
         var rayT = player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, piece.RecordId, piece.Position, piece.Position.Y,
             piece.Rotation);
-        return rayT is { } t && t < before && !player.Hidden(ray, t) ? t : null;
+        return rayT is { } t && t < before && !player.Obscured(ray, t) ? t : null;
     }
 
     /// <summary>

@@ -90,12 +90,24 @@ public sealed partial class FloorSurfaces
     /// The distance at which the ray first meets any of the parts within <paramref name="maxDistance"/> (floors, stairs and walls of every floor,
     /// unwalkable roofs, slab undersides); null when it meets none.
     /// </summary>
-    public float? FirstHit(Vector3 origin, Vector3 direction, float maxDistance)
+    public float? FirstHit(Vector3 origin, Vector3 direction, float maxDistance) =>
+        FirstHit(origin, direction, int.MaxValue, maxDistance);
+
+    /// <summary>
+    /// The distance at which the ray first meets any of the parts on floors up to <paramref name="floor"/> within <paramref name="maxDistance"/>
+    /// (floors, stairs, walls, unwalkable roofs and slab undersides); null when it meets none.
+    /// </summary>
+    public float? FirstHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
     {
+        if (maxDistance <= 0) return null;
+
+        floor = Math.Max(floor, BottomFloor);
         float? best = null;
 
         foreach (var s in _surfaces.Concat(_roofs).Concat(_undersides))
         {
+            if (s.Floor > floor) continue;
+
             float limit = best ?? maxDistance;
             if (!RayBox(origin, direction, new(s.Min.X, s.YMin, s.Min.Y), new(s.Max.X, s.YMax, s.Max.Y), limit)) continue;
 
