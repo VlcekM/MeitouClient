@@ -524,7 +524,7 @@ public sealed class Fixture
     /// </summary>
     public CageClips Clips { get; init; }
     /// <summary>
-    /// Cages: the BUILDING's use nodes (null: none), the nearest of which an occupant leaving it is put at (<see cref="FixtureRegistry.ExitSpot"/>);
+    /// Cages: the BUILDING's use nodes (null: none), the nearest of which an occupant leaves it by (<see cref="FixtureRegistry.ExitSpot"/>);
     /// derived from the data.
     /// </summary>
     public UseNode[]? UseNodes { get; init; }

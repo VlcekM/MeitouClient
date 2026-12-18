@@ -502,11 +502,17 @@ is `DoorPoints.Inner`, the outer point mirrored through the leaf (**Observed**).
   clears its escaped and kidnapped (`+0xe9`) flags ([the merge](factions-squads-towns.md), Meitou `PopulationSystem.RejoinSeparated`); the status update `FUN_1405a4f50` (**Verified**; an array-form write, `param_1[0x3a]`, which `field_writes.txt` does not index):
   cleared on each update while the status town (`+0x88`, [rule](carry-loot.md#the-status-town)) is null, as the freed flag `+0xea` is. So "Leave town to clear this status"
   ([ui-screens](ui-screens.md)) is true; no timer clears it, the 99999 hrs is text only. Meitou: `ArrestSystem.DropTownStatusOutsideTowns`. (The other `+0xe8` writes in `FUN_1408cb360` / `FUN_1407933a0` are the Blackboard's `homeIsLockedUp`.)
-- **Exit spot** (**Observed** from decompile, `FUN_140330600` → `FUN_140661f90`): clearing the hold resets the character's movement body while `+0x2f8` and the handle are
-  still set, so it looks up the held building's `Node Use` (type 4) node nearest the character's position (`FUN_14038ab50`; the character stands at the cage origin) and
-  moves the body there after a physics ray query at the node (`FUN_1403a2fa0`, door hit filter). No node (Prisoner Pole): it stays.
+- **Exit spot** (**Verified** by decompile and disassembly, `FUN_140330600` → `FUN_140661f90`): clearing the hold resets the character's movement body while `+0x2f8` and the
+  handle are still set, so it looks up the held building's `Node Use` (type 4) node nearest the character's position (`FUN_14038ab50`, no test of the node's
+  `usagenode_<k>` validity; the character stands at the cage origin), snaps that node onto the navmesh ([refit snap](pathfinding.md#refit-snap) `FUN_1403a2fa0`: cube
+  30, extent the character's nav agent radius, door hit filter) and moves the body to the snapped point; no face within the cube leaves it at the cage. No node (Prisoner Pole): it stays.
   Data (base game probe): Prisoner Cage's nearest is `usenode008` at local (0.2, 9.4), the door side; Spiked Cage's `Cage_GuardNode003` at (-1.6, -13.4), behind it
-  (its lock node is 14.1 away); Peeler Machine's one node at (0.1, 11.3). Meitou: `FixtureRegistry.ExitSpot` for Get out and Release; lifting out leaves the body to the carrier, but a gatherer's take-out
+  (its lock node is 14.1 away); Peeler Machine's one node at (0.1, 11.3). A cage turned to a wall has that node outside the building: the Squin jail (Watchtower
+  `4104-D-TwoStorey.mod`, interior layout `Police` in the root `leveldata/interiors.level`) has its fourth Prisoner Cage (instance `67384-rebirth-INGAME`) turned 180 degrees
+  against the other eight, and the original's own save writes it so (yaw 71.4 at -61477, 16359). **Verified** (Kenshi harness, original 1.0.65, #2935): that cage shows its back
+  to the room, and a squad member who got in, picked its lock and escaped stood twice at the same point (-61487.0, 574.3, 16349.7) on the cage's floor inside, not at
+  `usenode008` (-61467.9, 16361.9) behind the wall. Meitou: `FixtureRegistry.ExitSpot` (the node) and `StepOut` (the snap, `RefitSnap.TrySnap` over Meitou's navmesh, which
+  also leaves out water faces; the node itself where the walkability knows no faces) for Get out, Release and the medic's release; lifting out leaves the body to the carrier, but a gatherer's take-out
   (173, 217, 245), which no one carries, puts it at the exit spot too (`LiftOut` with `stepOut`). **Observed** (Rebirth, 2026-11-09): the middle of an
   emptied Prisoner Cage is a pocket of the navmesh no path leaves, so a slave left there stood still all hour while the original's walked to the mines.
 - **Medic's release**: an NPC medic finishing a friendly prisoner's first aid clears the hold, cage left locked ([first aid](character-stats.md#first-aid-update); `FixtureRegistry.LetOut`).

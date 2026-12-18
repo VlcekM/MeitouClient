@@ -1236,9 +1236,9 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Where an occupant getting out of a cage stands (the original's hold clear <c>FUN_140661f90</c>, run while it is still held, docs/game/locks.md
-    /// "Cages and beds"): the cage's use node nearest the cage's own position (a Prisoner Cage's is on its door side, local +Z); null when the cage
-    /// has none (the pole), where it stays.
+    /// The exit node of a cage (the original's hold clear <c>FUN_140661f90</c>, run while the occupant is still held, docs/game/locks.md
+    /// "Exit spot"): the cage's use node nearest the cage's own position (a Prisoner Cage's is on its door side, local +Z); null when the cage
+    /// has none (the pole), where the occupant stays. One leaving stands at it put on the navmesh (<see cref="StepOut"/>).
     /// </summary>
     public static Vector3? ExitSpot(Fixture cage) => Nearest(cage, cage.UseNodes, cage.Position)?.At;
 
@@ -1962,6 +1962,12 @@ public sealed partial class FixtureRegistry
     const float BedFloorReach = 40;
 
     /// <summary>
+    /// The half size of the cube in which the hold clear looks for the navmesh under a cage's exit node (<c>FUN_140661f90</c> calls the snap
+    /// <c>FUN_1403a2fa0</c> with 30.0 and the door filter, <b>Verified</b> by disassembly; docs/game/locks.md "Exit spot").
+    /// </summary>
+    const float ExitSnapReach = 30;
+
+    /// <summary>
     /// The game hours an escaped slave (state 2) lies low before it is an ex-slave, as the status tooltip's Time remaining counts them
     /// (<c>DAT_1416adc00</c>, 12.0; docs/game/carry-loot.md "Escaped slaves lie low").
     /// </summary>
@@ -2466,8 +2472,8 @@ public sealed partial class FixtureRegistry
     /// <paramref name="lifter"/> (locks.md "Cages and beds", <c>FUN_14034fbe0</c>, <b>Observed</b>): it is no longer held (the carry link is the
     /// caller's). Out of the cage of another faction than the lifter's, the lifter gets a pending code 7 against the cage owner and the freed one a
     /// pending Escaping Prison and the escaped flag. False when it is not imprisoned or another faction's cage's lock keeps it in
-    /// (<see cref="LocksIn"/>). <paramref name="stepOut"/>: no one carries it (a gatherer's take-out), so it stands at the cage's
-    /// <see cref="ExitSpot"/>, as every hold clear but the shoulder lift puts it (<c>FUN_140330600</c> -> <c>FUN_140661f90</c>).
+    /// (<see cref="LocksIn"/>). <paramref name="stepOut"/>: no one carries it (a gatherer's take-out), so it steps out of the cage
+    /// (<see cref="StepOut"/>), as every hold clear but the shoulder lift puts it (<c>FUN_140330600</c> -> <c>FUN_140661f90</c>).
     /// </summary>
     public bool LiftOut(World world, CharacterId prisoner, int lifter, CrimeSystem? crimes = null, bool stepOut = false)
     {
@@ -2495,7 +2501,7 @@ public sealed partial class FixtureRegistry
 
         if (cage is not null && cage.Occupant == prisoner) cage.Occupant = CharacterId.None;
         bool kidnapped = c.Kidnapped;   // a kidnap victim lifted out is no escapee (the lifter's crime stays)
-        if (stepOut && cage is not null) StepOut(table, s, cage);   // the cage's middle is a pocket no path leaves
+        if (stepOut && cage is not null) StepOut(world, s, cage);   // the cage's middle is a pocket no path leaves
         Clear(c);
         NoteHeld(world, prisoner, HeldCause.Lifted, table.IdOf(lifter));
         c.Escaped = foreign && !kidnapped;
@@ -2563,16 +2569,31 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Puts a character leaving <paramref name="cage"/> at its <see cref="ExitSpot"/>, facing as it did, standing through the start path as
-    /// <see cref="Hold"/> does (a cage keeps whatever task its occupant came in or was loaded with, <see cref="HoldCaged"/>); it stays where it is
-    /// when the cage has no use node.
+    /// Puts a character leaving <paramref name="cage"/> at its <see cref="ExitSpot"/> put on the navmesh (<see cref="StandOutSpot"/>), facing as it
+    /// did, standing through the start path as <see cref="Hold"/> does (a cage keeps whatever task its occupant came in or was loaded with,
+    /// <see cref="HoldCaged"/>); it stays where it is when the cage has no use node or no navmesh lies near that node.
     /// </summary>
-    static void StepOut(CharacterTable table, int slot, Fixture cage)
+    static void StepOut(World world, int slot, Fixture cage)
     {
-        if (ExitSpot(cage) is not { } at) return;
+        var table = world.Characters;
+        if (ExitSpot(cage) is not { } node || StandOutSpot(world.Walkability, node, table.Cold(slot)) is not { } at) return;
 
         table.Place(slot, at, table.Next[slot].Yaw);
         TaskStart.Step(table, slot, CharacterTask.Idle);   // the teleport stands it
+    }
+
+    /// <summary>
+    /// Where one leaving a cage by its exit node <paramref name="node"/> stands (the hold clear <c>FUN_140661f90</c>, <b>Verified</b> by disassembly):
+    /// the node snapped onto the navmesh within <see cref="ExitSnapReach"/>, kept its own radius clear of the mesh's edge
+    /// (<see cref="Construction.RefitSnap"/>, the extent is its nav agent's radius); null when no face lies that near, where the original leaves it
+    /// at the cage. A node behind a cage that faces a wall lies outside the building (the Squin jail's turned cage, #2935): the snap brings it back
+    /// onto the cage's floor. Where the walkability knows no faces, the node itself.
+    /// </summary>
+    static Vector3? StandOutSpot(IWalkability walk, Vector3 node, CharacterCold? leaving)
+    {
+        float radius = Combat.CombatSteering.Radius(leaving);
+
+        return Construction.RefitSnap.TrySnap(walk, node, ExitSnapReach, radius, out var snapped) ? snapped : node;
     }
 
     /// <summary>
@@ -2592,7 +2613,7 @@ public sealed partial class FixtureRegistry
     /// slave released by a faction other than the player's becomes that faction's slave); when the releaser's faction books bounties its entry and
     /// the jail's (the cage owner's) are erased. A <paramref name="jailer"/> release (Task_ReleasePrisoner and the engine's stand-ins for it) of a
     /// player-faction prisoner that is no slave posts "{1} has been released from prison." (<c>FUN_1403570a0</c>, slave test <c>FUN_1405c8aa0</c>,
-    /// <b>Verified</b>); bail, trade, recruiting and liberators post nothing. The prisoner is put in front of the cage (<see cref="ExitSpot"/>).
+    /// <b>Verified</b>); bail, trade, recruiting and liberators post nothing. The prisoner steps out of the cage (<see cref="StepOut"/>).
     /// False when the character is not imprisoned.
     /// </summary>
     public bool Release(World world, CharacterId prisoner, int releaserFaction = -1, CrimeSystem? crimes = null, bool jailer = false) =>
@@ -2611,7 +2632,7 @@ public sealed partial class FixtureRegistry
             // A cage the server's offline rule opened for this prisoner keeps its lock (OfflineProtection.CageLetsOut).
             if (cage.Lock is { } l && !world.Offline.CageLetsOut(cage.Owner, c)) l.Locked = false;
             if (cage.Occupant == prisoner) cage.Occupant = CharacterId.None;
-            StepOut(table, s, cage);
+            StepOut(world, s, cage);
         }
 
         if (releaserFaction >= 0 && crimes is not null && crimes.Factions.Books(releaserFaction) && c.Bounties is { } ledger)
@@ -2693,8 +2714,8 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Takes a prisoner out of whatever holds it by another's hand with nothing else changed (the hold clear <c>FUN_140330600</c> with 0, which
-    /// <c>Task_FirstAid</c>'s end calls for a friendly caged patient, docs/game/locks.md "Leaving", <b>Verified</b>): it stands at the
-    /// <see cref="ExitSpot"/>; the lock, the escaped flag, the slave state and the crimes stay as they were. False when it is not imprisoned or its
+    /// <c>Task_FirstAid</c>'s end calls for a friendly caged patient, docs/game/locks.md "Leaving", <b>Verified</b>): it steps out
+    /// (<see cref="StepOut"/>); the lock, the escaped flag, the slave state and the crimes stay as they were. False when it is not imprisoned or its
     /// cage or restraint is not found.
     /// </summary>
     public bool LetOut(World world, CharacterId prisoner)
@@ -2704,7 +2725,7 @@ public sealed partial class FixtureRegistry
         if (c.InWhat is not { } id || Find(id) is not { } cage) return false;
 
         if (cage.Occupant == prisoner) cage.Occupant = CharacterId.None;
-        StepOut(table, s, cage);
+        StepOut(world, s, cage);
         Clear(c);
         return true;
     }
@@ -2724,7 +2745,7 @@ public sealed partial class FixtureRegistry
         var cage = c.InWhat is { } id ? Find(id) : null;
         bool escape = cage is not null && !c.Kidnapped && !VoluntaryRack(cage) && EscapeFlag(world, c, cage, escapeFlag, crimes);
         if (cage is not null && cage.Occupant == prisoner) cage.Occupant = CharacterId.None;
-        if (cage is not null) StepOut(table, s, cage);
+        if (cage is not null) StepOut(world, s, cage);
         Clear(c);
 
         if (!(cage is not null && crimes?.Factions.NotReal(cage.Owner) == true)) c.Escaped = escape;

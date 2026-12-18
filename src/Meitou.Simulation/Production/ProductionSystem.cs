@@ -891,14 +891,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// The original's closest navmesh point to a rock's walk aim (<c>FUN_1403a3ac0</c> with the cube <see cref="RockSnapReach"/> and the extent
-    /// <see cref="RockSnapExtent"/>, <see cref="RefitSnap"/>) where the walkability knows its faces, else the closest walkable point in
-    /// X/Z (<see cref="WalkableSpots.Closest"/>); null when there is none. The faces are taken out to the cube plus the clearance step's largest box
-    /// and its edge reach (5 extents), which may lie round a point found at the cube's side.
+    /// <see cref="RockSnapExtent"/>, <see cref="RefitSnap.TrySnap"/>) where the walkability knows its faces, else the closest walkable point in
+    /// X/Z (<see cref="WalkableSpots.Closest"/>); null when there is none.
     /// </summary>
     static Vector3? RockSnap(IWalkability walk, Vector3 aim)
     {
-        if (walk.SurfaceFaces(aim, RockSnapReach + 5 * RockSnapExtent) is { } faces)
-            return RefitSnap.Snap(faces, aim, RockSnapReach, RockSnapExtent);
+        if (RefitSnap.TrySnap(walk, aim, RockSnapReach, RockSnapExtent, out var snapped)) return snapped;
         if (!WalkableSpots.Closest(walk, new Vector2(aim.X, aim.Z), RockSnapReach, out var spot)) return null;
 
         return new Vector3(spot.X, walk.GroundHeight(spot.X, spot.Y, aim.Y), spot.Y);
