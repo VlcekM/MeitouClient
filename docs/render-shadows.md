@@ -8,8 +8,9 @@ rules: [formats/shadows.md](formats/shadows.md). Engine API: [renderer-native](r
 Faithful reproduces researched cascade fits/splits/casters/receiver. Meitou fits useful camera
 ranges, stable grids and soft filtering, plus terrain-horizon shadow beyond local caster range.
 Landmark maps use 2048² at shadow quality 0 or 1 and 4096² at quality 2 on both backends.
-`TerrainShadowMap`'s 2049² RG32F sweep scratch is a `TransientImagePool` image of `TransientPhase.Shadows` on Vulkan: no allocation when the
-sun moves, 34 MB less resident memory (**Observed** RTX 4090).
+`TerrainShadowMap` holds three persistent 2049² RG16F targets (48 MB total; occluder distance stored at `DistanceScale = 0.01`, outside sentinel
+`-60000`): one published map while the other two ping-pong incremental sun-turn rebuilds (`PassesPerFrame = 2`, atomic publish, 3-frame reuse
+cooldown; the initial build still finishes in one frame). Doubling passes stop early once the sun's drop exceeds the coarse heightmap's world span.
 
 Shadow-quality default2 uses4096²; Tab supports1024/2048/4096. The Meitou cascade count is the "Shadow cascades" row, 3 to 6, five
 by default (`ShadowPass.MeitouCascades`; the game's CSM keeps four); consumers must use current layer count/splits, not assume four tiles

@@ -20,6 +20,22 @@ namespace Meitou.Game.Rendering.Terrain;
 sealed unsafe class TerrainShadowMap : IDisposable
 {
     /// <summary>
+    /// Scale applied to occluder distances stored in the RG16F terrain shadow map so world-span distances (up to ~300,000 units) stay well within
+    /// half-float range without overflowing.
+    /// </summary>
+    public const float DistanceScale = 0.01f;
+
+    /// <summary>
+    /// Doubling passes run per frame during an incremental sun-turn rebuild once the initial map exists.
+    /// </summary>
+    const int PassesPerFrame = 2;
+
+    /// <summary>
+    /// Frames after publishing a completed map before reusing the previously published slot as a sweep target (covers frames in flight).
+    /// </summary>
+    const int ReuseCooldownFrames = 3;
+
+    /// <summary>
     /// Samples along the map's side (the coarse grid's).
     /// </summary>
     readonly int _size;
@@ -28,6 +44,11 @@ sealed unsafe class TerrainShadowMap : IDisposable
     /// World units between samples.
     /// </summary>
     readonly float _spacing;
+
+    /// <summary>
+    /// World height span of the coarse heightmap (max minus min): once a pass's sun drop exceeds this, farther samples cannot cast a shadow.
+    /// </summary>
+    float _maxHeightSpan;
 
     /// <summary>
     /// The coarse heights (R16).
@@ -51,7 +72,7 @@ sealed unsafe class TerrainShadowMap : IDisposable
 
     /// <summary>
     /// The sweep's uniforms: the map's side, the first pass, the step towards the sun (samples), the shadow top's drop over it and its
-    /// distance (units).
+    /// distance (scaled units).
     /// </summary>
     readonly UniformHandle _uSize, _uFirst, _uStep, _uDrop, _uDistance;
 
@@ -61,25 +82,15 @@ sealed unsafe class TerrainShadowMap : IDisposable
     readonly GpuSampler _linear;
 
     /// <summary>
-    /// The persistent RG32F target holding the finished shadow map.
+    /// Three persistent RG16F targets: <see cref="_publishedSlot"/> holds the completed map sampled by the scene while the other two ping-pong
+    /// incremental sweep passes without mutating the live map or aliasing transient memory.
     /// </summary>
-    readonly GpuTexture _target;
+    readonly GpuTexture[] _targets;
 
     /// <summary>
-    /// The persistent target with the linear, clamped sampler.
+    /// Each slot of <see cref="_targets"/> paired with <see cref="_linear"/>.
     /// </summary>
-    readonly SampledTexture _targetSampled;
-
-    /// <summary>
-    /// The sweep's other RG32F target, made at the first build and aliased in <see cref="TransientPhase.Shadows"/> (reuses the transient
-    /// render-target pool on Vulkan instead of holding a permanent 34 MB allocation or stalling on <c>vkAllocateMemory</c> at every sun rebuild).
-    /// </summary>
-    GpuTexture? _scratch;
-
-    /// <summary>
-    /// <see cref="_scratch"/> with the linear, clamped sampler.
-    /// </summary>
-    SampledTexture _scratchSampled;
+    readonly SampledTexture[] _sampled;
 
     /// <summary>
     /// The targets' attachment formats (colour only).
@@ -97,14 +108,50 @@ sealed unsafe class TerrainShadowMap : IDisposable
     GpuPipeline? _pipeline;
 
     /// <summary>
-    /// The sun direction the map was built for.
+    /// The slot of <see cref="_targets"/> currently published to the scene.
+    /// </summary>
+    int _publishedSlot;
+
+    /// <summary>
+    /// Frames elapsed since <see cref="_publishedSlot"/> last changed (delays starting the next incremental sweep until frames in flight finish).
+    /// </summary>
+    int _framesSincePublish = ReuseCooldownFrames;
+
+    /// <summary>
+    /// The sun direction the published map was built for.
     /// </summary>
     Vector3 _builtFor;
 
     /// <summary>
-    /// Whether <see cref="_target"/> holds a finished map for <see cref="_builtFor"/>.
+    /// Whether <see cref="_targets"/>[<see cref="_publishedSlot"/>] holds a finished map for <see cref="_builtFor"/>.
     /// </summary>
     bool _built;
+
+    /// <summary>
+    /// In-progress incremental sweep state: whether active, its target sun direction, horizontal direction, tangent, pass cursor, total passes,
+    /// and the two working slot indices.
+    /// </summary>
+    bool _sweeping;
+
+    /// <summary>
+    /// Target sun direction of the active incremental sweep.
+    /// </summary>
+    Vector3 _sweepSun;
+
+    /// <summary>
+    /// Normalized horizontal direction towards the sun for the active incremental sweep.
+    /// </summary>
+    Vector2 _sweepDirection;
+
+    /// <summary>
+    /// Elevation tangent (<c>toSun.Y / horizontal</c>) of the active incremental sweep.
+    /// </summary>
+    float _sweepTangent;
+
+    /// <summary>
+    /// Next doubling pass index to execute in the active incremental sweep, total passes, and the two ping-pong working slots.
+    /// </summary>
+    int _sweepPass, _sweepTotal, _sweepSlotA, _sweepSlotB;
 
     /// <summary>
     /// Rebuilt when the sun's direction has turned by more than this (radians; about 0.1°).
@@ -117,27 +164,33 @@ sealed unsafe class TerrainShadowMap : IDisposable
         Gpu = gpu;
         this._size = size;
         _spacing = WorldLayout.WorldSize / (float)(size - 1);
+        _maxHeightSpan = HeightSpan(coarse, size);
 
-        // GL's R16 and RG32F, one level each (VkGl sampled only level 0 of them: linear without mips), linear and clamped.
+        // GL's R16 and RG16F, one level each (linear without mips), linear and clamped.
         _linear = gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Linear, TextureMagFilter.Linear, TextureWrapMode.ClampToEdge,
             TextureWrapMode.ClampToEdge, TextureWrapMode.Repeat, false, DepthFunction.Lequal, false, 1, false, 0));
+        _targets = new GpuTexture[3];
+        _sampled = new SampledTexture[3];
         using (var batch = gpu.Uploads.Begin())
         {
             _heights = batch.Create(new TextureDesc(InternalFormat.R16, size, size, Name: "terrain shadow map heights"));
             batch.Write(_heights, 0, 0, new PixelRect(0, 0, (uint)size, (uint)size),
                 System.Runtime.InteropServices.MemoryMarshal.AsBytes(coarse.AsSpan(0, size * size)));
-            _target = batch.Create(new TextureDesc(InternalFormat.Rg32F, size, size,
-                Use: TextureUse.Sampled | TextureUse.ColourTarget, Name: "terrain shadow map"));
+            for (int i = 0; i < _targets.Length; i++)
+            {
+                _targets[i] = batch.Create(new TextureDesc(InternalFormat.Rg16F, size, size,
+                    Use: TextureUse.Sampled | TextureUse.ColourTarget, Name: $"terrain shadow map {i}"));
+                _sampled[i] = new SampledTexture(_linear, _targets[i].View());
+            }
         }
 
         _heightsSampled = new SampledTexture(_linear, _heights.View());
-        _targetSampled = new SampledTexture(_linear, _target.View());
 
         // Native (docs/renderer-native.md 7.1, wave 3 agent B, step P): VkGl's SPIR-V and layout, made once, never inside a draw.
         _sweep = LegacyProgram.Create(gpu, ShadowShaders.FullscreenVertex, MeitouShadowShaders.SweepFragment, "terrain shadow sweep");
         (_sourceSlot, _uSize, _uFirst, _uStep, _uDrop, _uDistance) = (_sweep.Sampler("uSource"), _sweep.Uniform("uSize"), _sweep.Uniform("uFirst"),
             _sweep.Uniform("uStep"), _sweep.Uniform("uDrop"), _sweep.Uniform("uDistance"));
-        _format = new AttachmentFormats(_target.Desc.Format, InternalFormat.None);
+        _format = new AttachmentFormats(_targets[0].Desc.Format, InternalFormat.None);
 
         // What VkGl made of the GL state the sweep set (no culling, depth or blending; all channels; filled).
         _state = new DrawState(CullMode.None, FrontFaceDirection.Ccw, false, false, DepthFunction.Lequal, false, 0, 0, BlendState.Off,
@@ -152,7 +205,7 @@ sealed unsafe class TerrainShadowMap : IDisposable
     /// <summary>
     /// The finished map with its sampler (linear, clamped); null before the first build or when the sun is too high for any terrain shadow.
     /// </summary>
-    public SampledTexture? Sampled => _built ? _targetSampled : null;
+    public SampledTexture? Sampled => _built ? _sampled[_publishedSlot] : null;
 
     /// <summary>
     /// Samples along the map's side.
@@ -186,7 +239,45 @@ sealed unsafe class TerrainShadowMap : IDisposable
                 System.Runtime.InteropServices.MemoryMarshal.AsBytes(coarse.AsSpan(0, _size * _size)));
         }
 
+        _maxHeightSpan = HeightSpan(coarse, _size);
         _built = false;
+        _sweeping = false;
+    }
+
+    /// <summary>
+    /// Computes the maximum height difference across <paramref name="coarse"/> in world units (R16 normalized × 9800).
+    /// </summary>
+    static float HeightSpan(ushort[] coarse, int size)
+    {
+        int count = Math.Min(coarse.Length, size * size);
+        if (count == 0) return 9800f;
+
+        ushort min = ushort.MaxValue, max = 0;
+        for (int i = 0; i < count; i++)
+        {
+            ushort v = coarse[i];
+            if (v < min) min = v;
+            if (v > max) max = v;
+        }
+
+        return (max - min) * (9800f / 65535f);
+    }
+
+    /// <summary>
+    /// Counts doubling passes required for <paramref name="tangent"/>: stops once a step's sun drop exceeds <see cref="_maxHeightSpan"/>, beyond
+    /// which no terrain sample can occlude any point in the world.
+    /// </summary>
+    int RequiredPasses(float tangent)
+    {
+        int passes = 1;
+        while ((1 << (passes - 1)) < _size)
+        {
+            float nextStep = 1 << (passes - 1);
+            if (tangent > 0f && nextStep * _spacing * tangent > _maxHeightSpan) break;
+            passes++;
+        }
+
+        return passes;
     }
 
     /// <summary>
@@ -195,48 +286,99 @@ sealed unsafe class TerrainShadowMap : IDisposable
     public static bool Applies(Vector3 toSun) => toSun.X * toSun.X + toSun.Z * toSun.Z > 1e-6f;
 
     /// <summary>
-    /// Rebuilds the map when the sun has moved since the last build: one native segment of its own (outside any pass), each doubling pass its own
-    /// rendering into one target reading the other, a full barrier between passes. Leaves GL's state as it was.
+    /// Advances or starts the doubling sweep when the sun has moved since the last build. The first build completes in one frame; subsequent sun
+    /// turns run <see cref="PassesPerFrame"/> passes per frame into the two idle slots and publish atomically on the final pass.
     /// </summary>
     public bool Update(Vector3 toSun)
     {
+        if (_framesSincePublish < ReuseCooldownFrames) _framesSincePublish++;
+
         toSun = Vector3.Normalize(toSun);
         if (!Applies(toSun))
         {
             _built = false;
+            _sweeping = false;
             return false;
         }
 
-        if (_built && Vector3.Dot(toSun, _builtFor) > MathF.Cos(RebuildAngle)) return false;
+        bool jumped = false;
+        if (!_sweeping)
+        {
+            if (_built && Vector3.Dot(toSun, _builtFor) > MathF.Cos(RebuildAngle)) return false;
+            if (_built && _framesSincePublish < ReuseCooldownFrames) return false;
+            jumped = _built && Vector3.Dot(toSun, _builtFor) < 0.99f;
+            BeginSweep(toSun);
+        }
+        else if (Vector3.Dot(toSun, _sweepSun) < 0.99f)
+        {
+            // A large sun jump (time skip, save load, editor hour slider) discards the stale incremental sweep and finishes synchronously.
+            jumped = true;
+            BeginSweep(toSun);
+        }
 
         var watch = Stopwatch.StartNew();
+        int batch = !_built || jumped ? _sweepTotal : PassesPerFrame;
+        int end = Math.Min(_sweepPass + batch, _sweepTotal);
+        RunPasses(_sweepPass, end);
+        _sweepPass = end;
+
+        if (_sweepPass >= _sweepTotal)
+        {
+            _publishedSlot = WriteSlot(_sweepTotal - 1);
+            _framesSincePublish = 0;
+            _built = true;
+            _builtFor = _sweepSun;
+            _sweeping = false;
+            Builds++;
+        }
+
+        LastBuildCpuMs = watch.Elapsed.TotalMilliseconds;
+        return true;
+    }
+
+    /// <summary>
+    /// Initializes a new doubling sweep for <paramref name="toSun"/> into the two slots not currently published.
+    /// </summary>
+    void BeginSweep(Vector3 toSun)
+    {
         float horizontal = MathF.Sqrt(toSun.X * toSun.X + toSun.Z * toSun.Z);
-        var direction = new Vector2(toSun.X, toSun.Z) / horizontal;   // samples (x, z) towards the sun
-        float tangent = toSun.Y / horizontal;
+        _sweepSun = toSun;
+        _sweepDirection = new Vector2(toSun.X, toSun.Z) / horizontal;
+        _sweepTangent = toSun.Y / horizontal;
+        _sweepTotal = RequiredPasses(_sweepTangent);
+        _sweepPass = 0;
+        _sweepSlotA = (_publishedSlot + 1) % _targets.Length;
+        _sweepSlotB = (_publishedSlot + 2) % _targets.Length;
+        _sweeping = true;
+    }
 
-        int passes = 1;
-        while ((1 << (passes - 1)) < _size) passes++;
+    /// <summary>
+    /// The slot index written by pass <paramref name="pass"/> of the active sweep.
+    /// </summary>
+    int WriteSlot(int pass) => (pass & 1) == 0 ? _sweepSlotA : _sweepSlotB;
 
-        var scratch = Scratch();
-        Gpu.BeginTransientPhase(TransientPhase.Shadows);
-
-        // Start on _target (0) for an odd pass count or scratch (1) for an even one so the final pass always lands in _target.
-        int write = (passes - 1) & 1;
+    /// <summary>
+    /// Records passes [<paramref name="from"/>, <paramref name="to"/>) of the active doubling sweep.
+    /// </summary>
+    void RunPasses(int from, int to)
+    {
         _pipeline ??= Gpu.Pipelines.Get(_state.Pipeline(_sweep.Program, _sweep.VertexLayout([]), PrimitiveType.Triangles, _format,
             "terrain shadow sweep"));
         var viewport = new PixelViewport(0, 0, _size, _size, 0, 1);
         var scissor = new PixelRect(0, 0, (uint)_size, (uint)_size);
         _sweep.Set(_uSize, (float)_size);
         var cmd = Gpu.BeginNative("terrain shadow sweep");
-        for (int pass = 0; pass < passes; pass++)
+        for (int pass = from; pass < to; pass++)
         {
-            float step = pass == 0 ? 1 : 1 << (pass - 1);   // the first pass reaches one sample, the k-th 2^(k-1) more
+            float step = pass == 0 ? 1 : 1 << (pass - 1);
+            int writeSlot = WriteSlot(pass);
+            var source = pass == 0 ? _heightsSampled : _sampled[WriteSlot(pass - 1)];
             _sweep.Set(_uFirst, pass == 0 ? 1 : 0);
-            _sweep.Set(_uStep, direction.X * step, direction.Y * step);
-            _sweep.Set(_uDrop, step * _spacing * tangent);
-            _sweep.Set(_uDistance, step * _spacing);
-            _sweep.Bind(_sourceSlot, pass == 0 ? _heightsSampled : write == 0 ? _scratchSampled : _targetSampled);
-            var target = write == 0 ? _target : scratch;
+            _sweep.Set(_uStep, _sweepDirection.X * step, _sweepDirection.Y * step);
+            _sweep.Set(_uDrop, step * _spacing * _sweepTangent);
+            _sweep.Set(_uDistance, step * _spacing * DistanceScale);
+            _sweep.Bind(_sourceSlot, source);
+            var target = _targets[writeSlot];
             cmd.BeginRendering(new RenderingDesc(new RenderTarget(target.Attachment(), LoadOp.DontCare, default), default, _size, _size));
             cmd.SetViewport(viewport);
             cmd.SetScissor(scissor);
@@ -247,32 +389,10 @@ sealed unsafe class TerrainShadowMap : IDisposable
             _sweep.Flush(cmd);
             cmd.Draw(3);
             cmd.EndRendering();
-            cmd.Order();   // the next pass reads what this one wrote (VkGl: a full barrier before each pass)
-            write = 1 - write;
+            cmd.Order();
         }
 
         Gpu.EndNative(cmd);
-        _built = true;
-        _builtFor = toSun;
-        Builds++;
-        LastBuildCpuMs = watch.Elapsed.TotalMilliseconds;
-        return true;
-    }
-
-    /// <summary>
-    /// The sweep's scratch target, made on first use.
-    /// </summary>
-    GpuTexture Scratch()
-    {
-        if (_scratch is not null) return _scratch;
-
-        _scratch = Gpu.CreateTexture(new TextureDesc(InternalFormat.Rg32F, _size, _size,
-            Use: TextureUse.Sampled | TextureUse.ColourTarget, Name: "terrain shadow map scratch")
-        {
-            Transient = TransientLifetime.Single(TransientPhase.Shadows),
-        });
-        _scratchSampled = new SampledTexture(_linear, _scratch.View());
-        return _scratch;
     }
 
     /// <summary>
@@ -280,8 +400,7 @@ sealed unsafe class TerrainShadowMap : IDisposable
     /// </summary>
     public void Dispose()
     {
-        _target.Dispose();
-        _scratch?.Dispose();
+        foreach (var t in _targets) t.Dispose();
         _heights.Dispose();
         _sweep.Dispose();
     }
