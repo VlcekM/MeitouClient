@@ -138,7 +138,7 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         public GiProbes.Constants Probes;
 
         /// <summary>
-        /// x <see cref="Reach"/>, y <see cref="SampleClamp"/>.
+        /// x <see cref="Reach"/>, y <see cref="SampleClamp"/>, z the smoothed rocks' deviation (<see cref="GiScene.FoliageLodParams"/>).
         /// </summary>
         public Vector4 Reach;
 
@@ -429,7 +429,7 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     void TraceCells(CommandList cmd, (GpuProgram Program, GpuComputePipeline Pipeline) trace, DescriptorImageInfo* images,
         in GiProbes.Constants probeConstants, in ViewConstants view, bool clouds)
     {
-        var constants = new TraceConstants { Probes = probeConstants, Reach = new Vector4(Reach, SampleClamp, 0, 0), View = view };
+        var constants = new TraceConstants { Probes = probeConstants, Reach = new Vector4(Reach, SampleClamp, scene.FoliageLodParams.Z, 0), View = view };
         var block = ctx.Frame.Constants.Write<TraceConstants>(new ReadOnlySpan<TraceConstants>(&constants, 1), 256);
         var top = scene.Top!.Handle;
         var asWrite = new WriteDescriptorSetAccelerationStructureKHR

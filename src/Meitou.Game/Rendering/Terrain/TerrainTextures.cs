@@ -799,6 +799,11 @@ public sealed unsafe class TerrainTextures : IDisposable
         public float Steep;
 
         /// <summary>
+        /// Its normal map is authored the other way round from the game's frame (<see cref="NormalFrame"/>), known once its far layers are decoded.
+        /// </summary>
+        public bool MirrorRed;
+
+        /// <summary>
         /// The last frame and <see cref="UpdateBiomes"/> stamp it was within its near range.
         /// </summary>
         public long Used;
@@ -839,7 +844,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// <summary>
     /// A pair's layers decoded for a specific <paramref name="NearTier"/> (null: far arrays, with its height).
     /// </summary>
-    sealed record Decoded(Pair Pair, NearTier? NearTier, byte[][]? Diffuse, byte[][]? Normal, byte[][]? Height, float Steep = 0);
+    sealed record Decoded(Pair Pair, NearTier? NearTier, byte[][]? Diffuse, byte[][]? Normal, byte[][]? Height, float Steep = 0, bool MirrorRed = false);
 
     /// <summary>
     /// There are biomes to draw (set once the arrays are made).
@@ -1288,12 +1293,13 @@ public sealed unsafe class TerrainTextures : IDisposable
                 var n = nearTier is not null
                     ? LoadNearNormal(_assets, pair.Normal, size, local)
                     : LoadFarNormal(_assets, pair.Normal, farSourceSize, size, local);
+                bool mirror = nearTier is null && LoadNormalFrame(_assets, pair.Normal);
                 float steep = 0;
                 var h = nearTier is null && HeightWanted
                     ? LoadHeight(_assets, pair.Normal, HeightSize, _softness.Relief(pair.Diffuse), out steep)
                     : null;
                 foreach (var m in local) _problems.Enqueue(m);
-                result = new Decoded(pair, nearTier, d, n, h, steep);
+                result = new Decoded(pair, nearTier, d, n, h, steep, mirror);
             }
             catch (Exception e)
             {
@@ -1332,7 +1338,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             return;
         }
 
-        if (tier is null) pair.Steep = d.Height is null ? 0 : d.Steep;
+        if (tier is null) (pair.Steep, pair.MirrorRed) = (d.Height is null ? 0 : d.Steep, d.MirrorRed);
         QueueLayers(tier, slot, d.Diffuse, d.Normal, uploads);
         if (tier is null && _heightArray is not null && d.Height is not null)
         {
@@ -1930,7 +1936,7 @@ public sealed unsafe class TerrainTextures : IDisposable
 
     /// <summary>
     /// A biome becomes resident once all its texture pairs are in the far arrays: its parameter row is written then (texels 0 and 1 the far
-    /// indices, 1's W the relief factor GroundRelief.BiomeFactor, 13 and 14 the encoded near tier/slots, -1 for none).
+    /// indices, 1's W the relief factor GroundRelief.BiomeFactor, 12's Z the mask of its pairs whose normal map is mirrored (<see cref="MirrorMask"/>), 13 and 14 the encoded near tier/slots, -1 for none).
     /// </summary>
     void Refresh(int b)
     {
@@ -1952,13 +1958,24 @@ public sealed unsafe class TerrainTextures : IDisposable
             new(bt.GroundColour, bt.FadeDistance > 0 ? 1 / bt.FadeDistance : 0),
             new(k, bt.DistortAmplitude * 0.01f, 0, 0),
             new(bt.Absorbance[0], bt.Absorbance[1], bt.Absorbance[2], bt.Absorbance[3]),   // base, slope, cliff, grass
-            new(bt.Absorbance[4], bt.Absorbance[5], 0, 0),                                 // dirt, road
+            new(bt.Absorbance[4], bt.Absorbance[5], MirrorMask(s.Pairs), 0),              // dirt, road, the mirrored normal maps
             new(n[0], n[1], n[2], n[3]),
             new(n[4], n[5], 0, 0),
         ];
         WriteRow(b, 0, row);
         s.Resident = true;
         _cellsDirty = true;
+    }
+
+    /// <summary>
+    /// Bit k set when the pair k (the row's order: base, slope, cliff, grass, dirt, road) has a mirrored normal map (<see cref="NormalFrame"/>).
+    /// </summary>
+    static float MirrorMask(IReadOnlyList<Pair> pairs)
+    {
+        int mask = 0;
+        for (int k = 0; k < pairs.Count; k++)
+            if (pairs[k].MirrorRed) mask |= 1 << k;
+        return mask;
     }
 
     /// <summary>
@@ -2479,6 +2496,31 @@ public sealed unsafe class TerrainTextures : IDisposable
             : DecodeNearNormal(assets, name, nearSize, shift, problems);
         if (cacheFile is not null) WriteNormalCache(cacheFile, levels);
         return levels;
+    }
+
+    /// <summary>
+    /// True when the normal map <paramref name="name"/> is authored the other way round from the game's frame (<see cref="NormalFrame.IsMirrored"/>,
+    /// read from its levels of <see cref="NormalFrame.WholeSize"/>² and <see cref="NormalFrame.LocalSize"/>²). The verdict is kept in a one-byte
+    /// cache file of its own, so a map is read for it once; false for a layer without a file.
+    /// </summary>
+    static bool LoadNormalFrame(AssetLocator assets, string? name)
+    {
+        string? cacheFile = NormalCachePath(assets, name, "frame1");
+        try
+        {
+            if (cacheFile is not null && File.Exists(cacheFile) && File.ReadAllBytes(cacheFile) is { Length: 1 } cached) return cached[0] == 1;
+
+            if (ReadImage(assets, name, NormalFrame.WholeSize) is not { } whole || ReadImage(assets, name, NormalFrame.LocalSize) is not { } local)
+                return false;
+
+            bool mirrored = NormalFrame.IsMirrored(Resize(whole, NormalFrame.WholeSize), Resize(local, NormalFrame.LocalSize));
+            if (cacheFile is not null) File.WriteAllBytes(cacheFile, [mirrored ? (byte)1 : (byte)0]);
+            return mirrored;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -3006,13 +3048,17 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// The height levels of a layer for <see cref="GroundRelief"/>, R8 with mips: its normal map decoded at <paramref name="size"/>² and integrated
     /// (<see cref="NormalHeight.FromNormals"/>, in the frame the game lights it in), and <paramref name="steep"/> 1 / (side × the height's
     /// steepness): the depth, as a fraction of the tile, that gives a root-mean-square slope of 1. Null for a normal map that is missing or cannot be
-    /// read (the layer stays flat). <paramref name="relief"/>: the share of its depth the layer keeps (<see cref="GroundSoftness.Relief"/>).
+    /// read (the layer stays flat). <paramref name="relief"/>: the share of its depth the layer keeps (<see cref="GroundSoftness.Relief"/>). A map found
+    /// mirrored (<see cref="LoadNormalFrame"/>) is integrated with its red turned round, the surface it is authored as, which is how
+    /// <see cref="NormalFrame.Fix"/> (the default) lights it.
     /// </summary>
     static byte[][]? LoadHeight(AssetLocator assets, string? normalName, int size, float relief, out float steep)
     {
         steep = 0;
         if (ReadImage(assets, normalName, size) is not { } normals) return null;
-        var height = NormalHeight.FromNormals(Resize(normals, size), size, out float steepness, GroundRelief.Tilt);
+
+        bool mirrored = LoadNormalFrame(assets, normalName);
+        var height = NormalHeight.FromNormals(Resize(normals, size), size, out float steepness, GroundRelief.Tilt, mirrored);
         // The table's share of the depth (GroundSoftness.Relief: 1 unless a line gives the texture another), through the depth rule's power.
         steep = steepness > 0 && relief > 0 ? MathF.Pow(relief, 1 / MathF.Max(GroundRelief.ScaleFollow, 0.05f)) / (size * steepness) : 0;
         var levels = new byte[(int)Math.Log2(size) + 1][];

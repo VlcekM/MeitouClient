@@ -4467,6 +4467,21 @@ msgstr "看进隐藏了屋顶的建筑时，开放的房间上方不会落下雨
 msgid "Ground in buried ruins"
 msgstr "掩埋废墟中的地面"
 
+msgid "Ground normal maps"
+msgstr "地面法线贴图"
+
+msgid "as shipped"
+msgstr "与原版一致"
+
+msgid "mirrored maps fixed"
+msgstr "已修正镜像的贴图"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "游戏会把一些地面法线贴图（如沙地的）镜像着打光，因为它们是以红色作为沿贴图u方向的斜率制作的，所以沙纹看起来像柔和的斑块；Meitou根据贴图的斜率在游戏坐标系中是否构成一个曲面来找出它们，并把红色通道翻转"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "让被镜像的地面法线贴图按正确方向受光，使沙纹保持原本的形状。"
+
 msgid "The ash filling a half-buried Ash Dome ruin stays drawn while your characters are in it, and they are ordered onto it. The game hides the ground inside the ruin, showing buried floors nobody can reach under characters that seem to walk on air."
 msgstr "你的角色在半掩埋的灰烬穹顶废墟中时，填满废墟的灰烬仍然被绘制，角色也会被命令站到上面。游戏会隐藏废墟内的地面，露出无人能到达的掩埋地板，角色看起来像在空中行走。"
 

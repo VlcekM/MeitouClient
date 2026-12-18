@@ -462,8 +462,11 @@ static class TracedSunShaders
             bool inside = street && side.y > 0.5 && enclosed(p.eye.xyz + at);
             // A rock drawn at a generated level (FoliageLod) lies up to the level's tolerance off the full rock the rays see: from under it a ray left
             // through the full rock and shadowed its own surface, in dark caps and patches on far rocks the cascades never had (they draw the level). A rock
-            // left by a back face within that deviation is passed; one met by its front (the ground at its foot) still shadows.
+            // left by a back face within that deviation is passed; one met by its front (the ground at its foot) still shadows. A smoothed rock (RockSmoothing,
+            // lod.z its deviation in units) lies as far under its flat triangles where its relief sinks it: the sun's ray left the rock and shadowed it in
+            // islands the relief's shape.
             float levelled = p.lod.x > 0.0 ? pixel * p.lod.x * (p.lod.y > 0.0 ? max(1.0, dist / p.lod.y) : 1.0) * slope : 0.0;
+            levelled = max(levelled, p.lod.z * slope);
             float t = receiver == 3u && dot(side, dir) < 0.0 ? (worn ? 1e-3 : bodyBlocks(p.eye.xyz + at - side * (0.002 + pixel * 0.25), dir)) : solidBlocks(o, dir, tMin, !interior && receiver != 3u && !inside, street && !inside, levelled);
             if (t <= 0.0)
             {

@@ -405,8 +405,8 @@ internal sealed unsafe class GiScene : IDisposable
     public Vector4 GrassRayParams => Casters && _grass is not null ? _grass.RayParams : default;
 
     /// <summary>
-    /// The foliage's generated levels as the traced sun's rays take them (<see cref="FoliageRenderer.RayLodParams"/>), from the last
-    /// <see cref="Update"/>.
+    /// The foliage's generated levels as the traced sun's rays take them (<see cref="FoliageRenderer.RayLodParams"/>), with z the smoothed rocks'
+    /// deviation (<see cref="Terrain.RockSmoothing.RayDeviation"/>), from the last <see cref="Update"/>.
     /// </summary>
     public Vector4 FoliageLodParams { get; private set; }
 
@@ -651,7 +651,7 @@ internal sealed unsafe class GiScene : IDisposable
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         _frame++;
         _eye = eye;
-        FoliageLodParams = foliage?.RayLodParams ?? default;
+        FoliageLodParams = (foliage?.RayLodParams ?? default) with { Z = Terrain.RockSmoothing.RayDeviation };
 
         // The scene's step (LazyScene): commit is true on the frames where the eye is in another cell than on the last commit (always, with the old
         // behaviour).

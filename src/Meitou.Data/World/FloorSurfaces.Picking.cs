@@ -236,7 +236,7 @@ public sealed partial class FloorSurfaces
     /// The distance along <paramref name="direction"/> from <paramref name="origin"/> to triangle <paramref name="a"/>, <paramref name="b"/>,
     /// <paramref name="c"/> (either winding); null when the ray misses it or it lies behind.
     /// </summary>
-    internal static float? RayTriangle(Vector3 origin, Vector3 direction, Vector3 a, Vector3 b, Vector3 c)
+    public static float? RayTriangle(Vector3 origin, Vector3 direction, Vector3 a, Vector3 b, Vector3 c)
     {
         var edge = b - a;
         var cross = Vector3.Cross(direction, c - a);

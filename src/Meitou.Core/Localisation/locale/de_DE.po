@@ -1434,6 +1434,21 @@ msgstr "Entfernung der Bodenverschiebung (m)"
 msgid "Ground in buried ruins"
 msgstr "Boden in verschütteten Ruinen"
 
+msgid "Ground normal maps"
+msgstr "Bodennormalmaps"
+
+msgid "as shipped"
+msgstr "wie ausgeliefert"
+
+msgid "mirrored maps fixed"
+msgstr "gespiegelte Maps korrigiert"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "das Spiel beleuchtet einige Boden-Normalmaps, etwa die des Sandes, gespiegelt, weil sie mit Rot als Neigung gegen das u der Textur erstellt sind, sodass Sandwellen wie weiche Flecken aussehen; Meitou erkennt diese Maps daran, ob ihre Neigungen im Bezugssystem des Spiels eine Fläche bilden, und dreht ihren Rotkanal um"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "Beleuchtet die gespiegelten Normalmaps des Bodens richtig herum, damit Sandwellen ihre Form behalten."
+
 msgid "Ground parallax"
 msgstr "Boden-Parallax"
 

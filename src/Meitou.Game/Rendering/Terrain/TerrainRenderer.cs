@@ -353,6 +353,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly TerrainHeightBounds _bounds;
 
     /// <summary>
+    /// The terrain's conservative height bounds pyramid (for culling decal cells against the camera frustum).
+    /// </summary>
+    internal TerrainHeightBounds Bounds => _bounds;
+
+    /// <summary>
     /// The drawn fine window.
     /// </summary>
     HeightWindow _fine;
@@ -2100,7 +2105,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         bool cliffCarried = !patches || c.CliffDisplace.X > 0;
         c.CliffScale = GroundRelief.CliffScale * (cliffCarried ? 1 : GroundRelief.CliffMarchAlone);
         c.CliffExtra = new Vector4(cliffTess ? GroundRelief.CliffRidgeRefinePixels : 0,
-            (cliffTess && GroundRelief.CliffDisplaceDepth > 0) || rockTess ? 1 : 0, 0, 0);
+            (cliffTess && GroundRelief.CliffDisplaceDepth > 0) || rockTess ? 1 : 0, NormalFrame.Fix ? 1 : 0, 0);
         c.FieldTiles = Index(set.Field, BindlessKind.UintTexture2D, _standInUInt);
         if (patches && textured && t.FieldCount > 0)
             (c.FieldOrigin, c.FieldTile, c.FieldColumns, c.FieldCount) = (t.FieldOrigin, t.FieldTile, t.FieldColumns, t.FieldCount);

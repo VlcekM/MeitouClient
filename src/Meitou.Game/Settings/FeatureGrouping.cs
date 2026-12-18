@@ -70,6 +70,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
             WorldFrame.GroundReliefQualitySlider, "Rock smoothing (tessellation)"],
             "Terrain relief", "Depth on the ground and smoother rocks and hills, from tessellation and parallax."),
         new("Ground trails", "Ground trails", []),
+        new("Ground normal maps", "Ground normal maps", []),
 
         // Vegetation
         new("Foliage ranges", "Foliage ranges", ["Foliage draw distance x", "Foliage LOD distance x (lod Meitou)", "Large foliage range (F6 Meitou)",

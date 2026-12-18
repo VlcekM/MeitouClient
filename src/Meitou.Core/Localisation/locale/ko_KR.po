@@ -1434,6 +1434,21 @@ msgstr "지면 변위 거리 (m)"
 msgid "Ground in buried ruins"
 msgstr "묻힌 유적의 지면"
 
+msgid "Ground normal maps"
+msgstr "지면 노멀 맵"
+
+msgid "as shipped"
+msgstr "원작 그대로"
+
+msgid "mirrored maps fixed"
+msgstr "뒤집힌 맵 수정"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "게임은 빨강을 텍스처 u 방향의 기울기로 만든 일부 지면 노멀 맵(모래 등)을 좌우가 뒤집힌 채로 비추어, 모래 물결이 부드러운 얼룩처럼 보입니다. Meitou는 기울기가 게임의 좌표계에서 하나의 면을 이루는지로 그런 맵을 찾아 빨강 채널을 뒤집습니다"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "뒤집힌 지면 노멀 맵을 올바른 방향으로 비추어 모래 물결이 제 모양을 유지하게 합니다."
+
 msgid "Ground parallax"
 msgstr "지면 시차"
 

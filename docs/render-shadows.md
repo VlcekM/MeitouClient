@@ -158,7 +158,11 @@ its own surface: dark caps and patches on far rocks that the cascades, which dra
 rock's back face (record kind Terrain under a foliage mask) within that deviation times the slope is traced again from there; a rock met by its
 front, as from the ground at its foot, still shadows. **Observed** (2026-12-02, 1920x1080, DLSS at 0.83, the balanced rock on the hills west of the
 Hub about 3,000 units off, traced at every depth): the cap and the patches gone, as with `Foliage levels` off; the hybrid's cascades had
-neither.
+neither. A smoothed rock ([render-terrain](render-terrain.md#rocks)) is drawn up to its relief's limit (`ReliefDepth`) plus the Phong
+curve's (`RockSmoothing.PhongDeviation`, 4) under the flat mesh: that sum (`RockSmoothing.RayDeviation`, the mask's `lod.z`, 0 while the rocks
+are drawn flat) times the slope is the least deviation passed. **Observed** (2026-12-15, the Southern Hive's rock spires at 14:00, the user's
+settings, new game, paused, before and after builds): dark islands the relief's shape over the sunlit rocks, darkened further by the radiance cache,
+gone; pixels under 40 of 255 in the view 26.1 % before, 12.1 % after (the overhangs' own shadows), 2 % with `Rock smoothing` off.
 
 **Rocks at the drawn level**: a TERRAIN-mode rock is in the scene at the generated level the main view draws it at, chosen when the foliage block is
 gathered by the cull kernel's rule (`FoliageRenderer.RayLevel`: the coarsest level whose deviation in pixels stays within the tolerance, grown past

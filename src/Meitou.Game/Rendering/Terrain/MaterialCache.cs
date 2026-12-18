@@ -1146,6 +1146,7 @@ sealed class MaterialCache : IDisposable
         h.Add(c.ScaleFollow);
         h.Add(c.Parallax);
         h.Add(c.CliffScale);
+        h.Add(c.CliffExtra.Z);
         return h.ToHashCode();
     }
 }
