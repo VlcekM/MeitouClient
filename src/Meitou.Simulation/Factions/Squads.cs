@@ -205,6 +205,16 @@ public sealed class Squad
     /// </summary>
     public Ai.Blackboard? Ai { get; set; }
     /// <summary>
+    /// A player's squad's board of its faction's <c>AI fallback</c> packages, whose running package's role lists its members weigh while it is not
+    /// autonomous (<see cref="Ai.AiSystem.PlayerSideBoard"/>); null when the faction lists none. Made from the data on the AI's schedule step, so
+    /// not saved or hashed.
+    /// </summary>
+    internal Ai.Blackboard? FallbackAi { get; set; }
+    /// <summary>
+    /// The faction <see cref="FallbackAi"/> was made for; -1 before it was made.
+    /// </summary>
+    internal int FallbackFaction { get; set; } = -1;
+    /// <summary>
     /// The requests filed on the squad's platoon blackboard for its members to weigh (<see cref="Ai.BoardRequests"/>); null until the first one.
     /// </summary>
     internal Ai.BoardRequests? Requests { get; set; }

@@ -395,13 +395,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// The blackboard a player-faction mind chooses under: an autonomous squad's own (its package, home and town; Meitou only,
-    /// <see cref="SquadAutonomy"/>), else the empty one (the player's platoon runs no package).
+    /// <see cref="SquadAutonomy"/>), else the board of its faction's <c>AI fallback</c> packages (<see cref="Squad.FallbackAi"/>,
+    /// <see cref="StepFallbackBoard"/>), else the empty one (a player's platoon of a faction with no fallback runs no package).
     /// </summary>
-    internal static Blackboard PlayerSideBoard(Squad squad) => squad is { Autonomous: true, Ai: { } board } ? board : EmptyBoard;
+    internal static Blackboard PlayerSideBoard(Squad squad) =>
+        squad is { Autonomous: true, Ai: { } board } ? board : squad.FallbackAi ?? EmptyBoard;
 
     /// <summary>
-    /// The role list a player-faction mind's tiers score: its autonomous squad's package list for its role (<see cref="PlayerSideBoard"/>; none for
-    /// any other player squad). An obeying slave's master's Slave list is the job passes' (<see cref="ObeyedRoles"/>).
+    /// The role list a player-faction mind's tiers score: the list for its role of its autonomous squad's package, else of its faction's fallback
+    /// package (<see cref="PlayerSideBoard"/>; none without either). An obeying slave's master's Slave list is the job passes'
+    /// (<see cref="ObeyedRoles"/>).
     /// </summary>
     internal static IReadOnlyList<AiGoal> PlayerSideRoles(World world, Squad squad, CharacterId id, CharacterCold cold) =>
         PackageRoles(world, squad, PlayerSideBoard(squad), id, cold);
@@ -4480,7 +4483,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// <summary>
     /// Every member of a player's squad (<see cref="IsPlayers"/>) gets a player-faction mind (<see cref="AiMind.PlayerSide"/>) when it has none of
     /// that squad, an autonomous squad's members too (their roles are its package's, <see cref="PlayerSideRoles"/>); its work town is stamped
-    /// (<see cref="StampWorkTown"/>). Serial, before the look and the think, so every player-faction character with a squad runs the chooser.
+    /// (<see cref="StampWorkTown"/>); the squad's fallback board is made and stepped (<see cref="StepFallbackBoard"/>). Serial, before the look and
+    /// the think, so every player-faction character with a squad runs the chooser.
     /// </summary>
     void PlayerSideMinds(World world)
     {
@@ -4488,6 +4492,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             if (!IsPlayers(world, squad)) continue;
 
+            StepFallbackBoard(squad);
             for (int k = 0; k < squad.Members.Count; k++)
             {
                 GivePlayerSideMind(world, squad, k);
@@ -4495,6 +4500,32 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             }
         }
     }
+
+    /// <summary>
+    /// A player's squad runs its faction's <c>AI fallback</c> packages: the Platoon constructor adds them to every platoon, the player's too
+    /// (<c>FUN_1407ee2d0</c> → <c>FUN_140271fd0</c>), and the chooser's tiers read the running package's role lists with no player test
+    /// (<c>FUN_140510d60</c>; <b>Verified</b>, docs/game/ai.md "Other records that touch the AI"). Its board of them (<see cref="Squad.FallbackAi"/>)
+    /// is made when it has none for the squad's faction, then stepped without the class rules (<see cref="Blackboard.Update"/>: a lone slot-0
+    /// package runs, of several a plain one): Meitou acts out none of a player's squad's packages but their role lists. None while the faction
+    /// lists no fallback, as the base data's player faction.
+    /// </summary>
+    void StepFallbackBoard(Squad squad)
+    {
+        if (squad.FallbackFaction != squad.Faction)
+        {
+            var fallback = PlayerFactionId(squad.Faction) is { } id ? data.Ai.Fallback(id) : [];
+            squad.FallbackAi = fallback.Count == 0 ? null : new Blackboard(fallback.Select(p => new SlottedPackage(0, p)));
+            squad.FallbackFaction = squad.Faction;
+        }
+
+        squad.FallbackAi?.Update();
+    }
+
+    /// <summary>
+    /// The FACTION record a player-faction character or squad of <paramref name="faction"/> takes its lists from: its own, else the base player
+    /// faction's (multiplayer clan factions are made at runtime with no record of their own).
+    /// </summary>
+    string? PlayerFactionId(int faction) => data.FactionId(faction) ?? data.FactionId(data.PlayerFaction);
 
     /// <summary>
     /// Member <paramref name="k"/> gets its player-faction mind when it is of the player's faction (<c>+0x250</c>; not a prisoner the squad keeps),
@@ -4532,9 +4563,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     IReadOnlyList<AiGoal> PlayerOwnGoals(CharacterCold cold)
     {
-        // Multiplayer clan factions are created at runtime with no FACTION record of their own, so fall back to the base player faction's goals
-        // (which carry goal 15 Protect allies).
-        string? faction = data.FactionId(cold.Faction) ?? data.FactionId(data.PlayerFaction);
+        string? faction = PlayerFactionId(cold.Faction);
         var factionGoals = data.Ai.OwnGoals(null, faction, withFaction: true);
         bool animal = Factions.SquadRegistry.IsAnimal(cold);
         var own = new List<AiGoal>(animal ? data.Ai.OwnGoals(cold.Race?.StringId, faction, withFaction: true) : factionGoals);

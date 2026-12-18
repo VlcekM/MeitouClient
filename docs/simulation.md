@@ -3597,7 +3597,8 @@ the leader), and the war classes' start (`AiSystem.WarStart`) the campaign's tar
 
 ### Autonomous player squads
 
-Meitou only (the original's AI plans for no player squad; asked for as the RE_Kenshi "Squad Autonomy" plugin's base). `Squad.Autonomous`
+Meitou only (the original's player platoon holds only its faction's `AI fallback`, none in the base data,
+[ai](game/ai.md#other-records-that-touch-the-ai); asked for as the RE_Kenshi "Squad Autonomy" plugin's base). `Squad.Autonomous`
 (`SetSquadAutonomy`) opens a player's squad to `ChangeAi` / `StartContract` (dialogue's `change AI` on it too); `SquadAutonomy` holds the rules.
 - **Minds**: its members keep their player-faction minds (`AiMind.PlayerSide`, [decision step](#decision-step)) on the ordinary route
   (`AiSystem.ThinkPlayer`); only the role list is the package's (`AiSystem.PlayerSideRoles`) and the board the squad's (`PlayerSideBoard`). The

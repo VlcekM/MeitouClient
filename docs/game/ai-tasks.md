@@ -1285,7 +1285,8 @@ update `FUN_140511130`, `Character::setupAI` `FUN_140621b70`; KenshiLib names **
   (its faction's +0x250 set, `FUN_1407916d0`) also 243 Getting food (priority 3, weight 0.5) unless it has it; a player-faction animal also its race's `AI Goals` and 259 Picking
   up food (priority 3, 0.5), and loses 230. A character of another faction gets its race's `AI Goals`. Before that branch, any character whose platoon AI object (`FUN_140791ba0`: Character +0x658,
   +0x78, +0xf8) has +0x210 null gets its FACTION record's `AI Goals` (**Verified**, code; +0x210 read as the AI contract slot, null for an ordinary squad, **Observed**). The player faction
-  (`204 Nameless`, the only base FACTION with the list) lists 15 Protect allies (AI_TASK 957, classification 3: priority 3, weight 1), so a player character holds goal 15.
+  (`204 Nameless`, the only base FACTION with the list) lists 15 Protect allies (AI_TASK 957, classification 3: priority 3, weight 1), so a player character holds goal 15
+  (a mod may move it into the faction's `AI fallback` package, whose role lists the player's characters weigh too: [ai](ai.md#other-records-that-touch-the-ai)).
   A list's type already held keeps its place and takes the later list's weight (the adder `FUN_140507950`, **Verified**). Meitou (`AiDatabase.OwnGoals`, `AiMind.RaceGoals`):
   an NPC's faction list while its blackboard runs no contract as the mind is made, then its race's (setupAI's order, `FUN_140621b70`). Hold adds 16 at priority 3; AI packages add theirs ([AI](../simulation.md#ai)). A player-faction
   character gets the same lists in Meitou (`AiSystem.PlayerOwnGoals`). `FUN_1405c9020` (asks a replan with the player-faction flag, then adds a priority-3, weight-1 own goal through
