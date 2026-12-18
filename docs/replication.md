@@ -1355,8 +1355,8 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 
 ## Identity
 
-**Engine** (not in the original). Code: `Replication/Protocol/PlayerKey.cs`, `JoinProof.cs`, `Replication/Hub/HubInbound.cs` (`Hello`, `Proof`), `HubAllowlist.cs`,
-`src/Meitou.Game/Multiplayer/PlayerKeyFile.cs`.
+**Engine** (not in the original). Code: `Replication/Protocol/PlayerKey.cs`, `JoinProof.cs`, `PlayerKeyAlgorithm.cs`, `BCryptP256.cs`, `Replication/Hub/HubInbound.cs`
+(`Hello`, `Proof`), `HubAllowlist.cs`, `src/Meitou.Game/Multiplayer/PlayerKeyFile.cs`.
 
 - **Name, identity, seat, faction.** The hello's name is shown to players only: two players may share one, and a player keeps their seat and faction under another. The
   identity is who the player is: the seat (`PlayerSeat.PlayerId`), a kick, the allowlist and the saved bindings (docs/formats/save.md "Clans") name it. A seat's number is
@@ -1366,6 +1366,12 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 - **Key.** Each game has an ECDSA P-256 key pair (`PlayerKey`), made on its first join and kept as PKCS#8 in `<data folder>/multiplayer/player.key` (mode 600 where there
   are file modes; never sent, logged or put in feedback). The game logs its identity at the first join. A new or lost file is a new player. A file that cannot be read
   gives the run a key of its own and is left as it is. Bots and tests give each link a key of its own.
+- **Key on Wine.** .NET's ECDSA on Windows is CNG's ncrypt only; Proton's Wine has ncrypt for RSA alone, so there it can neither make, read nor verify a
+  P-256 key (0x80090029, NTE_NOT_SUPPORTED, on the first join). `PlayerKeyAlgorithm` checks once whether the system's ECDSA makes, writes, reads, signs
+  and verifies a P-256 key; where it cannot on Windows, the key, the hub's `JoinProof.Verify` included, goes through bcrypt.dll (`BCryptP256`), which
+  Wine has for ECDSA P-256. **Verified**: Wine's side by reading `dlls/ncrypt/main.c` and `dlls/bcrypt` of ValveSoftware/wine `proton_9.0`,
+  `proton_10.0`, `experimental_10.0` and `bleeding-edge` (2026-12-18); on Windows, keys of either kind (and an OpenSSL-written PKCS#8 file) read
+  back to the same SubjectPublicKeyInfo in both, and each verifies the other's signatures.
 - **Proof.** The hello carries the public key (SubjectPublicKeyInfo). A hello the hub takes is answered with a `Challenge` (32 random bytes, a new one per connection);
   the client signs `Meitou join proof\0` and the challenge with SHA-256 and sends the signature in `Proof`. A signature that does not verify against the hello's key is
   rejected ("the player key's proof is wrong"), so a proof recorded on one connection is no good on another. Then the identity is `steam_<id>` when the transport
