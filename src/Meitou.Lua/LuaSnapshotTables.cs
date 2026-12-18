@@ -49,9 +49,68 @@ internal static class LuaSnapshotTables
         t["is_animal"] = c.IsAnimal;
         t["age"] = c.Age;
         t["race_id"] = c.RaceId;
+        t["race_string_id"] = c.RaceStringId;
+        t["is_female"] = c.IsFemale;
+        t["is_human"] = c.IsHuman;
 
         t["parts"] = BodyParts(s, c);
+        if (c.Stats is { Count: > 0 } st) t["raw_stats"] = StatsTable(s, st);
+        if (c.Appearance is { } app) t["raw_appearance"] = AppearanceTable(s, app);
         return t;
+    }
+
+    /// <summary>
+    /// A character's stored stat values keyed by KenshiLua <c>CharStats</c> field name.
+    /// </summary>
+    private static Table StatsTable(Script s, IReadOnlyDictionary<string, double> stats)
+    {
+        Table t = new(s);
+        foreach (var (k, v) in stats) t[k] = v;
+        return t;
+    }
+
+    /// <summary>
+    /// A character's appearance <see cref="Meitou.Data.Fcs.FcsRecord"/> as plain <c>fdata</c>, <c>sdata</c>, <c>bdata</c>, <c>vecdata</c> and
+    /// <c>race_list</c> tables.
+    /// </summary>
+    private static Table AppearanceTable(Script s, Meitou.Data.Fcs.FcsRecord rec)
+    {
+        Table app = new(s);
+
+        Table fdata = new(s);
+        foreach (var (k, v) in rec.Floats) fdata[k] = (double)v;
+        app["fdata"] = fdata;
+
+        Table sdata = new(s);
+        foreach (var (k, v) in rec.Strings) sdata[k] = v;
+        app["sdata"] = sdata;
+
+        Table bdata = new(s);
+        foreach (var (k, v) in rec.Bools) bdata[k] = v;
+        app["bdata"] = bdata;
+
+        Table vecdata = new(s);
+        foreach (var (k, v) in rec.Vector3S)
+        {
+            Table vt = new(s);
+            vt["x"] = (double)v.X;
+            vt["y"] = (double)v.Y;
+            vt["z"] = (double)v.Z;
+            vecdata[k] = vt;
+        }
+
+        app["vecdata"] = vecdata;
+
+        Table lists = new(s);
+        foreach (var (listName, refs) in rec.References)
+        {
+            Table arr = new(s);
+            for (int i = 0; i < refs.Count; i++) arr[i + 1] = refs[i].TargetStringId;
+            lists[listName] = arr;
+        }
+
+        app["lists"] = lists;
+        return app;
     }
 
     /// <summary>
@@ -69,7 +128,7 @@ internal static class LuaSnapshotTables
 
         for (int i = 0; i < pl.Count; i++)
         {
-            parts[i + 1] = BodyPart(s, pl[i]);
+            parts[i + 1] = BodyPart(s, pl[i], i);
         }
 
         return parts;
@@ -78,15 +137,17 @@ internal static class LuaSnapshotTables
     /// <summary>
     /// One scanned body part.
     /// </summary>
-    private static Table BodyPart(Script s, LuaBodyPartSnap p)
+    private static Table BodyPart(Script s, LuaBodyPartSnap p, int index)
     {
         Table pt = new(s);
+        pt["part_index"] = index;
         pt["name"] = p.Name;
         pt["flesh"] = p.Flesh;
         pt["fleshStun"] = p.Stun;
 
         pt["max_hp"] = p.MaxHp;
         pt["fatal"] = p.Fatal;
+        pt["robotic"] = p.Robotic;
 
         pt["wearDamage"] = p.Wear;
         pt["juryRigging"] = p.JuryRig;

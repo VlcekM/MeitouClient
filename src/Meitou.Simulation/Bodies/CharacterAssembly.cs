@@ -335,10 +335,10 @@ sealed class CharacterAssembly(PopulationData data)
         int seed = look.Loadout?.Seed ?? 0;
         var faction = FactionRecord(cold);
 
-        if (BuildLook(cold, body, items, seed, faction, null) is { } updated) cold.Appearance = updated;
+        if (BuildLook(data, cold, body, items, seed, faction, null) is { } updated) cold.Appearance = updated;
 
         cold.OwnAppearance = cold.HiddenSlots is { Count: > 0 } hidden
-            ? BuildLook(cold, body, items, seed, faction, hidden)
+            ? BuildLook(data, cold, body, items, seed, faction, hidden)
             : null;
     }
 
@@ -346,13 +346,33 @@ sealed class CharacterAssembly(PopulationData data)
     /// Builds one look for <paramref name="cold"/> from <paramref name="body"/> and <paramref name="items"/>, omitting
     /// <paramref name="hiddenSlots"/>.
     /// </summary>
-    CharacterAppearance? BuildLook(CharacterCold cold, FcsRecord? body, IReadOnlyList<Data.Save.SaveItem> items, int seed, GameRecord? faction,
-        IReadOnlySet<string>? hiddenSlots)
+    internal static CharacterAppearance? BuildLook(PopulationData data, CharacterCold cold, FcsRecord? body, IReadOnlyList<Data.Save.SaveItem> items,
+        int seed, GameRecord? faction, IReadOnlySet<string>? hiddenSlots)
     {
         if (Saving.SavedKit.LoadoutOf(body, items, data.Db, seed, faction, hiddenSlots) is not { } kit) return null;
 
         Saving.SavedKit.SetLimbs(kit, cold.Medical, data.Db, hiddenSlots);
         return data.Appearances?.Create(cold.RecordId, kit, cold.Shaved);
+    }
+
+    /// <summary>
+    /// Rebuilds <paramref name="cold"/>'s shown look and <see cref="CharacterCold.OwnAppearance"/> from <paramref name="record"/> wearing its
+    /// current inventory and limbs; returns false without changing the character if the look cannot be built.
+    /// </summary>
+    internal static bool ApplyLook(PopulationData data, CharacterCold cold, FcsRecord record, GameRecord? faction = null)
+    {
+        if (cold.Appearance is not { } look) return false;
+
+        var worn = cold.Inventory is { } inventory ? Saving.SavedKit.FromInventory(inventory) : [];
+        int seed = look.Loadout?.Seed ?? 0;
+        if (BuildLook(data, cold, record, worn, seed, faction, null) is not { } updated) return false;
+
+        cold.Appearance = updated;
+        cold.LookEdited = true;
+        cold.OwnAppearance = cold.HiddenSlots is { Count: > 0 } hidden
+            ? BuildLook(data, cold, record, worn, seed, faction, hidden)
+            : null;
+        return true;
     }
 
     /// <summary>

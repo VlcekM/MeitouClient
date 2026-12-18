@@ -1349,9 +1349,18 @@ static class DebugCheats
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot)?.Stats is not { } stats) continue;
 
-            foreach (var (stat, value) in set.Stats) stats[stat] = value;
+            foreach (var (stat, value) in set.Stats) SetStat(stats, stat, value);
             foreach (var skill in skills) skill.Set(stats, set.ModSkills[skill.Id]);
         }
+    }
+
+    /// <summary>
+    /// Sets one stat (built-in or code mod skill) on <paramref name="stats"/> when <paramref name="value"/> is finite.
+    /// </summary>
+    internal static void SetStat(CharacterStats stats, StatsEnumerated stat, float value)
+    {
+        if (stat == StatsEnumerated.None || !float.IsFinite(value)) return;
+        stats[stat] = value;
     }
 
     /// <summary>

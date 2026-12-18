@@ -58,7 +58,7 @@ end
 -- Common KenshiLua enums
 itemType = itemType or {
   BUILDING = 1, CHARACTER = 2, WEAPON = 3, ARMOUR = 4, ITEM = 5,
-  ANIMAL_CHARACTER = 6, CONTAINER = 7, TOWN = 8, DOOR = 9,
+  ANIMAL_CHARACTER = 6, CONTAINER = 7, TOWN = 8, DOOR = 9, RACE = 10,
 }
 SpecialTypes = SpecialTypes or { GATE = 1, DOOR = 2, WALL = 3, HOUSE = 4 }
 RobotLimbs = RobotLimbs or { LEFT_ARM = 0, RIGHT_ARM = 1, LEFT_LEG = 2, RIGHT_LEG = 3 }
@@ -122,10 +122,31 @@ local TimeStampMT = {
   }
 }
 
+local BodyPartMethods = {
+  maxHealth = function(self) return rawget(self, "max_hp") or 100 end,
+  isRobotic = function(self) return rawget(self, "robotic") == true end,
+}
+
 local BodyPartMT = {
-  __index = {
-    maxHealth = function(self) return self.max_hp or 100 end,
-  }
+  __index = function(self, k)
+    if k == "_maxHealth" then return rawget(self, "max_hp") or 100 end
+    return BodyPartMethods[k]
+  end,
+  __newindex = function(self, k, v)
+    if k == "_maxHealth" and type(v) == "number" then
+      rawset(self, "max_hp", v)
+      if rawget(self, "_slot") ~= nil then
+        __kl_med_set_part(rawget(self, "_slot"), rawget(self, "_gen") or 0, rawget(self, "part_index") or 0, v, rawget(self, "flesh") or v)
+      end
+    elseif k == "flesh" and type(v) == "number" then
+      rawset(self, "flesh", v)
+      if rawget(self, "_slot") ~= nil then
+        __kl_med_set_part(rawget(self, "_slot"), rawget(self, "_gen") or 0, rawget(self, "part_index") or 0, rawget(self, "max_hp") or 100, v)
+      end
+    else
+      rawset(self, k, v)
+    end
+  end
 }
 
 local HandleMT = {
@@ -207,6 +228,17 @@ local CharMethods = {
     if self.is_animal == true then return { age = self.age or 1.0 } end
     return false
   end,
+  isFemale           = function(self) return self.is_female == true end,
+  isHuman            = function(self) return self.is_human ~= false end,
+  setRace            = function(self, target)
+    local tid = type(target) == "table" and (target.stringID or target.id) or tostring(target or "")
+    if #tid == 0 then return false end
+    rawset(self, "race_string_id", tid)
+    if type(target) == "table" and type(target.name) == "string" and #target.name > 0 then
+      rawset(self, "race_id", target.name)
+    end
+    return __kl_char_set_race(self.slot, self.gen or 0, tid)
+  end,
   isEnemy            = function(self, other)
     if type(other) ~= "table" or other.slot == nil or self.slot == nil then return false end
     return __kl_char_is_enemy(self.slot, self.gen or 0, other.slot, other.gen or 0)
@@ -223,9 +255,57 @@ local CharMethods = {
   getCharBody        = function(self) return { getPosition = function() return self:getPosition() end } end,
   getPlatoon         = function(self) return { getSquadSize = function() return 1 end, getCharactersInArea = function() return {} end } end,
   getAppearance      = function(self)
-    if not self._appearance then self._appearance = { appearanceData = { fdata = {} } } end
-    return self._appearance
+    local cached = rawget(self, "_appearance")
+    if cached then return cached end
+    local raw = rawget(self, "raw_appearance") or {}
+    local fdata = raw.fdata or {}
+    local sdata = raw.sdata or {}
+    local bdata = raw.bdata or {}
+    local vecdata = raw.vecdata or {}
+    local lists = raw.lists or {}
+    local ad = {
+      fdata = fdata,
+      sdata = sdata,
+      bdata = bdata,
+      vecdata = vecdata,
+      _lists = lists,
+      clearList = function(_, listName)
+        if type(listName) == "string" then lists[listName] = {} end
+      end,
+      addToList = function(_, listName, targetId)
+        if type(listName) == "string" and type(targetId) == "string" then
+          local l = lists[listName]
+          if not l then l = {}; lists[listName] = l end
+          l[#l + 1] = targetId
+        end
+      end,
+      getGameDataReferenceObject = function(_, listName, targetId)
+        return { list = listName, id = targetId, ptr = nil }
+      end,
+    }
+    local function flush(rebuild)
+      return __kl_char_set_appearance(self.slot, self.gen or 0, fdata, sdata, bdata, vecdata, lists, rebuild == true)
+    end
+    local appStore = {
+      appearanceData = ad,
+      updatedAppearanceData = false,
+      raceData = nil,
+      reload = function() return flush(true) end,
+      createBody = function() return flush(true) end,
+    }
+    local app = setmetatable({}, {
+      __index = appStore,
+      __newindex = function(_, ak, av)
+        appStore[ak] = av
+        if ak == "updatedAppearanceData" and av == true then
+          flush(true)
+        end
+      end,
+    })
+    rawset(self, "_appearance", app)
+    return app
   end,
+  getAppearanceData  = function(self) return self:getAppearance().appearanceData end,
   getInventory       = function(self)
     local raw = __kl_char_items(self.slot, self.gen)
     for i = 1, #raw do setmetatable(raw[i], ItemMT) end
@@ -256,7 +336,11 @@ local CharMT = {
     if k == "medical" then
       local rawParts = rawget(self, "parts") or {}
       local anat = {}
-      for i = 1, #rawParts do anat[i] = setmetatable(rawParts[i], BodyPartMT) end
+      for i = 1, #rawParts do
+        rawParts[i]._slot = self.slot
+        rawParts[i]._gen = self.gen or 0
+        anat[i] = setmetatable(rawParts[i], BodyPartMT)
+      end
       local maxB = rawget(self, "max_blood") or 100
       local medStore = {
         anatomy = anat,
@@ -290,7 +374,28 @@ local CharMT = {
       rawset(self, "medical", med)
       return med
     end
-    if k == "myRace" then return { data = { name = rawget(self, "race_id") or "" } } end
+    if k == "stats" then
+      local cached = rawget(self, "_stats_proxy")
+      if cached then return cached end
+      local rawStats = rawget(self, "raw_stats") or { _toughness = rawget(self, "toughness") or 1 }
+      local st = setmetatable({}, {
+        __index = function(_, sk)
+          if sk == "toughness" then return function() return rawStats._toughness or 1 end end
+          return rawStats[sk]
+        end,
+        __newindex = function(_, sk, sv)
+          if type(sk) == "string" and type(sv) == "number" then
+            rawStats[sk] = sv
+            __kl_char_set_stat(self.slot, self.gen or 0, sk, sv)
+          else
+            rawStats[sk] = sv
+          end
+        end,
+      })
+      rawset(self, "_stats_proxy", st)
+      return st
+    end
+    if k == "myRace" then return { data = { name = rawget(self, "race_id") or "", stringID = rawget(self, "race_string_id") or "" } } end
     if k == "movement" then
       return { isIdle = function() return rawget(self, "in_combat") ~= true end, isStandingOnSomething = function() return nil end }
     end
@@ -426,6 +531,12 @@ function settings.set(key, value) return __kl_settings_set(key, value) end
 -- Shows the declared settings on Settings > Mods: true, or false and why not.
 function settings.register(schema) return __kl_settings_register(schema) end
 
+local CharListMT = {
+  __index = {
+    size = function(self) return #self end,
+  }
+}
+
 local PlayerInterfaceMT = {
   __index = function(self, k)
     if k == "money" then return __kl_player_cats() or 0 end
@@ -438,8 +549,7 @@ local PlayerInterfaceMT = {
       local list = getGameWorld():getCharacterUpdateList()
       local out = {}
       for i = 1, #list do if list[i].is_player == true then out[#out + 1] = list[i] end end
-      function out:size() return #self end
-      return out
+      return setmetatable(out, CharListMT)
     end
     if k == "getAllPlayerCharacters" then return function() return self.playerCharacters end end
     if k == "selectedObject" or k == "selectedCharacter" then
@@ -488,7 +598,11 @@ local GameWorldMT = {
         getDataByName = function(_, name, kind)
           if type(name) ~= "string" or #name == 0 then return nil end
           return __kl_gamedata_by_name(name, kind)
-        end
+        end,
+        getData = function(_, stringId, kind)
+          if type(stringId) ~= "string" or #stringId == 0 then return nil end
+          return __kl_gamedata_by_id(stringId, kind)
+        end,
       }
     end
     if k == "zoneMgr" then

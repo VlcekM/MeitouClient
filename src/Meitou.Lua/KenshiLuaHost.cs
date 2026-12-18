@@ -202,7 +202,7 @@ public sealed class KenshiLuaHost : IDisposable
     /// <summary>
     /// Maximum world actions one mod may enqueue in a single frame.
     /// </summary>
-    public const int MaxActionsPerTick = 16;
+    public const int MaxActionsPerTick = 128;
 
     /// <summary>
     /// The seed of the next sandbox's deterministic random generator.
@@ -482,6 +482,7 @@ public sealed class KenshiLuaHost : IDisposable
 
             m.ActionsThisTick = 0;
             m.Sandbox.CallGlobal("__kl_dispatch", "onKeyDown", keyCode);
+            if (!m.Sandbox.Faulted) m.Sandbox.CallGlobal("__kl_dispatch", "InputHandler::keyDownEvent", DynValue.Nil, keyCode);
             if (m.Sandbox.Faulted) Stop(m.Info.ModId);
         }
     }
@@ -628,49 +629,46 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// Fires the character-select event when the selection changed since the mod last saw it; false when the mod faulted and stopped.
+    /// Fires the character-select and unselect events when the selection changed since the mod last saw it; false when the mod faulted and stopped.
     /// </summary>
     bool DispatchSelection(ModRuntime m, FrameInput frame, ref long used)
     {
         string? selName = frame.SelectedName;
-        if (string.IsNullOrEmpty(selName) || string.Equals(selName, m.LastSelectedName, StringComparison.Ordinal)) return true;
+        if (string.Equals(selName, m.LastSelectedName, StringComparison.Ordinal)) return true;
+
+        LuaSandbox sandbox = m.Sandbox!;
+        if (!string.IsNullOrEmpty(m.LastSelectedName))
+        {
+            LuaCharSnap? prevChar = frame.Snap.Characters.FirstOrDefault(c => string.Equals(c.Name, m.LastSelectedName, StringComparison.OrdinalIgnoreCase));
+            DynValue prevWrapped = prevChar is not null
+                ? sandbox.CallGlobal("__kl_wrap_char", LuaSnapshotTables.Character(sandbox.Script, prevChar))
+                : DynValue.Nil;
+            used += sandbox.LastCallInstructions;
+            if (StopIfFaulted(m)) return false;
+
+            sandbox.CallGlobal("__kl_dispatch", "Character::_NV_unselect", prevWrapped);
+            used += sandbox.LastCallInstructions;
+            if (StopIfFaulted(m)) return false;
+        }
 
         m.LastSelectedName = selName;
+        if (string.IsNullOrEmpty(selName)) return true;
+
         LuaCharSnap? selChar = frame.Snap.Characters.FirstOrDefault(c => string.Equals(c.Name, selName, StringComparison.OrdinalIgnoreCase));
         if (selChar is null) return true;
 
-        LuaSandbox sandbox = m.Sandbox!;
-        DynValue wrapped = sandbox.CallGlobal("__kl_wrap_char", CharacterTable(sandbox, selChar));
+        DynValue wrapped = sandbox.CallGlobal("__kl_wrap_char", LuaSnapshotTables.Character(sandbox.Script, selChar));
         used += sandbox.LastCallInstructions;
         if (StopIfFaulted(m)) return false;
 
         sandbox.CallGlobal("__kl_dispatch", "onCharacterSelect", wrapped);
         used += sandbox.LastCallInstructions;
+        if (StopIfFaulted(m)) return false;
+
+        sandbox.CallGlobal("__kl_dispatch", "Character::_NV_select", wrapped);
+        used += sandbox.LastCallInstructions;
 
         return !StopIfFaulted(m);
-    }
-
-    /// <summary>
-    /// The Lua table describing a character.
-    /// </summary>
-    static Table CharacterTable(LuaSandbox sandbox, LuaCharSnap selChar)
-    {
-        Table ct = new(sandbox.Script);
-        ct["slot"] = selChar.Slot;
-        ct["gen"] = selChar.Gen;
-        ct["name"] = selChar.Name;
-        ct["faction"] = selChar.Faction;
-        ct["is_player"] = selChar.IsPlayer;
-        ct["x"] = selChar.X;
-        ct["y"] = selChar.Y;
-        ct["z"] = selChar.Z;
-        ct["hp"] = selChar.Hp;
-        ct["down"] = selChar.Down;
-        ct["dead"] = selChar.Dead;
-        ct["in_combat"] = selChar.InCombat;
-        ct["squad_id"] = selChar.SquadId;
-
-        return ct;
     }
 
     /// <summary>

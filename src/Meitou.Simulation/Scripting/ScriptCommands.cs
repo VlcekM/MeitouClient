@@ -1,4 +1,9 @@
+using Meitou.Data;
+using Meitou.Data.Characters;
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Editing;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Population;
 
@@ -38,6 +43,28 @@ public sealed record ScriptSetBlood(CharacterId Character, float Blood) : Script
 public sealed record ScriptAddFed(CharacterId Character, float Amount) : ScriptCommand(Character);
 
 /// <summary>
+/// Updates the character's appearance record (<c>fdata</c>, <c>sdata</c>, <c>bdata</c>, <c>vecdata</c>, <c>race</c> reference) and optionally
+/// rebuilds its visual look (<c>updatedAppearanceData = true</c> / <c>reload()</c>).
+/// </summary>
+public sealed record ScriptSetAppearance(CharacterId Character, FcsRecord Appearance, bool Rebuild = true) : ScriptCommand(Character);
+
+/// <summary>
+/// Switches the character to the <see cref="FcsRecordType.Race"/> record named by <see cref="RaceId"/>, keeping trained stats and carrying stumps
+/// and prosthetics over onto the new race's body parts (the original's <c>Character::setRace</c>).
+/// </summary>
+public sealed record ScriptSetRace(CharacterId Character, string RaceId) : ScriptCommand(Character);
+
+/// <summary>
+/// Sets the stored value of stat <see cref="Stat"/> (<see cref="StatsEnumerated"/>) on the character, clamped to 0..1000.
+/// </summary>
+public sealed record ScriptSetStat(CharacterId Character, int Stat, float Value) : ScriptCommand(Character);
+
+/// <summary>
+/// Sets an organic body part's base max health (clamped to 1..2000) and flesh HP on the character; skips robotic/replaced limbs.
+/// </summary>
+public sealed record ScriptSetPartHealth(CharacterId Character, int PartIndex, float MaxHp, float Flesh) : ScriptCommand(Character);
+
+/// <summary>
 /// Applies the <see cref="ScriptCommand"/>s in the inputs phase (<see cref="Player.PlayerSystem"/>): a command for a character that is gone, or with
 /// a value that is not finite, does nothing.
 /// </summary>
@@ -64,7 +91,8 @@ public static class ScriptCommandRules
     /// </summary>
     internal static void Apply(World world, PopulationData? data, ScriptCommand command)
     {
-        if (TargetCold(world, command.Character) is not { } cold) return;
+        if (!world.Characters.TryResolveNext(command.Character, out int slot)
+            || world.Characters.Cold(slot) is not { } cold) return;
 
         ItemFactory? items = data?.Items ?? world.Fixtures.Items;
         switch (command)
@@ -84,14 +112,20 @@ public static class ScriptCommandRules
             case ScriptAddFed fed:
                 AddFed(cold, fed.Amount);
                 break;
+            case ScriptSetAppearance app:
+                SetAppearance(world, data, command.Character, slot, cold, app);
+                break;
+            case ScriptSetRace race:
+                SetRace(world, data, command.Character, slot, cold, race.RaceId);
+                break;
+            case ScriptSetStat stat:
+                SetStat(cold, stat.Stat, stat.Value);
+                break;
+            case ScriptSetPartHealth part:
+                SetPartHealth(cold, part.PartIndex, part.MaxHp, part.Flesh);
+                break;
         }
     }
-
-    /// <summary>
-    /// The cold state of <paramref name="character"/>; null when it names none in the world.
-    /// </summary>
-    static CharacterCold? TargetCold(World world, CharacterId character) =>
-        world.Characters.TryResolveNext(character, out int slot) ? world.Characters.Cold(slot) : null;
 
     /// <summary>
     /// Creates the asked items in the character's inventory, stopping at the first that does not fit.
@@ -186,5 +220,66 @@ public static class ScriptCommandRules
         if (!float.IsFinite(amount)) return;
 
         medical.Fed = Math.Clamp(medical.Fed + Math.Clamp(amount, -10, 10), 0, 100);
+    }
+
+    /// <summary>
+    /// Applies an updated appearance <see cref="FcsRecord"/> onto <paramref name="cold"/> through <see cref="CharacterEditing.ApplyAppearance"/>
+    /// (sanitizing pickers/sliders against the character's race, keeping custom script keys, and rebuilding both shown and own looks).
+    /// </summary>
+    static void SetAppearance(World world, PopulationData? data, CharacterId id, int slot, CharacterCold cold, ScriptSetAppearance cmd)
+    {
+        if (cmd.Appearance is null || data is null || cold.Appearance is not { } look) return;
+
+        GameRecord targetRace = look.Race;
+        if (cmd.Appearance.References.TryGetValue("race", out var refs) && refs.Count > 0
+            && data.Db.Find(refs[0].TargetStringId) is { Type: FcsRecordType.Race } proposed)
+        {
+            targetRace = proposed;
+        }
+
+        CharacterEditing.ApplyAppearance(world, data, id, slot, cold, cmd.Appearance, targetRace, keepStats: true);
+    }
+
+    /// <summary>
+    /// Switches <paramref name="cold"/> to the race named by <paramref name="raceId"/> through <see cref="CharacterEditing.ApplyAppearance"/>,
+    /// preserving trained stats and prosthetics/stumps and rebuilding both shown and own looks.
+    /// </summary>
+    static void SetRace(World world, PopulationData? data, CharacterId id, int slot, CharacterCold cold, string raceId)
+    {
+        if (string.IsNullOrWhiteSpace(raceId) || data is null || cold.Appearance is not { } look) return;
+        if (data.Db.Find(raceId) is not { Type: FcsRecordType.Race } proposedRace) return;
+
+        FcsRecord? source = look.Loadout?.Appearance.Record ?? look.Body?.Record;
+        FcsRecord copy = source is not null ? CharacterDraft.Copy(source) : new FcsRecord();
+        copy.References["race"] = [new FcsReference(proposedRace.StringId, 0, 0, 0)];
+        CharacterEditing.ApplyAppearance(world, data, id, slot, cold, copy, proposedRace, keepStats: true);
+    }
+
+    /// <summary>
+    /// Sets one stat (built-in or code mod skill) on <paramref name="cold"/> via <see cref="DebugCheats.SetStat"/>, clamped to 0..1000.
+    /// </summary>
+    static void SetStat(CharacterCold cold, int stat, float value)
+    {
+        if (cold.Stats is not { } stats || !float.IsFinite(value) || stat <= 0) return;
+
+        DebugCheats.SetStat(stats, (StatsEnumerated)stat, Math.Clamp(value, 0f, 1000f));
+    }
+
+    /// <summary>
+    /// Scales one organic body part's base max health and flesh HP on <paramref name="cold"/>; robotic/replaced limbs are left untouched.
+    /// </summary>
+    static void SetPartHealth(CharacterCold cold, int partIndex, float maxHp, float flesh)
+    {
+        if (cold.Medical is not { } medical) return;
+        if ((uint)partIndex >= (uint)medical.Parts.Count) return;
+        if (!float.IsFinite(maxHp) || !float.IsFinite(flesh)) return;
+
+        HealthPart part = medical.Parts[partIndex];
+        if (part.Limb == LimbState.Replaced) return;
+
+        float clampedMax = Math.Clamp(maxHp, 1f, 2000f);
+        float scale = MathF.Max(0.01f, part.HpMultiplier * part.BodyScale);
+        part.ScriptBaseHp = (clampedMax + part.Wear) / scale;
+        part.Flesh = Math.Clamp(flesh, -clampedMax * 3f, clampedMax);
     }
 }

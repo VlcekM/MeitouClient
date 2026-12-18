@@ -250,52 +250,51 @@ public static class CharacterEditing
     /// </summary>
     static void Remake(World world, PopulationData data, CharacterId id, int slot, CharacterCold cold, FcsRecord appearance, GameRecord proposedRace)
     {
-        var look = cold.Appearance!;
+        if (!ApplyAppearance(world, data, id, slot, cold, appearance, proposedRace, keepStats: false))
+            world.PostAbout(cold, "The edited look could not be made.");
+    }
+
+    /// <summary>
+    /// Sanitizes <paramref name="appearance"/> against <paramref name="proposedRace"/>, switches the character's race when it differs
+    /// (keeping trained stats when <paramref name="keepStats"/> is true, as in <c>Character::setRace</c>), and rebuilds both
+    /// <see cref="CharacterCold.Appearance"/> and <see cref="CharacterCold.OwnAppearance"/>.
+    /// </summary>
+    internal static bool ApplyAppearance(World world, PopulationData data, CharacterId id, int slot, CharacterCold cold,
+        FcsRecord appearance, GameRecord proposedRace, bool keepStats)
+    {
+        if (cold.Appearance is not { } look) return false;
+
         var record = data.Appearances?.Sanitize(appearance, proposedRace) ?? CharacterDraft.Copy(appearance);
-
-        // A new race at creation: a body of that race (its stats, fresh parts with the old body's limbs kept on them), its walk and footprint.
         if (proposedRace.StringId != look.Race.StringId)
+            SwitchRace(world, data, id, slot, cold, proposedRace, keepStats);
+
+        return CharacterAssembly.ApplyLook(data, cold, record);
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="cold"/>'s race and medical parts with those of <paramref name="proposedRace"/>, carrying stumps and fitted
+    /// prosthetics onto the new parts; keeps <see cref="CharacterCold.Stats"/> when <paramref name="keepStats"/> is true.
+    /// </summary>
+    static void SwitchRace(World world, PopulationData data, CharacterId id, int slot, CharacterCold cold, GameRecord proposedRace, bool keepStats)
+    {
+        var (raceData, stats, _) = data.Bodies.Create(proposedRace, data.Db.Find(cold.RecordId), world.Seed, Rng.Key(id));
+        cold.Race = raceData;
+        if (keepStats && cold.Medical is { } existingMedical)
         {
-            var (raceData, stats, _) = data.Bodies.Create(proposedRace, data.Db.Find(cold.RecordId), world.Seed, Rng.Key(id));
-            var medical = MedicalState.Create(raceData, stats.Strength);
-            if (!raceData.IsRobot && cold.Medical is { } previous) medical.Hunger = previous.Hunger;
-
-            CarryLimbs(cold.Medical, medical);
-            cold.Race = raceData;
-            cold.Stats = stats;
-            cold.Medical = medical;
-            cold.FootprintRadius = raceData.PathfindFootprintRadius;
-            // The top speed follows through the periodic updates, as after the original's setRace (TopSpeedDelay).
-            world.Characters.Next[slot].WalkSpeed = raceData.WalkSpeed;
-        }
-
-        // The look: the new record wearing what the character wears now.
-        var worn = cold.Inventory is { } inventory ? SavedKit.FromInventory(inventory) : [];
-        int seed = look.Loadout?.Seed ?? 0;
-        var kit = SavedKit.LoadoutOf(record, worn, data.Db, seed, null, null);
-
-        // Stumps and prosthetics stay on the edited look.
-        if (kit is not null) SavedKit.SetLimbs(kit, cold.Medical, data.Db, null);
-        if (kit is not null && data.Appearances?.Create(cold.RecordId, kit, cold.Shaved) is { } updated)
-        {
-            cold.Appearance = updated;
-            cold.LookEdited = true;
-
-            if (cold.HiddenSlots is { Count: > 0 } hidden
-                && SavedKit.LoadoutOf(record, worn, data.Db, seed, null, hidden) is { } ownKit)
-            {
-                SavedKit.SetLimbs(ownKit, cold.Medical, data.Db, hidden);
-                cold.OwnAppearance = data.Appearances.Create(cold.RecordId, ownKit, cold.Shaved);
-            }
-            else
-            {
-                cold.OwnAppearance = null;
-            }
+            existingMedical.SetRaceParts(raceData);
         }
         else
         {
-            world.PostAbout(cold, "The edited look could not be made.");
+            var medical = MedicalState.Create(raceData, stats.Strength);
+            if (!raceData.IsRobot && cold.Medical is { } previous) medical.Hunger = previous.Hunger;
+            CarryLimbs(cold.Medical, medical);
+            cold.Stats = stats;
+            cold.Medical = medical;
         }
+
+        cold.FootprintRadius = raceData.PathfindFootprintRadius;
+        // The top speed follows through the periodic updates, as after the original's setRace (TopSpeedDelay).
+        world.Characters.Next[slot].WalkSpeed = raceData.WalkSpeed;
     }
 
     /// <summary>

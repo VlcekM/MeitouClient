@@ -22,6 +22,11 @@ public sealed partial class MedicalState
     const string ExtraLimbKey = "meitou limb";
 
     /// <summary>
+    /// The save key prefix of a script-overridden part base HP (Meitou-only, <see cref="HealthPart.ScriptBaseHp"/>): <c>meitou basehp&lt;k&gt;</c>.
+    /// </summary>
+    const string ScriptBaseHpKey = "meitou basehp";
+
+    /// <summary>
     /// How many parts' key names <see cref="PartKeys"/> holds; a body with more makes the names of the rest as it writes them.
     /// </summary>
     const int CachedPartKeys = 48;
@@ -72,6 +77,10 @@ public sealed partial class MedicalState
             floats[keys.Wear] = p.Wear;
             floats[keys.HitMult] = p.HitMult;
             strings[keys.Sid] = p.Template.StringId;
+            if (p.ScriptBaseHp is { } scriptBase && float.IsFinite(scriptBase) && scriptBase > 0)
+                floats[ScriptBaseHpKey + k] = scriptBase;
+            else
+                floats.Remove(ScriptBaseHpKey + k);
         }
 
         if (ints is not null) WriteExtraLimbs(ints);
@@ -253,6 +262,7 @@ public sealed partial class MedicalState
                 HitMult = F("hitmult", 1),
                 SelfHealing = race.SelfHealing,
                 Limb = ExtraLimbState(ints, k),
+                ScriptBaseHp = floats.TryGetValue(ScriptBaseHpKey + k, out float sb) && float.IsFinite(sb) && sb > 0 ? sb : null,
             });
         }
         var state = new MedicalState(parts)

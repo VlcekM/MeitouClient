@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Numerics;
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Bodies;
 using MoonSharp.Interpreter;
 
 namespace Meitou.Lua;
@@ -229,6 +232,7 @@ internal sealed class KenshiLuaBindings
         _sandbox.Expose("", "__kl_selected_name", SelectedName);
         _sandbox.Expose("", "__kl_active_mods", ActiveMods);
         _sandbox.Expose("", "__kl_gamedata_by_name", GameDataByName);
+        _sandbox.Expose("", "__kl_gamedata_by_id", GameDataById);
 
         _sandbox.Expose("", "__kl_chars", Characters);
         _sandbox.Expose("", "__kl_char_by_id", CharacterById);
@@ -306,6 +310,19 @@ internal sealed class KenshiLuaBindings
 
         int? kind = a.Count >= 2 && a[1].Type == DataType.Number ? (int)a[1].Number : null;
         if (_bridge.LookupGameData(a[0].String, kind) is not { } rec) return DynValue.Nil;
+
+        return DynValue.NewTable(LuaSnapshotTables.GameData(_sandbox.Script, rec));
+    }
+
+    /// <summary>
+    /// Looks an FCS record up by string id and optional item type; nil when there is none.
+    /// </summary>
+    private DynValue GameDataById(CallbackArguments a)
+    {
+        if (a.Count < 1 || a[0].Type != DataType.String) return DynValue.Nil;
+
+        int? kind = a.Count >= 2 && a[1].Type == DataType.Number ? (int)a[1].Number : null;
+        if (_bridge.LookupGameDataById(a[0].String, kind) is not { } rec) return DynValue.Nil;
 
         return DynValue.NewTable(LuaSnapshotTables.GameData(_sandbox.Script, rec));
     }
@@ -646,6 +663,11 @@ internal sealed class KenshiLuaBindings
         _sandbox.Expose("", "__kl_med_amputate", MedAmputate);
         _sandbox.Expose("", "__kl_med_set_blood", MedSetBlood);
         _sandbox.Expose("", "__kl_med_add_fed", MedAddFed);
+        _sandbox.Expose("", "__kl_med_set_part", MedSetPart);
+
+        _sandbox.Expose("", "__kl_char_set_appearance", CharSetAppearance);
+        _sandbox.Expose("", "__kl_char_set_race", CharSetRace);
+        _sandbox.Expose("", "__kl_char_set_stat", CharSetStat);
     }
 
     /// <summary>
@@ -757,6 +779,133 @@ internal sealed class KenshiLuaBindings
         if (a.Count < 3 || !_trySpendAction()) return DynValue.False;
 
         LuaWorldAction action = new(kind, TargetSlot: (int)a[0].Number, TargetGen: (int)a[1].Number, X: a[2].Number);
+        return Enqueue(action);
+    }
+
+    /// <summary>
+    /// Queues updating an organic body part's max health and flesh HP.
+    /// </summary>
+    private DynValue MedSetPart(CallbackArguments a)
+    {
+        if (a.Count < 5
+            || a[0].Type != DataType.Number || a[1].Type != DataType.Number
+            || a[2].Type != DataType.Number || a[3].Type != DataType.Number || a[4].Type != DataType.Number
+            || !_trySpendAction())
+            return DynValue.False;
+
+        LuaWorldAction action = new(
+            "medical.set_part",
+            TargetSlot: (int)a[0].Number,
+            TargetGen: (int)a[1].Number,
+            Amount: (int)a[2].Number,
+            X: a[3].Number,
+            Y: a[4].Number);
+        return Enqueue(action);
+    }
+
+    /// <summary>
+    /// Queues updating a character's appearance <see cref="FcsRecord"/> from Lua's <c>fdata</c>/<c>sdata</c>/<c>bdata</c>/<c>vecdata</c>/<c>lists</c>.
+    /// </summary>
+    private DynValue CharSetAppearance(CallbackArguments a)
+    {
+        if (a.Count < 7 || a[0].Type != DataType.Number || a[1].Type != DataType.Number || !_trySpendAction())
+            return DynValue.False;
+
+        FcsRecord rec = new();
+        if (a[2].Type == DataType.Table)
+        {
+            foreach (TablePair p in a[2].Table.Pairs)
+                if (p.Key.Type == DataType.String && p.Value.Type == DataType.Number && double.IsFinite(p.Value.Number))
+                    rec.Floats[p.Key.String] = (float)p.Value.Number;
+        }
+
+        if (a[3].Type == DataType.Table)
+        {
+            foreach (TablePair p in a[3].Table.Pairs)
+                if (p.Key.Type == DataType.String && p.Value.Type == DataType.String)
+                    rec.Strings[p.Key.String] = p.Value.String;
+        }
+
+        if (a[4].Type == DataType.Table)
+        {
+            foreach (TablePair p in a[4].Table.Pairs)
+                if (p.Key.Type == DataType.String && p.Value.Type == DataType.Boolean)
+                    rec.Bools[p.Key.String] = p.Value.Boolean;
+        }
+
+        if (a[5].Type == DataType.Table)
+        {
+            foreach (TablePair p in a[5].Table.Pairs)
+            {
+                if (p.Key.Type != DataType.String || p.Value.Type != DataType.Table) continue;
+                Table vt = p.Value.Table;
+                float vx = vt.Get("x").Type == DataType.Number ? (float)vt.Get("x").Number : 0f;
+                float vy = vt.Get("y").Type == DataType.Number ? (float)vt.Get("y").Number : 0f;
+                float vz = vt.Get("z").Type == DataType.Number ? (float)vt.Get("z").Number : 0f;
+                if (float.IsFinite(vx) && float.IsFinite(vy) && float.IsFinite(vz))
+                    rec.Vector3S[p.Key.String] = new Vector3(vx, vy, vz);
+            }
+        }
+
+        if (a[6].Type == DataType.Table)
+        {
+            foreach (TablePair p in a[6].Table.Pairs)
+            {
+                if (p.Key.Type != DataType.String || p.Value.Type != DataType.Table) continue;
+                List<FcsReference> refs = [];
+                foreach (TablePair item in p.Value.Table.Pairs)
+                    if (item.Value.Type == DataType.String && !string.IsNullOrEmpty(item.Value.String))
+                        refs.Add(new FcsReference(item.Value.String, 0, 0, 0));
+                rec.References[p.Key.String] = refs;
+            }
+        }
+
+        bool rebuild = a.Count < 8 || a[7].CastToBool();
+        LuaWorldAction action = new(
+            "appearance.apply",
+            TargetSlot: (int)a[0].Number,
+            TargetGen: (int)a[1].Number,
+            Flag: rebuild,
+            Appearance: rec);
+        return Enqueue(action);
+    }
+
+    /// <summary>
+    /// Queues switching a character's race by FCS string id.
+    /// </summary>
+    private DynValue CharSetRace(CallbackArguments a)
+    {
+        if (!HasSlotGenAndRecord(a) || !_trySpendAction()) return DynValue.False;
+
+        LuaWorldAction action = new(
+            "char.set_race",
+            TargetId: a[2].String.Trim(),
+            TargetSlot: (int)a[0].Number,
+            TargetGen: (int)a[1].Number);
+        return Enqueue(action);
+    }
+
+    /// <summary>
+    /// Queues setting one stat on a character by KenshiLua <c>CharStats</c> field name.
+    /// </summary>
+    private DynValue CharSetStat(CallbackArguments a)
+    {
+        if (a.Count < 4
+            || a[0].Type != DataType.Number || a[1].Type != DataType.Number
+            || a[2].Type != DataType.String || a[3].Type != DataType.Number
+            || !double.IsFinite(a[3].Number)
+            || !_trySpendAction())
+            return DynValue.False;
+
+        StatsEnumerated stat = LuaStatMap.Resolve(a[2].String);
+        if (stat == StatsEnumerated.None) return DynValue.False;
+
+        LuaWorldAction action = new(
+            "stat.set",
+            TargetSlot: (int)a[0].Number,
+            TargetGen: (int)a[1].Number,
+            Amount: (int)stat,
+            X: a[3].Number);
         return Enqueue(action);
     }
 
