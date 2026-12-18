@@ -367,9 +367,11 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
   and Squad, no 155): before, nobody planned 239 and the house stood open all night; after, a member locked the door and Grace and her four
   bodyguards went to bed, the Squad2 guards stayed on `Static guard- building`.
   Dialogue condition 11 `BUILDING_IS_CLOSED_AND_SECURED` reads the flag directly (**Verified**, `FUN_140676950` case 0xb).
-  Task_LockDoor sets it after locking a door of the worker's faction, and Task_CloseDoor after closing a door with a working lock, when no door
-  of the home is open or opening (**Verified**, `FUN_1407933a0`; one locked door is enough). Unlocking or picking a door of the worker's own home
-  clears the worker's squad's flag (**Verified**, `FUN_14033d420` and `FUN_140359160`; Meitou `LockSystem.UnlockAndOpen`). A non-player's
+  Task_LockDoor sets the worker's own squad's flag after locking a door, and Task_CloseDoor after closing a door with a working lock, only when
+  the door's building is the worker's home (its building hand against the ownerships' home `+0x38`, `hand::operator==`) and no door of the home is
+  open or opening (**Verified**, `FUN_140337670`, `FUN_1403373d0`, `FUN_1407933a0`; one locked door is enough). A character locking up another
+  squad's building of its faction that it stands in (the 155 finder) leaves those residents' flag alone (#2932; Meitou `LockSystem.LockDoor`).
+  Unlocking or picking a door of the worker's own home clears the worker's squad's flag (**Verified**, `FUN_14033d420` and `FUN_140359160`; Meitou `LockSystem.UnlockAndOpen`). A non-player's
   Task_OpenDoor clears the door's home's flag when it starts, whatever the door's state, and on each update at an unlocked door (**Verified**,
   `FUN_140337000` / `FUN_1403370f0`, the opener's faction tested before `FUN_1407933a0(home, 0)`), so a non-player stranger's pick or cut on its way
   in, which 72 Opening door follows, ends with the flag cleared. Meitou `LockSystem.OpenBy` (the door way, the rounds) and the door walk (`DoorWalkStep`).

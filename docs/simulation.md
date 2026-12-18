@@ -2152,7 +2152,8 @@ guards turn on hungry bandits (Starving Bandits, -10 to all: not hostile, so no 
 Trespassing (`CrimeSystem.Trespasses`, [economy 11.2](game/economy.md#112-how-a-bounty-is-gained)): the sight pass sets it (`SightCrimes`, with
 event 17 and the MY_INTRUDER tag); without one, a player character inside (`SightMap.BuildingOf`, not on the roof) a town building that a squad
 lives in is a suspect each sweep and a witness that sees it and does not regard it as an enemy runs the same test (engine fallback). The test:
-resident (`LockSystem.IsHouseLocked`, the lock-up round's flag; the original also sets it when a resident closes a lockable door) when locked up
+resident (`LockSystem.IsHouseLocked`, the flag a resident's lock-up of its own home sets, not another's lock-up there; the original also sets it
+when a resident closes a lockable door) when locked up
 and the building is not open (a shop by its record's designation, or `FixtureRegistry.IsPublic`: the player's toggle, else the building's setup `public day`, else its saved/level `is public day`; open
 7:00-22:59); police-like in another's
 building when the residents' faction and leader do not regard the culprit as an ally and the residents have locked up, or the building is not

@@ -619,10 +619,13 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     }
 
     /// <summary>
-    /// Task_LockDoor's end on a door (<c>FUN_140337670</c>): an open door starts to swing shut and the lock is set at once; each locked door whose
-    /// lock is the worker's faction's sets the house flag while no door of the home is open or opening (<c>FUN_1407933a0</c>, <b>Verified</b>: one
-    /// locked door is enough, the others may just be closed). A smashed door neither closes nor takes the lock (<b>engine choice</b>: the original
-    /// sets the locked byte, which a smashed door ignores), but the flag test still runs, so a home with one stops its lock-up as the original's does.
+    /// Task_LockDoor's end on a door (<c>FUN_140337670</c>): an open door starts to swing shut and the lock is set at once; a locked door of the
+    /// worker's own home (the door's building against its squad's home, <see cref="FixtureRegistry.HomeOf"/>, <b>Verified</b>) sets the house flag
+    /// while no door of the home is open or opening (<c>FUN_1407933a0</c>, <b>Verified</b>: one locked door is enough, the others may just be
+    /// closed). A character locking up another's building of its faction it stands in leaves that building's residents' flag alone (#2932). The
+    /// original sets the worker's squad's flag; Meitou keeps one flag per building, so a squad of another faction housed there (a bar squad) does
+    /// not set it for the residents. A smashed door neither closes nor takes the lock (<b>engine choice</b>: the original sets the locked byte,
+    /// which a smashed door ignores), but the flag test still runs, so a home with one stops its lock-up as the original's does.
     /// </summary>
     void LockDoor(World world, Round r, Fixture f, CharacterCold worker)
     {
@@ -632,7 +635,7 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
             world.Fixtures.SetLocked(f, true);
         }
 
-        if (r.Building is not { } home || worker.Faction != f.Owner) return;
+        if (r.Building is not { } home || worker.Faction != f.Owner || FixtureRegistry.HomeOf(world, worker) != home) return;
 
         foreach (var d in world.Fixtures.OfBuilding(home))
             if (d.Kind == FixtureKind.Door && d.Motion is DoorMotion.Open or DoorMotion.Opening) return;
