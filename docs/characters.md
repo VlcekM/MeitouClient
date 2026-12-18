@@ -197,6 +197,10 @@ Boots (slot 9, not `is locked`) on a character with exactly one fitted leg prost
 **Observed** (decompile: `FUN_1405d24b0` sheath attach, `FUN_140535e50` attach, `FUN_1405358a0` attachment object, `FUN_140536210` `setupItemMaterial`; `data/materials/deferred/skin.hlsl`): a weapon's `sheath` mesh is attached like `bare sword` and `mesh`: the attachment copies the weapon item's material record (the saved `material sid` model, `FUN_140535e50` takes the item and the mesh name), so the scabbard wears the same MATERIAL_SPECS_WEAPON model (grade) as the blade. Meitou gave the sheath no model and resolved it as an unowned mesh (the first model of the weapon's manufacturer: a Rusted Junk look on every graded sword); fixed, and the crossbow's model reaches its `mesh`, `extra mesh` and `live ammo` parts the same way. A weapon with no saved model keeps the resolver's choice.
 
 **Verified** (`skin.hlsl`): worn items always `clip(normal.a - 0.6)`, so a normal map whose alpha is low (BC1 punch-through, atlas islands) hides those texels.
+A `normal map` naming a file no resource group has cuts nothing: **Verified** (decompile and the install's files) `setupItemMaterial` builds the
+`Skinned` material through the background loader (`FUN_140841a50` with its loader flag set, `FUN_140845490` -> `ResourceLoader::loadTextureUnit`
+`FUN_14044a2d0`), which logs "Texture '...' is missing." and leaves the unit as the template set it; `skin.material`'s `Skinned` has `normalMap`
+`flat.dds`, opaque BC1. The item is drawn with a flat normal (Iron Will Faction's armour sets name `R-ArmorSet_Usual_NML.dds`, not shipped; #2923).
 
 ### Worn unarmed weapons
 
