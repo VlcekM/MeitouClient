@@ -118,8 +118,13 @@ static class GtaoShaders
             return h > best ? h : max(low, mix(h, best, uMarch.z));
         }
 
-        // One side's arc of the slice's visibility integral.
-        float arc(float h, float n, float cosN, float sinN) { return 0.25 * (cosN + 2.0 * h * sinN - cos(2.0 * h - n)); }
+        // One side's arc of the slice's visibility integral using cos(h) directly (avoids extra cos(2h - n)).
+        float arcFromCos(float h, float cosH, float sinH, float cosN, float sinN)
+        {
+            float cos2H = 2.0 * cosH * cosH - 1.0;
+            float sin2H = 2.0 * cosH * sinH;
+            return 0.25 * (cosN + 2.0 * h * sinN - (cos2H * cosN + sin2H * sinN));
+        }
 
         // The visibility seen by a slice (x) and what the same slice sees with nothing on the surface (y). Their ratio over the slices is the
         // occlusion: projLen * (arcs) alone only averages to 1 on open ground over many slices, and with three it would mottle a flat floor.
@@ -133,7 +138,7 @@ static class GtaoShaders
             if (projLen < 1e-4) return vec2(0.0);
             float angle = (dot(ortho, proj) >= 0.0 ? 1.0 : -1.0) * acos(clamp(dot(proj / projLen, view), -1.0, 1.0));
             float cosN = cos(angle), sinN = sin(angle);
-            float lowUp = cos(angle + GTAO_HALF_PI), lowDown = cos(angle - GTAO_HALF_PI);
+            float lowUp = -sinN, lowDown = sinN;
             float up = lowUp, down = lowDown;
             int steps = int(uMarch.y);
             for (int j = 0; j < steps; j++)
@@ -147,8 +152,10 @@ static class GtaoShaders
                 up = horizon(c + o, p, view, radius, lowUp, up, level);
                 down = horizon(c - o, p, view, radius, lowDown, down, level);
             }
-            float h1 = acos(clamp(up, -1.0, 1.0)), h0 = -acos(clamp(down, -1.0, 1.0));
-            return vec2(projLen * (arc(h0, angle, cosN, sinN) + arc(h1, angle, cosN, sinN)), projLen * (cosN + angle * sinN));
+            float cu = clamp(up, -1.0, 1.0), cd = clamp(down, -1.0, 1.0);
+            float h1 = acos(cu), h0 = -acos(cd);
+            float su = sqrt(max(1.0 - cu * cu, 0.0)), sd = -sqrt(max(1.0 - cd * cd, 0.0));
+            return vec2(projLen * (arcFromCos(h0, cd, sd, cosN, sinN) + arcFromCos(h1, cu, su, cosN, sinN)), projLen * (cosN + angle * sinN));
         }
 
         """;
@@ -482,8 +489,7 @@ static class GtaoShaders
                 float mask = texelFetch(uMask, px, 0).r;
                 if (mask > 0.0)
                 {
-                    vec3 hazeMul, hazeAdd;
-                    atmoApplyCoefficients(uGiEye, positionAt(px, z), hazeMul, hazeAdd);
+                    vec3 hazeMul = atmoTransmittance(uGiEye, positionAt(px, z));
                     sun = texelFetch(uTerm, px, 0).rgb * mask * hazeMul;
                 }
             }

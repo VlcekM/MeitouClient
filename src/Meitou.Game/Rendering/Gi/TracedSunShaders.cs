@@ -412,6 +412,8 @@ static class TracedSunShaders
         vec3 terrainOrigin(vec3 o, float dist)
         {
             vec3 lift = vec3(0.0, {{F(FineTerrainLift)}} + dist * {{F(FineTerrainLiftPerUnit)}}, 0.0);
+            vec4 f = p.fine;
+            if (f.z <= f.x || o.x < f.x || o.x > f.z || o.z < f.y || o.z > f.w) return o + lift;
             rayQueryEXT q;
             rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, {{(int)TerrainFine}}u, o + vec3(0.0, {{F(ReliefAmplitude)}}, 0.0), 0.0,
                 vec3(0.0, -1.0, 0.0), {{F(2 * ReliefAmplitude)}});
@@ -631,11 +633,14 @@ static class TracedSunShaders
         {
             ivec2 px = ivec2(floor(gl_FragCoord.xy));
             if ((texelFetch(uAlbedo, px, 0).w & 65536u) == 0u) discard;
+            float mask = texelFetch(uMask, px, 0).r;
+            if (mask <= 0.0) discard;
             float z = depthAt(px);
             if (z <= 0.0) discard;
-            vec3 hazeMul, hazeAdd;
-            atmoApplyCoefficients(uGiEye, positionAt(px, z), hazeMul, hazeAdd);
-            fragColour = vec4(texelFetch(uTerm, px, 0).rgb * texelFetch(uMask, px, 0).r * hazeMul, 0.0);
+            vec3 term = texelFetch(uTerm, px, 0).rgb;
+            if (max(term.r, max(term.g, term.b)) <= 0.0) discard;
+            vec3 hazeMul = atmoTransmittance(uGiEye, positionAt(px, z));
+            fragColour = vec4(term * mask * hazeMul, 0.0);
         }
         """;
 

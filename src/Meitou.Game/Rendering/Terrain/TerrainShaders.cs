@@ -2868,8 +2868,12 @@ static partial class TerrainShaders
             atmoSurfaceNormal = n;
             // A trough displaced below the ground looks up the sun shadow from the ground, where the flat shadow casters are, not from under them.
             bool displaced = (uDisplace > 0.0 && distance < uDisplaceEnd) || (!uFeature && uCliffDisplace.x > 0.0 && distance < uCliffDisplace.y);
-            float underGround = max(terrainHeight(vWorld.xz) - vWorld.y, 0.0);
-            atmoShadowLift = max(displaced ? underGround : 0.0, (underGround + 0.6) * rockGroundShape);
+            if (displaced || rockGroundShape > 0.0)
+            {
+                float underGround = max(terrainHeight(vWorld.xz) - vWorld.y, 0.0);
+                atmoShadowLift = max(displaced ? underGround : 0.0, (underGround + 0.6) * rockGroundShape);
+            }
+            else atmoShadowLift = 0.0;
             vec3 l = normalize(uLightDir);
             float diff = max(dot(shadingNormal, l), 0.0) * reliefShade;
             vec3 v = normalize(uEye - vWorld);

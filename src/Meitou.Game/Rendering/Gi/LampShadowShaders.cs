@@ -1249,9 +1249,11 @@ static class LampShadowShaders
             all = (blocked.r > 0.0 ? dot(total0.rgb * colour, LUM) * total0.a : 0.0) + (blocked.g > 0.0 ? dot(total1.rgb * colour, LUM) * total1.a : 0.0);
             return (lost0 * total0.a + lost1 * total1.a) * colour;
         }
-        void lostLight(ivec2 px, uvec4 surface, out vec4 sum, out vec4 plain)
+        void lostLight(ivec2 px, out uvec4 surface, out vec4 sum, out vec4 plain)
         {
             vec2 blocked = texelFetch(uLost, px, 0).rg;
+            if (max(blocked.r, blocked.g) <= 0.0) { surface = uvec4(0u); sum = vec4(0.0); plain = vec4(0.0); return; }
+            surface = texelFetch(uAlbedo, px, 0);
             vec4 total0 = texelFetch(uTotal, px, 0), total1 = texelFetch(uTotal1, px, 0);
             vec3 lost0 = lampLostShare(blocked.r) * total0.rgb, lost1 = lampLostShare(blocked.g) * total1.rgb;
             sum = vec4(lost0 + lost1, 0.0);
@@ -1264,9 +1266,11 @@ static class LampShadowShaders
     /// </summary>
     const string LostPerLamp = """
         uniform sampler2D uPlain;
-        void lostLight(ivec2 px, uvec4 surface, out vec4 sum, out vec4 plain)
+        void lostLight(ivec2 px, out uvec4 surface, out vec4 sum, out vec4 plain)
         {
             sum = texelFetch(uTotal, px, 0);
+            if (max(sum.r, max(sum.g, sum.b)) <= 0.0) { surface = uvec4(0u); plain = vec4(0.0); return; }
+            surface = texelFetch(uAlbedo, px, 0);
             plain = texelFetch(uPlain, px, 0);
         }
         """;
@@ -1308,12 +1312,11 @@ static class LampShadowShaders
         void main()
         {
             ivec2 px = ivec2(floor(gl_FragCoord.xy));
-            uvec4 surface = texelFetch(uAlbedo, px, 0);
+            uvec4 surface;
             vec4 sum, plain;
             lostLight(px, surface, sum, plain);
             if (max(sum.r, max(sum.g, sum.b)) <= 0.0) discard;
-            vec3 p = positionAt(px, depthAt(px));
-            vec3 transmittance = uLampLinear > 0.0 ? vec3(1.0) : atmoTransmittance(uGiEye, p);
+            vec3 transmittance = uLampLinear > 0.0 ? vec3(1.0) : atmoTransmittance(uGiEye, positionAt(px, depthAt(px)));
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
             vec3 taken = (uLampLinear > 0.0 ? lightDecode(albedo * albedo) : albedo * albedo) * sum.rgb;
             vec3 own = giTermLuminances(texelFetch(uSpecular, px, 0).a);

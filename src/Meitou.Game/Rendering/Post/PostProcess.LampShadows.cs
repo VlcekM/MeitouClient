@@ -273,8 +273,11 @@ public sealed unsafe partial class PostProcess
             : (colour.Attachment, colour.Format);
         Draw(a.P, target, format, _width, _height, _width, _height, GiSubtractState);
 
-        var floor = _lampShadowFloor ??= new LampShadowFloorPass(Gpu);
-        Draw(floor.P, target, format, _width, _height, _width, _height, LampShadowFloorState);
+        if (format != InternalFormat.R11FG11FB10F)
+        {
+            var floor = _lampShadowFloor ??= new LampShadowFloorPass(Gpu);
+            Draw(floor.P, target, format, _width, _height, _width, _height, LampShadowFloorState);
+        }
         Stamp("lamp shadows");
         CloseSegment();
     }
