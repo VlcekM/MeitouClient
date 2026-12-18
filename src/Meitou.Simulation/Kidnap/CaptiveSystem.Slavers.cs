@@ -88,7 +88,7 @@ public sealed partial class CaptiveSystem
             return player;
         }
 
-        if (!saved.PlatoonIds.TryGetValue(platoon, out int platoonId) || world.Platoons.Find(platoonId) is not { } p)
+        if (saved.PlatoonOf(world, platoon) is not { } p)
         {
             gone = true;
             return null;
@@ -160,7 +160,7 @@ public sealed partial class CaptiveSystem
     {
         if (world.Saved is not { } saved) return false;
 
-        return !saved.PlatoonIds.TryGetValue((owner.C, owner.Cs), out int platoon) || world.Platoons.Find(platoon) is null;
+        return saved.PlatoonOf(world, owner) is null;
     }
 
     /// <summary>

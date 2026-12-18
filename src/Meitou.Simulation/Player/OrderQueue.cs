@@ -556,13 +556,25 @@ public static class PlayerOrders
     public static bool Runs(World world, int slot, OrderEntry order)
     {
         if (!order.Started) return false;
-        var table = world.Characters;
-        var cold = table.Cold(slot)!;
-        var task = (CharacterTask)table.Next[slot].Task;
+        var cold = world.Characters.Cold(slot)!;
+        var task = (CharacterTask)world.Characters.Next[slot].Task;
         bool between = order.Owner is IOrderSteps steps && steps.Between(world, slot, order);
-        if (cold.Running is not { Source: TaskSource.Order } run || !run.Runs(task) || order.IsMove && !cold.OrderMove) return between;
+        if (!ActsOut(world, slot, order)) return between;
 
         return world.Tasks.Of(cold, task) is not { } handler || !handler.Done(world, slot, task) || between;
+    }
+
+    /// <summary>
+    /// Whether the character's task is the started order's act-out: its provenance is an order's that runs the task (a move also needs
+    /// <see cref="CharacterCold.OrderMove"/>), whether or not the row's handler calls it done. The one way to ask that; never test
+    /// <see cref="CharacterCold.Running"/> against the task by hand. A pure read.
+    /// </summary>
+    internal static bool ActsOut(World world, int slot, OrderEntry order)
+    {
+        var cold = world.Characters.Cold(slot)!;
+        var task = (CharacterTask)world.Characters.Next[slot].Task;
+
+        return order.Started && cold.Running is { Source: TaskSource.Order } run && run.Runs(task) && !(order.IsMove && !cold.OrderMove);
     }
 
     /// <summary>

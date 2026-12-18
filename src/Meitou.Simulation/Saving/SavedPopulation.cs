@@ -444,10 +444,23 @@ public sealed class SavedPopulation
     /// </summary>
     public Dictionary<(int C, int CS), int> TownSites { get; } = [];
     /// <summary>
-    /// Platoon handles (container and serial) to the world's platoon made for them, for the war states' <c>p&lt;i&gt;</c> and <c>leader
-    /// c&lt;i&gt;</c>.
+    /// Platoon handles (container and serial) to the world's platoon made for them, town and wild alike (<c>SaveLoader.AddPlatoon</c>); read
+    /// through <see cref="PlatoonOf(World, ValueTuple{int, int}, bool)"/>.
     /// </summary>
     public Dictionary<(int C, int CS), int> PlatoonIds { get; } = [];
+
+    /// <summary>
+    /// The world's platoon a save's platoon handle (container and serial) names; null when the load made none for it, or when it is a wild stand-in
+    /// and <paramref name="wild"/> is false (for what the live rules never let be wild: a campaign's member, a split's parent, a slave squad's
+    /// master). The one way to read a saved platoon handle; never index <see cref="PlatoonIds"/> directly.
+    /// </summary>
+    public Platoon? PlatoonOf(World world, (int C, int CS) key, bool wild = true) =>
+        PlatoonIds.TryGetValue(key, out int id) && world.Platoons.Find(id) is { } p && (wild || !p.Wild) ? p : null;
+
+    /// <summary>
+    /// <see cref="PlatoonOf(World, ValueTuple{int, int}, bool)"/> for a handle; null for a null handle.
+    /// </summary>
+    public Platoon? PlatoonOf(World world, Data.Save.Hand hand, bool wild = true) => hand.IsNull ? null : PlatoonOf(world, (hand.C, hand.Cs), wild);
     /// <summary>
     /// The player platoons' handles (container and serial) to the squad each was loaded as.
     /// </summary>

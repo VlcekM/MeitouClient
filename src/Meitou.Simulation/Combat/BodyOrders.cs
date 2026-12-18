@@ -125,12 +125,16 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
     /// The character's AI update after the stagger (the look, before the order step's pops): the front insert asked a replan, and an update with
     /// one pending stops the running task before its chooser (<c>FUN_140511130</c> → CharBody slot 12 <c>FUN_1405c6770</c>, <b>Verified</b>), so
     /// a running stumble ends there, its clip with it, and the order step starts the interrupted order again (<b>Observed</b>, docs/game/combat.md
-    /// "Stagger outside a fight"). A character no update runs for keeps the clip's hold. Serial phases.
+    /// "Stagger outside a fight"). A character no update runs for keeps the clip's hold. Any other body order's stand in place ends there once its
+    /// hold is over (<see cref="ITaskHandler.Done"/>), as <c>Task_GetUp</c> ends itself (<c>FUN_140334a20</c>, docs/game/ragdolls.md): left
+    /// running, its order provenance would keep the order's hold past the order's pop, so a player-faction mind's goal (an obedient slave's Follow
+    /// slavemaster) could never start over it. Serial phases.
     /// </summary>
     internal static void UpdateEnds(World world, int slot)
     {
         var cold = world.Characters.Cold(slot)!;
-        if (cold.OrderQueue.Front is not { Row: TaskType.StumbleTaskForced } front || !PlayerOrders.Runs(world, slot, front)) return;
+        if (cold.OrderQueue.Front is not { Owner: BodyOrders } front || !PlayerOrders.ActsOut(world, slot, front)) return;
+        if (front.Row != TaskType.StumbleTaskForced && PlayerOrders.Runs(world, slot, front)) return;
 
         TaskStart.End(world, slot, TaskEnd.Done);
     }
