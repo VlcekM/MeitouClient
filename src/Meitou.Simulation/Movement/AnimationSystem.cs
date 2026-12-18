@@ -358,7 +358,8 @@ public sealed class AnimationSystem(
 
         if (!ReferenceEquals(a.PlaysFor, look) || a.Plays is null) (a.PlaysFor, a.Plays) = (look, new sbyte[Library.Definitions.Count]);
         ref sbyte known = ref a.Plays[index];
-        if (known == 0) known = (sbyte)(Rigs.Plays(look, Library.Definitions[index].Name) ? 1 : -1);
+        var def = Library.Definitions[index];
+        if (known == 0) known = (sbyte)(Rigs.Plays(look, def.Name, def.Category != AnimationLibrary.AnimalCategory ? def.Id : null) ? 1 : -1);
         return known > 0;
     }
 
@@ -1929,7 +1930,7 @@ public sealed class AnimationSystem(
             float before = layer.Time;
             float length = lengths.Of(d.Clip);
             layer.Length = length;
-            bool synched = d.Synchs && d.MoveSpeed != 0;
+            bool synched = d.Synchs;
             if (layer.Definition == lift) layer.Time = liftTime;
             else if (layer.Definition == technique) layer.Time = fight.Progress * length;   // the combat system's timing: the blow lands at its frame
             // held at the start while getting up blends out of a ragdoll
@@ -3117,12 +3118,13 @@ public sealed class AnimationSystem(
                 AnimationArea.Overlay => 1,
                 _ => wanted ? upperWantedScale : upperFadingScale,
             };
-            bool loops = d.Loop || d.Synchs && d.MoveSpeed != 0 || IsStrafe(d);
+            bool loops = d.Loop || d.Synchs || IsStrafe(d);
             into.Add(new AnimationLayer(d.Name, layer.Time, layer.Weight * scale)
             {
                 Length = layer.Length,
                 Definition = layer.Definition,
                 Loops = loops,
+                RecordId = d.Category != AnimationLibrary.AnimalCategory ? d.Id : null,
             });
         }
         return into;

@@ -44,6 +44,11 @@ public sealed partial class World
     IReadOnlyList<string>? _publishedShownMachines;
 
     /// <summary>
+    /// Whether any remote seat's interest (shown machines, pointed character, highlight, selected grids) changed since the last paused publish.
+    /// </summary>
+    bool _seatInterestChanged;
+
+    /// <summary>
     /// The machines' views of the last publish with no storage shown (a server's world only; <see cref="NeutralMachines"/>).
     /// </summary>
     IReadOnlyList<Production.MachineSnapshot>? _publicMachines;
@@ -102,8 +107,11 @@ public sealed partial class World
             bool clockChanged = !ReferenceEquals(ClockMode, _publishedClockMode) || RuleViews.VotesChanged();
             bool highlightChanged = Player.HighlightCentre != _publishedHighlight;
             bool focusChanged = _production?.FocusZone(this) != _publishedFocusZone;
-            if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged || focusChanged)
+            if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged || focusChanged
+                || _seatInterestChanged)
+            {
                 PublishPaused();
+            }
             return;
         }
 
@@ -212,16 +220,17 @@ public sealed partial class World
     static bool IsInterfaceCommand(SimCommand c) =>
         c is OrderCommand or StopCommand or UnstuckCommand or SelectCommand or SetTimeScale or OrdersCommand or RunSpeedCommand
             or StandUpCommand or ManoeuvreCommand or SquadCommand or SquadAiCommand
-            or SquadFormationCommand or RenameFactionCommand or SetFactionColourCommand or SeenDiscoveriesCommand
-            or Production.AddJob or Production.AddOrderJob or Production.RemoveJob or Production.MoveJob
+            or SquadFormationCommand or HaulReachCommand or RenameFactionCommand or SetFactionColourCommand or SeenDiscoveriesCommand
+            or Production.AddJob or Production.AddOrderJob or Production.RemoveJob or Production.MoveJob or Production.SetJobHaulReach
             or Production.QueueCraft or Production.CancelCraft or Production.MoveCraft or Production.RepeatCrafts or Production.QueueResearch or Production.CancelResearch
             or Production.MoveResearch
             or Items.CloseContainer or Locks.BuyBuilding or Construction.UpgradeSite or Construction.DowngradeSite or Construction.SetBuildingPublic
-            or Construction.SetSitePublicUse
+            or Construction.SetSitePublicUse or Production.SetStoragePriority or Production.SetStorageShopStock
             or InspectCommand or InspectBuildingCommand or ShowInventoryCommand or Items.HeldCommand or Items.QuickMoveItem or Items.ReadMapItem
             or Items.SetSlotHidden
             or Items.ArrangeInventory or Items.RotateItem or Items.ShowContainers
-            or Carrying.TakeLootItem or Carrying.PutLootItem or Production.PutInMachine or Production.TakeFromMachine or Production.ArrangeMachine
+            or Carrying.TakeLootItem or Carrying.PutLootItem or Carrying.OfferPickUpCommand or Carrying.AcceptPickUpOfferCommand
+            or Carrying.DeclinePickUpOfferCommand or Production.PutInMachine or Production.TakeFromMachine or Production.ArrangeMachine
             or Trading.BuyItem or Trading.SellItem or Trading.ReadBlueprint or Trading.ArrangeStock or Trading.CloseTrade or Dialogue.DialogueChoice
             or Dialogue.EndConversation or Dialogue.ConfirmCharacterTrade or Dialogue.CloseCharacterTrade
             or Construction.PlaceBuildings or Construction.CancelSite or Construction.ConfirmDismantle or Construction.PauseSite
@@ -326,10 +335,16 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Notes that a remote seat's published interest (shown machines, pointer, highlight, or selected grids) changed, so a paused server republishes.
+    /// </summary>
+    internal void MarkSeatInterestChanged() => _seatInterestChanged = true;
+
+    /// <summary>
     /// Publishes the snapshot between ticks while paused, keeping the previous one the renderer interpolates from.
     /// </summary>
     void PublishPaused()
     {
+        _seatInterestChanged = false;
         if (!Settings.PublishSnapshots) return;
 
         var (previous, buffer) = (PreviousSnapshot, _previousBuffer);

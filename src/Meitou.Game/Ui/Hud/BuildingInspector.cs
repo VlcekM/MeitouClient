@@ -26,6 +26,11 @@ internal sealed class BuildingInspector
     const float PencilWidth = 16f;
 
     /// <summary>
+    /// Logical horizontal padding on each side of a column; scrollbars sit in the right gutter so they never overlap rows, buttons or bar values.
+    /// </summary>
+    const float ColumnPadX = 12f;
+
+    /// <summary>
     /// The lines of the panel being drawn that stand as rows of the left column, and the bare action buttons under them.
     /// </summary>
     readonly List<PlayerInterface.HudLine> _rows = new(12), _actions = new(8);
@@ -55,10 +60,11 @@ internal sealed class BuildingInspector
         SortLines(statsLines);
         SortLines(modButtons);
 
-        var leftR = new UiRect(bodyR.X + 12f * s, bodyR.Y + 8f * s, leftW - 24f * s, bodyR.Height - 16f * s);
+        float padX = ColumnPadX * s;
+        var leftR = new UiRect(bodyR.X + padX, bodyR.Y + 8f * s, leftW - padX * 2f, bodyR.Height - 16f * s);
         DrawLeftColumn(canvas, player, leftR, s);
 
-        var rightR = new UiRect(bodyR.X + leftW + 12f * s, bodyR.Y + 9f * s, bodyR.Width - leftW - 24f * s, bodyR.Height - 18f * s);
+        var rightR = new UiRect(bodyR.X + leftW + padX, bodyR.Y + 9f * s, bodyR.Width - leftW - padX * 2f, bodyR.Height - 18f * s);
         DrawRightColumn(canvas, player, focus, extended, rightR, s, drawModSections);
     }
 
@@ -172,8 +178,9 @@ internal sealed class BuildingInspector
     void DrawActionGrid(KitCanvas canvas, PlayerInterface player, UiRect area, float contentH, float halfW, float buttonH, float gap, float s)
     {
         ulong scrollId = KitMotion.Id(0x165u);
-        float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
-        bool inArea = BeginClip(canvas, area, out bool prevBlocked);
+        var scrollArea = ScrollRect(area, s);
+        float scroll = canvas.Input.Scroll(scrollId, scrollArea, contentH, barPadY: 2f * s, barHitW: ColumnPadX * s);
+        bool inArea = BeginClip(canvas, area);
 
         float y = area.Y - scroll;
         for (int r = 0; r < _actionRows.Count; r++)
@@ -195,8 +202,8 @@ internal sealed class BuildingInspector
             y += buttonH + gap;
         }
 
-        EndClip(canvas, prevBlocked);
-        canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(scrollId, scrollArea, contentH, insetRight: 3f, padY: 2f);
     }
 
     /// <summary>
@@ -262,8 +269,9 @@ internal sealed class BuildingInspector
     void DrawRows(KitCanvas canvas, PlayerInterface player, UiRect area, float contentH, float s)
     {
         ulong scrollId = KitMotion.Id(0x167u);
-        float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
-        bool inArea = BeginClip(canvas, area, out bool prevBlocked);
+        var scrollArea = ScrollRect(area, s);
+        float scroll = canvas.Input.Scroll(scrollId, scrollArea, contentH, barPadY: 2f * s, barHitW: ColumnPadX * s);
+        bool inArea = BeginClip(canvas, area);
 
         float y = area.Y - scroll;
         for (int i = 0; i < _rows.Count; i++)
@@ -274,8 +282,8 @@ internal sealed class BuildingInspector
             y += h;
         }
 
-        EndClip(canvas, prevBlocked);
-        canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(scrollId, scrollArea, contentH, insetRight: 3f, padY: 2f);
     }
 
     /// <summary>
@@ -355,8 +363,9 @@ internal sealed class BuildingInspector
         float rowH = 18f * s, rowGap = 4f * s;
         float contentH = bars.Count > 0 ? bars.Count * rowH + (bars.Count - 1) * rowGap : 0f;
         ulong scrollId = KitMotion.Id(0x175u);
-        float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
-        bool inArea = BeginClip(canvas, area, out bool prevBlocked);
+        var scrollArea = ScrollRect(area, s);
+        float scroll = canvas.Input.Scroll(scrollId, scrollArea, contentH, barPadY: 2f * s, barHitW: ColumnPadX * s);
+        bool inArea = BeginClip(canvas, area);
 
         float y = area.Y - scroll;
         float valueW = 42f * s;
@@ -380,9 +389,14 @@ internal sealed class BuildingInspector
             y += rowH + rowGap;
         }
 
-        EndClip(canvas, prevBlocked);
-        canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(scrollId, scrollArea, contentH, insetRight: 3f, padY: 2f);
     }
+
+    /// <summary>
+    /// Extends a column scroll area into its right padding gutter so the scrollbar draws and hit-tests beside the content rather than over it.
+    /// </summary>
+    static UiRect ScrollRect(UiRect area, float s) => area with { Width = area.Width + ColumnPadX * s };
 
     /// <summary>
     /// A mod's bar's controls (<see cref="UiBuildingRow.Press"/>, <see cref="UiBuildingRow.Step"/>): square - and + buttons at the track's
@@ -422,7 +436,7 @@ internal sealed class BuildingInspector
         float contentH = extended.Length * rowH;
         ulong scrollId = KitMotion.Id(0x178u);
         float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, viewHeight: inner.Height, barPadY: 4f * s, barHitW: 12f * s);
-        bool inWell = BeginClip(canvas, inner, out bool prevBlocked);
+        bool inWell = BeginClip(canvas, inner);
 
         float y = inner.Y - scroll;
         for (int i = 0; i < extended.Length; i++)
@@ -438,29 +452,19 @@ internal sealed class BuildingInspector
             y += rowH;
         }
 
-        EndClip(canvas, prevBlocked);
+        canvas.Renderer.PopClip();
         canvas.Scrollbar(scrollId, wellR, contentH, inner.Height, insetRight: 3f, padY: 4f);
     }
 
     /// <summary>
-    /// Begins a clipped scroll region and blocks widget interaction while the pointer lies outside <paramref name="area"/>.
+    /// Begins a clipped scroll region (the kit keeps its widgets from taking the pointer outside it, <see cref="KitInput.PointerIn"/>); whether
+    /// the pointer hovers it, so tooltips are built only then. The caller pops the clip.
     /// </summary>
-    static bool BeginClip(KitCanvas canvas, UiRect area, out bool prevBlocked)
+    static bool BeginClip(KitCanvas canvas, UiRect area)
     {
-        prevBlocked = canvas.Input.BlockedByWindow;
-        bool inArea = !prevBlocked && area.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
-        if (!inArea) canvas.Input.BlockedByWindow = true;
+        bool inArea = canvas.Input.Hovers(area);
         canvas.Renderer.PushClip(area);
         return inArea;
-    }
-
-    /// <summary>
-    /// Ends a clipped scroll region begun by <see cref="BeginClip"/>.
-    /// </summary>
-    static void EndClip(KitCanvas canvas, bool prevBlocked)
-    {
-        canvas.Renderer.PopClip();
-        canvas.Input.BlockedByWindow = prevBlocked;
     }
 
     /// <summary>

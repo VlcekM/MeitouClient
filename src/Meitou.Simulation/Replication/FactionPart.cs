@@ -24,8 +24,9 @@ public sealed class FactionPart
 
     /// <summary>
     /// The characters whose <see cref="SnapshotBucket.Faction"/> members differ from their neutral values: a human character of the faction's shop
-    /// (<see cref="CharacterSnapshot.IsTrader"/>) and a sleeper or unconscious NPC in the faction's building
-    /// (<see cref="CharacterSnapshot.InPlayerBuilding"/>). Each is a copy of its public snapshot with the faction members filled; read only those
+    /// (<see cref="CharacterSnapshot.IsTrader"/>), a sleeper or unconscious NPC in the faction's building
+    /// (<see cref="CharacterSnapshot.InPlayerBuilding"/>) and an NPC fighting one of the faction's characters
+    /// (<see cref="CharacterSnapshot.FightsPlayer"/>). Each is a copy of its public snapshot with the faction members filled; read only those
     /// members from it.
     /// </summary>
     public IReadOnlyList<CharacterSnapshot> Characters { get; }

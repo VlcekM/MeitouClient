@@ -161,6 +161,7 @@ public sealed class ReplicaConnection : IDisposable
         _link.AdminAnswered += OnAdminAnswered;
         _link.ChatReceived += line => _chat.Enqueue(new ChatArrival(line, default) { Epoch = Latest?.Epoch ?? 0 });
         _link.ChatRefused += refusal => _chat.Enqueue(new ChatArrival(null, refusal));
+        _link.VoiceReceived += packet => Volatile.Read(ref _onVoice)?.Invoke(packet);
         Remote = remote;
         _thread = new Thread(Receive) { IsBackground = true, Name = "Meitou.Replica", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
@@ -574,6 +575,29 @@ public sealed class ReplicaConnection : IDisposable
     /// Takes the oldest chat arrival not taken yet (game's thread); false when there is none.
     /// </summary>
     public bool TryTakeChat(out ChatArrival arrival) => _chat.TryDequeue(out arrival);
+
+    #endregion
+
+    #region Voice
+
+    /// <summary>
+    /// Handler invoked directly on the receive thread for each relayed proximity voice packet so audio playback has minimal jitter.
+    /// </summary>
+    Action<VoicePacket>? _onVoice;
+
+    /// <summary>
+    /// Sets the handler invoked on the receive thread whenever a proximity voice packet arrives (null: ignore incoming voice).
+    /// </summary>
+    public Action<VoicePacket>? OnVoice
+    {
+        get => Volatile.Read(ref _onVoice);
+        set => Volatile.Write(ref _onVoice, value);
+    }
+
+    /// <summary>
+    /// Sends a proximity voice frame unreliably (empty payload marks end of speech). Thread-safe.
+    /// </summary>
+    public bool SendVoice(ushort sequence, ReadOnlySpan<byte> payload) => _link.SendVoice(sequence, payload);
 
     #endregion
 }

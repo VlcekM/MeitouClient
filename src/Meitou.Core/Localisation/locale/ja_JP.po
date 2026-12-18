@@ -8881,12 +8881,6 @@ msgstr "ドラッグして色相を調整"
 msgid "Server"
 msgstr "サーバー"
 
-msgid "Workers carry what no storage takes"
-msgstr "倉庫に入らない産出物も作業者が持つ"
-
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful（ゲームと同じ）：産出物を受け入れる倉庫がないと、作業者は満杯の農場・鉱山・機械の前で手を止めます。Meitou：作業者が産出物を自分で持ち、インベントリが一杯になるまで作業を続けます。"
-
 msgid "Race"
 msgstr "種族"
 
@@ -9713,6 +9707,9 @@ msgstr "@名前 でそのプレイヤーにメンションします(Tabで名前
 msgid "@location puts your camera's map position in the message."
 msgstr "@location はカメラのマップ上の位置をメッセージに入れます。"
 
+msgid "#text shouts your message."
+msgstr "#テキスト でメッセージを叫びます。"
+
 msgid "/players opens the list of players."
 msgstr "/players でプレイヤー一覧を開きます。"
 
@@ -9999,6 +9996,15 @@ msgstr "Discord の名前も GitHub アカウントもないと、このレポ�
 msgid "You have {1} mods: please check that none of them causes this before sending."
 msgstr "Mod が {1} 個あります。送信する前に、どれも原因でないことを確認してください。"
 
+msgid "Mods active"
+msgstr "Mod が有効"
+
+msgid "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending."
+msgstr "Mod が有効になっており、Mod がこのバグの原因かもしれません。送信する前に、Mod なしでも起きるか確認していただけると助かります。"
+
+msgid "Go back"
+msgstr "戻る"
+
 msgid "Attach a save ({1})"
 msgstr "セーブを添付（{1}）"
 
@@ -10041,11 +10047,8 @@ msgstr "こちらも宣戦布告すると戦争が始まります。"
 msgid "Age"
 msgstr "年齢"
 
-msgid "A server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "サーバー管理者があなたの Meitou {1} を共有プールに戻しました。現在は {2} です。"
-
-msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "あなたがオフラインの間に、サーバー管理者があなたの Meitou {1} を共有プールに戻しました。現在は {2} です。"
+msgid "This player is carrying a Meitou weapon"
+msgstr "このプレイヤーは Meitou 武器を所持しています"
 
 msgid "Waiting for coworkers"
 msgstr "同僚を待っています"
@@ -10079,3 +10082,156 @@ msgstr "ハイヴの扉栓 {1}"
 
 msgid "Barrel Table {1}"
 msgstr "樽テーブル {1}"
+
+msgid "Haul to storage"
+msgstr "保管先"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "キャラクターが物をしまう・取りに行くときに自分で選ぶ保管庫。非公開：自分の勢力のものだけ。同盟：同盟勢力が公開にした保管庫も。公開：公開されたすべての保管庫。命令と仕事は制限されません。"
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "暗殺失敗時に反撃を誘発する"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "起きている非友好的なNPCへの暗殺に失敗すると、相手はあなたを脅威とみなして反撃するか逃走します。原作では、犯罪を通報しない中立NPCは会話で敵対するまで失敗した暗殺を無視します。"
+
+msgid "Hive Queens can eat"
+msgstr "ハイブクイーンが食事できるようにする"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "ハイブクイーンのように空腹率を持つロボット種族が食料を食べ、保管庫から取りに行けるようにします。オフの場合、ロボット種族は一切食事しないため、捕獲または仲間にしたハイブクイーンが餓死します。"
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (最大 {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (最大 {2})"
+
+msgid "Characters per player"
+msgstr "プレイヤーごとのキャラクター数"
+
+msgid "Character and squad limits must be numbers from {1} to {2}."
+msgstr "キャラクター数と部隊の上限は {1} から {2} の数値で指定してください。"
+
+msgid "Status icons"
+msgstr "状態アイコン"
+
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "部隊ポートレートに負傷の十字と睡眠アイコンを表示する。"
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "自分の画面のみに適用されます。他のプレイヤーには通常通り表示されます。"
+
+msgid "Shop stock:"
+msgstr "店舗在庫:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "オン: この保管庫のアイテムは、同じ建物または拠点内のショップカウンターから販売できます。オフ: 店舗では販売されません。"
+
+msgid "Offer to Pick Up"
+msgstr "持ち上げを提案"
+
+msgid "Cancel Pick Up Offer"
+msgstr "持ち上げの提案をキャンセル"
+
+msgid "Pick up offer"
+msgstr "持ち上げの提案"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1}（{2}）が{3}を持ち上げようとしています"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1}が{2}を持ち上げようとしています"
+
+msgid "Offered to pick up {1}."
+msgstr "{1}の持ち上げを提案しました。"
+
+msgid "No selected character can carry."
+msgstr "選択中のキャラクターは誰も運べません。"
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1}が持ち上げの提案を受け入れました。"
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1}が持ち上げの提案を断りました。"
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1}はもう{2}を運べません。"
+
+msgid "Have the carrier put this character down."
+msgstr "運んでいる者にこのキャラクターを降ろさせます。"
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "保管先：{1}。クリックで非公開・同盟・公開を切替。"
+
+msgid "Mic muted"
+msgstr "マイクミュート"
+
+msgid "Unmute voice"
+msgstr "音声ミュート解除"
+
+msgid "Mute voice"
+msgstr "音声をミュート"
+
+msgid "{1} · voice muted"
+msgstr "{1} · 音声ミュート"
+
+msgid "voice muted"
+msgstr "音声ミュート"
+
+msgid "Voice volume"
+msgstr "ボイス音量"
+
+msgid "Microphone gain"
+msgstr "マイクゲイン"
+
+msgid "Voice threshold"
+msgstr "音声検出のしきい値"
+
+msgid "Proximity voice chat"
+msgstr "近接ボイスチャット"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "マルチプレイで近くのプレイヤーと3D立体音響で会話します。"
+
+msgid "Voice mode"
+msgstr "ボイスモード"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "プッシュ・トゥ・トーク: キーを押している間だけ送信します。音声検出: 話すと自動で送信します。"
+
+msgid "Voice activation"
+msgstr "音声検出"
+
+msgid "Push to talk"
+msgstr "プッシュ・トゥ・トーク"
+
+msgid "Push To Talk"
+msgstr "プッシュ・トゥ・トーク"
+
+msgid "Toggle Voice Mute"
+msgstr "マイクミュート切替"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "他のプレイヤーの近接ボイスチャットの再生音量。"
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "送信前にマイクへ適用する入力ゲイン。"
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "音声検出モードでマイクが開く最小の音量。"
+
+msgid "Input device"
+msgstr "入力デバイス"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "マルチプレイの近接ボイスチャットに使うマイク。自動: システムの既定の入力。"
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "サーバー上: 長押しで近接ボイスチャットに発言します（プッシュ・トゥ・トーク）。"
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "サーバー上: 近接ボイスチャット用のマイクのミュートを切り替えます。"
+
+msgid "Speaking"
+msgstr "発言中"

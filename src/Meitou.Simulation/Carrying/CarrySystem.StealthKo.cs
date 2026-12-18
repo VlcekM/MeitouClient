@@ -54,6 +54,12 @@ public sealed partial class CarrySystem
     const int AssassinationFailed = 56;
 
     /// <summary>
+    /// Game seconds a failed stealth knock-out holds its victim provoked (<see cref="AggroSystem.Provoke"/>) under
+    /// <see cref="World.StealthKoRetaliationFix"/> (matching <see cref="Crime.CrimeSystem.WitnessTimer"/>).
+    /// </summary>
+    const float StealthKoProvokeSeconds = 20;
+
+    /// <summary>
     /// This tick's stealth knock-out attempts (<see cref="Knockouts"/>).
     /// </summary>
     readonly KnockoutLog _knockouts = new();
@@ -439,8 +445,7 @@ public sealed partial class CarrySystem
                 Strength = target.Stats?.Strength ?? 50,
                 HasStats = target.Stats is not null,
             };
-            float assassination = (cold.Stats?[StatsEnumerated.Assassination] ?? 0)
-                * (cold.Medical?.StatMultiplier(StatsEnumerated.Assassination) ?? 1);
+            float assassination = StatGetter.Get(cold, StatsEnumerated.Assassination, unmodified: false);
             medical.KnockOut(medical.PutDownKoSeconds(ctx, assassination * 0.01f));
 
             // The hit only sets the KO time (FUN_14034cd80, Verified): a sleeper stays in its bed, as it would not if its Sleep task ended (#994).
@@ -454,13 +459,21 @@ public sealed partial class CarrySystem
     /// A miss (Task_StealthKO, FUN_14034cd80, <b>Verified</b>), the same for every victim: it says event 56 ASSASSINATION_FAILED at the attacker,
     /// notices it (its hearing of it is alarmed for 5 s), each side's squad tags the other TEMP_ENEMY, the victim is under melee attack from it
     /// (<c>FUN_1405c9290</c> → <c>AI::underMeleeAttack</c> <c>FUN_140999f00</c>: <see cref="RetaliationSystem.UnderMeleeAttack"/>) and has it on its
-    /// threats list (<c>FUN_1405cb0a0</c>, <see cref="Threaten"/>). No fight is pushed: the victim's chooser answers by 32 Self preservation.
+    /// threats list (<c>FUN_1405cb0a0</c>, <see cref="Threaten"/>). No fight is pushed: the victim's chooser answers by 32 Self preservation. With
+    /// <see cref="World.StealthKoRetaliationFix"/>, an awake, non-friendly NPC victim also holds the attacker as an active threat
+    /// (<see cref="AggroSystem.Provoke"/>) so neutral bosses that book no crimes still retaliate (#2683).
     /// </summary>
     void Missed(World world, int i, int t, CharacterId attackerId, CharacterId targetId)
     {
+        var talk = world.SystemOf<Dialogue.DialogueSystem>();
+        var victimCold = world.Characters.Cold(t);
+        var attackerCold = world.Characters.Cold(i);
+        bool friendly = victimCold is null || attackerCold is null || victimCold.Faction == attackerCold.Faction
+            || talk?.RegardsFriendly(world, t, i) == true;
+
         world.Defer(new Dialogue.DialogueEvent(targetId, attackerId, AssassinationFailed) { Tick = world.Tick + 1 });
         Aggro?.Alarm(world, targetId, attackerId);
-        if (world.SystemOf<Dialogue.DialogueSystem>() is { } talk)
+        if (talk is not null)
         {
             talk.TagEnemy(world, t, i);
             talk.TagEnemy(world, i, t);
@@ -468,6 +481,9 @@ public sealed partial class CarrySystem
 
         world.SystemOf<RetaliationSystem>()?.UnderMeleeAttack(world, i, t);
         Threaten(world, t, i);
+
+        if (world.StealthKoRetaliationFix && !friendly && victimCold is { IsPlayer: false, IsImprisoned: false })
+            Aggro?.Provoke(world, t, i, world.Tick + (long)Math.Ceiling(StealthKoProvokeSeconds / world.TickSeconds));
     }
 
     /// <summary>

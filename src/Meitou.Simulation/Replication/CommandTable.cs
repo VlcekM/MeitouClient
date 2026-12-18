@@ -318,6 +318,7 @@ public static class CommandTable
         new(242, typeof(DebugFastBuild), CommandAccess.Debug),
         new(243, typeof(DebugFastCraft), CommandAccess.Debug),
         new(244, typeof(DebugDiscoverTowns), CommandAccess.Debug),
+        new(246, typeof(DebugFreeBuild), CommandAccess.Debug),
 
         // Alliances, outpost trade visibility, shop orders, and map pins
         new(217, typeof(Factions.OfferAllianceCommand), CommandAccess.Seat),
@@ -342,6 +343,12 @@ public static class CommandTable
         new(239, typeof(Construction.EndInnLeaseCommand), CommandAccess.Seat),
         new(240, typeof(Trading.SetShopSign), CommandAccess.Seat),
         new(241, typeof(Items.SetSlotHidden), CommandAccess.Seat),
+        new(245, typeof(Player.HaulReachCommand), CommandAccess.Seat),
+        new(247, typeof(Production.SetStorageShopStock), CommandAccess.Seat),
+        new(248, typeof(Carrying.OfferPickUpCommand), CommandAccess.Seat),
+        new(249, typeof(Carrying.AcceptPickUpOfferCommand), CommandAccess.Seat),
+        new(250, typeof(Carrying.DeclinePickUpOfferCommand), CommandAccess.Seat),
+        new(251, typeof(Production.SetJobHaulReach), CommandAccess.Seat),
     ];
 
     /// <summary>

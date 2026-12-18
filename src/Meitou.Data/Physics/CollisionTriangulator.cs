@@ -5,8 +5,9 @@ namespace Meitou.Data.Physics;
 /// <summary>
 /// Turns a collision shape into triangles the way the original's navmesh generator does (docs/formats/collision.md, "Shape to triangles"):
 /// a box is its 8 corners and 12 triangles, a capsule a 16-sided prism around its local Y axis (radius r, half length h/2 + r, no caps
-/// rounding), a convex mesh its hull, a triangle mesh its triangles; planes and spheres give nothing. The result is in the exporter's
-/// space (Z up) with the shape's pose applied; <see cref="ToWorldAxes"/> maps it to Kenshi's Y-up space.
+/// rounding), a convex mesh its hull, a triangle mesh its triangles; planes and spheres give nothing. The original's capsule is an open tube;
+/// here its ends are closed by flat fans after the tube's triangles (<see cref="CapsuleTubeIndices"/>), for the users that need a closed solid.
+/// The result is in the exporter's space (Z up) with the shape's pose applied; <see cref="ToWorldAxes"/> maps it to Kenshi's Y-up space.
 /// </summary>
 public static class CollisionTriangulator
 {
@@ -14,6 +15,12 @@ public static class CollisionTriangulator
     /// Sides of the capsule prism.
     /// </summary>
     public const int CapsuleSides = 16;
+
+    /// <summary>
+    /// How many of a capsule's first indices are its tube, two triangles a side: all the original's navmesh generator makes of a capsule, both ends
+    /// open (<c>FUN_1403c1cf0</c>, docs/formats/collision.md). The end fans follow them.
+    /// </summary>
+    public const int CapsuleTubeIndices = 6 * CapsuleSides;
 
     /// <summary>
     /// Exporter space to Ogre/Kenshi space: (x, y, z) → (x, z, −y), a −90° rotation about X.

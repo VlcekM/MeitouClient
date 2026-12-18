@@ -127,6 +127,7 @@ sealed class MachineViewCache
         Flag(m.Broken);
         Number((int)m.PutPriority);
         Number((int)m.TakePriority);
+        Flag(m.ShopStock);
         Flag(m.Burning);
         Real(m.Metal);
         Real(m.Health);

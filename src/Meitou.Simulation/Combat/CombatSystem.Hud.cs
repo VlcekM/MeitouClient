@@ -157,13 +157,14 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The weight <c>calculateWeaponWeightXPMult</c> (<c>FUN_1408838e0</c>) is given: the drawn weapon's item weight (<c>CharStats::setWeapon</c>,
-    /// Item slot 74, <c>+0x120</c>), for a crossbow its <c>weight kg</c> x <c>weapon inventory weight mult</c>.
+    /// The weight <c>calculateWeaponWeightXPMult</c> (<c>FUN_1408838e0</c>) is given on periodic stat refreshes (<c>FUN_1408866b0</c>): the drawn
+    /// melee weapon's combat weight (<c>CharStats +0x228</c> from <c>Sword +0x230</c>, <see cref="WeaponStats.CombatWeight"/>), or for a crossbow
+    /// its <c>weight kg</c> x <c>weapon inventory weight mult</c>.
     /// </summary>
     internal static float HandWeight(CharacterCold cold)
     {
         if (cold.DrawnWeapon == BowKind && cold.Fighter?.Crossbow is { } x) return x.Weight;
 
-        return cold.Fighter?.Weapon?.Stats.Weight ?? 0;
+        return cold.Fighter?.Weapon?.Stats.CombatWeight ?? 0;
     }
 }

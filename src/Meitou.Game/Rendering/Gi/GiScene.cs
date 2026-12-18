@@ -427,6 +427,12 @@ internal sealed unsafe class GiScene : IDisposable
     public bool GrassWithin(Vector3 centre, float radius) => Casters && _grass is not null && _grass.Within(centre, radius);
 
     /// <summary>
+    /// How far from the eye the grass is traced this frame (<see cref="TracedGrass.Range"/>: at least its least reach, also at night and without
+    /// the traced sun, where <see cref="GrassReach"/> is 0); 0 without traced grass.
+    /// </summary>
+    public float GrassRange => Casters && _grass is not null ? _grass.Range : 0;
+
+    /// <summary>
     /// The traced blades' map (<see cref="TracedGrass.Map"/>); null without traced grass.
     /// </summary>
     public TracedGrass.MapView? GrassMap => Casters && _grass is not null ? _grass.Map : null;

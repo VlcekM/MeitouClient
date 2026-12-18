@@ -234,8 +234,9 @@ const sharkGroups: [string, string, string, [string, string][]][] = [
       the base switch, at the old baseline settings and each machine's own resolution, all its commits together.</p>
     </details>
 
-    <p class="muted small">Raw data: <a href={`${service}/bench/data`}>/bench/data</a></p>
+    <p class="muted small">Data (summary metrics per run): <a href={`${service}/bench/data`}>/bench/data</a></p>
     <div id="tip" role="tooltip" hidden></div>
+    <dialog id="run-dialog" class="rundlg" aria-labelledby="rd-title"></dialog>
     <noscript><p>This page needs JavaScript to fetch and draw the results.</p></noscript>
   </div>
 </Base>
@@ -361,6 +362,24 @@ const sharkGroups: [string, string, string, [string, string][]][] = [
   .seg-list code{color:var(--text)}
   #tip{position:fixed;z-index:10;pointer-events:none;background:var(--panel)!important;color:var(--text);border:1px solid var(--line);
     border-radius:8px;padding:6px 10px;font-size:.85rem;box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:300px}
+  .rundlg{width:min(860px,94vw);max-height:88vh;padding:0;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--text);font:15px/1.5 var(--font-exo);overflow:auto}
+  .rundlg::backdrop{background:rgba(12,9,7,.62);backdrop-filter:blur(2px)}
+  .rd-head{position:sticky;top:0;z-index:1;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 18px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .rd-head h3{font-size:1.1rem}
+  .rd-sub{margin:.15rem 0 0;font-size:.88rem}
+  .rd-close{font:inherit;font-size:1.3rem;line-height:1;color:var(--text);background:color-mix(in srgb,var(--bg) 55%,transparent);border:1px solid var(--line);border-radius:999px;width:2rem;height:2rem;cursor:pointer;flex:none}
+  .rd-body{padding:4px 18px 16px}
+  .rd-sec h4{margin:1rem 0 .4rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  .rd-runs{margin:0 0 .5rem}
+  .rd-table{font-size:.86rem}
+  .rd-table :is(th,td){padding:3px 8px}
+  .rd-table tr.rd-cur>*{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+  .rd-table tr.rd-total td{font-weight:600;border-top:2px solid var(--line)}
+  .rd-bar{width:150px;min-width:90px}
+  .rd-bar span{display:block;height:5px;border-radius:3px;margin:2px 0}
+  .rd-bar .c{background:var(--m0)}
+  .rd-bar .g{background:var(--m1)}
+  @media (max-width:700px){.rd-bar{display:none}.rd-head,.rd-body{padding-left:12px;padding-right:12px}}
   .dot{display:inline-block;width:.7em;height:.7em;border-radius:50%;margin-right:.35em;vertical-align:baseline}
   .toolbar{background:color-mix(in srgb,var(--panel) var(--panel-a),transparent);backdrop-filter:blur(2px);border:1px solid var(--line);border-radius:16px;padding:12px 16px;margin:12px 0 14px;display:flex;flex-direction:column;gap:10px}
   .tb-controls{display:flex;flex-direction:column;gap:8px}

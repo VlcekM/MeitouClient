@@ -691,6 +691,12 @@ sealed unsafe class TracedGrass : IDisposable
     public Vector4 RayParams => _shown.Count == 0 ? default : RayParamsFor(_range, _tallest);
 
     /// <summary>
+    /// How far from the eye, across the ground, pages are traced this frame: the scene's reach within <see cref="MinRange"/> and
+    /// <see cref="MaxRange"/>.
+    /// </summary>
+    public float Range => _range;
+
+    /// <summary>
     /// The mask pass's grass constants for a reach and the tallest blade traced.
     /// </summary>
     internal static Vector4 RayParamsFor(float range, float tallest) => new(range, tallest, BlindRange, BlindFade);

@@ -193,20 +193,59 @@ sealed class Bench(Store store, Releases releases, Reporters reporters)
     static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
 
     /// <summary>
+    /// Lets one request at a time build the sessions again, so requests arriving on a stale cache wait for it instead of each building their own.
+    /// </summary>
+    readonly SemaphoreSlim _rebuild = new(1, 1);
+
+    /// <summary>
     /// The serialised sessions and when they were read; null when stale (a write clears it).
     /// </summary>
     BenchCache? _cache;
 
     /// <summary>
-    /// <c>GET /bench/data</c> as JSON text: every session, newest first, read again when older than <see cref="CacheFor"/>.
+    /// <c>GET /bench/data</c> as UTF-8 JSON (<see cref="BenchFeed"/>): every session, newest first, read again when older than
+    /// <see cref="CacheFor"/>.
     /// </summary>
-    public async Task<string> Data()
+    public async Task<byte[]> Data()
     {
-        if (_cache is { } cached && DateTimeOffset.UtcNow - cached.At < CacheFor) return cached.Json;
+        if (Cached() is { } cached) return cached;
 
-        var sessions = await store.BenchSessions();
-        string json = JsonSerializer.Serialize(new BenchData(sessions), ReportsJson.Default.BenchData);
-        _cache = new BenchCache(json, DateTimeOffset.UtcNow);
+        await _rebuild.WaitAsync();
+        try
+        {
+            return Cached() ?? await Rebuild();
+        }
+        finally
+        {
+            _rebuild.Release();
+        }
+    }
+
+    /// <summary>
+    /// <c>GET /bench/session/{id}</c> as JSON text: <c>{id, data}</c>, the session's runs whole (with each group's per-stage timings, which
+    /// <see cref="Data"/> leaves out) or a legacy session's CSV rows; null when there is no such session.
+    /// </summary>
+    public async Task<string?> Session(long id)
+    {
+        return await store.BenchSessionData(id) is { } data ? $"{{\"id\":{id},\"data\":{data}}}" : null;
+    }
+
+    /// <summary>
+    /// The cached sessions while fresh, else null.
+    /// </summary>
+    byte[]? Cached() => _cache is { } c && DateTimeOffset.UtcNow - c.At < CacheFor ? c.Json : null;
+
+    /// <summary>
+    /// Reads and writes the sessions again and caches them.
+    /// </summary>
+    async Task<byte[]> Rebuild()
+    {
+        var at = DateTimeOffset.UtcNow;
+        using var output = new MemoryStream();
+        await BenchFeed.Write(store.BenchSessions(), output);
+
+        byte[] json = output.ToArray();
+        _cache = new BenchCache(json, at);
         return json;
     }
 
@@ -220,7 +259,7 @@ sealed class Bench(Store store, Releases releases, Reporters reporters)
     const int LegacyMax = 64_000_000;
 
     /// <summary>
-    /// Replaces every legacy session with the posted ones (<c>{sessions: [...]}</c>, each as <c>GET /bench/data</c> lists them, the id ignored);
+    /// Replaces every legacy session with the posted ones (<c>{sessions: [...]}</c>, each a <see cref="BenchSession"/>);
     /// returns how many were stored, or why the import was refused.
     /// </summary>
     public async Task<(int? Count, string? Error)> ImportLegacy(HttpRequest request)
@@ -307,17 +346,11 @@ sealed record BenchBody(
 sealed record BenchCreated(long Id);
 
 /// <summary>
-/// A stored session as <c>GET /bench/data</c> serves it (no sender, no summary); <c>data</c> is <c>{runs: [result, result]}</c>, or for a legacy
-/// session the old kit's CSV rows. Posted to the legacy import without an id.
+/// A legacy session as <c>POST /admin/bench/legacy</c> takes it (the id ignored): <c>data</c> is the old kit's CSV rows (<c>{rows: [...]}</c>).
 /// </summary>
 sealed record BenchSession(
     long Id, DateTimeOffset At, string Handle, JsonElement Machine, string Platform, string Scenario, string Target, string Tier, int Version,
     string Fingerprint, bool Legacy, JsonElement Data);
-
-/// <summary>
-/// <c>GET /bench/data</c>: every session, newest first.
-/// </summary>
-sealed record BenchData(List<BenchSession> Sessions);
 
 /// <summary>
 /// The JSON body of <c>POST /admin/bench/legacy</c>: the legacy sessions that replace all stored ones.
@@ -335,6 +368,6 @@ sealed record LegacyImported(int Imported);
 sealed record BenchRunKey(string Scenario, string Tier, int Version, string Fingerprint, string Game);
 
 /// <summary>
-/// The sessions as <c>GET /bench/data</c> serves them, and when they were read.
+/// The sessions as <c>GET /bench/data</c> serves them (UTF-8 JSON), and when they were read.
 /// </summary>
-sealed record BenchCache(string Json, DateTimeOffset At);
+sealed record BenchCache(byte[] Json, DateTimeOffset At);

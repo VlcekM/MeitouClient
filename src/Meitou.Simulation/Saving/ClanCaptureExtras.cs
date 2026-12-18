@@ -17,6 +17,16 @@ sealed class ClanCaptureExtras
     public List<SaveClanSlave> SlaveOwners { get; } = [];
 
     /// <summary>
+    /// The per-clan dialogue locks written on characters, by handle.
+    /// </summary>
+    public List<SaveClanDialogueLock> DialogueLocks { get; } = [];
+
+    /// <summary>
+    /// The contracts' mission targets and employers that are clans' characters, by platoon record id.
+    /// </summary>
+    public List<SaveClanContract> Contracts { get; } = [];
+
+    /// <summary>
     /// The handles (container and slot) of the characters written this capture, which the slave rows of the loaded save do not outlive.
     /// </summary>
     public HashSet<(int C, int I)> WrittenCharacters { get; } = [];
@@ -41,6 +51,18 @@ sealed class ClanCaptureExtras
     }
 
     /// <summary>
+    /// Notes a contract's mission target or employer (<paramref name="key"/>) that the platoon record could not name, a character of the other side
+    /// (a clan's, hiring a squad of the original's files); the handle of another held-back key (a job's target) is not a contract's and is skipped.
+    /// </summary>
+    public void NoteContract(FcsRecord record, string key, Hand character)
+    {
+        if (key is not (AiSave.TargetKey or AiSave.EmployerKey) || character.IsNull) return;
+
+        Contracts.RemoveAll(c => c.Platoon == record.StringId && c.Key == key);
+        Contracts.Add(new SaveClanContract(record.StringId, key, character));
+    }
+
+    /// <summary>
     /// Notes the handles of the characters written this capture.
     /// </summary>
     public void NoteWritten(IEnumerable<Hand> handles)
@@ -60,6 +82,23 @@ sealed class ClanCaptureExtras
 
             var slaver = !owner.IsNone && handles.TryGetValue(owner, out var ownerHand) ? ownerHand : Hand.Null;
             SlaveOwners.Add(new SaveClanSlave(hand, data.FactionRecord(slave.SlaveOwner).Id, slaver));
+        }
+    }
+
+    /// <summary>
+    /// Notes the per-clan dialogue locks written on characters: each character's handle, the clan's faction id, the dialogue id and the lock flag.
+    /// </summary>
+    public void NoteDialogueLocks(IEnumerable<CharacterCold> locked, IReadOnlyDictionary<CharacterCold, Hand> coldHandles, string[] rosterIds)
+    {
+        foreach (var cold in locked)
+        {
+            if (cold.ClanDialogueLocks is not { Count: > 0 } locks || !coldHandles.TryGetValue(cold, out var hand)) continue;
+
+            foreach (var ((ordinal, dialogue), flag) in locks)
+            {
+                if (ordinal > 0 && ordinal < rosterIds.Length && rosterIds[ordinal].Length > 0)
+                    DialogueLocks.Add(new SaveClanDialogueLock(hand, rosterIds[ordinal], dialogue, flag));
+            }
         }
     }
 }

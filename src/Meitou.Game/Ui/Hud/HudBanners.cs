@@ -9,8 +9,8 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Top-center native Meitou banners: <c>Paused</c> plate (with glowing pip), <c>Loading...</c> zone hold plate, the Restart button while the
-/// player's characters are all down, the multiplayer trade, faction invite, diplomacy offer and town shops banners, Meitou-styled
-/// <see cref="BiomeBanner"/> fade plate, and <see cref="MessageRoller"/> event feed plate.
+/// player's characters are all down, the multiplayer trade, faction invite, diplomacy offer and town shops banners, floating
+/// <see cref="BiomeBanner"/> title with animated bottom underline, and <see cref="MessageRoller"/> event feed plate.
 /// </summary>
 internal sealed class HudBanners
 {
@@ -35,9 +35,19 @@ internal sealed class HudBanners
     readonly HashSet<(int From, long Expires)> _announcedOffers = [];
 
     /// <summary>
-    /// The button scopes of the invite and diplomacy offer banners (<see cref="KitMotion.Id(uint, int, int)"/>).
+    /// Pick-up offers locally dismissed with the close button (keyed by carrier, target and expiry tick so a fresh offer shows again).
     /// </summary>
-    const uint InviteScope = 0xC4E0u, DiplomacyScope = 0xC500u;
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _dismissedCarryOffers = [];
+
+    /// <summary>
+    /// Pick-up offers whose banner has chimed (keyed as <see cref="_dismissedCarryOffers"/>), so each chimes once.
+    /// </summary>
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _announcedCarryOffers = [];
+
+    /// <summary>
+    /// The button scopes of the invite, diplomacy offer and pick-up offer banners (<see cref="KitMotion.Id(uint, int, int)"/>).
+    /// </summary>
+    const uint InviteScope = 0xC4E0u, DiplomacyScope = 0xC500u, CarryOfferScope = 0xC520u;
 
     /// <summary>
     /// An offer banner's height before the scale.
@@ -74,6 +84,32 @@ internal sealed class HudBanners
     /// What an offer banner shows: its title, the line under it, its Accept button's caption (null: no Accept button) and whether it has Decline.
     /// </summary>
     readonly record struct OfferBanner(string Title, string Detail, string? Accept, bool Decline = true);
+
+    /// <summary>
+    /// Draws the fading top-center vignette behind the biome banner (drawn before docks, mirroring the bottom squad vignette).
+    /// </summary>
+    public void DrawBackdrop(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
+        float baseScale)
+    {
+        if (!placement.Visible) return;
+
+        var banner = player.BiomeBanner;
+        if (!banner.BiomeShown || banner.BiomeAlpha <= 0.005f || string.IsNullOrEmpty(banner.BiomeName)) return;
+
+        float prevScale = canvas.Scale;
+        float s = baseScale * placement.Scale;
+        canvas.Scale = s;
+
+        var anchor = placement.ResolveRect(viewportW, viewportH, 220f, 30f, baseScale);
+        float centerX = anchor.X + anchor.Width * 0.5f;
+        float fontPx = 76f * s;
+        float textW = canvas.Renderer.MeasureBannerText(banner.BiomeName, fontPx, 5.5f * s, uppercase: false);
+        float spanW = MathF.Min(MathF.Max(260f * s, textW + 48f * s), viewportW * 0.88f);
+        float reachY = anchor.Y + 128f * s;
+        canvas.TopVignette(viewportW, SmoothAlpha(banner.BiomeAlpha), centerX, spanW, reachY);
+
+        canvas.Scale = prevScale;
+    }
 
     /// <summary>
     /// Draws all active top banners anchored at <paramref name="placement"/>, shifting below <paramref name="pausedBounds"/> when they overlap.
@@ -126,34 +162,80 @@ internal sealed class HudBanners
         // 4b. Peace, alliance and war offers to the viewer's faction (closeable without declining)
         cursorY = DrawDiplomacyOffers(canvas, player, centerX, cursorY, viewportW, s);
 
+        // 4c. Incoming player pick-up offers to the viewer's faction (closeable without declining)
+        cursorY = DrawCarryOffers(canvas, player, centerX, cursorY, viewportW, s);
+
         // 5. Player shops of the town the viewer's characters entered (multiplayer)
         if (player.TownShops.Current is { } shops) cursorY = DrawTownShops(canvas, player.TownShops, shops, centerX, cursorY, s);
 
-        // 4. BiomeBanner fade plate, in the Paused banner's stamp font and size
-        if (player.BiomeBanner.BiomeShown && player.BiomeBanner.BiomeAlpha > 0.01f && !string.IsNullOrEmpty(player.BiomeBanner.BiomeName))
-        {
-            float a = Math.Clamp(player.BiomeBanner.BiomeAlpha, 0f, 1f);
-            string biome = player.BiomeBanner.BiomeName;
-            float fontPx = 52f * s;
-            float spacing = 2.5f * s;
-            float textW = canvas.Renderer.MeasureBannerText(biome, fontPx, spacing);
-            float w = MathF.Min(MathF.Max(256f * s, textW + 48f * s), viewportW * 0.9f);
-            float h = 64f * s;
-            var r = new UiRect(centerX - w * 0.5f, cursorY + 6f * s, w, h);
+        // 6. BiomeBanner floating title in the base-game stamp style with an animated expanding/contracting bottom line
+        if (player.BiomeBanner.BiomeShown && player.BiomeBanner.BiomeAlpha > 0.005f && !string.IsNullOrEmpty(player.BiomeBanner.BiomeName))
+            cursorY = DrawBiomeBanner(canvas, player.BiomeBanner, centerX, cursorY, viewportW, s);
 
-            float prevPlateOpacity = canvas.Tokens.PlateOpacity;
-            canvas.Tokens.PlateOpacity = prevPlateOpacity * a;
-            canvas.Plate(r, dropShadow: a > 0.4f);
-            canvas.Tokens.PlateOpacity = prevPlateOpacity;
-            canvas.Renderer.DrawBannerText(biome, r, fontPx, canvas.Tokens.PaperLight with { W = a }, letterSpacing: spacing);
-            cursorY += h + 14f * s;
-        }
-
-        // 4. MessageRoller event feed plate
+        // 7. MessageRoller event feed plate
         if (player.MessageRoller.CurrentNotice is { } notice && player.MessageRoller.NoticeAlpha > 0.01f)
             DrawNotice(canvas, notice, Math.Clamp(player.MessageRoller.NoticeAlpha, 0f, 1f), centerX, cursorY, viewportW, s);
 
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// Smoothstep easing for the biome banner's opacity fade-in and fade-out.
+    /// </summary>
+    static float SmoothAlpha(float rawAlpha)
+    {
+        float a = Math.Clamp(rawAlpha, 0f, 1f);
+        return a * a * (3f - 2f * a);
+    }
+
+    /// <summary>
+    /// Draws the floating biome title (no plate, small-caps stamp font with drop shadow and subtle letter-spacing expansion over time) and the
+    /// single bottom underline that unveils from centre on enter and conceals back on exit.
+    /// </summary>
+    static float DrawBiomeBanner(KitCanvas canvas, BiomeBanner banner, float centerX, float cursorY, float viewportW, float s)
+    {
+        float a = SmoothAlpha(banner.BiomeAlpha);
+        string biome = banner.BiomeName;
+        float fontPx = 76f * s;
+        float spacing = (2f + 3.5f * banner.BiomeElapsedFraction) * s;
+        float maxW = viewportW * 0.88f;
+        float maxTextW = canvas.Renderer.MeasureBannerText(biome, fontPx, 5.5f * s, uppercase: false);
+        float boxW = MathF.Min(maxW, maxTextW + 24f * s);
+        float textH = 74f * s;
+        var textR = new UiRect(centerX - boxW * 0.5f, cursorY + 12f * s, boxW, textH);
+
+        canvas.Renderer.DrawBannerText(biome, textR, fontPx, canvas.Tokens.PaperLight with { W = a }, letterSpacing: spacing, shadow: true,
+            uppercase: false);
+
+        float lineH = 7f * s;
+        float shownW = MathF.Min(maxTextW, maxW - 16f * s);
+        float fullLineW = MathF.Min(MathF.Max(260f * s, shownW + 48f * s), maxW);
+        float expand = banner.BiomeLineExpand;
+        float revealW = fullLineW * expand;
+        if (revealW > 1f)
+        {
+            float lineY = textR.Y + textR.Height - 4f * s;
+            var revealR = new UiRect(centerX - revealW * 0.5f, lineY, revealW, lineH);
+            var shadowR = new UiRect(revealR.X + 1.2f * s, revealR.Y + 1.8f * s, revealR.Width, revealR.Height);
+            var atlas = canvas.Renderer.Atlas;
+            if (atlas.HasAtlas && atlas.BiomeLine.Valid)
+            {
+                var b = atlas.BiomeLine.BoundsUv;
+                float du = b.Z - b.X;
+                float half = 0.5f * expand;
+                var cropUv = new Vector4(b.X + du * (0.5f - half), b.Y, b.X + du * (0.5f + half), b.W);
+                float edgeFade = MathF.Min(0.18f, (1f - expand) * 0.25f);
+                canvas.Renderer.Texture(atlas.Atlas, shadowR, cropUv, new Vector4(0f, 0f, 0f, 0.55f * a), sideFade: edgeFade);
+                canvas.Renderer.Texture(atlas.Atlas, revealR, cropUv, canvas.Tokens.PaperLight with { W = a }, sideFade: edgeFade);
+            }
+            else
+            {
+                canvas.Renderer.Rect(shadowR, new Vector4(0f, 0f, 0f, 0.45f * a));
+                canvas.Renderer.Rect(revealR, canvas.Tokens.PaperLight with { W = a * 0.88f });
+            }
+        }
+
+        return textR.Y + textH + lineH + 14f * s;
     }
 
     /// <summary>
@@ -498,6 +580,48 @@ internal sealed class HudBanners
         if (press == OfferPress.Close) _dismissedOffers.Add((alert.Offer.From, alert.Offer.Expires));
         else if (press == OfferPress.Decline && alert.DeclineAction is { } decline) player.FactionWindow.Diplomacy.Press(decline);
         else if (press == OfferPress.Accept) player.FactionWindow.Diplomacy.Press(alert.AcceptAction);
+
+        return cursorY + OfferBannerHeight * s + 8f * s;
+    }
+
+    /// <summary>
+    /// Draws a closeable banner for each incoming player pick-up offer to the viewer's faction not dismissed locally, at most three, chiming once per
+    /// new offer; returns the stack's next top.
+    /// </summary>
+    float DrawCarryOffers(KitCanvas canvas, PlayerInterface player, float centerX, float cursorY, float viewportW, float s)
+    {
+        var snap = player.Session.CurrentSnapshot;
+        if (_dismissedCarryOffers.Count > 0) _dismissedCarryOffers.RemoveWhere(k => k.Expires <= snap.Tick);
+        if (_announcedCarryOffers.Count > 0) _announcedCarryOffers.RemoveWhere(k => k.Expires <= snap.Tick);
+
+        int shown = 0;
+        foreach (var offer in player.CarryOffers.Incoming(snap))
+        {
+            var key = (offer.Carrier, offer.Target, offer.Expires);
+            if (_dismissedCarryOffers.Contains(key)) continue;
+            if (shown == 3) break;
+
+            if (_announcedCarryOffers.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
+            cursorY = DrawCarryOffer(canvas, player, snap, offer, shown, centerX, cursorY, viewportW, s);
+            shown++;
+        }
+
+        return cursorY;
+    }
+
+    /// <summary>
+    /// Draws one pick-up offer banner with Accept, Decline and close buttons.
+    /// </summary>
+    float DrawCarryOffer(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, Simulation.Carrying.CarryOffer offer, int index,
+        float centerX, float cursorY, float viewportW, float s)
+    {
+        var (title, detail) = player.CarryOffers.Describe(snap, offer);
+        var banner = new OfferBanner(title, detail, Loc.Tr("Accept"));
+        var press = DrawOfferBanner(canvas, banner, CarryOfferScope, index, centerX, cursorY, viewportW, s);
+
+        if (press == OfferPress.Close) _dismissedCarryOffers.Add((offer.Carrier, offer.Target, offer.Expires));
+        else if (press == OfferPress.Decline) player.CarryOffers.Decline(offer);
+        else if (press == OfferPress.Accept) player.CarryOffers.Accept(offer);
 
         return cursorY + OfferBannerHeight * s + 8f * s;
     }

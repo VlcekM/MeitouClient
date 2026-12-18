@@ -76,6 +76,12 @@ sealed class WorldMap(PlayerInterface player)
     internal bool MapRightPressed, MapShown;
 
     /// <summary>
+    /// Whether <see cref="FocusWorldPosition"/> centred the map while it was closed, so <see cref="UpdateMap"/> keeps that centre on open instead of
+    /// snapping to the camera.
+    /// </summary>
+    bool _focusedOnOpen;
+
+    /// <summary>
     /// The world point of the last move order given on the map, where the movement marker stands.
     /// </summary>
     Vector3 _movementMarker;
@@ -353,7 +359,8 @@ sealed class WorldMap(PlayerInterface player)
 
         if (shown && !MapShown)
         {
-            _mapView.CentreOn(MapPoint(player.Session.Camera.Current.Target));
+            if (!_focusedOnOpen) _mapView.CentreOn(MapPoint(player.Session.Camera.Current.Target));
+            _focusedOnOpen = false;
             _movementMarkerUntil = 0;
         }
 
@@ -373,6 +380,7 @@ sealed class WorldMap(PlayerInterface player)
             if (!MapPickSticky) MapPick = null;
 
             _mapPickFrom = null;
+            if (MapShown) _focusedChatPlace = null;
         }
 
         MapShown = shown;
@@ -1097,6 +1105,12 @@ sealed class WorldMap(PlayerInterface player)
     readonly List<(UiRect Bounds, string Name, Vector2 Place)> _chatPlaceHits = [];
 
     /// <summary>
+    /// The place last opened from a chat link (<see cref="FocusPlace"/>), kept marked until the Map tab closes even if its line has faded out, been
+    /// pushed past <see cref="MaxChatPlaces"/>, or its sender left.
+    /// </summary>
+    Vector2? _focusedChatPlace;
+
+    /// <summary>
     /// Returns the colour for custom pin palette index <paramref name="index"/>.
     /// </summary>
     internal static Vector4 PinColourOf(int index) => PinColours[Math.Clamp(index, 0, PinColours.Length - 1)];
@@ -1131,6 +1145,7 @@ sealed class WorldMap(PlayerInterface player)
     internal void FocusWorldPosition(Vector3 position)
     {
         CenterOnWorld(position);
+        if (!MapShown) _focusedOnOpen = true;
         player.FaithfulScreens.Open("overview");
         player.FaithfulScreens.SetTab("overview", "TabsMain", 0);
     }
@@ -1141,6 +1156,7 @@ sealed class WorldMap(PlayerInterface player)
     /// </summary>
     internal void FocusPlace(Vector3 position)
     {
+        _focusedChatPlace = new(position.X, position.Z);
         _mapView.ZoomTo(Math.Max(_mapView.Zoom, PlaceZoom));
         FocusWorldPosition(position);
     }
@@ -1280,7 +1296,7 @@ sealed class WorldMap(PlayerInterface player)
         _chatPlaceHits.Clear();
         var size = PinSize(ref frame);
         var online = OnlineNames(player.Session.CurrentSnapshot);
-        foreach (var (sender, place, alpha) in SharedPlaces(player.Chat.Log.Lines, online))
+        foreach (var (sender, place, alpha) in SharedPlaces(player.Chat.Log.Lines, online, _focusedChatPlace))
         {
             var centre = MapScreen(ref frame, new(place.X, 0f, place.Y));
             var box = new UiRect(centre.X - size.X / 2, centre.Y - size.Y / 2, size.X, size.Y);
@@ -1303,9 +1319,10 @@ sealed class WorldMap(PlayerInterface player)
 
     /// <summary>
     /// The newest <see cref="MaxChatPlaces"/> different places shared in <paramref name="lines"/>, newest first, each with its sender and how
-    /// strongly it shows: only lines not yet faded out, of the server or of a sender in <paramref name="online"/>.
+    /// strongly it shows: only lines not yet faded out, of the server or of a sender in <paramref name="online"/>, plus <paramref name="focused"/>
+    /// (a place just opened from a chat link) at full strength when not already listed.
     /// </summary>
-    static List<(string Sender, Vector2 Place, float Alpha)> SharedPlaces(IReadOnlyList<ChatEntry> lines, HashSet<string> online)
+    static List<(string Sender, Vector2 Place, float Alpha)> SharedPlaces(IReadOnlyList<ChatEntry> lines, HashSet<string> online, Vector2? focused)
     {
         var found = new List<(string Sender, Vector2 Place, float Alpha)>();
         for (int i = lines.Count - 1; i >= 0 && found.Count < MaxChatPlaces; i--)
@@ -1320,11 +1337,31 @@ sealed class WorldMap(PlayerInterface player)
             foreach (var span in line.Mentions)
             {
                 if (span.Place is { } place && found.Count < MaxChatPlaces && !found.Exists(f => f.Place == place))
-                    found.Add((line.Sender, place, alpha));
+                    found.Add((line.Sender, place, place == focused ? 1f : alpha));
             }
         }
 
+        if (focused is { } target && !found.Exists(f => f.Place == target) && SenderOfPlace(lines, target) is { } sender)
+            found.Add((sender, target, 1f));
+
         return found;
+    }
+
+    /// <summary>
+    /// The sender of the newest line in <paramref name="lines"/> that shares <paramref name="place"/>, or null if none.
+    /// </summary>
+    static string? SenderOfPlace(IReadOnlyList<ChatEntry> lines, Vector2 place)
+    {
+        for (int i = lines.Count - 1; i >= 0; i--)
+        {
+            var line = lines[i];
+            foreach (var span in line.Mentions)
+            {
+                if (span.Place == place) return line.Sender;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1487,18 +1524,23 @@ sealed class WorldMap(PlayerInterface player)
     /// The other player character whose window a right click in <paramref name="screen"/> moves to (the inventory or a pinned one,
     /// docs/game/ui-screens.md section 6): of several, the one on top (engine choice); null when only <paramref name="own"/>'s windows are open.
     /// </summary>
-    CharacterId? OtherCharacterWindow(string screen, CharacterId own)
-    {
-        if (InventoryWindows.ScreenKind(screen) is not ("inventory" or "bag")) return null;
+    CharacterId? OtherCharacterWindow(string screen, CharacterId own) =>
+        InventoryWindows.IsCharacterWindow(screen) ? TopCharacterWindow(withInventory: true, own)?.Id : null;
 
+    /// <summary>
+    /// The character of the open character window on top, the pinned ones and, <paramref name="withInventory"/>, the inventory, other than
+    /// <paramref name="except"/>'s; null when none is open.
+    /// </summary>
+    CharacterSnapshot? TopCharacterWindow(bool withInventory, CharacterId except)
+    {
         var open = player.FaithfulScreens.OpenScreens;
 
         for (int i = open.Count - 1; i >= 0; i--)
         {
-            if ((open[i] == "inventory" || InventoryWindows.IsPinnedInventory(open[i]))
-                && player.InventoryWindows.WindowCharacter(open[i]) is { } other && other.Id != own)
+            if ((withInventory && open[i] == "inventory" || InventoryWindows.IsPinnedInventory(open[i]))
+                && player.InventoryWindows.WindowCharacter(open[i]) is { } other && other.Id != except)
             {
-                return other.Id;
+                return other;
             }
         }
 
@@ -1506,17 +1548,32 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// A right click on an item while the character's inventory and another item window are open (the original's release handler
+    /// The character a right click in <paramref name="screen"/> moves between with a machine, storage, container or loot window: the inventory's for a
+    /// click in the inventory or its bag; for a click in one of those other windows the inventory's while it is open, else the pinned window's on
+    /// top (the original links every inventory window, <c>FUN_140714a20</c>; the pinned one on top is an engine choice). Null otherwise, also for a
+    /// click in a pinned window, which goes to another character's window or stays its own (<see cref="InventoryRightClick"/>).
+    /// </summary>
+    CharacterSnapshot? WindowPartner(string screen)
+    {
+        var windows = player.InventoryWindows;
+        bool inventory = player.FaithfulScreens.IsOpen("inventory");
+        if (InventoryWindows.IsCharacterWindow(screen)) return inventory && screen is "inventory" or "bag" ? windows.InventoryOwner() : null;
+        if (inventory && windows.InventoryOwner() is { } owner) return owner;
+
+        return TopCharacterWindow(withInventory: false, CharacterId.None);
+    }
+
+    /// <summary>
+    /// A right click on an item while a character window and another item window are open (the original's release handler
     /// <c>FUN_140714a20</c>, move <c>FUN_140713d20</c>): one unit goes to the other window, with Shift the whole stack (the original repeats the
     /// one-unit move until it fails); into a character, its open bag window first, then its slots, then its grid
-    /// (<see cref="InventoryCommands.MoveInto"/>). Between the lead's inventory or bag and the shown machine, storage or container window, or the
-    /// open loot (true: taken).
+    /// (<see cref="InventoryCommands.MoveInto"/>). Between <see cref="WindowPartner"/>'s character (the inventory's, or a pinned one's) and the shown
+    /// machine, storage or container window, or the open loot (true: taken).
     /// </summary>
     bool WindowRightClick(string screen, UiControl control, bool shift)
     {
         int count = shift ? 0 : 1;
-        if (!player.FaithfulScreens.IsOpen("inventory") || player.InventoryWindows.InventoryOwner() is not { ItemGrid: { } grid } lead)
-            return false;
+        if (WindowPartner(screen) is not { ItemGrid: { } grid } lead) return false;
 
         // An item of a machine window comes out of that window's machine; the inventory's go to the shown (target) window.
         string machineScreen = ProductionWindows.IsMachineScreen(screen) ? screen : "storage";
@@ -1541,7 +1598,7 @@ sealed class WorldMap(PlayerInterface player)
             player.Say(new TakeFromMachine(lead.Id, machine.Site, code >= 1000 ? -1 : code - 10, Math.Max(0, code - 1000), Count: count)
             {
                 Tick = player.Session.CommandTick,
-                BagFirst = player.FaithfulScreens.IsOpen("bag"),
+                BagFirst = player.InventoryWindows.BagShown(lead.Id),
             });
             return true;
         }
@@ -1566,7 +1623,7 @@ sealed class WorldMap(PlayerInterface player)
                 Tick = player.Session.CommandTick,
                 Receiver = lead.Id == looter ? CharacterId.None : lead.Id,
                 Count = count,
-                BagFirst = player.FaithfulScreens.IsOpen("bag"),
+                BagFirst = player.InventoryWindows.BagShown(lead.Id),
             });
             return true;
         }

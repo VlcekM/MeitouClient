@@ -95,9 +95,24 @@ public sealed class SaveClans
     public List<SaveFactionRoles> Roles { get; } = [];
 
     /// <summary>
+    /// The Haul to storage of each human faction whose setting is not the default Private, by faction id.
+    /// </summary>
+    public List<SaveHaulReach> HaulReaches { get; } = [];
+
+    /// <summary>
     /// Custom player-placed map pins saved with their sharing scope and owning faction/player.
     /// </summary>
     public List<SaveMapPin> Pins { get; } = [];
+
+    /// <summary>
+    /// Per-clan dialogue locks set on NPCs in <c>FreeClans</c> mode (character handle, clan id, DIALOGUE string id and locked flag).
+    /// </summary>
+    public List<SaveClanDialogueLock> DialogueLocks { get; } = [];
+
+    /// <summary>
+    /// The contracts whose mission target or employer is a clan's character, which the original's files cannot name, by platoon record id.
+    /// </summary>
+    public List<SaveClanContract> Contracts { get; } = [];
 
     #endregion
 
@@ -532,6 +547,11 @@ public sealed class SaveClan
     /// The clan's claimed rocks and their machines, as the rock machine keys (<c>RockMachineSave</c>); null: none.
     /// </summary>
     public SaveKeys? Rocks { get; set; }
+
+    /// <summary>
+    /// The game hour each dialogue node with a repetition limit was last used for this clan in <c>FreeClans</c> mode (written only when not empty).
+    /// </summary>
+    public SortedDictionary<string, float> LineUses { get; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>

@@ -1498,7 +1498,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   most 128 cells per source and frame, with `Item` set; `UiScreens.Portraits` on the HUD builds once per squad bar portrait shown (anchor: its
   picture, clipped to the bar's page), with `Character` the member. On the overview anchored to `MapImage`, `Anchor` is the whole map image
   (it pans and zooms) and `Map` (`UiWorldMapView`, see "World map input") is set while the Map tab shows. `UiScreenContext` gives `Screen`, `Kind`, `AnchorWidget`, `Anchor` (the arranged
-  rectangle), `Character` (a character window's own, the stats window's selected, the NPC talked to, the HUD's selected or lead; null for
+  rectangle), `Character` (a character window's own, the stats window's selected, the NPC talked to, the character editor's current character (null for one not in the world yet), the HUD's selected or lead; null for
   none), `Building` (a machine or storage window's site id), `Item` (`UiScreenItem`: the holder, an `ItemOwner`, and the `InventoryItemView`),
   `Snapshot`, `Tick`, `Enqueue` (from an action), `Frame` (registered controls), `Widget` (`UiScreenWidget`: the anchor's name, type, caption,
   action, argument, rectangle and enabled state as arranged) and `State` (see "Screen overrides"). Return null to add nothing. Nothing shows while the
@@ -2352,6 +2352,32 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   a synthetic WAV offline (heard at the listener, distance attenuation, volume), not heard in the game; the handle's stop (one playback ended
   among others on the object, a stop before the host plays it, the fade) **Observed** by a scratch program against `WwisePlayer` with a loose
   WAV.
+- <a id="shot-sounds"></a>**Shot sounds:** what a ranged shot sounds like is set by data, by code, or both. Data: a CROSSBOW or GUN_DATA
+  record's `meitou shoot sound` (Meitou only, trimmed) names the sound its shots play instead of the game's `Attack`: a bank event by name, posted
+  with no switch set, or a 16-bit PCM `.wav` of at most 20 s named as the record's other file paths are (from the install, `.\mods\<mod>\...` or a
+  Workshop folder), read at load. A file that is not there or cannot be read is logged at load (`warning ... meitou shoot sound`) and the
+  weapon keeps the game's sound. Code: `AddShotSound(Func<ShotSound, ShotSoundChoice, ShotSoundChoice> choose, params string[] sounds)` on
+  `ModContext` is asked on the host thread
+  about every shot heard within 1000 units of the camera: a character's crossbow (`ShotSoundSource.Crossbow`, every CROSSBOW record: bows, guns,
+  harpoon guns), a turret's gun (`Turret`) and a mod's bolt fired with a `ShootSound` (`ModBolt`). `ShotSound` gives the shooter (a turret's
+  gunner), the record's string id (`Weapon`, null for a mod's bolt), where it sounds (`At`: the shooter's place or the muzzle), the sound the
+  game plays (`Sound`: the record's `meitou shoot sound`, else `Attack`) and, for the game's turret `Attack`, its `Weapons` switch value
+  (`WeaponsSwitch`, from the gun's `shoot sound`: `Crossbow`, `Harpoon`, `Crossbow_Turret`, `Harpoon_Turret`). Every mod's filter is asked in
+  load order, each handed the answer before it, starting from `ShotSoundChoice.Keep`; it returns that answer (a filter with nothing to say
+  about a shot returns it, since `Keep` would undo the mods' before it), `Keep` (the game's sound), `Silence` (nothing: a mod that layers or
+  varies its own sound with `PostSound`) or `Play(sound, volume = 1)`: a bank event, or a `.wav` under the folder of the mod that chose it (a
+  relative path, as `PostSound` takes them), `volume` (0 to 4) scaling a `.wav`. A later filter sees an earlier one's `Play` with the sound name
+  as that mod gave it; answering `Play` with that same name (at another volume, say) plays the earlier mod's file, and with `ShotSound.Sound`
+  the record's own. A filter that throws or answers an empty sound, a volume outside 0 to 4, or a `.wav` not under its folder or not a 16-bit
+  PCM WAV of at most 20 s is turned off for the session (logged once, with the player's notice for a mod built for another version). Where
+  it plays: a bank event of a crossbow on the shooter's own sound object (it follows the shooter, as the game's `Attack`), of a turret or bolt on
+  one of the mods' pooled objects at the muzzle; a `.wav` on a pooled object at the shooter's place or the muzzle (it does not follow), through
+  the SFX bus as `PostSound`'s (the shot plays through the same placement as a posted sound). `sounds` names the `.wav` files a filter may
+  play, read at load; one it does not name is read the first time it plays, on the host thread, as `PostSound` reads one. Display only:
+  the simulation never reads it and it is not hashed; the shot's record id already travels with its sound to multiplayer clients, so each
+  client hears what its own data and mods choose. With no record naming a sound and no filter, every shot plays as before. To enter the field in
+  the construction set, add `meitou shoot sound: "" "Meitou: this weapon's own shot sound"` under `[CROSSBOW]` and `[GUN_DATA]` in the
+  install's `fcs.def` (kept as the weapon fields above are). Engine API, not in the original.
 - **Status effects:** `AddStatusEffect(new StatusEffect(id, name) { Description, Tone, Stacking, MaxStacks, Modifiers, Terms, Tags, Priority })`
   ([across mods](modding-status-effects.md): tags, priority and the rules that keep many mods' effects compatible) (`StatusEffects`,
   `src/Meitou.Simulation/Bodies`) adds a named effect (a poison, a drug, a blessing) the mod's systems put on a character with `effect.Apply(world,

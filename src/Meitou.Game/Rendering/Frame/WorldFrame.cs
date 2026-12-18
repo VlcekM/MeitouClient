@@ -217,12 +217,21 @@ static partial class WorldFrame
 
     /// <summary>
     /// The end of loading: the GPU finishes the uploads queued so far (Vulkan records them all into the next frame: 1.7 GB at the
-    /// benchmark start, a 300 ms stall two frames later), and one full, compacting collection runs now instead of a blocking gen2 collection a few
-    /// frames into play (300+ ms measured), then gen2 collections only in the background while the world runs (DECISIONS 12).
+    /// benchmark start, a 300 ms stall two frames later), and runs <see cref="FinishLoadingGc"/>.
     /// </summary>
     public static void FinishLoading(IGpuContext context)
     {
         context.Finish();
+        FinishLoadingGc();
+    }
+
+    /// <summary>
+    /// Compacts loading garbage once (LOH included) instead of taking a blocking gen2 collection minutes into play, then switches to
+    /// <see cref="System.Runtime.GCLatencyMode.SustainedLowLatency"/> so gen2 collections stay in the background while the world runs (DECISIONS 12).
+    /// Shared by rendered loading completion and <see cref="Host.HeadlessGameLoop"/>.
+    /// </summary>
+    public static void FinishLoadingGc()
+    {
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();

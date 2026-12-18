@@ -133,6 +133,7 @@ internal sealed class HudComposer : IDisposable
     /// The text chat on a server, drawn natively in the dock pass.
     /// </summary>
     readonly Multiplayer.MeitouChatPanel _chat = new();
+    readonly Multiplayer.MeitouVoiceHud _voiceHud = new();
 
     /// <summary>
     /// Native Meitou Escape Pause Menu (<c>"menu"</c>) and gameplay <c>PAUSED</c> top banner.
@@ -366,6 +367,7 @@ internal sealed class HudComposer : IDisposable
         string? prevSquadAlign = cfg?.HudSquadAlign;
         string? prevSquadVAlign = cfg?.HudSquadVAlign;
         string? prevSquadEdge = cfg?.HudSquadPortraitEdge;
+        bool prevSquadStatusIcons = cfg?.HudSquadStatusIcons ?? false;
         bool prevVignette = cfg?.HudVignette ?? true;
         RunSpeedLabelMode prevRunSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
@@ -398,6 +400,7 @@ internal sealed class HudComposer : IDisposable
                     if (prevSquadAlign is not null) cfg.HudSquadAlign = prevSquadAlign;
                     if (prevSquadVAlign is not null) cfg.HudSquadVAlign = prevSquadVAlign;
                     if (prevSquadEdge is not null) cfg.HudSquadPortraitEdge = prevSquadEdge;
+                    cfg.HudSquadStatusIcons = prevSquadStatusIcons;
                     cfg.HudVignette = prevVignette;
                     cfg.RunSpeedLabels = prevRunSpeedLabels;
                 }
@@ -511,6 +514,7 @@ internal sealed class HudComposer : IDisposable
         string squadAlign = cfg?.HudSquadAlign ?? "center";
         string squadVAlign = cfg?.HudSquadVAlign ?? "center";
         string squadPortraitEdge = cfg?.HudSquadPortraitEdge ?? "fade";
+        bool squadStatusIcons = cfg?.HudSquadStatusIcons ?? false;
         RunSpeedLabelMode runSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
         _canvas.Tokens = ThemeTokens;
@@ -530,6 +534,7 @@ internal sealed class HudComposer : IDisposable
         if (vignette && !solidSquad) _canvas.Vignette(width, height);
 
         var layout = Layout;
+        _banners.DrawBackdrop(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale);
         var ctx = new MeitouHudContext(
             player.Session.CurrentSnapshot,
             player.Lead(),
@@ -560,7 +565,7 @@ internal sealed class HudComposer : IDisposable
         ];
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
             solidSquad, squadTabs, squadAlign, squadVAlign, squadPortraitEdge, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
-            modPortrait, modTabBadge, cacheAllowed, themeHash, squadNeighbours);
+            modPortrait, modTabBadge, cacheAllowed, themeHash, squadNeighbours, squadStatusIcons);
 
         _command.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale,
             runSpeedLabels, modPills, cacheAllowed: cacheAllowed, themeHash: themeHash);
@@ -575,6 +580,7 @@ internal sealed class HudComposer : IDisposable
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale,
             pausedDrawn ? _pauseMenu.LastBannerBounds : default);
         _chat.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.ChatId), width, height, baseScale, editPreview: EditOverlay.Active);
+        _voiceHud.Draw(_canvas, player, _chat.LastBounds, width, height, baseScale);
 
         // Mod-registered HUD docks
         ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);
@@ -1179,6 +1185,13 @@ internal sealed class HudComposer : IDisposable
                     "clip" => "overflow",
                     _ => "fade",
                 }));
+
+            _squadOptions.Add(MeitouDockOption.Toggle(
+                "squad-status-icons",
+                Loc.Tr("Status icons"),
+                Loc.Tr("Show injury cross and sleep icons on squad portraits."),
+                () => cfg.HudSquadStatusIcons,
+                on => cfg.HudSquadStatusIcons = on));
 
             _squadOptions.Add(MeitouDockOption.Toggle(
                 "squad-vignette",

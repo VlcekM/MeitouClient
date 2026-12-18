@@ -549,6 +549,12 @@ public sealed partial class FixtureRegistry
     #region Registration
 
     /// <summary>
+    /// How far outside the room's volume a character may stand and still be in it for <see cref="InStoreRoom"/> (engine choice: a walk to a use
+    /// node at the volume's edge stopped a unit outside it).
+    /// </summary>
+    const float StoreRoomMargin = 2;
+
+    /// <summary>
     /// The node type of a bed's use node.
     /// </summary>
     const int UseNodeType = 4;
@@ -1421,6 +1427,36 @@ public sealed partial class FixtureRegistry
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// The one way to choose where a walk to a container ends: its use node nearest <paramref name="from"/> that stands on a floor within
+    /// <see cref="WorkHeight"/> of the container in its room (the original walks to <c>getPositionMarker</c>, docs/game/buildings-production.md
+    /// "Work distance"), else its position; null for no container. Never walk to a container's position: it lies in the container's collision, its
+    /// floor point could be the terrain outside the wall, out of <see cref="InStoreRoom"/>, and under a large box the floor has no polygon (#2912).
+    /// </summary>
+    internal static Vector3? WalkSpot(World world, GameDatabase db, string id, Vector3 from)
+    {
+        if (world.Fixtures.Find(id) is not { } box) return null;
+
+        Vector3? Stand(Vector3 node) =>
+            world.Walkability.FloorNear(node.X, node.Z, box.Position.Y, WorkHeight) is { } floor && InStoreRoom(world, box, floor) ? floor : null;
+
+        return NodeNear(db, box, from, Stand) ?? box.Position;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="at"/>, taken at the container's height, lies in the room of the building holding the container <paramref name="box"/>
+    /// (within <see cref="StoreRoomMargin"/>); true for a store that is a building of its own or stands in one the sight map holds no room for.
+    /// Engine choice, as a player machine's (docs/game/buildings-production.md "Work distance", #1180: the original's worker walked round through
+    /// the door to a bench against the wall's inside): the use range alone reached through a house's wall, and NPCs took food from a storage inside
+    /// without walking to it (#2061). The container's height, as a walker can stand on the ground under a raised floor the navmesh lacks.
+    /// </summary>
+    internal static bool InStoreRoom(World world, Fixture box, Vector3 at)
+    {
+        if (box.Id == box.Building || !world.Sight.HasRoom(box.Building)) return true;
+
+        return world.Sight.InRoomOf(box.Building, at with { Y = box.Position.Y }, StoreRoomMargin);
     }
 
     /// <summary>

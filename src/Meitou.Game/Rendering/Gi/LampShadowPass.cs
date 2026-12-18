@@ -564,6 +564,12 @@ sealed unsafe class LampShadowPass : IDisposable
     /// How far from the eye a lamp still traces the grass in its reach.
     /// </summary>
     const float GrassLampRange = 500;
+
+    /// <summary>
+    /// How far from the eye the grass is traced this frame (<see cref="GiScene.GrassRange"/>). Not the traced sun's reach
+    /// (<see cref="GiScene.GrassReach"/>): that is 0 at night and without the traced sun, where a lamp's grass would then cast only in the cells of
+    /// the characters in its light (their rays see the grass) unless the eye stood inside its reach.
+    /// </summary>
     float _grassReach;
 
     /// <summary>
@@ -669,7 +675,7 @@ sealed unsafe class LampShadowPass : IDisposable
     public bool RunPerLamp(GiScene scene, WorldLamps lamps, GpuTexture depth, GpuTexture surface, GpuTexture light, GpuTexture sum,
         in LampShadowView view, in Matrix4x4 inverse, in Meitou.Game.Rendering.Frame.OcclusionView pyramid = default)
     {
-        (_grass, _grassReach) = (scene.GrassShadows, scene.GrassReach);
+        (_grass, _grassReach) = (scene.GrassShadows, scene.GrassRange);
         _grassScene = scene;
         _grassMap = scene.GrassMap;
         PlanAreas(scene, lamps, view, inverse);

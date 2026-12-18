@@ -1,4 +1,3 @@
-using System.Buffers;
 using DotRecast.Core;
 using DotRecast.Recast;
 using static DotRecast.Recast.RcRecast;
@@ -23,7 +22,7 @@ internal static class NavTileRegions
     public static void Build(RcContext ctx, RcCompactHeightfield field, int minArea, int mergeArea, bool watershed)
     {
         int count = field.spanCount;
-        int[] rented = ArrayPool<int>.Shared.Rent(watershed ? 3 * count : count);
+        int[] rented = NavTilePool.Ints.Rent(watershed ? 3 * count : count);
         try
         {
             var regions = rented.AsSpan(0, count);
@@ -39,7 +38,7 @@ internal static class NavTileRegions
         }
         finally
         {
-            ArrayPool<int>.Shared.Return(rented);
+            NavTilePool.Ints.Return(rented);
         }
     }
 

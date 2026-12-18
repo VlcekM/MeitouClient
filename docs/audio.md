@@ -270,7 +270,8 @@ on the building's object. **Unknown:** the
 idle behaviour of a manned turret without a target. **Meitou:** the simulation fires turrets and publishes who mans which turret and its aim point (`CharacterSnapshot.Turret`, outside the hash).
 `TurretAudio` keeps a display-only copy of each manned turret's parts within 4000 units (stretched by the Sound range, [hearing range](#hearing-range)), turned toward that aim point by the rule above in game time at efficiency 1 (`TurretSounds`, `TurretRig`),
 and posts the two events on an object of its own at the turret (a start beyond 3000 units from the eye is dropped; **engine choice**). The gun mesh turns with the simulation's angles ([render-objects](render-objects.md#turrets)). A shot
-(`SoundKind.TurretShot`) posts `Attack` with `Weapons` set from the gun's `shoot sound` on a pooled object at the muzzle (**engine choice**).
+(`SoundKind.TurretShot`) posts `Attack` with `Weapons` set from the gun's `shoot sound` on a pooled object at the muzzle (**engine choice**);
+a GUN_DATA's `meitou shoot sound` and code mods' filters can replace it ([shot sounds](modding.md#shot-sounds)).
 To hear it: a town under attack whose guards man their turrets, or a player character sent to a turret with an enemy in range.
 
 ### Weather
@@ -317,6 +318,7 @@ through one helper (`FUN_1405c9a70(char, event, maxSqDist)`): **dropped when the
   unarmed (robot race); blocked: `Parry` (`HtH_Impacts` for an unarmed non-robot attacker), nothing when the block is a dodge technique (the base game's `Dodge back` rows are flagged
   `is block` and `is dodge`; **Verified**: the outcome test `FUN_140665fa0` checks `is dodge` (+0x2d) first and returns 0, a dodge, before it looks at `is block`, and take-hit `FUN_1404394f0` posts nothing for 0); dodged: nothing; a bolt into a body: `Deflection` after `Armor_Worn` when armour covers the spot, else `Impact`. A bolt in the ground:
   `Impact` on a pooled object at the spot, `Impacts` = the ground's name (Stone for anything unnamed). `Attack` on a shooter.
+  **Meitou:** a CROSSBOW's `meitou shoot sound` and code mods' filters can replace a shot's sound ([shot sounds](modding.md#shot-sounds)).
   **Where they are made:** a single player's host and a listen server's own seat take these impacts (Hit, Blocked, Down) from the simulation's sound events; a replica makes the same three itself from the
   replicated animation layers and body state and the server does not send them to it, so the rules above are one set with two producers ([replication](replication.md#derived-effects-replica)).
 - **Voices** (`VO_Bank`, loaded explicitly). A person's `VO_Races` = RACE `sounds` (0..3: Human, Shek, Hive, Robot; other: Human) plus `_Male` / `_Female` unless single-gender; an animal's `Creature_VO` = RACE

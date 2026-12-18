@@ -237,10 +237,8 @@ internal sealed class OverviewCraftTab
                         canvas.Renderer.Rect(fillR, canvas.Tokens.Good, 1f * s);
                     }
 
-                    var bodyHitR = new UiRect(rowR.X, rowR.Y, rowR.Width - 42f * s, rowR.Height).Intersect(innerR);
-                    var (hov, pressed, _, _, _) = bodyHitR.Width > 0f && bodyHitR.Height > 0f
-                        ? canvas.Input.Interact(KitMotion.Id(0x7460u, i), bodyHitR, silent: true)
-                        : (false, false, false, false, false);
+                    var bodyHitR = new UiRect(rowR.X, rowR.Y, rowR.Width - 42f * s, rowR.Height);
+                    var (hov, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x7460u, i), bodyHitR, silent: true);
                     if (hov) _hoveredQueueIndex = i;
                     if (pressed && _dragIndex < 0 && site is not null)
                     {
@@ -248,7 +246,7 @@ internal sealed class OverviewCraftTab
                         BeginCraftDrag(site, craft);
                     }
 
-                    if (_dragIndex >= 0 && rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)) dropTarget = i;
+                    if (_dragIndex >= 0 && canvas.Input.PointerIn(rowR)) dropTarget = i;
 
                     float px = 12f * s;
                     float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;

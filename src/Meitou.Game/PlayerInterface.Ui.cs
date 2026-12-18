@@ -192,6 +192,11 @@ sealed partial class PlayerInterface
     static readonly string[] RosterNameKeys = [.. Enumerable.Range(0, 8).Select(i => $"squad.{i}.name")];
 
     /// <summary>
+    /// The character editor's screen id.
+    /// </summary>
+    internal const string EditorScreen = "editor";
+
+    /// <summary>
     /// The original layouts the faithful mode opens as screens: id, layout file, modal.
     /// </summary>
     internal static readonly (string Id, string File, bool Modal)[] FaithfulScreenFiles =
@@ -687,17 +692,26 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
+    /// The character the editor shows, as <paramref name="snapshot"/> has it; null with the editor closed or for one not in the world (a new
+    /// game's recruits before they start).
+    /// </summary>
+    internal static CharacterSnapshot? EditedCharacter(WorldSnapshot snapshot, CharacterId? editing) =>
+        editing is { } id ? snapshot.Characters.FirstOrDefault(c => c.Id == id) : null;
+
+    /// <summary>
     /// Whether a screen of <paramref name="kind"/> shows a character's item cells.
     /// </summary>
     static bool IsItemWindow(string kind) => kind is "inventory" or "bag" or "limbs" or "loot" or "loot-bag";
 
     /// <summary>
-    /// The character <paramref name="screen"/> shows: a character window's own, the NPC talked to, else the selected (the HUD's lead without one).
+    /// The character <paramref name="screen"/> shows: a character window's own, the NPC talked to, the character editor's current one, else the
+    /// selected (the HUD's lead without one).
     /// </summary>
     CharacterSnapshot? ScreenCharacter(string screen, string kind, WorldSnapshot snapshot)
     {
         if (IsItemWindow(kind)) return InventoryWindows.WindowCharacter(screen);
         if (kind == "dialogue") return snapshot.Conversation is { } talk ? snapshot.Characters.FirstOrDefault(c => c.Id == talk.Npc) : null;
+        if (kind == EditorScreen) return EditedCharacter(snapshot, CharacterEditor.EditorFocus?.Character);
 
         var selected = Selected().FirstOrDefault();
         return kind == UiScreens.Hud ? selected ?? Lead() : selected;
@@ -1405,6 +1419,7 @@ sealed partial class PlayerInterface
         if (!NativeMeitouHud && Chat.Typing) ChatPanel.Add(controls);
         if (!NativeMeitouHud && hud) Exchange.AddBanner(controls);
         if (!NativeMeitouHud && hud) TownShops.AddBanner(controls);
+        if (!NativeMeitouHud && hud) CarryOffers.AddBanner(controls);
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
@@ -1435,6 +1450,7 @@ sealed partial class PlayerInterface
         DamageFloaters.AddFloaters(_dialogLayer);
         SpeechBubbles.AddSpeech(_dialogLayer);
         if (!NativeMeitouHud && !Chat.Typing) ChatPanel.Add(_dialogLayer);
+        if (!NativeMeitouHud) VoicePanel.Add(_dialogLayer);
 
         _nameTagLayer.AddRange(_dialogLayer);
         _underHudLayer.Clear();
@@ -1581,6 +1597,7 @@ sealed partial class PlayerInterface
         if (SquadWindows.SquadTabClick(c)) return;
         if (!NativeMeitouHud && ChatPanel.TryClick(c)) return;
         if (!NativeMeitouHud && Exchange.TryClickBanner(c)) return;
+        if (!NativeMeitouHud && CarryOffers.TryClickBanner(c)) return;
         if (c.Action.StartsWith("faithful:", StringComparison.Ordinal))
         {
             ToggleOverviewTab(c);
@@ -1760,6 +1777,7 @@ sealed partial class PlayerInterface
             BuildingSelection.BuildingAction(action, argument);
         else if (action == "tutorial") TutorialWindow.TutorialAction(argument);
         else if (action == "job-remove") OrdersPanel.RemoveJob(argument);
+        else if (action == "job-reach") OrdersPanel.CycleJobReach(argument);
         else if (action.StartsWith("order.", StringComparison.Ordinal) && Enum.TryParse(action[6..], out CharacterOrders order))
             Say(new OrdersCommand(SelectedIds(), order) { Tick = Session.CommandTick });
         else if (action.StartsWith("runspeed.", StringComparison.Ordinal))
@@ -1941,15 +1959,15 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// With the interface hidden (F7, <c>hud hide</c>) only the speech bubbles are drawn, so a filmed clean picture keeps the <c>say</c> commentary,
-    /// and the mod overlay nodes that ask to be (<see cref="UiNode.ShowWithHudHidden"/>).
+    /// Draws what stays visible with the interface hidden (F7, <c>hud hide</c>): mod overlay nodes that ask for it
+    /// (<see cref="UiNode.ShowWithHudHidden"/>), and speech bubbles when <paramref name="speech"/> is set (photo mode's Dialogue row).
     /// </summary>
-    public void DrawSpeechOnly(DebugOverlay overlay, int width, int height, DebugOverlay.OverlayPass? pass = null)
+    public void DrawSpeechOnly(DebugOverlay overlay, int width, int height, DebugOverlay.OverlayPass? pass = null, bool speech = false)
     {
         Width = width;
         Height = height;
         var controls = new List<UiControl>();
-        SpeechBubbles.AddSpeech(controls);
+        if (speech) SpeechBubbles.AddSpeech(controls);
         controls.AddRange(_uiHost.ArrangeHudHidden(UiMode, width, height));
         if (controls.Count == 0) return;
 

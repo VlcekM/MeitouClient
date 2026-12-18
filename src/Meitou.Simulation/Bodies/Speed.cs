@@ -59,13 +59,14 @@ public static class Speed
     /// <summary>
     /// S = (V - 11) x leg factor x hunger factor x the fitted legs' athletics multipliers x encumbrance factor x <paramref name="statsFactor"/> (the
     /// gear factor <c>CharStats+0x18</c>, 1 for none, <see cref="Combat.Fighter.AthleticsFactor"/>) + 11, never below 11; shallow water caps it at
-    /// 45. A crawler moves at <see cref="CrawlSpeed"/> or <see cref="StayingLowSpeed"/> instead. In stealth mode the part over 11 is capped too
+    /// 45. A crippled character (<see cref="MedicalState.Crippled"/>, also one whose knockout is over and who has yet to get up) moves at
+    /// <see cref="CrawlSpeed"/>, one staying low at <see cref="StayingLowSpeed"/>, instead. In stealth mode the part over 11 is capped too
     /// (<see cref="Player.Orders.TopSpeed"/>).
     /// </summary>
     public static float Run(RaceData race, CharacterStats stats, MedicalState medical, float encumbranceFactor, bool shallowWater = false,
         float statsFactor = 1)
     {
-        if (medical.Crawling) return CrawlSpeed;
+        if (medical.Crippled) return CrawlSpeed;
         if (medical.Prone) return StayingLowSpeed;
         float v = RunValue(race, stats);
         float s = (v - Minimum) * LegFactor(medical) * HungerFactor(medical.Hunger) * medical.LegItemFactor(StatsEnumerated.Athletics)

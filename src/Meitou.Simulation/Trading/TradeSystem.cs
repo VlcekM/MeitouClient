@@ -1456,6 +1456,38 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
+    /// Despawns and respawns a boss home building's stock containers when its boss respawns: clears every item (including uniques), ends any
+    /// running home-refill clock, refills regular stock and special items from its template, and restores any missing town artifacts and specials
+    /// for the building. Skips player-owned, emptied, ruined, shop or occupied buildings.
+    /// </summary>
+    internal void ResetBossHome(World world, int site, Meitou.Data.World.TownBuilding home)
+    {
+        if (PlayerAt(world, home.Key) || world.Squads.All.Any(s => s.Shop?.Building == home.Key)) return;
+        if (world.Fixtures.IsEmptied(home.Key) || world.Fixtures.IsDestroyed(home)) return;
+
+        var boxes = StockBoxes(world, home, out bool all);
+        if (!all || boxes.Count == 0 || boxes[0].Fixture is not { } first || PlayersFaction(world, first.Owner)) return;
+
+        foreach (var box in boxes)
+        {
+            ItemsGone.Note(world, box.Grid);
+            box.Grid.Items.Clear();
+            if (box.Fixture?.Lock is { } l) l.Locked = false;
+        }
+
+        world.HomeRefill.End(home.Key);
+        MarkRefill(world, home, 0);
+
+        if (HomeTemplateOf(world.Fixtures.ResidentsTemplate(home)) is { } template && HoldsStock(template, FactionRecord(first.Owner)))
+        {
+            var terms = new Trader(site, first.Owner, template.BuyMult, template.BuysStolen, template.BuysIllegal);
+            StockHome(world, home, template, terms, Rng.StableHash(home.Key), keepFilled: false, specials: true);
+        }
+
+        _uniques.RestoreForBoss(world, site, home);
+    }
+
+    /// <summary>
     /// Fills a due home again; false while it waits: a player character is in or on the building, a player has one of its containers open, or a
     /// squad trades from its containers. Every stock container is emptied of all but its unique items, whatever a player left there, and the
     /// template's vendor lists are rolled and spread again as a home's first fill is (<see cref="StockHome"/>), without its special items, for the
@@ -1885,10 +1917,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     static ItemInstance? Find(Inventory inventory, InventoryItemToken token)
     {
-        var item = inventory.All().ElementAtOrDefault(token.Index);
-        return item is not null && item.Record == token.Record && item.Section == token.Section && item.X == token.X && item.Y == token.Y
-            && item.Quantity == token.Quantity
-            && item.Quality == token.Quality && (item.Contents is null || item.Quantity == 1) ? item : null;
+        var item = HeldItems.Find(inventory.All(), token);
+        return item is not null && (item.Contents is null || item.Quantity == 1) ? item : null;
     }
 
     #endregion

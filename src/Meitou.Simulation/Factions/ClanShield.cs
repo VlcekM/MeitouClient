@@ -155,16 +155,17 @@ static class ClanShield
     #region Release
 
     /// <summary>
-    /// Applies <paramref name="command"/>: the carrier of the seat's character lets it go when mutual war keeps the carrier's faction from the
-    /// seat's (inputs phase).
+    /// Applies <paramref name="command"/>: the carrier of the seat's character lets it go when the character was picked up by consent
+    /// (<see cref="CharacterCold.CarriedByConsent"/>) or mutual war keeps the carrier's faction from the seat's (inputs phase).
     /// </summary>
     internal static void Release(World world, ReleaseCarriedCommand command)
     {
         var table = world.Characters;
         if (world.Players.SeatOf(command)?.Faction is not { Exists: true } own) return;
         if (!table.TryResolveNext(command.Character, out int body) || world.Players.OfCharacter(table.Cold(body)) != own) return;
-        if (!table.TryResolveNext(table.Cold(body)!.CarriedBy, out int carrier)) return;
-        if (!Shields(world, table.Cold(carrier)!, own.Index, table.Next[carrier].Position)) return;
+        var bodyCold = table.Cold(body)!;
+        if (!table.TryResolveNext(bodyCold.CarriedBy, out int carrier)) return;
+        if (!bodyCold.CarriedByConsent && !Shields(world, table.Cold(carrier)!, own.Index, table.Next[carrier].Position)) return;
 
         world.SystemOf<Carrying.CarrySystem>()?.LetGo(world, carrier);
     }

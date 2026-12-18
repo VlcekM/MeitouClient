@@ -351,6 +351,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             case SquadFormationCommand formation:
                 SquadAiKeys.SetFormation(world, faction.Index, (int)formation.Formation, data?.Factions);
                 break;
+            case HaulReachCommand reach:
+                if (Enum.IsDefined(reach.Reach)) faction.HaulReach = reach.Reach;
+                break;
             case OrdersCommand or RunSpeedCommand or StandUpCommand or ManoeuvreCommand:
                 Orders.Apply(world, command);
                 break;

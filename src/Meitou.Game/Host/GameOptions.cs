@@ -42,6 +42,12 @@ sealed class GameOptions
     public bool FreeBuildingMoves { get; set; }
 
     /// <summary>
+    /// Hidden equipment slots hide gear for all players instead of only the owning player's own view (<c>--shared-hidden-slots</c>; without it
+    /// <see cref="Simulation.ServerScaling.LocalHiddenSlots"/> is on).
+    /// </summary>
+    public bool SharedHiddenSlots { get; set; }
+
+    /// <summary>
     /// Human factions harm each other only at a war both declared (<c>--mutual-war</c>, with --listen; docs/simulation.md "Mutual war").
     /// </summary>
     public bool MutualWar { get; set; }
@@ -134,10 +140,10 @@ sealed class GameOptions
     public bool NoLandlords { get; set; }
 
     /// <summary>
-    /// No Meitou limit: Meitou-grade weapons of one kind may exist more than once (<c>--no-meitou-limit</c>, with <c>--server</c>;
-    /// <see cref="Simulation.ServerScaling.NoMeitouLimit"/>).
+    /// Turn off the yellow chat name highlight for players carrying a Meitou-grade weapon (<c>--no-meitou-chat-highlight</c>, with <c>--listen</c>;
+    /// <see cref="Simulation.Replication.Hub.HubSettings.MeitouChatHighlight"/>).
     /// </summary>
-    public bool NoMeitouLimit { get; set; }
+    public bool NoMeitouChatHighlight { get; set; }
 
     /// <summary>
     /// The most houses one human faction may own or rent in one town (<c>--max-houses-per-town</c>, with <c>--server</c>;
@@ -146,10 +152,51 @@ sealed class GameOptions
     public int MaxHousesPerTown { get; set; }
 
     /// <summary>
+    /// Characters each player in a faction adds to its character cap in Clans mode (<c>--characters-per-player</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.CharactersPerPlayer"/>); null: the default (10).
+    /// </summary>
+    public int? CharactersPerPlayer { get; set; }
+
+    /// <summary>
+    /// Total character limit of the shared faction in Co-op mode (<c>--coop-faction-size</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.CoopMaxFactionSize"/>); null: the default (30).
+    /// </summary>
+    public int? CoopFactionSize { get; set; }
+
+    /// <summary>
+    /// Maximum members in one squad in Co-op mode (<c>--coop-squad-size</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.CoopMaxSquadSize"/>); null: the default (20).
+    /// </summary>
+    public int? CoopSquadSize { get; set; }
+
+    /// <summary>
+    /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.CoopMaxSquads"/>); null: the default (10).
+    /// </summary>
+    public int? CoopMaxSquads { get; set; }
+
+    /// <summary>
     /// How far a Local chat message carries, in world units (<c>--chat-local-radius</c>, with <c>--listen</c>;
     /// <see cref="Simulation.Replication.Hub.HubSettings.ChatLocalRadius"/>).
     /// </summary>
     public float ChatLocalRadius { get; set; } = Data.World.KenshiCamera.LeashRadius;
+
+    /// <summary>
+    /// Disables proximity voice chat on this server (<c>--no-voice</c>, with <c>--listen</c>;
+    /// <see cref="Simulation.ServerScaling.VoiceChat"/>).
+    /// </summary>
+    public bool NoVoice { get; set; }
+
+    /// <summary>
+    /// How far proximity voice chat carries from the speaker, in world units (<c>--voice-radius</c>, with <c>--listen</c>;
+    /// null: same as <see cref="ChatLocalRadius"/>).
+    /// </summary>
+    public float? VoiceRadius { get; set; }
+
+    /// <summary>
+    /// Effective proximity voice radius: <see cref="VoiceRadius"/> when explicitly given, else <see cref="ChatLocalRadius"/>.
+    /// </summary>
+    public float EffectiveVoiceRadius => VoiceRadius ?? ChatLocalRadius;
 
     /// <summary>
     /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>, with
@@ -561,6 +608,7 @@ sealed class GameOptions
           --no-camera-leash          Let clients' cameras leave their squads (by default only admins' may).
           --force-camera-leash       Keep each client camera but an admin's near its own squads (the default).
           --free-building-moves      with --server: clients may move buildings with the build gizmo past half their size, as their setting says
+          --shared-hidden-slots      with --server: hiding an equipment slot hides it for other players too (default: own view only)
           --no-player-shops          disable multiplayer shop counters
           --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
@@ -576,9 +624,15 @@ sealed class GameOptions
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
-          --no-meitou-limit          with --server: Meitou-grade weapons of one kind may exist more than once (default: a second is Edge Type 3)
+          --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
           --max-houses-per-town <n>  with --server: the most houses one clan may own or rent in one town, 0-1000 (default 0: no cap)
+          --characters-per-player <n> with --server: characters per player in a faction in Clans mode, 1-256 (default 10)
+          --coop-faction-size <n>    with --server: total character limit of the shared faction in Co-op mode, 1-256 (default 30)
+          --coop-squad-size <n>      with --server: maximum members in one squad in Co-op mode, 1-256 (default 20)
+          --coop-max-squads <n>      with --server: maximum squads in Co-op mode, 1-256 (default 10)
           --chat-local-radius <units> with --listen: how far Local chat carries from the speaker, 1-100000 world units (default 2250, the camera leash)
+          --no-voice                 with --listen: disable proximity voice chat on this server (default: on)
+          --voice-radius <units>     with --listen: how far proximity voice chat carries from the speaker, 1-100000 world units (default: same as --chat-local-radius, 2250)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
@@ -887,6 +941,9 @@ sealed class GameOptions
             case "--free-building-moves":
                 g.FreeBuildingMoves = true;
                 break;
+            case "--shared-hidden-slots":
+                g.SharedHiddenSlots = true;
+                break;
             case "--no-player-shops":
                 g.NoPlayerShops = true;
                 break;
@@ -929,14 +986,32 @@ sealed class GameOptions
             case "--no-landlords":
                 g.NoLandlords = true;
                 break;
-            case "--no-meitou-limit":
-                g.NoMeitouLimit = true;
+            case "--no-meitou-chat-highlight":
+                g.NoMeitouChatHighlight = true;
                 break;
             case "--max-houses-per-town":
                 g.MaxHousesPerTown = ParseHouseCap(Next());
                 break;
+            case "--characters-per-player":
+                g.CharactersPerPlayer = ParseCharacterCap("--characters-per-player", Next());
+                break;
+            case "--coop-faction-size":
+                g.CoopFactionSize = ParseCharacterCap("--coop-faction-size", Next());
+                break;
+            case "--coop-squad-size":
+                g.CoopSquadSize = ParseCharacterCap("--coop-squad-size", Next());
+                break;
+            case "--coop-max-squads":
+                g.CoopMaxSquads = ParseCharacterCap("--coop-max-squads", Next());
+                break;
             case "--chat-local-radius":
                 g.ChatLocalRadius = ParseChatLocalRadius(Next());
+                break;
+            case "--no-voice":
+                g.NoVoice = true;
+                break;
+            case "--voice-radius":
+                g.VoiceRadius = ParseVoiceRadius(Next());
                 break;
             case "--no-takeovers":
                 g.NoTakeovers = true;
@@ -1081,6 +1156,18 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// A server character or squad cap (<paramref name="option"/>): from <see cref="Simulation.ServerScaling.MinCharacterCap"/> to
+    /// <see cref="Simulation.ServerScaling.MaxCharacterCap"/>.
+    /// </summary>
+    static int ParseCharacterCap(string option, string value)
+    {
+        int cap = int.Parse(value, CultureInfo.InvariantCulture);
+        if (cap is >= Simulation.ServerScaling.MinCharacterCap and <= Simulation.ServerScaling.MaxCharacterCap) return cap;
+
+        throw new ArgumentException($"{option} must be from {Simulation.ServerScaling.MinCharacterCap} to {Simulation.ServerScaling.MaxCharacterCap}");
+    }
+
+    /// <summary>
     /// The radius of <c>--chat-local-radius</c> <paramref name="value"/>: from 1 to <see cref="Simulation.Replication.Hub.HubSettings.MostChatLocalRadius"/>.
     /// </summary>
     static float ParseChatLocalRadius(string value)
@@ -1089,6 +1176,18 @@ sealed class GameOptions
         if (radius is >= 1 and <= Simulation.Replication.Hub.HubSettings.MostChatLocalRadius) return radius;
 
         throw new ArgumentException("--chat-local-radius must be from 1 to 100000");
+    }
+
+    /// <summary>
+    /// The radius of <c>--voice-radius</c> <paramref name="value"/>: from <see cref="Simulation.ServerScaling.MinVoiceRadius"/> to
+    /// <see cref="Simulation.ServerScaling.MaxVoiceRadius"/>.
+    /// </summary>
+    static float ParseVoiceRadius(string value)
+    {
+        float radius = float.Parse(value, CultureInfo.InvariantCulture);
+        if (radius is >= Simulation.ServerScaling.MinVoiceRadius and <= Simulation.ServerScaling.MaxVoiceRadius) return radius;
+
+        throw new ArgumentException("--voice-radius must be from 1 to 100000");
     }
 
     /// <summary>
@@ -1128,6 +1227,7 @@ sealed class GameOptions
             OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
             LimitBuildingMoves = !FreeBuildingMoves && !StopWithHost,
+            LocalHiddenSlots = !SharedHiddenSlots,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,
@@ -1140,9 +1240,14 @@ sealed class GameOptions
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             NoFeedbackSaves = NoFeedbackSaves,
+            VoiceChat = !NoVoice,
+            VoiceRadius = EffectiveVoiceRadius,
             NoLandlords = NoLandlords,
-            NoMeitouLimit = NoMeitouLimit,
             MaxHousesPerTown = MaxHousesPerTown,
+            CharactersPerPlayer = CharactersPerPlayer ?? defaults.CharactersPerPlayer,
+            CoopMaxFactionSize = CoopFactionSize ?? defaults.CoopMaxFactionSize,
+            CoopMaxSquadSize = CoopSquadSize ?? defaults.CoopMaxSquadSize,
+            CoopMaxSquads = CoopMaxSquads ?? defaults.CoopMaxSquads,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,

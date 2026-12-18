@@ -724,7 +724,7 @@ public sealed partial class CombatSystem
         ShotAt(world, target, cold.Faction);
         TurretShotAlert(world, t, g, target);
         var (muzzle, _) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
-        Sound(world, SoundKind.TurretShot, g, -1, muzzle, shootSound: gun.ShootSound);
+        Sound(world, SoundKind.TurretShot, g, -1, muzzle, shootSound: gun.ShootSound, item: gun.StringId);
     }
 
     /// <summary>

@@ -89,6 +89,7 @@ Blown!
 Blue arrows point outwards, towards enemy.
 Blunt
 Blunt damage
+Blunt resistance
 Blunt weapon class
 Blunt weapon damage:
 Body
@@ -162,6 +163,7 @@ Copper under ground:
 Corpse Disposal
 Cost to use:
 Cost:
+Coverage
 Crafted by the smith {1} of {2}.
 Crafted by {1}
 Crafting:
@@ -186,6 +188,8 @@ Current goal of this character.
 Current work:
 Currently not enough wind to generate any power
 Currently out of fuel, so power output is zero
+Cut resistance
+Cut resistance efficiency
 Cutting damage
 Cutting: {1,num}
 Cycle movement speed
@@ -326,6 +330,7 @@ HOLD POSITION means that the selected character won't run off to fight enemies, 
 Hacker class
 Hackers
 Harpoon limit
+Harpoon resistance
 Heal Allies
 Healing bonus:
 Health KO point:
@@ -486,6 +491,7 @@ New Weapon Class:
 New Weapons Grade:
 New game
 No
+No Armour Coverage
 No Power!
 No Water:
 No Wind
@@ -944,6 +950,7 @@ when finished
 {1,num} kg
 {1,num} mins
 {1,num} mph
+{1,num} pts
 {1,num} sec
 {1,num}hrs
 {1} Grade

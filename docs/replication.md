@@ -53,8 +53,8 @@ With `WorldSettings.Server` set (or on request in any world) `World.PublishedPar
   `ZoneOf(character)` (`WorldLayout.ZoneOf` of its position), `ByZone` (the public characters grouped by zone), `PublicMachines` and `Snapshot`
   (its Public members);
 - `FactionOf(faction)` a `FactionPart`, once per human faction: `Views` (a snapshot carrying the Faction world members), `Characters` (only those
-  whose Faction members differ from neutral: a faction shop's human trader, an NPC asleep or unconscious in the faction's building) and
-  `HostileRow`, the faction's relation row that `HostileToPlayer` derives from;
+  whose Faction members differ from neutral: a faction shop's human trader, an NPC asleep or unconscious in the faction's building, an NPC
+  fighting one of the faction's characters) and `HostileRow`, the faction's relation row that `HostileToPlayer` derives from;
 - `SeatOf(seat)` a `SeatPart`, per seat: `Views` (the Seat world members), `Characters` (only the characters its selection, inspected, pointed,
   open loot, pinned windows and trade customer single out, each filled for the seat), `ShownMachines` and `KoAttacker`, the member
   `CanStealthKo` derives from;
@@ -159,6 +159,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Hud` | Seat | `HudOf` of a selected or inspected character | neutral null |
 | `ItemGrid` | Seat | `InventoryViewOf` of a character an inventory window shows: the first, lead or opener of the selection (every selected one with `AllSelectedGrids`), the open loot, a pinned window's, the trade's held customer | neutral null; weight counts the seat's held item, item stealing chances the seat's loot opener |
 | `CarriedBy` | Public | cold row |  |
+| `CarriedByConsent` | Public | cold row (`CharacterCold.CarriedByConsent`): carried after an accepted pick-up offer |  |
 | `HeldBy` | Public | cold mod hold |  |
 | `Carry` | Public | cold carry pose, while carried |  |
 | `Lean` | Public | bed fixture or cold mod hold |  |
@@ -184,7 +185,6 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Threatened` | Public | aggro system senses |  |
 | `Attacking` | Public | combat system |  |
 | `CombatMode` | Public | combat system |  |
-| `FightsPlayer` | Public | an NPC in combat whose target is a character of any human faction | public: the target is a human character for every viewer |
 | `NoLootGuilt` | Public | cold NPC class and faction record |  |
 | `Shackled` | Public | worn shackles in the inventory |  |
 | `ShacklesLocked` | Seat | worn shackles of a character shown (selected, inspected or pointed at) | neutral false |
@@ -216,7 +216,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Conscious` | Public | cold row and table |  |
 | `Standing` | Public | cold row and table |  |
 | `Animal` | Public | cold row and table |  |
-| `HostileToPlayer` | Derived | the character fights a human player's character, or its faction is hostile to the viewer's faction (`CharacterFacts.HostileToPlayer`) | `SnapshotDerive.HostileToPlayer` from public `FightsPlayer` and `Faction` and the faction part's `HostileRow` |
+| `HostileToPlayer` | Derived | the character fights one of the viewer's faction's characters, or its faction is hostile to the viewer's faction (`CharacterFacts.HostileToPlayer`) | `SnapshotDerive.HostileToPlayer` from the faction's `FightsPlayer`, public `Faction` and the faction part's `HostileRow` |
 | `CanOpenInventory` | Public | `CarrySystem.Openable`, with no opener |  |
 | `ModOpensInventory` | Public | mod inventory access filters |  |
 | `Prison` | Public | cold prison state and its cage fixture |  |
@@ -224,6 +224,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `RangedLine` | Seat | combat system, selected or inspected character | neutral null |
 | `BedRecoveryRate` | Seat | body system, selected or inspected character in a bed | neutral null |
 | `InPlayerBuilding` | Faction | an NPC asleep or unconscious inside a complete building with doors owned by the viewer's faction | neutral false; `FactionPart.Characters` lists the few that differ |
+| `FightsPlayer` | Faction | an NPC in combat whose target is a character of the viewer's faction (`World.FoughtFaction`, `CombatSystem.FoughtFaction`; an ally's fight is not the viewer's) | neutral false; `FactionPart.Characters` lists the NPCs fighting the faction (`ReplicationParts.Fighters`) |
 | `Watchers` | Public | aggro system, watchers of a sneaking human character | masking as `Stealth` |
 | `Ragdoll` | Public | ragdoll system pose |  |
 
@@ -329,12 +330,13 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `NavShapes` | Public | `World.NavShapes`: the mods' navmesh shapes (`ModNavigationHost`, set by the host with the mod registry) | empty without mods that place shapes |
 | `NavShapesRevision` | Public | `INavShapeSource.Revision` |  |
 | `ModExtras` | Public | `Extras` as bytes through the codecs the mods registered (`ModSnapshotExtras.Encode`, docs/modding.md "Networked snapshot extras") | made by a server's world only (`WorldSettings.Server`); empty in a single player's |
-| `Viewer` | Seat | `SeatView`: seat id, faction index, id and shown name, `Exists`, money, creation state and races, `InstantMove` and the other debug switches, `Mode` (`PlayerMode`), `PropertyOffers` (the property offers the seat's faction made or was made, `PropertyOffer`, docs/simulation.md "Property transfer") and `Invites` (the clan invitations the seat gave or holds, `ClanInvite`) | neutral `SeatView.None` (faction -1, no game). The faction's money and switches travel with the seat's overlay; the same object while unchanged |
+| `Viewer` | Seat | `SeatView`: seat id, faction index, id and shown name, `Exists`, money, creation state and races, `InstantMove` and the other debug switches, `Mode` (`PlayerMode`), `PropertyOffers` (the property offers the seat's faction made or was made, `PropertyOffer`, docs/simulation.md "Property transfer"), `Invites` (the clan invitations the seat gave or holds, `ClanInvite`), `PeaceOffers` and `CarryOffers` (pick-up offers involving the faction, `CarryOffer`) | neutral `SeatView.None` (faction -1, no game). The faction's money and switches travel with the seat's overlay; the same object while unchanged |
 | `ArrivalResult` | Seat | `DialogueSystem.ArrivalResult`: the serial of the arrival banter's last try and whether the host forgets the group | the system keeps one result for the world; neutral null (`ArrivalForget(serial)` answers as `World.ArrivalForget`) |
 | `PointedVerbs` | Seat | `World.VerbFactsOf(selection's last member by slot, pointed NPC)`, asked once in `ViewerFactsOf` | neutral null; `VerbFactsOf(target)` answers for the pointed character only |
 | `Standings` | Faction | the faction's `FactionRelations` row to every faction of the table: value, ally, hostile | neutral empty; rebuilt when `FactionRelations.Changes` moves, the same list while its values are unchanged |
 | `StandingsRevision` | Faction | counts the changes of the faction's row |  |
 | `FactionFormation` | Faction | `SquadAiKeys.FormationOf` of the faction | neutral 0 (RANDOM, which is also the fallback) |
+| `HaulReach` | Faction | `PlayerFaction.HaulReach`: the faction's Haul to storage | neutral Private |
 | `Prospected` | Faction | `World.Prospected` when its `ProspectReport.Faction` (the prospector's human faction) is the viewer's | neutral null |
 | `TutorialFacts` | Faction | the faction's own characters (`PublishTutorialFacts`, `PlayerFaction.Includes`) | neutral all false |
 | `SeatSelections` | Faction | `SeatSelection` (seat, the player's name, a copy of `Selection`) of each present seat of the faction that selects characters, a server's seat 0 (no client's) left out | neutral empty, and empty in a game of one seat |
@@ -495,6 +497,11 @@ rent above the market's highest price (a rent of 0 or less unlists); the handler
 **Public use command** (`SetSitePublicUse` 235, `Seat`; applied by `ConstructionSystem`, docs/simulation.md "Public use"): the handler acts only on a
 site of the giving seat's faction with a machine; the flag reaches every seat as `BuildingSnapshot.PublicUse`.
 
+**Haul to storage commands** (`HaulReachCommand` 245, `Seat`, protocol 53; applied by `PlayerSystem`; and `SetJobHaulReach` 251, `Seat`, protocol 63,
+guarded to the seat's own character; applied by `ProductionSystem`, docs/simulation.md "Public use"): any seat sets its faction's default
+`HaulReach` or a production/hauling job's per-job `PermaJob.HaulReach`; undefined values are dropped, and a client's echo shows both before the
+server does.
+
 **Shop sign command** (`SetShopSign` 240, `Seat`, protocol 40; applied by `PopulationSystem`, docs/simulation.md "Shop
 signs"): the guard refuses a counter the seat's faction does not own and a sign id over 256 characters; the handler takes only a complete shop counter
 of the faction and a BUILDING with `is sign` whose family the building has a spot for.
@@ -620,8 +627,8 @@ the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
   red chip, every button's tooltip naming the forcing admin, an admin's telling the Shift+click), and the PAUSED banner (the original HUD's
   `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
   toggles its own hold and keeps its speed, a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
-  the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, clock, the votes); `HubSender`
-  sends deltas against each client's last send at most every 200 ms. It sends a stopped clock's tick even when the send interval would skip it
+  the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, remote seat interest, clock, the votes); `HubSender`
+  sends deltas against each client's last send at most every 33 ms. It sends a stopped clock's tick even when the send interval would skip it
   (**Verified**: pause and resume from the replica reach the snapshot). **Observed** on a mid-game save with four co-op bots (`--bot-order 1`),
   26 KB across the isolated UDP loopback in 10 s paused, both directions combined (18.2 MB with a keyframe on each republish).
 - **Requests**: the faction window's contracts and events (`Query` / `Reply` messages, `QueryKind.FactionInfo`; answered by `HubQueries`, asked at most
@@ -815,7 +822,7 @@ costs its changed units. A character that changes zone leaves the old zone's chu
 **Overlays** (`StreamState`, `StreamEncoders`). A payload is a flag byte (1: a keyframe), the mask of the members that follow (varint) and their bytes (a member equal to the send
 before's is left out; a keyframe has them all), then the stream's character sets and lists. The **faction** overlay: the 14 faction members of `FactionPart.Views` (a list or a
 dictionary of them, such as the crafts, is an element list: only the changed elements travel), the relation row (`HostileToAll` and `HostileRow`, what `SnapshotDerive` reads), the
-characters it singles out (units `IsTrader` and `InPlayerBuilding`), the sneakers it may see (public records) and the machines of its own, its allies' and public use sites
+characters it singles out (units `IsTrader`, `InPlayerBuilding` and `FightsPlayer`), the sneakers it may see (public records) and the machines of its own, its allies' and public use sites
 (`FactionPart.Machines`, an element list; `ProductionSystem.OwnerOfSite`, `IsFriendlyOwner`). The faction overlay also carries the **details** (`ReplicationParts.DetailsOf`, `OverlayUnits.Details`): a third character set of the characters
 any seat of the faction selects or inspects, with the panels of the Seat bucket that the character and the faction decide, as 26 units: one flag unit (`KidnapVictim`), 14
 members through the generic codec, and the HUD in 11 units (`HudUnits`: the view's scalars, the stats lines, the extended figures, the tips' scalars and their four row lists, the current
@@ -845,7 +852,7 @@ list (a keyframe has every non-empty member); a zone that had elements and has n
 version, the ruins', the ground items') did not move keeps the lists of the send before without being split again. The replica composes each member from the held zones in zone-key order, so
 its order within the list is not the server's (equality is compared as a multiset, filtered by the view: `ReplicaEqualityTests`); the machines are the exception, kept in the server's order by
 the **global** stream's list of machine sites (`IReadOnlyList<string>`, an element list) and composed as the union of the zones' machines and the faction's friendly ones, the seat's replaced
-ones and its extras. **Global**: the public world members that are not spatial (`SpatialMembers.Global`), the tables' new entries (strings and animation clips, appended in id order by any encoder
+ones and its extras. **Global**: the public world members that are not spatial (`SpatialMembers.Global`), the tables' new entries (strings and animation clips: name, length, definition, looping and record id; appended in id order by any encoder
 thread; a keyframe has them all and a reader starts its tables again) and the machine sites. The members are compared by their encoded bytes; a member that is the same object as in the send
 before, or whose revision did not move (`NestBuildings`, `NestMeshes`, `Ruins`, `EmptiedHouses`, `GroundItems`, `Machines`), is not encoded again (`MemberEncoder.TrustReferences` turns the
 shortcuts off). A character object is trusted unchanged when it is the same object in two sends at most `TrustedPublishGap` (2) publishes apart (the snapshot ring refills an object after
@@ -861,7 +868,9 @@ bit, the file that defines it, its modified-by name and its `FcsRecord` through 
 the faction overlay of each faction that may see it: the sneaker's side (its own faction and the human factions allied to it by treaty: `AggroSystem` keeps no spot meter
 between a side's members, `SameSide`), and a faction with a looker that has it spotted: the sneaker's watcher list (`CharacterCold.Watchers`, entries of the last
 `AggroSystem.WatcherSeconds`, a carried looker left out) names a looker of that faction at `StealthExposure.Detected`, the spot meter full (a looker that only `Noticed` it has not
-seen it; the raw meter `AggroSystem.Spotted` stays full for minutes out of view, so it is not read). A faction off the sneaker's side gets the record without `Stealth`, `Light` and
+seen it; the raw meter `AggroSystem.Spotted` stays full for minutes out of view, so it is not read). That entry is the looker's own verdict: a human clan's looker spots
+another clan's sneaker through the meter as an NPC does, its squad's shared sightings left out, and is on the list at `Detected` exactly while it sees it, plus the list's 4 s
+([perception](game/perception.md#spotting-a-sneaker)); a clan that saw the character before it sneaked does not keep it. A faction off the sneaker's side gets the record without `Stealth`, `Light` and
 `Watchers`, which are its own side's to know. NPC lookers do not count: only human factions have overlays. The overlay is not limited to the client's zones: a faction's sneakers
 travel wherever they are.
 
@@ -932,6 +941,12 @@ the towns' player shops and their signs (`PlayerShops`, `ShopSigns`, `SetShopSig
 (`SeatView.CreationMembers`): every new player of a shared-faction server after the first gets the start's squad of its own and the character editor on it.
 Version 46 adds a player's feedback save (`HostRequestKind.FeedbackSave`; `HostResult.Failed`, `Off`, `TooLarge`; `WorldRules.NoFeedbackSaves`; "Host and join").
 Version 52 adds `CharacterSnapshot.AnimationIntent` (`ServerScaling.AnimationProxy`), moves `CharacterSnapshot.Skills` to `SnapshotBucket.Derived`, and allows `MoveRoutes` trailers on any `OrderCommand`.
+Version 53 drops `WorldRules.CarryUnstoredOutput`.
+Version 53 moves `CharacterSnapshot.FightsPlayer` from the public flags to the faction overlay's (`SnapshotBucket.Faction`).
+Version 53 adds a faction's Haul to storage (`WorldSnapshot.HaulReach`, `HaulReachCommand`).
+Version 55 adds the server's character and squad limits to `WorldRules` (`CharactersPerPlayer`, `CoopMaxFactionSize`, `CoopMaxSquadSize`, `CoopMaxSquads`).
+Version 60 adds a storage's shop stock toggle (`MachineSnapshot.ShopStock`, `SetStorageShopStock` 247).
+Version 63 adds per-job Haul to storage reach (`PermaJob.HaulReach`, `SetJobHaulReach` 251).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1272,18 +1287,25 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   pending commands played over its selection by the rules `PlayerSystem.Select` applies (alone, additive, toggle, the dead and other factions' characters left out; selecting clears the inspected character): copies of
   the characters whose `Selected`, `FirstSelected` or `Inspected` differ, the others shared, the snapshot itself when nothing differs. All 60-odd readers of `c.Selected` (the squad bar, the dock, the map, the
   rings, the agent commands) follow without change. A command ends when a snapshot of a tick more than 3 past its ping's answered tick has come (from then on the server's own selection shows, whatever it says: a
-  prediction the server refused is corrected there) or after `clamp(3 x round trip + 0.5, 0.75, 4)` seconds. A character selected or inspected ahead of the server has none of the details the server sends
+  prediction the server refused is corrected there) or after `clamp(3 x round trip + 0.5, 0.75, 4)` seconds. Relative and toggle commands (`ActiveSquadCommand` with `-1`, toggle `SelectCommand` and `OrdersCommand`, and `RunSpeedCommand`) are resolved to their concrete target against the current echoed snapshot when queued so replaying them over a snapshot that already includes them stays idempotent until they settle. A character selected or inspected ahead of the server has none of the details the server sends
   such a character (`Hud`, `ItemGrid`, `Skills`...) until its snapshot comes, so the echo gives its copy the ones it last came with (`SeatDetailMemory`: per
   own character, the newest server copy that selected or inspected it with its details; the `OverlayUnits.Details` members but the world-drawn `Path`, `PathExact` and `RangedLine`,
   the grid, closed sections and kit lines), and the
   panels show those (as they were when it was last selected) until the server's come, instead of drawing blank. One not yet selected in this world reads as an unselected one. `ISessionView`'s `ServerSnapshot` (`ClientSession`, the newest frame without the echo) is what
   `seats` and the `latency` command judge the server by.
-- **Held item**: the lift, the item on the cursor and the hidden source cell were already immediate (`InventoryWindows.Held`, `Lifting`). A placement is now drawn on the cells it was dropped on
-  (`InventoryWindows.Placed`, an item cell named `placed-item`) until the world's held serial answers the command, where before the item was nowhere for the round trip. Only `ClientSession.Predicts` sessions
-  (a replica) do; a sale or purchase is not drawn. The wait for the answer is `ClientSession.HeldWaitSeconds`: 1 s for a world, `max(1, clamp(3 x round trip + 0.5, 0.75, 4))` for a replica (it was a fixed second).
+- **Held item and inventory echo** (`InventoryEcho`): drag lifts/placements/returns/drops/gives, right-click quick moves, machine/storage transfers,
+  looting, and in-place rotation update the affected character or storage `InventoryView` on the next frame as absolute grid overrides per owner
+  (settling on `HeldSerial`, ping tick + 3, or timeout). Non-echoed placements (swaps, machine slots) fall back to `InventoryWindows.Placed`
+  (`placed-item`). `ReplicaSession` sends `ShownMachines`/`AllSelectedGrids` interest changes immediately, fast-tracks arrived inventory and window
+  state (`ItemGrid`, `Machines`, `OpenLoot`, `OpenContainer`, `Trade`, `Held`, `HeldSerial`) past `ReplicaTimeline`, and fills cached pinned grids
+  and non-empty storage grids from `SeatDetailMemory` while the server's fresh copy is in flight. `HeldItems.Find` falls back from token index to
+  cell/record identity so back-to-back moves do not drop on index shift. The wait for a held-item answer is `ClientSession.HeldWaitSeconds`: 1 s for
+  a world, `max(1, clamp(3 x round trip + 0.5, 0.75, 4))` for a replica.
 - **Orders** keep the immediate sound and marker. On loaded meshes `MovePrediction` shares a four millisecond search budget across an immediate move
   or formation. The client previews the path immediately and interpolates positions between server samples. Server displacement, acknowledgement, timeout,
   a replacement order, stop or world change ends the preview. The server snapshot stays untouched.
+  `WalkPrediction` adds a visual lead at walk start. As the server moves, the lead decays by at most the interpolated distance
+  travelled along it. A replacement order lets the existing lead settle.
 - **Move routes** follow the hub's `MoveOrder` payload only. `MoveRoutes` bounds the count at 32 characters, each ID followed by a length and up to
   48 one-byte polygon exits (1536 exits total). Command admission and character ownership still apply. The first path request resolves both ends
   on the server and checks adjacency, clearance, doors, cycles and terrain cost before pulling its own waypoints. Routes costing over twice the
@@ -1333,8 +1355,8 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 
 ## Identity
 
-**Engine** (not in the original). Code: `Replication/Protocol/PlayerKey.cs`, `JoinProof.cs`, `Replication/Hub/HubInbound.cs` (`Hello`, `Proof`), `HubAllowlist.cs`,
-`src/Meitou.Game/Multiplayer/PlayerKeyFile.cs`.
+**Engine** (not in the original). Code: `Replication/Protocol/PlayerKey.cs`, `JoinProof.cs`, `PlayerKeyAlgorithm.cs`, `BCryptP256.cs`, `Replication/Hub/HubInbound.cs`
+(`Hello`, `Proof`), `HubAllowlist.cs`, `src/Meitou.Game/Multiplayer/PlayerKeyFile.cs`.
 
 - **Name, identity, seat, faction.** The hello's name is shown to players only: two players may share one, and a player keeps their seat and faction under another. The
   identity is who the player is: the seat (`PlayerSeat.PlayerId`), a kick, the allowlist and the saved bindings (docs/formats/save.md "Clans") name it. A seat's number is
@@ -1344,6 +1366,12 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 - **Key.** Each game has an ECDSA P-256 key pair (`PlayerKey`), made on its first join and kept as PKCS#8 in `<data folder>/multiplayer/player.key` (mode 600 where there
   are file modes; never sent, logged or put in feedback). The game logs its identity at the first join. A new or lost file is a new player. A file that cannot be read
   gives the run a key of its own and is left as it is. Bots and tests give each link a key of its own.
+- **Key on Wine.** .NET's ECDSA on Windows is CNG's ncrypt only; Proton's Wine has ncrypt for RSA alone, so there it can neither make, read nor verify a
+  P-256 key (0x80090029, NTE_NOT_SUPPORTED, on the first join). `PlayerKeyAlgorithm` checks once whether the system's ECDSA makes, writes, reads, signs
+  and verifies a P-256 key; where it cannot on Windows, the key, the hub's `JoinProof.Verify` included, goes through bcrypt.dll (`BCryptP256`), which
+  Wine has for ECDSA P-256. **Verified**: Wine's side by reading `dlls/ncrypt/main.c` and `dlls/bcrypt` of ValveSoftware/wine `proton_9.0`,
+  `proton_10.0`, `experimental_10.0` and `bleeding-edge` (2026-12-18); on Windows, keys of either kind (and an OpenSSL-written PKCS#8 file) read
+  back to the same SubjectPublicKeyInfo in both, and each verifies the other's signatures.
 - **Proof.** The hello carries the public key (SubjectPublicKeyInfo). A hello the hub takes is answered with a `Challenge` (32 random bytes, a new one per connection);
   the client signs `Meitou join proof\0` and the challenge with SHA-256 and sends the signature in `Proof`. A signature that does not verify against the hello's key is
   rejected ("the player key's proof is wrong"), so a proof recorded on one connection is no good on another. Then the identity is `steam_<id>` when the transport
@@ -1469,8 +1497,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   `WorldRules`.
 - `blueprintRecovery` (`--blueprint-recovery <days>`, 0 or 1-60, default 0 = never) brings a lost one-time-loot blueprint back once that many
   game days after its last copy went ([recovery](game/loot-recovery.md#recovery)); server only, not in `WorldRules`.
-- `noMeitouLimit` (`--no-meitou-limit`) lets Meitou-grade weapons of one kind exist more than once; without it a server makes a second one an
-  Edge Type 3 ([Meitou limit](simulation.md#meitou-limit-meitou-only)); server only, not in `WorldRules`.
+- `noMeitouChatHighlight` (`--no-meitou-chat-highlight`) turns off the yellow chat name highlight and hover tooltip for players carrying a
+  Meitou-grade weapon ([chat](#chat); on by default); server only, not in `WorldRules`.
 - `noTakeovers` (`--no-takeovers`) keeps every town the version it is, whatever the world states say
   ([no takeovers](simulation.md#no-takeovers-meitou-only)); server only, not in `WorldRules`.
 - `reclaimNotice` (`--reclaim-notice <hours>`, 0-2400, default 24) is the notice a reclaim by [eminent domain](simulation.md#eminent-domain)
@@ -1481,6 +1509,11 @@ Whatever the rules, the characters of players who are not there leave the world 
   whose panels then offer no Rent out.
 - `maxHousesPerTown` (`--max-houses-per-town <n>`, 0-1000, default 0 = no cap) is the most houses one human faction may own or rent in one
   town ([house cap](simulation.md#house-cap)); server only, not in `WorldRules`: a refused purchase posts why.
+- `charactersPerPlayer` (`--characters-per-player <n>`, 1-256, default 10) is the character cap each human player adds to their faction in
+  Clans mode (`ServerScaling.CharactersPerPlayer`, `WorldRules.CharactersPerPlayer`, protocol 55; also on the Host game page).
+- `coopFactionSize`, `coopSquadSize`, `coopMaxSquads` (`--coop-faction-size`, `--coop-squad-size`, `--coop-max-squads`, 1-256, defaults
+  30 / 20 / 10) set the shared faction's character cap, squad size and max squads in Co-op mode (`ServerScaling.CoopMaxFactionSize` /
+  `CoopMaxSquadSize` / `CoopMaxSquads`, replicated in `WorldRules`, protocol 55; also on the Host game page).
 - `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:
   each update works the lock for its time over x (`ServerScaling.InteractionTime`, `Lockpicking.Worked`). The bar fills at the new pace; a pick
   still rolls and trains once per roll, so a faster pick also trains faster. Server only: clients see the published bar.
@@ -1495,12 +1528,14 @@ Whatever the rules, the characters of players who are not there leave the world 
 `MeitouChatPanel.cs`.
 
 - **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction) and the text. The hub sends `ServerMessage.Chat` (7: channel,
-  sender's name, sender's tag, text, an admin byte, then the speaker's `CharacterId`, none when the sender has no character selected) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
+  sender's name, sender's tag, text, a flags byte with bit 0 admin and bit 1 Meitou carrier, then the speaker's `CharacterId`, none when the sender has no character selected) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
   the sender alone. Read and answered in the hub's message pump, apart from the frames and the world events and not a command (no `CommandTable` key), so it
   works while the world is paused.
 - **Sender.** Taken from the connection, never the message: the seat's name (`PlayerSeat.Name`) and the identity (mute, rate). The identity never goes on the
   wire: the line's tag is the first 8 bytes of an HMAC-SHA256 of it under a key the hub draws at start, in hex, so a player keeps one tag for the server's run
-  through renames and reconnects. The admin byte is 1 when the sender's connection is an admin's at send time (`HubClient.IsAdmin`; the host's always is).
+  through renames and reconnects. Bit 0 of the flags byte is set when the sender's connection is an admin's at send time (`HubClient.IsAdmin`; the host's
+  always is). Bit 1 is set when `HubSettings.MeitouChatHighlight` is on (default; `--no-meitou-chat-highlight` turns it off) and any living controllable
+  character of the sender's faction has a Meitou-grade weapon in its inventory (equipped, grid or bags) or the seat holds one on the mouse.
 - **Checks**, in order: an unknown channel, more than `HubProtocol.MaxChatChars` (300) UTF-16 characters, or nothing left once control characters are made
   spaces and the ends trimmed (`HubModeration.OneLine`) is `BadText`; a muted identity (`HubModeration.IsMuted`) `Muted`; Local without a speaker `NoSpeaker`;
   the rate `TooFast`: per identity `HubSettings.ChatBurst` (5) messages at once, one back each `ChatRefill` (2 s), kept by identity so a reconnect does not
@@ -1533,12 +1568,16 @@ Whatever the rules, the characters of players who are not there leave the world 
   `ChatMention.Place`): drawn in the other mentions' teal, in the Meitou UI underlined as a link that opens the Overview's map centred on the place
   (`ChatBox.ShowPlace`; the chat panel and the Overview's chat history). The world map of both styles marks the newest 8 different ones in the log
   (`WorldMap.AddChatPlaces`), labelled with the sender; on the Meitou map a click on one opens the pin editor with it as a new pin named
-  "<sender>'s location". They go with their line, fade out over 10 s once it is 5 minutes old, and go at once when their sender leaves the server.
+  "<sender>'s location". They go with their line, fade out over 10 s once it is 5 minutes old, and go at once when their sender leaves the server; a
+  place opened from a chat link stays marked at full strength until the Map tab closes.
 - **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
   A message reads `[G] [hh:mm:ss] Name: text`: the first letter of its channel's name in brackets in the channel's colour (`ChatInk.Letter`; the Meitou
   UI names the channel in a tooltip on it), the time it arrived on this computer's clock on the 24-hour clock in a muted colour (`ChatEntry.Time`,
-  `ChatInk.TimePrefix`; the wire carries no time), the sender's name (the server's yellow, an admin's blue, `ChatInk.NameOf`) and the text; a notice has no letter. The
+  `ChatInk.TimePrefix`; the wire carries no time), the sender's name (the server's orange, an admin's blue, a Meitou carrier's yellow with a hover
+  tooltip in the Meitou UI explaining why, `ChatInk.NameOf`) and the text; a notice has no letter. Prefixing a player message with `#` shouts it
+  (`ChatLog.TryShout`, client-side): the `#` is stripped, the text uppercased, and in the Meitou UI drawn at 1.1x font size and bold (and the overhead
+  speech bubble uses the large font, 1.2x). The
   Meitou UI draws the letter and the time in a monospace system font (`DebugOverlay.SystemMonoFont`: Consolas, DejaVu or Liberation Mono; the UI
   font when none is installed); the Faithful UI in its own. The tip and `/help`'s lines have no time.
 - **Joins and leaves** show as notices ("Host and join", "Join and leave"). When this game's seat first joins a server (not again on a reconnect to it),
@@ -1579,6 +1618,32 @@ by a local control command; and a `--low-end` client for the Faithful UI): the `
 (in Consolas in the Meitou UI) and the mentions drew as described; an `@location` line's link opened the map zoomed in on the place, marked with the
 sender's name, and a click on the mark opened the pin editor prefilled. The rest is only built (Release, and the `MeitouMetal` build): an admin's blue
 name, the channel tooltip and Metal have not run against a live server; the control channel's only chat command is `server-say`.
+
+## Proximity voice chat
+
+**Engine** (not in the original). Code: `Replication/Hub/HubVoice.cs`, `Replication/Protocol/HubProtocol.cs` (version 62: `ClientMessage.Voice` 12,
+`ServerMessage.Voice` 10, `VoicePacket`), `src/Meitou.Game/Audio/AudioCapture.cs`, `VoiceMixer.cs`, `src/Meitou.Game/Multiplayer/VoiceChat.cs`,
+`MeitouVoiceHud.cs`, `FaithfulVoiceHud.cs`.
+
+- **Codec and capture**: 24 kHz mono, 20 ms frames (480 samples) captured via OpenAL Soft (`ALC_EXT_CAPTURE`, loaded only when audio is active)
+  and encoded with Opus (`Concentus` 2.2.3, VOIP mode, 24 kbps, in-band FEC, up to 512 bytes per frame; 0-byte payload marks end of speech).
+- **Transport**: sent through `IConnection.TrySendUnreliable` (`DeliveryMethod.Unreliable` on UDP without consuming the reliable ACK window;
+  `k_nSteamNetworkingSend_Unreliable | k_nSteamNetworkingSend_NoDelay` on Steam P2P with a single-chunk `Unreliable` framing byte; queue-capped
+  fallback on TCP).
+- **Server routing (`HubVoice`)**: runs on the tick thread beside `HubChat` (works while paused). Server-muted identities (`HubModeration.IsMuted`)
+  are dropped, and a per-identity token bucket (75 burst, 60/s refill) caps floods. Speaker is the sender's first living selected character (falling
+  back to the faction's first living character). Relayed to seated clients (excluding sender) whose camera view (within 1.5x radius) or active speaker
+  is within `--voice-radius` (default: same as `--chat-local-radius`, 2250 world units, `WorldRules.VoiceRadius`); under `ForceCameraLeash` in Clans mode, non-admins also require a
+  living faction character within `--voice-radius`. `--no-voice` disables voice (`WorldRules.VoiceChat`).
+- **Playback and spatialisation (`VoiceMixer`)**: per-seat jitter ring buffer (40 ms target prefill, Opus PLC up to 3 lost frames) resampled to the
+  output rate and mixed into `AudioOutput` after `WwisePlayer.Mix` (before the peak limiter), so voice is unaffected by Wwise pause ducking or
+  voice caps. Stereo panning follows the audio listener (`Spatial.Locate`); quadratic distance rolloff runs from `min(150, radius * 0.15)` to
+  `VoiceRadius` from the camera pivot (with gentle high-zoom attenuation) or the selected character's ears when `HearFromSelected` is on.
+- **Controls, settings and UI**: Audio settings configure enablement, input mode (`Push to talk`, default `V` / `InputAction.PushToTalk` with 200 ms
+  holdover, or `Voice activation` with threshold and 350 ms holdover), input device, voice volume, microphone gain, and `InputAction.ToggleVoiceMute`.
+  `/ignore <name>` mutes both text and voice via the shared `SenderTag`, and the Players window (Meitou and Faithful) offers per-player local
+  `Mute voice` / `Unmute voice` to all players. Speaking indicators show on overhead tags (`StealthView`) and in HUD overlays (`MeitouVoiceHud` on
+  Vulkan and Metal, `FaithfulVoiceHud` in Faithful UI). Metal runtime is untested beyond compilation (`-p:MeitouMetal=true`).
 
 ## Unstuck
 

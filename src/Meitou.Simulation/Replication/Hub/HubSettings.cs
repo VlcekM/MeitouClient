@@ -147,6 +147,12 @@ public sealed record HubSettings
     public const float LocalRange = 1000;
 
     /// <summary>
+    /// Whether players with a Meitou-grade weapon in any of their characters' inventories have their name highlighted yellow in chat with an
+    /// explanatory tooltip (docs/replication.md "Chat"; on by default, off with <c>--no-meitou-chat-highlight</c>).
+    /// </summary>
+    public bool MeitouChatHighlight { get; init; } = true;
+
+    /// <summary>
     /// The most chat messages a player may send at once before the rate holds them back (<see cref="ChatRefill"/> gives one back).
     /// </summary>
     public int ChatBurst { get; init; } = 5;
@@ -155,4 +161,24 @@ public sealed record HubSettings
     /// How long a player waits for each chat message the rate gives back after a burst.
     /// </summary>
     public TimeSpan ChatRefill { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Whether proximity voice chat is enabled on this hub (on by default, off with <c>--no-voice</c>).
+    /// </summary>
+    public bool VoiceEnabled { get; init; } = true;
+
+    /// <summary>
+    /// How far proximity voice chat carries from the speaker, in world units (<c>--voice-radius</c>; default <see cref="ServerScaling.DefaultVoiceRadius"/>).
+    /// </summary>
+    public float VoiceRadius { get; init; } = ServerScaling.DefaultVoiceRadius;
+
+    /// <summary>
+    /// The most voice packets a player may burst at once before the rate limiter drops excess frames.
+    /// </summary>
+    public int VoiceBurst { get; init; } = 75;
+
+    /// <summary>
+    /// How many voice packets a second the rate limiter refills per player (50 pps at 20 ms frames, plus headroom for jitter).
+    /// </summary>
+    public double VoiceRatePerSecond { get; init; } = 60;
 }

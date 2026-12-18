@@ -98,6 +98,11 @@ internal sealed class WalkPrediction
         /// Current visual offset added to the drawn position.
         /// </summary>
         public Vector3 Offset { get; set; }
+
+        /// <summary>
+        /// Interpolated server position used on the last frame of reconciliation.
+        /// </summary>
+        public Vector3 LastPosition { get; set; } = start;
     }
 
     #endregion
@@ -115,6 +120,13 @@ internal sealed class WalkPrediction
         {
             if (!prediction.Paths.TryGetValue(c.Id, out var plan) || plan.Path.Count == 0) continue;
             if (!CanWalk(c) || c.Position != plan.Start) continue;
+
+            // A new order during a walk keeps the existing correction until it has blended out.
+            if (_shadows.ContainsKey(c.Id))
+            {
+                Cancel(c.Id);
+                continue;
+            }
 
             _shadows[c.Id] = new Shadow(plan.Start, plan.Path, EstimateSpeed(c));
         }
@@ -165,7 +177,7 @@ internal sealed class WalkPrediction
     /// <summary>
     /// Advances active lead shadows along their planned waypoints and exponentially decays residual offsets against <paramref name="current"/>.
     /// </summary>
-    public void Advance(double realSeconds, double simSpeed, WorldSnapshot current)
+    public void Advance(double realSeconds, double simSpeed, WorldSnapshot previous, WorldSnapshot current, float alpha)
     {
         if (_shadows.Count == 0 || realSeconds <= 0) return;
 
@@ -189,7 +201,7 @@ internal sealed class WalkPrediction
 
             if (shadow.Decaying)
             {
-                shadow.Offset *= decay;
+                Reconcile(shadow, c, previous, alpha, decay);
                 if (shadow.Offset.LengthSquared() < ClearThreshold * ClearThreshold) _expired.Add(id);
             }
         }
@@ -203,6 +215,24 @@ internal sealed class WalkPrediction
     public Vector3 OffsetOf(CharacterId id) => _shadows.TryGetValue(id, out var shadow) ? shadow.Offset : Vector3.Zero;
 
     /// <summary>
+    /// Keeps the correction from overtaking forward motion while the server catches up. A stopped or rejected move still settles with time.
+    /// </summary>
+    static void Reconcile(Shadow shadow, CharacterSnapshot c, WorldSnapshot previous, float alpha, float decay)
+    {
+        var before = FindCharacter(previous, c.Id)?.Position ?? c.Position;
+        var position = Vector3.Lerp(before, c.Position, alpha);
+        var step = position - shadow.LastPosition;
+        shadow.LastPosition = position;
+
+        float lengthSquared = shadow.Offset.LengthSquared();
+        float forward = Vector3.Dot(step, shadow.Offset);
+        if (forward > 0) decay = MathF.Max(decay, 1f - forward / lengthSquared);
+        else if (step == Vector3.Zero && before != c.Position) return;
+
+        shadow.Offset *= decay;
+    }
+
+    /// <summary>
     /// Steps a leading shadow; returns false when it should be dropped immediately (a teleport or jump beyond <see cref="MaxJump"/>).
     /// </summary>
     static bool StepLead(Shadow shadow, CharacterSnapshot c, double realSeconds, double simSpeed)
@@ -211,7 +241,7 @@ internal sealed class WalkPrediction
         {
             if (Vector3.DistanceSquared(c.Position, shadow.Start) > MaxJump * MaxJump) return false;
 
-            shadow.Offset = shadow.VisualPosition - c.Position;
+            // The renderer already interpolates the server step. Subtracting it here would move the character back.
             shadow.Decaying = true;
             return true;
         }

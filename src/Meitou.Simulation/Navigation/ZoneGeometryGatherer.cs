@@ -53,6 +53,11 @@ internal sealed partial class ZoneGeometryGatherer : IDisposable
     public const float TerrainSlopeDegrees = 40, BuildingSlopeDegrees = 60;
 
     /// <summary>
+    /// How far walkable terrain rises per unit across: the tangent of <see cref="TerrainSlopeDegrees"/>.
+    /// </summary>
+    public static readonly float TerrainSlopeRise = StrictMathF.Tan(TerrainSlopeDegrees * MathF.PI / 180);
+
+    /// <summary>
     /// Vertical half-extent of a foliage cutter box (docs: ±100 units).
     /// </summary>
     public const float CutterHalfHeight = 100;

@@ -1,5 +1,6 @@
 using Meitou.Content;
 using Meitou.Data;
+using Meitou.Data.Fcs;
 using Meitou.Data.Physics;
 using Meitou.Data.World;
 
@@ -20,7 +21,7 @@ internal sealed class NavContentHash
     /// <summary>
     /// The hash of <paramref name="install"/>'s inputs under <paramref name="db"/> and <paramref name="levels"/>: the data files in load order,
     /// the seed, height, blend, biome, map feature and overlay files, the heightmap fix's repairs, every level file of every layer, every collision
-    /// file a record names, and the DotRecast version.
+    /// file a record names, the meshes of foliage carved by a cutter alone, and the DotRecast version.
     /// </summary>
     public static uint Of(GameInstall install, GameDatabase db, WorldLevelData levels)
     {
@@ -29,6 +30,7 @@ internal sealed class NavContentHash
         h.AddMapFiles(install);
         h.AddLevelFiles(levels);
         h.AddCollisionFiles(install, db);
+        h.AddCutterMeshes(install, db);
         h.Add(typeof(DotRecast.Recast.RcBuilder).Assembly.GetName().Version?.ToString() ?? "");
         return h._hash;
     }
@@ -110,6 +112,28 @@ internal sealed class NavContentHash
 
             Add(file);
             Stamp(file);
+        }
+    }
+
+    /// <summary>
+    /// The mesh of every FOLIAGE_MESH with a <c>navmesh cutter</c> and no <c>collision</c>, as the install resolves it, in one order whatever the
+    /// records' order: its bounds set how high the cutter carves (<see cref="ZoneGeometryGatherer"/>'s carver top).
+    /// </summary>
+    void AddCutterMeshes(GameInstall install, GameDatabase db)
+    {
+        var paths = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var record in db.Records.Values)
+        {
+            if (record.Type == FcsRecordType.FoliageMesh && record.GetFloat("navmesh cutter") > 0 && record.GetPath("collision").Length == 0
+                && record.GetPath("mesh") is { Length: > 0 } mesh)
+                paths.Add(mesh.Replace('\\', '/').TrimStart('.', '/'));
+        }
+
+        foreach (var path in paths)
+        {
+            Add(path.ToLowerInvariant());
+            if (CollisionPaths.Resolve(install, path) is { } file) Stamp(file);
+            else Add("-");
         }
     }
 

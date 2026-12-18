@@ -40,6 +40,7 @@ public sealed partial class MedicalState
         // is.
         if (PlayingDead) StandUp();
         Unconscious = false;
+        KnockoutOver = false;
     }
 
     /// <summary>
@@ -481,8 +482,8 @@ public sealed partial class MedicalState
     public void KnockOut(float seconds, List<MedicalEvent>? events = null) => ApplyKo(seconds, events);
 
     /// <summary>
-    /// Knocks the character out for <paramref name="seconds"/>, or keeps the longer of the running KO and it; ends playing dead. Nothing for
-    /// one dead.
+    /// Knocks the character out for <paramref name="seconds"/>, or keeps the longer of the running KO and it; ends playing dead and a knockout
+    /// that was over (<see cref="KnockoutOver"/>). Nothing for one dead.
     /// </summary>
     void ApplyKo(float seconds, List<MedicalEvent>? events)
     {
@@ -495,6 +496,7 @@ public sealed partial class MedicalState
         }
         else KoTimer = MathF.Max(KoTimer, seconds);
         PlayingDead = false;
+        KnockoutOver = false;
     }
 
     /// <summary>
@@ -507,6 +509,7 @@ public sealed partial class MedicalState
         if (Dead || !Unconscious) return false;
         Unconscious = false;
         PlayingDead = false;
+        KnockoutOver = false;
         KoTimer = 0;
         if (Blood <= 25) BloodKo = true;
         events?.Add(new MedicalEvent(MedicalEventKind.WokeUp));

@@ -129,6 +129,12 @@ sealed class InventoryWindows(PlayerInterface player)
     internal static bool IsPinnedBag(string screen) => screen.StartsWith(PinnedBagPrefix, StringComparison.Ordinal);
 
     /// <summary>
+    /// Whether <paramref name="screen"/> is a character window: the inventory, a pinned one, or either's bag. The one way to ask it; never compare
+    /// <see cref="ScreenKind"/> with "inventory" or "bag" by hand.
+    /// </summary>
+    internal static bool IsCharacterWindow(string screen) => ScreenKind(screen) is "inventory" or "bag";
+
+    /// <summary>
     /// The bag window of pinned window <paramref name="slot"/>.
     /// </summary>
     static string PinnedBagOf(string slot) => PinnedBagPrefix + slot[PinnedPrefix.Length..];
@@ -603,7 +609,7 @@ sealed class InventoryWindows(PlayerInterface player)
         bool whole = count >= view.Quantity;
         var command = new LiftItem(actor, window, token, count) { Tick = player.Session.CommandTick };
         Hold(command, view with { Quantity = count }, cellBounds, p, held);
-        Lifting = whole ? (window, code) : null;
+        Lifting = whole && !player.Session.EchoedLastInventory ? (window, code) : null;
     }
 
     /// <summary>
@@ -989,7 +995,9 @@ sealed class InventoryWindows(PlayerInterface player)
 
                         SayHeld(place with { Tick = player.Session.CommandTick });
                         player.InterfaceSounds.Sound(exchange ? "Sell_Item" : "Item_Drop", item: h.Record);
-                        Placed = player.Session.Predicts && spot.Shows && !exchange ? new PlacedItem(h, spot.Area, spot.Clip) : null;
+                        Placed = player.Session.Predicts && !player.Session.EchoedLastInventory && spot.Shows && !exchange
+                            ? new PlacedItem(h, spot.Area, spot.Clip)
+                            : null;
                         Held = null;
                     }
 

@@ -93,6 +93,13 @@ have separate parameters. Material runtime facts: [runtime-materials](formats/ru
 **Verified** (`character.hlsl`: diffuse × (1 − `skintone` × body mask red); `human_male`/`human_female_body_mask_HI.dds` red: 1 on skin, 0 on the
 underwear, 0.75 on the feet islands, palms and hand outlines): a dark skin tone darkens the feet less, so they show lighter, with a sharp line at
 the ankle's UV seam. The original shows it too (#1774: a Scorchlander in the harness, the reporter's save); not a Meitou fault.
+**Glowing eyes.** The head mask's green is the eyes' glow: `character.hlsl` ("Glowy eyes") writes G-buffer 1's alpha as 0.5 + green / 2 (0 where green
+is under 1/255), and the lighting (`deferred.hlsl`, `rtt.hlsl`) adds albedo × (alpha − 0.5) × 6.4 after the light, so albedo × 3.2 × green at any
+hour, brightest against a dark night; the inventory icons (`rtticons.hlsl`) have none. Only the Scorchlanders' masks fill green
+(`skins/sun/human_male_head_mask_eyes_HI.dds` and the female one, set by `rebirth.mod`'s heads: the eye's island, up to 0.6); the human, cannibal and
+bone masks have none (**Verified**, the shaders read and the masks' green decoded). Meitou: `eyeGlow` in `CharacterShaders.Fragment`, every lit view
+but the icons (Vulkan and Metal share the shader). **Observed** (a Scorchlander at 23:05 in the rain on the open sand at 84987, -25482, frontal at 5
+and 30 units): glowing yellow eyes as in the original's frame of the same scene, dull grey before.
 Bone/positional sizes and face morph deltas apply before skinning; meshes with their own LOD or
 manual linked LOD need compatible remaps/bone weights. Skin/head/hair colour-space assumptions
 remain scoped to tested shader/screenshots, not every asset.
@@ -233,7 +240,12 @@ white second colour for Bounty Hunters), which paints the colour map's second re
   missing (fcs-mod.md "Merging"). `Appearance::chooseBodyMesh` (`FUN_14052cd20`) reads the race's mesh for the gender (`FUN_14006eaf0`) and, when it
   is empty, returns `human_male.mesh` whatever the gender; there is no fall back to the other gender's mesh. The body is then made by
   `createBody` (`FUN_140539ed0`), which only logs "Error: Character model for race '{1}' not found" when the entity cannot be made.
-Meitou (`CharacterAppearance.Build`) draws `human_male.mesh` the same way. **Observed** (a 664-mod save, `draw-state`): 6 of 760 characters were of race
+- The body mesh is only ever the race's: `createBody` names the entity by `chooseBodyMesh`, and no reader of the `mesh` key (the literal, or its
+  constant `DAT_1416829f8`) takes a CHARACTER record; they read items, heads, foliage, birds and map features. CHARACTER `mesh` (fcs.def "The mesh
+  of this character") is an editor field the game never uses, so a mod that fills it with its `.bod2` (`HatedMekkr's Workshop - Visors.mod`: Sam,
+  Gail) still has the race's body. **Observed** (harness, the original with that mod: Sam spawned from squad `Visor Trader - MED`, and base
+  `Experienced Man` (shown as Sir Testalot, `mesh` `male_skeleton.mesh`) from `!Experienced Man!`, both drawn with full human bodies).
+Meitou (`CharacterAppearance.Build`) draws `human_male.mesh` the same way and ignores CHARACTER `mesh`. **Observed** (a 664-mod save, `draw-state`): 6 of 760 characters were of race
 `Hive Scout Drone` `16-HiverScoutmesh.mod`, a stub left by `Animation - Collection Pack.mod` changing a record of a mod that is not loaded; before
 this rule they were never drawn (the look failed to build, cached, silently). A look that still fails to build prints one
 `characters a look failed to build ...` line and is marked by the debug square (`CharacterFeed.DrawMarkers`). Reproduce with

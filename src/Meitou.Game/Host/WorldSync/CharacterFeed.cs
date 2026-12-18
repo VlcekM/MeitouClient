@@ -324,7 +324,7 @@ sealed class CharacterFeed(GameHost host)
         foreach (var c in current.Characters)
         {
             // No look, or one the renderer could not build.
-            if (c.Appearance is not null && host.ActiveCharacters?.AssetState(c.Appearance) != "FAILED") continue;
+            if (c.DrawnLook() is { } drawn && host.ActiveCharacters?.AssetState(drawn) != "FAILED") continue;
 
             var clip = Vector4.Transform(new Vector4(c.Position + new Vector3(0, 10, 0), 1), view);
             if (clip.W <= 0.1f) continue;
@@ -530,9 +530,9 @@ sealed class CharacterFeed(GameHost host)
         if (photoPosed && c.Carry is null) rotation = CharacterPoseBlending.Leaning(c, yaw);
         // The editor shows the character as it is dressed; elsewhere the Hide hats setting may leave its hat out.
         CharacterAppearance? hatless = null;
-        var worn = editing is null ? HatLooks.WorldLook(c, out hatless) : c.Appearance!;
+        var worn = editing is null ? HatLooks.WorldLook(c, out hatless) : c.DrawnLook()!;
         var held = HeldLooks.HeldLook(worn, c.HeldTool, out var heldPending);
-        var look = host.Player.CharacterEditor.Previews.EditorPreview(c.Id, c.Appearance) ?? held;
+        var look = host.Player.CharacterEditor.Previews.EditorPreview(c.Id, c.DrawnLook()) ?? held;
         if (editing is null) host.Decapitation.CutHead(c, look);
         var glide = host.Player.CharacterEditor.Previews.EditorBlend(c.Id);   // after the preview, which may just have swapped the look
         // A posed character plays its pose, not its ragdoll.

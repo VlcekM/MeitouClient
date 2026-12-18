@@ -217,7 +217,7 @@
     const m = s.machine && typeof s.machine === "object" ? s.machine : {}, platform = str(s.platform);
     return {
       id: s.id, at: str(s.at), handle: str(s.handle), machine: m, platform: platform, target: str(s.target).replace(/^v/, ""),
-      tier: str(s.tier), version: num(s.version) || 0, scenario: scenario, group: group, range: -1,
+      tier: str(s.tier), version: num(s.version) || 0, scenario: scenario, sessionScenario: str(s.scenario), group: group, range: -1,
       line: str(m.id || m.name) + "|" + platform, runs: scen.runs, info: scen.info, when: str(scen.when || scen.info.when || s.at)
     };
   }
@@ -245,15 +245,15 @@
     return out;
   }
 
-  /** Old kit rows (results.csv columns): scenario from the row, else bases when segments start with "bases:", else play. */
+  /** Old kit rows (results.csv columns), by scenario (legacyScenarioOf) and run. */
   function legacyScenarios(s) {
     const rows = s.data && Array.isArray(s.data.rows) ? s.data.rows : [];
     const out = dict();
     rows.forEach((r) => {
       if (!r || typeof r !== "object") return;
-      const g = str(r.scenario || s.scenario || (str(r.segments).indexOf("bases:") === 0 ? "bases" : "play"));
+      const g = legacyScenarioOf(s, r);
       if (!own(LEGACY_SCENARIOS, g)) return;
-      const run = num(r.run) === 1 ? 0 : 1;
+      const run = legacyRunOf(r);
       const o = out[g] || (out[g] = { runs: [null, null], info: {} });
       o.runs[run] = metricsOf(r, (mt) => mt.legacy);
       o.info = { game: { commit: str(r.commit) }, hardware: { gpu: r.gpu, driver: r.nvidia_driver }, resolution: r.resolution };
@@ -262,6 +262,14 @@
     });
     return out;
   }
+
+  /** A legacy row's scenario: its own, else the session's, else bases when its segments start with "bases:", else play. */
+  function legacyScenarioOf(s, r) {
+    return str(r.scenario || s.scenario || (str(r.segments).indexOf("bases:") === 0 ? "bases" : "play"));
+  }
+
+  /** A legacy row's run index: 0 for run 1, else 1. */
+  function legacyRunOf(r) { return num(r.run) === 1 ? 0 : 1; }
 
   function metricsOf(src, key) {
     const m = {};
@@ -452,6 +460,7 @@
       return;
     }
     setStatus("");
+    setupDialog();
     selectRange(D.ranges[0].index);
     window.addEventListener("resize", debounce(renderChart, 150));
   }
@@ -757,6 +766,12 @@
       showTip(html, { clientX: b.left, clientY: b.top });
     });
     hit.addEventListener("blur", hideTip);
+    hit.addEventListener("click", () => openRun(p.e));
+    hit.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
+      openRun(p.e);
+    });
     const ti = sv("title");
     ti.textContent = lname(lineOf(p.e.line)) + " " + p.e.target + ": " + fmt(p.v) + metric.unit;
     hit.appendChild(ti);
@@ -773,7 +788,7 @@
     return "<b>" + esc(t ? targetTitle(t) : e.target) + "</b>" + commit +
       "<br>" + ldot(e.line) + esc(lname(lineOf(e.line))) + (e.handle ? " by " + esc(e.handle) : "") +
       "<br>" + esc(metric.label) + "<br>" + runs + vram +
-      "<br><span class=\"muted\">" + esc(e.when.slice(0, 16).replace("T", " ")) + "</span>";
+      "<br><span class=\"muted\">" + esc(e.when.slice(0, 16).replace("T", " ")) + " · click for details</span>";
   }
 
   function vramTipLine(e) {
@@ -782,6 +797,249 @@
     const v = e.runs[shown].vramPeakMb;
     const v1 = shown === 1 && e.runs[0] ? e.runs[0].vramPeakMb : null;
     return "<br>Peak VRAM: <b>" + fmt(v) + "</b> MB" + (v1 != null ? " (run 1: " + fmt(v1) + " MB)" : "");
+  }
+
+  // #endregion
+
+  // #region Run details
+
+  /** Subsystem names of the frame profiler's stages (docs/bench.md); any other stage shows its id. */
+  const STAGES = {
+    sim: "Simulation (render thread)", host: "Host frame work", blood: "Blood and decals", birds: "Birds",
+    upd_terrain: "Terrain update", upd_foliage: "Foliage update", upd_objects: "Objects update", upd_chars: "Characters update",
+    uploads: "Uploads", cull: "Culling", bake: "Bake", shadows: "Shadows", gi: "Indirect light (GI)", lamp_shadows: "Lamp shadows",
+    reflection: "Reflections", terrain: "Terrain", foliage: "Foliage", objects: "Objects", characters: "Characters", water: "Water",
+    sky_prepare: "Sky prepare", sky_draw: "Sky", particles: "Particles", shafts: "Light shafts", fog: "Fog", post: "Post-processing",
+    ui: "UI", submit: "Submit and window copy", driver_wait: "Driver wait (present)", total: "Total"
+  };
+
+  /** What the subsystem table means, under it. */
+  const STAGE_NOTE = "Per-frame time of each part of the frame, median (p50) and 99th percentile. CPU is elapsed time on the render thread, " +
+    "GPU is time on the graphics card; the two overlap, so a frame takes about the slower of them, not their sum. Bars: CPU (blue) " +
+    "and GPU (orange) medians.";
+
+  /** Full sessions fetched for the dialog, by id (a promise each). */
+  const fullSessions = dict();
+
+  /** The dialog's session entry and the run whose subsystems it shows. */
+  const details = { e: null, run: 1, full: null };
+
+  /** Opens the dialog for chart dot <e>: its metrics at once, its subsystems once the full session has come. */
+  function openRun(e) {
+    hideTip();
+    details.e = e;
+    details.run = e.runs[1] ? 1 : 0;
+    details.full = null;
+    renderDetails();
+    const dlg = document.getElementById("run-dialog");
+    if (!dlg.open) dlg.showModal();
+    fullSession(e.id).then((s) => showFull(e, s), (err) => showFull(e, { error: err.message }));
+  }
+
+  /** Shows the full session <s> (or why it couldn't be read) while the dialog still shows <e>. */
+  function showFull(e, s) {
+    if (details.e !== e) return;
+    details.full = s;
+    renderDetails();
+  }
+
+  function fullSession(id) {
+    if (!fullSessions[id]) {
+      fullSessions[id] = getJson(serviceBase() + "/bench/session/" + encodeURIComponent(id));
+      fullSessions[id].catch(() => { delete fullSessions[id]; });
+    }
+    return fullSessions[id];
+  }
+
+  /** The dialog closes on its close button, Escape (the browser's) and a click on the backdrop around it. */
+  function setupDialog() {
+    const dlg = document.getElementById("run-dialog");
+    dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+    dlg.addEventListener("close", () => { details.e = null; });
+  }
+
+  function renderDetails() {
+    const dlg = document.getElementById("run-dialog"), e = details.e;
+    dlg.innerHTML = "";
+    dlg.appendChild(detailsHead(e));
+    const body = el("div", { class: "rd-body" });
+    body.appendChild(detailsMetrics(e));
+    body.appendChild(detailsStages(e));
+    body.appendChild(detailsMachine(e));
+    dlg.appendChild(body);
+  }
+
+  function detailsHead(e) {
+    const t = targetOf(e.target), game = e.info.game || {}, head = el("div", { class: "rd-head" }), text = el("div");
+    const title = el("h3", { id: "rd-title" }, t ? targetTitle(t) : e.target);
+    if (game.commit && !legacy()) title.appendChild(el("span", { class: "muted" }, " " + str(game.commit).slice(0, 8)));
+    text.appendChild(title);
+    const who = el("p", { class: "rd-sub" });
+    who.innerHTML = ldot(e.line) + "<b>" + esc(lname(lineOf(e.line))) + "</b>" + (e.handle ? " by " + esc(e.handle) : "") +
+      " · " + esc(PLAT[e.platform] || e.platform);
+    text.appendChild(who);
+    const where = [scenarioName(e.scenario), groupName(e.group), e.tier, e.when.slice(0, 16).replace("T", " ")];
+    text.appendChild(el("p", { class: "rd-sub muted" }, where.filter(Boolean).join(" · ")));
+    head.appendChild(text);
+    const close = el("button", { class: "rd-close", type: "button", "aria-label": "Close" }, "×");
+    close.addEventListener("click", () => document.getElementById("run-dialog").close());
+    head.appendChild(close);
+    return head;
+  }
+
+  /** Every metric of both runs; the chart's metric is marked. */
+  function detailsMetrics(e) {
+    const t = el("table", { class: "rd-table" }), head = el("tr");
+    ["Metric", "Run 1", "Run 2"].forEach((h) => head.appendChild(el("th", {}, h)));
+    t.appendChild(el("thead")).appendChild(head);
+    const body = t.appendChild(el("tbody"));
+    METRICS.forEach((m) => {
+      const v = e.runs.map((r) => (r ? r[m.key] : null));
+      if (v[0] == null && v[1] == null) return;
+      const tr = el("tr", m.key === state.metric ? { class: "rd-cur" } : {});
+      tr.appendChild(el("td", {}, m.label));
+      v.forEach((x) => tr.appendChild(el("td", {}, x == null ? "-" : fmt(x) + m.unit)));
+      body.appendChild(tr);
+    });
+    return section("Results", t);
+  }
+
+  /** The subsystem table of the run picked (run 2 first), costliest first, the total last. */
+  function detailsStages(e) {
+    const f = details.full;
+    if (!f) return section("Subsystems", el("p", { class: "muted" }, "Loading..."));
+    if (f.error) return section("Subsystems", el("p", { class: "muted" }, "The subsystem times can't be loaded (" + f.error + ")."));
+    const runs = [0, 1].map((i) => stagesOf(f, e, i));
+    if (!runs[details.run] || !Object.keys(runs[details.run]).length) details.run = runs[1] ? 1 : 0;
+    const stages = runs[details.run];
+    if (!stages || !Object.keys(stages).length) return section("Subsystems", el("p", { class: "muted" }, "This run has no subsystem times."));
+    const box = section("Subsystems", runSwitch(runs));
+    box.appendChild(el("div", { class: "tablewrap" })).appendChild(stageTable(stages));
+    box.appendChild(el("p", { class: "muted small" }, STAGE_NOTE));
+    return box;
+  }
+
+  /** Run 2 / Run 1 buttons when both runs have subsystem times. */
+  function runSwitch(runs) {
+    const host = el("div", { class: "rd-runs" });
+    if (!runs[0] || !runs[1]) {
+      host.appendChild(el("span", { class: "muted small" }, "Run " + (details.run + 1)));
+      return host;
+    }
+    const seg = el("div", { class: "seg" });
+    [1, 0].forEach((i) => {
+      const b = el("button", { type: "button", "aria-pressed": String(details.run === i) }, "Run " + (i + 1) + (i === 0 ? " (cold)" : ""));
+      b.addEventListener("click", () => {
+        details.run = i;
+        renderDetails();
+      });
+      seg.appendChild(b);
+    });
+    host.appendChild(seg);
+    return host;
+  }
+
+  function stageTable(stages) {
+    const names = Object.keys(stages).filter((n) => n !== "total" && anyTime(stages[n]));
+    names.sort((a, b) => stageCost(stages[b]) - stageCost(stages[a]));
+    if (stages.total) names.push("total");
+    const top = Math.max.apply(null, names.filter((n) => n !== "total").map((n) => stageCost(stages[n])).concat([0.001]));
+    const t = el("table", { class: "rd-table rd-stages" }), head = el("tr");
+    ["Subsystem", "CPU p50", "CPU p99", "GPU p50", "GPU p99", ""].forEach((h) => head.appendChild(el("th", {}, h)));
+    t.appendChild(el("thead")).appendChild(head);
+    const body = t.appendChild(el("tbody"));
+    names.forEach((n) => body.appendChild(stageRow(n, stages[n], top)));
+    return t;
+  }
+
+  function stageRow(name, s, top) {
+    const tr = el("tr", name === "total" ? { class: "rd-total" } : {});
+    tr.appendChild(el("td", {}, own(STAGES, name) ? STAGES[name] : name.replace(/_/g, " ")));
+    [s.cpu.p50, s.cpu.p99, s.gpu.p50, s.gpu.p99].forEach((v) => tr.appendChild(el("td", {}, msText(v))));
+    const bar = el("td", { class: "rd-bar" });
+    if (name !== "total") {
+      bar.innerHTML = '<span class="c" style="width:' + barWidth(s.cpu.p50, top) + '%"></span>' +
+        '<span class="g" style="width:' + barWidth(s.gpu.p50, top) + '%"></span>';
+    }
+    tr.appendChild(bar);
+    return tr;
+  }
+
+  function barWidth(v, top) { return v == null ? 0 : Math.round(Math.min(1, v / top) * 1000) / 10; }
+
+  /** A stage's weight for sorting and its bar's scale: the larger of its CPU and GPU medians. */
+  function stageCost(s) { return Math.max(s.cpu.p50 || 0, s.gpu.p50 || 0); }
+
+  /** Whether a stage took any time; stages that took none (a feature off on that machine) are left out. */
+  function anyTime(s) { return [s.cpu.p50, s.cpu.p99, s.gpu.p50, s.gpu.p99].some((v) => v > 0); }
+
+  function msText(v) {
+    if (v == null) return "-";
+    return (v >= 10 ? v.toFixed(1) : v.toFixed(2)) + " ms";
+  }
+
+  /**
+   * Run <i>'s stages of entry <e> in full session <f>: name -> {cpu: {p50, p99}, gpu: {p50, p99}}; result.json keeps them per group
+   * (stages.cpu_gi.p50Ms), the old kit as row columns (cpu_gi_p50_ms). Null when the run has none.
+   */
+  function stagesOf(f, e, i) {
+    const data = f && f.data && typeof f.data === "object" ? f.data : {};
+    if (e.version === 0) return legacyStages(data, e, i);
+    const run = runsOf({ data: data })[i], groups = run && run.groups && typeof run.groups === "object" ? run.groups : {};
+    const g = groups[e.group], src = g && g.stages && typeof g.stages === "object" ? g.stages : null;
+    if (!src) return null;
+    const out = dict();
+    Object.keys(src).forEach((k) => {
+      const m = /^(cpu|gpu)_(.+)$/.exec(k), v = src[k];
+      if (!m || !v || typeof v !== "object") return;
+      putStage(out, m[2], m[1], "p50", v.p50Ms);
+      putStage(out, m[2], m[1], "p99", v.p99Ms);
+    });
+    return out;
+  }
+
+  /** The old kit's row of the entry's scenario and run <i>: the last such row, as legacyScenarios keeps it. */
+  function legacyStages(data, e, i) {
+    const rows = Array.isArray(data.rows) ? data.rows : [], session = { scenario: e.sessionScenario };
+    const row = rows.filter((r) => r && typeof r === "object" && legacyScenarioOf(session, r) === e.scenario && legacyRunOf(r) === i).pop();
+    if (!row) return null;
+    const out = dict();
+    Object.keys(row).forEach((k) => {
+      const m = /^(cpu|gpu)_(.+)_(p50|p99)_ms$/.exec(k);
+      if (m) putStage(out, m[2].replace(/-/g, "_"), m[1], m[3], row[k]);
+    });
+    return out;
+  }
+
+  function putStage(out, name, side, pct, v) {
+    const s = out[name] || (out[name] = { cpu: { p50: null, p99: null }, gpu: { p50: null, p99: null } });
+    s[side][pct] = num(v);
+  }
+
+  /** The machine and build the run had. */
+  function detailsMachine(e) {
+    const m = e.machine, hw = e.info.hardware || {}, list = el("dl", { class: "setup" });
+    const ram = num(m.ramGb != null ? m.ramGb : hw.ramGb), vram = num(hw.vramMb);
+    const items = [
+      ["CPU", str(m.cpu || hw.cpu) + (hw.threads ? " (" + hw.threads + " threads)" : "")],
+      ["GPU", str(m.gpu || hw.gpu) + (vram ? ", " + Math.round(vram / 1024) + " GB" : "") + (hw.driver ? ", driver " + str(hw.driver) : "")],
+      ["Memory", ram ? ram + " GB" : ""],
+      ["System", str(m.os || hw.os) + (hw.kernel ? ", kernel " + str(hw.kernel) : "")],
+      ["Resolution", str(e.info.resolution || m.resolution)]
+    ];
+    items.forEach((it) => {
+      if (!it[1]) return;
+      list.appendChild(el("dt", {}, it[0]));
+      list.appendChild(el("dd", {}, it[1]));
+    });
+    return section("Machine", list);
+  }
+
+  function section(title, content) {
+    const s = el("section", { class: "rd-sec" });
+    s.appendChild(el("h4", {}, title));
+    s.appendChild(content);
+    return s;
   }
 
   // #endregion

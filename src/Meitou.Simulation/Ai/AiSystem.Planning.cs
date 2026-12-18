@@ -860,8 +860,8 @@ public sealed partial class AiSystem
                 || (inHome.RuntimeKey is null ? _world.Sight.LocationBuildingOf(_slot) == inHome.Key
                     : Vector2.DistanceSquared(Flat(Me.Position), Flat(inHome.Position)) <= HomeRadius * HomeRadius),
             StateType.IsAtHome => AtHome(),
-            // Without a town it is never at its home town; its destination town (patrolling in town) is wherever it is.
-            StateType.IsAtHomeTown => !_board.HomeTown.IsNone && _system.AtHomeTown(_world, _mind.Squad, _board, _world.Characters.IdOf(_slot)),
+            // 95 (FUN_140997fe0): its status town is one of its faction's, a squad with no home town's too (the end of 127 Retreating fast).
+            StateType.IsAtHomeTown => AtFactionTown(_system.Data, _world, HeldStatusTown(_system.Data, _world, cold, Me.Position), cold.Faction),
             // 36 and 94 (FUN_140507610): the squad's town with the home fallback against the status town; 32 (FUN_1405075d0) the town without it.
             StateType.AtDestinationTown or StateType.AtDestinationTown94 => SquadTown.Reached(_world, _system.Data, _slot, _mind.Squad, _board),
             StateType.HasDestinationTown => !SquadTown.Of(_world, _mind.Squad, _board, homeFallback: false).IsNone,

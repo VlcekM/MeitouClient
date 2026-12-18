@@ -139,8 +139,8 @@ public sealed class BuildSite
     public string? Container => Parent ?? MountedOn;
     /// <summary>
     /// The id of the wall this short piece, connector or wedge is attached to (the original's WallBuilding+0x368): work, deliveries and orders go to
-    /// that wall and its progress sets this one's (<see cref="ConstructionSystem.AttachWalls"/>). Rebuilt when placed or loaded; not saved, not
-    /// hashed.
+    /// that wall and its progress sets this one's (<see cref="ConstructionSystem.AttachWalls"/>). Rebuilt when placed, loaded or moved; not saved,
+    /// not hashed.
     /// </summary>
     public string? WallParent { get; set; }
     /// <summary>

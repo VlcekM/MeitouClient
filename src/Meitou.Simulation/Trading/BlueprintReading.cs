@@ -79,8 +79,7 @@ static class BlueprintReading
     {
         if (HeldItems.CharacterWindow(world, seat, read.From.Character, read.Reader, out _) is not { } root) return null;
 
-        var item = root.All().ElementAtOrDefault(read.Item.Index);
-        return HeldItems.Matches(item, read.Item) ? item : null;
+        return HeldItems.Find(root.All(), read.Item);
     }
 
     /// <summary>
@@ -104,8 +103,8 @@ static class BlueprintReading
     {
         if (container.Contents is not { } grid) return null;
 
-        var item = grid.Items.ElementAtOrDefault(read.Item.Index);
-        if (!HeldItems.Matches(item, read.Item, section: false)) return null;
+        var item = HeldItems.Find(grid.Items, read.Item, section: false);
+        if (item is null) return null;
         if (IsMap(item!) && MapItems.ReadAgain(world.LearnInPlace, faction.MapsRead, item!.Record)) return null;
 
         bool theft = container.Owner >= 0 && container.Owner != reader.Faction && Crime.CrimeSystem.IsStealing(world, container);
@@ -123,8 +122,7 @@ static class BlueprintReading
         var machine = production.Reach(world, read.Reader, site, fromSite: true, out _);
         if (machine is not { Storage: { } storage, Closed: false }) return null;
 
-        var item = storage.Items.ElementAtOrDefault(read.Item.Index);
-        return HeldItems.Matches(item, read.Item, section: false) ? item : null;
+        return HeldItems.Find(storage.Items, read.Item, section: false);
     }
 
     /// <summary>

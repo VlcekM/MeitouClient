@@ -202,6 +202,9 @@ public sealed partial class CarrySystem
         else return;
         Butcher(world, i, t, death);
         Looted(world, table, i, t, moved, 0, crime: false);   // the crime was set at the start (CrimeSystem.NpcLooting)
+
+        // Food looted to eat (259's pass 2) is bitten at once, as a food run's take (FeedSystem.EatNow).
+        if (moved > 0 && LootsToEat(cold)) FeedSystem.EatNow(world, i);
         if (!police && cold.SquadId >= 0) world.SystemOf<DialogueSystem>()?.Memory.Flag(world, cold.SquadId, table.IdOf(t), MemoryTag.Looted);
         End(world, i);
     }

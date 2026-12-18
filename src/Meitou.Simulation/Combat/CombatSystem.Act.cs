@@ -214,9 +214,11 @@ public sealed partial class CombatSystem
     float Rate(World world, int slot, CharacterCold cold, bool attack)
     {
         var fighter = cold.Fighter!;
-        float weight = fighter.Unarmed ? 0 : fighter.Weapon!.Stats.Weight;
-        float f = Math.Clamp(_xp.WeaponWeightStrengthFactor(weight, cold.Stats![StatsEnumerated.Strength],
-            cold.Medical!.StatMultiplier(StatsEnumerated.Strength)), 0, 1);
+        float weight = fighter.Unarmed ? 0 : fighter.Weapon!.Stats.CombatWeight;
+        float diffMax = _constants.WeightStrengthDiffMax > 0 ? _constants.WeightStrengthDiffMax : 1;
+        float raw = _xp.WeaponWeightStrengthFactor(weight, cold.Stats![StatsEnumerated.Strength],
+            cold.Medical!.StatMultiplier(StatsEnumerated.Strength));
+        float f = Math.Clamp(raw / diffMax, 0, 1);
         float g = (0.5f + 0.5f * MathF.Min(1, fighter.EncumbranceFactor + 0.5f) * (1 - f)) * fighter.CombatSpeed;
         float dex = Eff(cold, StatsEnumerated.Dexterity);
         float skill = attack ? AttackRating(world, slot, cold, fighter) : DefenceRating(world, slot, cold, fighter);
@@ -753,18 +755,20 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// A swing past its end: the fighter waits out the pause its outcome sets.
+    /// A swing past its end: a full swing waits out the pause its outcome sets once the no-defence timer (+0x14c) is out (<c>FUN_14060a590</c>);
+    /// a stop-frame cut or a swing ending while +0x14c still runs goes straight to deciding (state 4) with no wait.
     /// </summary>
     void SwingEnd(ref CombatSlot s, int now, float dt)
     {
         if (s.AttackTech < 0 || now < s.AttackEnd) return;
 
-        // A swing that ran to its end waits in state 6 (FUN_14060d6a0): no deciding, so no attack and no defence, until the pause is out.
-        bool ran = s.AttackEnd >= FinishTickOf(in s, _techniques[s.AttackTech]);
+        bool waits = s.AttackEnd >= FinishTickOf(in s, _techniques[s.AttackTech]) && now >= s.DefendReadyTick;
         s.AttackTech = -1;
         s.NextBlow = 0;
+        if (!waits) return;
+
         s.ReadyTick = now + PauseTicks(OutcomePause(s.LastOutcome), dt);
-        if (ran) s.PauseUntil = s.ReadyTick;
+        s.PauseUntil = s.ReadyTick;
     }
 
     /// <summary>
@@ -963,9 +967,10 @@ public sealed partial class CombatSystem
     /// <summary>
     /// Whether <paramref name="i"/> may swing at <paramref name="t"/> now, asking the target first (<b>Verified</b>, FUN_14060c670 / FUN_140666a30,
     /// docs/game/combat.md "Pacing"): yes when the target lost the initiative to it; not while the target is swinging at it (it defends instead); yes
-    /// while the target is staggered or not fighting it; otherwise an initiative roll on both attack skills (the skill roll with <c>attack chance
-    /// factor</c>, 50/50 at equal skill), drawn from the pair and tick so both sides agree. The loser yields: the winner may swing at it at once (the
-    /// original sets the winner to attack).
+    /// while the target is open (staggered, defending, already under another incoming attack while not swinging, or unable to swing back); otherwise
+    /// an initiative roll on both attack skills (the skill roll with <c>attack chance factor</c>, 50/50 at equal skill), drawn from the pair and tick
+    /// so both sides agree. A lost roll against a target swinging at someone else only refuses this tick (state 5); against a free target the loser
+    /// yields for <see cref="CombatTuning.AfterBlockPause"/> (0.2 s, state 1 -> <c>FUN_140609c70</c>) while the winner turns on it.
     /// </summary>
     bool HasInitiative(World world, int i, ref CombatSlot s, int t, CharacterCold cold, CharacterCold tc, int now, EffectBuffer effects)
     {
@@ -975,11 +980,11 @@ public sealed partial class CombatSystem
         if (target.YieldTo == i && now < target.YieldUntil) return true;
         // its swing at me is on the way to its blow (progress strictly between 0 and 1, FUN_140665420): I defend (FUN_140666a30)
         if (atMe && SwingProgress(in target, now) is > 0 and < 1) return false;
-        if (MassCombatAnswer(world, t, in target, atMe, now)) effects.Emit(i, t, MassCombatEffect);
-        if (Open(t, tc, now)) return true;
+        if (MassCombatAnswer(in target, atMe, now)) effects.Emit(i, t, MassCombatEffect);
+        if (Open(world, t, tc, now)) return true;
         if (s.YieldTo == t && now < s.YieldUntil) return false;
 
-        // The target is free (deciding or in its pause): one draw for the pair and tick, the lower slot's view.
+        // The target is free or swinging at someone else: one draw for the pair and tick, the lower slot's view.
         int lo = Math.Min(i, t), hi = Math.Max(i, t);
         // Both sides' attack ratings (FUN_140666a30: FUN_140885e40, the same sum as FUN_140884ee0).
         float skillI = AttackRating(world, i, cold, cold.Fighter!);
@@ -992,10 +997,12 @@ public sealed partial class CombatSystem
         float roll = CombatRolls.Float(world.Seed, pair, CombatRoll.Initiative, (ulong)(uint)now);
         if ((roll < lowWins) == (i == lo)) return true;
 
-        // A winner still blocking or dodging can turn on it only when that ends, so the yield runs from there (engine choice).
-        int from = target.ReactTech >= 0 ? Math.Max(now, target.ReactStart + target.ReactTicks) : now;
+        // Target swinging at someone else (FUN_140666a30:74-89): a lost roll returns state 5 (circle) with no yield lockout and without turning
+        // the target onto the asker.
+        if (!atMe && target.AttackTech >= 0) return false;
+
         s.YieldTo = t;
-        s.YieldUntil = from + Math.Max(1, (int)MathF.Ceiling(CombatTuning.YieldSeconds / world.TickSeconds));
+        s.YieldUntil = now + PauseTicks(CombatTuning.AfterBlockPause, world.TickSeconds);
         return false;
     }
 
@@ -1016,27 +1023,29 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Whether the answer to an ask (<c>FUN_140666a30</c>, <b>Verified</b>) gives the asked character mass combat XP: it is stumbling, or it fights
-    /// someone other than the asker with its dead-time flag clear (no block or dodge playing) and is defending (blows coming at it; engine reading of
-    /// state 1) or attacking. A target without a target gives none.
+    /// someone other than the asker with its dead-time flag clear while actively defending (state 1) or attacking (state 0). A target without a
+    /// target gives none.
     /// </summary>
-    bool MassCombatAnswer(World world, int t, in CombatSlot target, bool atMe, int now)
+    static bool MassCombatAnswer(in CombatSlot target, bool atMe, int now)
     {
         if (now < target.StunUntil) return true;
-        if (target.TargetSlot < 0 || atMe || target.Down || target.ReactTech >= 0) return false;
-        return target.AttackTech >= 0 || Incoming(world, t, now, out _) > 0;
+        if (target.TargetSlot < 0 || atMe || target.Down) return false;
+        return target.AttackTech >= 0 || target.ReactTech >= 0;
     }
 
     /// <summary>
-    /// Whether <paramref name="t"/> would not swing back (staggered, down, not fighting, shooting a crossbow, the Block order; the ask has no
-    /// Passive case), so it cannot take the initiative (<see cref="HasInitiative"/> already gates on <see cref="InMeleeFight"/>, and
-    /// <see cref="HasSlot"/> reads this for circling fighters). A fighter that is blocking or dodging is not open: once its defence has started
-    /// (+0x144) the original's answer rolls the initiative (FUN_140666a30).
+    /// Whether <paramref name="t"/> grants an attack without an initiative roll (<c>FUN_140666a30</c>, <b>Verified</b>): staggered, down, not
+    /// fighting, shooting a crossbow, the Block order (the ask has no Passive case), actively blocking or dodging (<c>+0x144</c> is clear during a
+    /// defence, <c>FUN_140609290</c>), or free of its own swing while another blow is already coming at it (<c>+0x240</c> non-empty).
     /// </summary>
-    bool Open(int t, CharacterCold tc, int now)
+    bool Open(World world, int t, CharacterCold tc, int now)
     {
         ref readonly var target = ref _read[t];
-        return now < target.StunUntil || target.Down || target.TargetSlot < 0 || target.Ranged || tc.Fighter is not { CanAttack: true }
-            || Orders.Has(tc, CharacterOrders.Block);
+        if (now < target.StunUntil || target.Down || target.TargetSlot < 0 || target.Ranged || tc.Fighter is not { CanAttack: true }
+            || Orders.Has(tc, CharacterOrders.Block))
+            return true;
+
+        return target.ReactTech >= 0 || target.AttackTech < 0 && Incoming(world, t, now, out _) > 0;
     }
 
     /// <summary>
@@ -1245,7 +1254,7 @@ public sealed partial class CombatSystem
         int generation = prev[t].Generation, holders = 0, ahead = 0;
         var at = prev[t].Position;
         var aim = AimOf(prev, t);
-        bool open = Open(t, tc, now);
+        bool open = Open(world, t, tc, now);
         foreach (var (_, x, z, other) in _index.AttackersOf(t))
         {
             if (other == i || !range.Holds((x, z))) continue;
@@ -1279,14 +1288,14 @@ public sealed partial class CombatSystem
         ref readonly var o = ref _read[other];
         if (now < o.StunUntil || now < o.PauseUntil && o.AttackTech < 0 && o.ReactTech < 0) return false;
 
-        // It decides this tick when its swing or reaction ends without arming PauseUntil: a full swing and a plain block both arm PauseUntil, so only
-        // a stop-frame cut or a finished dodge can ask on this tick.
+        // It decides this tick when its swing or reaction ends without arming PauseUntil: a stop-frame cut, a swing ending while +0x14c still
+        // runs (FUN_14060a590), or a finished dodge.
         float incomingOther = Incoming(world, other, now, out _);
         int ready = o.ReadyTick;
         if (o.AttackTech >= 0)
         {
-            if (AbortsSwing(in o, now, incomingOther) || !StopsSwing(in o, now, incomingOther)) return false;
-            ready = int.MaxValue;
+            bool endsFree = StopsSwing(in o, now, incomingOther) || now >= o.AttackEnd && now < o.DefendReadyTick;
+            if (AbortsSwing(in o, now, incomingOther) || !endsFree) return false;
         }
         else if (o.ReactTech >= 0)
         {

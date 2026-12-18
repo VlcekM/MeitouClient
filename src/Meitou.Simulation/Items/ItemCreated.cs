@@ -84,8 +84,7 @@ public interface IItemCreatedObserver : ITickSystem
 }
 
 /// <summary>
-/// The world's item-created observers (<see cref="IItemCreatedObserver"/>); serial phases only. Each item reported passes the server's Meitou limit
-/// first (<see cref="Trading.MeitouLimit"/>), so the observers are told of it as it is made.
+/// The world's item-created observers (<see cref="IItemCreatedObserver"/>); serial phases only.
 /// </summary>
 sealed class ItemCreatedObservers : IHookHolder
 {
@@ -110,28 +109,22 @@ sealed class ItemCreatedObservers : IHookHolder
     public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
-    /// Tells every enabled observer of <paramref name="item"/>, held to the Meitou limit first; nothing else without one. True when the limit
-    /// made it an Edge Type 3 (<see cref="Trading.MeitouLimit.Admit"/>). Serial phases.
+    /// Tells every enabled observer of <paramref name="item"/>; nothing without one. Serial phases.
     /// </summary>
-    internal static bool Report(World world, ItemCreatedKind kind, ItemInstance item, CharacterId character, int squad = -1)
+    internal static void Report(World world, ItemCreatedKind kind, ItemInstance item, CharacterId character, int squad = -1)
     {
-        bool downgraded = world.MeitouLimit.Admit(world, item);
-
         var observers = world.ItemCreatedObservers;
-        if (!observers.Active) return downgraded;
+        if (!observers.Active) return;
 
         observers.Observe(world, new ItemCreated(world.Tick, kind, item, character, squad));
-        return downgraded;
     }
 
     /// <summary>
     /// Tells every enabled observer of the loot <paramref name="item"/> put at <paramref name="place"/> (the container <paramref name="site"/>) of
-    /// town <paramref name="town"/>, held to the Meitou limit first; nothing else without one. Serial phases.
+    /// town <paramref name="town"/>; nothing without one. Serial phases.
     /// </summary>
     internal static void ReportLoot(World world, ItemInstance item, ItemCreatedPlace place, string site, int town)
     {
-        world.MeitouLimit.Admit(world, item);
-
         var observers = world.ItemCreatedObservers;
         if (!observers.Active) return;
 
@@ -144,20 +137,17 @@ sealed class ItemCreatedObservers : IHookHolder
     }
 
     /// <summary>
-    /// Tells of each item of <paramref name="items"/> and of the items inside them, in order; true when the Meitou limit made one an Edge Type 3.
+    /// Tells of each item of <paramref name="items"/> and of the items inside them, in order.
     /// </summary>
-    internal static bool ReportAll(World world, ItemCreatedKind kind, IEnumerable<ItemInstance> items, CharacterId character, int squad = -1)
+    internal static void ReportAll(World world, ItemCreatedKind kind, IEnumerable<ItemInstance> items, CharacterId character, int squad = -1)
     {
-        if (!world.ItemCreatedObservers.Active && !world.LimitsMeitou) return false;
+        if (!world.ItemCreatedObservers.Active) return;
 
-        bool downgraded = false;
         foreach (var item in items)
         {
-            downgraded |= Report(world, kind, item, character, squad);
-            if (item.Contents is { } inside) downgraded |= ReportAll(world, kind, inside.Items, character, squad);
+            Report(world, kind, item, character, squad);
+            if (item.Contents is { } inside) ReportAll(world, kind, inside.Items, character, squad);
         }
-
-        return downgraded;
     }
 
     /// <summary>

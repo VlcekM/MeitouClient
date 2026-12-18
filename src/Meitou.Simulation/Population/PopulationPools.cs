@@ -705,8 +705,10 @@ public sealed partial class PopulationSystem
     /// <paramref name="role"/> (the server's boss respawn, when the unique's solo squad was dropped after recruitment or a save). Placed at a
     /// matching unowned home building when <paramref name="resident"/>, else at a guard node or the town's centre.
     /// </summary>
-    internal CharacterId SpawnTownUnique(World world, TownSite site, string templateId, string recordId, SquadRole role, bool resident)
+    internal CharacterId SpawnTownUnique(World world, TownSite site, string templateId, string recordId, SquadRole role, bool resident,
+        out TownBuilding? homeBuilding)
     {
+        homeBuilding = null;
         if (_data.Db.Find(templateId) is not { } record || !SquadFactory.IsTemplate(record)) return CharacterId.None;
 
         var template = SquadTemplate.From(record);
@@ -719,10 +721,12 @@ public sealed partial class PopulationSystem
 
         var next = world.Characters.PeekNextId();
         ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
-        var member = new MemberPlan(recordId, role, next.Slot, default, false, 1);
+        bool isAnimal = _data.Db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter };
+        float age = isAnimal ? AnimalAge(template, recordId, world.Seed, key) : 1;
+        var member = new MemberPlan(recordId, role, next.Slot, default, isAnimal, age);
         int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
         var customizers = CustomizersOf(world);
-        var look = CreateLook(recordId, _data.FactionRecord(faction).Id, faction, lookSeed, templateId, site.Index, isPlayer: false, isAnimal: false,
+        var look = CreateLook(recordId, _data.FactionRecord(faction).Id, faction, lookSeed, templateId, site.Index, isPlayer: false, isAnimal,
             options: null, customizers, world.Tick, out _);
         var plan = new SquadPlan(template, [member], [], []);
         var members = new List<BuiltMember> { new(member, look) };
@@ -734,6 +738,7 @@ public sealed partial class PopulationSystem
         setup.Complete();
         if (squad.Members.Count == 0) return CharacterId.None;
 
+        homeBuilding = squad.HomeBuilding;
         _states[site.Index].Squads.Add(squad.Id);
         if (PoolsOf(site.Index) is { Ded: true } pools) pools.Ded = false;
 
@@ -786,14 +791,17 @@ public sealed partial class PopulationSystem
     /// </summary>
     BuiltSquad ResidentMember(World world, Squad squad, string recordId, SquadRole role)
     {
+        var template = TemplateOf(squad);
         var next = world.Characters.PeekNextId();
         ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
-        var member = new MemberPlan(recordId, role, next.Slot, default, false, 1);
+        bool isAnimal = _data.Db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter };
+        float age = isAnimal ? AnimalAge(template, recordId, world.Seed, key) : 1;
+        var member = new MemberPlan(recordId, role, next.Slot, default, isAnimal, age);
         int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
         var customizers = CustomizersOf(world);
         var look = CreateLook(recordId, _data.FactionRecord(squad.Faction).Id, squad.Faction, lookSeed, squad.TemplateId, squad.Town,
-            isPlayer: false, isAnimal: false, options: null, customizers, world.Tick, out _);
-        var plan = new SquadPlan(TemplateOf(squad), [member], [], []);
+            isPlayer: false, isAnimal, options: null, customizers, world.Tick, out _);
+        var plan = new SquadPlan(template, [member], [], []);
         var members = new List<BuiltMember> { new(member, look) };
 
         if (squad.HomeBuilding is not { } home)
@@ -801,6 +809,21 @@ public sealed partial class PopulationSystem
 
         var (at, nearY) = SpotIn(home, world.Seed, key);
         return new BuiltSquad(plan, at, squad.Faction, members, nearY, home);
+    }
+
+    /// <summary>
+    /// The rolled age for unique animal <paramref name="recordId"/> from <paramref name="template"/>'s <c>animals</c> / <c>animals2</c> list
+    /// (defaulting to 100% when the template does not name it).
+    /// </summary>
+    static float AnimalAge(SquadTemplate template, string recordId, ulong seed, ulong key)
+    {
+        ulong roll = Rng.Hash(seed, key, RngPurpose.Spawn, 0);
+        foreach (var entry in template.Animals)
+            if (entry.Id == recordId) return SquadFactory.AnimalAge(template, entry.V2, roll);
+        foreach (var entry in template.Animals2)
+            if (entry.Id == recordId) return SquadFactory.AnimalAge(template, entry.V2, roll);
+
+        return SquadFactory.AnimalAge(template, 100, roll);
     }
 
     /// <summary>

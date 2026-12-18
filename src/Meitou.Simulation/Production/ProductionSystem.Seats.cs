@@ -121,7 +121,7 @@ public sealed partial class ProductionSystem
 
             var cold = table.Cold(i);
             if (i != except && RestsOn(in table.Next[i], cold, site)) return true;
-            if (cold is not null && Operates(in table.Next[i], cold, seat, dummy)) operators++;
+            if (cold is not null && Operates(in table.Next[i], cold, seat, dummy, m: null)) operators++;
         }
 
         return operators - own >= max;

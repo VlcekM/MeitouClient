@@ -2,8 +2,11 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
+using Meitou.Data.Fcs;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Trading;
 
 namespace Meitou.Simulation.Replication.Hub;
 
@@ -55,7 +58,13 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         }
 
         var audience = Audience(world, seat, clients, channel, speaker);
-        var message = new ChatLine(channel, seat.Name, TagOf(identity), line) { Speaker = speaker?.Id ?? CharacterId.None, IsAdmin = client.IsAdmin };
+        bool hasMeitou = settings.MeitouChatHighlight && CarriesMeitou(world, seat);
+        var message = new ChatLine(channel, seat.Name, TagOf(identity), line)
+        {
+            Speaker = speaker?.Id ?? CharacterId.None,
+            IsAdmin = client.IsAdmin,
+            HasMeitou = hasMeitou,
+        };
         Send(message, audience);
         Console.WriteLine($"chat      {channel} {client.LogName} to {audience.Count}: {line}");
     }
@@ -228,7 +237,39 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// <summary>
     /// Whether <paramref name="id"/> is a character of the world that is not dead (a corpse keeps its slot).
     /// </summary>
-    static bool Living(World world, CharacterId id) => world.Characters.IsAlive(id) && world.Characters.Cold(id.Slot)?.Medical?.Dead != true;
+    internal static bool Living(World world, CharacterId id) => world.Characters.IsAlive(id) && world.Characters.Cold(id.Slot)?.Medical?.Dead != true;
+
+    /// <summary>
+    /// Whether any living character of <paramref name="seat"/>'s faction that the seat may control carries a Meitou-grade weapon in its inventory
+    /// (equipped, in the grid or in a bag), or the seat holds one on the mouse.
+    /// </summary>
+    static bool CarriesMeitou(World world, PlayerSeat seat)
+    {
+        if (seat.Held is { } held && HoldsMeitou(held.Item)) return true;
+        if (!seat.Faction.Exists) return false;
+
+        var table = world.Characters;
+        for (int slot = 0; slot < table.HighWater; slot++)
+        {
+            var id = table.IdOf(slot);
+            if (!Living(world, id) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
+            if (!seat.Faction.Includes(cold) || world.Squads.IsIndependent(cold.SquadId) || !seat.MayControl(cold.SquadId)) continue;
+            if (cold.Inventory is { } inventory && inventory.All().Any(IsMeitou)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="item"/> or any item inside its bag is a Meitou-grade weapon.
+    /// </summary>
+    static bool HoldsMeitou(ItemInstance item) => IsMeitou(item) || (item.Contents is { } bag && bag.All().Any(IsMeitou));
+
+    /// <summary>
+    /// Whether <paramref name="item"/> is a weapon of Meitou grade.
+    /// </summary>
+    static bool IsMeitou(ItemInstance item) =>
+        item.Type == FcsRecordType.Weapon && ShopQuality.WeaponGrade(item.Level) == ShopQuality.MaxGrade;
 
     #endregion
 
@@ -267,9 +308,9 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     }
 
     /// <summary>
-    /// The tag of <paramref name="identity"/> in this hub's lines: the first 8 bytes of its HMAC under <see cref="_tagKey"/>, in hex.
+    /// The tag of <paramref name="identity"/> in this hub's lines and voice frames: the first 8 bytes of its HMAC under <see cref="_tagKey"/>, in hex.
     /// </summary>
-    string TagOf(string identity) => Convert.ToHexStringLower(HMACSHA256.HashData(_tagKey, Encoding.UTF8.GetBytes(identity)).AsSpan(0, 8));
+    internal string TagOf(string identity) => Convert.ToHexStringLower(HMACSHA256.HashData(_tagKey, Encoding.UTF8.GetBytes(identity)).AsSpan(0, 8));
 
     #endregion
 }

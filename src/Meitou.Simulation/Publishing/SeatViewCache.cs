@@ -28,6 +28,7 @@ internal sealed class SeatViewCache(World world)
         if (kept.Invites.SequenceEqual(fresh.Invites)) fresh = fresh with { Invites = kept.Invites };
         if (kept.PropertyOffers.SequenceEqual(fresh.PropertyOffers)) fresh = fresh with { PropertyOffers = kept.PropertyOffers };
         if (kept.PeaceOffers.SequenceEqual(fresh.PeaceOffers)) fresh = fresh with { PeaceOffers = kept.PeaceOffers };
+        if (kept.CarryOffers.SequenceEqual(fresh.CarryOffers)) fresh = fresh with { CarryOffers = kept.CarryOffers };
 
         return kept == fresh ? kept : _views[seat.Id] = fresh;
     }

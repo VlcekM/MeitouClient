@@ -37,14 +37,19 @@ public sealed class PlayerKey : IDisposable
     /// <summary>
     /// A new key pair.
     /// </summary>
-    public static PlayerKey Create() => new(ECDsa.Create(ECCurve.NamedCurves.nistP256));
+    public static PlayerKey Create()
+    {
+        var key = PlayerKeyAlgorithm.New();
+        key.GenerateKey(ECCurve.NamedCurves.nistP256);
+        return new PlayerKey(key);
+    }
 
     /// <summary>
     /// The key pair stored as <paramref name="pkcs8"/> (<see cref="Export"/>); throws <see cref="CryptographicException"/> for anything else.
     /// </summary>
     public static PlayerKey Import(ReadOnlySpan<byte> pkcs8)
     {
-        var key = ECDsa.Create();
+        var key = PlayerKeyAlgorithm.New();
         try
         {
             key.ImportPkcs8PrivateKey(pkcs8, out _);

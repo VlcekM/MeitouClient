@@ -8887,12 +8887,6 @@ msgstr "Потяните, чтобы изменить оттенок"
 msgid "Server"
 msgstr "Сервер"
 
-msgid "Workers carry what no storage takes"
-msgstr "Работники носят то, что не берёт ни один склад"
-
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, как в игре: работник останавливается у заполненной фермы, шахты или машины, если её продукцию не берёт ни один склад. Meitou: он сам носит продукцию и продолжает работать, пока инвентарь не заполнится."
-
 msgid "Race"
 msgstr "Раса"
 
@@ -9719,6 +9713,9 @@ msgstr "@имя упоминает этого игрока (Tab дополняе
 msgid "@location puts your camera's map position in the message."
 msgstr "@location вставляет в сообщение положение вашей камеры на карте."
 
+msgid "#text shouts your message."
+msgstr "#текст выкрикивает ваше сообщение."
+
 msgid "/players opens the list of players."
 msgstr "/players открывает список игроков."
 
@@ -10007,6 +10004,15 @@ msgstr "Без имени в Discord или аккаунта GitHub мы не с
 msgid "You have {1} mods: please check that none of them causes this before sending."
 msgstr "Модов у вас: {1}. Перед отправкой проверьте, что ни один из них не вызывает эту проблему."
 
+msgid "Mods active"
+msgstr "Включены моды"
+
+msgid "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending."
+msgstr "У вас включены моды, и эту ошибку может вызывать мод. Перед отправкой полезно проверить, происходит ли это и без модов."
+
+msgid "Go back"
+msgstr "Назад"
+
 msgid "Attach a save ({1})"
 msgstr "Приложить сохранение ({1})"
 
@@ -10049,11 +10055,8 @@ msgstr "Война начнётся, когда вы тоже её объяви�
 msgid "Age"
 msgstr "Возраст"
 
-msgid "A server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "Администратор сервера вернул ваш Meitou {1} в общий пул: теперь это {2}."
-
-msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "Пока вас не было в сети, администратор сервера вернул ваш Meitou {1} в общий пул: теперь это {2}."
+msgid "This player is carrying a Meitou weapon"
+msgstr "У этого игрока с собой оружие Meitou"
 
 msgid "Waiting for coworkers"
 msgstr "Ждёт напарников"
@@ -10087,3 +10090,156 @@ msgstr "Дверная пробка улья {1}"
 
 msgid "Barrel Table {1}"
 msgstr "Стол из бочки {1}"
+
+msgid "Haul to storage"
+msgstr "Куда складывать"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "Какой склад ваши персонажи сами выбирают, чтобы убрать или взять вещи. Личный: только склады вашей фракции. Союзник: также склады, которые союзные фракции сделали общими. Общий: любой общий склад. Приказы и работы не ограничены."
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "Неудачное оглушение вызывает ответную реакцию"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "Бодрствующий недружественный НИП, которого не удалось оглушить скрытной атакой, воспринимает вас как угрозу и отвечает боем или убегает. В оригинальной игре нейтральные НИПы, не сообщающие о преступлениях, игнорируют неудачные попытки, пока их речь не вызовет враждебность."
+
+msgid "Hive Queens can eat"
+msgstr "Королевы Улья могут есть"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "Роботизированные расы с расходом голода, такие как Королева Улья, едят пищу и берут её со склада. Если выключено, роботы никогда не едят, и пленённая или нанятая Королева Улья умирает от голода."
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (макс. {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (макс. {2})"
+
+msgid "Characters per player"
+msgstr "Персонажей на игрока"
+
+msgid "Character and squad limits must be numbers from {1} to {2}."
+msgstr "Ограничения персонажей и отрядов должны быть числами от {1} до {2}."
+
+msgid "Status icons"
+msgstr "Значки состояния"
+
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "Показывать крестик ранения и значок сна на портретах отряда."
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "Действует только для вашего вида; другие игроки по-прежнему видят это."
+
+msgid "Shop stock:"
+msgstr "Товар магазина:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "Вкл.: предметы в этом хранилище доступны для продажи через ваш прилавок в том же здании или форпосте. Выкл.: не продаются в магазине."
+
+msgid "Offer to Pick Up"
+msgstr "Предложить поднять"
+
+msgid "Cancel Pick Up Offer"
+msgstr "Отменить предложение поднять"
+
+msgid "Pick up offer"
+msgstr "Предложение поднять"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1} ({2}) хочет поднять {3}"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1} хочет поднять {2}"
+
+msgid "Offered to pick up {1}."
+msgstr "Предложено поднять {1}."
+
+msgid "No selected character can carry."
+msgstr "Ни один из выбранных персонажей не может нести."
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1} принял предложение поднять."
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1} отклонил предложение поднять."
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1} больше не может нести {2}."
+
+msgid "Have the carrier put this character down."
+msgstr "Заставить носильщика опустить этого персонажа."
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "Куда складывать: {1}. Нажмите для переключения: Личный, Союзник, Общий."
+
+msgid "Mic muted"
+msgstr "Микрофон выкл."
+
+msgid "Unmute voice"
+msgstr "Включить голос"
+
+msgid "Mute voice"
+msgstr "Заглушить голос"
+
+msgid "{1} · voice muted"
+msgstr "{1} · голос заглушён"
+
+msgid "voice muted"
+msgstr "голос заглушён"
+
+msgid "Voice volume"
+msgstr "Громкость голоса"
+
+msgid "Microphone gain"
+msgstr "Усиление микрофона"
+
+msgid "Voice threshold"
+msgstr "Порог активации голоса"
+
+msgid "Proximity voice chat"
+msgstr "Голосовой чат по близости"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "Общайтесь с игроками рядом в мультиплеере с объёмным 3D-звуком."
+
+msgid "Voice mode"
+msgstr "Режим голоса"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "Нажми и говори: передача при удержании клавиши. Активация голосом: автоматическая передача при речи."
+
+msgid "Voice activation"
+msgstr "Активация голосом"
+
+msgid "Push to talk"
+msgstr "Нажми и говори"
+
+msgid "Push To Talk"
+msgstr "Нажми и говори"
+
+msgid "Toggle Voice Mute"
+msgstr "Выключить микрофон"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "Громкость воспроизведения голосового чата других игроков."
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "Усиление сигнала вашего микрофона перед передачей."
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "Минимальная громкость для включения микрофона в режиме активации голосом."
+
+msgid "Input device"
+msgstr "Устройство ввода"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "Микрофон для голосового чата в мультиплеере. Автоматически: системное устройство ввода по умолчанию."
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "На сервере: удерживайте, чтобы говорить в голосовой чат по близости (режим «Нажми и говори»)."
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "На сервере: включить или выключить микрофон для голосового чата по близости."
+
+msgid "Speaking"
+msgstr "Говорит"

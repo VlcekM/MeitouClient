@@ -3550,7 +3550,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 if (host.Sandbox.IsSandbox && !host.GameOptions.UiShowcase) host.Sandbox.DrawSandbox(overlay, size.X, size.Y);
             }
             else if (host.AgentChannel.InterfaceHidden && !host.Transitions.Covered && !host.GameOptions.NoPopulation)
-                _hud.DrawSpeechOnly(overlay, size.X, size.Y, overlayPass);   // a clean picture keeps the speech (photo mode's Dialogue row)
+                _hud.DrawSpeechOnly(overlay, size.X, size.Y, overlayPass, speech: _photo is { Active: true });
         }
         bool wrote = DrawDebugText(overlay, overlayPass, size, dt, feedbackShot);
         if (DrawPhotoMode(overlay, overlayPass, size, feedbackShot)) wrote = true;
@@ -3786,8 +3786,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The screenshot of this frame: the file the control channel asked for, else the next <c>_screens/screenshot_n.png</c> of the install
-    /// (<see cref="GameScreenshots"/>, as on Vulkan). A camera grid hidden for the picture is shown again.
+    /// The screenshot of this frame: the file the control channel asked for, else the next screenshot path
+    /// (<see cref="GameScreenshots.Next"/>, as on Vulkan). A camera grid hidden for the picture is shown again.
     /// </summary>
     void SaveShot(GpuTexture picture)
     {

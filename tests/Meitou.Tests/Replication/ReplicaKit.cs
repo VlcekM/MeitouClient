@@ -212,7 +212,8 @@ static class SnapshotCompare
 
         for (int i = 0; i < a.Count; i++)
         {
-            bool same = a[i].Name == b[i].Name && a[i].Length == b[i].Length && a[i].Definition == b[i].Definition && a[i].Loops == b[i].Loops;
+            bool same = a[i].Name == b[i].Name && a[i].Length == b[i].Length && a[i].Definition == b[i].Definition && a[i].Loops == b[i].Loops
+                && a[i].RecordId == b[i].RecordId;
             if (!same || MathF.Abs(a[i].Time - b[i].Time) > TimeTolerance || MathF.Abs(a[i].Weight - b[i].Weight) > WeightTolerance) return false;
         }
 

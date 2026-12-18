@@ -915,9 +915,11 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
         // A nest keeps no alarms: its alarm manager is null (TownBase::getAlarmMgr FUN_140951170) and every caller raises nothing then.
         if (town.Nest > 0) return;
-        if (t.IsPlayer && world.GameHours - _lastAlarmHours >= AlarmPostSeconds / World.SecondsPerGameHour)
+
+        double lastPost = _lastAlarmHours.GetValueOrDefault(t.Faction, double.NegativeInfinity);
+        if (t.IsPlayer && world.GameHours - lastPost >= AlarmPostSeconds / World.SecondsPerGameHour)
         {
-            _lastAlarmHours = world.GameHours;
+            _lastAlarmHours[t.Faction] = world.GameHours;
             world.CloseInventories(t.Faction);   // the raise queues system message 9, close all inventories, with the message (Verified)
             world.PostAbout(t, Loc.Tr("Alarm raised"));
         }
@@ -1177,9 +1179,10 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// </summary>
     public const float AlarmLife = 8;
     /// <summary>
-    /// The game hour "Alarm raised" was last posted at (<see cref="AlarmPostSeconds"/> apart).
+    /// The game hour "Alarm raised" was last posted at (<see cref="AlarmPostSeconds"/> apart), by the human faction it was posted to: one clan's
+    /// alarm does not hold back another's.
     /// </summary>
-    double _lastAlarmHours = double.NegativeInfinity;
+    readonly Dictionary<int, double> _lastAlarmHours = [];
 
     /// <summary>
     /// The dialogue event the witness says at the culprit (<c>FUN_140854d10</c>'s switch on the crime code, docs/game/dialogue.md "Event sources").

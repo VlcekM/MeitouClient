@@ -64,8 +64,7 @@ internal sealed class OverviewSquadsTab
     {
         var snapshot = player.Session.CurrentSnapshot;
         var squads = snapshot.PlayerSquads;
-        var limits = player.SquadWindows.SquadLimits?.Invoke();
-        int maxSquadSize = limits?.MaxSquadSize ?? 20;
+        int maxSquadSize = player.SquadWindows.SquadSizeCap(snapshot);
         int maxFactionSize = player.SquadWindows.FactionHeadCap(snapshot);
 
         // Portrait atlas index and player character lookup
@@ -289,7 +288,6 @@ internal sealed class OverviewSquadsTab
         else
         {
             float y = innerR.Y - scroll;
-            var ptr = canvas.Input.Pointer;
 
             for (int i = 0; i < visible.Count; i++)
             {
@@ -299,7 +297,7 @@ internal sealed class OverviewSquadsTab
 
                 if (cardR.Y + cardR.Height < innerR.Y || cardR.Y > innerR.Y + innerR.Height) continue;
 
-                bool hoveredCard = cardR.Intersect(innerR).Contains(ptr.X, ptr.Y);
+                bool hoveredCard = canvas.Input.PointerIn(cardR);
                 if (hoveredCard) dropSquad = squad.Id;
 
                 DrawSquadCard(canvas, player, squad, squadIndex, shownMembers, collapsed, maxSquadSize, byId, cellIndex,
@@ -585,7 +583,7 @@ internal sealed class OverviewSquadsTab
             var member = byId[id];
             if (hitR.Width > 0f && hitR.Height > 0f)
             {
-                if (hitR.Contains(ptr.X, ptr.Y)) dropMemberIndex = k;
+                if (canvas.Input.PointerIn(hitR)) dropMemberIndex = k;
 
                 string tip = BuildPortraitTooltip(player, member, squad.Name);
                 var (_, pressed, _, dbl, _) = canvas.Input.Interact(KitMotion.Id(0x7580u, squadIndex * 64 + k), hitR, tooltip: tip, silent: true);

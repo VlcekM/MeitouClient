@@ -241,6 +241,30 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Slavers pay for slaves", `World.SlaveSaleFix`, on by default): `CharacterTrading.BuyerMoney` counts the slaver's money as at
   least the price of every row the window offers, so any selection can be sold; the purse is still not taken from. Off gates by the purse alone.
 
+## Failed stealth KO ignored by neutral NPCs (#2683)
+
+- **Original** (**Verified**, decompile of `Task_StealthKO` `FUN_14034cd80`, `FUN_1405cb0a0`, `FUN_14050df10`, and `rebirth.mod` records): a missed
+  stealth knock-out fires event 56 (`ASSASSINATION_FAILED`), tags both squads `TEMP_ENEMY`, and pushes the attacker via `Character::attackTarget`
+  (`FUN_1405cb0a0`), whose entry is cleared by the sense pass before `32 Self preservation` scores. A neutral faction that does not book crimes and
+  lacks `Attack enemies` on its leader (such as `Mad Cat-Lon`, faction `Second Empire Exile` at default relation 0, `not real = true`, `offers bounties = false`,
+  leader AI `throne room / king 24hr nosleep ambush`, dialogue `mad cat-lon` with 6-hour `repetition limit = 2` on events 3 and 66) never retaliates
+  unless its speech fires `DA 6` / `DA 56`, allowing repeated free assassination training.
+- **Fix** (Fixes setting "Failed stealth KO provokes retaliation", `World.StealthKoRetaliationFix`, on by default): `CarrySystem.StealthKo.Missed`
+  records a 20-second direct provocation (`AggroSystem.Provoke`, `SenseBlock.Provoked`) on an awake, non-friendly, uncaged NPC victim so the attacker
+  stays on `SenseBlock.Threats` while sensed and `32 Self preservation` answers (fighting back or fleeing). Off keeps the original's push-only
+  behaviour.
+
+## Hungry robots never eat
+
+- **Original** (**Verified**, merged base data `Newwworld.mod` and `FUN_14064da70`): two base `RACE` records carry `is robot = true` alongside a
+  positive `hunger rate`, `Hive Queen` (`57335-Newwworld.mod`, `hunger rate = 3`) and `Crimper` (`65260-Newwworld.mod`, `hunger rate = 5`); every
+  other base robot race has `hunger rate = 0`. Hunger drain (`MedicalState.TickHunger`) reads `hunger rate` rather than `is robot`, so a Hive Queen
+  without free food (imprisoned by the player or in a player squad) drains hunger at 3x rate and starves at 0, while the robot gate in `FeedSystem`
+  and `TownDutySystem.NpcFoodDesire` skips every `is robot` race so skeletons do not fetch food.
+- **Fix** (Fixes setting "Hive Queens can eat", `World.HungryRobotsEatFix`, on by default): `FeedSystem.CanEat` allows robot races with
+  `HungerRate > 0` to eat from inventory, backpacks and the ground (`FeedSystem.SlowWorld`, `FeedSystem.EatDesire`) and to fetch food from storage
+  (`TownDutySystem.NpcFoodDesire`), while zero-hunger-rate robots still do not eat or fetch food. Off gates eating on `!race.IsRobot` alone.
+
 ## Colourable armour and backpacks marked `dont colorise`
 
 - **Original** (**Verified**, merged base data `gamedata.base`, `Newwworld.mod`, `Dialogue.mod`, `rebirth.mod`; [clothing colours](characters.md#clothing-colours)):

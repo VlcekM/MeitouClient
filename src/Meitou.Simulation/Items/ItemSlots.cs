@@ -406,6 +406,32 @@ public sealed class ItemSlots
     }
 
     /// <summary>
+    /// The slots of a building start again: any item lying in one is removed from the ground, its cached vendor table is dropped, and it is
+    /// filled immediately when its zone is active (else left due for the next step). Used when a boss respawns in its home building.
+    /// </summary>
+    public void ResetBuilding(World world, PopulationData data, TownBuilding building)
+    {
+        if (building.ItemSlots.Count == 0) return;
+
+        string prefix = building.Key + "/item";
+        var active = world.ActiveZones;
+        foreach (var slot in _all)
+        {
+            if (!slot.Id.StartsWith(prefix, StringComparison.Ordinal)) continue;
+
+            if (slot.Item >= 0)
+            {
+                world.GroundItems.Take(slot.Item);
+                slot.Item = -1;
+            }
+
+            slot.Table = null;
+            slot.DueAt = double.MinValue;
+            if (active is not null && active.Contains(slot.Zone)) Fill(world, data, slot);
+        }
+    }
+
+    /// <summary>
     /// The slots of a zone start again: empty and due (a replaced town's zone, whose ITEM_PLACEMENT_GROUP states the original drops). Their items are
     /// the caller's to remove.
     /// </summary>
@@ -474,7 +500,6 @@ public sealed class ItemSlots
             return;
         }
 
-        world.MeitouLimit.Admit(world, item);
         float yaw = group.RandomYaw ? rng.NextFloat() * MathF.Tau : s.Yaw;
         bool kept = Kept(type);
         int placed = world.GroundItems.Place(item, s.Position, yaw, kept ? s.Id : null, s.Owner);

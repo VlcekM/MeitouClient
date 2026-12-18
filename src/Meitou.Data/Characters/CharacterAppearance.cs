@@ -362,7 +362,7 @@ public sealed class CharacterAppearance
     public GameRecord? Faction { get; private init; }
 
     /// <summary>
-    /// Race <c>male mesh</c> / <c>female mesh</c>, or CHARACTER <c>mesh</c>, or a code mod's body (<see cref="LookExtras.Body"/>).
+    /// Race <c>male mesh</c> / <c>female mesh</c>, or a code mod's body (<see cref="LookExtras.Body"/>); CHARACTER <c>mesh</c> is not read.
     /// </summary>
     public string BodyMesh { get; private set; } = "";
 
@@ -670,7 +670,11 @@ public sealed class CharacterAppearance
         GameRecord? faction, Random? random, List<string> notes)
     {
         string g = female ? "female" : "male";
-        string bodyMesh = character?.GetPath("mesh") is { Length: > 0 } own ? own : race.GetPath($"{g} mesh");
+
+        // Only the race names the body: the original's chooseBodyMesh never reads CHARACTER "mesh" (docs/characters.md "Characters that
+        // cannot be drawn").
+        string bodyMesh = race.GetPath($"{g} mesh");
+
         // A race with no body mesh: a mod's record left as a stub when the mod that defines it is not loaded.
         if (bodyMesh.Length == 0)
         {

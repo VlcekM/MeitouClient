@@ -187,10 +187,11 @@ sealed class StealthView(PlayerInterface player)
             if (!hasModTags && (!c.IsPlayer || c.Name.Length == 0)) continue;
 
             bool own = player.IsViewers(c);
-            if (!hasModTags && !own
+            bool speaking = player.Voice.IsCharacterSpeaking(c.Id);
+            if (!hasModTags && !own && !speaking
                 && (!player.ShowNames || player.Viewer.Mode != PlayerMode.FreeClans || player.PlayerTagRange <= 0 || !IsDrawn(c.Id)))
                 continue;
-            if (hasModTags && !own && !IsDrawn(c.Id)) continue;
+            if (hasModTags && !own && !speaking && !IsDrawn(c.Id)) continue;
 
             // FUN_1406e8100: a carried character's position is its carrier's feet (FUN_1405ce680) and its tag is lifted by one text-box height
             // (0x1406e84fa) so it stacks above the carrier's tag (anchored at the carrier's height so incapacitated/animal loads do not drop to waist height).
@@ -219,8 +220,9 @@ sealed class StealthView(PlayerInterface player)
     /// </summary>
     bool ResolveTag(CharacterSnapshot c, Vector3 feet, bool own, out UiNameTagOverride? over)
     {
-        bool defaultVisible = player.ShowNames && c.IsPlayer && c.Name.Length > 0
-            && (own || player.Viewer.Mode == PlayerMode.FreeClans && player.PlayerTagRange > 0 && OthersTagShown(feet));
+        bool speaking = player.Voice.IsCharacterSpeaking(c.Id);
+        bool defaultVisible = c.IsPlayer && c.Name.Length > 0
+            && (speaking || (player.ShowNames && (own || player.Viewer.Mode == PlayerMode.FreeClans && player.PlayerTagRange > 0 && OthersTagShown(feet))));
         if (!player.HasModNameTags)
         {
             over = null;
@@ -376,6 +378,7 @@ sealed class StealthView(PlayerInterface player)
             string colour = over.Value.SubtitleColour is { } sc ? FormatRgb(sc) : "0.86 0.82 0.71";
             lines.Add((modSub, colour));
         }
+        if (player.Voice.IsCharacterSpeaking(c.Id)) lines.Add((Loc.Tr("Speaking"), "0.45 0.95 0.55"));
         if (!player.ShowNames || !c.IsPlayer) return lines;
 
         if (player.IsViewers(c))

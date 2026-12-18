@@ -66,7 +66,6 @@ public class FurnitureUseTests
             World = new SimWorld(new WorldSettings { Seed = 5, PublishSnapshots = false }, walk,
                 [new PlayerSystem(), new MovementSystem(new PathService(walk, true)), Production]);
             World.Player.Faction = PlayerFaction;
-            World.CarryUnstoredOutput = false;
 
             // A character with no squad runs no chooser, so it would take no order or job.
             _squad = new Squad { Id = World.Squads.NextId(), TemplateId = "t", Faction = PlayerFaction };

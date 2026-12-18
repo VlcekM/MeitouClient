@@ -23,6 +23,8 @@ static class SettingsLink
         menu.AudioChanged = host.Sound.AudioSettingsChanged;
         menu.AudioDevices = host.Sound.AudioDevices;
         menu.AudioDeviceChanged = host.Sound.AudioDeviceChanged;
+        menu.AudioInputDevices = host.Sound.AudioInputDevices;
+        menu.AudioInputDeviceChanged = host.Sound.AudioInputDeviceChanged;
         menu.SkinRaceList = host.Scene.Database is { } raceDb ? CharacterRenderer.PersonRaces(raceDb) : [];
         menu.SkinRacesChanged = () => { if (host.ActiveCharacters is { } chars) chars.SkinRaces = host.Config.SkinRaces; };
         menu.CameraRotateSpeedChanged = speed => ApplyCameraRotateSpeed(host, speed);

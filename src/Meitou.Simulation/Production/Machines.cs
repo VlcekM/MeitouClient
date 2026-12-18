@@ -506,6 +506,11 @@ public sealed class Machine : IPowerDraw
     /// things from first. Normal by default. Engine setting, not in the original.
     /// </summary>
     public Items.StoragePriority TakePriority { get; internal set; }
+    /// <summary>
+    /// A storage's shop stock toggle, the player's setting on its panel (save key <c>meitou shop stock</c>): when on, its inventory is available
+    /// to the player's owned shop alongside its shop counters. Off by default. Engine setting, not in the original.
+    /// </summary>
+    public bool ShopStock { get; internal set; }
 
     /// <summary>
     /// The storage's priority for <paramref name="use"/> (<see cref="PutPriority"/> or <see cref="TakePriority"/>).
@@ -621,6 +626,7 @@ public sealed class Machine : IPowerDraw
             h.Add((int)PutPriority);
             h.Add((int)TakePriority);
         }
+        if (ShopStock) h.Add(0x53685374);
 
         if (Data.IsFurnace) { h.Add(Burning ? 1 : 0); h.Add(BurnLevel); }
         foreach (var i in Inputs)
@@ -760,6 +766,17 @@ public sealed class MachineRegistry
         else machine.TakePriority = level;
 
         RecountPriorities();
+        Touch();
+    }
+
+    /// <summary>
+    /// Sets whether a storage's inventory is available to its owner's shop; serial phases only.
+    /// </summary>
+    internal void SetShopStock(Machine machine, bool on)
+    {
+        if (machine.ShopStock == on) return;
+
+        machine.ShopStock = on;
         Touch();
     }
 

@@ -503,7 +503,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         (m.PowerOn, m.GetsBattery, m.Charge, m.Broken) = (old.PowerOn, old.GetsBattery, old.Charge, old.Broken);
-        if (m.Data.IsStorage) (m.PutPriority, m.TakePriority) = (old.PutPriority, old.TakePriority);
+        if (m.Data.IsStorage) (m.PutPriority, m.TakePriority, m.ShopStock) = (old.PutPriority, old.TakePriority, old.ShopStock);
         world.Machines.Replace(m);
         _sweep = true;
     }
@@ -652,6 +652,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 case DisposeCorpseOrder dispose: GiveDisposal(world, dispose); break;
                 case RemoveJob remove: RemoveJobAt(world, remove); break;
                 case MoveJob move: MoveJobTo(world, move); break;
+                case SetJobHaulReach reach: SetJobHaulReachAt(world, reach); break;
                 case PutInMachine put: Put(world, put); break;
                 case TakeFromMachine take: Take(world, take); break;
                 case ArrangeMachine arrange when world.Machines.Find(arrange.Site) is { Storage: { } grid, Closed: false }:
@@ -695,6 +696,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     break;
                 case SetStoragePriority set:
                     SetStoragePriority(world, set);
+                    break;
+                case SetStorageShopStock set:
+                    SetStorageShopStock(world, set);
                     break;
                 case IncinerateFurnace burn when world.Machines.Find(burn.Site) is { Data.IsFurnace: true } furnace
                     && Site(world, burn.Site) is { Complete: true } lit && lit.Owner == world.Players.FactionIndexOf(burn):
@@ -772,7 +776,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (order.Row == TaskType.OperateMachinery && FarmNeedsNoWork(m)) return OrderCheck.Blocked();
         if (order.Row == TaskType.OperateMachinery && EmptyUnfilled(world, site, m, cold))
             return OrderCheck.Blocked(StateFailureLines.Of(StateType.MachineHasEmptyInputs));
-        if (cold.OperateSite == id) return OrderCheck.Run;
+        if (OperatesAt(cold, id, m)) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();
         if ((IsSeat(m) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators)
             return OrderCheck.Blocked($"{world.ShownName("place", site.Record, site.Name)} is already in use.", posted: true);
@@ -785,8 +789,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// and it neither carries the item nor, with AutoHaul, can fetch it (<see cref="Supplied"/>, the engine reading of the plan's 93 Filling
     /// machine). The plan step ends a running 87 when its list B fails (row 87 has no <c>+0x16</c>; docs/game/buildings-production.md "Blocked output").
     /// </summary>
-    bool EmptyUnfilled(World world, BuildSite site, Machine m, CharacterCold cold) =>
-        m.Farm is null && m.HasEmptyInputs && !Supplied(world, site, m, cold);
+    bool EmptyUnfilled(World world, BuildSite site, Machine m, CharacterCold cold, Player.HaulReach? reach = null) =>
+        m.Farm is null && m.HasEmptyInputs && !Supplied(world, site, m, cold, reach);
 
     /// <summary>
     /// Whether the order operates or mans a machine (rows 87 and 146, which need state 93) that has no power (<see cref="Powered"/>).
@@ -823,11 +827,22 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 break;
             default:
                 string? targetSite = CanonicalSiteOf(world, order.Site);
-                if (table.Cold(slot)!.OperateSite != targetSite)
+                if (!AlreadyOperates(world, table.Cold(slot)!, targetSite))
                     TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, order.Row, TaskSource.Order) { Site = targetSite });
 
                 break;
         }
+    }
+
+    /// <summary>
+    /// Whether the character already operates <paramref name="site"/> (<see cref="OperatesAt"/>), so an operate order there keeps its task; one
+    /// only filling the machine on its "Hauling to" job starts to operate it.
+    /// </summary>
+    static bool AlreadyOperates(World world, CharacterCold cold, string? site)
+    {
+        if (site is null || world.Machines.Find(site) is not { } m) return cold.OperateSite == site;
+
+        return OperatesAt(cold, site, m);
     }
 
     /// <summary>
@@ -1094,10 +1109,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var table = world.Characters;
         var dummy = DummyAt(world, site);
+        var m = world.Machines.Find(site);
         int n = 0;
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (table.Next[i].Alive && table.Cold(i) is { } cold && Operates(in table.Next[i], cold, site, dummy)) n++;
+            if (table.Next[i].Alive && table.Cold(i) is { } cold && Operates(in table.Next[i], cold, site, dummy, m)) n++;
         }
 
         return n;
@@ -1111,14 +1127,26 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         world.Fixtures.Find(site) is { Kind: Locks.FixtureKind.Training } f ? f : null;
 
     /// <summary>
-    /// Whether a living character counts as an operator of <paramref name="site"/> (<see cref="OperatorsOf"/>): on the operate task for it, posted
-    /// there, or pretend-operating <paramref name="dummy"/> (<see cref="DummyAt"/>).
+    /// Whether a living character counts as an operator of <paramref name="site"/> (<see cref="OperatorsOf"/>): working it on the operate task
+    /// (<see cref="OnOperateTask"/>), posted there, or pretend-operating <paramref name="dummy"/> (<see cref="DummyAt"/>).
     /// </summary>
-    static bool Operates(in CharacterHot n, CharacterCold cold, string site, Locks.Fixture? dummy)
+    static bool Operates(in CharacterHot n, CharacterCold cold, string site, Locks.Fixture? dummy, Machine? m)
     {
-        bool job = n.Task == (byte)CharacterTask.Operate && cold.OperateSite == site;
-        return job || cold.Ai?.WorkPost?.RuntimeKey == site || dummy is not null && PretendsAt(in n, cold, dummy);
+        return OnOperateTask(in n, cold, site, m) || cold.Ai?.WorkPost?.RuntimeKey == site || dummy is not null && PretendsAt(in n, cold, dummy);
     }
+
+    /// <summary>
+    /// Whether a character on the operate task works machine <paramref name="m"/> at <paramref name="site"/> (<see cref="OperatesAt"/>); null
+    /// <paramref name="m"/>: a site with no machine record, such as a seat's.
+    /// </summary>
+    static bool OnOperateTask(in CharacterHot n, CharacterCold cold, string site, Machine? m) =>
+        n.Task == (byte)CharacterTask.Operate && (m is null ? cold.OperateSite == site : OperatesAt(cold, site, m));
+
+    /// <summary>
+    /// The one test of a character operating machine <paramref name="m"/> at <paramref name="site"/>: its operate site, unless it is a "Hauling to"
+    /// (124) hauler there that only fills it (<see cref="FillsInputs"/>: the original's Task_FillMachine is no Task_OperateMachine).
+    /// </summary>
+    static bool OperatesAt(CharacterCold cold, string site, Machine m) => cold.OperateSite == site && !FillsInputs(cold, m);
 
     /// <summary>
     /// Whether a resident stands at training dummy <paramref name="dummy"/> pretend-operating it (<see cref="Ai.AiMind.PretendAt"/>, there as
@@ -1134,9 +1162,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     internal static int JobOperatorsOf(World world, string site)
     {
         var table = world.Characters;
+        var m = world.Machines.Find(site);
         int n = 0;
         for (int i = 0; i < table.HighWater; i++)
-            if (table.Next[i].Alive && table.Next[i].Task == (byte)CharacterTask.Operate && table.Cold(i)?.OperateSite == site) n++;
+            if (table.Next[i].Alive && table.Cold(i) is { } cold && OnOperateTask(in table.Next[i], cold, site, m)) n++;
         return n;
     }
 
@@ -1394,7 +1423,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // Row 152's plan is 93 (Task_FillMachine) into the target storage or machine: when the hauler already carries output that a target takes
         // (state 67 already met), go straight there instead of walking back to the automatic machine to take more (#1812).
         bool autoHaul = cold.Running is { Row: TaskType.OperateAutomaticMachinery } && !AutoHaulDropped(cold, site.Id);
-        if (autoHaul && OutputStorage(world, site, m, cold, n.Position) is { } carryInto) Go(cold, carryInto, null);
+        if (autoHaul && OutputStorage(world, site, m, cold, n.Position, RunningJobReach(cold)) is { } carryInto) Go(cold, carryInto, null);
         else if (!AtWork(world, slot, n, site, m, walkEnded: false)) WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position, slot));
 
         _sweep = true;
@@ -1821,11 +1850,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
+        // A farm needing no work ends its operator's trip and walk (row 87's !62); a "Hauling to" filler fills while the input takes more.
         cold.Operating = false;
+        bool idleFarm = FarmNeedsNoWork(m) && !FillsInputs(cold, m);
         if (Hauling(world, cold) is { } haul)
         {
             cold.OperateToolHeld = false;
-            if (cold.HaulFetch is not null && FarmNeedsNoWork(m))
+            if (cold.HaulFetch is not null && idleFarm)
             {
                 End(world, i);
                 return;
@@ -1848,7 +1879,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         if (!AtWork(world, i, n, site, m, WalkEnded(n)))
         {
-            if (FarmNeedsNoWork(m)) End(world, i);
+            if (idleFarm) End(world, i);
             return;
         }
 
@@ -1868,7 +1899,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (Settings.AutoHaul && StartHaul(world, cold, n.Position, site, m)) return;
 
         // An empty input nobody can fill ends the operating (the plan step on 87's !62): the order leaves, a job is blocked (#2084).
-        if (FarmNeedsNoWork(m) || EmptyUnfilled(world, site, m, cold))
+        if (FarmNeedsNoWork(m) || EmptyUnfilled(world, site, m, cold, RunningJobReach(cold)))
         {
             End(world, i);
             return;
@@ -1878,10 +1909,18 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// The use of a machine that is not worked for output (a turret, a training dummy, a seat, an automatic machine); false for any other.
+    /// The use of a machine that is not worked for output (one its "Hauling to" hauler fills, a turret, a training dummy, a seat, an automatic
+    /// machine); false for any other.
     /// </summary>
     bool UseSpecial(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
     {
+        // A machine worked by hand whose "Hauling to" (124) hauler stands at it, an operable one or not: it fills the inputs and works nothing.
+        if (FillsInputs(cold, m))
+        {
+            Fill(world, ref n, cold, site, m);
+            return true;
+        }
+
         // A turret: manned, facing it; the combat system fires it (docs/simulation.md "Combat", turrets). Its gunner counts as an operator, so it
         // draws its power.
         if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction)
@@ -1928,6 +1967,22 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         Haul(world, i, ref n, cold, site, m);
         return true;
+    }
+
+    /// <summary>
+    /// Whether the character runs a "Hauling to" (124) job or order at machine <paramref name="m"/> that its hauler fills
+    /// (<see cref="FilledByHauler"/>): it holds no tool, puts in and fetches the inputs (<see cref="StartHaul"/>, taking none of the output: row
+    /// 124 plans no 92) and is no operator of it (<see cref="OperatesAt"/>).
+    /// </summary>
+    static bool FillsInputs(CharacterCold cold, Machine m) => cold.Running is { Row: TaskType.OperateStorage } && FilledByHauler(m);
+
+    /// <summary>
+    /// A "Hauling to" hauler at a machine it fills (<see cref="FillsInputs"/>), between trips.
+    /// </summary>
+    void Fill(World world, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m)
+    {
+        cold.OperateToolHeld = false;
+        if (!StartHaul(world, cold, n.Position, site, m, fillOnly: true) && n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = FacingTo(n, site);
     }
 
     /// <summary>
@@ -3547,9 +3602,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Put an item into a container's grid (<see cref="ContainerAccess.ContainerFor"/>): at a free cell, or with X below 0 where it first fits
-    /// (<see cref="PutInMachine.Count"/> units); a bag or limb item is refused like the machine's, a bag holding items as any building grid does
-    /// (<see cref="InventoryCommands.SiteGridRefusal"/>). A worn item re-dresses the character, so a weapon put away leaves its hand (#761). Any
-    /// container takes it, a building shop's stock one too, whose goods it then joins, as the original
+    /// (<see cref="PutInMachine.Count"/> units); a bag or limb item is refused like the machine's, and a bag holding items by a bag on the ground
+    /// (the original refuses it only into a CONTAINER's inventory; a building's grid takes it). A worn item re-dresses the character, so a weapon
+    /// put away leaves its hand (#761). Any container takes it, a building shop's stock one too, whose goods it then joins, as the original
     /// (docs/game/locks.md "Containers"); its stolen mark as <see cref="PutInGrid"/>.
     /// </summary>
     void PutInContainer(World world, Locks.Fixture container, CharacterCold cold, PutInMachine put)
@@ -3558,22 +3613,21 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         var root = cold.Inventory!;
         var storage = container.Contents!;
-        var item = root.All().ElementAtOrDefault(put.Item.Index);
         var token = put.Item;
-        if (item is null || item.Record != token.Record || item.Section != token.Section || item.X != token.X || item.Y != token.Y
-            || item.Quantity != token.Quantity || item.LockedOn ||
+        var item = Player.HeldItems.Find(root.All(), token, checkQuality: false);
+        if (item is null || item.LockedOn ||
             !InventoryCommands.IsMovableSection(item.Section) || item.Contents is not null && item.Section == "backpack_attach") return;
         var owner = root.Items.Contains(item) ? root : root.Backpack?.Contents;
         if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
         if (ModKeeps(world, put.Site, container, item, cold, put.Character, StorageUse.Put)) return;
 
-        if (InventoryCommands.SiteGridRefusal(item) is { } refused)
+        string section = GroundBags.IsKey(put.Site) ? "backpack_content" : "main";
+        if (InventoryCommands.SlotRefusal(section, item) is { } refused)
         {
-            world.Post(put, refused);
+            if (refused.Length > 0) world.Post(put, refused);
             return;
         }
 
-        string section = GroundBags.IsKey(put.Site) ? "backpack_content" : "main";
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
         if (!PutInGrid(owner, item, storage, put, Player.HeldItemTheft.PutMark(item, container.Owner), section)) return;
 
@@ -3712,11 +3766,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
 
         var root = cold.Inventory!;
-        var item = root.All().ElementAtOrDefault(put.Item.Index);
         var token = put.Item;
-        if (item is null || item.Record != token.Record || item.Section != token.Section || item.X != token.X || item.Y != token.Y
-            || item.Quantity != token.Quantity || item.LockedOn ||
-            !InventoryCommands.IsMovableSection(item.Section)) return;
+        var item = Player.HeldItems.Find(root.All(), token, checkQuality: false);
+        if (item is null || item.LockedOn || !InventoryCommands.IsMovableSection(item.Section)) return;
         var owner = root.Items.Contains(item) ? root : root.Backpack?.Contents;
         if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
 
@@ -3746,17 +3798,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Puts an item into the machine's storage grid (<see cref="PutInGrid"/>); a storage refuses what it does not take by hand, and a bag holding
-    /// items (<see cref="InventoryCommands.SiteGridRefusal"/>). False when nothing moved.
+    /// Puts an item into the machine's storage grid (<see cref="PutInGrid"/>); a storage refuses what it does not take by hand. A bag holding items
+    /// goes in: the original refuses one only into a CONTAINER's inventory. False when nothing moved.
     /// </summary>
     static bool PutInStorage(World world, Machine m, Inventory owner, ItemInstance item, PutInMachine put)
     {
         if (m.Storage is not { } storage || m.Closed || item.Contents is not null && item.Section == "backpack_attach") return false;
-        if (InventoryCommands.SiteGridRefusal(item) is { } refused)
-        {
-            world.Post(put, refused);
-            return false;
-        }
 
         if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type))
         {

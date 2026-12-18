@@ -23,6 +23,14 @@ sealed record BenchRow(
     string Fingerprint, bool Legacy, string Data, string? Summary);
 
 /// <summary>
+/// A stored session as <c>GET /bench/data</c> is built from it (no sender, fingerprint or summary): <paramref name="Machine"/> and
+/// <paramref name="Data"/> are JSON text.
+/// </summary>
+sealed record BenchSessionText(
+    long Id, DateTimeOffset At, string Handle, string Machine, string Platform, string Scenario, string Target, string Tier, int Version,
+    bool Legacy, string Data);
+
+/// <summary>
 /// The feedback and benchmark tables in PostgreSQL. Reporters and benchmark senders are only ever stored as salted hashes.
 /// </summary>
 sealed class Store(NpgsqlDataSource db)
@@ -318,18 +326,26 @@ sealed class Store(NpgsqlDataSource db)
     }
 
     /// <summary>
-    /// Every benchmark session without its sender and summary, newest first.
+    /// Every benchmark session without its sender and summary, newest first, read one row at a time with its JSON columns as text.
     /// </summary>
-    public async Task<List<BenchSession>> BenchSessions()
+    public async IAsyncEnumerable<BenchSessionText> BenchSessions()
     {
         await using var cmd = db.CreateCommand("""
-            select id, at, handle, machine::text, platform, scenario, target, tier, version, fingerprint, legacy, data::text
+            select id, at, handle, machine::text, platform, scenario, target, tier, version, legacy, data::text
             from bench_session order by at desc, id desc
             """);
         await using var r = await cmd.ExecuteReaderAsync();
-        var sessions = new List<BenchSession>();
-        while (await r.ReadAsync()) sessions.Add(ReadBenchSession(r));
-        return sessions;
+        while (await r.ReadAsync()) yield return ReadBenchSession(r);
+    }
+
+    /// <summary>
+    /// The stored runs (or legacy rows) of session <paramref name="id"/> as JSON text, null when there is no such session.
+    /// </summary>
+    public async Task<string?> BenchSessionData(long id)
+    {
+        await using var cmd = db.CreateCommand("select data::text from bench_session where id = $1");
+        cmd.Parameters.Add(new() { Value = id });
+        return await cmd.ExecuteScalarAsync() as string;
     }
 
     /// <summary>
@@ -380,29 +396,23 @@ sealed class Store(NpgsqlDataSource db)
     }
 
     /// <summary>
-    /// The session at the reader's row, its JSON columns parsed.
+    /// The session at the reader's row.
     /// </summary>
-    static BenchSession ReadBenchSession(NpgsqlDataReader r)
+    static BenchSessionText ReadBenchSession(NpgsqlDataReader r)
     {
-        return new BenchSession(
+        return new BenchSessionText(
             r.GetInt64(0),
             r.GetFieldValue<DateTimeOffset>(1),
             r.GetString(2),
-            ParseJson(r.GetString(3)),
+            r.GetString(3),
             r.GetString(4),
             r.GetString(5),
             r.GetString(6),
             r.GetString(7),
             r.GetInt32(8),
-            r.GetString(9),
-            r.GetBoolean(10),
-            ParseJson(r.GetString(11)));
+            r.GetBoolean(9),
+            r.GetString(10));
     }
-
-    /// <summary>
-    /// JSON text read from a <c>jsonb</c> column as an element that outlives its document.
-    /// </summary>
-    static JsonElement ParseJson(string text) => JsonSerializer.Deserialize(text, ReportsJson.Default.JsonElement);
 
     #endregion
 }

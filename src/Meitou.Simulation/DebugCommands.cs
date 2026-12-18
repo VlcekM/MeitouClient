@@ -132,6 +132,11 @@ public sealed record DebugFastBuild(bool On) : DebugCommand;
 public sealed record DebugFastCraft(bool On) : DebugCommand;
 
 /// <summary>
+/// Turns the debug "Free building" on or off (<see cref="PlayerState.FreeBuild"/>): while on, the faction's sites need no materials.
+/// </summary>
+public sealed record DebugFreeBuild(bool On) : DebugCommand;
+
+/// <summary>
 /// Discovers every placed town (not nests) for the giving seat's faction, as reading a map does: each new one is marked recently discovered.
 /// </summary>
 public sealed record DebugDiscoverTowns : DebugCommand;
@@ -987,7 +992,6 @@ static class DebugCheats
                     break;
                 }
 
-                world.MeitouLimit.Admit(world, laid);
                 world.GroundItems.Place(laid, lay.At, lay.Yaw, null, -1);
                 break;
             case DebugPutItem put when data is not null:
@@ -1112,6 +1116,9 @@ static class DebugCheats
                 break;
             case DebugFastCraft fastCraft:
                 faction.FastCraft = fastCraft.On;
+                break;
+            case DebugFreeBuild freeBuild:
+                faction.FreeBuild = freeBuild.On;
                 break;
             case DebugGigachadmode chad:
                 (faction.StatsTo1000, faction.AutoHeal) = (chad.On, chad.On);
@@ -1410,7 +1417,7 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// Puts a new item into a registered container, held to the server's Meitou limit (<see cref="Trading.MeitouLimit"/>).
+    /// Puts a new item into a registered container.
     /// </summary>
     static void Put(World world, PopulationData data, DebugPutItem put)
     {
@@ -1426,7 +1433,6 @@ static class DebugCheats
             return;
         }
 
-        world.MeitouLimit.Admit(world, stored);
         if (!box.Add(stored)) world.Post(put, $"{put.Quantity} x {stored.Name} did not fit into {put.Container}.");
     }
 
@@ -1446,7 +1452,6 @@ static class DebugCheats
 
         if (!SetQuality(world, give, data, give.Exact, give.Quality, item)) return;
 
-        world.MeitouLimit.Admit(world, item);
         var wearer = table.Cold(owner);
         bool shut = Items.InventoryCommands.MainClosed(wearer);
         if (give.Equip && item.Type == FcsRecordType.Container && item.Contents is not null)

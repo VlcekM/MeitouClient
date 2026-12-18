@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Numerics;
 using DotRecast.Recast;
 
@@ -39,8 +38,8 @@ internal sealed class NavTileSpans : IDisposable
     public NavTileSpans(in NavTileGrid grid, int capacity)
     {
         Grid = grid;
-        _starts = ArrayPool<int>.Shared.Rent(grid.Width * grid.Height + 1);
-        _spans = ArrayPool<NavSpan>.Shared.Rent(capacity);
+        _starts = NavTilePool.Ints.Rent(grid.Width * grid.Height + 1);
+        _spans = NavTilePool.Spans.Rent(capacity);
         _starts[0] = 0;
     }
 
@@ -112,7 +111,7 @@ internal sealed class NavTileSpans : IDisposable
     /// </summary>
     public void Dispose()
     {
-        ArrayPool<int>.Shared.Return(_starts);
-        ArrayPool<NavSpan>.Shared.Return(_spans);
+        NavTilePool.Ints.Return(_starts);
+        NavTilePool.Spans.Return(_spans);
     }
 }

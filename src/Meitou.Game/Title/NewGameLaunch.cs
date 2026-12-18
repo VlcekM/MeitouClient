@@ -177,6 +177,9 @@ sealed class NewGameLaunch(GameHost host)
                 host.Saves.StartedNew();
                 host.Session.Clock.SetTime(Simulation.Session.GameClock.DefaultStartDay, Simulation.Session.GameClock.DefaultStartHour);
 
+                // The weather starts over for this world (WorldWeather.ForNewWorld): nothing of the world played before carries over.
+                host.ActiveWeather?.ForNewWorld([], (int)Simulation.Session.GameClock.DefaultStartDay, Simulation.Session.GameClock.DefaultStartHour);
+
                 var lead = host.LocalSession.World.Characters.Previous[spawned!.Leader.Slot].Position;
                 var view = host.Session.Camera.Current;
                 host.Session.Camera.Place(new Vector2(lead.X, lead.Z), view.Yaw, view.Pitch, view.Distance, lead.Y);

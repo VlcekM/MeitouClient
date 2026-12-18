@@ -8881,12 +8881,6 @@ msgstr "드래그하여 색조 조정"
 msgid "Server"
 msgstr "서버"
 
-msgid "Workers carry what no storage takes"
-msgstr "창고가 받지 않는 산출물도 작업자가 들고 있기"
-
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful(게임과 동일): 산출물을 받는 창고가 없으면 작업자는 가득 찬 농장, 광산, 기계 앞에서 멈춥니다. Meitou: 작업자가 산출물을 직접 들고 인벤토리가 가득 찰 때까지 계속 일합니다."
-
 msgid "Race"
 msgstr "종족"
 
@@ -9713,6 +9707,9 @@ msgstr "@이름 으로 그 플레이어를 멘션합니다(Tab으로 이름 완�
 msgid "@location puts your camera's map position in the message."
 msgstr "@location 은 카메라의 지도 위치를 메시지에 넣습니다."
 
+msgid "#text shouts your message."
+msgstr "#텍스트 로 메시지를 외칩니다."
+
 msgid "/players opens the list of players."
 msgstr "/players 는 플레이어 목록을 엽니다."
 
@@ -9999,6 +9996,15 @@ msgstr "Discord 이름이나 GitHub 계정이 없으면 이 보고에 대해 물
 msgid "You have {1} mods: please check that none of them causes this before sending."
 msgstr "모드가 {1}개 있습니다. 보내기 전에 그중 어느 것도 원인이 아닌지 확인해 주세요."
 
+msgid "Mods active"
+msgstr "모드 활성화됨"
+
+msgid "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending."
+msgstr "모드가 활성화되어 있어 모드가 이 버그의 원인일 수 있습니다. 보내기 전에 모드 없이도 일어나는지 확인해 주시면 도움이 됩니다."
+
+msgid "Go back"
+msgstr "돌아가기"
+
 msgid "Attach a save ({1})"
 msgstr "저장 파일 첨부 ({1})"
 
@@ -10041,11 +10047,8 @@ msgstr "이쪽도 선포하면 전쟁이 시작됩니다."
 msgid "Age"
 msgstr "나이"
 
-msgid "A server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "서버 관리자가 당신의 Meitou {1}을(를) 공용 풀로 되돌렸습니다. 이제 {2}입니다."
-
-msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "당신이 오프라인인 동안 서버 관리자가 당신의 Meitou {1}을(를) 공용 풀로 되돌렸습니다. 이제 {2}입니다."
+msgid "This player is carrying a Meitou weapon"
+msgstr "이 플레이어는 Meitou 무기를 소지하고 있습니다"
 
 msgid "Waiting for coworkers"
 msgstr "동료를 기다리는 중"
@@ -10079,3 +10082,156 @@ msgstr "하이브 출입구 마개 {1}"
 
 msgid "Barrel Table {1}"
 msgstr "통 탁자 {1}"
+
+msgid "Haul to storage"
+msgstr "보관 장소"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "캐릭터가 물건을 넣거나 가져올 때 스스로 고르는 보관함. 비공개: 자기 세력의 것만. 동맹: 동맹 세력이 공개한 보관함도. 공개: 공개된 모든 보관함. 명령과 작업은 제한되지 않습니다."
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "암살 실패 시 반격 유발"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "깨어 있는 비우호적 NPC에게 암살을 실패하면 상대가 당신을 위협으로 간주해 반격하거나 도주합니다. 원작에서는 범죄를 신고하지 않는 중립 NPC가 대사로 적대하기 전까지 실패한 시도를 무시합니다."
+
+msgid "Hive Queens can eat"
+msgstr "하이브 여왕 식사 허용"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "하이브 여왕처럼 배고픔 비율이 있는 로봇 종족이 음식을 먹고 보관함에서 가져올 수 있게 합니다. 끄면 로봇 종족이 전혀 먹지 않아 포획하거나 영입한 하이브 여왕이 굶어 죽습니다."
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (최대 {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (최대 {2})"
+
+msgid "Characters per player"
+msgstr "플레이어당 캐릭터 수"
+
+msgid "Character and squad limits must be numbers from {1} to {2}."
+msgstr "캐릭터 및 분대 제한은 {1}에서 {2} 사이의 숫자여야 합니다."
+
+msgid "Status icons"
+msgstr "상태 아이콘"
+
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "분대 초상화에 부상 십자가와 수면 아이콘을 표시합니다."
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "자신의 화면에만 적용됩니다. 다른 플레이어에게는 그대로 보입니다."
+
+msgid "Shop stock:"
+msgstr "상점 재고:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "켜짐: 이 보관함의 아이템은 같은 건물이나 거점의 상점 카운터를 통해 판매할 수 있습니다. 꺼짐: 상점에서 판매하지 않습니다."
+
+msgid "Offer to Pick Up"
+msgstr "들어 올리기 제안"
+
+msgid "Cancel Pick Up Offer"
+msgstr "들어 올리기 제안 취소"
+
+msgid "Pick up offer"
+msgstr "들어 올리기 제안"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1} ({2})이(가) {3}을(를) 들어 올리려 합니다"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1}이(가) {2}을(를) 들어 올리려 합니다"
+
+msgid "Offered to pick up {1}."
+msgstr "{1}을(를) 들어 올리겠다고 제안했습니다."
+
+msgid "No selected character can carry."
+msgstr "선택한 캐릭터 중 운반할 수 있는 캐릭터가 없습니다."
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1}이(가) 들어 올리기 제안을 수락했습니다."
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1}이(가) 들어 올리기 제안을 거절했습니다."
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1}이(가) 더 이상 {2}을(를) 운반할 수 없습니다."
+
+msgid "Have the carrier put this character down."
+msgstr "운반자가 이 캐릭터를 내려놓게 합니다."
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "보관 장소: {1}. 클릭하여 비공개, 동맹, 공개 전환."
+
+msgid "Mic muted"
+msgstr "마이크 음소거됨"
+
+msgid "Unmute voice"
+msgstr "음성 음소거 해제"
+
+msgid "Mute voice"
+msgstr "음성 음소거"
+
+msgid "{1} · voice muted"
+msgstr "{1} · 음성 음소거됨"
+
+msgid "voice muted"
+msgstr "음성 음소거됨"
+
+msgid "Voice volume"
+msgstr "음성 볼륨"
+
+msgid "Microphone gain"
+msgstr "마이크 게인"
+
+msgid "Voice threshold"
+msgstr "음성 감지 임계값"
+
+msgid "Proximity voice chat"
+msgstr "근접 음성 채팅"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "멀티플레이에서 가까운 플레이어와 3D 공간 오디오로 대화합니다."
+
+msgid "Voice mode"
+msgstr "음성 모드"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "눌러서 말하기: 키를 누르고 있는 동안 전송합니다. 음성 감지: 말할 때 자동으로 전송합니다."
+
+msgid "Voice activation"
+msgstr "음성 감지"
+
+msgid "Push to talk"
+msgstr "눌러서 말하기"
+
+msgid "Push To Talk"
+msgstr "눌러서 말하기"
+
+msgid "Toggle Voice Mute"
+msgstr "마이크 음소거 전환"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "다른 플레이어의 근접 음성 채팅 재생 볼륨입니다."
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "전송 전 마이크에 적용되는 입력 게인입니다."
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "음성 감지 모드에서 마이크가 열리기 위한 최소 음량입니다."
+
+msgid "Input device"
+msgstr "입력 장치"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "멀티플레이 근접 음성 채팅에 사용할 마이크입니다. 자동: 시스템 기본 입력 장치."
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "서버에서: 누르고 있으면 근접 음성 채팅으로 말합니다 (눌러서 말하기 모드)."
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "서버에서: 근접 음성 채팅용 마이크를 음소거하거나 해제합니다."
+
+msgid "Speaking"
+msgstr "말하는 중"

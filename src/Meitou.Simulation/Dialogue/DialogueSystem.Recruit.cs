@@ -99,8 +99,11 @@ public sealed partial class DialogueSystem
     static void ExtraSquadAtTheCap(World world, PopulationData data, PlayerFaction faction, Squad active)
     {
         var limits = data.Bodies;
-        if (SquadManagement.CappedHeads(world, faction) >= SquadManagement.HeadCap(world, faction, limits.MaxFactionSize) || active.Members.Count + 1 <= limits.MaxSquadSize
-            || SquadManagement.LedSquads(world, faction).Count < limits.MaxSquads)
+        int maxSquadSize = SquadManagement.SquadSizeCap(world, limits.MaxSquadSize);
+        int maxSquads = SquadManagement.MaxSquadsCap(world, limits.MaxSquads);
+        if (SquadManagement.CappedHeads(world, faction) >= SquadManagement.HeadCap(world, faction, limits.MaxFactionSize)
+            || active.Members.Count + 1 <= maxSquadSize
+            || SquadManagement.LedSquads(world, faction).Count < maxSquads)
         {
             return;
         }
@@ -124,7 +127,7 @@ public sealed partial class DialogueSystem
         if (!table.IsAlive(id)) return $"{cold.Name} is dead";
         if (!Recruitable(world, data, slot)) return $"{cold.Name} has no dialogue that makes them join";
         if (ActiveSquad(world, seat) is not { } squad) return "you have no squad";
-        if (squad.Members.Count >= data.Bodies.MaxSquadSize) return "your squad is full";
+        if (squad.Members.Count >= SquadManagement.SquadSizeCap(world, data.Bodies.MaxSquadSize)) return "your squad is full";
         return null;
     }
 
@@ -160,7 +163,7 @@ public sealed partial class DialogueSystem
         if (RecruitSquad(world, data, seat, talker) is not { } squad) return false;
 
         ExtraSquadAtTheCap(world, data, faction, squad);
-        if (squad.Members.Count >= data.Bodies.MaxSquadSize || !seat.MayControl(squad.Id))
+        if (squad.Members.Count >= SquadManagement.SquadSizeCap(world, data.Bodies.MaxSquadSize) || !seat.MayControl(squad.Id))
         {
             squad = SquadManagement.NewSquad(world, faction, data.Db, table.Next[slot].Position, SquadManagement.FactionName(faction, data));
         }
@@ -179,7 +182,7 @@ public sealed partial class DialogueSystem
         if (!world.IsMultiplayer || talker is not { IsPlayer: true }) return ActiveSquad(world, seat);
 
         if (world.Squads.Find(talker.SquadId) is { Independent: false } own && SquadManagement.Mine(seat.Faction, own)
-            && own.Members.Count < data.Bodies.MaxSquadSize && seat.MayControl(own.Id))
+            && own.Members.Count < SquadManagement.SquadSizeCap(world, data.Bodies.MaxSquadSize) && seat.MayControl(own.Id))
         {
             return own;
         }

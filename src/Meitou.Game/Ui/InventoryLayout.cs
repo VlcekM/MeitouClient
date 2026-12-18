@@ -323,6 +323,7 @@ sealed class InventoryLayout(PlayerInterface player)
     {
         float scale = player.UiScale;
         float pad = MathF.Round(2f * scale);
+        bool localOnly = player.Session.CurrentSnapshot.Rules.LocalHiddenSlots;
         int count = controls.Count;
 
         for (int i = 0; i < count; i++)
@@ -350,9 +351,34 @@ sealed class InventoryLayout(PlayerInterface player)
                     Clip: clip));
             }
 
-            float size = MathF.Min(Math.Clamp(16f * scale, 14f, 22f), MathF.Min(slot.Bounds.Width, slot.Bounds.Height) * 0.55f);
-            var btnRect = new UiRect(slot.Bounds.X + slot.Bounds.Width - size - pad, slot.Bounds.Y + pad, size, size);
+            float size = MathF.Round(MathF.Min(Math.Clamp(16f * scale, 14f, 22f), MathF.Min(slot.Bounds.Width, slot.Bounds.Height) * 0.55f));
+            var btnRect = new UiRect(
+                MathF.Round(slot.Bounds.X + slot.Bounds.Width - size - pad),
+                MathF.Round(slot.Bounds.Y + pad),
+                size,
+                size);
             string tip = hidden ? Loc.Tr("Show slot") : Loc.Tr("Hide slot");
+
+            var props = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["NeedMouse"] = "true",
+                ["StateSelected"] = hidden ? "true" : "false",
+                [SlotHiddenProp] = hidden ? "true" : "false",
+                ["TextAlign"] = "Center",
+            };
+
+            if (localOnly)
+            {
+                props[UiTooltips.Type] = "1";
+                props[UiTooltips.Size] = "2";
+                props[UiTooltips.KeyPrefix + "0"] = tip;
+                props[UiTooltips.KeyPrefix + "1"] = "#777777" + Loc.Tr("Only applies to your own view; other players still see it.");
+            }
+            else
+            {
+                props[UiTooltips.Type] = "0";
+                props[UiTooltips.Text] = tip;
+            }
 
             controls.Add(new UiControl(
                 SlotTogglePrefix + slot.Name,
@@ -362,15 +388,7 @@ sealed class InventoryLayout(PlayerInterface player)
                 SlotToggleActionPrefix + slot.Name,
                 "Kenshi_Button1Skin",
                 true,
-                new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["NeedMouse"] = "true",
-                    ["StateSelected"] = hidden ? "true" : "false",
-                    [SlotHiddenProp] = hidden ? "true" : "false",
-                    ["TextAlign"] = "Center",
-                    [UiTooltips.Type] = "simple",
-                    [UiTooltips.Text] = tip,
-                },
+                props,
                 default,
                 Clip: slot.Clip));
         }

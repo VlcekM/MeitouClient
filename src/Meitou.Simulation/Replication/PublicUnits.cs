@@ -143,7 +143,6 @@ internal static class PublicUnits
         new("Threatened", static c => c.Threatened, static (c, v) => c.Threatened = v),
         new("Attacking", static c => c.Attacking, static (c, v) => c.Attacking = v),
         new("CombatMode", static c => c.CombatMode, static (c, v) => c.CombatMode = v),
-        new("FightsPlayer", static c => c.FightsPlayer, static (c, v) => c.FightsPlayer = v),
         new("NoLootGuilt", static c => c.NoLootGuilt, static (c, v) => c.NoLootGuilt = v),
         new("Shackled", static c => c.Shackled, static (c, v) => c.Shackled = v),
         new("Asleep", static c => c.Asleep, static (c, v) => c.Asleep = v),
@@ -154,6 +153,7 @@ internal static class PublicUnits
         new("WantsToTalk", static c => c.WantsToTalk, static (c, v) => c.WantsToTalk = v),
         new("CanOpenInventory", static c => c.CanOpenInventory, static (c, v) => c.CanOpenInventory = v),
         new("ModOpensInventory", static c => c.ModOpensInventory, static (c, v) => c.ModOpensInventory = v),
+        new("CarriedByConsent", static c => c.CarriedByConsent, static (c, v) => c.CarriedByConsent = v),
     ];
 
     #endregion
@@ -174,18 +174,24 @@ internal static class PublicUnits
     /// <summary>
     /// The unit of the look: a presence bit and the appearance, shared between the sends that hold it.
     /// </summary>
-    static CharacterUnit AppearanceUnit()
+    static CharacterUnit AppearanceUnit() => AppearanceUnit("Appearance", static c => c.Appearance, static (c, v) => c.Appearance = v);
+
+    /// <summary>
+    /// A unit for an optional <see cref="CharacterAppearance"/> member: a presence bit and the appearance, shared between the sends that hold it.
+    /// </summary>
+    internal static CharacterUnit AppearanceUnit(string name, Func<CharacterSnapshot, CharacterAppearance?> get,
+        Action<CharacterSnapshot, CharacterAppearance?> set)
     {
         var codec = WireCodecs.For<CharacterAppearance>();
 
         return new CharacterUnit
         {
-            Name = "Appearance",
-            Members = ["Appearance"],
+            Name = name,
+            Members = [name],
             Write = (_, _, _) => throw new InvalidOperationException("The appearance's bytes are shared, not written."),
-            Read = (r, c, _) => c.Appearance = r.ReadBit() ? codec.Read(r) : null,
-            Copy = static (from, to) => to.Appearance = from.Appearance,
-            Shared = static c => c.Appearance is { } look ? Appearances.GetValue(look, EncodeAppearance) : NoAppearance,
+            Read = (r, c, _) => set(c, r.ReadBit() ? codec.Read(r) : null),
+            Copy = (from, to) => set(to, get(from)),
+            Shared = c => get(c) is { } look ? Appearances.GetValue(look, EncodeAppearance) : NoAppearance,
         };
     }
 

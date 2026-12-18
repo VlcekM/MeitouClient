@@ -94,6 +94,11 @@ public sealed class AudioSystem : IDisposable
     /// The bank player: loads banks, posts events and mixes the voices.
     /// </summary>
     public WwisePlayer Player { get; }
+
+    /// <summary>
+    /// Proximity voice chat mixer blended into the output stream after <see cref="Player"/> (unaffected by Wwise pause ducking or voice caps).
+    /// </summary>
+    public VoiceMixer Voice { get; }
     /// <summary>
     /// The biome, day/night and weather ambience rules.
     /// </summary>
@@ -113,6 +118,11 @@ public sealed class AudioSystem : IDisposable
     public IReadOnlyList<string> OutputDevices => _output.Devices;
 
     /// <summary>
+    /// The microphone capture devices available (refreshed twice a second); empty when OpenAL cannot list them.
+    /// </summary>
+    public IReadOnlyList<string> InputDevices => _output.InputDevices;
+
+    /// <summary>
     /// Plays on the output <paramref name="device"/> from <see cref="OutputDevices"/>; null: the system default, followed when it changes.
     /// </summary>
     public void UseOutputDevice(string? device) => _output.UseDevice(device);
@@ -125,9 +135,10 @@ public sealed class AudioSystem : IDisposable
     /// <summary>
     /// Wires the parts made by <see cref="TryCreate(GameInstall, AudioSettings, out string?)"/> and loads the ambience's start banks.
     /// </summary>
-    AudioSystem(WwisePlayer player, AudioOutput output, MusicDirector music, AudioSettings settings)
+    AudioSystem(WwisePlayer player, VoiceMixer voice, AudioOutput output, MusicDirector music, AudioSettings settings)
     {
         Player = player;
+        Voice = voice;
         this._output = output;
         Music = music;
         Settings = settings;
@@ -163,14 +174,20 @@ public sealed class AudioSystem : IDisposable
             return null;
         }
         var player = new WwisePlayer(library, Path.Combine(install.DataDirectory, "audio"), SampleRate, ReKenshiFile.ModSoundBanks(install));
+        var voice = new VoiceMixer(SampleRate);
         var music = new MusicDirector(player, settings.MusicFrequency, settings.Music);
-        var output = AudioOutput.TryOpen(SampleRate, player.Mix, device, out error);
+        var output = AudioOutput.TryOpen(SampleRate, (mix, frames) =>
+        {
+            player.Mix(mix, frames);
+            voice.Mix(mix, frames);
+        }, device, out error);
         if (output is null)
         {
+            voice.Dispose();
             player.Dispose();
             return null;
         }
-        var system = new AudioSystem(player, output, music, settings);
+        var system = new AudioSystem(player, voice, output, music, settings);
         system.Apply(settings);
         return system;
     }
@@ -302,11 +319,12 @@ public sealed class AudioSystem : IDisposable
         float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value);
 
     /// <summary>
-    /// Closes the output device, then the player.
+    /// Closes the output device, then the voice mixer and the player.
     /// </summary>
     public void Dispose()
     {
         _output.Dispose();
+        Voice.Dispose();
         Player.Dispose();
     }
 }

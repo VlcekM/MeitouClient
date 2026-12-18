@@ -515,7 +515,7 @@ the hover outline, move marker and navmesh debug overlay (Shift+F11).
 `MetalGameLoop` (`Host/MetalGameLoop.cs`) is now a playable loop: WASD/arrows, Q/E, wheel and middle-drag
 move the strategy camera; edge scrolling, left click/box select, right-click move orders and the HUD keys work;
 Ctrl+/ writes one frame's Metal capture (`.gputrace`), Alt+Enter toggles full screen. The view keys are the Controls page's bindings, as on Vulkan:
-`ToggleInterface` (F7) hides the interface, `Screenshot` (F8, Print Screen) saves the picture as `_screens/screenshot_<n>.png`
+`ToggleInterface` (F7) hides the interface, `Screenshot` (F8, Print Screen) saves the picture to `Pictures/Meitou` (falling back to `_screens/screenshot_<n>.png`)
 ([ui-input](game/ui-input.md) "Screenshots"), `ToggleStats` (F11) lists the frame, `CycleProfiler` (F12) cycles the profiler chart (gpu, cpu, off;
 [metal-performance-memory](metal-performance-memory.md#metal-profiler)), `ToggleFps` (unbound; Shift+F9) the fps counter. Insert or Ctrl+` opens the dev console ([ui-input](game/ui-input.md)
 "Dev console"), and the F10 menu's Tools rows open the pick & collision inspector's menu (its hulls drawn by the shared frame) and the interior

@@ -160,6 +160,18 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.SlaveSaleFix, (w, on) => w.SlaveSaleFix = on);
 
     /// <summary>
+    /// "Failed stealth KO provokes retaliation" (<see cref="UserConfig.FixStealthKoRetaliation"/>, <see cref="World.StealthKoRetaliationFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch StealthKoRetaliation = new(c => c.FixStealthKoRetaliation, (c, on) => c.FixStealthKoRetaliation = on,
+        w => w.StealthKoRetaliationFix, (w, on) => w.StealthKoRetaliationFix = on);
+
+    /// <summary>
+    /// "Hive Queens can eat" (<see cref="UserConfig.FixHungryRobotsEat"/>, <see cref="World.HungryRobotsEatFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch HungryRobotsEat = new(c => c.FixHungryRobotsEat, (c, on) => c.FixHungryRobotsEat = on,
+        w => w.HungryRobotsEatFix, (w, on) => w.HungryRobotsEatFix = on);
+
+    /// <summary>
     /// "Talk across shop counters" (<see cref="UserConfig.CounterTalk"/>, <see cref="World.CounterTalk"/>).
     /// </summary>
     internal static readonly WorldSwitch CounterTalk = new(c => c.CounterTalk, (c, on) => c.CounterTalk = on,
@@ -176,12 +188,6 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     /// </summary>
     internal static readonly WorldSwitch FullHaulLoads = new(c => c.FullHaulLoads, (c, on) => c.FullHaulLoads = on,
         w => w.FullHaulLoads, (w, on) => w.FullHaulLoads = on);
-
-    /// <summary>
-    /// "Workers carry what no storage takes" (<see cref="UserConfig.CarryUnstoredOutput"/>, <see cref="World.CarryUnstoredOutput"/>).
-    /// </summary>
-    internal static readonly WorldSwitch CarryUnstoredOutput = new(c => c.CarryUnstoredOutput, (c, on) => c.CarryUnstoredOutput = on,
-        w => w.CarryUnstoredOutput, (w, on) => w.CarryUnstoredOutput = on);
 
     /// <summary>
     /// "Copper drills" (<see cref="UserConfig.CopperDrills"/>, <see cref="World.CopperDrills"/>).
@@ -215,8 +221,8 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
-        SlaveSale, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
-        CarryUnstoredOutput, CopperDrills, StockBuildings,
+        SlaveSale, StealthKoRetaliation, HungryRobotsEat, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
+        CopperDrills, StockBuildings,
     ];
 
     /// <summary>

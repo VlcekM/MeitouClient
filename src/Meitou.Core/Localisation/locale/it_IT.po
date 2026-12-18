@@ -8884,12 +8884,6 @@ msgstr "Trascina per regolare la tonalità"
 msgid "Server"
 msgstr "Server"
 
-msgid "Workers carry what no storage takes"
-msgstr "I lavoratori portano ciò che nessun magazzino accetta"
-
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, come nel gioco: un lavoratore si ferma davanti a una fattoria, miniera o macchina piena quando nessun magazzino ne accetta la produzione. Meitou: porta con sé la produzione e continua a lavorare finché il suo inventario non è pieno."
-
 msgid "Race"
 msgstr "Razza"
 
@@ -9716,6 +9710,9 @@ msgstr "@nome menziona quel giocatore (Tab completa il nome)."
 msgid "@location puts your camera's map position in the message."
 msgstr "@location inserisce nel messaggio la posizione della tua telecamera sulla mappa."
 
+msgid "#text shouts your message."
+msgstr "#testo urla il tuo messaggio."
+
 msgid "/players opens the list of players."
 msgstr "/players apre l'elenco dei giocatori."
 
@@ -10003,6 +10000,15 @@ msgstr "Senza un nome Discord o un account GitHub non possiamo farti domande su 
 msgid "You have {1} mods: please check that none of them causes this before sending."
 msgstr "Hai {1} mod: prima di inviare, controlla che nessuna di esse ne sia la causa."
 
+msgid "Mods active"
+msgstr "Mod attive"
+
+msgid "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending."
+msgstr "Hai delle mod attive e una mod potrebbe causare questo bug. È utile controllare, prima di inviare, se succede anche senza mod."
+
+msgid "Go back"
+msgstr "Indietro"
+
 msgid "Attach a save ({1})"
 msgstr "Allega un salvataggio ({1})"
 
@@ -10045,11 +10051,8 @@ msgstr "La guerra inizia quando la dichiari anche tu."
 msgid "Age"
 msgstr "Età"
 
-msgid "A server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "Un amministratore del server ha restituito il tuo Meitou {1} alla riserva comune: ora è {2}."
-
-msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "Mentre eri offline, un amministratore del server ha restituito il tuo Meitou {1} alla riserva comune: ora è {2}."
+msgid "This player is carrying a Meitou weapon"
+msgstr "Questo giocatore trasporta un'arma Meitou"
 
 msgid "Waiting for coworkers"
 msgstr "In attesa dei colleghi"
@@ -10083,3 +10086,156 @@ msgstr "Tappo di porta dell'alveare {1}"
 
 msgid "Barrel Table {1}"
 msgstr "Tavolo a botte {1}"
+
+msgid "Haul to storage"
+msgstr "Deposita in"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "Quale magazzino scelgono da soli i tuoi personaggi per riporre o prendere oggetti. Privato: solo quelli della tua fazione. Alleato: anche i magazzini che le fazioni alleate hanno reso pubblici. Pubblico: qualsiasi magazzino pubblico. Ordini e lavori non sono limitati."
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "Un KO furtivo fallito provoca reazione"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "Un PNG sveglio e non alleato che non riesci a stordire con l'assassinio ti considera una minaccia e reagisce o fugge. Nel gioco, i PNG neutrali che non segnalano crimini ignorano i tentativi falliti finché il loro dialogo non scatena l'ostilità."
+
+msgid "Hive Queens can eat"
+msgstr "Le Regine dell'Alveare possono mangiare"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "Le razze robotiche con un tasso di fame, come la Regina dell'Alveare, mangiano cibo e lo prendono dai depositi. Disattivato, le razze robotiche non mangiano mai, quindi una Regina catturata o reclutata muore di fame."
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (max {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (max {2})"
+
+msgid "Characters per player"
+msgstr "Personaggi per giocatore"
+
+msgid "Character and squad limits must be numbers from {1} to {2}."
+msgstr "I limiti di personaggi e squadre devono essere numeri da {1} a {2}."
+
+msgid "Status icons"
+msgstr "Icone di stato"
+
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "Mostra la croce di ferita e l'icona del sonno sui ritratti della squadra."
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "Si applica solo alla tua visuale; gli altri giocatori lo vedono comunque."
+
+msgid "Shop stock:"
+msgstr "Scorte negozio:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "Sì: gli oggetti in questo deposito sono disponibili per la vendita tramite il bancone nello stesso edificio o avamposto. No: non venduti dal negozio."
+
+msgid "Offer to Pick Up"
+msgstr "Offri di raccogliere"
+
+msgid "Cancel Pick Up Offer"
+msgstr "Annulla offerta di raccolta"
+
+msgid "Pick up offer"
+msgstr "Offerta di raccolta"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1} ({2}) vuole raccogliere {3}"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1} vuole raccogliere {2}"
+
+msgid "Offered to pick up {1}."
+msgstr "Offerto di raccogliere {1}."
+
+msgid "No selected character can carry."
+msgstr "Nessun personaggio selezionato può trasportare."
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1} ha accettato l'offerta di raccolta."
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1} ha rifiutato l'offerta di raccolta."
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1} non può più trasportare {2}."
+
+msgid "Have the carrier put this character down."
+msgstr "Fai posare questo personaggio a chi lo trasporta."
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "Deposita in: {1}. Clicca per cambiare tra Privato, Alleato e Pubblico."
+
+msgid "Mic muted"
+msgstr "Microfono muto"
+
+msgid "Unmute voice"
+msgstr "Riattiva voce"
+
+msgid "Mute voice"
+msgstr "Silenzia voce"
+
+msgid "{1} · voice muted"
+msgstr "{1} · voce silenziata"
+
+msgid "voice muted"
+msgstr "voce silenziata"
+
+msgid "Voice volume"
+msgstr "Volume voce"
+
+msgid "Microphone gain"
+msgstr "Guadagno microfono"
+
+msgid "Voice threshold"
+msgstr "Soglia vocale"
+
+msgid "Proximity voice chat"
+msgstr "Chat vocale di prossimità"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "Parla con i giocatori vicini in multigiocatore con audio spaziale 3D."
+
+msgid "Voice mode"
+msgstr "Modalità vocale"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "Premi per parlare: trasmette finché il tasto è tenuto premuto. Attivazione vocale: trasmette automaticamente quando parli."
+
+msgid "Voice activation"
+msgstr "Attivazione vocale"
+
+msgid "Push to talk"
+msgstr "Premi per parlare"
+
+msgid "Push To Talk"
+msgstr "Premi per parlare"
+
+msgid "Toggle Voice Mute"
+msgstr "Silenzia microfono"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "Volume di riproduzione della chat vocale di prossimità degli altri giocatori."
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "Guadagno in ingresso applicato al microfono prima della trasmissione."
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "Volume minimo necessario per attivare il microfono in modalità di attivazione vocale."
+
+msgid "Input device"
+msgstr "Dispositivo di ingresso"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "Il microfono usato per la chat vocale di prossimità in multigiocatore. Automatico: l'ingresso predefinito di sistema."
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "Su un server: tieni premuto per parlare nella chat vocale di prossimità (modalità premi per parlare)."
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "Su un server: silenzia o riattiva il microfono nella chat vocale di prossimità."
+
+msgid "Speaking"
+msgstr "Sta parlando"

@@ -11,7 +11,8 @@ namespace Meitou.Game.Ui;
 /// The overview's AI tab (docs/game/ai-tasks.md "Squad AI options"): a tick button per squad AI option in <c>AIOptions</c>, the hovered one's
 /// tooltip (a static tooltip, PlayerInterface.TooltipRuntime.AddHoverLabel) in <c>AIToolTip</c> (captions and tooltips are the original's,
 /// <c>FUN_140005e11</c>; the row order follows their order in the exe, <b>Observed</b>), the mods' tick buttons after them, and the Follow
-/// Formation combo. The changes are <see cref="SquadAiCommand"/>s and <see cref="SquadFormationCommand"/>s, and the mods' own commands.
+/// Formation combo, then (Meitou's, while the world has more than one human faction) the Haul to storage line. The changes are
+/// <see cref="SquadAiCommand"/>s, <see cref="SquadFormationCommand"/>s and <see cref="HaulReachCommand"/>s, and the mods' own commands.
 /// </summary>
 sealed class SquadAiTab(PlayerInterface player)
 {
@@ -56,6 +57,50 @@ sealed class SquadAiTab(PlayerInterface player)
         [(SquadFormation.Random, "Random"), (SquadFormation.Military, "Military"), (SquadFormation.Caravan, "Caravan")];
 
     /// <summary>
+    /// The Haul to storage choices in their order on both UI styles (<see cref="HaulReach"/>).
+    /// </summary>
+    internal static readonly (HaulReach Reach, string Caption)[] HaulReachItems =
+        [(HaulReach.Private, "Private"), (HaulReach.Ally, "Ally"), (HaulReach.Public, "Public")];
+
+    /// <summary>
+    /// The Haul to storage line's tooltip.
+    /// </summary>
+    internal static string HaulReachTip => Loc.Tr("Which storage your characters pick on their own to put away or fetch items. Private: only your "
+        + "faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited.");
+
+    /// <summary>
+    /// Whether the AI tab shows Haul to storage: the world has more than one human faction (with one, nobody else's storage is there to tell apart).
+    /// </summary>
+    internal static bool ShowsHaulReach(Meitou.Simulation.WorldSnapshot snapshot) => snapshot.HumanFactions.Count >= 2;
+
+    /// <summary>
+    /// The localised caption of <paramref name="reach"/>.
+    /// </summary>
+    internal static string HaulReachCaption(HaulReach reach) => reach switch
+    {
+        HaulReach.Ally => Loc.Tr("Ally"),
+        HaulReach.Public => Loc.Tr("Public"),
+        _ => Loc.Tr("Private"),
+    };
+
+    /// <summary>
+    /// The next <see cref="HaulReach"/> choice in cycle order (<c>Private</c> -> <c>Ally</c> -> <c>Public</c> -> <c>Private</c>).
+    /// </summary>
+    internal static HaulReach NextHaulReach(HaulReach current) =>
+        HaulReachItems[(Math.Max(0, Array.FindIndex(HaulReachItems, h => h.Reach == current)) + 1) % HaulReachItems.Length].Reach;
+
+    /// <summary>
+    /// Tooltip for a per-job Haul to storage cycle button showing its effective <paramref name="reach"/>.
+    /// </summary>
+    internal static string JobHaulReachTip(HaulReach reach) =>
+        Loc.Tr("Haul to storage: {1}. Click to cycle Private, Ally, Public.", HaulReachCaption(reach));
+
+    /// <summary>
+    /// The press action of the faithful Haul to storage button: the next choice.
+    /// </summary>
+    const string HaulReachAction = "ai-haul-reach";
+
+    /// <summary>
     /// The formation combo box's widget name in the overview layout.
     /// </summary>
     const string FormationCombo = "FormationCombo";
@@ -94,7 +139,8 @@ sealed class SquadAiTab(PlayerInterface player)
         int rows = AiOptionRows.Length + _modOptions.Count;
 
         // The original's panel is sized for its nine lines and the formation; lines shrink when the Meitou-only and the mods' ones do not fit.
-        float line = MathF.Min(MathF.Max(22, 30 * player.UiScale), panel.Bounds.Height / (rows + 1));
+        bool haul = ShowsHaulReach(snapshot);
+        float line = MathF.Min(MathF.Max(22, 30 * player.UiScale), panel.Bounds.Height / (rows + (haul ? 2 : 1)));
 
         for (int i = 0; i < AiOptionRows.Length; i++)
         {
@@ -113,6 +159,30 @@ sealed class SquadAiTab(PlayerInterface player)
         }
 
         AddFormationRow(controls, panel.Bounds, rows * line, line - 4);
+        if (haul) AddHaulReachRow(controls, panel.Bounds, snapshot.HaulReach, (rows + 1) * line, line - 4);
+    }
+
+    /// <summary>
+    /// The Haul to storage line under the formation's: its caption on the left and, where the formation's combo stands, a button naming the
+    /// faction's choice that moves to the next one (Private, Ally, Public, then Private again); the tooltip in <c>AIToolTip</c>.
+    /// </summary>
+    static void AddHaulReachRow(List<UiControl> controls, UiRect panel, HaulReach current, float top, float height)
+    {
+        const float width = 0.35f;
+        var tip = UiTooltips.TextProperties(HaulReachTip, "static:AIToolTip");
+        var labelBounds = new UiRect(panel.X + 6, panel.Y + top, panel.Width * (0.97f - width) - 6, height);
+        controls.Add(new("ai-haul-reach-label", "TextBox", labelBounds, Loc.Tr("Haul to storage"), "", "Kenshi_TextboxStandardText", true,
+            new Dictionary<string, string>(tip) { ["TextAlign"] = "Left VCenter" }, Vector4.Zero, Pickable: true, Clip: panel));
+
+        int i = Math.Max(0, Array.FindIndex(HaulReachItems, h => h.Reach == current));
+        var buttonBounds = new UiRect(panel.X + panel.Width * (0.97f - width), panel.Y + top, panel.Width * width, height);
+        var properties = new Dictionary<string, string>(tip)
+        {
+            ["FontName"] = "Kenshi_PaintedTextFont_Medium",
+            ["TextAlign"] = "Center",
+        };
+        controls.Add(new("ai-haul-reach", "Button", buttonBounds, Loc.Tr(HaulReachItems[i].Caption), HaulReachAction, "Kenshi_Button1Skin", true,
+            properties, Vector4.Zero, Pickable: true, Clip: panel));
     }
 
     /// <summary>
@@ -189,6 +259,14 @@ sealed class SquadAiTab(PlayerInterface player)
             if (int.TryParse(e.Text, CultureInfo.InvariantCulture, out int formation) && Enum.IsDefined((SquadFormation)formation))
                 player.Say(new SquadFormationCommand((SquadFormation)formation) { Tick = player.Session.CommandTick });
 
+            return;
+        }
+
+        if (e.Action == HaulReachAction)
+        {
+            var current = player.Session.CurrentSnapshot.HaulReach;
+            int next = (Math.Max(0, Array.FindIndex(HaulReachItems, h => h.Reach == current)) + 1) % HaulReachItems.Length;
+            player.Say(new HaulReachCommand(HaulReachItems[next].Reach) { Tick = player.Session.CommandTick });
             return;
         }
 

@@ -80,6 +80,18 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
     public Hand EmployerHand { get; init; } = Hand.Null;
 
     /// <summary>
+    /// Whether <see cref="TargetHand"/> is a clan's character the clans' sidecar named (<see cref="WithClanContract"/>): the original's files get
+    /// the null handle for it.
+    /// </summary>
+    internal bool ClanTarget { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="EmployerHand"/> is a clan's character the clans' sidecar named (<see cref="WithClanContract"/>): the original's files get
+    /// the null handle for it.
+    /// </summary>
+    internal bool ClanEmployer { get; init; }
+
+    /// <summary>
     /// The mission target is the mission town (<c>Contract_DefendPlayerBase</c>, <see cref="Blackboard.AimMissionAtTown"/>): the town's hand is
     /// written under both keys.
     /// </summary>
@@ -136,6 +148,34 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
     static bool CampaignOnly(int signal) => signal is 1 or 25 or 19 or 20 or 32 or 31;
 
     /// <summary>
+    /// The saved AI with the clans' characters its contract names (the clans' sidecar's <c>contracts</c> rows, docs/formats/save.md "Clans") put
+    /// where the record holds the null handle, as the original's files cannot name a clan's character. The one way to lay those rows over a
+    /// platoon record's contract; never set <see cref="TargetHand"/> or <see cref="EmployerHand"/> from the rows directly.
+    /// </summary>
+    internal static AiSave? WithClanContract(AiSave? read, (Hand Target, Hand Employer) clan)
+    {
+        if (read is not { Contract: not null }) return read;
+
+        bool target = read.TargetHand.IsNull && !clan.Target.IsNull;
+        bool employer = read.EmployerHand.IsNull && !clan.Employer.IsNull;
+        if (!target && !employer) return read;
+
+        return read with
+        {
+            TargetHand = target ? clan.Target : read.TargetHand,
+            EmployerHand = employer ? clan.Employer : read.EmployerHand,
+            ClanTarget = target,
+            ClanEmployer = employer,
+        };
+    }
+
+    /// <summary>
+    /// The AI a squad is saved with: its blackboard's (<see cref="Of(Blackboard?)"/>), else the save's it has not applied yet. The one way to read
+    /// it; never write <c>Of(squad.Ai) ?? squad.SavedAi</c> inline.
+    /// </summary>
+    internal static AiSave? OfSquad(Factions.Squad squad) => Of(squad.Ai) ?? squad.SavedAi;
+
+    /// <summary>
     /// What <paramref name="board"/> holds of it; null when it runs neither.
     /// </summary>
     public static AiSave? Of(Blackboard? board)
@@ -184,8 +224,9 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
         if (townOutpost is not null) WriteOutposts(platoon, ai, townOutpost);
         if (ai?.Contract is null) return;
 
-        // The employer only once known; the target town while the contract runs (the null handle for a bodyguard's).
-        if (!ai.EmployerHand.IsNull) ai.EmployerHand.Write(platoon, EmployerKey);
+        // The employer only once known (a clan's character never: the clans' sidecar keeps it); the target town while the contract runs (the null
+        // handle for a bodyguard's).
+        if (!ai.EmployerHand.IsNull && !ai.ClanEmployer) ai.EmployerHand.Write(platoon, EmployerKey);
         WriteHand(platoon, TargetTownKey, TownHand(ai.TargetTown, ai.TargetTownHand, townHand));
     }
 
@@ -248,7 +289,7 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
             ? Hand.Null
             : ai.TargetIsTown
                 ? TownHand(ai.MissionTown, ai.MissionTownHand, townHand)
-                : ai.TargetHand;
+                : ai.ClanTarget ? Hand.Null : ai.TargetHand;
         WriteHand(platoon, TargetKey, target);
     }
 

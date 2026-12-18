@@ -268,6 +268,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal TownShopsNotice TownShops => field ??= new(this);
     /// <summary>
+    /// Player-to-player pick-up offer formatting, commands and Faithful HUD banner.
+    /// </summary>
+    internal CarryOfferBanner CarryOffers => field ??= new(this);
+    /// <summary>
     /// The shop sign picker of a shop counter's panel.
     /// </summary>
     internal Building.ShopSignPicker ShopSignPicker => field ??= new(this);
@@ -351,6 +355,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.ChatBox Chat => field ??= new(this);
 
     /// <summary>
+    /// Proximity voice chat on a server (docs/replication.md "Proximity voice chat").
+    /// </summary>
+    internal Multiplayer.VoiceChat Voice => field ??= new(this);
+
+    /// <summary>
     /// The server's greeting, shown in a message box after joining.
     /// </summary>
     internal Multiplayer.MotdPrompt Motd => field ??= new(this);
@@ -364,6 +373,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The chat's panel in the Faithful UI.
     /// </summary>
     internal Multiplayer.FaithfulChatPanel ChatPanel => field ??= new(this);
+    /// <summary>
+    /// The proximity voice chat status panel in the Faithful UI.
+    /// </summary>
+    internal Multiplayer.FaithfulVoiceHud VoicePanel => field ??= new(this);
     /// <summary>
     /// The standalone multiplayer trade window and Faithful HUD trade deal notification widget (docs/simulation.md "Multiplayer trade").
     /// </summary>
@@ -2037,7 +2050,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
-    /// Drops the transient state of the mouse (a drag box, a steering right click): the world it belonged to is gone.
+    /// Drops the transient state of the mouse (a drag box, a steering right click) and the F10 switch "Teleport on map": the world it belonged to is
+    /// gone. A server's client does not offer that switch, so one left on in a game of the player's own would stay on there with no row to end it.
     /// </summary>
     public void Reset()
     {
@@ -2047,6 +2061,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Steering = false;
         Formations.Cancel();
         WorldMap.MapDrag = null;
+        WorldMap.DisarmMapPick();
         (InventoryWindows.Held, InventoryWindows.LiftPress, InventoryWindows.Lifting, InventoryWindows.HeldSerial) = (null, null, null, 0);
         InventoryWindows.Placed = null;
         _selectedFor = null;

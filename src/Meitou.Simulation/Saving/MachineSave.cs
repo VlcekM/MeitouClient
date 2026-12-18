@@ -52,6 +52,12 @@ public static class MachineSave
     public const string PutPriorityKey = "meitou put priority", TakePriorityKey = "meitou take priority";
 
     /// <summary>
+    /// Whether a storage's inventory is available to its owner's shop (<see cref="Machine.ShopStock"/>), a bool of its GAMESTATE_BUILDING written
+    /// only when true. Meitou's key, not the original's.
+    /// </summary>
+    public const string ShopStockKey = "meitou shop stock";
+
+    /// <summary>
     /// The key prefix of a remembered ingredient's string id (followed by its number).
     /// </summary>
     const string PartialSid = "craft partial item sid ";
@@ -177,6 +183,8 @@ public static class MachineSave
 
         WritePriority(state, PutPriorityKey, m.PutPriority);
         WritePriority(state, TakePriorityKey, m.TakePriority);
+        if (m.ShopStock) state.Bools[ShopStockKey] = true;
+        else state.Bools.Remove(ShopStockKey);
         WriteProduction(state, m, gameHours);
     }
 
@@ -491,6 +499,7 @@ public static class MachineSave
         {
             m.PutPriority = ReadPriority(state, PutPriorityKey);
             m.TakePriority = ReadPriority(state, TakePriorityKey);
+            m.ShopStock = state.Bools.GetValueOrDefault(ShopStockKey);
         }
 
         ReadProduction(state, m);

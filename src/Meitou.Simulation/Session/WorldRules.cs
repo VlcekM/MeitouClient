@@ -20,9 +20,24 @@ public sealed record WorldRules
     public bool LimitBuildingMoves { get; init; }
 
     /// <summary>
+    /// Equipment slot visibility toggles only hide gear for the owning faction's own view (<see cref="ServerScaling.LocalHiddenSlots"/>).
+    /// </summary>
+    public bool LocalHiddenSlots { get; init; }
+
+    /// <summary>
     /// The server sends no feedback saves (<see cref="ServerScaling.NoFeedbackSaves"/>).
     /// </summary>
     public bool NoFeedbackSaves { get; init; }
+
+    /// <summary>
+    /// Proximity voice chat is enabled on this server (<see cref="ServerScaling.VoiceChat"/>).
+    /// </summary>
+    public bool VoiceChat { get; init; }
+
+    /// <summary>
+    /// How far proximity voice chat carries in world units (<see cref="ServerScaling.VoiceRadius"/>); 0 when voice chat is off.
+    /// </summary>
+    public float VoiceRadius { get; init; }
 
     /// <summary>
     /// <see cref="Player.PlayerRoster.MutualWar"/>.
@@ -175,11 +190,6 @@ public sealed record WorldRules
     public bool FullHaulLoads { get; init; }
 
     /// <summary>
-    /// <see cref="World.CarryUnstoredOutput"/>.
-    /// </summary>
-    public bool CarryUnstoredOutput { get; init; }
-
-    /// <summary>
     /// <see cref="World.CopperDrills"/>.
     /// </summary>
     public bool CopperDrills { get; init; }
@@ -225,6 +235,26 @@ public sealed record WorldRules
     public bool Landlords { get; init; }
 
     /// <summary>
+    /// Server character cap per human player in a faction in Clans mode (<see cref="ServerScaling.CharactersPerPlayer"/>); 0 when not on a server.
+    /// </summary>
+    public int CharactersPerPlayer { get; init; }
+
+    /// <summary>
+    /// Server total character limit for the shared faction in Co-op mode (<see cref="ServerScaling.CoopMaxFactionSize"/>); 0 when not on a server.
+    /// </summary>
+    public int CoopMaxFactionSize { get; init; }
+
+    /// <summary>
+    /// Server squad member limit in Co-op mode (<see cref="ServerScaling.CoopMaxSquadSize"/>); 0 when not on a server.
+    /// </summary>
+    public int CoopMaxSquadSize { get; init; }
+
+    /// <summary>
+    /// Server squad count limit in Co-op mode (<see cref="ServerScaling.CoopMaxSquads"/>); 0 when not on a server.
+    /// </summary>
+    public int CoopMaxSquads { get; init; }
+
+    /// <summary>
     /// The population's body options (<see cref="Population.PopulationData.BodyOptions"/>): the faction and squad size limits, the damage multiplier,
     /// the experience rates; a copy, null without a population.
     /// </summary>
@@ -238,7 +268,10 @@ public sealed record WorldRules
         Seed = world.Seed,
         ForceCameraLeash = world.Settings.Server?.ForceCameraLeash == true,
         LimitBuildingMoves = world.Settings.Server?.LimitBuildingMoves == true,
+        LocalHiddenSlots = world.LocalHiddenSlots,
         NoFeedbackSaves = world.Settings.Server?.NoFeedbackSaves == true,
+        VoiceChat = world.Settings.Server?.VoiceChat == true,
+        VoiceRadius = world.Settings.Server is { VoiceChat: true } srv ? srv.VoiceRadius : 0,
         MutualWar = world.Players.MutualWar,
         PvpZone = world.PvpZone?.Names ?? "",
         BenchFacingFix = world.BenchFacingFix,
@@ -267,7 +300,6 @@ public sealed record WorldRules
         CounterTalk = world.CounterTalk,
         AnimalsEatLimbs = world.AnimalsEatLimbs,
         FullHaulLoads = world.FullHaulLoads,
-        CarryUnstoredOutput = world.CarryUnstoredOutput,
         CopperDrills = world.CopperDrills,
         StockBuildings = world.StockBuildings,
         TakeIntoBackpack = world.TakeIntoBackpack,
@@ -277,6 +309,10 @@ public sealed record WorldRules
         LearnInPlace = world.LearnInPlace,
         GroundItemLimit = world.GroundItems.Limit,
         Landlords = world.Landlords,
+        CharactersPerPlayer = world.Settings.Server?.CharactersPerPlayer ?? 0,
+        CoopMaxFactionSize = world.Settings.Server?.CoopMaxFactionSize ?? 0,
+        CoopMaxSquadSize = world.Settings.Server?.CoopMaxSquadSize ?? 0,
+        CoopMaxSquads = world.Settings.Server?.CoopMaxSquads ?? 0,
         Body = body is null ? null : body with { },
     };
 }

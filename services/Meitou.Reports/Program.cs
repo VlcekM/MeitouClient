@@ -129,7 +129,15 @@ static void MapBench(WebApplication app)
     {
         AllowSite(ctx);
         ctx.Response.Headers.CacheControl = "public, max-age=60";
-        return Results.Content(await bench.Data(), "application/json; charset=utf-8");
+        return Results.Bytes(await bench.Data(), "application/json; charset=utf-8");
+    });
+    app.MapGet("/bench/session/{id:long}", async (long id, HttpContext ctx, Bench bench) =>
+    {
+        AllowSite(ctx);
+        if (await bench.Session(id) is not { } json) return Results.NotFound();
+
+        ctx.Response.Headers.CacheControl = "public, max-age=3600";
+        return Results.Content(json, "application/json; charset=utf-8");
     });
     app.MapGet("/bench/targets", async (HttpContext ctx, Releases releases) =>
     {
@@ -200,7 +208,6 @@ sealed record Refused(string Error);
 [JsonSerializable(typeof(BenchBody))]
 [JsonSerializable(typeof(BenchMachine))]
 [JsonSerializable(typeof(BenchCreated))]
-[JsonSerializable(typeof(BenchData))]
 [JsonSerializable(typeof(BenchTargets))]
 [JsonSerializable(typeof(LegacyBody))]
 [JsonSerializable(typeof(LegacyImported))]

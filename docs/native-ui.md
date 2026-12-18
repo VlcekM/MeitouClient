@@ -166,8 +166,9 @@ only buttons use nine-slice scaling. The dialog is 1120×720 logical pixels; no 
 Weather/time previews are omitted.
 Advanced contains cache actions.
 Pages omit descriptive blurbs; field hints explain the setting's effect and useful constraints.
-The sidebar shows the build's nearest Git tag and short commit, embedded during compilation
-(`BuildGitTag`/`BuildGitCommit` can override them for source archives).
+The sidebar shows the build's nearest Git tag and short commit (`BuildVersion`): the tag is embedded during compilation, the commit is
+read from `MeitouClient.revision` beside the assembly, so a new commit recompiles nothing. `BuildGitTag`/`BuildGitCommit` override them and
+embed both (the release scripts, source archives).
 Click a slider's number to type a value (selected initially); Enter/Tab or clicking outside
 applies it, Esc cancels. Decimals (dot/comma), scientific notation, numpad, Ctrl+A and cursor/
 selection editing are supported. Invalid/non-finite input leaves the setting unchanged;

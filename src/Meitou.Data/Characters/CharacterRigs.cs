@@ -82,9 +82,11 @@ public sealed class CharacterRigs(GameDatabase db, Func<string, string?> findMes
     public SkeletonRig? Rig(string name, IReadOnlyList<string> animationFiles) => _rigCache.Rig(name, animationFiles);
 
     /// <summary>
-    /// The rig of the skeleton file <paramref name="name"/> as <paramref name="c"/>'s body links it: with its race's and record's animation files.
+    /// The rig of the skeleton file <paramref name="name"/> as <paramref name="c"/>'s body links it: with its race's and record's animation files
+    /// and each file's <c>preprocess</c> flag.
     /// </summary>
-    public SkeletonRig? Rig(string name, CharacterAppearance c) => Rig(name, AnimationFiles.Of(db, c.Race, c.Character ?? c.Animal, c.Female));
+    public SkeletonRig? Rig(string name, CharacterAppearance c) =>
+        _rigCache.Rig(name, AnimationFiles.EntriesOf(db, c.Race, c.Character ?? c.Animal, c.Female));
 
     /// <summary>
     /// The full path of a mesh file, or null.
@@ -125,11 +127,17 @@ public sealed class CharacterRigs(GameDatabase db, Func<string, string?> findMes
 
     /// <summary>
     /// Whether the body of <paramref name="c"/> can play the ANIMATION record <paramref name="record"/>: its skeleton, with the animation files its
-    /// race and record link, has the clip (the renderer finds a layer for it, <see cref="SkeletonRig.Layer"/>). True for an animal (its clips are
-    /// checked by the animation plan) or a body that cannot be read.
+    /// race and record link, has the clip (the renderer finds a layer for it, <see cref="SkeletonRig.Layer(GameDatabase?, string, bool)"/>). True
+    /// for an animal (its clips are checked by the animation plan) or a body that cannot be read.
     /// </summary>
-    public bool Plays(CharacterAppearance c, string record) =>
-        For(c) is not { Animal: false } setup || setup.Rig.Layer(db, record) is not null;
+    public bool Plays(CharacterAppearance c, string record) => Plays(c, record, null);
+
+    /// <summary>
+    /// Whether the body of <paramref name="c"/> can play the ANIMATION or COMBAT_TECHNIQUE record identified by <paramref name="record"/> and
+    /// <paramref name="recordId"/>.
+    /// </summary>
+    public bool Plays(CharacterAppearance c, string record, string? recordId) =>
+        For(c) is not { Animal: false } setup || setup.Rig.Layer(db, record, recordId) is not null;
 
     /// <summary>
     /// The bone shape and ground offset of <paramref name="c"/> with the stat-driven <paramref name="build"/> (its muscle and starvation); null for

@@ -170,6 +170,19 @@ public sealed class UdpConnection : IConnection
     }
 
     /// <summary>
+    /// Sends <paramref name="message"/> as a single unreliable datagram on channel 0 without consuming the reliable acknowledgement budget or
+    /// stalling the ordered replication stream.
+    /// </summary>
+    public bool TrySendUnreliable(ReadOnlySpan<byte> message)
+    {
+        if (!IsOpen || message.Length > IConnection.MaxUnreliableBytes) return false;
+        if (_peer.ConnectionState != ConnectionState.Connected) return false;
+
+        _peer.Send(message, 0, DeliveryMethod.Unreliable);
+        return true;
+    }
+
+    /// <summary>
     /// Takes the oldest message received.
     /// </summary>
     public bool TryReceive(out PooledMessage message)
@@ -206,14 +219,22 @@ public sealed class UdpConnection : IConnection
     #region Library events
 
     /// <summary>
-    /// A message arrived on the channel: queued for <see cref="TryReceive"/> (a message over the limit, or a queue over its bound, closes the link;
-    /// anything not on the reliable-ordered channel is ignored).
+    /// A message arrived on channel 0: reliable-ordered messages are queued for <see cref="TryReceive"/> (over-limit or backed-up closes the link);
+    /// unreliable voice datagrams are dropped silently if oversized or when the receive queue is over half full.
     /// </summary>
     internal void OnMessage(NetPacketReader reader, byte channel, DeliveryMethod method)
     {
-        if (channel != 0 || method != DeliveryMethod.ReliableOrdered) return;
+        if (channel != 0) return;
 
         var bytes = reader.GetRemainingBytesSpan();
+        if (method == DeliveryMethod.Unreliable)
+        {
+            if (bytes.Length <= IConnection.MaxUnreliableBytes && _inbound.Bytes <= _options.MaxInboundBytes / 2) _inbound.TryWrite(bytes);
+            return;
+        }
+
+        if (method != DeliveryMethod.ReliableOrdered) return;
+
         if (bytes.Length > IConnection.MaxMessageBytes) Close($"message of {bytes.Length} bytes");
         else if (_inbound.Bytes > _options.MaxInboundBytes) Close("receive queue full");
         else _inbound.TryWrite(bytes);

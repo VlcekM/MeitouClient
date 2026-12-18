@@ -2,6 +2,7 @@ using HarmonyLib;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Ui;
+using Meitou.Game.Audio;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
@@ -234,7 +235,7 @@ public sealed class ModContext
     /// </summary>
     bool PostLoose(string sound, CharacterId on, System.Numerics.Vector3 at, bool onInterface, ref Simulation.SoundHandle handle)
     {
-        if (!sound.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!ModSoundPosts.IsLooseName(sound)) return false;
 
         if (ResolveSound(sound) is { } path)
             _world()?.PostSound(new Simulation.PostedSound(path), on, at, out handle, onInterface);
@@ -257,7 +258,7 @@ public sealed class ModContext
     {
         ArgumentException.ThrowIfNullOrEmpty(sound);
         handle = Simulation.SoundHandle.None;
-        if (!float.IsFinite(volume) || volume < 0 || volume > 4 || ResolveSound(sound) is not { } name) return false;
+        if (!ModSoundPosts.IsVolume(volume) || ResolveSound(sound) is not { } name) return false;
         if (SoundPlace(at) is not var (on, point)) return false;
 
         _world()?.PostSound(new Simulation.PostedSound(name) { Volume = volume }, on, point, out handle);
@@ -288,7 +289,7 @@ public sealed class ModContext
     /// </summary>
     string? ResolveSound(string sound)
     {
-        if (!sound.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return sound;
+        if (!ModSoundPosts.IsLooseName(sound)) return sound;
 
         string folder = Path.GetFullPath(Folder);
         string full = Path.GetFullPath(Path.Combine(folder, sound));
@@ -794,6 +795,30 @@ public sealed class ModContext
         CheckOpen();
         ArgumentNullException.ThrowIfNull(modifier);
         Pending.PoseModifiers.Add(modifier);
+    }
+
+    /// <summary>
+    /// Registers a shot sound filter (docs/modding.md "Shot sounds"): asked on the host thread whenever a crossbow, a turret or a mod's bolt with
+    /// one of the game's turret sounds is heard firing, with the shot and the answer of the mods before it (<see cref="ShotSoundChoice.Keep"/>
+    /// for the first), and giving its own: keep the game's sound, silence it, or play a bank event or a <c>.wav</c> under this mod's folder
+    /// instead. Every mod's filter has its say in load order; return the answer handed in to leave a shot as the mods before chose. Zero
+    /// simulation or <c>World.StateHash</c> impact; a throw, or a sound that cannot play, turns the filter off and logs once.
+    /// <paramref name="sounds"/> names the <c>.wav</c> files it may play (relative paths under this mod's folder), read at load so no shot reads
+    /// a file; one not named is read the first time it plays.
+    /// </summary>
+    public void AddShotSound(Func<ShotSound, ShotSoundChoice, ShotSoundChoice> choose, params string[] sounds)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(choose);
+        ArgumentNullException.ThrowIfNull(sounds);
+
+        var preload = new List<string>();
+        foreach (string sound in sounds)
+        {
+            if (!string.IsNullOrEmpty(sound) && ModSoundPosts.IsLooseName(sound) && ResolveSound(sound) is { } path) preload.Add(path);
+        }
+
+        Pending.ShotSounds.Add(new ModShotSoundFilter(choose, ResolveSound, preload));
     }
 
     /// <summary>

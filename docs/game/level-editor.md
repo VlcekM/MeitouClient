@@ -93,7 +93,12 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   towers, walls, gates, half-built sites, furniture) or a session-placed level building is selected with a click, dragged with the handles or nudged
   with `+`/`-` (height), `<`/`>` (yaw) and `[`/`]` (pitch), and undone / redone with Ctrl+Z / Ctrl+Y. A player building carries its parented
   furniture and turrets and updates its room, doors, fixtures and turret mounts (`ConstructionSystem.RelocateSite`); a level building moves through the
-  Transform window's path ([Moving](#moving)).
+  Transform window's path ([Moving](#moving)). A wall's short piece, connector or wedge is selected and moved by itself, and a wall moves without its
+  pieces, as in the original (**Verified** in 1.0.68 on a Defensive Wall IV line of a wall and three shorts: a click on a short opened the Transform
+  window on that short, a short dragged away left the wall and the other shorts standing, and the wall dragged away left its shorts). The gizmo's
+  delete button and a right-click clear a piece by itself too; a wall still goes with the pieces attached to it. After a move the wall links round
+  it are made again by the rule a load uses (`ConstructionSystem.Rejoin`, engine choice), so a piece moved away no longer takes its old wall's
+  work, orders or removal.
 - Edits of a world are dropped when another loads (a loaded save brings its own back, see above). Not done: the other top-bar tools, undo after CONFIRM,
   floors, the mod choice, confirming the save, residents for a building placed in a running town (see Simulation side).
 

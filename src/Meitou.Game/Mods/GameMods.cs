@@ -240,7 +240,7 @@ sealed class GameMods(GameHost host)
     {
         // The world's body options were made from the config before this, so settings taken in from a mod reach them here.
         _builtInNotices = BuiltInMods.Adopt(host.Config, host.Install);
-        Meitou.Game.Settings.BodyRates.Apply(host.Config, data.BodyOptions);
+        Meitou.Game.Settings.BodyRates.Apply(host.Config, data.BodyOptions, includeLimits: !host.GameOptions.Server);
 
         if (host.DataPhase?.Mods is { } prepared) StartPrepared(prepared, host.DataPhase.Enabled, db, data);
         else LoadMods(db, data);

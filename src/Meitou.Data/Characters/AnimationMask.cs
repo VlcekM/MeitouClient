@@ -114,20 +114,34 @@ public sealed record AnimationMask(string AnimationName, string? RecordName, str
     }
 
     /// <summary>
-    /// The mask for <paramref name="name"/>: an ANIMATION record of that name, else a COMBAT_TECHNIQUE of that name, else the first ANIMATION record
-    /// whose <c>anim name</c> is it (the one that keeps the name when duplicates are renamed), else <see cref="Plain"/>.
+    /// The mask for <paramref name="name"/>: an enabled ANIMATION record of that name, else a COMBAT_TECHNIQUE of that name, else the first enabled
+    /// ANIMATION record whose <c>anim name</c> is it (the one that keeps the name when duplicates are renamed), falling back to disabled records only
+    /// when no enabled one matches, else <see cref="Plain"/>.
     /// </summary>
-    public static AnimationMask Find(GameDatabase? db, string name)
+    public static AnimationMask Find(GameDatabase? db, string name) => Find(db, name, null);
+
+    /// <summary>
+    /// The mask for <paramref name="name"/>, preferring the exact ANIMATION or COMBAT_TECHNIQUE record identified by <paramref name="recordId"/>
+    /// when supplied (so two records sharing a name each keep their own clip and track masks).
+    /// </summary>
+    public static AnimationMask Find(GameDatabase? db, string name, string? recordId)
     {
         if (db is null) return Plain(name);
+
         var index = Index.Of(db);
+        if (!string.IsNullOrEmpty(recordId) && index.ById.TryGetValue(recordId, out var byId))
+            return byId.Type == FcsRecordType.CombatTechnique ? FromTechnique(byId) : FromRecord(byId);
+
         if (index.ByName.TryGetValue(name, out var byName)) return FromRecord(byName);
         if (index.Techniques.TryGetValue(name, out var technique)) return FromTechnique(technique);
-        return index.ByAnimation.TryGetValue(name, out var byAnimation) ? FromRecord(byAnimation) : Plain(name);
+        if (index.ByAnimation.TryGetValue(name, out var byAnimation)) return FromRecord(byAnimation);
+        if (index.DisabledByName.TryGetValue(name, out var disabledByName)) return FromRecord(disabledByName);
+        return index.DisabledByAnimation.TryGetValue(name, out var disabledByAnimation) ? FromRecord(disabledByAnimation) : Plain(name);
     }
 
     /// <summary>
-    /// <see cref="Find"/>'s lookups over a database, the first record in its order for each name (case-insensitive), made once per
+    /// <see cref="Find(GameDatabase?, string, string?)"/>'s lookups over a database, enabled records preferred over disabled ones (a mod that
+    /// disables a base record and adds a replacement of the same name keeps the replacement's clip and masks), made once per
     /// <see cref="GameDatabase.Version"/>: scanning every record for each layer of each new rig took two seconds of a town's loading with a heavy
     /// mod list.
     /// </summary>
@@ -144,12 +158,23 @@ public sealed record AnimationMask(string AnimationName, string? RecordName, str
         int _version;
 
         /// <summary>
-        /// The first ANIMATION of each name, the first COMBAT_TECHNIQUE of each name, and the first ANIMATION of each <c>anim name</c> (all
-        /// ignoring case).
+        /// Every ANIMATION and COMBAT_TECHNIQUE by string id.
+        /// </summary>
+        public readonly Dictionary<string, GameRecord> ById = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The first enabled ANIMATION of each name, the first COMBAT_TECHNIQUE of each name, and the first enabled ANIMATION of each
+        /// <c>anim name</c> (all ignoring case).
         /// </summary>
         public readonly Dictionary<string, GameRecord> ByName = new(StringComparer.OrdinalIgnoreCase),
             Techniques = new(StringComparer.OrdinalIgnoreCase),
             ByAnimation = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Disabled ANIMATION fallbacks by name and <c>anim name</c>, used only when no enabled record matches.
+        /// </summary>
+        public readonly Dictionary<string, GameRecord> DisabledByName = new(StringComparer.OrdinalIgnoreCase),
+            DisabledByAnimation = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// The index of <paramref name="db"/>: the one made for its current version, else a new one.
@@ -157,16 +182,31 @@ public sealed record AnimationMask(string AnimationName, string? RecordName, str
         public static Index Of(GameDatabase db)
         {
             if (Made.TryGetValue(db, out var index) && index._version == db.Version) return index;
+
             index = new Index { _version = db.Version };
             foreach (var r in db.Records.Values)
             {
                 if (r.Type == FcsRecordType.Animation)
                 {
-                    index.ByName.TryAdd(r.BaseName, r);
-                    index.ByAnimation.TryAdd(r.GetString("anim name"), r);
+                    index.ById.TryAdd(r.StringId, r);
+                    if (r.GetBool("disabled"))
+                    {
+                        index.DisabledByName.TryAdd(r.BaseName, r);
+                        index.DisabledByAnimation.TryAdd(r.GetString("anim name"), r);
+                    }
+                    else
+                    {
+                        index.ByName.TryAdd(r.BaseName, r);
+                        index.ByAnimation.TryAdd(r.GetString("anim name"), r);
+                    }
                 }
-                else if (r.Type == FcsRecordType.CombatTechnique) index.Techniques.TryAdd(r.BaseName, r);
+                else if (r.Type == FcsRecordType.CombatTechnique)
+                {
+                    index.ById.TryAdd(r.StringId, r);
+                    index.Techniques.TryAdd(r.BaseName, r);
+                }
             }
+
             Made.AddOrUpdate(db, index);
             return index;
         }

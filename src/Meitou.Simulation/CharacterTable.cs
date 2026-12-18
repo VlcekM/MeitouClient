@@ -138,6 +138,12 @@ public sealed class CharacterCold
     public CharacterAppearance? Appearance { get; set; }
 
     /// <summary>
+    /// The character's look with <see cref="HiddenSlots"/> omitted (null when no slots are hidden): sent only to the owning faction when the server
+    /// keeps hidden slots local (<see cref="World.LocalHiddenSlots"/>), or used as the public look otherwise.
+    /// </summary>
+    public CharacterAppearance? OwnAppearance { get; set; }
+
+    /// <summary>
     /// The tick the character appeared at.
     /// </summary>
     public long SpawnedTick { get; set; }
@@ -722,8 +728,8 @@ public sealed class CharacterCold
     public float PeriodicSeconds { get; set; }
 
     /// <summary>
-    /// Whether a periodic update turn (<see cref="Bodies.MedicalTimeBudget"/>) has come since the last body step; that step trains the movement XP.
-    /// Derived, not hashed or saved.
+    /// Whether a periodic update turn (<see cref="Bodies.MedicalTimeBudget"/>) has come since the last body step; that step trains the movement XP,
+    /// and a knockout ends or its character gets up only on one (<see cref="Bodies.MedicalContext.PeriodicTurn"/>). Derived, not hashed or saved.
     /// </summary>
     public bool PeriodicDue { get; set; }
 
@@ -1080,6 +1086,16 @@ public sealed class CharacterCold
         Appearance is { } look && _bulges is not null ? _bulges.Draw(look, faults) : Appearance;
 
     /// <summary>
+    /// <see cref="OwnAppearance"/> (falling back to <see cref="Appearance"/>) with every layer's bulges, leaving out mods that have faulted in
+    /// <paramref name="faults"/>.
+    /// </summary>
+    internal CharacterAppearance? DrawnOwnAppearance(ModSystemFaults? faults)
+    {
+        var look = OwnAppearance ?? Appearance;
+        return look is not null && _bulges is not null ? _bulges.Draw(look, faults, own: OwnAppearance is not null) : look;
+    }
+
+    /// <summary>
     /// The turret a mod has the character man from where it is (null: none; Meitou's, docs/modding.md "Carriers").
     /// </summary>
     public Carriers.CarriedTurret? CarriedTurret { get; set; }
@@ -1126,6 +1142,12 @@ public sealed class CharacterCold
     /// While carried: awake on the shoulder (lifted awake by a friendly carrier, or come round there); it rides until put down.
     /// </summary>
     public bool CarriedAwake { get; set; }
+
+    /// <summary>
+    /// While carried: lifted following an accepted pick-up offer from another human faction (<see cref="Carrying.CarryOffers"/>): put-down does not
+    /// knock the character out, and the carried player may release itself at any time (<see cref="Factions.ReleaseCarriedCommand"/>).
+    /// </summary>
+    public bool CarriedByConsent { get; set; }
 
     /// <summary>
     /// While carried: where the body hangs on its carrier's shoulder, from the carrier's pose (<see cref="Ragdolls.RagdollSystem"/>, each tick); null
@@ -1212,6 +1234,13 @@ public sealed class CharacterCold
     /// any state, including out of a locked cage or while standing, hostile or carrying someone. Runtime only; hashed while set.
     /// </summary>
     public bool AdminLift { get; set; }
+
+    /// <summary>
+    /// The <see cref="CharacterTask.PickUp"/> follows an accepted pick-up offer for another player's character
+    /// (<see cref="Carrying.AcceptPickUpOfferCommand"/>): lifts awake without snatching and marks <see cref="CarriedByConsent"/>. Runtime only;
+    /// hashed while set.
+    /// </summary>
+    public bool ConsentedLift { get; set; }
 
     /// <summary>
     /// The <see cref="CharacterTask.Loot"/> is the foraging job's (Task_Loot_ResourcesWeHaveStorageFor, row 241): it takes only what the faction's
@@ -1415,6 +1444,12 @@ public sealed class CharacterCold
     /// <see cref="Dialogue.DialogueSystem"/>; hashed only while set.
     /// </summary>
     public SortedDictionary<string, bool>? DialogueLocks { get; set; }
+
+    /// <summary>
+    /// The dialogues this character has locked or unlocked for clans after the first in <see cref="Player.PlayerMode.FreeClans"/>
+    /// ((human faction ordinal, DIALOGUE string id) → locked; saved in the clans' sidecar); null: none changed. Hashed only while set.
+    /// </summary>
+    public SortedDictionary<(int Faction, string Dialogue), bool>? ClanDialogueLocks { get; set; }
 
     /// <summary>
     /// The original's <c>Character+0x2f8</c> (save key <c>in something</c>): in a bed or imprisoned in a cage or restraint, with <see cref="InWhat"/>
@@ -2621,6 +2656,7 @@ public sealed class CharacterTable
         }
 
         if (k.CarriedAwake) hasher.Add(0x4177616B);
+        if (k.CarriedByConsent) hasher.Add(0x436F6E73);
         if (c.Task is (byte)CharacterTask.PickUp or (byte)CharacterTask.PutDown or (byte)CharacterTask.Loot or (byte)CharacterTask.StealthKo)
         {
             hasher.Add(k.CarryTarget);
@@ -2630,6 +2666,7 @@ public sealed class CharacterTable
             if (k.Kidnapping) hasher.Add(0x4B69646E);
             if (k.Snatching) hasher.Add(0x536E6174);
             if (k.AdminLift) hasher.Add(0x41646D4C);
+            if (k.ConsentedLift) hasher.Add(0x436F6E4C);
             if (k.Foraging) hasher.Add(0x466F7267);
             if (k.LootFlags != 0) hasher.Add(0x4C6F6F74 ^ (int)k.LootFlags);
         }
@@ -2707,6 +2744,17 @@ public sealed class CharacterTable
             hasher.Add(0x4C6F6B73);
             foreach (var (dialogue, locked) in locks)
             {
+                hasher.Add(Rng.StableHash(dialogue));
+                hasher.Add(locked);
+            }
+        }
+
+        if (k.ClanDialogueLocks is { Count: > 0 } clanLocks)
+        {
+            hasher.Add(0x434C6F6B);
+            foreach (var ((faction, dialogue), locked) in clanLocks)
+            {
+                hasher.Add(faction);
                 hasher.Add(Rng.StableHash(dialogue));
                 hasher.Add(locked);
             }
@@ -2950,6 +2998,7 @@ public sealed class CharacterTable
                 hasher.Add((int)perma.Type);
                 hasher.Add(Rng.StableHash(perma.Site ?? ""));
                 if (!perma.Character.IsNone) hasher.Add(perma.Character);
+                if (perma.HaulReach is { } reach) hasher.Add(0x4A485200 + (int)reach);
             }
         }
     }

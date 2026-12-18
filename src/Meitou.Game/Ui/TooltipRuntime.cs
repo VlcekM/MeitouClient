@@ -2034,6 +2034,67 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
+    /// The Meitou UI's armour block under a body part's tooltip (<see cref="HealthPartView.Armour"/>): overall coverage, expected blunt, cut,
+    /// cut-efficiency (when below 100%) and harpoon resistances (with full-stack maximum in parentheses when partial coverage raises the whole
+    /// number), and each covering piece in worn order; a single grey line when no piece covers a non-animal's non-stump part.
+    /// </summary>
+    internal static string? PartArmour(HealthPartView part, bool animal)
+    {
+        if (part.Limb == Simulation.Bodies.LimbState.Stump) return null;
+        if (part.Armour is not { Pieces.Count: > 0 } a) return animal ? null : LimitTag + Loc.Tr("No Armour Coverage");
+
+        int cov = a.Coverage >= 1f ? 100 : Math.Clamp((int)MathF.Floor(a.Coverage * 100f + 1e-4f), 0, 99);
+        var sb = new System.Text.StringBuilder();
+        sb.Append(" \n");
+        sb.Append(CyanTag).Append('[').Append(Loc.Tr("Armour")).Append(']');
+        AppendArmourStat(sb, Loc.Tr("Coverage"), cov.ToString(CultureInfo.InvariantCulture) + "%");
+        AppendArmourStat(sb, Loc.Tr("Blunt resistance"), ArmourPercent(a.Blunt, a.MaxBlunt));
+        AppendArmourStat(sb, Loc.Tr("Cut resistance"), ArmourPercent(a.Cut, a.MaxCut));
+        if (a.Cut > 0 && a.CutEfficiency < 1f)
+            AppendArmourStat(sb, Loc.Tr("Cut resistance efficiency"), ((int)(a.CutEfficiency * 100f)).ToString(CultureInfo.InvariantCulture) + "%");
+
+        AppendArmourStat(sb, Loc.Tr("Harpoon resistance"), ArmourPoints(a.Pierce, a.MaxPierce));
+
+        for (int i = 0; i < a.Pieces.Count; i++)
+        {
+            var piece = a.Pieces[i];
+            sb.Append('\n').Append(LimitTag).Append('-').Append(piece.Name)
+                .Append('\t').Append(LimitTag).Append(piece.Coverage.ToString(CultureInfo.InvariantCulture)).Append('%');
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Appends one armour statistic row (<c>-Label</c> in Title tone, <paramref name="value"/> in Main tone).
+    /// </summary>
+    static void AppendArmourStat(System.Text.StringBuilder sb, string label, string value) =>
+        sb.Append('\n').Append(TitleTag).Append('-').Append(label).Append('\t').Append(MainTag).Append(value);
+
+    /// <summary>
+    /// A body part's resistance percentage (truncated whole percent, as <see cref="ArmourTooltip"/>), adding the full-stack maximum in parentheses
+    /// when partial coverage raises it above the expected value.
+    /// </summary>
+    static string ArmourPercent(float avg, float max)
+    {
+        int avgInt = (int)(avg * 100f);
+        int maxInt = (int)(max * 100f);
+        return maxInt > avgInt ? Loc.Tr("{1}% (max {2}%)", avgInt, maxInt) : avgInt.ToString(CultureInfo.InvariantCulture) + "%";
+    }
+
+    /// <summary>
+    /// A body part's flat harpoon resistance in points (truncated whole number, as <see cref="ArmourTooltip"/>), adding the full-stack maximum in
+    /// parentheses when partial coverage raises it above the expected value.
+    /// </summary>
+    static string ArmourPoints(float avg, float max)
+    {
+        int avgInt = (int)avg;
+        int maxInt = (int)max;
+        string avgText = Loc.Tr("{1,num} pts", avgInt);
+        return maxInt > avgInt ? Loc.Tr("{1} (max {2})", avgText, maxInt) : avgText;
+    }
+
+    /// <summary>
     /// The Meitou UI's line under the Hunger row's tooltip (docs/game/character-stats.md "Hunger and starvation"): the stat penalty from
     /// <c>MedicalState.StatPenaltyBelow</c>, the starvation knock-out point when it is above 0 (else the character never passes out) and death at
     /// 0, in the bar's units (x 100).

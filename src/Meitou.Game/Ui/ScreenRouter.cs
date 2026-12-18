@@ -450,10 +450,17 @@ sealed class ScreenRouter(PlayerInterface player)
     }
 
     /// <summary>
-    /// The build, dialogue, character trade, prospecting and machine windows' content and the town panel's mod lines; false for any other screen.
+    /// The build, dialogue, character trade, prospecting and machine windows' content, the town panel's mod lines and the feedback form's fit to its
+    /// texts; false for any other screen.
     /// </summary>
     bool AddFeatureContent(string id, List<UiControl> controls)
     {
+        if (id == FeedbackPanel.FeedbackScreen)
+        {
+            player.FeedbackPanel.FitFeedbackForm(controls);
+            return true;
+        }
+
         if (id == TownPanel.TownScreen)
         {
             player.TownPanel.AddModLines(controls);

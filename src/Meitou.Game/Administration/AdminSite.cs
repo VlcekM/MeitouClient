@@ -63,7 +63,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         web.MapGet("/api/property", property.Groups);
         web.MapGet("/api/load", load.Samples);
         web.MapPost("/api/rcon", site.Command);
-        web.Start();
+        ListenFailure.Guard("admin", port, web.Start);
 
         hub.Published = site.Record;
         return site;

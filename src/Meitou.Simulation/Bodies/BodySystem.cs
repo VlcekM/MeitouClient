@@ -180,11 +180,6 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     bool[] _unasked = [];
 
     /// <summary>
-    /// How often a character playing dead looks again whether it is safe (engine choice, in ticks; the first test, as its knockout ends, is at once).
-    /// </summary>
-    const int PlayDeadRecheckTicks = 15;
-
-    /// <summary>
     /// Whether the character in <paramref name="slot"/> had an update budget's turn this tick (<see cref="MedicalTimeBudget.HadTurn"/>): its sight
     /// pass takes its next sensed character then.
     /// </summary>
@@ -198,8 +193,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
 
     /// <summary>
     /// The update budgets' turns of this tick (<see cref="MedicalTimeBudget"/>); then who may not get up this tick: a knocked-out person (not an
-    /// animal, not in a bed or a cage) whose knockout ends, or who plays dead, when <see cref="SafeToGetUp"/> fails, and who is kept down until it
-    /// has looked (<see cref="Unasked"/>). Serial, from the last tick's state.
+    /// animal, not in a bed or a cage) whose knockout ends or is over, or who plays dead, when <see cref="SafeToGetUp"/> fails, and who is kept
+    /// down until it has looked (<see cref="Unasked"/>). Serial, from the last tick's state.
     /// </summary>
     public void Schedule(World world)
     {
@@ -220,7 +215,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             // when put in gets up (docs/game/ragdolls.md "Playing dead").
             if (cold.InSomething != Locks.HeldState.None) continue;
 
-            if (medical.PlayingDead && was && (world.Tick + i) % PlayDeadRecheckTicks != 0)
+            // One playing dead looks again whether it is safe on its periodic turns, whose posture block chooses it (FUN_1405d00b0, Verified).
+            if (medical.PlayingDead && was && !cold.PeriodicDue)
             {
                 _playDead[i] = true;
                 continue;
@@ -347,6 +343,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         events.Clear();
         HealthObservers.Before(world, i);
         world.PartMaxFilters.Apply(world, i, medical);
+        bool knockedOut = medical.KnockedOut;
         medical.Tick(dt, ctx, events);
         HealthObservers.After(world, i, HealthChangeKind.Body);
         cold.SwimSpeed = Speed.Swim(race, stats, medical, encumbrance);
@@ -354,6 +351,10 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         cold.WaterTime = WaterTime(dry, cold, race, medical);
         float now = TopSpeedIn(cold.WaterState, dry, cold, race, medical);
         cold.TopSpeedNow = now;
+
+        // The periodic update's stats step comes after its medical step (FUN_1405d00b0, Verified): the top speed is recomputed right after the
+        // knockout ends, so the mover takes the crawl's at the get-up turn (docs/game/ragdolls.md "Staying low").
+        if (knockedOut && !medical.KnockedOut) TopSpeedDelay.AfterKnockout(cold);
         TopSpeedDelay.Stats(cold, now);
         n.MaxSpeed = TopSpeedDelay.Mover(cold);
 
@@ -458,6 +459,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             HealMult = cold.InSomething == Locks.HeldState.Imprisoned ? 2 : 1,
             PlayDead = i < _playDead.Length && _playDead[i],
             GetUpUnasked = i < _unasked.Length && _unasked[i],
+            PeriodicTurn = cold.PeriodicDue,
             Still = Still(cold, in n),
             UseHungerRate = UseHungerRate(cold, in n),
             Idle = idle,
@@ -643,7 +645,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     static float DryTopSpeed(World world, int i, CharacterCold cold, RaceData race, CharacterStats stats, MedicalState medical, float encumbrance)
     {
         float run = Speed.Run(race, stats, medical, encumbrance, statsFactor: cold.Fighter?.AthleticsFactor ?? 1);
-        if (medical.Crawling || medical.Prone) return run;
+        if (medical.Crippled || medical.Prone) return run;
 
         return Orders.TopSpeed(run, cold, CharacterFacts.StealthMode(world, i, cold));
     }
@@ -653,7 +655,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// (<see cref="Speed.InWater"/>); a crawler keeps its speed.
     /// </summary>
     static float TopSpeedIn(int waterState, float dry, CharacterCold cold, RaceData race, MedicalState medical) =>
-        medical.Crawling || medical.Prone ? dry : Speed.InWater(waterState, dry, race, cold.SwimSpeed);
+        medical.Crippled || medical.Prone ? dry : Speed.InWater(waterState, dry, race, cold.SwimSpeed);
 
     /// <summary>
     /// <see cref="CharacterCold.WaterTime"/>: <paramref name="dry"/> over the top speed in each wet state. A race that does not <c>swim</c> has no

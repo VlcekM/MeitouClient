@@ -355,7 +355,7 @@ public sealed partial class PopulationSystem
     /// carries now, <see cref="Locks.FixtureRegistry.ResidentsTemplate"/>), into its first stock container, strongest lock first, that takes
     /// it; nothing is cleared, and the container is locked. False when no building or container takes it: the unit is not made.
     /// </summary>
-    internal bool PutBackArtifact(World world, int site, ArtifactStack s, ulong roll)
+    internal bool PutBackArtifact(World world, int site, ArtifactStack s, ulong roll, Func<string, bool>? blocked = null)
     {
         if (MakeArtifact(s) is not { } item) return false;
 
@@ -368,7 +368,10 @@ public sealed partial class PopulationSystem
         int last = (worth < 0 ? homes.Count : worth) - 1;
         if (last < 0) return false;
 
-        var boxes = StockBoxes(world, homes[(int)(roll % (ulong)(last + 1))].Building, empty: false);
+        var target = homes[(int)(roll % (ulong)(last + 1))].Building;
+        if (blocked?.Invoke(target.Key) == true) return false;
+
+        var boxes = StockBoxes(world, target, empty: false);
         int taken = boxes.FindIndex(x => x.Box.Contents!.AddTo("main", item));
         if (taken < 0) return false;
 

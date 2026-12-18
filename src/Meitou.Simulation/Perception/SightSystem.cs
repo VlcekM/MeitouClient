@@ -291,7 +291,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         }
         else TagBandit(world, talk, slot, lc, t, tc);
 
-        if (tc.Pending is null && HostilePlayer(world, lc, tc) && !InCampaign(world, lc)) talk.Say(world, slot, t, SeeEnemyPlayer);
+        if (tc.Pending is null && HostilePlayer(world, talk, lc, target, tc) && !InCampaign(world, lc)) talk.Say(world, slot, t, SeeEnemyPlayer);
     }
 
     /// <summary>
@@ -333,8 +333,9 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         }
         if (InCampaign(world, lc) || tc.SlaveState == 1) return;
 
-        if (HostilePlayer(world, lc, tc)) talk.Say(world, slot, t, SeeEnemyPlayer);
-        else if (enemies == 0) talk.Say(world, slot, t, SeeNeutralSquad);
+        var target = world.Characters.IdOf(t);
+        if (HostilePlayer(world, talk, lc, target, tc)) talk.Say(world, slot, t, SeeEnemyPlayer);
+        else if (enemies == 0 || OtherClanEnemiesOnly(world, slot, tc)) talk.Say(world, slot, t, SeeNeutralSquad);
     }
 
     /// <summary>
@@ -397,11 +398,41 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     bool Allied(int a, int b) => a == b || data.Relations.Knows(a) && data.Relations.Knows(b) && data.Relations.IsAlly(a, b);
 
     /// <summary>
-    /// A target of the player's faction whose faction the looker's is hostile to (<c>FUN_1406b26d0</c>).
+    /// A target of the player's faction whose faction the looker's is hostile to (<c>FUN_1406b26d0</c>), or in <see cref="Player.PlayerMode.FreeClans"/>
+    /// a human target the looker's squad holds <see cref="MemoryTag.TempEnemy"/> on (so neutral-faction bosses such as Cat-Lon still fire event 66
+    /// when provoked without faction hostility).
     /// </summary>
-    bool HostilePlayer(World world, CharacterCold lc, CharacterCold tc) =>
-        OfPlayerFaction(world, tc) && data.Relations.Knows(lc.Faction) && data.Relations.Knows(tc.Faction)
-        && data.Relations.IsHostile(lc.Faction, tc.Faction);
+    bool HostilePlayer(World world, DialogueSystem talk, CharacterCold lc, CharacterId target, CharacterCold tc)
+    {
+        if (!OfPlayerFaction(world, tc)) return false;
+
+        if (data.Relations.Knows(lc.Faction) && data.Relations.Knows(tc.Faction) && data.Relations.IsHostile(lc.Faction, tc.Faction))
+            return true;
+
+        return world.Players.Mode == Player.PlayerMode.FreeClans && talk.Memory.HasShort(world, lc.SquadId, target, MemoryTag.TempEnemy);
+    }
+
+    /// <summary>
+    /// In <see cref="Player.PlayerMode.FreeClans"/>, whether every standing enemy <paramref name="slot"/> senses belongs to another human faction
+    /// than <paramref name="tc"/>'s, so lingering hostility towards another clan does not silence neutral-squad greetings (event 3) for a fresh clan.
+    /// </summary>
+    static bool OtherClanEnemiesOnly(World world, int slot, CharacterCold tc)
+    {
+        if (world.Players.Mode != Player.PlayerMode.FreeClans || !OfPlayerFaction(world, tc)) return false;
+        if (world.SystemOf<AggroSystem>()?.SensesOf(slot) is not { } senses) return false;
+
+        var table = world.Characters;
+        foreach (var e in senses.Entries)
+        {
+            if ((e.Tags & SenseTag.Enemy) == 0 || (e.Tags & SenseTag.Ko) != 0) continue;
+
+            var id = new CharacterId(e.Target, e.Generation);
+            if (!table.TryResolveNext(id, out int other) || table.Cold(other) is not { } oc) continue;
+            if (CharacterFacts.Down(oc) || oc.Medical is { Dead: true } || !oc.CarriedBy.IsNone) continue;
+            if (oc.Faction == tc.Faction || !OfPlayerFaction(world, oc)) return false;
+        }
+        return true;
+    }
 
     #endregion
 }

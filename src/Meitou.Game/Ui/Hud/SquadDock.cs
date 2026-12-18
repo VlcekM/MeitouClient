@@ -55,6 +55,16 @@ internal sealed class SquadDock
     const float NeighbourGap = 8f;
 
     /// <summary>
+    /// Duration (seconds) over which a portrait's crimson hit flash decays after taking damage.
+    /// </summary>
+    const float HitFlashDuration = 0.55f;
+
+    /// <summary>
+    /// Minimum single-frame drop in <see cref="BodyStatus.WorstPart"/> or <see cref="BodyStatus.Blood"/> that triggers a portrait hit flash.
+    /// </summary>
+    const float HitDropThreshold = 0.004f;
+
+    /// <summary>
     /// Live screen-space bounding rectangle of the squad dock.
     /// </summary>
     public UiRect LastBounds { get; private set; }
@@ -68,6 +78,11 @@ internal sealed class SquadDock
     /// The portrait tiles drawn last frame: each member's screen rectangle, cut to the grid when it scrolls (<see cref="MemberAt"/>).
     /// </summary>
     readonly List<(UiRect Rect, CharacterId Id)> _tiles = [];
+
+    /// <summary>
+    /// Per-member health samples and decaying crimson hit flash (0..1) keyed by <see cref="CharacterId"/>.
+    /// </summary>
+    readonly Dictionary<CharacterId, (float WorstPart, float Blood, float Flash)> _hitFlashes = new(16);
 
     /// <summary>
     /// A portrait pressed or dragged onto another to reorder the squad.
@@ -91,7 +106,7 @@ internal sealed class SquadDock
         float baseScale, bool solidDock, string tabMode, string alignMode, string vAlignMode, string portraitEdgeMode,
         SampledTexture? portraitAtlas, int atlasW, int atlasH,
         Action<CharacterSnapshot, UiRect>? drawPortraitOverlay = null, Action<SquadView, UiRect>? drawTabBadge = null,
-        bool cacheAllowed = false, ulong themeHash = 0, ReadOnlySpan<UiRect> neighbours = default)
+        bool cacheAllowed = false, ulong themeHash = 0, ReadOnlySpan<UiRect> neighbours = default, bool showStatusIcons = false)
     {
         if (!placement.Visible)
         {
@@ -182,9 +197,12 @@ internal sealed class SquadDock
         canvas.Input.RegisterHitArea(bounds);
         DrawOtherSelectorsNote(canvas, player, bounds, s);
 
+        var cam = player.Session.Camera.Current;
+        bool anyAlertAnim = UpdateMemberAlerts(members, cam.Eye, cam.Target, canvas.Motion.DeltaTime, canvas.Motion.Instant, showStatusIcons);
+
         var ptr = canvas.Input.Pointer;
         ulong squadScrollId = KitMotion.Id(0x210u);
-        bool canCache = cacheAllowed && drawPortraitOverlay is null && drawTabBadge is null && !_drag.Active
+        bool canCache = cacheAllowed && drawPortraitOverlay is null && drawTabBadge is null && !_drag.Active && !anyAlertAnim
             && !bounds.Contains(ptr.X, ptr.Y) && player.SquadTabAlerts.AlertingTabs().Count == 0;
         bool recording = false;
         if (canCache)
@@ -199,7 +217,8 @@ internal sealed class SquadDock
                 squads.Count, members.Count,
                 solidDock, tabMode, portraitEdgeMode);
             int h2 = HashCode.Combine(alignMode, vAlignMode, portraitAtlas.HasValue, atlasW, atlasH,
-                canvas.Input.ScrollOffset(squadScrollId), player.PortraitBar.PortraitSize, player.PortraitBar.HighlightIdlePortraits);
+                canvas.Input.ScrollOffset(squadScrollId), player.PortraitBar.PortraitSize,
+                HashCode.Combine(player.PortraitBar.HighlightIdlePortraits, showStatusIcons));
             ulong hash = (uint)HashCode.Combine(h1, h2, bounds, s, themeHash);
             if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
             {
@@ -247,7 +266,6 @@ internal sealed class SquadDock
                     ? MathF.Max(0f, gridR.Height - contentH)
                     : MathF.Max(0f, (gridR.Height - contentH) * 0.5f);
 
-        var cam = player.Session.Camera.Current;
         int cellSize = player.PortraitBar.PortraitSize;
         var cells = player.PortraitBar.MemberCellsById();
         _drag.Track(canvas.Input);
@@ -279,12 +297,16 @@ internal sealed class SquadDock
             }
 
             bool isDowned = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone || m.InBed;
+            bool isUnconscious = m.Body is { Dead: false, Unconscious: true } or { Dead: false, Coma: true } || (m.Body is not { Dead: true } && m.InBed);
+            bool needsHealing = m.Body is { Dead: false } body && (body.NeedsAid || body.Bleeding > 0.001f);
             bool isHurt = PortraitBar.InDangerAway(m, cam.Eye, cam.Target);
             bool isCombat = m.CombatMode;
-            bool isIdle = player.PortraitBar.HighlightIdlePortraits && !isHurt && PortraitBar.IsIdle(m);
+            bool isUnderAttack = isHurt || isCombat || (!isDowned && m.Threatened);
+            bool isIdle = player.PortraitBar.HighlightIdlePortraits && !isUnderAttack && PortraitBar.IsIdle(m);
+            float hitFlash = _hitFlashes.TryGetValue(m.Id, out var flashState) ? flashState.Flash : 0f;
 
             string shownName = player.ShownName(m, ShownPlace.Squad);
-            bool inGrid = totalRows <= visibleRows || gridR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+            bool inGrid = totalRows <= visibleRows || canvas.Input.PointerIn(gridR);
             string? portraitTip = i < 10 && inGrid
                 ? HudHotkeyTips.For(canvas, tileR, player, shownName, InputAction.SelectMember1 + i, onlyWhenBound: true)
                 : null;
@@ -295,7 +317,8 @@ internal sealed class SquadDock
             if (dragged) canvas.Renderer.PushOpacity(0.35f);
             var (clicked, dbl, _) = canvas.PortraitTile(
                 tileId, tileR, frameH * s, tex, uv, flipV: true,
-                shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip, isIdle);
+                shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip, isIdle,
+                isUnderAttack, hitFlash, showStatusIcons && isUnconscious, showStatusIcons && needsHealing);
             if (dragged) canvas.Renderer.PopOpacity();
 
             var frameR = new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s);
@@ -327,6 +350,53 @@ internal sealed class SquadDock
 
         EndDrag(canvas, player, new Vector2(tileW, frameH) * s);
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// Updates each squad member's hit-flash timer from health drops and returns whether any member has an active alert pulse or hit flash
+    /// (which prevents replaying a static cached dock slice).
+    /// </summary>
+    bool UpdateMemberAlerts(IReadOnlyList<CharacterSnapshot> members, Vector3 camEye, Vector3 camTarget, float dt, bool instant,
+        bool showStatusIcons)
+    {
+        bool anyActive = false;
+        for (int i = 0; i < members.Count; i++)
+        {
+            var m = members[i];
+            float flash = UpdateHitFlash(m, dt, instant);
+            bool isDowned = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone || m.InBed;
+            bool isUnconscious = m.Body is { Dead: false, Unconscious: true } or { Dead: false, Coma: true } || (m.Body is not { Dead: true } && m.InBed);
+            bool needsHealing = m.Body is { Dead: false } body && (body.NeedsAid || body.Bleeding > 0.001f);
+            bool isUnderAttack = m.CombatMode || PortraitBar.InDangerAway(m, camEye, camTarget) || (!isDowned && m.Threatened);
+            if (isUnderAttack || flash > 0f || (showStatusIcons && isUnconscious && !needsHealing && !instant)) anyActive = true;
+        }
+
+        return anyActive;
+    }
+
+    /// <summary>
+    /// Samples <paramref name="m"/>'s body health to trigger or decay its crimson portrait hit flash.
+    /// </summary>
+    float UpdateHitFlash(CharacterSnapshot m, float dt, bool instant)
+    {
+        if (m.Body is not { } body) return 0f;
+
+        if (!_hitFlashes.TryGetValue(m.Id, out var prev))
+        {
+            _hitFlashes[m.Id] = (body.WorstPart, body.Blood, 0f);
+            return 0f;
+        }
+
+        bool worstDropped = !float.IsNaN(body.WorstPart) && !float.IsNaN(prev.WorstPart)
+            && prev.WorstPart - body.WorstPart > HitDropThreshold;
+        bool bloodDropped = prev.Blood - body.Blood > HitDropThreshold;
+        float flash = worstDropped || bloodDropped
+            ? 1f
+            : instant
+                ? 0f
+                : MathF.Max(0f, prev.Flash - dt / HitFlashDuration);
+        _hitFlashes[m.Id] = (body.WorstPart, body.Blood, flash);
+        return flash;
     }
 
     /// <summary>

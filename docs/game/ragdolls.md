@@ -155,7 +155,7 @@ and keeps those leg ragdoll bits on; the character tick `FUN_1405d00b0` sets pos
   dodge (no prone one exists). The attack pick (`FUN_1408876d0`) applies the same test (**Verified**: disassembly 1408877d4-1408877f9 rejects burden above the maximum, then the prone mismatch, whatever the burden; the decompile prints a spurious `<` or `==` split): a crawler
   attacks only with `ground attack L/R`. Nothing in the fight code ends a crawler's fight.
 - Speed (`FUN_140886460`, **Verified**): a final override after the water and sneak caps, 5.0 crippled, 7.0 at posture 1. The crippled flag
-  (medical +0x160) is set only by the medical tick, so nobody is crippled before their first one; being part of S, it reaches the mover through the periodic updates ([speed](pathfinding.md#speed-and-orders); Meitou: `Speed.Run`'s `CrawlSpeed`, `MedicalState.Crawling`, `TopSpeedDelay`).
+  (medical +0x160) is set only by the medical tick, so nobody is crippled before their first one; being part of S, it reaches the mover through the periodic updates ([speed](pathfinding.md#speed-and-orders); Meitou: `Speed.Run`'s `CrawlSpeed`, `MedicalState.Crippled`, `TopSpeedDelay`; a waker's, [below](#staying-low)).
 - The get-up task (65, `FUN_14033ca10` / `FUN_140334a20`, **Verified**) of a character with posture > 0 ends at
   once and sets posture 1 (voluntary crawl), which the medical tick does not turn back into 2. The planner's
   `isTargetDown` (`FUN_14099a5a0`, **Verified**) counts as down: no target, carried, unconscious, dead, in a bed or cage, or posture ≥ 2 (a non-character target is up); `iAmProne` is posture ≠ 0. Meitou: `ProductionSystem.TargetDown` (Staying close).
@@ -187,12 +187,23 @@ and keeps those leg ragdoll bits on; the character tick `FUN_1405d00b0` sets pos
   `FUN_140649320` makes none there, and furniture entry `FUN_140330600` releases the ragdoll. So a wake in a bed or a cage gives no 65 or 52, and the one-per-tick
   repeat ends when `Task_GetUp`'s start asks the ragdoll off. Meitou: `BodyOrders` gives the order once at the wake, none in a bed or a cage
   ([simulation](../simulation.md#order-queue)).
-  The KO byte (`+0x161`) is cleared by `reassessCollapseMode` (`FUN_140649320`) in the medical step of `FUN_1405d00b0`, which comes after this
-  push (**Verified**, decompile; its other callers are first aid, splinting, the torture rack and a bite). **Observed** (1.0.65 harness, a town
+  The KO byte (`+0x161`) is cleared by `reassessCollapseMode` (`FUN_140649320`) in the medical step of `FUN_1405d00b0` (`+0x458` slot `0x10`,
+  `FUN_14064da70`), which comes after this push and before the CharStats recompute of S (`+0x450` slot 8, `FUN_140883b70`) (**Verified**,
+  decompile and vtables; its other callers are first aid `FUN_140649a00`, splinting `FUN_140649d50`, the torture rack `FUN_14029af90` and a
+  bite `FUN_140650370`). **Observed** (1.0.65 harness, a town
   with a periodic round of about 40 frames at 59 fps; the player's lone character, run speed 218, its KO timer poked to 5-15 s and a leg poked
   below the KO point while out; four runs, one at speed 3): posture 4 held after the KO byte cleared, and task 52 started 25 to 36 frames later. The mover's
   top speed (`+0x640` → `+0xb4`) read the crawl speed 5 before the get-up let go, and a move order clicked every few frames was taken at
-  the release and crawled at 4.4 to 4.8 from its first frame. Meitou starts the get-up on the wake's tick (`RagdollSystem.Remask`).
+  the release and crawled at 4.4 to 4.8 from its first frame.
+  Meitou (`MedicalState.KnockoutOver`, `MedicalContext.PeriodicTurn`): the knockout ends in the body step of the character's periodic turn, or
+  in the step after a treatment, a bite or the rack reassessed it (`MedicalState.Bandage`, `Splint`, `BeingEaten`, `StretchLimbs`); S is
+  recomputed right after it (`TopSpeedDelay.AfterKnockout`; after a treatment's end too, engine choice), a crawl's with a leg down
+  (`MedicalState.Crippled`). The character lies on, still `Unconscious` to everyone (engine choice: the original's AI already runs as awake),
+  until its next periodic turn, whose mover copy takes that S before its body step gets it up or has it play dead; the get-up
+  (`RagdollSystem.Remask`), its order (`BodyOrders`), hold and events all follow from that wake. So a knockout lasts up to two periodic rounds
+  past its timer. `KnockoutOver` is not saved: a character saved in between loads knocked out with its timer spent and ends its knockout again
+  on its next periodic turn. A medical tick with no periodic round (the combat system's own, `CombatOptions.TickMedical`) ends the knockout
+  and wakes in one step.
 - The posture is not saved: neither the character writer (`FUN_1406280a0`) nor the medical writer (`FUN_14064ea50`) has a
   key for it; the health panel (`MedicalSystem::getMedicalGUIData`) shows "Staying low" for 1 and "Playing dead..." for 3.
 - Meitou: `MedicalState.StayingLow` (not saved), `MedicalState.Prone` (posture ≠ 0) read wherever posture ≠ 0 is; set on
@@ -229,8 +240,8 @@ one's); that its Medic job then treats it where it lies is **Observed** (#870, t
   the blood ends a knockout on the tick it heals, which no window foresees: one whose senses faded (`SenseBlock.Faded`, not carried
   or a slave) is held down, unconscious, until its next look (`MedicalContext.GetUpUnasked`, engine choice), then asked; a player
   order standing it up grants the toughness (`BodySystem.GotUpByOrder`); animals never play dead, nor does one in a bed or a cage
-  (posture 3 is chosen only in the WHOLE branch, which never runs there, above; one playing dead when put in gets up; #1159). Rechecked every 15 ticks
-  (engine choice). `MedicalState.StandUp` ends it. Health header: `HudText.HealthWord`. The medic gates read it as awake
+  (posture 3 is chosen only in the WHOLE branch, which never runs there, above; one playing dead when put in gets up; #1159). Rechecked on each of
+  its periodic turns (`MedicalTimeBudget`), whose posture block chooses posture 3 (`FUN_1405d00b0`, **Verified**). `MedicalState.StandUp` ends it. Health header: `HudText.HealthWord`. The medic gates read it as awake
   (`FirstAidSystem.Awake`), and `BodySystem` keeps its treatment of itself.
 
 ## Bodies: kinematic or simulated

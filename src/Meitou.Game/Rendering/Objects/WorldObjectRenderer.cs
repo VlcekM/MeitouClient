@@ -1696,13 +1696,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// The nearest distance along the ray at which it meets the collision of a building in <see cref="InteriorView"/> on a floor it shows (as
-    /// <see cref="MoveHit"/>), within
-    /// <paramref name="maxDistance"/>: what lies beyond is not pointed at (game: the pick's walk ends at such a building's hit,
-    /// <c>FUN_140800250</c>). Null when none is in the way.
+    /// The nearest distance along the ray at which it meets any shown collision part (wall, floor, roof or underside) of a building in
+    /// <see cref="InteriorView"/> on a floor it shows, within <paramref name="maxDistance"/>: what lies beyond is not pointed at (game: the pick's
+    /// walk ends at such a building's hit, <c>FUN_140800250</c>). Null when none is in the way.
     /// </summary>
     public float? ShownInteriorHit(Vector3 origin, Vector3 direction, float maxDistance) =>
-        _streamer.Rooms.ShownHit(origin, direction, maxDistance, InteriorView);
+        _streamer.Rooms.ShownHit(origin, direction, maxDistance, InteriorView, AllFloors);
 
     /// <summary>
     /// The indoor volume of a loaded building that contains <paramref name="p"/> (widened by <paramref name="margin"/>), or null.

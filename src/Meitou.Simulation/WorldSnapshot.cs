@@ -31,6 +31,11 @@ public readonly record struct AnimationLayer(string Name, float Time, float Weig
     /// Whether the clip loops across <see cref="Length"/> (false for one-shot actions and combat techniques, which never wrap around their end).
     /// </summary>
     public bool Loops { get; init; } = true;
+    /// <summary>
+    /// The ANIMATION or COMBAT_TECHNIQUE record's string id (null: look up by <see cref="Name"/> alone, as for animals or direct clip names), so
+    /// the renderer picks the exact record's clip and track masks when two records share a name.
+    /// </summary>
+    public string? RecordId { get; init; }
 }
 
 /// <summary>
@@ -132,7 +137,33 @@ public sealed record HealthPartView(string Id, string Name, float Flesh, float S
     /// cut-off line.
     /// </summary>
     public bool Severable { get; init; }
+
+    /// <summary>
+    /// Combined worn armour protecting this body part; null for a stump, an animal, or when no worn piece covers it.
+    /// </summary>
+    public PartArmourView? Armour { get; init; }
 }
+
+/// <summary>
+/// One worn armour piece's contribution to a body part: its shown name and coverage percentage on that part.
+/// </summary>
+public readonly record struct PartArmourLayer(string Name, int Coverage);
+
+/// <summary>
+/// Combined worn armour protection of one body part (<see cref="Combat.ArmourStack.ForPart"/>): overall chance at least one piece covers a blow,
+/// expected (average per hit) and full-stack (maximum) cut/blunt/harpoon resistances, expected cut resistance efficiency, and the covering pieces
+/// in worn order.
+/// </summary>
+public sealed record PartArmourView(
+    float Coverage,
+    float Cut,
+    float Blunt,
+    float Pierce,
+    float CutEfficiency,
+    float MaxCut,
+    float MaxBlunt,
+    float MaxPierce,
+    IReadOnlyList<PartArmourLayer> Pieces);
 
 /// <summary>
 /// A line of the HUD's stats panel: the label, the value the character fights with and the value it would have unhurt (docs/game/ui-screens.md
@@ -526,7 +557,9 @@ public sealed class CharacterSnapshot
     void ResetFactionMembers()
     {
         InPlayerBuilding = NeutralValues.InPlayerBuilding;
+        FightsPlayer = NeutralValues.FightsPlayer;
         HostileToPlayer = NeutralValues.HostileToPlayer;
+        OwnAppearance = NeutralValues.OwnAppearance;
     }
 
     /// <summary>
@@ -539,6 +572,18 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public CharacterAppearance? Appearance { get; internal set; }
+
+    /// <summary>
+    /// Its look with hidden equipment slots omitted, sent only to the owning faction when the server keeps hidden slots local
+    /// (<see cref="Session.WorldRules.LocalHiddenSlots"/>); null otherwise.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public CharacterAppearance? OwnAppearance { get; internal set; }
+
+    /// <summary>
+    /// The look to draw for the viewer: <see cref="OwnAppearance"/> when present, else <see cref="Appearance"/>.
+    /// </summary>
+    public CharacterAppearance? DrawnLook() => OwnAppearance ?? Appearance;
     /// <summary>
     /// Where it stands.
     /// </summary>
@@ -818,6 +863,12 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public CharacterId CarriedBy { get; internal set; } = CharacterId.None;
     /// <summary>
+    /// Whether this character is currently carried following an accepted pick-up offer (<see cref="Carrying.CarryOffers"/>), so its player may
+    /// release itself at any time (<see cref="Factions.ReleaseCarriedCommand"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool CarriedByConsent { get; internal set; }
+    /// <summary>
     /// The carrier whose mod holds the character in place (none: not held; <see cref="Carriers.CharacterHold"/>).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
@@ -960,10 +1011,10 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public bool CombatMode { get; internal set; }
     /// <summary>
-    /// An NPC whose fight's target is one of the player's characters, whatever its faction thinks of the player's (a robbery a dialogue line started,
-    /// a retaliation).
+    /// An NPC whose fight's target is one of the viewer's faction's characters, whatever its faction thinks of the player's (a robbery a dialogue
+    /// line started, a retaliation). Another human faction's fight, an ally's too, does not count: each viewer gets its own faction's value.
     /// </summary>
-    [SnapshotBucket(SnapshotBucket.Public)]
+    [SnapshotBucket(SnapshotBucket.Faction)]
     public bool FightsPlayer { get; internal set; }
     /// <summary>
     /// Looting its body is no theft in the pointer's eyes (<c>search</c> instead of <c>scavenge</c>): it is a bandit or a slave (NPC class 8 / 6), or
@@ -1896,6 +1947,11 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Faction)]
     public int FactionFormation { get; init; }
     /// <summary>
+    /// The faction's Haul to storage as the AI tab shows it (<see cref="Player.PlayerFaction.HaulReach"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public HaulReach HaulReach { get; init; }
+    /// <summary>
     /// The last prospecting result of the faction's characters (<see cref="World.Prospected"/>); null for none.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
@@ -1955,6 +2011,7 @@ public sealed record WorldSnapshot(
             Standings = faction.Standings,
             StandingsRevision = faction.StandingsRevision,
             FactionFormation = faction.FactionFormation,
+            HaulReach = faction.HaulReach,
             Prospected = faction.Prospected,
             TutorialFacts = faction.TutorialFacts,
             SeatSelections = faction.SeatSelections,

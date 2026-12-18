@@ -181,6 +181,14 @@ sealed class UserConfig
     /// </summary>
     public const float MinCorpseFlyRange = 0.1f, MaxCorpseFlyRange = 2, DefaultCorpseFlyRange = 0.3f;
     /// <summary>
+    /// The range and default of proximity voice volume (<see cref="VoiceVolume"/>) and microphone gain (<see cref="VoiceMicGain"/>): 0% to 200%.
+    /// </summary>
+    public const float MinVoiceGain = 0, MaxVoiceGain = 2, DefaultVoiceGain = 1;
+    /// <summary>
+    /// Default voice activation threshold (<see cref="VoiceThreshold"/>).
+    /// </summary>
+    public const float DefaultVoiceThreshold = 0.12f;
+    /// <summary>
     /// The range and default of <see cref="PlayerTagRange"/>: horizontal units from the viewer's living characters within which another clan's
     /// overhead name tags show in multiplayer (0 hides them).
     /// </summary>
@@ -409,6 +417,12 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public string HudSquadPortraitEdge { get; set; } = "fade";
+
+    /// <summary>
+    /// Whether the Meitou squad bar draws small floating status icons (injury cross and sleep <c>zZz</c>) on portraits (off by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudSquadStatusIcons { get; set; }
 
     /// <summary>
     /// Whether the directional dark corner vignette draws behind the Meitou HUD docks.
@@ -1004,6 +1018,18 @@ sealed class UserConfig
     /// </summary>
     public bool FixSlaveSale { get; set; } = true;
     /// <summary>
+    /// An awake, non-friendly NPC victim of a failed stealth knock-out treats the attacker as an active threat (Fixes settings,
+    /// <see cref="Simulation.World.StealthKoRetaliationFix"/>; off: neutral NPCs that book no crimes ignore missed attempts unless their speech
+    /// triggers hostility, as in the game; docs/optional-fixes.md "Failed stealth KO ignored by neutral NPCs").
+    /// </summary>
+    public bool FixStealthKoRetaliation { get; set; } = true;
+    /// <summary>
+    /// Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage (Fixes settings,
+    /// <see cref="Simulation.World.HungryRobotsEatFix"/>; off: robot races never eat, so a captured or recruited Hive Queen starves;
+    /// docs/optional-fixes.md "Hungry robots never eat").
+    /// </summary>
+    public bool FixHungryRobotsEat { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>
@@ -1018,11 +1044,6 @@ sealed class UserConfig
     /// <c>World.FullHaulLoads</c>).
     /// </summary>
     public bool FullHaulLoads { get; set; } = true;
-    /// <summary>
-    /// An operator at a full machine whose output no storage takes carries it and works on (Advanced settings, a Faithful / Meitou switch;
-    /// Faithful: it stands idle, as the game does; <c>World.CarryUnstoredOutput</c>).
-    /// </summary>
-    public bool CarryUnstoredOutput { get; set; } = true;
     /// <summary>
     /// The copper drills Meitou adds are offered once the Ore Drill research is done (Advanced settings, a Faithful / Meitou switch; Faithful: not
     /// offered, as in the game; <c>World.CopperDrills</c>).
@@ -1317,6 +1338,36 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public string? AudioDevice { get; set; }
     /// <summary>
+    /// Proximity voice chat enabled in multiplayer (Audio settings, docs/replication.md "Proximity voice chat"; on by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool VoiceChatEnabled { get; set; } = true;
+    /// <summary>
+    /// Voice activation mode instead of push-to-talk (Audio settings; off, the default: push-to-talk).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool VoiceActivation { get; set; }
+    /// <summary>
+    /// Microphone capture device, by OpenAL's name for it (Audio settings); null, or one no longer there, is the system default.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? VoiceInputDevice { get; set; }
+    /// <summary>
+    /// Proximity voice playback volume (0..2 = 0%..200%, default 100%; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceVolume { get; set; } = DefaultVoiceGain;
+    /// <summary>
+    /// Proximity voice microphone input gain (0..2 = 0%..200%, default 100%; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceMicGain { get; set; } = DefaultVoiceGain;
+    /// <summary>
+    /// Voice activation sensitivity threshold (0..1 = 0%..100%, default 12%; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceThreshold { get; set; } = DefaultVoiceThreshold;
+    /// <summary>
     /// The original's Gameplay options (Gameplay settings); null until first used, then taken from the install's settings.cfg.
     /// </summary>
     public GameplaySettings? Gameplay { get; set; }
@@ -1513,37 +1564,38 @@ sealed class UserConfig
 
     /// <summary>
     /// This config as indented JSON for a feedback report: omits <c>multiplayer</c> (server addresses and MOTD) and <c>feedback</c> (remembered
-    /// Discord name when unticked), and hides the player's user folder in every text (<see cref="UserName.Hide"/>).
+    /// Discord name when unticked), and hides the player's user folder and save names in every text (<see cref="SaveNames.Hide"/>:
+    /// <c>continueSave</c>'s save). The file on disk is not changed.
     /// </summary>
-    internal string FeedbackJson()
+    internal string FeedbackJson(SaveNames names)
     {
         var node = JsonSerializer.SerializeToNode(this, Json)!.AsObject();
         node.Remove("multiplayer");
         node.Remove("feedback");
-        HideUserName(node);
+        HideTexts(node, names);
         return node.ToJsonString(Json);
     }
 
     /// <summary>
-    /// Hides the user folder in each text under <paramref name="node"/>: done on the values, as the written JSON doubles the backslashes the
-    /// folder's Windows form is matched with.
+    /// Hides the user folder and save names in each text under <paramref name="node"/>: done on the values, as the written JSON doubles the
+    /// backslashes the paths' Windows form is matched with.
     /// </summary>
-    static void HideUserName(JsonNode? node)
+    static void HideTexts(JsonNode? node, SaveNames names)
     {
         if (node is JsonObject obj)
         {
             foreach (var (key, child) in obj.ToList())
             {
-                if (child is JsonValue v && v.TryGetValue(out string? text)) obj[key] = UserName.Hide(text);
-                else HideUserName(child);
+                if (child is JsonValue v && v.TryGetValue(out string? text)) obj[key] = names.Hide(text);
+                else HideTexts(child, names);
             }
         }
         else if (node is JsonArray array)
         {
             for (int i = 0; i < array.Count; i++)
             {
-                if (array[i] is JsonValue v && v.TryGetValue(out string? text)) array[i] = UserName.Hide(text);
-                else HideUserName(array[i]);
+                if (array[i] is JsonValue v && v.TryGetValue(out string? text)) array[i] = names.Hide(text);
+                else HideTexts(array[i], names);
             }
         }
     }

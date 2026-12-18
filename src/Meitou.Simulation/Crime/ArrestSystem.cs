@@ -603,7 +603,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             if (!hand.IsNull) owner = (hand.C, hand.Cs);
         }
 
-        return owner is { } key && saved.PlatoonIds.TryGetValue(key, out int id) ? world.Platoons.Find(id) : null;
+        return owner is { } key ? saved.PlatoonOf(world, key) : null;
     }
 
     /// <summary>
@@ -1203,7 +1203,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// </summary>
     bool AwayFromHome(World world, Arrest a, int g, CharacterCold gc) =>
         a.Order is { Row: TaskType.LiftPersonSnatchingAllowedInTownOnly } && Towns is { } towns && gc.Carrying != a.Target
-        && !AtHomeTown(towns, world, g, gc);
+        && !AiSystem.AtFactionTown(towns, world, AiSystem.StatusTownNow(towns, world, g, gc), gc.Faction);
 
     /// <summary>
     /// The capture's plan out of a home town: 127 Retreating fast first, the only provider of 95 (docs/game/ai-tasks.md "Arrest and prison rows").
@@ -1222,26 +1222,6 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         a.Time = 0;
         TaskStart.Walk(world, g, squad.HomeCentre, SpeedMode.Run, TaskType.RunAwayHometown, TaskSource.Order);
         return true;
-    }
-
-    /// <summary>
-    /// State 95 isAtHomeTown (<c>FUN_140997fe0</c>, <b>Verified</b>): the character's status town is set and is its faction's or houses a squad of
-    /// its faction (Town vfunc <c>0x2c0</c> <c>FUN_140952060</c>: the town's own faction, else its set of factions <c>+0xe8</c>, which the housing
-    /// <c>FUN_14057f820</c> fills with each housed squad's faction). A player town is nobody else's home; a nest is its own faction's.
-    /// </summary>
-    static bool AtHomeTown(PopulationData towns, World world, int slot, CharacterCold c)
-    {
-        var town = AiSystem.StatusTownNow(towns, world, slot, c);
-        if (town.Nest > 0) return town.Owner(world, towns) == c.Faction;
-
-        int site = town.Site;
-        if (site < 0) return false;
-        if (c.Faction >= 0 && towns.FactionOfSite(site) == c.Faction) return true;
-
-        foreach (var squad in world.Squads.All)
-            if (squad.Faction == c.Faction && squad.Town == site && squad.TownOwn) return true;
-
-        return false;
     }
 
     /// <summary>

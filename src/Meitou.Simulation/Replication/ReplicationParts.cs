@@ -191,6 +191,11 @@ public sealed class ReplicationParts
     Dictionary<int, List<CharacterSnapshot>>? _shopKeepers;
 
     /// <summary>
+    /// The human characters with a local hidden-slots appearance, by their own faction, made on first use (<see cref="OwnLooks"/>).
+    /// </summary>
+    Dictionary<int, List<CharacterSnapshot>>? _ownLooks;
+
+    /// <summary>
     /// The sleepers by the faction that owns a building round them, made on first use (<see cref="SleepersIn"/>).
     /// </summary>
     Dictionary<int, List<CharacterSnapshot>>? _sleepersIn;
@@ -199,6 +204,11 @@ public sealed class ReplicationParts
     /// The unconscious and sleeping NPCs of the publish with the owners of the buildings round them, made on first use.
     /// </summary>
     List<(CharacterSnapshot Character, List<int> Owners)>? _downed;
+
+    /// <summary>
+    /// The NPCs fighting a human faction's character by that faction's index, made on first use (<see cref="Fighters"/>).
+    /// </summary>
+    Dictionary<int, List<CharacterSnapshot>>? _fighters;
 
     /// <summary>
     /// The owner faction of each machine of <see cref="PublicMachines"/>, in its order (empty without a production system), made on first use
@@ -303,6 +313,8 @@ public sealed class ReplicationParts
         FindMachineOwners(production);
         _ = ShopKeepers();
         _ = SleepersIn();
+        _ = Fighters();
+        _ = OwnLooks();
 
         return production;
     }
@@ -345,24 +357,52 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// The characters whose faction members differ from neutral for <paramref name="faction"/>, filled for it, in slot order.
+    /// The characters whose faction members differ from neutral for <paramref name="faction"/>, filled for it, in slot order: its shopkeepers, the
+    /// sleepers in its buildings and the NPCs fighting its characters, each once.
     /// </summary>
     List<CharacterSnapshot> SingledOutByFaction(PlayerFaction faction)
     {
-        var singled = new List<CharacterSnapshot>();
+        var sources = new SortedDictionary<int, CharacterSnapshot>();
 
-        if (ShopKeepers().TryGetValue(faction.Index, out var keepers))
-        {
-            foreach (var human in keepers) singled.Add(_world.ForFaction(human, _facts, faction));
-        }
+        AddSources(sources, ShopKeepers(), faction);
+        AddSources(sources, SleepersIn(), faction);
+        AddSources(sources, Fighters(), faction);
+        AddSources(sources, OwnLooks(), faction);
 
-        if (SleepersIn().TryGetValue(faction.Index, out var sleepers))
-        {
-            foreach (var sleeper in sleepers) singled.Add(_world.ForFaction(sleeper, _facts, faction));
-        }
+        var singled = new List<CharacterSnapshot>(sources.Count);
+        foreach (var c in sources.Values) singled.Add(_world.ForFaction(c, _facts, faction));
 
-        singled.Sort(static (a, b) => a.Id.Slot.CompareTo(b.Id.Slot));
         return singled;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="faction"/>'s characters of <paramref name="byFaction"/> to <paramref name="sources"/> by slot, a slot already there kept.
+    /// </summary>
+    static void AddSources(SortedDictionary<int, CharacterSnapshot> sources, Dictionary<int, List<CharacterSnapshot>> byFaction, PlayerFaction faction)
+    {
+        if (!byFaction.TryGetValue(faction.Index, out var list)) return;
+
+        foreach (var c in list) sources.TryAdd(c.Id.Slot, c);
+    }
+
+    /// <summary>
+    /// The NPCs in a fight whose target is a human faction's character, by that faction's index (<see cref="World.FoughtFaction"/>: a faction's
+    /// <see cref="CharacterSnapshot.FightsPlayer"/> ones), in slot order; made on first use.
+    /// </summary>
+    Dictionary<int, List<CharacterSnapshot>> Fighters()
+    {
+        if (_fighters is not null) return _fighters;
+
+        var fighters = new Dictionary<int, List<CharacterSnapshot>>();
+        foreach (var c in Characters)
+        {
+            if (c.IsPlayer || !c.InCombat || _world.FoughtFaction(c.Id.Slot, in _facts) is not { } fought) continue;
+            if (!fighters.TryGetValue(fought.Index, out var list)) fighters[fought.Index] = list = [];
+
+            list.Add(c);
+        }
+
+        return _fighters = fighters;
     }
 
     /// <summary>
@@ -385,6 +425,28 @@ public sealed class ReplicationParts
         }
 
         return _shopKeepers = keepers;
+    }
+
+    /// <summary>
+    /// The human characters with a hidden-slots look (<see cref="CharacterCold.OwnAppearance"/>) when the server keeps hidden slots local
+    /// (<see cref="World.LocalHiddenSlots"/>), by their own faction, in slot order; made on first use.
+    /// </summary>
+    Dictionary<int, List<CharacterSnapshot>> OwnLooks()
+    {
+        if (_ownLooks is not null) return _ownLooks;
+
+        var looks = new Dictionary<int, List<CharacterSnapshot>>();
+        if (!_world.LocalHiddenSlots) return _ownLooks = looks;
+
+        foreach (var human in Humans())
+        {
+            if (human.Faction < 0 || _world.Characters.Cold(human.Id.Slot)?.OwnAppearance is null) continue;
+            if (!looks.TryGetValue(human.Faction, out var list)) looks[human.Faction] = list = [];
+
+            list.Add(human);
+        }
+
+        return _ownLooks = looks;
     }
 
     /// <summary>

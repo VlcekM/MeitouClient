@@ -44,7 +44,7 @@ public sealed partial class DialogueSystem
             world.Variables.Apply(_data.Db, line.SetVariables, line.AddToVariables);
 
         var mc = Cold(world, me);
-        if (mc is not null) RunLocks(c, line, mc);
+        if (mc is not null) RunLocks(world, c, line, mc);
         if (line.Interrupt is { } interrupt)
         {
             _interrupts[me] = interrupt;
@@ -63,12 +63,13 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// The line's <c>unlocks</c> (and, with any, the conversation's root locked), <c>unlock but keep me</c> and <c>locks</c> on the speaker.
     /// </summary>
-    void RunLocks(Conversation c, DialogueNode line, CharacterCold mc)
+    void RunLocks(World world, Conversation c, DialogueNode line, CharacterCold mc)
     {
-        foreach (string d in line.Unlocks) Lock(mc, d, false);
-        if (line.Unlocks.Count > 0 && c.Root is { } root) Lock(mc, root.StringId, true);
-        foreach (string d in line.UnlockButKeepMe) Lock(mc, d, false);
-        foreach (string d in line.Locks) Lock(mc, d, true);
+        int scope = ClanScope(world, mc, Cold(world, c.Player));
+        foreach (string d in line.Unlocks) Lock(mc, scope, d, false);
+        if (line.Unlocks.Count > 0 && c.Root is { } root) Lock(mc, scope, root.StringId, true);
+        foreach (string d in line.UnlockButKeepMe) Lock(mc, scope, d, false);
+        foreach (string d in line.Locks) Lock(mc, scope, d, true);
     }
 
     /// <summary>
@@ -203,7 +204,7 @@ public sealed partial class DialogueSystem
                 _bailAfter = (me, target);   // the bail list opens as the conversation closes (OpenBail)
                 return true;
             case DialogueActions.LockThisDialog when mc is not null && c.Root is { } current:
-                Lock(mc, current.StringId, true);
+                Lock(mc, ClanScope(world, mc, Cold(world, target)), current.StringId, true);
                 return false;
             default:
                 return false;
@@ -470,8 +471,7 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// <c>give item</c> (<c>FUN_140680560</c>): each listed item made and put into the target's inventory, val0 2..49 its stack count, and "Received
-    /// &lt;name&gt;" posted. What does not fit is dropped at the target's feet (engine choice; the original's add has no such case in this code). A
-    /// server's Meitou limit holds each item (<see cref="Trading.MeitouLimit"/>).
+    /// &lt;name&gt;" posted. What does not fit is dropped at the target's feet (engine choice; the original's add has no such case in this code).
     /// </summary>
     void GiveItems(World world, DialogueNode line, CharacterId target, CharacterCold tc)
     {
@@ -479,7 +479,6 @@ public sealed partial class DialogueSystem
         {
             if (_data.Items.Create(id, count is >= 2 and <= 49 ? count : 1) is not { } item) continue;
 
-            world.MeitouLimit.Admit(world, item);
             string name = item.ShownName();
             if (tc.Inventory?.Add(item) != true && Position(world, target) is { } at) world.GroundItems.Drop(item, at, 0);
             world.PostAbout(tc, $"{Loc.Tr("Received")} {name}");
@@ -546,9 +545,14 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// Sets the character's lock on the dialogue (true: locked, false: unlocked).
+    /// Sets the character's lock on the dialogue (true: locked, false: unlocked) for <paramref name="scope"/> (0: the character's main lock table;
+    /// &gt; 0: that clan's lock table in <see cref="PlayerMode.FreeClans"/>).
     /// </summary>
-    static void Lock(CharacterCold cold, string dialogue, bool locked) => (cold.DialogueLocks ??= new(StringComparer.Ordinal))[dialogue] = locked;
+    static void Lock(CharacterCold cold, int scope, string dialogue, bool locked)
+    {
+        if (scope > 0) (cold.ClanDialogueLocks ??= new(ClanKeyComparer))[(scope, dialogue)] = locked;
+        else (cold.DialogueLocks ??= new(StringComparer.Ordinal))[dialogue] = locked;
+    }
 
     /// <summary>
     /// Changes the relation of factions <paramref name="a"/> and <paramref name="b"/> by the amount, posting the notice when one is the player's
@@ -808,7 +812,7 @@ public sealed partial class DialogueSystem
             ?? Pick(world, swapTalk, swap.Children, 0, walkTarget, retarget: false);
         if (picked is not { } p) return "";
 
-        StampSwapUse(world, swap, p);
+        StampSwapUse(world, me, walkTarget, swap, p);
         string template = PickText(world, p.Speaker, p.Line);
         if (!showing) return Expand(world, swapTalk, p.Line, template, me, other, depth + 1);
 
@@ -832,13 +836,14 @@ public sealed partial class DialogueSystem
     /// Stamps a chosen word-swap line and its parents (the swap, the interjection nodes and any root the walk went through) used at this game hour
     /// (<c>FUN_140675630</c>).
     /// </summary>
-    void StampSwapUse(World world, DialogueNode swap, Picked p)
+    void StampSwapUse(World world, CharacterId me, CharacterId walkTarget, DialogueNode swap, Picked p)
     {
+        int scope = ClanScope(world, Cold(world, me), Cold(world, walkTarget));
         double now = world.GameHours;
-        _lastUse[p.Line.StringId] = now;
-        _lastUse[swap.StringId] = now;
-        foreach (var node in p.Through) _lastUse[node.StringId] = now;
-        if (p.Root is { } through) _lastUse[through.StringId] = now;
+        StampUse(scope, p.Line.StringId, now);
+        StampUse(scope, swap.StringId, now);
+        foreach (var node in p.Through) StampUse(scope, node.StringId, now);
+        if (p.Root is { } through) StampUse(scope, through.StringId, now);
     }
 
     /// <summary>

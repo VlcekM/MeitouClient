@@ -467,10 +467,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// Relocates an already-placed player building or furniture piece in place (<see cref="MoveBuilding"/>), keeping its construction progress,
-    /// machine inventory and fixture locks intact while carrying any parented, mounted, or wall-attached child sites along by the same rigid
-    /// transform and updating the host's runtime geometry, rooms, fixtures and navmesh via <see cref="BuildingRegistry.Changed"/>.
+    /// machine inventory and fixture locks intact while carrying any parented or mounted child sites along by the same rigid transform and updating
+    /// the host's runtime geometry, rooms, fixtures and navmesh via <see cref="BuildingRegistry.Changed"/>. A wall's short pieces, connectors and
+    /// wedges stay where they are, and a piece moves alone, as in the original's level editor (<b>Verified</b> in 1.0.68: a short dragged away
+    /// left its wall and the other shorts standing, and the wall dragged away left its shorts); the wall links round it are then made again
+    /// (<see cref="Rejoin"/>, an engine choice).
     /// </summary>
-    static void RelocateSite(World world, MoveBuilding move, int faction)
+    void RelocateSite(World world, MoveBuilding move, int faction)
     {
         if (!float.IsFinite(move.Position.X) || !float.IsFinite(move.Position.Y) || !float.IsFinite(move.Position.Z)) return;
         if (world.Buildings.Find(move.Site) is not { LevelPlacement: null } site || site.Owner != faction) return;
@@ -483,25 +486,42 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         RelocateOne(world, site, move.Position, rot, move.Floor, move.Parent, move.Outside);
 
-        // Carry furniture, lights, turrets, and wall segments parented inside, mounted on, or attached to this building along by the same rigid
-        // transform.
-        if (move.Position != oldPos || rot != oldRot) RelocateChildren(world, site.Id, oldPos, move.Position, deltaRot);
+        // Carry furniture, lights and turrets parented inside or mounted on this building along by the same rigid transform.
+        if (move.Position != oldPos || rot != oldRot)
+        {
+            RelocateChildren(world, site.Id, oldPos, move.Position, deltaRot);
+            Rejoin(world.Buildings, site);
+        }
 
         world.Buildings.Changed();
     }
 
     /// <summary>
-    /// Whether <paramref name="site"/> is attached to <paramref name="parentId"/> as indoor/rooftop furniture, a mounted turret, or a wall
-    /// connector/wedge segment.
+    /// Whether <paramref name="site"/> is attached to <paramref name="parentId"/> as indoor/rooftop furniture or a mounted turret.
     /// </summary>
     static bool AttachedTo(BuildSite site, string parentId) =>
         string.Equals(site.Parent, parentId, StringComparison.Ordinal)
-        || string.Equals(site.MountedOn, parentId, StringComparison.Ordinal)
-        || string.Equals(site.WallParent, parentId, StringComparison.Ordinal);
+        || string.Equals(site.MountedOn, parentId, StringComparison.Ordinal);
 
     /// <summary>
-    /// Rigid-transforms every non-level, uncarried child site parented to, mounted on, or wall-attached to <paramref name="rootId"/>
-    /// (transitively, cycle-safe), keeping its machine and fixtures aligned with its parent building's move.
+    /// The wall links round a moved wall site made again by the rule a load uses (<see cref="Saving.BuildingSave"/> runs <see cref="AttachWalls"/>
+    /// over every site, the links being unsaved), so the session agrees with the next load: the site's own link and its pieces' links are dropped,
+    /// then every unlinked piece looks for a wall where it now stands, taking that wall's share of progress as on a load. A piece moved away so no
+    /// longer takes its old wall's work, orders or removal, and a piece moved onto another wall joins it (engine choice). Runs once per committed
+    /// move of a wall (level editor only); nothing for a site that is not a wall.
+    /// </summary>
+    void Rejoin(BuildingRegistry reg, BuildSite site)
+    {
+        if (!IsWall(site)) return;
+        site.WallParent = null;
+        foreach (var c in reg.All)
+            if (c.WallParent == site.Id) c.WallParent = null;
+        AttachWalls(reg, Data, reg.All.ToList());
+    }
+
+    /// <summary>
+    /// Rigid-transforms every non-level, uncarried child site parented to or mounted on <paramref name="rootId"/> (transitively, cycle-safe),
+    /// keeping its machine and fixtures aligned with its parent building's move.
     /// </summary>
     static void RelocateChildren(World world, string rootId, Vector3 oldRootPos, Vector3 newRootPos, Quaternion deltaRot)
     {
@@ -634,12 +654,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// Level editor right-click clear on a non-level site (<see cref="DebugRemovePlayerBuilding"/>): removes the site, all attached wall pieces
-    /// (<see cref="BuildSite.WallParent"/>) and all nested children (furniture, mounted turrets) at once without material refunds.
+    /// (<see cref="BuildSite.WallParent"/>) and all nested children (furniture, mounted turrets) at once without material refunds. A wall's short
+    /// piece, connector or wedge goes by itself, as the editor selects and moves it by itself.
     /// </summary>
     void RemoveEditorSite(World world, DebugRemovePlayerBuilding remove)
     {
         var reg = world.Buildings;
-        if (Root(reg, reg.Find(remove.Site)) is not { LevelPlacement: null } doomed) return;
+        if (reg.Find(remove.Site) is not { LevelPlacement: null } doomed) return;
 
         var pending = new Queue<BuildSite>();
         var toRemove = new List<BuildSite>();
@@ -2123,7 +2144,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         site.BuilderCounter++;
         float scaled = amount * Settings.BuildingSpeed * _constants.BuildSpeed * Falloff[Math.Min(k, CounterCap)];
         if (Data(site.Record) is { IsDoor: true }) scaled *= DoorWorkFactor;   // the door byte (+0x1a0) of a DoorStuff building, FUN_1405595a0
-        site.Progress = world.Players.OfCharacter(cold) is { FastBuild: true } ? FastBuildProgress(site, dt)
+        site.Progress = world.Players.OfCharacter(cold) is { FastBuild: true } ? FastBuildProgress(world, site, dt)
             : site.Rate > 0 ? site.Progress + site.Rate * scaled
             : site.Target;
         if (site.Progress > 0) SetBroken(world, site, false);
@@ -2140,21 +2161,29 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// The site's progress after a tick of build work with the debug "1s build" (<see cref="PlayerFaction.FastBuild"/>): the whole target in
-    /// <see cref="DebugCheats.FastWorkSeconds"/>, an unfinished site no further than its delivered materials.
+    /// <see cref="DebugCheats.FastWorkSeconds"/>, an unfinished site no further than its delivered materials (all of it with "Free building").
     /// </summary>
-    static float FastBuildProgress(BuildSite site, float dt)
+    static float FastBuildProgress(World world, BuildSite site, float dt)
     {
         float next = site.Progress + site.Target * dt / DebugCheats.FastWorkSeconds;
-        float cap = site.Complete ? site.Target : MathF.Max(site.Progress, site.Deliverable);
+        float cap = site.Complete || FreeBuild(world, site) ? site.Target : MathF.Max(site.Progress, site.Deliverable);
         return MathF.Min(next, cap);
     }
 
     /// <summary>
     /// Whether a builder at the site waits for materials (<see cref="BuildSite.Stalled"/>). With <see cref="World.CoveredUpgradeFix"/> (Meitou fix,
     /// #1786) an unfinished site with every material delivered is not: an upgrade to a record that needs no more than was delivered keeps its
-    /// progress at the new target, and its build work then finishes it (docs/optional-fixes.md "Upgrades that owe nothing").
+    /// progress at the new target, and its build work then finishes it (docs/optional-fixes.md "Upgrades that owe nothing"). Nor is a site of a
+    /// faction with the debug "Free building" on (<see cref="FreeBuild"/>).
     /// </summary>
-    static bool Stalled(World world, BuildSite site) => site.Stalled && !(world.CoveredUpgradeFix && site.Deliverable >= site.Target);
+    static bool Stalled(World world, BuildSite site) =>
+        site.Stalled && !(world.CoveredUpgradeFix && site.Deliverable >= site.Target) && !FreeBuild(world, site);
+
+    /// <summary>
+    /// Whether the site's owner has the debug "Free building" on (<see cref="PlayerFaction.FreeBuild"/>): its build work needs no materials, so
+    /// nothing is fetched or used and a dismantle gives back only what was delivered before.
+    /// </summary>
+    static bool FreeBuild(World world, BuildSite site) => world.Players.Of(site.Owner) is { FreeBuild: true };
 
     /// <summary>
     /// Completes the site: whole, standing, its attached pieces and machine following; the player is told of an own one.

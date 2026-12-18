@@ -363,10 +363,7 @@ sealed class LevelEditorHost(GameHost host)
             }
         }
 
-        if (target is null) return false;
-
-        target = host.Player.Build.WallOf(target);
-        if (target.LevelPlacement is not null) return false;
+        if (target is null || target.LevelPlacement is not null) return false;
         if (!mayCheat && target.Owner != playerFaction) return false;
 
         host.Session.Enqueue(new DebugRemovePlayerBuilding(target.Id) { Tick = host.Session.CommandTick });

@@ -99,7 +99,6 @@ public static class SaveLoader
         var loaded = new LoadedSave { Source = save, Clock = new SaveClock(camera.Day, camera.Hour, camera.Minute) };
         RestoreLastingIds(world, save, loaded);
         RestoreLootRecovery(world, save, loaded);
-        world.MeitouLimit.Load(SaveMeitouLimit.Read(save.MeitouLimit));
         RestoreTerrain(world, save, loaded);
 
         // The world's clock is the save's from the start: the first tick (run before the host sets it) makes the zones' saved platoons, whose
@@ -148,9 +147,6 @@ public static class SaveLoader
 
         // The save's platoons are the world's start: the code mods' platoon observers hear only of changes from the first tick.
         world.Platoons.ForgetNotices();
-
-        // The server's Meitou limit counts the weapons the save holds (docs/simulation.md "Meitou limit").
-        world.MeitouLimit.Adopt(world);
         return loaded;
     }
 
@@ -737,6 +733,7 @@ public static class SaveLoader
             HomeRadius = 100,
         };
         AutonomySave.Read(platoon.Record, squad);
+        squad.SavedAi = AiSave.WithClanContract(squad.SavedAi, context.ClanContractOf(platoon.Record));
         FormationSave.Read(platoon.Record, squad);
         ModSquadSave.Read(platoon.Record, squad);
         SquadControlSave.Read(platoon.Record, world, squad);
@@ -980,21 +977,28 @@ public static class SaveLoader
     static void Register(World world, SavePlatoon platoon, LoadedSave loaded, SavedPopulation context, Platoon p, SavedPlatoon? sp, bool unmade,
         bool travels)
     {
-        world.Platoons.Add(p);
-        if (!platoon.Handle.IsNull) context.PlatoonIds.TryAdd((platoon.Handle.C, platoon.Handle.Cs), p.Id);
-
-        if (sp is not null)
-        {
-            sp.PlatoonId = p.Id;
-            context.Platoons.Add(sp);
-            context.ByName[sp.Name] = sp;
-        }
+        AddPlatoon(world, platoon, context, p, sp);
 
         if (unmade)
             loaded.Notes.Add($"{platoon.Name}: never made by the game; made from its template when it activates.");
 
         if (travels) loaded.RoamingPlatoons[p.Id] = platoon.Name;
         else loaded.TownBoundPlatoons++;
+    }
+
+    /// <summary>
+    /// Adds a saved platoon to the world, its handle to the load's (<see cref="SavedPopulation.PlatoonIds"/>) and its saved characters to the context:
+    /// the one way a loaded platoon becomes known, so a handle the save holds to it (a slave's owner, a slave list, a war's) finds it while it is not
+    /// in the world. Never add a loaded platoon to <see cref="World.Platoons"/> directly.
+    /// </summary>
+    static void AddPlatoon(World world, SavePlatoon platoon, SavedPopulation context, Platoon p, SavedPlatoon? sp)
+    {
+        world.Platoons.Add(p);
+        if (!platoon.Handle.IsNull) context.PlatoonIds.TryAdd((platoon.Handle.C, platoon.Handle.Cs), p.Id);
+        if (sp is null) return;
+
+        sp.PlatoonId = p.Id;
+        context.Register(sp);
     }
 
     /// <summary>
@@ -1137,10 +1141,7 @@ public static class SaveLoader
             Unmade = unmade,
         };
         ReadSavedState(p, platoon);
-        world.Platoons.Add(p);
-        sp.PlatoonId = p.Id;
-        context.Platoons.Add(sp);
-        context.ByName[sp.Name] = sp;
+        AddPlatoon(world, platoon, context, p, sp);
         loaded.WildPlatoons++;
         if (unmade)
             loaded.Notes.Add($"{platoon.Name}: a wild platoon never made by the game; made from its template where it was saved when it activates.");
@@ -1207,8 +1208,7 @@ public static class SaveLoader
         {
             if (m.Dead || m.Gone || m.Source.GameState?.Ints.GetValueOrDefault(SlaveSave.StateKey) != 1) continue;
             if (!context.ListedSlaves.TryGetValue((m.Source.Handle.C, m.Source.Handle.I), out var ownerHand)) continue;
-            if (!context.PlatoonIds.TryGetValue(ownerHand, out int ownerId) || ownerId == selfId) continue;
-            if (world.Platoons.Find(ownerId) is { Pinned: false }) return ownerId;
+            if (context.PlatoonOf(world, ownerHand, wild: false) is { Pinned: false } owner && owner.Id != selfId) return owner.Id;
         }
 
         return -1;

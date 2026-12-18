@@ -266,9 +266,8 @@ sealed class FoliageGrassStore
     {
         var old = Store;
         _grassStoreScale = scale;
-        Store = keep
-            ? new FoliageGrassGpu(_gpu, GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale, old)
-            : new FoliageGrassGpu(_gpu, GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale) { Misses = old.Misses };
+        Store = new FoliageGrassGpu(_gpu, GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale, old, takeOver: keep);
+        if (!keep) Store.Misses = old.Misses;
         MeshCpu = ArenaMesh(_grassProgram);
         MeshMotionCpu = ArenaMesh(_grassMotionProgram);
         if (GpuProgram is not null && MotionGpuProgram is not null)

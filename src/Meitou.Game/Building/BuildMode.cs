@@ -2412,10 +2412,10 @@ sealed class BuildMode(PlayerInterface player)
     readonly Dictionary<string, float> _siteReach = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The site pick of the shared pick open (<see cref="WorldPicking.BeginShared"/>): its scope, pixel and answer, reused by the pointer's second
-    /// look (the building hover after the right-click target).
+    /// The site pick of the shared pick open (<see cref="WorldPicking.BeginShared"/>): its scope, pixel and answers (the piece hit and its wall),
+    /// reused by the pointer's second look (the building hover after the right-click target).
     /// </summary>
-    (int Scope, Vector2 Pixel, (BuildingSnapshot Site, float T)? Result) _sitePick;
+    (int Scope, Vector2 Pixel, (BuildingSnapshot Site, float T)? Piece, (BuildingSnapshot Site, float T)? Wall) _sitePick;
 
     /// <summary>
     /// The nearest of the player's sites (and finished buildings) under a pixel, by a ray against each one's footprint prism (a sphere round its
@@ -2424,20 +2424,32 @@ sealed class BuildMode(PlayerInterface player)
     internal BuildingSnapshot? PickSite(Vector2 pixel) => PickSiteAt(pixel)?.Site;
 
     /// <summary>
-    /// <see cref="PickSite"/> with the distance along the ray.
+    /// <see cref="PickSite"/> with the distance along the ray: a short piece, connector or wedge answers as its wall (<see cref="WallOf"/>).
     /// </summary>
     internal (BuildingSnapshot Site, float T)? PickSiteAt(Vector2 pixel)
     {
+        var piece = PickPieceAt(pixel);
         int scope = player.Picking.SharedScope;
-        if (scope != 0 && _sitePick.Scope == scope && _sitePick.Pixel == pixel) return _sitePick.Result;
+        if (scope != 0 && _sitePick.Scope == scope && _sitePick.Pixel == pixel) return _sitePick.Wall;
+        return piece is { } hit ? (WallOf(hit.Site), hit.T) : null;
+    }
+
+    /// <summary>
+    /// <see cref="PickSiteAt"/> without the step to the wall: the short piece, connector or wedge itself, as the level editor's gizmo selects it
+    /// (<b>Verified</b> in the original's level editor: a click on a wall's short piece opens the Transform window on that piece).
+    /// </summary>
+    internal (BuildingSnapshot Site, float T)? PickPieceAt(Vector2 pixel)
+    {
+        int scope = player.Picking.SharedScope;
+        if (scope != 0 && _sitePick.Scope == scope && _sitePick.Pixel == pixel) return _sitePick.Piece;
 
         var result = FindSiteAt(pixel);
-        if (scope != 0) _sitePick = (scope, pixel, result);
+        if (scope != 0) _sitePick = (scope, pixel, result, result is { } hit ? (WallOf(hit.Site), hit.T) : null);
         return result;
     }
 
     /// <summary>
-    /// <see cref="PickSiteAt"/> worked out.
+    /// <see cref="PickPieceAt"/> worked out.
     /// </summary>
     (BuildingSnapshot Site, float T)? FindSiteAt(Vector2 pixel)
     {
@@ -2469,6 +2481,9 @@ sealed class BuildMode(PlayerInterface player)
 
             if (SiteRayT(host, ray, site, bounds, terrain) is not { } hit || hit >= ground) continue;
 
+            // A site without rooms (furniture, a machine, a wall) behind a closed building, a shown wall or another wall is not picked.
+            if (player.Picking.HasRooms?.Invoke(site.Id) != true && player.Obscured(ray, hit)) continue;
+
             hits.Add((site, hit));
             if (hit < bestT) (bestT, best) = (hit, site);
         }
@@ -2478,7 +2493,7 @@ sealed class BuildMode(PlayerInterface player)
         while (best is not null
             && hits.Where(h => StandsIn(h.Site, best) && !player.Hidden(ray, h.T)).OrderBy(h => h.T).FirstOrDefault() is { Site: not null } inside)
             (best, bestT) = inside;
-        return best is null ? null : (WallOf(best), bestT);
+        return best is null ? null : (best, bestT);
     }
 
     /// <summary>
@@ -2663,8 +2678,9 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// A finished machine's verbs: a storage's Auto-Haul and Inventory, any other machine's Inventory when it has an inventory, a corpse machine's
-    /// Corpse Disposal, a turret's Man Turret. Auto-Haul, and Shift's Hauling to, only on a function 2 storage: the menu (<c>FUN_1407a6bc0</c>) adds
-    /// 124 and the dispatch (<c>FUN_1407fa650</c>) turns Shift's 26 into it only for a building with the vfunc <c>0x2f8</c> cast (<b>Verified</b>).
+    /// Corpse Disposal, a turret's Man Turret. Auto-Haul only on a function 2 storage: the menu (<c>FUN_1407a6bc0</c>) adds 124 for a building with
+    /// the vfunc <c>0x2f8</c> cast and no production part (vfunc <c>0x3b0</c>), 152 or 87 for one with it; Shift's Inventory (26) becomes Hauling to
+    /// (124) on every building with the cast, production buildings included (the dispatch <c>FUN_1407fa650</c>, <b>Verified</b>, decompile).
     /// </summary>
     void AddMachineVerbs(List<(string, Action)> verbs, BuildingSnapshot site, IReadOnlyList<CharacterId> selection,
         Simulation.Production.MachineSnapshot machine, bool own)
@@ -2676,24 +2692,11 @@ sealed class BuildMode(PlayerInterface player)
                     { Tick = player.Session.CommandTick }
                 : new Simulation.Production.OperateOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
 
-        // With Shift the dispatch turns Inventory (26) on a storage or item furnace into Hauling to (124) and Man Turret (146) into Turret guard (234)
-        // (FUN_1407fa650, docs/game/ui-input.md "Click").
-        if (machine.IsStorage || machine.Furnace is not null)
-        {
-            verbs.Add(("Inventory", () =>
-            {
-                // With Shift on a function 13 storage the dispatch gives no order (FUN_1407fa650 rebuilds the menu).
-                if (player.SlowModifier && (machine.IsStorageBuilding || machine.Furnace is not null))
-                    player.Say(new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.OperateStorage, site.Id)
-                        { Tick = player.Session.CommandTick });
-                else if (!player.SlowModifier)
-                    OpenStorage(site);
-            }));
-        }
-        // Any other machine with an inventory (its inputs, output or storage grid: a mine, farm, well, refinery, crafting or research bench,
-        // furnace, fuel generator or rain collector) has Inventory (26) after its Use, as FUN_1407a6bc0 adds 26 to every building with an
-        // inventory (Verified, #1456); a research cost is paid from the benches' inventories only (#1342).
-        else if (HasInventory(machine)) verbs.Add(("Inventory", () => OpenStorage(site)));
+        // A storage, item furnace or any other machine with an inventory (its inputs, output or storage grid: a mine, farm, well, refinery,
+        // crafting or research bench, fuel generator or rain collector) has Inventory (26), after its Use, as FUN_1407a6bc0 adds 26 to every
+        // building with an inventory (Verified, #1456); a research cost is paid from the benches' inventories only (#1342).
+        if (machine.IsStorage || machine.Furnace is not null || HasInventory(machine))
+            verbs.Add(("Inventory", () => InventoryVerb(site, selection, machine)));
 
         // A corpse machine (function 11) offers Corpse Disposal (136).
         if (own && machine.Function == TownBuildings.CorpseDisposalFunction)
@@ -2712,6 +2715,25 @@ sealed class BuildMode(PlayerInterface player)
     internal static bool HasInventory(Simulation.Production.MachineSnapshot machine) =>
         machine.Inputs.Count > 0 || machine.Output is not null || machine.HasStorage
         || machine.Function == CraftBench.CraftingFunction;
+
+    /// <summary>
+    /// The Inventory (26) row: opens the machine's inventory; with Shift the dispatch (<c>FUN_1407fa650</c>, <b>Verified</b>) turns it into the
+    /// Hauling to job (124) on a building of the StorageBuilding cast (a function 2 storage, an item furnace or a production building such as a
+    /// farm, whose job fills its inputs), and gives no order on any other (it rebuilds the menu).
+    /// </summary>
+    void InventoryVerb(BuildingSnapshot site, IReadOnlyList<CharacterId> selection, Simulation.Production.MachineSnapshot machine)
+    {
+        if (!player.SlowModifier)
+        {
+            OpenStorage(site);
+            return;
+        }
+
+        if (!machine.IsProductionBuilding && !machine.IsStorageBuilding && machine.Furnace is null) return;
+
+        const Data.Gameplay.Ai.TaskType hauling = Data.Gameplay.Ai.TaskType.OperateStorage;
+        player.Say(new Simulation.Production.AddJob(selection, hauling, site.Id) { Tick = player.Session.CommandTick });
+    }
 
     /// <summary>
     /// The rows of the code mods' job offers for a site (docs/modding.md "Mod jobs"), shown after its verbs (<see cref="ContextMenuWindow.Menu"/>):

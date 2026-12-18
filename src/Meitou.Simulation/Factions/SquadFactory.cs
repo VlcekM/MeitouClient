@@ -124,6 +124,13 @@ public static class SquadFactory
     }
 
     /// <summary>
+    /// One animal's rolled age from a squad template's <c>animals</c> / <c>animals2</c> entry (<paramref name="agePercent"/>, <c>v2</c>) and
+    /// <c>animal age random</c>.
+    /// </summary>
+    public static float AnimalAge(SquadTemplate template, int agePercent, ulong roll) =>
+        Math.Max(0, Rng.Float(roll) * template.AnimalAgeRandom - 0.1f + agePercent / 100f);
+
+    /// <summary>
     /// Offset of member number <paramref name="i"/> from the squad position.
     /// </summary>
     public static Vector2 Offset(int i, float spacing = 3) => new(spacing * (i % 8), spacing * (i / 8) + (i % 2));
@@ -190,8 +197,7 @@ public static class SquadFactory
                 int n = Count(entry.V0, entry.V1, multiplier, template.DontMultiply, Next());
                 for (int k = 0; k < n; k++)
                 {
-                    float age = 1;
-                    if (animals) age = Math.Max(0, Rng.Float(Next()) * template.AnimalAgeRandom - 0.1f + entry.V2 / 100f);
+                    float age = animals ? AnimalAge(template, entry.V2, Next()) : 1;
                     // The platoon's first member leads: an animal only when nothing was made before it.
                     var memberRole = animals && members.Count == 0 && role == SquadRole.Squad1 ? SquadRole.Leader : role;
                     Add(entry.Id, memberRole, animals, age, spacing);

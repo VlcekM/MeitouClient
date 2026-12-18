@@ -358,6 +358,12 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (!target.CarriedBy.IsNone
             && !player.Session.CurrentSnapshot.Characters.Any(c => c.Id == target.CarriedBy && player.IsViewers(c)))
         {
+            if (CanGetDropped(target))
+            {
+                verbs.Add(("Get dropped",
+                    () => player.Say(new Simulation.Factions.ReleaseCarriedCommand(id) { Tick = player.Session.CommandTick })));
+            }
+
             if (CanAdminPickUp(target)) verbs.Add(AdminPickUpVerb(target));
             return verbs;
         }
@@ -367,8 +373,9 @@ sealed class ContextMenuWindow(PlayerInterface player)
         else
         {
             OtherCharacterVerbs(verbs, target, selection, down);
-            // Meitou only: another player's character offers to invite its player to the viewer's faction.
+            // Meitou only: another player's character offers to invite its player to the viewer's faction, or to pick them up by consent.
             verbs.AddRange(player.FactionWindow.Clans.InviteVerbs(target));
+            if (OfferPickUpVerb(target) is { } offer) verbs.Add(offer);
         }
 
         if (carriers.Length > 0) verbs.Add(PutDownVerb(carriers));
@@ -530,6 +537,42 @@ sealed class ContextMenuWindow(PlayerInterface player)
         var id = target.Id;
         Action give = () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick, Admin = true });
         return (AdminPickUpCaption, new InkedVerb(AdminVerbInk, give, highlight: true).Choose);
+    }
+
+    /// <summary>
+    /// Whether the viewer can offer to pick up <paramref name="target"/>: another human faction's living, non-down, non-hostile, uncaged character
+    /// that is neither carried nor carrying someone.
+    /// </summary>
+    bool CanOfferPickUp(CharacterSnapshot target) =>
+        target.IsPlayer && !player.IsViewers(target) && target.Body is not { Dead: true } && !target.Down
+        && target.Prison is null && target.CarriedBy.IsNone && target.Carrying.IsNone && !player.PointerPanel.Hostile(target);
+
+    /// <summary>
+    /// The Offer to Pick Up (or Cancel Pick Up Offer while one is open) context-menu verb for another player's character, or null when not offered.
+    /// </summary>
+    (string Caption, Action Give)? OfferPickUpVerb(CharacterSnapshot target)
+    {
+        if (!CanOfferPickUp(target)) return null;
+
+        var snapshot = player.Session.CurrentSnapshot;
+        if (player.CarryOffers.OutgoingFor(snapshot, target.Id) is { } open)
+            return ("Cancel Pick Up Offer", () => player.CarryOffers.Decline(open));
+
+        var id = target.Id;
+        return ("Offer to Pick Up", () => player.CarryOffers.Offer(id));
+    }
+
+    /// <summary>
+    /// Whether the viewer's own carried character may ask its carrier to drop it (<see cref="Simulation.Factions.ReleaseCarriedCommand"/>): carried
+    /// by consent or under mutual war by another peaceful human faction.
+    /// </summary>
+    bool CanGetDropped(CharacterSnapshot target)
+    {
+        if (!player.IsViewers(target)) return false;
+        if (target.CarriedByConsent) return true;
+
+        var snapshot = player.Session.CurrentSnapshot;
+        return snapshot.Rules.MutualWar && DiplomacySection.CarriedByOtherPeacefulPlayer(snapshot, target);
     }
 
     /// <summary>

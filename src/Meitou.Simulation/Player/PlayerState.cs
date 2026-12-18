@@ -210,6 +210,15 @@ public sealed class PlayerState
     }
 
     /// <summary>
+    /// The faction's <see cref="PlayerFaction.FreeBuild"/>.
+    /// </summary>
+    public bool FreeBuild
+    {
+        get => Seat.Faction.FreeBuild;
+        set => Seat.Faction.FreeBuild = value;
+    }
+
+    /// <summary>
     /// The faction's <see cref="PlayerFaction.Guard"/>.
     /// </summary>
     public bool Guard

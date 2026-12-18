@@ -1,4 +1,3 @@
-using System.Buffers;
 using DotRecast.Core.Numerics;
 using DotRecast.Recast;
 
@@ -46,7 +45,7 @@ internal sealed class NavCompactField : IDisposable
             bmax = new RcVec3f(grid.Max.X, grid.Max.Y + walkableHeight * grid.CellHeight, grid.Max.Z),
             cs = grid.CellSize,
             ch = grid.CellHeight,
-            cells = ArrayPool<RcCompactCell>.Shared.Rent(grid.Width * grid.Height),
+            cells = NavTilePool.CompactCells.Rent(grid.Width * grid.Height),
         };
         AddSpans(spans);
         Connect();
@@ -80,9 +79,9 @@ internal sealed class NavCompactField : IDisposable
     /// </summary>
     public void Dispose()
     {
-        ArrayPool<RcCompactCell>.Shared.Return(Field.cells);
-        ArrayPool<RcCompactSpan>.Shared.Return(Field.spans);
-        ArrayPool<int>.Shared.Return(Field.areas);
+        NavTilePool.CompactCells.Return(Field.cells);
+        NavTilePool.CompactSpans.Return(Field.spans);
+        NavTilePool.Ints.Return(Field.areas);
         Field.cells = [];
         Field.spans = [];
         Field.areas = [];
@@ -102,8 +101,8 @@ internal sealed class NavCompactField : IDisposable
         }
 
         Field.spanCount = walkable;
-        Field.spans = ArrayPool<RcCompactSpan>.Shared.Rent(walkable);
-        Field.areas = ArrayPool<int>.Shared.Rent(walkable);
+        Field.spans = NavTilePool.CompactSpans.Rent(walkable);
+        Field.areas = NavTilePool.Ints.Rent(walkable);
         int count = 0;
         for (int c = 0; c < columns; c++)
         {

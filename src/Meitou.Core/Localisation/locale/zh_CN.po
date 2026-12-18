@@ -9696,12 +9696,6 @@ msgstr "拖动以调整色相"
 msgid "Server"
 msgstr "服务器"
 
-msgid "Workers carry what no storage takes"
-msgstr "没有仓库收的产出由工人自己带着"
-
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful（与游戏相同）：如果没有仓库收农场、矿井或机器的产出，工人会在已满的设施前停工。Meitou：工人自己带着产出继续干活，直到背包装满。"
-
 msgid "Race"
 msgstr "种族"
 
@@ -10526,6 +10520,9 @@ msgstr "@名字 提醒该玩家（按 Tab 补全名字）。"
 msgid "@location puts your camera's map position in the message."
 msgstr "@location 会把你镜头在地图上的位置填入消息。"
 
+msgid "#text shouts your message."
+msgstr "#文本 以大喊的方式发送消息。"
+
 msgid "/players opens the list of players."
 msgstr "/players 打开玩家列表。"
 
@@ -10812,6 +10809,15 @@ msgstr "如果没有 Discord 名称或 GitHub 账号，我们就无法就此报�
 msgid "You have {1} mods: please check that none of them causes this before sending."
 msgstr "你有 {1} 个模组：发送前请确认它们都不是原因。"
 
+msgid "Mods active"
+msgstr "已启用模组"
+
+msgid "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending."
+msgstr "你启用了模组，这个错误可能是某个模组造成的。发送前请检查不使用模组时是否也会发生，这会很有帮助。"
+
+msgid "Go back"
+msgstr "返回"
+
 msgid "Attach a save ({1})"
 msgstr "附上存档（{1}）"
 
@@ -10854,11 +10860,8 @@ msgstr "你方也宣战后战争才会开始。"
 msgid "Age"
 msgstr "年龄"
 
-msgid "A server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "服务器管理员已将你的 Meitou {1} 归还到公共池：它现在是 {2}。"
-
-msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "你离线期间，服务器管理员已将你的 Meitou {1} 归还到公共池：它现在是 {2}。"
+msgid "This player is carrying a Meitou weapon"
+msgstr "该玩家随身携带了一件 Meitou 武器"
 
 msgid "Waiting for coworkers"
 msgstr "正在等待同伴"
@@ -10892,3 +10895,156 @@ msgstr "蜂巢门塞 {1}"
 
 msgid "Barrel Table {1}"
 msgstr "木桶桌 {1}"
+
+msgid "Haul to storage"
+msgstr "存放位置"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "你的角色自行选择用来存放或取用物品的仓库。私有：仅限你的派系。盟友：也包括盟友派系设为公开的仓库。公开：任何公开的仓库。命令和工作不受限制。"
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "暗杀击晕失败会引发反击"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "对清醒且非友好的NPC暗杀击晕失败时，对方会将你视为威胁并反击或逃跑。原版游戏中，不举报犯罪的中立NPC在对话触发敌对前会无视失败的尝试。"
+
+msgid "Hive Queens can eat"
+msgstr "蜂巢女王可以进食"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "具有饥饿速率的机器人种族（如蜂巢女王）会进食并从食物储存箱取食。关闭时，机器人种族从不进食，被俘或招募的蜂巢女王会饿死。"
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (最高 {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (最高 {2})"
+
+msgid "Characters per player"
+msgstr "每名玩家角色上限"
+
+msgid "Character and squad limits must be numbers from {1} to {2}."
+msgstr "角色与小队上限必须是 {1} 到 {2} 之间的数字。"
+
+msgid "Status icons"
+msgstr "状态图标"
+
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "在队伍头像上显示受伤十字与昏迷图标。"
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "仅对你自己的视角生效；其他玩家仍会正常看到。"
+
+msgid "Shop stock:"
+msgstr "商店库存:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "开：此储物箱中的物品可通过同一建筑或据点内的商店柜台出售。关：不在商店出售。"
+
+msgid "Offer to Pick Up"
+msgstr "提议抱起"
+
+msgid "Cancel Pick Up Offer"
+msgstr "取消抱起提议"
+
+msgid "Pick up offer"
+msgstr "抱起提议"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1}（{2}）想要抱起{3}"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1}想要抱起{2}"
+
+msgid "Offered to pick up {1}."
+msgstr "已提议抱起{1}。"
+
+msgid "No selected character can carry."
+msgstr "所选角色中无人能够搬运。"
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1}接受了抱起提议。"
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1}拒绝了抱起提议。"
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1}已无法搬运{2}。"
+
+msgid "Have the carrier put this character down."
+msgstr "让搬运者放下这个角色。"
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "存放位置：{1}。点击切换私有、盟友、公开。"
+
+msgid "Mic muted"
+msgstr "麦克风已静音"
+
+msgid "Unmute voice"
+msgstr "取消语音静音"
+
+msgid "Mute voice"
+msgstr "语音静音"
+
+msgid "{1} · voice muted"
+msgstr "{1} · 语音已静音"
+
+msgid "voice muted"
+msgstr "语音已静音"
+
+msgid "Voice volume"
+msgstr "语音音量"
+
+msgid "Microphone gain"
+msgstr "麦克风增益"
+
+msgid "Voice threshold"
+msgstr "语音触发阈值"
+
+msgid "Proximity voice chat"
+msgstr "近距离语音聊天"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "在多人游戏中通过3D空间音频与附近玩家语音交流。"
+
+msgid "Voice mode"
+msgstr "语音模式"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "按键说话：按住按键时发送语音。语音激活：说话时自动发送语音。"
+
+msgid "Voice activation"
+msgstr "语音激活"
+
+msgid "Push to talk"
+msgstr "按键说话"
+
+msgid "Push To Talk"
+msgstr "按键说话"
+
+msgid "Toggle Voice Mute"
+msgstr "切换麦克风静音"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "其他玩家近距离语音聊天的播放音量。"
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "发送前应用到麦克风的输入增益。"
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "在语音激活模式下打开麦克风所需的最低音量。"
+
+msgid "Input device"
+msgstr "输入设备"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "用于多人近距离语音聊天的麦克风。自动：使用系统默认输入设备。"
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "在服务器上：按住以在近距离语音聊天中发言（按键说话模式）。"
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "在服务器上：开启或静音你的近距离语音聊天麦克风。"
+
+msgid "Speaking"
+msgstr "正在说话"

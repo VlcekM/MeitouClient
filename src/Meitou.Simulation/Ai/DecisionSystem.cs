@@ -560,7 +560,8 @@ public sealed class DecisionSystem
 
     /// <summary>
     /// One character's look (<paramref name="asked"/>: outside its think's turn, <see cref="Asked"/>): a stagger's stumble ended by the update's
-    /// replan, the order step's pops, then its sources, the trace lines kept while tracing.
+    /// replan or a body order's stand in place whose hold is over (<see cref="Combat.BodyOrders.UpdateEnds"/>), the order step's pops, then its
+    /// sources, the trace lines kept while tracing.
     /// </summary>
     void LookAt(World world, int slot, CharacterCold cold, ChooserRow row, bool asked)
     {

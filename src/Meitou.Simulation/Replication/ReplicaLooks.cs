@@ -20,17 +20,32 @@ internal sealed class ReplicaLooks
     Dictionary<CharacterId, CharacterAppearance> _next = [];
 
     /// <summary>
-    /// Gives each character of <paramref name="characters"/>' zones and revealed sneakers whose look was decoded anew but is the same as its kept one
-    /// the kept object, and keeps this frame's looks. Called before the frame's characters are composed, so only objects of this frame change.
+    /// The local hidden-slots look (<see cref="CharacterSnapshot.OwnAppearance"/>) of each character held in the last frame.
+    /// </summary>
+    Dictionary<CharacterId, CharacterAppearance> _keptOwn = [];
+
+    /// <summary>
+    /// The local hidden-slots looks of the frame being kept (<see cref="Keep"/> swaps it with <see cref="_keptOwn"/>).
+    /// </summary>
+    Dictionary<CharacterId, CharacterAppearance> _nextOwn = [];
+
+    /// <summary>
+    /// Gives each character of <paramref name="characters"/>' zones, revealed sneakers and faction/seat overlays whose look was decoded anew but is
+    /// the same as its kept one the kept object, and keeps this frame's looks. Called before the frame's characters are composed, so only objects
+    /// of this frame change.
     /// </summary>
     public void Keep(ReplicaCharacters characters)
     {
         foreach (var zone in characters.Zones.Values) KeepAll(zone);
 
         KeepAll(characters.Revealed);
+        KeepAllOwn(characters.FactionHolders);
+        KeepAllOwn(characters.SeatHolders);
 
         (_kept, _next) = (_next, _kept);
         _next.Clear();
+        (_keptOwn, _nextOwn) = (_nextOwn, _keptOwn);
+        _nextOwn.Clear();
     }
 
     /// <summary>
@@ -39,6 +54,14 @@ internal sealed class ReplicaLooks
     void KeepAll(Dictionary<CharacterId, CharacterSnapshot> holder)
     {
         foreach (var character in holder.Values) KeepLook(character);
+    }
+
+    /// <summary>
+    /// Keeps the local hidden-slots looks of one overlay holder.
+    /// </summary>
+    void KeepAllOwn(Dictionary<CharacterId, CharacterSnapshot> holder)
+    {
+        foreach (var character in holder.Values) KeepOwnLook(character);
     }
 
     /// <summary>
@@ -52,5 +75,19 @@ internal sealed class ReplicaLooks
         if (decodedAgain && PublicUnits.SameLook(kept!, look)) character.Appearance = look = kept!;
 
         _next[character.Id] = look;
+    }
+
+    /// <summary>
+    /// Gives <paramref name="character"/> its kept <see cref="CharacterSnapshot.OwnAppearance"/> when its own says the same, and keeps the one it
+    /// ends with.
+    /// </summary>
+    void KeepOwnLook(CharacterSnapshot character)
+    {
+        if (character.OwnAppearance is not { } look) return;
+
+        bool decodedAgain = _keptOwn.TryGetValue(character.Id, out var kept) && !ReferenceEquals(kept, look);
+        if (decodedAgain && PublicUnits.SameLook(kept!, look)) character.OwnAppearance = look = kept!;
+
+        _nextOwn[character.Id] = look;
     }
 }

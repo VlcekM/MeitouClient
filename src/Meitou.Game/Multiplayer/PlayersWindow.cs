@@ -219,6 +219,7 @@ sealed class PlayersWindow(PlayerInterface player)
         b.Text["lbTitle"] = FrontendScreens.UpperCaption("Players");
         b.Text["CancelButton"] = FrontendScreens.UpperCaption("Close");
         Enable(b, "CancelButton");
+        BindMuteVoiceButton(b);
         if (!MayModerate)
         {
             BindPublic(b);
@@ -254,17 +255,37 @@ sealed class PlayersWindow(PlayerInterface player)
             new(Loc.Tr("Player"), 150 * player.UiScale, MyGuiResizingPolicy.Fill),
             new(Loc.Tr("Faction"), 180 * player.UiScale),
         ];
-        b.Lists["PublicPlayers"] = [.. Players.Select(PublicRow)];
+        var players = Players;
+        b.Lists["PublicPlayers"] = [.. players.Select(PublicRow)];
+        b.SelectedItems["PublicPlayers"] = players.ToList().FindIndex(p => p.PlayerId == _player);
     }
 
     /// <summary>
-    /// The same away marker as the Meitou list, the row greyed for a player who left.
+    /// The same away marker as the Meitou list, the row greyed for a player who left, and a voice-muted tag when locally muted.
     /// </summary>
-    static UiListItem PublicRow(HostPlayer p)
+    UiListItem PublicRow(HostPlayer p)
     {
         string name = PublicName(p);
+        string faction = IsVoiceMuted(p) ? Loc.Tr("{1} · voice muted", p.Faction) : p.Faction;
 
-        return new(p.PlayerId, name, [name, p.Faction], null, RowColour(p));
+        return new(p.PlayerId, name, [name, faction], null, RowColour(p));
+    }
+
+    /// <summary>
+    /// Local voice mute button in the footer of the Players window, available to all players on a voice-enabled server.
+    /// </summary>
+    void BindMuteVoiceButton(UiBindings b)
+    {
+        if (!player.Voice.ServerEnabled || _bansPage)
+        {
+            b.Hidden.Add("MuteVoiceButton");
+            return;
+        }
+
+        var target = SelectedPlayer;
+        bool canMute = target is not null && !IsOwnSeat(target);
+        b.Text["MuteVoiceButton"] = FrontendScreens.UpperCaption(target is not null && IsVoiceMuted(target) ? "Unmute voice" : "Mute voice");
+        if (canMute) Enable(b, "MuteVoiceButton");
     }
 
     /// <summary>
@@ -300,10 +321,10 @@ sealed class PlayersWindow(PlayerInterface player)
     /// <summary>
     /// The row of <paramref name="p"/>, keyed by its identity.
     /// </summary>
-    static UiListItem PlayerRow(HostPlayer p)
+    UiListItem PlayerRow(HostPlayer p)
     {
         string name = ShownName(p);
-        string chat = p.Muted ? Loc.Tr("muted") : "";
+        string chat = p.Muted ? Loc.Tr("muted") : IsVoiceMuted(p) ? Loc.Tr("voice muted") : "";
         return new(p.PlayerId, name, [name, p.Faction, PingText(p), chat], null, RowColour(p));
     }
 
@@ -500,15 +521,16 @@ sealed class PlayersWindow(PlayerInterface player)
     /// </summary>
     public void Action(MyGuiEvent e)
     {
-        if (!MayModerate && e.Widget != "CancelButton") return;
+        if (!MayModerate && e.Widget is not ("CancelButton" or "PublicPlayers" or "MuteVoiceButton")) return;
         if (e.Action != "text") player.InterfaceSounds.Sound("General_Click");
 
         switch (e.Widget)
         {
             case "CancelButton": Close(); break;
             case "PlayersTab" or "BansTab": _bansPage = e.Widget == "BansTab"; break;
-            case "PlayersList" when e.Action == "select": _player = e.Text; break;
+            case "PlayersList" or "PublicPlayers" when e.Action == "select": _player = e.Text; break;
             case "BansList" when e.Action == "select": _ban = e.Text; break;
+            case "MuteVoiceButton": ToggleVoiceMuteSelected(); break;
             case "KickButton": KickSelected(); break;
             case "MuteButton": ToggleMuteSelected(); break;
             case "AllowButton": AllowSelected(); break;
@@ -518,6 +540,31 @@ sealed class PlayersWindow(PlayerInterface player)
             case "GiveButton": GiveSelected(); break;
             case "UnbanButton": UnbanSelected(); break;
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="p"/> is this client's own seat.
+    /// </summary>
+    internal bool IsOwnSeat(HostPlayer p) => Connection?.Welcome?.Seat == p.Seat;
+
+    /// <summary>
+    /// Whether <paramref name="p"/> is locally muted in proximity voice chat.
+    /// </summary>
+    internal bool IsVoiceMuted(HostPlayer p) => player.Voice.IsSeatMuted(p.Seat);
+
+    /// <summary>
+    /// Whether proximity voice chat is enabled on the current server.
+    /// </summary>
+    internal bool VoiceServerEnabled => player.Voice.ServerEnabled;
+
+    /// <summary>
+    /// Locally mutes or unmutes the selected remote player in proximity voice chat.
+    /// </summary>
+    internal void ToggleVoiceMuteSelected()
+    {
+        if (SelectedPlayer is not { } p || IsOwnSeat(p)) return;
+
+        player.Voice.ToggleSeatMute(p.Seat);
     }
 
     /// <summary>

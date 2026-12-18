@@ -99,9 +99,6 @@ internal static class MarketListings
             if (PlayerShops.CounterOf(world, site, site.Owner) is not { } stock) continue;
 
             var place = ResolvePlace(world, data, site);
-            var orders = CollectOrders(data, counter, stock);
-            if (orders.Count == 0) continue;
-
             var key = (counter.Owner.Index, place.Number, place.Name);
             if (!groups.TryGetValue(key, out var group))
             {
@@ -110,7 +107,9 @@ internal static class MarketListings
                 groups[key] = group;
             }
 
-            group.AddRange(orders);
+            var orders = CollectOrders(data, counter, PlayerShops.StockOf(world, site, stock), group);
+            if (orders.Count == 0 && !group.HasOrders) groups.Remove(key);
+            else group.AddRange(orders);
         }
 
         if (groups.Count == 0) return [];
@@ -161,9 +160,11 @@ internal static class MarketListings
     }
 
     /// <summary>
-    /// Collects active buy orders and stocked priced sale items from one shop counter.
+    /// Collects active buy orders and stocked priced sale items from one shop counter and its linked shop-stock storages, counting each inventory
+    /// once per (record, price) within the settlement group.
     /// </summary>
-    static List<MarketOrderEntry> CollectOrders(PopulationData data, Counter counter, Items.Inventory stock)
+    static List<MarketOrderEntry> CollectOrders(PopulationData data, Counter counter,
+        List<(Items.Inventory Grid, Production.Machine? Storage)> stocks, GroupBuilder group)
     {
         var list = new List<MarketOrderEntry>();
 
@@ -180,12 +181,19 @@ internal static class MarketListings
             });
         }
 
-        var stockCounts = Counter.CountByRecord(stock);
         foreach (var (record, price) in counter.Prices)
         {
             if (price <= 0) continue;
 
-            int qty = stockCounts.GetValueOrDefault(record);
+            int qty = 0;
+            foreach (var (grid, _) in stocks)
+            {
+                if (!group.ClaimStock(grid, record, price)) continue;
+
+                foreach (var item in Counter.Goods(grid))
+                    if (item.Record == record) qty += item.Quantity;
+            }
+
             if (qty <= 0) continue;
 
             string name = data.Db.Find(record)?.Name ?? record;
@@ -211,9 +219,24 @@ internal static class MarketListings
         public string OwnerName => ownerName;
 
         /// <summary>
+        /// Whether any orders have been added to this group yet.
+        /// </summary>
+        public bool HasOrders => _orders.Count > 0;
+
+        /// <summary>
         /// Merged orders keyed by (record, price, isBuyOrder, qualityGrade, exactQuality) so multiple counters stack cleanly.
         /// </summary>
         readonly Dictionary<(string Record, int Price, bool IsBuy, sbyte Grade, bool Exact), MarketOrderEntry> _orders = [];
+
+        /// <summary>
+        /// Inventories already counted for a (record, price) pair so a shared shop-stock storage is not double-counted across counters.
+        /// </summary>
+        readonly HashSet<(Items.Inventory Grid, string Record, int Price)> _counted = [];
+
+        /// <summary>
+        /// Claims <paramref name="grid"/> for (<paramref name="record"/>, <paramref name="price"/>); returns false if already counted.
+        /// </summary>
+        public bool ClaimStock(Items.Inventory grid, string record, int price) => _counted.Add((grid, record, price));
 
         /// <summary>
         /// Adds <paramref name="entries"/>, summing quantities for identical item/price/kind/quality orders.

@@ -61,6 +61,11 @@ sealed class GamePages(SettingsMenu menu)
     Slider? _corpseFlyRange;
 
     /// <summary>
+    /// Proximity voice chat volume, microphone gain and activation threshold sliders, made on first use.
+    /// </summary>
+    Slider? _voiceVolume, _voiceMicGain, _voiceThreshold;
+
+    /// <summary>
     /// The audio sliders, made on first use.
     /// </summary>
     Slider[]? _audioSliders;
@@ -171,6 +176,30 @@ sealed class GamePages(SettingsMenu menu)
     Slider CorpseFlyRange => _corpseFlyRange ??= new("Corpse flies range", UserConfig.MinCorpseFlyRange, UserConfig.MaxCorpseFlyRange,
         () => menu.Config.CorpseFlyRange, SetCorpseFlyRange, "0.00", Text: v => $"{v * 100:0}%", Meitou: UserConfig.DefaultCorpseFlyRange,
         Scale: 100, Step: 0.05f);
+
+    /// <summary>
+    /// Proximity voice chat playback volume slider (0%..200% in 5% steps).
+    /// </summary>
+    Slider VoiceVolumeSlider => _voiceVolume ??= new("Voice volume", UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain,
+        () => menu.Config.VoiceVolume,
+        v => menu.Config.VoiceVolume = Math.Clamp(MathF.Round(v * 20) / 20, UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain),
+        "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.05f);
+
+    /// <summary>
+    /// Proximity voice microphone input gain slider (0%..200% in 5% steps).
+    /// </summary>
+    Slider VoiceMicGainSlider => _voiceMicGain ??= new("Microphone gain", UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain,
+        () => menu.Config.VoiceMicGain,
+        v => menu.Config.VoiceMicGain = Math.Clamp(MathF.Round(v * 20) / 20, UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain),
+        "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.05f);
+
+    /// <summary>
+    /// Proximity voice activation sensitivity threshold slider (0%..100% in 2% steps).
+    /// </summary>
+    Slider VoiceThresholdSlider => _voiceThreshold ??= new("Voice threshold", 0, 1,
+        () => menu.Config.VoiceThreshold,
+        v => menu.Config.VoiceThreshold = Math.Clamp(MathF.Round(v * 50) / 50, 0, 1),
+        "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.02f);
 
     /// <summary>
     /// The corpse flies' range, rounded to 5% and clamped, into the config.
@@ -806,6 +835,56 @@ sealed class GamePages(SettingsMenu menu)
             result.Add(new(CorpseFlyRange.Label, "How far the corpse flies are heard, of the game's distance: lower to hear them less, higher for more.",
                 Slider: CorpseFlyRange, Depth: 1));
         }
+
+        AddVoiceRows(result);
+    }
+
+    /// <summary>
+    /// Proximity voice chat rows on the Audio page: enable toggle, input mode, microphone device, volume, mic gain and activation threshold.
+    /// </summary>
+    void AddVoiceRows(List<SettingsMenu.Entry> result)
+    {
+        result.Add(new("Proximity voice chat", "Talk to nearby players in multiplayer with 3D positional audio.",
+            Toggle: new("Proximity voice chat", () => menu.Config.VoiceChatEnabled, v => menu.Config.VoiceChatEnabled = v, OnOff: true)));
+        if (!menu.Config.VoiceChatEnabled) return;
+
+        result.Add(new("Voice mode", "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak.",
+            Toggle: new("Voice mode", () => menu.Config.VoiceActivation, v => menu.Config.VoiceActivation = v,
+                Text: () => menu.Config.VoiceActivation ? "Voice activation" : "Push to talk"), Depth: 1));
+        if (InputDeviceRow() is { } input) result.Add(input);
+        result.Add(new(VoiceVolumeSlider.Label, "Playback volume of other players' proximity voice chat.", Slider: VoiceVolumeSlider, Depth: 1));
+        result.Add(new(VoiceMicGainSlider.Label, "Input gain applied to your microphone before transmitting.", Slider: VoiceMicGainSlider, Depth: 1));
+        if (menu.Config.VoiceActivation)
+        {
+            result.Add(new(VoiceThresholdSlider.Label, "Minimum loudness needed to open the microphone in Voice activation mode.",
+                Slider: VoiceThresholdSlider, Depth: 2));
+        }
+    }
+
+    /// <summary>
+    /// The Input device row: Automatic (system default), then each available OpenAL Soft capture device; null when none are reported.
+    /// </summary>
+    SettingsMenu.Entry? InputDeviceRow()
+    {
+        var names = menu.AudioInputDevices?.Invoke() ?? [];
+        if (names.Count == 0) return null;
+
+        var options = new List<string> { "Automatic" };
+        foreach (var name in names) options.Add(OutputDeviceLabel(name));
+
+        var choice = new SettingsMenu.Choice(() => options, () => SettingsMenu.GpuChoiceIndex(names, menu.Config.VoiceInputDevice),
+            i => ChooseInputDevice(names, i));
+        return new("Input device", "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input.",
+            Choice: choice, Depth: 1);
+    }
+
+    /// <summary>
+    /// Saves the microphone chosen in the Input device row (0: Automatic) and reopens capture on it.
+    /// </summary>
+    void ChooseInputDevice(IReadOnlyList<string> names, int index)
+    {
+        menu.Config.VoiceInputDevice = index <= 0 ? null : names[index - 1];
+        menu.AudioInputDeviceChanged?.Invoke();
     }
 
     /// <summary>
@@ -1096,6 +1175,16 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold.",
             Toggle: new("Slavers pay for slaves", () => menu.Config.FixSlaveSale,
                 v => menu.SetWorldSwitch(WorldSwitch.SlaveSale, v), Remaster: true, OnOff: true)));
+        result.Add(new("Failed stealth KO provokes retaliation",
+            "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. "
+            + "In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility.",
+            Toggle: new("Failed stealth KO provokes retaliation", () => menu.Config.FixStealthKoRetaliation,
+                v => menu.SetWorldSwitch(WorldSwitch.StealthKoRetaliation, v), Remaster: true, OnOff: true)));
+        result.Add(new("Hive Queens can eat",
+            "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. "
+            + "When off, robot races never eat, so a captured or recruited Hive Queen starves.",
+            Toggle: new("Hive Queens can eat", () => menu.Config.FixHungryRobotsEat,
+                v => menu.SetWorldSwitch(WorldSwitch.HungryRobotsEat, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",
@@ -1372,11 +1461,6 @@ sealed class GamePages(SettingsMenu menu)
             + "Meitou: as much as the storage has room for and the worker can carry.",
             Toggle: new("Haulers carry full loads", () => menu.Config.FullHaulLoads,
                 v => menu.SetWorldSwitch(WorldSwitch.FullHaulLoads, v), Remaster: true)));
-        result.Add(new("Workers carry what no storage takes",
-            "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. "
-            + "Meitou: it carries the output and keeps working until its inventory is full.",
-            Toggle: new("Workers carry what no storage takes", () => menu.Config.CarryUnstoredOutput,
-                v => menu.SetWorldSwitch(WorldSwitch.CarryUnstoredOutput, v), Remaster: true)));
         result.Add(new("Copper drills",
             "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper "
             + "without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working.",

@@ -329,6 +329,12 @@ internal sealed class KitInput
     /// </summary>
     public bool BlockedByWindow { get; set; }
 
+    /// <summary>
+    /// The clip widgets are drawn under right now, in pointer pixels (<see cref="KitCanvas"/> binds the renderer's); null or answering null for
+    /// the whole screen. <see cref="PointerIn"/> tests against it.
+    /// </summary>
+    public Func<UiRect?>? VisibleClip { get; set; }
+
     #endregion
 
     #region Frame Lifecycle
@@ -615,7 +621,7 @@ internal sealed class KitInput
     /// </summary>
     public float ConsumeWheel(UiRect rect)
     {
-        if (BlockedByWindow || MathF.Abs(PendingWheel) <= 0.001f || !rect.Contains(Pointer.X, Pointer.Y)) return 0f;
+        if (BlockedByWindow || MathF.Abs(PendingWheel) <= 0.001f || !PointerIn(rect)) return 0f;
         float w = PendingWheel;
         PendingWheel = 0f;
         return w;
@@ -675,9 +681,22 @@ internal sealed class KitInput
     #region Widget Helpers
 
     /// <summary>
-    /// The one way to test whether the pointer hovers <paramref name="rect"/> without a blocking window or active scrollbar drag.
+    /// The one way to test whether the pointer hovers <paramref name="rect"/> without a blocking window or active scrollbar drag, where the rect is
+    /// visible (<see cref="PointerIn"/>).
     /// </summary>
-    public bool Hovers(UiRect rect) => !BlockedByWindow && _scrollDragId == 0 && rect.Contains(Pointer.X, Pointer.Y);
+    public bool Hovers(UiRect rect) => !BlockedByWindow && _scrollDragId == 0 && PointerIn(rect);
+
+    /// <summary>
+    /// The one way to test whether the pointer is over <paramref name="rect"/> where it is drawn: inside the rect and inside the clip it is drawn
+    /// under (<see cref="VisibleClip"/>), so a row scrolled out of a clipped list takes no hover, click, wheel or drop. Windows and scrollbar drags
+    /// are left to <see cref="Hovers"/>; a drag's drop target tests with this.
+    /// </summary>
+    public bool PointerIn(UiRect rect) => rect.Contains(Pointer.X, Pointer.Y) && PointerInClip();
+
+    /// <summary>
+    /// Whether the pointer lies inside <see cref="VisibleClip"/>; true without a clip.
+    /// </summary>
+    bool PointerInClip() => VisibleClip?.Invoke() is not { } clip || clip.Contains(Pointer.X, Pointer.Y);
 
     /// <summary>
     /// Records a hovered tooltip and its anchoring widget rectangle.
@@ -776,7 +795,7 @@ internal sealed class KitInput
             float room = MathF.Max(1f, trackH - thumbH);
             float hitW = MathF.Min(barHitW, rect.Width * 0.25f);
             var barZone = new UiRect(rect.X + rect.Width - hitW, rect.Y, hitW, rect.Height);
-            bool overBar = !BlockedByWindow && barZone.Contains(Pointer.X, Pointer.Y);
+            bool overBar = !BlockedByWindow && PointerIn(barZone);
 
             if (overBar && (_scrollDragId == 0 || _scrollDragId == id)) _scrollHoverId = id;
 
@@ -803,7 +822,7 @@ internal sealed class KitInput
                     target = current = dragged;
                 }
             }
-            else if (!BlockedByWindow && PendingWheel != 0f && rect.Contains(Pointer.X, Pointer.Y))
+            else if (!BlockedByWindow && PendingWheel != 0f && PointerIn(rect))
             {
                 target = Math.Clamp(target - PendingWheel * stepPx, 0f, maxScroll);
                 PendingWheel = 0f;
