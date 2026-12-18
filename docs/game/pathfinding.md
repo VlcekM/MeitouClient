@@ -803,6 +803,13 @@ a closed door). A door painter that stops short of the hull leaves such a strip 
 (`13.23:973-zone13.23-INGAME`, Storm_House_09) has a 13-long strip between its door polygon and the outer step, which met the door polygon itself
 over only 2.2 and 5.1, so no walker got in or out; now paths from all four floors reach the street, and none with the doors closed. In 9 zones this
 doc names (13.23, 14.23, 18.35, 18.39, 19.29, 20.32, 21.42, 38.29, 47.16) that is the only new link; `--compare-interiors towns` is unchanged.
+When the kept exterior polygons the doorway edge joins overlap it by less than a portal (9) in all, the exterior polygons in the same box that the
+pruning cut off beside kept ground (not kept, with a kept neighbour) join it too, and the carry keeps them, as the door's own cut-off polygons do
+above (`InteriorJoin.JoinDoor`). **Observed** (#2884, `meitou-tools navmesh --zone 18,35 --path`, and the reporter's save in the game): the
+Squin bar, L-House `18.35:13-rebirth-INGAME`, whose door leaf is set back, has a 16.6-long doorway edge; the triangulation before the convex merge
+cut the ground outside it into a kept piece meeting it over 7.2 and two pieces behind edges of 8.2 and 4.5, so no walker of radius 4 got out of
+the bar and paths from its floor to the street found none; now the path from the floor to the street is 238 long (straight 209), as before that
+triangulation. Over the 282 zones of `--compare-interiors towns` it is the only door that gains such links.
 When neither joins, the interior polygons connected to the door polygons within 32 units of them join the exterior polygons their open
 edges face: a raised sill reached by steps that cross the hull, the lower part the exterior's and the upper part the interior's. A
 Watchtower's door stair (18.35 `27-`/`29-`, 47.16 `2425-`) lies under its mask's underside, so it is the exterior's up to the doorway
