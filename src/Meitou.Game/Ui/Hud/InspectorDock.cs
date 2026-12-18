@@ -439,8 +439,9 @@ internal sealed class InspectorDock
         float contentH = totalRows > 0 ? totalRows * rowDrawH + (totalRows - 1) * rowGap : 0f;
 
         var statsArea = new UiRect(x, y, w, statsAvailH);
+        var statsScrollArea = statsArea with { Width = statsArea.Width + padX };
         ulong statsScrollId = KitMotion.Id(0x120u);
-        float scroll = canvas.Input.Scroll(statsScrollId, statsArea, contentH, barPadY: 2f * s, barHitW: 12f * s);
+        float scroll = canvas.Input.Scroll(statsScrollId, statsScrollArea, contentH, barPadY: 2f * s, barHitW: padX);
         canvas.Renderer.PushClip(statsArea);
 
         float rowY = y - scroll;
@@ -463,7 +464,7 @@ internal sealed class InspectorDock
 
         drawModSections?.Invoke(new UiRect(x, rowY, w, MathF.Max(0f, statsArea.Y + statsArea.Height - rowY)), false);
         canvas.Renderer.PopClip();
-        canvas.Scrollbar(statsScrollId, statsArea, contentH, insetRight: 1f, padY: 2f);
+        canvas.Scrollbar(statsScrollId, statsScrollArea, contentH, insetRight: 3f, padY: 2f);
 
         DrawAdvancedStatsButton(canvas, player, lead, new UiRect(x, bottomY, w, btnH), s, dropDown);
     }
@@ -626,11 +627,12 @@ internal sealed class InspectorDock
         // Clean Bars mode (or >9 rows scrollable)
         float padLeft = 12f * s, padRight = 14f * s, padY = 9f * s;
         var listR = new UiRect(r.X + padLeft, r.Y + padY, r.Width - padLeft - padRight, r.Height - padY * 2f);
+        var medScrollArea = listR with { Width = listR.Width + padRight };
         float rowH = 17f * s;
         float gap = _medicalRows.Count <= 9 ? (listR.Height - _medicalRows.Count * rowH) / Math.Max(1, _medicalRows.Count - 1) : 3f * s;
         float contentH = _medicalRows.Count * (rowH + MathF.Max(gap, 3f * s));
         ulong medScrollId = KitMotion.Id(0x145u);
-        float scroll = canvas.Input.Scroll(medScrollId, listR, contentH, barPadY: 2f * s, barHitW: 12f * s);
+        float scroll = canvas.Input.Scroll(medScrollId, medScrollArea, contentH, barPadY: 2f * s, barHitW: padRight);
 
         canvas.Renderer.PushClip(listR);
         float curY = listR.Y - scroll;
@@ -646,7 +648,7 @@ internal sealed class InspectorDock
         }
 
         canvas.Renderer.PopClip();
-        canvas.Scrollbar(medScrollId, listR, contentH, insetRight: 1f, padY: 2f);
+        canvas.Scrollbar(medScrollId, medScrollArea, contentH, insetRight: 3f, padY: 2f);
     }
 
     #endregion
