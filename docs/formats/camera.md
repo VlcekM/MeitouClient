@@ -28,8 +28,8 @@ against the running game; the signs and rates come from reading the code.
   little above the ground; no ceiling was found in its update (**Observed**; a debug-style mode, not the normal camera), but it moves the
   pivot node, so the [leash](#leash) holds it too (**Observed** by code, not tried in the game). It reads the
   mouse movement always (the pointer is pinned), the wheel scales its speed, and the rotate keys roll it.
-- The game's `view distance` setting (5000 in the install's `settings.cfg`, slider given 1500 to 12000) sets the far distance and
-  the haze (D = view distance × 10), not the camera.
+- The game's `view distance` setting (the player's `settings.cfg`, 5000 when missing, slider given 1500 to 12000) sets the far distance and the
+  haze (D = view distance × 10), not the camera.
 
 ## Lens
 

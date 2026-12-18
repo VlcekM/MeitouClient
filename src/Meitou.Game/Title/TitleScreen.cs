@@ -358,11 +358,15 @@ sealed class TitleScreen(GameHost host)
         // full face so they read by day, and thicker morning air so the hill the sun peeks over casts rays through it.
         var sky = host.Gpu.Sky;
         var (weather, coverage, regions, clock, wind) = (sky.Weather, sky.CloudCoverage, host.Gpu.Weather, host.Scene.Clock, sky.CloudWind);
+        var (skyTint, cloudDensity, fogInput) = (sky.SkyColourMultiplierInput, sky.CloudDensityInput, sky.FogInput);
         float hour = host.Transitions.PresentationHour ?? TitleHour;
         // Fade the staged fill with the sun, reaching zero at the horizon.
         float fill = Math.Clamp(clock.SunDirection(hour).Y / MathF.Max(clock.SunDirection(TitleHour).Y, 1e-3f), 0, 1);
         fill = fill * fill * (3 - 2 * fill);
         sky.Weather = SkyWeather.Default;
+        sky.SkyColourMultiplierInput = null;
+        sky.CloudDensityInput = null;
+        sky.FogInput = null;
         sky.CloudCoverage = TitleClouds;
         sky.CloudWind = TitleComposition.CloudWind(host.Camera);
         sky.PlanetTurn = TitleComposition.MoonTurn(host.Camera);
@@ -391,6 +395,7 @@ sealed class TitleScreen(GameHost host)
             (host.Gpu.Particles, host.Gpu.ParticleDensity, host.Gpu.WeatherParticles) = (worldParticles, density, weatherParticles);
             (sky.Weather, sky.CloudCoverage, host.Gpu.Weather, host.Scene.Clock, sky.PlanetFill, sky.CloudWind, sky.PlanetTurn) =
                 (weather, coverage, regions, clock, 0, wind, Quaternion.Identity);
+            (sky.SkyColourMultiplierInput, sky.CloudDensityInput, sky.FogInput) = (skyTint, cloudDensity, fogInput);
             if (shafts is not null) (shafts.ShaftAir, shafts.ShaftStrength, shafts.Balance) = (air, strength, balance);
             if (host.Gpu.FogVolumes is { } restoreFog) restoreFog.HidePlaced = false;
             if (host.Gpu.Characters is { } unlit) unlit.Fill = default;
