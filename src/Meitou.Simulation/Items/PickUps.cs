@@ -274,7 +274,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
                 world.EmitSound(SoundKind.PickedUp, s, next[s].Position);
 
                 // Food fetched to eat (259) is bitten at once, as a food run's take (FeedSystem.EatNow).
-                if (fetch) Items.FeedSystem.EatNow(world, s);
+                Items.FeedSystem.EatNow(world, s);
             }
             else
             {
@@ -284,7 +284,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
                 if (item.Item.Quantity < before)
                 {
                     world.EmitSound(SoundKind.PickedUp, s, next[s].Position);
-                    if (fetch) Items.FeedSystem.EatNow(world, s);
+                    Items.FeedSystem.EatNow(world, s);
                 }
 
                 // The notice is for the player's own characters (engine choice): an NPC or animal whose goal keeps trying an item it has no
