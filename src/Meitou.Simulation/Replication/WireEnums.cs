@@ -1,3 +1,5 @@
+using Meitou.Data.Gameplay.Ai;
+
 namespace Meitou.Simulation.Replication;
 
 /// <summary>
@@ -11,10 +13,18 @@ internal static class WireEnums
     /// </summary>
     public static T Checked<T>(T value, WireReader reader) where T : struct, Enum
     {
-        if (reader.Strict && !EnumValues<T>.Has(value)) throw new WireException(value + " is not a " + typeof(T).Name + ".");
+        if (reader.Strict && !EnumValues<T>.Has(value) && !ModTaskType(value)) throw new WireException(value + " is not a " + typeof(T).Name + ".");
 
         return value;
     }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is a task type in the code mods' range (<see cref="SimulationExtensions.FirstModCode"/> and up): a mod's job
+    /// or goal type (docs/modding.md "Mod jobs") is no value of the enum, and a joined player's order naming one, such as a building's offered job, is
+    /// tested by the system that applies it.
+    /// </summary>
+    static bool ModTaskType<T>(T value) where T : struct, Enum =>
+        typeof(T) == typeof(TaskType) && (int)(object)value >= SimulationExtensions.FirstModCode;
 
     /// <summary>
     /// What <typeparamref name="T"/>'s values are, worked out once.
