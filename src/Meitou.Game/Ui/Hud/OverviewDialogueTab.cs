@@ -36,6 +36,11 @@ internal sealed class OverviewDialogueTab
     bool _showChat;
 
     /// <summary>
+    /// The dialogue log's furthest scroll as of the last frame (the newest line at the bottom).
+    /// </summary>
+    float _dialogueEnd;
+
+    /// <summary>
     /// Draws the tab inside <paramref name="r"/>: on a server the Dialogue / Chat switch and the view it picks, else the Dialogue log.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
@@ -59,7 +64,7 @@ internal sealed class OverviewDialogueTab
     /// <summary>
     /// Draws the Dialogue log on a full worn-parchment journal sheet inside <paramref name="r"/>.
     /// </summary>
-    static void DrawDialogue(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    void DrawDialogue(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         MeitouPanelHelpers.DrawWarmWell(canvas, r, 4f);
 
@@ -69,6 +74,7 @@ internal sealed class OverviewDialogueTab
 
         if (entries.Count == 0)
         {
+            _dialogueEnd = 0f;
             canvas.DrawCenteredText(Loc.Tr("No dialogue recorded yet"), innerR, 13f * s, canvas.Tokens.GreyedBright);
             return;
         }
@@ -87,9 +93,7 @@ internal sealed class OverviewDialogueTab
         }
 
         ulong scrollId = KitMotion.Id(0x7600u);
-        if (player.DialogueLog.ConsumeScrollToLatest())
-            canvas.Input.SetScroll(scrollId, MathF.Max(0f, totalH - innerR.Height));
-
+        FollowNewest(canvas.Input, scrollId, totalH, innerR.Height);
         float scroll = canvas.Input.Scroll(scrollId, r, totalH, viewHeight: innerR.Height, barPadY: 8f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(innerR);
@@ -122,6 +126,18 @@ internal sealed class OverviewDialogueTab
 
         canvas.Renderer.PopClip();
         canvas.Scrollbar(scrollId, r, totalH, innerR.Height, insetRight: 4f, padY: 8f);
+    }
+
+    /// <summary>
+    /// Keeps the log on its newest line when its end moves (a line arrived, the layout changed) while it was scrolled to the end, and on its
+    /// first showing; scrolled back, it stays where it is.
+    /// </summary>
+    void FollowNewest(KitInput input, ulong scrollId, float contentH, float viewH)
+    {
+        float end = MathF.Max(0f, contentH - viewH);
+        if (end != _dialogueEnd && input.ScrollOffset(scrollId) >= _dialogueEnd - 1f) input.SetScroll(scrollId, end);
+
+        _dialogueEnd = end;
     }
 
     #endregion
