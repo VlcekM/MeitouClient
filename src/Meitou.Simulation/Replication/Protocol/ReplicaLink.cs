@@ -195,6 +195,11 @@ public sealed class ReplicaLink : IDisposable
     public event Action<ChatRefusal>? ChatRefused;
 
     /// <summary>
+    /// Raised on the pumping thread for each proximity voice frame relayed by the server (docs/replication.md "Proximity voice chat").
+    /// </summary>
+    public event Action<VoicePacket>? VoiceReceived;
+
+    /// <summary>
     /// The server's reason, when it refused the hello.
     /// </summary>
     public string? RejectReason { get; private set; }
@@ -345,6 +350,9 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.Motd:
                     Volatile.Write(ref _motd, _reader.ReadString());
+                    return false;
+                case ServerMessage.Voice:
+                    VoiceReceived?.Invoke(HubProtocol.ReadServerVoice(_reader));
                     return false;
                 default:
                     return false;
@@ -510,6 +518,22 @@ public sealed class ReplicaLink : IDisposable
             _writer.Reset();
             HubProtocol.WriteChat(_writer, channel, text);
             return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Sends a proximity voice frame unreliably (where the transport supports it): <paramref name="sequence"/> and Opus <paramref name="payload"/>
+    /// (empty marks end of speech).
+    /// </summary>
+    public bool SendVoice(ushort sequence, ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length > HubProtocol.MaxVoiceFrameBytes) return false;
+
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteClientVoice(_writer, sequence, payload);
+            return _connection.TrySendUnreliable(_writer.Written);
         }
     }
 

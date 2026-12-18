@@ -10157,3 +10157,75 @@ msgstr "{1}이(가) 더 이상 {2}을(를) 운반할 수 없습니다."
 
 msgid "Have the carrier put this character down."
 msgstr "운반자가 이 캐릭터를 내려놓게 합니다."
+
+msgid "Mic muted"
+msgstr "마이크 음소거됨"
+
+msgid "Unmute voice"
+msgstr "음성 음소거 해제"
+
+msgid "Mute voice"
+msgstr "음성 음소거"
+
+msgid "{1} · voice muted"
+msgstr "{1} · 음성 음소거됨"
+
+msgid "voice muted"
+msgstr "음성 음소거됨"
+
+msgid "Voice volume"
+msgstr "음성 볼륨"
+
+msgid "Microphone gain"
+msgstr "마이크 게인"
+
+msgid "Voice threshold"
+msgstr "음성 감지 임계값"
+
+msgid "Proximity voice chat"
+msgstr "근접 음성 채팅"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "멀티플레이에서 가까운 플레이어와 3D 공간 오디오로 대화합니다."
+
+msgid "Voice mode"
+msgstr "음성 모드"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "눌러서 말하기: 키를 누르고 있는 동안 전송합니다. 음성 감지: 말할 때 자동으로 전송합니다."
+
+msgid "Voice activation"
+msgstr "음성 감지"
+
+msgid "Push to talk"
+msgstr "눌러서 말하기"
+
+msgid "Push To Talk"
+msgstr "눌러서 말하기"
+
+msgid "Toggle Voice Mute"
+msgstr "마이크 음소거 전환"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "다른 플레이어의 근접 음성 채팅 재생 볼륨입니다."
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "전송 전 마이크에 적용되는 입력 게인입니다."
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "음성 감지 모드에서 마이크가 열리기 위한 최소 음량입니다."
+
+msgid "Input device"
+msgstr "입력 장치"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "멀티플레이 근접 음성 채팅에 사용할 마이크입니다. 자동: 시스템 기본 입력 장치."
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "서버에서: 누르고 있으면 근접 음성 채팅으로 말합니다 (눌러서 말하기 모드)."
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "서버에서: 근접 음성 채팅용 마이크를 음소거하거나 해제합니다."
+
+msgid "Speaking"
+msgstr "말하는 중"

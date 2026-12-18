@@ -133,6 +133,7 @@ internal sealed class HudComposer : IDisposable
     /// The text chat on a server, drawn natively in the dock pass.
     /// </summary>
     readonly Multiplayer.MeitouChatPanel _chat = new();
+    readonly Multiplayer.MeitouVoiceHud _voiceHud = new();
 
     /// <summary>
     /// Native Meitou Escape Pause Menu (<c>"menu"</c>) and gameplay <c>PAUSED</c> top banner.
@@ -579,6 +580,7 @@ internal sealed class HudComposer : IDisposable
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale,
             pausedDrawn ? _pauseMenu.LastBannerBounds : default);
         _chat.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.ChatId), width, height, baseScale, editPreview: EditOverlay.Active);
+        _voiceHud.Draw(_canvas, player, _chat.LastBounds, width, height, baseScale);
 
         // Mod-registered HUD docks
         ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);

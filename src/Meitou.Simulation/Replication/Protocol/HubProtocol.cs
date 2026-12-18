@@ -68,6 +68,12 @@ public enum ClientMessage : byte
     Chat = 11,
 
     /// <summary>
+    /// A proximity voice frame (docs/replication.md "Proximity voice chat"): a 16-bit sequence number and an Opus payload (at most
+    /// <see cref="HubProtocol.MaxVoiceFrameBytes"/> bytes; 0 bytes marks end of speech). Sent unreliably where the transport allows.
+    /// </summary>
+    Voice = 12,
+
+    /// <summary>
     /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
     /// length, then its bytes), never the token. The hub marks the connection as the host's when it is right and answers with a
     /// <see cref="ServerMessage.HostGrant"/>.
@@ -355,6 +361,11 @@ public enum ServerMessage : byte
     Motd = 9,
 
     /// <summary>
+    /// A proximity voice frame relayed from a nearby player (<see cref="VoicePacket"/>, <see cref="HubProtocol.WriteServerVoice"/>).
+    /// </summary>
+    Voice = 10,
+
+    /// <summary>
     /// The hello was refused because the client's mods are not the server's: the server's <c>ModParityManifest</c> (a length, then its bytes); a
     /// <see cref="Reject"/> with the reason follows and the connection closes. Clients that do not know this kind read the reject alone.
     /// </summary>
@@ -452,6 +463,17 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
 }
 
 /// <summary>
+/// A proximity voice frame relayed by the hub to nearby recipients.
+/// </summary>
+/// <param name="Seat">The speaking player's seat number.</param>
+/// <param name="SenderTag">The per-run HMAC tag of the sender's identity (matches <see cref="ChatLine.SenderTag"/> for personal ignores).</param>
+/// <param name="Speaker">The speaking character's id, for 3D position tracking and overhead speaking indicator.</param>
+/// <param name="Position">The speaker's world position as of the server's last publish.</param>
+/// <param name="Sequence">Monotonic per-sender frame sequence number for jitter-buffer ordering and loss detection.</param>
+/// <param name="Payload">Encoded Opus frame bytes (empty marks end of speech).</param>
+public sealed record VoicePacket(int Seat, string SenderTag, CharacterId Speaker, Vector3 Position, ushort Sequence, byte[] Payload);
+
+/// <summary>
 /// What the hub tells a joined client.
 /// </summary>
 /// <param name="Seat">The seat the connection plays (1 or more).</param>
@@ -542,8 +564,10 @@ public static class HubProtocol
     /// Version 60: a storage's shop stock toggle (<see cref="Production.MachineSnapshot.ShopStock"/>, <see cref="Production.SetStorageShopStock"/>).
     /// Version 61: pick-up offers between human factions (<see cref="Player.SeatView.CarryOffers"/>, <see cref="CharacterSnapshot.CarriedByConsent"/>,
     /// <see cref="Carrying.OfferPickUpCommand"/>, <see cref="Carrying.AcceptPickUpOfferCommand"/>, <see cref="Carrying.DeclinePickUpOfferCommand"/>).
+    /// Version 62: proximity voice chat (<see cref="ClientMessage.Voice"/>, <see cref="ServerMessage.Voice"/>,
+    /// <see cref="Meitou.Simulation.Session.WorldRules.VoiceChat"/>, <see cref="Meitou.Simulation.Session.WorldRules.VoiceRadius"/>).
     /// </summary>
-    public const int Version = 61;
+    public const int Version = 62;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -574,6 +598,11 @@ public static class HubProtocol
     /// The longest greeting (UTF-16 characters) the hub sends; a longer one is cut.
     /// </summary>
     public const int MaxMotdChars = 4000;
+
+    /// <summary>
+    /// The longest encoded Opus voice frame accepted on the wire, in bytes (0 bytes marks end of speech).
+    /// </summary>
+    public const int MaxVoiceFrameBytes = 512;
 
     /// <summary>
     /// Writes a hello for the player named <paramref name="playerId"/> that says nothing of the client's mods (a server that checks them refuses it)
@@ -836,6 +865,52 @@ public static class HubProtocol
     {
         writer.WriteByte((byte)ServerMessage.ChatRefused);
         writer.WriteByte((byte)refusal);
+    }
+
+    /// <summary>
+    /// Writes a client proximity voice frame (<see cref="ClientMessage.Voice"/>): <paramref name="sequence"/> and <paramref name="payload"/>
+    /// (empty marks end of speech).
+    /// </summary>
+    public static void WriteClientVoice(WireWriter writer, ushort sequence, ReadOnlySpan<byte> payload)
+    {
+        writer.WriteByte((byte)ClientMessage.Voice);
+        writer.WriteVarUInt(sequence);
+        WriteBlob(writer, payload);
+    }
+
+    /// <summary>
+    /// Reads a client proximity voice frame (the kind byte already taken).
+    /// </summary>
+    public static (ushort Sequence, byte[] Payload) ReadClientVoice(WireReader reader) =>
+        ((ushort)reader.ReadVarUInt(), ReadBlob(reader, MaxVoiceFrameBytes));
+
+    /// <summary>
+    /// Writes a server-relayed proximity voice frame (<see cref="ServerMessage.Voice"/>).
+    /// </summary>
+    public static void WriteServerVoice(WireWriter writer, int seat, string senderTag, CharacterId speaker, Vector3 position, ushort sequence,
+        ReadOnlySpan<byte> payload)
+    {
+        writer.WriteByte((byte)ServerMessage.Voice);
+        writer.WriteVarUInt((uint)seat);
+        writer.WriteString(senderTag);
+        writer.WriteCharacterId(speaker);
+        writer.WriteVector3(position);
+        writer.WriteVarUInt(sequence);
+        WriteBlob(writer, payload);
+    }
+
+    /// <summary>
+    /// Reads a server-relayed proximity voice frame (the kind byte already taken).
+    /// </summary>
+    public static VoicePacket ReadServerVoice(WireReader reader)
+    {
+        int seat = (int)reader.ReadVarUInt();
+        string tag = reader.ReadString() ?? "";
+        var speaker = reader.ReadCharacterId();
+        var position = reader.ReadVector3();
+        ushort sequence = (ushort)reader.ReadVarUInt();
+        byte[] payload = ReadBlob(reader, MaxVoiceFrameBytes);
+        return new VoicePacket(seat, tag, speaker, position, sequence, payload);
     }
 
     /// <summary>

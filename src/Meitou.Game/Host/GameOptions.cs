@@ -182,6 +182,18 @@ sealed class GameOptions
     public float ChatLocalRadius { get; set; } = Data.World.KenshiCamera.LeashRadius;
 
     /// <summary>
+    /// Disables proximity voice chat on this server (<c>--no-voice</c>, with <c>--listen</c>;
+    /// <see cref="Simulation.ServerScaling.VoiceChat"/>).
+    /// </summary>
+    public bool NoVoice { get; set; }
+
+    /// <summary>
+    /// How far proximity voice chat carries from the speaker, in world units (<c>--voice-radius</c>, with <c>--listen</c>;
+    /// <see cref="Simulation.ServerScaling.VoiceRadius"/>).
+    /// </summary>
+    public float VoiceRadius { get; set; } = Simulation.ServerScaling.DefaultVoiceRadius;
+
+    /// <summary>
     /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>, with
     /// <c>--server</c>; <see cref="Simulation.ServerScaling.InteractionTime"/>).
     /// </summary>
@@ -614,6 +626,8 @@ sealed class GameOptions
           --coop-squad-size <n>      with --server: maximum members in one squad in Co-op mode, 1-256 (default 20)
           --coop-max-squads <n>      with --server: maximum squads in Co-op mode, 1-256 (default 10)
           --chat-local-radius <units> with --listen: how far Local chat carries from the speaker, 1-100000 world units (default 2250, the camera leash)
+          --no-voice                 with --listen: disable proximity voice chat on this server (default: on)
+          --voice-radius <units>     with --listen: how far proximity voice chat carries from the speaker, 100-25000 world units (default 1200)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
@@ -988,6 +1002,12 @@ sealed class GameOptions
             case "--chat-local-radius":
                 g.ChatLocalRadius = ParseChatLocalRadius(Next());
                 break;
+            case "--no-voice":
+                g.NoVoice = true;
+                break;
+            case "--voice-radius":
+                g.VoiceRadius = ParseVoiceRadius(Next());
+                break;
             case "--no-takeovers":
                 g.NoTakeovers = true;
                 break;
@@ -1154,6 +1174,18 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The radius of <c>--voice-radius</c> <paramref name="value"/>: from <see cref="Simulation.ServerScaling.MinVoiceRadius"/> to
+    /// <see cref="Simulation.ServerScaling.MaxVoiceRadius"/>.
+    /// </summary>
+    static float ParseVoiceRadius(string value)
+    {
+        float radius = float.Parse(value, CultureInfo.InvariantCulture);
+        if (radius is >= Simulation.ServerScaling.MinVoiceRadius and <= Simulation.ServerScaling.MaxVoiceRadius) return radius;
+
+        throw new ArgumentException("--voice-radius must be from 100 to 25000");
+    }
+
+    /// <summary>
     /// The game days of <c>--blueprint-recovery</c> <paramref name="value"/>: 0 (never) or from
     /// <see cref="Simulation.Trading.LootRecovery.MinDelayDays"/> to <see cref="Simulation.Trading.LootRecovery.MaxDelayDays"/>.
     /// </summary>
@@ -1203,6 +1235,8 @@ sealed class GameOptions
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             NoFeedbackSaves = NoFeedbackSaves,
+            VoiceChat = !NoVoice,
+            VoiceRadius = VoiceRadius,
             NoLandlords = NoLandlords,
             MaxHousesPerTown = MaxHousesPerTown,
             CharactersPerPlayer = CharactersPerPlayer ?? defaults.CharactersPerPlayer,

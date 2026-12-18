@@ -86,6 +86,7 @@ sealed class HostInput(GameHost host)
         }
 
         if (actions.Pressed(InputAction.EditHud) && host.Player?.NativeMeitouHud == true) host.Player.HudComposer?.ToggleEditMode();
+        if (actions.Pressed(InputAction.ToggleVoiceMute) && host.Player is { UiEditing: false } p) p.Voice.ToggleSelfMute();
 
         // PageUp / PageDown step the viewed floor in the strategy camera: in the free camera and on a held one the cinema takes them for the lens.
         if (actions.Pressed(InputAction.FloorUp)) host.Interiors.StepFloor(1);
@@ -142,6 +143,12 @@ sealed class HostInput(GameHost host)
     /// flag (docs/game/ui-input.md "Building picking and selection"). A held building takes the modifier for mouse adjustment first.
     /// </summary>
     internal bool HighlightHeld() => !BuildMouseHeld() && host.Session.Bindings.IsHeld(InputAction.Highlight, host.Session.Input);
+
+    /// <summary>
+    /// A key or button bound to Push to talk (default V) is held while not editing text or blocked by a modal window.
+    /// </summary>
+    internal bool PushToTalkHeld() => host.Player is { UiEditing: false, ModalOpen: false }
+        && host.Session.Bindings.IsHeld(InputAction.PushToTalk, host.Session.Input);
 
     /// <summary>
     /// The button the interface sees for a physical one: the Select button is its left, the Command button its right (each falls back to its own

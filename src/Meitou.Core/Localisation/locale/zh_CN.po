@@ -10970,3 +10970,75 @@ msgstr "{1}已无法搬运{2}。"
 
 msgid "Have the carrier put this character down."
 msgstr "让搬运者放下这个角色。"
+
+msgid "Mic muted"
+msgstr "麦克风已静音"
+
+msgid "Unmute voice"
+msgstr "取消语音静音"
+
+msgid "Mute voice"
+msgstr "语音静音"
+
+msgid "{1} · voice muted"
+msgstr "{1} · 语音已静音"
+
+msgid "voice muted"
+msgstr "语音已静音"
+
+msgid "Voice volume"
+msgstr "语音音量"
+
+msgid "Microphone gain"
+msgstr "麦克风增益"
+
+msgid "Voice threshold"
+msgstr "语音触发阈值"
+
+msgid "Proximity voice chat"
+msgstr "近距离语音聊天"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "在多人游戏中通过3D空间音频与附近玩家语音交流。"
+
+msgid "Voice mode"
+msgstr "语音模式"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "按键说话：按住按键时发送语音。语音激活：说话时自动发送语音。"
+
+msgid "Voice activation"
+msgstr "语音激活"
+
+msgid "Push to talk"
+msgstr "按键说话"
+
+msgid "Push To Talk"
+msgstr "按键说话"
+
+msgid "Toggle Voice Mute"
+msgstr "切换麦克风静音"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "其他玩家近距离语音聊天的播放音量。"
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "发送前应用到麦克风的输入增益。"
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "在语音激活模式下打开麦克风所需的最低音量。"
+
+msgid "Input device"
+msgstr "输入设备"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "用于多人近距离语音聊天的麦克风。自动：使用系统默认输入设备。"
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "在服务器上：按住以在近距离语音聊天中发言（按键说话模式）。"
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "在服务器上：开启或静音你的近距离语音聊天麦克风。"
+
+msgid "Speaking"
+msgstr "正在说话"

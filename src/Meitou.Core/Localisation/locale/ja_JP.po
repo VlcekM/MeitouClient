@@ -10157,3 +10157,75 @@ msgstr "{1}はもう{2}を運べません。"
 
 msgid "Have the carrier put this character down."
 msgstr "運んでいる者にこのキャラクターを降ろさせます。"
+
+msgid "Mic muted"
+msgstr "マイクミュート"
+
+msgid "Unmute voice"
+msgstr "音声ミュート解除"
+
+msgid "Mute voice"
+msgstr "音声をミュート"
+
+msgid "{1} · voice muted"
+msgstr "{1} · 音声ミュート"
+
+msgid "voice muted"
+msgstr "音声ミュート"
+
+msgid "Voice volume"
+msgstr "ボイス音量"
+
+msgid "Microphone gain"
+msgstr "マイクゲイン"
+
+msgid "Voice threshold"
+msgstr "音声検出のしきい値"
+
+msgid "Proximity voice chat"
+msgstr "近接ボイスチャット"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "マルチプレイで近くのプレイヤーと3D立体音響で会話します。"
+
+msgid "Voice mode"
+msgstr "ボイスモード"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "プッシュ・トゥ・トーク: キーを押している間だけ送信します。音声検出: 話すと自動で送信します。"
+
+msgid "Voice activation"
+msgstr "音声検出"
+
+msgid "Push to talk"
+msgstr "プッシュ・トゥ・トーク"
+
+msgid "Push To Talk"
+msgstr "プッシュ・トゥ・トーク"
+
+msgid "Toggle Voice Mute"
+msgstr "マイクミュート切替"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "他のプレイヤーの近接ボイスチャットの再生音量。"
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "送信前にマイクへ適用する入力ゲイン。"
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "音声検出モードでマイクが開く最小の音量。"
+
+msgid "Input device"
+msgstr "入力デバイス"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "マルチプレイの近接ボイスチャットに使うマイク。自動: システムの既定の入力。"
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "サーバー上: 長押しで近接ボイスチャットに発言します（プッシュ・トゥ・トーク）。"
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "サーバー上: 近接ボイスチャット用のマイクのミュートを切り替えます。"
+
+msgid "Speaking"
+msgstr "発言中"

@@ -354,6 +354,14 @@ public enum InputAction
     /// "Attack move").
     /// </summary>
     AttackMove,
+    /// <summary>
+    /// Meitou's own: held to transmit proximity voice chat in Push-to-Talk mode on a server (default V; docs/replication.md "Proximity voice chat").
+    /// </summary>
+    PushToTalk,
+    /// <summary>
+    /// Meitou's own: toggles local microphone mute for proximity voice chat on a server (unbound by default).
+    /// </summary>
+    ToggleVoiceMute,
 }
 
 /// <summary>
@@ -854,6 +862,8 @@ public sealed class InputBindings
         Set(InputAction.OpenChat, Key.Enter);   // only on a server, with no modal window or focused text box, after a window's own Enter
         Set(InputAction.TogglePlayers, Key.O);   // only on a server, with no other modal window open or text box focused
         Set(InputAction.AttackMove, Key.X);   // Shift stays the queued move's, and a key holds one action (Highlight has Alt, Orbit the left Ctrl)
+        Set(InputAction.PushToTalk, Key.V);   // only on a server while not typing in chat or a text box
+        Set(InputAction.ToggleVoiceMute);   // unbound by default; rebindable in Controls
     }
 
     /// <summary>

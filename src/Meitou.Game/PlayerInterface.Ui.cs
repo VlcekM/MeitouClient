@@ -1436,6 +1436,7 @@ sealed partial class PlayerInterface
         DamageFloaters.AddFloaters(_dialogLayer);
         SpeechBubbles.AddSpeech(_dialogLayer);
         if (!NativeMeitouHud && !Chat.Typing) ChatPanel.Add(_dialogLayer);
+        if (!NativeMeitouHud) VoicePanel.Add(_dialogLayer);
 
         _nameTagLayer.AddRange(_dialogLayer);
         _underHudLayer.Clear();
@@ -1762,6 +1763,7 @@ sealed partial class PlayerInterface
             BuildingSelection.BuildingAction(action, argument);
         else if (action == "tutorial") TutorialWindow.TutorialAction(argument);
         else if (action == "job-remove") OrdersPanel.RemoveJob(argument);
+        else if (action == "job-reach") OrdersPanel.CycleJobReach(argument);
         else if (action.StartsWith("order.", StringComparison.Ordinal) && Enum.TryParse(action[6..], out CharacterOrders order))
             Say(new OrdersCommand(SelectedIds(), order) { Tick = Session.CommandTick });
         else if (action.StartsWith("runspeed.", StringComparison.Ordinal))

@@ -33,6 +33,7 @@ static class ServerConfigFile
         ("--unique-respawn", true), ("--reclaim-notice", true), ("--no-landlords", false), ("--no-meitou-chat-highlight", false),
         ("--blueprint-recovery", true), ("--no-takeovers", false),
         ("--no-player-shops", false), ("--no-feedback-saves", false), ("--max-houses-per-town", true), ("--chat-local-radius", true),
+        ("--no-voice", false), ("--voice-radius", true),
         ("--characters-per-player", true), ("--coop-faction-size", true), ("--coop-squad-size", true), ("--coop-max-squads", true),
         ("--admin-port", true), ("--admin-bind", true),
         ("--rcon-port", true), ("--rcon-bind", true),

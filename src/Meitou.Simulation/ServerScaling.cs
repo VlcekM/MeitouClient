@@ -132,6 +132,26 @@ public sealed record ServerScaling
     public bool NoFeedbackSaves { get; init; }
 
     /// <summary>
+    /// Proximity voice chat is enabled on this server (on by default, off with <c>--no-voice</c>; docs/replication.md "Proximity voice chat").
+    /// </summary>
+    public bool VoiceChat { get; init; } = true;
+
+    /// <summary>
+    /// Default proximity voice falloff radius in world units (<c>--voice-radius</c>).
+    /// </summary>
+    public const float DefaultVoiceRadius = 1200;
+
+    /// <summary>
+    /// Bounds of <see cref="VoiceRadius"/> in world units.
+    /// </summary>
+    public const float MinVoiceRadius = 100, MaxVoiceRadius = 25_000;
+
+    /// <summary>
+    /// How far proximity voice chat carries from the speaker, in world units (<c>--voice-radius</c>; default <see cref="DefaultVoiceRadius"/>).
+    /// </summary>
+    public float VoiceRadius { get; init; } = DefaultVoiceRadius;
+
+    /// <summary>
     /// No landlords (<c>--no-landlords</c>; docs/simulation.md "Eminent domain"): no house of an outpost is a property of its own (sold, given or
     /// traded apart from its outpost, holding its gates), nobody reclaims a house by eminent domain and nothing is rented out ("Renting"). Off by
     /// default.

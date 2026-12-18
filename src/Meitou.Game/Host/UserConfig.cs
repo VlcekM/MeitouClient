@@ -181,6 +181,14 @@ sealed class UserConfig
     /// </summary>
     public const float MinCorpseFlyRange = 0.1f, MaxCorpseFlyRange = 2, DefaultCorpseFlyRange = 0.3f;
     /// <summary>
+    /// The range and default of proximity voice volume (<see cref="VoiceVolume"/>) and microphone gain (<see cref="VoiceMicGain"/>): 0% to 200%.
+    /// </summary>
+    public const float MinVoiceGain = 0, MaxVoiceGain = 2, DefaultVoiceGain = 1;
+    /// <summary>
+    /// Default voice activation threshold (<see cref="VoiceThreshold"/>).
+    /// </summary>
+    public const float DefaultVoiceThreshold = 0.12f;
+    /// <summary>
     /// The range and default of <see cref="PlayerTagRange"/>: horizontal units from the viewer's living characters within which another clan's
     /// overhead name tags show in multiplayer (0 hides them).
     /// </summary>
@@ -1329,6 +1337,36 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public string? AudioDevice { get; set; }
+    /// <summary>
+    /// Proximity voice chat enabled in multiplayer (Audio settings, docs/replication.md "Proximity voice chat"; on by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool VoiceChatEnabled { get; set; } = true;
+    /// <summary>
+    /// Voice activation mode instead of push-to-talk (Audio settings; off, the default: push-to-talk).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool VoiceActivation { get; set; }
+    /// <summary>
+    /// Microphone capture device, by OpenAL's name for it (Audio settings); null, or one no longer there, is the system default.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? VoiceInputDevice { get; set; }
+    /// <summary>
+    /// Proximity voice playback volume (0..2 = 0%..200%, default 100%; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceVolume { get; set; } = DefaultVoiceGain;
+    /// <summary>
+    /// Proximity voice microphone input gain (0..2 = 0%..200%, default 100%; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceMicGain { get; set; } = DefaultVoiceGain;
+    /// <summary>
+    /// Voice activation sensitivity threshold (0..1 = 0%..100%, default 12%; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceThreshold { get; set; } = DefaultVoiceThreshold;
     /// <summary>
     /// The original's Gameplay options (Gameplay settings); null until first used, then taken from the install's settings.cfg.
     /// </summary>

@@ -30,6 +30,16 @@ public sealed record WorldRules
     public bool NoFeedbackSaves { get; init; }
 
     /// <summary>
+    /// Proximity voice chat is enabled on this server (<see cref="ServerScaling.VoiceChat"/>).
+    /// </summary>
+    public bool VoiceChat { get; init; }
+
+    /// <summary>
+    /// How far proximity voice chat carries in world units (<see cref="ServerScaling.VoiceRadius"/>); 0 when voice chat is off.
+    /// </summary>
+    public float VoiceRadius { get; init; }
+
+    /// <summary>
     /// <see cref="Player.PlayerRoster.MutualWar"/>.
     /// </summary>
     public bool MutualWar { get; init; }
@@ -260,6 +270,8 @@ public sealed record WorldRules
         LimitBuildingMoves = world.Settings.Server?.LimitBuildingMoves == true,
         LocalHiddenSlots = world.LocalHiddenSlots,
         NoFeedbackSaves = world.Settings.Server?.NoFeedbackSaves == true,
+        VoiceChat = world.Settings.Server?.VoiceChat == true,
+        VoiceRadius = world.Settings.Server is { VoiceChat: true } srv ? srv.VoiceRadius : 0,
         MutualWar = world.Players.MutualWar,
         PvpZone = world.PvpZone?.Names ?? "",
         BenchFacingFix = world.BenchFacingFix,

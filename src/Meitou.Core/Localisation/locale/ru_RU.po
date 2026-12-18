@@ -10165,3 +10165,75 @@ msgstr "{1} больше не может нести {2}."
 
 msgid "Have the carrier put this character down."
 msgstr "Заставить носильщика опустить этого персонажа."
+
+msgid "Mic muted"
+msgstr "Микрофон выкл."
+
+msgid "Unmute voice"
+msgstr "Включить голос"
+
+msgid "Mute voice"
+msgstr "Заглушить голос"
+
+msgid "{1} · voice muted"
+msgstr "{1} · голос заглушён"
+
+msgid "voice muted"
+msgstr "голос заглушён"
+
+msgid "Voice volume"
+msgstr "Громкость голоса"
+
+msgid "Microphone gain"
+msgstr "Усиление микрофона"
+
+msgid "Voice threshold"
+msgstr "Порог активации голоса"
+
+msgid "Proximity voice chat"
+msgstr "Голосовой чат по близости"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "Общайтесь с игроками рядом в мультиплеере с объёмным 3D-звуком."
+
+msgid "Voice mode"
+msgstr "Режим голоса"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "Нажми и говори: передача при удержании клавиши. Активация голосом: автоматическая передача при речи."
+
+msgid "Voice activation"
+msgstr "Активация голосом"
+
+msgid "Push to talk"
+msgstr "Нажми и говори"
+
+msgid "Push To Talk"
+msgstr "Нажми и говори"
+
+msgid "Toggle Voice Mute"
+msgstr "Выключить микрофон"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "Громкость воспроизведения голосового чата других игроков."
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "Усиление сигнала вашего микрофона перед передачей."
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "Минимальная громкость для включения микрофона в режиме активации голосом."
+
+msgid "Input device"
+msgstr "Устройство ввода"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "Микрофон для голосового чата в мультиплеере. Автоматически: системное устройство ввода по умолчанию."
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "На сервере: удерживайте, чтобы говорить в голосовой чат по близости (режим «Нажми и говори»)."
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "На сервере: включить или выключить микрофон для голосового чата по близости."
+
+msgid "Speaking"
+msgstr "Говорит"

@@ -10161,3 +10161,75 @@ msgstr "{1} ya no puede cargar a {2}."
 
 msgid "Have the carrier put this character down."
 msgstr "Haz que el portador deje a este personaje."
+
+msgid "Mic muted"
+msgstr "Micrófono silenciado"
+
+msgid "Unmute voice"
+msgstr "Activar voz"
+
+msgid "Mute voice"
+msgstr "Silenciar voz"
+
+msgid "{1} · voice muted"
+msgstr "{1} · voz silenciada"
+
+msgid "voice muted"
+msgstr "voz silenciada"
+
+msgid "Voice volume"
+msgstr "Volumen de voz"
+
+msgid "Microphone gain"
+msgstr "Ganancia del micrófono"
+
+msgid "Voice threshold"
+msgstr "Umbral de voz"
+
+msgid "Proximity voice chat"
+msgstr "Chat de voz por proximidad"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "Habla con jugadores cercanos en multijugador con audio posicional 3D."
+
+msgid "Voice mode"
+msgstr "Modo de voz"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "Pulsar para hablar: transmite mientras mantienes pulsada la tecla. Activación por voz: transmite automáticamente al hablar."
+
+msgid "Voice activation"
+msgstr "Activación por voz"
+
+msgid "Push to talk"
+msgstr "Pulsar para hablar"
+
+msgid "Push To Talk"
+msgstr "Pulsar para hablar"
+
+msgid "Toggle Voice Mute"
+msgstr "Silenciar micrófono"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "Volumen de reproducción del chat de voz por proximidad de otros jugadores."
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "Ganancia de entrada aplicada a tu micrófono antes de transmitir."
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "Volumen mínimo necesario para abrir el micrófono en modo de activación por voz."
+
+msgid "Input device"
+msgstr "Dispositivo de entrada"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "El micrófono usado para el chat de voz por proximidad en multijugador. Automático: la entrada predeterminada del sistema."
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "En un servidor: mantén pulsado para hablar en el chat de voz por proximidad (modo pulsar para hablar)."
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "En un servidor: silencia o activa tu micrófono en el chat de voz por proximidad."
+
+msgid "Speaking"
+msgstr "Hablando"

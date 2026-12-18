@@ -237,7 +237,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// <summary>
     /// Whether <paramref name="id"/> is a character of the world that is not dead (a corpse keeps its slot).
     /// </summary>
-    static bool Living(World world, CharacterId id) => world.Characters.IsAlive(id) && world.Characters.Cold(id.Slot)?.Medical?.Dead != true;
+    internal static bool Living(World world, CharacterId id) => world.Characters.IsAlive(id) && world.Characters.Cold(id.Slot)?.Medical?.Dead != true;
 
     /// <summary>
     /// Whether any living character of <paramref name="seat"/>'s faction that the seat may control carries a Meitou-grade weapon in its inventory
@@ -308,9 +308,9 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     }
 
     /// <summary>
-    /// The tag of <paramref name="identity"/> in this hub's lines: the first 8 bytes of its HMAC under <see cref="_tagKey"/>, in hex.
+    /// The tag of <paramref name="identity"/> in this hub's lines and voice frames: the first 8 bytes of its HMAC under <see cref="_tagKey"/>, in hex.
     /// </summary>
-    string TagOf(string identity) => Convert.ToHexStringLower(HMACSHA256.HashData(_tagKey, Encoding.UTF8.GetBytes(identity)).AsSpan(0, 8));
+    internal string TagOf(string identity) => Convert.ToHexStringLower(HMACSHA256.HashData(_tagKey, Encoding.UTF8.GetBytes(identity)).AsSpan(0, 8));
 
     #endregion
 }

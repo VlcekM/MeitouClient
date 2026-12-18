@@ -61,6 +61,11 @@ sealed class GamePages(SettingsMenu menu)
     Slider? _corpseFlyRange;
 
     /// <summary>
+    /// Proximity voice chat volume, microphone gain and activation threshold sliders, made on first use.
+    /// </summary>
+    Slider? _voiceVolume, _voiceMicGain, _voiceThreshold;
+
+    /// <summary>
     /// The audio sliders, made on first use.
     /// </summary>
     Slider[]? _audioSliders;
@@ -171,6 +176,30 @@ sealed class GamePages(SettingsMenu menu)
     Slider CorpseFlyRange => _corpseFlyRange ??= new("Corpse flies range", UserConfig.MinCorpseFlyRange, UserConfig.MaxCorpseFlyRange,
         () => menu.Config.CorpseFlyRange, SetCorpseFlyRange, "0.00", Text: v => $"{v * 100:0}%", Meitou: UserConfig.DefaultCorpseFlyRange,
         Scale: 100, Step: 0.05f);
+
+    /// <summary>
+    /// Proximity voice chat playback volume slider (0%..200% in 5% steps).
+    /// </summary>
+    Slider VoiceVolumeSlider => _voiceVolume ??= new("Voice volume", UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain,
+        () => menu.Config.VoiceVolume,
+        v => menu.Config.VoiceVolume = Math.Clamp(MathF.Round(v * 20) / 20, UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain),
+        "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.05f);
+
+    /// <summary>
+    /// Proximity voice microphone input gain slider (0%..200% in 5% steps).
+    /// </summary>
+    Slider VoiceMicGainSlider => _voiceMicGain ??= new("Microphone gain", UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain,
+        () => menu.Config.VoiceMicGain,
+        v => menu.Config.VoiceMicGain = Math.Clamp(MathF.Round(v * 20) / 20, UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain),
+        "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.05f);
+
+    /// <summary>
+    /// Proximity voice activation sensitivity threshold slider (0%..100% in 2% steps).
+    /// </summary>
+    Slider VoiceThresholdSlider => _voiceThreshold ??= new("Voice threshold", 0, 1,
+        () => menu.Config.VoiceThreshold,
+        v => menu.Config.VoiceThreshold = Math.Clamp(MathF.Round(v * 50) / 50, 0, 1),
+        "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.02f);
 
     /// <summary>
     /// The corpse flies' range, rounded to 5% and clamped, into the config.
@@ -806,6 +835,56 @@ sealed class GamePages(SettingsMenu menu)
             result.Add(new(CorpseFlyRange.Label, "How far the corpse flies are heard, of the game's distance: lower to hear them less, higher for more.",
                 Slider: CorpseFlyRange, Depth: 1));
         }
+
+        AddVoiceRows(result);
+    }
+
+    /// <summary>
+    /// Proximity voice chat rows on the Audio page: enable toggle, input mode, microphone device, volume, mic gain and activation threshold.
+    /// </summary>
+    void AddVoiceRows(List<SettingsMenu.Entry> result)
+    {
+        result.Add(new("Proximity voice chat", "Talk to nearby players in multiplayer with 3D positional audio.",
+            Toggle: new("Proximity voice chat", () => menu.Config.VoiceChatEnabled, v => menu.Config.VoiceChatEnabled = v, OnOff: true)));
+        if (!menu.Config.VoiceChatEnabled) return;
+
+        result.Add(new("Voice mode", "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak.",
+            Toggle: new("Voice mode", () => menu.Config.VoiceActivation, v => menu.Config.VoiceActivation = v,
+                Text: () => menu.Config.VoiceActivation ? "Voice activation" : "Push to talk"), Depth: 1));
+        if (InputDeviceRow() is { } input) result.Add(input);
+        result.Add(new(VoiceVolumeSlider.Label, "Playback volume of other players' proximity voice chat.", Slider: VoiceVolumeSlider, Depth: 1));
+        result.Add(new(VoiceMicGainSlider.Label, "Input gain applied to your microphone before transmitting.", Slider: VoiceMicGainSlider, Depth: 1));
+        if (menu.Config.VoiceActivation)
+        {
+            result.Add(new(VoiceThresholdSlider.Label, "Minimum loudness needed to open the microphone in Voice activation mode.",
+                Slider: VoiceThresholdSlider, Depth: 2));
+        }
+    }
+
+    /// <summary>
+    /// The Input device row: Automatic (system default), then each available OpenAL Soft capture device; null when none are reported.
+    /// </summary>
+    SettingsMenu.Entry? InputDeviceRow()
+    {
+        var names = menu.AudioInputDevices?.Invoke() ?? [];
+        if (names.Count == 0) return null;
+
+        var options = new List<string> { "Automatic" };
+        foreach (var name in names) options.Add(OutputDeviceLabel(name));
+
+        var choice = new SettingsMenu.Choice(() => options, () => SettingsMenu.GpuChoiceIndex(names, menu.Config.VoiceInputDevice),
+            i => ChooseInputDevice(names, i));
+        return new("Input device", "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input.",
+            Choice: choice, Depth: 1);
+    }
+
+    /// <summary>
+    /// Saves the microphone chosen in the Input device row (0: Automatic) and reopens capture on it.
+    /// </summary>
+    void ChooseInputDevice(IReadOnlyList<string> names, int index)
+    {
+        menu.Config.VoiceInputDevice = index <= 0 ? null : names[index - 1];
+        menu.AudioInputDeviceChanged?.Invoke();
     }
 
     /// <summary>

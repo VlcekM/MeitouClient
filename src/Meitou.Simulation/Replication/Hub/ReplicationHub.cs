@@ -61,6 +61,11 @@ public sealed class ReplicationHub : IDisposable
     readonly HubChat _chat;
 
     /// <summary>
+    /// The proximity voice relay.
+    /// </summary>
+    readonly HubVoice _voice;
+
+    /// <summary>
     /// Optional dedicated operator feed of accepted messages on the tick thread.
     /// </summary>
     internal Action<ChatLine>? Published
@@ -102,7 +107,8 @@ public sealed class ReplicationHub : IDisposable
         _host = new HubHost(_settings, _replies, allowlist, _moderation);
         var admins = new HubAdmins(_settings, _replies);
         _chat = new HubChat(_settings, _moderation);
-        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, _chat);
+        _voice = new HubVoice(_settings, _moderation, _chat);
+        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, _chat, _voice);
         _joiner = new SeatJoiner(_settings, _replies);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats), _settings);
     }
@@ -153,6 +159,7 @@ public sealed class ReplicationHub : IDisposable
         _clients.Clear();
         _replies.Dispose();
         _chat.Dispose();
+        _voice.Dispose();
     }
 
     #endregion
