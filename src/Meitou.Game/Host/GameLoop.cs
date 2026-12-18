@@ -2389,7 +2389,7 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Saves a picture as the next screenshot in the install's <c>_screens</c> folder.
+    /// Saves a picture to the next screenshot path (<see cref="GameScreenshots.Next"/>).
     /// </summary>
     void SaveScreenshot(GpuContext context, GpuTexture picture, int width, int height, bool topDown = false)
     {

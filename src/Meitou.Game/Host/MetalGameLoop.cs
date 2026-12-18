@@ -3786,8 +3786,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The screenshot of this frame: the file the control channel asked for, else the next <c>_screens/screenshot_n.png</c> of the install
-    /// (<see cref="GameScreenshots"/>, as on Vulkan). A camera grid hidden for the picture is shown again.
+    /// The screenshot of this frame: the file the control channel asked for, else the next screenshot path
+    /// (<see cref="GameScreenshots.Next"/>, as on Vulkan). A camera grid hidden for the picture is shown again.
     /// </summary>
     void SaveShot(GpuTexture picture)
     {
