@@ -1524,18 +1524,23 @@ sealed class WorldMap(PlayerInterface player)
     /// The other player character whose window a right click in <paramref name="screen"/> moves to (the inventory or a pinned one,
     /// docs/game/ui-screens.md section 6): of several, the one on top (engine choice); null when only <paramref name="own"/>'s windows are open.
     /// </summary>
-    CharacterId? OtherCharacterWindow(string screen, CharacterId own)
-    {
-        if (InventoryWindows.ScreenKind(screen) is not ("inventory" or "bag")) return null;
+    CharacterId? OtherCharacterWindow(string screen, CharacterId own) =>
+        InventoryWindows.IsCharacterWindow(screen) ? TopCharacterWindow(withInventory: true, own)?.Id : null;
 
+    /// <summary>
+    /// The character of the open character window on top, the pinned ones and, <paramref name="withInventory"/>, the inventory, other than
+    /// <paramref name="except"/>'s; null when none is open.
+    /// </summary>
+    CharacterSnapshot? TopCharacterWindow(bool withInventory, CharacterId except)
+    {
         var open = player.FaithfulScreens.OpenScreens;
 
         for (int i = open.Count - 1; i >= 0; i--)
         {
-            if ((open[i] == "inventory" || InventoryWindows.IsPinnedInventory(open[i]))
-                && player.InventoryWindows.WindowCharacter(open[i]) is { } other && other.Id != own)
+            if ((withInventory && open[i] == "inventory" || InventoryWindows.IsPinnedInventory(open[i]))
+                && player.InventoryWindows.WindowCharacter(open[i]) is { } other && other.Id != except)
             {
-                return other.Id;
+                return other;
             }
         }
 
@@ -1543,17 +1548,32 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// A right click on an item while the character's inventory and another item window are open (the original's release handler
+    /// The character a right click in <paramref name="screen"/> moves between with a machine, storage, container or loot window: the inventory's for a
+    /// click in the inventory or its bag; for a click in one of those other windows the inventory's while it is open, else the pinned window's on
+    /// top (the original links every inventory window, <c>FUN_140714a20</c>; the pinned one on top is an engine choice). Null otherwise, also for a
+    /// click in a pinned window, which goes to another character's window or stays its own (<see cref="InventoryRightClick"/>).
+    /// </summary>
+    CharacterSnapshot? WindowPartner(string screen)
+    {
+        var windows = player.InventoryWindows;
+        bool inventory = player.FaithfulScreens.IsOpen("inventory");
+        if (InventoryWindows.IsCharacterWindow(screen)) return inventory && screen is "inventory" or "bag" ? windows.InventoryOwner() : null;
+        if (inventory && windows.InventoryOwner() is { } owner) return owner;
+
+        return TopCharacterWindow(withInventory: false, CharacterId.None);
+    }
+
+    /// <summary>
+    /// A right click on an item while a character window and another item window are open (the original's release handler
     /// <c>FUN_140714a20</c>, move <c>FUN_140713d20</c>): one unit goes to the other window, with Shift the whole stack (the original repeats the
     /// one-unit move until it fails); into a character, its open bag window first, then its slots, then its grid
-    /// (<see cref="InventoryCommands.MoveInto"/>). Between the lead's inventory or bag and the shown machine, storage or container window, or the
-    /// open loot (true: taken).
+    /// (<see cref="InventoryCommands.MoveInto"/>). Between <see cref="WindowPartner"/>'s character (the inventory's, or a pinned one's) and the shown
+    /// machine, storage or container window, or the open loot (true: taken).
     /// </summary>
     bool WindowRightClick(string screen, UiControl control, bool shift)
     {
         int count = shift ? 0 : 1;
-        if (!player.FaithfulScreens.IsOpen("inventory") || player.InventoryWindows.InventoryOwner() is not { ItemGrid: { } grid } lead)
-            return false;
+        if (WindowPartner(screen) is not { ItemGrid: { } grid } lead) return false;
 
         // An item of a machine window comes out of that window's machine; the inventory's go to the shown (target) window.
         string machineScreen = ProductionWindows.IsMachineScreen(screen) ? screen : "storage";
@@ -1578,7 +1598,7 @@ sealed class WorldMap(PlayerInterface player)
             player.Say(new TakeFromMachine(lead.Id, machine.Site, code >= 1000 ? -1 : code - 10, Math.Max(0, code - 1000), Count: count)
             {
                 Tick = player.Session.CommandTick,
-                BagFirst = player.FaithfulScreens.IsOpen("bag"),
+                BagFirst = player.InventoryWindows.BagShown(lead.Id),
             });
             return true;
         }
@@ -1603,7 +1623,7 @@ sealed class WorldMap(PlayerInterface player)
                 Tick = player.Session.CommandTick,
                 Receiver = lead.Id == looter ? CharacterId.None : lead.Id,
                 Count = count,
-                BagFirst = player.FaithfulScreens.IsOpen("bag"),
+                BagFirst = player.InventoryWindows.BagShown(lead.Id),
             });
             return true;
         }

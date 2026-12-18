@@ -1189,7 +1189,8 @@ open ([Meitou fix](../optional-fixes.md#two-storage-windows-at-once-1590)). Open
 moves. Every inventory window is entered in the manager's link table when made (`FUN_1406e5260` → `FUN_14070f2a0`; an order then sets the pair's trade and take/put flags), and a right click on an item moves it
 to the first other window in that table, that window's bag first (`FUN_140714a20` → `FUN_14070dcd0`, the move `FUN_140713d20`). The table
 is a tree keyed by the window's address, so with three windows of different owners open the partner is not fixed. Meitou (`WorldMap`): an
-item of the inventory goes to the shown (target) window, one of a machine window to the inventory. Esc (`FUN_140917120`): with an inventory window, the prospecting window, the options panel or the overview shown, one press closes every
+item of the inventory goes to the shown (target) window, one of a machine or loot window to the inventory, or while it is closed to the
+pinned window on top (`WorldMap.WindowPartner`, #2915). Esc (`FUN_140917120`): with an inventory window, the prospecting window, the options panel or the overview shown, one press closes every
 inventory window (`FUN_1406e5740`) and hides the options, prospecting and in-game New Game panels (with its advanced options), and no game menu
 opens. **Observed** with the harness (1.0.65, 1920 x 1080, 2026-11-17): Esc with only the overview open closes it and opens no menu; Esc with
 the inventory and the overview, or the inventory and the stats window, closes both in one press, and the next Esc opens the game menu; Esc
