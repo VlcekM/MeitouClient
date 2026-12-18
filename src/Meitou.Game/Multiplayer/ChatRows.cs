@@ -22,7 +22,7 @@ namespace Meitou.Game.Multiplayer;
 /// <param name="Time">The entry's time (<see cref="ChatInk.TimePrefix"/>; empty: none), after the tag, in the monospace font.</param>
 /// <param name="Channel">The channel the tag names, in a tooltip while the pointer is on it; null for a notice.</param>
 /// <param name="NameTooltip">The tooltip shown while the pointer is on the sender's name (e.g. why it is yellow); null for none.</param>
-/// <param name="Shout">Whether the line is shouted (1.2x font size and bold).</param>
+/// <param name="Shout">Whether the line is shouted (1.1x font size and bold).</param>
 internal readonly record struct ChatRow(string Text, Vector4 Ink, string Tag, Vector4 TagInk, string Name, Vector4 NameInk, int Entry,
     IReadOnlyList<ChatMention>? Mentions = null, string Time = "", ChatChannel? Channel = null, string? NameTooltip = null, bool Shout = false);
 
@@ -43,7 +43,7 @@ internal static class ChatRows
     /// <summary>
     /// Font size multiplier for shouted chat messages (<c>#</c> prefix).
     /// </summary>
-    public const float ShoutScale = 1.2f;
+    public const float ShoutScale = 1.1f;
 
     /// <summary>
     /// The height of a single row (line height plus <paramref name="lineGap"/>) at <paramref name="px"/>, scaled by <see cref="ShoutScale"/> when
