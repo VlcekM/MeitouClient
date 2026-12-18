@@ -3053,6 +3053,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         byte speed = SpotMode(table.Cold(slot)!, mind, type);
         if (!GoToSpot(world, slot, mind, target, home ? GiveUp.Home : GiveUp.Post, speed, height: floor)) return;
 
+        bool liesDown = type == TaskType.SleepOnFloor && table.Next[slot].Task != (byte)CharacterTask.Rest;
         Become(world, slot, behaviour == AiBehaviour.Sleep ? CharacterTask.Rest : CharacterTask.Idle);
 
         // At its home's bed: the serial step lies it in (Task_UseBed via 98 Sleeping); resting on the floor stays the fallback when no
@@ -3065,6 +3066,22 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         if (watch && mind.Step == TaskType.StandAtNode) Watch(world, slot, facing);
         else if (facing is { } yaw) table.Next[slot].Yaw = yaw;   // at a node, facing its way
+        else if (liesDown) table.Next[slot].Yaw = SleepFacing(world, slot);
+    }
+
+    /// <summary>
+    /// The heading a floor sleeper (175 Sleeping on ground) lies down facing: Task_SleepOnFloor's start (<c>FUN_140348170</c>, <b>Verified</b>)
+    /// draws x and z each uniform in -1..1 and turns the character to that direction at once (CharMovement vfunc <c>0x30</c> faceDirection,
+    /// <c>FUN_140665250</c>, which writes the heading), so a pack lying down where it spawned faces every way.
+    /// </summary>
+    static float SleepFacing(World world, int slot)
+    {
+        var id = world.Characters.IdOf(slot);
+        ulong roll = Rng.Hash(world.Seed, Rng.Key(id), RngPurpose.Think, SeedSalts.AiSleepFacing ^ (ulong)world.Tick << 8);
+        float x = 2 * Rng.Float(roll) - 1;
+        float z = 2 * Rng.Float(Rng.Mix(roll)) - 1;
+
+        return StrictMathF.Atan2(x, z);
     }
 
     /// <summary>

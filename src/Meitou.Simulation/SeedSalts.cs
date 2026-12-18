@@ -123,6 +123,10 @@ internal static class SeedSalts
     /// </summary>
     public const ulong AiRehome = 0x504BUL;
     /// <summary>
+    /// The heading a floor sleeper lies down facing (<see cref="Ai.AiSystem"/>, under <see cref="RngPurpose.Think"/>; the tick is mixed in).
+    /// </summary>
+    public const ulong AiSleepFacing = 0x504CUL;
+    /// <summary>
     /// The package classes' rolls (<see cref="Ai.AiSystem"/>; the tick is mixed in): a trader's stay and its next town, a passing-by assault's wait.
     /// </summary>
     public const ulong AiTraderWait = 0x5046UL, AiTraderTown = 0x5047UL, AiAssaultWait = 0x5048UL;
